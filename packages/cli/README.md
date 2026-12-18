@@ -1847,6 +1847,14 @@ own names; the error message fills it in.
 | <a id="wphx7981"></a>`WPHX7981` | A post type reference is not a post type class of the plugin, `Post` or `Page`, written directly, not through a constant, a string or a type conversion. | Replace it with {choice}. |
 | <a id="wphx7982"></a>`WPHX7982` | A taxonomy's `postTypes` names one post type twice. | Remove the second `{postType}`. |
 | <a id="wphx7983"></a>`WPHX7983` | A sidebar's post type reference, or the `PostTypes.of` call of its post type, names the class by another name than its own, which the separately compiled editor script cannot match. | Replace {name} with `{class}`. |
+| <a id="wphx7984"></a>`WPHX7984` | A post query's `meta` names a field that the post type class does not have. | Rename `{field}` to {choice}, or remove it. |
+| <a id="wphx7985"></a>`WPHX7985` | A post query's `meta` does not name exactly one post meta field. | Keep one field in `meta`, such as `{example}`. |
+| <a id="wphx7986"></a>`WPHX7986` | A post query sets `meta`, but its post type has no post meta: `Post`, `Page`, or a post type class without fields. | Remove `meta`. |
+| <a id="wphx7987"></a>`WPHX7987` | A post query's `term` or `meta` is not an object literal of the fields it takes. | Write `{option}` as an object literal, such as `{example}`. |
+| <a id="wphx7988"></a>`WPHX7988` | A taxonomy reference names a class that `taxonomies` of `WordPress.plugin` does not declare. | Add `Taxonomies.of({class}, {postTypes: [{postType}]})` to `taxonomies`. |
+| <a id="wphx7989"></a>`WPHX7989` | A taxonomy reference names a taxonomy that is not attached to the post type that is read. | Add `{postType}` to the `postTypes` of `Taxonomies.of({class})`. |
+| <a id="wphx7990"></a>`WPHX7990` | A taxonomy reference is not a taxonomy class of the plugin, written directly, not through a constant, a string or a type conversion. | Replace it with {choice}. |
+| <a id="wphx7991"></a>`WPHX7991` | The post of `Terms.forPost` is not a post record that `Posts.find` or `Posts.list` returns. | Pass a post that `Posts.find` or `Posts.list` returned, a `PostOf<T>` or a `Post`. |
 
 Retired codes: none.
 <!-- END plugin-error-codes -->
@@ -4277,8 +4285,9 @@ Limits: one type per class, public and in the REST API, with the
 capabilities of posts; meta of the plugin's own types only (none on `post`
 or `page`), single values of `String`, `Int` or `Bool` only, all in the REST
 API; no rewrite slug of your own;
-no editor panel for meta; plugin code cannot read the posts or their meta
-yet (`wordpresshx-sdk-057`); uninstalling keeps the posts and their meta; a
+no editor panel for meta; plugin code reads the posts and their meta with
+`Posts.find` and `Posts.list` ([The plugin's post types](#the-plugins-post-types-postsfind-postslist-and-termsforpost));
+uninstalling keeps the posts and their meta; a
 network-wide activation flushes the rewrite rules of the main site only.
 
 `packages/cli/scripts/test-project-api.py` compiles each compile error and
@@ -4381,7 +4390,8 @@ Limits: a taxonomy attaches only to the plugin's post types, `Post` and
 `Page`, so not to another plugin's type or to `attachment`; no term meta; no
 default term; the default capabilities only; no rewrite slug of your
 own, and a child term's URL does not include its parent; every taxonomy is
-public and in the REST API; plugin code cannot read terms; the block
+public and in the REST API; plugin code reads a post's terms with
+`Terms.forPost` and filters a list by one term; the block
 editor's term panels, the post list's column and the wp-admin term screens
 are not checked in a browser; uninstalling keeps the terms.
 
@@ -4953,10 +4963,207 @@ revision and a post of a custom type. It then checks the answers for a
 visitor, a subscriber, an author, an administrator, and the administrator's
 cookies without a REST nonce, which WordPress treats as a visitor.
 
-Limits: reading only; posts and pages only, with their id, type, status,
-title and slug (no content, excerpt, dates, author or link); two site
-options; no users, post meta, taxonomies, comments or custom post types; no
-offset or order options; and `wphx dev` with the API is untested.
+Limits: reading only; `Posts.get` and `Posts.query` read posts and pages
+only, with their id, type, status, title and slug (no content, excerpt,
+dates, author or link); two site options; no users or comments; no offset or
+order options for `Posts.query`; and `wphx dev` with the API is untested.
+The plugin's own post types, their post meta and their terms have the reads
+of the next section.
+
+### The plugin's post types: `Posts.find`, `Posts.list` and `Terms.forPost`
+
+`Posts.find` and `Posts.list` take the post type they read: a post type
+class of [`postTypes`](#post-types-and-post-meta), or `Post` or `Page`.
+`Terms.forPost` takes a taxonomy class of [`taxonomies`](#taxonomies). The
+post meta comes back as an instance of the post type class, so a field
+reads with its own type:
+
+```haxe
+// GET /task-board/v1/tasks?page=2&topic=kitchen
+public static function open(query:TaskQuery):TaskPage {
+    final found = Posts.list(Task, {
+        page: query.page, perPage: 20, orderBy: Title, order: Asc,
+        term: {taxonomy: Topic, slug: query.topic},  // a null slug: any topic
+        meta: {done: false}                          // tasks with no stored `done` too: they read false
+    });
+    return {
+        total: found.total, pages: found.pages,
+        rows: [for (task in found.posts) {id: task.id, title: task.title, due: task.meta.due, link: task.link}]
+    };
+}
+```
+
+The same read written by hand in PHP is an argument array whose names
+nothing checks, and a value read back per field, cast by hand:
+
+```php
+$query = new WP_Query( array(
+    'post_type'      => 'task_board_task',
+    'post_status'    => 'publish',
+    'posts_per_page' => 20,
+    'paged'          => $page,
+    'orderby'        => array( 'title' => 'ASC', 'ID' => 'ASC' ),
+    'tax_query'      => array( array( 'taxonomy' => 'task_board_topic', 'field' => 'slug', 'terms' => array( $topic ) ) ),
+    'meta_query'     => array(
+        'relation' => 'OR',
+        array( 'key' => '_task_board_done', 'value' => array( '0', '' ), 'compare' => 'IN', 'type' => 'BINARY' ),
+        array( 'key' => '_task_board_done', 'compare' => 'NOT EXISTS' ),
+    ),
+) );
+foreach ( $query->posts as $post ) {
+    $due      = (string) get_post_meta( $post->ID, '_task_board_due', true );       // an array stored by other code reads as "Array"
+    $done     = (bool) get_post_meta( $post->ID, '_task_board_done', true );        // 'yes' reads as true
+    $estimate = (int) get_post_meta( $post->ID, '_task_board_estimate', true );    // '042' reads as 42, 'many' as 0
+    // ...
+}
+```
+
+The typed read writes that array from names it checks while it compiles:
+the post type name and the meta keys that `PostTypes.of` derives, the
+taxonomy that `Taxonomies.of` attaches to this post type, and a value of the
+field's type. A misspelt field, a taxonomy of another post type, a string
+for a post type, or `"5"` for an `Int` field is a compile error at the line
+that has it; a hand-written `meta_query` with a misspelt key silently
+matches nothing. The filter for a field's default also matches the posts
+that store nothing, which `get_post_meta` reads as the default, so a
+`'value' => '0'` written by hand would leave them out. And a value that is
+not in a form the field's type stores reads as the field's default, not as
+whatever a cast makes of it.
+
+| Call | Returns |
+| --- | --- |
+| `Posts.find(Task, id)` | `Null<PostOf<Task>>` |
+| `Posts.find(Post, id)`, `Posts.find(Page, id)` | `Null<Post>` |
+| `Posts.list(Task, ?options)` | `PostList<PostOf<Task>>`: `posts`, `total`, `pages` |
+| `Posts.list(Post, ?options)`, `Posts.list(Page, ?options)` | `PostList<Post>` |
+| `Terms.forPost(Topic, post)` | `Null<Array<Term>>`; `post` is a `PostOf<Task>` or a `Post` |
+
+`PostOf<Task>` has `id:Int`, `status:PostStatus`, `title:String` (the raw
+stored title, as for `Post`), `slug:String`, `link:String`
+(`get_permalink`), `dateGmt:String` (core REST's `date_gmt`, such as
+`2026-01-05T10:00:00`; a draft without a date of its own gives its local
+date read in the site's time zone, as core REST does) and `meta:Task`. A
+`Term` has `id`, `name` (as stored, so `&` is `&amp;`), `slug` and `parent`
+(`0` without one). The rule of the module: `find` and `list` take a post
+type by class; `get` and `query` are the older reads, whose post type is a
+`PostType` value.
+
+`Posts.list` takes these options, each optional, a null value the same as
+none:
+
+| Option | WP_Query arguments |
+| --- | --- |
+| always | `post_type`, `orderby` with `ID` in the same direction after the order the options name, `ignore_sticky_posts => true`, `no_found_rows => false`, `suppress_filters => false` |
+| `status:PostStatus` (`Publish`) | `post_status`; for `Private`, `perm => 'readable'`, and for `Draft`, `Pending` and `Future`, `perm => 'editable'` |
+| `perPage:Int` (10, from 1 to 100), `page:Int` (1, from 1) | `posts_per_page`, `paged` |
+| `orderBy:PostOrderBy` (`Date`, `Title` or `MenuOrder`), `order:SortOrder` (`Desc` or `Asc`) | `orderby => array( 'date' \| 'title' \| 'menu_order' => 'DESC' \| 'ASC', 'ID' => ... )` |
+| `search:String` | `s` |
+| `term: {taxonomy: Topic, slug: s}` | `tax_query => array( array( 'taxonomy' => ..., 'field' => 'slug', 'terms' => array( s ) ) )` |
+| `meta: {field: value}`, one field of the post type class | `meta_query` with `'compare' => 'IN'` and `'type' => 'BINARY'` over the stored forms of `value` (the text; an `Int`'s decimal text; `'1'` for true, `'0'` and `''` for false), and with `'relation' => 'OR'` a `'NOT EXISTS'` clause when `value` is the field's default |
+
+`IN` keeps a value as it is, where WordPress trims a value compared with
+`=`, and `BINARY` compares bytes, as Haxe compares strings, where the
+table's collation would match `monday` to `Monday`. A term filter by slug
+includes the posts of the term's child terms, as WordPress does. Ordering
+by a meta field is not supported yet: WordPress sorts a post without a
+stored value as NULL, first or last, where it reads as the field's default.
+
+What WordPress may return, and what plugin code gets:
+
+- **Reads run as the current user**, as `WP_Query` does. A published post
+  reaches every visitor; a post with another status is returned only when
+  the user may read it (`read_post`), and a list's `perm` makes the
+  database count only those. Post type classes have the capabilities of
+  posts, so `perm` checks `read_private_posts` and `edit_others_posts`. A
+  visitor, and cron or WP-CLI as user 0, get published posts only. Post meta
+  `auth` governs writes only: every meta value is in the type's REST API, and
+  a `Public` route that returns `meta` publishes it. A password-protected
+  post returns its title, slug and meta, as core REST does, and WordPress
+  leaves it out of a visitor's search.
+- **Empty and error stay apart.** `find` gives null for no post, a post of
+  another type or with a status outside `PostStatus`, one the user may not
+  read, or an id below 1. A list that matches nothing is `{posts: [],
+  total: 0, pages: 0}`. `Terms.forPost` gives `[]` for a post without terms,
+  and null when WordPress answers an error (`WP_Error`), such as a taxonomy
+  read before `init` registers it, or when the post is no longer one that
+  `find` returns.
+- **Totals as core REST counts them.** `total` is `found_posts`, and
+  `pages` is `total` divided by `perPage`, rounded up. WP_Query counts
+  nothing for a page past the last one; the read then counts again without
+  the page, as `WP_REST_Posts_Controller::get_items` does, so such a page has
+  no posts and the real total. A post that the read check leaves out after
+  the query still counts.
+- **WordPress's filters run.** `pre_get_posts` and the `posts_*` SQL
+  filters apply, as for any `WP_Query` and core REST's lists, so a
+  multilingual or membership plugin narrows the list and its total alike.
+  `Posts.query` keeps `get_posts`' `suppress_filters => true`. Whatever a
+  filter puts in the results, a post of another type or status, or one the
+  user may not read, is left out.
+- **Meta values are the stored ones.** Each field is read with
+  `get_metadata_raw` (the `get_post_metadata` filter runs; the registered
+  default does not), and decoded with the rules of the generated sanitize
+  callbacks: a `String` field takes a string; an `Int` field an int or its
+  canonical decimal text within Haxe's range; a `Bool` field `true`, `'1'`
+  or `1`, and `false`, `''`, `'0'` or `0`. No row, or any other value, reads
+  as the field's default, so a value stored before the plugin was active in
+  another form, such as `'yes'` or `'042'`, reads as the default; it does not
+  match a `meta` filter for the default, which compares stored forms. With
+  two rows for one key, the read takes the first and the filter matches
+  either.
+- **The caches.** The reads use WordPress's own query, post and meta caches:
+  WP_Query fills the meta and term caches of every post it finds, so the
+  meta and the terms of each post cost no query of their own.
+
+How it is built. The three functions are macros. In the compile that
+checks the plugin, each checks its post type and taxonomy against
+`WordPress.plugin`, after typing when Haxe types the read before the
+declaration. The private PHP compile, which does not type the declaration,
+takes the names that the generated registration uses from the plan, and
+refuses a plan whose meta keys differ from the class's (`WPHX7005`). Each
+call expands to an ordinary function of `wordpresshx.api._internal` with
+those names, whose PHP backend (`PhpTypedReads`) builds the array above and
+narrows every value WordPress returns, as `Posts` does; on other targets it
+throws, as the rest of the API does. The plan is not changed.
+
+These are compile errors at the line that causes them: a post type class
+that `postTypes` does not declare (`WPHX7980`), a post type or taxonomy
+written as a string or through a conversion (`WPHX7981`, `WPHX7990`), a
+`meta` field the class does not have (`WPHX7984`), none or two of them
+(`WPHX7985`), `meta` for `Post`, `Page` or a class without fields
+(`WPHX7986`), a `term` or `meta` that is not an object literal of its fields
+(`WPHX7987`), a taxonomy that `taxonomies` does not declare (`WPHX7988`) or
+does not attach to the post type (`WPHX7989`), a post for `Terms.forPost`
+that no read returned (`WPHX7991`), an unknown option (`WPHX7007`), and Haxe's
+own error for a value of another type.
+
+Checked by `packages/cli/scripts/test-wordpress-api.py`, which compiles a
+driver with the stock PHP target and a hand-written plan and runs it against
+stand-ins on the host's PHP and PHP 7.4 and 8.4: the WP_Query arguments of
+each option, written by hand; the count again past the last page; posts of
+other types, statuses, and unreadable drafts; meta values of every PHP type
+and form; links, dates and terms of the wrong type; and five plans that
+differ from the source. `packages/cli/scripts/test-project-api.py` checks
+each compile error by line and text, typed before and after the declaration,
+and that every form types with its result type.
+`scripts/scaffold/test-plugin-queries.py` builds a plugin with `wphx build`,
+seeds WordPress 7.0 with tasks of every status, a password-protected task,
+core posts and a page, a hierarchical and a flat taxonomy, and meta stored
+by WordPress and by other code (a second row, `''`, `'yes'`, `'042'`), and
+checks through the plugin's routes, as a visitor and as users of each role,
+28 lists against hand-written titles, totals and pages and against the same
+query written by hand with `new WP_Query`, 14 single reads with their meta,
+link, date and terms, the terms of core posts, and that a list of six posts
+runs as many queries as a list of one.
+
+Limits: reading only; one term filter by slug, one `meta` filter by
+equality; no ordering by meta, no author, date, id list, parent, offset or
+other WP_Query argument, and no way to pass one: any raw argument could
+change what the typed result reads, so each waits for a typed option or a
+reviewed boundary (`wordpresshx-g4.4`); no
+content, excerpt or author of a post; a post type class is not a REST answer
+or a loader result yet, so a route or a loader copies the fields it needs
+into a record of its own, as the example does; and `wphx dev` with these
+reads is untested.
 
 ## The plugin plan
 

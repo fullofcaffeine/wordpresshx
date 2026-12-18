@@ -1,7 +1,18 @@
 package wordpresshx.api;
 
+#if macro
+import haxe.macro.Expr;
+#end
+
 /**
-	Read posts and pages from WordPress.
+	Read posts from WordPress.
+
+	`find` and `list` take the post type they read: a post type class that
+	`postTypes` of `WordPress.plugin` declares, such as `Task`, or `Post` or
+	`Page`. For a post type class they return `PostOf<Task>`, with the post
+	meta read into an instance of the class. `get` and `query` are the older
+	reads of blog posts and pages, whose post type is a value (`PostType`),
+	not a class.
 
 	Only published posts reach every visitor. A post with another status is
 	returned only when the current user may read it, by WordPress's
@@ -58,6 +69,73 @@ final class Posts {
 		#else
 		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
 		#end
+	}
+
+	/**
+		The post of one post type with this id:
+
+		```haxe
+		final task = Posts.find(Task, id); // Null<PostOf<Task>>
+		if (task != null && !task.meta.done) { ... }
+		```
+
+		The post type is a post type class that `postTypes` of
+		`WordPress.plugin` declares, or `Post` or `Page`, which give a `Post`.
+		It is null when there is no such post, when it has another post type,
+		when its status is not in `PostStatus`, when its status is not
+		`Publish` and the current user may not read it (`read_post`), or when
+		`id` is not positive, as for `get`. The meta of a post that the user
+		may read is returned; it is in the post type's REST API too.
+
+		Each meta value is the stored one, read with `get_metadata_raw`, so a
+		post with none reads the field's default, as does a value of another
+		type, such as one that other code stored before the plugin was
+		active. When a key has several stored rows, the first one is read.
+	**/
+	public static macro function find(?postType:Expr, ?id:ExprOf<Int>):Expr {
+		return wordpresshx._internal.TypedReadMacros.find(postType, id);
+	}
+
+	/**
+		One page of the posts of one post type, with how many match in all:
+
+		```haxe
+		final found = Posts.list(Task, {
+			status: Publish,                         // the default
+			perPage: 20, page: 2,                     // 10 and 1 by default
+			orderBy: Title, order: Asc,               // Date and Desc by default
+			search: query.search,                     // null: no search
+			term: {taxonomy: Topic, slug: query.topic}, // null slug: any topic
+			meta: {done: false}                       // one post meta field
+		});
+		found.posts; found.total; found.pages;
+		```
+
+		The post type is a post type class or `Post` or `Page`, as for
+		`find`; the result is a `PostList<PostOf<Task>>`, or a
+		`PostList<Post>`. Every option is optional (`PostListOptions` lists
+		the common ones), and a null value is the same as leaving it out.
+		`term` filters by one term of a taxonomy class that `taxonomies`
+		declares for this post type, by its slug; WordPress includes the
+		posts of its child terms. `meta` filters by one post meta field of
+		the post type class, equal to a value of the field's type; a post
+		with no stored value reads as the default, so it matches the default.
+		A stored value that other code wrote in another form reads as the
+		default but does not match it, and a post with several rows for the
+		key matches when any of them does.
+
+		It runs one `WP_Query` with WordPress's filters: `pre_get_posts` and
+		the `posts_*` SQL filters, such as a multilingual plugin's, which
+		`query` suppresses as `get_posts` does. The posts that the current
+		user may not read, those of
+		another type and those with another status are left out afterwards,
+		as for `find`; they still count in `total`. A status other than
+		`Publish` passes WP_Query's `perm`, so the database counts only the
+		posts the user may read. A page past the last has no posts and the
+		total of all of them, as the core REST API counts it.
+	**/
+	public static macro function list(?postType:Expr, ?options:Expr):Expr {
+		return wordpresshx._internal.TypedReadMacros.list(postType, options);
 	}
 
 	/**

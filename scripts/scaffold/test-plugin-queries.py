@@ -1,0 +1,545 @@
+#!/usr/bin/env python3
+"""Typed reads of a Haxe-only plugin's posts, post meta and terms, built by wphx and run against real WordPress 7.0.
+
+The plugin source is Haxe only: a post type from the class Task, whose three
+fields are its post meta (a String, a Bool and an Int), a hierarchical
+taxonomy Topic on tasks and core's posts, a flat taxonomy Label on tasks, and
+REST routes whose handlers read with `Posts.find`, `Posts.list` and
+`Terms.forPost`. The compiled wphx CLI given as the first argument builds it;
+this script installs it on a fresh checksum-pinned WordPress 7.0/MySQL site,
+seeds posts, terms and meta with WordPress's own functions (and, for values
+that other code could have stored, rows written straight into the meta
+table), and then calls the routes as a visitor and as users of each role.
+
+Every case is checked twice:
+
+- against a hand-written list of the posts' titles in order, with the total
+  and the number of pages, derived from the seeded data and WordPress 7.0's
+  rules below;
+- against the same query written by hand as a PHP plugin would write it,
+  with `new WP_Query` (scripts/scaffold/plugin-queries-wordpress.php), whose
+  posts that the user may not read are left out as the core REST API leaves
+  them out.
+
+The rules the expectations come from: WP_Query orders by the `orderby` array
+in turn, so the id breaks a tie of the date; MySQL compares titles in the
+table's case-insensitive collation; `perm=editable` keeps another author's
+draft or pending post only for a user who may edit others' posts, and
+`perm=readable` another author's private post only for one who may read
+private posts; WordPress's search leaves out password-protected posts for a
+visitor; a term filter by slug includes the posts of child terms; a
+`NOT EXISTS` clause matches a post without the key; `IN` keeps a value as it
+is and `BINARY` compares bytes; a page past the last finds nothing and
+WP_Query then counts nothing, which the reads count again without the page,
+as the core REST API does. A post is read as `Posts.find` documents: the
+stored value of each field, its first row when there are several, and the
+default for no row or a value of another form; the link is get_permalink's,
+and the date core REST's date_gmt (the site is in UTC, so a draft's floating
+date is its local date).
+
+It also counts the database queries of a list route with one post and with
+six, which must be equal: WP_Query fills the meta and term caches for every
+post it finds, so each post's meta and terms cost no query of their own.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+from importlib import import_module
+from pathlib import Path
+
+SCRIPT_DIRECTORY = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPT_DIRECTORY))
+plugin_blocks = import_module("test-plugin-blocks")
+settings_lane = import_module("test-plugin-settings")
+
+ROOT = Path(__file__).resolve().parents[2]
+SLUG = "task-board"
+PLUGIN = f"{SLUG}/{SLUG}.php"
+BOOTSTRAP = "Task\\Board\\Bootstrap"
+PROBE = "/opt/wordpresshx/plugin-queries-wordpress.php"
+NAMESPACE = "/task-board/v1"
+
+SITE_SOURCE = """package task.board;
+
+import wordpresshx.WordPress;
+
+/** A task board whose routes read its tasks, their meta and their topics. */
+final class Site {
+\tpublic static final definition = WordPress.plugin({
+\t\tpostTypes: [PostTypes.of(Task, {plural: "Tasks", supports: [Title, Editor, Author, PageAttributes]})],
+\t\ttaxonomies: [
+\t\t\tTaxonomies.of(Topic, {postTypes: [Task, Post], hierarchical: true}),
+\t\t\tTaxonomies.of(Label, {postTypes: [Task]})
+\t\t],
+\t\troutes: [
+\t\t\tRest.get("/tasks", Public, Board.list),
+\t\t\tRest.get("/tasks/{id}", Public, Board.show),
+\t\t\tRest.get("/posts", Public, Board.posts),
+\t\t\tRest.get("/posts/{id}/topics", Public, Board.postTopics),
+\t\t\tRest.get("/pages", Public, Board.pages)
+\t\t]
+\t});
+}
+"""
+
+TASK_SOURCE = """package task.board;
+
+/** A task, the post type `task_board_task`; each field is one of its post meta values. */
+@:structInit final class Task {
+\tpublic final due = "";
+\tpublic final done = false;
+\tpublic final estimate = 1;
+}
+"""
+
+TOPIC_SOURCE = """package task.board;
+
+/** A topic of tasks and posts. */
+@:structInit final class Topic {}
+"""
+
+LABEL_SOURCE = """package task.board;
+
+/** A label of tasks. */
+@:structInit final class Label {}
+"""
+
+# The routes' handlers. `meta` names one field in the source, so a handler that filters by one of
+# several fields has one call for each.
+BOARD_SOURCE = """package task.board;
+
+import wordpresshx.api.Post;
+import wordpresshx.api.PostList;
+import wordpresshx.api.PostOf;
+import wordpresshx.api.PostOrderBy;
+import wordpresshx.api.PostStatus;
+import wordpresshx.api.Posts;
+import wordpresshx.api.SortOrder;
+import wordpresshx.api.Term;
+import wordpresshx.api.Terms;
+
+typedef TaskQuery = {
+\t@:default(Publish) final status:PostStatus;
+\t@:default(10) final per_page:Int;
+\t@:default(1) final page:Int;
+\t@:default(Date) final order_by:PostOrderBy;
+\t@:default(Desc) final order:SortOrder;
+\tfinal ?search:String;
+\tfinal ?topic:String;
+\tfinal ?due:String;
+\tfinal ?done:Bool;
+\tfinal ?estimate:Int;
+}
+
+typedef PostQuery = {
+\tfinal type:String;
+\tfinal ?topic:String;
+}
+
+typedef TaskView = {
+\tfinal id:Int;
+\tfinal status:PostStatus;
+\tfinal title:String;
+\tfinal slug:String;
+\tfinal link:String;
+\tfinal dateGmt:String;
+\tfinal due:String;
+\tfinal done:Bool;
+\tfinal estimate:Int;
+\tfinal topics:Array<Term>;
+}
+
+typedef TaskPage = {
+\tfinal tasks:Array<TaskView>;
+\tfinal total:Int;
+\tfinal pages:Int;
+}
+
+typedef PostPage = {
+\tfinal posts:Array<Post>;
+\tfinal total:Int;
+\tfinal pages:Int;
+}
+
+typedef TopicList = {
+\tfinal topics:Array<Term>;
+}
+
+final class Board {
+\tpublic static function list(query:TaskQuery):TaskPage {
+\t\tfinal found = if (query.due != null) {
+\t\t\tPosts.list(Task, {
+\t\t\t\tstatus: query.status,
+\t\t\t\tperPage: query.per_page,
+\t\t\t\tpage: query.page,
+\t\t\t\torderBy: query.order_by,
+\t\t\t\torder: query.order,
+\t\t\t\tsearch: query.search,
+\t\t\t\tterm: {taxonomy: Topic, slug: query.topic},
+\t\t\t\tmeta: {due: query.due}
+\t\t\t});
+\t\t} else if (query.done != null) {
+\t\t\tPosts.list(Task, {
+\t\t\t\tstatus: query.status,
+\t\t\t\tperPage: query.per_page,
+\t\t\t\tpage: query.page,
+\t\t\t\torderBy: query.order_by,
+\t\t\t\torder: query.order,
+\t\t\t\tsearch: query.search,
+\t\t\t\tterm: {taxonomy: Topic, slug: query.topic},
+\t\t\t\tmeta: {done: query.done}
+\t\t\t});
+\t\t} else if (query.estimate != null) {
+\t\t\tPosts.list(Task, {
+\t\t\t\tstatus: query.status,
+\t\t\t\tperPage: query.per_page,
+\t\t\t\tpage: query.page,
+\t\t\t\torderBy: query.order_by,
+\t\t\t\torder: query.order,
+\t\t\t\tsearch: query.search,
+\t\t\t\tterm: {taxonomy: Topic, slug: query.topic},
+\t\t\t\tmeta: {estimate: query.estimate}
+\t\t\t});
+\t\t} else {
+\t\t\tPosts.list(Task, {
+\t\t\t\tstatus: query.status,
+\t\t\t\tperPage: query.per_page,
+\t\t\t\tpage: query.page,
+\t\t\t\torderBy: query.order_by,
+\t\t\t\torder: query.order,
+\t\t\t\tsearch: query.search,
+\t\t\t\tterm: {taxonomy: Topic, slug: query.topic}
+\t\t\t});
+\t\t};
+\t\treturn {tasks: [for (task in found.posts) view(task)], total: found.total, pages: found.pages};
+\t}
+
+\tpublic static function show(id:Int):Null<TaskView> {
+\t\tfinal task = Posts.find(Task, id);
+\t\treturn task == null ? null : view(task);
+\t}
+
+\tpublic static function posts(query:PostQuery):PostPage {
+\t\tfinal found:PostList<Post> = query.type == "page" ? Posts.list(Page) : Posts.list(Post, {term: {taxonomy: Topic, slug: query.topic}});
+\t\treturn {posts: found.posts, total: found.total, pages: found.pages};
+\t}
+
+\tpublic static function postTopics(id:Int):Null<TopicList> {
+\t\tfinal topics = Terms.forPost(Topic, Posts.find(Post, id));
+\t\treturn topics == null ? null : {topics: topics};
+\t}
+
+\tpublic static function pages():PostPage {
+\t\tfinal found = Posts.list(Page);
+\t\treturn {posts: found.posts, total: found.total, pages: found.pages};
+\t}
+
+\tstatic function view(task:PostOf<Task>):TaskView {
+\t\tfinal topics = Terms.forPost(Topic, task);
+\t\treturn {
+\t\t\tid: task.id,
+\t\t\tstatus: task.status,
+\t\t\ttitle: task.title,
+\t\t\tslug: task.slug,
+\t\t\tlink: task.link,
+\t\t\tdateGmt: task.dateGmt,
+\t\t\tdue: task.meta.due,
+\t\t\tdone: task.meta.done,
+\t\t\testimate: task.meta.estimate,
+\t\t\ttopics: topics == null ? [] : topics
+\t\t};
+\t}
+}
+"""
+
+# Test harness only: the lane serves WordPress over plain HTTP on 127.0.0.1, where WordPress
+# disables application passwords unless a site opts in. The second filter counts the database
+# queries of each of the plugin's routes, from before the route is matched to its answer.
+MU_PLUGIN = """<?php
+add_filter( 'wp_is_application_passwords_available', '__return_true' );
+add_filter( 'rest_pre_dispatch', static function ( $result ) {
+\tglobal $wpdb;
+\t$GLOBALS['wordpresshx_queries_before'] = $wpdb->num_queries;
+\treturn $result;
+} );
+add_filter( 'rest_post_dispatch', static function ( $response, $server, $request ) {
+\tglobal $wpdb;
+\tif ( $response instanceof WP_REST_Response && 0 === strpos( $request->get_route(), '/task-board/v1/' ) ) {
+\t\t$response->header( 'X-WordPressHx-Queries', (string) ( $wpdb->num_queries - $GLOBALS['wordpresshx_queries_before'] ) );
+\t}
+\treturn $response;
+}, 10, 3 );
+"""
+
+PUBLISHED = ["Lambda secret", "Epsilon", "Delta", "Gamma", "beta", "Alpha"]
+
+# (case, user, query string of /tasks, titles in order, total, pages). Each case is also the name of
+# the hand-written WP_Query of the probe; "visitor" is no user.
+LIST_CASES: list[tuple[str, str, dict[str, str], list[str], int, int]] = [
+    # Newest first; Delta and Gamma share a date, and the higher id comes first. The
+    # password-protected post is listed, as core REST lists it.
+    ("default", "visitor", {}, PUBLISHED, 6, 1),
+    # The table's collation ignores letter case: beta comes between Alpha and Delta.
+    ("title", "visitor", {"order_by": "title", "order": "ASC"}, ["Alpha", "beta", "Delta", "Epsilon", "Gamma", "Lambda secret"], 6, 1),
+    # Menu orders 0, 0, 1, 2, 2, 3; the lower id first within each.
+    ("menu order", "visitor", {"order_by": "menu_order", "order": "ASC"}, ["Epsilon", "Lambda secret", "beta", "Gamma", "Delta", "Alpha"], 6, 1),
+    ("page 2", "visitor", {"per_page": "2", "page": "2"}, ["Delta", "Gamma"], 6, 3),
+    # Past the last page: no posts, and the total of all of them.
+    ("page 4", "visitor", {"per_page": "2", "page": "4"}, [], 6, 3),
+    # WordPress leaves the password-protected post out of a visitor's search only.
+    ("search", "visitor", {"search": "secret"}, [], 0, 0),
+    ("search", "wordpresshx_admin", {"search": "secret"}, ["Lambda secret"], 1, 1),
+    # The parent topic includes the post of its child topic Sink; the draft with the topic is not published.
+    ("kitchen", "visitor", {"topic": "kitchen-bath"}, ["beta", "Alpha"], 2, 1),
+    ("sink", "visitor", {"topic": "sink"}, ["beta"], 1, 1),
+    # Exactly "Monday": not "monday", not "Monday " with its space; Epsilon has a second due row
+    # "Monday", which matches although the post reads its first row, "Tuesday".
+    ("due Monday", "visitor", {"due": "Monday"}, ["Epsilon", "Alpha"], 2, 1),
+    # The default "": the tasks without a due row.
+    ("due empty", "visitor", {"due": ""}, ["Lambda secret", "Gamma"], 2, 1),
+    # The default false: '0' (beta), '' (Delta, written by other code) and no row (Lambda, Gamma);
+    # not Epsilon's "yes", which reads as false but is not a stored false.
+    ("done false", "visitor", {"done": "false"}, ["Lambda secret", "Delta", "Gamma", "beta"], 4, 1),
+    ("done true", "visitor", {"done": "true"}, ["Alpha"], 1, 1),
+    # The default 1: Delta's stored '1' and no row; not Epsilon's '042'.
+    ("estimate 1", "visitor", {"estimate": "1"}, ["Lambda secret", "Delta", "Gamma"], 3, 1),
+    ("estimate 5", "visitor", {"estimate": "5"}, ["Alpha"], 1, 1),
+    # Drafts: an author's own, an editor's every one, a visitor's none.
+    ("draft", "wordpresshx_author", {"status": "draft"}, ["Zeta draft"], 1, 1),
+    ("draft", "wordpresshx_editor", {"status": "draft"}, ["Mu draft", "Zeta draft"], 2, 1),
+    ("draft", "visitor", {"status": "draft"}, [], 0, 0),
+    # Private: its author's and an administrator's; not another author's.
+    ("private", "wordpresshx_other", {"status": "private"}, ["Eta private"], 1, 1),
+    ("private", "wordpresshx_admin", {"status": "private"}, ["Eta private"], 1, 1),
+    ("private", "wordpresshx_author", {"status": "private"}, [], 0, 0),
+    ("pending", "wordpresshx_author", {"status": "pending"}, ["Theta pending"], 1, 1),
+    ("future", "wordpresshx_admin", {"status": "future"}, ["Iota future"], 1, 1),
+    ("future", "visitor", {"status": "future"}, [], 0, 0),
+    ("kitchen done title", "visitor", {"topic": "kitchen-bath", "done": "true", "order_by": "title", "order": "ASC"}, ["Alpha"], 1, 1),
+]
+
+# (case, query string of /posts, titles, total, pages): core's posts and pages as `Post` records.
+POST_CASES: list[tuple[str, dict[str, str], list[str], int, int]] = [
+    ("posts kitchen", {"type": "post", "topic": "kitchen-bath"}, ["News post"], 1, 1),
+    ("posts", {"type": "post"}, ["Other post", "News post"], 2, 1),
+    ("pages", {"type": "page"}, ["About page"], 1, 1),
+]
+
+
+def run(arguments: list[str], **options) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(arguments, text=True, capture_output=True, check=True, **options)
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise SystemExit(message)
+
+
+def probe(site, *arguments: str) -> object:
+    """One mode of the PHP probe in the site's container, as JSON; its own output when it fails."""
+    result = subprocess.run(
+        [*site.compose, "exec", "--no-TTY", "wordpress-mysql", "php", "-d", "display_errors=1", PROBE, *arguments],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    require(result.returncode == 0, f"the probe's {' '.join(arguments)} failed ({result.returncode}):\n{result.stdout}\n{result.stderr}")
+    return json.loads(result.stdout)
+
+
+def build_plugin(runtime_root: Path, parent: Path) -> Path:
+    cli = ["node", str(runtime_root.resolve() / "index.js")]
+    run([*cli, "new", "plugin", SLUG, "--project", str(parent), "--json"])
+    project = parent / SLUG
+    source_root = project / "src/task/board"
+    for name, source in (("Site", SITE_SOURCE), ("Task", TASK_SOURCE), ("Topic", TOPIC_SOURCE), ("Label", LABEL_SOURCE), ("Board", BOARD_SOURCE)):
+        (source_root / f"{name}.hx").write_text(source, encoding="utf-8")
+    result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
+    require(result.returncode == 0, f"wphx build failed ({result.returncode}):\n{result.stdout}\n{result.stderr}")
+    events = [json.loads(line) for line in result.stdout.splitlines()]
+    quality = next(event for event in events if event.get("stage") == "format-and-static-check" and event.get("event") == "stage-completed")
+    require(quality["status"] == "passed", f"generated PHP quality gate did not pass: {quality!r}")
+    return project / "build/wordpress" / SLUG
+
+
+class Rest:
+    def __init__(self, base_url: str, users: dict[str, dict[str, object]]) -> None:
+        self.base_url = base_url
+        self.users = {str(user["login"]): user for user in users.values()}
+
+    def get(self, path: str, login: str, query: dict[str, str] | None = None) -> tuple[int, object, dict[str, str]]:
+        parameters = {"rest_route": NAMESPACE + path, **(query or {})}
+        url = self.base_url + "/?" + urllib.parse.urlencode(parameters)
+        headers = {"Accept": "application/json"}
+        if login != "visitor":
+            user = self.users[login]
+            headers["Authorization"] = "Basic " + base64.b64encode(f"{user['login']}:{user['password']}".encode()).decode()
+        request = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return response.status, json.loads(response.read()), dict(response.headers)
+        except urllib.error.HTTPError as error:
+            return error.code, json.loads(error.read()), dict(error.headers)
+
+
+def task_view(seed: dict[str, object], title: str, status: str, link: str, date: str, meta: tuple[str, bool, int], topics: list[object]) -> object:
+    ids = seed["ids"]
+    return {
+        "id": ids[title],
+        "status": status,
+        "title": title,
+        # wp_insert_post gives a draft no slug until it is published.
+        "slug": "" if status == "draft" else title.lower().replace(" ", "-"),
+        "link": link,
+        "dateGmt": date,
+        "due": meta[0],
+        "done": meta[1],
+        "estimate": meta[2],
+        "topics": topics,
+    }
+
+
+def check_lists(site, rest: Rest) -> int:
+    checked = 0
+    for case, login, query, titles, total, pages in LIST_CASES:
+        status, answer, _headers = rest.get("/tasks", login, query)
+        require(status == 200, f"{case} as {login}: {status} {answer!r}")
+        typed = {"titles": [task["title"] for task in answer["tasks"]], "total": answer["total"], "pages": answer["pages"]}
+        expected = {"titles": titles, "total": total, "pages": pages}
+        require(typed == expected, f"{case} as {login}: the typed read gave {typed!r}, expected {expected!r}")
+        oracle = probe(site, "oracle", case, login)
+        native = {"titles": oracle["titles"], "total": oracle["total"], "pages": oracle["pages"]}
+        require(native == expected, f"{case} as {login}: the hand-written WP_Query gave {native!r}, expected {expected!r}")
+        checked += 1
+    for case, query, titles, total, pages in POST_CASES:
+        status, answer, _headers = rest.get("/posts", "visitor", query)
+        require(status == 200, f"{case}: {status} {answer!r}")
+        typed = {"titles": [post["title"] for post in answer["posts"]], "total": answer["total"], "pages": answer["pages"]}
+        require(
+            typed == {"titles": titles, "total": total, "pages": pages} and all(post["type"] == query["type"] for post in answer["posts"]),
+            f"{case}: the typed read gave {answer!r}",
+        )
+        oracle = probe(site, "oracle", case, "visitor")
+        require(
+            {"titles": oracle["titles"], "total": oracle["total"], "pages": oracle["pages"]} == {"titles": titles, "total": total, "pages": pages},
+            f"{case}: the hand-written WP_Query gave {oracle!r}",
+        )
+        checked += 1
+    # WP_Query itself reports no pages for an empty page past the last; the reads count again.
+    past = probe(site, "oracle", "page 4", "visitor")
+    require(past["wpMaxNumPages"] == 0, f"WP_Query's max_num_pages of a page past the last is not 0: {past!r}")
+    return checked
+
+
+def check_reads(site, rest: Rest, seed: dict[str, object]) -> int:
+    ids, terms, home = seed["ids"], seed["terms"], seed["home"]
+    kitchen = {"id": terms["kitchen"], "name": "Kitchen &amp; bath", "slug": "kitchen-bath", "parent": 0}
+    sink = {"id": terms["sink"], "name": "Sink", "slug": "sink", "parent": terms["kitchen"]}
+    garden = {"id": terms["garden"], "name": "Garden", "slug": "garden", "parent": 0}
+    link = lambda slug: f"{home}/task/{slug}/"  # noqa: E731
+    draft_link = lambda title: f"{home}/?post_type=task_board_task&p={ids[title]}"  # noqa: E731
+    cases = [
+        # (title, user, status, answer)
+        ("Alpha", "visitor", 200, task_view(seed, "Alpha", "publish", link("alpha"), "2026-01-01T10:00:00", ("Monday", True, 5), [kitchen])),
+        ("beta", "visitor", 200, task_view(seed, "beta", "publish", link("beta"), "2026-01-02T10:00:00", ("monday", False, 2), [sink])),
+        # No meta row: the defaults.
+        ("Gamma", "visitor", 200, task_view(seed, "Gamma", "publish", link("gamma"), "2026-01-03T10:00:00", ("", False, 1), [garden])),
+        ("Delta", "visitor", 200, task_view(seed, "Delta", "publish", link("delta"), "2026-01-03T10:00:00", ("Monday ", False, 1), [])),
+        # The first of two due rows; "yes" and "042" read as the defaults.
+        ("Epsilon", "visitor", 200, task_view(seed, "Epsilon", "publish", link("epsilon"), "2026-01-04T10:00:00", ("Tuesday", False, 1), [])),
+        # Its title and meta, as core REST gives them, without a password.
+        ("Lambda secret", "visitor", 200, task_view(seed, "Lambda secret", "publish", link("lambda-secret"), "2026-01-09T10:00:00", ("", False, 1), [])),
+        # A draft: not for a visitor or another author; for its author and an editor, with the link of
+        # a draft and the date core REST gives a draft without a GMT date of its own.
+        ("Zeta draft", "visitor", 404, None),
+        ("Zeta draft", "wordpresshx_other", 404, None),
+        ("Zeta draft", "wordpresshx_author", 200, task_view(seed, "Zeta draft", "draft", draft_link("Zeta draft"), "2026-01-05T10:00:00", ("Draft", True, 8), [kitchen])),
+        ("Zeta draft", "wordpresshx_editor", 200, task_view(seed, "Zeta draft", "draft", draft_link("Zeta draft"), "2026-01-05T10:00:00", ("Draft", True, 8), [kitchen])),
+        ("Eta private", "wordpresshx_author", 404, None),
+        ("Eta private", "wordpresshx_admin", 200, None),
+        ("Kappa trash", "wordpresshx_admin", 404, None),
+        # A post of core's post type is not a task.
+        ("News post", "wordpresshx_admin", 404, None),
+    ]
+    for title, login, expected_status, expected in cases:
+        status, answer, _headers = rest.get(f"/tasks/{ids[title]}", login)
+        require(status == expected_status, f"/tasks/{title} as {login}: {status} {answer!r}")
+        if expected is not None:
+            require(answer == expected, f"/tasks/{title} as {login}:\n  actual:   {answer!r}\n  expected: {expected!r}")
+    for title, expected in (("News post", [kitchen]), ("Other post", [])):
+        status, answer, _headers = rest.get(f"/posts/{ids[title]}/topics", "visitor")
+        require(status == 200 and answer == {"topics": expected}, f"topics of {title}: {status} {answer!r}")
+    # A page is not a post of core's post type `post`, and a task is neither.
+    for title in ("About page", "Alpha"):
+        status, answer, _headers = rest.get(f"/posts/{ids[title]}/topics", "visitor")
+        require(status == 404, f"topics of {title}: {status} {answer!r}")
+    return len(cases) + 4
+
+
+def check_query_counts(rest: Rest) -> dict[str, int]:
+    """The list's queries do not grow with its posts: their meta and terms come from the caches WP_Query fills.
+
+    Both lists hold a post with a topic (beta alone is page 5 of one post per page), since filling the
+    term cache loads the terms' objects only when the posts have terms.
+    """
+    counts = {}
+    for name, query in (("one", {"per_page": "1", "page": "5"}), ("six", {})):
+        status, answer, headers = rest.get("/tasks", "visitor", query)
+        titles = [task["title"] for task in answer["tasks"]] if status == 200 else []
+        require(titles == (["beta"] if name == "one" else PUBLISHED), f"the {name} list answered {status} {answer!r}")
+        counts[name] = int(headers["X-WordPressHx-Queries"])
+    require(counts["one"] == counts["six"], f"the list of six posts ran more queries than the list of one: {counts!r}")
+    return counts
+
+
+def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
+    install = site.php("/opt/wordpresshx/install.php")
+    require(install == {"freshInstall": True, "installed": True, "seed": "sdk-090"}, f"unexpected install: {install!r}")
+    site.copy(plugin, f"/var/www/html/wp-content/plugins/{SLUG}")
+    site.copy(ROOT / "compiler/wordpress/runtime/activate-plugin.php", "/opt/wordpresshx/activate-plugin.php")
+    site.copy(ROOT / "scripts/scaffold/plugin-queries-wordpress.php", PROBE)
+    mu_plugin = scratch / "wordpresshx-queries-lane.php"
+    mu_plugin.write_text(MU_PLUGIN, encoding="utf-8")
+    run([*site.compose, "exec", "--no-TTY", "wordpress-mysql", "mkdir", "-p", "/var/www/html/wp-content/mu-plugins"])
+    site.copy(mu_plugin, "/var/www/html/wp-content/mu-plugins/wordpresshx-queries-lane.php")
+    users = probe(site, "prepare")
+    activation = site.php("/opt/wordpresshx/activate-plugin.php", PLUGIN, BOOTSTRAP)
+    require(
+        activation.get("active") is True and activation.get("booted") is True and activation.get("error") is None
+        and activation.get("outputBytes") == 0,
+        f"plugin did not activate cleanly: {activation!r}",
+    )
+    seed = probe(site, "seed")
+    # 3 + 3 + 2 + 1 + 3 rows through update_post_meta, and 4 written straight into the table.
+    require(seed["storedRows"] == 16, f"unexpected seeded meta rows: {seed!r}")
+    rest = Rest(f"http://127.0.0.1:{site.port()}", users)
+    lists = check_lists(site, rest)
+    reads = check_reads(site, rest, seed)
+    counts = check_query_counts(rest)
+    return {"wordpress": "7.0", "lists": lists, "reads": reads, "listQueries": counts}
+
+
+def main() -> None:
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: test-plugin-queries.py <compiled-wphx-runtime>")
+    shared_runtime = Path(sys.argv[1])
+    with tempfile.TemporaryDirectory(prefix="wordpresshx-queries-") as raw:
+        runtime_root = plugin_blocks.private_runtime(shared_runtime, Path(raw))
+        projects = Path(raw) / "projects"
+        projects.mkdir()
+        plugin = build_plugin(runtime_root, projects)
+        with settings_lane.WordPressSite(f"wordpresshx-queries-{Path(raw).name[-8:].lower()}") as site:
+            result = exercise(site, plugin, Path(raw))
+    print(json.dumps(result, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

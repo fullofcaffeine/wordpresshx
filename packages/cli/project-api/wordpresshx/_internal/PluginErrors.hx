@@ -813,6 +813,32 @@ final class PluginErrors {
 		"A sidebar's post type reference, or the `PostTypes.of` call of its post type, names the class by another name than its own, which the separately compiled editor script cannot match",
 		"Replace {name} with `{class}`");
 
+	public static final MetaFilterUnknownField = entry2("WPHX7984", "A post query's `meta` names a field that the post type class does not have",
+		"Rename `{field}` to {choice}, or remove it");
+
+	public static final MetaFilterFieldCount = entry1("WPHX7985", "A post query's `meta` does not name exactly one post meta field",
+		"Keep one field in `meta`, such as `{example}`");
+
+	public static final MetaFilterWithoutMeta = entry0("WPHX7986",
+		"A post query sets `meta`, but its post type has no post meta: `Post`, `Page`, or a post type class without fields", "Remove `meta`");
+
+	public static final QueryFilterForm = entry2("WPHX7987", "A post query's `term` or `meta` is not an object literal of the fields it takes",
+		"Write `{option}` as an object literal, such as `{example}`");
+
+	public static final UnknownTaxonomyReference = entry2("WPHX7988",
+		"A taxonomy reference names a class that `taxonomies` of `WordPress.plugin` does not declare",
+		"Add `Taxonomies.of({class}, {postTypes: [{postType}]})` to `taxonomies`");
+
+	public static final TaxonomyNotAttached = entry2("WPHX7989", "A taxonomy reference names a taxonomy that is not attached to the post type that is read",
+		"Add `{postType}` to the `postTypes` of `Taxonomies.of({class})`");
+
+	public static final TaxonomyReferenceForm = entry1("WPHX7990",
+		"A taxonomy reference is not a taxonomy class of the plugin, written directly, not through a constant, a string or a type conversion",
+		"Replace it with {choice}");
+
+	public static final TermsPostNotRead = entry0("WPHX7991", "The post of `Terms.forPost` is not a post record that `Posts.find` or `Posts.list` returns",
+		"Pass a post that `Posts.find` or `Posts.list` returned, a `PostOf<T>` or a `Post`");
+
 	static function entry0(code:String, summary:String, fix:String):PluginError0 {
 		final error = new PluginError0(code, summary, fix);
 		all.push(error);

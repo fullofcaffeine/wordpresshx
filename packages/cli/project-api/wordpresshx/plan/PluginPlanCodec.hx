@@ -88,6 +88,57 @@ class PluginPlanCodec {
 		return pages;
 	}
 
+	/**
+		The plugin's post types and taxonomies as text that wphx gives the
+		private compile, where `Posts.find`, `Posts.list` and `Terms.forPost`
+		read the names that the generated registration uses: for each post
+		type a line `postType <class> <name>` followed by ` <field>=<meta key>`
+		for each of its post meta fields, and for each taxonomy a line
+		`taxonomy <class> <name>` followed by ` <post type name>` for each
+		post type it is attached to. Every value is an identifier or a dotted
+		path, so a space separates them.
+	**/
+	public static function contentText(postTypes:Array<PluginPostType>, taxonomies:Array<PluginTaxonomy>):String {
+		final lines:Array<String> = [];
+		for (postType in postTypes) {
+			lines.push(["postType", postType.className, postType.name].concat([for (meta in postType.meta) meta.field + "=" + meta.key]).join(" "));
+		}
+		for (taxonomy in taxonomies) {
+			lines.push(["taxonomy", taxonomy.className, taxonomy.name].concat(taxonomy.postTypes).join(" "));
+		}
+		return lines.join("\n");
+	}
+
+	/** The post types and taxonomies of `contentText`, or null when the text is not what it writes. */
+	public static function readContentText(text:String):Null<ContentLines> {
+		final postTypes:Array<PostTypeLine> = [];
+		final taxonomies:Array<TaxonomyLine> = [];
+		final lines = text.length == 0 ? [] : text.split("\n");
+		for (line in lines) {
+			final words = line.split(" ");
+			if (words.length < 3 || words[1].length == 0 || words[2].length == 0) {
+				return null;
+			}
+			switch words[0] {
+				case "postType":
+					final keys:Array<MetaKeyLine> = [];
+					for (pair in words.slice(3)) {
+						final parts = pair.split("=");
+						if (parts.length != 2 || parts[0].length == 0 || parts[1].length == 0) {
+							return null;
+						}
+						keys.push({field: parts[0], key: parts[1]});
+					}
+					postTypes.push({className: words[1], name: words[2], keys: keys});
+				case "taxonomy":
+					taxonomies.push({className: words[1], name: words[2], postTypes: words.slice(3)});
+				case _:
+					return null;
+			}
+		}
+		return {postTypes: postTypes, taxonomies: taxonomies};
+	}
+
 	/** Each page of `settingsText` as its lines without their prefixes. */
 	public static function settingsLines(pages:Array<PluginSettingsPage>):Array<SettingsPageLines> {
 		return [
@@ -749,6 +800,32 @@ final class PlanCodec<T> {
 		}
 		output.add("\"");
 	}
+}
+
+/** The post types and taxonomies of `PluginPlanCodec.contentText`. */
+typedef ContentLines = {
+	final postTypes:Array<PostTypeLine>;
+	final taxonomies:Array<TaxonomyLine>;
+}
+
+/** One post type of `PluginPlanCodec.contentText`: its class, its name, and the meta key of each post meta field in order. */
+typedef PostTypeLine = {
+	final className:String;
+	final name:String;
+	final keys:Array<MetaKeyLine>;
+}
+
+/** One post meta field of a `PostTypeLine` and its meta key. */
+typedef MetaKeyLine = {
+	final field:String;
+	final key:String;
+}
+
+/** One taxonomy of `PluginPlanCodec.contentText`: its class, its name, and the names of the post types it is attached to. */
+typedef TaxonomyLine = {
+	final className:String;
+	final name:String;
+	final postTypes:Array<String>;
 }
 
 /** One settings page of `PluginPlanCodec.settingsText`: its `page` line and the lines of each setting. */

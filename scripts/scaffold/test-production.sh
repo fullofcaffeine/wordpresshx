@@ -7,18 +7,18 @@ set -euo pipefail
 #             wordpresshx.api and editor entry tests, a second wphx build that must be
 #             byte-identical, a new site typed by Haxe, the pinned Node image
 #   core      site and plugin production checks, generated-output integration
-#   rest, blocks, settings, markup, content
-#             the plugin WordPress lanes ("plugins" names all five)
+#   rest, blocks, settings, markup, content, queries
+#             the plugin WordPress lanes ("plugins" names all six)
 # With no argument every lane runs. CI runs "checks", "core", "rest settings
-# content" and "blocks markup" in four parallel jobs, so each check runs exactly once
+# content" and "blocks markup queries" in four parallel jobs, so each check runs exactly once
 # and no job nears its timeout. Each lane prints its start and its time.
-usage="usage: test-production.sh [all|checks|core|plugins|rest|blocks|settings|markup|content]..."
+usage="usage: test-production.sh [all|checks|core|plugins|rest|blocks|settings|markup|content|queries]..."
 selected=" "
 for lane in "${@:-all}"; do
   case "${lane}" in
-    all) selected+="checks core rest blocks settings markup content " ;;
-    plugins) selected+="rest blocks settings markup content " ;;
-    checks | core | rest | blocks | settings | markup | content) selected+="${lane} " ;;
+    all) selected+="checks core rest blocks settings markup content queries " ;;
+    plugins) selected+="rest blocks settings markup content queries " ;;
+    checks | core | rest | blocks | settings | markup | content | queries) selected+="${lane} " ;;
     *)
       echo "${usage}" >&2
       exit 2
@@ -251,6 +251,11 @@ fi
 if selected_lane content; then
   start_lane content
   python3 "${repository_root}/scripts/scaffold/test-plugin-content.py" "${test_root}/runtime-a"
+  finish_lane
+fi
+if selected_lane queries; then
+  start_lane queries
+  python3 "${repository_root}/scripts/scaffold/test-plugin-queries.py" "${test_root}/runtime-a"
   finish_lane
 fi
 echo "SDK-045 Haxe-first scaffold gate passed (lanes:${selected% })"

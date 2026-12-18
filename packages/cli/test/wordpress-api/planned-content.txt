@@ -1,0 +1,2 @@
+postType apitest.Task api_test_task due=_api_test_due done=_api_test_done estimate=_api_test_estimate pinned=api_pinned
+taxonomy apitest.Topic api_test_topic api_test_task post

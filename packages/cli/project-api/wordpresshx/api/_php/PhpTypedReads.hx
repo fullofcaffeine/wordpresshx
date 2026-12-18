@@ -1,0 +1,336 @@
+package wordpresshx.api._php;
+
+#if php
+import php.NativeAssocArray;
+import php.NativeIndexedArray;
+import wordpresshx.api.Post;
+import wordpresshx.api.PostList;
+import wordpresshx.api.PostOf;
+import wordpresshx.api.PostOrderBy;
+import wordpresshx.api.PostStatus;
+import wordpresshx.api.SortOrder;
+import wordpresshx.api.Term;
+import wordpresshx.api._internal.TypedReads;
+import wordpresshx.api._php.Native;
+
+/** A post that passed the checks of `PhpTypedReads.row`, with its properties for the values read later. */
+private typedef PostRow = {
+	final id:Int;
+	final status:PostStatus;
+	final fields:NativeAssocArray<NativeValue>;
+}
+
+/** The posts a WP_Query found, and the number of all the posts that match. */
+private typedef Found = {
+	final items:NativeIndexedArray<NativeValue>;
+	final total:Int;
+}
+
+/**
+	`Posts.find`, `Posts.list` and `Terms.forPost` on PHP: `get_post`,
+	`new WP_Query`, `get_metadata_raw` and `get_the_terms`, with every value
+	narrowed (see `NativeValue`) before it becomes a typed value.
+
+	A post is kept only when it is a `WP_Post` with an `ID` from 1 to
+	2147483647, the expected post type, a status in `PostStatus`, and, for a
+	status other than `publish`, `current_user_can('read_post', id)`. A list
+	runs one WP_Query with the arguments that `args` builds; when a page past
+	the first finds no post, WordPress counts no posts either, so a second
+	query counts the matching posts without the page, as the core REST API's
+	posts controller does.
+
+	A meta value is the stored value without the registered default
+	(`get_metadata_raw`, whose `get_post_metadata` filter still runs), read
+	with the rules of the generated sanitize callbacks: a `String` field
+	takes a string; an `Int` field an int, or its canonical decimal text,
+	from -2147483648 to 2147483647; a `Bool` field `true`, `'1'` or `1`, and
+	`false`, `''`, `'0'` or `0`. Every other value, and none, reads as the
+	field's default.
+**/
+final class PhpTypedReads {
+	static inline final INT_MAX = 2147483647;
+	static inline final NO_DATE = "0000-00-00 00:00:00";
+
+	public static function find<T>(id:Int, postType:String, meta:Int->T):Null<PostOf<T>> {
+		return typed(Native.get_post(id), postType, meta);
+	}
+
+	public static function list<T>(query:ReadQuery, meta:Int->T):PostList<PostOf<T>> {
+		final perPage = TypedReads.perPage(query.perPage);
+		final found = run(query, perPage);
+		final posts:Array<PostOf<T>> = [];
+		for (value in found.items) {
+			final post = typed(value, query.postType, meta);
+			if (post != null) {
+				posts.push(post);
+			}
+		}
+		return {posts: posts, total: found.total, pages: TypedReads.pages(found.total, perPage)};
+	}
+
+	public static function listCore(query:ReadQuery):PostList<Post> {
+		final perPage = TypedReads.perPage(query.perPage);
+		final found = run(query, perPage);
+		final posts:Array<Post> = [];
+		for (value in found.items) {
+			final post = PhpPosts.read(value);
+			if (post != null && post.type.toString() == query.postType) {
+				posts.push(post);
+			}
+		}
+		return {posts: posts, total: found.total, pages: TypedReads.pages(found.total, perPage)};
+	}
+
+	public static function terms(taxonomy:String, postTypes:Array<String>, id:Int):Null<Array<Term>> {
+		if (row(Native.get_post(id), postTypes) == null) {
+			return null;
+		}
+		final found = Native.get_the_terms(id, taxonomy);
+		if (Native.is_wp_error(found)) {
+			return null;
+		}
+		final terms:Array<Term> = [];
+		// `false` is WordPress's answer for a post without terms; any other value that is not an array reads as none too.
+		if (!Native.is_array(found)) {
+			return terms;
+		}
+		for (value in Native.array_values(found)) {
+			final term = readTerm(value);
+			if (term != null) {
+				terms.push(term);
+			}
+		}
+		return terms;
+	}
+
+	public static function text(postId:Int, key:String, fallback:String):String {
+		final value = Native.get_metadata_raw("post", postId, key, true);
+		return Native.is_string(value) ? Native.strval(value) : fallback;
+	}
+
+	public static function number(postId:Int, key:String, fallback:Int):Int {
+		final value = Native.get_metadata_raw("post", postId, key, true);
+		final known = if (Native.is_int(value)) {
+			Native.intval(value);
+		} else if (Native.is_string(value)) {
+			// Canonical decimal text only, as the generated sanitize callback accepts it: `(string) (int) $value === $value`.
+			final converted = Native.intval(value);
+			Std.string(converted) == Native.strval(value) ? converted : null;
+		} else {
+			null;
+		};
+		return known != null && known >= -INT_MAX - 1 && known <= INT_MAX ? known : fallback;
+	}
+
+	public static function flag(postId:Int, key:String, fallback:Bool):Bool {
+		final value = Native.get_metadata_raw("post", postId, key, true);
+		if (Native.is_bool(value)) {
+			return Native.boolValue(value);
+		}
+		if (Native.is_int(value)) {
+			final number = Native.intval(value);
+			return number == 1 ? true : number == 0 ? false : fallback;
+		}
+		if (Native.is_string(value)) {
+			return switch Native.strval(value) {
+				case "1": true;
+				case "" | "0": false;
+				case _: fallback;
+			};
+		}
+		return fallback;
+	}
+
+	/**
+		The arguments of the WP_Query of `query`, in the order the CLI README
+		lists them. With `counting`, the arguments that count the matching
+		posts of a page past the last one: no `paged`, only ids, one post per
+		page, and no caches to fill, as `WP_REST_Posts_Controller::get_items`
+		counts them.
+	**/
+	public static function args(query:ReadQuery, perPage:Int, counting:Bool):NativeAssocArray<QueryArg> {
+		final status = query.status == null ? PostStatus.Publish : query.status;
+		final order = (query.order == null ? SortOrder.Desc : query.order).toString();
+		final orderBy = new NativeAssocArray<QueryArg>();
+		orderBy[(query.orderBy == null ? PostOrderBy.Date : query.orderBy).toString()] = Native.textArg(order);
+		// The id breaks ties in the same direction, so that pages neither repeat nor skip a post.
+		orderBy["ID"] = Native.textArg(order);
+		final args = new NativeAssocArray<QueryArg>();
+		args["post_type"] = Native.textArg(query.postType);
+		args["post_status"] = Native.textArg(status.toString());
+		args["posts_per_page"] = Native.intArg(counting ? 1 : perPage);
+		if (!counting) {
+			args["paged"] = Native.intArg(TypedReads.page(query.page));
+		}
+		args["orderby"] = Native.mapArg(orderBy);
+		args["ignore_sticky_posts"] = Native.boolArg(true);
+		args["no_found_rows"] = Native.boolArg(false);
+		args["suppress_filters"] = Native.boolArg(false);
+		// As for Posts.query: the database returns only the posts the user may read, so a page holds them.
+		switch status {
+			case Publish:
+			case Private:
+				args["perm"] = Native.textArg("readable");
+			case Draft | Pending | Future:
+				args["perm"] = Native.textArg("editable");
+		}
+		if (query.search != null) {
+			args["s"] = Native.textArg(query.search);
+		}
+		final term = query.term;
+		if (term != null) {
+			final clause = new NativeAssocArray<QueryArg>();
+			clause["taxonomy"] = Native.textArg(query.taxonomy);
+			clause["field"] = Native.textArg("slug");
+			clause["terms"] = Native.listArg(items([Native.textArg(term)]));
+			args["tax_query"] = Native.listArg(items([Native.mapArg(clause)]));
+		}
+		final meta = query.meta;
+		if (meta != null) {
+			final values = new NativeAssocArray<QueryArg>();
+			values["key"] = Native.textArg(meta.key);
+			values["value"] = Native.listArg(items([for (value in meta.values) Native.textArg(value)]));
+			// IN keeps each value as it is: WordPress trims a value compared with `=`. BINARY compares
+			// bytes, as Haxe compares strings, not in the collation's case-insensitive order.
+			values["compare"] = Native.textArg("IN");
+			values["type"] = Native.textArg("BINARY");
+			if (meta.orMissing) {
+				final missing = new NativeAssocArray<QueryArg>();
+				missing["key"] = Native.textArg(meta.key);
+				missing["compare"] = Native.textArg("NOT EXISTS");
+				final either = new NativeAssocArray<QueryArg>();
+				either["relation"] = Native.textArg("OR");
+				either["0"] = Native.mapArg(values);
+				either["1"] = Native.mapArg(missing);
+				args["meta_query"] = Native.mapArg(either);
+			} else {
+				args["meta_query"] = Native.listArg(items([Native.mapArg(values)]));
+			}
+		}
+		if (counting) {
+			args["fields"] = Native.textArg("ids");
+			args["update_post_meta_cache"] = Native.boolArg(false);
+			args["update_post_term_cache"] = Native.boolArg(false);
+		}
+		return args;
+	}
+
+	/**
+		Run the query of `query`. When a page past the first finds no post,
+		WordPress does not count the matching posts (`WP_Query` skips
+		`FOUND_ROWS` for an empty page), so a second query counts them, as
+		the core REST API does.
+	**/
+	static function run(query:ReadQuery, perPage:Int):Found {
+		final fields = Native.queryFields(new WpQuery(args(query, perPage, false)));
+		final posts = PhpPosts.field(fields, "posts");
+		final items = posts != null && Native.is_array(posts) ? Native.array_values(posts) : new NativeIndexedArray<NativeValue>();
+		var total = count(PhpPosts.field(fields, "found_posts"));
+		if (total < 1 && TypedReads.page(query.page) > 1) {
+			total = count(PhpPosts.field(Native.queryFields(new WpQuery(args(query, perPage, true))), "found_posts"));
+		}
+		return {items: items, total: total};
+	}
+
+	/** A number of posts: an int from 0 to 2147483647, or 0. */
+	static function count(value:Null<NativeValue>):Int {
+		if (value == null || !Native.is_int(value)) {
+			return 0;
+		}
+		final number = Native.intval(value);
+		return number >= 0 && number <= INT_MAX ? number : 0;
+	}
+
+	static function items(values:Array<QueryArg>):NativeIndexedArray<QueryArg> {
+		final items = new NativeIndexedArray<QueryArg>();
+		for (value in values) {
+			items.push(value);
+		}
+		return items;
+	}
+
+	/** The post of `postType` that `value` holds, with its title, slug, link, date and meta, or null. */
+	static function typed<T>(value:NativeValue, postType:String, meta:Int->T):Null<PostOf<T>> {
+		final post = row(value, [postType]);
+		if (post == null) {
+			return null;
+		}
+		return {
+			id: post.id,
+			status: post.status,
+			title: PhpPosts.text(PhpPosts.field(post.fields, "post_title")),
+			slug: PhpPosts.text(PhpPosts.field(post.fields, "post_name")),
+			link: link(post.id),
+			dateGmt: dateGmt(post.fields),
+			meta: meta(post.id)
+		};
+	}
+
+	/** The post that `value` holds when it is one of `postTypes` that the user may read, or null. */
+	static function row(value:NativeValue, postTypes:Array<String>):Null<PostRow> {
+		final post = Std.downcast(value, WpPost);
+		if (post == null) {
+			return null;
+		}
+		final fields = Native.get_object_vars(post);
+		final rawId = PhpPosts.field(fields, "ID");
+		if (rawId == null || !Native.is_int(rawId)) {
+			return null;
+		}
+		final id = Native.intval(rawId);
+		final status = PhpPosts.postStatus(PhpPosts.field(fields, "post_status"));
+		if (id < 1 || id > INT_MAX || status == null || postTypes.indexOf(PhpPosts.text(PhpPosts.field(fields, "post_type"))) < 0) {
+			return null;
+		}
+		if (status != PostStatus.Publish && !Native.current_user_can("read_post", id)) {
+			return null;
+		}
+		return {id: id, status: status, fields: fields};
+	}
+
+	static function link(id:Int):String {
+		final value = Native.get_permalink(id);
+		return Native.is_string(value) ? Native.strval(value) : "";
+	}
+
+	/**
+		The date as core REST's `date_gmt`: `post_date_gmt`, or for a draft
+		without one `get_gmt_from_date(post_date)`, then `mysql_to_rfc3339`;
+		`""` for no date.
+	**/
+	static function dateGmt(fields:NativeAssocArray<NativeValue>):String {
+		var gmt = PhpPosts.text(PhpPosts.field(fields, "post_date_gmt"));
+		if (gmt == NO_DATE) {
+			gmt = PhpPosts.text(Native.get_gmt_from_date(PhpPosts.text(PhpPosts.field(fields, "post_date"))));
+		}
+		if (gmt == NO_DATE || gmt == "") {
+			return "";
+		}
+		return PhpPosts.text(Native.mysql_to_rfc3339(gmt));
+	}
+
+	/** The term that `value` holds, or null: a `WP_Term` with a `term_id` from 1 to 2147483647. */
+	static function readTerm(value:NativeValue):Null<Term> {
+		final term = Std.downcast(value, WpTerm);
+		if (term == null) {
+			return null;
+		}
+		final fields = Native.termFields(term);
+		final rawId = PhpPosts.field(fields, "term_id");
+		if (rawId == null || !Native.is_int(rawId)) {
+			return null;
+		}
+		final id = Native.intval(rawId);
+		if (id < 1 || id > INT_MAX) {
+			return null;
+		}
+		final rawParent = PhpPosts.field(fields, "parent");
+		final parent = rawParent != null && Native.is_int(rawParent) ? Native.intval(rawParent) : 0;
+		return {
+			id: id,
+			name: PhpPosts.text(PhpPosts.field(fields, "name")),
+			slug: PhpPosts.text(PhpPosts.field(fields, "slug")),
+			parent: parent >= 0 && parent <= INT_MAX ? parent : 0};
+	}
+}
+#end

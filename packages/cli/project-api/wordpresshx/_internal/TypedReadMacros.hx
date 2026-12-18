@@ -1,0 +1,674 @@
+package wordpresshx._internal;
+
+#if macro
+import haxe.macro.Context;
+import haxe.macro.Expr;
+import haxe.macro.ExprTools;
+import haxe.macro.Type;
+import sys.io.File;
+import wordpresshx.WordPress;
+import wordpresshx._internal.PluginError;
+import wordpresshx._internal.PluginErrors;
+import wordpresshx.plan.PluginPlan;
+import wordpresshx.plan.PluginPlanCodec;
+
+/** The post type that a read names. */
+private enum ReadType {
+	/** `Post` or `Page`: core's post type of this name, `post` or `page`. */
+	CoreType(name:String);
+
+	/** A `Post` record, which is a post or a page. */
+	CoreRecord;
+
+	/**
+		A post type class of the plugin, with its post type name and its post
+		meta. The name is empty where this compile does not know it yet: a
+		compile that types the read before `WordPress.plugin` checks the
+		declaration after typing, and only the private compile writes PHP.
+	**/
+	PluginType(reference:Ref<ClassType>, className:String, name:String, meta:Array<PluginPostMeta>);
+}
+
+/** The post types and taxonomies a compile knows: those `WordPress.plugin` collected, or those of the plan in the private compile. */
+private typedef ContentView = {
+	final postTypes:Array<PostTypeLine>;
+	final taxonomies:Array<TaxonomyLine>;
+
+	/** Whether the names come from the plan, which then must agree with the source. */
+	final planned:Bool;
+}
+
+/** A taxonomy that a read names, resolved: its class, as written, and its name (empty where the compile does not know it yet). */
+private typedef ReadTaxonomy = {
+	final className:String;
+	final written:String;
+	final name:String;
+}
+
+/**
+	The compile-time half of `Posts.find`, `Posts.list` and `Terms.forPost`:
+	each names a post type class or `Post`/`Page`, and a taxonomy class,
+	which these functions check and resolve into the names that
+	WordPress stores, then expand to a call of `TypedReads` with them.
+
+	A post type class gives its post meta here as `PostTypes.of` derives it
+	(`WordPress.postMetaFields`): field, meta key, type and default. Its
+	post type name and a taxonomy's name and post types come from the
+	declarations: in the typing compile from `WordPress.plugin`, which may be
+	typed after the read, so a check that needs it runs after typing; in the
+	private compile, which writes the PHP and does not type the declaration,
+	from the plan (`wordpress-hx-planned-content`), whose meta keys must be
+	the ones the class gives.
+**/
+@:access(wordpresshx.WordPress)
+final class TypedReadMacros {
+	/** The checks of reads typed before `WordPress.plugin` in this compile, run after typing. */
+	static var deferred:Array<ContentView->Void> = [];
+
+	static var checksRegistered = false;
+
+	/** The plan's post types and taxonomies, read once per compile. */
+	static var plannedView:Null<ContentView> = null;
+
+	/** The options of `Posts.list`. */
+	static final LIST_OPTIONS = ["status", "perPage", "page", "orderBy", "order", "search", "term", "meta"];
+
+	/** The type of each option of `Posts.list` that every post type takes. */
+	static final OPTION_TYPES:Map<String, ComplexType> = [
+		"status" => macro :Null<wordpresshx.api.PostStatus>,
+		"perPage" => macro :Null<Int>,
+		"page" => macro :Null<Int>,
+		"orderBy" => macro :Null<wordpresshx.api.PostOrderBy>,
+		"order" => macro :Null<wordpresshx.api.SortOrder>,
+		"search" => macro :Null<String>
+	];
+
+	static inline final ANY_POST_TYPE = "a post type class of the plugin, `Post` or `Page`";
+	static inline final TERM_EXAMPLE = "term: {taxonomy: Topic, slug: \"news\"}";
+
+	public static function find(postType:Null<Expr>, id:Null<Expr>):Expr {
+		final position = Context.currentPos();
+		if (quiet()) {
+			final reference = displayedReference(postType);
+			final record = reference.record;
+			return placeholder([reference.statement, id], macro :Null<$record>);
+		}
+		WordPress.refuseEmptyCall("Posts.find", [postType, id], "Posts.find(Task, id)");
+		requireArgument(postType, "`Posts.find` is called without a post type", "Posts.find(Task, id)", position);
+		requireArgument(id, "`Posts.find` is called without an id", "Posts.find(" + ExprTools.toString(postType) + ", id)", position);
+		final checkedId = macro @:pos(id.pos) ($id : Int);
+		return switch readType(postType, "`Posts.find` post type") {
+			case CoreType(name):
+				final coreType = coreConstant(name);
+				macro wordpresshx.api._internal.TypedReads.findCore($checkedId, $coreType);
+			case CoreRecord:
+				macro null;
+			case PluginType(reference, _, name, meta):
+				final reader = metaReader(reference, meta, postType.pos);
+				macro @:pos(position) wordpresshx.api._internal.TypedReads.find($checkedId, $v{name}, $reader);
+		};
+	}
+
+	public static function list(postType:Null<Expr>, options:Null<Expr>):Expr {
+		final position = Context.currentPos();
+		if (quiet()) {
+			return displayedList(postType, options);
+		}
+		WordPress.refuseEmptyCall("Posts.list", [postType, options], "Posts.list(Task, {perPage: 20})");
+		requireArgument(postType, "`Posts.list` is called without a post type", "Posts.list(Task, {perPage: 20})", position);
+		final type = readType(postType, "`Posts.list` post type");
+		final values = listOptions(options);
+		final fields:Array<ObjectField> = [{field: "postType", expr: macro $v{postTypeName(type)}}];
+		for (name in ["status", "perPage", "page", "orderBy", "order", "search"]) {
+			final value = values.get(name);
+			final optionType = OPTION_TYPES.get(name);
+			fields.push({field: name, expr: value == null ? macro null : macro @:pos(value.pos) ($value : $optionType)});
+		}
+		final term = termFilter(values.get("term"), type);
+		fields.push({field: "taxonomy", expr: macro $v{term.taxonomy}});
+		fields.push({field: "term", expr: term.slug});
+		fields.push({field: "meta", expr: metaFilter(values.get("meta"), type)});
+		final query = {expr: EObjectDecl(fields), pos: position};
+		return switch type {
+			case CoreType(_) | CoreRecord:
+				macro @:pos(position) wordpresshx.api._internal.TypedReads.listCore($query);
+			case PluginType(reference, _, _, meta):
+				final reader = metaReader(reference, meta, postType.pos);
+				macro @:pos(position) wordpresshx.api._internal.TypedReads.list($query, $reader);
+		};
+	}
+
+	public static function termsForPost(taxonomy:Null<Expr>, post:Null<Expr>):Expr {
+		final position = Context.currentPos();
+		if (quiet()) {
+			return placeholder([taxonomy, post], macro :Null<Array<wordpresshx.api.Term>>);
+		}
+		WordPress.refuseEmptyCall("Terms.forPost", [taxonomy, post], "Terms.forPost(Topic, post)");
+		requireArgument(taxonomy, "`Terms.forPost` is called without a taxonomy", "Terms.forPost(Topic, post)", position);
+		requireArgument(post, "`Terms.forPost` is called without a post", "Terms.forPost(" + ExprTools.toString(taxonomy) + ", post)", position);
+		final typedPost = Context.typeExpr(post);
+		final type = recordType(typedPost.t, post);
+		final resolved = readTaxonomy(taxonomy, "`Terms.forPost` taxonomy", type, "`Terms.forPost` reads");
+		final postTypes = switch type {
+			case CoreType(name): [name];
+			case CoreRecord: attachedCoreTypes(resolved);
+			case PluginType(_, _, name, _): [name];
+		};
+		final stored = Context.storeTypedExpr(typedPost);
+		return macro @:pos(position) wordpresshx.api._internal.TypedReads.terms($v{resolved.name}, $v{postTypes}, $stored);
+	}
+
+	/**
+		Whether this compile only answers an editor (a display request) or
+		builds the browser script, where a read neither checks nor resolves:
+		the arguments are typed for the editor's answers, and the read is a
+		value of its type.
+	**/
+	static function quiet():Bool {
+		return WordPress.isDisplayRequest() || WordPress.isEditorCompile();
+	}
+
+	/** Each written argument typed as a statement, then null with the read's type. */
+	static function placeholder(arguments:Array<Null<Expr>>, result:ComplexType):Expr {
+		final statements = [
+			for (argument in arguments)
+				if (argument != null && !WordPress.isNullLiteral(argument)) argument
+		];
+		statements.push(macro(null : $result));
+		return macro $b{statements};
+	}
+
+	/**
+		The post type that a read names, without checking it: the record the
+		read returns (`PostOf<C>` for a class `C`, else `Post`), and the
+		reference typed as a statement, so that the editor can answer about
+		it. A display request or the browser script's compile types the code
+		around the read with them.
+	**/
+	static function displayedReference(postType:Null<Expr>):{record:ComplexType, statement:Null<Expr>} {
+		if (postType == null || WordPress.isNullLiteral(postType)) {
+			return {record: macro :wordpresshx.api.Post, statement: null};
+		}
+		final core = macro @:pos(postType.pos) ($postType : wordpresshx.CorePostType);
+		final asCore = try Context.typeExpr(core) catch (error:haxe.macro.Expr.Error) null;
+		final coreName = asCore == null ? null : WordPress.constantString(asCore);
+		if (coreName == "post" || coreName == "page") {
+			return {record: macro :wordpresshx.api.Post, statement: core};
+		}
+		final reference = try Context.typeExpr(postType) catch (error:haxe.macro.Expr.Error) null;
+		return switch reference == null ? null : WordPress.unwrap(reference).expr {
+			case TTypeExpr(TClassDecl(owner)):
+				final ownerType = Context.toComplexType(TInst(owner, []));
+				{record: macro :wordpresshx.api.PostOf<$ownerType>, statement: postType};
+			case _:
+				{record: macro :wordpresshx.api.Post, statement: postType};
+		};
+	}
+
+	/** `Posts.list` in a display request: the options typed with their types, then null with the result's type. */
+	static function displayedList(postType:Null<Expr>, options:Null<Expr>):Expr {
+		final statements:Array<Expr> = [];
+		final reference = displayedReference(postType);
+		if (reference.statement != null) {
+			statements.push(reference.statement);
+		}
+		final record = reference.record;
+		final result = macro :wordpresshx.api.PostList<$record>;
+		switch options == null ? null : WordPress.unwrapped(options).expr {
+			case EObjectDecl(fields):
+				final common:Array<ObjectField> = [];
+				for (field in fields) {
+					if (OPTION_TYPES.exists(field.field)) {
+						common.push(field);
+					} else {
+						statements.push(field.expr);
+					}
+				}
+				final record = {expr: EObjectDecl(common), pos: options.pos};
+				statements.push(macro final options:wordpresshx.api.PostListOptions = $record);
+			case _:
+				if (options != null && !WordPress.isNullLiteral(options)) {
+					statements.push(options);
+				}
+		}
+		statements.push(macro(null : $result));
+		return macro $b{statements};
+	}
+
+	static function requireArgument(argument:Null<Expr>, problem:String, example:String, position:Position):Void {
+		if (WordPress.isOmitted(argument)) {
+			PluginErrors.DeclarationWithoutArguments.fail(problem, example, position);
+		}
+	}
+
+	/** `PostType.Post` or `PostType.Page` for core's post type `name`. */
+	static function coreConstant(name:String):Expr {
+		return name == "page" ? macro wordpresshx.api.PostType.Page : macro wordpresshx.api.PostType.Post;
+	}
+
+	static function postTypeName(type:ReadType):String {
+		return switch type {
+			case CoreType(name): name;
+			case CoreRecord: "post";
+			case PluginType(_, _, name, _): name;
+		};
+	}
+
+	/**
+		The post type that `expression` names: `Post` or `Page`, or a post
+		type class that `postTypes` of `WordPress.plugin` declares, written
+		directly, as `PostTypes.saved` takes it.
+	**/
+	static function readType(expression:Expr, subject:String):ReadType {
+		final written = PluginError.quote(ExprTools.toString(expression));
+		final castAt = WordPress.castPosition(expression);
+		if (castAt != null) {
+			PluginErrors.PostTypeReferenceForm.fail(subject + " `" + written + "` converts a value, which could name any post type", ANY_POST_TYPE, castAt);
+		}
+		switch WordPress.unwrapped(expression).expr {
+			case EConst(CString(value, _)) if (value == "post" || value == "page"):
+				PluginErrors.PostTypeReferenceForm.fail(subject + " `" + written + "` names core's post type by string",
+					"`" + WordPress.upperFirst(value) + "`", expression.pos);
+			case EConst(CString(_, _)):
+				PluginErrors.PostTypeReferenceForm.fail(subject + " `" + written + "` names a post type by string", ANY_POST_TYPE, expression.pos);
+			case _:
+		}
+		// `Post` and `Page` first, as for `PostTypes.saved`: with `CorePostType` expected, Haxe reads them as its values.
+		final asCore = try {
+			Context.typeExpr(macro @:pos(expression.pos) ($expression : wordpresshx.CorePostType));
+		} catch (error:haxe.macro.Expr.Error) {
+			null;
+		};
+		final core = asCore == null ? null : WordPress.constantString(asCore);
+		if (core == "post" || core == "page") {
+			return CoreType(core);
+		}
+		final asClass = try {
+			Context.typeExpr(expression);
+		} catch (error:haxe.macro.Expr.Error) {
+			null;
+		};
+		return switch asClass == null ? null : WordPress.unwrap(asClass).expr {
+			case TTypeExpr(TClassDecl(reference)):
+				pluginType(reference, written, subject, expression.pos);
+			case _:
+				PluginErrors.PostTypeReferenceForm.fail(subject + " `" + written + "` is not a post type class of the plugin, `Post` or `Page`",
+					ANY_POST_TYPE, expression.pos);
+		};
+	}
+
+	/**
+		A post type class, with its post meta as `PostTypes.of` derives it and
+		its post type name when the compile knows the declarations, which are
+		checked now or after typing.
+	**/
+	static function pluginType(reference:Ref<ClassType>, written:String, subject:String, position:Position):ReadType {
+		final owner = reference.get();
+		final className = owner.pack.concat([owner.name]).join(".");
+		final known = view(position);
+		final declared = known == null ? null : requirePostType(known, className, written, subject, position);
+		if (known == null && (owner.isExtern || owner.isInterface || !owner.isFinal || !owner.meta.has(":structInit"))) {
+			// No post type class has this shape, so the declaration cannot name it.
+			unknownPostType(className, written, subject, position);
+		}
+		final slug = WordPress.requiredDefine("wordpress-hx-project-id", position);
+		final meta = [for (field in WordPress.postMetaFields(owner, className, slug)) field.value];
+		if (declared == null) {
+			defer(later -> {
+				requirePostType(later, className, written, subject, position);
+			});
+			return PluginType(reference, className, "", meta);
+		}
+		if (known.planned) {
+			checkPlannedKeys(declared, meta, className, position);
+		}
+		return PluginType(reference, className, declared.name, meta);
+	}
+
+	static function requirePostType(known:ContentView, className:String, written:String, subject:String, position:Position):PostTypeLine {
+		final declared = Lambda.find(known.postTypes, postType -> postType.className == className);
+		if (declared != null) {
+			return declared;
+		}
+		if (known.planned) {
+			PluginErrors.PlanDiffers.fail("The plugin plan has no post type `" + className + "`, which " + subject + " `" + written + "` reads", position);
+		}
+		return unknownPostType(className, written, subject, position);
+	}
+
+	static function unknownPostType<T>(className:String, written:String, subject:String, position:Position):T {
+		return PluginErrors.UnknownPostTypeReference.fail(subject
+			+ " `"
+			+ written
+			+ "` names the class `"
+			+ className
+			+ "`, which `postTypes` of `WordPress.plugin` does not declare as a post type",
+			WordPress.simpleName(className), "`Post` or `Page`", position);
+	}
+
+	/** The meta keys the plan records for a post type must be those its class gives, since the registration uses the plan's. */
+	static function checkPlannedKeys(planned:PostTypeLine, meta:Array<PluginPostMeta>, className:String, position:Position):Void {
+		final declared = [for (field in meta) field.field];
+		final recorded = [for (key in planned.keys) key.field];
+		if (declared.join(",") != recorded.join(",")) {
+			PluginErrors.PlanDiffers.fail("The plugin plan lists the post meta fields `" + PluginError.quote(recorded.join(", ")) + "` of `" + className
+				+ "`, but the class declares `" + PluginError.quote(declared.join(", ")) + "`",
+				position);
+		}
+		for (index in 0...meta.length) {
+			if (planned.keys[index].key != meta[index].key) {
+				PluginErrors.PlanDiffers.fail("The plugin plan has the meta key `"
+					+ PluginError.quote(planned.keys[index].key)
+					+ "` for `"
+					+ className
+					+ "."
+					+ meta[index].field + "`, but the class gives `" + meta[index].key + "`",
+					position);
+			}
+		}
+	}
+
+	/**
+		The post types and taxonomies this compile knows, or null while
+		`WordPress.plugin` has not been typed yet. A PHP compile is the
+		private compile, which reads them from the plan.
+	**/
+	static function view(position:Position):Null<ContentView> {
+		if (Context.defined("php")) {
+			return planned(position);
+		}
+		final plugin = WordPress.collected;
+		return plugin == null ? null : collectedView(plugin);
+	}
+
+	static function collectedView(plugin:PluginPlan):ContentView {
+		final text = PluginPlanCodec.contentText(plugin.postTypes, plugin.taxonomies);
+		final lines = PluginPlanCodec.readContentText(text);
+		if (lines == null) {
+			return PluginErrors.WordPressHxDefect.fail("the post types and taxonomies of `WordPress.plugin` do not read back", Context.currentPos());
+		}
+		return {postTypes: lines.postTypes, taxonomies: lines.taxonomies, planned: false};
+	}
+
+	static function planned(position:Position):ContentView {
+		final known = plannedView;
+		if (known != null) {
+			return known;
+		}
+		final path = WordPress.requiredDefine("wordpress-hx-planned-content", position);
+		final lines = PluginPlanCodec.readContentText(File.getContent(path));
+		if (lines == null) {
+			return PluginErrors.WordPressHxDefect.fail("wphx cannot read the post types and taxonomies that it wrote for the plugin's reads", position);
+		}
+		final read:ContentView = {postTypes: lines.postTypes, taxonomies: lines.taxonomies, planned: true};
+		plannedView = read;
+		return read;
+	}
+
+	/** Run `check` after typing, with the declarations that `WordPress.plugin` collected by then. */
+	static function defer(check:ContentView->Void):Void {
+		deferred.push(check);
+		if (checksRegistered) {
+			return;
+		}
+		checksRegistered = true;
+		Context.onAfterTyping(_ -> {
+			final plugin = WordPress.collected;
+			// A compile that types no plugin, such as the tests of `wphx test`, leaves the checks to the build's typing compile.
+			if (plugin == null) {
+				return;
+			}
+			final known = collectedView(plugin);
+			for (check in deferred) {
+				check(known);
+			}
+		});
+	}
+
+	/** The function that builds a post's meta, an instance of the post type class, from the post id. */
+	static function metaReader(reference:Ref<ClassType>, meta:Array<PluginPostMeta>, position:Position):Expr {
+		final fields:Array<ObjectField> = [
+			for (field in meta)
+				{
+					field: field.field,
+					expr: switch field.kind {
+						case StringMeta(fallback): macro wordpresshx.api._internal.TypedReads.text(postId, $v{field.key}, $v{fallback});
+						case IntMeta(fallback): macro wordpresshx.api._internal.TypedReads.number(postId, $v{field.key}, $v{fallback});
+						case BoolMeta(fallback): macro wordpresshx.api._internal.TypedReads.flag(postId, $v{field.key}, $v{fallback});
+					}
+				}
+		];
+		final record = {expr: EObjectDecl(fields), pos: position};
+		final ownerType = Context.toComplexType(TInst(reference, []));
+		return macro @:pos(position) (postId:Int) -> ($record : $ownerType);
+	}
+
+	/** The options object of `Posts.list` by option, each written once; empty when it is left out. */
+	static function listOptions(options:Null<Expr>):Map<String, Expr> {
+		final values = new Map<String, Expr>();
+		if (options == null || WordPress.isNullLiteral(options)) {
+			return values;
+		}
+		switch WordPress.unwrapped(options).expr {
+			case EObjectDecl(fields):
+				for (field in fields) {
+					if (LIST_OPTIONS.indexOf(field.field) < 0) {
+						PluginErrors.UnknownOption.fail("`Posts.list` has no option `" + field.field + "`", field.field,
+							PluginError.optionChoice(field.field, LIST_OPTIONS, "Posts.list"), field.expr.pos);
+					}
+					if (values.exists(field.field)) {
+						PluginErrors.OptionTwice.fail("`Posts.list` sets `" + field.field + "` twice", field.field, field.expr.pos);
+					}
+					values.set(field.field, field.expr);
+				}
+			case _:
+				PluginErrors.OptionsNotObject.fail("`Posts.list` options are `" + PluginError.quote(ExprTools.toString(options)) + "`, not an object literal",
+					"Posts.list(Task, {perPage: 20})", options.pos);
+		}
+		return values;
+	}
+
+	/** The taxonomy name and the slug of `term`: `{taxonomy: Topic, slug: value}`; an empty name and null without one. */
+	static function termFilter(term:Null<Expr>, type:ReadType):{taxonomy:String, slug:Expr} {
+		if (term == null || WordPress.isNullLiteral(term)) {
+			return {taxonomy: "", slug: macro null};
+		}
+		final fields = switch WordPress.unwrapped(term).expr {
+			case EObjectDecl(fields): fields;
+			case _:
+				PluginErrors.QueryFilterForm.fail("`Posts.list` `term` is `" + PluginError.quote(ExprTools.toString(term))
+					+ "`, not an object literal with `taxonomy` and `slug`", "term",
+					TERM_EXAMPLE, term.pos);
+		};
+		final names = [for (field in fields) field.field];
+		if (names.length != 2 || names.indexOf("taxonomy") < 0 || names.indexOf("slug") < 0) {
+			final shown = names.length == 0 ? "no field" : "`" + names.join("`, `") + "`";
+			PluginErrors.QueryFilterForm.fail("`Posts.list` `term` has " + shown + ", not `taxonomy` and `slug`", "term", TERM_EXAMPLE, term.pos);
+		}
+		final taxonomy = Lambda.find(fields, field -> field.field == "taxonomy").expr;
+		final slug = Lambda.find(fields, field -> field.field == "slug").expr;
+		final resolved = readTaxonomy(taxonomy, "`Posts.list` `term` taxonomy", type, "`Posts.list` reads");
+		return {taxonomy: resolved.name, slug: macro @:pos(slug.pos) ($slug : Null<String>)};
+	}
+
+	/**
+		The filter of `meta`, `{field: value}` for one post meta field of the
+		post type class, as a call of the `TypedReads` function of the field's
+		type; null without one.
+	**/
+	static function metaFilter(filter:Null<Expr>, type:ReadType):Expr {
+		if (filter == null || WordPress.isNullLiteral(filter)) {
+			return macro null;
+		}
+		final meta = switch type {
+			case CoreType(_) | CoreRecord: [];
+			case PluginType(_, _, _, meta): meta;
+		};
+		final shownType = switch type {
+			case CoreType(name): "`" + WordPress.upperFirst(name) + "`";
+			case CoreRecord: "`Post`";
+			case PluginType(_, className, _, _): "the post type class `" + className + "`";
+		};
+		if (meta.length == 0) {
+			PluginErrors.MetaFilterWithoutMeta.fail("`Posts.list` of " + shownType + " sets `meta`, but " + shownType + " has no post meta", filter.pos);
+		}
+		final exampleValue = switch meta[0].kind {
+			case StringMeta(_): "\"\"";
+			case IntMeta(_): "0";
+			case BoolMeta(_): "false";
+		};
+		final example = "meta: {" + meta[0].field + ": " + exampleValue + "}";
+		final fields = switch WordPress.unwrapped(filter).expr {
+			case EObjectDecl(fields): fields;
+			case _:
+				PluginErrors.QueryFilterForm.fail("`Posts.list` `meta` is `" + PluginError.quote(ExprTools.toString(filter)) + "`, not an object literal",
+					"meta", example, filter.pos);
+		};
+		for (field in fields) {
+			if (!Lambda.exists(meta, known -> known.field == field.field)) {
+				PluginErrors.MetaFilterUnknownField.fail("`Posts.list` `meta` names `" + field.field + "`, which " + shownType + " does not have",
+					field.field, PluginError.nameChoice(field.field, [for (known in meta) known.field]), field.expr.pos);
+			}
+		}
+		if (fields.length != 1) {
+			final shown = fields.length == 0 ? "no field" : fields.length + " fields, `" + [for (field in fields) field.field].join("` and `") + "`";
+			PluginErrors.MetaFilterFieldCount.fail("`Posts.list` `meta` names " + shown + ", and a query filters by one", example,
+				fields.length == 0 ? filter.pos : fields[1].expr.pos);
+		}
+		final value = fields[0].expr;
+		final field = Lambda.find(meta, known -> known.field == fields[0].field);
+		return switch field.kind {
+			case StringMeta(fallback):
+				macro wordpresshx.api._internal.TypedReads.textMatch($v{field.key}, @:pos(value.pos) ($value : Null<String>), $v{fallback});
+			case IntMeta(fallback):
+				macro wordpresshx.api._internal.TypedReads.numberMatch($v{field.key}, @:pos(value.pos) ($value : Null<Int>), $v{fallback});
+			case BoolMeta(fallback):
+				macro wordpresshx.api._internal.TypedReads.flagMatch($v{field.key}, @:pos(value.pos) ($value : Null<Bool>), $v{fallback});
+		};
+	}
+
+	/**
+		The taxonomy class `expression` names, which `taxonomies` of
+		`WordPress.plugin` must declare and attach to the post type of `type`.
+	**/
+	static function readTaxonomy(expression:Expr, subject:String, type:ReadType, reader:String):ReadTaxonomy {
+		final written = PluginError.quote(ExprTools.toString(expression));
+		final anyTaxonomy = "a taxonomy class of the plugin";
+		final castAt = WordPress.castPosition(expression);
+		if (castAt != null) {
+			PluginErrors.TaxonomyReferenceForm.fail(subject + " `" + written + "` converts a value, which could name any taxonomy", anyTaxonomy, castAt);
+		}
+		switch WordPress.unwrapped(expression).expr {
+			case EConst(CString(_, _)):
+				PluginErrors.TaxonomyReferenceForm.fail(subject + " `" + written + "` names a taxonomy by string", anyTaxonomy, expression.pos);
+			case _:
+		}
+		final typed = try {
+			Context.typeExpr(expression);
+		} catch (error:haxe.macro.Expr.Error) {
+			null;
+		};
+		final className = switch typed == null ? null : WordPress.unwrap(typed).expr {
+			case TTypeExpr(TClassDecl(reference)): reference.get().pack.concat([reference.get().name]).join(".");
+			case _:
+				PluginErrors.TaxonomyReferenceForm.fail(subject + " `" + written + "` is not a taxonomy class of the plugin", anyTaxonomy, expression.pos);
+		};
+		final position = expression.pos;
+		final check = (known:ContentView) -> checkTaxonomy(known, className, written, subject, type, reader, position);
+		final known = view(position);
+		if (known == null) {
+			defer(later -> {
+				check(later);
+			});
+			return {className: className, written: written, name: ""};
+		}
+		return {className: className, written: written, name: check(known).name};
+	}
+
+	/** The declared taxonomy of `className`, after checking that it is attached to the post type of `type`. */
+	static function checkTaxonomy(known:ContentView, className:String, written:String, subject:String, type:ReadType, reader:String,
+			position:Position):TaxonomyLine {
+		final declared = Lambda.find(known.taxonomies, taxonomy -> taxonomy.className == className);
+		final readShown = switch type {
+			case CoreType(name): WordPress.upperFirst(name);
+			case CoreRecord: "Post";
+			case PluginType(_, typeClass, _, _): WordPress.simpleName(typeClass);
+		};
+		if (declared == null) {
+			if (known.planned) {
+				PluginErrors.PlanDiffers.fail("The plugin plan has no taxonomy `" + className + "`, which " + subject + " `" + written + "` reads", position);
+			}
+			PluginErrors.UnknownTaxonomyReference.fail(subject
+				+ " `"
+				+ written
+				+ "` names the class `"
+				+ className
+				+ "`, which `taxonomies` of `WordPress.plugin` does not declare as a taxonomy",
+				WordPress.simpleName(className), readShown, position);
+		}
+		final targets = switch type {
+			case CoreRecord: ["post", "page"];
+			case CoreType(name): [name];
+			case PluginType(_, typeClass, _, _):
+				final postType = Lambda.find(known.postTypes, postType -> postType.className == typeClass);
+				// A post type that is not declared has been refused, or will be by its own check.
+				postType == null ? [] : [postType.name];
+		};
+		if (targets.length > 0 && !Lambda.exists(targets, target -> declared.postTypes.indexOf(target) >= 0)) {
+			final attached = declared.postTypes.length == 0 ? "no post type" : "`" + declared.postTypes.join("`, `") + "`";
+			final read = targets.length == 1 ? "`" + targets[0] + "`" : "`post` or `page`";
+			PluginErrors.TaxonomyNotAttached.fail(subject + " `" + written + "` is attached to " + attached + ", not to " + read + ", which " + reader,
+				readShown, WordPress.simpleName(className), position);
+		}
+		return declared;
+	}
+
+	/** The core post types of a `Post` record that `taxonomy` is attached to, `post`, `page` or both; empty where the compile does not know it yet. */
+	static function attachedCoreTypes(taxonomy:ReadTaxonomy):Array<String> {
+		final known = view(Context.currentPos());
+		if (known == null) {
+			return [];
+		}
+		final declared = Lambda.find(known.taxonomies, line -> line.className == taxonomy.className);
+		return declared == null ? [] : [for (name in ["post", "page"]) if (declared.postTypes.indexOf(name) >= 0) name];
+	}
+
+	/**
+		The post type of a post record that `Posts.find` or `Posts.list`
+		returns: `PostOf<C>` for the post type class `C`, through typedefs and
+		`Null`, or `Post` for core's posts and pages.
+	**/
+	static function recordType(type:Type, post:Expr):ReadType {
+		var current = type;
+		while (true) {
+			switch current {
+				case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
+					current = inner;
+				case TType(reference, parameters):
+					final definition = reference.get();
+					final path = definition.pack.concat([definition.name]).join(".");
+					if (path == "wordpresshx.api.Post") {
+						return CoreRecord;
+					}
+					if (path == "wordpresshx.api.PostOf" && parameters.length == 1) {
+						switch Context.follow(parameters[0]) {
+							case TInst(owner, []):
+								return pluginType(owner, PluginError.quote(ExprTools.toString(post)), "`Terms.forPost` post", post.pos);
+							case _:
+						}
+					}
+					current = Context.follow(current, true);
+				case TLazy(resolve):
+					current = resolve();
+				case TMono(reference) if (reference.get() != null):
+					current = reference.get();
+				case _:
+					break;
+			}
+		}
+		return PluginErrors.TermsPostNotRead.fail("`Terms.forPost` post `" + PluginError.quote(ExprTools.toString(post)) + "` has the type `"
+			+ PluginError.typeText(type) + "`, not `PostOf<T>` or `Post`",
+			post.pos);
+	}
+}
+#end
