@@ -4,7 +4,7 @@ import haxe.Exception;
 import wordpresshx.plan.PluginPlan;
 
 /**
-	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v22`, defined once
+	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v23`, defined once
 	for both directions. The `WordPress.plugin` macro writes a plan with
 	`write` (in the Haxe macro interpreter), and `wphx` reads it back with
 	`read` (in Node).
@@ -23,7 +23,7 @@ import wordpresshx.plan.PluginPlan;
 	`r.field(...)` line to its record here.
 **/
 class PluginPlanCodec {
-	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v22";
+	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v23";
 
 	/** The plan as one line of JSON, without the final line feed. */
 	public static function write(plan:PluginPlan):String {

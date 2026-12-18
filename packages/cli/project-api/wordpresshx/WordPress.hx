@@ -1207,19 +1207,23 @@ final class PostTypes {
 		hooks: [Hook.action(PostTypes.restSaved(Task), Tasks.onRestSave)] // onRestSave(postId:Int, creating:Bool):Void
 		```
 
-		It runs only for a save through the REST API, which the block editor
-		uses to save a post: not for `wp_insert_post` or `wp_update_post`
-		from PHP, such as an import or another plugin's code, for which
-		`saved` runs. There, `saved` runs first, before the terms and meta
-		are written, and then this, so a callback here reads the post's new
-		terms and meta, such as with `Posts.find` and `Terms.forPost`.
+		It runs only for a create or update through the REST posts endpoint,
+		which the block editor uses to save a post: not for `wp_insert_post`
+		or `wp_update_post` from PHP, such as an import, the classic editor,
+		Quick Edit or another plugin's code, and not for the block editor's
+		autosaves, for all of which only `saved` runs. In a REST save, `saved`
+		runs first, before the terms and meta are written, and then this, so
+		a callback here reads the post's new terms and meta, such as with
+		`Posts.find` and `Terms.forPost`. A REST save that fails on its terms
+		or meta answers with the error and does not run this.
 
 		The post type is a post type class that `postTypes` of
 		`WordPress.plugin` declares, or `Post` or `Page`. WordPress passes the
 		`WP_Post`, the `WP_REST_Request` and whether the request created the
 		post; the callback takes the post's ID, read from the `WP_Post`, and
 		may take that flag too: `onRestSave(postId:Int, creating:Bool)`, true
-		for a create (`POST` to the collection) and false for an update.
+		for a create (`POST` to the collection) and false for an update, the
+		opposite of `saved`'s `update`, as in WordPress.
 
 		It names a hook only as the hook of `Hook.action`: anywhere else it is
 		the error `WPHX7025`.
@@ -5621,23 +5625,20 @@ final class WordPress {
 		// One declaration per post type, however its reference is written: `recordContract` refuses two that differ.
 		final declared = Lambda.find(declaredPostTypes, postType -> postType.name == name);
 		final reference = declared == null ? upperFirst(name) : simpleName(declared.className);
-		final int = Context.getType("Int");
-		final bool = Context.getType("Bool");
-		return call.field == "saved" ? {
-			name: PluginPlanRules.SAVED_HOOK_PREFIX + name,
+		final saved = call.field == "saved";
+		return {name: (saved ? PluginPlanRules.SAVED_HOOK_PREFIX : PluginPlanRules.REST_SAVED_HOOK_PREFIX) + name,
 			isFilter: false,
-			arguments: [{name: "postId", t: int}, {name: "update", t: bool}],
+			arguments: [
+				{name: "postId", t: Context.getType("Int")},
+				{name: saved ? "update" : "creating", t: Context.getType("Bool")}
+			],
 			result: Context.getType("Void"),
-			declaration: label + "(" + reference + ")",
-			layout: PluginPlanRules.SAVED_HOOK_ARGUMENTS
-		} : {
-			name: PluginPlanRules.REST_SAVED_HOOK_PREFIX + name,
-			isFilter: false,
-			arguments: [{name: "postId", t: int}, {name: "creating", t: bool}],
-			result: Context.getType("Void"),
-			declaration: label + "(" + reference + ")",
-			layout: PluginPlanRules.REST_SAVED_HOOK_ARGUMENTS
-			};
+			declaration: label
+			+ "("
+			+ reference
+			+ ")",
+			layout: saved ? PluginPlanRules.SAVED_HOOK_ARGUMENTS : PluginPlanRules.REST_SAVED_HOOK_ARGUMENTS
+		};
 	}
 
 	/**
@@ -7453,24 +7454,24 @@ final class WordPress {
 
 	/**
 		Where a hook passes a callback's parameters, as a report shows it,
-		such as `postId:Int at 1, update:Bool at 3`: the place of each, from
-		1, and what is passed there (`PostId` for the ID of a `WP_Post`). A
-		hook passes most callbacks their parameters as its first arguments;
-		`PostTypes.saved` and `PostTypes.restSaved` pass them around arguments
-		that no callback takes.
+		such as `postId as argument 1, update as argument 3`: the place of
+		each, from 1, and whether the parameter is the ID of the `WP_Post`
+		there. A hook passes most callbacks their parameters as its first
+		arguments; `PostTypes.saved` and `PostTypes.restSaved` pass them
+		around arguments that no callback takes.
 	**/
 	static function adapterArguments(contract:HookContract, parameters:Array<PluginHookParameter>):String {
 		final layout = contract.layout;
 		if (layout == null) {
 			return [
 				for (index => parameter in parameters)
-					parameter.name + ":" + parameter.type + " at " + (index + 1)
+					parameter.name + " as argument " + (index + 1)
 			].join(", ");
 		}
 		final taken = PluginPlanRules.takenArguments(layout, parameters.length);
 		return [
 			for (index => position in taken)
-				parameters[index].name + ":" + layout[position].type + " at " + (position + 1)
+				parameters[index].name + (layout[position].type == ContractPostId ? " as the ID of the WP_Post in argument " : " as argument ") + (position + 1)
 		].join(", ");
 	}
 
@@ -10950,8 +10951,11 @@ final class WordPress {
 			}
 			final type = nativeType(argument.t, type -> parameter + " has type `" + type + "`", display, position);
 			if (!Context.unify(expected.t, argument.t)) {
+				// PostTypes.saved and PostTypes.restSaved: WordPress passes an argument that no callback takes before the flag.
+				final layout = contract.layout;
+				final place = layout == null ? index + 1 : PluginPlanRules.takenArguments(layout, index + 1)[index] + 1;
 				PluginErrors.ParameterTypeDiffers.fail(parameter + " has type `" + type + "`, but `" + contract.name + "` passes `" + expected.name + ":"
-					+ PluginError.typeText(expected.t) + "` at position " + (index + 1),
+					+ PluginError.typeText(expected.t) + "` at position " + place,
 					argument.name, PluginError.typeText(expected.t), position);
 			}
 			parameters.push({name: argument.name, type: type});

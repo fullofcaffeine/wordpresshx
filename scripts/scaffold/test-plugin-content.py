@@ -507,6 +507,26 @@ PLAN_TAMPERING = (
         "plugin hook contract rest_after_insert_shop_order is the contract of a saved post of shop_order, which is not a post type "
         "of the plugin, post or page",
     ),
+    # A callback is checked against the arguments that the contract does not skip, in order.
+    (
+        '"methodName":"noteRestSave","parameters":[{"name":"postId","type":"Int"},{"name":"creating","type":"Bool"}]',
+        '"methodName":"noteRestSave","parameters":[{"name":"postId","type":"Int"},{"name":"creating","type":"Int"}]',
+        "plugin hook callback task.board.Tasks.noteRestSave parameter creating does not match rest_after_insert_task_board_task",
+    ),
+    (
+        '"methodName":"noteSave","parameters":[{"name":"postId","type":"Int"},{"name":"update","type":"Bool"}]',
+        '"methodName":"noteSave","parameters":[{"name":"postId","type":"Int"},{"name":"update","type":"Bool"},{"name":"extra","type":"Bool"}]',
+        "plugin hook callback task.board.Tasks.noteSave takes more arguments than save_post_task_board_task passes",
+    ),
+    # countSave also on rest_after_insert_<type>, where the post ID is the WP_Post's: its one adapter cannot serve both.
+    (
+        '"hook":"the_title","kind":"filter","priority":10}]',
+        '"hook":"the_title","kind":"filter","priority":10},{"callback":{"className":"task.board.Tasks","endColumn":3,"endLine":22,'
+        '"methodName":"countSave","parameters":[{"name":"postId","type":"Int"}],"returnType":"Void","settings":[],'
+        '"sourcePath":"src/task/board/Tasks.hx","startColumn":2,"startLine":19},"hook":"rest_after_insert_task_board_task",'
+        '"kind":"action","priority":10}]',
+        "plugin hook callback task.board.Tasks.countSave is registered on hooks that pass its parameters from different places",
+    ),
     # PHP method names ignore case: dUe would share the generated methods of due.
     (
         '"field":"done"',

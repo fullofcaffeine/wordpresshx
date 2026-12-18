@@ -137,8 +137,9 @@ class PrivateBridge {
 	 * @param mixed $creating Value passed by the hook caller.
 	 */
 	public static function restSaved($postId = null, $unused2 = null, $creating = null): void {
-		if ( $postId instanceof \WP_Post && $postId->ID >= 1 && $postId->ID <= 2147483647 && \is_bool( $creating ) ) {
-			\Acme\Probe\Runtime\Site::restSaved( $postId->ID, $creating );
+		$postId = $postId instanceof \WP_Post ? $postId->ID : null;
+		if ( \is_int( $postId ) && $postId >= 1 && $postId <= 2147483647 && \is_bool( $creating ) ) {
+			\Acme\Probe\Runtime\Site::restSaved( $postId, $creating );
 			return;
 		}
 		if ( self::$reporting ) {
@@ -160,8 +161,9 @@ class PrivateBridge {
 	 * @param mixed $postId Value passed by the hook caller.
 	 */
 	public static function firstRestSave($postId = null): void {
-		if ( $postId instanceof \WP_Post && $postId->ID >= 1 && $postId->ID <= 2147483647 ) {
-			\Acme\Probe\Runtime\Site::firstRestSave( $postId->ID );
+		$postId = $postId instanceof \WP_Post ? $postId->ID : null;
+		if ( \is_int( $postId ) && $postId >= 1 && $postId <= 2147483647 ) {
+			\Acme\Probe\Runtime\Site::firstRestSave( $postId );
 			return;
 		}
 		if ( self::$reporting ) {
@@ -170,6 +172,31 @@ class PrivateBridge {
 		self::$reporting = true;
 		try {
 			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::firstRestSave', 'Probe Plugin (probe-plugin): rest_after_insert_probe_task passed arguments that do not match (WP_Post $postId); firstRestSave was skipped.', '1.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
+		self::$reporting = false;
+	}
+
+	/**
+	 * Calls keepSave when the hook passes (int $postId, mixed $unused2_, bool $unused2); otherwise does nothing.
+	 *
+	 * @param mixed $postId Value passed by the hook caller.
+	 * @param mixed $unused2_ Value passed by the hook caller.
+	 * @param mixed $unused2 Value passed by the hook caller.
+	 */
+	public static function keepSave($postId = null, $unused2_ = null, $unused2 = null): void {
+		if ( ( \is_int( $postId ) || ( \is_string( $postId ) && (string) (int) $postId === $postId ) ) && (int) $postId >= -2147483648 && (int) $postId <= 2147483647 && \is_bool( $unused2 ) ) {
+			\Acme\Probe\Runtime\Site::keepSave( (int) $postId, $unused2 );
+			return;
+		}
+		if ( self::$reporting ) {
+			return;
+		}
+		self::$reporting = true;
+		try {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::keepSave', 'Probe Plugin (probe-plugin): save_post_probe_task passed arguments that do not match (int $postId, mixed $unused2_, bool $unused2); keepSave was skipped.', '1.0.0' );
 		} catch ( \Throwable $error ) {
 			self::$reporting = false;
 			throw $error;

@@ -63,13 +63,22 @@ class PluginPlanTools {
 		return [
 			for (index in 0...last + 1) {
 				final position = taken.indexOf(index);
-				position < 0 ? {name: "unused" + (index + 1), type: ContractSkipped, parameter: null} : {
+				position < 0 ? {name: unusedName(callback, index), type: ContractSkipped, parameter: null} : {
 					name: callback.parameters[position].name,
 					type: contract.parameters[index].type,
 					parameter: position
 				};
 			}
 		];
+	}
+
+	/** The adapter's name for the skipped argument at `index`: `unused<place>`, with `_` added while a parameter of the callback has it. */
+	static function unusedName(callback:PluginHookCallback, index:Int):String {
+		var name = "unused" + (index + 1);
+		while (Lambda.exists(callback.parameters, parameter -> parameter.name == name)) {
+			name += "_";
+		}
+		return name;
 	}
 
 	static function contractValue(type:PluginHookValue, callback:PluginHookCallback):PluginContractValue {

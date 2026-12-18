@@ -92,17 +92,10 @@ class PluginHookAdapter {
 		// callArguments lists the hook arguments first, in the order of
 		// callback.parameters, then the settings objects. An Int hook argument
 		// is passed as `(int) $name`, because hookIntCheck also accepts its
-		// decimal string, and a WP_Post as `$name->ID`.
+		// decimal string; a WP_Post's variable holds its ID by then (postIds).
 		final call = PhpStaticCall("\\" + privateClass, callback.methodName, [
 			for (index => argument in callArguments(callback.parameters, callback.settings, settingsObject))
-				if (index >= taken.length) argument else switch taken[index].type {
-					case ContractInt:
-						PhpCastInt(argument);
-					case ContractPostId:
-						PhpObjectProperty(argument, "ID");
-					case ContractString | ContractBool | ContractSkipped:
-						argument;
-				}
+				index < taken.length && taken[index].type == ContractInt ? PhpCastInt(argument) : argument
 		]);
 		final typedCall:PhpStmt = switch callback.returnType {
 			case HookVoid: PhpExprStmt(call);
@@ -127,6 +120,12 @@ class PluginHookAdapter {
 			for (parameter in hookParameters)
 				if (missingIsFalse && parameter.type == ContractBool) PhpIf(PhpBinop("===", PhpString(""), PhpVar(parameter.name)),
 					[PhpAssign(PhpVar(parameter.name), PhpBool(false))])
+		];
+		// A WP_Post's variable takes its ID, or null for any other value, before the checks.
+		final postIds:Array<PhpStmt> = [
+			for (parameter in hookParameters)
+				if (parameter.type == ContractPostId) PhpAssign(PhpVar(parameter.name),
+					PhpTernary(PhpInstanceOf(PhpVar(parameter.name), "\\WP_Post"), PhpObjectProperty(PhpVar(parameter.name), "ID"), PhpNull))
 		];
 		var matches:Null<PhpExpr> = null;
 		for (parameter in hookParameters) {
@@ -161,7 +160,7 @@ class PluginHookAdapter {
 		final reporting = PhpStaticProperty("self", REPORTING);
 		final skip:PhpStmt = isFilter ? PhpReturn(PhpVar(hookParameters[0].name)) : PhpReturnVoid;
 		// PHP's finally, written as a catch that clears the flag and rethrows.
-		final body:Array<PhpStmt> = missing.concat([
+		final body:Array<PhpStmt> = missing.concat(postIds).concat([
 			PhpIf(matches, matched),
 			PhpIf(reporting, [skip]),
 			PhpAssign(reporting, PhpBool(true)),
@@ -196,19 +195,17 @@ class PluginHookAdapter {
 	}
 
 	/**
-		`chain` (when not null) and a PHP condition that holds when a hook
-		argument `value` is a `WP_Post` whose `ID` is from 1 to 2147483647,
-		which the adapter passes to the callback as its post ID. WordPress
-		declares `WP_Post::$ID` an int and `get_post()` casts it, so the
-		adapter trusts its type, as PHPStan does
-		(`treatPhpDocTypesAsCertain`); it checks the range, because a post
-		that is not saved has ID 0 and a 64-bit site can hold an ID beyond
-		Haxe's `Int`.
+		`chain` (when not null) and a PHP condition that holds when `id`,
+		the `ID` of the `WP_Post` that the hook passed or null for any other
+		value, is an int from 1 to 2147483647, which the adapter passes to
+		the callback as its post ID. WordPress declares `WP_Post::$ID` an int
+		and `get_post()` casts it, but other code can build a `WP_Post` from
+		a database row, whose ID is a string: that is refused, as are a post
+		that is not saved (ID 0) and an ID beyond Haxe's `Int`.
 	**/
-	public static function postIdCheck(chain:Null<PhpExpr>, value:PhpExpr):PhpExpr {
-		final id = PhpObjectProperty(value, "ID");
+	public static function postIdCheck(chain:Null<PhpExpr>, id:PhpExpr):PhpExpr {
 		final checks = [
-			PhpInstanceOf(value, "\\WP_Post"),
+			PhpFunctionCall("\\is_int", [id]),
 			PhpBinop(">=", id, PhpInt(1)),
 			PhpBinop("<=", id, PhpInt(WordPressRestArgument.INT32_MAXIMUM))
 		];

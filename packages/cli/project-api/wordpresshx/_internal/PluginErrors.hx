@@ -331,7 +331,7 @@ final class PluginErrors {
 		"Pass the public static method that WordPress calls as the second argument, such as `{example}`");
 
 	public static final CallbackArgumentsDiffer = entry1("WPHX7122",
-		"A callback is registered on two hooks that pass its parameters from different places, and WordPress calls each method in one way",
+		"A callback is registered on two hooks that pass its parameters from different places, and the generated plugin calls each method in one way",
 		"Register another public static method on `{hook}`");
 
 	// WPHX72nn: REST routes.

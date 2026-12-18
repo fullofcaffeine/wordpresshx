@@ -1703,7 +1703,7 @@ own names; the error message fills it in.
 | <a id="wphx7119"></a>`WPHX7119` | A declaration replaces the contract that `CoreHooks` gives a WordPress hook. | Use `{field}` in place of this declaration if its contract fits the plugin. |
 | <a id="wphx7120"></a>`WPHX7120` | A declared WordPress hook has no contract in `CoreHooks`, because WordPress passes it values of other types than it documents. | Check that this contract fits every call of `{hook}`. |
 | <a id="wphx7121"></a>`WPHX7121` | A hook registration names no callback. | Pass the public static method that WordPress calls as the second argument, such as `{example}`. |
-| <a id="wphx7122"></a>`WPHX7122` | A callback is registered on two hooks that pass its parameters from different places, and WordPress calls each method in one way. | Register another public static method on `{hook}`. |
+| <a id="wphx7122"></a>`WPHX7122` | A callback is registered on two hooks that pass its parameters from different places, and the generated plugin calls each method in one way. | Register another public static method on `{hook}`. |
 | <a id="wphx7201"></a>`WPHX7201` | A route call, such as `Rest.get`, is given one object in place of its path, permission and handler. | Pass the path, the permission and the handler as three arguments, such as `{example}`. |
 | <a id="wphx7202"></a>`WPHX7202` | A route declares no permission, which WordPress requires of every route. | Pass `Public` or `UserCan` as the second argument, such as `{example}`. |
 | <a id="wphx7203"></a>`WPHX7203` | A route declares no handler. | Pass the public static method that serves the route as the third argument, such as `{example}`. |
@@ -1900,7 +1900,11 @@ callback takes the first arguments of the contract, as many as it needs, with
 the same types, and a filter callback returns the filtered value's type. A
 callback that does not fit is a compile error at the callback. The generated
 plugin registers each method with `add_action` or `add_filter`, with
-`accepted_args` set to the number of hook arguments the callback takes.
+`accepted_args` set to the number of hook arguments the callback takes. The
+two save actions of a post type, `PostTypes.saved` and `PostTypes.restSaved`,
+are the exception: WordPress passes an object between the post ID and the
+flag, so a callback with the flag gets `accepted_args` 3 (see
+[Post type references and saved posts](#post-type-references-and-saved-posts)).
 
 **Order.** WordPress runs the callbacks of a hook from the lowest priority to
 the highest, and the callbacks of one priority in the order in which they were
@@ -4683,25 +4687,29 @@ public static function onRestSave(postId:Int, creating:Bool):Void { /* creating:
 | | `PostTypes.saved(Task)` | `PostTypes.restSaved(Task)` |
 | --- | --- | --- |
 | WordPress action | `save_post_task_board_task` | `rest_after_insert_task_board_task` |
-| Runs for | every save: `wp_insert_post` and `wp_update_post` from PHP, the REST API, the block editor; a draft too, and an autosave of its author's own draft | a save through the REST API only, which the block editor uses; not `wp_insert_post` or `wp_update_post` from PHP |
+| Runs for | every save: `wp_insert_post` and `wp_update_post` from PHP (an import, the classic editor, Quick Edit, bulk edit), the REST API, the block editor; a draft too, and an autosave of its author's own draft | a create or update through the REST posts endpoint only, which the block editor uses to save; not `wp_insert_post` or `wp_update_post` from PHP, and not the block editor's autosaves, which go to the `/autosaves` endpoint |
 | When, in a REST save | before WordPress writes the request's terms and meta, so the callback reads the old ones | after it has written them, so the callback reads the new ones |
 | WordPress passes | `$post_id`, `WP_Post $post`, `bool $update` | `WP_Post $post`, `WP_REST_Request $request`, `bool $creating` |
 | The callback takes | `(postId:Int)` or `(postId:Int, update:Bool)` | `(postId:Int)` or `(postId:Int, creating:Bool)` |
 
-Both take the post ID as an `Int`, as `PostTypes.saved` always has, so one
-callback reads the post the same way in either, with `Posts.find(Task,
-postId)` and `Terms.forPost`. The generated adapter receives every argument
+Both take the post ID as an `Int`, as `PostTypes.saved` always has, so a
+callback of either reads the post the same way, with `Posts.find(Task,
+postId)` and `Terms.forPost`. The flags follow WordPress, and mean the
+opposite: `update` is true for an update, `creating` true for a create. The generated adapter receives every argument
 WordPress passes up to the last one the callback takes (`accepted_args` 3
 for a callback with the flag), passes the callback the ones it takes, and
 leaves out the `WP_Post` of `save_post_<type>` and the request of
 `rest_after_insert_<type>`; for `restSaved` it passes the `WP_Post`'s ID,
-after checking that WordPress passed a `WP_Post` with an ID from 1 to
-2147483647 (it trusts WordPress's declared `int` type of `WP_Post::$ID`,
-which `get_post()` casts, as the generated code's PHPStan check does). A call with values of other types runs no callback and reports
+after checking that WordPress passed a `WP_Post` whose ID is an int from 1
+to 2147483647 (`get_post()` makes it an int; a `WP_Post` that other code
+built from a database row, with a string ID, is refused). A call with values of other types runs no callback and reports
 through `_doing_it_wrong()`, as for any hook. An autosave of a published
 post is a revision, which runs `save_post_revision`, not `saved`.
 `PostTypes.saved(Post)` is core's `save_post_post`, and
-`PostTypes.restSaved(Post)` its `rest_after_insert_post`.
+`PostTypes.restSaved(Post)` its `rest_after_insert_post`. When a REST save
+fails after WordPress has written the post, such as on a term or meta value it
+refuses, the request answers with the error: `saved` has run, and `restSaved`
+does not.
 
 Both are actions, so `Hook.filter` refuses them (`WPHX7101`); a parameter of
 another type, or one after the flag, is a compile error, as for any hook
@@ -4722,13 +4730,15 @@ editor's update shows `update` true with the old due date and `creating`
 false with the new one; and that a task created and updated with
 `wp_insert_post` and `wp_update_post` from PHP runs `saved` (false, then
 true), with the meta that `meta_input` wrote before it, and not `restSaved`.
-It also refuses two rewritten plans that change the contract of `restSaved`.
+It also refuses rewritten plans that change the contract of `restSaved`, give
+a callback a flag of the wrong type or a parameter too many, or register a
+`saved` callback on `restSaved` as well.
 `packages/cli/scripts/test-project-api.py` checks the compile errors and the
 warning by line and text, the plan of a fixture with all three forms, and
 the generated adapters against a reviewed copy and against stand-ins on PHP
 7.4 and 8.4: the `WP_Post` that `save_post_<type>` passes is not looked at,
-and `restSaved` refuses a plain object, an ID of 0 or beyond Haxe's `Int`,
-and an int where the `WP_Post` belongs.
+and `restSaved` refuses a plain object, an ID that is a string, 0 or beyond
+Haxe's `Int`, and an int where the `WP_Post` belongs.
 `packages/cli/scripts/test-editor-entry.py` checks that a sidebar with
 `postTypes: [Post, Product, Coupon]` is registered for `post`,
 `shop_product` and `shop_coupon_code` (the `name` of `Coupon`'s
@@ -5493,7 +5503,7 @@ and `wphx dev` with these reads is untested.
 ## The plugin plan
 
 `WordPress.plugin` runs in the stock Haxe typing compile and writes what it
-collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v22`).
+collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v23`).
 `wphx` reads the plan, checks it again, and emits the PHP from it. The
 packaged compile-time API holds the shared parts, so the macro and the reader
 cannot drift apart:

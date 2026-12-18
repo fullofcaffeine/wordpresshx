@@ -557,6 +557,51 @@ Open parts. This acceptance does not claim them:
   that two callbacks on one hook at one priority run in registration order. No
   test observes that order in WordPress yet.
 
+## Amendment 2026-12-18: the two save actions of a post type
+
+Context. `PostTypes.saved(Task)` names `save_post_<type>`, and
+`rest_after_insert_<type>` had no typed hook. WordPress 7.0 fires the first
+with `$post_id, WP_Post $post, bool $update` from `wp_insert_post`, and the
+second with `WP_Post $post, WP_REST_Request $request, bool $creating` from
+`WP_REST_Posts_Controller`, after it writes the request's terms and meta. In
+both, the flag that a callback wants comes after an object that no typed
+callback can take. The prefix rule above (a callback takes the first
+arguments; `accepted_args` is its parameter count) cannot reach the flag.
+
+Decision, for these two contracts only:
+
+- The plan records all three arguments of each, with the type `Skipped` for
+  the object that no callback takes and `PostId` for the `WP_Post` whose ID
+  a callback takes: `postId:Int, post:Skipped, update:Bool` and
+  `post:PostId, request:Skipped, creating:Bool`. A callback takes the
+  arguments that are not `Skipped`, in order: `(postId:Int)` or
+  `(postId:Int, update:Bool)`, and `(postId:Int)` or
+  `(postId:Int, creating:Bool)`.
+- `accepted_args` is the place of the last argument the callback takes, so 3
+  for a callback with the flag. The generated adapter receives the skipped
+  argument and does not look at it.
+- For `PostId`, the adapter passes the `WP_Post`'s `ID` when it is an int
+  from 1 to 2147483647; any other value is a mismatch, reported with
+  `_doing_it_wrong()` as for other arguments. This is the only object
+  argument. `wordpresshx-khj.1.31` (object arguments in general) stays open.
+- `wphx` accepts `Skipped` or `PostId` only in exactly these two shapes, on
+  a post type of the plugin, `post` or `page`. One adapter serves each
+  callback, so a method registered on two hooks that pass its parameters
+  from different places is the compile error `WPHX7122`.
+
+All other contracts keep the prefix rule, and their generated PHP does not
+change.
+
+Evidence: `packages/cli/scripts/test-project-api.py` (the compile errors and
+the plan of a fixture with both callback forms; the generated adapters
+compared with a reviewed copy and run against stand-ins on PHP 7.4 and 8.4)
+and `scripts/scaffold/test-plugin-content.py`, which in WordPress 7.0 reads
+`accepted_args` 3 for both, sees `update` false on a REST create and true on
+an update, before the request's meta; `creating` true, then false, with the
+request's meta and terms already written; `saved` for `wp_insert_post` and
+`wp_update_post` from PHP and no `restSaved`; and refuses rewritten plans that
+change these contracts or their callbacks.
+
 ## Follow-up beads
 
 - `wordpresshx-sdk-050`: prove same-priority registration order in WordPress

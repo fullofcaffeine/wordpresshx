@@ -3324,7 +3324,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         10,
         "Tasks.onSaveText",
         "WPHX7036: `Hook.action` callback `negative.content.Tasks.onSaveText` parameter `update` has type `String`, but "
-        "`save_post_hook_tracer_task` passes `update:Bool` at position 2. Fix: Change the type of `update` to `Bool`.",
+        "`save_post_hook_tracer_task` passes `update:Bool` at position 3. Fix: Change the type of `update` to `Bool`.",
     ),
     "SavedTooMany": (
         10,
@@ -3359,8 +3359,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         12,
         "Tasks.onSave",
         "WPHX7122: `negative.content.Tasks.onSave` is registered on `save_post_hook_tracer_task` and on "
-        "`rest_after_insert_hook_tracer_task`, which pass its parameters from different places: postId:Int at 1 and "
-        "postId:PostId at 1. Fix: Register another public static method on `rest_after_insert_hook_tracer_task`.",
+        "`rest_after_insert_hook_tracer_task`, which pass its parameters from different places: postId as argument 1 and "
+        "postId as the ID of the WP_Post in argument 1. Fix: Register another public static method on "
+        "`rest_after_insert_hook_tracer_task`.",
     ),
     # Posts.find, Posts.list and Terms.forPost (TypedReadMacros) name a post type and a taxonomy by class.
     # A read typed before WordPress.plugin is checked after typing, one typed after it at once; both
@@ -4496,6 +4497,11 @@ namespace Acme\Probe\Runtime {
         {
             self::$calls[] = 'firstRestSave(' . $postId . ')';
         }
+
+        public static function keepSave(int $postId, bool $update): void
+        {
+            self::$calls[] = 'keepSave(' . $postId . ',' . ($update ? 'true' : 'false') . ')';
+        }
     }
 }
 
@@ -4557,13 +4563,17 @@ namespace {
         'savedTextFlag' => \Acme\Probe\PrivateBridge::noteSave(7, new \WP_Post(7), 'yes'),
         'savedWithoutFlag' => \Acme\Probe\PrivateBridge::noteSave(7, new \WP_Post(7)),
         // rest_after_insert_<type> passes the WP_Post, the request and the creating flag; the callback
-        // takes the WP_Post's ID (an int, as WordPress declares it) when it is from 1 to 2147483647.
+        // takes the WP_Post's ID when it is an int from 1 to 2147483647.
         'restSaved' => \Acme\Probe\PrivateBridge::restSaved(new \WP_Post(9), new \stdClass(), true),
         'restSavedPlainObject' => \Acme\Probe\PrivateBridge::restSaved((object) array('ID' => 9), null, true),
+        // A WP_Post built from a database row holds its ID as a string; WordPress's get_post() casts it.
+        'restSavedStringId' => \Acme\Probe\PrivateBridge::restSaved(new \WP_Post('9'), null, false),
         'restSavedZeroId' => \Acme\Probe\PrivateBridge::restSaved(new \WP_Post(0), null, false),
         'restSavedWideId' => \Acme\Probe\PrivateBridge::restSaved(new \WP_Post(2147483648), null, false),
         'restSavedPostIdOnly' => \Acme\Probe\PrivateBridge::firstRestSave(new \WP_Post(11)),
         'restSavedIdForPost' => \Acme\Probe\PrivateBridge::firstRestSave(11),
+        // The skipped argument's name moves aside for the callback's own unused2.
+        'savedFlagNamedAsSkipped' => \Acme\Probe\PrivateBridge::keepSave(5, new \WP_Post(5), true),
     );
     $reenter = true;
     $results['filterReportedInsideReport'] = \Acme\Probe\PrivateBridge::shout(null);
@@ -4651,6 +4661,7 @@ ADAPTER_BEHAVIOR = {
         "noteSave(7,true)",
         "restSaved(9,true)",
         "firstRestSave(11)",
+        "keepSave(5,true)",
     ],
     "results": {
         "actionMatch": None,
@@ -4669,10 +4680,12 @@ ADAPTER_BEHAVIOR = {
         "savedWithoutFlag": None,
         "restSaved": None,
         "restSavedPlainObject": None,
+        "restSavedStringId": None,
         "restSavedZeroId": None,
         "restSavedWideId": None,
         "restSavedPostIdOnly": None,
         "restSavedIdForPost": None,
+        "savedFlagNamedAsSkipped": None,
         "filterReportedInsideReport": None,
         "actionAfterNestedReport": None,
         "filterReportThrew": "RuntimeException",
@@ -4685,9 +4698,10 @@ ADAPTER_BEHAVIOR = {
         "Acme\\Probe\\PrivateBridge::onSave",
         "Acme\\Probe\\PrivateBridge::shout",
         "Acme\\Probe\\PrivateBridge::shout",
-        # A text flag and a missing one; a plain object, ID 0, an ID beyond Haxe's Int, and an int for the WP_Post.
+        # A text flag and a missing one; a plain object, a string ID, ID 0, an ID beyond Haxe's Int, and an int for the WP_Post.
         "Acme\\Probe\\PrivateBridge::noteSave",
         "Acme\\Probe\\PrivateBridge::noteSave",
+        "Acme\\Probe\\PrivateBridge::restSaved",
         "Acme\\Probe\\PrivateBridge::restSaved",
         "Acme\\Probe\\PrivateBridge::restSaved",
         "Acme\\Probe\\PrivateBridge::restSaved",

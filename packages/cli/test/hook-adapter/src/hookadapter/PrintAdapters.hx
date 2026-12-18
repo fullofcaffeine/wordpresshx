@@ -19,8 +19,9 @@ using wordpresshx.cli.project.PluginPlanTools;
 	Prints the adapter class for a test-only action with parameters, a
 	String filter, an Int filter, a filter whose Int argument comes before
 	a settings object, and the actions of `PostTypes.saved` with the update
-	flag and of `PostTypes.restSaved` with and without the creating flag,
-	whose contracts place an argument that no callback takes. `test_save` and `test_count` are not reviewed contracts; the generator does not read contracts, so the public
+	flag (one of them named as the skipped argument would be) and of
+	`PostTypes.restSaved` with and without the creating flag, whose
+	contracts place an argument that no callback takes. `test_save` and `test_count` are not reviewed contracts; the generator does not read contracts, so the public
 	`Hooks` list stays unchanged. The typed methods are in
 	`Acme\Probe\Runtime`: PHP 7.4, on which the adapters also run, reads
 	`Private` in a namespace name as the keyword.
@@ -85,6 +86,15 @@ final class PrintAdapters {
 			returnType: HookVoid,
 			location: range(27, 2, 29, 3)
 		};
+		// A callback whose flag has the name that the skipped argument would get.
+		final keepSave:PluginHookCallback = {
+			className: "probe.Site",
+			methodName: "keepSave",
+			parameters: [{name: "postId", type: HookInt}, {name: "unused2", type: HookBool}],
+			settings: [],
+			returnType: HookVoid,
+			location: range(31, 2, 33, 3)
+		};
 		final plan:PluginPlan = {
 			slug: "probe-plugin",
 			profile: "wp70-release",
@@ -144,6 +154,12 @@ final class PrintAdapters {
 					hookName: "rest_after_insert_probe_task",
 					priority: 10,
 					callback: firstRestSave
+				},
+				{
+					kind: Action,
+					hookName: "save_post_probe_task",
+					priority: 10,
+					callback: keepSave
 				}
 			],
 			routes: [],
