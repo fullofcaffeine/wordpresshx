@@ -27,7 +27,14 @@ saving the defaults stores no row; a cleared text and an unticked
 default-on box read back as saved. Saving the page changes what the route
 answers, what the block renders on the public page, and the filtered title;
 values of another PHP type stored directly read as the defaults, without a
-TypeError.
+TypeError. Two admin notices read the greeting settings: a text notice for
+users who can manage options on the Dashboard and the first settings page,
+and a dismissible server HXX notice, with a link, on every screen while the
+greeting is shouted. Each shows in core's notice markup where it should,
+not on another screen or to a subscriber without the capability, not when
+its function returns an empty message, and with a hostile greeting escaped;
+rewritten plans of their type, screens, capability and lane, and message
+functions given another settings class, are refused.
 
 Every expected value below is written by hand from WordPress 7.0 behavior:
 add_options_page refuses the page to a user without the capability with
@@ -40,7 +47,11 @@ update_option (a false value is stored as an empty string, true as "1"), and
 redirects with settings-updated=true; update_option stores nothing when the
 value equals what get_option returns, the registered default for an option
 never saved; esc_attr and esc_html write & < > " '
-as &amp; &lt; &gt; &quot; &#039;. The intro's HTML is written by hand from
+as &amp; &lt; &gt; &quot; &#039;. wp_admin_notice() prints
+wp_get_admin_notice()'s `<div id="<id>" class="notice notice-<type>[ is-dismissible]"><p>...</p></div>`
+through wp_kses_post (wp-includes/functions.php), and WordPress fires
+admin_notices on every screen of a site's admin, also a subscriber's
+Dashboard and profile. The intro's HTML is written by hand from
 the HXX source below: whitespace between tags is dropped, a value in an
 attribute goes through esc_attr and a value in text through esc_html.
 """
@@ -72,6 +83,7 @@ HOSTILE = '"><script>alert(1)</script>'
 
 SITE_SOURCE = """package greeting.settings;
 
+import greeting.settings.markup.GreetingNotice;
 import greeting.settings.markup.GreetingPage;
 import wordpresshx.WordPress;
 
@@ -84,6 +96,10 @@ final class Site {
 \t\t\tHook.action(Hooks.init, Greeting.noteSettings)
 \t\t],
 \t\troutes: [Rest.get("/greeting", Public, Greeting.current)],
+\t\tnotices: [
+\t\t\tAdminNotice.of(Greeting.greetingNotice, {capability: ManageOptions, screens: [Dashboard, GreetingSettings]}),
+\t\t\tAdminNotice.of(GreetingNotice.shouted, {type: Warning, dismissible: true})
+\t\t],
 \t\tsettings: [
 \t\t\tSettingsPage.of(GreetingSettings, {title: "Greeting settings", sanitize: {text: Greeting.cleanText}, intro: GreetingPage.intro}),
 \t\t\tSettingsPage.of(SignatureSettings, {title: "Greeting signature"})
@@ -166,6 +182,11 @@ final class Greeting {
 
 \t/** init passes nothing: an action that takes only settings, registered with accepted_args 0. */
 \tpublic static function noteSettings(greeting:GreetingSettings, signature:SignatureSettings):Void {}
+
+\t/** The admin notice that names the greeting, as text; an empty greeting shows no notice. */
+\tpublic static function greetingNotice(settings:GreetingSettings):String {
+\t\treturn settings.text == "" ? "" : "Visitors are greeted with: " + settings.text;
+\t}
 }
 """
 
@@ -188,6 +209,24 @@ final class GreetingPage {
 }
 """
 INTRO_LINE = 9
+
+# The shouted greeting's admin notice: server HXX inline markup, or no notice while the greeting is not shouted.
+GREETING_NOTICE_SOURCE = """package greeting.settings.markup;
+
+import greeting.settings.GreetingSettings;
+import wordpress.hx.hxx.Markup;
+import wordpress.hx.hxx.ServerMarkup;
+
+/** The admin notice that says the greeting is shouted, with a link to its settings page. */
+final class GreetingNotice {
+\tpublic static function shouted(settings:GreetingSettings):ServerMarkup {
+\t\tif (!settings.shout) {
+\t\t\treturn Markup.empty();
+\t\t}
+\t\treturn <span>The greeting <strong>{settings.text}</strong> is shouted. <a href="options-general.php?page=greeting-settings">Change it</a></span>;
+\t}
+}
+"""
 
 # The greeting block's attributes, which its render function takes as one
 # record. The class is not named Greeting, which the hooks use, so the block
@@ -387,6 +426,8 @@ EXPECTED_REGISTRATIONS = (
     "\\add_action( 'admin_menu', array( \\Greeting\\Settings\\PrivateBridge::class, 'register_settings_pages' ), 10, 0 );\n"
     "\\add_action( 'init', array( \\Greeting\\Settings\\PrivateBridge::class, 'register_settings' ), 10, 0 );\n"
     "\\add_action( 'admin_init', array( \\Greeting\\Settings\\PrivateBridge::class, 'register_settings_fields' ), 10, 0 );\n"
+    "\\add_action( 'admin_notices', array( \\Greeting\\Settings\\PrivateBridge::class, 'notice_greeting_notice' ), 10, 0 );\n"
+    "\\add_action( 'admin_notices', array( \\Greeting\\Settings\\PrivateBridge::class, 'notice_shouted' ), 10, 0 );\n"
     "\\add_action( 'rest_api_init', array( \\Greeting\\Settings\\PrivateBridge::class, 'registerRestRoutes' ), 10, 0 );\n"
     "\\add_action( 'init', array( \\Greeting\\Settings\\PrivateBridge::class, 'registerBlocks' ), 10, 0 );\n"
 )
@@ -407,7 +448,49 @@ EXPECTED_ADAPTER_METHODS = [
     "render_greeting_settings_signature():void",
     "field_greeting_settings_signature():void",
     "sanitize_greeting_settings_signature(string):string",
+    "notice_greeting_notice():void",
+    "notice_shouted():void",
 ]
+
+# The two notice methods, written by hand: the text notice checks its capability and its two
+# screens before it calls the Haxe function, and escapes the text; the server HXX notice shows
+# on every screen to every user and passes the markup on. wp_admin_notice() writes the notice.
+EXPECTED_NOTICE_METHODS = (
+    "\tpublic static function notice_greeting_notice(): void {\n"
+    "\t\tif ( ! \\current_user_can( 'manage_options' ) ) {\n"
+    "\t\t\treturn;\n"
+    "\t\t}\n"
+    "\t\t$screen = \\function_exists( 'get_current_screen' ) ? \\get_current_screen() : null;\n"
+    "\t\tif ( null === $screen || ( 'dashboard' !== $screen->id && 'settings_page_greeting-settings' !== $screen->id ) ) {\n"
+    "\t\t\treturn;\n"
+    "\t\t}\n"
+    "\t\t$message = (string) \\",
+    "\\greeting\\settings\\Greeting::greetingNotice( new \\",
+    SETTINGS_OBJECT + " );\n",
+    "\t\tif ( '' === $message ) {\n"
+    "\t\t\treturn;\n"
+    "\t\t}\n"
+    "\t\t\\wp_admin_notice( \\esc_html( $message ), array(\n"
+    "\t\t\t'type'        => 'info',\n"
+    "\t\t\t'dismissible' => false,\n"
+    "\t\t\t'id'          => 'greeting-settings-greeting-notice',\n"
+    "\t\t) );\n"
+    "\t}\n",
+    "\tpublic static function notice_shouted(): void {\n"
+    "\t\t$message = \\Greeting\\Settings\\Markup\\Hx_8_greeting_8_settings_6_markup_14_GreetingNotice::shouted( array(\n"
+    "\t\t\t'text'  => self::setting_greeting_settings_text(),\n"
+    "\t\t\t'shout' => self::setting_greeting_settings_shout(),\n"
+    "\t\t) );\n"
+    "\t\tif ( '' === $message ) {\n"
+    "\t\t\treturn;\n"
+    "\t\t}\n"
+    "\t\t\\wp_admin_notice( $message, array(\n"
+    "\t\t\t'type'        => 'warning',\n"
+    "\t\t\t'dismissible' => true,\n"
+    "\t\t\t'id'          => 'greeting-settings-shouted',\n"
+    "\t\t) );\n"
+    "\t}\n",
+)
 
 # The SDK-written plan's record of the block: its render function's settings
 # (`methodName` and `settings` are adjacent in the plan's sorted keys, which
@@ -598,6 +681,27 @@ PLAN_TAMPERING = (
         '{"name":"shout","type":"Bool"}],"settings":[' + GREETING_CLASS + "," + GREETING_CLASS.replace('"settings"', '"again"') + "]",
         "plugin route handler greeting.settings.Greeting.current takes the settings class greeting.settings.GreetingSettings twice",
     ),
+    # Admin notices: a closed type, screens of WordPress or of the plugin's settings pages, a capability
+    # that some users have, and a text function that stays out of the markup package's ServerMarkup.
+    ('"type":"warning"', '"type":"critical"', "plugin admin notice type must be success, info, warning or error"),
+    (
+        '"screens":["dashboard","settings_page_greeting-settings"]',
+        '"screens":["dashboard","options-general"]',
+        "plugin admin notice greeting.settings.Greeting.greetingNotice screen options-general is not the Dashboard, the Plugins "
+        "screen or a settings page of the plugin",
+    ),
+    (
+        '"capability":"manage_options","dismissible":false',
+        '"capability":"exist","dismissible":false',
+        "plugin admin notice greeting.settings.Greeting.greetingNotice capability exist is not one that some users have and that "
+        "WordPress checks without an object",
+    ),
+    (
+        '"methodName":"greetingNotice","parameters":[],"returnType":"String"',
+        '"methodName":"greetingNotice","parameters":[],"returnType":"ServerMarkup"',
+        "plugin hook callback greeting.settings.Greeting.greetingNotice must return ServerMarkup exactly when it is in the markup "
+        "package",
+    ),
 )
 
 SWAP_TEXT_AND_SHOUT = swap('"field":"text"', '"field":"shout"', '"name":"greeting_settings_text"', '"name":"greeting_settings_shout"')
@@ -732,6 +836,32 @@ COMPILE_TAMPERING = (
         f"src/greeting/settings/SignatureSettings.hx:{source_line(SIGNATURE_SETTINGS_SOURCE, SIGNATURE_FIELD)}:",
         'WPHX7005: The plugin plan has the default of `SignatureSettings.signature` as `false`, but the class declares `""`',
     ),
+    # A notice's message function given another settings class of the plugin: the private compile
+    # checks the text function, and the reflaxe.php compile the server HXX one.
+    (
+        install(
+            '"methodName":"greetingNotice","parameters":[],"returnType":"String","settings":[' + GREETING_CLASS + "]",
+            '"methodName":"greetingNotice","parameters":[],"returnType":"String","settings":['
+            + GREETING_CLASS.replace("GreetingSettings", "SignatureSettings") + "]",
+        ),
+        "WPHX7005",
+        f"src/greeting/settings/Greeting.hx:{source_line(GREETING_SOURCE, '\tpublic static function greetingNotice(')}:",
+        "WPHX7005: The plugin plan calls `greeting.settings.Greeting.greetingNotice(settings:greeting.settings.SignatureSettings)`, "
+        "but the source declares `greeting.settings.Greeting.greetingNotice` as `(settings:greeting.settings.GreetingSettings) -> "
+        "String`. Fix: ",
+    ),
+    (
+        install(
+            '"methodName":"shouted","parameters":[],"returnType":"ServerMarkup","settings":[' + GREETING_CLASS + "]",
+            '"methodName":"shouted","parameters":[],"returnType":"ServerMarkup","settings":['
+            + GREETING_CLASS.replace("GreetingSettings", "SignatureSettings") + "]",
+        ),
+        "WPHX7005",
+        f"src/greeting/settings/markup/GreetingNotice.hx:{source_line(GREETING_NOTICE_SOURCE, '\tpublic static function shouted(')}:",
+        "WPHX7005: The plugin plan shows the admin notice whose message is "
+        "`greeting.settings.markup.GreetingNotice.shouted(settings:greeting.settings.SignatureSettings):ServerMarkup`, but the "
+        "markup package declares `greeting.settings.markup.GreetingNotice.shouted` as ",
+    ),
 )
 
 SAVED_NOTICE = "<p><strong>Settings saved.</strong></p>"
@@ -756,6 +886,34 @@ def block(text: str, shouted: bool) -> str:
     render.php's own class for a block that sets no other supports.
     """
     return f'<p class="greeting-block wp-block-greeting-settings-greeting" data-name="Ada">{text}, Ada' + ("!" if shouted else "") + "</p>"
+
+
+DASHBOARD = "/wp-admin/"
+PLUGINS = "/wp-admin/plugins.php"
+PROFILE = "/wp-admin/profile.php"
+GREETING_NOTICE_ID = 'id="greeting-settings-greeting-notice"'
+SHOUTED_NOTICE_ID = 'id="greeting-settings-shouted"'
+
+
+def greeting_notice(text: str) -> str:
+    """The text notice as WordPress 7.0 prints it; `text` is already escaped, as esc_html writes it.
+
+    wp_get_admin_notice() writes `<div id="<id>" class="notice notice-<type>"><p><message></p></div>`, and
+    wp_admin_notice() prints that through wp_kses_post, which keeps the id, the classes and the paragraph.
+    """
+    return f'<div {GREETING_NOTICE_ID} class="notice notice-info"><p>Visitors are greeted with: {text}</p></div>'
+
+
+def shouted_notice(text: str) -> str:
+    """The server HXX notice as WordPress 7.0 prints it: dismissible, so its class ends in `is-dismissible`.
+
+    The message is the HXX source's markup with whitespace between tags dropped; `text` is already escaped,
+    as server HXX writes a value in text. wp_kses_post keeps the span, the strong element and the link.
+    """
+    return (
+        f'<div {SHOUTED_NOTICE_ID} class="notice notice-warning is-dismissible"><p><span>The greeting <strong>{text}</strong> '
+        'is shouted. <a href="options-general.php?page=greeting-settings">Change it</a></span></p></div>'
+    )
 
 
 def text_field(value: str) -> str:
@@ -794,6 +952,7 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
     (source_root / "markup").mkdir(exist_ok=True)
     (source_root / "markup/GreetingPage.hx").write_text(GREETING_PAGE_SOURCE, encoding="utf-8")
     (source_root / "markup/GreetingBlock.hx").write_text(GREETING_BLOCK_SOURCE, encoding="utf-8")
+    (source_root / "markup/GreetingNotice.hx").write_text(GREETING_NOTICE_SOURCE, encoding="utf-8")
     (source_root / "editor").mkdir(exist_ok=True)
     (source_root / "editor/GreetingCard.hx").write_text(CARD_SOURCE, encoding="utf-8")
     result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
@@ -814,7 +973,7 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
     if EXPECTED_PAGE_METHOD not in bridge:
         raise SystemExit(f"unexpected settings page method:\n{bridge}")
     for expected in (*EXPECTED_SETTING_METHODS, *EXPECTED_SANITIZE_REGISTRATIONS, EXPECTED_PLAIN_SANITIZE, *EXPECTED_READER_LINES,
-                     EXPECTED_RENDER_METHOD):
+                     EXPECTED_RENDER_METHOD, *EXPECTED_NOTICE_METHODS):
         if expected not in bridge:
             raise SystemExit(f"the bridge lacks {expected!r}:\n{bridge}")
     # Every reader goes through the setting methods: get_option appears only there.
@@ -1249,6 +1408,17 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
     require(text_field("Hello") in page and checkbox_field(True) in page, "default fields differ")
     require(stored() == {"greeting_settings_text": None, "greeting_settings_shout": None}, "options exist before saving")
 
+    # The admin notices with the defaults, the text "Hello" shouted: the text notice for an administrator on
+    # the Dashboard and the settings page, the server HXX notice on every admin screen, each in core's markup.
+    require(greeting_notice("Hello") in page and shouted_notice("Hello") in page, "the settings page lacks a notice")
+    status, _location, dashboard = admin.request("GET", DASHBOARD)
+    require(status == 200, f"administrator got {status} for the Dashboard")
+    require(greeting_notice("Hello") in dashboard and shouted_notice("Hello") in dashboard, "the Dashboard lacks a notice")
+    status, _location, plugins = admin.request("GET", PLUGINS)
+    require(status == 200, f"administrator got {status} for the Plugins screen")
+    require(GREETING_NOTICE_ID not in plugins, "the text notice shows on the Plugins screen, which it does not name")
+    require(shouted_notice("Hello") in plugins, "the server HXX notice is missing on the Plugins screen")
+
     # Saving the page with the defaults stores no row: update_option compares
     # the value with what get_option returns, the default, and stops when they
     # are equal. Such a site keeps following the declared default, so changing
@@ -1269,6 +1439,9 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
     require(text_field("") in page and checkbox_field(False) in page and intro("", False) in page, "the page shows defaults after clearing")
     route, public, title = readers()
     require(route == {"text": "", "shout": False}, f"the route answered {route!r} after clearing")
+    # Both message functions now return an empty message, so neither notice shows.
+    dashboard = admin.request("GET", DASHBOARD)[2]
+    require(GREETING_NOTICE_ID not in dashboard and SHOUTED_NOTICE_ID not in dashboard, "a notice shows for an empty message")
     require(block("", False) in public, "the block does not render the cleared settings")
     require(title == {"title": "Hello"}, f"the filtered title after unticking is {title!r}")
 
@@ -1289,6 +1462,12 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
     require(SAVED_NOTICE in page, "Settings saved. notice is missing")
     require(text_field("Welcome to the WordPressHx greeting sett") in page and checkbox_field(True) in page, "saved fields differ")
     require(intro("Welcome to the WordPressHx greeting sett", True) in page, "the HXX intro does not show the saved values")
+    dashboard = admin.request("GET", DASHBOARD)[2]
+    require(
+        greeting_notice("Welcome to the WordPressHx greeting sett") in dashboard
+        and shouted_notice("Welcome to the WordPressHx greeting sett") in dashboard,
+        "the notices do not show the saved greeting",
+    )
 
     # Saving the page changes what the route answers, what the block renders
     # on the public page, and the title the filter returns.
@@ -1368,9 +1547,28 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
     require(content_type.startswith("application/json") and no_sniff == "nosniff", f"the route answered as {content_type!r} ({no_sniff!r})")
     require('"text":"\\"><script>alert(1)<\\/script>"' in raw_route, f"the route's JSON does not escape the hostile value: {raw_route}")
 
+    # The text notice escapes the hostile greeting; the box is unticked, so the server HXX notice is absent.
+    # Shouted again, the server HXX notice escapes it too.
+    escaped = "&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"
+    dashboard = admin.request("GET", DASHBOARD)[2]
+    require(greeting_notice(escaped) in dashboard and SHOUTED_NOTICE_ID not in dashboard, "the text notice does not escape the hostile value")
+    status, _location, page = admin.request("GET", PAGE)
+    status, _location, _content = save(admin, nonce(page), [("greeting_settings_text", HOSTILE), ("greeting_settings_shout", "1")])
+    require(status == 302 and stored() == {"greeting_settings_text": HOSTILE, "greeting_settings_shout": "1"}, f"shouted hostile save stored {stored()!r}")
+    dashboard = admin.request("GET", DASHBOARD)[2]
+    require(greeting_notice(escaped) in dashboard and shouted_notice(escaped) in dashboard, "a notice does not escape the hostile value")
+    require("<script>alert(1)</script>" not in dashboard, "hostile value reached the Dashboard unescaped")
+
     # A subscriber is refused the page and refused options.php.
     reader = Browser(site.port())
     reader.log_in(SUBSCRIBER)
+    # A subscriber lacks manage_options: no text notice on the Dashboard. The server HXX notice names no
+    # capability and no screen, so a subscriber sees it on the Dashboard and the profile screen.
+    for screen in (DASHBOARD, PROFILE):
+        status, _location, content = reader.request("GET", screen)
+        require(status == 200, f"subscriber got {status} for {screen}")
+        require(GREETING_NOTICE_ID not in content, f"a subscriber sees the text notice on {screen}")
+        require(shouted_notice(escaped) in content, f"a subscriber does not see the server HXX notice on {screen}")
     status, _location, content = reader.request("GET", PAGE)
     require(status == 403 and "Sorry, you are not allowed to access this page." in content, f"subscriber got {status} for the page")
     status, _location, content = reader.request(
@@ -1418,7 +1616,7 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
 
     return {
         "errorHandling": error_handling,
-        "check": "wordpresshx-settings-page-wordpress-v5",
+        "check": "wordpresshx-settings-page-wordpress-v6",
         "cases": [
             "readers-get-declared-defaults-before-saving",
             "get-option-after-init-gets-typed-default",
@@ -1437,6 +1635,11 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
             "sanitizer-runs-outside-admin",
             "saving-changes-route-block-and-filter",
             "values-of-other-types-read-as-defaults",
+            "admin-notices-core-markup-on-their-screens",
+            "admin-notices-absent-for-empty-message",
+            "admin-notices-show-saved-settings",
+            "admin-notices-escape-hostile-value",
+            "admin-notice-capability-refuses-subscriber",
         ],
         "outcome": "passed",
         "tamperedPlansRefused": len(PLAN_TAMPERING) + len(SOURCE_PATH_TAMPERING) + len(RENDER_TAMPERING),

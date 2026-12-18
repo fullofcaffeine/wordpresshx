@@ -15,7 +15,8 @@ import wordpresshx._internal.PluginError.PluginError2;
 	  declaration shares (options, literals, callbacks, the plugin plan);
 	- `WPHX71nn`: hooks;
 	- `WPHX72nn`: REST routes;
-	- `WPHX73nn`: settings pages;
+	- `WPHX73nn`: settings pages (`7300`-`7349`), and admin notices
+	  (`7350`-`7399`);
 	- `WPHX74nn`: blocks, and the root element of a dynamic block's markup;
 	- `WPHX75nn`: loaders;
 	- `WPHX76nn`: editor entries and browser code;
@@ -243,7 +244,8 @@ final class PluginErrors {
 		"The default of a field of a settings class, a block's attributes or context class, or a post type class is not a literal or an inline constant",
 		"Write the default of `{field}` as a literal, such as `{example}`");
 
-	public static final MarkupResultType = entry1("WPHX7059", "A render function or a settings page intro returns another type than exactly `ServerMarkup`",
+	public static final MarkupResultType = entry1("WPHX7059",
+		"A render function, a settings page intro or an admin notice's message function in the markup package returns another type than exactly `ServerMarkup`",
 		"Change the return type of `{function}` to `ServerMarkup`");
 
 	public static final OptionMissing = entry2("WPHX7060",
@@ -548,6 +550,47 @@ final class PluginErrors {
 		"A callback takes an object whose class is not a settings class that `WordPress.plugin` lists", "Change the type of `{parameter}` to {choice}");
 
 	public static final SettingsClassTwice = entry2("WPHX7326", "A callback takes one settings class twice", "Remove `{parameter}` from `{callback}`");
+
+	// WPHX7350-7399: admin notices.
+	public static final NoticeListedTwice = entry1("WPHX7351", "One message function is listed twice in `notices`",
+		"Remove the second `AdminNotice.of({function})`, or name the screens of both in one `screens`");
+
+	public static final NoticeTextResult = entry2("WPHX7352",
+		"An admin notice's message function outside the markup package returns another type than exactly `String`",
+		"Change the return type of `{function}` to `String`, or move it into `{markup}` and return `ServerMarkup`");
+
+	public static final UnknownNoticeType = entry2("WPHX7353", "An admin notice's `type` names a type that `NoticeType` does not have",
+		"Rename `{name}` to {choice}");
+
+	public static final NoticeTypeNotInPlace = entry0("WPHX7354", "An admin notice's `type` is not a `NoticeType` constant written in the call",
+		"Write the type in the call, such as `type: Warning`");
+
+	public static final NoticeFlagNotLiteral = entry0("WPHX7355", "An admin notice's `dismissible` is not the literal `true` or `false`",
+		"Write `dismissible: true` or `dismissible: false`");
+
+	public static final NoticeCapabilityNotInPlace = entry0("WPHX7356",
+		"An admin notice's `capability` is not a `Capability` constant or a `Capability.custom` call written in the call",
+		"Write the capability in the call, such as `capability: ManageOptions`");
+
+	public static final NoticeCapabilityRefused = entry0("WPHX7357",
+		"An admin notice's `capability` is one that every user has, that no user has, or that WordPress checks for one post, user or other item",
+		"Give the notice a capability that some users have and that WordPress checks without naming an item, such as `capability: ManageOptions`, or remove `capability` to show it to every user");
+
+	public static final ScreensNotListed = entry1("WPHX7358", "An admin notice's `screens` is not an array literal",
+		"Write `screens` as an array literal, such as `{example}`");
+
+	public static final UnknownScreen = entry2("WPHX7359",
+		"An admin notice's screen is not `Dashboard`, `Plugins` or a settings class that `WordPress.plugin` lists, written directly",
+		"Replace `{screen}` with {choice}");
+
+	public static final ScreenTwice = entry1("WPHX7360", "An admin notice's `screens` names one screen twice", "Remove the second `{screen}`");
+
+	public static final ScreensEmpty = entry0("WPHX7361", "An admin notice's `screens` is empty, so the notice would show on no screen",
+		"Name a screen, such as `screens: [Dashboard]`, or remove `screens` to show the notice on every admin screen");
+
+	public static final NoticeNameTwice = entry2("WPHX7362",
+		"Two admin notices' message functions have names with the same words, such as `greetingNotice` and `greeting_notice`, which would give both notices one HTML id",
+		"Rename `{function}`, such as to `{name}`");
 
 	// WPHX74nn: blocks, and the root element of a dynamic block's markup.
 	public static final BlockRootNotOneElement = entry0("WPHX7401", "A dynamic block's render function returns something other than one element",

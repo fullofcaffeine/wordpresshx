@@ -6,7 +6,7 @@ package wordpresshx.plan;
 	both directions).
 
 	The plan describes WordPress semantics: hooks, REST routes, settings,
-	post types, and blocks. It names no PHP construct, so another emitter can
+	post types, blocks, and admin notices. It names no PHP construct, so another emitter can
 	read it. The only target-specific values are the `php` options, which
 	only the PHP emitter reads.
 **/
@@ -59,6 +59,13 @@ typedef PluginPlan = {
 
 	/** What runs when a site owner activates, deactivates, or deletes the plugin. */
 	final lifecycle:PluginLifecycle;
+
+	/**
+		The admin notices, in declared order: WordPress shows each one that
+		has a message with `wp_admin_notice()` on the `admin_notices` action,
+		in this order.
+	**/
+	final notices:Array<PluginAdminNotice>;
 }
 
 /**
@@ -694,4 +701,58 @@ typedef PluginLoader = {
 	final parameter:String;
 
 	final location:PluginSourceRange;
+}
+
+/**
+	One admin notice. On the `admin_notices` action, which WordPress fires
+	on the screens of a site's admin, the notice is shown to a user who has
+	`capability` on a screen of `screens`, when its message function returns
+	a message that is not empty. WordPress prints it with
+	`wp_admin_notice()`, which writes core's notice markup around the
+	message and passes the whole notice through `wp_kses_post`.
+**/
+typedef PluginAdminNotice = {
+	/**
+		The function that returns the message, after the settings objects it
+		takes: a function of the private runtime that returns text
+		(`HookString`), which the notice escapes with `esc_html`, or a
+		function of the markup package that returns inline server HXX
+		(`HookMarkup`), which is escaped already. It takes no WordPress
+		values (`parameters` is empty). An empty message shows no notice.
+	**/
+	final message:PluginHookCallback;
+
+	/** The notice's color and icon: `wp_admin_notice()`'s `type`. */
+	final type:PluginNoticeType;
+
+	/**
+		Whether the notice has core's dismiss button. Core's script removes the
+		notice from the page when it is pressed, and nothing remembers it: the
+		notice shows again on the next screen that shows it.
+	**/
+	final dismissible:Bool;
+
+	/** The capability that a user needs to see the notice, checked with `current_user_can()`; null for every user who sees the screen. */
+	final capability:Null<String>;
+
+	/**
+		The IDs of the admin screens that show the notice (`WP_Screen::$id`),
+		each once, in declared order: `dashboard`, `plugins`, or
+		`settings_page_<slug>` for a settings page of the plugin; empty for
+		every screen that fires `admin_notices`.
+	**/
+	final screens:Array<String>;
+
+	final location:PluginSourceRange;
+}
+
+/** The type of an admin notice, as `wp_admin_notice()` names it; core gives each its own color. */
+enum abstract PluginNoticeType(String) to String {
+	final NoticeSuccess = "success";
+	final NoticeInfo = "info";
+	final NoticeWarning = "warning";
+	final NoticeError = "error";
+
+	/** Every type, in declaration order. */
+	public static final ALL:Array<PluginNoticeType> = [NoticeSuccess, NoticeInfo, NoticeWarning, NoticeError];
 }

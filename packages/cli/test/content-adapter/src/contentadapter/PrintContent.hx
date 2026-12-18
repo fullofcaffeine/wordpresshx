@@ -83,7 +83,8 @@ final class PrintContent {
 				deactivate: null,
 				uninstall: null,
 				keepDataOnUninstall: false
-			}
+			},
+			notices: []
 		};
 		final privateClass = (className:String) -> "Stock\\" + className.split(".").join("\\");
 		final bridge = new PhpClass(PhpClassKindClass, PhpIdentifier.named("PrivateBridge"), PhpSourceRange.at("src/probe/Site.hx", 1, 1, 1, 2), null, [],

@@ -196,6 +196,17 @@ final class PhpTargetRules {
 		return "meta_auth_" + postType + "_" + field.toLowerCase();
 	}
 
+	/**
+		The adapter method that WordPress calls on `admin_notices` to show one
+		admin notice: `notice_` and the words of its function's name joined
+		by `_` (`PluginPlanRules.noticeName`), so `greetingNotice` gets
+		`notice_greeting_notice`. Two notices whose functions give one name
+		would also share one HTML id, which the checks refuse.
+	**/
+	public static function noticeMethod(methodName:String):String {
+		return "notice_" + PluginPlanRules.noticeName(methodName).split("-").join("_");
+	}
+
 	/** The private adapter method that calls a settings page intro's loader and rebuilds its result. */
 	public static function introLoadMethod(slug:String):String {
 		return "load_" + slug.split("-").join("_");

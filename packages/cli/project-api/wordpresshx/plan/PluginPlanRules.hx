@@ -809,6 +809,69 @@ final class PluginPlanRules {
 	static final CORE_OPTION_SUFFIXES = ["user_roles", "_children"];
 
 	/**
+		The admin screens of WordPress itself that an admin notice may name,
+		by their `WP_Screen::$id` in WordPress 7.0: the Dashboard
+		(`wp-admin/index.php`) and the Plugins screen (`wp-admin/plugins.php`)
+		of a site's admin. `wordpresshx.AdminScreen` has one constant for each.
+	**/
+	public static final CORE_NOTICE_SCREENS:Array<String> = ["dashboard", "plugins"];
+
+	/**
+		The screen ID of the settings page with the menu slug `slug`:
+		`add_options_page` adds the page under `options-general.php`, so
+		WordPress names its screen `settings_page_<slug>`
+		(`get_plugin_page_hookname`, wp-admin/includes/plugin.php).
+	**/
+	public static function settingsScreen(slug:String):String {
+		return "settings_page_" + slug;
+	}
+
+	/**
+		The words of an admin notice's function name in lowercase, joined by
+		hyphens: each capital and each `_` starts a word, so
+		`greetingNotice`, `GreetingNotice` and `greeting_notice` all give
+		`greeting-notice`. It names the notice's HTML id and its generated
+		method.
+	**/
+	public static function noticeName(methodName:String):String {
+		final words:Array<String> = [];
+		var word = new StringBuf();
+		var length = 0;
+		for (index in 0...methodName.length) {
+			final character = methodName.charAt(index);
+			final capital = character >= "A" && character <= "Z";
+			if ((character == "_" || capital) && length > 0) {
+				words.push(word.toString());
+				word = new StringBuf();
+				length = 0;
+			}
+			if (character != "_") {
+				word.add(character.toLowerCase());
+				length++;
+			}
+		}
+		if (length > 0) {
+			words.push(word.toString());
+		}
+		return words.join("-");
+	}
+
+	/**
+		The HTML id of an admin notice's element: the plugin slug, `-`, and
+		`noticeName` of its function, such as `greeting-settings-greeting-notice`.
+		WordPress writes it into the notice's markup without escaping it, so
+		it has only lowercase letters, digits and hyphens.
+	**/
+	public static function noticeId(pluginSlug:String, methodName:String):String {
+		return pluginSlug + "-" + noticeName(methodName);
+	}
+
+	/** Whether `value` is an HTML id that WordPress may print as it is: lowercase words of letters and digits joined by single hyphens. */
+	public static function validNoticeId(value:String):Bool {
+		return validSlug(value);
+	}
+
+	/**
 		WordPress's own settings groups (`wp-admin/options.php` in WordPress
 		7.0). `register_setting` adds an option to an existing group, and
 		saving a page saves every option in its group, so a plugin page may

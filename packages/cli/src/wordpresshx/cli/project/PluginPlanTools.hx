@@ -75,10 +75,11 @@ class PluginPlanTools {
 
 	/**
 		Every distinct hook callback outside the markup package and every
-		sanitize callback of a setting, then of a post meta value, in that
-		order: what the private stock-Haxe runtime
+		sanitize callback of a setting, then of a post meta value, then the
+		message function of every admin notice outside the markup package, in
+		that order: what the private stock-Haxe runtime
 		compiles. Route handlers are listed by `routeHandlers`, markup callbacks
-		by `markupCallbacks`.
+		by `markupCallbacks`, and markup notices by `markupNotices`.
 	**/
 	public static function privateCallbacks(plan:PluginPlan):Array<PluginHookCallback> {
 		final distinct = callbacks(plan);
@@ -102,7 +103,19 @@ class PluginPlanTools {
 				}
 			}
 		}
+		for (notice in plan.notices) {
+			final message = notice.message;
+			if (message.returnType != HookMarkup && !seen.exists(identity(message))) {
+				seen.set(identity(message), true);
+				result.push(message);
+			}
+		}
 		return result;
+	}
+
+	/** The admin notices whose message function is in the markup package, which reflaxe.php compiles, in declared order. */
+	public static function markupNotices(plan:PluginPlan):Array<PluginAdminNotice> {
+		return [for (notice in plan.notices) if (notice.message.returnType == HookMarkup) notice];
 	}
 
 	/** Distinct callbacks of the markup package, which reflaxe.php compiles, in first-registration order. */

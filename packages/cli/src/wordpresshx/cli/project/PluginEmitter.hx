@@ -140,12 +140,14 @@ class PluginEmitter {
 						ScaffoldJson.field("source", sourceValue(entry.location))
 					])
 			])),
-			ScaffoldJson.field("lifecycle", ScaffoldJson.object([
-				ScaffoldJson.field("activate", lifecycleValue(plan.lifecycle.activate)),
-				ScaffoldJson.field("deactivate", lifecycleValue(plan.lifecycle.deactivate)),
-				ScaffoldJson.field("uninstall", lifecycleValue(plan.lifecycle.uninstall)),
-				ScaffoldJson.field("keepDataOnUninstall", ScaffoldJson.boolean(plan.lifecycle.keepDataOnUninstall))
-			])),
+			ScaffoldJson.field("lifecycle",
+				ScaffoldJson.object([
+					ScaffoldJson.field("activate", lifecycleValue(plan.lifecycle.activate)),
+					ScaffoldJson.field("deactivate", lifecycleValue(plan.lifecycle.deactivate)),
+					ScaffoldJson.field("uninstall", lifecycleValue(plan.lifecycle.uninstall)),
+					ScaffoldJson.field("keepDataOnUninstall", ScaffoldJson.boolean(plan.lifecycle.keepDataOnUninstall))
+				])),
+			ScaffoldJson.field("notices", ScaffoldJson.array([for (notice in plan.notices) noticeValue(plan, notice)])),
 			ScaffoldJson.field("source", sourceValue(plan.location))
 		]), false), "utf8");
 		final resultBytes = Buffer.from(ScaffoldJson.document(ScaffoldJson.object([
@@ -308,6 +310,22 @@ class PluginEmitter {
 			ScaffoldJson.field("startColumn", ScaffoldJson.number(range.startColumn)),
 			ScaffoldJson.field("endLine", ScaffoldJson.number(range.endLine)),
 			ScaffoldJson.field("endColumn", ScaffoldJson.number(range.endColumn))
+		]);
+	}
+
+	static function noticeValue(plan:PluginPlan, notice:PluginAdminNotice):JsonValue {
+		return ScaffoldJson.object([
+			ScaffoldJson.field("id", ScaffoldJson.text(wordpresshx.plan.PluginPlanRules.noticeId(plan.slug, notice.message.methodName))),
+			ScaffoldJson.field("type", ScaffoldJson.text(notice.type)),
+			ScaffoldJson.field("dismissible", ScaffoldJson.boolean(notice.dismissible)),
+			ScaffoldJson.field("capability", notice.capability == null ? NullValue : ScaffoldJson.text(notice.capability)),
+			ScaffoldJson.field("screens", ScaffoldJson.array([for (screen in notice.screens) ScaffoldJson.text(screen)])),
+			ScaffoldJson.field("message", ScaffoldJson.object([
+				ScaffoldJson.field("className", ScaffoldJson.text(notice.message.className)),
+				ScaffoldJson.field("methodName", ScaffoldJson.text(notice.message.methodName)),
+				ScaffoldJson.field("markup", ScaffoldJson.boolean(notice.message.returnType == HookMarkup)),
+				ScaffoldJson.field("source", sourceValue(notice.message.location))
+			]))
 		]);
 	}
 

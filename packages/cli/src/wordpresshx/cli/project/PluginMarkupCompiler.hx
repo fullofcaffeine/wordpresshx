@@ -272,7 +272,7 @@ class PluginMarkupCompiler {
 		final root = sourceRoot(context);
 		final renders = plan.dynamicBlocks();
 		if (root == null) {
-			if (plan.markupCallbacks().length > 0 || plan.introPages().length > 0 || renders.length > 0) {
+			if (plan.markupCallbacks().length > 0 || plan.introPages().length > 0 || plan.markupNotices().length > 0 || renders.length > 0) {
 				throw invalid("the plugin plan or a dynamic block names markup functions, but the project has no markup package");
 			}
 			return null;
@@ -310,6 +310,11 @@ class PluginMarkupCompiler {
 			if (introPages.length > 0) {
 				arguments.push("-D");
 				arguments.push("wordpress-hx-settings-intros=" + [for (page in introPages) introEntry(page)].join(";"));
+			}
+			final notices = plan.markupNotices();
+			if (notices.length > 0) {
+				arguments.push("-D");
+				arguments.push("wordpress-hx-notice-messages=" + [for (notice in notices) callbackEntry(notice.message)].join(";"));
 			}
 			final loaded = loadedEntries(plan);
 			if (loaded.length > 0) {
@@ -377,6 +382,10 @@ class PluginMarkupCompiler {
 				if (intro != null) {
 					requireMethod(compilation, intro.className, intro.methodName, "the intro of the settings page " + page.slug);
 				}
+			}
+			for (notice in notices) {
+				requireMethod(compilation, notice.message.className, notice.message.methodName,
+					"the message function of the admin notice " + notice.message.identity());
 			}
 			removeTree(temporaryRoot);
 			return compilation;
