@@ -32,12 +32,15 @@ private enum AdminUrlScreen {
 	(`wordpress.hx.output._internal.CheckedUrl`).
 
 	A link is written only by server HXX, so they expand only in the
-	reflaxe.php compile of the markup package. wphx gives that compile the
+	reflaxe.php compile of the markup package, and only in a class of the
+	package that `wordpress-hx-markup-lane` names: that compile also
+	compiles the project code that markup calls. wphx gives that compile the
 	slugs and names of the plugin plan, which the registration uses too:
 	`wordpress-hx-settings-pages` holds an entry `<class>=<page slug>` for
 	each settings page, and `wordpress-hx-post-types` an entry
 	`<class>=<post type name>` for each post type, separated by `;`. The
-	editor's compile of the markup package has no plan and gets a stand-in.
+	editor's compile of the markup package (`-D wordpress-hx-ide`) has no
+	plan and gets a stand-in; any other compile without them is a defect.
 
 	The stock compiles type only the signatures of markup functions
 	(`WordPress.markupLane`), so a call that they type is outside a markup
@@ -65,16 +68,30 @@ final class AdminUrlMacros {
 		final position = Context.currentPos();
 		if (WordPress.isDisplayRequest()) {
 			final statements = argument == null || WordPress.isNullLiteral(argument) ? [] : [argument];
-			statements.push(macro @:pos(position) (null : wordpress.hx.output.ValidatedUrl));
+			// Without a markup package, the project has no `ValidatedUrl` on its class path.
+			final known = try Context.getType("wordpress.hx.output.ValidatedUrl") != null catch (error:haxe.Exception) false;
+			statements.push(known ? macro @:pos(position) (null : wordpress.hx.output.ValidatedUrl) : macro null);
 			return macro $b{statements};
 		}
 		WordPress.refuseEmptyCall(call, [argument], call + "(" + example + ")");
 		if (!Context.defined("reflaxe_php_profile")) {
 			return outsideMarkupBody(call, position);
 		}
-		final className = classArgument(argument, call, example);
+		final lane = Context.definedValue("wordpress-hx-markup-lane");
+		final local = Context.getLocalClass();
+		final caller = local == null ? null : local.get().pack.concat([local.get().name]).join(".");
+		if (lane != null && (caller == null || !StringTools.startsWith(caller, lane + "."))) {
+			// Project code outside the package that markup calls, which only this compile types in full.
+			refuseOutsideMarkup(call, caller, lane, position);
+		}
 		final planned = plannedNames(screen, position);
+		final className = classArgument(argument, call, planned == null ? example : plannedExample(planned, example));
 		if (planned == null) {
+			if (!Context.defined(WordPress.IDE_DEFINE)) {
+				PluginErrors.WordPressHxDefect.fatal("wphx compiled the markup package without the settings pages and post types of the plan, which `"
+					+ call
+					+ "` links to", position);
+			}
 			return standIn(position);
 		}
 		final name = planned.get(className);
@@ -115,7 +132,10 @@ final class AdminUrlMacros {
 		if (className != null && WordPress.inMarkupPackage(className)) {
 			return standIn(position);
 		}
-		final markup = WordPress.markupPackage() ?? WordPress.defaultMarkupPackage();
+		return refuseOutsideMarkup(call, className, WordPress.markupPackage() ?? WordPress.defaultMarkupPackage(), position);
+	}
+
+	static function refuseOutsideMarkup<T>(call:String, className:Null<String>, markup:String, position:Position):T {
 		final where = className == null ? "" : " in `" + className + "`";
 		return PluginErrors.AdminUrlOutsideMarkup.fail("`"
 			+ call
@@ -125,6 +145,13 @@ final class AdminUrlMacros {
 			+ markup
 			+ "`, and only markup in that package writes the link it gives into HTML",
 			call, markup, position);
+	}
+
+	/** The simple name of the first planned class, sorted, for the fix of a class that is not written by its name. */
+	static function plannedExample(planned:Map<String, String>, example:String):String {
+		final classes = [for (className in planned.keys()) className];
+		classes.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);
+		return classes.length == 0 ? example : WordPress.simpleName(classes[0]);
 	}
 
 	/**

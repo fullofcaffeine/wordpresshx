@@ -982,14 +982,15 @@ final class SettingsPage {
 		PHP calls WordPress's `admin_url()` with the page's path,
 		`options-general.php?page=<slug>`, where `<slug>` is the page slug
 		that the registration uses, so the link follows the slug and works on
-		a site served from a subdirectory and on each site of a network.
+		a site served from a subdirectory.
 
 		`admin_url()` runs its `admin_url` filter, which can return anything,
-		so the PHP checks the result at run time with the rule of
-		`Url.literal`: it keeps a URL that starts with `https://`, `http://`, a
-		single `/` or `#` and holds no ASCII space, control character or
-		backslash, and gives `""` for anything else, such as a `javascript:`
-		or `//host` URL. `esc_url` still runs where the link is written.
+		so the PHP checks the result at run time. It keeps a URL that starts
+		with `https://`, `http://`, a single `/` or `#`, holds only bytes that
+		`esc_url` keeps and no `%0a`, `%0d` or `&#`, and is at most 4,096
+		bytes long, and gives `""` for anything else, such as a `javascript:`
+		or `//host` URL, a value that `esc_url` or the browser would turn into
+		one, or `null`. `esc_url` still runs where the link is written.
 
 		It is written in the markup package, where server HXX writes the
 		link: anywhere else it is the error `WPHX7703`. The class is written

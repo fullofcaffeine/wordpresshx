@@ -208,6 +208,10 @@ class PluginMarkupCompiler {
 			// PluginPlanReader requires to be the configured project ID.
 			"-D",
 			"wordpress-hx-project-id=" + PluginPlanReader.configuredProjectId(context),
+			// The package whose classes may write a typed admin link (AdminUrlMacros): this compile also types the
+			// project code that markup calls, which the stock compiles see only through markup's signatures.
+			"-D",
+			"wordpress-hx-markup-lane=" + packageName(context),
 			"--macro",
 			"wordpress.hx.hxx.ServerHxx.enable()",
 			"--macro",

@@ -40,10 +40,12 @@ functions given another settings class, are refused.
 The server HXX notice links to the greeting page, and the intro to the
 signature page, with SettingsPage.url: admin_url() of
 options-general.php?page=<slug>, which the generated PHP keeps only when it
-passes Url.literal's rule. An admin_url filter (a must-use plugin) that
-returns a javascript: URL in two letter cases, a protocol-relative URL, a
-URL that starts with a backslash, or a URL with a quote and a script gives
-the link an empty href, and one that returns another https URL keeps it. With
+passes the run-time rule of a typed link (ADR-012). An admin_url filter (a
+must-use plugin) that returns a javascript:, mailto: or ?page= URL, a
+protocol-relative URL, a URL that starts with a backslash, a URL with a byte
+that esc_url deletes, %0a or a numeric character reference that would make
+the link //other.test, a URL with a quote and a script, or null gives the
+link an empty href; one that returns another http or https URL keeps it. With
 WordPress served from /blog/ (the same files through a symbolic link, home
 and siteurl set to http://wordpresshx.test/blog), the links start with
 http://wordpresshx.test/blog/wp-admin/, and each opens its settings page.
@@ -1368,7 +1370,7 @@ def check_error_handling(site: WordPressSite, plugin: Path, post_id: int) -> dic
 ADMIN_URL_PROBE_MU_PLUGIN = """<?php
 /**
  * Plugin Name: WordPressHx admin_url probe
- * Description: Test only. Makes admin_url() of the greeting settings page return the option wordpresshx_admin_url_probe.
+ * Description: Test only. Makes admin_url() of the greeting settings page return the option wordpresshx_admin_url_probe, or null for "null".
  */
 
 declare(strict_types=1);
@@ -1377,27 +1379,36 @@ add_filter(
 \t'admin_url',
 \tstatic function ($url, $path) {
 \t\t$replacement = get_option('wordpresshx_admin_url_probe');
-\t\treturn is_string($replacement) && '' !== $replacement && 'options-general.php?page=greeting-settings' === $path ? $replacement : $url;
+\t\tif (!is_string($replacement) || '' === $replacement || 'options-general.php?page=greeting-settings' !== $path) {
+\t\t\treturn $url;
+\t\t}
+\t\treturn 'null' === $replacement ? null : $replacement;
 \t},
 \t10,
 \t2
 );
 """
 
-# Each value that the admin_url probe returns, and the notice's href it gives. A value that does not start
-# with https://, http://, a single / or #, or that holds an ASCII space or control character or a backslash,
-# gives "" (Url.literal's rule), where esc_url alone would keep the protocol-relative URL. A URL that passes
-# the rule still goes through esc_url, which drops `"`, `<` and `>` and writes `&` as `&#038;`
-# (wp-includes/formatting.php); wp_kses_post, which prints the notice, writes that `&` as `&amp;`.
+# Each value that the admin_url probe returns, and the notice's href it gives, written from the run-time rule
+# (CheckedUrl.PATTERN) and WordPress 7.0's esc_url and wp_kses_post. A value that does not start with https://,
+# http://, a single / or #, that holds a byte esc_url deletes, %0a or %0d, or &#, gives "". esc_url alone would
+# already empty the javascript: URL; it would keep mailto:, ?page= and //other.test, and would turn the `"`, %0a,
+# &#47; and &#9; values into links that a browser follows to //other.test. A filter that returns null gives "" too,
+# without a TypeError. An admitted URL still goes through esc_url, which writes `&` as `&#038;`, and
+# wp_kses_post, which prints the notice, writes that as `&amp;`.
 ADMIN_URL_PROBES = (
     ("javascript:alert(1)", ""),
-    ("JavaScript:alert(document.cookie)", ""),
+    ("mailto:greeting@example.test", ""),
+    ("?page=greeting-settings", ""),
     ("//other.test/greeting", ""),
     ("/\\other.test/greeting", ""),
-    (
-        f"{ADMIN_URL}options-general.php?page=greeting-settings&x=\"><script>alert(1)</script>",
-        f"{ADMIN_URL}options-general.php?page=greeting-settings&amp;x=scriptalert(1)/script",
-    ),
+    ('/"/other.test/greeting', ""),
+    ("/%0a/other.test/greeting", ""),
+    ("/&#47;other.test/greeting", ""),
+    ("/&#9;/other.test/greeting", ""),
+    (f'{ADMIN_URL}options-general.php?page=greeting-settings&x="><script>alert(1)</script>', ""),
+    ("null", ""),
+    (f"{ADMIN_URL}options-general.php?page=greeting-settings&tab=one", f"{ADMIN_URL}options-general.php?page=greeting-settings&amp;tab=one"),
     ("https://wordpresshx.test/wp-admin/options-general.php?page=greeting-settings", "https://wordpresshx.test/wp-admin/options-general.php?page=greeting-settings"),
 )
 

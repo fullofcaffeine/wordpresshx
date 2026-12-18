@@ -4597,31 +4597,41 @@ final class SyncNotice {
 The generated PHP writes the link as:
 
 ```php
-'<a href="' . \esc_url( \preg_replace( '~^(?!(?:https?://|/(?!/)|#)[^\\x00-\\x20\\x7f\\x5c]*\\z).*\\z~is', '', \admin_url( 'options-general.php?page=sync-board' ) ) ) . '">Open the settings</a>'
+'<a href="' . \esc_url( \preg_replace( '<the run-time rule>', '', \strval( \admin_url( 'options-general.php?page=sync-board' ) ) ) ) . '">Open the settings</a>'
 ```
 
 - `admin_url()` makes the absolute URL of the screen in the current site's
   admin, from the site's `siteurl` option, so the link works on a site
-  served from a subdirectory and on each site of a network.
+  served from a subdirectory.
 - The path holds the page slug or post type name of the plugin plan, which
   the registration uses too, so the link follows a renamed page or a `name`
   option.
 - The `admin_url` filter can return anything, so the PHP keeps its result
-  only when it passes the rule of `Url.literal`: it starts with `https://`,
-  `http://`, a single `/` or `#`, and holds no ASCII space or control
-  character and no backslash. Anything else, such as a `javascript:` or a
-  protocol-relative `//host` URL, gives `href=""`. The `preg_replace`
-  pattern is `Url.RULE_PATTERN`; it matches the whole of a refused URL, so
-  the result is the empty string, and nothing in an admitted one.
+  only when it passes a run-time rule: it starts with `https://`, `http://`,
+  a single `/` or `#`; it holds only bytes that `esc_url` keeps (letters,
+  digits, `-~+_.?#=!&;,/:%@$|*'()[]` and bytes from 0x80); it holds no
+  `%0a`, `%0d` or `&#`; and it is at most 4,096 bytes long. Anything else
+  gives `href=""`: a `javascript:`, `mailto:` or `?page=` URL, a
+  protocol-relative `//host` URL, and a value such as `/"/host` or
+  `/&#47;host` that `esc_url` or the browser would turn into `//host`.
+  `strval` makes a filter result that is not a string, such as `null`, an
+  empty link instead of a `TypeError`.
+- The rule is stricter than `Url.literal`'s, which a literal written in the
+  source meets: every URL that it admits, `Url.literal` admits too. The
+  pattern is `CheckedUrl.PATTERN` (`wordpress.hx.output._internal`); it
+  matches the whole of a refused value, so the result is the empty string,
+  and nothing in an admitted one.
 - `esc_url` still escapes the result where markup writes it.
 
 ADR-012's amendment of 2026-12-18 records this run-time producer of
-`ValidatedUrl`.
+`ValidatedUrl` and why its rule is stricter.
 
 The checks:
 
 - A call outside the markup package is [`WPHX7703`](#wphx7703): only
-  markup writes a link into HTML.
+  markup writes a link into HTML. The stock compiles refuse one in code
+  they type, and the reflaxe.php compile one in project code that markup
+  calls.
 - A class written as a string, a variable, a call or a type conversion is
   [`WPHX7704`](#wphx7704).
 - A class that `settings` does not list is [`WPHX7327`](#wphx7327), and one
@@ -4630,31 +4640,40 @@ The checks:
   compile of the markup package reports these, with the page slugs and post
   type names that wphx gives it from the plan. The editor's own compile of
   the package has no plan, and checks only the form of the class.
+  A compile of the package without the plan's names is a defect of wphx
+  ([`WPHX7015`](#wphx7015)), not an empty link.
 
 Limits:
 
 - Only these three screens. An edit link for one post needs a post ID at
-  run time and is not available yet; `Post` and `Page`, core's screens, the
-  screens of another plugin and the network admin are not either.
+  run time and is not available yet (`wordpresshx-g4.9`); `Post` and
+  `Page`, core's screens, the screens of another plugin and the network
+  admin are not either.
+- A multisite network is not tested; `admin_url()` gives the current site's
+  admin there, as for any plugin.
 - A refused `admin_url` result leaves an `<a href="">` in the markup, which
   links to the current page.
 - A loader cannot return a link, and a text notice outside the markup
   package cannot hold one.
 
-`packages/cli/scripts/test-project-api.py` checks the four compile errors,
-and compiles a fixture through reflaxe.php, whose PHP must equal the
-reviewed `test/admin-urls/expected/Links.php`. It runs that PHP with
-stand-ins for `admin_url`, `esc_url` and `esc_html` on the host's PHP and in
-the pinned PHP 7.4 and 8.4 images. For 33 `admin_url` results and 2 byte
-strings that are not UTF-8, each link must be the result or `""`, as verdicts
-written by hand say, and `Url.literalRejection` must agree on the 33.
-`scripts/scaffold/test-plugin-settings.py` checks in WordPress 7.0 an admin
-notice's link and a settings page intro's link, `admin_url` filters that
-return a `javascript:` URL, a `//host` URL, a `/\host` URL, a URL with a
-quote and a script, and an `https` URL, and the links with WordPress served
-from `/blog/`, which open their pages. `scripts/scaffold/test-plugin-content.py`
-checks an admin footer's links to a post type's list and its Add New screen,
-which open those screens.
+`packages/cli/scripts/test-project-api.py` checks the compile errors (also
+for project code outside the package that markup calls, and a compile
+without the plan's names), and compiles a fixture through reflaxe.php, whose
+PHP must equal the reviewed `test/admin-urls/expected/Links.php`. It runs
+that PHP with stand-ins for `admin_url`, `esc_url` and `esc_html` on the
+host's PHP and in the pinned PHP 7.4 and 8.4 images. For 48 `admin_url`
+results, 4 byte strings (2 that are not UTF-8, 2 of 2 MB) and 4 values that
+are not strings, each link must be the result or `""`, as verdicts written
+by hand say, and `Url.literalRejection` must admit every URL that the rule
+keeps. `scripts/scaffold/test-plugin-settings.py` checks in WordPress 7.0
+an admin notice's link and a settings page intro's link; `admin_url`
+filters that return `javascript:`, `mailto:`, `?page=`, `//host`, `/\host`,
+`/"/host`, `/%0a/host`, `/&#47;host` and `/&#9;/host` URLs, a URL with a
+quote and a script, `null`, and two `http` and `https` URLs; and the links
+with WordPress served from `/blog/`, which open their pages.
+`scripts/scaffold/test-plugin-content.py` checks an admin footer's links to
+a post type's list and its Add New screen, which open those screens; the Add
+New link is the one WordPress's own list screen writes.
 
 ## Post types and post meta
 

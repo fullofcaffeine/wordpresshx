@@ -1,16 +1,23 @@
 package wordpress.hx.output._internal;
 
 /**
-	PHP's `preg_replace`, as the run-time check of a URL that only WordPress
-	knows calls it.
+	PHP's `preg_replace` and `strval`, as the run-time check of a URL that
+	only WordPress knows calls them.
 
-	`Url.checked` writes this call around a `String` that markup will write
-	as a URL, with the rule of `Url.literal` as the pattern, and gives the
-	result the type `ValidatedUrl`. Application code has no reason to call
-	it: it returns a `String`, which a URL position of server HXX refuses.
-	reflaxe.php emits the call as the root-qualified PHP function.
+	`CheckedUrl.of` writes these calls around a `String` that markup will
+	write as a URL, and gives the result the type `ValidatedUrl`. Application
+	code has no reason to call them: they return a `String`, which a URL
+	position of server HXX refuses. reflaxe.php emits each call as the
+	root-qualified PHP function.
 **/
 extern class UrlCheck {
 	@:phpGlobalFunction("preg_replace")
 	public static function replace(pattern:String, replacement:String, subject:String):String;
+
+	/**
+		The value as a string. Haxe sees a `String`, but a value from
+		WordPress, such as a filter's result, can be anything at run time.
+	**/
+	@:phpGlobalFunction("strval")
+	public static function text(value:String):String;
 }

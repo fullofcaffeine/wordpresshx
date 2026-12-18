@@ -9,8 +9,7 @@ package wordpresshx._internal;
 	(`wordpress.hx.output._internal.CheckedUrl`). Application code has no
 	reason to call it. reflaxe.php emits the call as the root-qualified PHP
 	function, which gives the absolute URL of the screen in the current
-	site's admin, also on a site served from a subdirectory and on each site
-	of a network.
+	site's admin, also on a site served from a subdirectory.
 **/
 extern class AdminUrl {
 	@:phpGlobalFunction("admin_url")
