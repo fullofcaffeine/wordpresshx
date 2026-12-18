@@ -7,18 +7,20 @@ set -euo pipefail
 #             wordpresshx.api and editor entry tests, a second wphx build that must be
 #             byte-identical, a new site typed by Haxe, the pinned Node image
 #   core      site and plugin production checks, generated-output integration
-#   rest, blocks, settings, markup, content, queries
-#             the plugin WordPress lanes ("plugins" names all six)
+#   rest, blocks, nested, settings, markup, content, queries
+#             the plugin WordPress lanes ("plugins" names all seven); nested
+#             is blocks that hold blocks, in their own WordPress 7.0 site
 # With no argument every lane runs. CI runs "checks", "core", "rest settings
-# content" and "blocks markup queries" in four parallel jobs, so each check runs exactly once
-# and no job nears its timeout. Each lane prints its start and its time.
-usage="usage: test-production.sh [all|checks|core|plugins|rest|blocks|settings|markup|content|queries]..."
+# content", "blocks markup queries" and "nested" in five parallel jobs, so each
+# check runs exactly once and no job nears its timeout. Each lane prints its
+# start and its time.
+usage="usage: test-production.sh [all|checks|core|plugins|rest|blocks|nested|settings|markup|content|queries]..."
 selected=" "
 for lane in "${@:-all}"; do
   case "${lane}" in
-    all) selected+="checks core rest blocks settings markup content queries " ;;
-    plugins) selected+="rest blocks settings markup content queries " ;;
-    checks | core | rest | blocks | settings | markup | content | queries) selected+="${lane} " ;;
+    all) selected+="checks core rest blocks nested settings markup content queries " ;;
+    plugins) selected+="rest blocks nested settings markup content queries " ;;
+    checks | core | rest | blocks | nested | settings | markup | content | queries) selected+="${lane} " ;;
     *)
       echo "${usage}" >&2
       exit 2
@@ -237,6 +239,10 @@ fi
 if selected_lane blocks; then
   start_lane blocks
   python3 "${repository_root}/scripts/scaffold/test-plugin-blocks.py" "${test_root}/runtime-a"
+  finish_lane
+fi
+if selected_lane nested; then
+  start_lane nested
   # Blocks that hold blocks, in their own WordPress 7.0 site.
   python3 "${repository_root}/scripts/scaffold/test-plugin-inner-blocks.py" "${test_root}/runtime-a"
   finish_lane
