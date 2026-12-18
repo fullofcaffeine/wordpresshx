@@ -204,6 +204,9 @@ class PluginPlanCodec {
 	static final VALUE:PlanCodec<PluginHookValue> = PlanCodec.closed(PluginHookValue.ALL, value -> value,
 		"plugin hook callback type is outside the native adapter types");
 
+	static final CONTRACT_VALUE:PlanCodec<PluginContractValue> = PlanCodec.closed(PluginContractValue.ALL, value -> value,
+		"plugin hook contract parameter type is outside the hook argument types");
+
 	static final HOOK_KIND:PlanCodec<PluginHookKind> = PlanCodec.closed([Action, Filter], kind -> kind, "plugin hook kind must be action or filter");
 
 	// The five fields of a source range, written into the object that holds it.
@@ -227,6 +230,14 @@ class PluginPlanCodec {
 		}).codec, label + "s must be an array");
 	}
 
+	/** The arguments of a hook contract, each a name and what the hook passes there. */
+	static function contractParameters():PlanCodec<Array<PluginContractParameter>> {
+		return PlanCodec.list(PlanRecord.sorted("plugin hook contract parameter", (r:PlanFields<PluginContractParameter>) -> {
+			name: r.field("name", PlanCodec.text, parameter -> parameter.name),
+			type: r.field("type", CONTRACT_VALUE, parameter -> parameter.type)
+		}).codec, "plugin hook contract parameters must be an array");
+	}
+
 	/** The settings objects a callback, route handler, or render function takes, each a parameter name and a settings class. */
 	static function settingsParameters(label:String):PlanCodec<Array<PluginSettingsParameter>> {
 		return PlanCodec.list(PlanRecord.sorted(label, (r:PlanFields<PluginSettingsParameter>) -> {
@@ -247,7 +258,7 @@ class PluginPlanCodec {
 	static final CONTRACT:PlanRecord<PluginHookContract> = PlanRecord.sorted("plugin hook contract", (r:PlanFields<PluginHookContract>) -> {
 		hookName: r.field("hook", PlanCodec.text, contract -> contract.hookName),
 		kind: r.field("kind", HOOK_KIND, contract -> contract.kind),
-		parameters: r.field("parameters", parameters("plugin hook contract parameter"), contract -> contract.parameters)
+		parameters: r.field("parameters", contractParameters(), contract -> contract.parameters)
 	});
 
 	static final HOOK:PlanRecord<PluginHook> = PlanRecord.sorted("plugin compiler plan hook", (r:PlanFields<PluginHook>) -> {

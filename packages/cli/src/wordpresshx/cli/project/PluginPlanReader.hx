@@ -279,11 +279,15 @@ class PluginPlanReader {
 				invalid("plugin hook contract " + contract.hookName + " is declared twice");
 			}
 			names.set(contract.hookName, true);
-			uniqueNames(contract.parameters, "plugin hook contract parameter");
+			final contractNames = new Map<String, Bool>();
 			for (parameter in contract.parameters) {
-				if (parameter.type != HookString && parameter.type != HookInt && parameter.type != HookBool) {
-					invalid("plugin hook contract " + contract.hookName + " parameter " + parameter.name + " must be String, Int, or Bool");
+				if (!PluginPlanRules.haxeIdentifier(parameter.name) || contractNames.exists(parameter.name)) {
+					invalid("plugin hook contract parameter name is not a unique Haxe identifier");
 				}
+				contractNames.set(parameter.name, true);
+			}
+			if (PluginPlanRules.laidOut(contract.parameters)) {
+				checkSavedContract(plan, contract);
 			}
 			if (contract.kind == Filter && contract.parameters.length == 0) {
 				invalid("plugin hook contract " + contract.hookName + " is a filter without the filtered value");
@@ -305,6 +309,34 @@ class PluginPlanReader {
 		}
 	}
 
+	/**
+		A contract that holds an argument no callback takes as it is passed
+		is one of `PostTypes.saved` or `PostTypes.restSaved`, whose arguments
+		the adapter receives in places that WordPress fixes: exactly
+		`PluginPlanRules.SAVED_HOOK_ARGUMENTS` on `save_post_<type>`, or
+		`PluginPlanRules.REST_SAVED_HOOK_ARGUMENTS` on
+		`rest_after_insert_<type>`, for a post type of the plugin, `post` or
+		`page`.
+	**/
+	static function checkSavedContract(plan:PluginPlan, contract:PluginHookContract):Void {
+		final shapes = [
+			{prefix: PluginPlanRules.SAVED_HOOK_PREFIX, arguments: PluginPlanRules.SAVED_HOOK_ARGUMENTS},
+			{prefix: PluginPlanRules.REST_SAVED_HOOK_PREFIX, arguments: PluginPlanRules.REST_SAVED_HOOK_ARGUMENTS}
+		];
+		final shape = Lambda.find(shapes, shape -> StringTools.startsWith(contract.hookName, shape.prefix));
+		final shown = (arguments:Array<PluginContractParameter>) -> [for (parameter in arguments) parameter.name + ":" + parameter.type].join(",");
+		if (shape == null || contract.kind != Action || shown(contract.parameters) != shown(shape.arguments)) {
+			invalid("plugin hook contract " + contract.hookName + " passes an argument that no callback takes, but is not the contract of a saved post");
+			return;
+		}
+		final postType = contract.hookName.substr(shape.prefix.length);
+		if (PluginPlanRules.CORE_POST_TYPE_REFERENCES.indexOf(postType) < 0
+			&& !Lambda.exists(plan.postTypes, declared -> declared.name == postType)) {
+			invalid("plugin hook contract " + contract.hookName + " is the contract of a saved post of " + postType
+				+ ", which is not a post type of the plugin, post or page");
+		}
+	}
+
 	static function reviewedContract(hookName:String):Null<wordpresshx.WordPress.HookContractRow> {
 		for (row in CONTRACTS) {
 			if (row.name == hookName) {
@@ -318,6 +350,7 @@ class PluginPlanReader {
 	static function checkHooks(plan:PluginPlan, context:ProjectContext, signatures:Map<String, PluginHookCallback>, classes:Map<String, Bool>):Void {
 		final adapterMethods = new Map<String, String>();
 		final registrations = new Map<String, Bool>();
+		final adapterArguments = new Map<String, String>();
 		for (hook in plan.hooks) {
 			if (!PluginPlanRules.validHookName(hook.hookName)) {
 				invalid("plugin hook name is outside the reviewed hook contract alphabet");
@@ -332,6 +365,16 @@ class PluginPlanReader {
 			}
 			adapterMethods.set(adapterMethod, callback.identity());
 			checkContract(plan, hook.kind, hook.hookName, callback);
+			// One adapter serves every registration of a callback, so each of its hooks must pass its parameters from the same places.
+			final arguments = [
+				for (argument in plan.hookArguments(hook.hookName, callback))
+					argument.name + ":" + argument.type
+			].join(",");
+			final seen = adapterArguments.get(callback.identity());
+			if (seen != null && seen != arguments) {
+				invalid("plugin hook callback " + callback.identity() + " is registered on hooks that pass its parameters from different places");
+			}
+			adapterArguments.set(callback.identity(), arguments);
 			final registration = hook.hookName + "\x00" + hook.priority + "\x00" + callback.identity();
 			if (registrations.exists(registration)) {
 				invalid("plugin hook registration is duplicated");
@@ -1270,6 +1313,26 @@ class PluginPlanReader {
 		final contract = found.row;
 		if (contract.kind != kind) {
 			invalid("plugin hook " + hookName + " is a " + found.source + " " + contract.kind + ", not a " + kind);
+		}
+		final declared = Lambda.find(plan.hookContracts, declared -> declared.hookName == hookName);
+		if (declared != null && PluginPlanRules.laidOut(declared.parameters)) {
+			// PostTypes.saved and PostTypes.restSaved: the callback takes the arguments that are not skipped, in order.
+			final taken = PluginPlanRules.takenArguments(declared.parameters, callback.parameters.length);
+			if (taken.length != callback.parameters.length) {
+				invalid("plugin hook callback " + callback.identity() + " takes more arguments than " + hookName + " passes");
+			}
+			for (index => position in taken) {
+				if (callback.parameters[index].type != PluginPlanRules.takenValue(declared.parameters[position].type)) {
+					invalid("plugin hook callback "
+						+ callback.identity()
+						+ " parameter "
+						+ callback.parameters[index].name + " does not match " + hookName);
+				}
+			}
+			if (callback.returnType != HookVoid) {
+				invalid("plugin hook callback " + callback.identity() + " return type does not match " + hookName);
+			}
+			return;
 		}
 		// Settings objects, after the hook's arguments, come from the options.
 		final arguments = callback.parameters;

@@ -134,6 +134,78 @@ final class PluginPlanRules {
 	**/
 	public static final UNDECLARABLE_HOOKS:Array<String> = ["all", "doing_it_wrong_run", "doing_it_wrong_trigger_error"];
 
+	/** The hook that `PostTypes.saved` names, followed by the post type name: WordPress's `save_post_<type>`. */
+	public static inline final SAVED_HOOK_PREFIX = "save_post_";
+
+	/** The hook that `PostTypes.restSaved` names, followed by the post type name: the core REST API's `rest_after_insert_<type>`. */
+	public static inline final REST_SAVED_HOOK_PREFIX = "rest_after_insert_";
+
+	/**
+		What `save_post_<type>` passes (`wp_insert_post` in WordPress 7.0:
+		`do_action( "save_post_{$post->post_type}", $post_id, $post, $update )`):
+		a callback takes the post ID, and may take the update flag; the
+		`WP_Post` between them goes to no callback.
+	**/
+	public static final SAVED_HOOK_ARGUMENTS:Array<PluginContractParameter> = [
+		{name: "postId", type: ContractInt},
+		{name: "post", type: ContractSkipped},
+		{name: "update", type: ContractBool}
+	];
+
+	/**
+		What `rest_after_insert_<type>` passes (`WP_REST_Posts_Controller` in
+		WordPress 7.0: `do_action( "rest_after_insert_{$this->post_type}",
+		$post, $request, true|false )`): a callback takes the post's ID, which
+		the adapter reads from the `WP_Post`, and may take whether the request
+		created the post; the `WP_REST_Request` goes to no callback.
+	**/
+	public static final REST_SAVED_HOOK_ARGUMENTS:Array<PluginContractParameter> = [
+		{name: "post", type: ContractPostId},
+		{name: "request", type: ContractSkipped},
+		{name: "creating", type: ContractBool}
+	];
+
+	/**
+		The positions, from 0, of the arguments of a contract that a callback
+		taking `taken` of them receives: the first `taken` arguments that are
+		not `ContractSkipped`. WordPress passes the callback's adapter every
+		argument up to the last of these (its `accepted_args`).
+	**/
+	public static function takenArguments(contract:Array<PluginContractParameter>, taken:Int):Array<Int> {
+		final positions:Array<Int> = [];
+		for (index in 0...contract.length) {
+			if (positions.length < taken && contract[index].type != ContractSkipped) {
+				positions.push(index);
+			}
+		}
+		return positions;
+	}
+
+	/** The type of a callback parameter that takes an argument of this type: `HookInt` for a post ID; null for a skipped argument. */
+	public static function takenValue(type:PluginContractValue):Null<PluginHookValue> {
+		return switch type {
+			case ContractString: HookString;
+			case ContractInt | ContractPostId: HookInt;
+			case ContractBool: HookBool;
+			case ContractSkipped: null;
+		};
+	}
+
+	/** The contract type of a callback's value type: String, Int and Bool are both; others are no hook argument. */
+	public static function contractValue(type:PluginHookValue):Null<PluginContractValue> {
+		return switch type {
+			case HookString: ContractString;
+			case HookInt: ContractInt;
+			case HookBool: ContractBool;
+			case HookVoid | HookMarkup: null;
+		};
+	}
+
+	/** Whether a contract holds an argument that a callback does not take as it is passed: one of `PostTypes.saved` or `PostTypes.restSaved`. */
+	public static function laidOut(contract:Array<PluginContractParameter>):Bool {
+		return Lambda.exists(contract, parameter -> parameter.type == ContractSkipped || parameter.type == ContractPostId);
+	}
+
 	/** The prefix of every option the plugin owns: its slug written with underscores, followed by `_`. */
 	public static function optionPrefix(pluginSlug:String):String {
 		return pluginSlug.split("-").join("_") + "_";

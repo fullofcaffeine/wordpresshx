@@ -15,4 +15,10 @@ final class Tasks {
 	public static function onSave(postId:Int):Void {}
 
 	public static function onSaveAgain(postId:Int):Void {}
+
+	public static function onSaveText(postId:Int, update:String):Void {}
+
+	public static function onSaveMore(postId:Int, update:Bool, extra:Int):Void {}
+
+	public static function onRestSave(postId:Int, creating:Bool):Void {}
 }

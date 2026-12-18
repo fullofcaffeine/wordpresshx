@@ -206,7 +206,7 @@ class PluginEmitter {
 			ScaffoldJson.field("kind", ScaffoldJson.text(hook.kind)),
 			ScaffoldJson.field("hook", ScaffoldJson.text(hook.hookName)),
 			ScaffoldJson.field("priority", ScaffoldJson.number(hook.priority)),
-			ScaffoldJson.field("acceptedArgs", ScaffoldJson.number(hook.acceptedArgs())),
+			ScaffoldJson.field("acceptedArgs", ScaffoldJson.number(plan.acceptedArgs(hook))),
 			ScaffoldJson.field("callback", ScaffoldJson.object([
 				ScaffoldJson.field("className", ScaffoldJson.text(callback.className)),
 				ScaffoldJson.field("methodName", ScaffoldJson.text(callback.methodName)),

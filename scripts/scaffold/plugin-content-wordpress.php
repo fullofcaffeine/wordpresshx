@@ -11,10 +11,12 @@ declare(strict_types=1);
 //   rules                    the stored rewrite rules of the post type's and the terms' URLs
 //   direct <post> <bridge>   writes that other PHP code makes with update_post_meta,
 //                            and who may write each meta value
+//   phpsave <user>           a task created and updated with wp_insert_post and
+//                            wp_update_post, and its title after each
 //   deactivate <plugin>      deactivate the plugin as the Plugins screen does
 
-if ($argc < 2 || !in_array($argv[1], array('prepare', 'registered', 'rules', 'direct', 'deactivate'), true)) {
-    fwrite(STDERR, "usage: plugin-content-wordpress.php prepare|registered|rules|direct|deactivate ...\n");
+if ($argc < 2 || !in_array($argv[1], array('prepare', 'registered', 'rules', 'direct', 'phpsave', 'deactivate'), true)) {
+    fwrite(STDERR, "usage: plugin-content-wordpress.php prepare|registered|rules|direct|phpsave|deactivate ...\n");
     exit(2);
 }
 
@@ -128,6 +130,18 @@ if ($mode === 'registered') {
             ),
         );
     }
+    // The priority and accepted_args of one of the bridge's callbacks on a hook, or null.
+    $accepted = static function (string $hook, string $method) use ($bridge): ?array {
+        global $wp_filter;
+        foreach (isset($wp_filter[$hook]) ? $wp_filter[$hook]->callbacks : array() as $priority => $callbacks) {
+            foreach ($callbacks as $callback) {
+                if ($callback['function'] === array($bridge, $method)) {
+                    return array($priority, $callback['accepted_args']);
+                }
+            }
+        }
+        return null;
+    };
     // The plugin's callbacks on init at priority 10, in the order WordPress runs them.
     $init_order = array();
     global $wp_filter;
@@ -144,6 +158,8 @@ if ($mode === 'registered') {
         'initOrder' => $init_order,
         'saveHook' => has_action("save_post_{$post_type}", array($bridge, 'countSave')),
         'postSaveHook' => has_action('save_post_post', array($bridge, 'countSave')),
+        'noteSave' => $accepted("save_post_{$post_type}", 'noteSave'),
+        'noteRestSave' => $accepted("rest_after_insert_{$post_type}", 'noteRestSave'),
         'postType' => $object === null ? null : array(
             'public' => $object->public,
             'hierarchical' => $object->hierarchical,
@@ -189,6 +205,24 @@ if ($mode === 'rules') {
         $result[$name] = $owned;
     }
     echo wp_json_encode($result, JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+if ($mode === 'phpsave') {
+    wp_set_current_user((int) $argv[2]);
+    $id = wp_insert_post(array(
+        'post_type' => $post_type,
+        'post_status' => 'publish',
+        'post_title' => 'Imported',
+        'meta_input' => array('_task_board_due' => '2027-03-01'),
+    ), true);
+    if (is_wp_error($id)) {
+        fwrite(STDERR, $id->get_error_message() . "\n");
+        exit(1);
+    }
+    $created = get_the_title($id);
+    wp_update_post(array('ID' => $id, 'post_title' => 'Imported again'));
+    echo wp_json_encode(array('created' => $created, 'updated' => get_the_title($id)), JSON_UNESCAPED_SLASHES), "\n";
     exit(0);
 }
 

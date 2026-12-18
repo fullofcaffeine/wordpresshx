@@ -101,7 +101,7 @@ class PluginPrivatePhpProfile {
 		final properties:Array<PhpProperty> = PluginHookAdapter.reportingProperties(plan);
 		final hooks:Array<WordPressHookRegistration> = [
 			for (hook in plan.hooks)
-				new WordPressHookRegistration(hookKind(hook.kind), hook.hookName, id(hook.callback.methodName), hook.priority, hook.acceptedArgs())
+				new WordPressHookRegistration(hookKind(hook.kind), hook.hookName, id(hook.callback.methodName), hook.priority, plan.acceptedArgs(hook))
 		].concat(PluginSettingsAdapter.registrations(plan))
 			.concat(PluginContentAdapter.registrations(plan))
 			.concat(PluginNoticeAdapter.registrations(plan))

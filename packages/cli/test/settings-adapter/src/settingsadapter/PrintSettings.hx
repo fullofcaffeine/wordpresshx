@@ -222,8 +222,8 @@ final class PrintSettings {
 		Sys.print(printer.print(new PhpFile("includes/PrivateBridge.php", PluginPhpTarget.namespace(plan), true, [PhpClassDeclaration(bridge)])).source);
 		final registrations:Array<PhpStmt> = [
 			for (registration in PluginSettingsAdapter.registrations(plan).concat([
-				new WordPressHookRegistration(WordPressHookKind.Filter, "the_title", PhpIdentifier.named("sign"), 10, plan.hooks[0].acceptedArgs()),
-				new WordPressHookRegistration(WordPressHookKind.Action, "admin_menu", PhpIdentifier.named("announce"), 10, plan.hooks[1].acceptedArgs())
+				new WordPressHookRegistration(WordPressHookKind.Filter, "the_title", PhpIdentifier.named("sign"), 10, plan.acceptedArgs(plan.hooks[0])),
+				new WordPressHookRegistration(WordPressHookKind.Action, "admin_menu", PhpIdentifier.named("announce"), 10, plan.acceptedArgs(plan.hooks[1]))
 			]))
 				PhpExprStmt(PhpFunctionCall(registration.kind == WordPressHookKind.Filter ? "\\add_filter" : "\\add_action", [
 					PhpString(registration.hookName),

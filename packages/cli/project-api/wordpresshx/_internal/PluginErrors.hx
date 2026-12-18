@@ -330,6 +330,10 @@ final class PluginErrors {
 	public static final HookWithoutCallback = entry1("WPHX7121", "A hook registration names no callback",
 		"Pass the public static method that WordPress calls as the second argument, such as `{example}`");
 
+	public static final CallbackArgumentsDiffer = entry1("WPHX7122",
+		"A callback is registered on two hooks that pass its parameters from different places, and WordPress calls each method in one way",
+		"Register another public static method on `{hook}`");
+
 	// WPHX72nn: REST routes.
 	public static final RouteArgumentsObject = entry1("WPHX7201",
 		"A route call, such as `Rest.get`, is given one object in place of its path, permission and handler",
@@ -695,6 +699,10 @@ final class PluginErrors {
 		"A post type name is not a lowercase letter followed by up to 19 lowercase letters, digits or underscores", "Rename the post type to `{name}`");
 
 	public static final PostTypeTwice = entry1("WPHX7610", "A sidebar's `postTypes` lists one post type twice", "Remove one of the two `{postType}` entries");
+
+	public static final SidebarOwnPostTypeByName = entry1("WPHX7611",
+		"A sidebar's `postTypes` names one of the plugin's own post types by its name in quotes, which a renamed class or a changed `name` does not follow",
+		"Write the post type class `{class}` in place of the name");
 
 	// WPHX77nn: the markup package.
 	public static final MarkupUsedOutside = entry2("WPHX7701",

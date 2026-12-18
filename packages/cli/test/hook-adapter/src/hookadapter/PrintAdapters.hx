@@ -11,13 +11,16 @@ import wordpress.hx.compiler.php.profile.WordPressPhpPrinter;
 import wordpresshx.cli.project.PluginHookAdapter;
 import wordpresshx.cli.project.PluginPhpTarget;
 import wordpresshx.plan.PluginPlan;
+import wordpresshx.plan.PluginPlanRules;
 
 using wordpresshx.cli.project.PluginPlanTools;
 
 /**
 	Prints the adapter class for a test-only action with parameters, a
-	String filter, an Int filter, and a filter whose Int argument comes before
-	a settings object. `test_save` and `test_count` are not reviewed contracts; the generator does not read contracts, so the public
+	String filter, an Int filter, a filter whose Int argument comes before
+	a settings object, and the actions of `PostTypes.saved` with the update
+	flag and of `PostTypes.restSaved` with and without the creating flag,
+	whose contracts place an argument that no callback takes. `test_save` and `test_count` are not reviewed contracts; the generator does not read contracts, so the public
 	`Hooks` list stays unchanged. The typed methods are in
 	`Acme\Probe\Runtime`: PHP 7.4, on which the adapters also run, reads
 	`Private` in a namespace name as the keyword.
@@ -56,6 +59,32 @@ final class PrintAdapters {
 			returnType: HookString,
 			location: range(15, 2, 17, 3)
 		};
+		// PostTypes.saved with the update flag, and PostTypes.restSaved: WordPress passes an argument that
+		// no callback takes between their parameters, and restSaved a WP_Post whose ID the callback takes.
+		final noteSave:PluginHookCallback = {
+			className: "probe.Site",
+			methodName: "noteSave",
+			parameters: [{name: "postId", type: HookInt}, {name: "update", type: HookBool}],
+			settings: [],
+			returnType: HookVoid,
+			location: range(19, 2, 21, 3)
+		};
+		final restSaved:PluginHookCallback = {
+			className: "probe.Site",
+			methodName: "restSaved",
+			parameters: [{name: "postId", type: HookInt}, {name: "creating", type: HookBool}],
+			settings: [],
+			returnType: HookVoid,
+			location: range(23, 2, 25, 3)
+		};
+		final firstRestSave:PluginHookCallback = {
+			className: "probe.Site",
+			methodName: "firstRestSave",
+			parameters: [{name: "postId", type: HookInt}],
+			settings: [],
+			returnType: HookVoid,
+			location: range(27, 2, 29, 3)
+		};
 		final plan:PluginPlan = {
 			slug: "probe-plugin",
 			profile: "wp70-release",
@@ -69,7 +98,10 @@ final class PrintAdapters {
 				namespace: "Acme\\Probe"
 			},
 			location: range(1, 1, 1, 2),
-			hookContracts: [],
+			hookContracts: [
+				{kind: Action, hookName: "save_post_probe_task", parameters: PluginPlanRules.SAVED_HOOK_ARGUMENTS},
+				{kind: Action, hookName: "rest_after_insert_probe_task", parameters: PluginPlanRules.REST_SAVED_HOOK_ARGUMENTS}
+			],
 			hooks: [
 				{
 					kind: Action,
@@ -94,6 +126,24 @@ final class PrintAdapters {
 					hookName: "test_stamp",
 					priority: 10,
 					callback: stamp
+				},
+				{
+					kind: Action,
+					hookName: "save_post_probe_task",
+					priority: 10,
+					callback: noteSave
+				},
+				{
+					kind: Action,
+					hookName: "rest_after_insert_probe_task",
+					priority: 10,
+					callback: restSaved
+				},
+				{
+					kind: Action,
+					hookName: "rest_after_insert_probe_task",
+					priority: 10,
+					callback: firstRestSave
 				}
 			],
 			routes: [],
