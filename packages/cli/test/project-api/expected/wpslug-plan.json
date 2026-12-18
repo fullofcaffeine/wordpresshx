@@ -24,6 +24,7 @@
         "methodName": "latest",
         "nullable": false,
         "parameters": [],
+        "query": null,
         "response": [
           {"name": "id", "type": "Int"},
           {"name": "title", "type": "String"}
@@ -49,6 +50,7 @@
         "parameters": [
           {"name": "id", "type": "Int"}
         ],
+        "query": null,
         "response": [
           {"name": "id", "type": "Int"},
           {"name": "title", "type": "String"}
@@ -74,6 +76,7 @@
         "parameters": [
           {"name": "code", "type": "String"}
         ],
+        "query": null,
         "response": [
           {"name": "id", "type": "Int"},
           {"name": "title", "type": "String"}
@@ -89,7 +92,7 @@
       "permission": {"kind": "public"}
     }
   ],
-  "schema": "wordpress-hx.plugin-plan.v18",
+  "schema": "wordpress-hx.plugin-plan.v19",
   "settingsPages": [],
   "slug": "wp-probe",
   "sourcePath": "src/fixture/wpslug/Site.hx",

@@ -1725,12 +1725,23 @@ own names; the error message fills it in.
 | <a id="wphx7221"></a>`WPHX7221` | A route's answer holds a settings object, which the route would send to anyone it answers. | Replace `{field}` with fields that hold only the settings the route needs. |
 | <a id="wphx7222"></a>`WPHX7222` | The handler of a `GET` route takes a JSON `body`, which a `GET` request does not send. | Declare the route with `Rest.post`, or another write call. |
 | <a id="wphx7223"></a>`WPHX7223` | A route handler's `body` is not a record, which the JSON object of the request fills. | Change the type of `body` in `{handler}` to a record of the fields that the request sends, such as `{example}`. |
-| <a id="wphx7224"></a>`WPHX7224` | A write route's handler takes a record parameter that is not named `body`, the one name that receives the JSON body. | Rename `{parameter}` to `body`. |
+| <a id="wphx7224"></a>`WPHX7224` | A route handler takes a record parameter that is not named `body` or `query`, the names that receive the JSON body and the query string. | Rename `{parameter}` to `{name}`. |
 | <a id="wphx7225"></a>`WPHX7225` | A route handler takes its `body` before a path value. | Move `body` after `{value}`. |
 | <a id="wphx7226"></a>`WPHX7226` | A field of a route's JSON body has the name of a path value, so WordPress checks it against the path value's schema. | Rename the field `{field}` of the body record. |
 | <a id="wphx7227"></a>`WPHX7227` | A write route's handler takes a record parameter beside `body`, but a request sends one JSON body. | Move the fields of `{parameter}` into the record of `body`. |
-| <a id="wphx7228"></a>`WPHX7228` | A write route's path has a value named `body`, the one name that receives the JSON body, and its handler takes a record parameter. | Rename the path value `{value}` and its parameter, such as to `{name}`. |
-| <a id="wphx7229"></a>`WPHX7229` | A route handler's `body` is a record without fields. | Remove `body`, or add a field to its record. |
+| <a id="wphx7228"></a>`WPHX7228` | A route's path has a value named `body` or `query`, a name that receives the JSON body or the query string, and its handler takes a record parameter. | Rename the path value `{value}` and its parameter, such as to `{name}`. |
+| <a id="wphx7229"></a>`WPHX7229` | A route handler's `body` or `query` is a record without fields. | Remove `{parameter}`, or add a field to its record. |
+| <a id="wphx7230"></a>`WPHX7230` | A route handler's `query` is not a record, whose fields the query string fills. | Change the type of `query` in `{handler}` to a record of the values that the query string sends, such as `{example}`. |
+| <a id="wphx7231"></a>`WPHX7231` | A field of a route's `query` has a type that WordPressHx does not read from a query string yet, such as a list or a `Float`. | Change `{field}` to a `String`, `Int`, `Bool` or enum abstract; for a list, take one `String` such as `?{field}=1,2` and split it in the handler. |
+| <a id="wphx7232"></a>`WPHX7232` | A field of a route's `query` has the name of a path value, and WordPress checks both values of that name against one schema. | Rename the field `{field}` of the query record, such as to `{name}`. |
+| <a id="wphx7233"></a>`WPHX7233` | A field of a route's `query` has the name of a field of its JSON body, so WordPress checks the body field against the query value's schema. | Rename the field `{field}` of the query record or of the body record. |
+| <a id="wphx7234"></a>`WPHX7234` | A field of a route's `query` has a name that WordPress reads from the query string itself. | Rename the field `{field}`, such as to `{name}`. |
+| <a id="wphx7235"></a>`WPHX7235` | The `@:default` of a field of a route's `query` is not one value of the field's type, written as a literal or, for an enum abstract, as the name of a constant. | Write the default of `{field}` as one value of its type, such as `{example}`. |
+| <a id="wphx7236"></a>`WPHX7236` | A field of a route's `query` has a `@:default` and is optional, but the handler reads its default whenever the request leaves it out. | Remove the `?` of `{field}`, or remove its `@:default` to read null. |
+| <a id="wphx7237"></a>`WPHX7237` | A route handler takes its `query` before a path value or after its `body`. | Move `query` {place}. |
+| <a id="wphx7238"></a>`WPHX7238` | A route handler takes a record parameter beside `query`, but a request has one query string. | Move the fields of `{parameter}` into the record of `query`. |
+| <a id="wphx7239"></a>`WPHX7239` | A field of a route's JSON body has a `@:default`, or `@default` without the colon, which only a field of its `query` takes. | Remove the default of `{field}`. |
+| <a id="wphx7240"></a>`WPHX7240` | A field of a route's `query` has `@default` metadata without the colon of `@:default`, which WordPressHx does not read, so the field stays required. | Write `{metadata}`. |
 | <a id="wphx7301"></a>`WPHX7301` | A settings class is listed twice in `settings`. | Remove this `{entry}` entry. |
 | <a id="wphx7302"></a>`WPHX7302` | A settings class after the first is named only `Settings`, so its page slug adds nothing to the plugin slug. | Rename `{class}` after what its page holds, such as `AdvancedSettings` for the page slug `{slug}`. |
 | <a id="wphx7303"></a>`WPHX7303` | A settings class's name gives a page slug with a character other than a lowercase letter, a digit or a hyphen. | Rename `{class}` to `{name}`. |
@@ -2249,7 +2260,9 @@ WordPress.plugin({
         Rest.get("/kitchen", UserCan(EditPosts), Kitchen.status),
         Rest.get("/recipes/{id}", Public, Recipes.find),
         Rest.post("/recipes", UserCan(EditPosts), Recipes.add),
-        Rest.patch("/recipes/{id}", UserCan(EditPosts), Recipes.change)
+        Rest.patch("/recipes/{id}", UserCan(EditPosts), Recipes.change),
+        Rest.delete("/recipes/{id}", UserCan(EditPosts), Recipes.remove),
+        Rest.get("/recipes", Public, Recipes.list)
     ]
 });
 
@@ -2258,6 +2271,8 @@ public static function status():KitchenStatus { ... }        // {open}
 public static function find(id:Int):Null<Recipe> { ... }     // in Recipes; null answers 404
 public static function add(body:NewRecipe):Recipe { ... }    // the JSON body, decoded and checked
 public static function change(id:Int, body:RecipeChanges):Recipe { ... }
+public static function remove(id:Int, query:RemoveOptions):Recipe { ... }  // DELETE /recipes/7?force=true
+public static function list(query:RecipeList):Array<Recipe> { ... }        // GET /recipes?page=2&per_page=20
 ```
 
 The generated plugin registers each route with `register_rest_route()` on
@@ -2325,10 +2340,125 @@ with the roles that WordPress 7.0's `populate_roles()` gives it: `Read`,
 another plugin adds is `Capability.custom("manage_recipes")`, with a literal
 name of lowercase letters, digits and underscores.
 
+**Query values.** The handler of a route of any method may take the values
+of the query string as a parameter named `query`, after its path values and
+before its `body` and its settings: a record of the values that the request
+may send.
+
+```haxe
+enum abstract RecipeOrder(String) {
+    final Date = "date";
+    final Title = "title";
+}
+
+// GET /recipes?page=2&per_page=20&search=soup&orderby=title
+typedef RecipeList = {
+    @:default(1) final page:Int;                // reads 1 when the request leaves it out
+    @:default(10) final per_page:Int;           // the key is the field's name exactly
+    final ?search:String;                       // may be left out; reads as null
+    @:default(Date) final orderby:RecipeOrder;  // an enum abstract: one of its constants
+}
+
+typedef RemoveOptions = {
+    @:default(false) final force:Bool;  // DELETE /recipes/7?force=true; false without it
+}
+
+public static function remove(id:Int, query:RemoveOptions):Recipe {
+    return query.force ? Recipes.delete(id) : Recipes.trash(id);
+}
+```
+
+Written by hand, the same `GET /recipes` contract is an `args` array, and a
+callback that reads `$request['per_page']` and trusts that it was converted:
+
+```php
+'args' => array(
+    'page'     => array( 'type' => 'integer', 'default' => 1, 'validate_callback' => 'rest_validate_request_arg', 'sanitize_callback' => 'absint' ),
+    'per_page' => array( 'type' => 'integer', 'default' => 10, 'validate_callback' => 'rest_validate_request_arg', 'sanitize_callback' => 'absint' ),
+    'search'   => array( 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field' ),
+    'orderby'  => array( 'type' => 'string', 'enum' => array( 'date', 'title' ), 'default' => 'date' ),
+),
+```
+
+WordPress checks the request the same way in both cases; the generated plugin
+registers such an array. What the record adds is one source: nothing checks
+that the hand-written callback reads the names and types that `args`
+declares, that a default is one of the `enum`, or that a renamed key is
+renamed everywhere, and the typed handler reads `query.per_page` as an `Int`,
+so `query.per_pgae` is a compile error.
+
+A field is a `String`, an `Int`, a `Bool`, or an enum abstract over `String`
+or `Int`. A field without `?` must be sent; a field written `?name` or
+`@:optional` may be left out and reads as null; a field with
+`@:default(value)` may be left out and reads that value, which is one literal
+of the field's type (a decimal `Int` such as `1` or `-1`, `"title"`, `true`)
+or, for an enum abstract, the name of one of its constants (`Main`, or
+`RecipeOrder.Date` with the abstract's name or path). The query key is the
+field's name exactly, with no renaming: write `final per_page:Int` for
+WordPress's usual `?per_page=20`.
+
+The generated plugin registers each field as an `args` entry of the route,
+next to the path values, so WordPress checks and converts the text of the
+query string before the permission check and the handler run, and the REST
+index (`GET /wp-json/recipe-cards/v1`) describes the route:
+
+| Field | `args` entry | WordPress accepts |
+| --- | --- | --- |
+| `String` | `'type' => 'string'` | any text, `?text=` included (the empty string) |
+| `Int` | `'type' => 'integer'`, `minimum` and `maximum` of a Haxe `Int` | a whole number within that range, as `rest_is_integer` decides: `5`, `+5`, `5.0` and `1e1` are integers, `5.5`, `five` and the empty `?page=` are not |
+| `Bool` | `'type' => 'boolean'` | `true`, `false`, `1` or `0`, in any letter case (`rest_is_boolean`); not the empty `?force=` |
+| enum abstract | `'type' => 'string'`, or `'integer'` with the bounds of an `Int`, and `'enum' => array( ... )` of its constants' values | one of them: a string exactly, an integer as `rest_is_integer` reads it, so `2.0` is `2` |
+| required field | `'required' => true` | |
+| field with `@:default(value)` | `'default' => value` | |
+
+| Request | Answer |
+| --- | --- |
+| a required value left out | WordPress's `rest_missing_callback_param`, `Missing parameter(s): <name>`, with `params` |
+| a value of another type, or an `Int` outside its range | WordPress's `rest_invalid_param`, `Invalid parameter(s): page`, with `params` and `details` (`rest_invalid_type`, `rest_out_of_bounds`) |
+| a value outside an enum's constants | WordPress's `rest_invalid_param`, with the detail `rest_not_in_enum`: `orderby is not one of date and title.` |
+
+WordPress answers these before the permission check, as it does for path
+values, so a visitor learns that `?force=maybe` is not a boolean before it
+learns that it may not delete. Several wrong values are named together:
+`Invalid parameter(s): page, per_page`.
+
+The generated adapter then reads each value from the query string only
+(`get_query_params()`): WordPress's own required check would also accept a
+value of the same name from a JSON or form body, which the handler never
+reads, so the adapter answers `rest_missing_callback_param` itself for a
+required value that the query string leaves out, with the same `params` as
+WordPress's. A handler that takes no `body` answers 400 `rest_invalid_param`,
+`Query value(s) sent in the request body: force. Send them in the query
+string.`, for a JSON or form body
+that holds a query value's name: WordPress checks that value against the
+query value's schema, but the handler would not read it, so
+`apiFetch({method: 'DELETE', data: {force: true}})` would otherwise trash
+instead of delete. Send query values in the path, such as
+`apiFetch({path: '/recipe-cards/v1/recipes/7?force=true', method: 'DELETE'})`.
+(A handler that takes `body` refuses such a field as one its record does not
+declare.) It applies each default,
+checks each value's type again, as it does for path values, and answers 400
+`rest_invalid_param` for a value that WordPress did not convert, such as one
+that another plugin put there, or a `String` that is not valid UTF-8. Names
+that the record does not declare, such as a client's cache buster, are not
+read. The handler gets a record with exactly the declared fields, so it
+reads `query.page` as an `Int` with no check of its own, and `query.pgae` is
+a compile error. The private compile checks that the handler's `query` has
+the fields, types and defaults that the plan records.
+
+WordPress's REST API reads some query values itself, so a query field may
+not have their names: `rest_route`, and every name that starts with `_`,
+such as `_fields`, `_embed`, `_envelope`, `_method` and `_wpnonce`
+([`WPHX7234`](#wphx7234)). WordPress core reads a few more on every request,
+which the check does not refuse, such as `customize_changeset_uuid`,
+`wp_customize`, `wp_theme_preview` and `wp_scrape_key`; avoid them too. A query field may not have the name of a path
+value or of a body field either: WordPress keeps one `args` schema per name
+and checks every value of that name against it, a JSON body's included.
+
 **JSON body.** The handler of a `POST`, `PUT`, `PATCH` or `DELETE` route
 may take the request's JSON body as a parameter named `body`, after its
-path values and before its settings: a record of the fields that the
-request sends.
+path values and its query values and before its settings: a record of the
+fields that the request sends.
 
 ```haxe
 typedef NewRecipe = {
@@ -2374,15 +2504,16 @@ macro that rewrites a planned body fails the build instead of handing the
 handler values of other types.
 
 WordPress itself reads a JSON body before the route runs. A route with path
-values registers them as `args`, and WordPress 7.0 checks every top-level
-body field that has the name of one against its schema
+values or query values registers them as `args`, and WordPress 7.0 checks
+every top-level body field that has the name of one against its schema
 (`WP_REST_Request::sanitize_params`), so a body field named like a path value
-is a compile error ([`WPHX7226`](#wphx7226)). For such a route, a JSON body
-that is a string, number or boolean makes that same core function loop over
-it and raise a PHP warning before the route answers 400; with
-`WP_DEBUG_DISPLAY` on, the warning text comes before the JSON. This is
-WordPress core's own behavior; a route without path values registers no
-`args`, so WordPress skips the check.
+or a query value is a compile error ([`WPHX7226`](#wphx7226),
+[`WPHX7233`](#wphx7233)). For such a route, a JSON body that is a string,
+number or boolean makes that same core function loop over it and raise a PHP
+warning before the route answers 400; with `WP_DEBUG_DISPLAY` on, the
+warning text comes before the JSON. This is WordPress core's own behavior; a
+route without path values and query values registers no `args`, so
+WordPress skips the check.
 
 **Nonce.** WordPress decides who sends a request before any route runs. A
 logged-in browser's request authenticates with its cookies only together
@@ -2531,12 +2662,30 @@ Compile errors, each at the line that causes it, with its code:
 - a handler whose PHP adapter method name collides with another callback
   ([`WPHX7032`](#wphx7032)), a generated permission check, or the adapter's
   `haxe_items` ([`WPHX7031`](#wphx7031));
+- a `query` that is not a record ([`WPHX7230`](#wphx7230)) or has no
+  fields ([`WPHX7229`](#wphx7229)), a query field of a type that WordPressHx
+  does not read from a query string yet, such as `Float`, an `Array` or a
+  record ([`WPHX7231`](#wphx7231)), `@default` without the colon of
+  `@:default`, which would leave the field required
+  ([`WPHX7240`](#wphx7240)), a nullable one instead of `?name`
+  ([`WPHX7039`](#wphx7039)), one named like a path value
+  ([`WPHX7232`](#wphx7232)), a body field ([`WPHX7233`](#wphx7233)) or a
+  value that WordPress reads itself ([`WPHX7234`](#wphx7234)), a
+  `@:default` that is not one value of the field's type
+  ([`WPHX7235`](#wphx7235)) or on an optional field
+  ([`WPHX7236`](#wphx7236)), `query` before a path value or after `body`
+  ([`WPHX7237`](#wphx7237)), a second record beside `query`
+  ([`WPHX7238`](#wphx7238)), and an optional or nullable `query`
+  ([`WPHX7034`](#wphx7034), [`WPHX7039`](#wphx7039)); an enum abstract in
+  `query` follows the rules of one in an answer;
 - a `body` on a `GET` route ([`WPHX7222`](#wphx7222)), a `body` that is not
   a record ([`WPHX7223`](#wphx7223)) or has no fields
-  ([`WPHX7229`](#wphx7229)), a record parameter of a write route under
-  another name than `body` ([`WPHX7224`](#wphx7224)), beside `body`
-  ([`WPHX7227`](#wphx7227)), or with a path value named `{body}`
-  ([`WPHX7228`](#wphx7228)), `body` before a path value
+  ([`WPHX7229`](#wphx7229)), a record parameter under another name than
+  `body` or `query` ([`WPHX7224`](#wphx7224)), beside `body`
+  ([`WPHX7227`](#wphx7227)), or with a path value named `{body}` or
+  `{query}` ([`WPHX7228`](#wphx7228)), a `@:default` on a body field,
+  which only a query field takes ([`WPHX7239`](#wphx7239)), `body` before a
+  path value
   ([`WPHX7225`](#wphx7225)), a body field with the name of a path value
   ([`WPHX7226`](#wphx7226)), an optional or nullable `body`
   ([`WPHX7034`](#wphx7034), [`WPHX7039`](#wphx7039)), and inside the body a
@@ -2559,13 +2708,21 @@ every kind of field, optional fields left out or null, undeclared and
 missing fields, a field of another type at each depth, a number with a
 fraction or beyond 32 bits for an `Int`, and bodies that are not a JSON
 object or not sent as JSON, each with the hand-written answer and the
-runtime values that reach the handler.
-`scripts/scaffold/test-plugin-rest.py` builds a plugin with nine `GET`
-routes and four write routes, checks its generated PHP against hand-written
-lines, refuses rewritten plans (among them a core namespace, a malformed
-`nullable` flag, a nullable array, an empty nested record, a `Float` item, a
-body on a `GET` route and a body field that is not an identifier, and, in the
-private compile, a body field of another type), and calls the routes over
+runtime values that reach the handler. It reads query values with the
+generated adapters too: every kind of field sent, left out or null, required
+values left out, names the route does not declare, values that WordPress's
+schema did not convert, and query names in a JSON or form body, each with the
+hand-written answer and the record that reaches the handler, checked before
+the body and the path.
+`scripts/scaffold/test-plugin-rest.py` builds a plugin with ten `GET`
+routes and four write routes, three with query values, checks its generated
+PHP against hand-written lines, refuses rewritten plans (among them a core
+namespace, a malformed `nullable` flag, a nullable array, an empty nested
+record, a `Float` item, a body on a `GET` route, a body field that is not an
+identifier, a query field that is a list, a reserved or taken name or a
+default of another type, and, in the private compile, a body field of another
+type, a query value of another type and another default), and calls the
+routes over
 HTTP in WordPress 7.0 as a visitor, a subscriber and an author: 200, 400, 401,
 403 and 404 as WordPress decides them, 404 from a handler that returns null,
 a JSON array of records, 500 for a null `Array`, and 500 for a value cast to
@@ -2574,12 +2731,27 @@ typed bodies, malformed JSON, ill-typed, incomplete and undeclared fields,
 form bodies and the wrong methods, and logs the author in at `wp-login.php`
 to send writes with the author's cookies: 200 with the nonce from
 `admin-ajax.php?action=rest-nonce`, 401 without a nonce, 403 with a forged
-one, and 401 for a `GET` request with `_method=DELETE` and no nonce. `scripts/examples/test-first-vertical.py` checks
+one, and 401 for a `GET` request with `_method=DELETE` and no nonce. It
+sends query values from the same Python client: typed values and their
+defaults, WordPress's own conversions (`5.0`, `FALSE`, `2.0` for an `Int`
+enum), a required value left out or sent only in a JSON body, values of other
+types, outside an enum's constants, beyond either end of the `Int` range or
+`1e400`, text that is not UTF-8, `DELETE ?force=true`, `force` sent in a JSON
+or form body instead, and a `PATCH`
+with a path value, query values and a body, and checks the `args` that the
+namespace index shows. `scripts/examples/test-first-vertical.py` checks
 Recipe Cards' routes that return `Post`, `Array<Post>` and a record holding
 them, with hand-written JSON.
 
-Limits: one namespace per plugin; path values and a write route's JSON body
-only (no typed query parameters yet, `wordpresshx-sdk-054`); no `Float`,
+Limits: one namespace per plugin; path values, query values and a write
+route's JSON body only; a query value is a `String`, `Int`, `Bool` or enum
+abstract, not yet a list, a `Float` or a record (WordPress splits a list
+value on commas and spaces, so a list of text has no exact form; for a list,
+take one `String` such as `?ids=1,2` and split it in the handler), and only a
+query field takes a `@:default`; `addQueryArgs` of `@wordpress/url` sends a
+`null` value as an empty one (`?done=`), which WordPress refuses for an `Int`
+or a `Bool` and reads as `""` for a `String`, so leave the key out, or pass
+`undefined`, to read the default or null; no `Float`,
 maps, or optional and nullable values inside an answer, and no `Float`, maps
 or nested optional fields in a body; a type that contains itself, such as a
 tree of records, is refused for now; a route answers 200 for success, never
@@ -2587,8 +2759,7 @@ tree of records, is refused for now; a route answers 200 for success, never
 (`wordpresshx-khj.1.42`); a handler cannot tell a field sent as `null` from
 a field left out, so a `PATCH` cannot clear a value with `null`; a route
 whose handler takes `body` needs a JSON object in every request, at least
-`{}`, so `DELETE` options such as `force` must wait for typed query
-parameters; a JSON object with a key twice keeps the last value, as PHP's
+`{}`, so `DELETE` options such as `force` belong in `query`; a JSON object with a key twice keeps the last value, as PHP's
 `json_decode` does; no typed browser client (`wordpresshx-khj.2.1`).
 
 ## Blocks and editor assets
@@ -4495,7 +4666,7 @@ offset or order options; and `wphx dev` with the API is untested.
 ## The plugin plan
 
 `WordPress.plugin` runs in the stock Haxe typing compile and writes what it
-collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v18`).
+collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v19`).
 `wphx` reads the plan, checks it again, and emits the PHP from it. The
 packaged compile-time API holds the shared parts, so the macro and the reader
 cannot drift apart:

@@ -55,7 +55,7 @@
   "postTypes": [],
   "profile": "wp70-release",
   "routes": [],
-  "schema": "wordpress-hx.plugin-plan.v18",
+  "schema": "wordpress-hx.plugin-plan.v19",
   "settingsPages": [],
   "slug": "hook-tracer",
   "sourcePath": "src/fixture/lanes/Site.hx",

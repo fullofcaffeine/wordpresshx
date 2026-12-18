@@ -220,13 +220,21 @@ typedef PluginRouteHandler = {
 	final parameters:Array<PluginHookParameter>;
 
 	/**
+		The fields of the query values record that the handler takes as its
+		parameter `query`, after its path values, in declaration order; null
+		when it takes none. A route of any method may have one.
+	**/
+	final query:Null<Array<PluginQueryField>>;
+
+	/**
 		The fields of the JSON body record that the handler takes as its
-		parameter `body`, after its path values, in declaration order; null
-		when it takes no body. Only a route that is not `GET` has one.
+		parameter `body`, after its path values and its query values, in
+		declaration order; null when it takes no body. Only a route that is
+		not `GET` has one.
 	**/
 	final body:Null<Array<PluginBodyField>>;
 
-	/** The settings objects the handler takes after its path values and its body, in order. */
+	/** The settings objects the handler takes after its path values, its query values and its body, in order. */
 	final settings:Array<PluginSettingsParameter>;
 
 	/** The JSON value the handler returns: a record or an array. */
@@ -281,6 +289,40 @@ typedef PluginBodyField = {
 
 	/** Whether the request may leave the field out or send null; the handler then reads null. */
 	final optional:Bool;
+}
+
+/**
+	One field of a route's query values record: a value that the query
+	string sends under the field's name. WordPress checks and converts it
+	with the route's `args` schema before the route runs, and the generated
+	adapter checks it again.
+**/
+typedef PluginQueryField = {
+	final name:String;
+
+	/** `ResponseValue` of `HookString`, `HookInt` or `HookBool`, `ResponseStringEnum` or `ResponseIntEnum`. */
+	final type:PluginResponse;
+
+	final presence:PluginQueryPresence;
+}
+
+/** What the handler reads for a query value that the request leaves out. */
+enum PluginQueryPresence {
+	/** Nothing: the request must send it, and WordPress answers 400 `rest_missing_callback_param` without it. */
+	QueryRequired;
+
+	/** Null: the field is optional (`?name` or `@:optional`). */
+	QueryOptional;
+
+	/** This value, from the field's `@:default`, which the route also registers as WordPress's `default`. */
+	QueryDefault(value:PluginQueryDefault);
+}
+
+/** The default of a query value, of the field's type: an enum abstract's default is one of its constants' values. */
+enum PluginQueryDefault {
+	DefaultString(value:String);
+	DefaultInt(value:Int);
+	DefaultBool(value:Bool);
 }
 
 /** One admin page under the WordPress Settings menu, saved through the Settings API. */
