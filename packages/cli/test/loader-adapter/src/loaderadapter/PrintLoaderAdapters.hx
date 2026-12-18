@@ -95,6 +95,7 @@ final class PrintLoaderAdapters {
 			routes: [],
 			settingsPages: [],
 			postTypes: [],
+			taxonomies: [],
 			blocks: [],
 			editor: [],
 			lifecycle: {

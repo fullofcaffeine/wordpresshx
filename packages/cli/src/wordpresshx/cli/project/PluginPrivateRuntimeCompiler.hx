@@ -105,7 +105,7 @@ class PluginPrivateRuntimeCompiler {
 		}
 		// A plugin whose only Haxe-owned behavior is a settings page or a post type still
 		// compiles: the adapter's settings and post type methods ship with the private runtime.
-		if (callbacks.length == 0 && plan.settingsPages.length == 0 && plan.postTypes.length == 0) {
+		if (callbacks.length == 0 && plan.settingsPages.length == 0 && plan.postTypes.length == 0 && plan.taxonomies.length == 0) {
 			invalid("private PHP compilation requires at least one compiler-resolved hook callback, route handler, sanitize callback, settings page, or post type");
 		}
 		assertNoEntryShadow(context);

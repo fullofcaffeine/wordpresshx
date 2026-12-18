@@ -8,7 +8,10 @@ import wordpresshx.WordPress;
 	negative default, two typed sanitize methods and a capability that
 	writing one needs; its options name its plural, its editor features, its
 	menu icon and its archive. `Note` has no fields, a name of its own, a
-	singular name of its own and a hierarchy.
+	singular name of its own and a hierarchy. Two taxonomies: `Topic`,
+	hierarchical, with its plural, on `Task` and core's posts, and `Label`,
+	flat, with a name of its own, on `Note`. One callback runs after a task
+	and after a page is saved.
 **/
 final class Site {
 	public static final definition = WordPress.plugin({
@@ -22,6 +25,14 @@ final class Site {
 				auth: {estimate: ManageOptions}
 			}),
 			PostTypes.of(Note, {name: "ht_note", singular: "Field note", hierarchical: true})
+		],
+		taxonomies: [
+			Taxonomies.of(Topic, {plural: "Topics", postTypes: [Task, Post], hierarchical: true}),
+			Taxonomies.of(Label, {name: "ht_label", postTypes: [Note]})
+		],
+		hooks: [
+			Hook.action(PostTypes.saved(Task), Tasks.onSave),
+			Hook.action(PostTypes.saved(Page), Tasks.onSave)
 		]
 	});
 }

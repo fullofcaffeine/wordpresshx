@@ -154,6 +154,31 @@ final class PhpTargetRules {
 		return ["register_post_types", "activate_post_types", "deactivate_post_types"];
 	}
 
+	/** The adapter method that registers every taxonomy, on `init` before the post types. */
+	public static inline final TAXONOMY_REGISTRATION_METHOD = "register_taxonomies";
+
+	/**
+		The adapter methods that a plugin with post types (`postTypes`), with
+		taxonomies (`taxonomies`), or both declares for them: the two
+		registrations, then the activation and deactivation methods, which
+		register or unregister both and flush the rewrite rules.
+	**/
+	public static function contentRegistrationMethods(postTypes:Bool, taxonomies:Bool):Array<String> {
+		final names = postTypeRegistrationMethods();
+		final result = [];
+		if (taxonomies) {
+			result.push(TAXONOMY_REGISTRATION_METHOD);
+		}
+		if (postTypes) {
+			result.push(names[0]);
+		}
+		if (postTypes || taxonomies) {
+			result.push(names[1]);
+			result.push(names[2]);
+		}
+		return result;
+	}
+
 	/**
 		The adapter methods generated for the post meta of one post type: for
 		each field its sanitize callback, then its auth callback. A field name

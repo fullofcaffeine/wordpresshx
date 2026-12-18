@@ -2,12 +2,13 @@
 
 declare(strict_types=1);
 
-// Observe a generated plugin's post type and post meta inside WordPress 7.0
-// through public APIs only. Used by scripts/scaffold/test-plugin-content.py.
+// Observe a generated plugin's post type, post meta and taxonomies inside
+// WordPress 7.0 through public APIs only. Used by
+// scripts/scaffold/test-plugin-content.py.
 //
 //   prepare                  pretty permalinks; users with application passwords
-//   registered <bridge>      the registered post type, its meta, and the hooks
-//   rules                    the stored rewrite rules of the post type's URLs
+//   registered <bridge>      the registered post type, its meta, the taxonomies, and the hooks
+//   rules                    the stored rewrite rules of the post type's and the terms' URLs
 //   direct <post> <bridge>   writes that other PHP code makes with update_post_meta,
 //                            and who may write each meta value
 //   deactivate <plugin>      deactivate the plugin as the Plugins screen does
@@ -29,6 +30,9 @@ require '/var/www/html/wp-load.php';
 $mode = $argv[1];
 $post_type = 'task_board_task';
 $keys = array('_task_board_due', '_task_board_done', '_task_board_estimate');
+$taxonomies = array('task_board_topic', 'task_board_label');
+// The stored rewrite rules of the plugin's URLs, by the first part of their pattern.
+$prefixes = array('task' => 'task/', 'topic' => 'topic/', 'label' => 'label/');
 
 if ($mode === 'prepare') {
     // Before activation, the stored rewrite rules are complete for this
@@ -99,9 +103,47 @@ if ($mode === 'registered') {
         );
     }
     $labels = $object === null ? null : get_object_vars($object->labels);
+    $registered_taxonomies = array();
+    foreach ($taxonomies as $taxonomy) {
+        $tax = get_taxonomy($taxonomy);
+        $tax_labels = $tax === false ? null : get_object_vars($tax->labels);
+        $registered_taxonomies[$taxonomy] = $tax === false ? null : array(
+            'objectType' => $tax->object_type,
+            'public' => $tax->public,
+            'hierarchical' => $tax->hierarchical,
+            'showInRest' => $tax->show_in_rest,
+            'restBase' => $tax->rest_base,
+            'showAdminColumn' => $tax->show_admin_column,
+            'queryVar' => $tax->query_var,
+            'rewrite' => $tax->rewrite,
+            'cap' => get_object_vars($tax->cap),
+            'labels' => array(
+                'name' => $tax_labels['name'],
+                'singular_name' => $tax_labels['singular_name'],
+                'parent_item' => $tax_labels['parent_item'],
+                'separate_items_with_commas' => $tax_labels['separate_items_with_commas'],
+                'back_to_items' => $tax_labels['back_to_items'],
+                'menu_name' => $tax_labels['menu_name'],
+                'template_name' => $tax_labels['template_name'],
+            ),
+        );
+    }
+    // The plugin's callbacks on init at priority 10, in the order WordPress runs them.
+    $init_order = array();
+    global $wp_filter;
+    foreach ($wp_filter['init']->callbacks[10] ?? array() as $callback) {
+        $function = $callback['function'];
+        if (is_array($function) && $function[0] === $bridge) {
+            $init_order[] = $function[1];
+        }
+    }
     echo wp_json_encode(array(
         'wordpressVersion' => get_bloginfo('version'),
         'registration' => has_action('init', array($bridge, 'register_post_types')),
+        'taxonomyRegistration' => has_action('init', array($bridge, 'register_taxonomies')),
+        'initOrder' => $init_order,
+        'saveHook' => has_action("save_post_{$post_type}", array($bridge, 'countSave')),
+        'postSaveHook' => has_action('save_post_post', array($bridge, 'countSave')),
         'postType' => $object === null ? null : array(
             'public' => $object->public,
             'hierarchical' => $object->hierarchical,
@@ -123,23 +165,30 @@ if ($mode === 'registered') {
             ),
         ),
         'meta' => $meta,
+        'taxonomies' => $registered_taxonomies,
+        'taskTaxonomies' => get_object_taxonomies($post_type),
+        'postHasTopic' => is_object_in_taxonomy('post', 'task_board_topic'),
+        'postHasLabel' => is_object_in_taxonomy('post', 'task_board_label'),
     ), JSON_UNESCAPED_SLASHES), "\n";
     exit(0);
 }
 
 if ($mode === 'rules') {
     $rules = get_option('rewrite_rules');
-    $owned = array();
-    foreach (is_array($rules) ? $rules : array() as $pattern => $query) {
-        if (strpos($pattern, 'task/') === 0) {
-            $owned[$pattern] = $query;
-        }
-    }
-    echo wp_json_encode(array(
+    $result = array(
         'permalinkStructure' => get_option('permalink_structure'),
         'stored' => is_array($rules),
-        'task' => $owned,
-    ), JSON_UNESCAPED_SLASHES), "\n";
+    );
+    foreach ($prefixes as $name => $prefix) {
+        $owned = array();
+        foreach (is_array($rules) ? $rules : array() as $pattern => $query) {
+            if (strpos($pattern, $prefix) === 0) {
+                $owned[$pattern] = $query;
+            }
+        }
+        $result[$name] = $owned;
+    }
+    echo wp_json_encode($result, JSON_UNESCAPED_SLASHES), "\n";
     exit(0);
 }
 
@@ -217,14 +266,22 @@ require_once ABSPATH . 'wp-admin/includes/plugin.php';
 $plugin = $argv[2];
 deactivate_plugins(array($plugin));
 $rules = get_option('rewrite_rules');
-$owned = array();
-foreach (is_array($rules) ? $rules : array() as $pattern => $query) {
-    if (strpos($pattern, 'task/') === 0) {
-        $owned[] = $pattern;
+$remaining = array();
+foreach ($prefixes as $name => $prefix) {
+    $remaining[$name] = array();
+    foreach (is_array($rules) ? $rules : array() as $pattern => $query) {
+        if (strpos($pattern, $prefix) === 0) {
+            $remaining[$name][] = $pattern;
+        }
     }
+}
+$exist = array();
+foreach ($taxonomies as $taxonomy) {
+    $exist[$taxonomy] = taxonomy_exists($taxonomy);
 }
 echo wp_json_encode(array(
     'active' => is_plugin_active($plugin),
     'postTypeExists' => post_type_exists($post_type),
-    'taskRules' => $owned,
+    'taxonomiesExist' => $exist,
+    'rules' => $remaining,
 ), JSON_UNESCAPED_SLASHES), "\n";

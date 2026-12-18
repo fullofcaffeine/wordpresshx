@@ -46,6 +46,13 @@ typedef PluginPlan = {
 	**/
 	final postTypes:Array<PluginPostType>;
 
+	/**
+		The custom taxonomies, in declared order, each attached to post types:
+		WordPress registers them in this order on `init`, before the post
+		types.
+	**/
+	final taxonomies:Array<PluginTaxonomy>;
+
 	/** The Gutenberg blocks, in declared order: WordPress registers them, and the editor script registers their views, in this order. */
 	final blocks:Array<PluginBlock>;
 
@@ -511,6 +518,47 @@ typedef PluginPostMeta = {
 		edit the post is enough.
 	**/
 	final capability:Null<String>;
+
+	final location:PluginSourceRange;
+}
+
+/**
+	One custom taxonomy, registered with `register_taxonomy` on `init`:
+	public, in the REST API and the block editor, with a column in the
+	admin lists of its post types, and the capabilities of categories.
+**/
+typedef PluginTaxonomy = {
+	/** The taxonomy class, such as `task.board.Topic`; it has no fields yet. */
+	final className:String;
+
+	/**
+		The taxonomy key, which WordPress stores with every term: the
+		plugin's option prefix and the class name in snake case
+		(`task_board_topic`), or what the `name` option gives.
+	**/
+	final name:String;
+
+	/** True when the `name` option gives `name`. */
+	final namedTaxonomy:Bool;
+
+	/** The URL slug of its term archives: the class name in kebab case, such as `topic`. */
+	final slug:String;
+
+	/** The name of one term, such as `Topic`, from which every label but `plural`'s is made. */
+	final singular:String;
+
+	/** The name of several terms, such as `Topics`. */
+	final plural:String;
+
+	/**
+		The post types that the taxonomy is attached to, by their post type
+		names, in declared order: post types of the plugin, `post`, or
+		`page`.
+	**/
+	final postTypes:Array<String>;
+
+	/** Whether a term may have a parent term, as categories do; otherwise terms are flat, as tags are. */
+	final hierarchical:Bool;
 
 	final location:PluginSourceRange;
 }

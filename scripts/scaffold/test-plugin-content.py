@@ -1,23 +1,35 @@
 #!/usr/bin/env python3
-"""A Haxe-only custom post type with typed post meta, built by wphx and used in real WordPress 7.0.
+"""A Haxe-only custom post type with typed post meta and two taxonomies, built by wphx and used in real WordPress 7.0.
 
 The plugin source is Haxe only: a WordPress.plugin declaration with one post
 type from the post type class Task, whose three fields are its post meta (a
 String with a label, a Bool and an Int), a typed sanitize method for the
-String, and a capability that writing the Int needs. The compiled wphx CLI
-given as the first argument builds it; this script checks the generated
-registration, installs the plugin on a fresh checksum-pinned WordPress
-7.0/MySQL site with pretty permalinks, activates it, and then:
+String, and a capability that writing the Int needs; two taxonomies from
+empty classes, the hierarchical Topic on tasks and core's posts and the flat
+Label on tasks, each naming its post types by class or as `Post`; and a
+callback on `PostTypes.saved(Task)` that counts the saves of a request,
+which a `the_title` filter shows. The compiled wphx CLI given as the first
+argument builds it; this script checks the generated registration, installs
+the plugin on a fresh checksum-pinned WordPress 7.0/MySQL site with pretty
+permalinks, activates it, and then:
 
-- reads the registered post type and meta back through WordPress's own
-  registries, and the stored rewrite rules after activation;
-- creates, changes and reads a task with its meta through the core REST API
-  as a contributor, a second contributor, an editor, an administrator, a
-  subscriber and an anonymous visitor, and reads the REST schema of the meta;
+- reads the registered post type, meta and taxonomies back through
+  WordPress's own registries, the order of the two registrations on `init`,
+  and the stored rewrite rules after activation;
+- creates terms through the core REST API as an editor, a contributor, a
+  subscriber and an anonymous visitor: a hierarchical term needs
+  manage_categories and a flat one edit_posts (the taxonomies' default
+  capabilities);
+- creates, changes and reads a task with its meta and terms through the
+  core REST API as a contributor, a second contributor, an editor, an
+  administrator, a subscriber and an anonymous visitor, and reads the REST
+  schema of the meta; the create's answer shows the one save of the task,
+  and a core post with a topic shows none;
 - writes meta as other PHP code would, with add_post_meta and
   update_post_meta, and asks map_meta_cap who may write each value;
-- opens the task's URL and the archive on the public site;
-- deactivates the plugin and checks that the type and its URLs are gone.
+- opens the task's URL, the archive and the term archives on the public site;
+- deactivates the plugin and checks that the type, the taxonomies and their
+  URLs are gone.
 
 Every expected value below is written by hand from the declaration and
 WordPress 7.0 behavior: register_post_type and get_post_type_labels fill
@@ -34,7 +46,18 @@ may not edit the post at all, 'rest_cannot_edit', "Sorry, you are not
 allowed to edit this post.", answering 401 to a visitor and 403 to a user;
 a null value deletes the stored row, so the default reads again;
 add_post_meta passes a value through sanitize_meta once, and WordPress
-stores true as "1" and false as "".
+stores true as "1" and false as "". For the taxonomies: WP_Taxonomy fills
+the rewrite defaults (with_front, hierarchical false, EP_NONE), the query
+variable and the capabilities (manage, edit and delete_terms
+manage_categories, assign_terms edit_posts), and get_taxonomy_labels
+leaves out the labels of the other kind (parent_item of a flat taxonomy,
+separate_items_with_commas of a hierarchical one) and adds menu_name and
+template_name; the REST terms controller refuses a term that the user may
+not create with 'rest_cannot_create', "Sorry, you are not allowed to create
+terms in this taxonomy.", 401 to a visitor and 403 to a user; WP_Rewrite
+writes `<slug>/([^/]+)/?$` for a term; wp_insert_post fires
+save_post_<post type> once, and get_the_title applies the_title with the
+post ID.
 """
 
 from __future__ import annotations
@@ -62,13 +85,15 @@ PLUGIN = f"{SLUG}/{SLUG}.php"
 BRIDGE = "Task\\Board\\PrivateBridge"
 BOOTSTRAP = "Task\\Board\\Bootstrap"
 POST_TYPE = "task_board_task"
+TOPIC = "task_board_topic"
+LABEL = "task_board_label"
 PROBE = "/opt/wordpresshx/plugin-content-wordpress.php"
 
 SITE_SOURCE = """package task.board;
 
 import wordpresshx.WordPress;
 
-/** A task board: one post type whose fields are its post meta. */
+/** A task board: one post type whose fields are its post meta, two taxonomies, and a callback for each saved task. */
 final class Site {
 \tpublic static final definition = WordPress.plugin({
 \t\tpostTypes: [
@@ -79,7 +104,12 @@ final class Site {
 \t\t\t\tsanitize: {due: Tasks.cleanDue},
 \t\t\t\tauth: {estimate: ManageOptions}
 \t\t\t})
-\t\t]
+\t\t],
+\t\ttaxonomies: [
+\t\t\tTaxonomies.of(Topic, {postTypes: [Task, Post], hierarchical: true}),
+\t\t\tTaxonomies.of(Label, {postTypes: [Task]})
+\t\t],
+\t\thooks: [Hook.action(PostTypes.saved(Task), Tasks.countSave), Hook.filter(Hooks.theTitle, Tasks.showSaves)]
 \t});
 }
 """
@@ -96,13 +126,39 @@ TASK_SOURCE = """package task.board;
 
 TASKS_SOURCE = """package task.board;
 
-/** What WordPress calls for the task meta. */
+/** What WordPress calls for the task meta and for saved tasks. */
 final class Tasks {
+\tstatic var saves = 0;
+\tstatic var savedTask = 0;
+
 \t/** The due date without spaces at either end; applied to its own result it changes nothing. */
 \tpublic static function cleanDue(value:String):String {
 \t\treturn StringTools.trim(value);
 \t}
+
+\t/** After WordPress saves a task: one more save in this request. */
+\tpublic static function countSave(postId:Int):Void {
+\t\tsaves++;
+\t\tsavedTask = postId;
+\t}
+
+\t/** The title of the task saved in this request, with the number of its saves. */
+\tpublic static function showSaves(title:String, postId:Int):String {
+\t\treturn postId == savedTask ? title + " (saved " + saves + ")" : title;
+\t}
 }
+"""
+
+TOPIC_SOURCE = """package task.board;
+
+/** A topic of tasks and posts: the hierarchical taxonomy `task_board_topic`. */
+@:structInit final class Topic {}
+"""
+
+LABEL_SOURCE = """package task.board;
+
+/** A label of tasks: the flat taxonomy `task_board_label`. */
+@:structInit final class Label {}
 """
 
 # Test harness only: the lane serves WordPress over plain HTTP on 127.0.0.1,
@@ -122,6 +178,29 @@ LABELS = {
 
 INT_SCHEMA = {"schema": {"minimum": -2147483648, "maximum": 2147483647}}
 
+# The default capabilities of a taxonomy (WP_Taxonomy::set_props).
+TERM_CAPABILITIES = {
+    "manage_terms": "manage_categories",
+    "edit_terms": "manage_categories",
+    "delete_terms": "manage_categories",
+    "assign_terms": "edit_posts",
+}
+
+
+def registered_taxonomy(object_type: list[str], hierarchical: bool, slug: str, labels: dict[str, object]) -> dict[str, object]:
+    return {
+        "objectType": object_type,
+        "public": True,
+        "hierarchical": hierarchical,
+        "showInRest": True,
+        "restBase": False,
+        "showAdminColumn": True,
+        "queryVar": f"task_board_{slug}",
+        "rewrite": {"slug": slug, "with_front": True, "hierarchical": False, "ep_mask": 0},
+        "cap": TERM_CAPABILITIES,
+        "labels": labels,
+    }
+
 
 def registered_meta(meta_type: str, label: str, default: object, show_in_rest: object) -> dict[str, object]:
     return {
@@ -139,6 +218,11 @@ def registered_meta(meta_type: str, label: str, default: object, show_in_rest: o
 EXPECTED_REGISTERED = {
     "wordpressVersion": "7.0",
     "registration": 10,
+    "taxonomyRegistration": 10,
+    # Callbacks of one priority run in the order they were added: the taxonomies first.
+    "initOrder": ["register_taxonomies", "register_post_types"],
+    "saveHook": 10,
+    "postSaveHook": False,
     "postType": {
         "public": True,
         "hierarchical": False,
@@ -159,13 +243,51 @@ EXPECTED_REGISTERED = {
         "_task_board_done": registered_meta("boolean", "Done", False, True),
         "_task_board_estimate": registered_meta("integer", "Estimate", 1, INT_SCHEMA),
     },
+    "taxonomies": {
+        TOPIC: registered_taxonomy(
+            [POST_TYPE, "post"],
+            True,
+            "topic",
+            {
+                "name": "Topics",
+                "singular_name": "Topic",
+                "parent_item": "Parent Topic",
+                "separate_items_with_commas": None,
+                "back_to_items": "&larr; Go to Topics",
+                "menu_name": "Topics",
+                "template_name": "Topic Archives",
+            },
+        ),
+        LABEL: registered_taxonomy(
+            [POST_TYPE],
+            False,
+            "label",
+            {
+                "name": "Labels",
+                "singular_name": "Label",
+                "parent_item": None,
+                "separate_items_with_commas": "Separate labels with commas",
+                "back_to_items": "&larr; Go to Labels",
+                "menu_name": "Labels",
+                "template_name": "Label Archives",
+            },
+        ),
+    },
+    "taskTaxonomies": [TOPIC, LABEL],
+    "postHasTopic": True,
+    "postHasLabel": False,
 }
 
 # Two of the rules WP_Rewrite writes for the permastruct task/%task_board_task%
 # with an archive: the archive and one task (with an optional page number).
 EXPECTED_RULES = {
-    "task/?$": f"index.php?post_type={POST_TYPE}",
-    "task/([^/]+)(?:/([0-9]+))?/?$": f"index.php?{POST_TYPE}=$matches[1]&page=$matches[2]",
+    "task": {
+        "task/?$": f"index.php?post_type={POST_TYPE}",
+        "task/([^/]+)(?:/([0-9]+))?/?$": f"index.php?{POST_TYPE}=$matches[1]&page=$matches[2]",
+    },
+    # One term of each taxonomy, at its permastruct <slug>/%<taxonomy>%.
+    "topic": {"topic/([^/]+)/?$": f"index.php?{TOPIC}=$matches[1]"},
+    "label": {"label/([^/]+)/?$": f"index.php?{LABEL}=$matches[1]"},
 }
 
 # The REST schema of each meta value, as WP_REST_Meta_Fields builds it from
@@ -180,6 +302,7 @@ EXPECTED_SCHEMA = {
 CANNOT_EDIT_POST = {"code": "rest_cannot_edit", "message": "Sorry, you are not allowed to edit this post."}
 CANNOT_UPDATE_ESTIMATE = {"code": "rest_cannot_update", "message": "Sorry, you are not allowed to edit the _task_board_estimate custom field."}
 CANNOT_DELETE_ESTIMATE = {"code": "rest_cannot_delete", "message": "Sorry, you are not allowed to edit the _task_board_estimate custom field."}
+CANNOT_CREATE_TERM = {"code": "rest_cannot_create", "message": "Sorry, you are not allowed to create terms in this taxonomy."}
 
 
 def meta(due: str, done: bool, estimate: int) -> dict[str, object]:
@@ -299,6 +422,32 @@ PLAN_TAMPERING = (
         "plugin post type task.board.Task supports title twice",
     ),
     ('"name":"task_board_task"', '"name":"task_board_job"', "plugin post type task.board.Task name task_board_job is not the one its class gives"),
+    # The taxonomies: a name of WordPress itself, a name that the post type has, a name that is not
+    # the derived one, a post type that is neither the plugin's nor post or page, no post type, a
+    # URL slug of the post type, and display text.
+    (
+        '"name":"task_board_topic"',
+        '"name":"category"',
+        "plugin taxonomy task.board.Topic name category is not a unique taxonomy name that WordPress accepts and does not use itself",
+    ),
+    (
+        '"name":"task_board_label"',
+        '"name":"task_board_task"',
+        "plugin taxonomy task.board.Label name task_board_task is not a unique taxonomy name that WordPress accepts and does not use itself",
+    ),
+    ('"name":"task_board_label"', '"name":"task_board_tag"', "plugin taxonomy task.board.Label name task_board_tag is not the one its class gives"),
+    (
+        '"postTypes":["task_board_task","post"]',
+        '"postTypes":["task_board_task","attachment"]',
+        "plugin taxonomy task.board.Topic post type attachment is not a post type of the plugin, post or page, named once",
+    ),
+    ('"postTypes":["task_board_task"]', '"postTypes":[]', "plugin taxonomy task.board.Label is attached to no post type"),
+    ('"slug":"topic"', '"slug":"task"', "plugin taxonomy task.board.Topic URL slug task is not the unique one its class gives"),
+    (
+        '"plural":"Topics"',
+        '"plural":"<b>Topics</b>"',
+        "plugin taxonomy task.board.Topic singular or plural is outside the plain-text alphabet WordPress prints as HTML",
+    ),
     (
         '"key":"_task_board_done"',
         '"key":"_task_board_other"',
@@ -376,6 +525,8 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
     (source_root / "Site.hx").write_text(SITE_SOURCE, encoding="utf-8")
     (source_root / "Task.hx").write_text(TASK_SOURCE, encoding="utf-8")
     (source_root / "Tasks.hx").write_text(TASKS_SOURCE, encoding="utf-8")
+    (source_root / "Topic.hx").write_text(TOPIC_SOURCE, encoding="utf-8")
+    (source_root / "Label.hx").write_text(LABEL_SOURCE, encoding="utf-8")
     result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
     require(result.returncode == 0, f"wphx build failed ({result.returncode}):\n{result.stdout}\n{result.stderr}")
     events = [json.loads(line) for line in result.stdout.splitlines()]
@@ -444,7 +595,10 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
         f"unexpected users: {users!r}",
     )
     before = site.php(PROBE, "rules")
-    require(before == {"permalinkStructure": "/%postname%/", "stored": True, "task": []}, f"unexpected rules before activation: {before!r}")
+    require(
+        before == {"permalinkStructure": "/%postname%/", "stored": True, "task": [], "topic": [], "label": []},
+        f"unexpected rules before activation: {before!r}",
+    )
     activation = site.php("/opt/wordpresshx/activate-plugin.php", PLUGIN, BOOTSTRAP)
     require(
         activation.get("active") is True and activation.get("booted") is True and activation.get("error") is None
@@ -453,10 +607,11 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     )
     registered = site.php(PROBE, "registered", BRIDGE)
     require(registered == EXPECTED_REGISTERED, "unexpected registration:\n" + json.dumps(registered, indent=2))
-    # The activation flush wrote the post type's URLs into the stored rules.
+    # The activation flush wrote the URLs of the post type and of the terms into the stored rules.
     rules = site.php(PROBE, "rules")
-    for pattern, query in EXPECTED_RULES.items():
-        require(rules["task"].get(pattern) == query, f"the stored rules lack {pattern} => {query}: {rules!r}")
+    for prefix, expected_rules in EXPECTED_RULES.items():
+        for pattern, query in expected_rules.items():
+            require(rules[prefix].get(pattern) == query, f"the stored rules lack {pattern} => {query}: {rules!r}")
 
     base_url = f"http://127.0.0.1:{site.port()}"
     status, post_type = rest(base_url, "GET", f"/wp/v2/types/{POST_TYPE}", None)
@@ -471,16 +626,82 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
         for key in EXPECTED_SCHEMA
     }
     require(shown == EXPECTED_SCHEMA, f"the REST schema of the meta differs: {json.dumps(properties, indent=2)}")
+    status, topic_type = rest(base_url, "GET", f"/wp/v2/taxonomies/{TOPIC}", None)
+    require(
+        status == 200
+        and (topic_type["slug"], topic_type["rest_base"], topic_type["name"], topic_type["hierarchical"], topic_type["types"])
+        == (TOPIC, TOPIC, "Topics", True, [POST_TYPE, "post"]),
+        f"the REST API does not describe the taxonomy: {status} {topic_type!r}",
+    )
+
+    # Terms: a topic needs manage_categories (edit_terms), a label edit_posts (assign_terms).
+    topics, labels = f"/wp/v2/{TOPIC}", f"/wp/v2/{LABEL}"
+    observed: dict[str, object] = {}
+    for name, user, collection_path, expected in (
+        ("writerTopic", users["writer"], topics, (403, CANNOT_CREATE_TERM)),
+        ("visitorTopic", None, topics, (401, CANNOT_CREATE_TERM)),
+        ("subscriberLabel", users["subscriber"], labels, (403, CANNOT_CREATE_TERM)),
+        ("visitorLabel", None, labels, (401, CANNOT_CREATE_TERM)),
+    ):
+        answer = refusal(rest(base_url, "POST", collection_path, user, {"name": "Refused"}))
+        require(answer == expected, f"{name}: expected {expected!r}, got {answer!r}")
+        observed[name] = answer[0]
+    status, reports = rest(base_url, "POST", topics, users["editor"], {"name": "Reports"})
+    require(
+        status == 201 and (reports["name"], reports["slug"], reports["parent"], reports["taxonomy"]) == ("Reports", "reports", 0, TOPIC),
+        f"the editor's topic answered {status}: {reports!r}",
+    )
+    status, quarterly = rest(base_url, "POST", topics, users["editor"], {"name": "Quarterly", "parent": reports["id"]})
+    require(status == 201 and quarterly["parent"] == reports["id"], f"the child topic answered {status}: {quarterly!r}")
+    status, urgent = rest(base_url, "POST", labels, users["writer"], {"name": "Urgent"})
+    require(
+        status == 201 and (urgent["name"], urgent["slug"], urgent["taxonomy"]) == ("Urgent", "urgent", LABEL),
+        f"the contributor's label answered {status}: {urgent!r}",
+    )
+    observed.update({"editorTopic": 201, "writerLabel": 201})
+    # No term was created by a refused request.
+    status, all_topics = rest(base_url, "GET", topics, None)
+    require(status == 200 and sorted(term["name"] for term in all_topics) == ["Quarterly", "Reports"], f"the topics differ: {all_topics!r}")
+    status, all_labels = rest(base_url, "GET", labels, None)
+    require(status == 200 and [term["name"] for term in all_labels] == ["Urgent"], f"the labels differ: {all_labels!r}")
 
     collection = f"/wp/v2/{POST_TYPE}"
-    # A contributor creates a draft with two meta values; the Haxe method trims
-    # the due date, and estimate reads its default.
+    # A contributor creates a draft with two meta values and a term of each taxonomy; the Haxe
+    # method trims the due date, and estimate reads its default. The answer's title shows the one
+    # save of this request, which the callback on save_post_task_board_task counted.
     status, created = rest(
-        base_url, "POST", collection, users["writer"], {"title": "Write the report", "status": "draft", "meta": {"_task_board_due": "  2026-12-31 ", "_task_board_done": True}}
+        base_url,
+        "POST",
+        collection,
+        users["writer"],
+        {
+            "title": "Write the report",
+            "status": "draft",
+            "meta": {"_task_board_due": "  2026-12-31 ", "_task_board_done": True},
+            TOPIC: [quarterly["id"]],
+            LABEL: [urgent["id"]],
+        },
     )
-    require(status == 201 and created["meta"] == meta("2026-12-31", True, 1), f"create answered {status}: {created!r}")
+    require(
+        status == 201
+        and created["meta"] == meta("2026-12-31", True, 1)
+        and (created[TOPIC], created[LABEL]) == ([quarterly["id"]], [urgent["id"]])
+        and created["title"]["rendered"] == "Write the report (saved 1)",
+        f"create answered {status}: {created!r}",
+    )
     task = f"{collection}/{created['id']}"
-    observed: dict[str, object] = {"created": status}
+    status, read = rest(base_url, "GET", task, users["administrator"])
+    require(
+        status == 200 and (read[TOPIC], read[LABEL], read["title"]["rendered"]) == ([quarterly["id"]], [urgent["id"]], "Write the report"),
+        f"the task's terms read back as {read!r}",
+    )
+    # Core's posts have the topics, not the labels, and no save callback.
+    status, post = rest(base_url, "POST", "/wp/v2/posts", users["editor"], {"title": "Quarterly numbers", "status": "publish", TOPIC: [reports["id"]]})
+    require(
+        status == 201 and post[TOPIC] == [reports["id"]] and LABEL not in post and post["title"]["rendered"] == "Quarterly numbers",
+        f"the post with a topic answered {status}: {post!r}",
+    )
+    observed.update({"created": 201, "post": 201})
     # A value needs edit_post on the post and, for estimate, manage_options.
     cases = [
         ("writerEstimate", users["writer"], {"_task_board_estimate": 3}, (403, CANNOT_UPDATE_ESTIMATE)),
@@ -542,6 +763,11 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     require(status == 200 and "Write the report" in html, f"the task's URL answered {status}")
     status, html = page(site.port(), "/task/")
     require(status == 200 and "Write the report" in html, f"the archive answered {status}")
+    # The term archives list the published posts and tasks with the term.
+    status, html = page(site.port(), "/topic/reports/")
+    require(status == 200 and "Quarterly numbers" in html, f"the topic's archive answered {status}")
+    status, html = page(site.port(), "/label/urgent/")
+    require(status == 200 and "Write the report" in html, f"the label's archive answered {status}")
 
     direct = site.php(PROBE, "direct", str(created["id"]), BRIDGE)
     require(direct["writes"] == EXPECTED_WRITES, "unexpected direct writes:\n" + json.dumps(direct["writes"], indent=2))
@@ -551,16 +777,28 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     require(direct["filters"] == EXPECTED_FILTERS, "unexpected auth callback answers:\n" + json.dumps(direct["filters"], indent=2))
 
     deactivated = site.php(PROBE, "deactivate", PLUGIN)
-    require(deactivated == {"active": False, "postTypeExists": False, "taskRules": []}, f"unexpected deactivation: {deactivated!r}")
+    require(
+        deactivated
+        == {
+            "active": False,
+            "postTypeExists": False,
+            "taxonomiesExist": {TOPIC: False, LABEL: False},
+            "rules": {"task": [], "topic": [], "label": []},
+        },
+        f"unexpected deactivation: {deactivated!r}",
+    )
     status, _html = page(site.port(), "/task/write-the-report/")
     require(status == 404, f"the task's URL answered {status} after deactivation")
+    status, _html = page(site.port(), "/topic/reports/")
+    require(status == 404, f"the topic's URL answered {status} after deactivation")
     return {
         "wordpress": registered["wordpressVersion"],
         "postType": POST_TYPE,
+        "taxonomies": [TOPIC, LABEL],
         "rest": observed,
         "directWrites": len(EXPECTED_WRITES),
         "rejectedTamperedPlans": len(PLAN_TAMPERING),
-        "deactivated": "type-and-urls-gone",
+        "deactivated": "types-taxonomies-and-urls-gone",
     }
 
 
