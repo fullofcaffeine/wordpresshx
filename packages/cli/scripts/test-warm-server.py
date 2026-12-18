@@ -302,6 +302,25 @@ def group_alive(group: int) -> bool:
     return True
 
 
+def reap_compile_servers(project: Path, grace: float) -> list[int]:
+    """Kill the compile servers that still run in `project` after `grace` seconds; their process groups.
+
+    wphx dev sends its server SIGKILL as it exits, and the kernel ends the processes when it next runs them, so a
+    server that is still there right after the exit gets that long to go. A test calls this after wphx dev ended, so that
+    it never leaves a server behind, also when it had to kill wphx dev."""
+    left = compile_server_groups(project)
+    deadline = time.monotonic() + grace
+    while left and time.monotonic() < deadline:
+        time.sleep(0.05)
+        left = [group for group in left if group_alive(group)]
+    for group in left:
+        try:
+            os.killpg(group, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    return left
+
+
 class Session:
     """`wphx dev --services=none --json`, with its event stream read in the background.
 
@@ -407,17 +426,7 @@ class Session:
             os.killpg(self.process.pid, signal.SIGKILL)
             status = self.process.wait()
             killed = True
-        left = compile_server_groups(self.project)
-        # wphx dev sends its server SIGKILL as it exits; the kernel ends the processes when it next runs them.
-        deadline = time.monotonic() + (0 if killed else 10)
-        while left and time.monotonic() < deadline:
-            time.sleep(0.05)
-            left = [group for group in left if group_alive(group)]
-        for group in left:
-            try:
-                os.killpg(group, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+        left = reap_compile_servers(self.project, 0 if killed else 10)
         self.read_to_end()
         self.fail_on_invalid_events()
         if left and not killed:

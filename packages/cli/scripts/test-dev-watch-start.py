@@ -49,22 +49,32 @@ Two more sessions cover the check's other ends:
 6. Ctrl-C while the first check waits out the 5 s gap: exit 130, no
    `watch-ready`, and no check directory left.
 
-A last session covers events lost long after the subscriptions report
-events. Node on macOS gets file events from fseventsd, which serves every
-process of the machine; on a Mac at load average 30 to 40 it reported single
-writes into a directory watched for minutes 1.6 to 19.5 s late, or not within
-60 s. `wphx dev` therefore also compares the file times of its inputs every
-half second (WatchGraph.checkTimes):
+Two last sessions cover events lost or late long after the subscriptions
+report events. Node on macOS gets file events from fseventsd, which serves
+every process of the machine; on a Mac at load average 30 to 40 it reported
+single writes into a directory watched for minutes 1.6 to 19.5 s late, or not
+within 60 s. `wphx dev` therefore also compares the file times of its inputs
+every half second (WatchGraph.checkTimes). That check also finds the saves of
+cases 1 to 3 when the event check's re-read does not, so those cases show
+that such a save is built once, not which of the two found it; case 6 shows
+that `watch-ready` waits for the event check.
 
 7. A module that drops every event of the source folder, as if fseventsd
    never delivered them: a comment saved there long after `watch-ready` is
    still built once, as in 1.
+8. In the same session, a new folder in the source folder with a new module:
+   a `change-detected` that names the module, then `build-published`.
+9. A module that reports the source folder's events 4 s late: a comment
+   saved long after `watch-ready` is built once, as in 1, and when its event
+   arrives, 4 s after the save, no second `change-detected` names the file
+   within the next 3 s.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -84,6 +94,12 @@ GAP_MS = 5000
 SAVE_AFTER_READY_S = 2.5
 # Far longer than the gap and a comment-only build; a lost save never arrives.
 EVENT_TIMEOUT_S = 60.0
+# Case 9: how late the stand-in reports the source folder's events, and how long after that delivery a second report
+# would have shown (wphx dev reports a change 0.1 s after its event).
+LATE_MS = 4000
+LATE_QUIET_S = 3.0
+# Case 8: a module in a new folder of the source folder.
+FRESH = str(SOURCE / "fresh" / "Fresh.hx")
 # The directory in which wphx dev checks that its subscriptions report events (WatchGraph).
 PROBE_PREFIX = "wordpresshx-watch-probe-"
 
@@ -106,8 +122,9 @@ final class Kitchen {
 }
 """
 
-# A stand-in for macOS FSEvents with a long restart gap (__GAP_MS__), or one that never reports an event of the check's
-# own directory (__MUTE__). `wphx` imports `fs` as a namespace, so the wrapper must be
+# A stand-in for macOS FSEvents with a long restart gap (__GAP_MS__), or one that never reports an event of the
+# directories whose path contains __MUTE__, or reports them __DELAY_MS__ late (logged as "deliver <directory>" when it
+# does). `wphx` imports `fs` as a namespace, so the wrapper must be
 # synchronised into the ESM view of the builtin module. NODE_OPTIONS is removed again, so that the processes that
 # wphx dev starts (Haxe through the Lix shim, PHP) run unchanged.
 PRELOAD = """import fs from "node:fs";
@@ -115,6 +132,7 @@ import { syncBuiltinESMExports } from "node:module";
 
 const gapMs = __GAP_MS__;
 const mute = __MUTE__;
+const delayMs = __DELAY_MS__;
 const log = __LOG__;
 const realWatch = fs.watch;
 let deafUntil = 0;
@@ -124,7 +142,12 @@ fs.watch = function (target, options, listener) {
   const callback = typeof options === "function" ? options : listener;
   const muted = mute !== "" && String(target).includes(mute);
   const filtered = (...values) => {
-    if (!muted && performance.now() >= deafUntil) {
+    if (muted && delayMs > 0) {
+      setTimeout(() => {
+        fs.appendFileSync(log, "deliver " + String(target) + "\\n");
+        callback(...values);
+      }, delayMs);
+    } else if (!muted && performance.now() >= deafUntil) {
       callback(...values);
     }
   };
@@ -171,12 +194,16 @@ def main() -> None:
         session_temporary = scratch / "session-tmp"
         session_temporary.mkdir()
 
-        def environment(gap_ms: int, mute: str) -> dict[str, str]:
-            """The environment of a wphx dev session whose fs.watch has a gap of `gap_ms` and mutes directories naming `mute`."""
+        def environment(gap_ms: int, mute: str, delay_ms: int = 0) -> dict[str, str]:
+            """The environment of a wphx dev session whose fs.watch has a gap of `gap_ms` and mutes directories naming
+            `mute`, or reports their events `delay_ms` late."""
             log.write_text("", encoding="utf-8")
-            preload = scratch / f"watch-{gap_ms}-{bool(mute)}.mjs"
+            preload = scratch / f"watch-{gap_ms}-{bool(mute)}-{delay_ms}.mjs"
             preload.write_text(
-                PRELOAD.replace("__GAP_MS__", str(gap_ms)).replace("__MUTE__", json.dumps(mute)).replace("__LOG__", json.dumps(str(log))),
+                PRELOAD.replace("__GAP_MS__", str(gap_ms))
+                .replace("__MUTE__", json.dumps(mute))
+                .replace("__DELAY_MS__", str(delay_ms))
+                .replace("__LOG__", json.dumps(str(log))),
                 encoding="utf-8",
             )
             values = dict(os.environ)
@@ -307,6 +334,57 @@ def main() -> None:
             else:
                 print(f"  change-detected {session.arrivals[index] - started:.1f} s after the save", flush=True)
                 built_once(name, before)
+
+            # A new folder inside the source folder, with a new module: no event reports either.
+            name = "a new module in a new folder, whose file events never come, is built"
+            before = len(session.events)
+            fresh = project / SOURCE / "fresh"
+            fresh.mkdir()
+            warm.write(fresh / "Fresh.hx", "package watch.start.fresh;\n\nfinal class Fresh {}\n")
+            try:
+                found = session.wait_for(
+                    lambda value: value.get("event") == "change-detected" and FRESH in value.get("payload", {}).get("changedPaths", []),
+                    before,
+                    EVENT_TIMEOUT_S,
+                )
+            except SystemExit:
+                if session.process.poll() is not None:
+                    raise
+                check(name, [f"no change-detected named {FRESH} within {EVENT_TIMEOUT_S:.0f} s"])
+            else:
+                outcome = session.settle(found)
+                check(name, [] if session.events[outcome].get("event") == "build-published" else [f"expected build-published, got {session.events[outcome]}"])
+        finally:
+            stopped("then Ctrl-C stops wphx dev and removes its event check directory", session)
+        shutil.rmtree(project / SOURCE / "fresh", ignore_errors=True)
+
+        session = warm.Session(executable, project, environment(0, str(SOURCE), LATE_MS))
+        try:
+            session.wait_for(lambda value: value.get("event") == "watch-ready", 0, EVENT_TIMEOUT_S * 5)
+            time.sleep(SAVE_AFTER_READY_S)
+            name = f"a save whose file event comes {LATE_MS / 1000:.0f} s late is built once and reported once"
+            before = save("5")
+            index = detected(before)
+            if index is None:
+                check(name, [f"no change-detected named {EDITED} within {EVENT_TIMEOUT_S:.0f} s"])
+            else:
+                built_once(name, before)
+                # The late event reaches wphx dev after the save was built; it must not be reported as a second change.
+                deadline = time.monotonic() + EVENT_TIMEOUT_S
+                while not any(line.startswith("deliver ") for line in log.read_text(encoding="utf-8").splitlines()):
+                    if time.monotonic() > deadline:
+                        raise SystemExit("the wrapper never delivered the late event")
+                    time.sleep(0.05)
+                time.sleep(LATE_QUIET_S)
+                again = [
+                    value
+                    for value in session.events[index + 1 :]
+                    if value.get("event") == "change-detected" and EDITED in value.get("payload", {}).get("changedPaths", [])
+                ]
+                check(
+                    "the late event of a save that was already built is not reported again",
+                    [] if not again else [f"reported again: {again}"],
+                )
         finally:
             stopped("then Ctrl-C stops wphx dev and removes its event check directory", session)
     if failures:

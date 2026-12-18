@@ -50,6 +50,15 @@ Expected results, written by hand:
    closes it and sends SIGHUP to the session's process group, as a shell
    does to its jobs when its terminal closes. `wphx dev` exits 129, and its
    server, its lease and its directories are gone.
+7. Ctrl-C while closing a watch subscription would block for 2 s. On macOS
+   libuv's `close` of a directory subscription blocks until fseventsd has
+   restarted its FSEvents stream; on a loaded Mac that took up to 2.9 s for
+   each of the 17 subscriptions of a new plugin, so a shutdown that closed
+   them one by one took minutes at worst, and a test that gave up on it
+   killed wphx dev before its compile server was stopped. A Node `--import`
+   module makes each `close` block for 2 s on any system: `wphx dev` exits
+   130 within 15 s, the last event is command-completed, and its server,
+   its lease and its directories are gone.
 
 At the end the test stops every process it started that still runs.
 """
@@ -85,6 +94,8 @@ SLOW_S = 60
 INTERRUPT_LIMIT_S = 15.0
 EXIT_TIMEOUT_S = 45.0
 GONE_TIMEOUT_S = 10.0
+# How long the stand-in of case 7 makes each close of a watch subscription block.
+CLOSE_MS = 2000
 # Older than the day after which a directory named without a process ID counts as stale.
 OLD = time.time() - 2 * 86400
 
@@ -121,6 +132,28 @@ final class Slow {
 \t}
 }
 #end
+"""
+
+
+# Each close of an fs.watch subscription blocks the event loop for __CLOSE_MS__, as libuv's does on macOS until fseventsd
+# has restarted its FSEvents stream. NODE_OPTIONS is removed again, so that the processes that wphx dev starts (Haxe
+# through the Lix shim, PHP) run unchanged.
+SLOW_CLOSE = """import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+
+const pause = new Int32Array(new SharedArrayBuffer(4));
+const realWatch = fs.watch;
+fs.watch = function (...values) {
+  const watcher = realWatch.apply(fs, values);
+  const close = watcher.close.bind(watcher);
+  watcher.close = () => {
+    Atomics.wait(pause, 0, 0, __CLOSE_MS__);
+    close();
+  };
+  return watcher;
+};
+syncBuiltinESMExports();
+delete process.env.NODE_OPTIONS;
 """
 
 
@@ -474,6 +507,54 @@ def main() -> None:
             if remaining:
                 problems.append(f"its directories remain: {remaining}")
             check("closing the terminal (SIGHUP) exits 129 and leaves nothing", problems)
+
+            # 7. Ctrl-C while closing a watch subscription would block, as on a loaded Mac.
+            slow_close = scratch / "slow-close.mjs"
+            slow_close.write_text(SLOW_CLOSE.replace("__CLOSE_MS__", str(CLOSE_MS)), encoding="utf-8")
+            before = set(directories(session_temporary))
+            closing = warm.Session(executable, project, {**environment, "NODE_OPTIONS": "--import=" + slow_close.as_uri()})
+            sessions.append(closing.process)
+            closing.wait_for(lambda value: value.get("event") == "watch-ready", 0, START_TIMEOUT_S)
+            shim, real = serving(project)
+            session_directories = sorted(set(directories(session_temporary)) - before)
+            started = time.monotonic()
+            os.killpg(closing.process.pid, signal.SIGINT)
+            try:
+                status = closing.process.wait(timeout=EXIT_TIMEOUT_S)
+            except subprocess.TimeoutExpired:
+                status = None
+            elapsed = time.monotonic() - started
+            problems = []
+            if status is None:
+                problems.append(f"wphx dev had not exited {EXIT_TIMEOUT_S:.0f} s after Ctrl-C")
+            elif status != 130:
+                problems.append(f"wphx dev exited {status}, expected 130")
+            elif elapsed > INTERRUPT_LIMIT_S:
+                problems.append(f"wphx dev took {elapsed:.1f} s to exit, more than {INTERRUPT_LIMIT_S:.0f} s")
+            if status is not None:
+                closing.read_to_end()
+                problems.extend(closing.invalid)
+                if not closing.invalid:
+                    try:
+                        warm.CONTRACT.validate_cli_run(closing.events, warm.EVENT_VALIDATOR, exit_code=status, machine_roots=closing.roots)
+                    except warm.CONTRACT.ContractError as error:
+                        problems.append(str(error))
+            left = wait_gone([shim, real])
+            if left:
+                problems.append(f"its server still runs: {left}")
+            if (project / LEASE).exists():
+                problems.append("its lease remains")
+            remaining = [name for name in session_directories if (session_temporary / name).exists()]
+            if remaining:
+                problems.append(f"its directories remain: {remaining}")
+            check(
+                f"Ctrl-C while each close of a watch subscription blocks {CLOSE_MS / 1000:.0f} s exits 130 within "
+                f"{INTERRUPT_LIMIT_S:.0f} s ({elapsed:.1f} s) and leaves nothing",
+                problems,
+            )
+            if status is None:
+                os.killpg(closing.process.pid, signal.SIGKILL)
+                closing.process.wait()
         finally:
             for process in sessions:
                 if process.poll() is None:

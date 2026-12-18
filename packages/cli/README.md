@@ -541,8 +541,9 @@ subscription restarts that stream after the call returns. Until the stream
 runs again, a save raises no event at all. The gap is usually a few
 milliseconds (up to about 70 ms measured on a loaded Mac), but under heavy
 load a save made about a second after `watch-ready` was lost. So whenever
-`wphx dev` changes its subscriptions, it writes a file in a private temporary
-directory that it also watches, until that subscription reports the write.
+`wphx dev` changes its subscriptions after a file event or a build, it writes
+a file in a private temporary directory that it also watches, until that
+subscription reports the write.
 Then it reads its inputs again, and builds a change it finds there as if the
 watcher had reported it. `watch-ready` comes only after that check, so a save
 made after it is built: the watcher reports it, or the next such read finds
@@ -556,12 +557,14 @@ machine; on a Mac at load average 30 to 40 it reported single writes into a
 directory watched for minutes 1.6 to 19.5 s late, or not within 60 s, and
 libuv drops its notice that events were lost. So `wphx dev` also compares the
 size, times and inode of each input file and watched directory every half
-second. A change that no read of the inputs has covered by the next
-comparison is read and, if the inputs differ from the live generation's,
-built: a lost save is built about a second later. An event that arrives
-after a read already covered its file is not reported again.
+second. When no read of the inputs has covered a change by the next
+comparison, `wphx dev` reads them, subscribes to new directories, and builds
+them if they differ from the inputs of its last build: a lost save is
+usually built about a second later. An event about an input file whose bytes
+are those that the last successful read saw is not reported again.
 `test-dev-watch-start.py` checks this with a stand-in for `fs.watch` that
-drops every event of the source folder.
+drops every event of the source folder, and with one that reports them 4 s
+late.
 
 After each rebuild, `wphx dev` compares what it built with the live
 generation (whose bytes it first checks against the manifest):
@@ -1051,7 +1054,10 @@ again after a failure, and a change of the pinned WordPress or MariaDB image.
   leaves the containers running, so `wphx dev` runs `docker compose down`
   itself. Its output can no longer be written by then; a write that fails
   because the terminal or the reader of a pipe has gone also makes it stop
-  this way.
+  this way. Outside Windows it leaves its watch subscriptions to the end of
+  the process instead of closing them one by one: on macOS each close waits
+  until fseventsd has restarted the FSEvents stream, which took up to 2.9 s
+  for each of the 17 subscriptions of a new plugin on a loaded Mac.
 - **Ctrl-C during a build.** A terminal's Ctrl-C also reaches the step of the
   build that runs: a Haxe compile (typing, editor, markup or private PHP) or
   `php -l`. The build stops at once with `WPHX2105`, which names that step,
@@ -1111,8 +1117,10 @@ that others may read, a link and, where `sudo -n` works, one of another user.
 Ctrl-C during a build whose macro sleeps for 60 s exits 130 within 15 s with
 `WPHX2105`. A stale lease that names another program's `--wait` process group
 leaves that group running, with `WPHX2100`. Closing a pseudo-terminal with
-SIGHUP to the process group exits 129. Each time, no process of the server,
-no lease and no directory of the session remains.
+SIGHUP to the process group exits 129. Ctrl-C while each close of a watch
+subscription blocks for 2 s (a stand-in for macOS under load) exits 130
+within 15 s. Each time, no process of the server, no lease and no directory
+of the session remains.
 `scripts/dev-loop/test-production.py` checks that a second Ctrl-C, while the
 shutdown waits for a service that ignores SIGTERM, exits within 2 s with
 `WPHX2106` and leaves no process of the service or the server, and that SIGHUP

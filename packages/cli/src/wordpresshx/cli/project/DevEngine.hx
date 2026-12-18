@@ -34,6 +34,7 @@ class DevEngine {
 	final sigtermEvent:Event<Void->Void> = "SIGTERM";
 	final sigbreakEvent:Event<Void->Void> = "SIGBREAK";
 	final sighupEvent:Event<Void->Void> = "SIGHUP";
+	final beforeExitEvent:Event<Int->Void> = "beforeExit";
 	final outputErrorEvent:Event<js.lib.Error->Void> = "error";
 	var context:ProjectContext;
 	var debounce:Null<Timer>;
@@ -47,6 +48,9 @@ class DevEngine {
 	var stoppingQuality:Null<DeferredPhpQualityRun> = null;
 
 	var stoppingTypingCheck:Null<DirectTypingCheck> = null;
+
+	/** The message of the last read of the inputs, when it failed; null after a read that succeeded. */
+	var readFailure:Null<String> = null;
 
 	var generation = 0;
 	var buildSequence = 0;
@@ -181,7 +185,7 @@ class DevEngine {
 	function activateWatcher(attempt:ProjectContext, next:Void->Void):Void {
 		var subscribed = false;
 		try {
-			subscribed = watcher.refresh(attempt);
+			subscribed = watcher.refresh(attempt, true);
 		} catch (_:Exception) {
 			watcherProblem("could not subscribe to the complete effective-input graph");
 		}
@@ -233,11 +237,13 @@ class DevEngine {
 		try {
 			watcher.inputsRead();
 			attempt = ProjectLoader.resolve(ProjectLoader.discover(context.bootstrap.root), invocation.profile);
-			if (watcher.refresh(attempt)) {
+			readFailure = null;
+			if (watcher.refresh(attempt, true)) {
 				// A save made from the read above until the changed subscriptions report events may have raised no event.
 				watcher.whenLive(checkInputs);
 			}
 		} catch (failure:CliFailure) {
+			readFailure = failure.message;
 			emitChanges(observedPaths);
 			events.diagnostic(failure, context.profileId(), buildId);
 			emitRetained(context, buildId, "rebuild", context.fingerprint(), "effective input graph resolution failed; last-good generation remains live");
@@ -245,8 +251,9 @@ class DevEngine {
 			schedulePending();
 			return;
 		} catch (_:Exception) {
-			emitChanges(observedPaths);
 			final failure = internalFailure();
+			readFailure = failure.message;
+			emitChanges(observedPaths);
 			events.diagnostic(failure, context.profileId(), buildId);
 			emitRetained(context, buildId, "rebuild", context.fingerprint(), "unexpected graph resolution failure; last-good generation remains live");
 			building = false;
@@ -518,7 +525,8 @@ class DevEngine {
 		try {
 			watcher.inputsRead();
 			final latest = ProjectLoader.resolve(ProjectLoader.discover(attempt.bootstrap.root), invocation.profile);
-			if (watcher.refresh(latest)) {
+			readFailure = null;
+			if (watcher.refresh(latest, true)) {
 				// A save made from the read above until the changed subscriptions report events may have raised no event.
 				watcher.whenLive(checkInputs);
 			}
@@ -533,7 +541,8 @@ class DevEngine {
 			// The inputs no longer resolve, so they changed during the build: build them as a change, so that flush reports the problem.
 			pending.set("wordpress-hx.json", true);
 			try {
-				if (watcher.refresh(attempt)) {
+				// The read failed: the digests of `attempt` are not what the inputs hold now.
+				if (watcher.refresh(attempt, false)) {
 					watcher.whenLive(checkInputs);
 				}
 			} catch (_:Exception) {}
@@ -558,22 +567,39 @@ class DevEngine {
 		try {
 			watcher.inputsRead();
 			final latest = ProjectLoader.resolve(ProjectLoader.discover(context.bootstrap.root), invocation.profile);
+			readFailure = null;
 			// A directory that the watcher did not report needs its own subscription and check, or a file made in it
-			// later is seen by neither.
-			if (watcher.refresh(latest)) {
-				watcher.whenLive(checkInputs);
-			}
+			// later is seen by neither. The file-time check also covers the time until a new subscription reports
+			// events, so no event check (whenLive) is started here: on macOS each one closes the previous check's
+			// subscription, which blocks until fseventsd has restarted its stream.
+			watcher.refresh(latest, true);
 			if (latest.fingerprint() != context.fingerprint()) {
 				for (path in changedPaths(context, latest)) {
 					pending.set(path, true);
 				}
 				schedulePending();
 			}
+		} catch (failure:CliFailure) {
+			inputsBroken(failure.message);
 		} catch (_:Exception) {
-			// A save that broke the project may have raised no event: build it as a change, so that flush reports the problem.
-			pending.set("wordpress-hx.json", true);
-			schedulePending();
+			inputsBroken(internalFailure().message);
 		}
+	}
+
+	/**
+		A read by checkInputs failed. A save that broke the project may have
+		raised no event: build it as a change, so that flush reports the
+		problem, unless the last read already failed the same way and was
+		reported (an editor's temporary file in a watched folder would repeat
+		the report).
+	**/
+	function inputsBroken(message:String):Void {
+		if (readFailure == message) {
+			return;
+		}
+		readFailure = message;
+		pending.set("wordpress-hx.json", true);
+		schedulePending();
 	}
 
 	function schedulePending():Void {
@@ -705,6 +731,9 @@ class DevEngine {
 			}
 			nodeProcess.exitCode = exitCode;
 			active = null;
+			// Once nothing is left to do (the stopped quality gate's cleanup included) and the events are written: exit
+			// without Node's closing of each watch subscription, which on macOS waits for fseventsd (WatchGraph.close).
+			nodeProcess.once(beforeExitEvent, (_:Int) -> nodeProcess.exit(exitCode));
 		};
 		// At the same time: the services can wait for a graceful stop (up to 3 s) or for `docker compose down`, and a
 		// supervisor's signal to the process group of wphx dev does not reach the compile server's own group.
