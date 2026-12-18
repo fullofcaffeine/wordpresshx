@@ -545,7 +545,9 @@ server.listen(port, '127.0.0.1', () => {
         """import fs from 'node:fs';
 
 const [pidPath] = process.argv.slice(2);
-fs.writeFileSync(pidPath, String(process.pid));
+// Complete or absent: the test reads the file as soon as it exists.
+fs.writeFileSync(pidPath + '.partial', process.pid + '\\n');
+fs.renameSync(pidPath + '.partial', pidPath);
 process.on('SIGTERM', () => process.exit(0));
 setInterval(() => {}, 1000);
 """
@@ -681,8 +683,7 @@ class DevSession:
         if result.returncode != 0 and self.process.poll() is None:
             raise AssertionError(f"could not signal development container: {result.stderr}")
         status = self.process.wait(timeout=15)
-        self.stdout_thread.join(timeout=2)
-        self.stderr_thread.join(timeout=2)
+        self.read_to_end()
         assert status == 130, f"development container exited {status}"
 
     def signal_pid(self, pid: int) -> None:
@@ -707,9 +708,22 @@ class DevSession:
 
     def wait_exit(self, expected: int, timeout: float = 20.0) -> None:
         status = self.process.wait(timeout=timeout)
-        self.stdout_thread.join(timeout=2)
-        self.stderr_thread.join(timeout=2)
+        self.read_to_end()
         assert status == expected, f"development container exited {status}"
+
+    def read_to_end(self) -> None:
+        """After the process ended: wait until both readers reach the end of their pipes.
+
+        The last events, such as command-completed, can still be in the pipe
+        when the process has exited, and a loaded machine can take seconds to
+        schedule the reader. The pipes close once wphx dev (or its container)
+        has exited, since nothing it starts shares them; the limit only reports
+        a pipe that stays open."""
+        for thread in (self.stdout_thread, self.stderr_thread):
+            thread.join(timeout=60)
+            assert not thread.is_alive(), (
+                "an output pipe of wphx dev was still open 60 s after it exited: a process it started holds it"
+            )
 
     def assert_container_removed(self, timeout: float = 5.0) -> None:
         deadline = time.monotonic() + timeout
@@ -882,8 +896,7 @@ class LocalDevSession(DevSession):
             signal.CTRL_BREAK_EVENT if sys.platform == "win32" else signal.SIGINT
         )
         status = self.process.wait(timeout=15)
-        self.stdout_thread.join(timeout=2)
-        self.stderr_thread.join(timeout=2)
+        self.read_to_end()
         assert status == 130, f"local development process exited {status}"
 
     def signal_pid(self, pid: int) -> None:
@@ -1366,7 +1379,7 @@ def run_timeout_service_case(runtime: Path, parent: Path) -> dict[str, object]:
         runtime, evidence, project, tools, service_mode="timeout"
     )
     try:
-        session.wait_for(
+        diagnostic_index, _ = session.wait_for(
             "diagnostic",
             predicate=lambda value: value["payload"]
             .get("diagnostic", {})
@@ -1374,13 +1387,23 @@ def run_timeout_service_case(runtime: Path, parent: Path) -> dict[str, object]:
             == "WPHX2323",
         )
         session.wait_for("watch-ready")
+        # wphx dev stops the timed-out service's whole process tree before it reports the timeout.
+        stopped_index, _ = session.wait_for(
+            "service-stopped",
+            predicate=lambda value: value["payload"].get("serviceId") == "timeout",
+        )
+        assert stopped_index < diagnostic_index
+        # The 300 ms readiness limit runs from the start of the service host, a Node process that then starts the
+        # service, another Node process. On a loaded machine the limit can end before the service has run any of
+        # its code; the graceful stop then ends it before it records anything (and before it could install its
+        # SIGTERM handler). A service that did start installed its handler first, so it records "stopped" before
+        # it exits, which is before wphx dev reports service-stopped. The graceful stop of a service that is known
+        # to run is checked by the process-tree and hangup cases, which wait for service-ready.
         timed_out = service_trace(project)
-        assert [value["event"] for value in timed_out] == ["started", "stopped"]
-        assert [value["serviceId"] for value in timed_out] == [
-            "timeout",
-            "timeout",
-        ]
-        assert timed_out[0]["secretPresent"] is False
+        events = [value["event"] for value in timed_out]
+        assert events in ([], ["started", "stopped"]), timed_out
+        assert all(value["serviceId"] == "timeout" for value in timed_out), timed_out
+        assert all(value["secretPresent"] is False for value in timed_out), timed_out
 
         session.stop()
         session.wait_for("command-completed", timeout=2)
@@ -1752,8 +1775,7 @@ def run_abrupt_supervisor_exit_case(
 
         session.process.kill()
         session.process.wait(timeout=10)
-        session.stdout_thread.join(timeout=2)
-        session.stderr_thread.join(timeout=2)
+        session.read_to_end()
 
         wait_for_process_group_gone(session, process_group_id, timeout=5)
         wait_for_process_ids_gone(session, owned_pids, timeout=5)
@@ -1793,11 +1815,14 @@ def run_abrupt_supervisor_exit_case(
 
 
 def read_pid_file(path: Path, deadline: float) -> int:
-    """The process ID that a process writes to `path`; the file can exist before its content is written."""
+    """The process ID, one line, that src/dev-service-unrelated.mjs writes to `path`.
+
+    The writer renames a complete file into place, so the file is absent or
+    whole; a line without its newline would still be read as unfinished."""
     while time.monotonic() < deadline:
-        text = path.read_text().strip() if path.exists() else ""
-        if text.isdigit():
-            return int(text)
+        text = path.read_text() if path.exists() else ""
+        if text.endswith("\n") and text[:-1].isdigit():
+            return int(text[:-1])
         time.sleep(0.025)
     raise AssertionError(f"no process ID in {path}")
 
@@ -1876,8 +1901,7 @@ def run_second_interrupt_case(runtime: Path, parent: Path) -> dict[str, object]:
         session.process.send_signal(signal.SIGINT)
         status = session.process.wait(timeout=15)
         elapsed = time.monotonic() - second
-        session.stdout_thread.join(timeout=2)
-        session.stderr_thread.join(timeout=2)
+        session.read_to_end()
         assert status == 130, f"wphx dev exited {status} after a second SIGINT"
         assert elapsed < 2.0, f"wphx dev took {elapsed:.2f} s to exit after a second SIGINT"
         wait_for_process_group_gone(session, process_group_id)
