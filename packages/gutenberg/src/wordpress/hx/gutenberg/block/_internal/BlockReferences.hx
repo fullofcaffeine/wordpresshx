@@ -61,10 +61,19 @@ class BlockReferences {
 	/** The plugin's blocks; null in a compile without `WordPress.plugin`, or before it declares them. */
 	static var declared:Null<Array<DeclaredBlock>> = null;
 
-	static inline final CORE_BLOCK = "wordpress.hx.gutenberg.block.CoreBlock";
+	/**
+		The block that `expression` names; `subject` says where it is written,
+		such as "`parent` entry".
 
-	/** The block that `expression` names; `subject` says where it is written, such as "`parent` entry". */
-	public static function resolve(expression:Expr, subject:String):ResolvedBlock {
+		A class names the block that `WordPress.plugin` declares with it. When
+		`WordPress.plugin` has not declared its blocks yet, which happens only
+		where an editor's request types a view before the entry point, the
+		class is resolved later: with `pending`, the result has the class and
+		an empty name, which `blockOfClass` turns into the block after typing;
+		without it, such as for `block.json`, which needs the name now, that is
+		an error outside a display request.
+	**/
+	public static function resolve(expression:Expr, subject:String, pending:Bool = false):ResolvedBlock {
 		final written = ExprTools.toString(expression);
 		final unwrapped = unwrap(expression);
 		final example = "a block's attributes class, such as `" + exampleClass() + "`, or a WordPress block, such as `Paragraph`";
@@ -132,35 +141,53 @@ class BlockReferences {
 				expression.pos);
 		}
 		final classPath = owner.pack.concat([owner.name]).join(".");
-		final blocks = declared;
-		if (blocks == null) {
-			if (Context.defined("display")) {
-				return {name: "", classPath: classPath, position: expression.pos};
-			}
-			return fail("WPX6132",
-				subject
-				+ " `"
-				+ written
-				+ "` names the class `"
-				+ classPath
-				+ "`, but no `WordPress.plugin` declares blocks in this compile",
-				"Name the block in a block of `WordPress.plugin`", expression.pos);
+		if (declared == null && (pending || Context.defined("display"))) {
+			return {name: "", classPath: classPath, position: expression.pos};
 		}
-		final block = Lambda.find(blocks, block -> block.classPath == classPath);
-		if (block == null) {
+		return {name: blockOfClass(classPath, subject + " `" + written + "`", expression.pos), classPath: classPath, position: expression.pos};
+	}
+
+	/**
+		The name of the one block that `WordPress.plugin` declares with the
+		attributes class `classPath`; `subject` names the reference in a report.
+		A class that no block has, or that two blocks share, names no block.
+	**/
+	public static function blockOfClass(classPath:String, subject:String, position:Position):String {
+		final blocks = declared;
+		final simpleName = classPath.substr(classPath.lastIndexOf(".") + 1);
+		if (blocks == null) {
+			return fail("WPX6132", subject + " names the class `" + classPath + "`, but no `WordPress.plugin` declares blocks in this compile",
+				"Name the block in a block of `WordPress.plugin`", position);
+		}
+		final matching = blocks.filter(block -> block.classPath == classPath);
+		if (matching.length == 0) {
 			return fail("WPX6132",
 				subject
-				+ " `"
-				+ written
-				+ "` names the class `"
+				+ " names the class `"
 				+ classPath
 				+ "`, which is not the attributes class of a block that `blocks` of `WordPress.plugin` declares",
 				"Add `Blocks.staticBlock("
-				+ owner.name
-				+ ", ...)` to `blocks`, or name "
-				+ example, expression.pos);
+				+ simpleName
+				+ ", ...)` to `blocks`, or name a block's attributes class, such as `"
+				+ exampleClass()
+				+ "`, or a WordPress block, such as `Paragraph`",
+				position);
 		}
-		return {name: block.name, classPath: classPath, position: expression.pos};
+		if (matching.length > 1) {
+			return fail("WPX6132",
+				subject
+				+ " names the class `"
+				+ classPath
+				+ "`, which is the attributes class of two blocks, `"
+				+ matching[0].name + "` and `" + matching[1].name + "`, so it names neither",
+				"Give each block its own attributes class", position);
+		}
+		return matching[0].name;
+	}
+
+	/** Whether `WordPress.plugin` has declared its blocks in this compile. */
+	public static function hasDeclaredBlocks():Bool {
+		return declared != null;
 	}
 
 	/** The block that a plugin's attributes class names, or null when the plugin declares no block with it. */
@@ -195,15 +222,21 @@ class BlockReferences {
 		} catch (_:Error) {
 			return null;
 		};
-		return constantString(typed);
+		final value = constantString(typed);
+		if (value == null) {
+			// A `CoreBlock` that is not a constant, such as a variable: the block it holds is not known while compiling.
+			return fail("WPX6131", "`" + ExprTools.toString(expression) + "` is a `CoreBlock` whose value is not known while compiling",
+				"Write the block's name itself, such as `Paragraph`, or a `static final` that holds one", expression.pos);
+		}
+		return value;
 	}
 
+	/** The string of a constant: a literal, or a `final` static field whose initializer is one, also through casts. */
 	static function constantString(expression:TypedExpr):Null<String> {
 		return switch expression.expr {
 			case TConst(TString(value)): value;
 			case TParenthesis(inner) | TCast(inner, null) | TMeta(_, inner): constantString(inner);
-			case TField(_, FStatic(owner, field))
-				if (owner.get().pack.concat([owner.get().name]).join(".") == CORE_BLOCK + "_Impl_" || owner.get().module == CORE_BLOCK):
+			case TField(_, FStatic(_, field)) if (field.get().isFinal):
 				final value = field.get().expr();
 				value == null ? null : constantString(value);
 			case _: null;

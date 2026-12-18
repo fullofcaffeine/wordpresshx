@@ -8,7 +8,7 @@
 // blocks a search lists, show the rules.
 //
 // 1. A card list through the inserter: it starts with the two cards of its
-//    template. With its second card selected, a card picked in the inserter
+//    template, the second holding a badge. With its second card selected, a card picked in the inserter
 //    goes into the list, and a card note goes after the list, at the root
 //    (the list's allowedBlocks admits only cards). A paragraph inside the
 //    third card, then a badge after it through the inserter: two levels below
@@ -28,10 +28,15 @@
 // 3. A post stored with a card note inside a card list, which its
 //    allowedBlocks leaves out: WordPress keeps the note when it opens and
 //    saves the post (the parser does not apply allowedBlocks), though the
-//    inserter would not offer it.
+//    inserter would not offer it. A post stored with a card pair whose left
+//    card holds a paragraph: the locked template applies again when the
+//    editor opens it, and keeps the paragraph, because its entries give the
+//    cards no inner blocks (an empty list would remove them).
 // 4. A post stored with the card list's earlier form, a div: the editor
-//    opens it as valid through the deprecation, with its card, and saves the
-//    ul form.
+//    opens it as valid through the deprecation, with its card. WordPress
+//    keeps a post's stored HTML until one of its blocks changes, so the card's
+//    title changes through its edit view, and the post then stores the ul
+//    form.
 //
 // Expected values are written by hand from Gutenberg's serializer
 // (packages/blocks/src/api/serializer.js at the pinned commit): a block is
@@ -75,13 +80,13 @@ const noteBlock = '<!-- wp:nested-cards/note -->\n<p class="wp-block-nested-card
 
 const listContent = listBlock([
   cardBlock("First card"),
-  cardBlock("Second card"),
+  cardBlock("Second card", badgeBlock),
   cardBlock("Third card", `${paragraphBlock("Card text")}\n\n${badgeBlock}`),
 ]);
 const listPage =
   listOpen +
   cardHtml("First card") +
-  cardHtml("Second card") +
+  cardHtml("Second card", badgeHtml) +
   cardHtml("Third card", `<p class="wp-block-paragraph">Card text</p>${badgeHtml}`) +
   "</ul>";
 const pairContent =
@@ -96,10 +101,13 @@ const shelfContent =
 const shelfPage =
   '<section class="wp-block-nested-cards-shelf shelf"><h2>Reading</h2><div class="shelf__items"><p class="wp-block-paragraph">Shelf text</p></div></section>';
 const seededContent = listBlock([noteBlock]);
+const storedPairContent =
+  '<!-- wp:nested-cards/card-pair -->\n<section class="wp-block-nested-cards-card-pair card-pair"><h2>Compare</h2><ul class="card-pair__cards">' +
+  `${cardBlock("Left", paragraphBlock("Kept text"))}\n\n${cardBlock("Right")}</ul></section>\n<!-- /wp:nested-cards/card-pair -->`;
 const oldListContent =
   `<!-- wp:nested-cards/card-list -->\n<div class="wp-block-nested-cards-card-list card-list card-list--plain">${cardBlock("Old card")}</div>\n` +
   "<!-- /wp:nested-cards/card-list -->";
-const migratedContent = listBlock([cardBlock("Old card")]);
+const migratedContent = listBlock([cardBlock("Migrated card")]);
 
 const cardNode = (title, inner = []) => ({ name: card, attributes: { title }, inner });
 const listNode = (inner) => ({ name: list, attributes: { tone: "plain" }, inner });
@@ -116,9 +124,6 @@ page.on("console", (entry) => {
   }
 });
 page.on("pageerror", (error) => pageErrors.push(error.message));
-// A search that finds none of the site's blocks also asks WordPress.org's block directory (wp/v2/block-directory/search)
-// and lists what it offers to install; the test answers that search with nothing, so a search lists the site's own blocks.
-await page.route(/block-directory(%2F|\/)search/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
 
 await page.goto(`${baseUrl}/wp-login.php`, { waitUntil: "domcontentloaded" });
 await page.locator("#user_login").fill("wordpresshx_admin");
@@ -212,11 +217,11 @@ async function openInserter() {
   await search.waitFor({ state: "visible" });
 }
 
-/** Pick the block `title` in the open inserter. */
+/** Pick the block `title` in the open inserter: the first result of that name, as a search lists blocks before patterns. */
 async function pick(title) {
   await search.fill("");
   await search.fill(title);
-  const option = page.getByRole("option", { name: title, exact: true });
+  const option = page.getByRole("option", { name: title, exact: true }).first();
   await option.waitFor({ state: "visible", timeout: 15_000 });
   await option.click();
 }
@@ -224,18 +229,15 @@ async function pick(title) {
 /**
  * Search the open inserter for `title` and check that it lists no such block, once the search's results are shown:
  * `witness`, a block that it lists, while it no longer lists the paragraph of its browsing view; or, without a
- * witness, WordPress's statement that none of the site's blocks matches: "No results available from your installed
- * blocks." while the block directory panel loads, then "No results found." (DownloadableBlocksPanel and
- * InserterNoResults in @wordpress/block-directory and @wordpress/block-editor).
+ * witness, WordPress's "No results found." (InserterNoResults; the site runs without the block directory, whose panel
+ * would otherwise search WordPress.org instead).
  */
 async function notListed(title, witness) {
   await search.fill("");
   await search.fill(title);
   if (witness === undefined) {
     await page
-      .getByText("No results available from your installed blocks.")
-      .or(page.getByText("No results found."))
-      .first()
+      .getByText("No results found.")
       .waitFor({ state: "visible", timeout: 15_000 })
       .catch(async () => {
         const listed = await page.getByRole("option").allTextContents();
@@ -301,7 +303,7 @@ await openEditor("/wp-admin/post-new.php");
 await canvas.getByRole("textbox", { name: "Add title" }).fill("Card lists");
 await openInserter();
 await pick("Card list");
-await holds([listNode([cardNode("First card"), cardNode("Second card")])]);
+await holds([listNode([cardNode("First card"), cardNode("Second card", [badgeNode])])]);
 const [[listId, [, [secondId]]]] = await ids();
 
 // With the second card selected: a card note goes after the list, at the root; a card goes into the list.
@@ -309,13 +311,13 @@ await select(secondId);
 await openInserter();
 await pick("Card note");
 const noteAfterList = { name: note, attributes: { text: "Note" }, inner: [] };
-await holds([listNode([cardNode("First card"), cardNode("Second card")]), noteAfterList]);
+await holds([listNode([cardNode("First card"), cardNode("Second card", [badgeNode])]), noteAfterList]);
 const [, [strayNoteId]] = await ids();
 await remove(strayNoteId);
 await select(secondId);
 await openInserter();
 await pick("Card");
-await holds([listNode([cardNode("First card"), cardNode("Second card"), cardNode("Untitled card")])]);
+await holds([listNode([cardNode("First card"), cardNode("Second card", [badgeNode]), cardNode("Untitled card")])]);
 const [[, [, , [thirdId]]]] = await ids();
 await canvas.locator(`[data-block="${thirdId}"] textarea[aria-label="Card title"]`).fill("Third card");
 
@@ -325,12 +327,14 @@ await page.evaluate((root) => {
 }, thirdId);
 await openInserter();
 await pick("Badge");
-const withBadge = [listNode([cardNode("First card"), cardNode("Second card"), cardNode("Third card", [paragraphNode("Card text"), badgeNode])])];
+const withBadge = [
+  listNode([cardNode("First card"), cardNode("Second card", [badgeNode]), cardNode("Third card", [paragraphNode("Card text"), badgeNode])]),
+];
 await holds(withBadge);
 const undo = page.getByRole("button", { name: "Undo", exact: true });
 const redo = page.getByRole("button", { name: "Redo", exact: true });
 await undo.click();
-await holds([listNode([cardNode("First card"), cardNode("Second card"), cardNode("Third card", [paragraphNode("Card text")])])]);
+await holds([listNode([cardNode("First card"), cardNode("Second card", [badgeNode]), cardNode("Third card", [paragraphNode("Card text")])])]);
 await redo.click();
 await holds(withBadge);
 
@@ -466,11 +470,23 @@ await page.evaluate(() => window.wp.data.dispatch("core/editor").editPost({ titl
 const seeded = await save(seededId);
 assert.equal(seeded.content, seededContent, "WordPress changed a post that holds a block outside allowedBlocks");
 
+// A card pair stored with a paragraph in its left card. The lock applies the template again when the editor opens it
+// (useInnerBlockTemplateSync); the template's entries give the cards no inner blocks, so the paragraph stays.
+const storedPairId = await stored("Stored card pair", storedPairContent);
+await openEditor(`/wp-admin/post.php?post=${storedPairId}&action=edit`);
+const storedPairNode = { name: pair, attributes: { heading: "Compare" }, inner: [cardNode("Left", [paragraphNode("Kept text")]), cardNode("Right")] };
+await holds([storedPairNode]);
+await page.evaluate(() => window.wp.data.dispatch("core/editor").editPost({ title: "Stored card pair, saved again" }));
+const storedPair = await save(storedPairId);
+assert.equal(storedPair.content, storedPairContent, "the locked template changed the stored card pair");
+
 // 4. The card list's earlier form.
 const oldId = await stored("Earlier card list", oldListContent);
 await openEditor(`/wp-admin/post.php?post=${oldId}&action=edit`);
 await holds([listNode([cardNode("Old card")])]);
-await page.evaluate(() => window.wp.data.dispatch("core/editor").editPost({ title: "Earlier card list, saved again" }));
+const [[, [[oldCardId]]]] = await ids();
+await canvas.locator(`[data-block="${oldCardId}"] textarea[aria-label="Card title"]`).fill("Migrated card");
+await holds([listNode([cardNode("Migrated card")])]);
 const migrated = await save(oldId);
 assert.equal(migrated.content, migratedContent);
 
@@ -488,6 +504,7 @@ fs.writeFileSync(
     locked,
     shelfRules,
     storedNote: { kept: true, refusedForNewInserts: !noteInsertable },
+    storedPairContent: storedPair.content,
     migratedContent: migrated.content,
     outcome: "passed",
   })}\n`,

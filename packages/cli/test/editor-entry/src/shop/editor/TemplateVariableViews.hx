@@ -1,0 +1,20 @@
+package shop.editor;
+
+import wordpress.hx.gutenberg.block.BlockProps;
+import wordpress.hx.gutenberg.block.EditProps;
+import wordpress.hx.gutenberg.block.InnerBlocksProps;
+import wordpress.hx.gutenberg.block.SaveProps;
+import wordpress.hx.gutenberg.block.Template;
+import wordpress.hx.gutenberg.browser.BrowserNode;
+
+/** A template in a variable. */
+final class TemplateVariableViews {
+	public static function edit(props:EditProps<Rack>):BrowserNode {
+		final blocks = [];
+		return <div {...InnerBlocksProps.edit(props, BlockProps.edit({}), {template: blocks})} />;
+	}
+
+	public static function save(props:SaveProps<Rack>):BrowserNode {
+		return <div {...InnerBlocksProps.save(props, BlockProps.save({}))} />;
+	}
+}

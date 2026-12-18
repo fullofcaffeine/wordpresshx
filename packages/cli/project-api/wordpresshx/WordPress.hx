@@ -2094,7 +2094,7 @@ final class WordPress {
 			if (owner == null) {
 				continue;
 			}
-			var name = slug == null ? null : slug + "/" + PluginPlanRules.blockSlug(owner.name);
+			var name = slug == null ? null : derivedBlockName(slug, owner.name);
 			switch arguments.length > 1 ? arguments[1].expr : null {
 				case EObjectDecl(fields):
 					for (field in fields) {
@@ -2711,7 +2711,7 @@ final class WordPress {
 			return value;
 		}
 		final slug = requiredDefine("wordpress-hx-project-id", attributesExpr.pos);
-		final value = slug + "/" + PluginPlanRules.blockSlug(owner.name);
+		final value = derivedBlockName(slug, owner.name);
 		final derived = "`" + label + "` would name the block `" + PluginError.quote(value) + "` from the plugin slug `" + slug + "` and the class `"
 			+ owner.name + "`";
 		if (slug == "core") {
@@ -2721,6 +2721,11 @@ final class WordPress {
 			PluginErrors.InvalidBlockName.fail(derived + ", and that name " + blockNameRule(value), suggested(), attributesExpr.pos);
 		}
 		return value;
+	}
+
+	/** The block name that a block without `name` gets: the plugin slug and its attributes class's name in lowercase words. */
+	static function derivedBlockName(slug:String, className:String):String {
+		return slug + "/" + PluginPlanRules.blockSlug(className);
 	}
 
 	/**

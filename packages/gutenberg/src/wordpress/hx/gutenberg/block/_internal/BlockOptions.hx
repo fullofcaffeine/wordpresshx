@@ -341,15 +341,7 @@ class BlockOptions {
 					expression.pos);
 		};
 		if (entries.length == 0) {
-			fail("WPX6134",
-				"`"
-				+ name
-				+ "` is empty, so "
-				+ (name == "allowedBlocks" ? "no block may be placed in this block" : "this block may be placed nowhere")
-				+ ". Fix: Name the blocks in `"
-				+ name
-				+ "`, or remove it.",
-				expression.pos);
+			fail("WPX6134", "`" + name + "` is empty, so it names no block. Fix: Name the blocks in `" + name + "`, or remove it.", expression.pos);
 		}
 		final references:Array<BlockReference> = [];
 		for (entry in entries) {

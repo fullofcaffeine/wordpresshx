@@ -199,9 +199,11 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
         require(install == {"freshInstall": True, "installed": True, "seed": "sdk-090"}, f"unexpected install: {install!r}")
         for helper in ("plugin-blocks-wordpress.php", "plugin-inner-blocks-wordpress.php"):
             site.copy(SCRIPT_DIRECTORY / helper, f"/opt/wordpresshx/{helper}")
-        # Records every _doing_it_wrong() call of the browser's requests.
+        # One must-use plugin records every _doing_it_wrong() call of the browser's requests; the other turns off the
+        # block directory, whose inserter panel would search WordPress.org.
         site.run("exec", "--no-TTY", SERVICE, "mkdir", "-p", "/var/www/html/wp-content/mu-plugins")
-        site.copy(SCRIPT_DIRECTORY / "widgets-probe-mu-plugin.php", "/var/www/html/wp-content/mu-plugins/widgets-probe-mu-plugin.php")
+        for mu_plugin in ("widgets-probe-mu-plugin.php", "no-block-directory-mu-plugin.php"):
+            site.copy(SCRIPT_DIRECTORY / mu_plugin, f"/var/www/html/wp-content/mu-plugins/{mu_plugin}")
         site.copy(plugin, f"/var/www/html/wp-content/plugins/{SLUG}")
         activation = site.php("/opt/wordpresshx/plugin-blocks-wordpress.php", "activate", SLUG, f"{SLUG}/card-list")
         require(activation == {"activationOutputBytes": 0, "pluginActive": True}, f"the plugin did not activate cleanly: {activation!r}")

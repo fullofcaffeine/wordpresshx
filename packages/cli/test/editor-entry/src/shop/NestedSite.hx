@@ -1,5 +1,6 @@
 package shop;
 
+import shop.CoreDefaults;
 import shop.Image;
 import shop.editor.Book;
 import shop.editor.BookViews;
@@ -14,9 +15,10 @@ import wordpresshx.WordPress;
 /**
 	Blocks that hold blocks. `Book` names `Shelf`, declared after it, as its
 	`parent`; `Bookmark` names `Shelf` as its `ancestor`; `Shelf` admits only
-	books, and `Rack` only WordPress's paragraph, heading and image blocks:
-	`Image` names `core/image`, although the class `shop.Image` is imported,
-	because no block of the plugin has that class.
+	books, and `Rack` only WordPress's paragraph, heading, image and list
+	blocks: `Image` names `core/image`, although the class `shop.Image` is
+	imported, because no block of the plugin has that class, and
+	`CoreDefaults.LIST` is a `static final` that holds `core/list`.
 **/
 final class NestedSite {
 	public static final definition = WordPress.plugin({
@@ -45,7 +47,7 @@ final class NestedSite {
 			Blocks.staticBlock(Rack, {
 				title: "Rack",
 				category: Design,
-				allowedBlocks: [Paragraph, CoreBlock.Heading, Image],
+				allowedBlocks: [Paragraph, CoreBlock.Heading, Image, CoreDefaults.LIST],
 				edit: RackViews.edit,
 				save: RackViews.save
 			})

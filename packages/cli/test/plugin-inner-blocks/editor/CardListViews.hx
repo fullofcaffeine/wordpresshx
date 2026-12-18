@@ -8,13 +8,14 @@ import wordpress.hx.gutenberg.block.Template;
 import wordpress.hx.gutenberg.browser.BrowserNode;
 
 /**
-	The card list's own element holds its cards. It starts with two; the
-	earlier saved form wrote a `div` instead of the `ul`.
+	The card list's own element holds its cards. It starts with two, the
+	second with a badge; the earlier saved form wrote a `div` instead of the
+	`ul`.
 **/
 final class CardListViews {
 	public static function edit(props:EditProps<CardList>):BrowserNode {
 		return <ul {...InnerBlocksProps.edit(props, BlockProps.edit({className: "card-list card-list--" + props.attributes.tone}), {
-			template: [Template.block(Card, {title: "First card"}), Template.block(Card, {title: "Second card"})],
+			template: [Template.block(Card, {title: "First card"}), Template.block(Card, {title: "Second card"}, [Template.block(Badge)])],
 			orientation: Horizontal
 		})} />;
 	}

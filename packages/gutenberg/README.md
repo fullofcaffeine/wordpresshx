@@ -572,20 +572,26 @@ The compile errors, each at the reference, the call or the template entry:
 | Code | Mistake |
 | --- | --- |
 | `WPX6130` | The profile's core block list is missing or does not match WordPress 7.0. |
-| `WPX6131` | A block named by string, by a cast, or by something that is neither a block's attributes class nor a `CoreBlock` value. |
-| `WPX6132` | A class that is not the attributes class of a block of `WordPress.plugin`. |
+| `WPX6131` | A block named by string, by a cast, by a `CoreBlock` whose value is not a constant (a `static final` is), or by something that is neither a block's attributes class nor a `CoreBlock` value. |
+| `WPX6132` | A class that is not the attributes class of a block of `WordPress.plugin`, or that two blocks share. |
 | `WPX6133` | A bare name, such as `Quote`, that is both a `CoreBlock` value and the class name of a block of the plugin; write `CoreBlock.Quote` or the class with its package. A class that is not a block does not count. |
 | `WPX6134` | `parent`, `ancestor` or `allowedBlocks` that is empty, not an array literal, or names a block twice. |
 | `WPX6135` | `InnerBlocksProps.edit` or `.save` with props of no one block (a type parameter), with options that are not an object literal, or with an option other than the three; `allowedBlocks` belongs in the declaration. |
 | `WPX6136` | `Template.block` outside a template, with attributes for a WordPress block, or a template that is not an array literal of `Template.block` entries. |
 | `WPX6137` | A block that sets `allowedBlocks`, or that another block names in `parent` or `ancestor`, but whose edit view never calls `InnerBlocksProps.edit`: the editor would place nothing in it. |
-| `WPX6138` | A block whose edit view shows inner blocks that no save view writes: saving the post would drop them. |
+| `WPX6138` | A block whose edit view shows inner blocks that no save view writes, apart from its deprecations' save views: saving the post would drop them. |
 | `WPX6139` | A template entry that the editor would not let an author insert where the template puts it: the container's `allowedBlocks` or the entry's `parent` is set, and neither admits the entry there (the list does not name the entry, the `parent` does not name the container); or an entry gives inner blocks to a block that shows none. WordPress does not check templates; WordPressHx does. `ancestor` is not checked here, because the blocks around the template's block are not known. |
 | `WPX6140` | A dynamic block with inner blocks: its stored comment would lose them, so only static blocks hold inner blocks for now. |
-| `WPX6141` | `InnerBlocksProps.edit` with the props of a class that is not a block's attributes class. |
+| `WPX6141` | `InnerBlocksProps.edit` with the props of a class that is not one block's attributes class: no block's, or two blocks'. |
 
 `WPX6137` to `WPX6141` run after typing, when every view and helper has been
-typed. WordPress's insertion rule is `ancestor` met, and then the container's
+typed. A view that an editor's request types before the entry point names a
+plugin block before `WordPress.plugin` has declared the blocks; such a template
+entry is resolved after typing too, so the editor gets no false error.
+`parent`, `ancestor` and `allowedBlocks` name only the plugin's own blocks and
+WordPress's: not a block of another plugin, and, without `WordPress.plugin`,
+only WordPress's. The template check reads the plugin's own lists, not those
+of WordPress's blocks. WordPress's insertion rule is `ancestor` met, and then the container's
 `allowedBlocks` names the block, or the block's `parent` names the container,
 or neither list is set; so a block's `parent` is enough, and a container's
 `allowedBlocks` that leaves out a child whose `parent` names it is not an

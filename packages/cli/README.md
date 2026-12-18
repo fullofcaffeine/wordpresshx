@@ -3551,8 +3551,8 @@ registerBlockType("acme/card-list", {
 
 Each mistake there fails without a word: a misspelled or renamed name makes
 the inserter stop offering the card, a template attribute such as `titel` is
-dropped, `templateLock: "All"` locks nothing, and a save view that forgets
-`useInnerBlocksProps.save` drops the cards when the post is saved. Here
+dropped, and a save view that forgets `useInnerBlocksProps.save` drops the
+cards when the post is saved. Here
 `wphx build` writes the same `block.json` fields and the same
 `useInnerBlocksProps` calls, and refuses those mistakes, and others, where
 they are written:
@@ -3596,12 +3596,26 @@ they are written:
 The codes are the Gutenberg layer's, listed in
 [`packages/gutenberg/README.md`](../gutenberg/README.md#inner-blocks-and-block-references).
 
-Limits: a dynamic block cannot hold inner blocks yet (`WPX6140`; it needs a
-save that stores them, which is the next part of `wordpresshx-sdk-065`); a
-template gives no attributes to WordPress's blocks; the edit view cannot
-narrow `allowedBlocks` by an attribute's value; `ancestor` is not checked in
-templates; and there are no controlled inner blocks (`value` and
-`onChange`).
+Limits:
+
+- a dynamic block cannot hold inner blocks yet (`WPX6140`; it needs a save
+  that stores them, which is the next part of `wordpresshx-sdk-065`);
+- a reference names only the plugin's own blocks and WordPress's, not a block
+  of another plugin, and a project without `WordPress.plugin` (the Gutenberg
+  SDK alone) can name only WordPress's;
+- the template check reads the plugin's own lists: the `parent` and
+  `allowedBlocks` of WordPress's blocks (`core/column` belongs in
+  `core/columns`) and every `ancestor` are not checked there, and the check is
+  stricter than WordPress, which does not check templates at all;
+- an attributes class that two blocks share names neither, so neither may be
+  referenced or hold inner blocks;
+- a block's inner blocks count as shown and saved when any function that the
+  compile types calls `InnerBlocksProps.edit` or `.save` with its props,
+  apart from its deprecations' save views, also a helper that nothing calls;
+  and two calls in one view are not refused, though WordPress allows one;
+- a template gives no attributes to WordPress's blocks, the edit view cannot
+  narrow `allowedBlocks` by an attribute's value, and there are no controlled
+  inner blocks (`value` and `onChange`).
 
 What checks it:
 

@@ -18,6 +18,10 @@ private typedef StaticDeprecation = {
 	final version:String;
 	final attributes:Array<BlockAttribute>;
 	final save:Expr;
+
+	/** The save view as `pack.Class.method`, or empty when it is not a static function's name. */
+	final savePath:String;
+
 	final migrate:Expr;
 	final isEligible:Null<Expr>;
 	final position:Position;
@@ -202,6 +206,7 @@ class StaticBlockBuilder {
 				version: version,
 				attributes: oldAttributes,
 				save: save,
+				savePath: staticFunctionPath(save),
 				migrate: migrate,
 				isEligible: isEligible,
 				position: entry.pos
@@ -291,7 +296,8 @@ class StaticBlockBuilder {
 					name: plan.name,
 					attributesClass: plan.attributesClass,
 					isDynamic: plan.isDynamic,
-					metadata: plan.metadata
+					metadata: plan.metadata,
+					deprecatedSaves: [for (deprecation in plan.deprecations) deprecation.savePath]
 				}
 		]));
 		Context.onAfterGenerate(emitPlan);
@@ -382,6 +388,19 @@ class StaticBlockBuilder {
 		fields.push(field("kind", StringValue(plan.isDynamic ? "dynamic" : "static")));
 		fields.push(field("attributesClass", StringValue(plan.attributesClass)));
 		return ObjectValue(fields);
+	}
+
+	/** `pack.Class.method` for a view written as a static function's name; empty for another expression, such as a function literal. */
+	static function staticFunctionPath(expression:Expr):String {
+		final typed = try {
+			Context.typeExpr(expression);
+		} catch (_:Error) {
+			null;
+		};
+		return switch typed == null ? null : typed.expr {
+			case TField(_, FStatic(owner, field)): owner.get().pack.concat([owner.get().name, field.get().name]).join(".");
+			case _: "";
+		};
 	}
 
 	static function shapeOwner(expression:Expr):ClassType {
