@@ -9,7 +9,8 @@
  * so the URL cases pass strings that Url.literal would reject: the URL sink
  * must still neutralize them. The TodoList cases put hostile strings inside
  * list items, conditional branches, and loop bodies, also in the fields of
- * a list of records. Expected HTML is
+ * a list of records, and the TodoCard.linked cases put them in a record's
+ * URL, text and block content fields. Expected HTML is
  * written by hand in packages/hxx/scripts/test-server-wordpress.sh.
  */
 
@@ -115,6 +116,29 @@ echo wp_json_encode(
             )
         ),
         'rowsEmpty' => $list::rows('Today', array()),
+        // A record's fields: the URL field through esc_url, the text field
+        // through esc_html, and the block content field as it is.
+        'linkedHostile' => $card::linked(
+            array(
+                'title' => $hostile_text,
+                'link' => 'javascript:alert(1)',
+                'content' => '<p>Rendered <em>content</em></p>',
+            )
+        ),
+        'linkedSafe' => $card::linked(
+            array(
+                'title' => 'Buy milk',
+                'link' => 'https://example.test/todos/7?mode=edit&from=hxx',
+                'content' => '',
+            )
+        ),
+        'linkedListHostile' => $card::linkedList(
+            array(
+                array('title' => $hostile_nested, 'link' => '//other.test/x', 'content' => '<figure>kept</figure>'),
+                array('title' => 'Fish &amp; Chips', 'link' => $hostile_caption, 'content' => ''),
+            )
+        ),
+        'linkedListEmpty' => $card::linkedList(array()),
     ),
     JSON_UNESCAPED_SLASHES
 ), "\n";

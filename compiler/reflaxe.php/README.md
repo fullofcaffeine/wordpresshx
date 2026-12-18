@@ -98,7 +98,18 @@ The current admitted surface is deliberately bounded:
   or in place, whose fields are all `final`, required, named without
   `@:native`, and `String`, `Int`, or `Bool` (also through typedefs and
   plain abstracts), such as `typedef RecipeCard = {final dish:String;
-  final minutes:Int; final vegetarian:Bool;}`. A structure that extends
+  final minutes:Int; final vegetarian:Bool;}`. A plain abstract over
+  `String` with no conversion from or to `String` at all, which only a
+  library's compile-time macro can make (as the WordPress SDK makes
+  `ValidatedUrl` and `BlockContent`), is a `String` field like any other:
+  the differential fixture `test/differential/string-abstract-record-fields`
+  builds such values with a macro in its `lib/`, reads them alone and in a
+  list of records, compares them, and keeps a golden of the PHPDoc shape,
+  where each one is a `string`. An abstract that declares any member, even
+  an `inline` method, is refused at that member (`abstract-member-method`),
+  before it could reach a record or a parameter; both read abstracts with
+  one rule (`PhpHaxeTypes.isPlainAbstract`), and widening that rule for
+  inline-only members is `wordpresshx-e3c.5`. A structure that extends
   another, `{> Base, final rank:Int;}` or `Base & {final rank:Int;}`, is a
   record when all of its merged fields are. In PHP a record is an
   associative array keyed by field name: the parameter is declared

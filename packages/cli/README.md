@@ -3615,10 +3615,12 @@ is broken:
   the plugin's PHPStan gate requires, so return records, such as
   `Array<{final title:String;}>`.
 - It returns no abstract other than an enum abstract: not `ServerMarkup`,
-  `ValidatedUrl`, `KsesHtml`, a typedef of one, or an abstract over
-  `String` of the plugin's own. Markup trusts `ServerMarkup` as escaped HTML
-  and `ValidatedUrl` as a checked URL, and stock Haxe in the private runtime
-  can turn any `String` into either with an unchecked conversion. So text
+  `ValidatedUrl`, `KsesHtml`, `BlockContent`, a typedef of one, or an
+  abstract over `String` of the plugin's own, also as a field of a record.
+  Markup trusts `ServerMarkup` as escaped HTML, `ValidatedUrl` as a checked
+  URL and `BlockContent` as HTML that WordPress rendered, and stock Haxe in
+  the private runtime can turn any `String` into each of them with an
+  unchecked conversion. So text
   that a loader read from WordPress, such as a post title, reaches markup
   as `String`, which server HXX escapes where markup writes it.
 - The markup function takes the result next, with exactly the type the
@@ -3774,6 +3776,11 @@ level 6 gate as `WPHX3400`, because reflaxe.php declares it as a plain
 `typedef` of `final` `String`, `Int`, and `Bool` fields, or a `final`
 `@:structInit` class of `public final` ones) as a markup
 function parameter, with a PHPDoc array shape that passes that gate. A
+field of a `typedef` record may also be an abstract over `String` that
+declares no members, such as `ValidatedUrl` or `BlockContent`: it is a
+`string` in the shape, and server HXX writes it by its own type, so
+`{post.link}` in `href` goes through `esc_url` and `{post.content}` is
+written as it is (`fixtures/server-hxx`, `TodoCard.linked`). A
 settings class reaches a render function or an intro that way (see
 [Settings pages](#settings-pages)), and so do a dynamic block's attributes
 (see [Dynamic blocks](#dynamic-blocks)); and `wphx dev` with a markup package
