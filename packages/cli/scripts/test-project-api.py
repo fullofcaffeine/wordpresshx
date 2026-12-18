@@ -4837,7 +4837,7 @@ def check_php_runs(directory: Path, files: list[str], expected: dict[str, object
         # not cached yet. Pull it here and refuse to pull below, so the run's
         # stderr holds only what PHP wrote.
         if subprocess.run(["docker", "image", "inspect", image], capture_output=True, check=False).returncode != 0:
-            subprocess.run(["docker", "pull", "--quiet", image], capture_output=True, check=True)
+            subprocess.run(["bash", str(PACKAGE.parents[1] / "scripts/ci/fetch.sh"), "docker", "pull", "--quiet", image], stdout=subprocess.DEVNULL, check=True)
         runs.append(
             (
                 image,

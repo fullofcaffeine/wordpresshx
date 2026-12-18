@@ -66,9 +66,10 @@ else
   echo "Gutenberg build tooling: the install does not match this package-lock.json and '${install_command}'; running ${install_command}"
 fi
 # Without its marker, an install that stops part way is never taken for a
-# complete one (npm ci also removes node_modules before it installs).
+# complete one (npm ci also removes node_modules before it installs). A failed
+# or stalled npm ci is tried again, three attempts in all (scripts/ci/fetch.sh).
 rm -f "${marker}"
-npm --prefix "${tooling_root}" "${install_arguments[@]}"
+bash "${package_root}/../../scripts/ci/fetch.sh" npm --prefix "${tooling_root}" "${install_arguments[@]}"
 mkdir -p "${tooling_root}/node_modules"
 printf 'package-lock.json sha256 %s\n%s\n' "${lock_sha256}" "${install_command}" >"${marker}.tmp"
 mv -f "${marker}.tmp" "${marker}"

@@ -70,7 +70,7 @@ genes_root="$(python3 "${repository_root}/scripts/lib/genes_pin.py" source-root 
 haxe_stdlib_root="${lix_haxe_root}/versions/4.3.7/std"
 (
   cd "${package_root}"
-  lix --silent download
+  bash "${repository_root}/scripts/ci/fetch.sh" lix --silent download
 )
 if [[ ! -f "${haxe_stdlib_root}/StdTypes.hx" ]] \
   || [[ ! -f "${genes_root}/genes/Register.hx" ]]; then
@@ -166,7 +166,7 @@ docker run --rm \
   sh -eu -c '
     test "$(node --version)" = "v22.17.0"
     test "$(npm --version)" = "10.9.2"
-    npm ci --ignore-scripts --no-audit --no-fund
+    bash /repo/scripts/ci/fetch.sh npm ci --ignore-scripts --no-audit --no-fund
     for root in "$1" "$2"; do
       ln -s /tooling/node_modules "${root}/node_modules"
       (
@@ -216,7 +216,7 @@ diff -ru "${correlation_root}" "${correlation_replay_root}"
 
 (
   cd "${repository_root}/packages/cli"
-  lix --silent download
+  bash "${repository_root}/scripts/ci/fetch.sh" lix --silent download
   "${lix_haxe}" profiles/classic.hxml -js "${cli_build_root}/index.js"
   "${lix_haxe}" profiles/classic.hxml -js "${cli_replay_root}/index.js"
 )

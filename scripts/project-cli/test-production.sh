@@ -33,7 +33,7 @@ if [[ ! -x "${lix_haxe}" ]] || [[ "$(cd "${package_root}" && "${lix_haxe}" --ver
 fi
 (
   cd "${package_root}"
-  lix --silent download
+  bash "${repository_root}/scripts/ci/fetch.sh" lix --silent download
 )
 haxelib run formatter --check -s "${package_root}/src"
 bash "${package_root}/scripts/check-project-haxe.sh"

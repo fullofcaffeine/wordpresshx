@@ -1192,7 +1192,7 @@ class WordPressSite:
     def __enter__(self) -> "WordPressSite":
         run(["python3", str(ROOT / "scripts/docker/check-image-lock.py")])
         self.down()
-        run([*self.compose, "pull", "mysql", "wordpress-mysql"])
+        subprocess.run(["bash", str(ROOT / "scripts/ci/fetch.sh"), *self.compose, "pull", "mysql", "wordpress-mysql"], check=True, stdout=sys.stderr)
         run(["python3", str(ROOT / "scripts/wordpress/verify-distribution.py")])
         run([*self.compose, "up", "--detach", "--wait", "--wait-timeout", "180", "mysql", "wordpress-mysql"])
         command = " ".join(f"'{part}'" for part in [*self.compose, "exec", "--no-TTY", "wordpress-mysql"])

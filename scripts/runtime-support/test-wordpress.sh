@@ -42,7 +42,7 @@ alpha_private="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], 
 beta_private="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["variants"][1]["privateClass"])' "${summary}")"
 
 compose_down
-"${compose[@]}" pull mariadb wordpress-mariadb >&2
+bash "${repository_root}/scripts/ci/fetch.sh" "${compose[@]}" pull mariadb wordpress-mariadb >&2
 python3 scripts/wordpress/verify-distribution.py >/dev/null
 "${compose[@]}" up --detach --wait --wait-timeout 180 mariadb wordpress-mariadb >&2
 

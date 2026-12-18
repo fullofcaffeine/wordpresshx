@@ -34,7 +34,7 @@ if [[ ! -x "${lix_haxe}" ]] || [[ "$(cd "${package_root}" && "${lix_haxe}" --ver
 fi
 (
   cd "${package_root}"
-  lix --silent download
+  bash "${repository_root}/scripts/ci/fetch.sh" lix --silent download
 )
 haxelib run formatter --check -s "${package_root}/src"
 haxelib run formatter --check -s "${package_root}/dev-reload-client/src"
@@ -87,10 +87,11 @@ docker run --rm \
 	--mount "type=bind,src=${reload_build_a},dst=/generated-a,readonly" \
 	--mount "type=bind,src=${reload_build_b},dst=/generated-b,readonly" \
 	--mount "type=bind,src=${reload_tooling},dst=/tooling" \
+	--mount "type=bind,src=${repository_root}/scripts/ci/fetch.sh,dst=/fetch.sh,readonly" \
 	-w /tooling \
 	docker.io/library/node@sha256:b04ce4ae4e95b522112c2e5c52f781471a5cbc3b594527bcddedee9bc48c03a0 \
 	sh -eu -c '
-		npm ci --ignore-scripts --no-audit --no-fund
+		bash /fetch.sh npm ci --ignore-scripts --no-audit --no-fund
 		for generated in /generated-a /generated-b; do
 			node_modules/.bin/esbuild "${generated}/development-reload-client.js" \
 				--bundle --format=iife --platform=browser --target=es2022 \

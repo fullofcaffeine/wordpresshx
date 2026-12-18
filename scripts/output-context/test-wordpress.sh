@@ -33,7 +33,7 @@ docker compose version >/dev/null
 cd "${repository_root}"
 python3 scripts/docker/check-image-lock.py >/dev/null
 cleanup
-"${compose[@]}" pull mariadb wordpress-mariadb >&2
+bash "${repository_root}/scripts/ci/fetch.sh" "${compose[@]}" pull mariadb wordpress-mariadb >&2
 python3 scripts/wordpress/verify-distribution.py >/dev/null
 "${compose[@]}" up --detach --wait --wait-timeout 180 mariadb wordpress-mariadb >&2
 

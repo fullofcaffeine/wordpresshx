@@ -69,7 +69,7 @@ fi
 python3 "${repository_root}/packages/gutenberg/scripts/verify-dependency-lock.py" --metadata-only
 (
 	cd "${repository_root}/packages/gutenberg"
-	lix --silent download
+	bash "${repository_root}/scripts/ci/fetch.sh" lix --silent download
 )
 
 haxelib run formatter --check \
