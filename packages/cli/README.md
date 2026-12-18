@@ -1817,9 +1817,10 @@ own names; the error message fills it in.
 | <a id="wphx7966"></a>`WPHX7966` | A post type's `auth` is not an object literal that maps post meta fields to capabilities. | Write `auth` as an object literal, such as `{example}`. |
 | <a id="wphx7967"></a>`WPHX7967` | A post type's `auth` names a field that its class does not have. | Rename `{field}` to {choice}, or remove it. |
 | <a id="wphx7968"></a>`WPHX7968` | A capability in `auth` is not a `Capability` constant or a `Capability.custom` call written in place. | Write the capability in `auth`, such as `{example}`. |
-| <a id="wphx7969"></a>`WPHX7969` | A capability in `auth` is one that every user has, that no user has, or that WordPress checks for one object. | Give `{field}` a capability that some users have and that needs no object, such as `ManageOptions`, or remove it from `auth`. |
+| <a id="wphx7969"></a>`WPHX7969` | A capability in `auth` is one that every user has, that no user has, or that WordPress checks for one post, user or other item. | Give `{field}` a capability that some users have and that WordPress checks without naming an item, such as `ManageOptions`, or remove it from `auth`. |
 | <a id="wphx7970"></a>`WPHX7970` | A post type sets `sanitize` or `auth`, but its class has no fields. | Remove `{option}`. |
-| <a id="wphx7971"></a>`WPHX7971` | Two fields of a post type class have names that differ only in letter case, which the generated PHP cannot tell apart. | Rename `{field}`, such as to `{name}`. |
+| <a id="wphx7971"></a>`WPHX7971` | Two fields of a post type class have names that differ only in letter case, which the generated PHP cannot tell apart. | Rename `{field}` or `{other}` so that the names differ by more than letter case. |
+| <a id="wphx7972"></a>`WPHX7972` | A post type's `supports` names a feature that `PostTypeSupport` does not have. | Rename `{name}` to {choice}. |
 
 Retired codes: none.
 <!-- END plugin-error-codes -->
@@ -3841,7 +3842,8 @@ made of the slug's initials, such as `rcp_ingredient` for `recipe-cards-pro`.
 which is why the default starts with the plugin's prefix.
 
 Meta keys start with `_`, so the Custom Fields box does not show them: that
-box stores any text, whatever the field's type. Name an existing key with
+box stores any text, whatever the field's type. wp-admin has no field to edit
+the meta yet; write it through the REST API. Name an existing key with
 `@:key("...")` to make it editable there, or to keep the values that posts
 already have. Values stored before the plugin was active are read as they
 are: a `Bool` row that other code stored as `''` reads as false, but the REST
@@ -3874,6 +3876,13 @@ The generated plugin:
   activated (WordPress activates a plugin after `init`), and unregisters
   them and flushes again when it is deactivated, so the URLs work at once
   and are gone after deactivation.
+
+An update to an active plugin does not flush: WordPress deactivates and
+reactivates it without calling these methods (`Plugin_Upgrader` and
+`update.php` pass `silent`). After you add a type, rename its class or change
+`hasArchive`, deactivate and activate the plugin, or save Settings >
+Permalinks. Renaming the class changes the URL slug even when `name` keeps
+the type name.
 
 **Who may write a meta value.** Every meta value has a generated
 `auth_callback`. It allows a user to add, change or delete the value only
@@ -3928,7 +3937,8 @@ or URL slug that WordPress uses itself (its post types, taxonomies and query
 variables, the starts of its REST routes such as `media` for a name, and of
 its own URLs such as `page`, `feed` and `rss` for a URL slug), a class
 listed twice, two types with one name or one URL slug, a `supports` that is
-not an array of constants or lists one twice, a `hierarchical` or
+not an array of constants, names a feature that does not exist or lists one
+twice, a `hierarchical` or
 `hasArchive` that is not `true` or `false`, a `menuIcon` that is not
 lowercase words joined by hyphens or that starts with `dashicons-`, a meta
 key with other characters, one that WordPress uses itself (such as
@@ -3937,7 +3947,7 @@ differ only in letter case, a
 `sanitize` method of another type, `sanitize` or `auth` for a field the class
 does not have or for a class without fields, an `auth` capability that is not
 a constant written in place, and a hook callback with the name of a generated
-method. The codes are `WPHX7951` to `WPHX7971` and the shared ones for
+method. The codes are `WPHX7951` to `WPHX7972` and the shared ones for
 classes, options and callbacks ([Codes](#codes-of-the-compile-time-checks)).
 
 Limits: one type per class, public and in the REST API, with the

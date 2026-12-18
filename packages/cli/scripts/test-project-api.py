@@ -2812,8 +2812,14 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "ContentSupportUnknown": (
         8,
         "Thumbnails",
-        "WPHX7958: `PostTypes.of` `supports` entry `Thumbnails` is not a `PostTypeSupport` constant written in place. Fix: Write "
-        "`supports` as an array literal, such as `supports: [Title, Thumbnail]`.",
+        "WPHX7972: `PostTypes.of` `supports` names `Thumbnails`, which is not a `PostTypeSupport` constant. Fix: Rename "
+        "`Thumbnails` to `Thumbnail`.",
+    ),
+    "ContentSupportNotConstant": (
+        8,
+        '"editor"',
+        "WPHX7958: `PostTypes.of` `supports` entry `\"editor\"` is not a `PostTypeSupport` constant written in place. Fix: Write "
+        "`supports` as an array literal, such as `supports: [Title, Editor]`.",
     ),
     "ContentFlagNotLiteral": (
         8,
@@ -2836,7 +2842,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         5,
         "@:key",
         'WPHX7963: Post meta field `DashKeyTask.due` has `@:key("due-date")`, which has `-`, a character that a meta key here does '
-        'not take. Fix: Name the key of `due` with `@:key("_hook_tracer_due")`.',
+        'not take. Fix: Name the key of `due` with `@:key("due_date")`.',
     ),
     "ContentCoreKey": (
         5,
@@ -2877,9 +2883,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "ContentAuthRefused": (
         8,
         'Capability.custom("edit_post")',
-        "WPHX7969: The `auth` capability of `Task.estimate` is `edit_post`, which WordPress checks for one object, whose ID the "
-        "check does not pass. Fix: Give `estimate` a capability that some users have and that needs no object, such as "
-        "`ManageOptions`, or remove it from `auth`.",
+        "WPHX7969: The `auth` capability of `Task.estimate` is `edit_post`, which WordPress checks for one post, and the check "
+        "here does not name the post. Fix: Give `estimate` a capability that some users have and that WordPress checks without "
+        "naming an item, such as `ManageOptions`, or remove it from `auth`.",
     ),
     "ContentMetaOptionWithoutFields": (
         8,
@@ -2922,7 +2928,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         6,
         'public final duedate = "";',
         "WPHX7971: Post meta fields `CaseTask.dueDate` and `CaseTask.duedate` differ only in letter case, and the generated PHP "
-        "names a method after each, which PHP does not tell apart. Fix: Rename `duedate`, such as to `duedateValue`.",
+        "names a method after each, which PHP does not tell apart. Fix: Rename `duedate` or `dueDate` so that the names differ "
+        "by more than letter case.",
     ),
     # A post type without a REST base of its own is served at /wp/v2/<name>, where core serves media.
     "ContentRestName": (
@@ -2940,8 +2947,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         8,
         'Capability.custom("exist")',
         "WPHX7969: The `auth` capability of `Task.estimate` is `exist`, which every user has, so it adds nothing to being allowed "
-        "to edit the post. Fix: Give `estimate` a capability that some users have and that needs no object, such as "
-        "`ManageOptions`, or remove it from `auth`.",
+        "to edit the post. Fix: Give `estimate` a capability that some users have and that WordPress checks without naming an "
+        "item, such as `ManageOptions`, or remove it from `auth`.",
     ),
     # WP_Rewrite's root feed rules match (feed|rdf|rss|rss2|atom)/?$; an archive at /rss/ would take the site's feed.
     "ContentSlugFeed": (

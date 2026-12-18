@@ -984,7 +984,7 @@ final class PostTypes {
 		- `hierarchical`: whether a post may have a parent, as pages do;
 		  `false` by default. The editor offers a parent with `PageAttributes`.
 		- `hasArchive`: whether the type has an archive page at its URL
-		  slug; `false` by default.
+		  slug; `false` by default: without it, only single posts have URLs.
 		- `menuIcon`: a Dashicons icon of the admin menu entry without
 		  `dashicons-`, such as `"list-view"`.
 		- `sanitize`: an object that names, for some fields, the public static
@@ -4159,17 +4159,16 @@ final class WordPress {
 			final value = typed == null ? null : constantString(typed);
 			final support = value == null ? null : Lambda.find(PluginPostTypeSupport.ALL, candidate -> (candidate : String) == value);
 			if (support == null) {
-				final meant = switch entry.expr {
-					case EConst(CIdent(name)): PluginError.nameChoice(name, SUPPORT_NAMES);
-					case _: "";
-				};
-				final written = [
-					for (other in entries)
-						other == entry && ~/^`[A-Za-z]+`$/.match(meant) ? meant.substr(1, meant.length - 2) : ExprTools.toString(other)
-				];
-				PluginErrors.SupportsNotListed.fail("`PostTypes.of` `supports` entry `" + shown + "` is not a `PostTypeSupport` constant written in place",
-					meant == ""
-					|| !~/^`[A-Za-z]+`$/.match(meant) ? example : "supports: [" + written.join(", ") + "]", castAt == null ? entry.pos : castAt);
+				switch entry.expr {
+					// A name that is no constant is reported with the constant it most likely means.
+					case EConst(CIdent(name)) if (castAt == null && SUPPORT_NAMES.indexOf(name) < 0):
+						PluginErrors.UnknownSupport.fail("`PostTypes.of` `supports` names `" + name + "`, which is not a `PostTypeSupport` constant", name,
+							PluginError.nameChoice(name, SUPPORT_NAMES), entry.pos);
+					case _:
+						PluginErrors.SupportsNotListed.fail("`PostTypes.of` `supports` entry `" + shown
+							+ "` is not a `PostTypeSupport` constant written in place", example,
+							castAt == null ? entry.pos : castAt);
+				}
 			}
 			if (supports.indexOf(support) >= 0) {
 				PluginErrors.SupportTwice.fail("`PostTypes.of` `supports` lists `" + shown + "` twice", shown, entry.pos);
@@ -4275,7 +4274,9 @@ final class WordPress {
 			case null: null;
 			case EveryUser: "which every user has, so it adds nothing to being allowed to edit the post";
 			case NoUser: "which no user has, so nobody could write the value";
-			case ObjectCapability | PrimitiveWithoutObject(_): "which WordPress checks for one object, whose ID the check does not pass";
+			case ObjectCapability | PrimitiveWithoutObject(_) if (~/post|page|block|template/.match(name)):
+				"which WordPress checks for one post, and the check here does not name the post";
+			case ObjectCapability | PrimitiveWithoutObject(_): "which WordPress checks for one user, comment, term or plugin, and the check here does not name it";
 		};
 		if (reason != null) {
 			PluginErrors.AuthCapabilityRefused.fail("The `auth` capability of `" + field + "` is `" + name + "`, " + reason,
@@ -4349,7 +4350,7 @@ final class WordPress {
 			if (!PluginPlanRules.validMetaKey(key)) {
 				final quoted = PluginError.quote(key);
 				final stored = keyText == null ? "stores the meta key `" + quoted + "`" : "has `@:key(\"" + quoted + "\")`";
-				PluginErrors.InvalidMetaKey.fail(role + " " + stored + ", which " + metaKeyRule(key), name, freeMetaKey(derived, taken), keyPosition);
+				PluginErrors.InvalidMetaKey.fail(role + " " + stored + ", which " + metaKeyRule(key), name, nearestMetaKey(key, derived, taken), keyPosition);
 			}
 			if (PluginPlanRules.coreMetaKey(key)) {
 				PluginErrors.CoreMetaKey.fail(role + " stores the meta key `" + key + "`, which WordPress itself uses", name, freeMetaKey(derived, taken),
@@ -4364,7 +4365,7 @@ final class WordPress {
 						+ "` and `"
 						+ shownField
 						+ "` differ only in letter case, and the generated PHP names a method after each, which PHP does not tell apart";
-					PluginErrors.MetaFieldCaseTwice.fail(problem, name, name + "Value", field.pos);
+					PluginErrors.MetaFieldCaseTwice.fail(problem, name, PluginError.quote(existing.value.field), field.pos);
 				}
 				if (existing.value.key == key) {
 					final problem = "Post meta fields `" + owner.name + "." + existing.value.field + "` and `" + shownField + "` both store the meta key `"
@@ -4410,6 +4411,20 @@ final class WordPress {
 		}
 		final other = ~/[^a-z0-9_]/;
 		return other.match(body) ? "has `" + PluginError.quote(other.matched(0)) + "`, a character that a meta key here does not take" : "is not a meta key";
+	}
+
+	/**
+		A meta key like `key` that keeps the rules, for a fix: in lowercase,
+		with each run of other characters as one `_`, such as `due_date` for
+		`due-date`; else `freeMetaKey`.
+	**/
+	static function nearestMetaKey(key:String, derived:String, taken:Array<String>):String {
+		final lead = StringTools.startsWith(key, "_") ? "_" : "";
+		final body = ~/_+$/.replace(~/^_+/.replace(~/[^a-z0-9]+/g.replace(key.toLowerCase(), "_"), ""), "");
+		final nearest = lead + body;
+		return PluginPlanRules.validMetaKey(nearest)
+			&& !PluginPlanRules.coreMetaKey(nearest)
+			&& taken.indexOf(nearest) < 0 ? nearest : freeMetaKey(derived, taken);
 	}
 
 	/** The first of `derived` and numbered keys after it that is not in `taken` and not one that WordPress uses, for a fix. */

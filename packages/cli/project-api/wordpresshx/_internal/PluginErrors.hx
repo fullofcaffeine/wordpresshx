@@ -707,14 +707,17 @@ final class PluginErrors {
 		"Write the capability in `auth`, such as `{example}`");
 
 	public static final AuthCapabilityRefused = entry1("WPHX7969",
-		"A capability in `auth` is one that every user has, that no user has, or that WordPress checks for one object",
-		"Give `{field}` a capability that some users have and that needs no object, such as `ManageOptions`, or remove it from `auth`");
+		"A capability in `auth` is one that every user has, that no user has, or that WordPress checks for one post, user or other item",
+		"Give `{field}` a capability that some users have and that WordPress checks without naming an item, such as `ManageOptions`, or remove it from `auth`");
 
 	public static final MetaOptionWithoutFields = entry1("WPHX7970", "A post type sets `sanitize` or `auth`, but its class has no fields", "Remove `{option}`");
 
 	public static final MetaFieldCaseTwice = entry2("WPHX7971",
 		"Two fields of a post type class have names that differ only in letter case, which the generated PHP cannot tell apart",
-		"Rename `{field}`, such as to `{name}`");
+		"Rename `{field}` or `{other}` so that the names differ by more than letter case");
+
+	public static final UnknownSupport = entry2("WPHX7972", "A post type's `supports` names a feature that `PostTypeSupport` does not have",
+		"Rename `{name}` to {choice}");
 
 	static function entry0(code:String, summary:String, fix:String):PluginError0 {
 		final error = new PluginError0(code, summary, fix);
