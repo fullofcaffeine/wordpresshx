@@ -64,9 +64,9 @@ that `watch-ready` waits for the event check.
    still built once, as in 1.
 8. In the same session, a new folder in the source folder with a new module:
    a `change-detected` that names the module, then `build-published`.
-9. A module that reports the source folder's events 4 s late: a comment
-   saved long after `watch-ready` is built once, as in 1, and when its event
-   arrives, 4 s after the save, no second `change-detected` names the file
+9. With the same module, a comment saved long after `watch-ready` is built
+   once, as in 1; then the module reports the save's event, late, as
+   fseventsd does under load: no second `change-detected` names the file
    within the next 3 s.
 """
 
@@ -94,9 +94,8 @@ GAP_MS = 5000
 SAVE_AFTER_READY_S = 2.5
 # Far longer than the gap and a comment-only build; a lost save never arrives.
 EVENT_TIMEOUT_S = 60.0
-# Case 9: how late the stand-in reports the source folder's events, and how long after that delivery a second report
-# would have shown (wphx dev reports a change 0.1 s after its event).
-LATE_MS = 4000
+# Case 9: how long after the stand-in's late event a second report would have shown (wphx dev reports a change 0.1 s
+# after its event).
 LATE_QUIET_S = 3.0
 # Case 8: a module in a new folder of the source folder.
 FRESH = str(SOURCE / "fresh" / "Fresh.hx")
@@ -123,8 +122,9 @@ final class Kitchen {
 """
 
 # A stand-in for macOS FSEvents with a long restart gap (__GAP_MS__), or one that never reports an event of the
-# directories whose path contains __MUTE__, or reports them __DELAY_MS__ late (logged as "deliver <directory>" when it
-# does). `wphx` imports `fs` as a namespace, so the wrapper must be
+# directories whose path contains __MUTE__. For those directories it reports, late, the event that a line
+# "<directory relative to the project>\t<file name>" of the file __REQUESTS__ asks for, then logs "delivered <file name>". `wphx` imports `fs` as
+# a namespace, so the wrapper must be
 # synchronised into the ESM view of the builtin module. NODE_OPTIONS is removed again, so that the processes that
 # wphx dev starts (Haxe through the Lix shim, PHP) run unchanged.
 PRELOAD = """import fs from "node:fs";
@@ -132,7 +132,26 @@ import { syncBuiltinESMExports } from "node:module";
 
 const gapMs = __GAP_MS__;
 const mute = __MUTE__;
-const delayMs = __DELAY_MS__;
+const requests = __REQUESTS__;
+const muted = new Map();
+setInterval(() => {
+  let lines;
+  try {
+    lines = fs.readFileSync(requests, "utf8").split("\\n").filter((line) => line.length > 0);
+    fs.rmSync(requests);
+  } catch {
+    return;
+  }
+  for (const line of lines) {
+    const [directory, name] = line.split("\\t");
+    for (const [target, callback] of muted) {
+      if (target.endsWith("/" + directory)) {
+        callback("change", name);
+        fs.appendFileSync(log, "delivered " + name + "\\n");
+      }
+    }
+  }
+}, 50).unref();
 const log = __LOG__;
 const realWatch = fs.watch;
 let deafUntil = 0;
@@ -140,14 +159,12 @@ fs.watch = function (target, options, listener) {
   deafUntil = performance.now() + gapMs;
   fs.appendFileSync(log, "watch " + String(target) + "\\n");
   const callback = typeof options === "function" ? options : listener;
-  const muted = mute !== "" && String(target).includes(mute);
+  const dropped = mute !== "" && String(target).includes(mute);
+  if (dropped) {
+    muted.set(String(target), callback);
+  }
   const filtered = (...values) => {
-    if (muted && delayMs > 0) {
-      setTimeout(() => {
-        fs.appendFileSync(log, "deliver " + String(target) + "\\n");
-        callback(...values);
-      }, delayMs);
-    } else if (!muted && performance.now() >= deafUntil) {
+    if (!dropped && performance.now() >= deafUntil) {
       callback(...values);
     }
   };
@@ -191,18 +208,18 @@ def main() -> None:
         warm.write(project / SOURCE / "Kitchen.hx", KITCHEN)
         kitchen = project / SOURCE / "Kitchen.hx"
         log = scratch / "subscriptions.log"
+        requests = scratch / "late-events.txt"
         session_temporary = scratch / "session-tmp"
         session_temporary.mkdir()
 
-        def environment(gap_ms: int, mute: str, delay_ms: int = 0) -> dict[str, str]:
-            """The environment of a wphx dev session whose fs.watch has a gap of `gap_ms` and mutes directories naming
-            `mute`, or reports their events `delay_ms` late."""
+        def environment(gap_ms: int, mute: str) -> dict[str, str]:
+            """The environment of a wphx dev session whose fs.watch has a gap of `gap_ms` and mutes directories naming `mute`."""
             log.write_text("", encoding="utf-8")
-            preload = scratch / f"watch-{gap_ms}-{bool(mute)}-{delay_ms}.mjs"
+            preload = scratch / f"watch-{gap_ms}-{bool(mute)}.mjs"
             preload.write_text(
                 PRELOAD.replace("__GAP_MS__", str(gap_ms))
                 .replace("__MUTE__", json.dumps(mute))
-                .replace("__DELAY_MS__", str(delay_ms))
+                .replace("__REQUESTS__", json.dumps(str(requests)))
                 .replace("__LOG__", json.dumps(str(log))),
                 encoding="utf-8",
             )
@@ -358,22 +375,24 @@ def main() -> None:
             stopped("then Ctrl-C stops wphx dev and removes its event check directory", session)
         shutil.rmtree(project / SOURCE / "fresh", ignore_errors=True)
 
-        session = warm.Session(executable, project, environment(0, str(SOURCE), LATE_MS))
+        session = warm.Session(executable, project, environment(0, str(SOURCE)))
         try:
             session.wait_for(lambda value: value.get("event") == "watch-ready", 0, EVENT_TIMEOUT_S * 5)
             time.sleep(SAVE_AFTER_READY_S)
-            name = f"a save whose file event comes {LATE_MS / 1000:.0f} s late is built once and reported once"
+            name = "a save whose file event comes late is built once"
             before = save("5")
             index = detected(before)
             if index is None:
                 check(name, [f"no change-detected named {EDITED} within {EVENT_TIMEOUT_S:.0f} s"])
             else:
                 built_once(name, before)
-                # The late event reaches wphx dev after the save was built; it must not be reported as a second change.
+                # Now the stand-in reports the save's event, as fseventsd does seconds late under load; it must not be
+                # reported as a second change.
+                requests.write_text(f"{SOURCE.as_posix()}\t{kitchen.name}\n", encoding="utf-8")
                 deadline = time.monotonic() + EVENT_TIMEOUT_S
-                while not any(line.startswith("deliver ") for line in log.read_text(encoding="utf-8").splitlines()):
-                    if time.monotonic() > deadline:
-                        raise SystemExit("the wrapper never delivered the late event")
+                while f"delivered {kitchen.name}" not in log.read_text(encoding="utf-8").splitlines():
+                    if time.monotonic() > deadline or session.process.poll() is not None:
+                        raise SystemExit("the stand-in did not deliver the late event")
                     time.sleep(0.05)
                 time.sleep(LATE_QUIET_S)
                 again = [

@@ -563,8 +563,8 @@ them if they differ from the inputs of its last build: a lost save is
 usually built about a second later. An event about an input file whose bytes
 are those that the last successful read saw is not reported again.
 `test-dev-watch-start.py` checks this with a stand-in for `fs.watch` that
-drops every event of the source folder, and with one that reports them 4 s
-late.
+drops every event of the source folder and reports a save's event only after
+the save was built.
 
 After each rebuild, `wphx dev` compares what it built with the live
 generation (whose bytes it first checks against the manifest):
