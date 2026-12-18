@@ -255,17 +255,19 @@ CONTRACT = load_contract()
 EVENT_VALIDATOR = CONTRACT.ClosedSchemaValidator(json.loads((REPOSITORY / "schemas/cli-event.schema.json").read_text()))
 
 
-def compile_server_groups(project: Path) -> list[int]:
-    """The process groups of the `haxe --wait` processes whose working directory is `project`.
+def compile_server_groups(project: Path, parent: int) -> list[int]:
+    """The process groups of the compile servers that the running wphx dev `parent` started in `project`.
 
-    `wphx dev` starts its compile server there, in a process group of its own: the Lix shim and the real Haxe
-    server that the shim starts. Other programs' servers (an editor's, another worktree's) run elsewhere."""
-    listing = subprocess.run(["ps", "-A", "-o", "pid=,pgid=,args="], text=True, capture_output=True, check=True)
+    `wphx dev` starts its compile server in the project, as its child, in a process group of its own: the Lix shim (or
+    `haxe --wait`) and the real Haxe server that the shim starts. Another wphx dev in the same project has its own
+    server; other programs' servers (an editor's, another worktree's) run elsewhere. Call it while `parent` runs: once
+    it has exited, its server has another parent."""
+    listing = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,pgid=,args="], text=True, capture_output=True, check=True)
     candidates: dict[int, int] = {}
     for line in listing.stdout.splitlines():
-        fields = line.split(None, 2)
-        if len(fields) == 3 and "--wait" in fields[2].split():
-            candidates[int(fields[0])] = int(fields[1])
+        fields = line.split(None, 3)
+        if len(fields) == 4 and int(fields[1]) == parent and "--wait" in fields[3].split():
+            candidates[int(fields[0])] = int(fields[2])
     if not candidates:
         return []
     directories: dict[int, str] = {}
@@ -302,13 +304,13 @@ def group_alive(group: int) -> bool:
     return True
 
 
-def reap_compile_servers(project: Path, grace: float) -> list[int]:
-    """Kill the compile servers that still run in `project` after `grace` seconds; their process groups.
+def reap_compile_servers(groups: list[int], grace: float) -> list[int]:
+    """Kill the process groups of `groups` (compile_server_groups) that still run after `grace` seconds; those groups.
 
     wphx dev sends its server SIGKILL as it exits, and the kernel ends the processes when it next runs them, so a
     server that is still there right after the exit gets that long to go. A test calls this after wphx dev ended, so that
     it never leaves a server behind, also when it had to kill wphx dev."""
-    left = compile_server_groups(project)
+    left = [group for group in groups if group_alive(group)]
     deadline = time.monotonic() + grace
     while left and time.monotonic() < deadline:
         time.sleep(0.05)
@@ -416,7 +418,9 @@ class Session:
     def stop(self) -> int:
         """Ctrl-C, as a terminal sends it; the exit status. wphx dev must stop its compile server: one left running in
         the project is killed here and fails the test, unless wphx dev did not exit in time and was killed."""
+        servers: list[int] = []
         if self.process.poll() is None:
+            servers = compile_server_groups(self.project, self.process.pid)
             os.killpg(self.process.pid, signal.SIGINT)
         killed = False
         try:
@@ -426,7 +430,7 @@ class Session:
             os.killpg(self.process.pid, signal.SIGKILL)
             status = self.process.wait()
             killed = True
-        left = reap_compile_servers(self.project, 0 if killed else 10)
+        left = reap_compile_servers(servers, 0 if killed else 10)
         self.read_to_end()
         self.fail_on_invalid_events()
         if left and not killed:

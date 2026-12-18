@@ -350,8 +350,12 @@ class DevSession:
                 "an output pipe of wphx dev was still open 60 s after it exited: a process it started holds it"
             )
 
-    def ended(self, sent: str, timeout: float) -> int:
-        """The exit status once wphx dev has ended after `sent`, and no compile server of it is left.
+    def servers(self) -> list[int]:
+        """The process groups of the compile server that this wphx dev runs; call it before signalling it."""
+        return WARM.compile_server_groups(self.project, self.process.pid) if self.process.poll() is None else []
+
+    def ended(self, sent: str, timeout: float, servers: list[int]) -> int:
+        """The exit status once wphx dev has ended after `sent`, and no compile server of it (`servers`) is left.
 
         A wphx dev that does not end in time, and a compile server that it left, are killed before the test fails, so
         that a failing test leaves nothing running."""
@@ -360,20 +364,21 @@ class DevSession:
         except subprocess.TimeoutExpired:
             os.killpg(self.process.pid, signal.SIGKILL)
             self.process.wait()
-            WARM.reap_compile_servers(self.project, 0)
+            WARM.reap_compile_servers(servers, 0)
             raise AssertionError(
                 f"wphx dev had not exited {timeout:.0f} s after {sent}; the test killed it and its compile server\n"
                 f"stdout:{''.join(self.stdout_lines)}\n"
                 f"stderr:{''.join(self.stderr_lines)}"
             ) from None
-        left = WARM.reap_compile_servers(self.project, 10)
+        left = WARM.reap_compile_servers(servers, 10)
         assert not left, f"wphx dev exited {status} after {sent} and left its compile server running (process groups {left})"
         return status
 
     def stop(self, *, timeout: float = 30.0) -> None:
+        servers = self.servers()
         if self.process.poll() is None:
             self.process.send_signal(signal.SIGINT)
-        status = self.ended("SIGINT", timeout)
+        status = self.ended("SIGINT", timeout, servers)
         self.read_to_end()
         assert status == 130, (
             f"development process exited {status}\n"
@@ -384,8 +389,9 @@ class DevSession:
 
     def hang_up(self, *, timeout: float = 30.0) -> None:
         """Close the terminal: a shell sends SIGHUP to the whole process group of each job."""
+        servers = self.servers()
         os.killpg(self.process.pid, signal.SIGHUP)
-        status = self.ended("SIGHUP", timeout)
+        status = self.ended("SIGHUP", timeout, servers)
         self.read_to_end()
         assert status == 129, (
             f"development process exited {status} after SIGHUP\n"
