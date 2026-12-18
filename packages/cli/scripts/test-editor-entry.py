@@ -61,7 +61,8 @@ template not written in the call, a template entry that is not
 dynamic, a template that gives inner blocks to a block that shows none, a block
 whose current save drops the inner blocks that only its deprecation writes, an
 option the call does not admit, and an element with the inner blocks and
-children of its own.
+children of its own. shop.NestedReusedSave compiles: a deprecation that reuses
+the current save view, and empty options.
 
 The compiles share Haxe compile servers, as `wphx dev` does, a fresh one for
 each batch of compiles.
@@ -351,6 +352,10 @@ NEGATIVE_CASES.update(
     }
 )
 
+# Entry points that must compile: a deprecation that reuses the current save view, which still saves the current form,
+# and an edit view that passes empty options.
+COMPILING_CASES = ("shop.NestedReusedSave",)
+
 EXTENSIONS_CASES = {
     "shop.SiteSidebarViewType",
     "shop.SiteSidebarMarkup",
@@ -604,8 +609,9 @@ def check_negative(haxe: str, port: int, api: Path, scratch: Path, entry_point: 
         )
 
 
-# Compiles per compile server. One long-lived server grew past a gigabyte and stalled for minutes after about 45 of these
-# compiles on a loaded machine, so each batch gets its own, as `wphx dev` restarts its server.
+# Compiles per compile server. One server grew past a gigabyte and stalled for minutes after about 45 of these compiles on
+# a loaded machine; each compile has its own output defines, so each is a new cache context (wordpresshx-2gc). Each batch
+# gets its own server.
 COMPILES_PER_SERVER = 15
 
 
@@ -637,6 +643,10 @@ def main() -> None:
         with compile_server(haxe) as port:
             positive = check_positive(haxe, port, api, scratch)
             positive["nested"] = check_nested(haxe, port, api, scratch)
+            for entry_point in COMPILING_CASES:
+                result = compile_entry(haxe, port, entry_point, api, scratch / entry_point)
+                if result.returncode != 0:
+                    raise SystemExit(f"{entry_point} must compile:\n{result.stderr}")
         cases = list(NEGATIVE_CASES)
         for first in range(0, len(cases), COMPILES_PER_SERVER):
             with compile_server(haxe) as port:

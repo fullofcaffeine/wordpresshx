@@ -61,6 +61,8 @@ class BlockReferences {
 	/** The plugin's blocks; null in a compile without `WordPress.plugin`, or before it declares them. */
 	static var declared:Null<Array<DeclaredBlock>> = null;
 
+	static var coreBlocks:Null<Array<String>> = null;
+
 	/**
 		The block that `expression` names; `subject` says where it is written,
 		such as "`parent` entry".
@@ -228,7 +230,27 @@ class BlockReferences {
 			return fail("WPX6131", "`" + ExprTools.toString(expression) + "` is a `CoreBlock` whose value is not known while compiling",
 				"Write the block's name itself, such as `Paragraph`, or a `static final` that holds one", expression.pos);
 		}
+		// A constant can hold a string that a conversion made a `CoreBlock`; only the profile's own blocks are WordPress's.
+		if (!coreBlockNames(expression.pos).contains(value)) {
+			return fail("WPX6131", "`"
+				+ ExprTools.toString(expression)
+				+ "` holds `"
+				+ value
+				+ "`, which is not a block that WordPress registers",
+				"Write one of `CoreBlock`'s values, such as `Paragraph`", expression.pos);
+		}
 		return value;
+	}
+
+	/** The selected profile's core block names, read once per compile. */
+	static function coreBlockNames(position:Position):Array<String> {
+		final cached = coreBlocks;
+		if (cached != null) {
+			return cached;
+		}
+		final loaded = BlockInputs.coreBlockNames(Context.definedValue("wordpress_hx_profile") ?? "", position);
+		coreBlocks = loaded;
+		return loaded;
 	}
 
 	/** The string of a constant: a literal, or a `final` static field whose initializer is one, also through casts. */

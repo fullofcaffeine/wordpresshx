@@ -26,9 +26,9 @@
 //    shelf's paragraph selected goes after the shelf. Publish, read, reload,
 //    read the public page.
 // 3. A post stored with a card note inside a card list, which its
-//    allowedBlocks leaves out: WordPress keeps the note when it opens and
-//    saves the post (the parser does not apply allowedBlocks), though the
-//    inserter would not offer it. A post stored with a card pair whose left
+//    allowedBlocks leaves out: WordPress keeps the note when it opens the
+//    post (the parser does not apply allowedBlocks), though the inserter
+//    would not offer it, and the card list saves it again after it changes. A post stored with a card pair whose left
 //    card holds a paragraph: the locked template applies again when the
 //    editor opens it, and keeps the paragraph, because its entries give the
 //    cards no inner blocks (an empty list would remove them).
@@ -101,6 +101,9 @@ const shelfContent =
 const shelfPage =
   '<section class="wp-block-nested-cards-shelf shelf"><h2>Reading</h2><div class="shelf__items"><p class="wp-block-paragraph">Shelf text</p></div></section>';
 const seededContent = listBlock([noteBlock]);
+const keptNoteContent = listBlock([
+  '<!-- wp:nested-cards/note {"text":"Kept note"} -->\n<p class="wp-block-nested-cards-note note">Kept note</p>\n<!-- /wp:nested-cards/note -->',
+]);
 const storedPairContent =
   '<!-- wp:nested-cards/card-pair -->\n<section class="wp-block-nested-cards-card-pair card-pair"><h2>Compare</h2><ul class="card-pair__cards">' +
   `${cardBlock("Left", paragraphBlock("Kept text"))}\n\n${cardBlock("Right")}</ul></section>\n<!-- /wp:nested-cards/card-pair -->`;
@@ -264,12 +267,39 @@ function canInsert(name, rootClientId) {
 }
 
 async function save(id) {
+  // Typed text becomes a persistent change one second after the last key (useMarkPersistent in RichText), which edits
+  // the post again; a save that starts before then leaves the post dirty. Save once the last change is persistent.
+  await page.waitForFunction(() => window.wp.data.select("core/block-editor").isLastBlockChangePersistent(), undefined, {
+    timeout: 15_000,
+  });
   await page.evaluate(() => window.wp.data.dispatch("core/editor").savePost());
-  await page.waitForFunction(
-    () => !window.wp.data.select("core/editor").isSavingPost() && !window.wp.data.select("core/editor").isEditedPostDirty(),
-    undefined,
-    { timeout: 60_000 },
-  );
+  await page
+    .waitForFunction(
+      () => !window.wp.data.select("core/editor").isSavingPost() && !window.wp.data.select("core/editor").isEditedPostDirty(),
+      undefined,
+      { timeout: 60_000 },
+    )
+    .catch(async (error) => {
+      // What keeps the post from being saved: still saving, or edits that the save did not take.
+      const state = await page.evaluate(async (postId) => {
+        const editor = window.wp.data.select("core/editor");
+        const stored = await window.wp.apiFetch({ path: `/wp/v2/posts/${postId}?context=edit` });
+        return {
+          saving: editor.isSavingPost(),
+          dirty: editor.isEditedPostDirty(),
+          dirtyRecords: window.wp.data
+            .select("core")
+            .__experimentalGetDirtyEntityRecords()
+            .map((record) => `${record.kind}/${record.name}/${record.key}`),
+          failed: editor.didPostSaveRequestFail(),
+          edits: Object.keys(editor.getPostEdits()),
+          storedContent: stored.content.raw,
+          editedContent: editor.getEditedPostContent(),
+          storedStatus: stored.status,
+        };
+      }, id);
+      throw new Error(`the post was not saved within 60 s: ${JSON.stringify(state)} (${error.message.split("\n")[0]})`);
+    });
   return page.evaluate(async (postId) => {
     const post = await window.wp.apiFetch({ path: `/wp/v2/posts/${postId}?context=edit` });
     return { content: post.content.raw, link: post.link, status: post.status };
@@ -466,9 +496,12 @@ await holds([listNode([{ name: note, attributes: { text: "Note" }, inner: [] }])
 const [[seededListId]] = await ids();
 const noteInsertable = await canInsert(note, seededListId);
 assert.equal(noteInsertable, false);
-await page.evaluate(() => window.wp.data.dispatch("core/editor").editPost({ title: "Stored note, saved again" }));
+// WordPress keeps a post's stored HTML until a block changes, so the note changes, and the card list's save writes it.
+const [[, [[storedNoteId]]]] = await ids();
+await page.evaluate((id) => window.wp.data.dispatch("core/block-editor").updateBlockAttributes(id, { text: "Kept note" }), storedNoteId);
+await holds([listNode([{ name: note, attributes: { text: "Kept note" }, inner: [] }])]);
 const seeded = await save(seededId);
-assert.equal(seeded.content, seededContent, "WordPress changed a post that holds a block outside allowedBlocks");
+assert.equal(seeded.content, keptNoteContent, "the card list did not save the note that its allowedBlocks leaves out");
 
 // A card pair stored with a paragraph in its left card. The lock applies the template again when the editor opens it
 // (useInnerBlockTemplateSync); the template's entries give the cards no inner blocks, so the paragraph stays.

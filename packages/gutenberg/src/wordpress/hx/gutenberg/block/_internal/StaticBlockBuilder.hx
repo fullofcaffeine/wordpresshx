@@ -39,6 +39,9 @@ private typedef StaticPlan = {
 	/** The attributes class's path, such as `recipe.cards.Recipe`. */
 	final attributesClass:String;
 
+	/** The current save view as `pack.Class.method`; empty for a dynamic block or another expression. */
+	final savePath:String;
+
 	final sourcePath:String;
 	final position:Position;
 }
@@ -92,7 +95,7 @@ class StaticBlockBuilder {
 		validateView(save, "wordpress.hx.gutenberg.block.SaveProps", currentOwner, "save", "WPX6113");
 		final deprecationsExpression = fields.exists("deprecations") ? fields.get("deprecations") : macro @:pos(options.pos) [];
 		final deprecations = parseDeprecations(deprecationsExpression, currentOwner);
-		addPlan(name, metadata, currentAttributes, deprecations, false, currentOwner, options.pos);
+		addPlan(name, metadata, currentAttributes, deprecations, false, currentOwner, staticFunctionPath(save), options.pos);
 
 		final nativeDeprecations:Array<Expr> = [for (deprecation in deprecations) nativeDeprecation(deprecation)];
 		final nativeArray:Expr = {expr: EArrayDecl(nativeDeprecations), pos: deprecationsExpression.pos};
@@ -123,13 +126,13 @@ class StaticBlockBuilder {
 		final metadata = BlockOptions.registeredDraft(blockProfile(options.pos), attributes, metadataFields, options.pos);
 		final edit = fields.get("edit");
 		validateView(edit, "wordpress.hx.gutenberg.block.EditProps", owner, "edit", "WPX6112");
-		addPlan(name, metadata, attributes, [], true, owner, options.pos);
+		addPlan(name, metadata, attributes, [], true, owner, "", options.pos);
 		return macro @:pos(options.pos) wordpress.hx.gutenberg.block._internal.DynamicBlockRuntime.register($v{name}, $edit);
 	}
 
 	/** One block per name. */
 	static function addPlan(name:String, metadata:BlockDraft, attributes:Array<BlockAttribute>, deprecations:Array<StaticDeprecation>, isDynamic:Bool,
-			owner:ClassType, position:Position):Void {
+			owner:ClassType, savePath:String, position:Position):Void {
 		installCallback();
 		for (plan in plans) {
 			if (plan.name == name) {
@@ -143,6 +146,7 @@ class StaticBlockBuilder {
 			deprecations: deprecations,
 			isDynamic: isDynamic,
 			attributesClass: owner.pack.concat([owner.name]).join("."),
+			savePath: savePath,
 			sourcePath: sourcePath(position),
 			position: position
 		});
@@ -297,7 +301,11 @@ class StaticBlockBuilder {
 					attributesClass: plan.attributesClass,
 					isDynamic: plan.isDynamic,
 					metadata: plan.metadata,
-					deprecatedSaves: [for (deprecation in plan.deprecations) deprecation.savePath]
+					// A deprecation may reuse the current save view, when only the attributes changed: that view still saves the current form.
+					deprecatedSaves: [
+						for (deprecation in plan.deprecations)
+							if (deprecation.savePath != plan.savePath) deprecation.savePath
+					]
 				}
 		]));
 		Context.onAfterGenerate(emitPlan);

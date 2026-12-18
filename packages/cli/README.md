@@ -3611,7 +3611,8 @@ Limits:
   referenced or hold inner blocks;
 - a block's inner blocks count as shown and saved when any function that the
   compile types calls `InnerBlocksProps.edit` or `.save` with its props,
-  apart from its deprecations' save views, also a helper that nothing calls;
+  apart from those of its deprecations' save views that are not its current
+  save view, also a helper that nothing calls;
   and two calls in one view are not refused, though WordPress allows one;
 - a template gives no attributes to WordPress's blocks, the edit view cannot
   narrow `allowedBlocks` by an attribute's value, and there are no controlled
@@ -3622,7 +3623,7 @@ What checks it:
 - `packages/cli/scripts/test-editor-entry.py` compiles a plugin whose blocks
   hold blocks and checks each `block.json`'s relations and each view's
   `useInnerBlocksProps` call, from a helper too, against hand-written
-  expectations, and 22 compile errors at their positions, among them the bare
+  expectations, and 35 compile errors at their positions, among them the bare
   names `Quote`, `Group`, `Button`, `List` and `Image` beside plugin blocks of
   those names;
 - `scripts/scaffold/test-plugin-inner-blocks.py` builds the six static

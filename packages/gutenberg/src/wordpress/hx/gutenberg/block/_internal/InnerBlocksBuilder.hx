@@ -45,7 +45,11 @@ typedef RegisteredBlock = {
 	final isDynamic:Bool;
 	final metadata:BlockDraft;
 
-	/** The save views of its deprecations, as `pack.Class.method`: they write the block's earlier forms, not the current one. */
+	/**
+		The save views of its deprecations that are not its current save view,
+		as `pack.Class.method`: they write the block's earlier forms, not the
+		current one.
+	**/
 	final deprecatedSaves:Array<String>;
 }
 
@@ -76,6 +80,7 @@ class InnerBlocksBuilder {
 	static var saves:Array<InnerBlocksUse> = [];
 	static var templates:Array<ContainerTemplate> = [];
 	static var recorded:Map<String, Bool> = [];
+	static var pendingCheckInstalled = false;
 
 	public static function edit(props:Expr, blockProps:Expr, options:Null<Expr>):Expr {
 		final position = Context.currentPos();
@@ -87,6 +92,8 @@ class InnerBlocksBuilder {
 		if (options != null && !isNullLiteral(options)) {
 			final written = switch options.expr {
 				case EObjectDecl(written): written;
+				// `{}` parses as an empty block.
+				case EBlock([]): [];
 				case _: fail("WPX6135", "The options of `InnerBlocksProps.edit` are `" + ExprTools.toString(options) + "`, not an object literal",
 						"Write them in the call, as `{template: [...], templateLock: All, orientation: Horizontal}`", options.pos);
 			};
@@ -421,6 +428,9 @@ class InnerBlocksBuilder {
 				"Write `Template.block(Card)`, `Template.block(Card, {title: \"First\"})` or `Template.block(Card, {}, [...])`", expression.pos);
 		}
 		final resolved = BlockReferences.resolve(arguments[0], "The template block", true);
+		if (resolved.classPath != null && resolved.name == "") {
+			requireDeclaredBlocks();
+		}
 		var attributes:Expr = macro @:pos(expression.pos) {};
 		if (arguments.length > 1 && !isNullLiteral(arguments[1])) {
 			final written = arguments[1];
@@ -550,6 +560,27 @@ class InnerBlocksBuilder {
 			case EParenthesis(inner) | EMeta(_, inner): unwrap(inner);
 			case _: expression;
 		};
+	}
+
+	/**
+		A template entry named a plugin block before `WordPress.plugin`
+		declared the blocks. `check` resolves it in a compile that registers
+		blocks; in any other compile, `WordPress.plugin` must have declared
+		them by the end of typing, or the entry would ship without a name.
+		An editor's request (`-D wordpress-hx-ide`) writes nothing.
+	**/
+	static function requireDeclaredBlocks():Void {
+		if (pendingCheckInstalled || Context.defined("display")) {
+			return;
+		}
+		pendingCheckInstalled = true;
+		final position = Context.currentPos();
+		Context.onAfterTyping(_ -> {
+			if (!BlockReferences.hasDeclaredBlocks() && !Context.defined("wordpress-hx-ide")) {
+				fail("WPX6132", "A template names a plugin block, but no `WordPress.plugin` declares blocks in this compile",
+					"Name the block in a block of `WordPress.plugin`", position);
+			}
+		});
 	}
 
 	/** The function being typed, as `pack.Class.method`. */
