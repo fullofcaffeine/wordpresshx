@@ -71,8 +71,8 @@ rejects native extern calls used as values unless they are declared to
 return `String`. Untrusted macros and libraries that replace SDK modules
 are outside the claim (ADR-012). A URL
 literal in a URL attribute or in `Url.literal` must start with `https://`,
-`http://`, a single `/`, or `#`, and must not contain whitespace, control
-characters, or a backslash.
+`http://`, a single `/`, or `#`, and must not contain an ASCII space or
+control character (U+0000 to U+0020, U+007F) or a backslash.
 
 Markup can choose between branches and repeat a body for each item of a
 list:

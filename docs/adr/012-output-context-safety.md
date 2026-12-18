@@ -539,7 +539,10 @@ the same rule as `Url.literal`:
 
 - it starts with `https://`, `http://` (both in any letter case), a single `/`
   (not `//`), or `#`;
-- it holds no whitespace, control character or backslash.
+- it holds no ASCII space or control character (U+0000 to U+0020, U+007F)
+  and no backslash. Unicode whitespace outside ASCII, such as U+2028, is not
+  refused, as `Url.literal` does not refuse it either; `esc_url` handles it
+  where the URL is written.
 
 Any other value becomes the empty string. Rejected values include a
 `javascript:` URL, a protocol-relative `//host` URL, and `false` when WordPress

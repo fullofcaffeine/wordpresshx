@@ -5813,7 +5813,8 @@ record declares, inside WordPress's own Loop. A template whose record has no
 - **Links are checked at run time.** WordPress makes the URL, but a filter
   such as `post_link` can return anything. The reader keeps a URL only when
   it starts with `https://`, `http://`, a single `/` or `#`, and holds no
-  whitespace, control character or backslash, the rule of `Url.literal`.
+  ASCII space or control character (U+0000 to U+0020, U+007F) and no
+  backslash, the rule of `Url.literal`.
   Anything else, such as `javascript:alert(1)` or `//other.test/x`, is `""`,
   and `esc_url` still runs where the markup writes it (ADR-012).
 - **Print order.** A list template collects the Loop before its markup

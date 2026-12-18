@@ -23,8 +23,8 @@ READER = ROOT / "packages/cli/test/theme/expected/includes/TemplateLocals.php"
 PROBE = ROOT / "packages/cli/test/theme/url-rule"
 
 # (URL, kept), written from Url.literal's documented rule: a URL is kept when it starts with
-# https://, http:// (in any letter case), a single / (not //) or #, and holds no whitespace,
-# control character or backslash.
+# https://, http:// (in any letter case), a single / (not //) or #, and holds no ASCII space or
+# control character (U+0000 to U+0020, U+007F) and no backslash.
 CASES = [
     ("https://example.test/a?b=1&c=2", True),
     ("HTTPS://EXAMPLE.TEST/A", True),
@@ -35,7 +35,7 @@ CASES = [
     ("/", True),
     ("/relative/path?x=1", True),
     ("/ünïcödé", True),
-    ("/x y", True),
+    ("/x\u2028y", True),  # LINE SEPARATOR, Unicode whitespace outside ASCII: the rule refuses only ASCII
     ("#", True),
     ("#section", True),
     ("", False),
@@ -53,7 +53,7 @@ CASES = [
     ("https://a\tb", False),
     ("https://a\nb", False),
     (" /x", False),
-    (" /x", False),
+    ("\u00a0/x", False),  # NO-BREAK SPACE first: none of the four starts
     ("\x00/x", False),
     ("/x\x00", False),
     ("/x\x1f", False),
@@ -64,7 +64,6 @@ PHP = r"""<?php
 declare(strict_types=1);
 require $argv[1];
 $url = new ReflectionMethod('Quiet\Press\TemplateLocals', 'url');
-$url->setAccessible(true);
 foreach (file($argv[2], FILE_IGNORE_NEW_LINES) as $line) {
 	if ($line === '') {
 		continue;
@@ -102,11 +101,11 @@ def main() -> None:
         if haxe.returncode != 0:
             raise SystemExit(f"the Haxe probe failed ({haxe.returncode}):\n{haxe.stdout}\n{haxe.stderr}")
         haxe_verdicts = haxe.stdout.splitlines()
+    if len(haxe_verdicts) != len(CASES) or len(php_verdicts) != len(CASES) + 1:
+        raise SystemExit("a probe gave another number of verdicts than URLs")
     for index, (url, _) in enumerate(CASES):
         if php_verdicts[index] != expected[index] or haxe_verdicts[index] != expected[index]:
             raise SystemExit(f"{url!r}: written {expected[index]}, PHP {php_verdicts[index]}, Url.literal {haxe_verdicts[index]}")
-    if len(haxe_verdicts) != len(CASES) or len(php_verdicts) != len(CASES) + 1:
-        raise SystemExit("a probe gave another number of verdicts than URLs")
     print(f"theme URL rule: {len(CASES)} URLs and false, the reader's PHP and Url.literal agree with the written verdicts")
 
 

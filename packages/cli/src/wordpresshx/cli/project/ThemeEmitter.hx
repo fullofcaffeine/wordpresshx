@@ -343,7 +343,7 @@ class ThemeEmitter {
 		if (readsLink) {
 			methods.push("\t/**\n"
 				+ "\t * A URL that WordPress made, kept for a link only when it starts with https://, http://,\n"
-				+ "\t * a single / or #, and holds no whitespace, control character or backslash: the rule of\n"
+				+ "\t * a single / or #, and holds no ASCII space or control character and no backslash: the rule of\n"
 				+ "\t * Url.literal. Anything else, such as a javascript: URL or a protocol-relative //host URL\n"
 				+ "\t * from a filter, is the empty string. esc_url() still runs where the markup writes it.\n"
 				+ "\t *\n"
