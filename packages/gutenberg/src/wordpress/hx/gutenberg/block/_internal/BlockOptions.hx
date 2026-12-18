@@ -431,7 +431,7 @@ class BlockOptions {
 			} else if (NESTED_SUPPORTS.exists(name)) {
 				nestedBooleanObject(fields.get(name), NESTED_SUPPORTS.get(name), "supports." + name);
 			} else {
-				fail("WPX6029", "supports key " + name + " is profile-known but not part of the stable SDK-060 typed subset", fields.get(name).pos);
+				fail("WPX6029", "`supports." + name + "` is not typed yet. Fix: Remove `" + name + "`.", fields.get(name).pos);
 			};
 			values.push({name: name, value: value});
 		}

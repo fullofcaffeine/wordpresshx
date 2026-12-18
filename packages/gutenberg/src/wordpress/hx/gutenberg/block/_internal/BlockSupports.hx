@@ -161,16 +161,19 @@ class BlockSupports {
 						+ reason
 						+ ". Fix: Remove `"
 						+ field.name
-						+ "`, or write "
-						+ [
+						+ "`, or "
+						+ (used == "flow" && setting.types.contains("constrained") ? "remove `allowInheriting: false`" : "write " + [
 							for (name in setting.types)
 								name == "flow" ? "no `type`" : "`type: " + typeName(name) + "`"
-						].join(" or ")
-							+ " or `allowSwitching: true`"
-							+ (used == "flow" && setting.types.contains("constrained") ? ", or remove `allowInheriting: false`" : "")
-							+ ".", field.value.pos);
+						].join(" or ") + " or `allowSwitching: true`")
+						+ ".", field.value.pos);
 				}
 				settings.push({name: field.name, value: BoolValue(enabled)});
+			} else if (field.name == "default") {
+				// `block.json`'s shape, copied into Haxe: there the default layout sits under `default`.
+				fail("WPX6029",
+					"`supports.layout` has no `default`: write the default layout's `type` and properties in `layout` itself. Fix: Move them up, as in `layout: {type: Flex, flexWrap: NoWrap}`.",
+					field.value.pos);
 			} else {
 				fail("WPX6029",
 					"`supports.layout` has no `"

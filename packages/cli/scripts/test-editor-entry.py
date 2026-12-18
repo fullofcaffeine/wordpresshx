@@ -88,7 +88,8 @@ another type, a justification or vertical alignment that the layout does not
 offer, an `allow` setting for another type (also a constrained one on a flow
 layout whose content width toggle is off), a size that is not a CSS length, a
 column count that is not a whole number from 1, an unknown layout type, an
-empty layout, a repeated key, spacing sides mixed with axes, a repeated side,
+empty layout, a layout's type under `default` as block.json writes it, a support
+that is not typed yet (`shadow`), a repeated key, spacing sides mixed with axes, a repeated side,
 an empty margin, an empty spacing object, an unknown spacing key, and a layout on a block that holds no
 blocks, on a dynamic block, or on a block whose save view writes its blocks in
 an element without a class, in one whose class the block's own class
@@ -504,6 +505,18 @@ NEGATIVE_CASES.update(
             "WPX6029: `supports.layout` is `{}`, which says no more than `true`. Fix: Write `layout: true`, or give the "
             "layout a `type`.",
         ),
+        # block.json's shape copied into Haxe, and a support that the compile does not type yet.
+        "shop.SupportsLayoutDefault": (
+            "shop/SupportsLayoutDefault.hx",
+            14,
+            "WPX6029: `supports.layout` has no `default`: write the default layout's `type` and properties in `layout` "
+            "itself. Fix: Move them up, as in `layout: {type: Flex, flexWrap: NoWrap}`.",
+        ),
+        "shop.SupportsShadow": (
+            "shop/SupportsShadow.hx",
+            14,
+            "WPX6029: `supports.shadow` is not typed yet. Fix: Remove `shadow`.",
+        ),
         "shop.SupportsSpacingMixed": (
             "shop/SupportsSpacingMixed.hx",
             14,
@@ -548,8 +561,7 @@ NEGATIVE_CASES.update(
             14,
             "WPX6029: `supports.layout` sets `allowJustification`, which only the flex and constrained layouts read, and "
             "the flow layout reaches none of them: `allowInheriting: false` hides its content width toggle, and "
-            "`allowSwitching` is not true. Fix: Remove `allowJustification`, or write `type: Flex` or `type: Constrained` "
-            "or `allowSwitching: true`, or remove `allowInheriting: false`.",
+            "`allowSwitching` is not true. Fix: Remove `allowJustification`, or remove `allowInheriting: false`.",
         ),
         "shop.SupportsLayoutOwnClass": (
             "shop/editor/TrayOwnClassViews.hx",
@@ -563,8 +575,9 @@ NEGATIVE_CASES.update(
             "shop/editor/TrayUnreadViews.hx",
             21,
             "WPX6146: `shop/tray` declares `supports.layout`, but the compiler cannot read the class of the element that "
-            "its save view writes the inner blocks in, and WordPress finds that element by its class. Fix: Write the "
-            "element's props in the call, as in `InnerBlocksProps.save(props, {className: \"tray__items\"})`.",
+            "its save view writes the inner blocks in, and WordPress finds that element by its class. Fix: Write the props "
+            "in the call: `InnerBlocksProps.save(props, BlockProps.save({}))` for the block's own element, or "
+            "`{className: \"tray__items\"}` for an element inside it.",
         ),
         # The layout's checks after typing: it needs inner blocks, a static block, and an element that WordPress can find.
         "shop.SupportsLayoutNoInner": (
@@ -579,8 +592,8 @@ NEGATIVE_CASES.update(
             "shop/SupportsLayoutDynamic.hx",
             15,
             "WPX6145: `shop/crate` declares `supports.layout`, but it is a dynamic block, and WordPress puts its layout "
-            "classes on the first element that its render function writes, which WordPressHx cannot check against the "
-            "element that holds its inner blocks. Fix: Declare it with `Blocks.staticBlock`, or remove `layout`.",
+            "classes on the first element that its render function writes, which WordPressHx does not check yet. Fix: "
+            "Declare it with `Blocks.staticBlock`, or remove `layout`.",
         ),
         "shop.SupportsLayoutNoClass": (
             "shop/editor/TrayBareViews.hx",

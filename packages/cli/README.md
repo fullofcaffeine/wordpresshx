@@ -3715,7 +3715,7 @@ What checks it:
   hold blocks and checks each `block.json`'s relations and each view's
   `useInnerBlocksProps` call, from a helper too, against hand-written
   expectations, and 44 compile errors about blocks that hold blocks at their
-  positions (of the test's 78), among them the bare names `Quote`, `Group`,
+  positions (of the test's 80), among them the bare names `Quote`, `Group`,
   `Button`, `List` and `Image` beside plugin blocks of those names and each
   misuse of `ForeignBlock.named`;
 - `scripts/scaffold/test-plugin-inner-blocks.py` builds the six blocks of
@@ -3800,14 +3800,19 @@ written (`WPX6029`):
   type that does: with `allowSwitching: true`, or, from the flow layout, to
   the constrained one through its "Inner blocks use content width" toggle,
   unless `allowInheriting: false` hides it. `block.json` gets the type and
-  its properties under `default`, and the settings beside it.
+  its properties under `default`, and the settings beside it. They are the
+  layout a new block starts with. An author can change them in the Layout
+  panel unless an `allow` setting, or `allowEditing: false`, hides that
+  control. Writing `"default"` as in `block.json` is an error that says to
+  move its contents up.
 - `spacing`'s `padding` and `margin` are `true`, `false`, or the sides an
   author may set (`Top`, `Right`, `Bottom`, `Left`) or the axes (`Vertical`,
   `Horizontal`), not both, not empty and not repeated; `blockGap` is a
   boolean.
 - A block with `layout` must hold blocks (`WPX6144`), must be static for now
   (`WPX6145`: WordPress puts a dynamic block's layout classes on the first
-  element that its render function writes), and its save view must write the
+  element that its render function writes, which WordPressHx does not check
+  yet), and its save view must write the
   inner blocks in the block's own element (`BlockProps.save`) or in an
   element whose class WordPress can find (`WPX6146`). WordPress gives the
   layout classes to the first element of the block whose class contains the
@@ -3825,7 +3830,9 @@ written (`WPX6029`):
   such as `"gallery__items"`, which those rarely contain. Save views of
   `deprecations` are not checked: a post stored in an earlier form keeps the
   layout classes where that form puts them until the block is saved
-  again.
+  again. If posts already store the block, keep the old save view in
+  `deprecations`, since a class added to the element changes the saved
+  markup.
 
 The codes are the Gutenberg layer's, listed in
 [`packages/gutenberg/README.md`](../gutenberg/README.md#layout-and-spacing-supports).
@@ -3834,7 +3841,12 @@ Limits:
 
 - `shadow`, `background` and `position` are not typed yet
   (`wordpresshx-sdk-065.11`); the profile knows them, and the compile refuses
-  them;
+  them (`supports.shadow` is not typed yet);
+- the constrained and flow layouts, `blockGap`, and the `allow` settings
+  other than `allowOrientation` are checked at compile time only;
+- flow and constrained controls, the content width, and `blockGap` depend on
+  the theme's `theme.json` (`settings.layout`, `settings.spacing.blockGap`).
+  A classic theme shows none of them. Flex and grid work in any theme;
 - `blockGap` takes no sides, grid's `rowCount` (which WordPress reads but the
   pinned schema does not list) is refused, and a dynamic block cannot have
   `layout` (`wordpresshx-sdk-065.12`);
@@ -3852,7 +3864,7 @@ What checks it:
 - `packages/cli/scripts/test-editor-entry.py` compiles a plugin with the
   flow, flex, constrained and grid layouts and spacing sides and axes, and
   checks each `block.json`'s `supports` against hand-written expectations,
-  and 22 compile errors at their positions, one for each mistake above;
+  and 24 compile errors at their positions, one for each mistake above;
 - `scripts/scaffold/test-plugin-block-supports.py` (the `supports` lane)
   builds the three static blocks of `packages/cli/test/plugin-block-supports`
   (a flex row, a grid gallery whose blocks sit in an element inside it, and a

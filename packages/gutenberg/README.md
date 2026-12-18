@@ -637,7 +637,10 @@ supports: {
 
 `block.json` gets `"layout": {"default": {"type": "flex", "flexWrap": "nowrap",
 "justifyContent": "center"}, "allowOrientation": false}`: the type and its
-properties under `default`, and the `allow` settings beside it. `layout: true`
+properties under `default`, and the `allow` settings beside it. They are the
+layout a new block starts with. An author can change them in the Layout panel
+unless an `allow` setting, or `allowEditing: false`, hides that control.
+`layout: true`
 is the flow layout. Each layout type reads its own properties: flex reads
 `justifyContent` (`Left`, `Center`, `Right`, and `SpaceBetween` when
 horizontal or `Stretch` when vertical), `orientation`, `flexWrap` and
@@ -656,15 +659,41 @@ toggle, unless `allowInheriting: false` hides it.
 
 | Code | Mistake |
 | --- | --- |
-| `WPX6029` | A `layout` property without `type` or of another type; a justification or vertical alignment that the layout does not offer for its orientation; a size that is not a CSS length (a number with a unit, or `var()`, `calc()`, `min()`, `max()` or `clamp()`); a column count that is not a whole number from 1; an `allow` setting that the layout type does not read and an author cannot switch to (with `allowSwitching: true`, or from flow to constrained through the content width toggle unless `allowInheriting: false`); an unknown name or key; a key written twice; `layout: {}`. For `spacing`: `padding` or `margin` that is empty, repeats a side, or mixes sides (`Top`, `Right`, `Bottom`, `Left`) with axes (`Vertical`, `Horizontal`); a key other than `margin`, `padding` and `blockGap`; `spacing: {}`. |
+| `WPX6029` | One of the mistakes listed below the table. |
 | `WPX6144` | A block with `layout` whose edit view shows no inner blocks: the layout has no blocks to lay out. |
-| `WPX6145` | A dynamic block with `layout`: WordPress puts its layout classes on the first element of the render output, which WordPressHx cannot check against the element that holds the inner blocks. |
-| `WPX6146` | A block with `layout` whose save view writes the inner blocks in an element that WordPress would not find: one without a class, one whose class the block's own `wp-block-<namespace>-<name>` class contains, or one whose props the compiler cannot read in the call. WordPress gives the layout classes to the first element of the block whose class contains the class of the last element with a class before the inner blocks (`wp_render_layout_support_flag`); the block's own element (`BlockProps.save`) always gets them. The check does not see other classes that WordPress compares (another class on the block's own element, an element before the inner blocks, a class an author adds), so give the inner element a class prefixed with the block's name, such as `gallery__items`. Save views of deprecations are not checked. |
+| `WPX6145` | A dynamic block with `layout`: WordPress puts its layout classes on the first element of the render output, which WordPressHx does not check yet. |
+| `WPX6146` | A block with `layout` whose save view writes the inner blocks in an element that WordPress would not find: one without a class, one whose class the block's own `wp-block-<namespace>-<name>` class contains, or one whose props the compiler cannot read in the call. WordPress gives the layout classes to the first element of the block whose class contains the class of the last element with a class before the inner blocks (`wp_render_layout_support_flag`); the block's own element (`BlockProps.save`) always gets them. The check does not see other classes that WordPress compares (another class on the block's own element, an element before the inner blocks, a class an author adds), so give the inner element a class prefixed with the block's name, such as `gallery__items`. Save views of deprecations are not checked; if posts already store the block, keep the old save view in `deprecations`, since a class added to the element changes the saved markup. |
+
+`WPX6029` for `layout`:
+
+- a property without `type`, or of another layout type;
+- a justification or vertical alignment that the layout does not offer for its
+  orientation;
+- a size that is not a CSS length: a number with a unit, or one balanced
+  `var()`, `calc()`, `min()`, `max()` or `clamp()`;
+- a column count that is not a whole number from 1;
+- an `allow` setting that the layout type does not read and an author cannot
+  switch to (with `allowSwitching: true`, or from flow to constrained through
+  the content width toggle unless `allowInheriting: false`);
+- `"default"` written as in `block.json`, an unknown name or key, a key
+  written twice, and `layout: {}`.
+
+`WPX6029` for `spacing`: `padding` or `margin` that is empty, repeats a side,
+or mixes sides (`Top`, `Right`, `Bottom`, `Left`) with axes (`Vertical`,
+`Horizontal`); a key other than `margin`, `padding` and `blockGap`; and
+`spacing: {}`. A support that the profile knows but WordPressHx does not type
+yet (`shadow`, `background`, `position`) is `WPX6029` too: "`supports.shadow`
+is not typed yet".
 
 In the editor, Gutenberg puts the layout classes on the element that
 `useInnerBlocksProps` spreads; on the page, WordPress puts them on the element
-that its class identifies. `shadow`, `background` and `position` are known to
-the profile but not typed yet, and the compile refuses them.
+that its class identifies.
+
+Limits: the constrained and flow layouts, `blockGap`, and the `allow`
+settings other than `allowOrientation` are checked at compile time only. Flow and constrained controls, the content width, and
+`blockGap` depend on the theme's `theme.json` (`settings.layout`,
+`settings.spacing.blockGap`). A classic theme shows none of them. Flex and
+grid work in any theme.
 
 ## Typed editor plugins and SlotFill
 

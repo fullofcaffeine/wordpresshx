@@ -265,7 +265,7 @@ class InnerBlocksBuilder {
 					"`"
 					+ block.name
 					+ "` declares `supports.layout`, but it is a dynamic block, and WordPress puts its layout classes on the first element "
-					+ "that its render function writes, which WordPressHx cannot check against the element that holds its inner blocks",
+					+ "that its render function writes, which WordPressHx does not check yet",
 					"Declare it with `Blocks.staticBlock`, or remove `layout`", layout);
 			}
 			if (!shown.exists(block.name)) {
@@ -301,9 +301,10 @@ class InnerBlocksBuilder {
 							+ block.name
 							+ "` declares `supports.layout`, but the compiler cannot read the class of the element that its save view "
 							+ "writes the inner blocks in, and WordPress finds that element by its class",
-							"Write the element's props in the call, as in `InnerBlocksProps.save(props, {className: \""
+							"Write the props in the call: `InnerBlocksProps.save(props, BlockProps.save({}))` for the block's own element, or `{className: \""
 							+ slug
-							+ "__items\"})`", save.position);
+							+ "__items\"}` for an element inside it",
+							save.position);
 					case Named(className) if (ownClass.indexOf(className) >= 0):
 						fail("WPX6146",
 							"`"
