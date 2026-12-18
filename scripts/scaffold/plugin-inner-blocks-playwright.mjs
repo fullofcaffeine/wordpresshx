@@ -141,6 +141,11 @@ async function openEditor(path) {
   // The first visit opens the editor's welcome guide, which would cover the canvas.
   await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core/edit-post", "welcomeGuide", false));
   await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core", "enableChoosePatternModal", false));
+  // The editor's autosave saves a new post as a draft on a timer, and a save asked for while it runs does nothing
+  // (AutosaveMonitor); the test saves when it means to, so the timers are a day.
+  await page.evaluate(() =>
+    window.wp.data.dispatch("core/editor").updateEditorSettings({ autosaveInterval: 86_400, localAutosaveInterval: 86_400 }),
+  );
   // SCRIPT_DEBUG is on: the editor runs React's development build, not react.min.js.
   const react = await page.evaluate(() =>
     [...document.scripts].map((script) => script.src && new URL(script.src).pathname).filter((path) => /\/vendor\/react(\.min)?\.js$/.test(path)),
@@ -268,10 +273,16 @@ function canInsert(name, rootClientId) {
 
 async function save(id) {
   // Typed text becomes a persistent change one second after the last key (useMarkPersistent in RichText), which edits
-  // the post again; a save that starts before then leaves the post dirty. Save once the last change is persistent.
-  await page.waitForFunction(() => window.wp.data.select("core/block-editor").isLastBlockChangePersistent(), undefined, {
-    timeout: 15_000,
-  });
+  // the post again; a save that starts before then leaves the post dirty, and a save asked for during another save does
+  // nothing. Save once the last change is persistent and no save runs.
+  await page.waitForFunction(
+    () =>
+      window.wp.data.select("core/block-editor").isLastBlockChangePersistent() &&
+      !window.wp.data.select("core/editor").isAutosavingPost() &&
+      !window.wp.data.select("core/editor").isSavingPost(),
+    undefined,
+    { timeout: 15_000 },
+  );
   await page.evaluate(() => window.wp.data.dispatch("core/editor").savePost());
   await page
     .waitForFunction(
