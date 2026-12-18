@@ -1,0 +1,14 @@
+package negative.content;
+
+import wordpresshx.WordPress;
+
+/** Methods and values that the post type declarations name. */
+final class Tasks {
+	public static final reviewers:Capability = ManageOptions;
+
+	public static function cleanDue(value:String):String {
+		return StringTools.trim(value);
+	}
+
+	public static function register_post_types():Void {}
+}

@@ -93,6 +93,7 @@ class PluginPlanReader {
 		// Settings first: hook callbacks, route handlers, and render functions may take settings classes as parameters.
 		final signatures = new Map<String, PluginHookCallback>();
 		checkSettingsPages(plan, context, signatures);
+		checkPostTypes(plan, context, signatures);
 		final classes = [for (page in plan.settingsPages) page.className => true];
 		checkHookContracts(plan);
 		checkHooks(plan, context, signatures, classes);
@@ -561,6 +562,16 @@ class PluginPlanReader {
 				invalid(owner + " has the name of a generated settings page adapter method");
 			}
 		}
+		var postTypeMethods = plan.postTypes.length == 0 ? [] : PhpTargetRules.postTypeRegistrationMethods();
+		for (postType in plan.postTypes) {
+			postTypeMethods = postTypeMethods.concat(PhpTargetRules.postMetaMethods(postType.name, [for (meta in postType.meta) meta.field]));
+		}
+		for (method in postTypeMethods) {
+			final owner = taken.get(method);
+			if (owner != null) {
+				invalid(owner + " has the name of a generated post type adapter method");
+			}
+		}
 		for (block in plan.blocks) {
 			final render = block.render;
 			final owner = render == null ? null : taken.get(PhpTargetRules.adapterMethodKey(PhpTargetRules.renderMethod(block.name)));
@@ -585,6 +596,111 @@ class PluginPlanReader {
 	static function forward(range:PluginSourceRange, label:String):Void {
 		if (range.endLine < range.startLine || (range.endLine == range.startLine && range.endColumn < range.startColumn)) {
 			invalid(label + " source range is reversed");
+		}
+	}
+
+	/**
+		Recheck what `PostTypes.of` derived: one post type per class, outside
+		the markup and editor packages, whose simple name gives its URL slug,
+		and its post type name unless `name` named one; names that WordPress
+		accepts and does not use itself, each once; display text that
+		WordPress prints as HTML; each editor feature once, with
+		`custom-fields` when the type has meta. For each meta value a
+		camelCase field, the key its field gives (or one that `@:key` named)
+		that WordPress does not use itself, once per type; a default of its
+		type; `(value:T) -> T` sanitize callbacks with T the meta type; and a
+		capability that some users have and that needs no object.
+	**/
+	static function checkPostTypes(plan:PluginPlan, context:ProjectContext, signatures:Map<String, PluginHookCallback>):Void {
+		final markup = PluginMarkupCompiler.packageName(context) + ".";
+		final entryParts = PluginMacroRuntime.entryPoint(context).split(".");
+		entryParts.pop();
+		final editor = entryParts.concat(["editor"]).join(".") + ".";
+		final classes = new Map<String, Bool>();
+		final names = new Map<String, Bool>();
+		final slugs = new Map<String, Bool>();
+		for (postType in plan.postTypes) {
+			final label = "plugin post type " + postType.className;
+			if (!PluginPlanRules.haxeTypePath(postType.className) || classes.exists(postType.className)) {
+				invalid(label + " is not a unique Haxe type path");
+			}
+			classes.set(postType.className, true);
+			if (StringTools.startsWith(postType.className, markup) || StringTools.startsWith(postType.className, editor)) {
+				invalid(label + " is in the markup or editor package");
+			}
+			if (!PluginPlanRules.validPostTypeClass(postType.className.substr(postType.className.lastIndexOf(".") + 1))) {
+				invalid(label + " has a class name that gives no post type name and URL slug");
+			}
+			if (!PluginPlanRules.validPostType(postType.name)
+				|| PluginPlanRules.reservedContentName(postType.name, false) != null
+				|| names.exists(postType.name)) {
+				invalid(label + " name " + postType.name + " is not a unique post type name that WordPress accepts and does not use itself");
+			}
+			if (!postType.namedType && postType.name != PluginPlanRules.postTypeName(plan.slug, postType.className)) {
+				invalid(label + " name " + postType.name + " is not the one its class gives");
+			}
+			names.set(postType.name, true);
+			if (postType.slug != PluginPlanRules.postTypeSlug(postType.className)
+				|| PluginPlanRules.reservedContentName(postType.slug, true) != null
+				|| slugs.exists(postType.slug)) {
+				invalid(label + " URL slug " + postType.slug + " is not the unique one its class gives");
+			}
+			slugs.set(postType.slug, true);
+			if (!PluginPlanRules.validDisplayText(postType.singular) || !PluginPlanRules.validDisplayText(postType.plural)) {
+				invalid(label + " singular or plural is outside the plain-text alphabet WordPress prints as HTML");
+			}
+			final supports = new Map<String, Bool>();
+			for (support in postType.supports) {
+				if (supports.exists(support)) {
+					invalid(label + " supports " + support + " twice");
+				}
+				supports.set(support, true);
+			}
+			if (postType.meta.length > 0 && !supports.exists(SupportsCustomFields)) {
+				invalid(label + " has post meta but does not support custom-fields, without which WordPress leaves the meta out of its REST API");
+			}
+			if (postType.menuIcon != "" && !PluginPlanRules.validMenuIcon(postType.menuIcon)) {
+				invalid(label + " menu icon is not a Dashicons name");
+			}
+			sourceRange(postType.location, context, label);
+			final fields = new Map<String, Bool>();
+			final keys = new Map<String, Bool>();
+			for (meta in postType.meta) {
+				final metaLabel = label + " meta " + meta.field;
+				// Generated PHP method names ignore case.
+				if (!PluginPlanRules.validSettingField(meta.field) || fields.exists(meta.field.toLowerCase())) {
+					invalid(metaLabel + " is not a camelCase field name of letters that is unique in any letter case");
+				}
+				fields.set(meta.field.toLowerCase(), true);
+				if (!PluginPlanRules.validMetaKey(meta.key) || PluginPlanRules.coreMetaKey(meta.key) || keys.exists(meta.key)) {
+					invalid(metaLabel + " key " + meta.key + " is not a unique meta key that WordPress does not use itself");
+				}
+				if (!meta.namedKey && meta.key != PluginPlanRules.metaKey(plan.slug, meta.field)) {
+					invalid(metaLabel + " key " + meta.key + " is not the one its field gives");
+				}
+				keys.set(meta.key, true);
+				if (!PluginPlanRules.validDisplayText(meta.label)) {
+					invalid(metaLabel + " label is outside the plain-text alphabet WordPress prints as HTML");
+				}
+				switch meta.kind {
+					case StringMeta(text) if (!PluginPlanRules.printableAscii(text)):
+						invalid(metaLabel + " default must use printable ASCII in the current profile");
+					case _:
+				}
+				final sanitize = meta.sanitize;
+				if (sanitize != null) {
+					checkCallback(sanitize, context, signatures);
+					final type = PluginPlanRules.metaValue(meta.kind);
+					if (sanitize.parameters.length != 1 || sanitize.settings.length != 0 || sanitize.parameters[0].type != type || sanitize.returnType != type) {
+						invalid(metaLabel + " sanitize callback " + sanitize.identity() + " must accept and return the meta type");
+					}
+				}
+				final capability = meta.capability;
+				if (capability != null && (!RestRules.validCapability(capability) || RestRules.capabilityRefusal(capability) != null)) {
+					invalid(metaLabel + " capability " + capability + " is not one that some users have without an object");
+				}
+				sourceRange(meta.location, context, metaLabel);
+			}
 		}
 	}
 

@@ -103,10 +103,10 @@ class PluginPrivateRuntimeCompiler {
 				result: null
 			});
 		}
-		// A plugin whose only Haxe-owned behavior is a settings page still compiles: the
-		// adapter's settings methods ship with the private runtime.
-		if (callbacks.length == 0 && plan.settingsPages.length == 0) {
-			invalid("private PHP compilation requires at least one compiler-resolved hook callback, route handler, sanitize callback, or settings page");
+		// A plugin whose only Haxe-owned behavior is a settings page or a post type still
+		// compiles: the adapter's settings and post type methods ship with the private runtime.
+		if (callbacks.length == 0 && plan.settingsPages.length == 0 && plan.postTypes.length == 0) {
+			invalid("private PHP compilation requires at least one compiler-resolved hook callback, route handler, sanitize callback, settings page, or post type");
 		}
 		assertNoEntryShadow(context);
 		final identity = PluginPrivateRuntimeIdentity.derive(plan);
@@ -545,7 +545,7 @@ class PluginPrivateRuntimeCompiler {
 		for (capability in plan.capabilities()) {
 			signatures.push(PluginRestAdapter.permissionSignature(capability));
 		}
-		return signatures.concat(PluginSettingsAdapter.signatures(plan));
+		return signatures.concat(PluginSettingsAdapter.signatures(plan)).concat(PluginContentAdapter.signatures(plan));
 	}
 
 	/** The adapter method takes only the hook's arguments; settings objects come from the options. */

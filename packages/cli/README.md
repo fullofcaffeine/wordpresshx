@@ -1667,15 +1667,15 @@ own names; the error message fills it in.
 | <a id="wphx7047"></a>`WPHX7047` | A record in a route's answer or a loader's result, or a record nested in a route's body, has an optional field. | Remove the `?` or `@:optional` of `{field}`. |
 | <a id="wphx7048"></a>`WPHX7048` | A record in a route's answer or a loader's result has a property or a method. | Declare `{field}` as a plain `var` or `final` field. |
 | <a id="wphx7049"></a>`WPHX7049` | A route's answer or body, or a loader's result, has a type that contains itself, directly or through a generic typedef that grows at each level. | Use a flat `Array` whose items name their parent by ID, instead of nesting `{type}` in itself. |
-| <a id="wphx7050"></a>`WPHX7050` | A declaration that takes a class, such as `SettingsPage.of`, is given something other than the name of a class. | Pass the class by its name, such as `{example}`. |
-| <a id="wphx7051"></a>`WPHX7051` | A settings class or a block's attributes class is not declared as a `@:structInit final class`. | Declare it as `@:structInit final class {name}`. |
-| <a id="wphx7052"></a>`WPHX7052` | A settings class or a block's attributes class extends a class, implements an interface or has type parameters. | Remove `{clause}` from `{class}`. |
-| <a id="wphx7053"></a>`WPHX7053` | A settings class or a block's attributes class has a method or a static member. | Move `{member}` to another class. |
+| <a id="wphx7050"></a>`WPHX7050` | A declaration that takes a class, such as `SettingsPage.of` or `PostTypes.of`, is given something other than the name of a class. | Pass the class by its name, such as `{example}`. |
+| <a id="wphx7051"></a>`WPHX7051` | A settings class, a block's attributes class or a post type class is not declared as a `@:structInit final class`. | Declare it as `@:structInit final class {name}`. |
+| <a id="wphx7052"></a>`WPHX7052` | A settings class, a block's attributes class or a post type class extends a class, implements an interface or has type parameters. | Remove `{clause}` from `{class}`. |
+| <a id="wphx7053"></a>`WPHX7053` | A settings class, a block's attributes class or a post type class has a method or a static member. | Move `{member}` to another class. |
 | <a id="wphx7054"></a>`WPHX7054` | A settings class or a block's attributes class has no fields. | Add a field to `{class}`, such as `{example}`. |
-| <a id="wphx7055"></a>`WPHX7055` | A field of a settings class or a block's attributes class is not `public final`. | Declare it as `public final {field}`. |
-| <a id="wphx7056"></a>`WPHX7056` | A field of a settings class or a block's attributes class has a type that its setting or attribute cannot hold. | Give `{field}` the type {choices}. |
-| <a id="wphx7057"></a>`WPHX7057` | A field of a settings class or a block's attributes class has no default. | Write its default as the initializer, such as `{example}`. |
-| <a id="wphx7058"></a>`WPHX7058` | The default of a field of a settings class or a block's attributes class is not a literal or an inline constant. | Write the default of `{field}` as a literal, such as `{example}`. |
+| <a id="wphx7055"></a>`WPHX7055` | A field of a settings class, a block's attributes class or a post type class is not `public final`. | Declare it as `public final {field}`. |
+| <a id="wphx7056"></a>`WPHX7056` | A field of a settings class, a block's attributes class or a post type class has a type that its setting, attribute or post meta cannot hold. | Give `{field}` the type {choices}. |
+| <a id="wphx7057"></a>`WPHX7057` | A field of a settings class, a block's attributes class or a post type class has no default. | Write its default as the initializer, such as `{example}`. |
+| <a id="wphx7058"></a>`WPHX7058` | The default of a field of a settings class, a block's attributes class or a post type class is not a literal or an inline constant. | Write the default of `{field}` as a literal, such as `{example}`. |
 | <a id="wphx7059"></a>`WPHX7059` | A render function or a settings page intro returns another type than exactly `ServerMarkup`. | Change the return type of `{function}` to `ServerMarkup`. |
 | <a id="wphx7060"></a>`WPHX7060` | A declaration does not set an option that it needs, such as `edit` of a block or `title` of a sidebar. | Add `{option}` to the options, such as `{example}`. |
 | <a id="wphx7061"></a>`WPHX7061` | A callback or a settings class is declared outside the project's source roots, which wphx compiles and packages. | Use a function or class declared under `{root}` in place of `{declaration}`. |
@@ -1749,21 +1749,21 @@ own names; the error message fills it in.
 | <a id="wphx7305"></a>`WPHX7305` | Two settings classes give one page slug. | Rename `{class}`, such as to `{name}`. |
 | <a id="wphx7306"></a>`WPHX7306` | A settings page has no `title`, and the plugin name, its title by default, is not text that a title can hold. | Give the page a title, such as `SettingsPage.of({class}, {title: "{text}"})`. |
 | <a id="wphx7307"></a>`WPHX7307` | Two settings pages have one title. | Give `{class}` another title, such as `title: "{text}"`. |
-| <a id="wphx7308"></a>`WPHX7308` | A settings page title or a field label is empty, has a space at one end, has more than 100 characters, or has a character other than an ASCII letter, a digit, a space or one of `. , : ; ! ? ( ) ' _ / -`. | Write it as `"{text}"`. |
+| <a id="wphx7308"></a>`WPHX7308` | A settings page title, a field label or a post type's `singular` or `plural` is empty, has a space at one end, has more than 100 characters, or has a character other than an ASCII letter, a digit, a space or one of `. , : ; ! ? ( ) ' _ / -`. | Write it as `"{text}"`. |
 | <a id="wphx7309"></a>`WPHX7309` | A settings page sets `load` but no `intro`, the only function that takes what `load` returns. | Remove `load`. |
 | <a id="wphx7310"></a>`WPHX7310` | A settings class shares its module with another type. | Move `{type}` into its own file, `{file}`. |
 | <a id="wphx7311"></a>`WPHX7311` | A settings class declares its own constructor. | Remove the constructor of `{class}`. |
 | <a id="wphx7312"></a>`WPHX7312` | A settings field has metadata other than `@:label` and `@:option`. | Rename `{metadata}` to {choice}, or remove it. |
-| <a id="wphx7313"></a>`WPHX7313` | A settings field has `@:label` or `@:option` twice. | Remove one of the two `{metadata}`. |
-| <a id="wphx7314"></a>`WPHX7314` | A settings field name has a digit, two capitals in a row or a character other than a letter, or does not start with a lowercase letter. | Rename `{field}` to `{name}`. |
-| <a id="wphx7315"></a>`WPHX7315` | A text setting's default has a character outside printable ASCII. | Replace `{character}` in the default of `{field}` with printable ASCII characters. |
+| <a id="wphx7313"></a>`WPHX7313` | A settings or post meta field has `@:label`, `@:option` or `@:key` twice. | Remove one of the two `{metadata}`. |
+| <a id="wphx7314"></a>`WPHX7314` | A settings or post meta field name has a digit, two capitals in a row or a character other than a letter, or does not start with a lowercase letter. | Rename `{field}` to `{name}`. |
+| <a id="wphx7315"></a>`WPHX7315` | The `String` default of a setting or a post meta field has a character outside printable ASCII. | Replace `{character}` in the default of `{field}` with printable ASCII characters. |
 | <a id="wphx7316"></a>`WPHX7316` | A setting's option name is not the plugin's option prefix followed by lowercase letters, digits and `_`, at most 191 characters in all. | Name the option of `{field}` with `@:option("{option}")`. |
 | <a id="wphx7317"></a>`WPHX7317` | A setting stores an option that WordPress itself uses. | Store `{field}` in another option, such as with `@:option("{option}")`. |
 | <a id="wphx7318"></a>`WPHX7318` | Two settings fields store one option. | Store `{field}` in another option, such as with `@:option("{option}")`. |
-| <a id="wphx7319"></a>`WPHX7319` | A settings page's `sanitize` is not an object literal that maps settings fields to methods. | Write `sanitize` as an object literal, such as `{example}`. |
-| <a id="wphx7320"></a>`WPHX7320` | A settings page's `sanitize` names a field that its settings class does not have. | Rename `{field}` to {choice}, or remove it. |
+| <a id="wphx7319"></a>`WPHX7319` | A `sanitize` option is not an object literal that maps fields to methods. | Write `sanitize` as an object literal, such as `{example}`. |
+| <a id="wphx7320"></a>`WPHX7320` | A `sanitize` option names a field that its class does not have. | Rename `{field}` to {choice}, or remove it. |
 | <a id="wphx7321"></a>`WPHX7321` | A sanitize callback takes no parameter for the submitted value. | Add `{parameter}` as the parameter of `{callback}`. |
-| <a id="wphx7322"></a>`WPHX7322` | A sanitize callback returns another type than the setting it sanitizes holds. | Change the return type of `{callback}` to `{type}`. |
+| <a id="wphx7322"></a>`WPHX7322` | A sanitize callback returns another type than the setting or post meta value it sanitizes. | Change the return type of `{callback}` to `{type}`. |
 | <a id="wphx7323"></a>`WPHX7323` | A settings page intro does not take exactly the page's settings class and then, when the page has `load`, what `load` returns. | Change the parameters of `{callback}` to `{parameters}`. |
 | <a id="wphx7324"></a>`WPHX7324` | A callback takes a value that WordPress passes after a settings parameter. | Move `{parameter}` before `{settings}`. |
 | <a id="wphx7325"></a>`WPHX7325` | A callback takes an object whose class is not a settings class that `WordPress.plugin` lists. | Change the type of `{parameter}` to {choice}. |
@@ -1810,6 +1810,28 @@ own names; the error message fills it in.
 | <a id="wphx7863"></a>`WPHX7863` | A value in a translated text is neither a `String` nor an `Int`. | Convert `{value}` to a `String` or an `Int` in a local first, and write that local in the text. |
 | <a id="wphx7864"></a>`WPHX7864` | A static block's save view translates its text. | Make the text the default of a block attribute, and print that attribute in the save view. |
 | <a id="wphx7901"></a>`WPHX7901` | A test module's main type is not a class. | Declare `{module}` as a class with public static test functions. |
+| <a id="wphx7951"></a>`WPHX7951` | A post type class's name has a character other than a letter, or two capitals in a row. | Rename `{class}`, such as to `{name}`. |
+| <a id="wphx7952"></a>`WPHX7952` | The post type name that a post type class gives has more than 20 characters, which WordPress refuses. | Add `name: "{name}"` to the post type, a name of at most 20 characters that starts with a prefix of your own. |
+| <a id="wphx7953"></a>`WPHX7953` | A post type's `name` is not a lowercase letter followed by at most 19 lowercase letters, digits and underscores. | Set `name` to `"{name}"`. |
+| <a id="wphx7954"></a>`WPHX7954` | A post type's name is a post type, a taxonomy, a query variable or the start of a REST route of WordPress itself. | Set `name` to `"{name}"`. |
+| <a id="wphx7955"></a>`WPHX7955` | A post type class is listed twice in `postTypes`. | Remove the second `PostTypes.of({class})`. |
+| <a id="wphx7956"></a>`WPHX7956` | Two post types have one name. | Give `{class}` another name, such as `name: "{name}"`. |
+| <a id="wphx7957"></a>`WPHX7957` | The URL slug of a post type, its class name in kebab case, is one that WordPress itself or another post type of the plugin uses. | Rename `{class}`, such as to `{name}`. |
+| <a id="wphx7958"></a>`WPHX7958` | A post type's `supports` is not an array literal of `PostTypeSupport` constants. | Write `supports` as an array literal, such as `{example}`. |
+| <a id="wphx7959"></a>`WPHX7959` | A post type's `supports` lists a feature twice. | Remove the second `{feature}`. |
+| <a id="wphx7960"></a>`WPHX7960` | A post type's `hierarchical` or `hasArchive` is not the literal `true` or `false`. | Write `{option}: true` or `{option}: false`. |
+| <a id="wphx7961"></a>`WPHX7961` | A post type's `menuIcon` is not the name of a Dashicons icon without `dashicons-`: lowercase words and digits joined by hyphens. | Set `menuIcon` to `"{icon}"`. |
+| <a id="wphx7962"></a>`WPHX7962` | A post meta field has metadata other than `@:label` and `@:key`. | Rename `{metadata}` to {choice}, or remove it. |
+| <a id="wphx7963"></a>`WPHX7963` | A post meta key is not an optional `_` and a lowercase letter followed by lowercase letters, digits and `_`, at most 255 characters in all. | Name the key of `{field}` with `@:key("{key}")`. |
+| <a id="wphx7964"></a>`WPHX7964` | A post meta field stores a meta key that WordPress itself uses. | Store `{field}` under another key, such as with `@:key("{key}")`. |
+| <a id="wphx7965"></a>`WPHX7965` | Two fields of a post type class store one meta key. | Store `{field}` under another key, such as with `@:key("{key}")`. |
+| <a id="wphx7966"></a>`WPHX7966` | A post type's `auth` is not an object literal that maps post meta fields to capabilities. | Write `auth` as an object literal, such as `{example}`. |
+| <a id="wphx7967"></a>`WPHX7967` | A post type's `auth` names a field that its class does not have. | Rename `{field}` to {choice}, or remove it. |
+| <a id="wphx7968"></a>`WPHX7968` | A capability in `auth` is not a `Capability` constant or a `Capability.custom` call written in place. | Write the capability in `auth`, such as `{example}`. |
+| <a id="wphx7969"></a>`WPHX7969` | A capability in `auth` is one that every user has, that no user has, or that WordPress checks for one post, user or other item. | Give `{field}` a capability that some users have and that WordPress checks without naming an item, such as `ManageOptions`, or remove it from `auth`. |
+| <a id="wphx7970"></a>`WPHX7970` | A post type sets `sanitize` or `auth`, but its class has no fields. | Remove `{option}`. |
+| <a id="wphx7971"></a>`WPHX7971` | Two fields of a post type class have names that differ only in letter case, which the generated PHP cannot tell apart. | Rename `{field}` or `{other}` so that the names differ by more than letter case. |
+| <a id="wphx7972"></a>`WPHX7972` | A post type's `supports` names a feature that `PostTypeSupport` does not have. | Rename `{name}` to {choice}. |
 
 Retired codes: none.
 <!-- END plugin-error-codes -->
@@ -3940,6 +3962,195 @@ method, a hostile value escaped in the field, the intro, the block and the
 route's JSON, a subscriber refused, and values of another PHP type stored
 directly reading as the defaults.
 
+## Post types and post meta
+
+A custom post type is one class whose fields are its post meta. Each
+field's initializer is the default, `@:label` names it, and everything
+WordPress needs is derived:
+
+```haxe
+package task.board;
+
+@:structInit final class Task {
+    @:label("Due date") public final due = "";
+    public final done = false;
+    public final estimate = 1;
+}
+```
+
+```haxe
+WordPress.plugin({
+    postTypes: [
+        PostTypes.of(Task, {
+            plural: "Tasks",
+            menuIcon: "list-view",
+            hasArchive: true,
+            sanitize: {due: Tasks.cleanDue},
+            auth: {estimate: ManageOptions}
+        })
+    ]
+})
+```
+
+What wphx derives:
+
+| Value | Rule | For `Task` in `task-board` |
+| --- | --- | --- |
+| Post type name | The option prefix (the plugin slug with underscores, then `_`), then the class name in snake case; `name` names another one | `task_board_task` |
+| URL slug | The class name in kebab case, for the posts and the archive | `/task/` |
+| Labels | Made from `singular` (the class name in words) and `plural` (`singular` and `s`), as WordPress makes its own from "Post" and "Posts" | "Tasks", "Add Task", "No tasks found.", and 22 more |
+| Editor features | `supports`, or `[Title, Editor]`; `custom-fields` is added when the type has meta | `title`, `editor`, `custom-fields` |
+| Meta key | `_`, the option prefix, then the field in snake case; `@:key("...")` names another one | `_task_board_due`, `_task_board_done`, `_task_board_estimate` |
+| Meta type and default | `String`, `Bool` or `Int`, and the initializer, a literal or an inline constant | `string` `""`, `boolean` `false`, `integer` `1` |
+| Meta label | `@:label("...")`, or the field name in words | "Due date", "Done", "Estimate" |
+
+The name is stored in every post. Renaming the class, or the plugin slug,
+changes the name and WordPress no longer shows the existing posts; set
+`name` to keep the old one. WordPress allows 20 characters, so a long class
+or slug needs `name` from the start: the compile error suggests a short one
+made of the slug's initials, such as `rcp_ingredient` for `recipe-cards-pro`.
+`register_post_type` replaces a type of the same name without a warning,
+which is why the default starts with the plugin's prefix.
+
+Meta keys start with `_`, so the Custom Fields box does not show them: that
+box stores any text, whatever the field's type. wp-admin has no field to edit
+the meta yet; write it through the REST API. Name an existing key with
+`@:key("...")` to make it editable there, or to keep the values that posts
+already have. Values stored before the plugin was active are read as they
+are: a `Bool` row that other code stored as `''` reads as false, but the REST
+API answers 500 to a reset of it with `null` until the value is written
+again.
+
+The options object is optional; its fields are `name`, `singular`,
+`plural`, `supports`, `hierarchical`, `hasArchive`, `menuIcon`, `sanitize`
+and `auth`. `supports` lists `PostTypeSupport` constants, which need no
+import there: `Title`, `Editor`, `Author`, `Thumbnail`, `Excerpt`,
+`Comments`, `Trackbacks`, `Revisions`, `PageAttributes`, `PostFormats` and
+`CustomFields`; `supports: []` gives a type without any of them.
+`hierarchical: true` lets a post have a parent, which the editor offers only
+with `PageAttributes`. `menuIcon` names a Dashicons icon without
+`dashicons-`; the name's shape is checked, not that the icon exists. The
+labels are all of WordPress 7.0's but `item_link_description`, which reads
+"A link to a post." in the navigation block.
+
+The generated plugin:
+
+- registers each type with `register_post_type` on `init`: public, in the
+  REST API (so in the block editor), with `capability_type` `post`, so the
+  same users may edit tasks as may edit posts;
+- registers each meta value with `register_post_meta` for that type only:
+  single, with its type, label and default, in the type's REST API with the
+  schema of its type (an `Int` also with Haxe's range, so the REST API
+  answers 400 `rest_out_of_bounds` for a larger number), a sanitize callback
+  and an auth callback;
+- registers the types and flushes the rewrite rules when the plugin is
+  activated (WordPress activates a plugin after `init`), and unregisters
+  them and flushes again when it is deactivated, so the URLs work at once
+  and are gone after deactivation.
+
+An update to an active plugin does not flush: WordPress deactivates and
+reactivates it without calling these methods (`Plugin_Upgrader` and
+`update.php` pass `silent`). After you add a type, rename its class or change
+`hasArchive`, deactivate and activate the plugin, or save Settings >
+Permalinks. Renaming the class changes the URL slug even when `name` keeps
+the type name.
+
+**Who may write a meta value.** Every meta value has a generated
+`auth_callback`. It allows a user to add, change or delete the value only
+when the user may edit that post (`edit_post`) and, for a field listed in
+`auth`, also has that capability, checked with `user_can` for the user that
+WordPress asks about; a user or post ID that is not a positive integer is
+refused. WordPress asks it through `map_meta_cap`, which the REST API checks
+before it writes or deletes meta. Without an auth callback, WordPress would
+refuse every REST write of a protected key. This is the answer by default:
+as for any plugin, a later filter on the same hook, WordPress's
+`map_meta_cap` and `user_has_cap` filters, and a network's super admins can
+change it. An `auth` capability that every user has (`exist`), that no user
+has (`do_not_allow`), or that WordPress checks for one object (`edit_post`)
+is a compile error. `update_post_meta` and the other meta functions write
+without asking any auth callback, as in any WordPress plugin.
+
+WordPress skips the check only for a value equal to a stored row. So a user
+without a field's `auth` capability who sends that field, even with the
+value they read, is refused when the post has no stored value for it (the
+default reads instead); a client should send only the meta it changes.
+Whether the block editor sends every meta value when it saves is not checked
+yet (`wordpresshx-yrb`).
+
+**What may be stored.** Every meta value has a generated
+`sanitize_callback`. A value of the field's type goes through the Haxe method
+that `sanitize` names, `(value:T) -> T`, or is stored as it is. For a `Bool`,
+the forms that WordPress stores and copies count too (`'1'`, `''`, `'0'`,
+`1`, `0`), and the value is stored as `'1'` or `'0'`: WordPress would store
+`false` as `''`, which its REST API then refuses to reset with `null`. For an
+`Int`, its canonical decimal text (`'42'`, not `'042'`) within Haxe's range
+counts too, as for a hook argument, and the Haxe method's result must be
+within that range as well (stock Haxe does not keep an `Int` within 32 bits
+on PHP). WordPress does not pass the post to a sanitize callback, so the
+stored value cannot be kept: any other value is stored as the field's
+default, and `_doing_it_wrong()` reports it, once for each call; WordPress
+calls the callback twice when `update_post_meta` adds a key that the post
+did not have. The REST API checks a value against the schema before it gets
+there. WordPress may call the method more than once for one write, and a
+stored value saved again passes through it again, so it must give the same
+result for the same value and for its own result.
+
+**Reading.** Every meta value is in the type's REST API, so anyone who may
+read a post may read its meta: the meta of a published post is public.
+
+These are compile errors at the line that causes them: a post type class
+that is not a `@:structInit final class` with only `public final` fields, a
+class name with digits or two capitals in a row, a field of another type
+than `String`, `Int` or `Bool`, a default that is not a constant, unknown
+field metadata, a derived name longer than 20 characters, a `name` that is
+not a lowercase letter followed by lowercase letters, digits and `_`, a name
+or URL slug that WordPress uses itself (its post types, taxonomies and query
+variables, the starts of its REST routes such as `media` for a name, and of
+its own URLs such as `page`, `feed` and `rss` for a URL slug), a class
+listed twice, two types with one name or one URL slug, a `supports` that is
+not an array of constants, names a feature that does not exist or lists one
+twice, a `hierarchical` or
+`hasArchive` that is not `true` or `false`, a `menuIcon` that is not
+lowercase words joined by hyphens or that starts with `dashicons-`, a meta
+key with other characters, one that WordPress uses itself (such as
+`_thumbnail_id` and `footnotes`), two fields with one key or with names that
+differ only in letter case, a
+`sanitize` method of another type, `sanitize` or `auth` for a field the class
+does not have or for a class without fields, an `auth` capability that is not
+a constant written in place, and a hook callback with the name of a generated
+method. The codes are `WPHX7951` to `WPHX7972` and the shared ones for
+classes, options and callbacks ([Codes](#codes-of-the-compile-time-checks)).
+
+Limits: one type per class, public and in the REST API, with the
+capabilities of posts; meta of the plugin's own types only (none on `post`
+or `page`), single values of `String`, `Int` or `Bool` only, all in the REST
+API; no taxonomies yet (`wordpresshx-sdk-053`); no rewrite slug of your own;
+no editor panel for meta; plugin code cannot read the posts or their meta
+yet (`wordpresshx-sdk-057`); uninstalling keeps the posts and their meta; a
+network-wide activation flushes the rewrite rules of the main site only.
+
+`packages/cli/scripts/test-project-api.py` compiles each compile error and
+checks its text and line, checks the plan of a positive fixture against a
+hand-written one, compares the generated methods with a reviewed copy and
+runs them against stand-ins for the WordPress functions on PHP 7.4 and 8.4:
+every sanitize rule, a Haxe method's `Int` result outside the range, and the
+auth answers, also for user and post IDs that are not positive integers.
+`scripts/scaffold/test-plugin-content.py` builds a plugin with `wphx build`,
+refuses thirteen rewritten plans, installs it in WordPress 7.0 with pretty
+permalinks and checks over HTTP: the registered type and meta, the stored
+rewrite rules, the REST schema, a contributor creating a task with meta
+through the REST API (the Haxe method trims the date), refusals for a
+contributor and an editor without `manage_options` writing `estimate` (also
+deleting it, and sending its default on a task without a stored one), a
+second contributor, a subscriber and a visitor (403, 403, 403 and 401),
+out-of-range and non-integer values (400), a reset with `null` of an `Int`
+and of a `Bool` stored as false and as true, the public meta of a published task, the
+task's URL and the archive, writes with `add_post_meta` and
+`update_post_meta` of each type and of wrong types, the answer of each auth
+callback when WordPress's filter asks it for five users and a visitor, with
+`$allowed` true and false, and that deactivation removes the type and its
+URLs.
+
 ## Activation, deactivation and uninstall
 
 A plugin names what WordPress calls when a site owner activates, deactivates
@@ -4455,14 +4666,14 @@ offset or order options; and `wphx dev` with the API is untested.
 ## The plugin plan
 
 `WordPress.plugin` runs in the stock Haxe typing compile and writes what it
-collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v18`).
+collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v19`).
 `wphx` reads the plan, checks it again, and emits the PHP from it. The
 packaged compile-time API holds the shared parts, so the macro and the reader
 cannot drift apart:
 
 - `project-api/wordpresshx/plan/PluginPlan.hx` holds the plan types. They
-  describe WordPress semantics (hooks, routes, settings, blocks, editor
-  entries, the lifecycle callbacks) and
+  describe WordPress semantics (hooks, routes, settings, post types and
+  their meta, blocks, editor entries, the lifecycle callbacks) and
   import nothing from the PHP compiler; the `php` options are the only
   target-specific values. The macro collects into these types, and the CLI
   emitters read them (`src/wordpresshx/cli/project/PluginPlanTools.hx` adds

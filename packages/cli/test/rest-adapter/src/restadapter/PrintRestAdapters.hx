@@ -340,6 +340,7 @@ final class PrintRestAdapters {
 			hooks: [],
 			routes: routes,
 			settingsPages: [],
+			postTypes: [],
 			blocks: [],
 			editor: [],
 			lifecycle: {

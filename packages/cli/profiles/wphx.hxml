@@ -8,6 +8,7 @@
 -resource project-api/wordpresshx/WordPress.hx@wordpresshx-project-api/wordpresshx/WordPress.hx
 -resource project-api/wordpresshx/CoreHooks.hx@wordpresshx-project-api/wordpresshx/CoreHooks.hx
 -resource project-api/wordpresshx/I18n.hx@wordpresshx-project-api/wordpresshx/I18n.hx
+-resource project-api/wordpresshx/PostTypeSupport.hx@wordpresshx-project-api/wordpresshx/PostTypeSupport.hx
 -resource project-api/wordpresshx/_internal/BlockWrapperRoot.hx@wordpresshx-project-api/wordpresshx/_internal/BlockWrapperRoot.hx
 -resource project-api/wordpresshx/_internal/PhpGettext.hx@wordpresshx-project-api/wordpresshx/_internal/PhpGettext.hx
 -resource project-api/wordpresshx/_internal/PluginError.hx@wordpresshx-project-api/wordpresshx/_internal/PluginError.hx
