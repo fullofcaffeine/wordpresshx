@@ -22,7 +22,8 @@ import wordpresshx._internal.PluginError.PluginError2;
 	- `WPHX77nn`: the markup package;
 	- `WPHX78nn`: activation, deactivation and uninstall (`7800`-`7849`),
 	  and translations (`7850`-`7899`);
-	- `WPHX79nn`: the program that `wphx test` runs.
+	- `WPHX79nn`: the program that `wphx test` runs (`7900`-`7949`), and
+	  post types and their post meta (`7950`-`7999`).
 
 	A code is never renumbered and never reused: authors, tools and AI agents
 	search for it. A new mistake takes the next free code of its area, and
@@ -209,35 +210,37 @@ final class PluginErrors {
 		"Use a flat `Array` whose items name their parent by ID, instead of nesting `{type}` in itself");
 
 	public static final NotAClass = entry1("WPHX7050",
-		"A declaration that takes a class, such as `SettingsPage.of`, is given something other than the name of a class",
+		"A declaration that takes a class, such as `SettingsPage.of` or `PostTypes.of`, is given something other than the name of a class",
 		"Pass the class by its name, such as `{example}`");
 
 	public static final RecordClassForm = entry1("WPHX7051",
-		"A settings class or a block's attributes or context class is not declared as a `@:structInit final class`",
+		"A settings class, a block's attributes or context class, or a post type class is not declared as a `@:structInit final class`",
 		"Declare it as `@:structInit final class {name}`");
 
 	public static final RecordClassParent = entry2("WPHX7052",
-		"A settings class or a block's attributes or context class extends a class, implements an interface or has type parameters",
+		"A settings class, a block's attributes or context class, or a post type class extends a class, implements an interface or has type parameters",
 		"Remove `{clause}` from `{class}`");
 
-	public static final RecordClassMember = entry1("WPHX7053", "A settings class or a block's attributes or context class has a method or a static member",
-		"Move `{member}` to another class");
+	public static final RecordClassMember = entry1("WPHX7053",
+		"A settings class, a block's attributes or context class, or a post type class has a method or a static member", "Move `{member}` to another class");
 
 	public static final RecordClassEmpty = entry2("WPHX7054", "A settings class or a block's attributes or context class has no fields",
 		"Add a field to `{class}`, such as `{example}`");
 
 	public static final RecordFieldNotPublicFinal = entry1("WPHX7055",
-		"A field of a settings class or a block's attributes or context class is not `public final`", "Declare it as `public final {field}`");
+		"A field of a settings class, a block's attributes or context class, or a post type class is not `public final`",
+		"Declare it as `public final {field}`");
 
 	public static final RecordFieldType = entry2("WPHX7056",
-		"A field of a settings class or a block's attributes or context class has a type that its setting, attribute or context value cannot hold",
+		"A field of a settings class, a block's attributes or context class, or a post type class has a type that its setting, attribute, context value or post meta cannot hold",
 		"Give `{field}` the type {choices}");
 
-	public static final RecordFieldWithoutDefault = entry1("WPHX7057", "A field of a settings class or a block's attributes or context class has no default",
+	public static final RecordFieldWithoutDefault = entry1("WPHX7057",
+		"A field of a settings class, a block's attributes or context class, or a post type class has no default",
 		"Write its default as the initializer, such as `{example}`");
 
 	public static final RecordDefaultNotConstant = entry2("WPHX7058",
-		"The default of a field of a settings class or a block's attributes or context class is not a literal or an inline constant",
+		"The default of a field of a settings class, a block's attributes or context class, or a post type class is not a literal or an inline constant",
 		"Write the default of `{field}` as a literal, such as `{example}`");
 
 	public static final MarkupResultType = entry1("WPHX7059", "A render function or a settings page intro returns another type than exactly `ServerMarkup`",
@@ -402,9 +405,9 @@ final class PluginErrors {
 	public static final BodyNotRecord = entry2("WPHX7223", "A route handler's `body` is not a record, which the JSON object of the request fills",
 		"Change the type of `body` in `{handler}` to a record of the fields that the request sends, such as `{example}`");
 
-	public static final RecordParameterNotBody = entry1("WPHX7224",
-		"A write route's handler takes a record parameter that is not named `body`, the one name that receives the JSON body",
-		"Rename `{parameter}` to `body`");
+	public static final RecordParameterName = entry2("WPHX7224",
+		"A route handler takes a record parameter that is not named `body` or `query`, the names that receive the JSON body and the query string",
+		"Rename `{parameter}` to `{name}`");
 
 	public static final BodyBeforePathValue = entry1("WPHX7225", "A route handler takes its `body` before a path value", "Move `body` after `{value}`");
 
@@ -416,11 +419,52 @@ final class PluginErrors {
 		"A write route's handler takes a record parameter beside `body`, but a request sends one JSON body",
 		"Move the fields of `{parameter}` into the record of `body`");
 
-	public static final PathValueNamedBody = entry2("WPHX7228",
-		"A write route's path has a value named `body`, the one name that receives the JSON body, and its handler takes a record parameter",
+	public static final PathValueNamedRecord = entry2("WPHX7228",
+		"A route's path has a value named `body` or `query`, a name that receives the JSON body or the query string, and its handler takes a record parameter",
 		"Rename the path value `{value}` and its parameter, such as to `{name}`");
 
-	public static final EmptyBody = entry0("WPHX7229", "A route handler's `body` is a record without fields", "Remove `body`, or add a field to its record");
+	public static final EmptyRecordParameter = entry1("WPHX7229", "A route handler's `body` or `query` is a record without fields",
+		"Remove `{parameter}`, or add a field to its record");
+
+	public static final QueryNotRecord = entry2("WPHX7230", "A route handler's `query` is not a record, whose fields the query string fills",
+		"Change the type of `query` in `{handler}` to a record of the values that the query string sends, such as `{example}`");
+
+	public static final QueryValueType = entry1("WPHX7231",
+		"A field of a route's `query` has a type that WordPressHx does not read from a query string yet, such as a list or a `Float`",
+		"Change `{field}` to a `String`, `Int`, `Bool` or enum abstract; for a list, take one `String` such as `?{field}=1,2` and split it in the handler");
+
+	public static final QueryFieldNamedLikePathValue = entry2("WPHX7232",
+		"A field of a route's `query` has the name of a path value, and WordPress checks both values of that name against one schema",
+		"Rename the field `{field}` of the query record, such as to `{name}`");
+
+	public static final QueryFieldNamedLikeBodyField = entry1("WPHX7233",
+		"A field of a route's `query` has the name of a field of its JSON body, so WordPress checks the body field against the query value's schema",
+		"Rename the field `{field}` of the query record or of the body record");
+
+	public static final QueryFieldReserved = entry2("WPHX7234", "A field of a route's `query` has a name that WordPress reads from the query string itself",
+		"Rename the field `{field}`, such as to `{name}`");
+
+	public static final QueryDefaultInvalid = entry2("WPHX7235",
+		"The `@:default` of a field of a route's `query` is not one value of the field's type, written as a literal or, for an enum abstract, as the name of a constant",
+		"Write the default of `{field}` as one value of its type, such as `{example}`");
+
+	public static final QueryDefaultOptional = entry1("WPHX7236",
+		"A field of a route's `query` has a `@:default` and is optional, but the handler reads its default whenever the request leaves it out",
+		"Remove the `?` of `{field}`, or remove its `@:default` to read null");
+
+	public static final QueryOutOfOrder = entry1("WPHX7237", "A route handler takes its `query` before a path value or after its `body`",
+		"Move `query` {place}");
+
+	public static final RecordBesideQuery = entry1("WPHX7238", "A route handler takes a record parameter beside `query`, but a request has one query string",
+		"Move the fields of `{parameter}` into the record of `query`");
+
+	public static final BodyFieldDefault = entry1("WPHX7239",
+		"A field of a route's JSON body has a `@:default`, or `@default` without the colon, which only a field of its `query` takes",
+		"Remove the default of `{field}`");
+
+	public static final QueryDefaultWithoutColon = entry1("WPHX7240",
+		"A field of a route's `query` has `@default` metadata without the colon of `@:default`, which WordPressHx does not read, so the field stays required",
+		"Write `{metadata}`");
 
 	// WPHX73nn: settings pages.
 	public static final SettingsClassListedTwice = entry1("WPHX7301", "A settings class is listed twice in `settings`", "Remove this `{entry}` entry");
@@ -446,7 +490,7 @@ final class PluginErrors {
 		"Give `{class}` another title, such as `title: \"{text}\"`");
 
 	public static final DisplayTextNotPlain = entry1("WPHX7308",
-		"A settings page title or a field label is empty, has a space at one end, has more than 100 characters, or has a character other than an ASCII letter, a digit, a space or one of `. , : ; ! ? ( ) ' _ / -`",
+		"A settings page title, a field label or a post type's `singular` or `plural` is empty, has a space at one end, has more than 100 characters, or has a character other than an ASCII letter, a digit, a space or one of `. , : ; ! ? ( ) ' _ / -`",
 		"Write it as `\"{text}\"`");
 
 	public static final LoadWithoutIntro = entry0("WPHX7309", "A settings page sets `load` but no `intro`, the only function that takes what `load` returns",
@@ -460,13 +504,15 @@ final class PluginErrors {
 	public static final UnknownSettingMetadata = entry2("WPHX7312", "A settings field has metadata other than `@:label` and `@:option`",
 		"Rename `{metadata}` to {choice}, or remove it");
 
-	public static final SettingMetadataTwice = entry1("WPHX7313", "A settings field has `@:label` or `@:option` twice", "Remove one of the two `{metadata}`");
+	public static final SettingMetadataTwice = entry1("WPHX7313", "A settings or post meta field has `@:label`, `@:option` or `@:key` twice",
+		"Remove one of the two `{metadata}`");
 
 	public static final SettingFieldName = entry2("WPHX7314",
-		"A settings field name has a digit, two capitals in a row or a character other than a letter, or does not start with a lowercase letter",
+		"A settings or post meta field name has a digit, two capitals in a row or a character other than a letter, or does not start with a lowercase letter",
 		"Rename `{field}` to `{name}`");
 
-	public static final SettingDefaultNotAscii = entry2("WPHX7315", "A text setting's default has a character outside printable ASCII",
+	public static final SettingDefaultNotAscii = entry2("WPHX7315",
+		"The `String` default of a setting or a post meta field has a character outside printable ASCII",
 		"Replace `{character}` in the default of `{field}` with printable ASCII characters");
 
 	public static final SettingOptionName = entry2("WPHX7316",
@@ -479,16 +525,16 @@ final class PluginErrors {
 	public static final SettingsOptionTwice = entry2("WPHX7318", "Two settings fields store one option",
 		"Store `{field}` in another option, such as with `@:option(\"{option}\")`");
 
-	public static final SanitizeNotObject = entry1("WPHX7319", "A settings page's `sanitize` is not an object literal that maps settings fields to methods",
+	public static final SanitizeNotObject = entry1("WPHX7319", "A `sanitize` option is not an object literal that maps fields to methods",
 		"Write `sanitize` as an object literal, such as `{example}`");
 
-	public static final SanitizeUnknownField = entry2("WPHX7320", "A settings page's `sanitize` names a field that its settings class does not have",
+	public static final SanitizeUnknownField = entry2("WPHX7320", "A `sanitize` option names a field that its class does not have",
 		"Rename `{field}` to {choice}, or remove it");
 
 	public static final SanitizeWithoutValue = entry2("WPHX7321", "A sanitize callback takes no parameter for the submitted value",
 		"Add `{parameter}` as the parameter of `{callback}`");
 
-	public static final SanitizeResultType = entry2("WPHX7322", "A sanitize callback returns another type than the setting it sanitizes holds",
+	public static final SanitizeResultType = entry2("WPHX7322", "A sanitize callback returns another type than the setting or post meta value it sanitizes",
 		"Change the return type of `{callback}` to `{type}`");
 
 	public static final IntroParameters = entry2("WPHX7323",
@@ -647,6 +693,77 @@ final class PluginErrors {
 	// WPHX79nn: the program that wphx test runs.
 	public static final TestTypeNotClass = entry1("WPHX7901", "A test module's main type is not a class",
 		"Declare `{module}` as a class with public static test functions");
+
+	// WPHX7950-7999: post types and their post meta.
+	public static final PostTypeClassName = entry2("WPHX7951", "A post type class's name has a character other than a letter, or two capitals in a row",
+		"Rename `{class}`, such as to `{name}`");
+
+	public static final PostTypeNameTooLong = entry1("WPHX7952",
+		"The post type name that a post type class gives has more than 20 characters, which WordPress refuses",
+		"Add `name: \"{name}\"` to the post type, a name of at most 20 characters that starts with a prefix of your own");
+
+	public static final InvalidPostTypeName = entry1("WPHX7953",
+		"A post type's `name` is not a lowercase letter followed by at most 19 lowercase letters, digits and underscores", "Set `name` to `\"{name}\"`");
+
+	public static final ReservedPostTypeName = entry1("WPHX7954",
+		"A post type's name is a post type, a taxonomy, a query variable or the start of a REST route of WordPress itself", "Set `name` to `\"{name}\"`");
+
+	public static final PostTypeListedTwice = entry1("WPHX7955", "A post type class is listed twice in `postTypes`",
+		"Remove the second `PostTypes.of({class})`");
+
+	public static final PostTypeNameTwice = entry2("WPHX7956", "Two post types have one name", "Give `{class}` another name, such as `name: \"{name}\"`");
+
+	public static final PostTypeSlugTaken = entry2("WPHX7957",
+		"The URL slug of a post type, its class name in kebab case, is one that WordPress itself or another post type of the plugin uses",
+		"Rename `{class}`, such as to `{name}`");
+
+	public static final SupportsNotListed = entry1("WPHX7958", "A post type's `supports` is not an array literal of `PostTypeSupport` constants",
+		"Write `supports` as an array literal, such as `{example}`");
+
+	public static final SupportTwice = entry1("WPHX7959", "A post type's `supports` lists a feature twice", "Remove the second `{feature}`");
+
+	public static final PostTypeFlagNotLiteral = entry1("WPHX7960", "A post type's `hierarchical` or `hasArchive` is not the literal `true` or `false`",
+		"Write `{option}: true` or `{option}: false`");
+
+	public static final InvalidMenuIcon = entry1("WPHX7961",
+		"A post type's `menuIcon` is not the name of a Dashicons icon without `dashicons-`: lowercase words and digits joined by hyphens",
+		"Set `menuIcon` to `\"{icon}\"`");
+
+	public static final UnknownMetaMetadata = entry2("WPHX7962", "A post meta field has metadata other than `@:label` and `@:key`",
+		"Rename `{metadata}` to {choice}, or remove it");
+
+	public static final InvalidMetaKey = entry2("WPHX7963",
+		"A post meta key is not an optional `_` and a lowercase letter followed by lowercase letters, digits and `_`, at most 255 characters in all",
+		"Name the key of `{field}` with `@:key(\"{key}\")`");
+
+	public static final CoreMetaKey = entry2("WPHX7964", "A post meta field stores a meta key that WordPress itself uses",
+		"Store `{field}` under another key, such as with `@:key(\"{key}\")`");
+
+	public static final MetaKeyTwice = entry2("WPHX7965", "Two fields of a post type class store one meta key",
+		"Store `{field}` under another key, such as with `@:key(\"{key}\")`");
+
+	public static final AuthNotObject = entry1("WPHX7966", "A post type's `auth` is not an object literal that maps post meta fields to capabilities",
+		"Write `auth` as an object literal, such as `{example}`");
+
+	public static final AuthUnknownField = entry2("WPHX7967", "A post type's `auth` names a field that its class does not have",
+		"Rename `{field}` to {choice}, or remove it");
+
+	public static final AuthCapabilityNotInPlace = entry1("WPHX7968",
+		"A capability in `auth` is not a `Capability` constant or a `Capability.custom` call written in place",
+		"Write the capability in `auth`, such as `{example}`");
+
+	public static final AuthCapabilityRefused = entry1("WPHX7969",
+		"A capability in `auth` is one that every user has, that no user has, or that WordPress checks for one post, user or other item",
+		"Give `{field}` a capability that some users have and that WordPress checks without naming an item, such as `ManageOptions`, or remove it from `auth`");
+
+	public static final MetaOptionWithoutFields = entry1("WPHX7970", "A post type sets `sanitize` or `auth`, but its class has no fields", "Remove `{option}`");
+
+	public static final MetaFieldCaseTwice = entry2("WPHX7971",
+		"Two fields of a post type class have names that differ only in letter case, which the generated PHP cannot tell apart",
+		"Rename `{field}` or `{other}` so that the names differ by more than letter case");
+
+	public static final UnknownSupport = entry2("WPHX7972", "A post type's `supports` names a feature that `PostTypeSupport` does not have",
+		"Rename `{name}` to {choice}");
 
 	static function entry0(code:String, summary:String, fix:String):PluginError0 {
 		final error = new PluginError0(code, summary, fix);

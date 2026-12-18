@@ -46,20 +46,26 @@ class PluginRestAdapter {
 		method and the JSON response, and only the declared fields reach the
 		response.
 
-		A handler that takes a JSON body gets it decoded first (`decodeBody`),
-		before the path values are read, as the record that the private
-		runtime builds for a Haxe anonymous structure; a body that does not
-		match its record answers 400.
+		A handler that takes query values gets them first (`readQuery`), then
+		a handler that takes a JSON body gets it decoded (`decodeBody`),
+		before the path values are read, each as the record that the private
+		runtime builds for a Haxe anonymous structure; a query value or a
+		body that does not match its record answers 400.
 
-		The handler's settings parameters, after its path values and its
-		body, are not read from the request: the adapter passes each one the
-		settings object that `settingsObject` builds from the stored settings.
+		The handler's settings parameters, after its path values, its query
+		values and its body, are not read from the request: the adapter passes
+		each one the settings object that `settingsObject` builds from the
+		stored settings.
 	**/
 	public static function handlerMethod(plan:PluginPlan, handler:PluginRouteHandler, privateClass:String->String,
 			settingsObject:PluginSettingsParameter->PhpExpr):PhpMethod {
 		final source = PluginPhpTarget.source(handler.location);
+		final query = handler.query;
 		final body = handler.body;
 		final arguments:Array<PhpExpr> = [for (parameter in handler.parameters) PhpVar(parameter.name)];
+		if (query != null) {
+			arguments.push(PhpVar(QUERY));
+		}
 		if (body != null) {
 			arguments.push(PhpVar(BODY));
 		}
@@ -89,9 +95,10 @@ class PluginRestAdapter {
 			case null: [success];
 			case check: [PhpIf(check, [success]), PhpReturn(invalidResponse())];
 		});
-		final decoded:Array<PhpStmt> = body == null ? [] : decodeBody(body, privateClass);
+		final decoded:Array<PhpStmt> = (query == null ? [] : readQuery(query, body != null,
+			privateClass)).concat(body == null ? [] : decodeBody(body, privateClass));
 		final statements:Array<PhpStmt> = decoded.concat(if (pathParameters.length == 0) {
-			body == null ? [PhpUnset(PhpVar("request"))].concat(respond) : respond;
+			decoded.length == 0 ? [PhpUnset(PhpVar("request"))].concat(respond) : respond;
 		} else {
 			final reads:Array<PhpStmt> = [
 				for (parameter in pathParameters)
@@ -122,6 +129,119 @@ class PluginRestAdapter {
 
 	/** The adapter variable that holds the JSON body: the decoded array, then the record that the handler takes. */
 	static inline final BODY = "body";
+
+	/** The adapter variable that holds the query values: the request's, then the declared ones, then the record that the handler takes. */
+	static inline final QUERY = "query";
+
+	/**
+		Statements that read the query values of the request into `$query`,
+		the record that the handler takes, or return a 400 `WP_Error`.
+
+		WordPress checks every value whose name the route registers, from
+		any source: a JSON or form body's too. So, for a handler that takes
+		no body, a body that holds a declared name answers
+		`rest_invalid_param` that names it: the handler reads the query
+		string only, and `{"force":true}` would otherwise reach it as the
+		default `false`. (A handler that takes a body refuses the name as a
+		field its record does not declare.)
+
+		The values come from the query string only
+		(`WP_REST_Request::get_query_params`), after WordPress has checked
+		and converted them with the route's `args` schema, so an `Int` is a
+		PHP int and a `Bool` a PHP bool. `get_param()` would also return a
+		value of the same name from a JSON or form body, which WordPress's
+		own required check accepts too. Names that the record does not
+		declare, such as WordPress's own `_fields` or a client's cache
+		buster, are not read. A value left out, or null, becomes the field's
+		default, or null for an optional field; a required field left out
+		answers `rest_missing_callback_param` that names every one, in
+		declaration order, as WordPress does. Then each value must have its
+		field's type, as WordPress's schema converts it, and a `String` must
+		be valid UTF-8, as a path value's is: another value, such as text
+		that another plugin put there or that the schema did not convert,
+		answers `rest_invalid_param` that names it. The record is the private
+		runtime's anonymous structure (`HxAnon`) with exactly the declared
+		fields, in declaration order.
+	**/
+	static function readQuery(fields:Array<PluginQueryField>, takesBody:Bool, privateClass:String->String):Array<PhpStmt> {
+		final query = PhpVar(QUERY);
+		final request = PhpVar("request");
+		final statements:Array<PhpStmt> = takesBody ? [] : [
+			PhpLocal("sent", PhpFunctionCall("\\array_keys", [
+				PhpFunctionCall("\\array_intersect_key", [
+					PhpFunctionCall("\\array_merge", [
+						PhpCastArray(PhpMethodCall(request, "get_json_params", [])),
+						PhpCastArray(PhpMethodCall(request, "get_body_params", []))
+					]),
+					declaredKeys([for (field in fields) field.name])
+				])
+			])),
+			PhpIf(PhpBinop("!==", PhpLongArray([]), PhpVar("sent")), [
+				PhpReturn(namedError("rest_invalid_param", "Query value(s) sent in the request body: ", "sent", false, ". Send them in the query string."))
+			])
+		];
+		for (statement in [
+			PhpLocal(QUERY, PhpMethodCall(request, "get_query_params", [])),
+			PhpLocal(QUERY, PhpLongArray([
+				for (field in fields)
+					entry(field.name, PhpNullCoalesce(PhpArrayRead(query, PhpString(field.name)), switch field.presence {
+						case QueryDefault(value): defaultValue(value);
+						case QueryRequired | QueryOptional: PhpNull;
+					}))
+			]))
+		]) {
+			statements.push(statement);
+		}
+		final required = [
+			for (field in fields)
+				switch field.presence {
+					case QueryRequired:
+						field.name;
+					case QueryOptional | QueryDefault(_):
+						continue;
+				}
+		];
+		if (required.length > 0) {
+			// The keys of the required values that are null: array_keys( $values, null, true ).
+			statements.push(PhpLocal("missing", PhpFunctionCall("\\array_keys", [
+				PhpFunctionCall("\\array_intersect_key", [query, declaredKeys(required)]),
+				PhpNull,
+				PhpBool(true)
+			])));
+			statements.push(PhpIf(PhpBinop("!==", PhpLongArray([]), PhpVar("missing")), [
+				PhpReturn(namedError("rest_missing_callback_param", "Missing parameter(s): ", "missing", true))
+			]));
+		}
+		for (field in fields) {
+			final read = PhpArrayRead(query, PhpString(field.name));
+			final wrong = PhpNot(grouped(queryCheck(field.type, read)));
+			statements.push(PhpIf(switch field.presence {
+				case QueryOptional: PhpBinop("&&", PhpBinop("!==", PhpNull, read), wrong);
+				case QueryRequired | QueryDefault(_): wrong;
+			}, [
+				PhpReturn(error("rest_invalid_param", "Invalid parameter(s): " + field.name, 400))
+			]));
+		}
+		statements.push(PhpLocal(QUERY, PhpNew("\\" + privateClass(ANONYMOUS_CLASS), [query])));
+		return statements;
+	}
+
+	/** The check that a query value has its field's type (`valueCheck`), and that a `String` is valid UTF-8. */
+	static function queryCheck(type:PluginResponse, value:PhpExpr):PhpExpr {
+		return switch type {
+			case ResponseValue(HookString): PhpBinop("&&", valueCheck(type, value), PhpFunctionCall("\\wp_is_valid_utf8", [value]));
+			case _: valueCheck(type, value);
+		};
+	}
+
+	/** A query field's default as a PHP literal. */
+	static function defaultValue(value:PluginQueryDefault):PhpExpr {
+		return switch value {
+			case DefaultString(text): PhpString(text);
+			case DefaultInt(number): PhpInt(number);
+			case DefaultBool(flag): PhpBool(flag);
+		};
+	}
 
 	/** The private runtime's class of a Haxe anonymous structure, whose constructor takes the fields as an array keyed by name. */
 	public static inline final ANONYMOUS_CLASS = "php._Boot.HxAnon";
@@ -166,7 +286,9 @@ class PluginRestAdapter {
 			PhpLocal("unknown", PhpFunctionCall("\\array_keys", [
 				PhpFunctionCall("\\array_diff_key", [body, declaredKeys([for (field in fields) field.name])])
 			])),
-			PhpIf(PhpBinop("!==", PhpLongArray([]), PhpVar("unknown")), [PhpReturn(namedError("rest_invalid_param", "Invalid parameter(s): ", "unknown"))])
+			PhpIf(PhpBinop("!==", PhpLongArray([]), PhpVar("unknown")), [
+				PhpReturn(namedError("rest_invalid_param", "Invalid parameter(s): ", "unknown", false))
+			])
 		];
 		final required = [for (field in fields) if (!field.optional) field.name];
 		if (required.length > 0) {
@@ -177,7 +299,7 @@ class PluginRestAdapter {
 				])
 			])));
 			statements.push(PhpIf(PhpBinop("!==", PhpLongArray([]), PhpVar("missing")), [
-				PhpReturn(namedError("rest_missing_callback_param", "Missing parameter(s): ", "missing"))
+				PhpReturn(namedError("rest_missing_callback_param", "Missing parameter(s): ", "missing", false))
 			]));
 		}
 		final temporaries = {next: 1};
@@ -296,12 +418,23 @@ class PluginRestAdapter {
 		};
 	}
 
-	/** A 400 `WP_Error` whose message is `prefix` and the names in the list variable `names`, joined by `, `, as WordPress lists route arguments. */
-	static function namedError(code:String, prefix:String, names:String):PhpExpr {
+	/**
+		A 400 `WP_Error` whose message is `prefix` and the names in the list
+		variable `names`, joined by `, `, as WordPress lists route arguments,
+		then `suffix`;
+		with `params`, the list itself too, as WordPress's own
+		`rest_missing_callback_param` has it.
+	**/
+	static function namedError(code:String, prefix:String, names:String, params:Bool, suffix:String = ""):PhpExpr {
+		final data = [entry("status", PhpInt(400))];
+		if (params) {
+			data.push(entry("params", PhpVar(names)));
+		}
+		final listed = PhpBinop(".", PhpString(prefix), PhpFunctionCall("\\implode", [PhpString(", "), PhpVar(names)]));
 		return PhpNew("\\WP_Error", [
 			PhpString(code),
-			PhpBinop(".", PhpString(prefix), PhpFunctionCall("\\implode", [PhpString(", "), PhpVar(names)])),
-			PhpLongArray([entry("status", PhpInt(400))])
+			suffix == "" ? listed : PhpBinop(".", listed, PhpString(suffix)),
+			PhpLongArray(data)
 		]);
 	}
 
@@ -334,7 +467,33 @@ class PluginRestAdapter {
 							"private-php-emission");
 				})
 		];
+		final query = route.handler.query;
+		if (query != null) {
+			for (field in query) {
+				args.push(new WordPressRestArgument(field.name, queryArgumentType(field.type), switch field.presence {
+					case QueryRequired: RestRequired;
+					case QueryOptional: RestOptional;
+					case QueryDefault(DefaultString(text)): RestDefaultString(text);
+					case QueryDefault(DefaultInt(number)): RestDefaultInt(number);
+					case QueryDefault(DefaultBool(flag)): RestDefaultBool(flag);
+				}));
+			}
+		}
 		return new WordPressRestRouteRegistration(route.namespace, route.path, restMethod(route.method), id(route.handler.methodName), permission, args);
+	}
+
+	/** The `args` schema type of a query value: what WordPress checks and converts the query string's text to. */
+	static function queryArgumentType(type:PluginResponse):WordPressRestArgumentType {
+		return switch type {
+			case ResponseValue(HookString): RestString;
+			case ResponseValue(HookInt): RestInt32;
+			case ResponseValue(HookBool): RestBoolean;
+			case ResponseStringEnum(values): RestStringEnum(values);
+			case ResponseIntEnum(values): RestIntEnum(values);
+			case ResponseValue(HookVoid | HookMarkup) | ResponseRecord(_) | ResponseList(_):
+				throw new wordpresshx.cli.CliFailure("WPHX5200", "a REST query value must be a String, Int, Bool or enum abstract value", 6,
+					"private-php-emission");
+		};
 	}
 
 	/** The `methods` of a route's registration: a `WP_REST_Server` constant, or the name of the one method that it admits. */

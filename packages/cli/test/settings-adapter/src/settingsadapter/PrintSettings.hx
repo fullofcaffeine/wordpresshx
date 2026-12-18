@@ -168,6 +168,7 @@ final class PrintSettings {
 			],
 			routes: [],
 			settingsPages: [page, welcome, recent],
+			postTypes: [],
 			blocks: [],
 			editor: [],
 			lifecycle: {
@@ -190,6 +191,7 @@ final class PrintSettings {
 			className: "probe.Site",
 			methodName: "greet",
 			parameters: [{name: "name", type: HookString}],
+			query: null,
 			body: null,
 			settings: [welcomeSettings],
 			response: ResponseRecord(reply),
@@ -200,6 +202,7 @@ final class PrintSettings {
 			className: "probe.Site",
 			methodName: "current",
 			parameters: [],
+			query: null,
 			body: null,
 			settings: [welcomeSettings, greetingSettings],
 			response: ResponseRecord(reply),

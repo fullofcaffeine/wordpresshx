@@ -30,13 +30,17 @@ private typedef PrivateEntryMethod = {
 	final methodName:String;
 	final parameters:Array<PluginHookParameter>;
 
-	/** Whether the method is a route handler that takes a JSON body in its parameter `body`, right after `parameters`. */
+	/** Whether the method is a route handler that takes query values in its parameter `query`, right after `parameters`. */
+	final query:Bool;
+
+	/** Whether the method is a route handler that takes a JSON body in its parameter `body`, right after `parameters` and `query`. */
 	final body:Bool;
 
 	/**
-		The settings objects the method takes after `parameters` and the
-		body; the adapter builds each from the stored settings. A block's
-		loader takes the attributes object first, listed here too.
+		The settings objects the method takes after `parameters`, the query
+		values and the body; the adapter builds each from the stored
+		settings. A block's loader takes the attributes object first, listed
+		here too.
 	**/
 	final settings:Array<PluginSettingsParameter>;
 
@@ -71,6 +75,7 @@ class PluginPrivateRuntimeCompiler {
 					className: callback.className,
 					methodName: callback.methodName,
 					parameters: callback.parameters,
+					query: false,
 					body: false,
 					settings: callback.settings,
 					result: callback.returnType
@@ -81,6 +86,7 @@ class PluginPrivateRuntimeCompiler {
 				className: handler.className,
 				methodName: handler.methodName,
 				parameters: handler.parameters,
+				query: handler.query != null,
 				body: handler.body != null,
 				settings: handler.settings,
 				result: null
@@ -91,15 +97,16 @@ class PluginPrivateRuntimeCompiler {
 				className: loader.loader.className,
 				methodName: loader.loader.methodName,
 				parameters: [],
+				query: false,
 				body: false,
 				settings: loader.parameters,
 				result: null
 			});
 		}
-		// A plugin whose only Haxe-owned behavior is a settings page still compiles: the
-		// adapter's settings methods ship with the private runtime.
-		if (callbacks.length == 0 && plan.settingsPages.length == 0) {
-			invalid("private PHP compilation requires at least one compiler-resolved hook callback, route handler, sanitize callback, or settings page");
+		// A plugin whose only Haxe-owned behavior is a settings page or a post type still
+		// compiles: the adapter's settings and post type methods ship with the private runtime.
+		if (callbacks.length == 0 && plan.settingsPages.length == 0 && plan.postTypes.length == 0) {
+			invalid("private PHP compilation requires at least one compiler-resolved hook callback, route handler, sanitize callback, settings page, or post type");
 		}
 		assertNoEntryShadow(context);
 		final identity = PluginPrivateRuntimeIdentity.derive(plan);
@@ -205,9 +212,20 @@ class PluginPrivateRuntimeCompiler {
 		arguments.push("-D");
 		arguments.push("wordpress-hx-private-callbacks=" + [for (callback in callbacks) plannedEntry(callback)].join(";"));
 		// The REST adapters check each answer against its planned type, so the real
-		// handlers must return exactly that type, and decode each JSON body into its
-		// planned record, so the real handlers must take exactly that record.
+		// handlers must return exactly that type, and read the query values and decode
+		// each JSON body into its planned record, so the real handlers must take exactly
+		// those records.
 		final handlers = plan.routeHandlers();
+		final queries = [
+			for (handler in handlers) {
+				final query = handler.query;
+				if (query != null) handler.className + "." + handler.methodName + "=" + RestRules.querySignature(query);
+			}
+		];
+		if (queries.length > 0) {
+			arguments.push("-D");
+			arguments.push("wordpress-hx-private-queries=" + queries.join(";"));
+		}
 		final bodies = [
 			for (handler in handlers) {
 				final body = handler.body;
@@ -344,12 +362,14 @@ class PluginPrivateRuntimeCompiler {
 				}
 			}
 		}
-		// The REST adapter builds the records of a JSON body with `new HxAnon` and its arrays with `Array_hx::wrap`.
-		if (Lambda.exists(callbacks, callback -> callback.body)) {
-			for (runtimeClass in [PluginRestAdapter.ANONYMOUS_CLASS, PluginRestAdapter.ARRAY_CLASS]) {
-				if (!classmap.exists(identity.phpClass(runtimeClass))) {
-					invalid("stock Haxe runtime class is absent from the authoritative class map: " + identity.phpClass(runtimeClass));
-				}
+		// The REST adapter builds the record of the query values and the records of a JSON
+		// body with `new HxAnon`, and a body's arrays with `Array_hx::wrap`.
+		final runtimeClasses = (Lambda.exists(callbacks,
+			callback -> callback.body) ? [PluginRestAdapter.ANONYMOUS_CLASS, PluginRestAdapter.ARRAY_CLASS] : Lambda.exists(callbacks,
+				callback -> callback.query) ? [PluginRestAdapter.ANONYMOUS_CLASS] : []);
+		for (runtimeClass in runtimeClasses) {
+			if (!classmap.exists(identity.phpClass(runtimeClass))) {
+				invalid("stock Haxe runtime class is absent from the authoritative class map: " + identity.phpClass(runtimeClass));
 			}
 		}
 		final classmapSource = classmapSource(classmap);
@@ -525,7 +545,7 @@ class PluginPrivateRuntimeCompiler {
 		for (capability in plan.capabilities()) {
 			signatures.push(PluginRestAdapter.permissionSignature(capability));
 		}
-		return signatures.concat(PluginSettingsAdapter.signatures(plan));
+		return signatures.concat(PluginSettingsAdapter.signatures(plan)).concat(PluginContentAdapter.signatures(plan));
 	}
 
 	/** The adapter method takes only the hook's arguments; settings objects come from the options. */
@@ -679,11 +699,14 @@ class PluginPrivateRuntimeCompiler {
 				+ "."
 				+ callback.methodName
 				+ "("
-				+ [for (parameter in callback.parameters) placeholder(parameter.type)].concat(callback.body ? ["null"] : []).concat([
-					// A settings class is a @:structInit class whose fields all have defaults.
-					for (_ in callback.settings)
-						"{}"
-				]).join(", ") + ");\n"];
+				+ [for (parameter in callback.parameters) placeholder(parameter.type)].concat(callback.query ? ["null"] : [])
+					.concat(callback.body ? ["null"] : [])
+					.concat([
+						// A settings class is a @:structInit class whose fields all have defaults.
+						for (_ in callback.settings)
+							"{}"
+					])
+					.join(", ") + ");\n"];
 		return "package wordpresshx.privateentry;\n\n"
 			+ "/** Compiler-owned reachability root; the generated PHP file is discarded. */\n"
 			+ "final class Entry {\n"

@@ -1,0 +1,230 @@
+<?php
+
+declare(strict_types=1);
+
+// Observe a generated plugin's post type and post meta inside WordPress 7.0
+// through public APIs only. Used by scripts/scaffold/test-plugin-content.py.
+//
+//   prepare                  pretty permalinks; users with application passwords
+//   registered <bridge>      the registered post type, its meta, and the hooks
+//   rules                    the stored rewrite rules of the post type's URLs
+//   direct <post> <bridge>   writes that other PHP code makes with update_post_meta,
+//                            and who may write each meta value
+//   deactivate <plugin>      deactivate the plugin as the Plugins screen does
+
+if ($argc < 2 || !in_array($argv[1], array('prepare', 'registered', 'rules', 'direct', 'deactivate'), true)) {
+    fwrite(STDERR, "usage: plugin-content-wordpress.php prepare|registered|rules|direct|deactivate ...\n");
+    exit(2);
+}
+
+$_SERVER['HTTP_HOST'] = 'wordpresshx.test';
+$_SERVER['HTTPS'] = 'off';
+$_SERVER['REQUEST_URI'] = '/';
+$_SERVER['SERVER_NAME'] = 'wordpresshx.test';
+$_SERVER['SERVER_PORT'] = '80';
+$_SERVER['SERVER_PROTOCOL'] = 'HTTP/1.1';
+
+require '/var/www/html/wp-load.php';
+
+$mode = $argv[1];
+$post_type = 'task_board_task';
+$keys = array('_task_board_due', '_task_board_done', '_task_board_estimate');
+
+if ($mode === 'prepare') {
+    // Before activation, the stored rewrite rules are complete for this
+    // structure without the post type, so its URLs work after activation only
+    // when the activation flush rewrote them; WordPress builds missing rules on
+    // the next request by itself.
+    global $wp_rewrite;
+    $wp_rewrite->set_permalink_structure('/%postname%/');
+    flush_rewrite_rules();
+    $credentials = array();
+    $admin = get_user_by('login', 'wordpresshx_admin');
+    $users = array(
+        'administrator' => $admin === false ? 0 : $admin->ID,
+    );
+    foreach (array(
+        'editor' => 'editor',
+        'writer' => 'contributor',
+        'other' => 'contributor',
+        'subscriber' => 'subscriber',
+    ) as $name => $role) {
+        $login = 'wordpresshx_' . $name;
+        $user_id = wp_insert_user(array(
+            'user_login' => $login,
+            'user_pass' => wp_generate_password(24),
+            'user_email' => $login . '@example.invalid',
+            'role' => $role,
+        ));
+        if (is_wp_error($user_id)) {
+            fwrite(STDERR, $user_id->get_error_message() . "\n");
+            exit(1);
+        }
+        $users[$name] = $user_id;
+    }
+    foreach ($users as $name => $user_id) {
+        $created = WP_Application_Passwords::create_new_application_password($user_id, array('name' => 'wordpresshx-content-lane'));
+        if (is_wp_error($created)) {
+            fwrite(STDERR, $created->get_error_message() . "\n");
+            exit(1);
+        }
+        $user = get_userdata($user_id);
+        $credentials[$name] = array(
+            'id' => $user_id,
+            'login' => $user->user_login,
+            'password' => $created[0],
+            'roles' => array_values($user->roles),
+        );
+    }
+    echo wp_json_encode($credentials, JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+if ($mode === 'registered') {
+    $bridge = $argv[2];
+    $object = get_post_type_object($post_type);
+    $registered = get_registered_meta_keys('post', $post_type);
+    $meta = array();
+    foreach ($keys as $key) {
+        $args = $registered[$key] ?? null;
+        $meta[$key] = $args === null ? null : array(
+            'type' => $args['type'],
+            'label' => $args['label'],
+            'single' => $args['single'],
+            'default' => $args['default'],
+            'showInRest' => $args['show_in_rest'],
+            'sanitize' => has_filter("sanitize_post_meta_{$key}_for_{$post_type}", $args['sanitize_callback']),
+            'auth' => has_filter("auth_post_meta_{$key}_for_{$post_type}", $args['auth_callback']),
+            'protected' => is_protected_meta($key, 'post'),
+        );
+    }
+    $labels = $object === null ? null : get_object_vars($object->labels);
+    echo wp_json_encode(array(
+        'wordpressVersion' => get_bloginfo('version'),
+        'registration' => has_action('init', array($bridge, 'register_post_types')),
+        'postType' => $object === null ? null : array(
+            'public' => $object->public,
+            'hierarchical' => $object->hierarchical,
+            'showInRest' => $object->show_in_rest,
+            'restBase' => $object->rest_base,
+            'hasArchive' => $object->has_archive,
+            'rewrite' => $object->rewrite,
+            'menuIcon' => $object->menu_icon,
+            'capabilityType' => $object->capability_type,
+            'mapMetaCap' => $object->map_meta_cap,
+            'supports' => array_keys(get_all_post_type_supports($post_type)),
+            'labels' => array(
+                'name' => $labels['name'],
+                'singular_name' => $labels['singular_name'],
+                'add_new_item' => $labels['add_new_item'],
+                'not_found' => $labels['not_found'],
+                'all_items' => $labels['all_items'],
+                'menu_name' => $labels['menu_name'],
+            ),
+        ),
+        'meta' => $meta,
+    ), JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+if ($mode === 'rules') {
+    $rules = get_option('rewrite_rules');
+    $owned = array();
+    foreach (is_array($rules) ? $rules : array() as $pattern => $query) {
+        if (strpos($pattern, 'task/') === 0) {
+            $owned[$pattern] = $query;
+        }
+    }
+    echo wp_json_encode(array(
+        'permalinkStructure' => get_option('permalink_structure'),
+        'stored' => is_array($rules),
+        'task' => $owned,
+    ), JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+if ($mode === 'direct') {
+    $post_id = (int) $argv[2];
+    $wrong = array();
+    add_action('doing_it_wrong_run', static function ($function, $message, $version) use (&$wrong): void {
+        $wrong[] = array('function' => $function, 'message' => $message);
+    }, 10, 3);
+    add_filter('doing_it_wrong_trigger_error', '__return_false');
+    $stored = static function (string $key) use ($post_id) {
+        $raw = get_metadata_raw('post', $post_id, $key, true);
+        return array('raw' => $raw, 'type' => gettype($raw));
+    };
+    // Each write is one that other PHP code could make on a post without the
+    // key: add_post_meta() passes the value through sanitize_meta() once. The
+    // stored row shows what the generated sanitize callback let through.
+    $writes = array(
+        'dueText' => array('_task_board_due', "  2027-01-15\t"),
+        'dueArray' => array('_task_board_due', array('2027')),
+        'dueNumber' => array('_task_board_due', 2027),
+        'doneTrue' => array('_task_board_done', true),
+        'doneStoredOne' => array('_task_board_done', '1'),
+        'doneZeroText' => array('_task_board_done', '0'),
+        'doneYes' => array('_task_board_done', 'yes'),
+        'estimateInt' => array('_task_board_estimate', 8),
+        'estimateText' => array('_task_board_estimate', '13'),
+        'estimateNegativeText' => array('_task_board_estimate', '-3'),
+        'estimatePadded' => array('_task_board_estimate', '013'),
+        'estimateWide' => array('_task_board_estimate', 4294967296),
+        'estimateFloat' => array('_task_board_estimate', 2.5),
+    );
+    $results = array();
+    foreach ($writes as $name => $write) {
+        $wrong = array();
+        delete_post_meta($post_id, $write[0]);
+        $added = add_post_meta($post_id, $write[0], $write[1], true);
+        $results[$name] = array('added' => $added !== false, 'stored' => $stored($write[0]), 'doingItWrong' => $wrong);
+    }
+    // update_post_meta() on a stored row also passes the value through once.
+    $wrong = array();
+    delete_post_meta($post_id, '_task_board_estimate');
+    add_post_meta($post_id, '_task_board_estimate', 21, true);
+    update_post_meta($post_id, '_task_board_estimate', 'lots');
+    $results['estimateUpdatedWrong'] = array('added' => true, 'stored' => $stored('_task_board_estimate'), 'doingItWrong' => $wrong);
+    delete_post_meta($post_id, '_task_board_estimate');
+    // Who may write each meta value of the post, as map_meta_cap decides for
+    // the REST API: the post's author is wordpresshx_writer.
+    $can = array();
+    foreach (array('wordpresshx_admin', 'wordpresshx_editor', 'wordpresshx_writer', 'wordpresshx_other', 'wordpresshx_subscriber') as $login) {
+        $user = get_user_by('login', $login);
+        foreach ($keys as $key) {
+            foreach (array('add_post_meta', 'edit_post_meta', 'delete_post_meta') as $cap) {
+                $can[$login][$key][$cap] = user_can($user, $cap, $post_id, $key);
+            }
+        }
+    }
+    // The auth callbacks, through the filter that map_meta_cap applies, with
+    // what WordPress allowed so far set both ways.
+    $filters = array();
+    foreach (array('wordpresshx_admin', 'wordpresshx_editor', 'wordpresshx_writer', 'wordpresshx_other', 'wordpresshx_subscriber', 'visitor') as $login) {
+        $user = get_user_by('login', $login);
+        $user_id = $user === false ? 0 : $user->ID;
+        foreach ($keys as $key) {
+            foreach (array('allowedSoFar' => true, 'refusedSoFar' => false) as $case => $allowed) {
+                $filters[$login][$key][$case] = apply_filters("auth_post_meta_{$key}_for_{$post_type}", $allowed, $key, $post_id, $user_id, 'edit_post_meta', array());
+            }
+        }
+    }
+    echo wp_json_encode(array('writes' => $results, 'can' => $can, 'filters' => $filters), JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+require_once ABSPATH . 'wp-admin/includes/plugin.php';
+$plugin = $argv[2];
+deactivate_plugins(array($plugin));
+$rules = get_option('rewrite_rules');
+$owned = array();
+foreach (is_array($rules) ? $rules : array() as $pattern => $query) {
+    if (strpos($pattern, 'task/') === 0) {
+        $owned[] = $pattern;
+    }
+}
+echo wp_json_encode(array(
+    'active' => is_plugin_active($plugin),
+    'postTypeExists' => post_type_exists($post_type),
+    'taskRules' => $owned,
+), JSON_UNESCAPED_SLASHES), "\n";

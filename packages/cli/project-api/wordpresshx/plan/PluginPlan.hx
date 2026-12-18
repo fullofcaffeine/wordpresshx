@@ -5,8 +5,8 @@ package wordpresshx.plan;
 	and `wphx` reads it back (`PluginPlanCodec` defines the JSON once for
 	both directions).
 
-	The plan describes WordPress semantics: hooks, REST routes, settings, and
-	blocks. It names no PHP construct, so another emitter can
+	The plan describes WordPress semantics: hooks, REST routes, settings,
+	post types, and blocks. It names no PHP construct, so another emitter can
 	read it. The only target-specific values are the `php` options, which
 	only the PHP emitter reads.
 **/
@@ -39,6 +39,12 @@ typedef PluginPlan = {
 	final routes:Array<PluginRoute>;
 
 	final settingsPages:Array<PluginSettingsPage>;
+
+	/**
+		The custom post types, in declared order, each with its post meta:
+		WordPress registers them in this order on `init`.
+	**/
+	final postTypes:Array<PluginPostType>;
 
 	/** The Gutenberg blocks, in declared order: WordPress registers them, and the editor script registers their views, in this order. */
 	final blocks:Array<PluginBlock>;
@@ -214,13 +220,21 @@ typedef PluginRouteHandler = {
 	final parameters:Array<PluginHookParameter>;
 
 	/**
+		The fields of the query values record that the handler takes as its
+		parameter `query`, after its path values, in declaration order; null
+		when it takes none. A route of any method may have one.
+	**/
+	final query:Null<Array<PluginQueryField>>;
+
+	/**
 		The fields of the JSON body record that the handler takes as its
-		parameter `body`, after its path values, in declaration order; null
-		when it takes no body. Only a route that is not `GET` has one.
+		parameter `body`, after its path values and its query values, in
+		declaration order; null when it takes no body. Only a route that is
+		not `GET` has one.
 	**/
 	final body:Null<Array<PluginBodyField>>;
 
-	/** The settings objects the handler takes after its path values and its body, in order. */
+	/** The settings objects the handler takes after its path values, its query values and its body, in order. */
 	final settings:Array<PluginSettingsParameter>;
 
 	/** The JSON value the handler returns: a record or an array. */
@@ -275,6 +289,40 @@ typedef PluginBodyField = {
 
 	/** Whether the request may leave the field out or send null; the handler then reads null. */
 	final optional:Bool;
+}
+
+/**
+	One field of a route's query values record: a value that the query
+	string sends under the field's name. WordPress checks and converts it
+	with the route's `args` schema before the route runs, and the generated
+	adapter checks it again.
+**/
+typedef PluginQueryField = {
+	final name:String;
+
+	/** `ResponseValue` of `HookString`, `HookInt` or `HookBool`, `ResponseStringEnum` or `ResponseIntEnum`. */
+	final type:PluginResponse;
+
+	final presence:PluginQueryPresence;
+}
+
+/** What the handler reads for a query value that the request leaves out. */
+enum PluginQueryPresence {
+	/** Nothing: the request must send it, and WordPress answers 400 `rest_missing_callback_param` without it. */
+	QueryRequired;
+
+	/** Null: the field is optional (`?name` or `@:optional`). */
+	QueryOptional;
+
+	/** This value, from the field's `@:default`, which the route also registers as WordPress's `default`. */
+	QueryDefault(value:PluginQueryDefault);
+}
+
+/** The default of a query value, of the field's type: an enum abstract's default is one of its constants' values. */
+enum PluginQueryDefault {
+	DefaultString(value:String);
+	DefaultInt(value:Int);
+	DefaultBool(value:Bool);
 }
 
 /** One admin page under the WordPress Settings menu, saved through the Settings API. */
@@ -341,6 +389,142 @@ enum PluginSettingKind {
 
 	/** A `Bool` field, shown as a checkbox. */
 	CheckboxSetting(defaultChecked:Bool);
+}
+
+/**
+	One custom post type, registered with `register_post_type` on `init`,
+	public and shown in the REST API and the block editor, with the
+	`post` capabilities. Its post meta are the fields of its post type
+	class, each registered with `register_post_meta` for this type only.
+**/
+typedef PluginPostType = {
+	/** The post type class, such as `task.board.Task`, whose fields are the type's post meta. */
+	final className:String;
+
+	/**
+		The post type key, which WordPress stores in every post of the type:
+		the plugin's option prefix and the class name in snake case
+		(`task_board_task`), or what the `name` option gives.
+	**/
+	final name:String;
+
+	/** True when the `name` option gives `name`. */
+	final namedType:Bool;
+
+	/** The URL slug of the type's posts and archive: the class name in kebab case, such as `task` or `recipe-card`. */
+	final slug:String;
+
+	/** The name of one post of the type, such as `Task`, from which every label but `plural`'s is made. */
+	final singular:String;
+
+	/** The name of several posts, such as `Tasks`: the admin menu entry and the list's heading. */
+	final plural:String;
+
+	/**
+		The editor features WordPress shows for the type, each once, in
+		declared order, or none when empty; `custom-fields` is last when the
+		declaration leaves it out and the type has meta, because WordPress
+		leaves the meta out of the type's REST API otherwise.
+	**/
+	final supports:Array<PluginPostTypeSupport>;
+
+	/** Whether a post may have a parent post, as pages do. */
+	final hierarchical:Bool;
+
+	/** Whether the type has an archive page at its slug. */
+	final hasArchive:Bool;
+
+	/** The Dashicons icon of the admin menu entry without `dashicons-`, such as `list-view`; empty for WordPress's default icon. */
+	final menuIcon:String;
+
+	/** The type's post meta, in the order of the class's fields. */
+	final meta:Array<PluginPostMeta>;
+
+	final location:PluginSourceRange;
+}
+
+/** A feature of the post editor that a post type supports, as `register_post_type`'s `supports` names it. */
+enum abstract PluginPostTypeSupport(String) to String {
+	final SupportsTitle = "title";
+	final SupportsEditor = "editor";
+	final SupportsAuthor = "author";
+	final SupportsThumbnail = "thumbnail";
+	final SupportsExcerpt = "excerpt";
+	final SupportsComments = "comments";
+	final SupportsTrackbacks = "trackbacks";
+	final SupportsRevisions = "revisions";
+	final SupportsPageAttributes = "page-attributes";
+	final SupportsPostFormats = "post-formats";
+	final SupportsCustomFields = "custom-fields";
+
+	/** Every value, in declaration order. */
+	public static final ALL:Array<PluginPostTypeSupport> = [
+		SupportsTitle,
+		SupportsEditor,
+		SupportsAuthor,
+		SupportsThumbnail,
+		SupportsExcerpt,
+		SupportsComments,
+		SupportsTrackbacks,
+		SupportsRevisions,
+		SupportsPageAttributes,
+		SupportsPostFormats,
+		SupportsCustomFields
+	];
+}
+
+/**
+	One post meta value of a post type, registered with
+	`register_post_meta` for that type only: single, with its type, its
+	default, its label, a generated sanitize callback, and a generated
+	auth callback, and shown in the type's REST API with the schema of its
+	type.
+**/
+typedef PluginPostMeta = {
+	/** The field of the post type class that holds the value. */
+	final field:String;
+
+	/**
+		The meta key: `_`, the plugin's option prefix and the field in snake
+		case (`_task_board_due`), or what `@:key` gives.
+	**/
+	final key:String;
+
+	/** True when `@:key` gives `key`. */
+	final namedKey:Bool;
+
+	final label:String;
+
+	/** The value's type and its default, the value of a post that has none stored. */
+	final kind:PluginMetaKind;
+
+	/**
+		The typed Haxe method that WordPress calls through `sanitize_meta`
+		before it stores a value of the meta's type, `(value:T) -> T`, or
+		null to store that value as it is.
+	**/
+	final sanitize:Null<PluginHookCallback>;
+
+	/**
+		A capability that a user needs, besides being allowed to edit the
+		post, to add, change, or delete the value; null when being allowed to
+		edit the post is enough.
+	**/
+	final capability:Null<String>;
+
+	final location:PluginSourceRange;
+}
+
+/** The type of a post meta value, with its default. */
+enum PluginMetaKind {
+	/** A `String`, the meta type `string`. */
+	StringMeta(defaultText:String);
+
+	/** A `Bool`, the meta type `boolean`. */
+	BoolMeta(defaultValue:Bool);
+
+	/** An `Int`, the meta type `integer`, from -2147483648 to 2147483647. */
+	IntMeta(defaultValue:Int);
 }
 
 /**

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Prove a Haxe-only plugin's typed REST routes, declared hooks, and plugin ZIP in real WordPress 7.0.
 
-The test scaffolds a plugin project, declares nine GET routes and four write
+The test scaffolds a plugin project, declares ten GET routes and four write
 routes (POST, PUT, PATCH, DELETE, whose handlers take typed JSON bodies) in
-Haxe, and declares a custom filter and a custom action with
+Haxe, three of them with typed query values, and declares a custom filter and a custom action with
 Hook.declareFilter and Hook.declareAction, with one callback each. It builds the project with wphx
 and checks the generated registration and adapter PHP against hand-written
 expectations. It checks the plugin ZIP that the build writes to
@@ -19,7 +19,9 @@ Finally it installs the ZIP in the locked WordPress 7.0 image the way the
 Plugins > Add New Plugin > Upload screen does, once with PclZip and once with
 ZipArchive, activates it, and calls the routes over HTTP from this process, a
 non-Haxe client, as anonymous, subscriber, and author users with application
-passwords. It sends the write routes typed, ill-typed, incomplete and
+passwords. It sends typed, missing, ill-typed and out-of-set query values,
+checks the defaults the handler reads and the `args` that the namespace
+index shows. It sends the write routes typed, ill-typed, incomplete and
 malformed JSON bodies, form bodies, and the wrong methods. It logs the author
 in at wp-login.php, as a browser does, and sends write requests with the
 author's cookies: with the REST nonce from admin-ajax.php, without one, with
@@ -34,7 +36,9 @@ the routes are gone.
 Every expected status code and JSON body is written by hand from the
 WordPress 7.0 REST source: register_rest_route, WP_REST_Server::dispatch and
 respond_to_request, WP_REST_Request::sanitize_params, rest_parse_request_arg,
-rest_validate_integer_value_from_schema, rest_authorization_required_code,
+rest_validate_integer_value_from_schema, rest_validate_enum, rest_is_boolean,
+rest_validate_value_from_schema, WP_REST_Request::has_valid_params,
+WP_REST_Server::get_data_for_route, rest_authorization_required_code,
 rest_convert_error_to_response, WP_REST_Request::parse_json_params,
 WP_REST_Server::serve_request (the `_method` override) and
 match_request_to_handler, and rest_cookie_check_errors. The install and removal expectations come from
@@ -86,9 +90,10 @@ SITE_SOURCE = """package typed.rest;
 import wordpresshx.WordPress;
 
 /**
-\tNine GET routes in the default REST namespace, typed-rest/v1; /todos/{id}
+\tTen GET routes in the default REST namespace, typed-rest/v1; /todos/{id}
 \tand /items share one handler. Four write routes share their paths with GET
-\troutes. Two hooks the plugin declares for other code to fire.
+\troutes. /search, PATCH and DELETE read typed query values. Two hooks the
+\tplugin declares for other code to fire.
 **/
 final class Site {
 \tpublic static final definition = WordPress.plugin({
@@ -109,7 +114,8 @@ final class Site {
 \t\t\tRest.post("/todos", UserCan(EditPosts), Todos.create),
 \t\t\tRest.put("/todos/{id}", UserCan(EditPosts), Todos.replace),
 \t\t\tRest.patch("/todos/{id}", UserCan(EditPosts), Todos.update),
-\t\t\tRest.delete("/todos/{id}", UserCan(EditPosts), Todos.remove)
+\t\t\tRest.delete("/todos/{id}", UserCan(EditPosts), Todos.remove),
+\t\t\tRest.get("/search", Public, Todos.search)
 \t\t]
 \t});
 }
@@ -159,6 +165,41 @@ typedef NewTodo = {
 typedef TodoChanges = {
 \tfinal ?title:String;
 \tfinal ?done:Bool;
+}
+
+/** A rank that a query string sends as its number. */
+enum abstract Rank(Int) to Int {
+\tfinal Low = 1;
+\tfinal High = 2;
+}
+
+/** `DELETE /todos/{id}?force=true` deletes the todo; without `force`, it goes to the trash. */
+typedef RemoveOptions = {
+\t@:default(false) final force:Bool;
+}
+
+typedef UpdateOptions = {
+\tfinal ?notify:Bool;
+}
+
+/** The query values of /search: required, optional and with a default, of each type a query string carries. */
+typedef TodoSearch = {
+\tfinal text:String;
+\t@:default(1) final page:Int;
+\tfinal ?done:Bool;
+\t@:default(Light) final shade:Shade;
+\tfinal ?rank:Rank;
+\t@:default("title") final sort:String;
+}
+
+/** What /search read from the query string. */
+typedef Found = {
+\tfinal text:String;
+\tfinal page:Int;
+\tfinal done:String;
+\tfinal shade:Shade;
+\tfinal rank:Int;
+\tfinal sort:String;
 }
 
 /** What a write handler read from the body. */
@@ -248,13 +289,25 @@ final class Todos {
 \t}
 
 \t/** Changes only the fields that the request sends. */
-\tpublic static function update(id:Int, body:TodoChanges):Todo {
+\tpublic static function update(id:Int, query:UpdateOptions, body:TodoChanges):Todo {
 \t\tfinal todo = show(id);
-\t\treturn {id: id, title: body.title == null ? todo.title : body.title, done: body.done == null ? todo.done : body.done};
+\t\tfinal title = body.title == null ? todo.title : body.title;
+\t\treturn {id: id, title: query.notify == true ? "[notified] " + title : title, done: body.done == null ? todo.done : body.done};
 \t}
 
-\tpublic static function remove(id:Int):Todo {
-\t\treturn {id: id, title: "Removed " + id, done: true};
+\tpublic static function remove(id:Int, query:RemoveOptions):Todo {
+\t\treturn {id: id, title: (query.force ? "Deleted " : "Trashed ") + id, done: true};
+\t}
+
+\tpublic static function search(query:TodoSearch):Found {
+\t\treturn {
+\t\t\ttext: query.text,
+\t\t\tpage: query.page,
+\t\t\tdone: query.done == null ? "any" : query.done ? "yes" : "no",
+\t\t\tshade: query.shade,
+\t\t\trank: query.rank == null ? 0 : query.rank,
+\t\t\tsort: query.sort
+\t\t};
 \t}
 }
 """
@@ -398,24 +451,83 @@ EXPECTED_REGISTER_LINES = [
     "\t\t\t'callback'            => array( self::class, 'create' ),",
     "\t\t\t'permission_callback' => array( self::class, 'can_edit_posts' ),",
     "\t\t) );",
+    # A query value is an argument too: its type, an enum's constants, and
+    # whether WordPress requires it or gives it a default.
     *(
         line
-        for method, callback in (("'PUT'", "replace"), ("'PATCH'", "update"), ("\\WP_REST_Server::DELETABLE", "remove"))
+        for method, callback, query in (
+            ("'PUT'", "replace", ()),
+            ("'PATCH'", "update", ("\t\t\t\t'notify' => array(", "\t\t\t\t\t'type' => 'boolean',", "\t\t\t\t),")),
+            (
+                "\\WP_REST_Server::DELETABLE",
+                "remove",
+                (
+                    "\t\t\t\t'force' => array(",
+                    "\t\t\t\t\t'type'    => 'boolean',",
+                    "\t\t\t\t\t'default' => false,",
+                    "\t\t\t\t),",
+                ),
+            ),
+        )
         for line in (
             "\t\t\\register_rest_route( 'typed-rest/v1', '/todos/(?P<id>\\\\d+)', array(",
             f"\t\t\t'methods'             => {method},",
             f"\t\t\t'callback'            => array( self::class, '{callback}' ),",
             "\t\t\t'permission_callback' => array( self::class, 'can_edit_posts' ),",
             "\t\t\t'args'                => array(",
-            "\t\t\t\t'id' => array(",
+            # The keys are aligned to the longest one.
+            "\t\t\t\t'id'" + " " * (len(query[0]) - len("\t\t\t\t'id' => array(") if query else 0) + " => array(",
             "\t\t\t\t\t'type'    => 'integer',",
             "\t\t\t\t\t'minimum' => -2147483648,",
             "\t\t\t\t\t'maximum' => 2147483647,",
             "\t\t\t\t),",
+            *query,
             "\t\t\t),",
             "\t\t) );",
         )
     ),
+    "\t\t\\register_rest_route( 'typed-rest/v1', '/search', array(",
+    "\t\t\t'methods'             => \\WP_REST_Server::READABLE,",
+    "\t\t\t'callback'            => array( self::class, 'search' ),",
+    "\t\t\t'permission_callback' => '__return_true',",
+    "\t\t\t'args'                => array(",
+    "\t\t\t\t'text'  => array(",
+    "\t\t\t\t\t'type'     => 'string',",
+    "\t\t\t\t\t'required' => true,",
+    "\t\t\t\t),",
+    "\t\t\t\t'page'  => array(",
+    "\t\t\t\t\t'type'    => 'integer',",
+    "\t\t\t\t\t'minimum' => -2147483648,",
+    "\t\t\t\t\t'maximum' => 2147483647,",
+    "\t\t\t\t\t'default' => 1,",
+    "\t\t\t\t),",
+    "\t\t\t\t'done'  => array(",
+    "\t\t\t\t\t'type' => 'boolean',",
+    "\t\t\t\t),",
+    "\t\t\t\t'shade' => array(",
+    "\t\t\t\t\t'type'    => 'string',",
+    "\t\t\t\t\t'enum'    => array(",
+    "\t\t\t\t\t\t'light',",
+    "\t\t\t\t\t\t'dusk; late',",
+    "\t\t\t\t\t),",
+    "\t\t\t\t\t'default' => 'light',",
+    "\t\t\t\t),",
+    # An Int enum keeps the bounds: rest_is_integer accepts "1e400", which (int) turns into 0.
+    "\t\t\t\t'rank'  => array(",
+    "\t\t\t\t\t'type'    => 'integer',",
+    "\t\t\t\t\t'minimum' => -2147483648,",
+    "\t\t\t\t\t'maximum' => 2147483647,",
+    "\t\t\t\t\t'enum'    => array(",
+    "\t\t\t\t\t\t1,",
+    "\t\t\t\t\t\t2,",
+    "\t\t\t\t\t),",
+    "\t\t\t\t),",
+    "\t\t\t\t'sort'  => array(",
+    "\t\t\t\t\t'type'    => 'string',",
+    "\t\t\t\t\t'default' => 'title',",
+    "\t\t\t\t),",
+    "\t\t\t),",
+    "\t\t) );",
 ]
 
 # Hand-written adapter lines: a native WP_REST_Request parameter, an exact type
@@ -474,6 +586,19 @@ EXPECTED_ADAPTER_LINES = [
     "\tpublic static function replace(\\WP_REST_Request $request) {",
     "\tpublic static function update(\\WP_REST_Request $request) {",
     "\tpublic static function remove(\\WP_REST_Request $request) {",
+    # Query values: read from the query string only, which WordPress has
+    # checked and converted, with each default and each type checked again,
+    # before the body and the path values.
+    "\t\t$query = $request->get_query_params();",
+    "\t\t\t'force' => $query['force'] ?? false,",
+    "\t\tif ( ! \\is_bool( $query['force'] ) ) {",
+    "\tpublic static function search(\\WP_REST_Request $request) {",
+    "\t\t\t'page'  => $query['page'] ?? 1,",
+    "\t\t\t'shade' => $query['shade'] ?? 'light',",
+    "\t\t$missing = \\array_keys( \\array_intersect_key( $query, array(",
+    "\t\tif ( ! ( \\is_string( $query['text'] ) && \\wp_is_valid_utf8( $query['text'] ) ) ) {",
+    "\t\tif ( ! ( 'light' === $query['shade'] || 'dusk; late' === $query['shade'] ) ) {",
+    "\t\tif ( null !== $query['rank'] && ! ( 1 === $query['rank'] || 2 === $query['rank'] ) ) {",
     "\tpublic static function can_edit_posts(\\WP_REST_Request $request): bool {",
     "\t\tunset( $request );",
     "\t\treturn \\current_user_can( 'edit_posts' );",
@@ -497,6 +622,30 @@ ROUTE_TAMPERING = (
         "plugin route handler body record has no fields",
     ),
     ('"optional":true,"type":"Bool"', '"optional":"yes","type":"Bool"', "plugin compiler plan optional must be a boolean"),
+    # Query values: a String, Int, Bool or enum abstract field with a fitting
+    # default, under a name that is unique and that neither WordPress, a path
+    # value nor the body uses.
+    (
+        '{"name":"force","presence":{"default":false},"type":"Bool"}',
+        '{"name":"force","presence":{"default":false},"type":{"items":"Bool"}}',
+        "plugin route handler query field force must hold a String, Int, Bool or enum abstract value",
+    ),
+    ('"presence":{"default":false}', '"presence":{"default":"no"}', "plugin route handler query field force has a default that is not a value of its type"),
+    (
+        '"presence":{"default":"light"}',
+        '"presence":{"default":"dark"}',
+        "plugin route handler query field shade has a default that is not a value of its type",
+    ),
+    ('{"name":"force",', '{"name":"_force",', "plugin route handler query field _force has a name that WordPress reads itself"),
+    ('{"name":"force",', '{"name":"id",', "plugin route handler query field id has the name of a path value or a body field"),
+    ('{"name":"notify",', '{"name":"done",', "plugin route handler query field done has the name of a path value or a body field"),
+    ('{"name":"page","presence"', '{"name":"text","presence"', "plugin route handler query field name is not a unique Haxe identifier"),
+    ('"presence":"required"', '"presence":"maybe"', "plugin route query presence must be required, optional, or an object with a default"),
+    (
+        '"query":[{"name":"force","presence":{"default":false},"type":"Bool"}]',
+        '"query":[]',
+        "plugin route handler query record has no fields",
+    ),
     (
         '"namespace":"typed-rest/v1"',
         '"namespace":"/typed-rest/v1"',
@@ -812,7 +961,19 @@ def route_entry(callback: str, permission: object, args: object, method: str = "
 
 INT_ARGUMENT = {"id": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}}
 
-# Hand-written: how WP_REST_Server::get_routes() reports the nine registrations.
+# Hand-written: the args of /search, of PATCH /todos/{id} and of DELETE /todos/{id}, as registered.
+SEARCH_ARGUMENTS = {
+    "text": {"type": "string", "required": True},
+    "page": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647, "default": 1},
+    "done": {"type": "boolean"},
+    "shade": {"type": "string", "enum": ["light", "dusk; late"], "default": "light"},
+    "rank": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647, "enum": [1, 2]},
+    "sort": {"type": "string", "default": "title"},
+}
+UPDATE_ARGUMENTS = {**INT_ARGUMENT, "notify": {"type": "boolean"}}
+REMOVE_ARGUMENTS = {**INT_ARGUMENT, "force": {"type": "boolean", "default": False}}
+
+# Hand-written: how WP_REST_Server::get_routes() reports the registrations.
 EXPECTED_ROUTES = {
     "registration": {"priority": 10, "acceptedArgs": 0},
     "routes": {
@@ -820,8 +981,8 @@ EXPECTED_ROUTES = {
         "/typed-rest/v1/todos/(?P<id>\\d+)": [
             *route_entry("show", [BRIDGE, "can_edit_posts"], INT_ARGUMENT),
             *route_entry("replace", [BRIDGE, "can_edit_posts"], INT_ARGUMENT, "PUT"),
-            *route_entry("update", [BRIDGE, "can_edit_posts"], INT_ARGUMENT, "PATCH"),
-            *route_entry("remove", [BRIDGE, "can_edit_posts"], INT_ARGUMENT, "DELETE"),
+            *route_entry("update", [BRIDGE, "can_edit_posts"], UPDATE_ARGUMENTS, "PATCH"),
+            *route_entry("remove", [BRIDGE, "can_edit_posts"], REMOVE_ARGUMENTS, "DELETE"),
         ],
         "/typed-rest/v1/items/(?P<id>[^/]+)": route_entry("show", "__return_true", INT_ARGUMENT),
         "/typed-rest/v1/greetings/(?P<name>[a-z-]+)": route_entry("greet", "__return_true", {"name": {"type": "string"}}),
@@ -832,6 +993,7 @@ EXPECTED_ROUTES = {
         "/typed-rest/v1/scored": route_entry("scored", "__return_true", []),
         "/typed-rest/v1/swatches": route_entry("swatches", "__return_true", []),
         "/typed-rest/v1/faded": route_entry("faded", "__return_true", []),
+        "/typed-rest/v1/search": route_entry("search", "__return_true", SEARCH_ARGUMENTS),
     },
     "wordpressVersion": "7.0",
 }
@@ -930,6 +1092,7 @@ def check_generated(plugin: Path) -> None:
         "replace(WP_REST_Request):WP_REST_Response|WP_Error",
         "update(WP_REST_Request):WP_REST_Response|WP_Error",
         "remove(WP_REST_Request):WP_REST_Response|WP_Error",
+        "search(WP_REST_Request):WP_REST_Response|WP_Error",
         "can_edit_posts(WP_REST_Request):bool",
     ], manifest["publicBoundary"]
     # The body's records and arrays are built as the private runtime's own HxAnon and Array_hx.
@@ -939,6 +1102,11 @@ def check_generated(plugin: Path) -> None:
         f"\t\t$body = new {private_prefix}\\php\\_Boot\\HxAnon(",
         f"\t\t$record = (array) {private_prefix}\\typed\\rest\\Todos::create( $body );",
         f"\t\t\t$record = (array) {private_prefix}\\typed\\rest\\Todos::replace( $id, $body );",
+        # The query values are one record too, passed after the path values and before the body.
+        f"\t\t$query = new {private_prefix}\\php\\_Boot\\HxAnon( $query );",
+        f"\t\t$record = (array) {private_prefix}\\typed\\rest\\Todos::search( $query );",
+        f"\t\t\t$record = (array) {private_prefix}\\typed\\rest\\Todos::remove( $id, $query );",
+        f"\t\t\t$record = (array) {private_prefix}\\typed\\rest\\Todos::update( $id, $query, $body );",
     ):
         assert line in lines, line
 
@@ -1077,6 +1245,7 @@ ALL_LINE = source_line(TODOS_SOURCE, chr(9) + "public static function all(")
 FADED_LINE = source_line(TODOS_SOURCE, chr(9) + "public static function faded(")
 CREATE_LINE = source_line(TODOS_SOURCE, chr(9) + "public static function create(")
 REMOVE_LINE = source_line(TODOS_SOURCE, chr(9) + "public static function remove(")
+SEARCH_LINE = source_line(TODOS_SOURCE, chr(9) + "public static function search(")
 
 # Rewrites that the plan reader accepts, each a list of (text in the
 # SDK-written plan, replacement) applied in order, then the expected code,
@@ -1105,9 +1274,9 @@ COMPILE_TAMPERING = (
     (
         [
             (
-                '"methodName":"faded","nullable":false,"parameters":[],"response":{"items":[{"name":"name","type":"String"},'
+                '"methodName":"faded","nullable":false,"parameters":[],"query":null,"response":{"items":[{"name":"name","type":"String"},'
                 '{"name":"shade","type":{"strings":["light","dusk; late"]}}]}',
-                '"methodName":"faded","nullable":false,"parameters":[],"response":{"items":[{"name":"name","type":"String"},'
+                '"methodName":"faded","nullable":false,"parameters":[],"query":null,"response":{"items":[{"name":"name","type":"String"},'
                 '{"name":"shade","type":{"strings":["light","faded"]}}]}',
             )
         ],
@@ -1146,6 +1315,26 @@ COMPILE_TAMPERING = (
         "WPHX7005: The plugin plan passes `typed.rest.Todos.create` the JSON body "
         '`{?note:String,shade:String in ["light","dusk\\u003b late"],tags:Array<String>,?title:String}`, but its `body` has '
         'type `{?note:String,shade:String in ["light","dusk\\u003b late"],tags:Array<String>,title:String}`. Fix: ',
+    ),
+    # A planned default differs from the handler's @:default; the generated
+    # PHP would give the handler another value than its source declares.
+    (
+        [('"presence":{"default":false}', '"presence":{"default":true}')],
+        "WPHX7005",
+        f"src/typed/rest/Todos.hx:{REMOVE_LINE}:",
+        "WPHX7005: The plugin plan passes `typed.rest.Todos.remove` the query values `{force:Bool=true}`, but its `query` "
+        "is the record `{force:Bool=false}`. Fix: ",
+    ),
+    # A planned query value changes type; the adapter would pass an Int where the handler reads a String.
+    (
+        [('{"name":"text","presence":"required","type":"String"}', '{"name":"text","presence":"required","type":"Int"}')],
+        "WPHX7005",
+        f"src/typed/rest/Todos.hx:{SEARCH_LINE}:",
+        "WPHX7005: The plugin plan passes `typed.rest.Todos.search` the query values "
+        '`{?done:Bool,page:Int=1,?rank:Int in [1,2],shade:String in ["light","dusk\\u003b late"]="light",sort:String="title",text:Int}`, '
+        "but its `query` is the record "
+        '`{?done:Bool,page:Int=1,?rank:Int in [1,2],shade:String in ["light","dusk\\u003b late"]="light",sort:String="title",text:String}`. '
+        "Fix: ",
     ),
     # The callback parameter is renamed; its type still fits the contract.
     (
@@ -1204,8 +1393,8 @@ def reject_compile_drift(helpers, runtime, project: Path) -> list[str]:
 
 
 # Rewrites that the plan reader accepts and that change how many values a
-# handler takes: the body planned away, or a body planned for a handler that
-# takes none. The private compile calls each planned handler with the planned
+# handler takes: the body or the query values planned away, or planned for a
+# handler that takes none. The private compile calls each planned handler with the planned
 # values, so Haxe refuses the call; the build publishes nothing.
 NEW_TODO_BODY = (
     '"body":[{"name":"title","optional":false,"type":"String"},{"name":"note","optional":true,"type":"String"},'
@@ -1213,6 +1402,12 @@ NEW_TODO_BODY = (
 )
 ARITY_TAMPERING = (
     (NEW_TODO_BODY, '"body":null'),
+    # The query values planned away, or planned for a handler that takes none.
+    ('"query":[{"name":"force","presence":{"default":false},"type":"Bool"}]', '"query":null'),
+    (
+        '"methodName":"all","nullable":false,"parameters":[],"query":null',
+        '"methodName":"all","nullable":false,"parameters":[],"query":[{"name":"page","presence":"optional","type":"Int"}]',
+    ),
     (
         f'"body":null,"className":"typed.rest.Todos","endColumn":3,"endLine":{REMOVE_LINE + 2},"methodName":"remove"',
         f'"body":[{{"name":"why","optional":false,"type":"String"}}],"className":"typed.rest.Todos","endColumn":3,"endLine":{REMOVE_LINE + 2},'
@@ -1531,7 +1726,8 @@ WRITE_CASES = (
     ("author", "PATCH", "/typed-rest/v1/todos/7", json_body({"done": True}), 200, {"id": 7, "title": "Todo 7", "done": True}),
     ("author", "PATCH", "/typed-rest/v1/todos/8", json_body({"title": "Eight", "done": None}), 200, {"id": 8, "title": "Eight", "done": True}),
     ("author", "PATCH", "/typed-rest/v1/todos/7", json_body({}), 200, {"id": 7, "title": "Todo 7", "done": False}),
-    ("author", "DELETE", "/typed-rest/v1/todos/7", None, 200, {"id": 7, "title": "Removed 7", "done": True}),
+    # A DELETE without ?force reads its default, false.
+    ("author", "DELETE", "/typed-rest/v1/todos/7", None, 200, {"id": 7, "title": "Trashed 7", "done": True}),
     # WordPress parses a JSON body before the permission check and answers 400 for one that does not parse.
     ("author", "POST", "/typed-rest/v1/todos", (b'{"title":', "application/json"), 400,
      {"code": "rest_invalid_json", "message": "Invalid JSON body passed.",
@@ -1585,11 +1781,125 @@ COOKIE_CASES = (
     ("forged", "POST", "/typed-rest/v1/todos", "", json_body(NEW_TODO), 403, COOKIE_INVALID_NONCE),
     ("forged", "DELETE", "/typed-rest/v1/todos/7", "", None, 403, COOKIE_INVALID_NONCE),
     ("none", "GET", "/typed-rest/v1/todos/7", "_method=DELETE", None, 401, {**FORBIDDEN, "data": {"status": 401}}),
-    ("query", "GET", "/typed-rest/v1/todos/7", "_method=DELETE", None, 200, {"id": 7, "title": "Removed 7", "done": True}),
+    ("query", "GET", "/typed-rest/v1/todos/7", "_method=DELETE", None, 200, {"id": 7, "title": "Trashed 7", "done": True}),
 )
 
 # A nonce that has the form of one but that WordPress never gave this user.
 FORGED_NONCE = "0123456789"
+
+
+def query_refused(*invalid: tuple[str, str, str, object]) -> dict[str, object]:
+    """WordPress's 400 for query values that fail their args schema: each (name, detail code, message, detail data)."""
+    return {
+        "code": "rest_invalid_param",
+        "message": "Invalid parameter(s): " + ", ".join(name for name, _, _, _ in invalid),
+        "data": {
+            "status": 400,
+            "params": {name: message for name, _, message, _ in invalid},
+            "details": {name: {"code": code, "message": message, "data": data} for name, code, message, data in invalid},
+        },
+    }
+
+
+def not_of_type(name: str, schema_type: str) -> tuple[str, str, str, object]:
+    return (name, "rest_invalid_type", f"{name} is not of type {schema_type}.", {"param": name})
+
+
+def in_body(name: str) -> dict[str, object]:
+    return {"code": "rest_invalid_param", "message": "Query value(s) sent in the request body: " + name + ". Send them in the query string.", "data": {"status": 400}}
+
+
+IN_BODY_TEXT = in_body("text")
+IN_BODY_FORCE = in_body("force")
+
+
+def found(text: str, page: int = 1, done: str = "any", shade: str = "light", rank: int = 0, sort: str = "title") -> dict[str, object]:
+    return {"text": text, "page": page, "done": done, "shade": shade, "rank": rank, "sort": sort}
+
+
+# (user or None, method, path, query string, JSON body or None, expected
+# status, expected JSON), hand-written from the handlers in TODOS_SOURCE and
+# the WordPress 7.0 source named in the module docstring. WordPress checks
+# and converts each query value against the args that the route registers
+# before the permission check and the handler: an integer such as `5.0` or
+# a boolean such as `FALSE` (rest_is_integer, rest_is_boolean), a value
+# outside an enum's constants (rest_validate_enum), a required value left
+# out (has_valid_params). The handler reads the converted values, with the
+# defaults for the values left out.
+QUERY_CASES = (
+    (None, "GET", "/typed-rest/v1/search", "text=soup&page=2&done=true&shade=dusk%3B%20late&rank=2&sort=date", None, 200,
+     found("soup", 2, "yes", "dusk; late", 2, "date")),
+    # Defaults: page 1, shade light, sort title; done and rank are left out.
+    (None, "GET", "/typed-rest/v1/search", "text=soup", None, 200, found("soup")),
+    # WordPress's own conversions of the text of a query string.
+    (None, "GET", "/typed-rest/v1/search", "text=s%C3%BCppe&page=5.0&done=FALSE&rank=1", None, 200, found("süppe", 5, "no", rank=1)),
+    # An empty value is a value; names that the route does not declare are not read.
+    (None, "GET", "/typed-rest/v1/search", "text=&colour=red", None, 200, found("")),
+    # WordPress reads _fields itself, which is why a query field may not be named so.
+    (None, "GET", "/typed-rest/v1/search", "text=soup&_fields=page", None, 200, {"page": 1}),
+    (None, "GET", "/typed-rest/v1/search", "", None, 400,
+     {"code": "rest_missing_callback_param", "message": "Missing parameter(s): text", "data": {"status": 400, "params": ["text"]}}),
+    (None, "GET", "/typed-rest/v1/search", "text=soup&page=two", None, 400, query_refused(not_of_type("page", "integer"))),
+    (None, "GET", "/typed-rest/v1/search", "text=soup&page=2147483648", None, 400,
+     query_refused(("page", "rest_out_of_bounds", "page must be between -2147483648 (inclusive) and 2147483647 (inclusive)", None))),
+    (None, "GET", "/typed-rest/v1/search", "text=soup&done=yes", None, 400, query_refused(not_of_type("done", "boolean"))),
+    (None, "GET", "/typed-rest/v1/search", "text=soup&page=two&done=yes", None, 400,
+     query_refused(not_of_type("page", "integer"), not_of_type("done", "boolean"))),
+    (None, "GET", "/typed-rest/v1/search", "text=soup&shade=dark", None, 400,
+     query_refused(("shade", "rest_not_in_enum", "shade is not one of light and dusk; late.", None))),
+    (None, "GET", "/typed-rest/v1/search", "text=soup&rank=3", None, 400,
+     query_refused(("rank", "rest_not_in_enum", "rank is not one of 1 and 2.", None))),
+    (None, "GET", "/typed-rest/v1/search", "text%5B%5D=soup", None, 400, query_refused(not_of_type("text", "string"))),
+    # The lower bound of an Int, and an Int enum's text that WordPress reads as a number.
+    (None, "GET", "/typed-rest/v1/search", "text=soup&page=-2147483649", None, 400,
+     query_refused(("page", "rest_out_of_bounds", "page must be between -2147483648 (inclusive) and 2147483647 (inclusive)", None))),
+    (None, "GET", "/typed-rest/v1/search", "text=soup&rank=2.0", None, 200, found("soup", rank=2)),
+    # rest_is_integer accepts 1e400 (INF), which (int) would make 0; the bounds refuse it.
+    (None, "GET", "/typed-rest/v1/search", "text=soup&rank=1e400", None, 400,
+     query_refused(("rank", "rest_out_of_bounds", "rank must be between -2147483648 (inclusive) and 2147483647 (inclusive)", None))),
+    # WordPress's string schema takes any bytes; the generated PHP refuses text that is not UTF-8.
+    (None, "GET", "/typed-rest/v1/search", "text=%FF", None, 400,
+     {"code": "rest_invalid_param", "message": "Invalid parameter(s): text", "data": {"status": 400}}),
+    # WordPress checks a value of a query name in a JSON or form body too, and
+    # its required check accepts it; the handler reads the query string only,
+    # so the generated PHP refuses a query value sent in the body.
+    (None, "GET", "/typed-rest/v1/search", "", json_body({"text": "soup"}), 400, IN_BODY_TEXT),
+    # DELETE options: ?force=true deletes, ?force=0 and no force trash.
+    ("author", "DELETE", "/typed-rest/v1/todos/7", "force=true", None, 200, {"id": 7, "title": "Deleted 7", "done": True}),
+    ("author", "DELETE", "/typed-rest/v1/todos/7", "force=0", None, 200, {"id": 7, "title": "Trashed 7", "done": True}),
+    # apiFetch sends `data` as a JSON body: force there would be checked by WordPress and then not read.
+    ("author", "DELETE", "/typed-rest/v1/todos/7", "", json_body({"force": True}), 400, IN_BODY_FORCE),
+    ("author", "DELETE", "/typed-rest/v1/todos/7", "", (b"force=1", "application/x-www-form-urlencoded"), 400, IN_BODY_FORCE),
+    ("author", "DELETE", "/typed-rest/v1/todos/7", "force=true", json_body({"reason": "old"}), 200, {"id": 7, "title": "Deleted 7", "done": True}),
+    # WordPress checks the query values before the permission.
+    (None, "DELETE", "/typed-rest/v1/todos/7", "force=maybe", None, 400, query_refused(not_of_type("force", "boolean"))),
+    (None, "DELETE", "/typed-rest/v1/todos/7", "force=true", None, 401, {**FORBIDDEN, "data": {"status": 401}}),
+    # A path value, query values and a JSON body in one request.
+    ("author", "PATCH", "/typed-rest/v1/todos/7", "notify=1", json_body({"done": True}), 200,
+     {"id": 7, "title": "[notified] Todo 7", "done": True}),
+)
+
+# Hand-written from WP_REST_Server::get_data_for_route: the namespace index
+# lists each endpoint's args with the schema keywords it registers, and
+# required as a boolean for each.
+INDEX_SEARCH = {"methods": ["GET"], "args": {name: {**schema, "required": schema.get("required", False)} for name, schema in SEARCH_ARGUMENTS.items()}}
+INDEX_REMOVE = {"methods": ["DELETE"], "args": {name: {**schema, "required": False} for name, schema in REMOVE_ARGUMENTS.items()}}
+
+
+def exercise_queries(base_url: str, users: dict[str, dict[str, object]]) -> list[dict[str, object]]:
+    observed = []
+    for user, method, path, query, payload, expected_status, expected_body in QUERY_CASES:
+        body, content_type = payload if payload is not None else (None, None)
+        credentials = None if user is None else users[user]
+        status, answer = send(base_url, method, path, query, body=body, content_type=content_type, credentials=credentials)
+        assert (status, answer) == (expected_status, expected_body), (user, method, path, query, status, answer)
+        observed.append({"user": user or "anonymous", "method": method, "path": path + ("?" + query if query else ""), "status": status})
+    status, index = send(base_url, "GET", "/typed-rest/v1")
+    assert status == 200, (status, index)
+    assert index["routes"]["/typed-rest/v1/search"]["endpoints"] == [INDEX_SEARCH], index["routes"]["/typed-rest/v1/search"]
+    endpoints = index["routes"]["/typed-rest/v1/todos/(?P<id>\\d+)"]["endpoints"]
+    assert endpoints[3] == INDEX_REMOVE, endpoints
+    return observed
 
 
 def exercise_writes(base_url: str, users: dict[str, dict[str, object]]) -> list[dict[str, object]]:
@@ -1645,6 +1955,7 @@ def exercise_wordpress(package: Path, files: dict[str, str], scratch: Path) -> d
         key_order = json_key_order(base_url, "/typed-rest/v1/scored")
         assert key_order == SCORED_KEY_ORDER, key_order
         writes = exercise_writes(base_url, users)
+        queries = exercise_queries(base_url, users)
         # Deactivate and delete as the Plugins screen does; the routes go with the plugin.
         remove_plugin(lane, was_active=True)
         status, _, body = request(base_url, "/typed-rest/v1/greetings/ada-lovelace", "", None)
@@ -1659,6 +1970,7 @@ def exercise_wordpress(package: Path, files: dict[str, str], scratch: Path) -> d
             "declaredHooks": sorted(hooks["steps"]),
             "requests": observed,
             "writes": writes,
+            "queries": queries,
             "removal": "deactivated-deleted-routes-gone",
         }
     finally:

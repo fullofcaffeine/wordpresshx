@@ -1,0 +1,366 @@
+package wordpresshx.cli.project;
+
+import reflaxe.php.ir.PhpArrayEntry;
+import reflaxe.php.ir.PhpDocParameter;
+import reflaxe.php.ir.PhpDocType;
+import reflaxe.php.ir.PhpExpr;
+import reflaxe.php.ir.PhpIdentifier;
+import reflaxe.php.ir.PhpMethod;
+import reflaxe.php.ir.PhpMethodDoc;
+import reflaxe.php.ir.PhpParameter;
+import reflaxe.php.ir.PhpStmt;
+import reflaxe.php.ir.PhpType;
+import reflaxe.php.ir.PhpVisibility;
+import wordpress.hx.compiler.php.profile.WordPressHookKind;
+import wordpress.hx.compiler.php.profile.WordPressHookRegistration;
+import wordpresshx.plan.PhpTargetRules;
+import wordpresshx.plan.PluginPlan;
+import wordpresshx.plan.PluginPlanRules;
+
+/**
+	Native registration of a plugin's post types and their post meta.
+
+	`register_post_types`, on `init`, calls `register_post_type` for each
+	type: public, in the REST API (so in the block editor), with the
+	type's labels, translated with the plugin's slug as the text domain as
+	core translates its own, its URL slug as the rewrite slug, and its
+	editor features. Then `register_post_meta` for each of its meta values:
+	single, with its type, label and default, in the type's REST API with
+	the schema of its type (an `Int` also with Haxe's range), and with a
+	generated sanitize callback and a generated auth callback.
+
+	The plugin's main file registers `activate_post_types` and
+	`deactivate_post_types` with `register_activation_hook` and
+	`register_deactivation_hook`. WordPress activates a plugin after
+	`init`, so the first registers the types itself before it flushes the
+	rewrite rules, which then hold the types' URLs; the second unregisters
+	them before it flushes, so the rules no longer hold them.
+
+	Each sanitize callback (`meta_sanitize_<type>_<field>`) accepts its value
+	loosely, like a hook adapter: the REST API passes values that its
+	schema validated, but other code can call `update_post_meta` with any
+	value. A value of the meta's type goes through the field's typed Haxe
+	method, in the private runtime, or is stored as it is. A `Bool` also
+	takes the forms WordPress stores and copies (`'1'`, `''`, `'0'`, `1`,
+	`0`) and is stored as `'1'` or `'0'`, and an `Int` takes its canonical
+	decimal text, as for a hook argument. WordPress does not pass the post
+	to a sanitize callback, so the stored value cannot be kept: any other
+	value, and an `Int` method's result outside Haxe's range, is stored as
+	the field's default, and `_doing_it_wrong()` reports it. So every
+	stored value is one that the meta's REST schema accepts.
+
+	Each auth callback (`meta_auth_<type>_<field>`) answers whether a user
+	may add, change, or delete the value: only when the user may edit the
+	post (`edit_post`), and has the field's capability when it has one.
+	WordPress asks it through `map_meta_cap` for `add_post_meta`,
+	`edit_post_meta`, and `delete_post_meta`, which also requires
+	`edit_post` itself; the REST API checks those capabilities before it
+	writes or deletes a meta value. The keys are protected (they start
+	with `_`) by default, and without an auth callback WordPress would
+	refuse every REST write of a protected key. Like any plugin's, its
+	answer is the default that later filters on the same hook, and
+	WordPress's own capability filters, can still change.
+**/
+class PluginContentAdapter {
+	/** The native registration of the generated `register_post_types`; empty when the plugin has no post type. */
+	public static function registrations(plan:PluginPlan):Array<WordPressHookRegistration> {
+		if (plan.postTypes.length == 0) {
+			return [];
+		}
+		return [
+			new WordPressHookRegistration(Action, "init", id(PhpTargetRules.postTypeRegistrationMethods()[0]), 10, 0)
+		];
+	}
+
+	/** The generated methods' logical signatures, in declaration order, for the private runtime manifest. */
+	public static function signatures(plan:PluginPlan):Array<String> {
+		if (plan.postTypes.length == 0) {
+			return [];
+		}
+		final result = [for (name in PhpTargetRules.postTypeRegistrationMethods()) name + "():void"];
+		for (postType in plan.postTypes) {
+			for (meta in postType.meta) {
+				// The value's type, and what the callback stores: a Bool as '1' or '0'.
+				final stored = switch meta.kind {
+					case BoolMeta(_): "string";
+					case StringMeta(_) | IntMeta(_): phpTypeName(meta.kind);
+				};
+				result.push(PhpTargetRules.metaSanitizeMethod(postType.name, meta.field) + "(" + phpTypeName(meta.kind) + "):" + stored);
+				result.push(PhpTargetRules.metaAuthMethod(postType.name, meta.field) + "(bool,string,int,int):bool");
+			}
+		}
+		return result;
+	}
+
+	/**
+		Every generated method: the three registration methods, then each
+		meta value's sanitize and auth callbacks; `privateClass` maps a Haxe
+		class to its PHP class in the private runtime.
+	**/
+	public static function methods(plan:PluginPlan, privateClass:String->String):Array<PhpMethod> {
+		if (plan.postTypes.length == 0) {
+			return [];
+		}
+		final pluginSource = PluginPhpTarget.source(plan.location);
+		final names = PhpTargetRules.postTypeRegistrationMethods();
+		final register:Array<PhpStmt> = [];
+		final unregister:Array<PhpStmt> = [];
+		final callbacks:Array<PhpMethod> = [];
+		for (postType in plan.postTypes) {
+			register.push(PhpExprStmt(PhpFunctionCall("\\register_post_type", [PhpString(postType.name), postTypeArguments(plan, postType)])));
+			unregister.push(PhpExprStmt(PhpFunctionCall("\\unregister_post_type", [PhpString(postType.name)])));
+			for (meta in postType.meta) {
+				final sanitizeMethod = PhpTargetRules.metaSanitizeMethod(postType.name, meta.field);
+				final authMethod = PhpTargetRules.metaAuthMethod(postType.name, meta.field);
+				register.push(PhpExprStmt(PhpFunctionCall("\\register_post_meta", [
+					PhpString(postType.name),
+					PhpString(meta.key),
+					PhpLongArray([
+						entry("type", PhpString(metaType(meta.kind))),
+						entry("label", translated(plan, meta.label)),
+						entry("single", PhpBool(true)),
+						entry("default", defaultValue(meta.kind)),
+						entry("show_in_rest", restExposure(meta.kind)),
+						entry("sanitize_callback", selfCallable(sanitizeMethod)),
+						entry("auth_callback", selfCallable(authMethod))
+					])
+				])));
+				final callback = meta.sanitize;
+				callbacks.push(sanitize(plan, postType, meta, sanitizeMethod, callback == null ? null : privateClass(callback.className)));
+				callbacks.push(auth(postType, meta, authMethod));
+			}
+		}
+		final flush = PhpExprStmt(PhpFunctionCall("\\flush_rewrite_rules", []));
+		return [
+			new PhpMethod(PhpPublic, true, false, id(names[0]), [], pluginSource, PhpVoidType, register),
+			new PhpMethod(PhpPublic, true, false, id(names[1]), [], pluginSource, PhpVoidType, [PhpExprStmt(PhpStaticCall("self", names[0], [])), flush]),
+			new PhpMethod(PhpPublic, true, false, id(names[2]), [], pluginSource, PhpVoidType, unregister.concat([flush]))
+		].concat(callbacks);
+	}
+
+	/** The arguments of one `register_post_type`, in the order of its documentation. */
+	static function postTypeArguments(plan:PluginPlan, postType:PluginPostType):PhpExpr {
+		final entries = [
+			entry("labels", PhpLongArray([
+				for (label in PluginPlanRules.postTypeLabels(postType.singular, postType.plural, postType.hierarchical))
+					entry(label.key, translated(plan, label.text))
+			])),
+			entry("public", PhpBool(true)),
+			entry("hierarchical", PhpBool(postType.hierarchical)),
+			entry("show_in_rest", PhpBool(true))
+		];
+		if (postType.menuIcon != "") {
+			entries.push(entry("menu_icon", PhpString("dashicons-" + postType.menuIcon)));
+		}
+		// WordPress gives an empty array its default features, title and editor; false gives none.
+		entries.push(entry("supports", postType.supports.length == 0 ? PhpBool(false) : PhpLongArray([
+			for (support in postType.supports)
+				{key: null, value: PhpString(support)}
+		])));
+		entries.push(entry("has_archive", PhpBool(postType.hasArchive)));
+		entries.push(entry("rewrite", PhpLongArray([entry("slug", PhpString(postType.slug))])));
+		return PhpLongArray(entries);
+	}
+
+	/** The REST exposure of a meta value: its type's schema, which for an `Int` also holds Haxe's range. */
+	static function restExposure(kind:PluginMetaKind):PhpExpr {
+		return switch kind {
+			case IntMeta(_): PhpLongArray([
+					entry("schema", PhpLongArray([
+						entry("minimum", PhpInt(PluginPlanRules.MIN_META_INT)),
+						entry("maximum", PhpInt(PluginPlanRules.MAX_META_INT))
+					]))
+				]);
+			case StringMeta(_) | BoolMeta(_): PhpBool(true);
+		};
+	}
+
+	/**
+		One meta value's sanitize callback. A value of the meta's type goes
+		through the field's typed Haxe method in `privateClass`, or is stored
+		as it is when the field has none. Stock Haxe does not keep an `Int`
+		within 32 bits on PHP, so the method's `Int` result is checked too.
+		A `Bool` is stored as `'1'` or `'0'`: WordPress would store `false`
+		as `''`, which its REST API refuses to reset with null. Every other
+		value is reported, once for each call, and stored as the default, as
+		`PluginHookAdapter` reports a mismatch.
+	**/
+	static function sanitize(plan:PluginPlan, postType:PluginPostType, meta:PluginPostMeta, name:String, privateClass:Null<String>):PhpMethod {
+		final callback = meta.sanitize;
+		final source = PluginPhpTarget.source(callback == null ? meta.location : callback.location);
+		final value = PhpVar("value");
+		final haxeMethod = callback == null || privateClass == null ? null : {className: privateClass, methodName: callback.methodName};
+		final call = (accepted:PhpExpr) -> haxeMethod == null ? accepted : PhpStaticCall("\\" + haxeMethod.className, haxeMethod.methodName, [accepted]);
+		final stored = (flag:Bool) -> haxeMethod == null ? PhpString(flag ? "1" : "0") : PhpTernary(PhpCastBool(call(PhpBool(flag))), PhpString("1"),
+			PhpString("0"));
+		final accepted:Array<PhpStmt> = switch meta.kind {
+			case StringMeta(_):
+				[
+					PhpIf(PhpFunctionCall("\\is_string", [value]), [PhpReturn(haxeMethod == null ? value : PhpCastString(call(value)))])
+				];
+			case BoolMeta(_): [
+					PhpIf(any([
+						PhpBinop("===", PhpBool(true), value),
+						PhpBinop("===", PhpString("1"), value),
+						PhpBinop("===", PhpInt(1), value)
+					]), [PhpReturn(stored(true))]),
+					PhpIf(any([
+						PhpBinop("===", PhpBool(false), value),
+						PhpBinop("===", PhpString(""), value),
+						PhpBinop("===", PhpString("0"), value),
+						PhpBinop("===", PhpInt(0), value)
+					]), [PhpReturn(stored(false))])
+				];
+			case IntMeta(_) if (haxeMethod == null): [
+					PhpIf(PluginHookAdapter.hookIntCheck(null, value), [PhpReturn(PhpCastInt(value))])
+				];
+			case IntMeta(_): [
+					PhpIf(PluginHookAdapter.hookIntCheck(null, value), [
+						PhpLocal(SANITIZED, call(PhpCastInt(value))),
+						PhpIf(PluginHookAdapter.typeCheck(null, HookInt, PhpVar(SANITIZED)), [PhpReturn(PhpVar(SANITIZED))])
+					])
+				];
+		};
+		final kind = switch meta.kind {
+			case StringMeta(_): "text";
+			case BoolMeta(_): "a Bool";
+			case IntMeta(_): "an Int from -2147483648 to 2147483647";
+		};
+		final returned = switch meta.kind {
+			case IntMeta(_) if (haxeMethod != null): ", or its sanitize method returned one";
+			case _: "";
+		};
+		final message = plan.name + " (" + plan.slug + "): the post meta " + meta.key + " of the post type " + postType.name
+			+ " was given a value that is not " + kind + returned + "; its default was stored.";
+		final reporting = PhpStaticProperty("self", PluginHookAdapter.REPORTING);
+		final report = PhpExprStmt(PhpFunctionCall("\\_doing_it_wrong", [
+			PhpString(plan.php.namespace + "\\PrivateBridge::" + name),
+			PhpString(message),
+			PhpString(plan.version)
+		]));
+		final fallback = PhpReturn(storedDefault(meta.kind));
+		// PHP's finally, written as a catch that clears the flag and rethrows.
+		final body = accepted.concat([
+			PhpIf(reporting, [fallback]),
+			PhpAssign(reporting, PhpBool(true)),
+			PhpTryCatch([report], "\\Throwable", "error", [PhpAssign(reporting, PhpBool(false)), PhpThrow(PhpVar("error"))]),
+			PhpAssign(reporting, PhpBool(false)),
+			fallback
+		]);
+		final summary = (callback == null ? "Stores " + kind : "Calls " + callback.methodName + " for " + kind) + " given to the post meta " + meta.key;
+		final documentation = new PhpMethodDoc(summary + (meta.kind.match(BoolMeta(_)) ? ", as '1' or '0'" : "") + "; otherwise stores its default.", [
+			new PhpDocParameter(id("value"), PhpDocType.mixed(), "Value to store for the post meta.")
+		]);
+		return new PhpMethod(PhpPublic, true, false, id(name), [PhpParameter.named(id("value"), null, false, false, PhpNull)], source, storedType(meta.kind),
+			body, null, documentation);
+	}
+
+	/** The local that holds the result of a field's Haxe sanitize method for an `Int`. */
+	static inline final SANITIZED = "sanitized";
+
+	/**
+		One meta value's auth callback, which WordPress passes `$allowed`,
+		`$meta_key`, `$object_id`, `$user_id`, `$cap` and `$caps`. It answers
+		from the post and the user only: `$allowed`, false for a protected
+		key, is not read. A user or post ID that is not a positive integer
+		(or its canonical decimal text) is refused, so a value that PHP would
+		turn into the ID 1, or 0, which `get_post` reads as the current post,
+		never names a user or a post. Filters that run after it, and
+		WordPress's own capability filters, can still change the answer.
+	**/
+	static function auth(postType:PluginPostType, meta:PluginPostMeta, name:String):PhpMethod {
+		final user = PhpCastInt(PhpVar("user_id"));
+		var check = PhpBinop("&&", PhpParenthesized(positiveId(PhpVar("user_id"))), PhpParenthesized(positiveId(PhpVar("object_id"))));
+		check = PhpBinop("&&", check, PhpFunctionCall("\\user_can", [user, PhpString("edit_post"), PhpCastInt(PhpVar("object_id"))]));
+		final capability = meta.capability;
+		if (capability != null) {
+			check = PhpBinop("&&", check, PhpFunctionCall("\\user_can", [user, PhpString(capability)]));
+		}
+		final who = "when the user may edit the post" + (capability == null ? "" : " and has the capability " + capability);
+		final documentation = new PhpMethodDoc("Allows a user to add, change or delete the post meta " + meta.key + " of a " + postType.name + " only "
+			+ who + ".", [
+				new PhpDocParameter(id("allowed"), PhpDocType.mixed(), "Whether WordPress allows it so far; not read."),
+				new PhpDocParameter(id("meta_key"), PhpDocType.mixed(), "The meta key; not read."),
+				new PhpDocParameter(id("object_id"), PhpDocType.mixed(), "The post ID."),
+				new PhpDocParameter(id("user_id"), PhpDocType.mixed(), "The user ID.")
+			]);
+		return new PhpMethod(PhpPublic, true, false, id(name), [
+			PhpParameter.named(id("allowed"), null, false, false, PhpBool(false)),
+			PhpParameter.named(id("meta_key"), null, false, false, PhpString("")),
+			PhpParameter.named(id("object_id"), null, false, false, PhpInt(0)),
+			PhpParameter.named(id("user_id"), null, false, false, PhpInt(0))
+		], PluginPhpTarget.source(meta.location), PhpBoolType,
+			[PhpReturn(check)], null, documentation);
+	}
+
+	/** A PHP condition that holds when `value` is a positive int, or the canonical decimal text of one. */
+	static function positiveId(value:PhpExpr):PhpExpr {
+		final canonical = PhpParenthesized(PhpBinop("&&", PhpFunctionCall("\\is_string", [value]), PhpBinop("===", PhpCastString(PhpCastInt(value)), value)));
+		return PhpBinop("&&", PhpParenthesized(PhpBinop("||", PhpFunctionCall("\\is_int", [value]), canonical)), PhpBinop(">", PhpCastInt(value), PhpInt(0)));
+	}
+
+	/** The PHP type that a sanitize callback returns: a `Bool` is stored as `'1'` or `'0'`. */
+	static function storedType(kind:PluginMetaKind):PhpType {
+		return switch kind {
+			case StringMeta(_) | BoolMeta(_): PhpStringType;
+			case IntMeta(_): PhpIntType;
+		};
+	}
+
+	/** The default as a sanitize callback stores it. */
+	static function storedDefault(kind:PluginMetaKind):PhpExpr {
+		return switch kind {
+			case BoolMeta(value): PhpString(value ? "1" : "0");
+			case StringMeta(_) | IntMeta(_): defaultValue(kind);
+		};
+	}
+
+	static function metaType(kind:PluginMetaKind):String {
+		return switch kind {
+			case StringMeta(_): "string";
+			case BoolMeta(_): "boolean";
+			case IntMeta(_): "integer";
+		};
+	}
+
+	static function phpTypeName(kind:PluginMetaKind):String {
+		return switch kind {
+			case StringMeta(_): "string";
+			case BoolMeta(_): "bool";
+			case IntMeta(_): "int";
+		};
+	}
+
+	static function defaultValue(kind:PluginMetaKind):PhpExpr {
+		return switch kind {
+			case StringMeta(text): PhpString(text);
+			case BoolMeta(value): PhpBool(value);
+			case IntMeta(value): PhpInt(value);
+		};
+	}
+
+	static function any(conditions:Array<PhpExpr>):PhpExpr {
+		var result = conditions[0];
+		for (index in 1...conditions.length) {
+			result = PhpBinop("||", result, conditions[index]);
+		}
+		return result;
+	}
+
+	static function selfCallable(method:String):PhpExpr {
+		return PhpCallableArray(PhpClassConst("self", "class"), id(method));
+	}
+
+	/** `__( text, slug )`: the text in the site's language, as core translates its own post type labels. */
+	static function translated(plan:PluginPlan, text:String):PhpExpr {
+		return PhpFunctionCall("\\__", [PhpString(text), PhpString(plan.slug)]);
+	}
+
+	static function entry(key:String, value:PhpExpr):PhpArrayEntry {
+		return {key: PhpString(key), value: value};
+	}
+
+	static function id(value:String):PhpIdentifier {
+		return PhpIdentifier.named(value);
+	}
+}

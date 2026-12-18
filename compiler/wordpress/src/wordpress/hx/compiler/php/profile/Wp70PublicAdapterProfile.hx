@@ -96,20 +96,54 @@ class Wp70PublicAdapterProfile {
 	}
 
 	/**
-		The argument's JSON schema. With a `type` and no `sanitize_callback`,
-		WordPress runs `rest_parse_request_arg`, which answers 400
-		`rest_invalid_param` for a value outside the schema and converts the
-		accepted value before the permission and route callbacks run.
+		The argument's JSON schema: its `type`, the bounds of an `Int` or the
+		values of an `enum`, then `required` or `default`. With a `type` and
+		no `sanitize_callback`, WordPress runs `rest_parse_request_arg`, which
+		answers 400 `rest_invalid_param` for a value outside the schema and
+		converts the accepted value before the permission and route callbacks
+		run. `has_valid_params` answers 400 `rest_missing_callback_param` for
+		a `required` argument that the request leaves out, and
+		`match_request_to_handler` gives the request each `default`.
 	**/
 	static function argumentSchema(argument:WordPressRestArgument):PhpExpr {
-		return switch argument.type {
-			case RestInt32: PhpLongArray([
+		final schema = switch argument.type {
+			case RestInt32: [
 					entry("type", PhpString("integer")),
 					entry("minimum", PhpInt(WordPressRestArgument.INT32_MINIMUM)),
 					entry("maximum", PhpInt(WordPressRestArgument.INT32_MAXIMUM))
-				]);
-			case RestString: PhpLongArray([entry("type", PhpString("string"))]);
+				];
+			case RestString: [entry("type", PhpString("string"))];
+			case RestBoolean: [entry("type", PhpString("boolean"))];
+			case RestStringEnum(values): [
+					entry("type", PhpString("string")),
+					entry("enum", PhpLongArray([for (value in values) {key: null, value: PhpString(value)}]))
+				];
+			case RestIntEnum(values): [
+					// The bounds too: rest_is_integer accepts "1e400", which rest_validate_enum compares as (int) 0.
+					entry("type", PhpString("integer")),
+					entry("minimum", PhpInt(WordPressRestArgument.INT32_MINIMUM)),
+					entry("maximum", PhpInt(WordPressRestArgument.INT32_MAXIMUM)),
+					entry("enum", PhpLongArray([
+						for (value in values)
+							{
+								key: null,
+								value: PhpInt(value)
+							}
+					]))
+				];
 		};
+		switch argument.presence {
+			case RestOptional:
+			case RestRequired:
+				schema.push(entry("required", PhpBool(true)));
+			case RestDefaultString(value):
+				schema.push(entry("default", PhpString(value)));
+			case RestDefaultInt(value):
+				schema.push(entry("default", PhpInt(value)));
+			case RestDefaultBool(value):
+				schema.push(entry("default", PhpBool(value)));
+		}
+		return PhpLongArray(schema);
 	}
 
 	static function blockRegistrationBody(plan:WordPressPublicAdapterPlan):Array<PhpStmt> {

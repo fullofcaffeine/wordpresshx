@@ -482,6 +482,213 @@ class PrivateBridge {
 	}
 
 	/**
+	 * Serves REST requests with probe.Notes.filter.
+	 *
+	 * @param \WP_REST_Request $request The matched REST request; WordPress has validated its route arguments.
+	 * @return \WP_Error|\WP_REST_Response The typed result, or an error when a value does not match its declared type.
+	 */
+	public static function filter(\WP_REST_Request $request) {
+		$sent = \array_keys( \array_intersect_key( \array_merge( (array) $request->get_json_params(), (array) $request->get_body_params() ), array(
+			'text'  => true,
+			'level' => true,
+			'page'  => true,
+			'done'  => true,
+			'shade' => true,
+			'open'  => true,
+			'scope' => true,
+			'limit' => true,
+		) ) );
+		if ( array() !== $sent ) {
+			return new \WP_Error( 'rest_invalid_param', 'Query value(s) sent in the request body: ' . \implode( ', ', $sent ) . '. Send them in the query string.', array(
+				'status' => 400,
+			) );
+		}
+		$query = $request->get_query_params();
+		$query = array(
+			'text'  => $query['text'] ?? null,
+			'level' => $query['level'] ?? null,
+			'page'  => $query['page'] ?? 1,
+			'done'  => $query['done'] ?? null,
+			'shade' => $query['shade'] ?? 'dark',
+			'open'  => $query['open'] ?? true,
+			'scope' => $query['scope'] ?? 'o\'clock',
+			'limit' => $query['limit'] ?? null,
+		);
+		$missing = \array_keys( \array_intersect_key( $query, array(
+			'text'  => true,
+			'level' => true,
+		) ), null, true );
+		if ( array() !== $missing ) {
+			return new \WP_Error( 'rest_missing_callback_param', 'Missing parameter(s): ' . \implode( ', ', $missing ), array(
+				'status' => 400,
+				'params' => $missing,
+			) );
+		}
+		if ( ! ( \is_string( $query['text'] ) && \wp_is_valid_utf8( $query['text'] ) ) ) {
+			return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): text', array(
+				'status' => 400,
+			) );
+		}
+		if ( ! ( -1 === $query['level'] || 2 === $query['level'] ) ) {
+			return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): level', array(
+				'status' => 400,
+			) );
+		}
+		if ( ! ( \is_int( $query['page'] ) && $query['page'] >= -2147483648 && $query['page'] <= 2147483647 ) ) {
+			return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): page', array(
+				'status' => 400,
+			) );
+		}
+		if ( null !== $query['done'] && ! \is_bool( $query['done'] ) ) {
+			return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): done', array(
+				'status' => 400,
+			) );
+		}
+		if ( ! ( 'light' === $query['shade'] || 'dark' === $query['shade'] ) ) {
+			return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): shade', array(
+				'status' => 400,
+			) );
+		}
+		if ( ! \is_bool( $query['open'] ) ) {
+			return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): open', array(
+				'status' => 400,
+			) );
+		}
+		if ( ! ( \is_string( $query['scope'] ) && \wp_is_valid_utf8( $query['scope'] ) ) ) {
+			return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): scope', array(
+				'status' => 400,
+			) );
+		}
+		if ( null !== $query['limit'] && ! ( \is_int( $query['limit'] ) && $query['limit'] >= -2147483648 && $query['limit'] <= 2147483647 ) ) {
+			return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): limit', array(
+				'status' => 400,
+			) );
+		}
+		$query = new \Acme\Probe\Runtime\HxAnon( $query );
+		$record = (array) \Acme\Probe\Runtime\Notes::filter( $query );
+		$record = array(
+			'id' => $record['id'] ?? null,
+		);
+		if ( \is_int( $record['id'] ) && $record['id'] >= -2147483648 && $record['id'] <= 2147483647 ) {
+			return new \WP_REST_Response( $record, 200 );
+		}
+		return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
+			'status' => 500,
+		) );
+	}
+
+	/**
+	 * Serves REST requests with probe.Notes.purge.
+	 *
+	 * @param \WP_REST_Request $request The matched REST request; WordPress has validated its route arguments.
+	 * @return \WP_Error|\WP_REST_Response The typed result, or an error when a value does not match its declared type.
+	 */
+	public static function purge(\WP_REST_Request $request) {
+		$sent = \array_keys( \array_intersect_key( \array_merge( (array) $request->get_json_params(), (array) $request->get_body_params() ), array(
+			'force' => true,
+		) ) );
+		if ( array() !== $sent ) {
+			return new \WP_Error( 'rest_invalid_param', 'Query value(s) sent in the request body: ' . \implode( ', ', $sent ) . '. Send them in the query string.', array(
+				'status' => 400,
+			) );
+		}
+		$query = $request->get_query_params();
+		$query = array(
+			'force' => $query['force'] ?? false,
+		);
+		if ( ! \is_bool( $query['force'] ) ) {
+			return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): force', array(
+				'status' => 400,
+			) );
+		}
+		$query = new \Acme\Probe\Runtime\HxAnon( $query );
+		$id = $request->get_url_params()['id'] ?? null;
+		if ( \is_int( $id ) && $id >= -2147483648 && $id <= 2147483647 ) {
+			$record = (array) \Acme\Probe\Runtime\Notes::purge( $id, $query );
+			$record = array(
+				'id' => $record['id'] ?? null,
+			);
+			if ( \is_int( $record['id'] ) && $record['id'] >= -2147483648 && $record['id'] <= 2147483647 ) {
+				return new \WP_REST_Response( $record, 200 );
+			}
+			return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
+				'status' => 500,
+			) );
+		}
+		return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): id', array(
+			'status' => 400,
+		) );
+	}
+
+	/**
+	 * Serves REST requests with probe.Notes.edit.
+	 *
+	 * @param \WP_REST_Request $request The matched REST request; WordPress has validated its route arguments.
+	 * @return \WP_Error|\WP_REST_Response The typed result, or an error when a value does not match its declared type.
+	 */
+	public static function edit(\WP_REST_Request $request) {
+		$query = $request->get_query_params();
+		$query = array(
+			'notify' => $query['notify'] ?? null,
+		);
+		if ( null !== $query['notify'] && ! \is_bool( $query['notify'] ) ) {
+			return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): notify', array(
+				'status' => 400,
+			) );
+		}
+		$query = new \Acme\Probe\Runtime\HxAnon( $query );
+		$body = $request->is_json_content_type() ? \json_decode( (string) $request->get_body(), false ) : null;
+		if ( ! \is_object( $body ) ) {
+			return new \WP_Error( 'rest_invalid_json', 'The request body is not a JSON object.', array(
+				'status' => 400,
+			) );
+		}
+		$body = \get_object_vars( $body );
+		$unknown = \array_keys( \array_diff_key( $body, array(
+			'title' => true,
+		) ) );
+		if ( array() !== $unknown ) {
+			return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): ' . \implode( ', ', $unknown ), array(
+				'status' => 400,
+			) );
+		}
+		$missing = \array_values( \array_diff( array(
+			'title',
+		), \array_keys( $body ) ) );
+		if ( array() !== $missing ) {
+			return new \WP_Error( 'rest_missing_callback_param', 'Missing parameter(s): ' . \implode( ', ', $missing ), array(
+				'status' => 400,
+			) );
+		}
+		if ( ! \is_string( $body['title'] ) ) {
+			return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): title', array(
+				'status' => 400,
+			) );
+		}
+		$body = new \Acme\Probe\Runtime\HxAnon(
+			array(
+				'title' => $body['title'],
+			)
+		);
+		$id = $request->get_url_params()['id'] ?? null;
+		if ( \is_int( $id ) && $id >= -2147483648 && $id <= 2147483647 ) {
+			$record = (array) \Acme\Probe\Runtime\Notes::edit( $id, $query, $body );
+			$record = array(
+				'id' => $record['id'] ?? null,
+			);
+			if ( \is_int( $record['id'] ) && $record['id'] >= -2147483648 && $record['id'] <= 2147483647 ) {
+				return new \WP_REST_Response( $record, 200 );
+			}
+			return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
+				'status' => 500,
+			) );
+		}
+		return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): id', array(
+			'status' => 400,
+		) );
+	}
+
+	/**
 	 * The items of a Haxe Array from the private runtime, or null for any other value.
 	 *
 	 * @param mixed $value A value that a route handler or a loader returned, or a part of it.

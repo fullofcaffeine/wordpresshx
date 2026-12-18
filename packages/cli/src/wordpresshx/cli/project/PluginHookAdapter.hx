@@ -20,12 +20,13 @@ using wordpresshx.cli.project.PluginPlanTools;
 /** Native public adapter method for one typed Haxe hook callback. */
 class PluginHookAdapter {
 	/** The adapter class's static flag that is true while one of its hook adapters reports a mismatch. */
-	static inline final REPORTING = "reporting";
+	public static inline final REPORTING = "reporting";
 
 	/**
 		`private static bool $reporting = false;`, which the adapter class
 		declares when one of its hook adapters can report a mismatch: when a
-		callback takes at least one hook argument. `_doing_it_wrong()` fires
+		callback takes at least one hook argument, or the plugin has post
+		meta, whose sanitize callbacks report too. `_doing_it_wrong()` fires
 		hooks of its own (`doing_it_wrong_run`, and with `WP_DEBUG` translation,
 		error and KSES filters), and other plugins listen to them. When one of
 		those calls a hook adapter of this class with mismatched arguments
@@ -35,12 +36,9 @@ class PluginHookAdapter {
 		that is never read.
 	**/
 	public static function reportingProperties(plan:PluginPlan):Array<PhpProperty> {
-		for (callback in plan.callbacks()) {
-			if (callback.parameters.length > 0) {
-				return [new PhpProperty(PhpPrivate, true, id(REPORTING), PhpBool(false), PhpBoolType)];
-			}
-		}
-		return [];
+		final reports = Lambda.exists(plan.callbacks(), callback -> callback.parameters.length > 0)
+			|| Lambda.exists(plan.postTypes, postType -> postType.meta.length > 0);
+		return reports ? [new PhpProperty(PhpPrivate, true, id(REPORTING), PhpBool(false), PhpBoolType)] : [];
 	}
 
 	/**
@@ -194,7 +192,7 @@ class PluginHookAdapter {
 		arguments as numeric strings; the REST and block render adapters keep
 		`typeCheck`'s exact `Int`.
 	**/
-	static function hookIntCheck(chain:Null<PhpExpr>, value:PhpExpr):PhpExpr {
+	public static function hookIntCheck(chain:Null<PhpExpr>, value:PhpExpr):PhpExpr {
 		final canonical = PhpParenthesized(PhpBinop("&&", PhpFunctionCall("\\is_string", [value]), PhpBinop("===", PhpCastString(PhpCastInt(value)), value)));
 		final checks = [
 			PhpParenthesized(PhpBinop("||", PhpFunctionCall("\\is_int", [value]), canonical)),

@@ -22,6 +22,7 @@ import wordpress.hx.compiler.php.profile.WordPressPublicExport;
 import wordpress.hx.compiler.php.profile.WordPressRestRouteRegistration;
 import wordpress.hx.compiler.php.profile.Wp70PublicAdapterProfile;
 import wordpresshx.cli.project.PluginMarkupCompiler.PluginMarkupCompilation;
+import wordpresshx.plan.PhpTargetRules;
 import wordpresshx.plan.PluginPlan;
 
 using wordpresshx.cli.project.PluginPlanTools;
@@ -72,6 +73,9 @@ class PluginPrivatePhpProfile {
 			for (method in PluginSettingsAdapter.methods(plan, runtime.identity.phpClass, className -> markupClass(markup, className))) {
 				methods.push(method);
 			}
+			for (method in PluginContentAdapter.methods(plan, runtime.identity.phpClass)) {
+				methods.push(method);
+			}
 		}
 		for (capability in plan.capabilities()) {
 			methods.push(PluginRestAdapter.permissionMethod(capability, pluginSource(plan)));
@@ -95,7 +99,9 @@ class PluginPrivatePhpProfile {
 		final hooks:Array<WordPressHookRegistration> = [
 			for (hook in plan.hooks)
 				new WordPressHookRegistration(hookKind(hook.kind), hook.hookName, id(hook.callback.methodName), hook.priority, hook.acceptedArgs())
-		].concat(PluginSettingsAdapter.registrations(plan)).concat(PluginEditorScriptAdapter.registrations(plan));
+		].concat(PluginSettingsAdapter.registrations(plan))
+			.concat(PluginContentAdapter.registrations(plan))
+			.concat(PluginEditorScriptAdapter.registrations(plan));
 		final restRoutes:Array<WordPressRestRouteRegistration> = [for (route in plan.routes) PluginRestAdapter.registration(route)];
 		final exports:Array<WordPressPublicExport> = [];
 		final adapter = new WordPressPublicAdapterPlan(bootstrap, id("PrivateBridge"), pluginSource(plan), properties, methods, hooks, restRoutes, blocks,
@@ -156,15 +162,22 @@ class PluginPrivatePhpProfile {
 				PhpNot(PhpFunctionCall("class_exists", [PhpString(bootstrap.absoluteBootstrapClass), PhpBool(false)]))),
 				[PhpReturnVoid])
 		];
-		for (registration in [
-			{callback: plan.lifecycle.activate, register: "register_activation_hook"},
-			{callback: plan.lifecycle.deactivate, register: "register_deactivation_hook"}
-		]) {
-			final callback = registration.callback;
-			if (callback != null) {
+		// The post types are registered, and their URLs flushed, before the plugin's own
+		// activation callback runs, which may create posts of them; they stay registered
+		// until after its deactivation callback.
+		final postTypeMethods = PhpTargetRules.postTypeRegistrationMethods();
+		final registrations = [
+			{method: plan.postTypes.length == 0 ? null : postTypeMethods[1], register: "register_activation_hook"},
+			{method: plan.lifecycle.activate == null ? null : plan.lifecycle.activate.methodName, register: "register_activation_hook"},
+			{method: plan.lifecycle.deactivate == null ? null : plan.lifecycle.deactivate.methodName, register: "register_deactivation_hook"},
+			{method: plan.postTypes.length == 0 ? null : postTypeMethods[2], register: "register_deactivation_hook"}
+		];
+		for (registration in registrations) {
+			final method = registration.method;
+			if (method != null) {
 				statements.push(PhpExprStmt(PhpFunctionCall(registration.register, [
 					PhpMagicConst("__FILE__"),
-					PhpCallableArray(PhpClassConst(adapterClass, "class"), id(callback.methodName))
+					PhpCallableArray(PhpClassConst(adapterClass, "class"), id(method))
 				])));
 			}
 		}

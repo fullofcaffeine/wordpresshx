@@ -1667,15 +1667,15 @@ own names; the error message fills it in.
 | <a id="wphx7047"></a>`WPHX7047` | A record in a route's answer or a loader's result, or a record nested in a route's body, has an optional field. | Remove the `?` or `@:optional` of `{field}`. |
 | <a id="wphx7048"></a>`WPHX7048` | A record in a route's answer or a loader's result has a property or a method. | Declare `{field}` as a plain `var` or `final` field. |
 | <a id="wphx7049"></a>`WPHX7049` | A route's answer or body, or a loader's result, has a type that contains itself, directly or through a generic typedef that grows at each level. | Use a flat `Array` whose items name their parent by ID, instead of nesting `{type}` in itself. |
-| <a id="wphx7050"></a>`WPHX7050` | A declaration that takes a class, such as `SettingsPage.of`, is given something other than the name of a class. | Pass the class by its name, such as `{example}`. |
-| <a id="wphx7051"></a>`WPHX7051` | A settings class or a block's attributes or context class is not declared as a `@:structInit final class`. | Declare it as `@:structInit final class {name}`. |
-| <a id="wphx7052"></a>`WPHX7052` | A settings class or a block's attributes or context class extends a class, implements an interface or has type parameters. | Remove `{clause}` from `{class}`. |
-| <a id="wphx7053"></a>`WPHX7053` | A settings class or a block's attributes or context class has a method or a static member. | Move `{member}` to another class. |
+| <a id="wphx7050"></a>`WPHX7050` | A declaration that takes a class, such as `SettingsPage.of` or `PostTypes.of`, is given something other than the name of a class. | Pass the class by its name, such as `{example}`. |
+| <a id="wphx7051"></a>`WPHX7051` | A settings class, a block's attributes or context class, or a post type class is not declared as a `@:structInit final class`. | Declare it as `@:structInit final class {name}`. |
+| <a id="wphx7052"></a>`WPHX7052` | A settings class, a block's attributes or context class, or a post type class extends a class, implements an interface or has type parameters. | Remove `{clause}` from `{class}`. |
+| <a id="wphx7053"></a>`WPHX7053` | A settings class, a block's attributes or context class, or a post type class has a method or a static member. | Move `{member}` to another class. |
 | <a id="wphx7054"></a>`WPHX7054` | A settings class or a block's attributes or context class has no fields. | Add a field to `{class}`, such as `{example}`. |
-| <a id="wphx7055"></a>`WPHX7055` | A field of a settings class or a block's attributes or context class is not `public final`. | Declare it as `public final {field}`. |
-| <a id="wphx7056"></a>`WPHX7056` | A field of a settings class or a block's attributes or context class has a type that its setting, attribute or context value cannot hold. | Give `{field}` the type {choices}. |
-| <a id="wphx7057"></a>`WPHX7057` | A field of a settings class or a block's attributes or context class has no default. | Write its default as the initializer, such as `{example}`. |
-| <a id="wphx7058"></a>`WPHX7058` | The default of a field of a settings class or a block's attributes or context class is not a literal or an inline constant. | Write the default of `{field}` as a literal, such as `{example}`. |
+| <a id="wphx7055"></a>`WPHX7055` | A field of a settings class, a block's attributes or context class, or a post type class is not `public final`. | Declare it as `public final {field}`. |
+| <a id="wphx7056"></a>`WPHX7056` | A field of a settings class, a block's attributes or context class, or a post type class has a type that its setting, attribute, context value or post meta cannot hold. | Give `{field}` the type {choices}. |
+| <a id="wphx7057"></a>`WPHX7057` | A field of a settings class, a block's attributes or context class, or a post type class has no default. | Write its default as the initializer, such as `{example}`. |
+| <a id="wphx7058"></a>`WPHX7058` | The default of a field of a settings class, a block's attributes or context class, or a post type class is not a literal or an inline constant. | Write the default of `{field}` as a literal, such as `{example}`. |
 | <a id="wphx7059"></a>`WPHX7059` | A render function or a settings page intro returns another type than exactly `ServerMarkup`. | Change the return type of `{function}` to `ServerMarkup`. |
 | <a id="wphx7060"></a>`WPHX7060` | A declaration does not set an option that it needs, such as `edit` of a block or `title` of a sidebar. | Add `{option}` to the options, such as `{example}`. |
 | <a id="wphx7061"></a>`WPHX7061` | A callback or a settings class is declared outside the project's source roots, which wphx compiles and packages. | Use a function or class declared under `{root}` in place of `{declaration}`. |
@@ -1725,12 +1725,23 @@ own names; the error message fills it in.
 | <a id="wphx7221"></a>`WPHX7221` | A route's answer holds a settings object, which the route would send to anyone it answers. | Replace `{field}` with fields that hold only the settings the route needs. |
 | <a id="wphx7222"></a>`WPHX7222` | The handler of a `GET` route takes a JSON `body`, which a `GET` request does not send. | Declare the route with `Rest.post`, or another write call. |
 | <a id="wphx7223"></a>`WPHX7223` | A route handler's `body` is not a record, which the JSON object of the request fills. | Change the type of `body` in `{handler}` to a record of the fields that the request sends, such as `{example}`. |
-| <a id="wphx7224"></a>`WPHX7224` | A write route's handler takes a record parameter that is not named `body`, the one name that receives the JSON body. | Rename `{parameter}` to `body`. |
+| <a id="wphx7224"></a>`WPHX7224` | A route handler takes a record parameter that is not named `body` or `query`, the names that receive the JSON body and the query string. | Rename `{parameter}` to `{name}`. |
 | <a id="wphx7225"></a>`WPHX7225` | A route handler takes its `body` before a path value. | Move `body` after `{value}`. |
 | <a id="wphx7226"></a>`WPHX7226` | A field of a route's JSON body has the name of a path value, so WordPress checks it against the path value's schema. | Rename the field `{field}` of the body record. |
 | <a id="wphx7227"></a>`WPHX7227` | A write route's handler takes a record parameter beside `body`, but a request sends one JSON body. | Move the fields of `{parameter}` into the record of `body`. |
-| <a id="wphx7228"></a>`WPHX7228` | A write route's path has a value named `body`, the one name that receives the JSON body, and its handler takes a record parameter. | Rename the path value `{value}` and its parameter, such as to `{name}`. |
-| <a id="wphx7229"></a>`WPHX7229` | A route handler's `body` is a record without fields. | Remove `body`, or add a field to its record. |
+| <a id="wphx7228"></a>`WPHX7228` | A route's path has a value named `body` or `query`, a name that receives the JSON body or the query string, and its handler takes a record parameter. | Rename the path value `{value}` and its parameter, such as to `{name}`. |
+| <a id="wphx7229"></a>`WPHX7229` | A route handler's `body` or `query` is a record without fields. | Remove `{parameter}`, or add a field to its record. |
+| <a id="wphx7230"></a>`WPHX7230` | A route handler's `query` is not a record, whose fields the query string fills. | Change the type of `query` in `{handler}` to a record of the values that the query string sends, such as `{example}`. |
+| <a id="wphx7231"></a>`WPHX7231` | A field of a route's `query` has a type that WordPressHx does not read from a query string yet, such as a list or a `Float`. | Change `{field}` to a `String`, `Int`, `Bool` or enum abstract; for a list, take one `String` such as `?{field}=1,2` and split it in the handler. |
+| <a id="wphx7232"></a>`WPHX7232` | A field of a route's `query` has the name of a path value, and WordPress checks both values of that name against one schema. | Rename the field `{field}` of the query record, such as to `{name}`. |
+| <a id="wphx7233"></a>`WPHX7233` | A field of a route's `query` has the name of a field of its JSON body, so WordPress checks the body field against the query value's schema. | Rename the field `{field}` of the query record or of the body record. |
+| <a id="wphx7234"></a>`WPHX7234` | A field of a route's `query` has a name that WordPress reads from the query string itself. | Rename the field `{field}`, such as to `{name}`. |
+| <a id="wphx7235"></a>`WPHX7235` | The `@:default` of a field of a route's `query` is not one value of the field's type, written as a literal or, for an enum abstract, as the name of a constant. | Write the default of `{field}` as one value of its type, such as `{example}`. |
+| <a id="wphx7236"></a>`WPHX7236` | A field of a route's `query` has a `@:default` and is optional, but the handler reads its default whenever the request leaves it out. | Remove the `?` of `{field}`, or remove its `@:default` to read null. |
+| <a id="wphx7237"></a>`WPHX7237` | A route handler takes its `query` before a path value or after its `body`. | Move `query` {place}. |
+| <a id="wphx7238"></a>`WPHX7238` | A route handler takes a record parameter beside `query`, but a request has one query string. | Move the fields of `{parameter}` into the record of `query`. |
+| <a id="wphx7239"></a>`WPHX7239` | A field of a route's JSON body has a `@:default`, or `@default` without the colon, which only a field of its `query` takes. | Remove the default of `{field}`. |
+| <a id="wphx7240"></a>`WPHX7240` | A field of a route's `query` has `@default` metadata without the colon of `@:default`, which WordPressHx does not read, so the field stays required. | Write `{metadata}`. |
 | <a id="wphx7301"></a>`WPHX7301` | A settings class is listed twice in `settings`. | Remove this `{entry}` entry. |
 | <a id="wphx7302"></a>`WPHX7302` | A settings class after the first is named only `Settings`, so its page slug adds nothing to the plugin slug. | Rename `{class}` after what its page holds, such as `AdvancedSettings` for the page slug `{slug}`. |
 | <a id="wphx7303"></a>`WPHX7303` | A settings class's name gives a page slug with a character other than a lowercase letter, a digit or a hyphen. | Rename `{class}` to `{name}`. |
@@ -1738,21 +1749,21 @@ own names; the error message fills it in.
 | <a id="wphx7305"></a>`WPHX7305` | Two settings classes give one page slug. | Rename `{class}`, such as to `{name}`. |
 | <a id="wphx7306"></a>`WPHX7306` | A settings page has no `title`, and the plugin name, its title by default, is not text that a title can hold. | Give the page a title, such as `SettingsPage.of({class}, {title: "{text}"})`. |
 | <a id="wphx7307"></a>`WPHX7307` | Two settings pages have one title. | Give `{class}` another title, such as `title: "{text}"`. |
-| <a id="wphx7308"></a>`WPHX7308` | A settings page title or a field label is empty, has a space at one end, has more than 100 characters, or has a character other than an ASCII letter, a digit, a space or one of `. , : ; ! ? ( ) ' _ / -`. | Write it as `"{text}"`. |
+| <a id="wphx7308"></a>`WPHX7308` | A settings page title, a field label or a post type's `singular` or `plural` is empty, has a space at one end, has more than 100 characters, or has a character other than an ASCII letter, a digit, a space or one of `. , : ; ! ? ( ) ' _ / -`. | Write it as `"{text}"`. |
 | <a id="wphx7309"></a>`WPHX7309` | A settings page sets `load` but no `intro`, the only function that takes what `load` returns. | Remove `load`. |
 | <a id="wphx7310"></a>`WPHX7310` | A settings class shares its module with another type. | Move `{type}` into its own file, `{file}`. |
 | <a id="wphx7311"></a>`WPHX7311` | A settings class declares its own constructor. | Remove the constructor of `{class}`. |
 | <a id="wphx7312"></a>`WPHX7312` | A settings field has metadata other than `@:label` and `@:option`. | Rename `{metadata}` to {choice}, or remove it. |
-| <a id="wphx7313"></a>`WPHX7313` | A settings field has `@:label` or `@:option` twice. | Remove one of the two `{metadata}`. |
-| <a id="wphx7314"></a>`WPHX7314` | A settings field name has a digit, two capitals in a row or a character other than a letter, or does not start with a lowercase letter. | Rename `{field}` to `{name}`. |
-| <a id="wphx7315"></a>`WPHX7315` | A text setting's default has a character outside printable ASCII. | Replace `{character}` in the default of `{field}` with printable ASCII characters. |
+| <a id="wphx7313"></a>`WPHX7313` | A settings or post meta field has `@:label`, `@:option` or `@:key` twice. | Remove one of the two `{metadata}`. |
+| <a id="wphx7314"></a>`WPHX7314` | A settings or post meta field name has a digit, two capitals in a row or a character other than a letter, or does not start with a lowercase letter. | Rename `{field}` to `{name}`. |
+| <a id="wphx7315"></a>`WPHX7315` | The `String` default of a setting or a post meta field has a character outside printable ASCII. | Replace `{character}` in the default of `{field}` with printable ASCII characters. |
 | <a id="wphx7316"></a>`WPHX7316` | A setting's option name is not the plugin's option prefix followed by lowercase letters, digits and `_`, at most 191 characters in all. | Name the option of `{field}` with `@:option("{option}")`. |
 | <a id="wphx7317"></a>`WPHX7317` | A setting stores an option that WordPress itself uses. | Store `{field}` in another option, such as with `@:option("{option}")`. |
 | <a id="wphx7318"></a>`WPHX7318` | Two settings fields store one option. | Store `{field}` in another option, such as with `@:option("{option}")`. |
-| <a id="wphx7319"></a>`WPHX7319` | A settings page's `sanitize` is not an object literal that maps settings fields to methods. | Write `sanitize` as an object literal, such as `{example}`. |
-| <a id="wphx7320"></a>`WPHX7320` | A settings page's `sanitize` names a field that its settings class does not have. | Rename `{field}` to {choice}, or remove it. |
+| <a id="wphx7319"></a>`WPHX7319` | A `sanitize` option is not an object literal that maps fields to methods. | Write `sanitize` as an object literal, such as `{example}`. |
+| <a id="wphx7320"></a>`WPHX7320` | A `sanitize` option names a field that its class does not have. | Rename `{field}` to {choice}, or remove it. |
 | <a id="wphx7321"></a>`WPHX7321` | A sanitize callback takes no parameter for the submitted value. | Add `{parameter}` as the parameter of `{callback}`. |
-| <a id="wphx7322"></a>`WPHX7322` | A sanitize callback returns another type than the setting it sanitizes holds. | Change the return type of `{callback}` to `{type}`. |
+| <a id="wphx7322"></a>`WPHX7322` | A sanitize callback returns another type than the setting or post meta value it sanitizes. | Change the return type of `{callback}` to `{type}`. |
 | <a id="wphx7323"></a>`WPHX7323` | A settings page intro does not take exactly the page's settings class and then, when the page has `load`, what `load` returns. | Change the parameters of `{callback}` to `{parameters}`. |
 | <a id="wphx7324"></a>`WPHX7324` | A callback takes a value that WordPress passes after a settings parameter. | Move `{parameter}` before `{settings}`. |
 | <a id="wphx7325"></a>`WPHX7325` | A callback takes an object whose class is not a settings class that `WordPress.plugin` lists. | Change the type of `{parameter}` to {choice}. |
@@ -1800,6 +1811,28 @@ own names; the error message fills it in.
 | <a id="wphx7863"></a>`WPHX7863` | A value in a translated text is neither a `String` nor an `Int`. | Convert `{value}` to a `String` or an `Int` in a local first, and write that local in the text. |
 | <a id="wphx7864"></a>`WPHX7864` | A static block's save view translates its text. | Make the text the default of a block attribute, and print that attribute in the save view. |
 | <a id="wphx7901"></a>`WPHX7901` | A test module's main type is not a class. | Declare `{module}` as a class with public static test functions. |
+| <a id="wphx7951"></a>`WPHX7951` | A post type class's name has a character other than a letter, or two capitals in a row. | Rename `{class}`, such as to `{name}`. |
+| <a id="wphx7952"></a>`WPHX7952` | The post type name that a post type class gives has more than 20 characters, which WordPress refuses. | Add `name: "{name}"` to the post type, a name of at most 20 characters that starts with a prefix of your own. |
+| <a id="wphx7953"></a>`WPHX7953` | A post type's `name` is not a lowercase letter followed by at most 19 lowercase letters, digits and underscores. | Set `name` to `"{name}"`. |
+| <a id="wphx7954"></a>`WPHX7954` | A post type's name is a post type, a taxonomy, a query variable or the start of a REST route of WordPress itself. | Set `name` to `"{name}"`. |
+| <a id="wphx7955"></a>`WPHX7955` | A post type class is listed twice in `postTypes`. | Remove the second `PostTypes.of({class})`. |
+| <a id="wphx7956"></a>`WPHX7956` | Two post types have one name. | Give `{class}` another name, such as `name: "{name}"`. |
+| <a id="wphx7957"></a>`WPHX7957` | The URL slug of a post type, its class name in kebab case, is one that WordPress itself or another post type of the plugin uses. | Rename `{class}`, such as to `{name}`. |
+| <a id="wphx7958"></a>`WPHX7958` | A post type's `supports` is not an array literal of `PostTypeSupport` constants. | Write `supports` as an array literal, such as `{example}`. |
+| <a id="wphx7959"></a>`WPHX7959` | A post type's `supports` lists a feature twice. | Remove the second `{feature}`. |
+| <a id="wphx7960"></a>`WPHX7960` | A post type's `hierarchical` or `hasArchive` is not the literal `true` or `false`. | Write `{option}: true` or `{option}: false`. |
+| <a id="wphx7961"></a>`WPHX7961` | A post type's `menuIcon` is not the name of a Dashicons icon without `dashicons-`: lowercase words and digits joined by hyphens. | Set `menuIcon` to `"{icon}"`. |
+| <a id="wphx7962"></a>`WPHX7962` | A post meta field has metadata other than `@:label` and `@:key`. | Rename `{metadata}` to {choice}, or remove it. |
+| <a id="wphx7963"></a>`WPHX7963` | A post meta key is not an optional `_` and a lowercase letter followed by lowercase letters, digits and `_`, at most 255 characters in all. | Name the key of `{field}` with `@:key("{key}")`. |
+| <a id="wphx7964"></a>`WPHX7964` | A post meta field stores a meta key that WordPress itself uses. | Store `{field}` under another key, such as with `@:key("{key}")`. |
+| <a id="wphx7965"></a>`WPHX7965` | Two fields of a post type class store one meta key. | Store `{field}` under another key, such as with `@:key("{key}")`. |
+| <a id="wphx7966"></a>`WPHX7966` | A post type's `auth` is not an object literal that maps post meta fields to capabilities. | Write `auth` as an object literal, such as `{example}`. |
+| <a id="wphx7967"></a>`WPHX7967` | A post type's `auth` names a field that its class does not have. | Rename `{field}` to {choice}, or remove it. |
+| <a id="wphx7968"></a>`WPHX7968` | A capability in `auth` is not a `Capability` constant or a `Capability.custom` call written in place. | Write the capability in `auth`, such as `{example}`. |
+| <a id="wphx7969"></a>`WPHX7969` | A capability in `auth` is one that every user has, that no user has, or that WordPress checks for one post, user or other item. | Give `{field}` a capability that some users have and that WordPress checks without naming an item, such as `ManageOptions`, or remove it from `auth`. |
+| <a id="wphx7970"></a>`WPHX7970` | A post type sets `sanitize` or `auth`, but its class has no fields. | Remove `{option}`. |
+| <a id="wphx7971"></a>`WPHX7971` | Two fields of a post type class have names that differ only in letter case, which the generated PHP cannot tell apart. | Rename `{field}` or `{other}` so that the names differ by more than letter case. |
+| <a id="wphx7972"></a>`WPHX7972` | A post type's `supports` names a feature that `PostTypeSupport` does not have. | Rename `{name}` to {choice}. |
 
 Retired codes: none.
 <!-- END plugin-error-codes -->
@@ -2228,7 +2261,9 @@ WordPress.plugin({
         Rest.get("/kitchen", UserCan(EditPosts), Kitchen.status),
         Rest.get("/recipes/{id}", Public, Recipes.find),
         Rest.post("/recipes", UserCan(EditPosts), Recipes.add),
-        Rest.patch("/recipes/{id}", UserCan(EditPosts), Recipes.change)
+        Rest.patch("/recipes/{id}", UserCan(EditPosts), Recipes.change),
+        Rest.delete("/recipes/{id}", UserCan(EditPosts), Recipes.remove),
+        Rest.get("/recipes", Public, Recipes.list)
     ]
 });
 
@@ -2237,6 +2272,8 @@ public static function status():KitchenStatus { ... }        // {open}
 public static function find(id:Int):Null<Recipe> { ... }     // in Recipes; null answers 404
 public static function add(body:NewRecipe):Recipe { ... }    // the JSON body, decoded and checked
 public static function change(id:Int, body:RecipeChanges):Recipe { ... }
+public static function remove(id:Int, query:RemoveOptions):Recipe { ... }  // DELETE /recipes/7?force=true
+public static function list(query:RecipeList):Array<Recipe> { ... }        // GET /recipes?page=2&per_page=20
 ```
 
 The generated plugin registers each route with `register_rest_route()` on
@@ -2304,10 +2341,125 @@ with the roles that WordPress 7.0's `populate_roles()` gives it: `Read`,
 another plugin adds is `Capability.custom("manage_recipes")`, with a literal
 name of lowercase letters, digits and underscores.
 
+**Query values.** The handler of a route of any method may take the values
+of the query string as a parameter named `query`, after its path values and
+before its `body` and its settings: a record of the values that the request
+may send.
+
+```haxe
+enum abstract RecipeOrder(String) {
+    final Date = "date";
+    final Title = "title";
+}
+
+// GET /recipes?page=2&per_page=20&search=soup&orderby=title
+typedef RecipeList = {
+    @:default(1) final page:Int;                // reads 1 when the request leaves it out
+    @:default(10) final per_page:Int;           // the key is the field's name exactly
+    final ?search:String;                       // may be left out; reads as null
+    @:default(Date) final orderby:RecipeOrder;  // an enum abstract: one of its constants
+}
+
+typedef RemoveOptions = {
+    @:default(false) final force:Bool;  // DELETE /recipes/7?force=true; false without it
+}
+
+public static function remove(id:Int, query:RemoveOptions):Recipe {
+    return query.force ? Recipes.delete(id) : Recipes.trash(id);
+}
+```
+
+Written by hand, the same `GET /recipes` contract is an `args` array, and a
+callback that reads `$request['per_page']` and trusts that it was converted:
+
+```php
+'args' => array(
+    'page'     => array( 'type' => 'integer', 'default' => 1, 'validate_callback' => 'rest_validate_request_arg', 'sanitize_callback' => 'absint' ),
+    'per_page' => array( 'type' => 'integer', 'default' => 10, 'validate_callback' => 'rest_validate_request_arg', 'sanitize_callback' => 'absint' ),
+    'search'   => array( 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field' ),
+    'orderby'  => array( 'type' => 'string', 'enum' => array( 'date', 'title' ), 'default' => 'date' ),
+),
+```
+
+WordPress checks the request the same way in both cases; the generated plugin
+registers such an array. What the record adds is one source: nothing checks
+that the hand-written callback reads the names and types that `args`
+declares, that a default is one of the `enum`, or that a renamed key is
+renamed everywhere, and the typed handler reads `query.per_page` as an `Int`,
+so `query.per_pgae` is a compile error.
+
+A field is a `String`, an `Int`, a `Bool`, or an enum abstract over `String`
+or `Int`. A field without `?` must be sent; a field written `?name` or
+`@:optional` may be left out and reads as null; a field with
+`@:default(value)` may be left out and reads that value, which is one literal
+of the field's type (a decimal `Int` such as `1` or `-1`, `"title"`, `true`)
+or, for an enum abstract, the name of one of its constants (`Main`, or
+`RecipeOrder.Date` with the abstract's name or path). The query key is the
+field's name exactly, with no renaming: write `final per_page:Int` for
+WordPress's usual `?per_page=20`.
+
+The generated plugin registers each field as an `args` entry of the route,
+next to the path values, so WordPress checks and converts the text of the
+query string before the permission check and the handler run, and the REST
+index (`GET /wp-json/recipe-cards/v1`) describes the route:
+
+| Field | `args` entry | WordPress accepts |
+| --- | --- | --- |
+| `String` | `'type' => 'string'` | any text, `?text=` included (the empty string) |
+| `Int` | `'type' => 'integer'`, `minimum` and `maximum` of a Haxe `Int` | a whole number within that range, as `rest_is_integer` decides: `5`, `+5`, `5.0` and `1e1` are integers, `5.5`, `five` and the empty `?page=` are not |
+| `Bool` | `'type' => 'boolean'` | `true`, `false`, `1` or `0`, in any letter case (`rest_is_boolean`); not the empty `?force=` |
+| enum abstract | `'type' => 'string'`, or `'integer'` with the bounds of an `Int`, and `'enum' => array( ... )` of its constants' values | one of them: a string exactly, an integer as `rest_is_integer` reads it, so `2.0` is `2` |
+| required field | `'required' => true` | |
+| field with `@:default(value)` | `'default' => value` | |
+
+| Request | Answer |
+| --- | --- |
+| a required value left out | WordPress's `rest_missing_callback_param`, `Missing parameter(s): <name>`, with `params` |
+| a value of another type, or an `Int` outside its range | WordPress's `rest_invalid_param`, `Invalid parameter(s): page`, with `params` and `details` (`rest_invalid_type`, `rest_out_of_bounds`) |
+| a value outside an enum's constants | WordPress's `rest_invalid_param`, with the detail `rest_not_in_enum`: `orderby is not one of date and title.` |
+
+WordPress answers these before the permission check, as it does for path
+values, so a visitor learns that `?force=maybe` is not a boolean before it
+learns that it may not delete. Several wrong values are named together:
+`Invalid parameter(s): page, per_page`.
+
+The generated adapter then reads each value from the query string only
+(`get_query_params()`): WordPress's own required check would also accept a
+value of the same name from a JSON or form body, which the handler never
+reads, so the adapter answers `rest_missing_callback_param` itself for a
+required value that the query string leaves out, with the same `params` as
+WordPress's. A handler that takes no `body` answers 400 `rest_invalid_param`,
+`Query value(s) sent in the request body: force. Send them in the query
+string.`, for a JSON or form body
+that holds a query value's name: WordPress checks that value against the
+query value's schema, but the handler would not read it, so
+`apiFetch({method: 'DELETE', data: {force: true}})` would otherwise trash
+instead of delete. Send query values in the path, such as
+`apiFetch({path: '/recipe-cards/v1/recipes/7?force=true', method: 'DELETE'})`.
+(A handler that takes `body` refuses such a field as one its record does not
+declare.) It applies each default,
+checks each value's type again, as it does for path values, and answers 400
+`rest_invalid_param` for a value that WordPress did not convert, such as one
+that another plugin put there, or a `String` that is not valid UTF-8. Names
+that the record does not declare, such as a client's cache buster, are not
+read. The handler gets a record with exactly the declared fields, so it
+reads `query.page` as an `Int` with no check of its own, and `query.pgae` is
+a compile error. The private compile checks that the handler's `query` has
+the fields, types and defaults that the plan records.
+
+WordPress's REST API reads some query values itself, so a query field may
+not have their names: `rest_route`, and every name that starts with `_`,
+such as `_fields`, `_embed`, `_envelope`, `_method` and `_wpnonce`
+([`WPHX7234`](#wphx7234)). WordPress core reads a few more on every request,
+which the check does not refuse, such as `customize_changeset_uuid`,
+`wp_customize`, `wp_theme_preview` and `wp_scrape_key`; avoid them too. A query field may not have the name of a path
+value or of a body field either: WordPress keeps one `args` schema per name
+and checks every value of that name against it, a JSON body's included.
+
 **JSON body.** The handler of a `POST`, `PUT`, `PATCH` or `DELETE` route
 may take the request's JSON body as a parameter named `body`, after its
-path values and before its settings: a record of the fields that the
-request sends.
+path values and its query values and before its settings: a record of the
+fields that the request sends.
 
 ```haxe
 typedef NewRecipe = {
@@ -2353,15 +2505,16 @@ macro that rewrites a planned body fails the build instead of handing the
 handler values of other types.
 
 WordPress itself reads a JSON body before the route runs. A route with path
-values registers them as `args`, and WordPress 7.0 checks every top-level
-body field that has the name of one against its schema
+values or query values registers them as `args`, and WordPress 7.0 checks
+every top-level body field that has the name of one against its schema
 (`WP_REST_Request::sanitize_params`), so a body field named like a path value
-is a compile error ([`WPHX7226`](#wphx7226)). For such a route, a JSON body
-that is a string, number or boolean makes that same core function loop over
-it and raise a PHP warning before the route answers 400; with
-`WP_DEBUG_DISPLAY` on, the warning text comes before the JSON. This is
-WordPress core's own behavior; a route without path values registers no
-`args`, so WordPress skips the check.
+or a query value is a compile error ([`WPHX7226`](#wphx7226),
+[`WPHX7233`](#wphx7233)). For such a route, a JSON body that is a string,
+number or boolean makes that same core function loop over it and raise a PHP
+warning before the route answers 400; with `WP_DEBUG_DISPLAY` on, the
+warning text comes before the JSON. This is WordPress core's own behavior; a
+route without path values and query values registers no `args`, so
+WordPress skips the check.
 
 **Nonce.** WordPress decides who sends a request before any route runs. A
 logged-in browser's request authenticates with its cookies only together
@@ -2510,12 +2663,30 @@ Compile errors, each at the line that causes it, with its code:
 - a handler whose PHP adapter method name collides with another callback
   ([`WPHX7032`](#wphx7032)), a generated permission check, or the adapter's
   `haxe_items` ([`WPHX7031`](#wphx7031));
+- a `query` that is not a record ([`WPHX7230`](#wphx7230)) or has no
+  fields ([`WPHX7229`](#wphx7229)), a query field of a type that WordPressHx
+  does not read from a query string yet, such as `Float`, an `Array` or a
+  record ([`WPHX7231`](#wphx7231)), `@default` without the colon of
+  `@:default`, which would leave the field required
+  ([`WPHX7240`](#wphx7240)), a nullable one instead of `?name`
+  ([`WPHX7039`](#wphx7039)), one named like a path value
+  ([`WPHX7232`](#wphx7232)), a body field ([`WPHX7233`](#wphx7233)) or a
+  value that WordPress reads itself ([`WPHX7234`](#wphx7234)), a
+  `@:default` that is not one value of the field's type
+  ([`WPHX7235`](#wphx7235)) or on an optional field
+  ([`WPHX7236`](#wphx7236)), `query` before a path value or after `body`
+  ([`WPHX7237`](#wphx7237)), a second record beside `query`
+  ([`WPHX7238`](#wphx7238)), and an optional or nullable `query`
+  ([`WPHX7034`](#wphx7034), [`WPHX7039`](#wphx7039)); an enum abstract in
+  `query` follows the rules of one in an answer;
 - a `body` on a `GET` route ([`WPHX7222`](#wphx7222)), a `body` that is not
   a record ([`WPHX7223`](#wphx7223)) or has no fields
-  ([`WPHX7229`](#wphx7229)), a record parameter of a write route under
-  another name than `body` ([`WPHX7224`](#wphx7224)), beside `body`
-  ([`WPHX7227`](#wphx7227)), or with a path value named `{body}`
-  ([`WPHX7228`](#wphx7228)), `body` before a path value
+  ([`WPHX7229`](#wphx7229)), a record parameter under another name than
+  `body` or `query` ([`WPHX7224`](#wphx7224)), beside `body`
+  ([`WPHX7227`](#wphx7227)), or with a path value named `{body}` or
+  `{query}` ([`WPHX7228`](#wphx7228)), a `@:default` on a body field,
+  which only a query field takes ([`WPHX7239`](#wphx7239)), `body` before a
+  path value
   ([`WPHX7225`](#wphx7225)), a body field with the name of a path value
   ([`WPHX7226`](#wphx7226)), an optional or nullable `body`
   ([`WPHX7034`](#wphx7034), [`WPHX7039`](#wphx7039)), and inside the body a
@@ -2538,13 +2709,21 @@ every kind of field, optional fields left out or null, undeclared and
 missing fields, a field of another type at each depth, a number with a
 fraction or beyond 32 bits for an `Int`, and bodies that are not a JSON
 object or not sent as JSON, each with the hand-written answer and the
-runtime values that reach the handler.
-`scripts/scaffold/test-plugin-rest.py` builds a plugin with nine `GET`
-routes and four write routes, checks its generated PHP against hand-written
-lines, refuses rewritten plans (among them a core namespace, a malformed
-`nullable` flag, a nullable array, an empty nested record, a `Float` item, a
-body on a `GET` route and a body field that is not an identifier, and, in the
-private compile, a body field of another type), and calls the routes over
+runtime values that reach the handler. It reads query values with the
+generated adapters too: every kind of field sent, left out or null, required
+values left out, names the route does not declare, values that WordPress's
+schema did not convert, and query names in a JSON or form body, each with the
+hand-written answer and the record that reaches the handler, checked before
+the body and the path.
+`scripts/scaffold/test-plugin-rest.py` builds a plugin with ten `GET`
+routes and four write routes, three with query values, checks its generated
+PHP against hand-written lines, refuses rewritten plans (among them a core
+namespace, a malformed `nullable` flag, a nullable array, an empty nested
+record, a `Float` item, a body on a `GET` route, a body field that is not an
+identifier, a query field that is a list, a reserved or taken name or a
+default of another type, and, in the private compile, a body field of another
+type, a query value of another type and another default), and calls the
+routes over
 HTTP in WordPress 7.0 as a visitor, a subscriber and an author: 200, 400, 401,
 403 and 404 as WordPress decides them, 404 from a handler that returns null,
 a JSON array of records, 500 for a null `Array`, and 500 for a value cast to
@@ -2553,12 +2732,27 @@ typed bodies, malformed JSON, ill-typed, incomplete and undeclared fields,
 form bodies and the wrong methods, and logs the author in at `wp-login.php`
 to send writes with the author's cookies: 200 with the nonce from
 `admin-ajax.php?action=rest-nonce`, 401 without a nonce, 403 with a forged
-one, and 401 for a `GET` request with `_method=DELETE` and no nonce. `scripts/examples/test-first-vertical.py` checks
+one, and 401 for a `GET` request with `_method=DELETE` and no nonce. It
+sends query values from the same Python client: typed values and their
+defaults, WordPress's own conversions (`5.0`, `FALSE`, `2.0` for an `Int`
+enum), a required value left out or sent only in a JSON body, values of other
+types, outside an enum's constants, beyond either end of the `Int` range or
+`1e400`, text that is not UTF-8, `DELETE ?force=true`, `force` sent in a JSON
+or form body instead, and a `PATCH`
+with a path value, query values and a body, and checks the `args` that the
+namespace index shows. `scripts/examples/test-first-vertical.py` checks
 Recipe Cards' routes that return `Post`, `Array<Post>` and a record holding
 them, with hand-written JSON.
 
-Limits: one namespace per plugin; path values and a write route's JSON body
-only (no typed query parameters yet, `wordpresshx-sdk-054`); no `Float`,
+Limits: one namespace per plugin; path values, query values and a write
+route's JSON body only; a query value is a `String`, `Int`, `Bool` or enum
+abstract, not yet a list, a `Float` or a record (WordPress splits a list
+value on commas and spaces, so a list of text has no exact form; for a list,
+take one `String` such as `?ids=1,2` and split it in the handler), and only a
+query field takes a `@:default`; `addQueryArgs` of `@wordpress/url` sends a
+`null` value as an empty one (`?done=`), which WordPress refuses for an `Int`
+or a `Bool` and reads as `""` for a `String`, so leave the key out, or pass
+`undefined`, to read the default or null; no `Float`,
 maps, or optional and nullable values inside an answer, and no `Float`, maps
 or nested optional fields in a body; a type that contains itself, such as a
 tree of records, is refused for now; a route answers 200 for success, never
@@ -2566,8 +2760,7 @@ tree of records, is refused for now; a route answers 200 for success, never
 (`wordpresshx-khj.1.42`); a handler cannot tell a field sent as `null` from
 a field left out, so a `PATCH` cannot clear a value with `null`; a route
 whose handler takes `body` needs a JSON object in every request, at least
-`{}`, so `DELETE` options such as `force` must wait for typed query
-parameters; a JSON object with a key twice keeps the last value, as PHP's
+`{}`, so `DELETE` options such as `force` belong in `query`; a JSON object with a key twice keeps the last value, as PHP's
 `json_decode` does; no typed browser client (`wordpresshx-khj.2.1`).
 
 ## Blocks and editor assets
@@ -3885,6 +4078,195 @@ method, a hostile value escaped in the field, the intro, the block and the
 route's JSON, a subscriber refused, and values of another PHP type stored
 directly reading as the defaults.
 
+## Post types and post meta
+
+A custom post type is one class whose fields are its post meta. Each
+field's initializer is the default, `@:label` names it, and everything
+WordPress needs is derived:
+
+```haxe
+package task.board;
+
+@:structInit final class Task {
+    @:label("Due date") public final due = "";
+    public final done = false;
+    public final estimate = 1;
+}
+```
+
+```haxe
+WordPress.plugin({
+    postTypes: [
+        PostTypes.of(Task, {
+            plural: "Tasks",
+            menuIcon: "list-view",
+            hasArchive: true,
+            sanitize: {due: Tasks.cleanDue},
+            auth: {estimate: ManageOptions}
+        })
+    ]
+})
+```
+
+What wphx derives:
+
+| Value | Rule | For `Task` in `task-board` |
+| --- | --- | --- |
+| Post type name | The option prefix (the plugin slug with underscores, then `_`), then the class name in snake case; `name` names another one | `task_board_task` |
+| URL slug | The class name in kebab case, for the posts and the archive | `/task/` |
+| Labels | Made from `singular` (the class name in words) and `plural` (`singular` and `s`), as WordPress makes its own from "Post" and "Posts" | "Tasks", "Add Task", "No tasks found.", and 22 more |
+| Editor features | `supports`, or `[Title, Editor]`; `custom-fields` is added when the type has meta | `title`, `editor`, `custom-fields` |
+| Meta key | `_`, the option prefix, then the field in snake case; `@:key("...")` names another one | `_task_board_due`, `_task_board_done`, `_task_board_estimate` |
+| Meta type and default | `String`, `Bool` or `Int`, and the initializer, a literal or an inline constant | `string` `""`, `boolean` `false`, `integer` `1` |
+| Meta label | `@:label("...")`, or the field name in words | "Due date", "Done", "Estimate" |
+
+The name is stored in every post. Renaming the class, or the plugin slug,
+changes the name and WordPress no longer shows the existing posts; set
+`name` to keep the old one. WordPress allows 20 characters, so a long class
+or slug needs `name` from the start: the compile error suggests a short one
+made of the slug's initials, such as `rcp_ingredient` for `recipe-cards-pro`.
+`register_post_type` replaces a type of the same name without a warning,
+which is why the default starts with the plugin's prefix.
+
+Meta keys start with `_`, so the Custom Fields box does not show them: that
+box stores any text, whatever the field's type. wp-admin has no field to edit
+the meta yet; write it through the REST API. Name an existing key with
+`@:key("...")` to make it editable there, or to keep the values that posts
+already have. Values stored before the plugin was active are read as they
+are: a `Bool` row that other code stored as `''` reads as false, but the REST
+API answers 500 to a reset of it with `null` until the value is written
+again.
+
+The options object is optional; its fields are `name`, `singular`,
+`plural`, `supports`, `hierarchical`, `hasArchive`, `menuIcon`, `sanitize`
+and `auth`. `supports` lists `PostTypeSupport` constants, which need no
+import there: `Title`, `Editor`, `Author`, `Thumbnail`, `Excerpt`,
+`Comments`, `Trackbacks`, `Revisions`, `PageAttributes`, `PostFormats` and
+`CustomFields`; `supports: []` gives a type without any of them.
+`hierarchical: true` lets a post have a parent, which the editor offers only
+with `PageAttributes`. `menuIcon` names a Dashicons icon without
+`dashicons-`; the name's shape is checked, not that the icon exists. The
+labels are all of WordPress 7.0's but `item_link_description`, which reads
+"A link to a post." in the navigation block.
+
+The generated plugin:
+
+- registers each type with `register_post_type` on `init`: public, in the
+  REST API (so in the block editor), with `capability_type` `post`, so the
+  same users may edit tasks as may edit posts;
+- registers each meta value with `register_post_meta` for that type only:
+  single, with its type, label and default, in the type's REST API with the
+  schema of its type (an `Int` also with Haxe's range, so the REST API
+  answers 400 `rest_out_of_bounds` for a larger number), a sanitize callback
+  and an auth callback;
+- registers the types and flushes the rewrite rules when the plugin is
+  activated (WordPress activates a plugin after `init`), and unregisters
+  them and flushes again when it is deactivated, so the URLs work at once
+  and are gone after deactivation.
+
+An update to an active plugin does not flush: WordPress deactivates and
+reactivates it without calling these methods (`Plugin_Upgrader` and
+`update.php` pass `silent`). After you add a type, rename its class or change
+`hasArchive`, deactivate and activate the plugin, or save Settings >
+Permalinks. Renaming the class changes the URL slug even when `name` keeps
+the type name.
+
+**Who may write a meta value.** Every meta value has a generated
+`auth_callback`. It allows a user to add, change or delete the value only
+when the user may edit that post (`edit_post`) and, for a field listed in
+`auth`, also has that capability, checked with `user_can` for the user that
+WordPress asks about; a user or post ID that is not a positive integer is
+refused. WordPress asks it through `map_meta_cap`, which the REST API checks
+before it writes or deletes meta. Without an auth callback, WordPress would
+refuse every REST write of a protected key. This is the answer by default:
+as for any plugin, a later filter on the same hook, WordPress's
+`map_meta_cap` and `user_has_cap` filters, and a network's super admins can
+change it. An `auth` capability that every user has (`exist`), that no user
+has (`do_not_allow`), or that WordPress checks for one object (`edit_post`)
+is a compile error. `update_post_meta` and the other meta functions write
+without asking any auth callback, as in any WordPress plugin.
+
+WordPress skips the check only for a value equal to a stored row. So a user
+without a field's `auth` capability who sends that field, even with the
+value they read, is refused when the post has no stored value for it (the
+default reads instead); a client should send only the meta it changes.
+Whether the block editor sends every meta value when it saves is not checked
+yet (`wordpresshx-yrb`).
+
+**What may be stored.** Every meta value has a generated
+`sanitize_callback`. A value of the field's type goes through the Haxe method
+that `sanitize` names, `(value:T) -> T`, or is stored as it is. For a `Bool`,
+the forms that WordPress stores and copies count too (`'1'`, `''`, `'0'`,
+`1`, `0`), and the value is stored as `'1'` or `'0'`: WordPress would store
+`false` as `''`, which its REST API then refuses to reset with `null`. For an
+`Int`, its canonical decimal text (`'42'`, not `'042'`) within Haxe's range
+counts too, as for a hook argument, and the Haxe method's result must be
+within that range as well (stock Haxe does not keep an `Int` within 32 bits
+on PHP). WordPress does not pass the post to a sanitize callback, so the
+stored value cannot be kept: any other value is stored as the field's
+default, and `_doing_it_wrong()` reports it, once for each call; WordPress
+calls the callback twice when `update_post_meta` adds a key that the post
+did not have. The REST API checks a value against the schema before it gets
+there. WordPress may call the method more than once for one write, and a
+stored value saved again passes through it again, so it must give the same
+result for the same value and for its own result.
+
+**Reading.** Every meta value is in the type's REST API, so anyone who may
+read a post may read its meta: the meta of a published post is public.
+
+These are compile errors at the line that causes them: a post type class
+that is not a `@:structInit final class` with only `public final` fields, a
+class name with digits or two capitals in a row, a field of another type
+than `String`, `Int` or `Bool`, a default that is not a constant, unknown
+field metadata, a derived name longer than 20 characters, a `name` that is
+not a lowercase letter followed by lowercase letters, digits and `_`, a name
+or URL slug that WordPress uses itself (its post types, taxonomies and query
+variables, the starts of its REST routes such as `media` for a name, and of
+its own URLs such as `page`, `feed` and `rss` for a URL slug), a class
+listed twice, two types with one name or one URL slug, a `supports` that is
+not an array of constants, names a feature that does not exist or lists one
+twice, a `hierarchical` or
+`hasArchive` that is not `true` or `false`, a `menuIcon` that is not
+lowercase words joined by hyphens or that starts with `dashicons-`, a meta
+key with other characters, one that WordPress uses itself (such as
+`_thumbnail_id` and `footnotes`), two fields with one key or with names that
+differ only in letter case, a
+`sanitize` method of another type, `sanitize` or `auth` for a field the class
+does not have or for a class without fields, an `auth` capability that is not
+a constant written in place, and a hook callback with the name of a generated
+method. The codes are `WPHX7951` to `WPHX7972` and the shared ones for
+classes, options and callbacks ([Codes](#codes-of-the-compile-time-checks)).
+
+Limits: one type per class, public and in the REST API, with the
+capabilities of posts; meta of the plugin's own types only (none on `post`
+or `page`), single values of `String`, `Int` or `Bool` only, all in the REST
+API; no taxonomies yet (`wordpresshx-sdk-053`); no rewrite slug of your own;
+no editor panel for meta; plugin code cannot read the posts or their meta
+yet (`wordpresshx-sdk-057`); uninstalling keeps the posts and their meta; a
+network-wide activation flushes the rewrite rules of the main site only.
+
+`packages/cli/scripts/test-project-api.py` compiles each compile error and
+checks its text and line, checks the plan of a positive fixture against a
+hand-written one, compares the generated methods with a reviewed copy and
+runs them against stand-ins for the WordPress functions on PHP 7.4 and 8.4:
+every sanitize rule, a Haxe method's `Int` result outside the range, and the
+auth answers, also for user and post IDs that are not positive integers.
+`scripts/scaffold/test-plugin-content.py` builds a plugin with `wphx build`,
+refuses thirteen rewritten plans, installs it in WordPress 7.0 with pretty
+permalinks and checks over HTTP: the registered type and meta, the stored
+rewrite rules, the REST schema, a contributor creating a task with meta
+through the REST API (the Haxe method trims the date), refusals for a
+contributor and an editor without `manage_options` writing `estimate` (also
+deleting it, and sending its default on a task without a stored one), a
+second contributor, a subscriber and a visitor (403, 403, 403 and 401),
+out-of-range and non-integer values (400), a reset with `null` of an `Int`
+and of a `Bool` stored as false and as true, the public meta of a published task, the
+task's URL and the archive, writes with `add_post_meta` and
+`update_post_meta` of each type and of wrong types, the answer of each auth
+callback when WordPress's filter asks it for five users and a visitor, with
+`$allowed` true and false, and that deactivation removes the type and its
+URLs.
+
 ## Activation, deactivation and uninstall
 
 A plugin names what WordPress calls when a site owner activates, deactivates
@@ -4400,14 +4782,14 @@ offset or order options; and `wphx dev` with the API is untested.
 ## The plugin plan
 
 `WordPress.plugin` runs in the stock Haxe typing compile and writes what it
-collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v17`).
+collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v19`).
 `wphx` reads the plan, checks it again, and emits the PHP from it. The
 packaged compile-time API holds the shared parts, so the macro and the reader
 cannot drift apart:
 
 - `project-api/wordpresshx/plan/PluginPlan.hx` holds the plan types. They
-  describe WordPress semantics (hooks, routes, settings, blocks, editor
-  entries, the lifecycle callbacks) and
+  describe WordPress semantics (hooks, routes, settings, post types and
+  their meta, blocks, editor entries, the lifecycle callbacks) and
   import nothing from the PHP compiler; the `php` options are the only
   target-specific values. The macro collects into these types, and the CLI
   emitters read them (`src/wordpresshx/cli/project/PluginPlanTools.hx` adds

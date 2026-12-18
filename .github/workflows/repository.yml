@@ -356,9 +356,9 @@ jobs:
       - name: Test Haxe-first site and plugin production
         if: matrix.lane == 'scaffold-core'
         run: bash scripts/scaffold/test-production.sh core
-      - name: Test plugin REST and settings lanes
+      - name: Test plugin REST, settings and post type lanes
         if: matrix.lane == 'plugins-rest-settings'
-        run: bash scripts/scaffold/test-production.sh rest settings
+        run: bash scripts/scaffold/test-production.sh rest settings content
       # A Gutenberg check that needs no other step of the gutenberg lane. It
       # runs here, not there, to keep the gutenberg lane well inside its timeout.
       - name: Test typed internationalization and deterministic locale artifacts
