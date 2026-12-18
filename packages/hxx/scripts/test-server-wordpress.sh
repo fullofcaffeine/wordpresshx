@@ -288,6 +288,29 @@ expected = {
         "</ol></section>"
     ),
     "rowsEmpty": '<section class="todo-rows"><h2>Today (0)</h2><p class="empty">Nothing yet</p></section>',
+    # A record's fields, read where the record is: the ValidatedUrl field
+    # through esc_url (a javascript: URL becomes empty), the String field
+    # through esc_html, and the BlockContent field written as it is.
+    "linkedHostile": (
+        f'<article class="todo-linked"><h2><a href="">{HOSTILE_TEXT}</a></h2>'
+        "<p>Rendered <em>content</em></p></article>"
+    ),
+    "linkedSafe": (
+        '<article class="todo-linked"><h2><a href="https://example.test/todos/7?mode=edit&#038;from=hxx">'
+        "Buy milk</a></h2></article>"
+    ),
+    # The same fields in each record of a list. esc_url keeps a
+    # protocol-relative URL (it starts with /), which Url.literal would
+    # refuse: a run-time producer of ValidatedUrl must check that rule
+    # before the value reaches markup. It drops " < > from the caption and
+    # prefixes http:// to what is left.
+    "linkedListHostile": (
+        '<ul class="todo-linked-list">'
+        f'<li><a href="//other.test/x">{HOSTILE_NESTED}</a><figure>kept</figure></li>'
+        '<li><a href="http://scriptalert(1)/script">Fish &amp; Chips</a></li>'
+        "</ul>"
+    ),
+    "linkedListEmpty": '<ul class="todo-linked-list"></ul>',
 }
 
 if set(render) != set(expected):

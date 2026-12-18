@@ -9166,6 +9166,7 @@ final class WordPress {
 			case "wordpress.hx.hxx.ServerMarkup": "which markup would print without escaping it again";
 			case "wordpress.hx.output.ValidatedUrl": "which markup would write as a URL without the check that `Url.literal` makes";
 			case "wordpress.hx.output.KsesHtml": "which markup would trust as HTML for its KSES policy";
+			case "wordpress.hx.hxx.BlockContent": "which markup would print as HTML that WordPress rendered, without escaping it";
 			case _: "which markup would trust as `" + abstractType.name + "` without checking it";
 		};
 	}
