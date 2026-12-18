@@ -1,10 +1,10 @@
 package differential;
 
 /**
-	A post as a theme template reads it: text, a URL, and HTML that
-	WordPress rendered. `link` and `content` are member-less abstracts over
-	String (lib/), as `ValidatedUrl` and `BlockContent` are in the WordPress
-	SDK, so reflaxe.php reads them as String fields of the record.
+	An entry as a template reads it: text, a checked URL, and HTML that a
+	library rendered. `link` and `content` are member-less abstracts over
+	String (lib/), as a downstream library's checked-URL and trusted-HTML
+	types are, so reflaxe.php reads them as String fields of the record.
 **/
 typedef Entry = {
 	final title:String;

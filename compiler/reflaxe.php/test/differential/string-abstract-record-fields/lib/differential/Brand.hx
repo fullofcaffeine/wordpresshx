@@ -6,9 +6,9 @@ import haxe.macro.Expr;
 #end
 
 /**
-	Makes `Link` and `Html` values the way the WordPress SDK's compile-time
-	macros make `ValidatedUrl` and `BlockContent`
-	(`wordpress.hx.output._internal.OutputBrand`): it types the argument as
+	Makes `Link` and `Html` values the way a downstream library's
+	compile-time macros make its checked-URL and trusted-HTML values:
+	it types the argument as
 	a `String` and gives that same typed expression the abstract's type, in
 	parentheses. No code is added, so on both targets the value is the
 	string itself.
