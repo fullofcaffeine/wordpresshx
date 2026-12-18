@@ -150,9 +150,75 @@ def check_build(cli: list[str], project: Path) -> dict[str, object]:
         match = DISPATCH.search((folder / name).read_text(encoding="utf-8"))
         require(match is None, f"{name} holds {match.group(0) if match else ''!r}")
     first = archive.read_bytes()
+    tampered = reject_tampered_plans(cli, project)
     run([*cli, "build", "--project", str(project), "--json"])
     require(archive.read_bytes() == first, "a second build gave other ZIP bytes")
-    return {"files": len(files), "goldens": len(GOLDENS)}
+    return {"files": len(files), "goldens": len(GOLDENS), "tamperedPlans": tampered}
+
+
+# A test-only project macro that rewrites the theme plan after WordPress.theme wrote it, as a project macro could.
+TAMPER_MACRO = """package quiet.press;
+
+#if macro
+import haxe.macro.Context;
+import haxe.macro.Expr.Field;
+import sys.io.File;
+#end
+
+final class Tamper {
+\t#if macro
+\tpublic static function install(from:String, to:String):Array<Field> {
+\t\tContext.onGenerate(_ -> {
+\t\t\tfinal path = Context.definedValue("wordpress-hx-plan-output");
+\t\t\tfinal plan = File.getContent(path);
+\t\t\tif (plan.indexOf(from) < 0) {
+\t\t\t\tContext.error("tamper target is missing from the plan", Context.currentPos());
+\t\t\t}
+\t\t\tFile.saveContent(path, StringTools.replace(plan, from, to));
+\t\t});
+\t\treturn Context.getBuildFields();
+\t}
+\t#end
+}
+"""
+
+# (text in the plan WordPress.theme wrote, replacement, the WPHX3301 problem the theme plan reader reports).
+PLAN_TAMPERING = (
+    # A star and a slash would end the comment of style.css that holds the theme header.
+    ('"name":"Quiet Press"', '"name":"Quiet */ Press"', "theme name is not a safe printable ASCII header value"),
+    # Index renders the posts of the Loop, never one post.
+    ('"kind":"posts","parameter":"posts"', '"kind":"post","parameter":"posts"', "theme index template takes post, which its place does not give"),
+    # A field the reader has no template tag for.
+    ('"fields":["date","id","link","title"]', '"fields":["date","id","link","secret","title"]', "theme plan field is not a value a template can read"),
+)
+
+
+def snapshot(project: Path) -> dict[str, bytes]:
+    return {str(path.relative_to(project)): path.read_bytes() for root in ("build", "dist") for path in (project / root).rglob("*") if path.is_file()}
+
+
+def reject_tampered_plans(cli: list[str], project: Path) -> int:
+    """wphx refuses a rewritten theme plan before it writes anything."""
+    site = project / "src/quiet/press/Site.hx"
+    tamper = project / "src/quiet/press/Tamper.hx"
+    good = site.read_text(encoding="utf-8")
+    before = snapshot(project)
+    tamper.write_text(TAMPER_MACRO, encoding="utf-8")
+    try:
+        for original, replacement, problem in PLAN_TAMPERING:
+            site.write_text(good.replace("final class Site {", f"@:build(quiet.press.Tamper.install('{original}', '{replacement}'))\nfinal class Site {{"), encoding="utf-8")
+            result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
+            require(result.returncode == 6, f"a plan rewritten to {replacement!r} built ({result.returncode}):\n{result.stdout}")
+            diagnostics = [json.loads(line)["payload"]["diagnostic"] for line in result.stdout.splitlines() if json.loads(line).get("event") == "diagnostic"]
+            require(
+                [(item["code"], item["problem"]) for item in diagnostics] == [("WPHX3301", problem)],
+                f"a plan rewritten to {replacement!r} gave {diagnostics!r}",
+            )
+            require(snapshot(project) == before, f"a plan rewritten to {replacement!r} changed the build")
+    finally:
+        tamper.unlink()
+        site.write_text(good, encoding="utf-8")
+    return len(PLAN_TAMPERING)
 
 
 class Site:
@@ -195,9 +261,9 @@ def body_of(html: str) -> str:
     return text[text.find("<body") :]
 
 
-def page(site: Site, path: str, template: str) -> tuple[str, dict[str, object]]:
-    status, headers, body = site.get(path)
-    require(status == 200, f"{path} answered {status}")
+def page(site: Site, path: str, template: str, status: int = 200) -> tuple[str, dict[str, object]]:
+    answered, headers, body = site.get(path)
+    require(answered == status, f"{path} answered {answered}, expected {status}")
     require(headers.get("x-wordpresshx-template") == template, f"{path} rendered {headers.get('x-wordpresshx-template')!r}, expected {template}")
     html, record = observed(body)
     require(record["notices"] == [], f"{path} reported {record['notices']!r}")
@@ -242,13 +308,28 @@ def activate(site: Site) -> None:
     )
 
 
-def check_pages(site: Site, ids: dict[str, int]) -> dict[str, object]:
+def requests_of(ids: dict[str, int], links: dict[str, str]) -> list[tuple[str, str, int]]:
+    """Each request with the template WordPress 7.0's hierarchy picks for it in a theme that has only index.php
+    and single.php, and its status: single.php for a single post of any post type (single-<type>.php and
+    single.php come before singular.php and index.php), index.php for everything else, also a 404 (404.php is
+    missing)."""
+    return [
+        ("/", "index.php", 200),  # the home page of posts: home.php, then index.php
+        (f"/?p={ids['Hello & welcome']}", "single.php", 200),
+        (links["A book"], "single.php", 200),  # a post of the post type wphx_book: single-wphx_book.php, then single.php
+        (f"/?page_id={ids['About']}", "index.php", 200),  # a page: page.php, singular.php, then index.php
+        ("/?s=welcome", "index.php", 200),  # a search: search.php, then index.php
+        ("/?cat=1", "index.php", 200),  # a category: category.php, archive.php, then index.php
+        ("/?p=999999", "index.php", 404),  # no such post: 404.php, then index.php
+    ]
+
+
+def check_pages(site: Site, ids: dict[str, int], links: dict[str, str]) -> dict[str, object]:
     post = ids["Hello & welcome"]
-    requests = [("/", "index.php"), (f"/?p={post}", "single.php"), (f"/?page_id={ids['About']}", "index.php")]
-    theme = {path: page(site, path, template) for path, template in requests}
+    requests = requests_of(ids, links)
+    theme = {path: page(site, path, template, status) for path, template, status in requests}
     home, home_record = theme["/"]
     single, single_record = theme[f"/?p={post}"]
-    about, _ = theme[f"/?page_id={ids['About']}"]
     # Hand-written fragments. The tagline is stored with esc_html (sanitize_option), and esc_html does not
     # encode its &amp; again; wptexturize turns the title's quotes and & into single character references.
     for fragment in (
@@ -272,22 +353,30 @@ def check_pages(site: Site, ids: dict[str, int]) -> dict[str, object]:
     ):
         require(fragment in normalized(single), f"the post page lacks {fragment!r}:\n{body_of(single)}")
     require(single_record["content"] == 1, f"the post page ran the_content {single_record['content']} times")
-    require("<h2 class=\"post-summary__title\"><a href=\"http://" + HOST + f"/?page_id={ids['About']}\">About</a></h2>" in normalized(about), "the page did not render with index.php")
+    page_title = f'<h2 class="post-summary__title"><a href="http://{HOST}/?page_id={ids["About"]}">About</a></h2>'
+    require(page_title in normalized(theme[f"/?page_id={ids['About']}"][0]), "the page did not render with index.php")
+    book = normalized(theme[links["A book"]][0])
+    require('<h1 class="entry__title">A book</h1>' in book, f"the book did not render with single.php:\n{body_of(book)}")
+    search = normalized(theme["/?s=welcome"][0])
+    require(f'<a href="http://{HOST}/?p={post}">Hello &#038; welcome</a>' in search and "loud</a>" not in search, "the search did not list only its match")
+    require(f'<a href="http://{HOST}/?p={ids[QUOTED]}">' in normalized(theme["/?cat=1"][0]), "the category did not list its posts")
+    missing = normalized(theme["/?p=999999"][0])
+    require('<section class="posts" aria-labelledby="posts-title"><h1 id="posts-title" class="posts__title">Latest writing</h1><p class="posts__empty">Nothing here yet.</p></section>' in missing, f"the 404 did not show the empty listing:\n{body_of(missing)}")
     # The same requests with the hand-written twin.
     activated = site.php("activate", TWIN)
     require(activated["stylesheet"] == TWIN and activated["errors"] is None, f"the twin did not activate: {activated!r}")
-    for path, template in requests:
-        twin, twin_record = page(site, path, template)
+    for path, template, status in requests:
+        twin, twin_record = page(site, path, template, status)
         require(normalized(twin) == normalized(theme[path][0]), f"{path} differs from the hand-written twin:\n{normalized(theme[path][0])}\n{normalized(twin)}")
         require(twin_record["content"] == theme[path][1]["content"], f"{path}: the twin ran the_content {twin_record['content']} times")
     hostile = check_hostile(site, post)
     activate(site)
-    loop = check_loop_start(site, post)
-    return {"pages": len(requests), "hostile": hostile, "loopStart": loop}
+    loop = check_loop_hooks(site, post)
+    return {"pages": len(requests), "hostile": hostile, "loopHooks": loop}
 
 
 def check_hostile(site: Site, post: int) -> dict[str, str]:
-    """With the twin active: esc_url keeps a protocol-relative URL. Then with Quiet Press: both links are empty."""
+    """With the twin active: esc_url keeps a protocol-relative URL. Then with Quiet Press: every such link is empty."""
     _, _, body = site.get(f"/?p={post}&wphx_link=relative")
     require('<p class="entry__date"><a href="//other.test/x">' in normalized(body), "the twin's esc_url did not keep //other.test/x")
     activate(site)
@@ -299,18 +388,28 @@ def check_hostile(site: Site, post: int) -> dict[str, str]:
         article = normalized(html)[normalized(html).find('<article class="entry">') : normalized(html).find("</article>")]
         require("javascript:" not in article and "other.test" not in article, f"wphx_link={value} wrote the URL into the article")
         results[value] = 'href=""'
+    # home_url('/') filtered to a javascript: URL: the header's home link, read through the same check.
+    html, _ = page(site, "/?wphx_home=js", "index.php")
+    require('<p class="site-header__title"><a href="" rel="home">' in normalized(html), f"wphx_home=js kept the home link:\n{body_of(html)}")
+    results["home"] = 'href=""'
     site.php("activate", TWIN)
     return results
 
 
-def check_loop_start(site: Site, post: int) -> dict[str, bool]:
+def check_loop_hooks(site: Site, post: int) -> dict[str, bool]:
+    """Where output that the Loop's hooks print lands: a list template collects the Loop before its markup prints."""
     home, _ = page(site, "/?wphx_loop_start=1", "index.php")
     single, _ = page(site, f"/?p={post}&wphx_loop_start=1", "single.php")
-    before_section = '<main id="content" class="site-main"><!-- loop_start --><section class="posts"'
-    before_article = '<main id="content" class="site-main"><!-- loop_start --><article class="entry">'
-    require(before_section in normalized(home), f"loop_start did not print before the home page's markup:\n{normalized(home)}")
-    require(before_article in normalized(single), f"loop_start did not print before the post's markup:\n{normalized(single)}")
-    return {"homeBeforeMarkup": True, "postBeforeArticle": True}
+    missing, _ = page(site, "/?p=999999&wphx_loop_start=1", "index.php", 404)
+    expected = {
+        "home": (home, '<main id="content" class="site-main"><!-- loop_start --><!-- loop_end --><section class="posts"'),
+        "post": (single, '<main id="content" class="site-main"><!-- loop_start --><article class="entry">'),
+        "postEnd": (single, "</article><!-- loop_end --></main>"),
+        "notFound": (missing, '<main id="content" class="site-main"><!-- loop_no_results --><section class="posts"'),
+    }
+    for name, (html, fragment) in expected.items():
+        require(fragment in normalized(html), f"{name}: the loop hooks did not print {fragment!r}:\n{body_of(html)}")
+    return {name: True for name in expected}
 
 
 def run_playwright(site: Site, scratch: Path, post: int) -> dict[str, object]:
@@ -353,7 +452,8 @@ def exercise(site: Site, archive: Path, scratch: Path) -> dict[str, object]:
     activate(site)
     seeded = site.php("seed")
     ids = {str(title): int(value) for title, value in seeded["ids"].items()}
-    pages = check_pages(site, ids)
+    links = {str(title): str(value) for title, value in seeded["links"].items()}
+    pages = check_pages(site, ids, links)
     accessibility = run_playwright(site, scratch, ids["Hello & welcome"])
     site.php("activate", TWIN)
     deleted = site.php("delete", SLUG)

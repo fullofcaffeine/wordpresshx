@@ -5779,7 +5779,7 @@ written:
 | Slot | File | What WordPress uses it for | The render function takes |
 | --- | --- | --- | --- |
 | `Index` | `index.php` | every request no other template fits; every theme needs it (`WPHX8003`) | `posts:Array<Entry>`, the posts of the Loop |
-| `Single` | `single.php` | a single post | `post:Entry`, called once for each post of the Loop, or `posts:Array<Entry>` |
+| `Single` | `single.php` | a single post of any post type that has no `single-<type>.php` of its own, a plugin's post types included | `post:Entry`, called once for each post of the Loop, or `posts:Array<Entry>` |
 
 The render function is a public static function of the markup package that
 returns `ServerMarkup`. Its one parameter is a record (a `typedef` of `final`
@@ -5818,11 +5818,14 @@ record declares, inside WordPress's own Loop. A template whose record has no
   and `esc_url` still runs where the markup writes it (ADR-012).
 - **Print order.** A list template collects the Loop before its markup
   prints. Output that a `the_content` filter prints stays in place, because
-  the content is buffered. Output that `loop_start`, `the_post`, or a title
-  or date filter prints comes before the template's markup, inside
-  `<main id="content">`. A template that takes one post (`post:Entry`) runs
-  the Loop itself and prints each post's markup in turn, so there output from
-  `loop_start` comes before the first post, as in a hand-written theme.
+  the content is buffered. Output that `loop_start`, `the_post`,
+  `loop_end`, `loop_no_results`, or a title or date filter prints comes
+  before the template's markup, inside `<main id="content">`. So a plugin
+  that prints after the Loop (`loop_end`) prints before the list, where a
+  hand-written theme that prints its list inside the Loop gets it after the
+  posts. A template that takes one post (`post:Entry`) runs the Loop itself
+  and prints each post's markup in turn, so there `loop_start` output comes
+  before the post and `loop_end` output after it, as in a hand-written theme.
 
 Compile errors at the line that causes them: a template slot written as a
 variable (`WPHX8005`), two templates for one slot (`WPHX8004`), an `Index`
@@ -5879,20 +5882,31 @@ as `ServerMarkup`. `scripts/scaffold/test-theme.py`, the `theme` lane of
 `scripts/scaffold/test-production.sh` (`haxe (scaffold-theme)` in CI), builds
 the theme in `packages/cli/test/theme`. It compares the eight generated files
 with goldens reviewed by hand, the folder and the ZIP with a hand-written
-list, and a second build's ZIP bytes with the first's. In WordPress 7.0 it:
+list, and a second build's ZIP bytes with the first's. It rewrites the theme
+plan with a project macro three ways (a `*/` in the name, `Index` given one
+post, an unknown field) and requires `WPHX3301` and nothing written. The
+reflaxe.php compile's check of a rewritten plan is a compile-negative case of
+`test-project-api.py` (`WPHX7005`). `scripts/scaffold/test-theme-url-rule.py`
+runs the generated reader's URL check in PHP and `Url.literalRejection` in
+Haxe over 32 URLs and requires both to give the verdicts written by hand.
+In WordPress 7.0 `test-theme.py`:
 
 - installs the ZIP with `Theme_Upgrader`, with ZipArchive and with PclZip;
 - activates it with no theme error and reads its header values;
-- checks that the hierarchy picks `single.php` for a post and `index.php` for
-  the home page and for a page;
-- compares each page's HTML with the same request served by Quiet Press
-  Twin, the theme written by hand in PHP (`packages/cli/test/theme/twin`);
+- checks that the hierarchy picks `single.php` for a post and for a post of
+  another public post type, and `index.php` for the home page, a page, a
+  search, a category and a 404 (answered with status 404 and the empty
+  listing), with each expectation written from WordPress's own hierarchy;
+- compares each of these pages' HTML with the same request served by Quiet
+  Press Twin, the theme written by hand in PHP
+  (`packages/cli/test/theme/twin`);
 - checks hand-written fragments: a `<script>` title as text, curly quotes as
   single references, the skip link, `<main id="content">`, and `the_content`
   run once on a post and never on the home page;
-- checks hostile links: a `javascript:` and a `//host` permalink give
-  `href=""`, where the twin's `esc_url` keeps `//host`;
-- checks the print order of a `loop_start` hook that prints;
+- checks hostile links: a `javascript:` and a `//host` permalink, and a
+  `javascript:` home URL, give `href=""`, where the twin's `esc_url` keeps
+  `//host`;
+- checks where `loop_start`, `loop_end` and `loop_no_results` output lands;
 - checks that `WP_DEBUG` reports no notice;
 - runs axe-core 4.10.2 in Chromium on the home page and a post at 1280 and
   390 pixels: no serious or critical WCAG 2 A/AA violation, the skip link
@@ -5913,7 +5927,9 @@ Limits:
 - no typed slots for a plugin's post types and taxonomies
   (`wordpresshx-5uw`);
 - no theme hooks (`wordpresshx-c9v`);
-- no Theme Check run yet; all of these continue in `wordpresshx-sdk-083`.
+- no Theme Check run yet; all of these continue in `wordpresshx-sdk-083`;
+- the theme is checked on PHP 8.4 only, although its header says
+  `Requires PHP: 7.4`.
 
 A child theme's overrides of the generated templates are not tested. `tr` in
 a theme's markup uses the theme's text domain, but its translations are not

@@ -6,6 +6,7 @@ import js.node.Path;
 import reflaxe.php.ir.PhpExpr;
 import reflaxe.php.ir.PhpFile;
 import reflaxe.php.ir.PhpStmt;
+import wordpress.hx.compiler.php.profile.PluginBootstrapPlan;
 import wordpress.hx.compiler.php.profile.WordPressPhpPrinter;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.project.PluginMarkupCompiler.PluginMarkupCompilation;
@@ -87,7 +88,7 @@ class ThemeEmitter {
 					])
 			]))
 		]), false), "utf8");
-		return new PluginEmission("theme", plan.slug, plan.profile, plan.location.path, false, files, planBytes, resultBytes);
+		return new PluginEmission(Theme, plan.slug, plan.profile, plan.location.path, false, files, planBytes, resultBytes);
 	}
 
 	/** Where the author's stylesheet goes in the theme: `css/` and its file name. */
@@ -113,8 +114,8 @@ class ThemeEmitter {
 			"Author: " + plan.author,
 			"License: " + plan.license,
 			"Text Domain: " + plan.slug,
-			"Requires at least: 7.0",
-			"Requires PHP: 7.4",
+			"Requires at least: " + PluginBootstrapPlan.REQUIRES_WORDPRESS,
+			"Requires PHP: " + PluginBootstrapPlan.REQUIRES_PHP,
 			"Update URI: " + plan.updateUri
 		];
 		return "/*\n"
@@ -237,7 +238,7 @@ class ThemeEmitter {
 		final render = template.render;
 		final purpose = switch template.slot {
 			case IndexSlot: "WordPress loads it for every request that no other template of the theme fits.";
-			case SingleSlot: "WordPress loads it for a single post.";
+			case SingleSlot: "WordPress loads it for a single post of any post type without a single-<type>.php.";
 		};
 		final takes = switch render.locals.kind {
 			case OnePost: ", once for each post of the Loop, with that post";

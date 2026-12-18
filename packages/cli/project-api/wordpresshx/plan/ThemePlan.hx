@@ -97,6 +97,27 @@ enum abstract ThemeSlot(String) to String {
 	}
 }
 
+/**
+	The values a template record can read, each with the type WordPress gives
+	it, as `WordPress.theme` checks a record and the wphx theme plan reader
+	checks the plan: `post` for a template, `site` for the header and footer.
+**/
+class ThemeFields {
+	public static final post:Array<{field:ThemeField, type:String}> = [
+		{field: PostId, type: "Int"},
+		{field: PostTitle, type: "String"},
+		{field: PostLink, type: "wordpress.hx.output.ValidatedUrl"},
+		{field: PostDate, type: "String"},
+		{field: PostContentField, type: "wordpress.hx.hxx.PostContent"}
+	];
+
+	public static final site:Array<{field:ThemeField, type:String}> = [
+		{field: SiteName, type: "String"},
+		{field: SiteDescription, type: "String"},
+		{field: SiteHomeUrl, type: "wordpress.hx.output.ValidatedUrl"}
+	];
+}
+
 /** One value a template record can read: a field of the current post, or of the site. */
 enum abstract ThemeField(String) to String {
 	final PostId = "id";

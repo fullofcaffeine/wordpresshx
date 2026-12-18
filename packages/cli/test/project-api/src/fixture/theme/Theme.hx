@@ -8,7 +8,7 @@ import wordpresshx.WordPress;
 
 /**
 	Positive tracer of `WordPress.theme`: metadata, a stylesheet, a header
-	that reads two site values, a footer that reads none, an `Index` template
+	that reads two site values, a footer that reads the site's name, an `Index` template
 	that takes the Loop's posts and a `Single` template that takes the
 	current post.
 **/

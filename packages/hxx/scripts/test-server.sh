@@ -140,6 +140,9 @@ expect_compile_failure post_content_as_markup "wordpress.hx.hxx.PostContent shou
 # Neither can code that skips type checking, or a native declaration, make one from a string.
 expect_compile_failure block_content_untyped "reflaxe.php cannot lower trust: Haxe marked it :has_untyped" "${server_hxx_enable[@]}"
 expect_compile_failure block_content_extern_forge "reflaxe.php native global calls used as a value must be declared to return String or a typedef of String, not wordpress.hx.hxx.BlockContent" "${server_hxx_enable[@]}"
+expect_compile_failure post_content_from_string "String should be wordpress.hx.hxx.PostContent" "${server_hxx_enable[@]}"
+expect_compile_failure post_content_untyped "reflaxe.php cannot lower trust: Haxe marked it :has_untyped" "${server_hxx_enable[@]}"
+expect_compile_failure post_content_extern_forge "reflaxe.php native global calls used as a value must be declared to return String or a typedef of String, not wordpress.hx.hxx.PostContent" "${server_hxx_enable[@]}"
 expect_compile_failure dynamic_boolean_attribute "WPXHXX2031 boolean attribute disabled on <button> accepts only true or false literals" "${server_hxx_enable[@]}"
 expect_compile_failure url_protocol_relative 'WPXHXX2021 URL literal "//evil.test/" for href on <a> must start with' "${server_hxx_enable[@]}"
 expect_compile_failure url_attribute_whitespace 'WPXHXX2021 URL literal " /todos" for href on <a> contains whitespace' "${server_hxx_enable[@]}"

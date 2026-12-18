@@ -5,6 +5,12 @@ import wordpresshx.plan.PluginPlan;
 
 using wordpresshx.cli.project.PluginPlanTools;
 
+/** What a generated folder and its ZIP are: a plugin or a theme. */
+enum abstract DeployableKind(String) to String {
+	final Plugin = "plugin";
+	final Theme = "theme";
+}
+
 /**
 	Complete deterministic native emission of one deployable, a plugin or a
 	theme, and its typed receipts. The publisher, the ZIP and the PHP
@@ -12,8 +18,7 @@ using wordpresshx.cli.project.PluginPlanTools;
 	they take a plugin's.
 **/
 class PluginEmission {
-	/** `plugin` or `theme`: what the generated folder and its ZIP are. */
-	public final kind:String;
+	public final kind:DeployableKind;
 
 	/** The folder name, ZIP name and text domain. */
 	public final slug:String;
@@ -32,8 +37,8 @@ class PluginEmission {
 	public final resultBytes:Buffer;
 	public final resultSha256:String;
 
-	public function new(kind:String, slug:String, profile:String, sourcePath:String, hasPrivateRuntime:Bool, files:Array<PluginEmittedFile>, planBytes:Buffer,
-			resultBytes:Buffer) {
+	public function new(kind:DeployableKind, slug:String, profile:String, sourcePath:String, hasPrivateRuntime:Bool, files:Array<PluginEmittedFile>,
+			planBytes:Buffer, resultBytes:Buffer) {
 		this.kind = kind;
 		this.slug = slug;
 		this.profile = profile;
@@ -49,7 +54,7 @@ class PluginEmission {
 
 	/** A plugin's emission. */
 	public static function ofPlugin(plan:PluginPlan, files:Array<PluginEmittedFile>, planBytes:Buffer, resultBytes:Buffer):PluginEmission {
-		return new PluginEmission("plugin", plan.slug, plan.profile, plan.location.path, plan.hasPrivateRuntime(), files, planBytes, resultBytes);
+		return new PluginEmission(Plugin, plan.slug, plan.profile, plan.location.path, plan.hasPrivateRuntime(), files, planBytes, resultBytes);
 	}
 
 	static function compareText(left:String, right:String):Int {

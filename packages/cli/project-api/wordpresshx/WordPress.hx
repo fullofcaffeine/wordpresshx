@@ -1703,10 +1703,6 @@ final class WordPress {
 	#end
 
 	/**
-		Declare the project as an ordinary WordPress plugin. The zero-argument
-		form derives every conventional value from the scaffold identity.
-	**/
-	/**
 		Declare the project as an ordinary classic WordPress theme: its
 		header, a document shell, and templates that WordPress's template
 		hierarchy picks. Every template prints the markup of a server HXX
@@ -1724,6 +1720,10 @@ final class WordPress {
 		}
 	}
 
+	/**
+		Declare the project as an ordinary WordPress plugin. The zero-argument
+		form derives every conventional value from the scaffold identity.
+	**/
 	public static macro function plugin(?options:ExprOf<PluginOptions>):ExprOf<PluginDefinition> {
 		if (!Context.defined(IDE_DEFINE)) {
 			return declarePlugin(options);

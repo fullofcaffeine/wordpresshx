@@ -294,7 +294,7 @@ class PluginBuildPublisher {
 	static function manifest(context:ProjectContext, emission:PluginEmission, paths:ProjectOwnershipPaths, artifacts:Array<PreparedArtifact>,
 			quality:Null<PluginPhpQualityResult>):JsonValue {
 		final lock = PluginLockReader.read(context);
-		final sourceBytes = ProjectFiles.read(context.bootstrap.root, emission.sourcePath, "plugin declaration", "artifact-validation");
+		final sourceBytes = ProjectFiles.read(context.bootstrap.root, emission.sourcePath, emission.kind + " declaration", "artifact-validation");
 		final sourceSpan = OwnershipJson.object([
 			"path" => emission.sourcePath,
 			"sourceSha256" => OwnershipJson.digest(sourceBytes),

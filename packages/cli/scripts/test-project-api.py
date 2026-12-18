@@ -301,6 +301,20 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "ThemeNothing.render",
         "WPHX8006: `Template.of(Single)` render function `fixture.markup.ThemeNothing.render` takes nothing, but a markup function takes at least one value. Fix: Take `post:Entry`, the current post of the Loop, or `posts:Array<Entry>`, where `Entry` is a record of the post values it reads.",
     ),
+    "ThemeRendersNarrowed": (
+        7,
+        "lines 7-9",
+        "WPHX7005: The theme renders its single with `fixture.markup.ThemeSingle.render` and its record as "
+        '`{"fields":["title"],"kind":"post","parameter":"post"}`, but the markup package declares '
+        '`{"fields":["content","date","id","link","title"],"kind":"post","parameter":"post"}`' + PLANNED,
+    ),
+    "ThemeRendersKind": (
+        7,
+        "lines 7-9",
+        "WPHX7005: The theme renders its index with `fixture.markup.ThemeIndex.render` and its record as "
+        '`{"fields":["link","title"],"kind":"post","parameter":"posts"}`, but the markup package declares '
+        '`{"fields":["link","title"],"kind":"posts","parameter":"posts"}`' + PLANNED,
+    ),
     "TemplateFieldUnknown": (
         6,
         "final titel:String;",
@@ -3885,6 +3899,8 @@ PROJECT_IDS = {
 
 # Negative fixtures whose error is in another file: the settings class they list.
 NEGATIVE_PATHS = {
+    "ThemeRendersNarrowed": "src/fixture/markup/ThemeSingle.hx",
+    "ThemeRendersKind": "src/fixture/markup/ThemeIndex.hx",
     "TemplateFieldUnknown": "src/fixture/markup/ThemeTypo.hx",
     "TemplateFieldType": "src/fixture/markup/ThemeRawContent.hx",
     "TemplateRecordMutable": "src/fixture/markup/ThemeMutable.hx",
@@ -4109,6 +4125,18 @@ FIXTURE_DEFINES = {
     ],
     # WordPress.checkMarkupCallbacks reads only the typed signatures, so the stock
     # compile of the same markup package checks them as the reflaxe.php compile does.
+    "negative.ThemeRendersNarrowed": [
+        "-D",
+        "wordpress-hx-theme-renders=planned/theme-renders-narrowed.txt",
+        "--macro",
+        "wordpresshx._internal.ThemeDeclaration.checkTemplates()",
+    ],
+    "negative.ThemeRendersKind": [
+        "-D",
+        "wordpress-hx-theme-renders=planned/theme-renders-kind.txt",
+        "--macro",
+        "wordpresshx._internal.ThemeDeclaration.checkTemplates()",
+    ],
     "negative.MarkupLoadedNarrowed": [
         "-D",
         "wordpress-hx-block-renders=hook-tracer/card=fixture.markup.NegativeViews.loaded(card:negative.blocks.Card)",
@@ -4333,6 +4361,15 @@ def check_markup_inline_control(scratch: Path) -> None:
     result = compile_fixture("negative.MarkupInlinePlanned", scratch / "markup-inline-control.json", defines=defines)
     if result.returncode != 0:
         raise SystemExit(f"the markup check refused the normal render function it should accept:\n{result.stderr}")
+
+
+def check_theme_renders_control(scratch: Path) -> None:
+    """The theme tamper cases fail because of the rewrite: the plan's own entries compile."""
+    defines = [value.replace("theme-renders-narrowed.txt", "theme-renders-control.txt") for value in FIXTURE_DEFINES["negative.ThemeRendersNarrowed"]]
+    assert defines != FIXTURE_DEFINES["negative.ThemeRendersNarrowed"]
+    result = compile_fixture("negative.ThemeRendersNarrowed", scratch / "theme-renders-control.json", defines=defines)
+    if result.returncode != 0:
+        raise SystemExit(f"the theme check refused the planned template entries it should accept:\n{result.stderr}")
 
 
 def check_positive(scratch: Path, module: str, expected_name: str, project_id: str = "hook-tracer") -> None:
@@ -7775,6 +7812,7 @@ def main() -> None:
         check_content_adapter(scratch)
         check_markup_loaded_control(scratch)
         check_markup_inline_control(scratch)
+        check_theme_renders_control(scratch)
         block_root_errors = check_block_wrapper_roots(scratch)
         check_uninstall_adapter(scratch)
         check_i18n_fallback()

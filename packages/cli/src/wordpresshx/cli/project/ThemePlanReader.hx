@@ -103,8 +103,8 @@ class ThemePlanReader {
 		}
 	}
 
-	static final POST_FIELDS:Array<ThemeField> = [PostContentField, PostDate, PostId, PostLink, PostTitle];
-	static final SITE_FIELDS:Array<ThemeField> = [SiteDescription, SiteHomeUrl, SiteName];
+	static final POST_FIELDS:Array<ThemeField> = [for (entry in ThemeFields.post) entry.field];
+	static final SITE_FIELDS:Array<ThemeField> = [for (entry in ThemeFields.site) entry.field];
 
 	static function render(value:ThemeRender, kinds:Array<ThemeLocalsKind>, fields:Array<ThemeField>, markupPackage:String, label:String):Void {
 		if (!PluginPlanRules.haxeTypePath(value.className) || !StringTools.startsWith(value.className, markupPackage + ".")) {

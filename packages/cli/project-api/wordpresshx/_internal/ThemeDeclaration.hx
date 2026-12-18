@@ -42,24 +42,6 @@ class ThemeDeclaration {
 	/** Non-null only while `WordPress.theme` types its `templates` entries. */
 	static var templateCollection:Null<Array<ThemeTemplate>> = null;
 
-	/** The value of each post field a template record may declare, with the type WordPress gives it. */
-	static final POST_FIELDS:Array<{field:ThemeField, type:String}> = [
-		{field: PostId, type: "Int"},
-		{field: PostTitle, type: "String"},
-		{field: PostLink, type: VALIDATED_URL},
-		{field: PostDate, type: "String"},
-		{field: PostContentField, type: POST_CONTENT}
-	];
-
-	/** The value of each site field a header or footer record may declare. */
-	static final SITE_FIELDS:Array<{field:ThemeField, type:String}> = [
-		{field: SiteName, type: "String"},
-		{field: SiteDescription, type: "String"},
-		{field: SiteHomeUrl, type: VALIDATED_URL}
-	];
-
-	static inline final VALIDATED_URL = "wordpress.hx.output.ValidatedUrl";
-	static inline final POST_CONTENT = "wordpress.hx.hxx.PostContent";
 	static inline final TEMPLATE_EXAMPLE = "Template.of(Index, Listing.render)";
 	static inline final RECORD_EXAMPLE = "typedef Entry = {final title:String; final content:PostContent;}";
 	static final THEME_OPTIONS = [
@@ -350,11 +332,11 @@ class ThemeDeclaration {
 		final list = listItem(argument.t);
 		return switch [choice, list] {
 			case [SiteChoice, null]:
-				{kind: SiteRecord, parameter: argument.name, fields: recordFields(argument.t, SITE_FIELDS, subject, position)};
+				{kind: SiteRecord, parameter: argument.name, fields: recordFields(argument.t, ThemeFields.site, subject, position)};
 			case [SingleChoice, null]:
-				{kind: OnePost, parameter: argument.name, fields: recordFields(argument.t, POST_FIELDS, subject, position)};
+				{kind: OnePost, parameter: argument.name, fields: recordFields(argument.t, ThemeFields.post, subject, position)};
 			case [SingleChoice | IndexChoice, item] if (item != null):
-				{kind: PostList, parameter: argument.name, fields: recordFields(item, POST_FIELDS, subject, position)};
+				{kind: PostList, parameter: argument.name, fields: recordFields(item, ThemeFields.post, subject, position)};
 			case _:
 				final reason = choice == IndexChoice ? ", but `Index` renders the posts of the Loop, which may be many" : "";
 				PluginErrors.TemplateParameter.fail(subject + " takes " + shown + reason, takes, position);

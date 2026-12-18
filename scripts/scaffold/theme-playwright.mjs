@@ -22,6 +22,7 @@ import axe from "axe-core";
 const [baseUrl, postPath, evidencePath] = process.argv.slice(2);
 assert.match(baseUrl, /^http:\/\/[a-z0-9-]+$/);
 assert.match(postPath, /^\/\?p=[1-9][0-9]*$/);
+assert.equal(axe.version, "4.10.2");
 
 const browser = await chromium.launch({ headless: true });
 const pages = [];

@@ -126,6 +126,7 @@ if ($mode === 'seed') {
 			array("It's \"quoted\"", '<!-- wp:paragraph --><p>Quotes become curly in the title.</p><!-- /wp:paragraph -->', '2026-01-03 10:00:00', 'post'),
 			array('<script>alert(1)</script> loud', '<!-- wp:paragraph --><p>A title with a script element.</p><!-- /wp:paragraph -->', '2026-01-04 10:00:00', 'post'),
 			array('About', '<!-- wp:paragraph --><p>A page, which this theme shows with index.php.</p><!-- /wp:paragraph -->', '2026-01-05 10:00:00', 'page'),
+			array('A book', '<!-- wp:paragraph --><p>A post of another post type.</p><!-- /wp:paragraph -->', '2026-01-06 10:00:00', 'wphx_book'),
 		) as $post
 	) {
 		$id = wp_insert_post(
@@ -145,7 +146,11 @@ if ($mode === 'seed') {
 		}
 		$ids[$post[0]] = $id;
 	}
-	wphx_print(array('ids' => $ids, 'name' => get_bloginfo('name')));
+	$links = array();
+	foreach ($ids as $title => $id) {
+		$links[$title] = wp_make_link_relative((string) get_permalink($id));
+	}
+	wphx_print(array('ids' => $ids, 'links' => $links, 'name' => get_bloginfo('name')));
 	exit(0);
 }
 

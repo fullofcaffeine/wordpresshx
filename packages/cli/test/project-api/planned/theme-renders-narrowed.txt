@@ -1,0 +1,2 @@
+index fixture.markup.ThemeIndex render {"fields":["link","title"],"kind":"posts","parameter":"posts"}
+single fixture.markup.ThemeSingle render {"fields":["title"],"kind":"post","parameter":"post"}
