@@ -13,6 +13,7 @@ import haxe.macro.TypeTools;
 	no implicit abstract conversion, because WordPress stores exactly what the
 	editor passes.
 **/
+@:allow(wordpress.hx.gutenberg.block._internal.InnerBlocksBuilder)
 class EditAttributesBuilder {
 	public static function build(props:Expr, update:Expr, values:Array<Expr>):Expr {
 		final attributesType = editAttributesType(Context.follow(Context.typeof(props)), props.pos);
@@ -58,9 +59,9 @@ class EditAttributesBuilder {
 		and returns it as `(value : FieldType)`, so the emitted literal is typed
 		against the attribute class rather than against `{}`.
 	**/
-	static function checkValue(field:ClassField, value:Expr):Expr {
+	static function checkValue(field:ClassField, value:Expr, label:String = "EditAttributes.set"):Expr {
 		if (containsEnum(field.type)) {
-			Context.error('WPX6106: EditAttributes.set cannot write the enum attribute ${field.name} yet: the editor would store the Haxe enum value, not its @:wpValue string.',
+			Context.error('WPX6106: ${label} cannot write the enum attribute ${field.name} yet: the editor would store the Haxe enum value, not its @:wpValue string.',
 				value.pos);
 		}
 		final valueType = Context.typeof(value);

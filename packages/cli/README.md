@@ -3433,9 +3433,9 @@ public static function render(card:Card, context:CardContext, content:BlockConte
   is in element text and refuses it in an attribute; no `String` becomes a
   `BlockContent`, and it is not `ServerMarkup`, so it needs an element around
   it (`packages/hxx/scripts/test-server.sh`). The adapter passes it only when
-  it is a string. The editor cannot add or keep inner blocks yet: that is
-  `InnerBlocks` (`wordpresshx-sdk-065`), so inner blocks come from templates,
-  patterns or content written elsewhere.
+  it is a string. A dynamic block cannot hold inner blocks in the editor yet
+  (see [Blocks that hold blocks](#blocks-that-hold-blocks)), so its inner
+  blocks come from templates, patterns or content written elsewhere.
 - **Stylesheet.** `style` names a `.css` file of an asset root by its path
   from the project root ([`WPHX7410`](#wphx7410)). wphx publishes it as
   `blocks/<name>/style.css`, and `block.json` names it as `style`, so
@@ -3544,6 +3544,172 @@ What checks it:
 
 `packages/gutenberg/scripts/test-static-block.sh` checks the Gutenberg block
 builder's own errors.
+
+### Blocks that hold blocks
+
+A static block holds other blocks, its *inner blocks*, through WordPress's
+own `useInnerBlocksProps`. The declaration says which blocks may go where,
+with `parent`, `ancestor` and `allowedBlocks`, and the views show and save
+the blocks. A card list whose children may only be cards:
+
+```haxe
+// src/typed/cards/Site.hx
+Blocks.staticBlock(CardList, {title: "Card list", category: Design,
+    allowedBlocks: [Card], edit: CardListViews.edit, save: CardListViews.save}),
+Blocks.staticBlock(Card, {title: "Card", category: Design,
+    parent: [CardList], edit: CardViews.edit, save: CardViews.save})
+
+// src/typed/cards/editor/CardListViews.hx
+public static function edit(props:EditProps<CardList>):BrowserNode {
+    return <ul {...InnerBlocksProps.edit(props, BlockProps.edit({className: "card-list"}), {
+        template: [Template.block(Card, {title: "First card"}), Template.block(Card, {title: "Second card"})],
+        orientation: Horizontal
+    })} />;
+}
+
+public static function save(props:SaveProps<CardList>):BrowserNode {
+    return <ul {...InnerBlocksProps.save(props, BlockProps.save({className: "card-list"}))} />;
+}
+```
+
+The same blocks by hand are two `block.json` files and two JavaScript
+registrations, with the block names written as strings in several places:
+
+```json
+{ "name": "acme/card-list", "allowedBlocks": ["acme/card"], "...": "..." }
+{ "name": "acme/card", "parent": ["acme/card-list"], "...": "..." }
+```
+
+```js
+registerBlockType("acme/card-list", {
+  edit() {
+    const props = useInnerBlocksProps(useBlockProps({ className: "card-list" }), {
+      template: [["acme/card", { title: "First card" }], ["acme/card", { title: "Second card" }]],
+      orientation: "horizontal",
+    });
+    return <ul {...props} />;
+  },
+  save() {
+    return <ul {...useInnerBlocksProps.save(useBlockProps.save({ className: "card-list" }))} />;
+  },
+});
+```
+
+Each mistake there fails without a word: a misspelled or renamed name makes
+the inserter stop offering the card, a template attribute such as `titel` is
+dropped, and a save view that forgets `useInnerBlocksProps.save` drops the
+cards when the post is saved. Here
+`wphx build` writes the same `block.json` fields and the same
+`useInnerBlocksProps` calls, and refuses those mistakes, and others, where
+they are written:
+
+- **Block references.** `parent`, `ancestor` and `allowedBlocks` name the
+  plugin's blocks by their attributes classes, also one declared later in the
+  list, and WordPress's blocks by name: `allowedBlocks: [Card, Paragraph]`,
+  or `CoreBlock.Paragraph`; neither needs an import. The names are the blocks
+  WordPress 7.0 registers from a `block.json`. Another plugin's block is
+  `ForeignBlock.named("woocommerce/product-image")`, also without an import:
+  the compiler checks its form (`namespace/name`, neither `core/` nor a block
+  that the plugin declares, `WPX6142`; another name in the plugin's namespace
+  is valid, as one vendor's plugins often share one), and whether that plugin
+  is installed is known only on the site. A string is a compile error (`WPX6131`), and so
+  are a class that is no block of the plugin (`WPX6132`), an empty `parent`
+  or `ancestor` or a block named twice (`WPX6134`), and a bare name that is
+  both WordPress's and a plugin block's class name, such as `Quote` when the
+  plugin has a block `Quote`: write `CoreBlock.Quote` or the class with its
+  package (`WPX6133`). WordPress lets an author insert a block where the
+  container's `allowedBlocks` names it, or where the block's `parent` names
+  the container, or anywhere when neither is set, and `ancestor` must be met
+  too; the inserter reads the lists from `block.json`, so the edit view
+  passes none. `allowedBlocks: []` is not the same as leaving it out: the
+  container then admits only the blocks whose `parent` names it.
+- **Inner blocks.** `InnerBlocksProps.edit(props, elementProps, options)`
+  in the edit view and `InnerBlocksProps.save(props, elementProps)` in the
+  save view are WordPress's `useInnerBlocksProps(elementProps, options)` and
+  `useInnerBlocksProps.save(elementProps)`; spread them on the element that
+  holds the blocks, which then has no children of its own (`WPX3231`). The
+  view's `props` tell the compiler whose inner blocks they are, also when a
+  helper of another class makes the call (a helper generic over the
+  attributes is `WPX6135`). A block that sets `allowedBlocks`, that
+  another block names in `parent` or `ancestor`, or that a template gives
+  blocks of its own, must show inner blocks (`WPX6137`); a block that shows
+  them must save them (`WPX6138`).
+- **Templates.** `template` is a list of `Template.block` entries: the
+  block, the attributes it starts with, checked against its class as
+  `EditAttributes.set` checks them, and its own entries. WordPress does not
+  check a template; here each entry must be a block that the editor lets an
+  author insert where the template puts it (`WPX6139`). WordPress's blocks
+  take no attributes in a template yet (`WPX6136`). An entry without its own
+  entries leaves alone the blocks its block holds; with a list, even an
+  empty one, a template that applies again makes them that list.
+- **Lock and orientation.** `templateLock` is `All`, `Insert`,
+  `ContentOnly`, or `Unlocked`, which writes `false` and lifts the lock of the
+  block around it (write `Unlocked`, not `false`); left out, the block's inner
+  blocks take that lock, as in WordPress. `orientation` is `Vertical` or `Horizontal`.
+
+The codes are the Gutenberg layer's, listed in
+[`packages/gutenberg/README.md`](../gutenberg/README.md#inner-blocks-and-block-references).
+
+Limits:
+
+- a dynamic block cannot hold inner blocks yet (`WPX6140`; it needs a save
+  that stores them, which is the next part of `wordpresshx-sdk-065`), so a
+  block that names a dynamic block of the plugin in `parent` or `ancestor` is
+  an error too;
+- a template holds only the plugin's own blocks and WordPress's, not another
+  plugin's, and a project without `WordPress.plugin` (the Gutenberg SDK
+  alone) names no block by its class;
+- an edit view whose block element spreads `InnerBlocksProps.edit(props,
+  {className: ...})` without `BlockProps.edit` compiles, but the editor then
+  cannot select the block or apply its supports; no check catches it yet
+  (`wordpresshx-dzc`, as for a save view without `BlockProps.save`);
+- the template check reads the plugin's own lists: the `parent` and
+  `allowedBlocks` of WordPress's blocks (`core/column` belongs in
+  `core/columns`) and every `ancestor` are not checked there, and the check is
+  stricter than WordPress, which does not check templates at all;
+- an attributes class that two blocks share names neither, so neither may be
+  referenced or hold inner blocks;
+- a block's inner blocks count as shown and saved when any function that the
+  compile types calls `InnerBlocksProps.edit` or `.save` with its props,
+  apart from those of its deprecations' save views that are not its current
+  save view, also a helper that nothing calls;
+  and two calls in one view are not refused, though WordPress allows one;
+- a template gives no attributes to WordPress's blocks, the edit view cannot
+  narrow `allowedBlocks` by an attribute's value, and there are no controlled
+  inner blocks (`value` and `onChange`).
+
+What checks it:
+
+- `packages/cli/scripts/test-editor-entry.py` compiles a plugin whose blocks
+  hold blocks and checks each `block.json`'s relations and each view's
+  `useInnerBlocksProps` call, from a helper too, against hand-written
+  expectations, and 44 compile errors about blocks that hold blocks at their
+  positions (of the test's 56), among them the bare names `Quote`, `Group`,
+  `Button`, `List` and `Image` beside plugin blocks of those names and each
+  misuse of `ForeignBlock.named`;
+- `scripts/scaffold/test-plugin-inner-blocks.py` builds the six static
+  blocks of `packages/cli/test/plugin-inner-blocks`, checks their
+  `block.json` against hand-written goldens, and in a WordPress 7.0 site
+  checks that WordPress registers each with its relations and gives them to
+  the editor, that WordPress's own blocks are the `CoreBlock` values and the
+  legacy `core/post-comments`, which WordPress registers without a `block.json`,
+  and, in Playwright with React's development build and a clean console
+  (`plugin-inner-blocks-playwright.mjs`): a block picked in the inserter
+  landing only where the relations admit it (WordPress 7.0 puts it at the
+  closest such place up the tree, and does not list it where there is none),
+  two levels down for an `ancestor`; templates;
+  a locked template (nothing inserted, moved or removed, content still
+  edited); WordPress's paragraph in a block that admits only it; undo and
+  redo of an insertion; the stored posts, a reload and the public pages
+  against hand-written markup; a container with `allowedBlocks: []`, which
+  admits its children by their `parent` only; a duplicated block (the store
+  action of the Duplicate menu item); copy and paste of a block through the
+  editor's clipboard handler, with a `ClipboardEvent` as Gutenberg's own
+  end-to-end tests send it: refused at the root, accepted in a container
+  that admits it; a post stored with a block outside `allowedBlocks`, which
+  WordPress keeps when it loads and saves it;
+  and a post stored in a block's earlier saved form, which a deprecation
+  migrates with its inner blocks.
 
 ### Data from WordPress: loaders
 

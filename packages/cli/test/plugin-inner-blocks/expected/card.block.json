@@ -1,0 +1,19 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/block.json",
+  "apiVersion": 3,
+  "name": "nested-cards/card",
+  "title": "Card",
+  "category": "design",
+  "textdomain": "nested-cards",
+  "attributes": {
+    "title": {
+      "type": "string",
+      "default": "Untitled card"
+    }
+  },
+  "parent": [
+    "nested-cards/card-list",
+    "nested-cards/card-pair"
+  ],
+  "editorScript": "file:../../editor/editor.js"
+}

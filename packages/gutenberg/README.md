@@ -513,6 +513,98 @@ bash packages/gutenberg/scripts/test-static-block.sh
 Use `--skip-wordpress` for the compiler and native package proof without the
 containerized WordPress editor.
 
+### Inner blocks and block references
+
+A static block holds other blocks with WordPress's `useInnerBlocksProps`.
+The edit view spreads `InnerBlocksProps.edit` on the element that holds them,
+and the save view spreads `InnerBlocksProps.save` on the same element:
+
+```haxe
+public static function edit(props:EditProps<CardList>):BrowserNode {
+  return <ul {...InnerBlocksProps.edit(props, BlockProps.edit({className: "card-list"}), {
+    template: [Template.block(Card, {title: "First card"}), Template.block(Card, {title: "Second card"})],
+    templateLock: Insert,
+    orientation: Horizontal
+  })} />;
+}
+
+public static function save(props:SaveProps<CardList>):BrowserNode {
+  return <ul {...InnerBlocksProps.save(props, BlockProps.save({className: "card-list"}))} />;
+}
+```
+
+The calls compile to `useInnerBlocksProps(useBlockProps({className}), {template,
+templateLock, orientation})` and `useInnerBlocksProps.save(...)` unchanged. The
+first argument, the view's own props, is read only at compile time: it tells
+which block holds the inner blocks, also when a helper of another class makes
+the call. The second is the element's props: `BlockProps.edit` or
+`BlockProps.save` for the block's own element, or `{className: ...}` for an
+element inside it. Browser HXX takes the element's children from the spread,
+and an element that also has children of its own is `WPX3231`.
+
+- `template` is an array literal of `Template.block` entries: a block's
+  attributes class or a `CoreBlock` value, the attributes it starts with
+  (checked as `EditAttributes.set` checks them, `WPX6102`/`WPX6103`), and its
+  own entries. An entry becomes WordPress's `[name, attributes]`, with its
+  entries third only when it gives some: where a template applies again, an
+  empty list removes the blocks that the block holds, and a missing one leaves
+  them (`synchronizeBlocksWithTemplate`). A WordPress block takes no
+  attributes yet (`WPX6136`).
+- `templateLock` is `All`, `Insert`, `ContentOnly`, or `Unlocked`, which writes
+  `false` and lifts the lock of the block around it (write `Unlocked`, not
+  `false`); leaving it out inherits that lock, as in WordPress.
+- `orientation` is `Vertical` or `Horizontal`.
+
+`parent`, `ancestor` and `allowedBlocks` of a block declaration take block
+references too: `allowedBlocks: [Card, Paragraph]`. A class names the block
+that `WordPress.plugin` declares with it, also one declared later in the list
+(`BlockReferences`); a name such as `Paragraph`, or `CoreBlock.Paragraph`,
+names WordPress's own block; `ForeignBlock.named("woocommerce/product-image")`
+names a block of another plugin. None needs an import in `Site.hx`. `CoreBlock`
+has one value for each block that WordPress 7.0 registers, from
+[`profile/wp70-release.core-blocks.json`](src/wordpress/hx/gutenberg/profile/wp70-release.core-blocks.json),
+which lists each `block.json` below `src/wp-includes/blocks` at the 7.0 tag
+with its Git blob. `block.json` gets the block names, and the inserter reads
+them from there (`canInsertBlockTypeUnmemoized` in the block editor's store),
+so the edit view passes no `allowedBlocks` to `useInnerBlocksProps`.
+`allowedBlocks: []` is valid and differs from leaving it out: WordPress then
+admits only the blocks whose `parent` names the container. A foreign name is
+checked for its form only (`namespace/name`, not `core/`, and not a block that
+the plugin declares, though another block in its namespace is valid); whether
+that plugin is installed is known only on the site.
+
+The compile errors, each at the reference, the call or the template entry:
+
+| Code | Mistake |
+| --- | --- |
+| `WPX6130` | The profile's core block list is missing or does not match WordPress 7.0. |
+| `WPX6131` | A block named by string (the fix for another plugin's block is `ForeignBlock.named`), by a cast, by a `CoreBlock` whose value is not a constant (a `static final` is) or is not a block that WordPress registers, or by something that is neither a block's attributes class nor a `CoreBlock` value. |
+| `WPX6132` | A class that is not the attributes class of a block of `WordPress.plugin`, or that two blocks share. |
+| `WPX6133` | A bare name, such as `Quote`, that is both a `CoreBlock` value and the class name of a block of the plugin; write `CoreBlock.Quote` or the class with its package. A class that is not a block does not count. |
+| `WPX6134` | `parent`, `ancestor` or `allowedBlocks` that is not an array literal or names a block twice, or a `parent` or `ancestor` that is empty. |
+| `WPX6135` | `InnerBlocksProps.edit` or `.save` with props of no one block (a type parameter), with options that are not an object literal, or with an option other than the three; `allowedBlocks` belongs in the declaration. |
+| `WPX6136` | `Template.block` outside a template, with attributes for a WordPress block, or a template that is not an array literal of `Template.block` entries. |
+| `WPX6137` | A block that sets `allowedBlocks`, that another block names in `parent` or `ancestor`, or that a template gives blocks of its own, but whose edit view never calls `InnerBlocksProps.edit`: the editor would place nothing in it. |
+| `WPX6138` | A block whose edit view shows inner blocks that no save view writes: saving the post would drop them. A deprecation's save view does not count, unless it is the current save view too, as when only the attributes changed. |
+| `WPX6139` | A template entry that the editor would not let an author insert where the template puts it: the container's `allowedBlocks` or the entry's `parent` is set, and neither admits the entry there (the list does not name the entry, the `parent` does not name the container; an empty list admits only by the `parent`). WordPress does not check templates; WordPressHx does. `ancestor` is not checked here, because the blocks around the template's block are not known. |
+| `WPX6140` | A dynamic block with inner blocks: its stored comment would lose them, so only static blocks hold inner blocks for now. |
+| `WPX6141` | `InnerBlocksProps.edit` with the props of a class that is not one block's attributes class: no block's, or two blocks'. |
+| `WPX6142` | `ForeignBlock.named` without one string literal, with a name that is not `namespace/name` in lowercase, with a `core/` name or the name of a block that the plugin declares (write the `CoreBlock` value or the class), in a template, or outside `parent`, `ancestor` and `allowedBlocks`. |
+| `WPX6143` | An internal error of WordPressHx: a template resolved before `WordPress.plugin` declared the plugin's blocks outside an IDE request. Report it. |
+
+`WPX6137` to `WPX6141` run after typing, when every view and helper has been
+typed. A view that an editor's request types before the entry point names a
+plugin block before `WordPress.plugin` has declared the blocks; such a template
+entry is resolved after typing too, so the editor gets no false error.
+A template holds only the plugin's own blocks and WordPress's, and without
+`WordPress.plugin` a reference names only WordPress's blocks or another
+plugin's. The template check reads the plugin's own lists, not those
+of WordPress's blocks. WordPress's insertion rule is `ancestor` met, and then the container's
+`allowedBlocks` names the block, or the block's `parent` names the container,
+or neither list is set; so a block's `parent` is enough, and a container's
+`allowedBlocks` that leaves out a child whose `parent` names it is not an
+error.
+
 ## Typed editor plugins and SlotFill
 
 SDK-063 adds a Haxe-only editor extension on the same exact WordPress 7.0
