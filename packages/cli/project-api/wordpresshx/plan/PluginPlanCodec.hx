@@ -205,7 +205,7 @@ class PluginPlanCodec {
 		"plugin hook callback type is outside the native adapter types");
 
 	static final CONTRACT_VALUE:PlanCodec<PluginContractValue> = PlanCodec.closed(PluginContractValue.ALL, value -> value,
-		"plugin hook contract parameter type is outside the hook argument types");
+		"plugin hook contract parameter type must be String, Int, Bool, Skipped, or PostId");
 
 	static final HOOK_KIND:PlanCodec<PluginHookKind> = PlanCodec.closed([Action, Filter], kind -> kind, "plugin hook kind must be action or filter");
 
