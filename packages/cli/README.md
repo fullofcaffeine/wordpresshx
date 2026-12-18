@@ -3776,14 +3776,16 @@ level 6 gate as `WPHX3400`, because reflaxe.php declares it as a plain
 `typedef` of `final` `String`, `Int`, and `Bool` fields, or a `final`
 `@:structInit` class of `public final` ones) as a markup
 function parameter, with a PHPDoc array shape that passes that gate. A
-field of a `typedef` record may also be an abstract over `String` that
-declares no members, such as `ValidatedUrl` or `BlockContent`: it is a
-`string` in the shape, and server HXX writes it by its own type, so
-`{post.link}` in `href` goes through `esc_url` and `{post.content}` is
-written as it is (`fixtures/server-hxx`, `TodoCard.linked`). A
 settings class reaches a render function or an intro that way (see
 [Settings pages](#settings-pages)), and so do a dynamic block's attributes
-(see [Dynamic blocks](#dynamic-blocks)); and `wphx dev` with a markup package
+(see [Dynamic blocks](#dynamic-blocks)). A field of such a record or
+record class may also be an abstract over `String` that declares no
+members, such as `ValidatedUrl` or `BlockContent`: it is a `string` in the
+shape, and server HXX writes it by its own type, so `{post.link}` in
+`href` goes through `esc_url` and `{post.content}` is written as it is
+(`fixtures/server-hxx`, `TodoCard.linked`). No declaration of
+`WordPress.plugin` passes such a record yet: settings, attributes and
+loader results hold no such field. `wphx dev` with a markup package
 is untested. `scripts/scaffold/test-plugin-markup.py` checks
 byte-identical builds, the hand-reviewed goldens in `test/plugin-markup`, the
 compile-negative cases (unsupported markup code, stock code that uses the

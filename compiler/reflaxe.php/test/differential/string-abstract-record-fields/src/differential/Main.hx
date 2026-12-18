@@ -13,6 +13,15 @@ typedef Entry = {
 }
 
 /**
+	A record class with the same kind of field: reflaxe.php reads it like a
+	record, so a `Link` field is a String field there too.
+**/
+@:structInit final class Card {
+	public final title:String;
+	public final link:Link;
+}
+
+/**
 	Reads records whose fields are member-less abstracts over String, alone
 	and in lists, the way a theme template reads the posts of the Loop: each
 	value is written into text, compared, and measured.
@@ -68,6 +77,7 @@ class Main {
 				content: Brand.html("y")
 			}
 		]));
+		Sys.println(Pages.card({title: "Card <one>", link: Brand.link("/card?a=1&b=2")}));
 		Sys.println(Pages.entry({
 			content: Brand.html(Trace.mark("content")),
 			title: Trace.mark("title"),
@@ -87,13 +97,20 @@ class Pages {
 	public static function list(entries:Array<Entry>):String {
 		return entries.length == 0 ? "<p>No posts</p>" : "<ul>" + [
 			for (entry in entries)
-				"<li><a href=\""
-				+ entry.link
-				+ "\">"
-				+ entry.title
-				+ "</a>"
+				"<li>"
+				+ Pages.anchor(entry.link, entry.title)
 				+ (entry.content == Brand.html("") ? "(empty)" : "" + entry.content)
 				+ "</li>"].join("") + "</ul>";
+	}
+
+	/** One field passed on alone, as a template passes a post's link to a smaller helper. **/
+	public static function anchor(link:Link, text:String):String {
+		return "<a href=\"" + link + "\">" + text + "</a>";
+	}
+
+	/** A record class's abstract field, read and passed on alone. **/
+	public static function card(card:Card):String {
+		return "<p>" + card.title + " " + Pages.anchor(card.link, "open") + "</p>";
 	}
 
 	/** Compares the abstract fields of two records, the outer one captured by the inner comprehension. **/

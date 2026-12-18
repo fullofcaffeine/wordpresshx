@@ -3,6 +3,19 @@
 declare(strict_types=1);
 
 class Hx_12_differential_5_Pages {
+	public static function anchor(string $link, string $text): string {
+		return '<a href="' . $link . '">' . $text . '</a>';
+	}
+
+	/**
+	 * Takes each record parameter as an array of its fields.
+	 *
+	 * @param array{link: string, title: string} $card Read-only record.
+	 */
+	public static function card(array $card): string {
+		return '<p>' . $card['title'] . ' ' . Hx_12_differential_5_Pages::anchor( $card['link'], 'open' ) . '</p>';
+	}
+
 	/**
 	 * Takes each record parameter as an array of its fields.
 	 *
@@ -20,7 +33,7 @@ class Hx_12_differential_5_Pages {
 	 */
 	public static function list(array $entries): string {
 		return \count( $entries ) === 0 ? '<p>No posts</p>' : '<ul>' . \implode( '', \array_map( static function (array $entry): string {
-			return '<li><a href="' . $entry['link'] . '">' . $entry['title'] . '</a>' . ( $entry['content'] === '' ? '(empty)' : '' . $entry['content'] ) . '</li>';
+			return '<li>' . Hx_12_differential_5_Pages::anchor( $entry['link'], $entry['title'] ) . ( $entry['content'] === '' ? '(empty)' : '' . $entry['content'] ) . '</li>';
 		}, $entries ) ) . '</ul>';
 	}
 
