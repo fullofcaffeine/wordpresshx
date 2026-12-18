@@ -13,8 +13,9 @@ import wordpresshx.WordPress;
 	The editor compile reads only `blocks` and `editor`: the hook, which names a server
 	class of a sub-package that uses wordpresshx.api and PHP-only code, is
 	never typed here, and the markup package is stubs. The sidebar names its
-	post types as core's `Post` and the plugin's `Product`, whose name the
-	editor compile reads from `postTypes` as written.
+	post types as core's `Post` and the plugin's `Product` and `Coupon`,
+	whose names the editor compile reads from `postTypes` as written: the
+	one that `Product` gives, and the one that `Coupon`'s `name` sets.
 **/
 final class Site {
 	public static final definition = WordPress.plugin({
@@ -22,7 +23,12 @@ final class Site {
 			Hook.action(Hooks.init, Orders.sync),
 			Hook.action(PostTypes.saved(Product), Orders.productSaved)
 		],
-		postTypes: [PostTypes.of(Product)],
+		postTypes: [
+			PostTypes.of(Product),
+			PostTypes.of(Coupon, {
+				name: "shop_coupon_code"
+			})
+		],
 		taxonomies: [
 			Taxonomies.of(Brand, {
 				postTypes: [Product, Post]
@@ -45,7 +51,7 @@ final class Site {
 		editor: [
 			Editor.store(Counter.store),
 			Editor.onLoad(Counter.watch),
-			Editor.sidebar(Panel.render, {title: "Shop panel", postTypes: [Post, Product]})
+			Editor.sidebar(Panel.render, {title: "Shop panel", postTypes: [Post, Product, Coupon]})
 		]
 	});
 }

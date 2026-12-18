@@ -792,6 +792,10 @@ final class PluginErrors {
 
 	public static final TaxonomyPostTypeTwice = entry1("WPHX7982", "A taxonomy's `postTypes` names one post type twice", "Remove the second `{postType}`");
 
+	public static final SidebarPostTypeAlias = entry1("WPHX7983",
+		"A sidebar's post type reference, or the `PostTypes.of` call of its post type, names the class by another name than its own, which the editor script cannot follow",
+		"Name the class `{class}` by its own name in `PostTypes.of` and in the sidebar's `postTypes`");
+
 	static function entry0(code:String, summary:String, fix:String):PluginError0 {
 		final error = new PluginError0(code, summary, fix);
 		all.push(error);

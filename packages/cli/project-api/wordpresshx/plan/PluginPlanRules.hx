@@ -719,7 +719,12 @@ final class PluginPlanRules {
 		return postTypeName(pluginSlug, className);
 	}
 
-	/** The post types of WordPress itself that a taxonomy or a sidebar may name, as `CorePostType` lists them. */
+	/**
+		The post types of WordPress itself that a taxonomy or a sidebar may
+		name: the values of `CorePostType`, which the macro types. The plan
+		reader runs without the macro API, so it keeps this list; change both
+		together.
+	**/
 	public static final CORE_POST_TYPE_REFERENCES = ["post", "page"];
 
 	/**

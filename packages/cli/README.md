@@ -1842,6 +1842,7 @@ own names; the error message fills it in.
 | <a id="wphx7980"></a>`WPHX7980` | A post type reference names a class that `postTypes` of `WordPress.plugin` does not declare. | Add `PostTypes.of({class})` to `postTypes`, or name {choice}. |
 | <a id="wphx7981"></a>`WPHX7981` | A post type reference is not a post type class of the plugin, `Post` or `Page`, written in place. | Write it as `{example}`. |
 | <a id="wphx7982"></a>`WPHX7982` | A taxonomy's `postTypes` names one post type twice. | Remove the second `{postType}`. |
+| <a id="wphx7983"></a>`WPHX7983` | A sidebar's post type reference, or the `PostTypes.of` call of its post type, names the class by another name than its own, which the editor script cannot follow. | Name the class `{class}` by its own name in `PostTypes.of` and in the sidebar's `postTypes`. |
 
 Retired codes: none.
 <!-- END plugin-error-codes -->
@@ -4043,8 +4044,9 @@ import there: `Title`, `Editor`, `Author`, `Thumbnail`, `Excerpt`,
 `hierarchical: true` lets a post have a parent, which the editor offers only
 with `PageAttributes`. `menuIcon` names a Dashicons icon without
 `dashicons-`; the name's shape is checked, not that the icon exists. The
-labels are all of WordPress 7.0's but `item_link_description`, which reads
-"A link to a post." in the navigation block.
+labels are every one of WordPress 7.0's that names the type, except
+`item_link_description`, which reads "A link to a post." in the navigation
+block.
 
 The generated plugin:
 
@@ -4203,8 +4205,9 @@ default, is like tags. The other options are `name`, `singular` and
 
 WordPress stores the name with every term, so renaming the class, or the
 plugin slug, hides the existing terms unless `name` keeps the old one. The
-labels are all of WordPress 7.0's but `item_link_description`, which reads
-"A link to a category." or "A link to a tag." in the navigation block.
+labels are every one of WordPress 7.0's that names the taxonomy, except
+`item_link_description`, which reads "A link to a category." or "A link to
+a tag." in the navigation block.
 
 The generated plugin:
 
@@ -4264,11 +4267,15 @@ a class in `postTypes`, which stands for the post type's name, or `Post` or
 declared as a post type, a string, or any other expression is a compile
 error (`WPHX7980`, `WPHX7981`). References name the post types of a taxonomy,
 the post types of an editor sidebar (which also takes names in quotes), and
-the post type of `PostTypes.saved`.
+the post type of `PostTypes.saved`. The editor script reads a sidebar's
+references without typing them, by the class names that `postTypes` writes,
+so a sidebar must name a class by its own name, not an `import ... as`
+alias or a typedef, in `PostTypes.of` and in the sidebar (`WPHX7983`).
 
 `PostTypes.saved(Task)` is the action `save_post_task_board_task`, which
-WordPress runs after it saves a post of that type, a draft too; its callback
-takes the post ID:
+WordPress runs after it saves a post of that type, a draft too (an autosave
+of a published post is a revision, which runs `save_post_revision`); its
+callback takes the post ID:
 
 ```haxe
 hooks: [Hook.action(PostTypes.saved(Task), Tasks.onSave)]
@@ -4277,7 +4284,10 @@ public static function onSave(postId:Int):Void { /* ... */ }
 ```
 
 WordPress also passes the post and whether it was an update; the contract
-has only the post ID. `PostTypes.saved(Post)` is core's `save_post_post`.
+has only the post ID. In a save through the REST API, which the block editor
+uses, WordPress runs the action before it writes the request's terms and
+meta, so the callback reads them as they were before the save.
+`PostTypes.saved(Post)` is core's `save_post_post`.
 It is an action, so `Hook.filter` refuses it (`WPHX7101`), and a callback
 whose first parameter is not an `Int` is a compile error, as for any hook
 contract. Outside `Hook.action` it is a compile error (`WPHX7025`).
@@ -4285,7 +4295,9 @@ contract. Outside `Hook.action` it is a compile error (`WPHX7025`).
 such a callback and shows the count in the title: one when a contributor
 creates a task through the REST API, none for a core post.
 `packages/cli/scripts/test-editor-entry.py` checks that a sidebar with
-`postTypes: [Post, Product]` is registered for `post` and `shop_product`,
+`postTypes: [Post, Product, Coupon]` is registered for `post`,
+`shop_product` and `shop_coupon_code` (the `name` of `Coupon`'s
+`PostTypes.of`),
 and `packages/cli/scripts/test-display-requests.py` hovers over `Post` in a
 taxonomy and over the callback of `PostTypes.saved`.
 

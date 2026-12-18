@@ -524,8 +524,8 @@ typedef PluginPostMeta = {
 
 /**
 	One custom taxonomy, registered with `register_taxonomy` on `init`:
-	public, in the REST API and the block editor, with a column in the
-	admin lists of its post types, and the capabilities of categories.
+	public, in the REST API (which the block editor uses), with
+	`show_admin_column`, and the capabilities of categories.
 **/
 typedef PluginTaxonomy = {
 	/** The taxonomy class, such as `task.board.Topic`; it has no fields yet. */

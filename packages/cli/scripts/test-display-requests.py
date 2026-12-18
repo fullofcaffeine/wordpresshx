@@ -167,7 +167,7 @@ STATIC_BLOCK = """Blocks.staticBlock(Note, {
 				edit: NoteViews.edit,
 				save: NoteViews.save
 			})"""
-SIDEBAR = 'Editor.sidebar(Panel.render, {title: "Shop panel", postTypes: [Post, Product]})'
+SIDEBAR = 'Editor.sidebar(Panel.render, {title: "Shop panel", postTypes: [Post, Product, Coupon]})'
 # Each entry as an editor shows it while its first argument is being typed: the closing parenthesis that the editor
 # adds, and no options yet.
 TYPED_DYNAMIC_BLOCK = "Blocks.dynamicBlock(Ban)"

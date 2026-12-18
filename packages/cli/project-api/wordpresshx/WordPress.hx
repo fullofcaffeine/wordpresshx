@@ -1065,8 +1065,12 @@ final class PostTypes {
 		`WordPress.plugin` declares, or `Post` or `Page`. WordPress passes the
 		post ID, the post, and whether the save updated an existing post; the
 		callback takes the post ID. WordPress also fires it for an
-		auto-draft and for each autosave of a published post, as for any
-		`save_post_<name>` action.
+		auto-draft, and for an autosave that updates its author's own draft;
+		an autosave of a published post is a revision, which fires
+		`save_post_revision` instead. In a save through the REST API, which
+		the block editor uses, WordPress fires it before it writes the
+		request's terms and meta, so the callback reads those as they were
+		before the save.
 
 		It names a hook only as the hook of `Hook.action`: anywhere else it is
 		the error `WPHX7025`.
@@ -1089,10 +1093,10 @@ final class TaxonomyRegistration {
 	`WordPress.plugin({taxonomies: [...]})`.
 
 	The generated plugin registers each taxonomy with `register_taxonomy` on
-	`init`, before the post types: public, in the REST API and the block
-	editor, with a column in the admin lists of its post types, and the
-	capabilities of categories: `manage_categories` to manage, edit and
-	delete terms, and `edit_posts` to assign them. It flushes the rewrite
+	`init`, before the post types: public, in the REST API (which the block
+	editor uses), with `show_admin_column`, and the capabilities of
+	categories: `manage_categories` to manage, edit and delete terms, and
+	`edit_posts` to assign them. It flushes the rewrite
 	rules when the plugin is activated and deactivated, with its post types.
 **/
 final class Taxonomies {
@@ -3532,6 +3536,7 @@ final class WordPress {
 					}
 				}
 				var postTypes:Null<Array<Collected<PluginPostType>>> = null;
+				editorPostTypeNames = [];
 				for (field in fields) {
 					if (field.field == "postTypes") {
 						if (postTypes != null) {
@@ -3539,6 +3544,7 @@ final class WordPress {
 						}
 						postTypes = collectPostTypes(field.expr);
 						declaredPostTypes = [for (postType in postTypes) postType.value];
+						readEditorPostTypeNames(field.expr);
 					}
 				}
 				var taxonomies:Null<Array<Collected<PluginTaxonomy>>> = null;
@@ -4768,7 +4774,8 @@ final class WordPress {
 				+ (owner.name == "Item" ? "Entry" : "Item"), taxonomyExpr.pos);
 		}
 		final usedSlugs = [
-			for (postType in declaredPostTypes) {slug: postType.slug, className: postType.className}
+			for (postType in declaredPostTypes)
+				{slug: postType.slug, className: postType.className}
 		].concat([
 			for (other in taxonomies)
 				{slug: other.value.slug, className: other.value.className}
@@ -5022,17 +5029,24 @@ final class WordPress {
 			case _:
 				return null;
 		}
+		if (call.arguments.length > 1) {
+			// Haxe refuses the extra argument itself, as for any call of a one-parameter macro.
+			return null;
+		}
 		final arguments = [for (argument in call.arguments) if (!isNullLiteral(argument)) argument];
-		if (arguments.length != 1) {
+		if (arguments.length == 0) {
 			PluginErrors.DeclarationWithoutArguments.fail("`PostTypes.saved` is called without a post type", "PostTypes.saved(Post)", expression.pos);
 		}
 		final name = postTypeReference(arguments[0], "`PostTypes.saved` post type");
+		// One declaration per post type, however its reference is written: `recordContract` refuses two that differ.
+		final declared = Lambda.find(declaredPostTypes, postType -> postType.name == name);
+		final reference = declared == null ? upperFirst(name) : simpleName(declared.className);
 		return {
 			name: "save_post_" + name,
 			isFilter: false,
 			arguments: [{name: "postId", t: Context.getType("Int")}],
 			result: Context.getType("Void"),
-			declaration: "PostTypes.saved(" + ExprTools.toString(arguments[0]) + ")"
+			declaration: "PostTypes.saved(" + reference + ")"
 		};
 	}
 
@@ -5045,12 +5059,39 @@ final class WordPress {
 		checked them.
 	**/
 	static function sidebarPostTypeReference(expression:Expr, label:String):String {
-		if (!isEditorCompile()) {
-			return postTypeReference(expression, "`" + label + "` `postTypes` entry");
+		final subject = "`" + label + "` `postTypes` entry `" + PluginError.quote(ExprTools.toString(expression)) + "`";
+		final read = editorPostTypeName(expression);
+		if (isEditorCompile()) {
+			if (read == null) {
+				PluginErrors.PostTypeReferenceForm.fail(subject + " is not a post type class of the plugin, `Post` or `Page`", "Post", expression.pos);
+			}
+			return read;
 		}
+		final name = postTypeReference(expression, "`" + label + "` `postTypes` entry");
+		// The editor script must register the sidebar for the post type that the server compile reads here.
+		if (read != name) {
+			final declared = Lambda.find(declaredPostTypes, postType -> postType.name == name);
+			final className = declared == null ? name : simpleName(declared.className);
+			PluginErrors.SidebarPostTypeAlias.fail(subject
+				+ " names the post type `"
+				+ name
+				+ "`, which the editor script, reading the names as written, "
+				+ (read == null ? "does not find" : "reads as `" + read + "`"),
+				className, expression.pos);
+		}
+		return name;
+	}
+
+	/**
+		The post type name of a sidebar's post type reference as the editor
+		compile reads it, without typing: the simple name of a class, as
+		`PostTypes.of` writes it (`editorPostTypeNames`), or `Post` or
+		`Page`; null for any other expression.
+	**/
+	static function editorPostTypeName(expression:Expr):Null<String> {
 		final simple = switch expression.expr {
 			case EConst(CIdent(name)) | EField(_, name): name;
-			case _: "";
+			case _: return null;
 		};
 		final declared = editorPostTypeNames.get(simple);
 		if (declared != null) {
@@ -5059,20 +5100,16 @@ final class WordPress {
 		return switch simple {
 			case "Post": "post";
 			case "Page": "page";
-			case _:
-				PluginErrors.PostTypeReferenceForm.fail("`"
-					+ label
-					+ "` `postTypes` entry `"
-					+ PluginError.quote(ExprTools.toString(expression))
-					+ "` is not a post type class of the plugin, `Post` or `Page`",
-					"Post", expression.pos);
+			case _: null;
 		};
 	}
 
 	/**
-		In the editor compile, the post type name of each `PostTypes.of`
-		entry of `postTypes`, by the simple name of its class as written:
-		its `name` literal, or the name that its class gives.
+		The post type name of each `PostTypes.of` entry of `postTypes`, by
+		the simple name of its class as written: its `name` literal, or the
+		name that its class gives. The editor compile reads the sidebars'
+		post types with it, and the server compile refuses a sidebar whose
+		post types it would read otherwise.
 	**/
 	static function readEditorPostTypeNames(expression:Expr):Void {
 		final slug = Context.definedValue("wordpress-hx-project-id");

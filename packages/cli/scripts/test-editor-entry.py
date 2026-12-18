@@ -261,8 +261,9 @@ def check_extensions(haxe: str, port: int, api: Path, scratch: Path) -> int:
         "register(Counter.store);",
         "Counter.watch();",
         'EditorSidebar.register(PluginName.parse("shop-panel"), __("Shop panel", "shop"), '
-        # `Post` is core's post type; `Product` is the plugin's, named from the slug and the class.
-        '[PostTypeName.parse("post"), PostTypeName.parse("shop_product")], Panel.render);',
+        # `Post` is core's post type; `Product` is the plugin's, named from the slug and the class, and
+        # `Coupon` the plugin's with the name that its `PostTypes.of` sets.
+        '[PostTypeName.parse("post"), PostTypeName.parse("shop_product"), PostTypeName.parse("shop_coupon_code")], Panel.render);',
     ]
     if statements != expected_statements:
         raise SystemExit(f"the editor extensions script's main differs:\n" + "\n".join(statements))

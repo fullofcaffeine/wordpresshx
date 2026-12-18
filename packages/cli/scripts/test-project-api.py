@@ -3095,7 +3095,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     # (register_taxonomy in WordPress 7.0), and not a name of WordPress itself or of a post type
     # of the plugin, whose query variable it would share.
     "TaxonomyNameTooLong": (
-        8,
+        9,
         "SeasonalIngredientCategory",
         "WPHX7973: Taxonomy class `negative.content.SeasonalIngredientCategory` gives the taxonomy name "
         "`hook_tracer_seasonal_ingredient_category`, which has 40 characters; WordPress allows 32. Fix: Add "
@@ -3103,23 +3103,23 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "of your own.",
     ),
     "TaxonomyInvalidName": (
-        8,
+        9,
         '"Topic-Name"',
         'WPHX7974: `Taxonomies.of` `name` is `Topic-Name`, which starts with `T`, not a lowercase letter. Fix: Set `name` to `"ht_topic"`.',
     ),
     "TaxonomyReservedName": (
-        8,
+        9,
         '"category"',
         'WPHX7954: `Taxonomies.of` `name` is `category`, a taxonomy of WordPress itself. Fix: Set `name` to `"ht_topic"`.',
     ),
     "TaxonomyListedTwice": (
-        8,
+        11,
         "Topic",
         "WPHX7975: Taxonomy class `negative.content.Topic` is listed twice in `taxonomies`, and each taxonomy class is one "
         "taxonomy. Fix: Remove the second `Taxonomies.of(Topic)`.",
     ),
     "TaxonomyNameTwice": (
-        9,
+        10,
         '"ht_job"',
         "WPHX7976: Taxonomy class `negative.content.Topic` has the name `ht_job` of the post type `negative.content.Job`, and "
         'WordPress gives each its query variable of that name. Fix: Give `negative.content.Topic` another name, such as `name: "ht_topic"`.',
@@ -3131,65 +3131,104 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "not supported yet. Fix: Remove the fields of `negative.content.FieldTopic`.",
     ),
     "TaxonomyWithoutPostTypes": (
-        8,
+        9,
         "Topic",
         "WPHX7978: Taxonomy class `negative.content.Topic` sets no `postTypes`, the post types whose posts its terms belong to. "
         "Fix: Add the post types, such as `postTypes: [Post]`.",
     ),
     "TaxonomyPostTypesNotList": (
-        8,
+        9,
         "Post",
         "WPHX7979: `Taxonomies.of` `postTypes` is `Post`, not an array literal. Fix: Write `postTypes` as an array literal, such as "
         "`postTypes: [Post]`.",
     ),
     # A post type is named by its class or as `Post` or `Page` (CorePostType), never by a string.
     "TaxonomyUnknownPostType": (
-        8,
+        9,
         "Job",
         "WPHX7980: `Taxonomies.of` `postTypes` entry `Job` names the class `negative.content.Job`, which `postTypes` of "
         "`WordPress.plugin` does not declare as a post type. Fix: Add `PostTypes.of(Job)` to `postTypes`, or name `Post` or `Page`.",
     ),
     "TaxonomyPostTypeForm": (
-        8,
+        9,
         '"post"',
         "WPHX7981: `Taxonomies.of` `postTypes` entry `\"post\"` is not a post type class of the plugin, `Post` or `Page`. Fix: "
         "Write it as `Post`.",
     ),
     "TaxonomyPostTypeTwice": (
-        8,
+        9,
         "Post",
         "WPHX7982: `Taxonomies.of` `postTypes` names the post type `post` twice. Fix: Remove the second `Post`.",
     ),
     "TaxonomySlugTaken": (
-        9,
+        11,
         "negative.content.other.Task",
         "WPHX7957: `negative.content.Task` and the taxonomy class `negative.content.other.Task` both give the URL slug `task`, and "
         "WordPress serves one of them at a URL. Fix: Rename `negative.content.other.Task`, such as to `OtherTask`.",
     ),
+    # The rules of a post type class apply: its URL slug (`author`, which WordPress reads as a query
+    # variable), its class name, and its display text.
+    "TaxonomyReservedSlug": (
+        9,
+        "Author",
+        "WPHX7957: Taxonomy class `negative.content.Author` gives the URL slug `author`, a query variable of WordPress itself. Fix: "
+        "Rename `negative.content.Author`, such as to `AuthorItem`.",
+    ),
+    "TaxonomyNameOfAnother": (
+        11,
+        '"ht_topic"',
+        "WPHX7976: Taxonomies `negative.content.Topic` and `negative.content.Label` both have the name `ht_topic`, and WordPress keeps "
+        'one taxonomy per name. Fix: Give `negative.content.Label` another name, such as `name: "ht_label"`.',
+    ),
+    "TaxonomySlugOfAnother": (
+        11,
+        "negative.content.other.Topic",
+        "WPHX7957: `negative.content.Topic` and the taxonomy class `negative.content.other.Topic` both give the URL slug `topic`, and "
+        "WordPress serves one of them at a URL. Fix: Rename `negative.content.other.Topic`, such as to `OtherTopic`.",
+    ),
+    "TaxonomyClassName": (
+        4,
+        "class HTTPTopic {}",
+        "WPHX7951: Taxonomy class `negative.content.HTTPTopic` has two capitals in a row in its name, and a taxonomy class's name "
+        "gives its taxonomy name and URL slug. Fix: Rename `negative.content.HTTPTopic`, such as to `HttpTopic`.",
+    ),
+    "TaxonomyDisplayText": (
+        9,
+        '" Topic"',
+        'WPHX7308: `Taxonomies.of` `singular` ` Topic` starts with a space. Fix: Write it as `"Topic"`.',
+    ),
     # PostTypes.saved(postType) is the action save_post_<name>, whose callbacks take the post ID
     # (WordPress 7.0 wp_insert_post: do_action( "save_post_{$post->post_type}", $post_id, $post, $update )).
     "SavedUnknownType": (
-        8,
+        9,
         "Job",
         "WPHX7980: `PostTypes.saved` post type `Job` names the class `negative.content.Job`, which `postTypes` of "
         "`WordPress.plugin` does not declare as a post type. Fix: Add `PostTypes.of(Job)` to `postTypes`, or name `Post` or `Page`.",
     ),
     "SavedWrongCallback": (
-        8,
+        9,
         "Tasks.cleanDue",
         "WPHX7036: `Hook.action` callback `negative.content.Tasks.cleanDue` parameter `value` has type `String`, but "
         "`save_post_post` passes `postId:Int` at position 1. Fix: Change the type of `value` to `Int`.",
     ),
     "SavedAsFilter": (
-        8,
+        9,
         "PostTypes.saved(Post)",
         "WPHX7101: `Hook.filter` registers `save_post_post`, which is an action. Fix: Replace `Hook.filter` with `Hook.action`.",
     ),
     "SavedOutsideHook": (
-        9,
+        10,
         "PostTypes.saved(Post)",
         "WPHX7025: `PostTypes.saved` names a hook only as the hook of a `Hook.action` call. Fix: Move this `PostTypes.saved` call "
         "into the `hooks` array of `WordPress.plugin`.",
+    ),
+    # Two spellings of one post type are one saved action, so the second callback is accepted; the
+    # third does not take the post ID.
+    "SavedTwoSpellings": (
+        13,
+        "Tasks.cleanDue",
+        "WPHX7036: `Hook.action` callback `negative.content.Tasks.cleanDue` parameter `value` has type `String`, but "
+        "`save_post_hook_tracer_task` passes `postId:Int` at position 1. Fix: Change the type of `value` to `Int`.",
     ),
     # A sidebar's postTypes take a name in quotes, as before, or a post type reference.
     "EditorSidebarUnknownPostType": (
@@ -3197,6 +3236,15 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "Job",
         "WPHX7980: `Editor.sidebar` `postTypes` entry `Job` names the class `negative.content.Job`, which `postTypes` of "
         "`WordPress.plugin` does not declare as a post type. Fix: Add `PostTypes.of(Job)` to `postTypes`, or name `Post` or `Page`.",
+    ),
+    # The editor compile reads a sidebar's post types as written, without typing (an alias of the
+    # class would give it another name), so the server compile refuses what it would read otherwise.
+    "EditorSidebarPostTypeAlias": (
+        11,
+        "Chore",
+        "WPHX7983: `Editor.sidebar` `postTypes` entry `Chore` names the post type `hook_tracer_task`, which the editor script, "
+        "reading the names as written, does not find. Fix: Name the class `Task` by its own name in `PostTypes.of` and in the "
+        "sidebar's `postTypes`.",
     ),
     "EditorSidebarPostTypeForm": (
         10,
@@ -3318,6 +3366,7 @@ NEGATIVE_PATHS = {
     "ContentFieldCase": "src/negative/content/CaseTask.hx",
     "ContentNullableField": "src/negative/content/NullTask.hx",
     "TaxonomyFields": "src/negative/content/FieldTopic.hx",
+    "TaxonomyClassName": "src/negative/content/HTTPTopic.hx",
 }
 
 # Negative fixtures that use cast, written by this script into a scratch
@@ -3342,6 +3391,26 @@ final class RouteCapabilityCast {
 \tpublic static function show(id:Int):{final id:Int;} {
 \t\treturn {id: id};
 \t}
+}
+""",
+    ),
+    # A post type reference converted with cast could name any post type
+    # (WordPress.postTypeReference, which taxonomies and sidebars share).
+    "SavedPostTypeCast": (
+        7,
+        'cast "post"',
+        "WPHX7981: `PostTypes.saved` post type `cast \"post\"` converts a value, which could name any post type. Fix: Write "
+        "it as `Post`.",
+        """package negative;
+
+import wordpresshx.WordPress;
+
+final class SavedPostTypeCast {
+\tpublic static final definition = WordPress.plugin({
+\t\thooks: [Hook.action(PostTypes.saved(cast "post"), onSave)]
+\t});
+
+\tpublic static function onSave(postId:Int):Void {}
 }
 """,
     ),

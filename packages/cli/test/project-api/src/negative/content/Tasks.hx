@@ -13,4 +13,6 @@ final class Tasks {
 	public static function register_post_types():Void {}
 
 	public static function onSave(postId:Int):Void {}
+
+	public static function onSaveAgain(postId:Int):Void {}
 }
