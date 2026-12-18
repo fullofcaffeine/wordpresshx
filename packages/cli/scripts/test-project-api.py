@@ -3475,9 +3475,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     ),
     "NoticeTypeString": (
         9,
-        '"warning"',
-        'WPHX7354: `AdminNotice.of` `type` `"warning"` is not a `NoticeType` constant written in the call. Fix: Write the '
-        "type in the call, such as `type: Warning`.",
+        '"error"',
+        'WPHX7354: `AdminNotice.of` `type` `"error"` is not a `NoticeType` constant written in the call. Fix: Write the '
+        "type as a constant in the call, such as `type: Error`.",
     ),
     "NoticeDismissibleNotLiteral": (
         11,
@@ -3488,17 +3488,16 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "NoticeCapabilityRefused": (
         9,
         'Capability.custom("exist")',
-        "WPHX7357: The capability of the admin notice of `fixture.notices.Sync.welcome` is `exist`, which every user has. "
-        "Fix: Give the notice a capability that some users have and that WordPress checks without naming an item, such as "
-        "`capability: ManageOptions`, or remove `capability` to show it to every user.",
+        "WPHX7357: `AdminNotice.of` `capability` is `exist`, which every user has. Fix: Give the notice a capability that "
+        "some users have and that is not about one post or user, such as `capability: ManageOptions`, or remove "
+        "`capability` to show it to every user.",
     ),
     "NoticeCapabilityObject": (
         9,
         'Capability.custom("edit_post")',
-        "WPHX7357: The capability of the admin notice of `fixture.notices.Sync.welcome` is `edit_post`, which WordPress "
-        "checks for one post, and a notice names no post. Fix: Give the notice a capability that some users have and that "
-        "WordPress checks without naming an item, such as `capability: ManageOptions`, or remove `capability` to show it "
-        "to every user.",
+        "WPHX7357: `AdminNotice.of` `capability` is `edit_post`, which is about one post, and a notice names no post. Fix: "
+        "Give the notice a capability that some users have and that is not about one post or user, such as "
+        "`capability: ManageOptions`, or remove `capability` to show it to every user.",
     ),
     "NoticeScreensNotList": (
         9,
@@ -3521,8 +3520,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "NoticeScreenNotSettings": (
         9,
         "Sync",
-        "WPHX7359: `AdminNotice.of` screen `Sync` names the class `fixture.notices.Sync`, which `settings` of "
-        "`WordPress.plugin` does not list as a settings class. Fix: Replace `Sync` with `Dashboard` or `Plugins`.",
+        "WPHX7364: `AdminNotice.of` screen `Sync` names the class `fixture.notices.Sync`, which `settings` of "
+        "`WordPress.plugin` does not list as a settings class. Fix: Add `SettingsPage.of(Sync)` to `settings`.",
     ),
     "NoticeScreenTwice": (
         11,
@@ -3539,7 +3538,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "NoticeNameTwice": (
         10,
         "quotaExceeded",
-        "WPHX7362: The message functions `fixture.notices.Sync.quota_exceeded` and `negative.NoticeNameTwice.quotaExceeded` "
+        "WPHX7363: The message functions `fixture.notices.Sync.quota_exceeded` and `negative.NoticeNameTwice.quotaExceeded` "
         "both give their admin notices the HTML id `hook-tracer-quota-exceeded`. Fix: Rename "
         "`negative.NoticeNameTwice.quotaExceeded`, such as to `noticeNameTwiceQuotaExceeded`.",
     ),
@@ -3547,16 +3546,15 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "NoticeScreenAmbiguous": (
         11,
         "Dashboard",
-        "WPHX7359: `AdminNotice.of` screen `Dashboard` names both WordPress's screen and the settings class "
+        "WPHX7365: `AdminNotice.of` screen `Dashboard` names both WordPress's screen and the settings class "
         "`negative.notices.Dashboard`. Fix: Replace `Dashboard` with `wordpresshx.AdminScreen.Dashboard` or "
         "`negative.notices.Dashboard`.",
     ),
     "NoticeCapabilityVariable": (
         11,
         "CAPABILITY",
-        "WPHX7356: The capability of the admin notice of `fixture.notices.Sync.welcome` is `CAPABILITY`, not a `Capability` "
-        "constant or a `Capability.custom` call written in place. Fix: Write the capability in the call, such as "
-        "`capability: ManageOptions`.",
+        "WPHX7356: `AdminNotice.of` `capability` is `CAPABILITY`, not a `Capability` constant or a `Capability.custom` "
+        "call written in the call. Fix: Write the capability in the call, such as `capability: ManageOptions`.",
     ),
     "NoticeNameless": (
         8,
@@ -3755,15 +3753,14 @@ for _case, _option, _value, _message in (
         "type",
         'cast "critical"',
         'WPHX7354: `AdminNotice.of` `type` `cast "critical"` is not a `NoticeType` constant written in the call. Fix: Write the '
-        "type in the call, such as `type: Warning`.",
+        "type as a constant in the call, such as `type: Warning`.",
     ),
     (
         "NoticeCapabilityCast",
         "capability",
         'cast "exist"',
-        'WPHX7356: The capability of the admin notice of `negative.NoticeCapabilityCast.welcome`, `cast "exist"`, converts a '
-        "value to `Capability`, which would admit any capability name. Fix: Write the capability in the call, such as "
-        "`capability: ManageOptions`.",
+        'WPHX7356: `AdminNotice.of` `capability` `cast "exist"` converts a value to `Capability`, which would admit any '
+        "capability name. Fix: Write the capability in the call, such as `capability: ManageOptions`.",
     ),
     (
         "NoticeScreenCast",

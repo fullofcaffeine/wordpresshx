@@ -218,13 +218,13 @@ import greeting.settings.GreetingSettings;
 import wordpress.hx.hxx.Markup;
 import wordpress.hx.hxx.ServerMarkup;
 
-/** The admin notice that says the greeting is shouted, with a link to its settings page. */
+/** The admin notice that says the greeting is shouted, with a link to a guide. */
 final class GreetingNotice {
 \tpublic static function shouted(settings:GreetingSettings):ServerMarkup {
 \t\tif (!settings.shout) {
 \t\t\treturn Markup.empty();
 \t\t} else {
-\t\t\treturn <span>The greeting <strong>{settings.text}</strong> is shouted. <a href="/wp-admin/options-general.php?page=greeting-settings">Change it</a></span>;
+\t\t\treturn <span>The greeting <strong>{settings.text}</strong> is shouted. <a href="https://example.com/docs/greeting">How greetings work</a></span>;
 \t\t}
 \t}
 }
@@ -915,7 +915,7 @@ def shouted_notice(text: str) -> str:
     """
     return (
         f'<div {SHOUTED_NOTICE_ID} class="notice notice-warning is-dismissible"><p><span>The greeting <strong>{text}</strong> '
-        'is shouted. <a href="/wp-admin/options-general.php?page=greeting-settings">Change it</a></span></p></div>'
+        'is shouted. <a href="https://example.com/docs/greeting">How greetings work</a></span></p></div>'
     )
 
 

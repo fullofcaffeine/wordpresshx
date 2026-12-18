@@ -1018,7 +1018,7 @@ final class AdminNotice {
 			if (settings.account == "") {
 				return Markup.empty();
 			} else {
-				return <span>Connected as <strong>{settings.account}</strong>. <a href="/wp-admin/options-general.php?page=sync">Settings</a></span>;
+				return <span>Connected as <strong>{settings.account}</strong>. <a href="https://example.com/docs/sync">Setup guide</a></span>;
 			}
 		}
 		```
@@ -5758,14 +5758,14 @@ final class WordPress {
 		final id = PluginPlanRules.noticeId(pluginSlug, message.methodName);
 		if (!PluginPlanRules.validNoticeId(id)) {
 			final problem = "The message function `" + display + "` has no letter or digit in its name, which gives the admin notice its HTML id";
-			PluginErrors.NoticeName.fail(problem, display, lowerFirst(simpleName(message.className)) + "Notice", messageExpr.pos);
+			PluginErrors.NoticeNameless.fail(problem, display, lowerFirst(simpleName(message.className)) + "Notice", messageExpr.pos);
 		}
 		for (existing in notices) {
 			if (PluginPlanRules.noticeId(pluginSlug, existing.value.message.methodName) == id) {
 				final other = qualified(existing.value.message);
 				final renamed = lowerFirst(simpleName(message.className)) + upperFirst(message.methodName);
-				PluginErrors.NoticeName.fail("The message functions `" + other + "` and `" + display + "` both give their admin notices the HTML id `" + id
-					+ "`", display, renamed,
+				PluginErrors.NoticeIdTwice.fail("The message functions `" + other + "` and `" + display + "` both give their admin notices the HTML id `"
+					+ id + "`", display, renamed,
 					messageExpr.pos);
 			}
 		}
@@ -5798,7 +5798,7 @@ final class WordPress {
 				message: message,
 				type: typeExpr == null ? NoticeInfo : noticeType(typeExpr),
 				dismissible: dismissibleExpr == null ? false : noticeFlag(dismissibleExpr),
-				capability: capabilityExpr == null ? null : noticeCapability(capabilityExpr, display),
+				capability: capabilityExpr == null ? null : noticeCapability(capabilityExpr),
 				screens: screensExpr == null ? [] : noticeScreens(screensExpr),
 				location: sourceLocation(position)
 			},
@@ -5884,8 +5884,12 @@ final class WordPress {
 				PluginErrors.UnknownNoticeType.fail("`AdminNotice.of` `type` names `" + name + "`, which is not a `NoticeType` constant", name,
 					PluginError.nameChoice(name, NOTICE_TYPE_NAMES), expression.pos);
 			case _:
+				final written = switch expression.expr {
+					case EConst(CString(text, _)): Lambda.find(NOTICE_TYPE_NAMES, name -> name.toLowerCase() == text);
+					case _: null;
+				};
 				PluginErrors.NoticeTypeNotInPlace.fail("`AdminNotice.of` `type` `" + shown + "` is not a `NoticeType` constant written in the call",
-					castAt == null ? expression.pos : castAt);
+					written ?? "Warning", castAt == null ? expression.pos : castAt);
 		};
 	}
 
@@ -5905,26 +5909,20 @@ final class WordPress {
 		A notice's `capability`: a `Capability` constant or a
 		`Capability.custom` call with a literal name, written in place, that
 		some users have and that WordPress checks without an object.
-		`display` names the notice's message function.
 	**/
-	static function noticeCapability(expression:Expr, display:String):String {
+	static function noticeCapability(expression:Expr):String {
 		final written = PluginError.quote(ExprTools.toString(expression));
 		final castAt = castPosition(expression);
 		if (castAt != null) {
-			PluginErrors.NoticeCapabilityNotInPlace.fail("The capability of the admin notice of `"
-				+ display
-				+ "`, `"
+			PluginErrors.NoticeCapabilityNotInPlace.fail("`AdminNotice.of` `capability` `"
 				+ written
-				+ "`, converts a value to `Capability`, which would admit any capability name",
-				castAt);
+				+ "` converts a value to `Capability`, which would admit any capability name", castAt);
 		}
-		final name = capabilityInPlace(expression, "The `Capability.custom` name of the admin notice of `" + display + "`");
+		final name = capabilityInPlace(expression, "The `Capability.custom` name of `AdminNotice.of` `capability`");
 		if (name == null) {
-			PluginErrors.NoticeCapabilityNotInPlace.fail("The capability of the admin notice of `"
-				+ display
-				+ "` is `"
+			PluginErrors.NoticeCapabilityNotInPlace.fail("`AdminNotice.of` `capability` is `"
 				+ written
-				+ "`, not a `Capability` constant or a `Capability.custom` call written in place",
+				+ "`, not a `Capability` constant or a `Capability.custom` call written in the call",
 				expression.pos);
 		}
 		final reason = switch RestRules.capabilityRefusal(name) {
@@ -5932,11 +5930,11 @@ final class WordPress {
 			case EveryUser: "which every user has";
 			case NoUser: "which no user has, so nobody would see the notice";
 			case ObjectCapability | PrimitiveWithoutObject(_) if (~/post|page|block|template/.match(name)):
-				"which WordPress checks for one post, and a notice names no post";
-			case ObjectCapability | PrimitiveWithoutObject(_): "which WordPress checks for one user, comment, term or plugin, and a notice names none";
+				"which is about one post, and a notice names no post";
+			case ObjectCapability | PrimitiveWithoutObject(_): "which is about one user, comment, term or plugin, and a notice names none";
 		};
 		if (reason != null) {
-			PluginErrors.NoticeCapabilityRefused.fail("The capability of the admin notice of `" + display + "` is `" + name + "`, " + reason, expression.pos);
+			PluginErrors.NoticeCapabilityRefused.fail("`AdminNotice.of` `capability` is `" + name + "`, " + reason, expression.pos);
 		}
 		return name;
 	}
@@ -6011,7 +6009,7 @@ final class WordPress {
 				final constant = core == "dashboard" ? "Dashboard" : "Plugins";
 				final problem = "`AdminNotice.of` screen `" + shown + "` names both WordPress's screen and the settings class `" + listedClass + "`";
 				final either = "`wordpresshx.AdminScreen." + constant + "` or `" + listedClass + "`";
-				PluginErrors.UnknownScreen.fail(problem, shown, either, entry.pos);
+				PluginErrors.ScreenNameAmbiguous.fail(problem, shown, either, entry.pos);
 			}
 			return core;
 		}
@@ -6020,12 +6018,12 @@ final class WordPress {
 				final className = reference.get().pack.concat([reference.get().name]).join(".");
 				final page = Lambda.find(declaredPages, candidate -> candidate.className == className);
 				if (page == null) {
-					PluginErrors.UnknownScreen.fail("`AdminNotice.of` screen `"
+					final problem = "`AdminNotice.of` screen `"
 						+ shown
 						+ "` names the class `"
 						+ className
-						+ "`, which `settings` of `WordPress.plugin` does not list as a settings class",
-						shown, choice, entry.pos);
+						+ "`, which `settings` of `WordPress.plugin` does not list as a settings class";
+					PluginErrors.ScreenClassNotListed.fail(problem, reference.get().name, entry.pos);
 				}
 				return PluginPlanRules.settingsScreen(page.slug);
 			case _:

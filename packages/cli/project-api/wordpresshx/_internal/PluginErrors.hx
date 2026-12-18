@@ -562,8 +562,8 @@ final class PluginErrors {
 	public static final UnknownNoticeType = entry2("WPHX7353", "An admin notice's `type` names a type that `NoticeType` does not have",
 		"Rename `{name}` to {choice}");
 
-	public static final NoticeTypeNotInPlace = entry0("WPHX7354", "An admin notice's `type` is not a `NoticeType` constant written in the call",
-		"Write the type in the call, such as `type: Warning`");
+	public static final NoticeTypeNotInPlace = entry1("WPHX7354", "An admin notice's `type` is not a `NoticeType` constant written in the call",
+		"Write the type as a constant in the call, such as `type: {constant}`");
 
 	public static final NoticeFlagNotLiteral = entry0("WPHX7355", "An admin notice's `dismissible` is not the literal `true` or `false`",
 		"Write `dismissible: true` or `dismissible: false`");
@@ -573,14 +573,14 @@ final class PluginErrors {
 		"Write the capability in the call, such as `capability: ManageOptions`");
 
 	public static final NoticeCapabilityRefused = entry0("WPHX7357",
-		"An admin notice's `capability` is one that every user has, that no user has, or that WordPress checks for one post, user or other item",
-		"Give the notice a capability that some users have and that WordPress checks without naming an item, such as `capability: ManageOptions`, or remove `capability` to show it to every user");
+		"An admin notice's `capability` is one that every user has, that no user has, or one that is about one post or user",
+		"Give the notice a capability that some users have and that is not about one post or user, such as `capability: ManageOptions`, or remove `capability` to show it to every user");
 
 	public static final ScreensNotListed = entry1("WPHX7358", "An admin notice's `screens` is not an array literal",
 		"Write `screens` as an array literal, such as `{example}`");
 
 	public static final UnknownScreen = entry2("WPHX7359",
-		"An admin notice's screen is not `Dashboard`, `Plugins` or a settings class that `WordPress.plugin` lists, written directly",
+		"An admin notice's screen is a string, a type conversion or another expression instead of `Dashboard`, `Plugins` or a settings class written directly",
 		"Replace `{screen}` with {choice}");
 
 	public static final ScreenTwice = entry1("WPHX7360", "An admin notice's `screens` names one screen twice", "Remove the second `{screen}`");
@@ -588,9 +588,18 @@ final class PluginErrors {
 	public static final ScreensEmpty = entry0("WPHX7361", "An admin notice's `screens` is empty, so the notice would show on no screen",
 		"Name a screen, such as `screens: [Dashboard]`, or remove `screens` to show the notice on every admin screen");
 
-	public static final NoticeName = entry2("WPHX7362",
-		"An admin notice's message function has a name that gives no HTML id, without a letter or digit, or the id of another notice, as `greetingNotice` and `greeting_notice` do",
+	public static final NoticeNameless = entry2("WPHX7362", "An admin notice's message function has no letter or digit in its name",
 		"Rename `{function}`, such as to `{name}`");
+
+	public static final NoticeIdTwice = entry2("WPHX7363",
+		"Two message functions give their notices the same HTML id, as `greetingNotice` and `greeting_notice` do", "Rename `{function}`, such as to `{name}`");
+
+	public static final ScreenClassNotListed = entry1("WPHX7364",
+		"An admin notice's screen names a class that `settings` of `WordPress.plugin` does not list", "Add `SettingsPage.of({class})` to `settings`");
+
+	public static final ScreenNameAmbiguous = entry2("WPHX7365",
+		"A settings class named `Dashboard` or `Plugins` is written in `screens` by a name that also names WordPress's own screen",
+		"Replace `{screen}` with {choice}");
 
 	// WPHX74nn: blocks, and the root element of a dynamic block's markup.
 	public static final BlockRootNotOneElement = entry0("WPHX7401", "A dynamic block's render function returns something other than one element",

@@ -10,7 +10,7 @@ final class SyncNotice {
 		if (settings.account == "") {
 			return Markup.empty();
 		} else {
-			return <span>Connected as <strong>{settings.account}</strong>. <a href="/wp-admin/options-general.php?page=hook-tracer">Settings</a></span>;
+			return <span>Connected as <strong>{settings.account}</strong>. <a href="https://example.com/docs/sync">Setup guide</a></span>;
 		}
 	}
 
