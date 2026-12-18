@@ -3843,7 +3843,10 @@ which is why the default starts with the plugin's prefix.
 Meta keys start with `_`, so the Custom Fields box does not show them: that
 box stores any text, whatever the field's type. Name an existing key with
 `@:key("...")` to make it editable there, or to keep the values that posts
-already have.
+already have. Values stored before the plugin was active are read as they
+are: a `Bool` row that other code stored as `''` reads as false, but the REST
+API answers 500 to a reset of it with `null` until the value is written
+again.
 
 The options object is optional; its fields are `name`, `singular`,
 `plural`, `supports`, `hierarchical`, `hasArchive`, `menuIcon`, `sanitize`
@@ -3891,6 +3894,8 @@ WordPress skips the check only for a value equal to a stored row. So a user
 without a field's `auth` capability who sends that field, even with the
 value they read, is refused when the post has no stored value for it (the
 default reads instead); a client should send only the meta it changes.
+Whether the block editor sends every meta value when it saves is not checked
+yet (`wordpresshx-yrb`).
 
 **What may be stored.** Every meta value has a generated
 `sanitize_callback`. A value of the field's type goes through the Haxe method
@@ -3950,7 +3955,7 @@ runs them against stand-ins for the WordPress functions on PHP 7.4 and 8.4:
 every sanitize rule, a Haxe method's `Int` result outside the range, and the
 auth answers, also for user and post IDs that are not positive integers.
 `scripts/scaffold/test-plugin-content.py` builds a plugin with `wphx build`,
-refuses twelve rewritten plans, installs it in WordPress 7.0 with pretty
+refuses thirteen rewritten plans, installs it in WordPress 7.0 with pretty
 permalinks and checks over HTTP: the registered type and meta, the stored
 rewrite rules, the REST schema, a contributor creating a task with meta
 through the REST API (the Haxe method trims the date), refusals for a
@@ -3958,7 +3963,7 @@ contributor and an editor without `manage_options` writing `estimate` (also
 deleting it, and sending its default on a task without a stored one), a
 second contributor, a subscriber and a visitor (403, 403, 403 and 401),
 out-of-range and non-integer values (400), a reset with `null` of an `Int`
-and of a `Bool` stored as false, the public meta of a published task, the
+and of a `Bool` stored as false and as true, the public meta of a published task, the
 task's URL and the archive, writes with `add_post_meta` and
 `update_post_meta` of each type and of wrong types, the answer of each auth
 callback when WordPress's filter asks it for five users and a visitor, with

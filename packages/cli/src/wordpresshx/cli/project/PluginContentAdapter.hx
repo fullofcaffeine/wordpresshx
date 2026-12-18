@@ -80,8 +80,12 @@ class PluginContentAdapter {
 		final result = [for (name in PhpTargetRules.postTypeRegistrationMethods()) name + "():void"];
 		for (postType in plan.postTypes) {
 			for (meta in postType.meta) {
-				final type = phpTypeName(meta.kind);
-				result.push(PhpTargetRules.metaSanitizeMethod(postType.name, meta.field) + "(" + type + "):" + type);
+				// The value's type, and what the callback stores: a Bool as '1' or '0'.
+				final stored = switch meta.kind {
+					case BoolMeta(_): "string";
+					case StringMeta(_) | IntMeta(_): phpTypeName(meta.kind);
+				};
+				result.push(PhpTargetRules.metaSanitizeMethod(postType.name, meta.field) + "(" + phpTypeName(meta.kind) + "):" + stored);
 				result.push(PhpTargetRules.metaAuthMethod(postType.name, meta.field) + "(bool,string,int,int):bool");
 			}
 		}

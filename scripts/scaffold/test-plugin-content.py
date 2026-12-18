@@ -304,6 +304,12 @@ PLAN_TAMPERING = (
         '"key":"_task_board_other"',
         "plugin post type task.board.Task meta done key _task_board_other is not the one its field gives",
     ),
+    # PHP method names ignore case: dUe would share the generated methods of due.
+    (
+        '"field":"done"',
+        '"field":"dUe"',
+        "plugin post type task.board.Task meta dUe is not a camelCase field name of letters that is unique in any letter case",
+    ),
 )
 
 
@@ -520,10 +526,13 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     require(status == 200 and estimated["meta"]["_task_board_estimate"] == 5, f"the administrator's write answered {status}: {estimated!r}")
     # null deletes the row: the default reads again. WordPress first checks the
     # stored value against the schema, which accepts the stored false, '0'.
-    status, reset = rest(
-        base_url, "POST", task, users["administrator"], {"meta": {"_task_board_estimate": None, "_task_board_done": None}, "status": "publish"}
-    )
+    status, reset = rest(base_url, "POST", task, users["administrator"], {"meta": {"_task_board_estimate": None, "_task_board_done": None}})
     require(status == 200 and reset["meta"] == meta("2027-01-02", False, 1), f"the reset answered {status}: {reset!r}")
+    # A Bool stored as true reads its default, false, once the reset deleted its row.
+    status, done = rest(base_url, "POST", task, users["administrator"], {"meta": {"_task_board_done": True}})
+    require(status == 200 and done["meta"]["_task_board_done"] is True, f"marking the task done answered {status}: {done!r}")
+    status, reset = rest(base_url, "POST", task, users["administrator"], {"meta": {"_task_board_done": None}, "status": "publish"})
+    require(status == 200 and reset["meta"] == meta("2027-01-02", False, 1), f"the reset of done answered {status}: {reset!r}")
     # The published task and its meta are public, as the meta's REST exposure says.
     status, public = rest(base_url, "GET", task, None)
     require(status == 200 and public["meta"] == meta("2027-01-02", False, 1), f"the public task answered {status}: {public!r}")
