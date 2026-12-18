@@ -71,8 +71,10 @@ type and a taxonomy, in both of wphx's compiles of it:
 - the two editor compiles, with test-editor-entry.py's arguments, which are
   PluginEditorBuild.compile's: in the block script's, hover on a block's
   edit view and on its `category`, which only the block's own type resolves,
-  and the definition of that category; in the editor extensions script's,
-  hover on a sidebar's view;
+  and the definition of that category, and, with `wordpress-hx-ide`, the
+  diagnostics of a view whose template names the plugin's blocks
+  (shop.NestedSite), which find no problem; in the editor extensions
+  script's, hover on a sidebar's view;
 - entries whose first argument is being typed before their options are
   written, as an editor shows them with the closing parenthesis it adds:
   completion in `Blocks.dynamicBlock(Ban)`, `Blocks.staticBlock(No)` and a
@@ -838,6 +840,22 @@ def check_blocks(requests: Requests, scratch: Path) -> None:
         # Haxe answered the whole declaration; genes-ts #311 (Genes 2.6.0) keeps it.
         {("<gutenberg>/src/wordpress/hx/gutenberg/block/BlockCategory.hx", line_of(BLOCK_CATEGORY, WIDGETS), "Widgets")},
     )
+
+    # The editor's diagnostics of a view whose template names the plugin's blocks, in the block script's compile as the
+    # editor configuration gives it (-D wordpress-hx-ide): Haxe types the file asked about before the entry point's
+    # WordPress.plugin declares the blocks, so the block that the template names is resolved after typing, and the
+    # diagnostics find no problem, as the build does.
+    nested_output = scratch / "nested-editor"
+    (nested_output / "tsx").mkdir(parents=True)
+    (nested_output / "metadata").mkdir()
+    nested = Compile(
+        editor_entry.lix_haxe(),
+        lambda retype: [*editor_entry.arguments("shop.NestedSite", api, nested_output, False), "-D", "wordpress-hx-ide"],
+        GUTENBERG,
+        SHOP / "src/shop/editor/ShelfViews.hx",
+    )
+    result, output = requests.rpc(nested, "display/diagnostics")
+    requests.expect("editor compile: diagnostics of a view whose template names the plugin's blocks", result, [], output)
 
 
 # The VS Code Haxe extension's settings that `wphx new plugin display-probe` writes, by hand: one configuration for

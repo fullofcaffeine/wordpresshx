@@ -103,4 +103,104 @@ class PrivateBridge {
 		self::$reporting = false;
 		return $title;
 	}
+
+	/**
+	 * Calls noteSave when the hook passes (int $postId, mixed $unused2, bool $update); otherwise does nothing.
+	 *
+	 * @param mixed $postId Value passed by the hook caller.
+	 * @param mixed $unused2 Value passed by the hook caller.
+	 * @param mixed $update Value passed by the hook caller.
+	 */
+	public static function noteSave($postId = null, $unused2 = null, $update = null): void {
+		if ( ( \is_int( $postId ) || ( \is_string( $postId ) && (string) (int) $postId === $postId ) ) && (int) $postId >= -2147483648 && (int) $postId <= 2147483647 && \is_bool( $update ) ) {
+			\Acme\Probe\Runtime\Site::noteSave( (int) $postId, $update );
+			return;
+		}
+		if ( self::$reporting ) {
+			return;
+		}
+		self::$reporting = true;
+		try {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::noteSave', 'Probe Plugin (probe-plugin): save_post_probe_task passed arguments that do not match (int $postId, mixed $unused2, bool $update); noteSave was skipped.', '1.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
+		self::$reporting = false;
+	}
+
+	/**
+	 * Calls restSaved when the hook passes (WP_Post $postId, mixed $unused2, bool $creating); otherwise does nothing.
+	 *
+	 * @param mixed $postId Value passed by the hook caller.
+	 * @param mixed $unused2 Value passed by the hook caller.
+	 * @param mixed $creating Value passed by the hook caller.
+	 */
+	public static function restSaved($postId = null, $unused2 = null, $creating = null): void {
+		$postId = $postId instanceof \WP_Post ? $postId->ID : null;
+		if ( \is_int( $postId ) && $postId >= 1 && $postId <= 2147483647 && \is_bool( $creating ) ) {
+			\Acme\Probe\Runtime\Site::restSaved( $postId, $creating );
+			return;
+		}
+		if ( self::$reporting ) {
+			return;
+		}
+		self::$reporting = true;
+		try {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::restSaved', 'Probe Plugin (probe-plugin): rest_after_insert_probe_task passed arguments that do not match (WP_Post $postId, mixed $unused2, bool $creating); restSaved was skipped.', '1.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
+		self::$reporting = false;
+	}
+
+	/**
+	 * Calls firstRestSave when the hook passes (WP_Post $postId); otherwise does nothing.
+	 *
+	 * @param mixed $postId Value passed by the hook caller.
+	 */
+	public static function firstRestSave($postId = null): void {
+		$postId = $postId instanceof \WP_Post ? $postId->ID : null;
+		if ( \is_int( $postId ) && $postId >= 1 && $postId <= 2147483647 ) {
+			\Acme\Probe\Runtime\Site::firstRestSave( $postId );
+			return;
+		}
+		if ( self::$reporting ) {
+			return;
+		}
+		self::$reporting = true;
+		try {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::firstRestSave', 'Probe Plugin (probe-plugin): rest_after_insert_probe_task passed arguments that do not match (WP_Post $postId); firstRestSave was skipped.', '1.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
+		self::$reporting = false;
+	}
+
+	/**
+	 * Calls keepSave when the hook passes (int $postId, mixed $unused2_, bool $unused2); otherwise does nothing.
+	 *
+	 * @param mixed $postId Value passed by the hook caller.
+	 * @param mixed $unused2_ Value passed by the hook caller.
+	 * @param mixed $unused2 Value passed by the hook caller.
+	 */
+	public static function keepSave($postId = null, $unused2_ = null, $unused2 = null): void {
+		if ( ( \is_int( $postId ) || ( \is_string( $postId ) && (string) (int) $postId === $postId ) ) && (int) $postId >= -2147483648 && (int) $postId <= 2147483647 && \is_bool( $unused2 ) ) {
+			\Acme\Probe\Runtime\Site::keepSave( (int) $postId, $unused2 );
+			return;
+		}
+		if ( self::$reporting ) {
+			return;
+		}
+		self::$reporting = true;
+		try {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::keepSave', 'Probe Plugin (probe-plugin): save_post_probe_task passed arguments that do not match (int $postId, mixed $unused2_, bool $unused2); keepSave was skipped.', '1.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
+		self::$reporting = false;
+	}
 }

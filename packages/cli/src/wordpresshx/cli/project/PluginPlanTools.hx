@@ -5,6 +5,18 @@ import wordpresshx.plan.PluginPlan;
 import wordpresshx.plan.PluginPlanRules;
 
 /**
+	One argument that WordPress passes a hook adapter: its PHP parameter's
+	name, what WordPress passes there (`ContractSkipped` for one that no
+	callback takes), and the index of the callback parameter that takes it,
+	or null.
+**/
+typedef HookArgument = {
+	final name:String;
+	final type:PluginContractValue;
+	final parameter:Null<Int>;
+}
+
+/**
 	Queries on a plugin plan that the emitters share. With
 	`using wordpresshx.cli.project.PluginPlanTools`, they read as methods of
 	the plan types, such as `plan.callbacks()`.
@@ -15,9 +27,76 @@ class PluginPlanTools {
 		return method.className + "." + method.methodName;
 	}
 
-	/** WordPress accepted_args: how many of the hook's arguments the callback takes; its settings objects come from the options. */
-	public static function acceptedArgs(hook:PluginHook):Int {
-		return hook.callback.parameters.length;
+	/**
+		WordPress accepted_args: how many of the hook's arguments the
+		callback's adapter takes, up to the last one the callback takes
+		(`hookArguments`); its settings objects come from the options.
+	**/
+	public static function acceptedArgs(plan:PluginPlan, hook:PluginHook):Int {
+		return hookArguments(plan, hook.hookName, hook.callback).length;
+	}
+
+	/**
+		The arguments that WordPress passes a callback's adapter on `hookName`,
+		in order, up to the last one the callback takes: each with the index
+		of the callback parameter that takes it, or null for one that the
+		adapter receives and passes to no callback. Most hooks pass a
+		callback its parameters as their leading arguments. The contracts of
+		`PostTypes.saved` and `PostTypes.restSaved` hold arguments that no
+		callback takes (`ContractSkipped`) and a `WP_Post` that a callback takes
+		as its ID (`ContractPostId`).
+	**/
+	public static function hookArguments(plan:PluginPlan, hookName:String, callback:PluginHookCallback):Array<HookArgument> {
+		final contract = Lambda.find(plan.hookContracts, contract -> contract.hookName == hookName);
+		if (contract == null || !PluginPlanRules.laidOut(contract.parameters)) {
+			return [
+				for (index => parameter in callback.parameters)
+					{name: parameter.name, type: contractValue(parameter.type, callback), parameter: index}
+			];
+		}
+		final taken = PluginPlanRules.takenArguments(contract.parameters, callback.parameters.length);
+		if (taken.length != callback.parameters.length) {
+			throw new CliFailure("WPHX5200", "hook callback " + identity(callback) + " takes more arguments than " + hookName + " passes", 6,
+				"private-php-emission");
+		}
+		final last = taken.length == 0 ? -1 : taken[taken.length - 1];
+		return [
+			for (index in 0...last + 1) {
+				final position = taken.indexOf(index);
+				position < 0 ? {name: unusedName(callback, index), type: ContractSkipped, parameter: null} : {
+					name: callback.parameters[position].name,
+					type: contract.parameters[index].type,
+					parameter: position
+				};
+			}
+		];
+	}
+
+	/** The adapter's name for the skipped argument at `index`: `unused<place>`, with `_` added while a parameter of the callback has it. */
+	static function unusedName(callback:PluginHookCallback, index:Int):String {
+		var name = "unused" + (index + 1);
+		while (Lambda.exists(callback.parameters, parameter -> parameter.name == name)) {
+			name += "_";
+		}
+		return name;
+	}
+
+	static function contractValue(type:PluginHookValue, callback:PluginHookCallback):PluginContractValue {
+		final value = PluginPlanRules.contractValue(type);
+		if (value == null) {
+			throw new CliFailure("WPHX5200", "hook callback " + identity(callback) + " takes a parameter of type " + type, 6, "private-php-emission");
+		}
+		return value;
+	}
+
+	/**
+		The arguments of a callback's adapter (`hookArguments`), which are the
+		same on every hook it is registered on: the macro and the plan reader
+		refuse a callback whose hooks pass its parameters differently.
+	**/
+	public static function adapterArguments(plan:PluginPlan, callback:PluginHookCallback):Array<HookArgument> {
+		final hook = Lambda.find(plan.hooks, hook -> identity(hook.callback) == identity(callback));
+		return hook == null ? hookArguments(plan, "", callback) : hookArguments(plan, hook.hookName, callback);
 	}
 
 	/** Every setting of every settings page, in declaration order. */

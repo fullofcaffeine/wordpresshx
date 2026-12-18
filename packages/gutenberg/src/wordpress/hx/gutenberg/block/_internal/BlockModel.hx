@@ -60,14 +60,30 @@ typedef BlockDraft = {
 	final keywords:Array<String>;
 	final version:Null<String>;
 	final textdomain:String;
-	final parent:Array<String>;
-	final ancestor:Array<String>;
-	final allowedBlocks:Array<String>;
+	final parent:Array<BlockReference>;
+	final ancestor:Array<BlockReference>;
+	final allowedBlocks:Null<AllowedBlocks>;
 	final usesContext:Array<String>;
 	final providesContext:Array<BlockContextProvider>;
 	final supports:Null<JsonValue>;
 	final attributes:Array<BlockAttribute>;
 	final assets:Array<OwnedAsset>;
+	final position:Position;
+}
+
+/**
+	`allowedBlocks` as written, and where: an empty list is valid, and
+	differs from none, as WordPress admits then only the blocks whose
+	`parent` names the block.
+**/
+typedef AllowedBlocks = {
+	final blocks:Array<BlockReference>;
+	final position:Position;
+}
+
+/** A block named in `parent`, `ancestor` or `allowedBlocks`, where it is written. */
+typedef BlockReference = {
+	final name:String;
 	final position:Position;
 }
 

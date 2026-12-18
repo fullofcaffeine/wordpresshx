@@ -233,8 +233,11 @@ final class Editor {
 		content; the editor renders it as its own component, so it may call
 		hooks. `title` is a literal string that heads the sidebar and labels
 		its menu entry, translated with `__` and the plugin's text domain, its
-		slug. `postTypes` lists the post types whose editor shows the sidebar;
-		without it, the post editor and the site editor show it for anything.
+		slug. `postTypes` lists the post types whose editor shows the sidebar:
+		a post type class of the plugin, `Post`, `Page`, or a name in quotes,
+		such as another plugin's `"shop_order"`; the plugin's own post type
+		in quotes gets a warning (`WPHX7611`) that suggests its class. Without
+		it, the post editor and the site editor show it for anything.
 
 		The sidebar is registered in WordPress's editor plugin registry under
 		the plugin slug and the view's class name in lowercase words joined by
@@ -1175,20 +1178,68 @@ final class PostTypes {
 		The post type is a post type class that `postTypes` of
 		`WordPress.plugin` declares, or `Post` or `Page`. WordPress passes the
 		post ID, the post, and whether the save updated an existing post; the
-		callback takes the post ID. WordPress also fires it for an
-		auto-draft, and for an autosave that updates its author's own draft;
-		an autosave of a published post is a revision, which fires
-		`save_post_revision` instead. In a save through the REST API, which
-		the block editor uses, WordPress fires it before it writes the
-		request's terms and meta, so the callback reads those as they were
-		before the save. A REST save's terms and meta are written when
-		`rest_after_insert_<name>` fires; no typed hook for it exists yet.
+		callback takes the post ID, and may take that flag too:
+		`onSave(postId:Int, update:Bool)`, false when the save created the
+		post. WordPress also fires it for an auto-draft, and for an autosave
+		that updates its author's own draft; an autosave of a published post
+		is a revision, which fires `save_post_revision` instead. It runs for
+		every save: `wp_insert_post` and `wp_update_post` from PHP, the REST
+		API and the block editor.
+
+		In a save through the REST API, which the block editor uses,
+		WordPress fires it before it writes the request's terms and meta, so
+		the callback reads those as they were before the save. `restSaved`
+		runs after them. The block editor's Add New creates an auto-draft at
+		once, which fires this with `update` false, so the editor's first
+		save is an update; read the post's status to act when it is first
+		published. `Posts.find` reads as the current user, so here it gives
+		null for an auto-draft, a trashed post, or a draft saved by cron or
+		WP-CLI.
+
+		The flag of `restSaved`, `creating`, means the opposite of `update`;
+		a callback here that names its flag `creating` is the error
+		`WPHX7123`.
 
 		It names a hook only as the hook of `Hook.action`: anywhere else it is
 		the error `WPHX7025`.
 	**/
-	public static macro function saved(?postType:Expr):ExprOf<ActionHook<(postId:Int) -> Void>> {
+	public static macro function saved(?postType:Expr):ExprOf<ActionHook<(postId:Int, update:Bool) -> Void>> {
 		return WordPress.postTypeSavedHook(postType);
+	}
+
+	/**
+		The action that the core REST API fires after it saves a post of one
+		post type and has written the request's terms and meta,
+		`rest_after_insert_<name>`, for `Hook.action`:
+
+		```haxe
+		hooks: [Hook.action(PostTypes.restSaved(Task), Tasks.onRestSave)] // onRestSave(postId:Int, creating:Bool):Void
+		```
+
+		It runs only for a create or update through the REST posts endpoint,
+		which the block editor uses to save a post: not for `wp_insert_post`
+		or `wp_update_post` from PHP, such as an import, the classic editor,
+		Quick Edit or another plugin's code, and not for the block editor's
+		autosaves, for all of which only `saved` runs. In a REST save, `saved`
+		runs first, before the terms and meta are written, and then this, so
+		a callback here reads the post's new terms and meta, such as with
+		`Posts.find` and `Terms.forPost`. A REST save that fails on its terms
+		or meta answers with the error and does not run this.
+
+		The post type is a post type class that `postTypes` of
+		`WordPress.plugin` declares, or `Post` or `Page`. WordPress passes the
+		`WP_Post`, the `WP_REST_Request` and whether the request created the
+		post; the callback takes the post's ID, read from the `WP_Post`, and
+		may take that flag too: `onRestSave(postId:Int, creating:Bool)`, true
+		for a create (`POST` to the collection) and false for an update, the
+		opposite of `saved`'s `update`, as in WordPress; a flag named `update`
+		here is the error `WPHX7123`.
+
+		It names a hook only as the hook of `Hook.action`: anywhere else it is
+		the error `WPHX7025`.
+	**/
+	public static macro function restSaved(?postType:Expr):ExprOf<ActionHook<(postId:Int, creating:Bool) -> Void>> {
+		return WordPress.postTypeRestSavedHook(postType);
 	}
 }
 
@@ -1325,6 +1376,15 @@ private typedef HookContract = {
 
 	/** `<class>.<field>` of a contract the project declared; null for a reviewed contract of `Hooks`. */
 	final declaration:Null<String>;
+
+	/**
+		Every argument WordPress passes, as the plan records it, when not all
+		of them are `arguments`: `PostTypes.saved` and `PostTypes.restSaved`,
+		whose hooks pass a `WP_Post` and a `WP_REST_Request` among the values
+		a callback takes (`ContractSkipped`, `ContractPostId`). Null when
+		`arguments` are all the arguments.
+	**/
+	final ?layout:Array<PluginContractParameter>;
 }
 
 /** A hook reference: a static field of type `ActionHook` or `FilterHook`, initialized with a literal hook name. */
@@ -1471,6 +1531,13 @@ final class WordPress {
 
 	/** The declared contracts of the registered hooks, one per hook name, in first-registration order. */
 	static var declaredContracts:Array<DeclaredContract> = [];
+
+	/**
+		For each hook callback, by `<class>.<method>`, where its first
+		registration's hook passes its parameters (`adapterArguments`) and
+		that hook: one adapter serves every registration of a callback.
+	**/
+	static var adapterArgumentsSeen:Map<String, {key:String, contract:HookContract}> = [];
 
 	/** Non-null only while `WordPress.plugin` types its `routes` entries; each position is the handler reference. */
 	static var routeCollection:Null<Array<Collected<PluginRoute>>> = null;
@@ -1622,6 +1689,7 @@ final class WordPress {
 		declaredPages = [];
 		declaredPostTypes = [];
 		declaredContracts = [];
+		adapterArgumentsSeen = [];
 		restNamespace = RestRules.defaultNamespace(slug);
 		routeShapes = [];
 		final declared:CollectedOptions = options == null ? noOptions() : readOptions(options, values);
@@ -2145,6 +2213,9 @@ final class WordPress {
 					if (field.field == "postTypes") {
 						readEditorPostTypeNames(field.expr);
 					}
+					if (field.field == "blocks") {
+						declareEditorBlocks(field.expr);
+					}
 				}
 				// The block script and the editor extensions script are two compiles: each reads only its own list.
 				final list = isExtensionsCompile() ? "editor" : "blocks";
@@ -2156,6 +2227,63 @@ final class WordPress {
 			case _:
 		}
 		return definition;
+	}
+
+	/**
+		Give the Gutenberg block builder the name of every block of `blocks`,
+		by its attributes class (`BlockReferences.declare`), before any block
+		is typed: a block reference in `parent`, `ancestor` or
+		`allowedBlocks`, or in the `template` of a view, may name a block that
+		the list declares later. Each name is the `name` literal or the name
+		that `blockName` derives. Every editor compile reads them, as views
+		with templates may be typed in each. An entry that does not type yet
+		is left out, and `collectBlock` reports it; so is one whose class is
+		under a display request's cursor.
+	**/
+	static function declareEditorBlocks(expression:Expr):Void {
+		final entries = switch unwrapped(expression).expr {
+			case EArrayDecl(values): values;
+			case _: return;
+		};
+		final slug = Context.definedValue("wordpress-hx-project-id");
+		final pairs:Array<Expr> = [];
+		for (entry in entries) {
+			final arguments = switch unwrapped(entry).expr {
+				case ECall({expr: EField(_, "dynamicBlock" | "staticBlock")}, arguments) if (arguments.length > 0): arguments;
+				case _: continue;
+			};
+			final attributes = arguments[0];
+			if (attributes.expr.match(EDisplay(_, _))) {
+				continue;
+			}
+			final owner = try {
+				switch unwrap(Context.typeExpr(attributes)).expr {
+					case TTypeExpr(TClassDecl(reference)): reference.get();
+					case _: null;
+				}
+			} catch (_:Error) {
+				null;
+			};
+			if (owner == null) {
+				continue;
+			}
+			var name = slug == null ? null : derivedBlockName(slug, owner.name);
+			switch arguments.length > 1 ? arguments[1].expr : null {
+				case EObjectDecl(fields):
+					for (field in fields) {
+						switch [field.field, field.expr.expr] {
+							case ["name", EConst(CString(value, _))]: name = value;
+							case _:
+						}
+					}
+				case _:
+			}
+			if (name != null) {
+				pairs.push(macro [$v{owner.pack.concat([owner.name]).join(".")}, $v{name}]);
+			}
+		}
+		final declared:Expr = {expr: EArrayDecl(pairs), pos: expression.pos};
+		Context.typeExpr(macro wordpress.hx.gutenberg.block._internal.BlockReferences.declare($declared));
 	}
 
 	/**
@@ -2756,7 +2884,7 @@ final class WordPress {
 			return value;
 		}
 		final slug = requiredDefine("wordpress-hx-project-id", attributesExpr.pos);
-		final value = slug + "/" + PluginPlanRules.blockSlug(owner.name);
+		final value = derivedBlockName(slug, owner.name);
 		final derived = "`" + label + "` would name the block `" + PluginError.quote(value) + "` from the plugin slug `" + slug + "` and the class `"
 			+ owner.name + "`";
 		if (slug == "core") {
@@ -2766,6 +2894,11 @@ final class WordPress {
 			PluginErrors.InvalidBlockName.fail(derived + ", and that name " + blockNameRule(value), suggested(), attributesExpr.pos);
 		}
 		return value;
+	}
+
+	/** The block name that a block without `name` gets: the plugin slug and its attributes class's name in lowercase words. */
+	static function derivedBlockName(slug:String, className:String):String {
+		return slug + "/" + PluginPlanRules.blockSlug(className);
 	}
 
 	/**
@@ -3699,7 +3832,9 @@ final class WordPress {
 					for (value in values) {
 						// A name in quotes, or a post type class of the plugin, `Post` or `Page`.
 						final postType = switch value.expr {
-							case EConst(CString(text, _)): text;
+							case EConst(CString(text, _)):
+								warnOwnPostTypeByName(text, label, value.pos);
+								text;
 							case _: sidebarPostTypeReference(value, label);
 						};
 						if (!PluginPlanRules.validPostType(postType)) {
@@ -5499,27 +5634,50 @@ final class WordPress {
 		error in a build.
 	**/
 	public static function postTypeSavedHook(postType:Null<Expr>):Expr {
-		final placeholder = macro(null : wordpresshx.WordPress.ActionHook<(postId:Int) -> Void>);
+		return savedHookOutside(postType, "PostTypes.saved", macro(null : wordpresshx.WordPress.ActionHook<(postId:Int, update:Bool) -> Void>));
+	}
+
+	/**
+		`PostTypes.restSaved(postType)` outside the hook of `Hook.action`: a
+		hook reference in a display request, and an error in a build.
+	**/
+	public static function postTypeRestSavedHook(postType:Null<Expr>):Expr {
+		return savedHookOutside(postType, "PostTypes.restSaved", macro(null : wordpresshx.WordPress.ActionHook<(postId:Int, creating:Bool) -> Void>));
+	}
+
+	static function savedHookOutside(postType:Null<Expr>, call:String, placeholder:Expr):Expr {
 		if (isDisplayRequest()) {
 			return displayed([
 				postType == null || isNullLiteral(postType) ? null : displayedPostTypeReference(postType)
 			], placeholder);
 		}
-		return PluginErrors.DeclarationOutsideList.fail("`PostTypes.saved` names a hook only as the hook of a `Hook.action` call", "PostTypes.saved", "hooks",
+		return PluginErrors.DeclarationOutsideList.fail("`" + call + "` names a hook only as the hook of a `Hook.action` call", call, "hooks",
 			Context.currentPos());
 	}
 
 	/**
-		The contract of `PostTypes.saved(postType)` written as the hook of
-		`Hook.action`, or null for another hook expression: the action
-		`save_post_<name>`, of which a callback takes the post ID, the
-		argument before the post object.
+		The contract of `PostTypes.saved(postType)` or
+		`PostTypes.restSaved(postType)` written as the hook of `Hook.action`,
+		or null for another hook expression.
+
+		`PostTypes.saved` is the action `save_post_<name>`, which WordPress
+		fires with the post ID, the `WP_Post` and whether the save updated a
+		post (`wp_insert_post`); a callback takes the post ID and, optionally,
+		that flag, and the adapter leaves out the `WP_Post` between them.
+
+		`PostTypes.restSaved` is the action `rest_after_insert_<name>`, which
+		the core REST posts controller fires with the `WP_Post`, the
+		`WP_REST_Request` and whether the request created the post, after it
+		has written the request's terms and meta; a callback takes the post's
+		ID, which the adapter reads from the `WP_Post`, and, optionally, that
+		flag.
 	**/
 	static function savedHookContract(expression:Expr):Null<HookContract> {
 		final call = switch expression.expr {
-			case ECall({expr: EField(owner, "saved")}, arguments): {owner: owner, arguments: arguments};
+			case ECall({expr: EField(owner, field = "saved" | "restSaved")}, arguments): {owner: owner, field: field, arguments: arguments};
 			case _: return null;
 		};
+		final label = "PostTypes." + call.field;
 		final ownerType = try {
 			Context.typeExpr(call.owner);
 		} catch (error:haxe.macro.Expr.Error) {
@@ -5536,19 +5694,45 @@ final class WordPress {
 		}
 		final arguments = [for (argument in call.arguments) if (!isNullLiteral(argument)) argument];
 		if (arguments.length == 0) {
-			PluginErrors.DeclarationWithoutArguments.fail("`PostTypes.saved` is called without a post type", "PostTypes.saved(Post)", expression.pos);
+			PluginErrors.DeclarationWithoutArguments.fail("`" + label + "` is called without a post type", label + "(Post)", expression.pos);
 		}
-		final name = postTypeReference(arguments[0], "`PostTypes.saved` post type", "`PostTypes.saved` takes only");
+		final name = postTypeReference(arguments[0], "`" + label + "` post type", "`" + label + "` takes only");
 		// One declaration per post type, however its reference is written: `recordContract` refuses two that differ.
 		final declared = Lambda.find(declaredPostTypes, postType -> postType.name == name);
 		final reference = declared == null ? upperFirst(name) : simpleName(declared.className);
-		return {
-			name: "save_post_" + name,
+		final saved = call.field == "saved";
+		return {name: (saved ? PluginPlanRules.SAVED_HOOK_PREFIX : PluginPlanRules.REST_SAVED_HOOK_PREFIX) + name,
 			isFilter: false,
-			arguments: [{name: "postId", t: Context.getType("Int")}],
+			arguments: [
+				{name: "postId", t: Context.getType("Int")},
+				{name: saved ? "update" : "creating", t: Context.getType("Bool")}
+			],
 			result: Context.getType("Void"),
-			declaration: "PostTypes.saved(" + reference + ")"
+			declaration: label
+			+ "("
+			+ reference
+			+ ")",
+			layout: saved ? PluginPlanRules.SAVED_HOOK_ARGUMENTS : PluginPlanRules.REST_SAVED_HOOK_ARGUMENTS
 		};
+	}
+
+	/**
+		Warn when a sidebar's `postTypes` names one of the plugin's own post
+		types in quotes, which still works: the class would follow a rename
+		of the class or of its `name`, and the editor compile reads it. Only
+		the server compiles know the plugin's post types; a display request
+		reports nothing.
+	**/
+	static function warnOwnPostTypeByName(name:String, label:String, position:Position):Void {
+		if (isEditorCompile() || isDisplayRequest()) {
+			return;
+		}
+		final own = Lambda.find(declaredPostTypes, postType -> postType.name == name);
+		if (own != null) {
+			PluginErrors.SidebarOwnPostTypeByName.warn("`" + label + "` `postTypes` entry `\"" + PluginError.quote(name) + "\"` names the post type of `"
+				+ own.className + "` by its name",
+				simpleName(own.className), position);
+		}
 	}
 
 	/**
@@ -7329,8 +7513,77 @@ final class WordPress {
 					qualified(existing.callback), qualified(registration.callback), callback.pos);
 			}
 		}
+		final key = adapterArguments(contract, registration.callback.parameters);
+		final seen = adapterArgumentsSeen.get(qualified(registration.callback));
+		if (seen != null && seen.key != key) {
+			refuseArgumentsDiffer(registration.callback, seen.contract, seen.key, contract, key, callback.pos);
+		}
+		if (seen == null) {
+			adapterArgumentsSeen.set(qualified(registration.callback), {key: key, contract: contract});
+		}
 		hooks.push({value: registration, position: callback.pos});
 		return macro wordpresshx.WordPress.HookRegistration.collected;
+	}
+
+	/**
+		The error for a callback registered on a hook that passes its
+		parameters from other places than its first hook does (`WPHX7122`),
+		with a second method to register in its place: it takes the
+		parameters that the second hook passes and calls the callback, with
+		the flag inverted between `PostTypes.saved`'s `update` and
+		`PostTypes.restSaved`'s `creating`.
+	**/
+	static function refuseArgumentsDiffer(callback:PluginHookCallback, first:HookContract, firstKey:String, second:HookContract, secondKey:String,
+			position:Position):Void {
+		final shown = (contract:HookContract) -> contract.declaration != null ? contract.declaration : contract.name;
+		final postId = (key:String) -> StringTools.contains(key, "WP_Post");
+		final forms = postId(firstKey) != postId(secondKey) ? "pass the post in different forms ("
+			+ (postId(firstKey) ? "a `WP_Post`, an ID" : "an ID, a `WP_Post`")
+			+ ")" : "pass its parameters from different places ("
+			+ firstKey
+			+ "; "
+			+ secondKey
+			+ ")";
+		final taken = callback.parameters.length;
+		final owner = simpleName(callback.className);
+		final suffix = second.layout == PluginPlanRules.REST_SAVED_HOOK_ARGUMENTS ? "AfterRest" : second.layout == PluginPlanRules.SAVED_HOOK_ARGUMENTS ? "AfterSave" : "Again";
+		final inverted = first.layout != null && second.layout != null && first.layout != second.layout;
+		final signature = [
+			for (index in 0...taken)
+				second.arguments[index].name + ":" + PluginError.typeText(second.arguments[index].t)
+		].join(", ");
+		final passed = [
+			for (index in 0...taken)
+				(inverted && index == 1 ? "!" : "") + second.arguments[index].name
+		].join(", ");
+		PluginErrors.CallbackArgumentsDiffer.fail("`" + qualified(callback) + "` is registered on `" + shown(first) + "` and `" + shown(second)
+			+ "`, which " + forms, shown(second),
+			"`" + owner + "." + callback.methodName + suffix + "(" + signature + ")`, that calls `" + owner + "."
+			+ callback.methodName + "(" + passed + ")`",
+			position);
+	}
+
+	/**
+		Where a hook passes a callback's parameters, as a report shows it,
+		such as `postId as argument 1, update as argument 3`: the place of
+		each, from 1, and whether the parameter is the ID of the `WP_Post`
+		there. A hook passes most callbacks their parameters as its first
+		arguments; `PostTypes.saved` and `PostTypes.restSaved` pass them
+		around arguments that no callback takes.
+	**/
+	static function adapterArguments(contract:HookContract, parameters:Array<PluginHookParameter>):String {
+		final layout = contract.layout;
+		if (layout == null) {
+			return [
+				for (index => parameter in parameters)
+					parameter.name + " as argument " + (index + 1)
+			].join(", ");
+		}
+		final taken = PluginPlanRules.takenArguments(layout, parameters.length);
+		return [
+			for (index => position in taken)
+				parameters[index].name + (layout[position].type == ContractPostId ? " as the ID of the WP_Post in argument " : " as argument ") + (position + 1)
+		].join(", ");
 	}
 
 	/** A route to show in a fix. */
@@ -9587,17 +9840,27 @@ final class WordPress {
 			contract: {
 				kind: contract.isFilter ? Filter : Action,
 				hookName: contract.name,
-				parameters: [
+				parameters: contract.layout != null ? contract.layout : [
 					for (argument in contract.arguments)
 						{
 							name: argument.name,
-							type: nativeType(argument.t,
+							type: contractValue(nativeType(argument.t,
 								type -> "Argument `" + argument.name + "` of the `" + contract.name + "` contract has type `" + type + "`", declaration,
-								position)
+								position),
+								declaration, position)
 						}
 				]
 			}
 		});
+	}
+
+	/** A declared contract's argument type, which `nativeType` has narrowed to a value that a hook passes. */
+	static function contractValue(type:PluginHookValue, declaration:String, position:Position):PluginContractValue {
+		final value = PluginPlanRules.contractValue(type);
+		if (value == null) {
+			return PluginErrors.WordPressHxDefect.fail("the contract of `" + declaration + "` has an argument of type `" + type + "`", position);
+		}
+		return value;
 	}
 
 	/** Expand every `Hooks` contract into a data row with native type names. */
@@ -10775,8 +11038,17 @@ final class WordPress {
 				+ "`: `"
 				+ contractSignature(contract)
 				+ "`";
-			PluginErrors.TooManyParameters.fail(subject + " takes " + count(hookArguments, "parameter") + ", but " + passer + passes, listed(extra, "and"),
-				display, position);
+			// PostTypes.saved and PostTypes.restSaved: WordPress passes more arguments than a callback can take.
+			final most = contract.layout != null
+				&& declaration != null ? "a callback of `"
+				+ declaration
+				+ "` takes at most "
+				+ count(contract.arguments.length, "parameter")
+				+ ": `"
+				+ contractSignature(contract)
+				+ "`" : passer + passes;
+			PluginErrors.TooManyParameters.fail(subject + " takes " + count(hookArguments, "parameter") + ", but " + most, listed(extra, "and"), display,
+				position);
 		}
 		if (contract.isFilter && hookArguments == 0) {
 			final filtered = contract.arguments[0].name + ":" + PluginError.typeText(contract.arguments[0].t);
@@ -10799,9 +11071,32 @@ final class WordPress {
 					StringTools.replace(argument.name, "_", "").toLowerCase(), position);
 			}
 			final type = nativeType(argument.t, type -> parameter + " has type `" + type + "`", display, position);
+			// PostTypes.saved passes `update`, true for an update, and PostTypes.restSaved `creating`, true for a create.
+			final opposite = expected.name == "update" ? "creating" : expected.name == "creating" ? "update" : null;
+			final declaration = contract.declaration;
+			if (contract.layout != null && opposite != null && argument.name == opposite && declaration != null) {
+				final call = declaration.substr(0, declaration.indexOf("("));
+				PluginErrors.FlagNamedOpposite.fail(parameter
+					+ " has the name of the other save action's flag, but `"
+					+ declaration
+					+ "` passes `"
+					+ expected.name
+					+ "`, true for "
+					+ (expected.name == "update" ? "an update" : "a create"),
+					argument.name, "`"
+					+ expected.name
+					+ "`: `"
+					+ call
+					+ "` passes true for "
+					+ (expected.name == "update" ? "an update" : "a create"),
+					position);
+			}
 			if (!Context.unify(expected.t, argument.t)) {
+				// PostTypes.saved and PostTypes.restSaved: WordPress passes an argument that no callback takes before the flag.
+				final layout = contract.layout;
+				final place = layout == null ? index + 1 : PluginPlanRules.takenArguments(layout, index + 1)[index] + 1;
 				PluginErrors.ParameterTypeDiffers.fail(parameter + " has type `" + type + "`, but `" + contract.name + "` passes `" + expected.name + ":"
-					+ PluginError.typeText(expected.t) + "` at position " + (index + 1),
+					+ PluginError.typeText(expected.t) + "` at position " + place,
 					argument.name, PluginError.typeText(expected.t), position);
 			}
 			parameters.push({name: argument.name, type: type});

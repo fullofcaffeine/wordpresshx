@@ -1,0 +1,18 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/block.json",
+  "apiVersion": 3,
+  "name": "nested-cards/badge",
+  "title": "Badge",
+  "category": "design",
+  "textdomain": "nested-cards",
+  "attributes": {
+    "label": {
+      "type": "string",
+      "default": "New"
+    }
+  },
+  "ancestor": [
+    "nested-cards/card-list"
+  ],
+  "editorScript": "file:../../editor/editor.js"
+}

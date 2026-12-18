@@ -768,11 +768,12 @@ HOOK_TAMPERING = (
         '"hookContracts":[{"hook":"typed_rest_todo_saved","kind":"action","parameters":[]},',
         "plugin hook contract typed_rest_todo_saved is declared twice",
     ),
-    # Only the contract's argument: route responses hold the same field text.
+    # Only the contract's argument: route responses hold the same field text. The plan's
+    # contract types are a closed set, which the plan decoder checks before the contracts.
     (
         '"parameters":[{"name":"todoId","type":"Int"},{"name":"done","type":"Bool"}]',
         '"parameters":[{"name":"todoId","type":"Int"},{"name":"done","type":"ServerMarkup"}]',
-        "plugin hook contract typed_rest_todo_saved parameter done must be String, Int, or Bool",
+        "plugin hook contract parameter type must be String, Int, Bool, Skipped, or PostId",
     ),
     (
         '"kind":"filter","parameters":[{"name":"title","type":"String"},{"name":"todoId","type":"Int"}]',

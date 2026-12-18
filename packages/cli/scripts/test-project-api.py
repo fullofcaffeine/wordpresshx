@@ -3325,6 +3325,74 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "PostTypes.saved(Post)",
         "WPHX7101: `Hook.filter` registers `save_post_post`, which is an action. Fix: Replace `Hook.filter` with `Hook.action`.",
     ),
+    # PostTypes.saved also passes save_post_<type>'s update flag, after the WP_Post that no callback takes
+    # (wp_insert_post: do_action( "save_post_{$post->post_type}", $post_ID, $post, $update )).
+    "SavedUpdateType": (
+        10,
+        "Tasks.onSaveText",
+        "WPHX7036: `Hook.action` callback `negative.content.Tasks.onSaveText` parameter `update` has type `String`, but "
+        "`save_post_hook_tracer_task` passes `update:Bool` at position 3. Fix: Change the type of `update` to `Bool`.",
+    ),
+    "SavedTooMany": (
+        10,
+        "Tasks.onSaveMore",
+        "WPHX7033: `Hook.action` callback `negative.content.Tasks.onSaveMore` takes 3 parameters, but a callback of "
+        "`PostTypes.saved(Task)` takes at most 2 parameters: `(postId:Int, update:Bool)`. "
+        "Fix: Remove `extra` from `negative.content.Tasks.onSaveMore`.",
+    ),
+    # PostTypes.restSaved is rest_after_insert_<type> (WP_REST_Posts_Controller: do_action(
+    # "rest_after_insert_{$this->post_type}", $post, $request, true )), an action of the plugin's post types, `Post` or `Page`.
+    "RestSavedAsFilter": (
+        10,
+        "PostTypes.restSaved(Task)",
+        "WPHX7101: `Hook.filter` registers `rest_after_insert_hook_tracer_task`, which is an action. Fix: Replace `Hook.filter` "
+        "with `Hook.action`.",
+    ),
+    "RestSavedOutsideHook": (
+        10,
+        "PostTypes.restSaved(Post)",
+        "WPHX7025: `PostTypes.restSaved` names a hook only as the hook of a `Hook.action` call. Fix: Move this "
+        "`PostTypes.restSaved` call into the `hooks` array of `WordPress.plugin`.",
+    ),
+    "RestSavedUnknownType": (
+        10,
+        "Job",
+        "WPHX7980: `PostTypes.restSaved` post type `Job` names the class `negative.content.Job`, which `postTypes` of "
+        "`WordPress.plugin` does not declare as a post type. Fix: Add `PostTypes.of(Job)` to `postTypes`, or name `Post` or `Page`.",
+    ),
+    # One adapter serves each callback: save_post_<type> passes the post ID first, rest_after_insert_<type>
+    # a WP_Post, whose ID the adapter reads.
+    "SavedArgumentsDiffer": (
+        12,
+        "Tasks.onSave",
+        "WPHX7122: `negative.content.Tasks.onSave` is registered on `PostTypes.saved(Task)` and `PostTypes.restSaved(Task)`, "
+        "which pass the post in different forms (an ID, a `WP_Post`). Fix: Register a second method on "
+        "`PostTypes.restSaved(Task)`, such as `Tasks.onSaveAfterRest(postId:Int)`, that calls `Tasks.onSave(postId)`.",
+    ),
+    # The second method passes the flag inverted: saved's update is true for an update, restSaved's creating for a create.
+    "SavedFlagArgumentsDiffer": (
+        12,
+        "Tasks.onSaveFlag",
+        "WPHX7122: `negative.content.Tasks.onSaveFlag` is registered on `PostTypes.saved(Task)` and `PostTypes.restSaved(Task)`, "
+        "which pass the post in different forms (an ID, a `WP_Post`). Fix: Register a second method on "
+        "`PostTypes.restSaved(Task)`, such as `Tasks.onSaveFlagAfterRest(postId:Int, creating:Bool)`, that calls "
+        "`Tasks.onSaveFlag(postId, !creating)`.",
+    ),
+    # The flags mean the opposite of each other, so the other action's flag name is refused.
+    "SavedCreatingName": (
+        10,
+        "Tasks.onSaveCreating",
+        "WPHX7123: `Hook.action` callback `negative.content.Tasks.onSaveCreating` parameter `creating` has the name of the other "
+        "save action's flag, but `PostTypes.saved(Task)` passes `update`, true for an update. Fix: Rename `creating` to `update`: "
+        "`PostTypes.saved` passes true for an update.",
+    ),
+    "RestSavedUpdateName": (
+        10,
+        "Tasks.onRestSaveUpdate",
+        "WPHX7123: `Hook.action` callback `negative.content.Tasks.onRestSaveUpdate` parameter `update` has the name of the other "
+        "save action's flag, but `PostTypes.restSaved(Task)` passes `creating`, true for a create. Fix: Rename `update` to "
+        "`creating`: `PostTypes.restSaved` passes true for a create.",
+    ),
     # Posts.find, Posts.list and Terms.forPost (TypedReadMacros) name a post type and a taxonomy by class.
     # A read typed before WordPress.plugin is checked after typing, one typed after it at once; both
     # give the same report at the reference.
@@ -4366,6 +4434,37 @@ def check_redeclared(scratch: Path) -> None:
         raise SystemExit(f"redeclared plan records other contracts: {contracts}")
 
 
+# An Editor.sidebar post type in quotes that is the plugin's own: a warning at the name, which
+# suggests the class (the build goes on); another plugin's post type name gets none.
+SIDEBAR_HINT_WARNINGS = [
+    (
+        15,
+        '"hook_tracer_task"',
+        'Warning : WPHX7611: `Editor.sidebar` `postTypes` entry `"hook_tracer_task"` names the post type of '
+        "`fixture.sidebarhint.Task` by its name. Fix: Write the post type class `Task` in place of the name.",
+    ),
+]
+
+
+def check_sidebar_hint(scratch: Path) -> None:
+    """A sidebar that names the plugin's own post type in quotes compiles, with one positioned warning."""
+    plan = scratch / "sidebarhint-plan.json"
+    result = compile_fixture("fixture.sidebarhint.Site", plan)
+    if result.returncode != 0:
+        raise SystemExit(f"fixture.sidebarhint.Site failed to compile:\n{result.stderr}")
+    lines = [line for line in result.stderr.splitlines() if line.strip()]
+    source = (FIXTURES / "src/fixture/sidebarhint/Site.hx").read_text(encoding="utf-8").splitlines()
+    if len(lines) != len(SIDEBAR_HINT_WARNINGS):
+        raise SystemExit(f"fixture.sidebarhint.Site printed other diagnostics than the expected warning:\n{result.stderr}")
+    for line, (expected_line, token, message) in zip(lines, SIDEBAR_HINT_WARNINGS):
+        match = ERROR.match(line)
+        if match is None or match["path"] != "src/fixture/sidebarhint/Site.hx" or int(match["line"]) != expected_line:
+            raise SystemExit(f"sidebar hint warning is not at line {expected_line}:\n{line}")
+        covered = source[expected_line - 1][int(match["start"]) - 1 : int(match["end"]) - 1]
+        if covered != token or match["message"] != message:
+            raise SystemExit(f"sidebar hint warning differs:\n  actual:   {covered} {match['message']}\n  expected: {token} {message}")
+
+
 def check_contract_table() -> None:
     result = subprocess.run(
         ["haxe", "-cp", str(API), "-cp", "src", "-main", "contracts.PrintContracts", "--interp"],
@@ -4413,10 +4512,41 @@ namespace Acme\Probe\Runtime {
             self::$calls[] = 'stamp(' . $title . ',' . $postId . ',' . get_class($settings) . ')';
             return $title . ' #' . $postId;
         }
+
+        public static function noteSave(int $postId, bool $update): void
+        {
+            self::$calls[] = 'noteSave(' . $postId . ',' . ($update ? 'true' : 'false') . ')';
+        }
+
+        public static function restSaved(int $postId, bool $creating): void
+        {
+            self::$calls[] = 'restSaved(' . $postId . ',' . ($creating ? 'true' : 'false') . ')';
+        }
+
+        public static function firstRestSave(int $postId): void
+        {
+            self::$calls[] = 'firstRestSave(' . $postId . ')';
+        }
+
+        public static function keepSave(int $postId, bool $update): void
+        {
+            self::$calls[] = 'keepSave(' . $postId . ',' . ($update ? 'true' : 'false') . ')';
+        }
     }
 }
 
 namespace {
+    // WordPress's post object, with the public ID that other code can set to anything.
+    final class WP_Post
+    {
+        public $ID;
+
+        public function __construct($id)
+        {
+            $this->ID = $id;
+        }
+    }
+
     $wrong = array();
 
     $reenter = false;
@@ -4456,6 +4586,24 @@ namespace {
         'filterIntForString' => \Acme\Probe\PrivateBridge::shout(5),
         // The Int argument is converted; the settings object after it is not.
         'filterWithSettings' => \Acme\Probe\PrivateBridge::stamp('Title', '12'),
+        // save_post_<type> passes the post ID, the WP_Post and the update flag; the WP_Post is no
+        // callback's, and its adapter does not look at it.
+        'savedWithPost' => \Acme\Probe\PrivateBridge::noteSave(7, new \WP_Post(7), false),
+        'savedNumericString' => \Acme\Probe\PrivateBridge::noteSave('7', null, true),
+        'savedTextFlag' => \Acme\Probe\PrivateBridge::noteSave(7, new \WP_Post(7), 'yes'),
+        'savedWithoutFlag' => \Acme\Probe\PrivateBridge::noteSave(7, new \WP_Post(7)),
+        // rest_after_insert_<type> passes the WP_Post, the request and the creating flag; the callback
+        // takes the WP_Post's ID when it is an int from 1 to 2147483647.
+        'restSaved' => \Acme\Probe\PrivateBridge::restSaved(new \WP_Post(9), new \stdClass(), true),
+        'restSavedPlainObject' => \Acme\Probe\PrivateBridge::restSaved((object) array('ID' => 9), null, true),
+        // A WP_Post built from a database row holds its ID as a string; WordPress's get_post() casts it.
+        'restSavedStringId' => \Acme\Probe\PrivateBridge::restSaved(new \WP_Post('9'), null, false),
+        'restSavedZeroId' => \Acme\Probe\PrivateBridge::restSaved(new \WP_Post(0), null, false),
+        'restSavedWideId' => \Acme\Probe\PrivateBridge::restSaved(new \WP_Post(2147483648), null, false),
+        'restSavedPostIdOnly' => \Acme\Probe\PrivateBridge::firstRestSave(new \WP_Post(11)),
+        'restSavedIdForPost' => \Acme\Probe\PrivateBridge::firstRestSave(11),
+        // The skipped argument's name moves aside for the callback's own unused2.
+        'savedFlagNamedAsSkipped' => \Acme\Probe\PrivateBridge::keepSave(5, new \WP_Post(5), true),
     );
     $reenter = true;
     $results['filterReportedInsideReport'] = \Acme\Probe\PrivateBridge::shout(null);
@@ -4534,7 +4682,17 @@ namespace {
 # unchanged without a second report, and the next mismatch reports again,
 # also after a _doing_it_wrong that throws.
 ADAPTER_BEHAVIOR = {
-    "calls": ["onSave(7,true)", "onSave(7,true)", "shout(seed)", "stamp(Title,12,Acme\\Probe\\Runtime\\Settings)"],
+    "calls": [
+        "onSave(7,true)",
+        "onSave(7,true)",
+        "shout(seed)",
+        "stamp(Title,12,Acme\\Probe\\Runtime\\Settings)",
+        "noteSave(7,false)",
+        "noteSave(7,true)",
+        "restSaved(9,true)",
+        "firstRestSave(11)",
+        "keepSave(5,true)",
+    ],
     "results": {
         "actionMatch": None,
         "actionNumericString": None,
@@ -4546,6 +4704,18 @@ ADAPTER_BEHAVIOR = {
         "filterMismatch": None,
         "filterIntForString": 5,
         "filterWithSettings": "Title #12",
+        "savedWithPost": None,
+        "savedNumericString": None,
+        "savedTextFlag": None,
+        "savedWithoutFlag": None,
+        "restSaved": None,
+        "restSavedPlainObject": None,
+        "restSavedStringId": None,
+        "restSavedZeroId": None,
+        "restSavedWideId": None,
+        "restSavedPostIdOnly": None,
+        "restSavedIdForPost": None,
+        "savedFlagNamedAsSkipped": None,
         "filterReportedInsideReport": None,
         "actionAfterNestedReport": None,
         "filterReportThrew": "RuntimeException",
@@ -4558,6 +4728,14 @@ ADAPTER_BEHAVIOR = {
         "Acme\\Probe\\PrivateBridge::onSave",
         "Acme\\Probe\\PrivateBridge::shout",
         "Acme\\Probe\\PrivateBridge::shout",
+        # A text flag and a missing one; a plain object, a string ID, ID 0, an ID beyond Haxe's Int, and an int for the WP_Post.
+        "Acme\\Probe\\PrivateBridge::noteSave",
+        "Acme\\Probe\\PrivateBridge::noteSave",
+        "Acme\\Probe\\PrivateBridge::restSaved",
+        "Acme\\Probe\\PrivateBridge::restSaved",
+        "Acme\\Probe\\PrivateBridge::restSaved",
+        "Acme\\Probe\\PrivateBridge::restSaved",
+        "Acme\\Probe\\PrivateBridge::firstRestSave",
         "Acme\\Probe\\PrivateBridge::shout",
         "Acme\\Probe\\PrivateBridge::onSave",
         "Acme\\Probe\\PrivateBridge::shout",
@@ -7545,6 +7723,7 @@ def main() -> None:
         check_positive(scratch, "fixture.notices.Site", "notices-plan.json")
         check_reads_fixture(scratch)
         check_redeclared(scratch)
+        check_sidebar_hint(scratch)
         check_stub_scan(scratch)
         check_codec_round_trip(scratch)
         for case, (line, token, message) in NEGATIVE_CASES.items():
@@ -7561,6 +7740,7 @@ def main() -> None:
         f"{len(NEGATIVE_CASES) + len(GENERATED_NEGATIVES)} positioned compile errors, "
         f"{len(STUB_SCAN_CASES) + len(STUB_ORDER_CASES)} stub scan cases, "
         f"{len(REDECLARED_WARNINGS)} positioned warnings of re-declared core hooks, "
+        f"{len(SIDEBAR_HINT_WARNINGS)} of a sidebar post type in quotes, "
         f"{len(BLOCK_ROOT_POSITIVE)} render functions with a block wrapper root and {block_root_errors} without"
     )
 
