@@ -10,8 +10,8 @@ import wordpresshx.WordPress;
 	menu icon and its archive. `Note` has no fields, a name of its own, a
 	singular name of its own and a hierarchy. Two taxonomies: `Topic`,
 	hierarchical, with its plural, on `Task` and core's posts, and `Label`,
-	flat, with a name of its own, on `Note`. One callback runs after a task
-	and after a page is saved.
+	flat, with a name of its own, on `Note`. Save callbacks: one after a task
+	and a page is saved, one with the update flag, one after a REST save.
 **/
 final class Site {
 	public static final definition = WordPress.plugin({
@@ -32,7 +32,9 @@ final class Site {
 		],
 		hooks: [
 			Hook.action(PostTypes.saved(Task), Tasks.onSave),
-			Hook.action(PostTypes.saved(Page), Tasks.onSave)
+			Hook.action(PostTypes.saved(Page), Tasks.onSave),
+			Hook.action(PostTypes.saved(Task), Tasks.noteSave),
+			Hook.action(PostTypes.restSaved(Task), Tasks.onRestSave)
 		]
 	});
 }

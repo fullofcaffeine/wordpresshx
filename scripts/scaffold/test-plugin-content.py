@@ -6,9 +6,11 @@ type from the post type class Task, whose three fields are its post meta (a
 String with a label, a Bool and an Int), a typed sanitize method for the
 String, and a capability that writing the Int needs; two taxonomies from
 empty classes, the hierarchical Topic on tasks and core's posts and the flat
-Label on tasks, each naming its post types by class or as `Post`; and a
-callback on `PostTypes.saved(Task)` that counts the saves of a request,
-which a `the_title` filter shows. The compiled wphx CLI given as the first
+Label on tasks, each naming its post types by class or as `Post`; a
+callback on `PostTypes.saved(Task)` that counts the saves of a request, a
+second that takes the update flag, and one on `PostTypes.restSaved(Task)`
+that takes the creating flag, the last two reading the task's due date and
+topics, all of which a `the_title` filter shows. The compiled wphx CLI given as the first
 argument builds it; this script checks the generated registration, installs
 the plugin on a fresh checksum-pinned WordPress 7.0/MySQL site with pretty
 permalinks, activates it, and then:
@@ -27,6 +29,10 @@ permalinks, activates it, and then:
   and a core post with a topic shows none;
 - writes meta as other PHP code would, with add_post_meta and
   update_post_meta, and asks map_meta_cap who may write each value;
+- saves a task through the REST API and from PHP, and reads what the save
+  callbacks saw: `save_post_<type>` before a REST save's meta, with the
+  update flag, also from PHP; `rest_after_insert_<type>` after it, with the
+  creating flag, only through REST;
 - opens the task's URL, the archive and the term archives on the public site;
 - deactivates the plugin and checks that the type, the taxonomies and their
   URLs are gone.
@@ -109,7 +115,12 @@ final class Site {
 \t\t\tTaxonomies.of(Topic, {postTypes: [Task, Post], hierarchical: true}),
 \t\t\tTaxonomies.of(Label, {postTypes: [Task]})
 \t\t],
-\t\thooks: [Hook.action(PostTypes.saved(Task), Tasks.countSave), Hook.filter(Hooks.theTitle, Tasks.showSaves)]
+\t\thooks: [
+\t\t\tHook.action(PostTypes.saved(Task), Tasks.countSave),
+\t\t\tHook.action(PostTypes.saved(Task), Tasks.noteSave),
+\t\t\tHook.action(PostTypes.restSaved(Task), Tasks.noteRestSave),
+\t\t\tHook.filter(Hooks.theTitle, Tasks.showSaves)
+\t\t]
 \t});
 }
 """
@@ -126,10 +137,15 @@ TASK_SOURCE = """package task.board;
 
 TASKS_SOURCE = """package task.board;
 
+import wordpresshx.api.Posts;
+import wordpresshx.api.Terms;
+
 /** What WordPress calls for the task meta and for saved tasks. */
 final class Tasks {
 \tstatic var saves = 0;
 \tstatic var savedTask = 0;
+\tstatic var saveNote = "";
+\tstatic var restNote = "";
 
 \t/** The due date without spaces at either end; applied to its own result it changes nothing. */
 \tpublic static function cleanDue(value:String):String {
@@ -142,9 +158,27 @@ final class Tasks {
 \t\tsavedTask = postId;
 \t}
 
-\t/** The title of the task saved in this request, with the number of its saves. */
+\t/** After WordPress saves a task: whether it updated one, and its due date as the save left it. */
+\tpublic static function noteSave(postId:Int, update:Bool):Void {
+\t\tsaveNote = "update " + update + ", due " + due(postId);
+\t}
+
+\t/** After the REST API saves a task and has written its terms and meta: whether it created it, its due date and its topics. */
+\tpublic static function noteRestSave(postId:Int, creating:Bool):Void {
+\t\tfinal task = Posts.find(Task, postId);
+\t\tfinal topics = Terms.forPost(Topic, task);
+\t\trestNote = "; rest create " + creating + ", due " + due(postId) + ", topics " + (topics == null ? -1 : topics.length);
+\t}
+
+\t/** The title of the task saved in this request, with the number of its saves and what the save callbacks saw. */
 \tpublic static function showSaves(title:String, postId:Int):String {
-\t\treturn postId == savedTask ? title + " (saved " + saves + ")" : title;
+\t\treturn postId == savedTask ? title + " (saved " + saves + ", " + saveNote + restNote + ")" : title;
+\t}
+
+\t/** The due date as digits, so that the title shows it as it is; `none` for the default. */
+\tstatic function due(postId:Int):String {
+\t\tfinal task = Posts.find(Task, postId);
+\t\treturn task == null ? "unreadable" : task.meta.due == "" ? "none" : StringTools.replace(task.meta.due, "-", "");
 \t}
 }
 """
@@ -223,6 +257,11 @@ EXPECTED_REGISTERED = {
     "initOrder": ["register_taxonomies", "register_post_types"],
     "saveHook": 10,
     "postSaveHook": False,
+    # PostTypes.saved with the update flag takes save_post_<type>'s three arguments, and PostTypes.restSaved
+    # rest_after_insert_<type>'s three, though the callbacks take two (the adapter leaves out the WP_Post
+    # and the WP_REST_Request).
+    "noteSave": [10, 3],
+    "noteRestSave": [10, 3],
     "postType": {
         "public": True,
         "hierarchical": False,
@@ -452,6 +491,41 @@ PLAN_TAMPERING = (
         '"key":"_task_board_done"',
         '"key":"_task_board_other"',
         "plugin post type task.board.Task meta done key _task_board_other is not the one its field gives",
+    ),
+    # The contracts of PostTypes.saved and PostTypes.restSaved place an argument that no callback takes; the
+    # adapter takes each argument from the place the contract gives, so only their own shapes, on a post
+    # type of the plugin, post or page, pass.
+    (
+        '{"name":"request","type":"Skipped"}',
+        '{"name":"request","type":"Int"}',
+        "plugin hook contract rest_after_insert_task_board_task passes an argument that no callback takes, but is not the contract "
+        "of a saved post",
+    ),
+    (
+        "rest_after_insert_task_board_task",
+        "rest_after_insert_shop_order",
+        "plugin hook contract rest_after_insert_shop_order is the contract of a saved post of shop_order, which is not a post type "
+        "of the plugin, post or page",
+    ),
+    # A callback is checked against the arguments that the contract does not skip, in order.
+    (
+        '"methodName":"noteRestSave","parameters":[{"name":"postId","type":"Int"},{"name":"creating","type":"Bool"}]',
+        '"methodName":"noteRestSave","parameters":[{"name":"postId","type":"Int"},{"name":"creating","type":"Int"}]',
+        "plugin hook callback task.board.Tasks.noteRestSave parameter creating does not match rest_after_insert_task_board_task",
+    ),
+    (
+        '"methodName":"noteSave","parameters":[{"name":"postId","type":"Int"},{"name":"update","type":"Bool"}]',
+        '"methodName":"noteSave","parameters":[{"name":"postId","type":"Int"},{"name":"update","type":"Bool"},{"name":"extra","type":"Bool"}]',
+        "plugin hook callback task.board.Tasks.noteSave takes more arguments than save_post_task_board_task passes",
+    ),
+    # countSave also on rest_after_insert_<type>, where the post ID is the WP_Post's: its one adapter cannot serve both.
+    (
+        '"hook":"the_title","kind":"filter","priority":10}]',
+        '"hook":"the_title","kind":"filter","priority":10},{"callback":{"className":"task.board.Tasks","endColumn":3,"endLine":22,'
+        '"methodName":"countSave","parameters":[{"name":"postId","type":"Int"}],"returnType":"Void","settings":[],'
+        '"sourcePath":"src/task/board/Tasks.hx","startColumn":2,"startLine":19},"hook":"rest_after_insert_task_board_task",'
+        '"kind":"action","priority":10}]',
+        "plugin hook callback task.board.Tasks.countSave is registered on hooks that pass its parameters from different places",
     ),
     # PHP method names ignore case: dUe would share the generated methods of due.
     (
@@ -686,7 +760,9 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
         status == 201
         and created["meta"] == meta("2026-12-31", True, 1)
         and (created[TOPIC], created[LABEL]) == ([quarterly["id"]], [urgent["id"]])
-        and created["title"]["rendered"] == "Write the report (saved 1)",
+        # save_post_<type> runs before the REST API writes the meta, rest_after_insert_<type> after it,
+        # and after the terms.
+        and created["title"]["rendered"] == "Write the report (saved 1, update false, due none; rest create true, due 20261231, topics 1)",
         f"create answered {status}: {created!r}",
     )
     task = f"{collection}/{created['id']}"
@@ -743,6 +819,11 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     require(status == 200 and read["meta"] == meta("2026-12-31", True, 1), f"a refused write changed the task: {read!r}")
     status, edited = rest(base_url, "POST", task, users["editor"], {"meta": {"_task_board_done": False, "_task_board_due": "2027-01-02"}})
     require(status == 200 and edited["meta"] == meta("2027-01-02", False, 1), f"the editor's write answered {status}: {edited!r}")
+    # An update: save_post_<type> sees the stored due date, rest_after_insert_<type> the one the request wrote.
+    require(
+        edited["title"]["rendered"] == "Write the report (saved 1, update true, due 20261231; rest create false, due 20270102, topics 1)",
+        f"the editor's write showed the save callbacks as {edited['title']['rendered']!r}",
+    )
     status, estimated = rest(base_url, "POST", task, users["administrator"], {"meta": {"_task_board_estimate": 5}})
     require(status == 200 and estimated["meta"]["_task_board_estimate"] == 5, f"the administrator's write answered {status}: {estimated!r}")
     # null deletes the row: the default reads again. WordPress first checks the
@@ -769,6 +850,18 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     status, html = page(site.port(), "/label/urgent/")
     require(status == 200 and "Write the report" in html, f"the label's archive answered {status}")
 
+    # A save from PHP: save_post_<type> runs, with the meta that wp_insert_post wrote before it, and
+    # rest_after_insert_<type> does not. Add New's auto-draft is a create, which Posts.find does not read.
+    saved = site.php(PROBE, "phpsave", str(users["administrator"]["id"]))
+    require(
+        saved
+        == {
+            "created": "Imported (saved 1, update false, due 20270301)",
+            "updated": "Imported again (saved 2, update true, due 20270301)",
+            "autoDraft": ["auto-draft", "Auto Draft (saved 3, update false, due unreadable)"],
+        },
+        f"a save from PHP showed the save callbacks as {saved!r}",
+    )
     direct = site.php(PROBE, "direct", str(created["id"]), BRIDGE)
     require(direct["writes"] == EXPECTED_WRITES, "unexpected direct writes:\n" + json.dumps(direct["writes"], indent=2))
     require(direct["can"] == EXPECTED_CAN, "unexpected meta capabilities:\n" + json.dumps(direct["can"], indent=2))

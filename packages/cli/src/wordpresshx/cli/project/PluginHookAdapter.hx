@@ -84,14 +84,18 @@ class PluginHookAdapter {
 			settingsObject:PluginSettingsParameter->PhpExpr):PhpMethod {
 		final missingIsFalse = lifecycleOnly(plan, callback);
 		final source = PluginPhpTarget.source(callback.location);
-		final hookParameters = callback.parameters;
+		// What WordPress passes, in order: the callback's parameters, and on the
+		// hooks of PostTypes.saved and PostTypes.restSaved also an argument that
+		// no callback takes, and a WP_Post that the callback takes as its ID.
+		final hookParameters = plan.adapterArguments(callback);
+		final taken = [for (argument in hookParameters) if (argument.parameter != null) argument];
 		// callArguments lists the hook arguments first, in the order of
 		// callback.parameters, then the settings objects. An Int hook argument
 		// is passed as `(int) $name`, because hookIntCheck also accepts its
-		// decimal string.
+		// decimal string; a WP_Post's variable holds its ID by then (postIds).
 		final call = PhpStaticCall("\\" + privateClass, callback.methodName, [
-			for (index => argument in callArguments(hookParameters, callback.settings, settingsObject))
-				index < hookParameters.length && hookParameters[index].type == HookInt ? PhpCastInt(argument) : argument
+			for (index => argument in callArguments(callback.parameters, callback.settings, settingsObject))
+				index < taken.length && taken[index].type == ContractInt ? PhpCastInt(argument) : argument
 		]);
 		final typedCall:PhpStmt = switch callback.returnType {
 			case HookVoid: PhpExprStmt(call);
@@ -109,22 +113,35 @@ class PluginHookAdapter {
 		final parameters = [
 			for (parameter in hookParameters)
 				PhpParameter.named(id(parameter.name), null, false, false, missingIsFalse
-					&& parameter.type == HookBool ? PhpBool(false) : PhpNull)
+					&& parameter.type == ContractBool ? PhpBool(false) : PhpNull)
 		];
 		// do_action() without arguments passes '': for a lifecycle-only adapter that is the missing flag, false.
 		final missing:Array<PhpStmt> = [
 			for (parameter in hookParameters)
-				if (missingIsFalse && parameter.type == HookBool) PhpIf(PhpBinop("===", PhpString(""), PhpVar(parameter.name)),
+				if (missingIsFalse && parameter.type == ContractBool) PhpIf(PhpBinop("===", PhpString(""), PhpVar(parameter.name)),
 					[PhpAssign(PhpVar(parameter.name), PhpBool(false))])
+		];
+		// A WP_Post's variable takes its ID, or null for any other value, before the checks.
+		final postIds:Array<PhpStmt> = [
+			for (parameter in hookParameters)
+				if (parameter.type == ContractPostId) PhpAssign(PhpVar(parameter.name),
+					PhpTernary(PhpInstanceOf(PhpVar(parameter.name), "\\WP_Post"), PhpObjectProperty(PhpVar(parameter.name), "ID"), PhpNull))
 		];
 		var matches:Null<PhpExpr> = null;
 		for (parameter in hookParameters) {
-			matches = parameter.type == HookInt ? hookIntCheck(matches, PhpVar(parameter.name)) : typeCheck(matches, parameter.type, PhpVar(parameter.name));
+			matches = switch parameter.type {
+				case ContractInt: hookIntCheck(matches, PhpVar(parameter.name));
+				case ContractString: typeCheck(matches, HookString, PhpVar(parameter.name));
+				case ContractBool: typeCheck(matches, HookBool, PhpVar(parameter.name));
+				case ContractPostId: postIdCheck(matches, PhpVar(parameter.name));
+				// WordPress passes it so that it can pass the arguments after it; no callback reads it.
+				case ContractSkipped: matches;
+			};
 		}
 		final adapterName = plan.php.namespace + "\\PrivateBridge::" + callback.methodName;
 		final arguments = "(" + [
 			for (parameter in hookParameters)
-				phpTypeName(parameter.type) + " $" + parameter.name
+				argumentTypeName(parameter.type) + " $" + parameter.name
 		].join(", ") + ")";
 		final message = plan.name
 			+ " ("
@@ -143,7 +160,7 @@ class PluginHookAdapter {
 		final reporting = PhpStaticProperty("self", REPORTING);
 		final skip:PhpStmt = isFilter ? PhpReturn(PhpVar(hookParameters[0].name)) : PhpReturnVoid;
 		// PHP's finally, written as a catch that clears the flag and rethrows.
-		final body:Array<PhpStmt> = missing.concat([
+		final body:Array<PhpStmt> = missing.concat(postIds).concat([
 			PhpIf(matches, matched),
 			PhpIf(reporting, [skip]),
 			PhpAssign(reporting, PhpBool(true)),
@@ -175,6 +192,39 @@ class PluginHookAdapter {
 	public static function callArguments(parameters:Array<PluginHookParameter>, settings:Array<PluginSettingsParameter>,
 			settingsObject:PluginSettingsParameter->PhpExpr):Array<PhpExpr> {
 		return [for (parameter in parameters) PhpVar(parameter.name)].concat([for (parameter in settings) settingsObject(parameter)]);
+	}
+
+	/**
+		`chain` (when not null) and a PHP condition that holds when `id`,
+		the `ID` of the `WP_Post` that the hook passed or null for any other
+		value, is an int from 1 to 2147483647, which the adapter passes to
+		the callback as its post ID. WordPress declares `WP_Post::$ID` an int
+		and `get_post()` casts it, but other code can build a `WP_Post` from
+		a database row, whose ID is a string: that is refused, as are a post
+		that is not saved (ID 0) and an ID beyond Haxe's `Int`.
+	**/
+	public static function postIdCheck(chain:Null<PhpExpr>, id:PhpExpr):PhpExpr {
+		final checks = [
+			PhpFunctionCall("\\is_int", [id]),
+			PhpBinop(">=", id, PhpInt(1)),
+			PhpBinop("<=", id, PhpInt(WordPressRestArgument.INT32_MAXIMUM))
+		];
+		var result = chain;
+		for (check in checks) {
+			result = result == null ? check : PhpBinop("&&", result, check);
+		}
+		return result;
+	}
+
+	/** An argument's type as the adapter's report names it: `mixed` for one that no callback takes. */
+	static function argumentTypeName(type:PluginContractValue):String {
+		return switch type {
+			case ContractString: "string";
+			case ContractInt: "int";
+			case ContractBool: "bool";
+			case ContractPostId: "WP_Post";
+			case ContractSkipped: "mixed";
+		};
 	}
 
 	/**
@@ -231,16 +281,6 @@ class PluginHookAdapter {
 			result = result == null ? check : PhpBinop("&&", result, check);
 		}
 		return result;
-	}
-
-	static function phpTypeName(type:PluginHookValue):String {
-		return switch type {
-			case HookString: "string";
-			case HookInt: "int";
-			case HookBool: "bool";
-			case HookVoid: "void";
-			case HookMarkup: "string";
-		};
 	}
 
 	/** The hook names this callback is registered on, in first-registration order. */

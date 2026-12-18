@@ -126,11 +126,56 @@ enum abstract PluginHookKind(String) to String {
 	(`HookString`, `HookInt`, or `HookBool`). A filter's first argument is the
 	filtered value, so its callbacks return that type; an action's callbacks
 	return `HookVoid`.
+
+	The contracts of `PostTypes.saved` and `PostTypes.restSaved` also hold
+	the arguments that callbacks do not take, in their places
+	(`ContractSkipped`), and a `WP_Post` that a callback takes as its ID
+	(`ContractPostId`), so that the adapter knows each argument's place: a
+	callback takes the arguments that are not `ContractSkipped`, in order,
+	the first of them or more.
 **/
 typedef PluginHookContract = {
 	final kind:PluginHookKind;
 	final hookName:String;
-	final parameters:Array<PluginHookParameter>;
+	final parameters:Array<PluginContractParameter>;
+}
+
+/** One argument of a hook contract: its name and what the code firing the hook passes there. */
+typedef PluginContractParameter = {
+	final name:String;
+	final type:PluginContractValue;
+}
+
+/**
+	What a hook passes at one place of its contract: a value that a callback
+	takes with the Haxe type of the same name, or, only in the contracts of
+	`PostTypes.saved` and `PostTypes.restSaved`
+	(`PluginPlanRules.SAVED_HOOK_ARGUMENTS`,
+	`PluginPlanRules.REST_SAVED_HOOK_ARGUMENTS`), an argument that no
+	callback takes, or a `WP_Post` that a callback takes as its post ID.
+**/
+enum abstract PluginContractValue(String) to String {
+	final ContractString = "String";
+	final ContractInt = "Int";
+	final ContractBool = "Bool";
+
+	/**
+		An argument that no callback takes, such as the `WP_Post` that
+		`save_post_<type>` passes between the post ID and the update flag:
+		the adapter receives it, so that it receives the arguments after it,
+		and passes it to no callback.
+	**/
+	final ContractSkipped = "Skipped";
+
+	/**
+		A `WP_Post` of which a callback takes the post's ID as an `Int`: the
+		adapter checks that it is a `WP_Post` with an ID from 1 to 2147483647
+		and passes the ID.
+	**/
+	final ContractPostId = "PostId";
+
+	/** Every value, in declaration order. */
+	public static final ALL:Array<PluginContractValue> = [ContractString, ContractInt, ContractBool, ContractSkipped, ContractPostId];
 }
 
 /** One native add_action/add_filter registration. */
