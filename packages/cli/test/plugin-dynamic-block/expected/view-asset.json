@@ -1,0 +1,5 @@
+{
+  "dependencies": [],
+  "reasons": {},
+  "note": "CardFront.hx, the only class the view script bundles, uses the browser's DOM and no WordPress package, so the view script depends on no script handle."
+}

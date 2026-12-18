@@ -22,24 +22,32 @@ class PrivateBridge {
 	}
 
 	/**
-	 * Renders the block typed-cards/card with typed.cards.markup.CardView.render when its attributes match (string $title, int $count, bool $highlighted); otherwise renders nothing.
+	 * Renders the block typed-cards/card with typed.cards.markup.CardView.render when its attributes match (string $title, int $count, bool $highlighted), its context matches (int postId, string postType, int queryId) and its inner content is a string; otherwise renders nothing.
 	 *
 	 * @param mixed $block_attributes Block attributes passed by WordPress.
+	 * @param mixed $block_content The block's inner content, as WordPress rendered it.
+	 * @param mixed $block_instance The WP_Block being rendered, which holds the block's context.
 	 */
-	public static function renderCard($block_attributes = null): string {
-		if ( \is_array( $block_attributes ) ) {
+	public static function renderCard($block_attributes = null, $block_content = '', $block_instance = null): string {
+		if ( \is_array( $block_attributes ) && \is_string( $block_content ) ) {
 			$title = $block_attributes['title'] ?? 'Untitled';
 			$count = $block_attributes['count'] ?? 3;
 			$highlighted = $block_attributes['highlighted'] ?? false;
-			if ( \is_string( $title ) && \is_int( $count ) && $count >= -2147483648 && $count <= 2147483647 && \is_bool( $highlighted ) ) {
+			$block_context = $block_instance instanceof \WP_Block ? $block_instance->context : array();
+			$block_context = array(
+				'postId'   => $block_context['postId'] ?? 0,
+				'postType' => $block_context['postType'] ?? '',
+				'queryId'  => $block_context['queryId'] ?? 0,
+			);
+			if ( \is_string( $title ) && \is_int( $count ) && $count >= -2147483648 && $count <= 2147483647 && \is_bool( $highlighted ) && \is_int( $block_context['postId'] ) && $block_context['postId'] >= -2147483648 && $block_context['postId'] <= 2147483647 && \is_string( $block_context['postType'] ) && \is_int( $block_context['queryId'] ) && $block_context['queryId'] >= -2147483648 && $block_context['queryId'] <= 2147483647 ) {
 				return self::block_wrapper( \Typed\Cards\Markup\Hx_5_typed_5_cards_6_markup_8_CardView::render( array(
 					'title'       => $title,
 					'count'       => $count,
 					'highlighted' => $highlighted,
-				) ), 'typed-cards/card' );
+				), $block_context, $block_content ), 'typed-cards/card' );
 			}
 		}
-		\_doing_it_wrong( 'Typed\\Cards\\PrivateBridge::renderCard', 'Typed Cards (typed-cards): block typed-cards/card received attributes that do not match (string $title, int $count, bool $highlighted); it rendered nothing.', '0.0.0' );
+		\_doing_it_wrong( 'Typed\\Cards\\PrivateBridge::renderCard', 'Typed Cards (typed-cards): block typed-cards/card received attributes that do not match (string $title, int $count, bool $highlighted), or a context that does not match (int postId, string postType, int queryId), or inner content that is not a string; it rendered nothing.', '0.0.0' );
 		return '';
 	}
 

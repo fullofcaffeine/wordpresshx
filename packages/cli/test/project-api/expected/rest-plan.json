@@ -424,7 +424,7 @@
       "permission": {"capability": "edit_posts", "kind": "capability"}
     }
   ],
-  "schema": "wordpress-hx.plugin-plan.v17",
+  "schema": "wordpress-hx.plugin-plan.v18",
   "settingsPages": [],
   "slug": "hook-tracer",
   "sourcePath": "src/fixture/rest/Site.hx",

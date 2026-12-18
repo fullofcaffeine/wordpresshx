@@ -3,8 +3,9 @@
   "blocks": [
     {
       "attributes": "fixture.blocks.Banner",
+      "context": null,
       "endColumn": 30,
-      "endLine": 23,
+      "endLine": 25,
       "fields": [
         {
           "name": "headline",
@@ -23,6 +24,8 @@
       "render": {
         "attributesName": "banner",
         "className": "fixture.markup.BannerView",
+        "contentName": null,
+        "contextName": null,
         "endColumn": 3,
         "endLine": 11,
         "loader": null,
@@ -39,45 +42,57 @@
       },
       "sourcePath": "src/fixture/blocks/Site.hx",
       "startColumn": 24,
-      "startLine": 23
+      "startLine": 25,
+      "style": null,
+      "viewScript": null
     },
     {
       "attributes": "fixture.editor.FAQItem",
+      "context": null,
       "endColumn": 30,
-      "endLine": 29,
+      "endLine": 31,
       "fields": [],
       "name": "hook-tracer/faq-item",
       "render": null,
       "sourcePath": "src/fixture/blocks/Site.hx",
       "startColumn": 23,
-      "startLine": 29
+      "startLine": 31,
+      "style": null,
+      "viewScript": null
     },
     {
       "attributes": "fixture.blocks.HTMLBlock",
+      "context": null,
       "endColumn": 32,
-      "endLine": 35,
+      "endLine": 37,
       "fields": [],
       "name": "hook-tracer/html-block",
       "render": null,
       "sourcePath": "src/fixture/blocks/Site.hx",
       "startColumn": 23,
-      "startLine": 35
+      "startLine": 37,
+      "style": null,
+      "viewScript": null
     },
     {
       "attributes": "fixture.blocks.Card2",
+      "context": null,
       "endColumn": 28,
-      "endLine": 41,
+      "endLine": 43,
       "fields": [],
       "name": "hook-tracer/card2",
       "render": null,
       "sourcePath": "src/fixture/blocks/Site.hx",
       "startColumn": 23,
-      "startLine": 41
+      "startLine": 43,
+      "style": null,
+      "viewScript": null
     },
     {
       "attributes": "fixture.blocks.Banner",
+      "context": null,
       "endColumn": 30,
-      "endLine": 47,
+      "endLine": 49,
       "fields": [
         {
           "name": "headline",
@@ -96,6 +111,8 @@
       "render": {
         "attributesName": "banner",
         "className": "fixture.markup.BannerView",
+        "contentName": null,
+        "contextName": null,
         "endColumn": 3,
         "endLine": 15,
         "loader": null,
@@ -107,12 +124,15 @@
       },
       "sourcePath": "src/fixture/blocks/Site.hx",
       "startColumn": 24,
-      "startLine": 47
+      "startLine": 49,
+      "style": null,
+      "viewScript": null
     },
     {
       "attributes": "fixture.blocks.Shelf",
+      "context": null,
       "endColumn": 29,
-      "endLine": 54,
+      "endLine": 56,
       "fields": [
         {
           "name": "size",
@@ -123,8 +143,10 @@
       "render": {
         "attributesName": "shelf",
         "className": "fixture.markup.ShelfView",
+        "contentName": null,
+        "contextName": null,
         "endColumn": 3,
-        "endLine": 12,
+        "endLine": 14,
         "loader": {
           "attributesName": "shelf",
           "className": "fixture.blocks.ShelfLoader",
@@ -188,17 +210,134 @@
         ],
         "sourcePath": "src/fixture/markup/ShelfView.hx",
         "startColumn": 2,
-        "startLine": 10
+        "startLine": 12
       },
       "sourcePath": "src/fixture/blocks/Site.hx",
       "startColumn": 24,
-      "startLine": 54
+      "startLine": 56,
+      "style": null,
+      "viewScript": null
+    },
+    {
+      "attributes": "fixture.blocks.Shelf",
+      "context": {
+        "className": "fixture.blocks.ShelfContext",
+        "fields": [
+          {
+            "name": "postId",
+            "value": {
+              "default": 0,
+              "type": "Int"
+            }
+          },
+          {
+            "name": "postType",
+            "value": {
+              "default": "post",
+              "type": "String"
+            }
+          },
+          {
+            "name": "featured",
+            "value": {
+              "default": false,
+              "type": "Bool"
+            }
+          }
+        ]
+      },
+      "endColumn": 29,
+      "endLine": 63,
+      "fields": [
+        {
+          "name": "size",
+          "type": "Int"
+        }
+      ],
+      "name": "hook-tracer/post-shelf",
+      "render": {
+        "attributesName": "shelf",
+        "className": "fixture.markup.ShelfView",
+        "contentName": "content",
+        "contextName": "context",
+        "endColumn": 3,
+        "endLine": 19,
+        "loader": {
+          "attributesName": "shelf",
+          "className": "fixture.blocks.ShelfLoader",
+          "endColumn": 3,
+          "endLine": 10,
+          "methodName": "newest",
+          "parameter": "posts",
+          "result": {
+            "items": [
+              {
+                "name": "id",
+                "type": "Int"
+              },
+              {
+                "name": "type",
+                "type": {
+                  "strings": [
+                    "post",
+                    "page"
+                  ]
+                }
+              },
+              {
+                "name": "status",
+                "type": {
+                  "strings": [
+                    "publish",
+                    "future",
+                    "draft",
+                    "pending",
+                    "private"
+                  ]
+                }
+              },
+              {
+                "name": "title",
+                "type": "String"
+              },
+              {
+                "name": "slug",
+                "type": "String"
+              }
+            ]
+          },
+          "settings": [
+            {
+              "className": "fixture.blocks.BannerSettings",
+              "name": "settings"
+            }
+          ],
+          "sourcePath": "src/fixture/blocks/ShelfLoader.hx",
+          "startColumn": 2,
+          "startLine": 8
+        },
+        "methodName": "inContext",
+        "settings": [
+          {
+            "className": "fixture.blocks.BannerSettings",
+            "name": "settings"
+          }
+        ],
+        "sourcePath": "src/fixture/markup/ShelfView.hx",
+        "startColumn": 2,
+        "startLine": 17
+      },
+      "sourcePath": "src/fixture/blocks/Site.hx",
+      "startColumn": 24,
+      "startLine": 63,
+      "style": "assets/post-shelf.css",
+      "viewScript": "fixture.editor.NoteViews.edit"
     }
   ],
   "description": "Hook Tracer generated by WordPressHx.",
   "editor": [],
   "endColumn": 4,
-  "endLine": 62,
+  "endLine": 75,
   "hookContracts": [],
   "hooks": [],
   "kind": "plugin",
@@ -213,13 +352,13 @@
   "namespace": "Hook\\Tracer",
   "profile": "wp70-release",
   "routes": [],
-  "schema": "wordpress-hx.plugin-plan.v17",
+  "schema": "wordpress-hx.plugin-plan.v18",
   "settingsPages": [
     {
       "capability": "manage_options",
       "className": "fixture.blocks.BannerSettings",
       "endColumn": 45,
-      "endLine": 21,
+      "endLine": 23,
       "intro": null,
       "introLoader": null,
       "menuTitle": "Hook Tracer",
@@ -244,14 +383,14 @@
       "slug": "hook-tracer",
       "sourcePath": "src/fixture/blocks/Site.hx",
       "startColumn": 14,
-      "startLine": 21,
+      "startLine": 23,
       "title": "Hook Tracer"
     }
   ],
   "slug": "hook-tracer",
   "sourcePath": "src/fixture/blocks/Site.hx",
   "startColumn": 35,
-  "startLine": 20,
+  "startLine": 22,
   "updateUri": "false",
   "version": "0.0.0"
 }

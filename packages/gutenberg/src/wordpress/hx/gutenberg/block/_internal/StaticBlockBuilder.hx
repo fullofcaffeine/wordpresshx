@@ -48,10 +48,10 @@ private typedef StaticPlan = {
 class StaticBlockBuilder {
 	static final SEMVER = ~/^[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[0-9A-Za-z.-]+)?$/;
 	static final REGISTER_REQUIRED = ["name", "title", "category", "edit", "save"];
-	static final REGISTER_FIELDS = BlockOptions.METADATA_FIELDS.concat(["edit", "save", "deprecations"]);
+	static final REGISTER_FIELDS = BlockOptions.METADATA_FIELDS.concat(BlockOptions.REGISTERED_ASSET_FIELDS).concat(["edit", "save", "deprecations"]);
 	static final DEPRECATION_FIELDS = ["version", "save", "migrate", "isEligible"];
 	static final DYNAMIC_REQUIRED = ["name", "title", "category", "edit"];
-	static final DYNAMIC_FIELDS = BlockOptions.METADATA_FIELDS.concat(["edit"]);
+	static final DYNAMIC_FIELDS = BlockOptions.METADATA_FIELDS.concat(BlockOptions.REGISTERED_ASSET_FIELDS).concat(["edit"]);
 	static final DYNAMIC_TYPES = ["string", "integer", "boolean"];
 	static final PROFILE_DEFINE = "wordpress_hx_block_profile";
 	static final PROFILE_RESOURCE = "wordpress/hx/gutenberg/profile/wp70-release.block-metadata.json";
@@ -79,7 +79,7 @@ class StaticBlockBuilder {
 		}
 		final metadataFields:Map<String, Expr> = [
 			for (field => value in fields)
-				if (BlockOptions.METADATA_FIELDS.contains(field)) field => value
+				if (BlockOptions.METADATA_FIELDS.contains(field) || BlockOptions.REGISTERED_ASSET_FIELDS.contains(field)) field => value
 		];
 		final metadata = BlockOptions.registeredDraft(blockProfile(options.pos), currentAttributes, metadataFields, options.pos);
 		final edit = fields.get("edit");
@@ -114,7 +114,7 @@ class StaticBlockBuilder {
 		}
 		final metadataFields:Map<String, Expr> = [
 			for (field => value in fields)
-				if (BlockOptions.METADATA_FIELDS.contains(field)) field => value
+				if (BlockOptions.METADATA_FIELDS.contains(field) || BlockOptions.REGISTERED_ASSET_FIELDS.contains(field)) field => value
 		];
 		final metadata = BlockOptions.registeredDraft(blockProfile(options.pos), attributes, metadataFields, options.pos);
 		final edit = fields.get("edit");

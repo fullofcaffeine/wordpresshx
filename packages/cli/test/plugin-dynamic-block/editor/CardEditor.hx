@@ -5,6 +5,7 @@ import wordpress.hx.gutenberg.block.BlockProps;
 import wordpress.hx.gutenberg.block.EditAttributes;
 import wordpress.hx.gutenberg.block.EditProps;
 import wordpress.hx.gutenberg.block.PlainText;
+import wordpress.hx.gutenberg.block.ServerPreview;
 import wordpress.hx.gutenberg.browser.BrowserNode;
 import wordpress.hx.gutenberg.components.Button;
 import wordpress.hx.gutenberg.components.ToggleControl;
@@ -12,7 +13,9 @@ import wordpress.hx.gutenberg.i18n.I18n.__;
 import wordpress.hx.gutenberg.react.ReactTypes.ReactNode;
 
 /**
-	The card's editor view; CardView.render draws the front end on the server.
+	The card's editor view; CardView.render draws the front end on the server,
+	and the view shows that markup under its controls (ServerPreview), as the
+	server renders it for the attributes being edited.
 	Its label is translated with `__` from @wordpress/i18n, whose script
 	handle only the editor-plugin and data-store catalogs map: the editor
 	compile admits every catalog of the profile.
@@ -35,6 +38,7 @@ final class CardEditor {
 				label={__("Highlighted", "typed-cards")}
 				onChange={next -> EditAttributes.set(props, {highlighted: next})}
 			/>
+			{ServerPreview.of(props)}
 		</div>;
 	}
 

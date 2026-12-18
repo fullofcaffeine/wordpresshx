@@ -13,8 +13,16 @@
 //   \u0026 \u0022;
 // - the render function (CardView.render in the fixture) writes the title as
 //   esc_html text and esc_attr attribute text, which write & < > " ' as
-//   &amp; &lt; &gt; &quot; &#039;, the count as Int text, and "Featured" only
-//   when highlighted is true;
+//   &amp; &lt; &gt; &quot; &#039;, the count as Int text, "Featured" only
+//   when highlighted is true, and the post type, post ID and query ID of its
+//   block context: on a single post's page, render_block() gives the card
+//   that post's type and ID, and no Query Loop gives it a query ID;
+// - in the editor, ServerPreview shows what the block renderer REST endpoint
+//   renders for the attributes being edited, with the edited post as the
+//   current post, and renders again when an attribute changes;
+// - the card's stylesheet and the plugin's view script load on a public page
+//   that shows a card, under their own handles, and not on one without; the
+//   view script marks each card;
 // - the_content's later filters (wptexturize and others) leave text made of
 //   character references, letters, digits, and spaces unchanged.
 import assert from "node:assert/strict";
@@ -33,16 +41,19 @@ const hostileTitle = "<img src=x onerror=alert(1)> \"Tom\" & 'Jerry'";
 const escapedTitle = "&lt;img src=x onerror=alert(1)&gt; &quot;Tom&quot; &amp; &#039;Jerry&#039;";
 const firstContent =
   '<!-- wp:typed-cards/card {"count":2,"highlighted":true,"title":"\\u003cimg src=x onerror=alert(1)\\u003e \\u0022Tom\\u0022 \\u0026 \'Jerry\'"} /-->';
-// The render function's root gets the generated class, as get_block_wrapper_attributes() gives it.
-const firstMarkup =
-  `<section class="typed-card wp-block-typed-cards-card" data-title="${escapedTitle}"><h2>${escapedTitle}</h2><p>2 items</p><strong>Featured</strong></section>`;
+// The render function's root gets the generated class, as get_block_wrapper_attributes() gives it;
+// the post's own page gives the card the post's type and ID as its context.
+const firstMarkup = (postId) =>
+  `<section class="typed-card wp-block-typed-cards-card" data-title="${escapedTitle}" data-post-type="post"><h2>${escapedTitle}</h2>` +
+  `<p>2 items</p><strong>Featured</strong><p class="typed-card__context">Post ${postId} in query 0</p></section>`;
 // "Add item" makes the count 3 and the "Highlighted" toggle makes highlighted
 // false; both equal their defaults, so the comment keeps only the title, and
 // the server renders the defaults.
 const secondTitle = "Second title";
 const secondContent = '<!-- wp:typed-cards/card {"title":"Second title"} /-->';
-const secondMarkup =
-  '<section class="typed-card wp-block-typed-cards-card" data-title="Second title"><h2>Second title</h2><p>3 items</p></section>';
+const secondMarkup = (postId) =>
+  '<section class="typed-card wp-block-typed-cards-card" data-title="Second title" data-post-type="post"><h2>Second title</h2>' +
+  `<p>3 items</p><p class="typed-card__context">Post ${postId} in query 0</p></section>`;
 
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -105,6 +116,27 @@ function cards(html) {
   return html.match(/<section class="typed-card[^"]*"[\s\S]*?<\/section>/g) ?? [];
 }
 
+/**
+ * The server-rendered preview of the card in the editor canvas: the section that ServerPreview
+ * shows inside the card's edit view, once its heading reads `title`.
+ */
+async function previewShows(canvas, title, postId) {
+  const preview = canvas.locator('[data-type="typed-cards/card"] section.typed-card');
+  await preview.locator("h2", { hasText: title }).waitFor({ state: "visible", timeout: 60_000 });
+  const shown = await preview.evaluate((section) => ({
+    title: section.querySelector("h2")?.textContent,
+    postType: section.getAttribute("data-post-type"),
+    context: section.querySelector(".typed-card__context")?.textContent,
+    classes: section.className.split(" "),
+  }));
+  assert.equal(shown.title, title);
+  // The block renderer endpoint renders with the edited post as the current post.
+  assert.equal(shown.postType, "post");
+  assert.equal(shown.context, `Post ${postId} in query 0`);
+  assert.ok(shown.classes.includes("wp-block-typed-cards-card"), `the preview is not the server's markup: ${shown.classes}`);
+  return shown;
+}
+
 /** The class names of the first element in `html` that matches `pattern`, which captures its class attribute. */
 function classesOf(html, pattern) {
   const match = html.match(pattern);
@@ -130,7 +162,12 @@ for (const [title, field] of [
   await page.getByRole("option", { name: title }).click();
   await twoBlockCanvas.getByLabel(field).waitFor({ state: "visible" });
 }
+const twoBlockDraftId = await page.evaluate(() => window.wp.data.select("core/editor").getCurrentPostId());
+// Before any edit, the preview is the server's markup for the default attributes.
+const previewBefore = await previewShows(twoBlockCanvas, "Untitled", twoBlockDraftId);
 await twoBlockCanvas.getByLabel("Card title").fill("Pancakes");
+// The preview follows the edited title: the block renderer endpoint rendered it again.
+const previewAfter = await previewShows(twoBlockCanvas, "Pancakes", twoBlockDraftId);
 await twoBlockCanvas.getByLabel("Note message").fill("Serve warm");
 // Block supports, set as their controls set them: an additional CSS class and an alignment
 // for the card, a preset background for the note.
@@ -184,12 +221,46 @@ assert.deepEqual(
   savedNote,
   new Set(["wp-block-typed-cards-note", "typed-note", "has-vivid-red-background-color", "has-background"]),
 );
+// A published post without a card, created while the editor's REST client is at hand.
+const plainPage = await page.evaluate(async () => {
+  const post = await window.wp.apiFetch({
+    path: "/wp/v2/posts",
+    method: "POST",
+    data: { title: "No card", status: "publish", content: "<!-- wp:paragraph -->\n<p>No card here</p>\n<!-- /wp:paragraph -->" },
+  });
+  return post.link;
+});
 const twoBlockPage = await frontEnd(twoBlocks.link);
 // The server-rendered card's root: its own class first, then core's wrapper classes.
-const renderedCard = twoBlockPage.match(/<section class="(typed-card [^"]*)" data-title="Pancakes"><h2>Pancakes<\/h2><p>3 items<\/p><\/section>/);
+const renderedCard = twoBlockPage.match(
+  new RegExp(
+    `<section class="(typed-card [^"]*)" data-title="Pancakes" data-post-type="post"><h2>Pancakes</h2><p>3 items</p>` +
+      `<p class="typed-card__context">Post ${twoBlockId} in query 0</p></section>`,
+  ),
+);
 assert.ok(renderedCard, `the public page lacks the server-rendered card: ${JSON.stringify(cards(twoBlockPage))}`);
 assert.deepEqual(new Set(renderedCard[1].split(" ")), new Set(["typed-card", "wp-block-typed-cards-card", "extra-one", "alignwide"]));
 assert.deepEqual(classesOf(twoBlockPage, /<aside class="([^"]*)"><p class="typed-note__message">Serve warm<\/p><\/aside>/), savedNote);
+// The card's stylesheet and the plugin's view script, each under its own handle, load on the page
+// that shows the card: WordPress enqueues a block's assets when it renders the block.
+const styleLink = twoBlockPage.match(/<link rel=['"]stylesheet['"] id=['"]typed-cards-card-style-css['"] href=['"]([^'"]+)['"]/);
+assert.ok(styleLink, "the page with a card lacks the card's stylesheet");
+assert.match(styleLink[1], /\/wp-content\/plugins\/typed-cards\/blocks\/card\/style\.css\?ver=/);
+const viewScriptTag = twoBlockPage.match(/<script[^>]* src=['"]([^'"]+\/view\/view\.js[^'"]*)['"][^>]*>/);
+assert.ok(viewScriptTag, "the page with a card lacks the view script");
+assert.match(viewScriptTag[0], /id=['"]wphx-typed-cards-view-js['"]/);
+assert.match(viewScriptTag[0], /defer/);
+assert.match(viewScriptTag[1], /\/wp-content\/plugins\/typed-cards\/view\/view\.js\?ver=[0-9a-f]{20}$/);
+// The view script ran in the browser: it marked the one card and counted it.
+const viewed = await page.evaluate(() => ({
+  counted: document.documentElement.getAttribute("data-typed-cards-view"),
+  cards: [...document.querySelectorAll("section.typed-card")].map((card) => card.getAttribute("data-view")),
+}));
+assert.deepEqual(viewed, { counted: "1", cards: ["ready"] });
+// A page without a card loads neither.
+const plainHtml = await frontEnd(plainPage);
+assert.ok(plainHtml.includes("No card here"));
+assert.ok(!plainHtml.includes("blocks/card/style.css") && !plainHtml.includes("view/view.js"), "a page without a card loaded the card's assets");
 
 await openEditor("/wp-admin/post-new.php");
 const registered = await page.evaluate((name) => {
@@ -230,7 +301,7 @@ const first = await saveAndRead(postId);
 assert.equal(first.status, "publish");
 assert.equal(first.content, firstContent);
 const firstPage = await frontEnd(first.link);
-assert.ok(firstPage.includes(firstMarkup), `the public page lacks the server-rendered, escaped card: ${JSON.stringify(cards(firstPage))}`);
+assert.ok(firstPage.includes(firstMarkup(postId)), `the public page lacks the server-rendered, escaped card: ${JSON.stringify(cards(firstPage))}`);
 assert.ok(!firstPage.includes("<img src=x"), "a raw attribute value reached the public page");
 
 // Reopen the post and change every attribute through the edit view in the editor canvas.
@@ -246,7 +317,11 @@ assert.equal(reloaded[0].name, blockName);
 assert.equal(reloaded[0].isValid, true);
 assert.equal(reloaded[0].attributes.title, hostileTitle);
 const canvas = page.frameLocator('iframe[name="editor-canvas"]');
+// The preview of the stored attributes, with the hostile title escaped by the server.
+await previewShows(canvas, hostileTitle, postId);
+assert.equal(await canvas.locator('[data-type="typed-cards/card"] section.typed-card img').count(), 0, "a raw attribute value reached the preview");
 await canvas.getByLabel("Card title").fill(secondTitle);
+await previewShows(canvas, secondTitle, postId);
 await canvas.getByRole("button", { name: "Add item" }).click();
 // The ToggleControl, with a label translated through @wordpress/i18n (wp-i18n, which only the
 // editor-plugin and data-store catalogs map).
@@ -259,7 +334,7 @@ assert.deepEqual(edited, { title: secondTitle, count: 3, highlighted: false });
 const second = await saveAndRead(postId);
 assert.equal(second.content, secondContent);
 const secondPage = await frontEnd(second.link);
-assert.ok(secondPage.includes(secondMarkup), `the public page did not change with the edited attributes: ${JSON.stringify(cards(secondPage))}`);
+assert.ok(secondPage.includes(secondMarkup(postId)), `the public page did not change with the edited attributes: ${JSON.stringify(cards(secondPage))}`);
 assert.ok(!secondPage.includes(escapedTitle), "the public page still shows the first title");
 
 // Appearance > Widgets, the block widgets editor, which the lane's must-use plugin opens
@@ -291,13 +366,15 @@ await browser.close();
 fs.writeFileSync(
   evidencePath,
   `${JSON.stringify({
-    check: "wordpresshx-plugin-dynamic-block-editor-v2",
+    check: "wordpresshx-plugin-dynamic-block-editor-v3",
     block: blockName,
     twoBlocks: { blocks: [blockName, noteName], content: twoBlocks.content, editorScripts: twoBlockScripts },
     registered,
     firstContent: first.content,
     secondContent: second.content,
     frontEndFollowsAttributes: true,
+    preview: { before: previewBefore.title, after: previewAfter.title },
+    frontEndAssets: { style: styleLink[1], viewScript: viewScriptTag[1], viewed },
     widgetsEditorScripts: widgetsScripts,
     outcome: "passed",
   })}\n`,

@@ -35,12 +35,28 @@ final class PhpTargetRules {
 	/** The render adapter's variable for the result of the block's loader. */
 	public static inline final BLOCK_LOADED_VARIABLE = "loaded_data";
 
+	/** The render adapter's parameter for the block's inner content, `$content` in a render.php. */
+	public static inline final BLOCK_CONTENT_VARIABLE = "block_content";
+
+	/** The render adapter's parameter for the `WP_Block` being rendered, `$block` in a render.php. */
+	public static inline final BLOCK_INSTANCE_VARIABLE = "block_instance";
+
+	/** The render adapter's variable for the context values the `WP_Block` holds. */
+	public static inline final BLOCK_CONTEXT_VARIABLE = "block_context";
+
 	/**
-		Attribute names that the render adapter uses for its own variables. It
-		stores each attribute in a PHP variable of the attribute's name, so an
-		attribute with one of these names would overwrite that variable.
+		Attribute and context field names that the render adapter uses for its
+		own variables. It stores each attribute and each context value in a
+		PHP variable of the field's name, so a field with one of these names
+		would overwrite that variable.
 	**/
-	public static final BLOCK_RENDER_VARIABLES = [BLOCK_ATTRIBUTES_VARIABLE, BLOCK_LOADED_VARIABLE];
+	public static final BLOCK_RENDER_VARIABLES = [
+		BLOCK_ATTRIBUTES_VARIABLE,
+		BLOCK_LOADED_VARIABLE,
+		BLOCK_CONTENT_VARIABLE,
+		BLOCK_INSTANCE_VARIABLE,
+		BLOCK_CONTEXT_VARIABLE
+	];
 
 	/** The private adapter method that reads the items of a Haxe `Array` that a route answers. */
 	public static inline final ITEMS_METHOD = "haxe_items";

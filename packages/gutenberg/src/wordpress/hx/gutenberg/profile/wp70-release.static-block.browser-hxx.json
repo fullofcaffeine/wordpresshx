@@ -44,6 +44,23 @@
         "integrity": "sha512-e1OEv472ZGi5zL154TWASO/wYxbH5845C42thbp9sBis1zB31bkUriIxpn2vqmJV22uFnh0L31uBLTkQAp5BiQ==",
         "shasum": "1bd3f815abc33bce0cff7be9755554ec418c132a"
       }
+    },
+    {
+      "request": "@wordpress/server-side-render",
+      "version": "6.16.0",
+      "packageCapability": "gutenberg.package.@wordpress/server-side-render",
+      "wordpressHandle": "wp-server-side-render",
+      "handleCapability": "wordpress.script-handle.wp-server-side-render",
+      "source": {
+        "path": "packages/server-side-render/package.json",
+        "blob": "48c6bfd964182f2f430a8ec9e3529a5aaf0e157b",
+        "sha256": "cf9b8f886461b607257af354e4deec09883a8faf7ba0e8b326641215dc0653a1"
+      },
+      "npm": {
+        "tarball": "https://registry.npmjs.org/@wordpress/server-side-render/-/server-side-render-6.16.0.tgz",
+        "integrity": "sha512-TUfIsOdreTShBPIaqkdx3nxLrtdcRUYgbt0sH0jFlPWXf8o7X+X1gbFIxQcjUsAQIXR889412InX/8fJmOT0VA==",
+        "shasum": "db86215a4113ee181b570e97c91dcf71688c370a"
+      }
     }
   ],
   "admittedCapabilities": [
@@ -63,6 +80,11 @@
       "evidenceStatus": "source-verified"
     },
     {
+      "capabilityId": "gutenberg.export.@wordpress/server-side-render.ServerSideRender",
+      "classification": "public",
+      "evidenceStatus": "source-verified"
+    },
+    {
       "capabilityId": "gutenberg.package.@wordpress/block-editor",
       "classification": "public",
       "evidenceStatus": "source-verified"
@@ -73,12 +95,22 @@
       "evidenceStatus": "source-verified"
     },
     {
+      "capabilityId": "gutenberg.package.@wordpress/server-side-render",
+      "classification": "public",
+      "evidenceStatus": "source-verified"
+    },
+    {
       "capabilityId": "wordpress.script-handle.wp-block-editor",
       "classification": "public",
       "evidenceStatus": "source-verified"
     },
     {
       "capabilityId": "wordpress.script-handle.wp-blocks",
+      "classification": "public",
+      "evidenceStatus": "source-verified"
+    },
+    {
+      "capabilityId": "wordpress.script-handle.wp-server-side-render",
       "classification": "public",
       "evidenceStatus": "source-verified"
     }
@@ -95,6 +127,22 @@
         "path": "packages/block-editor/src/components/plain-text/index.js",
         "blob": "d28aabebf7a14008ed190f5e82d20723b9de94e0",
         "sha256": "e09c78584609cbf95f8d856f28c62b02f1aa0b2bd05c674214589f56b3f69969"
+      }
+    },
+    {
+      "tag": "ServerSideRender",
+      "haxeType": "wordpress.hx.gutenberg.block._internal.ServerSideRender",
+      "propsType": "wordpress.hx.gutenberg.block._internal.ServerSideRenderProps",
+      "children": "forbidden",
+      "request": "@wordpress/server-side-render",
+      "export": "ServerSideRender",
+      "source": {
+        "path": "packages/server-side-render/src/index.js",
+        "blob": "28bc8abfec43bdfc522de07eb4d11f0846a864a9",
+        "sha256": "5e9f8445a2221e5bf712da901b55e2c192515f0a574c7931fde79b481591f9a3",
+        "propsPath": "packages/server-side-render/src/server-side-render.js",
+        "propsBlob": "8100574bc31136edffb885131bd6265f391b22cb",
+        "propsSha256": "410210048bf2bdc3e1df6e0db451bdc5b033cc15d66b12b5244fd148b8d23a24"
       }
     },
     {
@@ -135,6 +183,15 @@
         "blob": "42fba15241200a5e026dc4549af2a1ae9e47481f",
         "sha256": "f4add09d439b79eb3d1812afd2ceb674f0fe7fd7d0c4dd9e884fb1899fa51007"
       }
+    },
+    {
+      "request": "@wordpress/server-side-render",
+      "exports": ["ServerSideRender"],
+      "source": {
+        "path": "packages/server-side-render/src/index.js",
+        "blob": "28bc8abfec43bdfc522de07eb4d11f0846a864a9",
+        "sha256": "5e9f8445a2221e5bf712da901b55e2c192515f0a574c7931fde79b481591f9a3"
+      }
     }
   ],
   "mappings": [
@@ -142,6 +199,7 @@
     { "request": "@wordpress/blocks", "handle": "wp-blocks" },
     { "request": "@wordpress/components", "handle": "wp-components" },
     { "request": "@wordpress/element", "handle": "wp-element" },
+    { "request": "@wordpress/server-side-render", "handle": "wp-server-side-render" },
     { "request": "react/jsx-runtime", "handle": "react-jsx-runtime" }
   ],
   "policy": {

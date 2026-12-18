@@ -13,8 +13,10 @@ import wordpresshx.WordPress;
 	classes are in the editor package, read here by name only, or next to
 	this class; a second dynamic block of the same attributes class under a
 	name of its own; and a dynamic block whose loader reads posts for its
-	render function. The views are imported by name: this compile sees the
-	editor package as stubs and never types them.
+	render function; and one more of that attributes class whose render
+	function also takes its context and inner content, with a stylesheet and
+	a view script function. The views are imported by name: this compile sees
+	the editor package as stubs and never types them.
 **/
 final class Site {
 	public static final definition = WordPress.plugin({
@@ -57,6 +59,17 @@ final class Site {
 				edit: NoteViews.edit,
 				load: ShelfLoader.newest,
 				render: ShelfView.render
+			}),
+			Blocks.dynamicBlock(Shelf, {
+				name: "hook-tracer/post-shelf",
+				title: "Post shelf",
+				category: Widgets,
+				context: ShelfContext,
+				style: "assets/post-shelf.css",
+				viewScript: NoteViews.edit,
+				edit: NoteViews.edit,
+				load: ShelfLoader.newest,
+				render: ShelfView.inContext
 			})
 		]
 	});

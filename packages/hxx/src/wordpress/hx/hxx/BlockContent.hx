@@ -1,0 +1,31 @@
+package wordpress.hx.hxx;
+
+/**
+	The inner content of a block, as WordPress rendered it: the markup of the
+	block's inner blocks, which WordPress passes to a dynamic block's render
+	callback as `$content` and core's own blocks print as it is.
+
+	A dynamic block's render function receives it from the generated render
+	adapter when it takes a `BlockContent` parameter:
+
+	```haxe
+	public static function render(card:Card, content:BlockContent):ServerMarkup {
+		return <section class="card"><h2>{card.title}</h2>{content}</section>;
+	}
+	```
+
+	Server HXX writes it as it is, without escaping, like `ServerMarkup`: it
+	is HTML that WordPress already rendered from the post's blocks, each
+	block with its own escaping and the post content filtered for authors
+	without `unfiltered_html`. It is its own type, not `ServerMarkup` and not
+	`String`: it has no constructor and no conversion from or to either, so
+	a string that happens to contain markup cannot become `BlockContent`, a
+	`BlockContent` cannot be returned as `ServerMarkup` without markup around
+	it, and server HXX refuses it in an attribute. At run time it is the PHP
+	string WordPress passed.
+
+	As for `ServerMarkup`, a PHP caller is not bound by Haxe types: a render
+	function called from foreign PHP with its own `$content` trusts that
+	caller.
+**/
+abstract BlockContent(String) {}

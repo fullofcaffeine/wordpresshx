@@ -127,8 +127,14 @@ expect_compile_failure script_element "WPXHXX2001 <script> is not admitted" "${s
 expect_compile_failure url_from_string "WPXHXX2020 href on <a> is a URL position and accepts ValidatedUrl, found String" "${server_hxx_enable[@]}"
 expect_compile_failure url_literal_scheme 'WPXHXX2021 URL literal "javascript:alert(1)"' "${server_hxx_enable[@]}"
 expect_compile_failure url_literal_backslash "contains whitespace, a control character, or a backslash" "${server_hxx_enable[@]}"
-expect_compile_failure text_child_type "WPXHXX2040 element text accepts String, Int, ServerMarkup, or KsesHtml<PostContentPolicy>, found wordpress.hx.output.ValidatedUrl" "${server_hxx_enable[@]}"
+expect_compile_failure text_child_type "WPXHXX2040 element text accepts String, Int, ServerMarkup, BlockContent, or KsesHtml<PostContentPolicy>, found wordpress.hx.output.ValidatedUrl" "${server_hxx_enable[@]}"
 expect_compile_failure markup_in_attribute "WPXHXX2030 attribute title accepts String, found wordpress.hx.hxx.ServerMarkup" "${server_hxx_enable[@]}"
+# A block's inner content is written as it is in element text only, and it is
+# neither a String nor ServerMarkup: no string becomes it, and it is not markup
+# without an element around it.
+expect_compile_failure block_content_in_attribute "WPXHXX2030 attribute title accepts String, found wordpress.hx.hxx.BlockContent" "${server_hxx_enable[@]}"
+expect_compile_failure block_content_from_string "String should be wordpress.hx.hxx.BlockContent" "${server_hxx_enable[@]}"
+expect_compile_failure block_content_as_markup "wordpress.hx.hxx.BlockContent should be wordpress.hx.hxx.ServerMarkup" "${server_hxx_enable[@]}"
 expect_compile_failure dynamic_boolean_attribute "WPXHXX2031 boolean attribute disabled on <button> accepts only true or false literals" "${server_hxx_enable[@]}"
 expect_compile_failure url_protocol_relative 'WPXHXX2021 URL literal "//evil.test/" for href on <a> must start with' "${server_hxx_enable[@]}"
 expect_compile_failure url_attribute_whitespace 'WPXHXX2021 URL literal " /todos" for href on <a> contains whitespace' "${server_hxx_enable[@]}"
@@ -137,7 +143,7 @@ expect_compile_failure url_literal_not_literal "WPXHXX2022 Url.literal requires 
 expect_compile_failure url_literal_interpolated "WPXHXX2022 Url.literal requires a string literal without interpolation" "${server_hxx_enable[@]}"
 expect_compile_failure duplicate_attribute "WPXHXX2012 duplicate attribute class on <div>" "${server_hxx_enable[@]}"
 expect_compile_failure control_flow "WPXHXX2041 server HXX does not lower switch or let blocks yet" "${server_hxx_enable[@]}"
-expect_compile_failure float_text "WPXHXX2040 element text accepts String, Int, ServerMarkup, or KsesHtml<PostContentPolicy>, found Float" "${server_hxx_enable[@]}"
+expect_compile_failure float_text "WPXHXX2040 element text accepts String, Int, ServerMarkup, BlockContent, or KsesHtml<PostContentPolicy>, found Float" "${server_hxx_enable[@]}"
 # Int text is converted for element text only; an attribute still needs a String.
 expect_compile_failure int_attribute "WPXHXX2030 attribute data-count accepts String, found Int" "${server_hxx_enable[@]}"
 expect_compile_failure if_condition_not_bool "WPXHXX2043 <if> condition must be Bool, found String" "${server_hxx_enable[@]}"
@@ -152,7 +158,7 @@ expect_compile_failure for_head_shape "WPXHXX2044 <for> needs {name in list}" "$
 expect_compile_failure for_int_array "WPXHXX2045 server HXX <for> iterates an Array<String> or an Array of records, found Array<Int>" "${server_hxx_enable[@]}"
 # A record's enum field is not text, and reflaxe.php decides which records a loop
 # can read: a field that can be null is refused at its declaration.
-expect_compile_failure for_enum_text "WPXHXX2040 element text accepts String, Int, ServerMarkup, or KsesHtml<PostContentPolicy>, found server_hxx.State" "${server_hxx_enable[@]}"
+expect_compile_failure for_enum_text "WPXHXX2040 element text accepts String, Int, ServerMarkup, BlockContent, or KsesHtml<PostContentPolicy>, found server_hxx.State" "${server_hxx_enable[@]}"
 expect_compile_failure for_rejected_record "reflaxe.php cannot take rows as a list of records: field note is Null<String>" "${server_hxx_enable[@]}"
 # Haxe unrolls a loop over an array literal instead of looping.
 expect_compile_failure for_array_literal "WPXHXX2045 server HXX <for> does not iterate an array literal" "${server_hxx_enable[@]}"

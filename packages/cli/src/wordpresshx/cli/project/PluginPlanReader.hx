@@ -1,5 +1,7 @@
 package wordpresshx.cli.project;
 
+import js.node.Fs;
+import js.node.Path;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.closedjson.JsonParser;
 import wordpresshx.cli.closedjson.JsonParser.JsonParseError;
@@ -420,10 +422,13 @@ class PluginPlanReader {
 		Recheck each block as the macro checked it: a valid, unique name and
 		directory, an attributes class, and for a dynamic block the fields of
 		its attributes record (String, Int, or Bool) and a render function of
-		the markup package that takes the record and then settings classes.
-		The editor compile's `block.json` attributes must equal these fields
-		(PluginEditorBuild), and the reflaxe.php compile checks the render
-		function itself.
+		the markup package that takes the record, then its context record and
+		inner content when it takes them, and then settings classes. The
+		editor compile's `block.json` attributes and `usesContext` must equal
+		these fields (PluginEditorBuild), and the reflaxe.php compile checks
+		the render function itself. A block's stylesheet must be a regular
+		`.css` file in an asset root, and its view script function a member
+		of the editor package.
 	**/
 	static function checkBlocks(plan:PluginPlan, context:ProjectContext, classes:Map<String, Bool>):Void {
 		final names = new Map<String, Bool>();
@@ -444,12 +449,38 @@ class PluginPlanReader {
 				invalid(label + " attributes class is not a Haxe type path");
 			}
 			sourceRange(block.location, context, label);
+			final style = block.style;
+			if (style != null) {
+				checkStylesheet(style, context, label);
+			}
+			final viewScript = block.viewScript;
+			if (viewScript != null
+				&& (!PluginPlanRules.haxeTypePath(viewScript)
+					|| !StringTools.startsWith(viewScript, PluginEditorBuild.editorPackage(context) + "."))) {
+				invalid(label + " view script function is not a member of the editor package");
+			}
 			final render = block.render;
+			final blockContext = block.context;
 			if (render == null) {
-				if (block.fields.length > 0) {
-					invalid(label + " is static but records attribute fields");
+				if (block.fields.length > 0 || blockContext != null) {
+					invalid(label + " is static but records attribute fields or a context");
 				}
 				continue;
+			}
+			if ((blockContext == null) != (render.contextName == null)) {
+				invalid(label + " context and its render function's context parameter differ");
+			}
+			if (blockContext != null) {
+				if (!PluginPlanRules.haxeTypePath(blockContext.className) || blockContext.fields.length == 0) {
+					invalid(label + " context class is not a Haxe type path with fields");
+				}
+				final contextNames = new Map<String, Bool>();
+				for (field in blockContext.fields) {
+					if (!PluginPlanRules.haxeIdentifier(field.name) || contextNames.exists(field.name)) {
+						invalid(label + " context field name is not a unique Haxe identifier");
+					}
+					contextNames.set(field.name, true);
+				}
 			}
 			if (block.fields.length == 0) {
 				invalid(label + " is dynamic but records no attribute fields");
@@ -480,10 +511,22 @@ class PluginPlanReader {
 			if (!PluginPlanRules.haxeIdentifier(render.attributesName) || !PhpTargetRules.acceptsParameter(render.attributesName)) {
 				invalid(label + " render attributes parameter name is not a Haxe identifier PHP accepts");
 			}
+			final leading:Array<PluginHookParameter> = [{name: render.attributesName, type: HookString}];
+			for (name in [render.contextName, render.contentName]) {
+				if (name == null) {
+					continue;
+				}
+				if (!PluginPlanRules.haxeIdentifier(name)
+					|| !PhpTargetRules.acceptsParameter(name)
+					|| Lambda.exists(leading, taken -> taken.name == name)) {
+					invalid(label + " render context or content parameter name is not a unique Haxe identifier PHP accepts");
+				}
+				leading.push({name: name, type: HookString});
+			}
 			sourceRange(render.location, context, label + " render function");
 			final loader = render.loader;
 			final loaded = loader == null ? [] : [{name: loader.parameter, type: HookString}];
-			checkSettingsParameters([{name: render.attributesName, type: HookString}].concat(loaded), render.settings, classes, label + " render function");
+			checkSettingsParameters(leading.concat(loaded), render.settings, classes, label + " render function");
 			if (loader != null) {
 				for (setting in loader.settings) {
 					if (!classes.exists(setting.className)) {
@@ -571,6 +614,34 @@ class PluginPlanReader {
 				|| render.loader == null ? null : taken.get(PhpTargetRules.adapterMethodKey(PhpTargetRules.loadMethod(block.name)));
 			if (loaderOwner != null) {
 				invalid(loaderOwner + " has the name of the loader method of block " + block.name);
+			}
+		}
+	}
+
+	/**
+		A block's stylesheet: a `.css` file in one of the project's asset
+		roots, by its path from the project root, that is a regular file and
+		not a symbolic link, as are the directories that lead to it, so that
+		the published `style.css` is the project's own file.
+	**/
+	static function checkStylesheet(path:String, context:ProjectContext, label:String):Void {
+		if (!PluginPlanRules.validAssetPath(path)
+			|| !StringTools.endsWith(path, ".css")
+			|| !Lambda.exists(context.bootstrap.assetRoots, root -> StringTools.startsWith(path, root + "/"))) {
+			invalid(label + " stylesheet is not the path of a .css file in an asset root");
+		}
+		final parts = path.split("/");
+		var current = context.bootstrap.root;
+		for (index in 0...parts.length) {
+			current = Path.join(current, parts[index]);
+			final stats = Fs.existsSync(current) ? Fs.lstatSync(current) : null;
+			final expected = stats != null
+				&& !stats.isSymbolicLink()
+				&& (index == parts.length - 1 ? stats.isFile() : stats.isDirectory());
+			if (!expected) {
+				throw new CliFailure("WPHX3508", label + " stylesheet " + path + " is not a regular file of the project", 6, "haxe-typing-and-plan", path, [
+					"Keep the block's stylesheet as an ordinary file, not a symbolic link, in an asset root of wordpress-hx.json."
+				]);
 			}
 		}
 	}

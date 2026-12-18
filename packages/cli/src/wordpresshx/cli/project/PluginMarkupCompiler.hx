@@ -391,11 +391,37 @@ class PluginMarkupCompiler {
 	/**
 		`<block>=<class>.<method>(<record>:<attributes class>,<name>:<settings class>,...)`,
 		a dynamic block's render function as WordPress.checkMarkupCallbacks
-		verifies it: the attributes record, then the settings classes.
+		verifies it: the attributes record, then the context record
+		(`<name>:<context class>`) and the inner content
+		(`<name>:wordpress.hx.hxx.BlockContent`) when it takes them, then the
+		settings classes. The loader's result, which comes before the settings,
+		is in `loadedEntries`.
 	**/
 	static function renderEntry(block:PluginBlock, render:PluginRenderCall):String {
-		final parameters = [render.attributesName + ":" + block.attributes].concat(settingsEntries(render.settings));
-		return block.name + "=" + render.className + "." + render.methodName + "(" + parameters.join(",") + ")";
+		final context = block.context;
+		final parameters = [render.attributesName + ":" + block.attributes];
+		if (render.contextName != null && context != null) {
+			parameters.push(render.contextName + ":" + context.className);
+		}
+		if (render.contentName != null) {
+			parameters.push(render.contentName + ":" + BLOCK_CONTENT_TYPE);
+		}
+		return block.name
+			+ "="
+			+ render.className
+			+ "."
+			+ render.methodName
+			+ "("
+			+ parameters.concat(settingsEntries(render.settings)).join(",")
+			+ ")";
+	}
+
+	/** The type of a block's inner content in a render function. */
+	static inline final BLOCK_CONTENT_TYPE = "wordpress.hx.hxx.BlockContent";
+
+	/** The index of a render function's parameter that takes its loader's result: after the attributes record, the context record and the inner content. */
+	public static function loadedIndex(render:PluginRenderCall):Int {
+		return 1 + (render.contextName == null ? 0 : 1) + (render.contentName == null ? 0 : 1);
 	}
 
 	/**
@@ -423,7 +449,10 @@ class PluginMarkupCompiler {
 		for (entry in plan.dynamicBlocks()) {
 			final loader = entry.render.loader;
 			if (loader != null) {
-				entries.push("block:" + entry.block.name + "=" + loader.parameter + ":" + RestRules.responseSignature(loader.result, false));
+				// The second parameter is written without its index, as before a render function could take a context or inner content.
+				final index = loadedIndex(entry.render);
+				entries.push("block:" + entry.block.name + "=" + (index == 1 ? "" : index + ":") + loader.parameter + ":"
+					+ RestRules.responseSignature(loader.result, false));
 			}
 		}
 		for (page in plan.introPages()) {

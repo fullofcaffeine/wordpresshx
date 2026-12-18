@@ -100,7 +100,8 @@ class PluginProjectBuild {
 			final blockFiles = PluginEditorBuild.bundle(context, editor);
 			events.stageCompleted(ProjectBuild.STAGES[5], reason("@wordpress/scripts bundled " + [
 				for (script in (editor.blockScript ? [PluginEditorBuild.EDITOR_SCRIPT] : [])
-					.concat(editor.extensionsScript ? [PluginEditorBuild.EXTENSIONS_SCRIPT] : []))
+					.concat(editor.extensionsScript ? [PluginEditorBuild.EXTENSIONS_SCRIPT] : [])
+					.concat(editor.viewScript ? [PluginEditorBuild.VIEW_SCRIPT] : []))
 					script
 			].join(" and ") + " with their asset files"));
 			PluginEmitter.assemble(plan, php, blockFiles);

@@ -212,29 +212,32 @@ final class PluginErrors {
 		"A declaration that takes a class, such as `SettingsPage.of`, is given something other than the name of a class",
 		"Pass the class by its name, such as `{example}`");
 
-	public static final RecordClassForm = entry1("WPHX7051", "A settings class or a block's attributes class is not declared as a `@:structInit final class`",
+	public static final RecordClassForm = entry1("WPHX7051",
+		"A settings class or a block's attributes or context class is not declared as a `@:structInit final class`",
 		"Declare it as `@:structInit final class {name}`");
 
 	public static final RecordClassParent = entry2("WPHX7052",
-		"A settings class or a block's attributes class extends a class, implements an interface or has type parameters", "Remove `{clause}` from `{class}`");
+		"A settings class or a block's attributes or context class extends a class, implements an interface or has type parameters",
+		"Remove `{clause}` from `{class}`");
 
-	public static final RecordClassMember = entry1("WPHX7053", "A settings class or a block's attributes class has a method or a static member",
+	public static final RecordClassMember = entry1("WPHX7053", "A settings class or a block's attributes or context class has a method or a static member",
 		"Move `{member}` to another class");
 
-	public static final RecordClassEmpty = entry2("WPHX7054", "A settings class or a block's attributes class has no fields",
+	public static final RecordClassEmpty = entry2("WPHX7054", "A settings class or a block's attributes or context class has no fields",
 		"Add a field to `{class}`, such as `{example}`");
 
-	public static final RecordFieldNotPublicFinal = entry1("WPHX7055", "A field of a settings class or a block's attributes class is not `public final`",
-		"Declare it as `public final {field}`");
+	public static final RecordFieldNotPublicFinal = entry1("WPHX7055",
+		"A field of a settings class or a block's attributes or context class is not `public final`", "Declare it as `public final {field}`");
 
 	public static final RecordFieldType = entry2("WPHX7056",
-		"A field of a settings class or a block's attributes class has a type that its setting or attribute cannot hold", "Give `{field}` the type {choices}");
+		"A field of a settings class or a block's attributes or context class has a type that its setting, attribute or context value cannot hold",
+		"Give `{field}` the type {choices}");
 
-	public static final RecordFieldWithoutDefault = entry1("WPHX7057", "A field of a settings class or a block's attributes class has no default",
+	public static final RecordFieldWithoutDefault = entry1("WPHX7057", "A field of a settings class or a block's attributes or context class has no default",
 		"Write its default as the initializer, such as `{example}`");
 
 	public static final RecordDefaultNotConstant = entry2("WPHX7058",
-		"The default of a field of a settings class or a block's attributes class is not a literal or an inline constant",
+		"The default of a field of a settings class or a block's attributes or context class is not a literal or an inline constant",
 		"Write the default of `{field}` as a literal, such as `{example}`");
 
 	public static final MarkupResultType = entry1("WPHX7059", "A render function or a settings page intro returns another type than exactly `ServerMarkup`",
@@ -509,7 +512,7 @@ final class PluginErrors {
 		"Move this `Blocks.deprecated` call into the `deprecations` array of the `Blocks.staticBlock` whose earlier saved form it describes");
 
 	public static final OptionOfOtherBlockKind = entry1("WPHX7403",
-		"A static block sets `render` or `load`, or a dynamic block sets `save` or `deprecations`, which only the other kind of block takes",
+		"A static block sets `render`, `load` or `context`, or a dynamic block sets `save` or `deprecations`, which only the other kind of block takes",
 		"Remove `{option}`");
 
 	public static final BlockNameTaken = entry1("WPHX7404",
@@ -528,12 +531,16 @@ final class PluginErrors {
 		"Rename `{field}`, such as to `{name}`");
 
 	public static final RenderParameters = entry2("WPHX7408",
-		"A dynamic block's render function does not take the block's attributes class first and then, when the block has `load`, what `load` returns",
+		"A dynamic block's render function does not take the block's attributes class first and then, when the block has them, its context class, its inner content and what `load` returns, in that order",
 		"Change the parameters of `{callback}` to start with `{parameters}`");
 
 	public static final BlockReadsLocal = entry1("WPHX7409",
 		"A block declaration reads a local variable of the code around `WordPress.plugin`, which the browser script that registers the block does not have",
 		"Replace `{local}` with a static field or a literal");
+
+	public static final BlockStylesheet = entry1("WPHX7410",
+		"A block's `style` is not the path of a `.css` file in one of the project's asset roots, written from the project root",
+		"Set `style` to the path of the block's stylesheet from the project root, such as `\"{example}\"`");
 
 	// WPHX75nn: loaders.
 	public static final TrustedTypeInLoaderResult = entry2("WPHX7501",

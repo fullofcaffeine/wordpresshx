@@ -1,5 +1,6 @@
 package server_hxx;
 
+import wordpress.hx.hxx.BlockContent;
 import wordpress.hx.hxx.ServerMarkup;
 import wordpress.hx.output.Kses;
 import wordpress.hx.output.Url;
@@ -38,5 +39,10 @@ class TodoCard {
 			<div class="note">{Kses.postContent(note)}</div>
 			<a href={Url.literal("https://example.test/help")}>Help</a>
 		</section>;
+	}
+
+	/** A block's inner content, which WordPress rendered, written as it is beside escaped text. */
+	public static function wrapper(title:String, content:BlockContent):ServerMarkup {
+		return <div class="todo-wrapper"><h3>{title}</h3>{content}</div>;
 	}
 }

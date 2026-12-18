@@ -1959,6 +1959,77 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WordPress prints what a render function returns as HTML as it is. Fix: Change the return type of "
         "`fixture.markup.NegativeViews.plain` to `ServerMarkup`.",
     ),
+    # Block context: declared with `context`, taken by render right after the attributes, of
+    # String, Int and Bool fields, only by a dynamic block, and never as usesContext by hand.
+    "BlocksContextUndeclared": (
+        16,
+        "NegativeViews.contextual",
+        "WPHX7325: `hook-tracer/card` render function `fixture.markup.NegativeViews.contextual` parameter `context` "
+        "has type `negative.blocks.CardContext`, which is not a settings class that `WordPress.plugin` lists. Fix: "
+        "Change the type of `context` to a settings class that `WordPress.plugin` lists in `settings`.",
+    ),
+    "BlocksContextNotTaken": (
+        18,
+        "NegativeViews.card",
+        "WPHX7408: `hook-tracer/card` render function `fixture.markup.NegativeViews.card` takes "
+        "`(card:negative.blocks.Card)`, but the block passes it `Card` and then its context `CardContext`. Fix: "
+        "Change the parameters of `fixture.markup.NegativeViews.card` to start with `card:Card, context:CardContext`.",
+    ),
+    "BlocksContextFieldType": (
+        6,
+        "public final ratio = 0.5;",
+        "WPHX7056: Context field `FloatContext.ratio` has type `Float`, which the server cannot check in what "
+        "WordPress gives the block. Fix: Give `ratio` the type `String`, `Int` or `Bool`.",
+    ),
+    "BlocksContextStatic": (
+        15,
+        "CardContext",
+        "WPHX7403: `Blocks.staticBlock` sets `context`, but a static block shows the HTML that its save view stored "
+        "in the post, so no render function receives a context. Fix: Remove `context`.",
+    ),
+    "BlocksUsesContextWritten": (
+        15,
+        '["postId"]',
+        "WPHX7007: `Blocks.dynamicBlock` sets `usesContext`, which wphx writes from the block's context class. Fix: "
+        "Rename `usesContext` to `context`, or remove it.",
+    ),
+    # The inner content: always passed, after the context and before the loader's result.
+    "BlocksContentOptional": (
+        16,
+        "NegativeViews.optionalContent",
+        "WPHX7034: `hook-tracer/card` render function `fixture.markup.NegativeViews.optionalContent` parameter "
+        "`content` is optional, but the block always passes its inner content, which is empty when it has none. "
+        "Fix: Remove the `?` or the default value of `content`.",
+    ),
+    "BlocksContentAfterLoaded": (
+        18,
+        "NegativeViews.contentAfterLoaded",
+        "WPHX7408: `hook-tracer/card` render function `fixture.markup.NegativeViews.contentAfterLoaded` takes "
+        "`(card:negative.blocks.Card, posts:Array<Post>, content:Block...`, with the inner content `content` after "
+        "other values. Fix: Change the parameters of `fixture.markup.NegativeViews.contentAfterLoaded` to start with "
+        "`card:Card, content:BlockContent`.",
+    ),
+    # A block's stylesheet: a literal path of a .css file (this compile names no asset roots).
+    "BlocksStyleNotCss": (
+        15,
+        '"assets/card.scss"',
+        "WPHX7410: `hook-tracer/card` `style` is `assets/card.scss`, which is not a relative path of a `.css` file. "
+        'Fix: Set `style` to the path of the block\'s stylesheet from the project root, such as `"assets/card.css"`.',
+    ),
+    "BlocksStyleNotLiteral": (
+        17,
+        "STYLE",
+        "WPHX7008: `hook-tracer/card` `style` is `STYLE`, not a string literal. Fix: Write it as a string literal in "
+        'quotes, such as `"assets/card.css"`.',
+    ),
+    # The view script runs in the browser.
+    "BlocksViewScriptInMarkup": (
+        15,
+        "NegativeViews.card",
+        "WPHX7602: `hook-tracer/card` view script function `fixture.markup.NegativeViews.card` is outside the editor "
+        "package `fixture.editor`, whose code runs in the browser. Fix: Move `fixture.markup.NegativeViews.card` into "
+        "`fixture.editor`.",
+    ),
     "BlocksStaticWithRender": (
         17,
         "NegativeViews.card",
@@ -2795,6 +2866,7 @@ NEGATIVE_PATHS = {
     "BlocksAttributesNoDefault": "src/negative/blocks/NoDefaultCard.hx",
     "BlocksAttributesMethod": "src/negative/blocks/MethodCard.hx",
     "BlocksAttributesEnumField": "src/negative/blocks/EnumFieldCard.hx",
+    "BlocksContextFieldType": "src/negative/blocks/FloatContext.hx",
     "BlocksAttributesNotStructInit": "src/negative/blocks/PlainCard.hx",
     "BlocksAttributesStaticMember": "src/negative/blocks/StaticCard.hx",
     "BlocksAttributesMutable": "src/negative/blocks/MutableCard.hx",

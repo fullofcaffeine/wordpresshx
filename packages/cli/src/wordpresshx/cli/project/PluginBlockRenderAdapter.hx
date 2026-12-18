@@ -28,6 +28,15 @@ class PluginBlockRenderAdapter {
 	/** The variable that holds the loader's rebuilt result. */
 	static inline final LOADED = PhpTargetRules.BLOCK_LOADED_VARIABLE;
 
+	/** The adapter's second parameter, the block's inner content, `$content` in a render.php. */
+	static inline final CONTENT = PhpTargetRules.BLOCK_CONTENT_VARIABLE;
+
+	/** The adapter's third parameter, the `WP_Block` being rendered, `$block` in a render.php. */
+	static inline final INSTANCE = PhpTargetRules.BLOCK_INSTANCE_VARIABLE;
+
+	/** The variable that holds the block's context values, then the record of them that the render function takes. */
+	static inline final CONTEXT = PhpTargetRules.BLOCK_CONTEXT_VARIABLE;
+
 	/** `render` and the block's slug in PascalCase: `typed-cards/card` gets `renderCard`. */
 	public static function methodName(blockName:String):String {
 		return PhpTargetRules.renderMethod(blockName);
@@ -69,6 +78,19 @@ class PluginBlockRenderAdapter {
 		core's block wrapper attributes, as a render.php gives its wrapper
 		element `get_block_wrapper_attributes()`.
 
+		A block with a context class also takes WordPress's third argument,
+		the `WP_Block`, whose `context` holds the values that `block.json`
+		lists in `usesContext` and that the block's ancestors or
+		`render_block()` provide, such as `postId` for the current post. The
+		adapter reads each value of the record from it, uses the record's
+		default when the value is missing or null or no `WP_Block` was
+		passed, and otherwise requires exactly the Haxe type, as for
+		attributes; a mismatch renders nothing and is reported the same way.
+		A render function that takes the inner content (`BlockContent`) gets
+		WordPress's second argument, `$content`, the markup that WordPress
+		rendered for the block's inner blocks, which must be a string. It
+		passes them after the attributes record, the context first.
+
 		The render function takes the attributes as one record, which
 		reflaxe.php represents as an array keyed by field name, so the adapter
 		passes the checked values as one array in the record's field order.
@@ -105,11 +127,18 @@ class PluginBlockRenderAdapter {
 			for (parameter in render.parameters)
 				{key: PhpString(parameter.name), value: PhpVar(parameter.name)}
 		]);
+		final context = render.context;
+		if (context != null) {
+			for (field in context.fields) {
+				matches = PluginHookAdapter.typeCheck(matches, contextValue(field), PhpArrayRead(PhpVar(CONTEXT), PhpString(field.name)));
+			}
+		}
+		final passed = [record].concat(context == null ? [] : [PhpVar(CONTEXT)]).concat(render.takesContent ? [PhpVar(CONTENT)] : []);
 		final settingsRecords = [for (parameter in render.settings) PluginSettingsAdapter.record(plan, parameter)];
 		final loader = render.loader;
 		final rendered:Array<PhpStmt> = if (loader == null) {
 			[
-				PhpReturn(wrapped(PhpStaticCall("\\" + markupClass, render.methodName, [record].concat(settingsRecords)), blockName))
+				PhpReturn(wrapped(PhpStaticCall("\\" + markupClass, render.methodName, passed.concat(settingsRecords)), blockName))
 			];
 		} else {
 			if (privateClass == null) {
@@ -120,7 +149,8 @@ class PluginBlockRenderAdapter {
 			[
 				PhpLocal(LOADED, loaded),
 				PhpIf(PhpBinop("!==", PhpNull, PhpVar(LOADED)), [
-					PhpReturn(wrapped(PhpStaticCall("\\" + markupClass, render.methodName, [record, PhpVar(LOADED)].concat(settingsRecords)), blockName))
+					PhpReturn(wrapped(PhpStaticCall("\\" + markupClass, render.methodName, passed.concat([PhpVar(LOADED)])
+						.concat(settingsRecords)), blockName))
 				]),
 				PhpExprStmt(PhpFunctionCall("\\_doing_it_wrong", [
 					PhpString(plan.php.namespace + "\\PrivateBridge::" + methodName(blockName)),
@@ -135,10 +165,32 @@ class PluginBlockRenderAdapter {
 			for (parameter in render.parameters)
 				phpTypeName(parameter) + " $" + parameter.name
 		].join(", ") + ")";
-		final message = plan.name + " (" + plan.slug + "): block " + blockName + " received attributes that do not match " + signature
+		final contextSignature = context == null ? "" : "(" + [
+			for (field in context.fields)
+				contextTypeName(field) + " " + field.name
+		].join(", ") + ")";
+		final mismatches = ["attributes that do not match " + signature].concat(context == null ? [] : ["a context that does not match " + contextSignature])
+			.concat(render.takesContent ? ["inner content that is not a string"] : []);
+		final message = plan.name
+			+ " ("
+			+ plan.slug
+			+ "): block "
+			+ blockName
+			+ " received "
+			+ mismatches.join(", or ")
 			+ "; it rendered nothing.";
+		// The context values, each with the record's default when WordPress gives none, in the record's field order.
+		final contextLocals:Array<PhpStmt> = context == null ? [] : [
+			PhpLocal(CONTEXT, PhpTernary(PhpInstanceOf(PhpVar(INSTANCE), "\\WP_Block"), PhpObjectProperty(PhpVar(INSTANCE), "context"), PhpLongArray([]))),
+			PhpAssign(PhpVar(CONTEXT), PhpLongArray([
+				for (field in context.fields)
+					{key: PhpString(field.name), value: PhpNullCoalesce(PhpArrayRead(PhpVar(CONTEXT), PhpString(field.name)), contextDefault(field))}
+			]))
+		];
+		final accepted = render.takesContent ? PhpBinop("&&", PhpFunctionCall("\\is_array", [PhpVar(ATTRIBUTES)]),
+			PhpFunctionCall("\\is_string", [PhpVar(CONTENT)])) : PhpFunctionCall("\\is_array", [PhpVar(ATTRIBUTES)]);
 		final body:Array<PhpStmt> = [
-			PhpIf(PhpFunctionCall("\\is_array", [PhpVar(ATTRIBUTES)]), locals.concat(typed)),
+			PhpIf(accepted, locals.concat(contextLocals).concat(typed)),
 			PhpExprStmt(PhpFunctionCall("\\_doing_it_wrong", [
 				PhpString(plan.php.namespace + "\\PrivateBridge::" + name),
 				PhpString(message),
@@ -146,13 +198,54 @@ class PluginBlockRenderAdapter {
 			])),
 			PhpReturn(PhpString(""))
 		];
-		final documentation = new PhpMethodDoc("Renders the block " + blockName + " with " + render.className + "." + render.methodName
-			+ " when its attributes match " + signature + "; otherwise renders nothing.",
-			[
-				new PhpDocParameter(id(ATTRIBUTES), PhpDocType.mixed(), "Block attributes passed by WordPress.")
-			]);
-		return new PhpMethod(PhpPublic, true, false, id(name), [PhpParameter.named(id(ATTRIBUTES), null, false, false, PhpNull)], source, PhpStringType, body,
-			null, documentation);
+		final conditions = ["its attributes match " + signature].concat(context == null ? [] : ["its context matches " + contextSignature])
+			.concat(render.takesContent ? ["its inner content is a string"] : []);
+		final last = conditions.pop();
+		final when = conditions.length == 0 ? last : conditions.join(", ") + " and " + last;
+		// WordPress calls a render_callback with ($attributes, $content, $block); the adapter declares as many as it reads.
+		final takesInstance = context != null;
+		final takesContentArgument = takesInstance || render.takesContent;
+		final documented = [
+			new PhpDocParameter(id(ATTRIBUTES), PhpDocType.mixed(), "Block attributes passed by WordPress.")
+		];
+		final parameters = [PhpParameter.named(id(ATTRIBUTES), null, false, false, PhpNull)];
+		if (takesContentArgument) {
+			documented.push(new PhpDocParameter(id(CONTENT), PhpDocType.mixed(), "The block's inner content, as WordPress rendered it."));
+			parameters.push(PhpParameter.named(id(CONTENT), null, false, false, PhpString("")));
+		}
+		if (takesInstance) {
+			documented.push(new PhpDocParameter(id(INSTANCE), PhpDocType.mixed(), "The WP_Block being rendered, which holds the block's context."));
+			parameters.push(PhpParameter.named(id(INSTANCE), null, false, false, PhpNull));
+		}
+		final documentation = new PhpMethodDoc("Renders the block " + blockName + " with " + render.className + "." + render.methodName + " when " + when
+			+ "; otherwise renders nothing.",
+			documented);
+		return new PhpMethod(PhpPublic, true, false, id(name), parameters, source, PhpStringType, body, null, documentation);
+	}
+
+	/** A context value's type, which the hook adapter's checks share. */
+	static function contextValue(field:PluginContextField):PluginHookValue {
+		return switch field.value {
+			case ContextString(_): HookString;
+			case ContextInt(_): HookInt;
+			case ContextBool(_): HookBool;
+		};
+	}
+
+	static function contextDefault(field:PluginContextField):PhpExpr {
+		return switch field.value {
+			case ContextString(value): PhpString(value);
+			case ContextInt(value): PhpInt(value);
+			case ContextBool(value): PhpBool(value);
+		};
+	}
+
+	static function contextTypeName(field:PluginContextField):String {
+		return switch field.value {
+			case ContextString(_): "string";
+			case ContextInt(_): "int";
+			case ContextBool(_): "bool";
+		};
 	}
 
 	static function wrapped(markup:PhpExpr, blockName:String):PhpExpr {
