@@ -1,0 +1,2 @@
+postType apitest.Task api_test_task due=_api_test_due=string:736F6F6E done=_api_test_done=boolean:false estimate=_api_test_estimate=integer:1 pinned=_api_test_pinned=boolean:true
+taxonomy apitest.Topic api_test_topic api_test_task post

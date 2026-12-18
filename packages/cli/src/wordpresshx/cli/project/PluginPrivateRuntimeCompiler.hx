@@ -259,6 +259,12 @@ class PluginPrivateRuntimeCompiler {
 					+ "="
 					+ RestRules.responseSignature(loader.loader.result, false)].join(";"));
 		}
+		// Posts.find, Posts.list and Terms.forPost read the names that the generated registration
+		// uses from the plan (TypedReadMacros), since this compile does not type the declaration.
+		final plannedContent = Path.join(root, "planned-content.txt");
+		CompileServerSession.writeIfChanged(plannedContent, Buffer.from(PluginPlanCodec.contentText(plan.postTypes, plan.taxonomies), "utf8"));
+		arguments.push("-D");
+		arguments.push("wordpress-hx-planned-content=" + plannedContent);
 		arguments.push("--macro");
 		arguments.push("wordpresshx.WordPress.checkPrivateCallbacks()");
 		final workingDirectory = emptyWorkingDirectory(context, root);
