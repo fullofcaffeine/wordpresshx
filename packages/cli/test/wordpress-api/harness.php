@@ -25,15 +25,209 @@ final class WP_Post
     public $post_status;
     public $post_title;
     public $post_name;
+    public $post_date;
+    public $post_date_gmt;
 
-    public function __construct($id, $type, $status, $title, $name)
+    public function __construct($id, $type, $status, $title, $name, $date_gmt = null, $date = null)
     {
         $this->ID = $id;
         $this->post_type = $type;
         $this->post_status = $status;
         $this->post_title = $title;
         $this->post_name = $name;
+        $this->post_date_gmt = $date_gmt;
+        $this->post_date = $date;
     }
+}
+
+final class WP_Term
+{
+    public $term_id;
+    public $name;
+    public $slug;
+    public $parent;
+
+    public function __construct($id, $name, $slug, $parent)
+    {
+        $this->term_id = $id;
+        $this->name = $name;
+        $this->slug = $slug;
+        $this->parent = $parent;
+    }
+}
+
+final class WP_Error
+{
+}
+
+// What each `new WP_Query` finds, in the order the driver runs its queries:
+// the posts, and found_posts as a filter could leave it.
+$GLOBALS['wordpresshx_queries'] = array(
+    // list default: two tasks, a post of another type, an item that is not a post, and a draft the user may
+    // not read; a pre_get_posts action made the page size 2.
+    array(
+        array(
+            new WP_Post(56, 'api_test_task', 'publish', 'Fifty-six', 'fifty-six', '2026-12-01 08:00:00', '2026-12-01 02:00:00'),
+            new WP_Post(57, 'api_test_task', 'publish', 'Fifty-seven', 'fifty-seven'),
+            new WP_Post(60, 'post', 'publish', 'a post', 'p'),
+            (object) array('ID' => 62),
+            new WP_Post(61, 'api_test_task', 'draft', 'not yours', 'n'),
+        ),
+        5,
+        array('posts_per_page' => 2),
+    ),
+    // list draft: posts that are not an array, as a posts_results filter could leave them.
+    array(false, 0),
+    // list past the end: no post on page 3, and WordPress counts none.
+    array(array(), 0),
+    // The count without the page.
+    array(array(), 2),
+    // list pinned: a found_posts outside Haxe's Int.
+    array(array(new WP_Post(58, 'api_test_task', 'publish', 'Fifty-eight', 'fifty-eight', '2026-12-02 10:00:00', '2026-12-02 04:00:00')), 2147483648),
+    // list due: page 2, with posts, is not counted again; a page size that is not an int counts as the one asked for.
+    array(array(new WP_Post(59, 'api_test_task', 'publish', 'Fifty-nine', 'fifty-nine', 'garbage', 'garbage')), 11, array('posts_per_page' => '3')),
+    // list empty slug: no term filter.
+    array(array(), 0),
+    // list post: a post, a page, and a private post the user may read.
+    array(
+        array(
+            new WP_Post(3, 'post', 'publish', 'Three', 'three'),
+            new WP_Post(6, 'page', 'publish', 'Six', 'six'),
+            new WP_Post(9, 'post', 'private', 'mine', 'm'),
+        ),
+        3,
+    ),
+);
+
+final class WP_Query
+{
+    public $posts;
+    public $found_posts = 0;
+    public $query_vars = array();
+
+    public function __construct($args)
+    {
+        wordpresshx_record('WP_Query', array($args));
+        $answer = array_shift($GLOBALS['wordpresshx_queries']);
+        $this->posts = $answer[0];
+        $this->found_posts = $answer[1];
+        $this->query_vars = $answer[2] ?? $args;
+    }
+}
+
+// The post type and the taxonomy that are not registered yet, as before init.
+function post_type_exists($post_type)
+{
+    wordpresshx_record('post_type_exists', array($post_type));
+    return 'api_test_note' !== $post_type;
+}
+
+function taxonomy_exists($taxonomy)
+{
+    wordpresshx_record('taxonomy_exists', array($taxonomy));
+    return 'api_test_label' !== $taxonomy;
+}
+
+// The current user of each call: a user for the draft and the private lists, then a visitor.
+$GLOBALS['wordpresshx_users'] = array(7, 7, 0);
+
+function get_current_user_id()
+{
+    wordpresshx_record('get_current_user_id', array());
+    return array_shift($GLOBALS['wordpresshx_users']);
+}
+
+// The stored post meta, by "<post id>/<meta key>"; a key that is not here has no row.
+$GLOBALS['wordpresshx_meta'] = array(
+    '50/_api_test_due' => 'Friday',
+    '50/_api_test_done' => '1',
+    '50/_api_test_estimate' => '42',
+    '50/api_pinned' => '0',
+    // Values of other forms, which read as the defaults.
+    '53/_api_test_due' => array('a'),
+    '53/_api_test_done' => 'yes',
+    '53/_api_test_estimate' => '042',
+    '53/api_pinned' => 'true',
+    // The PHP types that a filter or update_post_meta's own callers can leave.
+    '54/_api_test_done' => true,
+    '54/_api_test_estimate' => 5,
+    '54/api_pinned' => 0,
+    '56/_api_test_due' => 'x',
+    '56/_api_test_done' => '',
+    '56/_api_test_estimate' => '-7',
+    '56/api_pinned' => 1,
+    '57/_api_test_due' => '',
+    '57/_api_test_done' => 1,
+    '57/_api_test_estimate' => 2147483648,
+    '57/api_pinned' => false,
+    '58/_api_test_due' => 'Friday',
+    '58/_api_test_done' => '0',
+    '58/_api_test_estimate' => '2147483647',
+    '58/api_pinned' => '',
+    '59/_api_test_due' => ' Friday',
+    '59/_api_test_done' => 0,
+    '59/_api_test_estimate' => '+5',
+);
+
+function get_metadata_raw($meta_type, $object_id, $meta_key = '', $single = false)
+{
+    wordpresshx_record('get_metadata_raw', array($meta_type, $object_id, $meta_key, $single));
+    return $GLOBALS['wordpresshx_meta'][$object_id . '/' . $meta_key] ?? null;
+}
+
+function get_permalink($post = 0)
+{
+    wordpresshx_record('get_permalink', array($post));
+    switch ($post) {
+        case 54:
+            return false;
+        case 56:
+            // A post_type_link filter can return anything.
+            return 56;
+        default:
+            return 'https://example.test/?p=' . $post;
+    }
+}
+
+function get_gmt_from_date($date_string, $format = 'Y-m-d H:i:s')
+{
+    wordpresshx_record('get_gmt_from_date', array($date_string));
+    // The site is six hours behind UTC.
+    return '2026-12-18 03:30:00' === $date_string ? '2026-12-18 09:30:00' : '1970-01-01 00:00:00';
+}
+
+function mysql_to_rfc3339($date_string)
+{
+    wordpresshx_record('mysql_to_rfc3339', array($date_string));
+    return 1 === preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $date_string) ? str_replace(' ', 'T', $date_string) : false;
+}
+
+function get_the_terms($post, $taxonomy)
+{
+    wordpresshx_record('get_the_terms', array($post, $taxonomy));
+    switch ($post) {
+        case 50:
+            return array(
+                new WP_Term(5, 'Kitchen &amp; bath', 'kitchen', 0),
+                new WP_Term(6, 'Sub', 'sub', 5),
+                (object) array('term_id' => 9),
+                // A term_id that is a numeric string, and a name and a parent of other types.
+                new WP_Term('7', 'string id', 's', 0),
+                new WP_Term(8, array('n'), 'x', '2'),
+            );
+        case 54:
+            return false;
+        case 53:
+            return new WP_Error();
+        default:
+            // A get_the_terms filter can return anything.
+            return 'oops';
+    }
+}
+
+function is_wp_error($thing)
+{
+    return $thing instanceof WP_Error;
 }
 
 $GLOBALS['wordpresshx_calls'] = array();
@@ -113,6 +307,19 @@ function get_post($id)
             return new WP_Post(14, 'post', 'future', 'soon', 's');
         case 15:
             return new WP_Post(15, 'post', 'trash', 'gone', 'g');
+        case 50:
+            return new WP_Post(50, 'api_test_task', 'publish', 'Write <b>docs</b>', 'write-docs', '2026-12-18 09:30:00', '2026-12-18 03:30:00');
+        case 51:
+            return new WP_Post(51, 'post', 'publish', 'Plain', 'plain');
+        case 52:
+            return new WP_Post(52, 'api_test_task', 'draft', 'Hidden', 'hidden');
+        case 53:
+            // A draft without a date of its own: post_date_gmt is zero.
+            return new WP_Post(53, 'api_test_task', 'draft', 'Mine', 'mine', '0000-00-00 00:00:00', '2026-12-18 03:30:00');
+        case 54:
+            return new WP_Post(54, 'api_test_task', 'publish', 'No link', 'no-link');
+        case 55:
+            return new WP_Post(55, 'api_test_task', 'trash', 'Trashed', 'trashed');
         default:
             return null;
     }
@@ -122,7 +329,7 @@ function current_user_can($capability, ...$args)
 {
     wordpresshx_record('current_user_can', array_merge(array($capability), $args));
     // 15 is trashed: the read rule allows it, but its status is not in PostStatus.
-    return 'read_post' === $capability && in_array($args[0] ?? null, array(9, 14, 15, 30), true);
+    return 'read_post' === $capability && in_array($args[0] ?? null, array(9, 14, 15, 30, 53), true);
 }
 
 function get_option($option, $default = false)

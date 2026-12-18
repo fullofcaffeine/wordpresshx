@@ -3318,6 +3318,140 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "PostTypes.saved(Post)",
         "WPHX7101: `Hook.filter` registers `save_post_post`, which is an action. Fix: Replace `Hook.filter` with `Hook.action`.",
     ),
+    # Posts.find, Posts.list and Terms.forPost (TypedReadMacros) name a post type and a taxonomy by class.
+    # A read typed before WordPress.plugin is checked after typing, one typed after it at once; both
+    # give the same report at the reference.
+    "ReadUnknownType": (
+        10,
+        "Job",
+        "WPHX7980: `Posts.find` post type `Job` names the class `negative.content.Job`, which `postTypes` of `WordPress.plugin` does "
+        "not declare as a post type. Fix: Add `PostTypes.of(Job)` to `postTypes`, or name `Post` or `Page`.",
+    ),
+    # Typed before the declaration, a class that no post type class could be is refused as undeclared, not
+    # for its field.
+    "ReadUnknownFloatClass": (
+        10,
+        "RatioTask",
+        "WPHX7980: `Posts.find` post type `RatioTask` names the class `negative.content.RatioTask`, which `postTypes` of "
+        "`WordPress.plugin` does not declare as a post type. Fix: Add `PostTypes.of(RatioTask)` to `postTypes`, or name `Post` or `Page`.",
+    ),
+    # A declared class with a field post meta cannot hold, read before the declaration: the declaration's
+    # own error, at the field.
+    "ReadDeclaredFloatClass": (
+        5,
+        "public final ratio = 0.5;",
+        "WPHX7056: Post meta field `RatioTask.ratio` has type `Float`, which post meta cannot hold here. Fix: Give `ratio` the "
+        "type `String`, `Int` or `Bool`.",
+    ),
+    "ReadUnknownTypeAfter": (
+        12,
+        "Job",
+        "WPHX7980: `Posts.find` post type `Job` names the class `negative.content.Job`, which `postTypes` of `WordPress.plugin` does "
+        "not declare as a post type. Fix: Add `PostTypes.of(Job)` to `postTypes`, or name `Post` or `Page`.",
+    ),
+    "ReadStringType": (
+        12,
+        '"task"',
+        'WPHX7981: `Posts.list` post type `"task"` names a post type by string. Fix: Replace it with a post type class of the plugin, '
+        "`Post` or `Page`.",
+    ),
+    "ReadCoreString": (
+        12,
+        '"page"',
+        'WPHX7981: `Posts.find` post type `"page"` names core\'s post type by string. Fix: Replace it with `Page`.',
+    ),
+    # A meta filter takes one field of the post type class, with a value of the field's type.
+    "ReadMetaUnknown": (
+        12,
+        '""',
+        "WPHX7984: `Posts.list` `meta` names `dew`, which the post type class `negative.content.Task` does not have. Fix: Rename `dew` "
+        "to `due`, or remove it.",
+    ),
+    "ReadMetaTwo": (
+        12,
+        "2",
+        "WPHX7985: `Posts.list` `meta` names 2 fields, `due` and `estimate`, and a query filters by one. Fix: Keep one field in `meta`, "
+        'such as `meta: {due: ""}`.',
+    ),
+    "ReadMetaType": (12, '"2"', "String should be Null<Int>"),
+    "ReadMetaOnPost": (
+        12,
+        '{due: ""}',
+        "WPHX7986: `Posts.list` of `Post` sets `meta`, but `Post` has no post meta. Fix: Remove `meta`.",
+    ),
+    "ReadMetaNotObject": (
+        13,
+        "filter",
+        "WPHX7987: `Posts.list` `meta` is `filter`, not an object literal. Fix: Write `meta` as an object literal, such as "
+        '`meta: {due: ""}`.',
+    ),
+    # A term filter names a taxonomy class that is declared and attached to the post type that is read.
+    "ReadTermForm": (
+        15,
+        '"topic"',
+        'WPHX7990: `Posts.list` `term` taxonomy `"topic"` names a taxonomy by string. Fix: Replace it with a taxonomy class of the '
+        "plugin.",
+    ),
+    "ReadTermFields": (
+        15,
+        "{taxonomy: Topic}",
+        'WPHX7992: `Posts.list` `term` has no `slug`. Fix: Add `slug` to `term`, such as `term: {taxonomy: Topic, slug: "news"}`.',
+    ),
+    "ReadTermExtraField": (
+        15,
+        '{taxonomy: Topic, slug: "x", parent: 1}',
+        "WPHX7987: `Posts.list` `term` has `taxonomy`, `slug`, `parent`, not `taxonomy` and `slug`. Fix: Write `term` as an object "
+        'literal, such as `term: {taxonomy: Topic, slug: "news"}`.',
+    ),
+    "ReadTermUnknown": (
+        15,
+        "Label",
+        "WPHX7988: `Posts.list` `term` taxonomy `Label` names the class `negative.content.Label`, which `taxonomies` of "
+        "`WordPress.plugin` does not declare as a taxonomy. Fix: Add `Taxonomies.of(Label, {postTypes: [Task]})` to `taxonomies`.",
+    ),
+    "ReadTermUnattached": (
+        15,
+        "Topic",
+        "WPHX7989: `Posts.list` `term` taxonomy `Topic` is attached to `Post`, not to `Task`, which `Posts.list` reads. "
+        "Fix: Add `Task` to the `postTypes` of `Taxonomies.of(Topic)`.",
+    ),
+    "ReadTermUnattachedBefore": (
+        10,
+        "Topic",
+        "WPHX7989: `Posts.list` `term` taxonomy `Topic` is attached to `Post`, not to `Task`, which `Posts.list` reads. "
+        "Fix: Add `Task` to the `postTypes` of `Taxonomies.of(Topic)`.",
+    ),
+    # A `Post` record is a post or a page.
+    "TermsUnattachedRecord": (
+        16,
+        "Topic",
+        "WPHX7989: `Terms.forPost` taxonomy `Topic` is attached to `Task`, not to `Post` or `Page`, which `Terms.forPost` reads. "
+        "Fix: Add `Post` to the `postTypes` of `Taxonomies.of(Topic)`.",
+    ),
+    # The record as Haxe prints an expression and a type.
+    "TermsNotPost": (
+        15,
+        "{id: 3}",
+        "WPHX7991: `Terms.forPost` post `{ id : 3 }` has the type `{id:Int}`, not `PostOf<T>` or `Post`. Fix: Pass a post that "
+        "`Posts.find` or `Posts.list` returned, a `PostOf<T>` or a `Post`.",
+    ),
+    "ReadUnknownOption": (
+        12,
+        "5",
+        "WPHX7007: `Posts.list` has no option `perpage`. Fix: Rename `perpage` to `perPage`, or remove it.",
+    ),
+    "ReadOptionsNotObject": (
+        13,
+        "options",
+        "WPHX7012: `Posts.list` options are `options`, not an object literal. Fix: Write the options as an object literal in the call, "
+        "such as `Posts.list(Task, {perPage: 20})`.",
+    ),
+    "ReadStatusType": (12, '"draft"', "String should be Null<wordpresshx.api.PostStatus>"),
+    "FindWithoutId": (
+        12,
+        "Posts.find(Task)",
+        "WPHX7062: `Posts.find` is called without an id. Fix: Complete the call, such as `Posts.find(Task, id)`.",
+    ),
     "SavedOutsideHook": (
         10,
         "PostTypes.saved(Post)",
@@ -3670,6 +3804,7 @@ NEGATIVE_PATHS = {
     "ContentCoreKey": "src/negative/content/ThumbnailTask.hx",
     "ContentKeyTwice": "src/negative/content/TwiceKeyTask.hx",
     "ContentFieldType": "src/negative/content/RatioTask.hx",
+    "ReadDeclaredFloatClass": "src/negative/content/RatioTask.hx",
     "ContentFieldCase": "src/negative/content/CaseTask.hx",
     "ContentNullableField": "src/negative/content/NullTask.hx",
     "TaxonomyFields": "src/negative/content/FieldTopic.hx",
@@ -4084,6 +4219,48 @@ POSITIVE_PLANS = (
     "content",
     "notices",
 )
+
+
+def check_reads_fixture(scratch: Path) -> None:
+    """Every form of Posts.find, Posts.list and Terms.forPost types with the result its annotation names, whether
+    Haxe types the reads before WordPress.plugin (checked after typing) or after it (checked at once)."""
+    for order in (["fixture.reads.Board", "fixture.reads.Site"], ["fixture.reads.Site", "fixture.reads.Board"]):
+        plan = scratch / ("reads-" + order[0].rsplit(".", 1)[1] + ".json")
+        result = subprocess.run(
+            [
+                "haxe", "-cp", str(API), "-cp", "src", *order,
+                "-D", "wordpress-hx-project-id=hook-tracer", "-D", "wordpress-hx-profile=wp70-release",
+                "-D", "wordpress-hx-source-roots=src", "-D", f"wordpress-hx-plan-output={plan}", "--no-output",
+            ],
+            cwd=FIXTURES,
+            text=True,
+            capture_output=True,
+            check=False,
+        )  # fmt: skip
+        if result.returncode != 0:
+            raise SystemExit(f"the reads of fixture.reads.Board do not type with {order[0]} first:\n{result.stderr}")
+    # The browser script's compile and an editor's display request check nothing, and type each read as
+    # the record it returns, so the code around it types and completes: `task.meta.due` is a String.
+    board = FIXTURES / "src/fixture/reads/Board.hx"
+    editor = subprocess.run(
+        ["haxe", "-cp", str(API), "-cp", "src", "fixture.reads.Board", "-D", "wordpress-hx-editor", "-D", "wordpress-hx-project-id=hook-tracer", "--no-output"],
+        cwd=FIXTURES,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if editor.returncode != 0:
+        raise SystemExit(f"the reads of fixture.reads.Board do not type in the browser script's compile:\n{editor.stderr}")
+    offset = board.read_bytes().index(b"task.meta.due") + len(b"task.meta.")
+    hover = subprocess.run(
+        ["haxe", "-cp", str(API), "-cp", "src", "--display", f"src/fixture/reads/Board.hx@{offset}@type", "-D", "wordpress-hx-project-id=hook-tracer"],
+        cwd=FIXTURES,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if hover.returncode != 0 or hover.stderr.strip().splitlines()[1:2] != ["String"]:
+        raise SystemExit(f"a display request does not type `task.meta.due` as String:\n{hover.stderr}")
 
 
 def check_codec_round_trip(scratch: Path) -> None:
@@ -7359,6 +7536,7 @@ def main() -> None:
         check_positive(scratch, "fixture.extensions.Site", "extensions-plan.json")
         check_positive(scratch, "fixture.content.Site", "content-plan.json")
         check_positive(scratch, "fixture.notices.Site", "notices-plan.json")
+        check_reads_fixture(scratch)
         check_redeclared(scratch)
         check_stub_scan(scratch)
         check_codec_round_trip(scratch)

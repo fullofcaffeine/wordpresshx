@@ -69,7 +69,8 @@ final class PhpPosts {
 		return read(Native.get_post(id));
 	}
 
-	static function read(value:NativeValue):Null<Post> {
+	/** The post or page that `value` holds, narrowed as above, or null. `PhpTypedReads.listCore` reads its posts with it too. */
+	public static function read(value:NativeValue):Null<Post> {
 		final post = Std.downcast(value, WpPost);
 		if (post == null) {
 			return null;
@@ -98,7 +99,7 @@ final class PhpPosts {
 	}
 
 	/** The property, or null when the post has no such property set. */
-	static function field(fields:NativeAssocArray<NativeValue>, name:String):Null<NativeValue> {
+	public static function field(fields:NativeAssocArray<NativeValue>, name:String):Null<NativeValue> {
 		return Native.array_key_exists(name, fields) ? fields[name] : null;
 	}
 
@@ -110,7 +111,8 @@ final class PhpPosts {
 		};
 	}
 
-	static function postStatus(value:NativeValue):Null<PostStatus> {
+	/** The status that `value` names, or null for text outside `PostStatus` or a value that is not text. */
+	public static function postStatus(value:NativeValue):Null<PostStatus> {
 		return switch text(value) {
 			case "publish": PostStatus.Publish;
 			case "future": PostStatus.Future;
@@ -121,7 +123,8 @@ final class PhpPosts {
 		};
 	}
 
-	static function text(value:NativeValue):String {
+	/** The text, or `""` for a value that is not text. */
+	public static function text(value:NativeValue):String {
 		return Native.is_string(value) ? Native.strval(value) : "";
 	}
 }

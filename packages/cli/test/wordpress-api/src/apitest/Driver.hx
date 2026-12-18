@@ -28,6 +28,7 @@ final class Driver {
 		Sys.println("name: " + SiteInfo.name());
 		Sys.println("description: " + SiteInfo.description());
 		Sys.println("heading: " + Site.heading());
+		Reads.run();
 	}
 
 	static function print(label:String, posts:Array<Post>):Void {
