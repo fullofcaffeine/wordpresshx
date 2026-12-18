@@ -4,7 +4,7 @@ import haxe.Exception;
 import wordpresshx.plan.PluginPlan;
 
 /**
-	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v21`, defined once
+	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v22`, defined once
 	for both directions. The `WordPress.plugin` macro writes a plan with
 	`write` (in the Haxe macro interpreter), and `wphx` reads it back with
 	`read` (in Node).
@@ -23,7 +23,7 @@ import wordpresshx.plan.PluginPlan;
 	`r.field(...)` line to its record here.
 **/
 class PluginPlanCodec {
-	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v21";
+	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v22";
 
 	/** The plan as one line of JSON, without the final line feed. */
 	public static function write(plan:PluginPlan):String {
@@ -624,6 +624,18 @@ class PluginPlanCodec {
 		uninstall: r.field("uninstall", PlanCodec.nullable(CALLBACK.codec), lifecycle -> lifecycle.uninstall)
 	});
 
+	static final NOTICE_TYPE:PlanCodec<PluginNoticeType> = PlanCodec.closed(PluginNoticeType.ALL, type -> type,
+		"plugin admin notice type must be success, info, warning or error");
+
+	static final NOTICE:PlanRecord<PluginAdminNotice> = PlanRecord.sorted("plugin admin notice", (r:PlanFields<PluginAdminNotice>) -> {
+		capability: r.field("capability", PlanCodec.nullable(PlanCodec.text), notice -> notice.capability),
+		dismissible: r.field("dismissible", PlanCodec.boolean, notice -> notice.dismissible),
+		location: r.merged(RANGE, notice -> notice.location),
+		message: r.field("message", CALLBACK.codec, notice -> notice.message),
+		screens: r.field("screens", PlanCodec.list(PlanCodec.text), notice -> notice.screens),
+		type: r.field("type", NOTICE_TYPE, notice -> notice.type)
+	});
+
 	static final PLAN:PlanRecord<PluginPlan> = PlanRecord.sorted("plugin compiler plan", (r:PlanFields<PluginPlan>) -> {
 		r.constant("schema", SCHEMA, "plugin plan schema differs from the authenticated project");
 		r.constant("kind", "plugin", "plugin plan kind differs from the authenticated project");
@@ -646,7 +658,8 @@ class PluginPlanCodec {
 			taxonomies: r.field("taxonomies", PlanCodec.list(TAXONOMY.codec), plan -> plan.taxonomies),
 			blocks: r.field("blocks", PlanCodec.list(BLOCK.codec), plan -> plan.blocks),
 			editor: r.field("editor", PlanCodec.list(EDITOR.codec), plan -> plan.editor),
-			lifecycle: r.field("lifecycle", LIFECYCLE.codec, plan -> plan.lifecycle)
+			lifecycle: r.field("lifecycle", LIFECYCLE.codec, plan -> plan.lifecycle),
+			notices: r.field("notices", PlanCodec.list(NOTICE.codec), plan -> plan.notices)
 		};
 	});
 }

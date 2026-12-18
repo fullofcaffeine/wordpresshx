@@ -1,0 +1,76 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Acme\Probe;
+
+class PrivateBridge {
+	/**
+	 * Shows the admin notice of probe.Sync.missingKey to users who have manage_options on the screens dashboard, settings_page_probe-plugin when its message is not empty; the message is text, escaped here.
+	 */
+	public static function notice_missing_key(): void {
+		if ( ! \current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$screen = \function_exists( 'get_current_screen' ) ? \get_current_screen() : null;
+		if ( null === $screen || ( 'dashboard' !== $screen->id && 'settings_page_probe-plugin' !== $screen->id ) ) {
+			return;
+		}
+		$message = (string) \Private\probe\Sync::missingKey( new \Private\probe\SyncSettings( self::setting_probe_plugin_account() ) );
+		if ( '' === $message ) {
+			return;
+		}
+		\wp_admin_notice( \esc_html( $message ), array(
+			'type'        => 'warning',
+			'dismissible' => true,
+			'id'          => 'probe-plugin-missing-key',
+		) );
+	}
+
+	/**
+	 * Shows the admin notice of probe.markup.SyncNotice.connected to every user on every admin screen when its message is not empty; server HXX escaped the message.
+	 */
+	public static function notice_connected(): void {
+		$message = \Acme\Probe\Markup\SyncNotice::connected( array(
+			'account' => self::setting_probe_plugin_account(),
+		) );
+		if ( '' === $message ) {
+			return;
+		}
+		\wp_admin_notice( $message, array(
+			'type'        => 'success',
+			'dismissible' => false,
+			'id'          => 'probe-plugin-connected',
+		) );
+	}
+
+	/**
+	 * Shows the admin notice of probe.Sync.sync_ready to every user on every admin screen when its message is not empty; the message is text, escaped here.
+	 */
+	public static function notice_sync_ready(): void {
+		$message = (string) \Private\probe\Sync::sync_ready();
+		if ( '' === $message ) {
+			return;
+		}
+		\wp_admin_notice( \esc_html( $message ), array(
+			'type'        => 'info',
+			'dismissible' => false,
+			'id'          => 'probe-plugin-sync-ready',
+		) );
+	}
+
+	/**
+	 * The stored value of probe_plugin_account as its field shows it: the stored string, or the default when it is missing or not a string.
+	 */
+	private static function setting_probe_plugin_account(): string {
+		$value = \get_option( 'probe_plugin_account', '' );
+		return \is_string( $value ) ? $value : '';
+	}
+}
+<?php
+
+declare(strict_types=1);
+
+\add_action( 'admin_notices', array( \Acme\Probe\PrivateBridge::class, 'notice_missing_key' ), 10, 0 );
+\add_action( 'admin_notices', array( \Acme\Probe\PrivateBridge::class, 'notice_connected' ), 10, 0 );
+\add_action( 'admin_notices', array( \Acme\Probe\PrivateBridge::class, 'notice_sync_ready' ), 10, 0 );

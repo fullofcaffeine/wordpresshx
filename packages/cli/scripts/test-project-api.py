@@ -3550,6 +3550,179 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7957: Post type class `negative.content.Rss` gives the URL slug `rss`, the start of URLs that WordPress itself "
         "serves. Fix: Rename `negative.content.Rss`, such as to `RssItem`.",
     ),
+    # Admin notices (AdminNotice.of): a message function that returns text outside the markup package
+    # and ServerMarkup in it, written as a function; the options type, dismissible, capability and screens.
+    "NoticeWithoutArguments": (
+        8,
+        "AdminNotice.of()",
+        "WPHX7062: `AdminNotice.of` is called without arguments. Fix: Complete the call, such as "
+        "`AdminNotice.of(Sync.missingKey, {type: Warning})`.",
+    ),
+    # A string, which could hold raw HTML, is never a message.
+    "NoticeMessageString": (
+        8,
+        '"<strong>Saved</strong>"',
+        'WPHX7026: `AdminNotice.of` message function `"<strong>Saved</strong>"` is not the name of a static method. Fix: '
+        "Declare the callback as a named `public static function` and pass its name.",
+    ),
+    # Nor is a String from the markup package, which would print as HTML.
+    "NoticeMarkupString": (
+        10,
+        "fixture.markup.SyncNotice.plain",
+        "WPHX7059: `AdminNotice.of` message function `fixture.markup.SyncNotice.plain` is in the markup package "
+        "`fixture.markup` but returns `String`, and the notice prints its message as HTML as it is. Fix: Change the return "
+        "type of `fixture.markup.SyncNotice.plain` to `ServerMarkup`.",
+    ),
+    "NoticeTextInt": (
+        8,
+        "pending",
+        "WPHX7352: `AdminNotice.of` message function `negative.NoticeTextInt.pending` returns `Int`, but a message function "
+        "outside the markup package returns text. Fix: Change the return type of `negative.NoticeTextInt.pending` to "
+        "`String`, or move it into `fixture.markup` and return `ServerMarkup`.",
+    ),
+    "NoticeNullableText": (
+        8,
+        "pending",
+        "WPHX7352: `AdminNotice.of` message function `negative.NoticeNullableText.pending` returns `Null<String>`, but a "
+        "message function outside the markup package returns text. Fix: Change the return type of "
+        "`negative.NoticeNullableText.pending` to `String`, or move it into `fixture.markup` and return `ServerMarkup`.",
+    ),
+    "NoticeParameterValue": (
+        8,
+        "forPost",
+        "WPHX7033: `AdminNotice.of` message function `negative.NoticeParameterValue.forPost` takes `postId:Int`, but the "
+        "notice passes its message function only settings objects. Fix: Remove `postId` from "
+        "`negative.NoticeParameterValue.forPost`.",
+    ),
+    "NoticeSettingsNotListed": (
+        9,
+        "fixture.notices.Sync.missingKey",
+        "WPHX7325: `AdminNotice.of` message function `fixture.notices.Sync.missingKey` parameter `settings` has type "
+        "`fixture.notices.SyncSettings`, which is not a settings class that `WordPress.plugin` lists. Fix: Change the type "
+        "of `settings` to a settings class that `WordPress.plugin` lists in `settings`.",
+    ),
+    "NoticeUnknownType": (
+        9,
+        "Critical",
+        "WPHX7353: `AdminNotice.of` `type` names `Critical`, which is not a `NoticeType` constant. Fix: Rename `Critical` "
+        "to `Success`, `Info`, `Warning` or `Error`.",
+    ),
+    "NoticeTypeString": (
+        9,
+        '"error"',
+        'WPHX7354: `AdminNotice.of` `type` `"error"` is not a `NoticeType` constant written in the call. Fix: Write the '
+        "type as a constant in the call, such as `type: Error`.",
+    ),
+    "NoticeDismissibleNotLiteral": (
+        11,
+        "DISMISSIBLE",
+        "WPHX7355: `AdminNotice.of` `dismissible` is `DISMISSIBLE`, not the literal `true` or `false`. Fix: Write "
+        "`dismissible: true` or `dismissible: false`.",
+    ),
+    "NoticeCapabilityRefused": (
+        9,
+        'Capability.custom("exist")',
+        "WPHX7357: `AdminNotice.of` `capability` is `exist`, which every user has. Fix: Give the notice a capability that "
+        "some users have and that is not about one post or user, such as `capability: ManageOptions`, or remove "
+        "`capability` to show it to every user.",
+    ),
+    "NoticeCapabilityObject": (
+        9,
+        'Capability.custom("edit_post")',
+        "WPHX7357: `AdminNotice.of` `capability` is `edit_post`, which is about one post, and a notice names no post. Fix: "
+        "Give the notice a capability that some users have and that is not about one post or user, such as "
+        "`capability: ManageOptions`, or remove `capability` to show it to every user.",
+    ),
+    "NoticeScreensNotList": (
+        9,
+        "Dashboard",
+        "WPHX7358: `AdminNotice.of` `screens` is `Dashboard`, not an array literal. Fix: Write `screens` as an array "
+        "literal, such as `screens: [Dashboard]`.",
+    ),
+    "NoticeScreensEmpty": (
+        9,
+        "[]",
+        "WPHX7361: `AdminNotice.of` `screens` is empty, so the notice would show on no screen. Fix: Name a screen, such as "
+        "`screens: [Dashboard]`, or remove `screens` to show the notice on every admin screen.",
+    ),
+    "NoticeScreenString": (
+        9,
+        '"dashboard"',
+        'WPHX7359: `AdminNotice.of` screen `"dashboard"` names a screen by string. Fix: Replace `"dashboard"` with '
+        "`Dashboard`.",
+    ),
+    "NoticeScreenNotSettings": (
+        9,
+        "Sync",
+        "WPHX7364: `AdminNotice.of` screen `Sync` names the class `fixture.notices.Sync`, which `settings` of "
+        "`WordPress.plugin` does not list as a settings class. Fix: Add `SettingsPage.of(Sync)` to `settings`.",
+    ),
+    "NoticeScreenTwice": (
+        11,
+        "SyncSettings",
+        "WPHX7360: `AdminNotice.of` `screens` names `SyncSettings` twice. Fix: Remove the second `SyncSettings`.",
+    ),
+    "NoticeListedTwice": (
+        11,
+        "Sync.welcome",
+        "WPHX7351: The message function `fixture.notices.Sync.welcome` is listed twice in `notices`, and each message "
+        "function is one notice. Fix: Remove the second `AdminNotice.of(Sync.welcome)`, and add its screens to the first "
+        "one's `screens`.",
+    ),
+    "NoticeNameTwice": (
+        10,
+        "quotaExceeded",
+        "WPHX7363: The message functions `fixture.notices.Sync.quota_exceeded` and `negative.NoticeNameTwice.quotaExceeded` "
+        "both give their admin notices the HTML id `hook-tracer-quota-exceeded`. Fix: Rename "
+        "`negative.NoticeNameTwice.quotaExceeded`, such as to `noticeNameTwiceQuotaExceeded`.",
+    ),
+    # A settings class named like a screen of WordPress, written by its name alone.
+    "NoticeScreenAmbiguous": (
+        11,
+        "Dashboard",
+        "WPHX7365: `AdminNotice.of` screen `Dashboard` names both WordPress's screen and the settings class "
+        "`negative.notices.Dashboard`. Fix: Replace `Dashboard` with `wordpresshx.AdminScreen.Dashboard` or "
+        "`negative.notices.Dashboard`.",
+    ),
+    "NoticeCapabilityVariable": (
+        11,
+        "CAPABILITY",
+        "WPHX7356: `AdminNotice.of` `capability` is `CAPABILITY`, not a `Capability` constant or a `Capability.custom` "
+        "call written in the call. Fix: Write the capability in the call, such as `capability: ManageOptions`.",
+    ),
+    "NoticeNameless": (
+        8,
+        "_",
+        "WPHX7362: The message function `negative.NoticeNameless._` has no letter or digit in its name, which gives the admin "
+        "notice its HTML id. Fix: Rename `negative.NoticeNameless._`, such as to `noticeNamelessNotice`.",
+    ),
+    "NoticeOutsideList": (
+        8,
+        "AdminNotice.of(Sync.welcome)",
+        "WPHX7025: `AdminNotice.of` is called outside the `notices` of `WordPress.plugin`, so it adds no notice. Fix: Move "
+        "this `AdminNotice.of` call into the `notices` array of `WordPress.plugin`.",
+    ),
+    "NoticeUnknownOption": (
+        9,
+        "Warning",
+        "WPHX7007: `AdminNotice.of` has no option `tpye`. Fix: Rename `tpye` to `type`, or remove it.",
+    ),
+    "NoticeMethodNameTaken": (
+        9,
+        "notice_welcome",
+        "WPHX7031: `negative.NoticeMethodNameTaken.notice_welcome` has the name of `notice_welcome`, the method that the "
+        "generated PHP declares to show the admin notice of `fixture.notices.Sync.welcome`. Fix: Rename "
+        "`negative.NoticeMethodNameTaken.notice_welcome`, such as to `noticeWelcome`.",
+    ),
+    # A rewritten plan that names a markup function returning String as a notice's message: the
+    # reflaxe.php compile of the markup package checks it (here the stock compile, which sees the same signature).
+    "MarkupNoticePlanned": (
+        17,
+        "lines 17-19",
+        "WPHX7005: The plugin plan shows the admin notice whose message is "
+        "`fixture.markup.SyncNotice.plain(settings:fixture.notices.SyncSettings):ServerMarkup`, but the markup package "
+        "declares `fixture.markup.SyncNotice.plain` as `(settings:fixture.notices.SyncSettings) -> String`" + PLANNED,
+    ),
 }
 
 NEGATIVE_HELPERS = {"NegativeTitles", "NegativeTodo", "NegativeTodos", "NegativeSettings", "NegativeNote"}
@@ -3574,6 +3747,7 @@ NEGATIVE_PATHS = {
     "MarkupLoadedNarrowed": "src/fixture/markup/NegativeViews.hx",
     "MarkupLoaderDropped": "src/fixture/markup/NegativeViews.hx",
     "MarkupInlinePlanned": "src/fixture/markup/InlineViews.hx",
+    "MarkupNoticePlanned": "src/fixture/markup/SyncNotice.hx",
     "SettingsAcronymField": "src/negative/settings/AcronymSettings.hx",
     "SettingsBadOption": "src/negative/settings/BadOptionSettings.hx",
     "SettingsComputedDefault": "src/negative/settings/ComputedDefaultSettings.hx",
@@ -3707,6 +3881,51 @@ final class RouteCapabilityInlineCast {
     ),
 }
 
+# A type, capability or screen made with cast could be any value: each is refused at the cast.
+for _case, _option, _value, _message in (
+    (
+        "NoticeTypeCast",
+        "type",
+        'cast "critical"',
+        'WPHX7354: `AdminNotice.of` `type` `cast "critical"` is not a `NoticeType` constant written in the call. Fix: Write the '
+        "type as a constant in the call, such as `type: Warning`.",
+    ),
+    (
+        "NoticeCapabilityCast",
+        "capability",
+        'cast "exist"',
+        'WPHX7356: `AdminNotice.of` `capability` `cast "exist"` converts a value to `Capability`, which would admit any '
+        "capability name. Fix: Write the capability in the call, such as `capability: ManageOptions`.",
+    ),
+    (
+        "NoticeScreenCast",
+        "screens",
+        '[cast "dashboard"]',
+        'WPHX7359: `AdminNotice.of` screen `cast "dashboard"` converts a value, which could name any screen. Fix: Replace '
+        '`cast "dashboard"` with `Dashboard` or `Plugins`.',
+    ),
+):
+    GENERATED_NEGATIVES[_case] = (
+        7,
+        _value.strip("[]"),
+        _message,
+        f"""package negative;
+
+import wordpresshx.WordPress;
+
+final class {_case} {{
+\tpublic static final definition = WordPress.plugin({{
+\t\tnotices: [AdminNotice.of(welcome, {{{_option}: {_value}}})]
+\t}});
+
+\tpublic static function welcome():String {{
+\t\treturn "Ready.";
+\t}}
+}}
+""",
+    )
+
+
 # Defines that wphx would pass to the compile of these fixtures.
 FIXTURE_DEFINES = {
     "negative.PlannedSanitizeDropped": ["-D", "wordpress-hx-planned-settings=planned/sanitize-dropped.txt"],
@@ -3763,6 +3982,12 @@ FIXTURE_DEFINES = {
     "negative.MarkupInlinePlanned": [
         "-D",
         "wordpress-hx-block-renders=hook-tracer/card=fixture.markup.InlineViews.card(card:negative.blocks.Card)",
+        "--macro",
+        "wordpresshx.WordPress.checkMarkupCallbacks()",
+    ],
+    "negative.MarkupNoticePlanned": [
+        "-D",
+        "wordpress-hx-notice-messages=fixture.markup.SyncNotice.plain(settings:fixture.notices.SyncSettings)",
         "--macro",
         "wordpresshx.WordPress.checkMarkupCallbacks()",
     ],
@@ -3980,7 +4205,20 @@ def check_positive(scratch: Path, module: str, expected_name: str, project_id: s
         )
 
 
-POSITIVE_PLANS = ("hooks", "rest", "settings", "markup", "declared", "wpslug", "core", "lifecycle", "blocks", "extensions", "content")
+POSITIVE_PLANS = (
+    "hooks",
+    "rest",
+    "settings",
+    "markup",
+    "declared",
+    "wpslug",
+    "core",
+    "lifecycle",
+    "blocks",
+    "extensions",
+    "content",
+    "notices",
+)
 
 
 def check_reads_fixture(scratch: Path) -> None:
@@ -6675,6 +6913,152 @@ def check_settings_adapter(scratch: Path) -> None:
             raise SystemExit(f"generated settings adapters behaved unexpectedly ({mode}):\n{executed.stdout}{executed.stderr}")
 
 
+# Runs the generated admin notice methods (test/settings-adapter/expected/NoticeAdapter.php.txt)
+# against recording stand-ins for the WordPress functions they call, as WordPress fires
+# admin_notices: each method in registration order. argv: the bridge file, then the scenario.
+# The stand-in message functions record the settings they get and return the scenario's message.
+NOTICE_RUNNER = r"""<?php
+declare(strict_types=1);
+
+namespace {
+	$scenario = $argv[2];
+	$GLOBALS['wphx_events'] = [];
+	$GLOBALS['wphx_can'] = $scenario !== 'subscriber-dashboard';
+	$GLOBALS['wphx_screen'] = [
+		'administrator-dashboard' => 'dashboard',
+		'subscriber-dashboard' => 'dashboard',
+		'administrator-plugins' => 'plugins',
+		'administrator-settings' => 'settings_page_probe-plugin',
+		'no-screen' => null,
+		'no-screen-api' => 'dashboard',
+		'empty-messages' => 'dashboard',
+		'option-not-string' => 'dashboard',
+	][$scenario];
+	$GLOBALS['wphx_options'] = ['probe_plugin_account' => $scenario === 'option-not-string' ? ['acme'] : 'acme'];
+	$GLOBALS['wphx_messages'] = $scenario === 'empty-messages'
+		? ['missingKey' => '', 'connected' => '', 'sync_ready' => null]
+		: ['missingKey' => '<script>alert(1)</script> & "key"', 'connected' => '<strong>Ada</strong>', 'sync_ready' => 'Sync is ready.'];
+	// Outside the admin WordPress has no screen API; the notice that names screens then shows nothing.
+	if ($scenario !== 'no-screen-api') {
+		function get_current_screen() {
+			$id = $GLOBALS['wphx_screen'];
+			return $id === null ? null : (object) ['id' => $id];
+		}
+	}
+	function current_user_can(string $capability): bool {
+		$GLOBALS['wphx_events'][] = 'can ' . $capability;
+		return $GLOBALS['wphx_can'];
+	}
+	function get_option(string $name, $default) {
+		return $GLOBALS['wphx_options'][$name] ?? $default;
+	}
+	function esc_html(string $text): string {
+		return htmlspecialchars($text, ENT_QUOTES, 'UTF-8');
+	}
+	function wp_admin_notice(string $message, array $args): void {
+		$GLOBALS['wphx_events'][] = ['notice', $message, $args];
+	}
+}
+
+namespace Private\probe {
+	final class SyncSettings {
+		public $account;
+
+		public function __construct($account) {
+			$this->account = $account;
+		}
+	}
+
+	final class Sync {
+		public static function missingKey($settings) {
+			$GLOBALS['wphx_events'][] = 'missingKey ' . $settings->account;
+			return $GLOBALS['wphx_messages']['missingKey'];
+		}
+
+		public static function sync_ready() {
+			$GLOBALS['wphx_events'][] = 'sync_ready';
+			return $GLOBALS['wphx_messages']['sync_ready'];
+		}
+	}
+}
+
+namespace Acme\Probe\Markup {
+	final class SyncNotice {
+		public static function connected(array $settings): string {
+			$GLOBALS['wphx_events'][] = 'connected ' . $settings['account'];
+			return $GLOBALS['wphx_messages']['connected'];
+		}
+	}
+}
+
+namespace {
+	require $argv[1];
+	foreach (['notice_missing_key', 'notice_connected', 'notice_sync_ready'] as $method) {
+		\Acme\Probe\PrivateBridge::$method();
+	}
+	echo json_encode($GLOBALS['wphx_events']);
+}
+"""
+
+# Written by hand: the warning notice shows only to a user who can manage options on the
+# Dashboard or the settings page, and its message function runs only then; text is escaped
+# with esc_html, and the server HXX message is passed on as it is; an empty or null message
+# shows nothing; a stored value of another type reads as the setting's default.
+MISSING_KEY = ["notice", "&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;key&quot;",
+               {"type": "warning", "dismissible": True, "id": "probe-plugin-missing-key"}]
+CONNECTED = ["notice", "<strong>Ada</strong>", {"type": "success", "dismissible": False, "id": "probe-plugin-connected"}]
+SYNC_READY = ["notice", "Sync is ready.", {"type": "info", "dismissible": False, "id": "probe-plugin-sync-ready"}]
+NOT_SHOWN_HERE = ["can manage_options", "connected acme", CONNECTED, "sync_ready", SYNC_READY]
+NOTICE_BEHAVIOR = {
+    "administrator-dashboard": ["can manage_options", "missingKey acme", MISSING_KEY, "connected acme", CONNECTED, "sync_ready", SYNC_READY],
+    "administrator-settings": ["can manage_options", "missingKey acme", MISSING_KEY, "connected acme", CONNECTED, "sync_ready", SYNC_READY],
+    "subscriber-dashboard": NOT_SHOWN_HERE,
+    "administrator-plugins": NOT_SHOWN_HERE,
+    "no-screen": NOT_SHOWN_HERE,
+    "no-screen-api": NOT_SHOWN_HERE,
+    "empty-messages": ["can manage_options", "missingKey acme", "connected acme", "sync_ready"],
+    "option-not-string": ["can manage_options", "missingKey ", MISSING_KEY, "connected ", CONNECTED, "sync_ready", SYNC_READY],
+}
+
+
+def check_notice_adapter(scratch: Path) -> None:
+    printed = subprocess.run(
+        [
+            "haxe",
+            "-cp",
+            str(PACKAGE / "src"),
+            "-cp",
+            str(API),
+            "-cp",
+            str(REPOSITORY / "compiler/reflaxe.php/src"),
+            "-cp",
+            str(REPOSITORY / "compiler/wordpress/src"),
+            "-cp",
+            str(PACKAGE / "test/settings-adapter/src"),
+            "-main",
+            "settingsadapter.PrintNotices",
+            "--interp",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    expected = (PACKAGE / "test/settings-adapter/expected/NoticeAdapter.php.txt").read_text(encoding="utf-8")
+    if printed.returncode != 0 or printed.stdout != expected:
+        raise SystemExit(f"generated admin notice methods differ from the hand-written PHP:\n{printed.stdout}{printed.stderr}")
+    bridge_source, separator, _registrations = printed.stdout.partition("}\n<?php")
+    if not separator:
+        raise SystemExit("admin notice output has no registration file")
+    bridge = scratch / "NoticeBridge.php"
+    bridge.write_text(bridge_source + "}\n", encoding="utf-8")
+    runner = scratch / "run-notices.php"
+    runner.write_text(NOTICE_RUNNER, encoding="utf-8")
+    for scenario, events in NOTICE_BEHAVIOR.items():
+        executed = subprocess.run(["php", str(runner), str(bridge), scenario], text=True, capture_output=True, check=False)
+        if executed.returncode != 0 or executed.stderr or json.loads(executed.stdout) != events:
+            raise SystemExit(f"generated admin notice methods behaved unexpectedly ({scenario}):\n{executed.stdout}{executed.stderr}")
+
+
 # Runs one generated uninstall.php against recording stand-ins for the
 # WordPress functions it calls, as WordPress 7.0 uninstall_plugin() does:
 # it defines WP_UNINSTALL_PLUGIN and includes the file inside a function.
@@ -7133,6 +7517,7 @@ def main() -> None:
         check_rest_adapter_shapes(scratch)
         check_loader_adapter_shapes(scratch)
         check_settings_adapter(scratch)
+        check_notice_adapter(scratch)
         check_content_adapter(scratch)
         check_markup_loaded_control(scratch)
         check_markup_inline_control(scratch)
@@ -7150,6 +7535,7 @@ def main() -> None:
         check_positive(scratch, "fixture.blocks.Site", "blocks-plan.json")
         check_positive(scratch, "fixture.extensions.Site", "extensions-plan.json")
         check_positive(scratch, "fixture.content.Site", "content-plan.json")
+        check_positive(scratch, "fixture.notices.Site", "notices-plan.json")
         check_reads_fixture(scratch)
         check_redeclared(scratch)
         check_stub_scan(scratch)

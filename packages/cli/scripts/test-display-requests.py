@@ -186,6 +186,7 @@ ENTRY_5 = "Hook.action(orderPaid, Titles.notePaid, Priority.Late)"
 ROUTE = 'Rest.get("/titles/{id}", UserCan(EditPosts), Titles.show)'
 SETTINGS = "sanitize: {suffix: Titles.cleanSuffix}"
 ACTIVATE = "onActivate: Titles.activate"
+NOTICE = "AdminNotice.of(Titles.missingSuffix, {type: Warning, capability: ManageOptions, screens: [Dashboard, TitleSettings]})"
 
 # `Hook.filter`'s declaration in WordPress.hx, as Haxe shows a macro's signature: the type parameter of each
 # `ExprOf` argument, and `haxe.macro.Expr` as its result.
@@ -215,7 +216,7 @@ THE_CONTENT_SUMMARY = "Filters the post content."
 # the packages that toplevel completion leaves out.
 EXTENSION_INITIALIZE = {"supportsResolve": True, "maxCompletionItems": 1000}
 
-# PluginOptions in WordPress.hx, less `hooks`, `routes`, `settings` and `onActivate`, which Site.hx sets.
+# PluginOptions in WordPress.hx, less `hooks`, `routes`, `settings`, `notices` and `onActivate`, which Site.hx sets.
 OTHER_OPTIONS = {
     "name",
     "description",
@@ -626,6 +627,15 @@ def check_hooks(requests: Requests, probe: Compile, plan: Path, prefix: str = ""
         ("the route handler", at(ROUTE, "show", 2), ("show", "(id:Int) -> display.probe.Shown"), None),
         ("the capability of the route's permission", at(ROUTE, "EditPosts", 3), ("EditPosts", "wordpresshx.Capability"), None),
         ("a sanitize method of the settings page", at(SETTINGS, "cleanSuffix", 3), ("cleanSuffix", "(value:String) -> String"), None),
+        (
+            "the message function of the admin notice",
+            at(NOTICE, "missingSuffix", 3),
+            ("missingSuffix", "(settings:display.probe.TitleSettings) -> String"),
+            None,
+        ),
+        ("the type of the admin notice", at(NOTICE, "Warning", 3), ("Warning", "wordpresshx.NoticeType"), None),
+        ("the capability of the admin notice", at(NOTICE, "ManageOptions", 3), ("ManageOptions", "wordpresshx.Capability"), None),
+        ("a screen of WordPress in the admin notice", at(NOTICE, "Dashboard", 3), ("Dashboard", "wordpresshx.AdminScreen"), None),
         (
             "the 3rd entry after a callback that does not fit in the 2nd",
             at(ENTRY_3, "bracket", 3, broken),
