@@ -742,6 +742,70 @@ final class RestRules {
 		return "{" + entries.join(",") + "}";
 	}
 
+	/**
+		A route's query values record written as `bodySignature` writes a
+		body, with `=` and its default as JSON after each field that has one,
+		such as `{?done:Bool,page:Int=1,text:String}`: what the plan says the
+		handler's `query` parameter takes. The private compile writes the real
+		parameter's type the same way and compares the two. A string default
+		has `;` written as `;`, as in `responseSignature`.
+	**/
+	public static function querySignature(fields:Array<PluginQueryField>):String {
+		final sorted = fields.copy();
+		sorted.sort((left, right) -> left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
+		return "{" + [
+			for (field in sorted)
+				switch field.presence {
+					case QueryRequired:
+						field.name + ":" + responseSignature(field.type, false);
+					case QueryOptional:
+						"?" + field.name + ":" + responseSignature(field.type, false);
+					case QueryDefault(value):
+						field.name + ":" + responseSignature(field.type, false) + "=" + defaultSignature(value);
+				}
+		].join(",") + "}";
+	}
+
+	static function defaultSignature(value:PluginQueryDefault):String {
+		return switch value {
+			case DefaultString(text): PlanCodec.print(PlanString(text)).split(";").join("\\u003b");
+			case DefaultInt(number): Std.string(number);
+			case DefaultBool(flag): flag ? "true" : "false";
+		};
+	}
+
+	/**
+		Whether WordPress reads a query value of this name itself, so that a
+		route's query field may not have it: `rest_route`, which names the
+		route when the site has no pretty permalinks, and every name that
+		starts with `_`, such as `_method`, `_wpnonce`, `_envelope`, `_jsonp`,
+		`_embed`, `_fields` and `_locale` in WordPress 7.0, which a later
+		release may add to.
+	**/
+	public static function reservedQueryName(name:String):Bool {
+		return name == "rest_route" || StringTools.startsWith(name, "_");
+	}
+
+	/** Whether a query field's type is one that a query string carries: a `String`, `Int` or `Bool`, or an enum abstract over `String` or `Int`. */
+	public static function queryValueType(type:PluginResponse):Bool {
+		return switch type {
+			case ResponseValue(HookString | HookInt | HookBool) | ResponseStringEnum(_) | ResponseIntEnum(_): true;
+			case ResponseValue(_) | ResponseRecord(_) | ResponseList(_): false;
+		};
+	}
+
+	/** Whether a query default is a value of the field's type: for an enum abstract, one of its constants' values. */
+	public static function queryDefaultFits(type:PluginResponse, value:PluginQueryDefault):Bool {
+		return switch [type, value] {
+			case [ResponseValue(HookString), DefaultString(_)]: true;
+			case [ResponseValue(HookInt), DefaultInt(_)]: true;
+			case [ResponseValue(HookBool), DefaultBool(_)]: true;
+			case [ResponseStringEnum(values), DefaultString(text)]: values.indexOf(text) >= 0;
+			case [ResponseIntEnum(values), DefaultInt(number)]: values.indexOf(number) >= 0;
+			case _: false;
+		};
+	}
+
 	/** The namespace of a plugin that names none: its slug and the first version, as WordPress's REST handbook advises. */
 	public static function defaultNamespace(pluginSlug:String):String {
 		return pluginSlug + "/v1";

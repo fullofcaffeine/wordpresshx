@@ -749,8 +749,145 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         8,
         "add",
         "WPHX7224: `Rest.post` handler `negative.RouteRecordNotBody.add` parameter `note` has the record type "
-        "`negative.NegativeNote` and is not in the path `/notes`; only the parameter named `body` takes the JSON body. "
-        "Fix: Rename `note` to `body`.",
+        "`negative.NegativeNote` and is not in the path `/notes`; only the parameters named `body` and `query` take "
+        "the JSON body and the query string. Fix: Rename `note` to `body` for the JSON body, or to `query` for the "
+        "query string.",
+    ),
+    # A GET route has no body, so its one record parameter is the query.
+    "RouteRecordNotQuery": (
+        8,
+        "find",
+        "WPHX7224: `Rest.get` handler `negative.RouteRecordNotQuery.find` parameter `filter` has the record type "
+        "`negative.NegativeNote` and is not in the path `/notes`; only the parameter named `query` takes the query "
+        "string. Fix: Rename `filter` to `query`.",
+    ),
+    # Typed query values: a record of String, Int, Bool and enum abstract
+    # fields in the parameter named query, after the path values and before
+    # the body, on any route.
+    "RouteQueryNotRecord": (
+        8,
+        "find",
+        "WPHX7230: `Rest.get` handler `negative.RouteQueryNotRecord.find` parameter `query` has type `String`, not a "
+        "record. Fix: Change the type of `query` in `negative.RouteQueryNotRecord.find` to a record of the values that "
+        "the query string sends, such as `{final ?value:String;}`.",
+    ),
+    "RouteQueryEmptyRecord": (
+        8,
+        "find",
+        "WPHX7229: `Rest.get` handler `negative.RouteQueryEmptyRecord.find` parameter `query` is a record without "
+        "fields, so the request could send nothing in it. Fix: Remove `query`, or add a field to its record.",
+    ),
+    "RouteQueryFloat": (
+        8,
+        "find",
+        "WPHX7231: `Rest.get` handler `negative.RouteQueryFloat.find` query field `min` has type `Float`, which a "
+        "query string cannot carry. Fix: Change `Float` to `String`, `Int`, `Bool` or an enum abstract over `String` "
+        "or `Int`.",
+    ),
+    "RouteQueryArray": (
+        8,
+        "find",
+        "WPHX7231: `Rest.get` handler `negative.RouteQueryArray.find` query field `ids` has type `Array<Int>`, which a "
+        "query string cannot carry. Fix: Change `Array<Int>` to `String`, `Int`, `Bool` or an enum abstract over "
+        "`String` or `Int`.",
+    ),
+    "RouteQueryNullableField": (
+        8,
+        "find",
+        "WPHX7039: `Rest.get` handler `negative.RouteQueryNullableField.find` query field `page` has type `Null<Int>`, "
+        "which may be null; a query value that the request may leave out is written `?page:Int`. Fix: Change "
+        "`Null<Int>` to `Int`.",
+    ),
+    # @:default is for query values: a body field that the request leaves out is missing, or null when it is optional.
+    "RouteBodyDefault": (
+        8,
+        "add",
+        "WPHX7239: `Rest.post` handler `negative.RouteBodyDefault.add` body field `pinned` has a `@:default`, but only a "
+        "query field has one: a body field that the request leaves out is missing, or null when it is written `?pinned`. "
+        "Fix: Remove the `@:default` of `pinned`.",
+    ),
+    # WordPress registers one schema per name for the path, the query string and the body.
+    "RouteQueryFieldNamedLikePath": (
+        8,
+        "find",
+        "WPHX7232: `Rest.get` handler `negative.RouteQueryFieldNamedLikePath.find` query field `id` has the name of the "
+        "path value `{id}`, but WordPress checks a path value and a query value of one name against one schema. Fix: "
+        "Rename the field `id` of the query record.",
+    ),
+    "RouteQueryFieldNamedLikeBody": (
+        8,
+        "add",
+        "WPHX7233: `Rest.post` handler `negative.RouteQueryFieldNamedLikeBody.add` query field `dryRun` has the name of "
+        "the body field `dryRun`, and WordPress checks a body field of that name against the query value's schema "
+        "before the route runs. Fix: Rename the field `dryRun` of the query record or of the body record.",
+    ),
+    # WordPress reads _fields, _method, _wpnonce and the other names that start with _, and rest_route, itself.
+    "RouteQueryReservedName": (
+        8,
+        "find",
+        "WPHX7234: `Rest.get` handler `negative.RouteQueryReservedName.find` query field `_fields` has a name that "
+        "WordPress reads from the query string itself, as it reads `rest_route` and every name that starts with `_`. "
+        "Fix: Rename the field `_fields`, such as to `fields`.",
+    ),
+    "RouteQueryDefaultWrongType": (
+        8,
+        "find",
+        "WPHX7235: `Rest.get` handler `negative.RouteQueryDefaultWrongType.find` query field `page` has the default "
+        '`"1"`, which is not an `Int` literal. Fix: Write the default of `page` as one value of its type, such as `0`.',
+    ),
+    "RouteQueryDefaultNotConstant": (
+        8,
+        "find",
+        "WPHX7235: `Rest.get` handler `negative.RouteQueryDefaultNotConstant.find` query field `tone` has the default "
+        "`Hot`, which is not the name of a constant of `negative.Tone`. Fix: Write the default of `tone` as one value "
+        "of its type, such as `Warm`.",
+    ),
+    "RouteQueryDefaultOptional": (
+        8,
+        "find",
+        "WPHX7236: `Rest.get` handler `negative.RouteQueryDefaultOptional.find` query field `page` has a `@:default` "
+        "and is optional, but the handler reads the default, never null, when the request leaves it out. Fix: Remove "
+        "the `?` or `@:optional` of `page`.",
+    ),
+    "RouteQueryBeforePathValue": (
+        8,
+        "find",
+        "WPHX7237: `Rest.get` handler `negative.RouteQueryBeforePathValue.find` takes `query` before the path value "
+        "`id`, but the path values come first. Fix: Move `query` after `id`.",
+    ),
+    "RouteQueryAfterBody": (
+        8,
+        "add",
+        "WPHX7237: `Rest.post` handler `negative.RouteQueryAfterBody.add` takes `query` after `body`, but the query "
+        "values come before the body. Fix: Move `query` before `body`.",
+    ),
+    "RouteRecordBesideQuery": (
+        8,
+        "find",
+        "WPHX7238: `Rest.get` handler `negative.RouteRecordBesideQuery.find` parameter `filter` has the record type "
+        "`negative.Filter`, but the request has one query string, which `query` already takes. Fix: Move the fields "
+        "of `filter` into the record of `query`.",
+    ),
+    "RouteQueryPathValue": (
+        8,
+        "find",
+        "WPHX7228: `Rest.get` handler `negative.RouteQueryPathValue.find` parameter `filter` has the record type "
+        "`negative.NegativeNote`, and the path `/notes/{query}` names `{query}`, so no parameter can take the name "
+        "`query` that receives the query string. Fix: Rename the path value `{query}` and its parameter, such as to "
+        "`{queryId}`.",
+    ),
+    "RouteQueryOptionalParameter": (
+        8,
+        "find",
+        "WPHX7034: `Rest.get` handler `negative.RouteQueryOptionalParameter.find` parameter `query` is optional, but "
+        "the generated PHP always passes the query values. Fix: Remove the `?` or the default value of `query`.",
+    ),
+    "RouteQueryNullable": (
+        8,
+        "find",
+        "WPHX7039: `Rest.get` handler `negative.RouteQueryNullable.find` parameter `query` has type "
+        "`Null<negative.NegativeNote>`, which may be null, but the generated PHP always passes the query values. Fix: "
+        "Change `Null<negative.NegativeNote>` to `negative.NegativeNote`.",
     ),
     # Where that fix cannot be followed: the handler already takes body, or the path names {body}.
     "RouteRecordBesideBody": (
@@ -3597,6 +3734,12 @@ namespace {
         {
             return $this->url;
         }
+
+        /** @return array<string, mixed> */
+        public function get_query_params(): array
+        {
+            return $this->query;
+        }
     }
 
     class WP_REST_Response
@@ -3765,6 +3908,27 @@ namespace Acme\Probe\Runtime {
         public static function move($id, $body)
         {
             self::$calls[] = 'move(' . var_export($id, true) . ', ' . json_encode(seen($body)) . ')';
+            return (object) array('id' => $id);
+        }
+
+        /** @return object */
+        public static function filter($query)
+        {
+            self::$calls[] = 'filter(' . json_encode(seen($query)) . ')';
+            return (object) array('id' => 1);
+        }
+
+        /** @return object */
+        public static function purge($id, $query)
+        {
+            self::$calls[] = 'purge(' . var_export($id, true) . ', ' . json_encode(seen($query)) . ')';
+            return (object) array('id' => $id);
+        }
+
+        /** @return object */
+        public static function edit($id, $query, $body)
+        {
+            self::$calls[] = 'edit(' . var_export($id, true) . ', ' . json_encode(seen($query)) . ', ' . json_encode(seen($body)) . ')';
             return (object) array('id' => $id);
         }
     }
@@ -3984,6 +4148,46 @@ namespace {
     )));
     $results['moveDoneText'] = $bodyError(\Acme\Probe\PrivateBridge::move(new \WP_REST_Request(array('id' => 9), array(), '{"done":"true"}', 'application/json')));
     $results['moveTextId'] = $bodyError(\Acme\Probe\PrivateBridge::move(new \WP_REST_Request(array('id' => '10'), array(), '{}', 'application/json')));
+    // Query values as WordPress hands them over after its args schema has
+    // converted them: ints and bools, not the query string's text. Each
+    // filter case changes one value of a query that matches.
+    $search = array('text' => 'soup', 'level' => 2, 'page' => 3, 'done' => false, 'shade' => 'light', 'open' => false, 'scope' => 'mine', 'limit' => 10);
+    $filterCases = array(
+        'filterAll' => $search,
+        'filterDefaults' => array('text' => 'soup', 'level' => -1),
+        // Names the route does not declare, such as the ones WordPress reads itself, are not read.
+        'filterOthers' => array('text' => 'soup', 'level' => -1, 'rest_route' => '/probe/v1/filter', '_fields' => 'id', 'colour' => 'red'),
+        // A null value is a value left out, as for WordPress's own required check.
+        'filterNulls' => array_merge($search, array('done' => null, 'limit' => null, 'page' => null)),
+        'filterMissing' => array(),
+        'filterMissingLevel' => array('text' => 'soup'),
+        'filterNullText' => array_merge($search, array('text' => null)),
+        'filterTextNumber' => array_merge($search, array('text' => 5)),
+        'filterTextList' => array_merge($search, array('text' => array('soup'))),
+        'filterTextBytes' => array_merge($search, array('text' => "\xff")),
+        'filterLevelText' => array_merge($search, array('level' => '2')),
+        'filterLevelOther' => array_merge($search, array('level' => 1)),
+        'filterPageText' => array_merge($search, array('page' => '3')),
+        'filterPageWide' => array_merge($search, array('page' => 2147483648)),
+        'filterDoneText' => array_merge($search, array('done' => 'true')),
+        'filterShadeCase' => array_merge($search, array('shade' => 'Dark')),
+        'filterOpenNumber' => array_merge($search, array('open' => 1)),
+        'filterScopeNumber' => array_merge($search, array('scope' => 7)),
+        'filterLimitFloat' => array_merge($search, array('limit' => 10.0)),
+    );
+    foreach ($filterCases as $label => $query) {
+        $results[$label] = $bodyError(\Acme\Probe\PrivateBridge::filter(new \WP_REST_Request(array(), $query)));
+    }
+    // DELETE /notes/{id}?force=true, and without force.
+    $results['purgeForce'] = $bodyError(\Acme\Probe\PrivateBridge::purge(new \WP_REST_Request(array('id' => 5), array('force' => true))));
+    $results['purgeDefault'] = $bodyError(\Acme\Probe\PrivateBridge::purge(new \WP_REST_Request(array('id' => 6), array())));
+    $results['purgeForceText'] = $bodyError(\Acme\Probe\PrivateBridge::purge(new \WP_REST_Request(array('id' => 7), array('force' => 'true'))));
+    $results['purgeTextId'] = $bodyError(\Acme\Probe\PrivateBridge::purge(new \WP_REST_Request(array('id' => '8'), array('force' => true))));
+    // A path value, the query values and the body: the query is checked before the body.
+    $results['editAll'] = $bodyError(\Acme\Probe\PrivateBridge::edit(new \WP_REST_Request(array('id' => 9), array('notify' => true), '{"title":"Soup"}', 'application/json')));
+    $results['editNoNotify'] = $bodyError(\Acme\Probe\PrivateBridge::edit(new \WP_REST_Request(array('id' => 10), array(), '{"title":"Stew"}', 'application/json')));
+    $results['editNotifyText'] = $bodyError(\Acme\Probe\PrivateBridge::edit(new \WP_REST_Request(array('id' => 11), array('notify' => 'yes'), '{}', 'application/json')));
+    $results['editNoTitle'] = $bodyError(\Acme\Probe\PrivateBridge::edit(new \WP_REST_Request(array('id' => 12), array('notify' => false), '{}', 'application/json')));
     $results['permission'] = \Acme\Probe\PrivateBridge::can_edit_posts(new \WP_REST_Request(array()));
     echo json_encode(array('calls' => \Acme\Probe\Runtime\Notes::$calls, 'checked' => $checked, 'results' => $results)), "\n";
 }
@@ -4032,6 +4236,19 @@ def invalid_field(field: str) -> dict[str, object]:
 
 NOT_AN_OBJECT = body_refused("rest_invalid_json", "The request body is not a JSON object.")
 
+# Query values reach Haxe as one record, HxAnon, with exactly the declared
+# fields in declaration order: the value sent, the default for a defaulted
+# field left out or null, and null for an optional field left out or null.
+# Other names in the query string are not read. A required value left out
+# or null answers rest_missing_callback_param that names every one, in
+# declaration order. A value that WordPress's args schema did not convert,
+# such as the text '2' for an Int or 'true' for a Bool, or another type,
+# answers rest_invalid_param that names it: a number or a list for a String,
+# a String that is not valid UTF-8, an Int outside an enum's constants or the
+# 32-bit range, a float for an Int, and an int for a Bool. Haxe is not called
+# for any of them; the query values are checked before the body and the path.
+FILTERED = 'filter({"HxAnon":{"text":%s,"level":%s,"page":%s,"done":%s,"shade":%s,"open":%s,"scope":%s,"limit":%s}})'
+
 REST_ADAPTER_BEHAVIOR = {
     "calls": [
         "show(7)",
@@ -4053,6 +4270,14 @@ REST_ADAPTER_BEHAVIOR = {
         'move(6, {"HxAnon":{"shelf":"Top","position":-2147483648,"done":false,"grid":null}})',
         'move(7, {"HxAnon":{"shelf":null,"position":null,"done":null,"grid":null}})',
         'move(12, {"HxAnon":{"shelf":null,"position":null,"done":null,"grid":{"Array_hx":[{"Array_hx":[1,2]},{"Array_hx":[]}]}}})',
+        FILTERED % ('"soup"', 2, 3, "false", '"light"', "false", '"mine"', 10),
+        FILTERED % ('"soup"', -1, 1, "null", '"dark"', "true", '"o\'clock"', "null"),
+        FILTERED % ('"soup"', -1, 1, "null", '"dark"', "true", '"o\'clock"', "null"),
+        FILTERED % ('"soup"', 2, 1, "null", '"light"', "false", '"mine"', "null"),
+        'purge(5, {"HxAnon":{"force":true}})',
+        'purge(6, {"HxAnon":{"force":false}})',
+        'edit(9, {"HxAnon":{"notify":true}}, {"HxAnon":{"title":"Soup"}})',
+        'edit(10, {"HxAnon":{"notify":null}}, {"HxAnon":{"title":"Stew"}})',
     ],
     "checked": ["edit_posts"],
     "results": {
@@ -4134,6 +4359,33 @@ REST_ADAPTER_BEHAVIOR = {
         "moveWidePosition": invalid_field("position"),
         "moveDoneText": invalid_field("done"),
         "moveTextId": {"error": "rest_invalid_param", "message": "Invalid parameter(s): id", "data": {"status": 400}},
+        "filterAll": {"response": 200, "data": {"id": 1}},
+        "filterDefaults": {"response": 200, "data": {"id": 1}},
+        "filterOthers": {"response": 200, "data": {"id": 1}},
+        "filterNulls": {"response": 200, "data": {"id": 1}},
+        "filterMissing": body_refused("rest_missing_callback_param", "Missing parameter(s): text, level"),
+        "filterMissingLevel": body_refused("rest_missing_callback_param", "Missing parameter(s): level"),
+        "filterNullText": body_refused("rest_missing_callback_param", "Missing parameter(s): text"),
+        "filterTextNumber": invalid_field("text"),
+        "filterTextList": invalid_field("text"),
+        "filterTextBytes": invalid_field("text"),
+        "filterLevelText": invalid_field("level"),
+        "filterLevelOther": invalid_field("level"),
+        "filterPageText": invalid_field("page"),
+        "filterPageWide": invalid_field("page"),
+        "filterDoneText": invalid_field("done"),
+        "filterShadeCase": invalid_field("shade"),
+        "filterOpenNumber": invalid_field("open"),
+        "filterScopeNumber": invalid_field("scope"),
+        "filterLimitFloat": invalid_field("limit"),
+        "purgeForce": {"response": 200, "data": {"id": 5}},
+        "purgeDefault": {"response": 200, "data": {"id": 6}},
+        "purgeForceText": invalid_field("force"),
+        "purgeTextId": invalid_field("id"),
+        "editAll": {"response": 200, "data": {"id": 9}},
+        "editNoNotify": {"response": 200, "data": {"id": 10}},
+        "editNotifyText": invalid_field("notify"),
+        "editNoTitle": body_refused("rest_missing_callback_param", "Missing parameter(s): title"),
         "permission": True,
     },
 }

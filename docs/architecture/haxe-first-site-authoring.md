@@ -404,10 +404,28 @@ runtime's own values (`HxAnon` for a record, `Array_hx::wrap` for an
 plan (`wordpress-hx-private-bodies`). WordPress's `rest_cookie_check_errors`
 runs a cookie request without the REST nonce as a visitor's, and the
 generated permission check reads only `current_user_can()`, so a logged-in
-browser's write needs the nonce for every method. Query parameters, typed
-error responses other than 404, `Float` and map values, more than one REST
-namespace per plugin, and a generated browser client remain separate
-surfaces.
+browser's write needs the nonce for every method.
+
+A handler of any method may also take the query string's values in a
+parameter named `query`, after the path values and before `body`: a record
+of `String`, `Int`, `Bool` and enum abstract fields, each required, optional
+(`?name`, read as null) or with a `@:default(value)`. The plan records them
+as the handler's `query`, a list of fields with a `presence`
+(`PluginQueryField`). The route registers each field as an `args` entry with
+its JSON schema type, an enum's constants, and `required` or `default`, so
+WordPress itself checks and converts the text of the query string before the
+permission check, answers 400 with its own codes, and describes the route in
+its REST index. The adapter reads only `get_query_params()`, because
+WordPress's required check also accepts a value from the body, applies the
+defaults, checks each type again, and builds the record as an `HxAnon`. A
+query field may not have the name of a path value or a body field, since
+WordPress keeps one schema per name, nor a name that WordPress reads itself
+(`rest_route`, names that start with `_`). The private compile checks the
+handler's real `query`, defaults included, against the plan
+(`wordpress-hx-private-queries`). Lists and `Float` values in the query
+string, typed error responses other than 404, `Float` and map values, more
+than one REST namespace per plugin, and a generated browser client remain
+separate surfaces.
 
 The third private behavior surface is an admin settings page. The author
 declares the settings as the fields of one class, and lists the class as a

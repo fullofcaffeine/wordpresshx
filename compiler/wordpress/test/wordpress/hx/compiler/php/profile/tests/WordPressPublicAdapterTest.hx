@@ -35,6 +35,7 @@ class WordPressPublicAdapterTest {
 		assertMetadataBlocks(profile);
 		assertPublicRouteArguments(profile);
 		assertWriteRouteMethods(profile);
+		assertQueryArguments(profile);
 	}
 
 	/** A static block registers from its block.json directory; a dynamic one may add a render callback. */
@@ -169,6 +170,80 @@ class WordPressPublicAdapterTest {
 		}
 		final routes = artifact.manifest().restRoutes;
 		assertEquals("CREATABLE,PUT,PATCH,DELETABLE", [for (route in routes) route.method].join(","), "write route manifest methods");
+	}
+
+	/**
+		Query values are `args` beside the path values: a `boolean`, an
+		`enum` of strings or integers, `required`, and a `default` of each
+		type, after the path value's schema. Expected PHP is written by hand
+		from the register_rest_route documentation and the JSON schema
+		keywords that `rest_get_allowed_schema_keywords` lists.
+	**/
+	static function assertQueryArguments(profile:Wp70PublicAdapterProfile):Void {
+		final valid = AcmeBooksAdapters.plan();
+		final plan = rebuild(valid, null, null, null, [
+			new WordPressRestRouteRegistration("acme-books/v1", "/books/(?P<id>\\d+)", Deletable, AcmeBooksAdapters.id("restBook"),
+				PermissionMethod(AcmeBooksAdapters.id("restPermission")), [
+					new WordPressRestArgument("id", RestInt32),
+					new WordPressRestArgument("force", RestBoolean, RestDefaultBool(false)),
+					new WordPressRestArgument("text", RestString, RestRequired),
+					new WordPressRestArgument("page", RestInt32, RestDefaultInt(-1)),
+					new WordPressRestArgument("shade", RestStringEnum(["light", "o'clock"]), RestDefaultString("o'clock")),
+					new WordPressRestArgument("rank", RestIntEnum([-1, 2])),
+					new WordPressRestArgument("sort", RestString, RestDefaultString("title"))
+				])
+		]);
+		final adapter = profile.emitPlugin(plan).file("includes/PublicAdapters.php").source;
+		final expected = [
+			"\t\t\t'args'                => array(",
+			"\t\t\t\t'id'    => array(",
+			"\t\t\t\t\t'type'    => 'integer',",
+			"\t\t\t\t\t'minimum' => -2147483648,",
+			"\t\t\t\t\t'maximum' => 2147483647,",
+			"\t\t\t\t),",
+			"\t\t\t\t'force' => array(",
+			"\t\t\t\t\t'type'    => 'boolean',",
+			"\t\t\t\t\t'default' => false,",
+			"\t\t\t\t),",
+			"\t\t\t\t'text'  => array(",
+			"\t\t\t\t\t'type'     => 'string',",
+			"\t\t\t\t\t'required' => true,",
+			"\t\t\t\t),",
+			"\t\t\t\t'page'  => array(",
+			"\t\t\t\t\t'type'    => 'integer',",
+			"\t\t\t\t\t'minimum' => -2147483648,",
+			"\t\t\t\t\t'maximum' => 2147483647,",
+			"\t\t\t\t\t'default' => -1,",
+			"\t\t\t\t),",
+			"\t\t\t\t'shade' => array(",
+			"\t\t\t\t\t'type'    => 'string',",
+			"\t\t\t\t\t'enum'    => array(",
+			"\t\t\t\t\t\t'light',",
+			"\t\t\t\t\t\t'o\\'clock',",
+			"\t\t\t\t\t),",
+			"\t\t\t\t\t'default' => 'o\\'clock',",
+			"\t\t\t\t),",
+			"\t\t\t\t'rank'  => array(",
+			"\t\t\t\t\t'type' => 'integer',",
+			"\t\t\t\t\t'enum' => array(",
+			"\t\t\t\t\t\t-1,",
+			"\t\t\t\t\t\t2,",
+			"\t\t\t\t\t),",
+			"\t\t\t\t),",
+			"\t\t\t\t'sort'  => array(",
+			"\t\t\t\t\t'type'    => 'string',",
+			"\t\t\t\t\t'default' => 'title',",
+			"\t\t\t\t),",
+			"\t\t\t),",
+			"\t\t) );"
+		].join("\n");
+		if (adapter.indexOf(expected) < 0) {
+			throw "query argument registration differs from the hand-written PHP:\n" + adapter;
+		}
+		assertThrows(() -> new WordPressRestArgument("shade", RestStringEnum(["light"]), RestDefaultString("dark")), "enum default outside its values");
+		assertThrows(() -> new WordPressRestArgument("page", RestInt32, RestDefaultString("1")), "default of another type");
+		assertThrows(() -> new WordPressRestArgument("shade", RestStringEnum([])), "enum without values");
+		assertThrows(() -> new WordPressRestArgument("rank", RestIntEnum([1, 1])), "enum with a repeated value");
 	}
 
 	static function assertArtifactsEqual(first:WordPressPublicAdapterArtifact, second:WordPressPublicAdapterArtifact):Void {

@@ -21,8 +21,12 @@ import wordpresshx.plan.PluginPlan;
 	`Int` in a field, in an array, and in a nested record. Then a `POST` route
 	whose handler takes a JSON body with required, optional, list, enum
 	and nested-record fields, and a `PATCH` route whose handler takes a path
-	value and a body whose fields are all optional. The registration
-	(`registerRestRoutes`) is checked by the compiler profile's own test.
+	value and a body whose fields are all optional. Then routes whose
+	handlers take query values: a `GET` route with required, optional and
+	defaulted fields of every query type, a `DELETE` route with a path value
+	and a defaulted `force`, and a `PUT` route with a path value, query
+	values and a body. The registration (`registerRestRoutes`) is checked
+	by the compiler profile's own test.
 **/
 final class PrintRestAdapters {
 	static function main():Void {
@@ -30,6 +34,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "show",
 			parameters: [{name: "id", type: HookInt}],
+			query: null,
 			body: null,
 			settings: [],
 			response: ResponseRecord([
@@ -44,6 +49,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "status",
 			parameters: [],
+			query: null,
 			body: null,
 			settings: [],
 			response: ResponseRecord([{name: "ok", type: ResponseValue(HookBool)}]),
@@ -54,6 +60,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "greet",
 			parameters: [{name: "name", type: HookString}],
+			query: null,
 			body: null,
 			settings: [],
 			response: ResponseRecord([{name: "message", type: ResponseValue(HookString)}]),
@@ -64,6 +71,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "find",
 			parameters: [{name: "id", type: HookInt}],
+			query: null,
 			body: null,
 			settings: [],
 			response: ResponseRecord([
@@ -78,6 +86,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "recent",
 			parameters: [],
+			query: null,
 			body: null,
 			settings: [],
 			response: ResponseList(ResponseRecord([
@@ -92,6 +101,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "summary",
 			parameters: [],
+			query: null,
 			body: null,
 			settings: [],
 			response: ResponseRecord([
@@ -114,6 +124,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "palette",
 			parameters: [],
+			query: null,
 			body: null,
 			settings: [],
 			response: ResponseRecord([
@@ -135,6 +146,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "create",
 			parameters: [],
+			query: null,
 			body: [
 				{name: "title", type: ResponseValue(HookString), optional: false},
 				{name: "note", type: ResponseValue(HookString), optional: true},
@@ -160,6 +172,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "move",
 			parameters: [{name: "id", type: HookInt}],
+			query: null,
 			body: [
 				{name: "shelf", type: ResponseValue(HookString), optional: true},
 				{name: "position", type: ResponseValue(HookInt), optional: true},
@@ -170,6 +183,53 @@ final class PrintRestAdapters {
 			response: ResponseRecord([{name: "id", type: ResponseValue(HookInt)}]),
 			nullable: false,
 			location: range(35, 2, 37, 3)
+		};
+		// filter(query:{text:String, level:Level, page:Int = 1, ?done:Bool, shade:Shade = dark, open:Bool = true, scope:String = "o'clock", ?limit:Int}).
+		final filter:PluginRouteHandler = {
+			className: "probe.Notes",
+			methodName: "filter",
+			parameters: [],
+			query: [
+				{name: "text", type: ResponseValue(HookString), presence: QueryRequired},
+				{name: "level", type: ResponseIntEnum([-1, 2]), presence: QueryRequired},
+				{name: "page", type: ResponseValue(HookInt), presence: QueryDefault(DefaultInt(1))},
+				{name: "done", type: ResponseValue(HookBool), presence: QueryOptional},
+				{name: "shade", type: ResponseStringEnum(["light", "dark"]), presence: QueryDefault(DefaultString("dark"))},
+				{name: "open", type: ResponseValue(HookBool), presence: QueryDefault(DefaultBool(true))},
+				{name: "scope", type: ResponseValue(HookString), presence: QueryDefault(DefaultString("o'clock"))},
+				{name: "limit", type: ResponseValue(HookInt), presence: QueryOptional}
+			],
+			body: null,
+			settings: [],
+			response: ResponseRecord([{name: "id", type: ResponseValue(HookInt)}]),
+			nullable: false,
+			location: range(39, 2, 41, 3)
+		};
+		// purge(id:Int, query:{force:Bool = false}): `DELETE /notes/{id}?force=true`.
+		final purge:PluginRouteHandler = {
+			className: "probe.Notes",
+			methodName: "purge",
+			parameters: [{name: "id", type: HookInt}],
+			query: [
+				{name: "force", type: ResponseValue(HookBool), presence: QueryDefault(DefaultBool(false))}
+			],
+			body: null,
+			settings: [],
+			response: ResponseRecord([{name: "id", type: ResponseValue(HookInt)}]),
+			nullable: false,
+			location: range(43, 2, 45, 3)
+		};
+		// edit(id:Int, query:{?notify:Bool}, body:{title:String}): a path value, then the query values, then the body.
+		final edit:PluginRouteHandler = {
+			className: "probe.Notes",
+			methodName: "edit",
+			parameters: [{name: "id", type: HookInt}],
+			query: [{name: "notify", type: ResponseValue(HookBool), presence: QueryOptional}],
+			body: [{name: "title", type: ResponseValue(HookString), optional: false}],
+			settings: [],
+			response: ResponseRecord([{name: "id", type: ResponseValue(HookInt)}]),
+			nullable: false,
+			location: range(47, 2, 49, 3)
 		};
 		final routes:Array<PluginRoute> = [
 			{
@@ -234,6 +294,27 @@ final class PrintRestAdapters {
 				path: "/notes/(?P<id>\\d+)",
 				permission: RouteCapability("edit_posts"),
 				handler: move
+			},
+			{
+				method: RouteGet,
+				namespace: "probe/v1",
+				path: "/filter",
+				permission: RoutePublic,
+				handler: filter
+			},
+			{
+				method: RouteDelete,
+				namespace: "probe/v1",
+				path: "/notes/(?P<id>\\d+)",
+				permission: RouteCapability("edit_posts"),
+				handler: purge
+			},
+			{
+				method: RoutePut,
+				namespace: "probe/v1",
+				path: "/notes/(?P<id>\\d+)",
+				permission: RouteCapability("edit_posts"),
+				handler: edit
 			}
 		];
 		final plan:PluginPlan = {
@@ -283,6 +364,9 @@ final class PrintRestAdapters {
 			PluginRestAdapter.handlerMethod(plan, palette, privateClass, _ -> throw "no settings"),
 			PluginRestAdapter.handlerMethod(plan, create, privateClass, _ -> throw "no settings"),
 			PluginRestAdapter.handlerMethod(plan, move, privateClass, _ -> throw "no settings"),
+			PluginRestAdapter.handlerMethod(plan, filter, privateClass, _ -> throw "no settings"),
+			PluginRestAdapter.handlerMethod(plan, purge, privateClass, _ -> throw "no settings"),
+			PluginRestAdapter.handlerMethod(plan, edit, privateClass, _ -> throw "no settings"),
 			PluginRestAdapter.itemsMethod("\\Acme\\Probe\\Runtime\\Array_hx", source),
 			PluginRestAdapter.permissionMethod("edit_posts", source)
 		];

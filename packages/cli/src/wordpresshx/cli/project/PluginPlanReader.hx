@@ -651,6 +651,7 @@ class PluginPlanReader {
 			if (pathParameters.length != groups.length) {
 				invalid("plugin route path " + route.path + " has a named group that handler " + handler.identity() + " does not accept");
 			}
+			checkQuery(handler);
 			final previous = handlers.get(handler.identity());
 			if (previous == null) {
 				final adapterMethod = PhpTargetRules.adapterMethodKey(handler.methodName);
@@ -660,6 +661,7 @@ class PluginPlanReader {
 				adapterMethods.set(adapterMethod, handler.identity());
 				handlers.set(handler.identity(), handler);
 			} else if (!sameList(previous.parameters, handler.parameters)
+				|| !sameQuery(previous.query, handler.query)
 				|| !sameBody(previous.body, handler.body)
 				|| !sameSettings(previous.settings, handler.settings)
 				|| !sameResponse(previous.response, handler.response)
@@ -796,6 +798,74 @@ class PluginPlanReader {
 					}
 				}
 				true;
+			case _: false;
+		};
+	}
+
+	/**
+		A route's query values: fields with unique Haxe identifiers as names
+		that WordPress does not read itself, each a `String`, `Int`, `Bool` or
+		enum abstract value with a default of its type, and none with the
+		name of a path value or a body field, since WordPress keeps one
+		`args` schema per name.
+	**/
+	static function checkQuery(handler:PluginRouteHandler):Void {
+		final query = handler.query;
+		if (query == null) {
+			return;
+		}
+		if (query.length == 0) {
+			invalid("plugin route handler query record has no fields");
+		}
+		final names = new Map<String, Bool>();
+		for (field in query) {
+			if (!PluginPlanRules.haxeIdentifier(field.name) || names.exists(field.name)) {
+				invalid("plugin route handler query field name is not a unique Haxe identifier");
+			}
+			names.set(field.name, true);
+			if (RestRules.reservedQueryName(field.name)) {
+				invalid("plugin route handler query field " + field.name + " has a name that WordPress reads itself");
+			}
+			if (!RestRules.queryValueType(field.type)) {
+				invalid("plugin route handler query field " + field.name + " must hold a String, Int, Bool or enum abstract value");
+			}
+			checkResponse(field.type);
+			switch field.presence {
+				case QueryDefault(value) if (!RestRules.queryDefaultFits(field.type, value)):
+					invalid("plugin route handler query field " + field.name + " has a default that is not a value of its type");
+				case QueryDefault(_) | QueryRequired | QueryOptional:
+			}
+			final body = handler.body;
+			if (Lambda.exists(handler.parameters, parameter -> parameter.name == field.name)
+				|| (body != null && Lambda.exists(body, bodyField -> bodyField.name == field.name))) {
+				invalid("plugin route handler query field " + field.name + " has the name of a path value or a body field");
+			}
+		}
+	}
+
+	static function sameQuery(left:Null<Array<PluginQueryField>>, right:Null<Array<PluginQueryField>>):Bool {
+		if (left == null || right == null) {
+			return left == null && right == null;
+		}
+		if (left.length != right.length) {
+			return false;
+		}
+		for (index in 0...left.length) {
+			if (left[index].name != right[index].name
+				|| !samePresence(left[index].presence, right[index].presence)
+				|| !sameResponse(left[index].type, right[index].type)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	static function samePresence(left:PluginQueryPresence, right:PluginQueryPresence):Bool {
+		return switch [left, right] {
+			case [QueryRequired, QueryRequired] | [QueryOptional, QueryOptional]: true;
+			case [QueryDefault(DefaultString(a)), QueryDefault(DefaultString(b))]: a == b;
+			case [QueryDefault(DefaultInt(a)), QueryDefault(DefaultInt(b))]: a == b;
+			case [QueryDefault(DefaultBool(a)), QueryDefault(DefaultBool(b))]: a == b;
 			case _: false;
 		};
 	}
