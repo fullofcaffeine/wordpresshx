@@ -499,7 +499,7 @@ class PrivateBridge {
 			'limit' => true,
 		) ) );
 		if ( array() !== $sent ) {
-			return new \WP_Error( 'rest_invalid_param', 'Query value(s) sent in the request body: ' . \implode( ', ', $sent ), array(
+			return new \WP_Error( 'rest_invalid_param', 'Query value(s) sent in the request body: ' . \implode( ', ', $sent ) . '. Send them in the query string.', array(
 				'status' => 400,
 			) );
 		}
@@ -588,7 +588,7 @@ class PrivateBridge {
 			'force' => true,
 		) ) );
 		if ( array() !== $sent ) {
-			return new \WP_Error( 'rest_invalid_param', 'Query value(s) sent in the request body: ' . \implode( ', ', $sent ), array(
+			return new \WP_Error( 'rest_invalid_param', 'Query value(s) sent in the request body: ' . \implode( ', ', $sent ) . '. Send them in the query string.', array(
 				'status' => 400,
 			) );
 		}

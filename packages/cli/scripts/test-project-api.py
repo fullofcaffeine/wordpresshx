@@ -750,8 +750,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "add",
         "WPHX7224: `Rest.post` handler `negative.RouteRecordNotBody.add` parameter `note` has the record type "
         "`negative.NegativeNote` and is not in the path `/notes`; only the parameters named `body` and `query` take "
-        "the JSON body and the query string. Fix: Rename `note` to `body` for the JSON body, or to `query` for the "
-        "query string.",
+        "the JSON body and the query string. Fix: Rename `note` to `body`.",
     ),
     # A GET route has no body, so its one record parameter is the query.
     "RouteRecordNotQuery": (
@@ -780,16 +779,16 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RouteQueryFloat": (
         8,
         "find",
-        "WPHX7231: `Rest.get` handler `negative.RouteQueryFloat.find` query field `min` has type `Float`, which a "
-        "query string cannot carry. Fix: Change `Float` to `String`, `Int`, `Bool` or an enum abstract over `String` "
-        "or `Int`.",
+        "WPHX7231: `Rest.get` handler `negative.RouteQueryFloat.find` query field `min` has type `Float`, which "
+        "WordPressHx does not read from a query string yet. Fix: Change `min` to a `String`, `Int`, `Bool` or enum "
+        "abstract; for a list, take one `String` such as `?min=1,2` and split it in the handler.",
     ),
     "RouteQueryArray": (
         8,
         "find",
-        "WPHX7231: `Rest.get` handler `negative.RouteQueryArray.find` query field `ids` has type `Array<Int>`, which a "
-        "query string cannot carry. Fix: Change `Array<Int>` to `String`, `Int`, `Bool` or an enum abstract over "
-        "`String` or `Int`.",
+        "WPHX7231: `Rest.get` handler `negative.RouteQueryArray.find` query field `ids` has type `Array<Int>`, which "
+        "WordPressHx does not read from a query string yet. Fix: Change `ids` to a `String`, `Int`, `Bool` or enum "
+        "abstract; for a list, take one `String` such as `?ids=1,2` and split it in the handler.",
     ),
     "RouteQueryNullableField": (
         8,
@@ -804,7 +803,22 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "add",
         "WPHX7239: `Rest.post` handler `negative.RouteBodyDefault.add` body field `pinned` has a `@:default`, but only a "
         "query field has one: a body field that the request leaves out is missing, or null when it is written `?pinned`. "
-        "Fix: Remove the `@:default` of `pinned`.",
+        "Fix: Remove the default of `pinned`.",
+    ),
+    # Metadata without the colon is not @:default, and would leave the field required.
+    "RouteBodyDefaultNoColon": (
+        8,
+        "add",
+        "WPHX7239: `Rest.post` handler `negative.RouteBodyDefaultNoColon.add` body field `pinned` has `@default(false)`, "
+        "but only a query field has a default, written `@:default`: a body field that the request leaves out is missing, "
+        "or null when it is written `?pinned`. Fix: Remove the default of `pinned`.",
+    ),
+    "RouteQueryDefaultNoColon": (
+        8,
+        "find",
+        "WPHX7240: `Rest.get` handler `negative.RouteQueryDefaultNoColon.find` query field `page` has `@default(1)`, "
+        "without the colon of `@:default`, which WordPressHx does not read, so the request would have to send `page`. "
+        "Fix: Write `@:default(1)`.",
     ),
     # WordPress registers one schema per name for the path, the query string and the body.
     "RouteQueryFieldNamedLikePath": (
@@ -812,7 +826,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "find",
         "WPHX7232: `Rest.get` handler `negative.RouteQueryFieldNamedLikePath.find` query field `id` has the name of the "
         "path value `{id}`, but WordPress checks a path value and a query value of one name against one schema. Fix: "
-        "Rename the field `id` of the query record.",
+        "Rename the field `id` of the query record, such as to `idFilter`.",
     ),
     "RouteQueryFieldNamedLikeBody": (
         8,
@@ -863,7 +877,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "find",
         "WPHX7236: `Rest.get` handler `negative.RouteQueryDefaultOptional.find` query field `page` has a `@:default` "
         "and is optional, but the handler reads the default, never null, when the request leaves it out. Fix: Remove "
-        "the `?` or `@:optional` of `page`.",
+        "the `?` of `page`, or remove its `@:default` to read null.",
     ),
     "RouteQueryBeforePathValue": (
         8,
@@ -4300,7 +4314,7 @@ def query_missing(*names: str) -> dict[str, object]:
 
 
 def in_body(*names: str) -> dict[str, object]:
-    return body_refused("rest_invalid_param", "Query value(s) sent in the request body: " + ", ".join(names))
+    return body_refused("rest_invalid_param", "Query value(s) sent in the request body: " + ", ".join(names) + ". Send them in the query string.")
 
 
 FILTERED = 'filter({"HxAnon":{"text":%s,"level":%s,"page":%s,"done":%s,"shade":%s,"open":%s,"scope":%s,"limit":%s}})'

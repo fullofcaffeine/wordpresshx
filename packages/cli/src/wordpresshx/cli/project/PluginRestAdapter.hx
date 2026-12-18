@@ -177,7 +177,7 @@ class PluginRestAdapter {
 				])
 			])),
 			PhpIf(PhpBinop("!==", PhpLongArray([]), PhpVar("sent")), [
-				PhpReturn(namedError("rest_invalid_param", "Query value(s) sent in the request body: ", "sent", false))
+				PhpReturn(namedError("rest_invalid_param", "Query value(s) sent in the request body: ", "sent", false, ". Send them in the query string."))
 			])
 		];
 		for (statement in [
@@ -420,18 +420,20 @@ class PluginRestAdapter {
 
 	/**
 		A 400 `WP_Error` whose message is `prefix` and the names in the list
-		variable `names`, joined by `, `, as WordPress lists route arguments;
+		variable `names`, joined by `, `, as WordPress lists route arguments,
+		then `suffix`;
 		with `params`, the list itself too, as WordPress's own
 		`rest_missing_callback_param` has it.
 	**/
-	static function namedError(code:String, prefix:String, names:String, params:Bool):PhpExpr {
+	static function namedError(code:String, prefix:String, names:String, params:Bool, suffix:String = ""):PhpExpr {
 		final data = [entry("status", PhpInt(400))];
 		if (params) {
 			data.push(entry("params", PhpVar(names)));
 		}
+		final listed = PhpBinop(".", PhpString(prefix), PhpFunctionCall("\\implode", [PhpString(", "), PhpVar(names)]));
 		return PhpNew("\\WP_Error", [
 			PhpString(code),
-			PhpBinop(".", PhpString(prefix), PhpFunctionCall("\\implode", [PhpString(", "), PhpVar(names)])),
+			suffix == "" ? listed : PhpBinop(".", listed, PhpString(suffix)),
 			PhpLongArray(data)
 		]);
 	}

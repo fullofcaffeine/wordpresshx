@@ -709,9 +709,12 @@ final class Rest {
 		that value when it is left out. The route registers each field as an
 		`args` entry, so WordPress converts `?page=2` to the `Int` 2 and
 		answers 400 for a value that is missing or of another type, naming
-		it, before the permission check and the handler run. A field may not
-		have the name of a path value, a body field, `rest_route`, or a name
-		that starts with `_`, which WordPress reads itself.
+		it, before the permission check and the handler run. WordPress's
+		rules apply: `5.0` and `1e1` are integers, `TRUE` is a boolean, and
+		an empty `?page=` or `?force=` is a 400. The query key is the field's
+		name exactly: `final per_page:Int` reads `?per_page=20`. A field may
+		not have the name of a path value, a body field, `rest_route`, or a
+		name that starts with `_`, which WordPress reads itself.
 
 		The handler returns a record of `String`, `Int`, and `Bool` fields,
 		which WordPress sends as a JSON object with status 200. A handler that
@@ -5573,7 +5576,8 @@ final class WordPress {
 								+ "` has the name of the path value `{"
 								+ field.name
 								+ "}`, but WordPress checks a path value and a query value of one name against one schema",
-								field.name, expression.pos);
+								field.name, field.name
+								+ "Filter", expression.pos);
 						}
 					}
 					query = fields;
@@ -5696,8 +5700,7 @@ final class WordPress {
 		}
 		final only = bodyFree
 			&& queryFree ? "the parameters named `body` and `query` take the JSON body and the query string" : bodyFree ? "the parameter named `body` takes the JSON body" : "the parameter named `query` takes the query string";
-		final fix = bodyFree
-			&& queryFree ? "`body` for the JSON body, or to `query` for the query string" : bodyFree ? "`body`" : "`query`";
+		final fix = bodyFree ? BODY_PARAMETER : QUERY_PARAMETER;
 		PluginErrors.RecordParameterName.fail(record + " and is not in the path `" + PluginError.quote(template) + "`; only " + only, name, fix, position);
 	}
 
@@ -5766,6 +5769,21 @@ final class WordPress {
 			}
 			final optional = field.meta.has(":optional");
 			final type = queryValue(optional ? withoutNull(field.type) : field.type, field.name, role, handler, place, position);
+			for (entry in field.meta.extract("default")) {
+				// Haxe keeps metadata without a colon for macros; WordPressHx reads only @:default.
+				final values = [for (parameter in entry.params) ExprTools.toString(parameter)].join(", ");
+				PluginErrors.QueryDefaultWithoutColon.fail(role
+					+ " "
+					+ place
+					+ " has `@default("
+					+ PluginError.quote(values)
+					+ ")`, without the colon of `@:default`, which WordPressHx does not read, so the request would have to send `"
+					+ field.name
+					+ "`",
+					"@:default("
+					+ PluginError.quote(values)
+					+ ")", position);
+			}
 			final defaults = field.meta.extract(":default");
 			final presence = if (defaults.length == 0) {
 				optional ? QueryOptional : QueryRequired;
@@ -5828,7 +5846,7 @@ final class WordPress {
 			case _:
 		}
 		if (!isQueryValue(type)) {
-			PluginErrors.QueryValueType.fail(subject + ", which a query string cannot carry", shown, position);
+			PluginErrors.QueryValueType.fail(subject + ", which WordPressHx does not read from a query string yet", name, position);
 		}
 		return responseType(type, role, handler, place, position, false);
 	}
@@ -6018,6 +6036,17 @@ final class WordPress {
 		field in the report.
 	**/
 	static function bodyFieldDefault(field:ClassField, subject:String, position:Position):Void {
+		for (entry in field.meta.extract("default")) {
+			final values = [for (parameter in entry.params) ExprTools.toString(parameter)].join(", ");
+			PluginErrors.BodyFieldDefault.fail(subject
+				+ " has `@default("
+				+ PluginError.quote(values)
+				+
+				")`, but only a query field has a default, written `@:default`: a body field that the request leaves out is missing, or null when it is written `?"
+				+ field.name
+				+ "`",
+				field.name, position);
+		}
 		if (field.meta.has(":default")) {
 			PluginErrors.BodyFieldDefault.fail(subject
 				+ " has a `@:default`, but only a query field has one: a body field that the request leaves out is missing, or null when it is written `?"

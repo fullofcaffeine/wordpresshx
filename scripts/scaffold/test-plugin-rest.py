@@ -1806,7 +1806,7 @@ def not_of_type(name: str, schema_type: str) -> tuple[str, str, str, object]:
 
 
 def in_body(name: str) -> dict[str, object]:
-    return {"code": "rest_invalid_param", "message": "Query value(s) sent in the request body: " + name, "data": {"status": 400}}
+    return {"code": "rest_invalid_param", "message": "Query value(s) sent in the request body: " + name + ". Send them in the query string.", "data": {"status": 400}}
 
 
 IN_BODY_TEXT = in_body("text")
