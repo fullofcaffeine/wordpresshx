@@ -413,7 +413,8 @@ def main() -> None:
             elif elapsed > INTERRUPT_LIMIT_S:
                 problems.append(f"wphx dev took {elapsed:.1f} s to exit, more than {INTERRUPT_LIMIT_S:.0f} s")
             # Every event of the interrupted session passes the event contract, and the run ends with its exit status.
-            second.reader.join(timeout=5)
+            if status is not None:
+                second.read_to_end()
             problems.extend(second.invalid)
             if status is not None and not second.invalid:
                 try:

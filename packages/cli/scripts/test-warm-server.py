@@ -255,6 +255,53 @@ CONTRACT = load_contract()
 EVENT_VALIDATOR = CONTRACT.ClosedSchemaValidator(json.loads((REPOSITORY / "schemas/cli-event.schema.json").read_text()))
 
 
+def compile_server_groups(project: Path) -> list[int]:
+    """The process groups of the `haxe --wait` processes whose working directory is `project`.
+
+    `wphx dev` starts its compile server there, in a process group of its own: the Lix shim and the real Haxe
+    server that the shim starts. Other programs' servers (an editor's, another worktree's) run elsewhere."""
+    listing = subprocess.run(["ps", "-A", "-o", "pid=,pgid=,args="], text=True, capture_output=True, check=True)
+    candidates: dict[int, int] = {}
+    for line in listing.stdout.splitlines():
+        fields = line.split(None, 2)
+        if len(fields) == 3 and "--wait" in fields[2].split():
+            candidates[int(fields[0])] = int(fields[1])
+    if not candidates:
+        return []
+    directories: dict[int, str] = {}
+    if sys.platform.startswith("linux"):
+        for pid in candidates:
+            try:
+                directories[pid] = os.readlink(f"/proc/{pid}/cwd")
+            except OSError:
+                pass
+    else:
+        found = subprocess.run(
+            ["lsof", "-a", "-d", "cwd", "-p", ",".join(str(pid) for pid in candidates), "-Fn"],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        current: int | None = None
+        for line in found.stdout.splitlines():
+            if line.startswith("p"):
+                current = int(line[1:])
+            elif line.startswith("n") and current is not None:
+                directories[current] = line[1:]
+    root = str(project.resolve())
+    return sorted({candidates[pid] for pid, directory in directories.items() if directory == root})
+
+
+def group_alive(group: int) -> bool:
+    try:
+        os.killpg(group, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
 class Session:
     """`wphx dev --services=none --json`, with its event stream read in the background.
 
@@ -272,6 +319,7 @@ class Session:
         # Why each event that fails the event contract fails it.
         self.invalid: list[str] = []
         self.roots = (str(Path.home()), str(project), str(project.resolve()))
+        self.project = project
         self.condition = threading.Condition()
         self.process = subprocess.Popen(
             executable + ["dev", "--services=none", "--json"],
@@ -347,17 +395,44 @@ class Session:
             raise CONTRACT.ContractError("wphx dev --json printed events that fail the event contract:\n" + "\n".join(self.invalid))
 
     def stop(self) -> int:
+        """Ctrl-C, as a terminal sends it; the exit status. wphx dev must stop its compile server: one left running in
+        the project is killed here and fails the test, unless wphx dev did not exit in time and was killed."""
         if self.process.poll() is None:
             os.killpg(self.process.pid, signal.SIGINT)
+        killed = False
         try:
             status = self.process.wait(timeout=60)
         except subprocess.TimeoutExpired:
+            # SIGKILL ends wphx dev without its shutdown, and its compile server leads a group of its own.
             os.killpg(self.process.pid, signal.SIGKILL)
             status = self.process.wait()
-        # The last events, such as command-completed, are read once the process has ended.
-        self.reader.join(timeout=5)
+            killed = True
+        left = compile_server_groups(self.project)
+        # wphx dev sends its server SIGKILL as it exits; the kernel ends the processes when it next runs them.
+        deadline = time.monotonic() + (0 if killed else 10)
+        while left and time.monotonic() < deadline:
+            time.sleep(0.05)
+            left = [group for group in left if group_alive(group)]
+        for group in left:
+            try:
+                os.killpg(group, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        self.read_to_end()
         self.fail_on_invalid_events()
+        if left and not killed:
+            raise SystemExit(f"wphx dev exited {status} and left its compile server running (process groups {left}); the test killed it")
         return status
+
+    def read_to_end(self) -> None:
+        """After the process ended: wait until the reader reaches the end of stdout.
+
+        The last events, such as command-completed, can still be in the pipe when the process has exited, and a
+        loaded machine can take seconds to schedule the reader. The pipe closes once wphx dev has exited, since
+        nothing it starts shares it; the limit only reports a pipe that stays open."""
+        self.reader.join(timeout=60)
+        if self.reader.is_alive():
+            raise SystemExit("the stdout of wphx dev was still open 60 s after it exited: a process it started holds it")
 
 
 def without_quality_gate(manifest: dict[str, object]) -> dict[str, object]:

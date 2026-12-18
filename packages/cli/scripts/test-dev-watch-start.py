@@ -22,21 +22,21 @@ again.
 The test makes that gap long and certain on every system. It starts `wphx dev`
 with a Node `--import` module that wraps `fs.watch` as macOS behaves, with a
 longer gap: each subscription made or closed makes every subscription drop
-its events for the next 5 s. The module also records each subscription in a log, so the test
-knows that it took effect. Expected results, written by hand, in one session:
+its events for the next 5 s. The module also records each subscription made
+or closed in a log, so the test knows that it took effect. Expected results,
+written by hand, in one session:
 
 1. A comment saved 2.5 s after `watch-ready`, inside that gap if `wphx dev`
    said `watch-ready` before its subscriptions reported events: exactly one
    `change-detected` that names the file, one `rebuild-scheduled`, and a
    `build-published`.
 2. An empty directory made in the source folder: `wphx dev` subscribes to it
-   (the log grows), which starts a new gap. A comment saved right after the
-   directory's `change-detected` event, inside that gap: exactly one
-   `change-detected` that names the file, one `rebuild-scheduled`, and a
-   `build-published`.
-3. That directory removed: `wphx dev` closes its subscription, which starts
-   a new gap. A comment saved right after the removal's `change-detected`
-   event, inside that gap: built once, as above.
+   (the log names it), which starts a new gap. A comment saved right after
+   that subscription, inside that gap: exactly one `change-detected` that
+   names the file, one `rebuild-scheduled`, and a `build-published`.
+3. That directory removed: `wphx dev` closes its subscription (the log names
+   it), which starts a new gap. A comment saved right after that, inside the
+   gap: built once, as above.
 4. Ctrl-C stops `wphx dev` (exit 130) and leaves no directory of its
    event check (`wordpresshx-watch-probe-*`) in its temporary directory.
 
@@ -48,6 +48,17 @@ Two more sessions cover the check's other ends:
    on; Ctrl-C exits 130 and leaves no check directory.
 6. Ctrl-C while the first check waits out the 5 s gap: exit 130, no
    `watch-ready`, and no check directory left.
+
+A last session covers events lost long after the subscriptions report
+events. Node on macOS gets file events from fseventsd, which serves every
+process of the machine; on a Mac at load average 30 to 40 it reported single
+writes into a directory watched for minutes 1.6 to 19.5 s late, or not within
+60 s. `wphx dev` therefore also compares the file times of its inputs every
+half second (WatchGraph.checkTimes):
+
+7. A module that drops every event of the source folder, as if fseventsd
+   never delivered them: a comment saved there long after `watch-ready` is
+   still built once, as in 1.
 """
 
 from __future__ import annotations
@@ -109,7 +120,7 @@ const realWatch = fs.watch;
 let deafUntil = 0;
 fs.watch = function (target, options, listener) {
   deafUntil = performance.now() + gapMs;
-  fs.appendFileSync(log, String(target) + "\\n");
+  fs.appendFileSync(log, "watch " + String(target) + "\\n");
   const callback = typeof options === "function" ? options : listener;
   const muted = mute !== "" && String(target).includes(mute);
   const filtered = (...values) => {
@@ -122,6 +133,7 @@ fs.watch = function (target, options, listener) {
   const close = watcher.close.bind(watcher);
   watcher.close = () => {
     deafUntil = performance.now() + gapMs;
+    fs.appendFileSync(log, "close " + String(target) + "\\n");
     close();
   };
   return watcher;
@@ -183,7 +195,7 @@ def main() -> None:
             check(name, problems)
 
         def subscriptions() -> int:
-            return len(log.read_text(encoding="utf-8").splitlines())
+            return len([line for line in log.read_text(encoding="utf-8").splitlines() if line.startswith("watch ")])
 
         def save(note: str) -> int:
             """Write Kitchen.hx with the comment `// note <note>`; return the index of the next event."""
@@ -203,14 +215,18 @@ def main() -> None:
                     raise
                 return None
 
-        def folder_reported(before: int) -> None:
-            """Wait for the change-detected event of the extra folder, which wphx dev reports after it subscribed again."""
-            session.wait_for(
-                lambda value: value.get("event") == "change-detected"
-                and any(path.startswith(str(SOURCE / "extra")) for path in value.get("payload", {}).get("changedPaths", [])),
-                before,
-                EVENT_TIMEOUT_S,
-            )
+        def folder_subscription(action: str) -> None:
+            """Wait until wphx dev has subscribed to the extra folder (`watch`) or closed that subscription (`close`).
+
+            Its file event (change-detected, then stage-skipped) is not awaited: a watcher that lost it, as fseventsd under
+            load does, leaves wphx dev to find the folder by its file-time check, which reports nothing for a folder that
+            holds no input."""
+            line = f"{action} {project / SOURCE / 'extra'}"
+            deadline = time.monotonic() + EVENT_TIMEOUT_S
+            while line not in log.read_text(encoding="utf-8").splitlines():
+                if time.monotonic() > deadline or session.process.poll() is not None:
+                    raise SystemExit(f"wphx dev did not {action} its subscription of the extra folder within {EVENT_TIMEOUT_S:.0f} s")
+                time.sleep(0.05)
 
         def built_once(name: str, before: int) -> None:
             """Exactly one change-detected that names Kitchen.hx, one rebuild-scheduled, and a published build since `before`."""
@@ -244,17 +260,12 @@ def main() -> None:
             time.sleep(SAVE_AFTER_READY_S)
             built_once(f"a save {SAVE_AFTER_READY_S} s after watch-ready, before events flow, is built once", save("1"))
 
-            subscribed = subscriptions()
-            before = len(session.events)
             (project / SOURCE / "extra").mkdir()
-            folder_reported(before)
-            if subscriptions() == subscribed:
-                raise SystemExit("wphx dev did not subscribe to the new directory: the test would not exercise the gap")
+            folder_subscription("watch")
             built_once("a save right after a new subscription, before events flow again, is built once", save("2"))
 
-            before = len(session.events)
             (project / SOURCE / "extra").rmdir()
-            folder_reported(before)
+            folder_subscription("close")
             built_once("a save right after a subscription was closed, before events flow again, is built once", save("3"))
         finally:
             stopped("Ctrl-C stops wphx dev and removes its event check directory", session)
@@ -280,6 +291,24 @@ def main() -> None:
             stopped("Ctrl-C during the first check stops wphx dev and removes its event check directory", session)
         if any(value.get("event") == "watch-ready" for value in session.events):
             check("no watch-ready after a Ctrl-C during the first check", ["wphx dev reported watch-ready"])
+
+        session = warm.Session(executable, project, environment(0, str(SOURCE)))
+        try:
+            session.wait_for(lambda value: value.get("event") == "watch-ready", 0, EVENT_TIMEOUT_S * 5)
+            name = "a save whose file events never come is still built once"
+            # Well after watch-ready, so that the save does not fall into a restart gap; only the source folder's
+            # events are missing.
+            time.sleep(SAVE_AFTER_READY_S)
+            started = time.monotonic()
+            before = save("4")
+            index = detected(before)
+            if index is None:
+                check(name, [f"no change-detected named {EDITED} within {EVENT_TIMEOUT_S:.0f} s: the save was lost"])
+            else:
+                print(f"  change-detected {session.arrivals[index] - started:.1f} s after the save", flush=True)
+                built_once(name, before)
+        finally:
+            stopped("then Ctrl-C stops wphx dev and removes its event check directory", session)
     if failures:
         raise SystemExit("watch start checks failed:\n" + "\n".join(failures))
     print("watch start checks passed")

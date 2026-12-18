@@ -323,12 +323,25 @@ class DevSession:
             except queue.Empty:
                 pass
 
+    def read_to_end(self) -> None:
+        """After the process ended: wait until both readers reach the end of their pipes.
+
+        The last events, such as command-completed, can still be in the pipe
+        when the process has exited, and a loaded machine can take seconds to
+        schedule the reader. The pipes close once wphx dev has exited, since
+        nothing it starts shares them; the limit only reports a pipe that
+        stays open."""
+        for thread in (self.stdout_thread, self.stderr_thread):
+            thread.join(timeout=60)
+            assert not thread.is_alive(), (
+                "an output pipe of wphx dev was still open 60 s after it exited: a process it started holds it"
+            )
+
     def stop(self, *, timeout: float = 30.0) -> None:
         if self.process.poll() is None:
             self.process.send_signal(signal.SIGINT)
         status = self.process.wait(timeout=timeout)
-        self.stdout_thread.join(timeout=2)
-        self.stderr_thread.join(timeout=2)
+        self.read_to_end()
         assert status == 130, (
             f"development process exited {status}\n"
             f"stdout:{''.join(self.stdout_lines)}\n"
@@ -340,8 +353,7 @@ class DevSession:
         """Close the terminal: a shell sends SIGHUP to the whole process group of each job."""
         os.killpg(self.process.pid, signal.SIGHUP)
         status = self.process.wait(timeout=timeout)
-        self.stdout_thread.join(timeout=2)
-        self.stderr_thread.join(timeout=2)
+        self.read_to_end()
         assert status == 129, (
             f"development process exited {status} after SIGHUP\n"
             f"stdout:{''.join(self.stdout_lines)}\n"

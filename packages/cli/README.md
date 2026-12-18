@@ -550,6 +550,19 @@ it. If the check cannot run, or sees no event within 10 s, `wphx dev` warns
 (`WPHX2100`) and goes on. `packages/cli/scripts/test-dev-watch-start.py`
 checks this with a stand-in for `fs.watch` whose gap lasts 5 s.
 
+A subscription that reports events can still lose some later. On macOS,
+Node gets file events from fseventsd, which serves every process of the
+machine; on a Mac at load average 30 to 40 it reported single writes into a
+directory watched for minutes 1.6 to 19.5 s late, or not within 60 s, and
+libuv drops its notice that events were lost. So `wphx dev` also compares the
+size, times and inode of each input file and watched directory every half
+second. A change that no read of the inputs has covered by the next
+comparison is read and, if the inputs differ from the live generation's,
+built: a lost save is built about a second later. An event that arrives
+after a read already covered its file is not reported again.
+`test-dev-watch-start.py` checks this with a stand-in for `fs.watch` that
+drops every event of the source folder.
+
 After each rebuild, `wphx dev` compares what it built with the live
 generation (whose bytes it first checks against the manifest):
 

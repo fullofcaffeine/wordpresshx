@@ -95,7 +95,7 @@ class DevEngine {
 		this.invocation = invocation;
 		this.events = events;
 		this.compiler = new ManagedCompiler(message -> warning(message), message -> note(message), message -> serverWrong(message));
-		this.watcher = new WatchGraph(context.bootstrap.root, path -> changed(path), message -> watcherProblem(message));
+		this.watcher = new WatchGraph(context.bootstrap.root, path -> changed(path), message -> watcherProblem(message), () -> checkInputs());
 		this.services = new ServiceSupervisor(events, failure -> serviceFatal(failure), invocation.fresh);
 	}
 
@@ -231,6 +231,7 @@ class DevEngine {
 		var attempt:ProjectContext;
 		final buildId = nextBuildId();
 		try {
+			watcher.inputsRead();
 			attempt = ProjectLoader.resolve(ProjectLoader.discover(context.bootstrap.root), invocation.profile);
 			if (watcher.refresh(attempt)) {
 				// A save made from the read above until the changed subscriptions report events may have raised no event.
@@ -515,6 +516,7 @@ class DevEngine {
 
 	function finishAttempt(attempt:ProjectContext):Void {
 		try {
+			watcher.inputsRead();
 			final latest = ProjectLoader.resolve(ProjectLoader.discover(attempt.bootstrap.root), invocation.profile);
 			if (watcher.refresh(latest)) {
 				// A save made from the read above until the changed subscriptions report events may have raised no event.
@@ -543,8 +545,10 @@ class DevEngine {
 	/**
 		Read the effective inputs again once changed watch subscriptions report
 		events (WatchGraph.whenLive). Until then a save raises no event, so it
-		would otherwise be lost until the next one. A moved fingerprint is
-		built as if the watcher had reported the change.
+		would otherwise be lost until the next one. Also when the file-time
+		check found a change that no read has covered (WatchGraph.checkTimes):
+		a save whose event the platform's watcher lost or delays. A moved
+		fingerprint is built as if the watcher had reported the change.
 	**/
 	function checkInputs():Void {
 		// A running build reads the inputs again when it finishes (finishAttempt), and a reported change is read when it is built.
@@ -552,7 +556,13 @@ class DevEngine {
 			return;
 		}
 		try {
+			watcher.inputsRead();
 			final latest = ProjectLoader.resolve(ProjectLoader.discover(context.bootstrap.root), invocation.profile);
+			// A directory that the watcher did not report needs its own subscription and check, or a file made in it
+			// later is seen by neither.
+			if (watcher.refresh(latest)) {
+				watcher.whenLive(checkInputs);
+			}
 			if (latest.fingerprint() != context.fingerprint()) {
 				for (path in changedPaths(context, latest)) {
 					pending.set(path, true);
