@@ -17,6 +17,15 @@ class Hx_10_server_hxx_8_TodoCard {
 	}
 
 	/**
+	 * Takes each record parameter as an array of its fields.
+	 *
+	 * @param array{link: string, title: string} $card Read-only record.
+	 */
+	public static function linkedCard(array $card): string {
+		return '<p class="todo-linked-card"><a href="' . \esc_url( $card['link'] ) . '">' . \esc_html( $card['title'] ) . '</a></p>';
+	}
+
+	/**
 	 * Takes each record parameter as an array of its fields, and each list of records as a list of such arrays.
 	 *
 	 * @param array<int, array{content: string, link: string, title: string}> $posts Read-only list of records.

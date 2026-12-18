@@ -18,6 +18,12 @@ typedef LinkedPost = {
 	final content:BlockContent;
 }
 
+/** The same kind of fields in a record class, which reflaxe.php reads like a record. */
+@:structInit final class LinkedCard {
+	public final title:String;
+	public final link:ValidatedUrl;
+}
+
 /** Server HXX written as ordinary typed Haxe functions that return markup. */
 class TodoCard {
 	/** Element text, an ordinary attribute, and a URL attribute, each from a parameter. */
@@ -61,6 +67,11 @@ class TodoCard {
 	/** The fields of one record: a URL field in `href` and a block content field as it is, beside a text field. */
 	public static function linked(post:LinkedPost):ServerMarkup {
 		return <article class="todo-linked"><h2><a href={post.link}>{post.title}</a></h2>{post.content}</article>;
+	}
+
+	/** A record class's URL field in `href`, beside its text field. */
+	public static function linkedCard(card:LinkedCard):ServerMarkup {
+		return <p class="todo-linked-card"><a href={card.link}>{card.title}</a></p>;
 	}
 
 	/** The same fields in each record of a list. */

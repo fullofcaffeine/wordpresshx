@@ -7,7 +7,7 @@ package semantics;
 	record field and a parameter both refuse it, by the same rule; allowing
 	inline-only members (wordpresshx-e3c.5) must admit it in both places.
 **/
-abstract Html(String) from String {
+abstract Html(String) {
 	public inline function isEmpty():Bool {
 		return this.length == 0;
 	}

@@ -3783,7 +3783,8 @@ record class may also be an abstract over `String` that declares no
 members, such as `ValidatedUrl` or `BlockContent`: it is a `string` in the
 shape, and server HXX writes it by its own type, so `{post.link}` in
 `href` goes through `esc_url` and `{post.content}` is written as it is
-(`fixtures/server-hxx`, `TodoCard.linked`). No declaration of
+(`fixtures/server-hxx`: `TodoCard.linked` and `linkedList` for records,
+`linkedCard` for a record class). No declaration of
 `WordPress.plugin` passes such a record yet: settings, attributes and
 loader results hold no such field. `wphx dev` with a markup package
 is untested. `scripts/scaffold/test-plugin-markup.py` checks
