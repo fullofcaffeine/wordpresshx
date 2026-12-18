@@ -301,10 +301,26 @@ final class Blocks {
 		})
 		```
 
-		`render` is a public static function of the markup package that takes
-		the attributes class first, then any settings classes, and returns
-		`ServerMarkup`. The attributes class is a `@:structInit final class`
-		whose fields are `String`, `Int` or `Bool`, as a settings class is.
+		`render` is a public static function of the markup package that
+		returns `ServerMarkup` and takes, in this order: the attributes class;
+		the `context` class when the block names one; a `BlockContent` when it
+		wants the block's inner content; what `load` returns when the block has
+		a loader; then any settings classes. The attributes class is a
+		`@:structInit final class` whose fields are `String`, `Int` or `Bool`,
+		as a settings class is.
+
+		Three options are not `block.json` values; wphx writes `block.json`'s
+		`usesContext`, `style` and `viewScript` from them:
+
+		- `context`: a `@:structInit final class` whose fields are the context
+		  values the render function reads, such as `postId`, `postType` and
+		  a Query Loop's `queryId`, each with its default;
+		- `style`: the block's stylesheet, a `.css` file in an asset root, by
+		  its path from the project root, such as `"assets/card.css"`, which
+		  WordPress loads in the editor and on the front end;
+		- `viewScript`: a public static `() -> Void` function of the editor
+		  package, which the plugin's view script runs on the front end.
+
 		The other fields are the block's `block.json` metadata.
 
 		`attributes` and `options` are both required: a call without
@@ -2053,8 +2069,8 @@ final class WordPress {
 		final usesContext = fields.get("usesContext");
 		if (usesContext != null) {
 			// block.json's usesContext comes from the context class, so that the render function receives each value typed.
-			PluginErrors.UnknownOption.fail("`" + label + "` sets `usesContext`, which wphx writes from the block's context class", "usesContext",
-				isDynamic ? "`context`" : "`context` of a `Blocks.dynamicBlock`", usesContext.pos);
+			PluginErrors.UsesContextWritten.fail("`" + label + "` sets `usesContext`, which wphx writes from the block's context class",
+				className + "Context", usesContext.pos);
 		}
 		final required = [
 			"edit" => "the view that the editor shows",
@@ -2202,6 +2218,30 @@ final class WordPress {
 	static function contextFields(owner:ClassType):Array<PluginContextField> {
 		final checked = recordFields(owner, "Context class", "Context field", false);
 		final declared = owner.fields.get();
+		for (parameter in checked) {
+			final field = Lambda.find(declared, candidate -> candidate.name == parameter.name);
+			final role = "Context field `" + PluginError.quote(owner.name + "." + parameter.name) + "`";
+			final core = coreContextValue(parameter.name);
+			if (core == null) {
+				continue;
+			}
+			if (core.name != parameter.name) {
+				PluginErrors.CoreContextName.fail(role + " is not WordPress's context value `" + core.name + "`, which WordPress gives under that name only",
+					parameter.name, core.name, field.pos);
+			}
+			if (core.type != parameter.type) {
+				PluginErrors.RecordFieldType.fail(role
+					+ " has type `"
+					+ PluginError.typeText(field.type)
+					+ "`, but WordPress gives `"
+					+ core.name
+					+ "` as "
+					+ (core.type == HookInt ? "an `Int`" : "a `String`"),
+					parameter.name, "`"
+					+ core.type
+					+ "`", field.pos);
+			}
+		}
 		return [
 			for (parameter in checked) {
 				final field = Lambda.find(declared, candidate -> candidate.name == parameter.name);
@@ -2220,6 +2260,25 @@ final class WordPress {
 				{name: parameter.name, value: value};
 			}
 		];
+	}
+
+	/**
+		The context values that WordPress itself gives blocks, with their
+		types: `render_block()` gives `postId` and `postType` of the current
+		post, as the Post Template block of a Query Loop gives those of each
+		item, and the Query Loop block gives its `queryId`. A context field of
+		such a name must have its type, and one named nearly so (`postID`,
+		`post_id`) is refused, since WordPress would never fill it.
+	**/
+	static final CORE_CONTEXT:Array<{name:String, type:PluginHookValue}> = [
+		{name: "postId", type: HookInt},
+		{name: "postType", type: HookString},
+		{name: "queryId", type: HookInt}
+	];
+
+	/** WordPress's own context value that `name` is, or is nearly (`postID`, `post_id`); null for any other name. */
+	static function coreContextValue(name:String):Null<{name:String, type:PluginHookValue}> {
+		return Lambda.find(CORE_CONTEXT, value -> value.name.toLowerCase() == StringTools.replace(name, "_", "").toLowerCase());
 	}
 
 	/**
@@ -2243,6 +2302,10 @@ final class WordPress {
 					expression.pos);
 		};
 		final problem = "`" + block + "` `style` is `" + PluginError.quote(path) + "`, ";
+		if (StringTools.startsWith(path, "file:")) {
+			PluginErrors.BlockStylesheet.fail(problem + "a `block.json` file reference; write the path from the project root, not `file:`", example,
+				expression.pos);
+		}
 		if (!PluginPlanRules.validAssetPath(path) || !StringTools.endsWith(path, ".css")) {
 			PluginErrors.BlockStylesheet.fail(problem + "which is not a relative path of a `.css` file", example, expression.pos);
 		}
@@ -2708,6 +2771,24 @@ final class WordPress {
 			contextName = parameter.name;
 			leading.push(parameter.name + ":" + contextOwner.name);
 			index++;
+		}
+		if (contextOwner == null) {
+			// A record class after the attributes that is not a listed settings class and holds one of WordPress's own
+			// context values is a context class that the block does not name.
+			final second = arguments[1];
+			final secondPath = second == null ? null : classPath(second.t);
+			final secondClass = second == null ? null : switch Context.follow(second.t) {
+				case TInst(reference, _): reference.get();
+				case _: null;
+			};
+			if (secondClass != null
+				&& secondClass.meta.has(":structInit")
+				&& !Lambda.exists(declaredPages, page -> page.className == secondPath)
+				&& Lambda.exists(secondClass.fields.get(), field -> coreContextValue(field.name) != null)) {
+				PluginErrors.ContextUndeclared.fail(subject + " takes `" + second.name + ":" + secondClass.name + "`, but the block declares no context class",
+					secondClass.name,
+					"Blocks.dynamicBlock", expression.pos);
+			}
 		}
 		var contentName:Null<String> = null;
 		final content = arguments[index];
@@ -3322,8 +3403,9 @@ final class WordPress {
 		// The server compiles see only the editor package as stand-ins.
 		final inEditor = isEditorCompile() ? StringTools.startsWith(resolved.owner.module, editor + ".") : stub != null;
 		if (!inEditor) {
-			PluginErrors.EditorMemberOutsidePackage.fail(subject + " is outside the editor package `" + editor + "`, whose code runs in the browser", path,
-				editor, target.pos);
+			// A view script function runs on public pages, not in the editor; the editor package holds all the plugin's browser code.
+			final holds = roleText == null ? "whose code runs in the browser" : "which holds the plugin's browser code";
+			PluginErrors.EditorMemberOutsidePackage.fail(subject + " is outside the editor package `" + editor + "`, " + holds, path, editor, target.pos);
 		}
 		if (!resolved.field.isPublic) {
 			PluginErrors.CallbackNotPublic.fail(subject + " is not `public`", resolved.field.name, target.pos);

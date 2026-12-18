@@ -1,9 +1,12 @@
 package wordpress.hx.hxx;
 
 /**
-	The inner content of a block, as WordPress rendered it: the markup of the
-	block's inner blocks, which WordPress passes to a dynamic block's render
-	callback as `$content` and core's own blocks print as it is.
+	The inner content of a block, as WordPress rendered it, which WordPress
+	passes to a dynamic block's render callback as `$content` and core's own
+	blocks print as it is: the markup of the block's inner blocks, and any
+	HTML that the post stores between the block's comment delimiters. Wrap it
+	in an element: it is not `ServerMarkup`, so `return content;` does not
+	type.
 
 	A dynamic block's render function receives it from the generated render
 	adapter when it takes a `BlockContent` parameter:
@@ -23,6 +26,9 @@ package wordpress.hx.hxx;
 	`BlockContent` cannot be returned as `ServerMarkup` without markup around
 	it, and server HXX refuses it in an attribute. At run time it is the PHP
 	string WordPress passed.
+
+	It declares no members: reflaxe.php reads an abstract over `String` as a
+	plain string only while it declares none, as for `ServerMarkup`.
 
 	As for `ServerMarkup`, that holds for programs reflaxe.php compiles: it
 	rejects every member Haxe marks `:has_untyped`, does not lower unchecked

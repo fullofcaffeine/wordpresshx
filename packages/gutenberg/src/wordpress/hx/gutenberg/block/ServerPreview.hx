@@ -27,6 +27,22 @@ import wordpress.hx.gutenberg.browser.BrowserNode;
 	class) are not sent (`skipBlockSupportAttributes`), so the preview's
 	root does not repeat what the editor's own block wrapper
 	(`BlockProps.edit`) already shows.
+
+	Limits:
+
+	- markup that is empty, such as `Markup.empty()`, shows WordPress's
+	  "Block rendered as empty." notice;
+	- the plugin's view script does not run in the preview;
+	- the inner content (`BlockContent`) is empty: the endpoint renders the
+	  block without inner blocks;
+	- the context is the edited post's: `postId` and `postType` of the post
+	  or page being edited, also for a block inside a Query Loop, and none
+	  (the context class's defaults) in the widgets editors or when the site
+	  editor edits a template;
+	- the endpoint renders dynamic blocks only, so in a static block's edit
+	  view the preview shows an error;
+	- the attributes travel in the request's URL (a GET request), so very
+	  long attribute values can exceed a server's URL length limit.
 **/
 class ServerPreview {
 	public static function of<Attributes>(props:EditProps<Attributes>):BrowserNode {

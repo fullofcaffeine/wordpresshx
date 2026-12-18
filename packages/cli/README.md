@@ -1778,11 +1778,14 @@ own names; the error message fills it in.
 | <a id="wphx7408"></a>`WPHX7408` | A dynamic block's render function does not take the block's attributes class first and then, when the block has them, its context class, its inner content and what `load` returns, in that order. | Change the parameters of `{callback}` to start with `{parameters}`. |
 | <a id="wphx7409"></a>`WPHX7409` | A block declaration reads a local variable of the code around `WordPress.plugin`, which the browser script that registers the block does not have. | Replace `{local}` with a static field or a literal. |
 | <a id="wphx7410"></a>`WPHX7410` | A block's `style` is not the path of a `.css` file in one of the project's asset roots, written from the project root. | Set `style` to the path of the block's stylesheet from the project root, such as `"{example}"`. |
+| <a id="wphx7411"></a>`WPHX7411` | A dynamic block's render function takes, after the attributes, a class that holds WordPress's own context values, such as `postId`, but the block names no `context`. | Add `context: {class}` to the options of `{declaration}`. |
+| <a id="wphx7412"></a>`WPHX7412` | A field of a block's context class is named like one of WordPress's own context values, `postId`, `postType` or `queryId`, but not exactly. | Rename `{field}` to `{name}`. |
+| <a id="wphx7413"></a>`WPHX7413` | A block sets `usesContext`, which wphx writes from the block's context class. | Replace it with `context: <a class whose fields are the context names>`, such as `context: {example}`. |
 | <a id="wphx7501"></a>`WPHX7501` | A loader's result holds an abstract other than an enum abstract, such as `ServerMarkup` or `ValidatedUrl`, which markup would trust without checking it again. | Change `{type}` to `{underlying}`. |
 | <a id="wphx7502"></a>`WPHX7502` | A loader returns `Void`, one value, or an `Array` of something other than records, where markup takes a record or an `Array` of records. | Change the return type of `{loader}` to a record or an `Array` of records, such as `{example}`. |
 | <a id="wphx7503"></a>`WPHX7503` | A record in a loader's result has a field that holds a record or an `Array`. | Replace `{field}` with fields of type `String`, `Int`, `Bool` or an enum abstract over `String` or `Int`. |
 | <a id="wphx7601"></a>`WPHX7601` | Server code uses a module of the editor package, which runs in the browser, or browser code uses a module of the markup package. | Move `{module}` out of `{package}`, next to the entry point class. |
-| <a id="wphx7602"></a>`WPHX7602` | A block view or an `Editor` entry names a member of a class outside the editor package, whose code runs in the browser. | Move `{member}` into `{editor}`. |
+| <a id="wphx7602"></a>`WPHX7602` | A block view, a view script function or an `Editor` entry names a member of a class outside the editor package, which holds the plugin's browser code. | Move `{member}` into `{editor}`. |
 | <a id="wphx7603"></a>`WPHX7603` | A sidebar name is not two or more words of lowercase letters and digits joined by hyphens, starting with a letter. | Name the sidebar with `name: "{name}"`. |
 | <a id="wphx7604"></a>`WPHX7604` | Two sidebars have one name. | Give this sidebar another name, such as `name: "{name}"`. |
 | <a id="wphx7605"></a>`WPHX7605` | Two `Editor.store` or two `Editor.onLoad` entries name one member. | Remove this `{entry}` entry. |
@@ -3342,8 +3345,14 @@ public static function render(card:Card, context:CardContext, content:BlockConte
   `String`, `Int` and `Bool` fields with constant defaults. Each field name is
   a context name, and `block.json` lists them in `usesContext`, in field
   order; writing `usesContext` by hand is a compile error
-  ([`WPHX7007`](#wphx7007)), and so is `context` on a static block
-  ([`WPHX7403`](#wphx7403)). `render_block()` gives a block `postId` and
+  ([`WPHX7413`](#wphx7413)), and so is `context` on a static block
+  ([`WPHX7403`](#wphx7403)), or a render function that takes a class with
+  WordPress's own context values, such as `postId`, that the block does not
+  name as its `context` ([`WPHX7411`](#wphx7411)). WordPress's own
+  `postId` and `queryId` are `Int` and `postType` a `String`: a field of
+  such a name with another type ([`WPHX7056`](#wphx7056)), or one named
+  nearly so, such as `postID` or `post_id` ([`WPHX7412`](#wphx7412)), is a
+  compile error, since WordPress would never fill it. `render_block()` gives a block `postId` and
   `postType` of the current post; the Post Template block of a Query Loop
   gives each block of an item that item's post; and a parent block gives the
   values its `providesContext` names, such as the Query Loop's `queryId` to
@@ -3387,8 +3396,11 @@ public static function render(card:Card, context:CardContext, content:BlockConte
   of those blocks. The compile keeps only what the functions use. A view
   script that depends on a block editor handle (`wp-block-editor`,
   `wp-blocks`, `wp-components`, `wp-editor`, `wp-plugins` or
-  `wp-server-side-render`) fails the build as `WPHX3504`. Every function runs when the script loads, so it
-  finds its block's elements itself, such as by class.
+  `wp-server-side-render`) fails the build as `WPHX3504`. **The view script
+  is shared: on any page that shows one block with a view script, every
+  view script function of the plugin runs**, also those of blocks the page
+  does not show, so each finds its own block's elements itself, such as by
+  class, and does nothing when there are none.
 - **Preview.** `ServerPreview.of(props)` in an edit view shows WordPress's
   `ServerSideRender` from `@wordpress/server-side-render`: the block renderer
   REST endpoint renders the block with `render_block()`, as the front end

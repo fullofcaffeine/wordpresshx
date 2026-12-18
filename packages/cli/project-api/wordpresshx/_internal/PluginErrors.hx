@@ -588,6 +588,17 @@ final class PluginErrors {
 		"A block's `style` is not the path of a `.css` file in one of the project's asset roots, written from the project root",
 		"Set `style` to the path of the block's stylesheet from the project root, such as `\"{example}\"`");
 
+	public static final ContextUndeclared = entry2("WPHX7411",
+		"A dynamic block's render function takes, after the attributes, a class that holds WordPress's own context values, such as `postId`, but the block names no `context`",
+		"Add `context: {class}` to the options of `{declaration}`");
+
+	public static final CoreContextName = entry2("WPHX7412",
+		"A field of a block's context class is named like one of WordPress's own context values, `postId`, `postType` or `queryId`, but not exactly",
+		"Rename `{field}` to `{name}`");
+
+	public static final UsesContextWritten = entry1("WPHX7413", "A block sets `usesContext`, which wphx writes from the block's context class",
+		"Replace it with `context: <a class whose fields are the context names>`, such as `context: {example}`");
+
 	// WPHX75nn: loaders.
 	public static final TrustedTypeInLoaderResult = entry2("WPHX7501",
 		"A loader's result holds an abstract other than an enum abstract, such as `ServerMarkup` or `ValidatedUrl`, which markup would trust without checking it again",
@@ -606,7 +617,7 @@ final class PluginErrors {
 		"Move `{module}` out of `{package}`, next to the entry point class");
 
 	public static final EditorMemberOutsidePackage = entry2("WPHX7602",
-		"A block view or an `Editor` entry names a member of a class outside the editor package, whose code runs in the browser",
+		"A block view, a view script function or an `Editor` entry names a member of a class outside the editor package, which holds the plugin's browser code",
 		"Move `{member}` into `{editor}`");
 
 	public static final InvalidSidebarName = entry1("WPHX7603",

@@ -168,8 +168,8 @@ NEGATIVE_CASES: dict[str, tuple[str, tuple[str, str], str, str]] = {
         "Site.hx",
         (VIEW_LINE, "\t\t\t\tviewScript: CardView.render,\n"),
         "WPHX7602: `typed-cards/card` view script function `typed.cards.markup.CardView.render` is outside the editor "
-        "package `typed.cards.editor`, whose code runs in the browser. Fix: Move `typed.cards.markup.CardView.render` into "
-        "`typed.cards.editor`.",
+        "package `typed.cards.editor`, which holds the plugin's browser code. Fix: Move `typed.cards.markup.CardView.render` "
+        "into `typed.cards.editor`.",
         "viewScript: CardView.render",
     ),
     # @:native would make the PHP method the adapter calls differ from the checked Haxe method.

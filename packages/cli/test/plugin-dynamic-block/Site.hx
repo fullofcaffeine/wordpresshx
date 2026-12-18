@@ -37,8 +37,9 @@ final class Site {
 					color: {background: true, text: true},
 					spacing: {margin: true, padding: true}
 				},
-				// The context values the render function receives, the card's front-end stylesheet in the
-				// project's asset root, and the function that the plugin's view script runs on public pages.
+				// The context values the render function receives, the card's stylesheet in the project's asset
+				// root, which WordPress loads in the editor and on the front end, and the function that the
+				// plugin's view script runs on public pages.
 				context: CardContext,
 				style: "assets/card.css",
 				viewScript: CardFront.start,

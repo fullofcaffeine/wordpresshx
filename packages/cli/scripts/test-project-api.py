@@ -2152,9 +2152,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "BlocksContextUndeclared": (
         16,
         "NegativeViews.contextual",
-        "WPHX7325: `hook-tracer/card` render function `fixture.markup.NegativeViews.contextual` parameter `context` "
-        "has type `negative.blocks.CardContext`, which is not a settings class that `WordPress.plugin` lists. Fix: "
-        "Change the type of `context` to a settings class that `WordPress.plugin` lists in `settings`.",
+        "WPHX7411: `hook-tracer/card` render function `fixture.markup.NegativeViews.contextual` takes `context:CardContext`, "
+        "but the block declares no context class. Fix: Add `context: CardContext` to the options of `Blocks.dynamicBlock`.",
     ),
     "BlocksContextNotTaken": (
         18,
@@ -2178,8 +2177,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "BlocksUsesContextWritten": (
         15,
         '["postId"]',
-        "WPHX7007: `Blocks.dynamicBlock` sets `usesContext`, which wphx writes from the block's context class. Fix: "
-        "Rename `usesContext` to `context`, or remove it.",
+        "WPHX7413: `Blocks.dynamicBlock` sets `usesContext`, which wphx writes from the block's context class. Fix: "
+        "Replace it with `context: <a class whose fields are the context names>`, such as `context: CardContext`.",
     ),
     # The inner content: always passed, after the context and before the loader's result.
     "BlocksContentOptional": (
@@ -2204,6 +2203,26 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7410: `hook-tracer/card` `style` is `assets/card.scss`, which is not a relative path of a `.css` file. "
         'Fix: Set `style` to the path of the block\'s stylesheet from the project root, such as `"assets/card.css"`.',
     ),
+    "BlocksStyleFileReference": (
+        15,
+        '"file:./style.css"',
+        "WPHX7410: `hook-tracer/card` `style` is `file:./style.css`, a `block.json` file reference; write the path from "
+        "the project root, not `file:`. Fix: Set `style` to the path of the block's stylesheet from the project root, "
+        'such as `"assets/card.css"`.',
+    ),
+    # WordPress gives postId, postType and queryId with their own types and only under their own names.
+    "BlocksContextCoreType": (
+        5,
+        'public final postId = "";',
+        "WPHX7056: Context field `CoreTypeContext.postId` has type `String`, but WordPress gives `postId` as an `Int`. "
+        "Fix: Give `postId` the type `Int`.",
+    ),
+    "BlocksContextCoreName": (
+        5,
+        "public final postID = 0;",
+        "WPHX7412: Context field `CoreNameContext.postID` is not WordPress's context value `postId`, which WordPress gives "
+        "under that name only. Fix: Rename `postID` to `postId`.",
+    ),
     "BlocksStyleNotLiteral": (
         17,
         "STYLE",
@@ -2215,8 +2234,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         15,
         "NegativeViews.card",
         "WPHX7602: `hook-tracer/card` view script function `fixture.markup.NegativeViews.card` is outside the editor "
-        "package `fixture.editor`, whose code runs in the browser. Fix: Move `fixture.markup.NegativeViews.card` into "
-        "`fixture.editor`.",
+        "package `fixture.editor`, which holds the plugin's browser code. Fix: Move `fixture.markup.NegativeViews.card` "
+        "into `fixture.editor`.",
     ),
     "BlocksStaticWithRender": (
         17,
@@ -3262,6 +3281,8 @@ NEGATIVE_PATHS = {
     "BlocksAttributesMethod": "src/negative/blocks/MethodCard.hx",
     "BlocksAttributesEnumField": "src/negative/blocks/EnumFieldCard.hx",
     "BlocksContextFieldType": "src/negative/blocks/FloatContext.hx",
+    "BlocksContextCoreType": "src/negative/blocks/CoreTypeContext.hx",
+    "BlocksContextCoreName": "src/negative/blocks/CoreNameContext.hx",
     "BlocksAttributesNotStructInit": "src/negative/blocks/PlainCard.hx",
     "BlocksAttributesStaticMember": "src/negative/blocks/StaticCard.hx",
     "BlocksAttributesMutable": "src/negative/blocks/MutableCard.hx",
