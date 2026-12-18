@@ -17,6 +17,10 @@ typedef PostList<T> = {
 	**/
 	final total:Int;
 
-	/** How many pages of `perPage` posts the matching posts fill: `total` divided by `perPage`, rounded up. */
+	/**
+		How many pages the matching posts fill: `total` divided by the page
+		size WordPress used (`perPage`, unless a `pre_get_posts` action changed
+		it), rounded up.
+	**/
 	final pages:Int;
 }

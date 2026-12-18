@@ -1853,8 +1853,9 @@ own names; the error message fills it in.
 | <a id="wphx7987"></a>`WPHX7987` | A post query's `term` or `meta` is not an object literal of the fields it takes. | Write `{option}` as an object literal, such as `{example}`. |
 | <a id="wphx7988"></a>`WPHX7988` | A taxonomy reference names a class that `taxonomies` of `WordPress.plugin` does not declare. | Add `Taxonomies.of({class}, {postTypes: [{postType}]})` to `taxonomies`. |
 | <a id="wphx7989"></a>`WPHX7989` | A taxonomy reference names a taxonomy that is not attached to the post type that is read. | Add `{postType}` to the `postTypes` of `Taxonomies.of({class})`. |
-| <a id="wphx7990"></a>`WPHX7990` | A taxonomy reference is not a taxonomy class of the plugin, written directly, not through a constant, a string or a type conversion. | Replace it with {choice}. |
+| <a id="wphx7990"></a>`WPHX7990` | A taxonomy reference is a string, a constant or a conversion, not a taxonomy class name. | Replace it with {choice}. |
 | <a id="wphx7991"></a>`WPHX7991` | The post of `Terms.forPost` is not a post record that `Posts.find` or `Posts.list` returns. | Pass a post that `Posts.find` or `Posts.list` returned, a `PostOf<T>` or a `Post`. |
+| <a id="wphx7992"></a>`WPHX7992` | A post query's `term` names a taxonomy but no `slug`. | Add `slug` to `term`, such as `{example}`. |
 
 Retired codes: none.
 <!-- END plugin-error-codes -->
@@ -4983,7 +4984,7 @@ reads with its own type:
 public static function open(query:TaskQuery):TaskPage {
     final found = Posts.list(Task, {
         page: query.page, perPage: 20, orderBy: Title, order: Asc,
-        term: {taxonomy: Topic, slug: query.topic},  // a null slug: any topic
+        term: {taxonomy: Topic, slug: query.topic},  // a null slug: no topic filter
         meta: {done: false}                          // tasks with no stored `done` too: they read false
     });
     return {
@@ -4992,6 +4993,23 @@ public static function open(query:TaskQuery):TaskPage {
     };
 }
 ```
+
+A dynamic block gets the rows from a [loader](#data-from-wordpress-loaders),
+which returns records of `String`, `Int` and `Bool` fields:
+
+```haxe
+// load: Board.openTasks, render: OpenTasks.render(block:OpenTasksBlock, tasks:Array<TaskRow>)
+typedef TaskRow = {final id:Int; final title:String; final due:String; final link:String;};
+
+public static function openTasks(block:OpenTasksBlock):Array<TaskRow> {
+    final found = Posts.list(Task, {perPage: block.count, meta: {done: false}});
+    return [for (task in found.posts) {id: task.id, title: task.title, due: task.meta.due, link: task.link}];
+}
+```
+
+A loader's result is the rows themselves: a record that holds them beside
+`total` would hold an `Array` in a record, which a loader result does not
+take yet (`WPHX7503`), so a block that pages its list needs a route.
 
 The same read written by hand in PHP is an argument array whose names
 nothing checks, and a value read back per field, cast by hand:
@@ -5042,14 +5060,18 @@ whatever a cast makes of it.
 stored title, as for `Post`), `slug:String`, `link:String`
 (`get_permalink`), `dateGmt:String` (core REST's `date_gmt`, such as
 `2026-01-05T10:00:00`; a draft without a date of its own gives its local
-date read in the site's time zone, as core REST does) and `meta:Task`. A
-`Term` has `id`, `name` (as stored, so `&` is `&amp;`), `slug` and `parent`
-(`0` without one). The rule of the module: `find` and `list` take a post
-type by class; `get` and `query` are the older reads, whose post type is a
-`PostType` value.
+date converted to UTC, as core REST does) and `meta:Task`. A `Term` has
+`id`, `name`, `slug` and `parent` (`0` without one). A title and a term name
+are the stored HTML text: WordPress stores `&` in a term name as `&amp;`,
+so server HXX, which escapes a `String`, shows `&amp;` literally; print
+them through WordPress's own filters, or decode them, where that matters.
+The rule of the module: `find` and `list` take a post type by class; `get`
+and `query` are the older reads, whose post type is a `PostType` value.
 
 `Posts.list` takes these options, each optional, a null value the same as
-none:
+none: a null `slug` is no term filter and a null `meta` value no meta
+filter. An empty `slug`, as `?topic=` or an "All" choice sends it, is no
+term filter either:
 
 | Option | WP_Query arguments |
 | --- | --- |
@@ -5065,8 +5087,9 @@ none:
 `=`, and `BINARY` compares bytes, as Haxe compares strings, where the
 table's collation would match `monday` to `Monday`. A term filter by slug
 includes the posts of the term's child terms, as WordPress does. Ordering
-by a meta field is not supported yet: WordPress sorts a post without a
-stored value as NULL, first or last, where it reads as the field's default.
+by a meta field is not supported yet (`wordpresshx-g4.3`): WordPress sorts
+a post without a stored value as NULL, first or last, where it reads as the
+field's default.
 
 What WordPress may return, and what plugin code gets:
 
@@ -5159,7 +5182,7 @@ stand-ins on the host's PHP and PHP 7.4 and 8.4: the WP_Query arguments of
 each option, written by hand; the count again past the last page; posts of
 other types, statuses, and unreadable drafts; meta values of every PHP type
 and form; links, dates and terms of the wrong type; a post type and a
-taxonomy that are not registered yet; a visitor's list of pending posts; a
+taxonomy that are not registered yet; an empty slug; a visitor's list of pending posts; a
 page size that `pre_get_posts` changed; and a read compiled without a plan
 and with five plans that differ from the source. `packages/cli/scripts/test-project-api.py` checks
 each compile error by line and text, typed before and after the declaration,
@@ -5170,7 +5193,7 @@ every status (one draft without an author, which WP_Query counts for a
 visitor), a password-protected task, core posts and a page, a
 hierarchical and a flat taxonomy, and meta stored by WordPress and by other
 code (a second row, `''`, `'yes'`, `'042'`), and checks through the plugin's
-routes, as a visitor and as users of each role: 30 lists against
+routes, as a visitor and as users of each role: 31 lists (one with an empty slug) against
 hand-written titles, totals and pages and against the same query written by
 hand with `new WP_Query`; 14 single reads with their meta (one field whose
 default is true), link, date, and terms of both taxonomies, 7 of them also
@@ -5184,9 +5207,9 @@ other WP_Query argument, and no way to pass one: any raw argument could
 change what the typed result reads, so each waits for a typed option or a
 reviewed boundary (`wordpresshx-g4.4`); no
 content, excerpt or author of a post; a post type class is not a REST answer
-or a loader result yet, so a route or a loader copies the fields it needs
-into a record of its own, as the example does; and `wphx dev` with these
-reads is untested.
+or a loader result yet (`wordpresshx-khj.1.88`), so a route or a loader
+copies the fields it needs into a record of its own, as the examples do;
+and `wphx dev` with these reads is untested.
 
 ## The plugin plan
 

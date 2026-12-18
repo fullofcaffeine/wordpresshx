@@ -41,6 +41,7 @@ final class Reads {
 		final slug:Null<String> = null;
 		tasks("list pinned", Posts.list(Task, {meta: {pinned: true}, term: {taxonomy: Topic, slug: slug}, search: null}));
 		tasks("list due", Posts.list(Task, {meta: {due: " Friday"}, page: 2}));
+		tasks("list empty slug", Posts.list(Task, {term: {taxonomy: Topic, slug: ""}, perPage: 3}));
 		Sys.println("find note: " + (Posts.find(Note, 50) == null ? "null" : "a note"));
 		final notes = Posts.list(Note);
 		Sys.println("list note: " + notes.posts.length + " " + notes.total + "/" + notes.pages);

@@ -193,7 +193,7 @@ final class PhpTypedReads {
 			args["s"] = Native.textArg(query.search);
 		}
 		final term = query.term;
-		if (term != null) {
+		if (term != null && hasTerm(query)) {
 			final clause = new NativeAssocArray<QueryArg>();
 			clause["taxonomy"] = Native.textArg(query.taxonomy);
 			clause["field"] = Native.textArg("slug");
@@ -238,7 +238,7 @@ final class PhpTypedReads {
 	**/
 	static function run(query:ReadQuery, perPage:Int):Found {
 		final none:Found = {items: new NativeIndexedArray<NativeValue>(), total: 0, perPage: perPage};
-		if (!Native.post_type_exists(query.postType) || (query.term != null && !Native.taxonomy_exists(query.taxonomy))) {
+		if (!Native.post_type_exists(query.postType) || (hasTerm(query) && !Native.taxonomy_exists(query.taxonomy))) {
 			return none;
 		}
 		if (query.status != null && query.status != PostStatus.Publish && Native.get_current_user_id() == 0) {
@@ -265,6 +265,11 @@ final class PhpTypedReads {
 		}
 		final number = Native.intval(value);
 		return number >= 1 && number <= INT_MAX ? number : fallback;
+	}
+
+	/** Whether the query filters by a term: a slug that is neither null nor empty, as `?topic=` or an "All" choice sends. */
+	static function hasTerm(query:ReadQuery):Bool {
+		return query.term != null && query.term.length > 0;
 	}
 
 	/** A number of posts: an int from 0 to 2147483647, or 0. */

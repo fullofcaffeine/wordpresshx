@@ -170,6 +170,8 @@ EXPECTED_OUTPUT = [
     # - list due: a date mysql_to_rfc3339 refuses reads as ""; '+5' is not canonical; no pinned row; a
     #   page size '3' in query_vars is not an int, so 11 posts are 2 pages of the 10 asked for.
     "list due: [59|publish|Fifty-nine|fifty-nine|https://example.test/?p=59|| Friday|false|1|true] 11/2",
+    # - list empty slug: "" is no term filter, as null is: no tax_query, and the taxonomy is not looked up.
+    "list empty slug: [] 0/0",
     # - Before init: the post type api_test_note and the taxonomy api_test_label are not registered, so
     #   nothing is read. A visitor's list of pending posts is empty without a query.
     "find note: null",
@@ -305,6 +307,8 @@ EXPECTED_READ_CALLS = [
     ["get_permalink", [59]],
     ["mysql_to_rfc3339", ["garbage"]],
     *meta_reads(59),
+    TASK_TYPE,
+    task_query(posts_per_page=3),
     ["post_type_exists", ["api_test_note"]],
     ["post_type_exists", ["api_test_note"]],
     TASK_TYPE,

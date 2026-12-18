@@ -571,6 +571,9 @@ final class TypedReadMacros {
 					TERM_EXAMPLE, term.pos);
 		};
 		final names = [for (field in fields) field.field];
+		if (names.length == 1 && names[0] == "taxonomy") {
+			PluginErrors.TermFilterWithoutSlug.fail("`Posts.list` `term` has no `slug`", TERM_EXAMPLE, term.pos);
+		}
 		if (names.length != 2 || names.indexOf("taxonomy") < 0 || names.indexOf("slug") < 0) {
 			final shown = names.length == 0 ? "no field" : "`" + names.join("`, `") + "`";
 			PluginErrors.QueryFilterForm.fail("`Posts.list` `term` has " + shown + ", not `taxonomy` and `slug`", "term", TERM_EXAMPLE, term.pos);
@@ -711,8 +714,15 @@ final class TypedReadMacros {
 				postType == null ? [] : [postType.name];
 		};
 		if (targets.length > 0 && !Lambda.exists(targets, target -> declared.postTypes.indexOf(target) >= 0)) {
-			final attached = declared.postTypes.length == 0 ? "no post type" : "`" + declared.postTypes.join("`, `") + "`";
-			final read = targets.length == 1 ? "`" + targets[0] + "`" : "`post` or `page`";
+			// Each post type as the author names it: its class, or `Post` or `Page`.
+			final shown = [
+				for (name in declared.postTypes) {
+					final postType = Lambda.find(known.postTypes, line -> line.name == name);
+					postType == null ? WordPress.upperFirst(name) : WordPress.simpleName(postType.className);
+				}
+			];
+			final attached = shown.length == 0 ? "no post type" : "`" + shown.join("`, `") + "`";
+			final read = targets.length == 1 ? "`" + readShown + "`" : "`Post` or `Page`";
 			PluginErrors.TaxonomyNotAttached.fail(subject + " `" + written + "` is attached to " + attached + ", not to " + read + ", which " + reader,
 				readShown, WordPress.simpleName(className), position);
 		}

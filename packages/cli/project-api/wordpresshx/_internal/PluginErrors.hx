@@ -832,12 +832,14 @@ final class PluginErrors {
 	public static final TaxonomyNotAttached = entry2("WPHX7989", "A taxonomy reference names a taxonomy that is not attached to the post type that is read",
 		"Add `{postType}` to the `postTypes` of `Taxonomies.of({class})`");
 
-	public static final TaxonomyReferenceForm = entry1("WPHX7990",
-		"A taxonomy reference is not a taxonomy class of the plugin, written directly, not through a constant, a string or a type conversion",
+	public static final TaxonomyReferenceForm = entry1("WPHX7990", "A taxonomy reference is a string, a constant or a conversion, not a taxonomy class name",
 		"Replace it with {choice}");
 
 	public static final TermsPostNotRead = entry0("WPHX7991", "The post of `Terms.forPost` is not a post record that `Posts.find` or `Posts.list` returns",
 		"Pass a post that `Posts.find` or `Posts.list` returned, a `PostOf<T>` or a `Post`");
+
+	public static final TermFilterWithoutSlug = entry1("WPHX7992", "A post query's `term` names a taxonomy but no `slug`",
+		"Add `slug` to `term`, such as `{example}`");
 
 	static function entry0(code:String, summary:String, fix:String):PluginError0 {
 		final error = new PluginError0(code, summary, fix);

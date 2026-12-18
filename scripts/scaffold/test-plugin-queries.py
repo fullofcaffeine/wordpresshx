@@ -313,6 +313,8 @@ LIST_CASES: list[tuple[str, str, dict[str, str], list[str], int, int]] = [
     # Newest first; Delta and Gamma share a date, and the higher id comes first. The
     # password-protected post is listed, as core REST lists it.
     ("default", "visitor", {}, PUBLISHED, 6, 1),
+    # An empty slug, as `?topic=` sends it, is no topic filter, as no slug is.
+    ("default", "visitor", {"topic": ""}, PUBLISHED, 6, 1),
     # The table's collation ignores letter case: beta comes between Alpha and Delta.
     ("title", "visitor", {"order_by": "title", "order": "ASC"}, ["Alpha", "beta", "Delta", "Epsilon", "Gamma", "Lambda secret"], 6, 1),
     # Menu orders 0, 0, 1, 2, 2, 3; the lower id first within each.

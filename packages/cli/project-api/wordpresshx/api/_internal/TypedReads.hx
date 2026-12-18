@@ -26,10 +26,10 @@ typedef ReadQuery = {
 	final order:Null<SortOrder>;
 	final search:Null<String>;
 
-	/** The taxonomy name of the term filter; it applies only when `term` is not null. */
+	/** The taxonomy name of the term filter; it applies only when `term` is neither null nor empty. */
 	final taxonomy:String;
 
-	/** The slug of the term filter, or null for no term filter. */
+	/** The slug of the term filter; null or `""` for none. */
 	final term:Null<String>;
 
 	/** The post meta filter, or null for none. */

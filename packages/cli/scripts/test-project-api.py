@@ -3395,8 +3395,13 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "ReadTermFields": (
         15,
         "{taxonomy: Topic}",
-        "WPHX7987: `Posts.list` `term` has `taxonomy`, not `taxonomy` and `slug`. Fix: Write `term` as an object literal, such as "
-        '`term: {taxonomy: Topic, slug: "news"}`.',
+        'WPHX7992: `Posts.list` `term` has no `slug`. Fix: Add `slug` to `term`, such as `term: {taxonomy: Topic, slug: "news"}`.',
+    ),
+    "ReadTermExtraField": (
+        15,
+        '{taxonomy: Topic, slug: "x", parent: 1}',
+        "WPHX7987: `Posts.list` `term` has `taxonomy`, `slug`, `parent`, not `taxonomy` and `slug`. Fix: Write `term` as an object "
+        'literal, such as `term: {taxonomy: Topic, slug: "news"}`.',
     ),
     "ReadTermUnknown": (
         15,
@@ -3407,21 +3412,21 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "ReadTermUnattached": (
         15,
         "Topic",
-        "WPHX7989: `Posts.list` `term` taxonomy `Topic` is attached to `post`, not to `hook_tracer_task`, which `Posts.list` reads. "
+        "WPHX7989: `Posts.list` `term` taxonomy `Topic` is attached to `Post`, not to `Task`, which `Posts.list` reads. "
         "Fix: Add `Task` to the `postTypes` of `Taxonomies.of(Topic)`.",
     ),
     "ReadTermUnattachedBefore": (
         10,
         "Topic",
-        "WPHX7989: `Posts.list` `term` taxonomy `Topic` is attached to `post`, not to `hook_tracer_task`, which `Posts.list` reads. "
+        "WPHX7989: `Posts.list` `term` taxonomy `Topic` is attached to `Post`, not to `Task`, which `Posts.list` reads. "
         "Fix: Add `Task` to the `postTypes` of `Taxonomies.of(Topic)`.",
     ),
     # A `Post` record is a post or a page.
     "TermsUnattachedRecord": (
         16,
         "Topic",
-        "WPHX7989: `Terms.forPost` taxonomy `Topic` is attached to `hook_tracer_task`, not to `post` or `page`, which `Terms.forPost` "
-        "reads. Fix: Add `Post` to the `postTypes` of `Taxonomies.of(Topic)`.",
+        "WPHX7989: `Terms.forPost` taxonomy `Topic` is attached to `Task`, not to `Post` or `Page`, which `Terms.forPost` reads. "
+        "Fix: Add `Post` to the `postTypes` of `Taxonomies.of(Topic)`.",
     ),
     # The record as Haxe prints an expression and a type.
     "TermsNotPost": (

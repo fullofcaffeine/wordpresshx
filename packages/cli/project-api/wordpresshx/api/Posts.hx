@@ -111,8 +111,8 @@ final class Posts {
 			perPage: 20, page: 2,                     // 10 and 1 by default
 			orderBy: Title, order: Asc,               // Date and Desc by default
 			search: query.search,                     // null: no search
-			term: {taxonomy: Topic, slug: query.topic}, // null slug: any topic
-			meta: {done: false}                       // one post meta field
+			term: {taxonomy: Topic, slug: query.topic}, // a null slug: no topic filter
+			meta: {done: query.done}                  // one post meta field; null: no meta filter
 		});
 		found.posts; found.total; found.pages;
 		```
@@ -123,9 +123,11 @@ final class Posts {
 		the common ones), and a null value is the same as leaving it out.
 		`term` filters by one term of a taxonomy class that `taxonomies`
 		declares for this post type, by its slug; WordPress includes the
-		posts of its child terms. `meta` filters by one post meta field of
-		the post type class, equal to a value of the field's type; a post
-		with no stored value reads as the default, so it matches the default.
+		posts of its child terms. A null or empty slug (`?topic=`, an "All"
+		choice) is no term filter. `meta` filters by one post meta field of
+		the post type class, equal to a value of the field's type, and a null
+		value is no meta filter; a post with no stored value reads as the
+		default, so it matches the default.
 		A stored value that other code wrote in another form reads as the
 		default but does not match it, and a post with several rows for the
 		key matches when any of them does.
@@ -142,10 +144,9 @@ final class Posts {
 		`total` by the page size WordPress used, which a `pre_get_posts`
 		action can change.
 
-		The result is empty without a query while the post type, or the
-		taxonomy of `term`, is not registered (before `init`), and for a
-		visitor's list of another status than `Publish`, which no visitor
-		may read: WP_Query would count the posts without an author for one.
+		Before `init`, and for a visitor's list of another status than
+		`Publish`, the result is empty without a query; the CLI README says
+		why.
 	**/
 	public static macro function list(?postType:Expr, ?options:Expr):Expr {
 		return wordpresshx._internal.TypedReadMacros.list(postType, options);

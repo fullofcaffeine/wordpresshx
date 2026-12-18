@@ -86,6 +86,8 @@ $GLOBALS['wordpresshx_queries'] = array(
     array(array(new WP_Post(58, 'api_test_task', 'publish', 'Fifty-eight', 'fifty-eight', '2026-12-02 10:00:00', '2026-12-02 04:00:00')), 2147483648),
     // list due: page 2, with posts, is not counted again; a page size that is not an int counts as the one asked for.
     array(array(new WP_Post(59, 'api_test_task', 'publish', 'Fifty-nine', 'fifty-nine', 'garbage', 'garbage')), 11, array('posts_per_page' => '3')),
+    // list empty slug: no term filter.
+    array(array(), 0),
     // list post: a post, a page, and a private post the user may read.
     array(
         array(

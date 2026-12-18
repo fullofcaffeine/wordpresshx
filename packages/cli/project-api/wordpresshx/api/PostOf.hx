@@ -37,8 +37,8 @@ typedef PostOf<T> = {
 	/**
 		The publication date in UTC, as the core REST API's `date_gmt`
 		writes it: `2026-12-18T09:30:00`. A draft that has no date of its own
-		yet gives the date WordPress shows for it, its local date read in the
-		site's time zone, as core REST does. `""` when WordPress holds no date.
+		yet gives its local date converted to UTC, as core REST does. `""`
+		when WordPress holds no date.
 	**/
 	final dateGmt:String;
 
