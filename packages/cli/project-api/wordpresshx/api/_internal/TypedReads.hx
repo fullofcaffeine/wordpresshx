@@ -49,9 +49,10 @@ typedef MetaMatch = {
 
 /**
 	The functions that `Posts.find`, `Posts.list` and `Terms.forPost` expand
-	to. They are public so that the expanded code can call them, and are not
-	part of the API: they take names that the macros checked, which code
-	that calls them directly would not have.
+	to. The reads are private: they take names that the macros checked, so
+	only the expanded calls reach them, through `@:privateAccess`. The meta
+	filters and the clamped values are public, plain functions of their
+	arguments.
 
 	Each has one signature in every compile. On PHP it calls the PHP backend
 	(`wordpresshx.api._php.PhpTypedReads`); elsewhere it throws, as the other
@@ -64,7 +65,7 @@ final class TypedReads {
 	public static inline final DEFAULT_PER_PAGE = 10;
 
 	/** The post of `postType` with this id, with its meta read by `meta`, or null. */
-	public static function find<T>(id:Int, postType:String, meta:Int->T):Null<PostOf<T>> {
+	static function find<T>(id:Int, postType:String, meta:Int->T):Null<PostOf<T>> {
 		if (id < 1) {
 			return null;
 		}
@@ -76,13 +77,13 @@ final class TypedReads {
 	}
 
 	/** A post or page of `postType`, `post` or `page`, with this id, or null. */
-	public static function findCore(id:Int, postType:PostType):Null<Post> {
+	static function findCore(id:Int, postType:PostType):Null<Post> {
 		final post = Posts.get(id);
 		return post != null && post.type == postType ? post : null;
 	}
 
 	/** One page of posts of a post type of the plugin. */
-	public static function list<T>(query:ReadQuery, meta:Int->T):PostList<PostOf<T>> {
+	static function list<T>(query:ReadQuery, meta:Int->T):PostList<PostOf<T>> {
 		#if php
 		return wordpresshx.api._php.PhpTypedReads.list(query, meta);
 		#else
@@ -91,7 +92,7 @@ final class TypedReads {
 	}
 
 	/** One page of posts or pages. */
-	public static function listCore(query:ReadQuery):PostList<Post> {
+	static function listCore(query:ReadQuery):PostList<Post> {
 		#if php
 		return wordpresshx.api._php.PhpTypedReads.listCore(query);
 		#else
@@ -104,7 +105,7 @@ final class TypedReads {
 		it: null when it is no longer such a post of one of `postTypes`, or
 		when WordPress answers an error.
 	**/
-	public static function terms(taxonomy:String, postTypes:Array<String>, post:Null<{final id:Int;}>):Null<Array<Term>> {
+	static function terms(taxonomy:String, postTypes:Array<String>, post:Null<{final id:Int;}>):Null<Array<Term>> {
 		if (post == null || post.id < 1) {
 			return null;
 		}
@@ -116,7 +117,7 @@ final class TypedReads {
 	}
 
 	/** A `String` meta value of the post, or `fallback`. */
-	public static function text(postId:Int, key:String, fallback:String):String {
+	static function text(postId:Int, key:String, fallback:String):String {
 		#if php
 		return wordpresshx.api._php.PhpTypedReads.text(postId, key, fallback);
 		#else
@@ -125,7 +126,7 @@ final class TypedReads {
 	}
 
 	/** An `Int` meta value of the post, or `fallback`. */
-	public static function number(postId:Int, key:String, fallback:Int):Int {
+	static function number(postId:Int, key:String, fallback:Int):Int {
 		#if php
 		return wordpresshx.api._php.PhpTypedReads.number(postId, key, fallback);
 		#else
@@ -134,7 +135,7 @@ final class TypedReads {
 	}
 
 	/** A `Bool` meta value of the post, or `fallback`. */
-	public static function flag(postId:Int, key:String, fallback:Bool):Bool {
+	static function flag(postId:Int, key:String, fallback:Bool):Bool {
 		#if php
 		return wordpresshx.api._php.PhpTypedReads.flag(postId, key, fallback);
 		#else

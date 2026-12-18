@@ -41,6 +41,8 @@ if ($mode === 'prepare') {
     global $wp_rewrite;
     $wp_rewrite->set_permalink_structure('/%postname%/');
     flush_rewrite_rules();
+    // Six hours behind UTC in January, so that a post's GMT date differs from its local one.
+    update_option('timezone_string', 'America/Chicago');
     // A new site's "Hello world!" post and "Sample Page", so that the lane's own posts are all there is.
     foreach (get_posts(array('post_type' => 'any', 'post_status' => 'any', 'numberposts' => -1)) as $post) {
         wp_delete_post($post->ID, true);
@@ -76,6 +78,10 @@ if ($mode === 'prepare') {
 if ($mode === 'seed') {
     global $wpdb;
     $user = static function (string $name): int {
+        if ($name === 'nobody') {
+            // A post without an author, as an import or WP-CLI can leave one.
+            return 0;
+        }
         // The administrator that install.php creates is wordpresshx_admin.
         $found = get_user_by('login', 'wordpresshx_' . ($name === 'administrator' ? 'admin' : $name));
         if ($found === false) {
@@ -104,6 +110,7 @@ if ($mode === 'seed') {
         array('Epsilon', $post_type, 'publish', 'administrator', '2026-01-04 10:00:00', 0, '', array()),
         array('Zeta draft', $post_type, 'draft', 'author', '2026-01-05 10:00:00', 0, '', array('task_board_topic' => array($kitchen))),
         array('Mu draft', $post_type, 'draft', 'other', '2026-01-05 11:00:00', 0, '', array()),
+        array('Nu orphan', $post_type, 'draft', 'nobody', '2026-01-05 12:00:00', 0, '', array()),
         array('Eta private', $post_type, 'private', 'other', '2026-01-06 10:00:00', 0, '', array()),
         array('Theta pending', $post_type, 'pending', 'author', '2026-01-07 10:00:00', 0, '', array()),
         array('Iota future', $post_type, 'future', 'administrator', '2030-01-01 10:00:00', 0, '', array()),
@@ -141,7 +148,7 @@ if ($mode === 'seed') {
     // Meta through update_post_meta, which the generated sanitize callbacks store in their
     // canonical forms ('1' and '0' for a Bool, decimal text for an Int).
     $meta = array(
-        'Alpha' => array('_task_board_due' => 'Monday', '_task_board_done' => true, '_task_board_estimate' => 5),
+        'Alpha' => array('_task_board_due' => 'Monday', '_task_board_done' => true, '_task_board_estimate' => 5, 'task_pinned' => false),
         'beta' => array('_task_board_due' => 'monday', '_task_board_done' => false, '_task_board_estimate' => 2),
         'Delta' => array('_task_board_due' => 'Monday ', '_task_board_estimate' => 1),
         'Epsilon' => array('_task_board_due' => 'Tuesday'),
@@ -230,6 +237,12 @@ $cases = array(
         array('key' => '_task_board_estimate', 'compare' => 'NOT EXISTS'),
     ))),
     'estimate 5' => array_merge($base, array('meta_query' => array(array('key' => '_task_board_estimate', 'value' => array('5'), 'compare' => 'IN', 'type' => 'BINARY')))),
+    'pinned true' => array_merge($base, array('meta_query' => array(
+        'relation' => 'OR',
+        array('key' => 'task_pinned', 'value' => array('1'), 'compare' => 'IN', 'type' => 'BINARY'),
+        array('key' => 'task_pinned', 'compare' => 'NOT EXISTS'),
+    ))),
+    'pinned false' => array_merge($base, array('meta_query' => array(array('key' => 'task_pinned', 'value' => array('0', ''), 'compare' => 'IN', 'type' => 'BINARY')))),
     'draft' => array_merge($base, array('post_status' => 'draft', 'perm' => 'editable')),
     'private' => array_merge($base, array('post_status' => 'private', 'perm' => 'readable')),
     'pending' => array_merge($base, array('post_status' => 'pending', 'perm' => 'editable')),

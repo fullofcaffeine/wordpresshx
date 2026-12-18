@@ -5075,7 +5075,11 @@ What WordPress may return, and what plugin code gets:
   the user may read it (`read_post`), and a list's `perm` makes the
   database count only those. Post type classes have the capabilities of
   posts, so `perm` checks `read_private_posts` and `edit_others_posts`. A
-  visitor, and cron or WP-CLI as user 0, get published posts only. Post meta
+  visitor, and cron or WP-CLI as user 0, get published posts only: a
+  visitor's list of another status is empty without a query, since
+  WP_Query's `perm` would count the posts that have no author (`post_author`
+  0, as an import can leave them) for user 0, and core REST refuses such a
+  list to a visitor. Post meta
   `auth` governs writes only: every meta value is in the type's REST API, and
   a `Public` route that returns `meta` publishes it. A password-protected
   post returns its title, slug and meta, as core REST does, and WordPress
@@ -5087,8 +5091,16 @@ What WordPress may return, and what plugin code gets:
   and null when WordPress answers an error (`WP_Error`), such as a taxonomy
   read before `init` registers it, or when the post is no longer one that
   `find` returns.
+- **Before `init`.** The generated plugin registers its post types and
+  taxonomies on `init`. Until then, as in a callback of `plugins_loaded` or
+  `after_setup_theme`, `find` gives null, and a list of the post type, or
+  with a `term` of the taxonomy, is empty without a query: WordPress would
+  give a link as a blog post's and report `_doing_it_wrong()` for the read
+  check, and would match no term.
 - **Totals as core REST counts them.** `total` is `found_posts`, and
-  `pages` is `total` divided by `perPage`, rounded up. WP_Query counts
+  `pages` is `total` divided by the page size, rounded up: the
+  `posts_per_page` that WordPress used, which a `pre_get_posts` action can
+  change, as core REST reads it. WP_Query counts
   nothing for a page past the last one; the read then counts again without
   the page, as `WP_REST_Posts_Controller::get_items` does, so such a page has
   no posts and the real total. A post that the read check leaves out after
@@ -5107,9 +5119,10 @@ What WordPress may return, and what plugin code gets:
   or `1`, and `false`, `''`, `'0'` or `0`. No row, or any other value, reads
   as the field's default, so a value stored before the plugin was active in
   another form, such as `'yes'` or `'042'`, reads as the default; it does not
-  match a `meta` filter for the default, which compares stored forms. With
-  two rows for one key, the read takes the first and the filter matches
-  either.
+  match a `meta` filter for the default, which compares stored forms. Core
+  REST casts such a value instead (`'yes'` is true there, `'042'` is 42).
+  With two rows for one key, the read takes the first and the filter
+  matches either.
 - **The caches.** The reads use WordPress's own query, post and meta caches:
   WP_Query fills the meta and term caches of every post it finds, so the
   meta and the terms of each post cost no query of their own.
@@ -5119,10 +5132,12 @@ checks the plugin, each checks its post type and taxonomy against
 `WordPress.plugin`, after typing when Haxe types the read before the
 declaration. The private PHP compile, which does not type the declaration,
 takes the names that the generated registration uses from the plan, and
-refuses a plan whose meta keys differ from the class's (`WPHX7005`). Each
-call expands to an ordinary function of `wordpresshx.api._internal` with
-those names, whose PHP backend (`PhpTypedReads`) builds the array above and
-narrows every value WordPress returns, as `Posts` does; on other targets it
+refuses a plan whose meta fields, keys, types or defaults differ from the
+class's (`WPHX7005`). Each call expands to a private function of
+`wordpresshx.api._internal` with those names, which only the expansion
+reaches, so no call skips the checks. Its PHP backend (`PhpTypedReads`)
+builds the array above and narrows every value WordPress returns, as
+`Posts` does; on other targets, and in the browser script's compile, a read
 throws, as the rest of the API does. The plan is not changed.
 
 These are compile errors at the line that causes them: a post type class
@@ -5141,19 +5156,25 @@ driver with the stock PHP target and a hand-written plan and runs it against
 stand-ins on the host's PHP and PHP 7.4 and 8.4: the WP_Query arguments of
 each option, written by hand; the count again past the last page; posts of
 other types, statuses, and unreadable drafts; meta values of every PHP type
-and form; links, dates and terms of the wrong type; and five plans that
-differ from the source. `packages/cli/scripts/test-project-api.py` checks
+and form; links, dates and terms of the wrong type; a post type and a
+taxonomy that are not registered yet; a visitor's list of pending posts; a
+page size that `pre_get_posts` changed; and a read compiled without a plan
+and with five plans that differ from the source. `packages/cli/scripts/test-project-api.py` checks
 each compile error by line and text, typed before and after the declaration,
 and that every form types with its result type.
 `scripts/scaffold/test-plugin-queries.py` builds a plugin with `wphx build`,
-seeds WordPress 7.0 with tasks of every status, a password-protected task,
-core posts and a page, a hierarchical and a flat taxonomy, and meta stored
-by WordPress and by other code (a second row, `''`, `'yes'`, `'042'`), and
-checks through the plugin's routes, as a visitor and as users of each role,
-28 lists against hand-written titles, totals and pages and against the same
-query written by hand with `new WP_Query`, 14 single reads with their meta,
-link, date and terms, the terms of core posts, and that a list of six posts
-runs as many queries as a list of one.
+seeds WordPress 7.0, in a time zone six hours behind UTC, with tasks of
+every status (one draft without an author, which WP_Query counts for a
+visitor), a password-protected task, core posts and a page, a
+hierarchical and a flat taxonomy, and meta stored by WordPress and by other
+code (a second row, `''`, `'yes'`, `'042'`), and checks through the plugin's
+routes, as a visitor and as users of each role: 30 lists against
+hand-written titles, totals and pages and against the same query written by
+hand with `new WP_Query`; 14 single reads with their meta (one field whose
+default is true), link, date, and terms of both taxonomies, 7 of them also
+against core's own REST API for the same post; the terms of core posts; a
+page by id; and that a list of six posts runs as many queries as a list of
+one.
 
 Limits: reading only; one term filter by slug, one `meta` filter by
 equality; no ordering by meta, no author, date, id list, parent, offset or

@@ -34,8 +34,11 @@ WP_Query then counts nothing, which the reads count again without the page,
 as the core REST API does. A post is read as `Posts.find` documents: the
 stored value of each field, its first row when there are several, and the
 default for no row or a value of another form; the link is get_permalink's,
-and the date core REST's date_gmt (the site is in UTC, so a draft's floating
-date is its local date).
+and the date core REST's date_gmt (the site is in America/Chicago, six hours
+behind UTC in January, and a draft without a GMT date gives its local date
+read in that zone). Seven single reads are also compared with the same post
+through core's own REST API (`/wp/v2/task_board_task/<id>`), a reader
+independent of this one.
 
 It also counts the database queries of a list route with one post and with
 six, which must be equal: WP_Query fills the meta and term caches for every
@@ -84,7 +87,8 @@ final class Site {
 \t\t\tRest.get("/tasks/{id}", Public, Board.show),
 \t\t\tRest.get("/posts", Public, Board.posts),
 \t\t\tRest.get("/posts/{id}/topics", Public, Board.postTopics),
-\t\t\tRest.get("/pages", Public, Board.pages)
+\t\t\tRest.get("/pages", Public, Board.pages),
+\t\t\tRest.get("/pages/{id}", Public, Board.page)
 \t\t]
 \t});
 }
@@ -97,6 +101,7 @@ TASK_SOURCE = """package task.board;
 \tpublic final due = "";
 \tpublic final done = false;
 \tpublic final estimate = 1;
+\t@:key("task_pinned") public final pinned = true;
 }
 """
 
@@ -137,6 +142,7 @@ typedef TaskQuery = {
 \tfinal ?due:String;
 \tfinal ?done:Bool;
 \tfinal ?estimate:Int;
+\tfinal ?pinned:Bool;
 }
 
 typedef PostQuery = {
@@ -154,7 +160,9 @@ typedef TaskView = {
 \tfinal due:String;
 \tfinal done:Bool;
 \tfinal estimate:Int;
+\tfinal pinned:Bool;
 \tfinal topics:Array<Term>;
+\tfinal labels:Array<Term>;
 }
 
 typedef TaskPage = {
@@ -196,6 +204,17 @@ final class Board {
 \t\t\t\tsearch: query.search,
 \t\t\t\tterm: {taxonomy: Topic, slug: query.topic},
 \t\t\t\tmeta: {done: query.done}
+\t\t\t});
+\t\t} else if (query.pinned != null) {
+\t\t\tPosts.list(Task, {
+\t\t\t\tstatus: query.status,
+\t\t\t\tperPage: query.per_page,
+\t\t\t\tpage: query.page,
+\t\t\t\torderBy: query.order_by,
+\t\t\t\torder: query.order,
+\t\t\t\tsearch: query.search,
+\t\t\t\tterm: {taxonomy: Topic, slug: query.topic},
+\t\t\t\tmeta: {pinned: query.pinned}
 \t\t\t});
 \t\t} else if (query.estimate != null) {
 \t\t\tPosts.list(Task, {
@@ -242,8 +261,13 @@ final class Board {
 \t\treturn {posts: found.posts, total: found.total, pages: found.pages};
 \t}
 
+\tpublic static function page(id:Int):Null<Post> {
+\t\treturn Posts.find(Page, id);
+\t}
+
 \tstatic function view(task:PostOf<Task>):TaskView {
 \t\tfinal topics = Terms.forPost(Topic, task);
+\t\tfinal labels = Terms.forPost(Label, task);
 \t\treturn {
 \t\t\tid: task.id,
 \t\t\tstatus: task.status,
@@ -254,7 +278,9 @@ final class Board {
 \t\t\tdue: task.meta.due,
 \t\t\tdone: task.meta.done,
 \t\t\testimate: task.meta.estimate,
-\t\t\ttopics: topics == null ? [] : topics
+\t\t\tpinned: task.meta.pinned,
+\t\t\ttopics: topics == null ? [] : topics,
+\t\t\tlabels: labels == null ? [] : labels
 \t\t};
 \t}
 }
@@ -312,9 +338,12 @@ LIST_CASES: list[tuple[str, str, dict[str, str], list[str], int, int]] = [
     # The default 1: Delta's stored '1' and no row; not Epsilon's '042'.
     ("estimate 1", "visitor", {"estimate": "1"}, ["Lambda secret", "Delta", "Gamma"], 3, 1),
     ("estimate 5", "visitor", {"estimate": "5"}, ["Alpha"], 1, 1),
-    # Drafts: an author's own, an editor's every one, a visitor's none.
+    # A Bool whose default is true: only Alpha stores false.
+    ("pinned true", "visitor", {"pinned": "true"}, ["Lambda secret", "Epsilon", "Delta", "Gamma", "beta"], 5, 1),
+    ("pinned false", "visitor", {"pinned": "false"}, ["Alpha"], 1, 1),
+    # Drafts: an author's own, an editor's every one (the one without an author too), a visitor's none.
     ("draft", "wordpresshx_author", {"status": "draft"}, ["Zeta draft"], 1, 1),
-    ("draft", "wordpresshx_editor", {"status": "draft"}, ["Mu draft", "Zeta draft"], 2, 1),
+    ("draft", "wordpresshx_editor", {"status": "draft"}, ["Nu orphan", "Mu draft", "Zeta draft"], 3, 1),
     ("draft", "visitor", {"status": "draft"}, [], 0, 0),
     # Private: its author's and an administrator's; not another author's.
     ("private", "wordpresshx_other", {"status": "private"}, ["Eta private"], 1, 1),
@@ -325,6 +354,11 @@ LIST_CASES: list[tuple[str, str, dict[str, str], list[str], int, int]] = [
     ("future", "visitor", {"status": "future"}, [], 0, 0),
     ("kitchen done title", "visitor", {"topic": "kitchen-bath", "done": "true", "order_by": "title", "order": "ASC"}, ["Alpha"], 1, 1),
 ]
+
+# Where the hand-written WP_Query gives another answer than the typed read, and why: for user 0,
+# perm=editable keeps the posts whose author is 0, so WP_Query counts the draft without an author for
+# a visitor, who may read none of it (core REST refuses a draft list to a visitor).
+NATIVE_DIFFERS: dict[tuple[str, str], dict[str, object]] = {("draft", "visitor"): {"titles": [], "total": 1, "pages": 1}}
 
 # (case, query string of /posts, titles, total, pages): core's posts and pages as `Post` records.
 POST_CASES: list[tuple[str, dict[str, str], list[str], int, int]] = [
@@ -376,7 +410,10 @@ class Rest:
         self.users = {str(user["login"]): user for user in users.values()}
 
     def get(self, path: str, login: str, query: dict[str, str] | None = None) -> tuple[int, object, dict[str, str]]:
-        parameters = {"rest_route": NAMESPACE + path, **(query or {})}
+        return self.core(NAMESPACE + path, login, query)
+
+    def core(self, route: str, login: str, query: dict[str, str] | None = None) -> tuple[int, object, dict[str, str]]:
+        parameters = {"rest_route": route, **(query or {})}
         url = self.base_url + "/?" + urllib.parse.urlencode(parameters)
         headers = {"Accept": "application/json"}
         if login != "visitor":
@@ -390,7 +427,9 @@ class Rest:
             return error.code, json.loads(error.read()), dict(error.headers)
 
 
-def task_view(seed: dict[str, object], title: str, status: str, link: str, date: str, meta: tuple[str, bool, int], topics: list[object]) -> object:
+def task_view(
+    seed: dict[str, object], title: str, status: str, link: str, date: str, meta: tuple[str, bool, int, bool], topics: list[object], labels: list[object]
+) -> object:
     ids = seed["ids"]
     return {
         "id": ids[title],
@@ -403,7 +442,9 @@ def task_view(seed: dict[str, object], title: str, status: str, link: str, date:
         "due": meta[0],
         "done": meta[1],
         "estimate": meta[2],
+        "pinned": meta[3],
         "topics": topics,
+        "labels": labels,
     }
 
 
@@ -417,7 +458,8 @@ def check_lists(site, rest: Rest) -> int:
         require(typed == expected, f"{case} as {login}: the typed read gave {typed!r}, expected {expected!r}")
         oracle = probe(site, "oracle", case, login)
         native = {"titles": oracle["titles"], "total": oracle["total"], "pages": oracle["pages"]}
-        require(native == expected, f"{case} as {login}: the hand-written WP_Query gave {native!r}, expected {expected!r}")
+        expected_native = NATIVE_DIFFERS.get((case, login), expected)
+        require(native == expected_native, f"{case} as {login}: the hand-written WP_Query gave {native!r}, expected {expected_native!r}")
         checked += 1
     for case, query, titles, total, pages in POST_CASES:
         status, answer, _headers = rest.get("/posts", "visitor", query)
@@ -444,36 +486,67 @@ def check_reads(site, rest: Rest, seed: dict[str, object]) -> int:
     kitchen = {"id": terms["kitchen"], "name": "Kitchen &amp; bath", "slug": "kitchen-bath", "parent": 0}
     sink = {"id": terms["sink"], "name": "Sink", "slug": "sink", "parent": terms["kitchen"]}
     garden = {"id": terms["garden"], "name": "Garden", "slug": "garden", "parent": 0}
+    urgent = {"id": terms["urgent"], "name": "Urgent", "slug": "urgent", "parent": 0}
     link = lambda slug: f"{home}/task/{slug}/"  # noqa: E731
     draft_link = lambda title: f"{home}/?post_type=task_board_task&p={ids[title]}"  # noqa: E731
+    # The site is in America/Chicago, six hours behind UTC in January: 10:00 there is 16:00 UTC.
     cases = [
         # (title, user, status, answer)
-        ("Alpha", "visitor", 200, task_view(seed, "Alpha", "publish", link("alpha"), "2026-01-01T10:00:00", ("Monday", True, 5), [kitchen])),
-        ("beta", "visitor", 200, task_view(seed, "beta", "publish", link("beta"), "2026-01-02T10:00:00", ("monday", False, 2), [sink])),
+        ("Alpha", "visitor", 200, task_view(seed, "Alpha", "publish", link("alpha"), "2026-01-01T16:00:00", ("Monday", True, 5, False), [kitchen], [urgent])),
+        ("beta", "visitor", 200, task_view(seed, "beta", "publish", link("beta"), "2026-01-02T16:00:00", ("monday", False, 2, True), [sink], [])),
         # No meta row: the defaults.
-        ("Gamma", "visitor", 200, task_view(seed, "Gamma", "publish", link("gamma"), "2026-01-03T10:00:00", ("", False, 1), [garden])),
-        ("Delta", "visitor", 200, task_view(seed, "Delta", "publish", link("delta"), "2026-01-03T10:00:00", ("Monday ", False, 1), [])),
+        ("Gamma", "visitor", 200, task_view(seed, "Gamma", "publish", link("gamma"), "2026-01-03T16:00:00", ("", False, 1, True), [garden], [])),
+        ("Delta", "visitor", 200, task_view(seed, "Delta", "publish", link("delta"), "2026-01-03T16:00:00", ("Monday ", False, 1, True), [], [])),
         # The first of two due rows; "yes" and "042" read as the defaults.
-        ("Epsilon", "visitor", 200, task_view(seed, "Epsilon", "publish", link("epsilon"), "2026-01-04T10:00:00", ("Tuesday", False, 1), [])),
+        ("Epsilon", "visitor", 200, task_view(seed, "Epsilon", "publish", link("epsilon"), "2026-01-04T16:00:00", ("Tuesday", False, 1, True), [], [])),
         # Its title and meta, as core REST gives them, without a password.
-        ("Lambda secret", "visitor", 200, task_view(seed, "Lambda secret", "publish", link("lambda-secret"), "2026-01-09T10:00:00", ("", False, 1), [])),
-        # A draft: not for a visitor or another author; for its author and an editor, with the link of
-        # a draft and the date core REST gives a draft without a GMT date of its own.
+        ("Lambda secret", "visitor", 200, task_view(seed, "Lambda secret", "publish", link("lambda-secret"), "2026-01-09T16:00:00", ("", False, 1, True), [], [])),
+        # A draft: not for a visitor or another author; for its author and an editor, with the link of a
+        # draft and, since its GMT date is zero, its local date read in the site's time zone.
         ("Zeta draft", "visitor", 404, None),
         ("Zeta draft", "wordpresshx_other", 404, None),
-        ("Zeta draft", "wordpresshx_author", 200, task_view(seed, "Zeta draft", "draft", draft_link("Zeta draft"), "2026-01-05T10:00:00", ("Draft", True, 8), [kitchen])),
-        ("Zeta draft", "wordpresshx_editor", 200, task_view(seed, "Zeta draft", "draft", draft_link("Zeta draft"), "2026-01-05T10:00:00", ("Draft", True, 8), [kitchen])),
+        ("Zeta draft", "wordpresshx_author", 200, task_view(seed, "Zeta draft", "draft", draft_link("Zeta draft"), "2026-01-05T16:00:00", ("Draft", True, 8, True), [kitchen], [])),
+        ("Zeta draft", "wordpresshx_editor", 200, task_view(seed, "Zeta draft", "draft", draft_link("Zeta draft"), "2026-01-05T16:00:00", ("Draft", True, 8, True), [kitchen], [])),
         ("Eta private", "wordpresshx_author", 404, None),
         ("Eta private", "wordpresshx_admin", 200, None),
         ("Kappa trash", "wordpresshx_admin", 404, None),
         # A post of core's post type is not a task.
         ("News post", "wordpresshx_admin", 404, None),
     ]
+    answers = {}
     for title, login, expected_status, expected in cases:
         status, answer, _headers = rest.get(f"/tasks/{ids[title]}", login)
         require(status == expected_status, f"/tasks/{title} as {login}: {status} {answer!r}")
         if expected is not None:
             require(answer == expected, f"/tasks/{title} as {login}:\n  actual:   {answer!r}\n  expected: {expected!r}")
+        answers[(title, login)] = answer
+    # The same posts through core's own REST API, an independent reader: the id, status, slug, link,
+    # date_gmt and meta agree. Not Epsilon, whose "yes" and "042" core REST casts (to true and 42)
+    # where the typed read gives the defaults.
+    for title, login in (
+        ("Alpha", "visitor"),
+        ("beta", "visitor"),
+        ("Gamma", "visitor"),
+        ("Delta", "visitor"),
+        ("Lambda secret", "visitor"),
+        ("Zeta draft", "wordpresshx_author"),
+        ("Eta private", "wordpresshx_admin"),
+    ):
+        status, core, _headers = rest.core(f"/wp/v2/task_board_task/{ids[title]}", login)
+        require(status == 200, f"core REST of {title} as {login}: {status} {core!r}")
+        typed = answers[(title, login)]
+        seen = {
+            "id": core["id"],
+            "status": core["status"],
+            "slug": core["slug"],
+            "link": core["link"],
+            "dateGmt": core["date_gmt"],
+            "due": core["meta"]["_task_board_due"],
+            "done": core["meta"]["_task_board_done"],
+            "estimate": core["meta"]["_task_board_estimate"],
+            "pinned": core["meta"]["task_pinned"],
+        }
+        require(seen == {key: typed[key] for key in seen}, f"{title} as {login}: core REST gives {seen!r}, the typed read {typed!r}")
     for title, expected in (("News post", [kitchen]), ("Other post", [])):
         status, answer, _headers = rest.get(f"/posts/{ids[title]}/topics", "visitor")
         require(status == 200 and answer == {"topics": expected}, f"topics of {title}: {status} {answer!r}")
@@ -481,7 +554,15 @@ def check_reads(site, rest: Rest, seed: dict[str, object]) -> int:
     for title in ("About page", "Alpha"):
         status, answer, _headers = rest.get(f"/posts/{ids[title]}/topics", "visitor")
         require(status == 404, f"topics of {title}: {status} {answer!r}")
-    return len(cases) + 4
+    # Posts.find(Page, id): the page as a Post record, and no page for a blog post's id.
+    status, answer, _headers = rest.get(f"/pages/{ids['About page']}", "visitor")
+    require(
+        status == 200 and answer == {"id": ids["About page"], "type": "page", "status": "publish", "title": "About page", "slug": "about-page"},
+        f"/pages/About page: {status} {answer!r}",
+    )
+    status, answer, _headers = rest.get(f"/pages/{ids['News post']}", "visitor")
+    require(status == 404, f"/pages/News post: {status} {answer!r}")
+    return len(cases) + 7 + 6
 
 
 def check_query_counts(rest: Rest) -> dict[str, int]:
@@ -518,7 +599,7 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
         f"plugin did not activate cleanly: {activation!r}",
     )
     seed = probe(site, "seed")
-    # 3 + 3 + 2 + 1 + 3 rows through update_post_meta, and 4 written straight into the table.
+    # 3 + 3 + 2 + 1 + 3 rows of the _task_board_ keys through update_post_meta, and 4 written straight into the table.
     require(seed["storedRows"] == 16, f"unexpected seeded meta rows: {seed!r}")
     rest = Rest(f"http://127.0.0.1:{site.port()}", users)
     lists = check_lists(site, rest)

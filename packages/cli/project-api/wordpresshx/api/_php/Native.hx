@@ -17,7 +17,8 @@ import php.NativeIndexedArray;
 	  a check that the integer fits Haxe's 32-bit `Int` (PHP's `int` holds 64
 	  bits, so the check sees the exact value);
 	- boolean: `is_bool`, then `boolval`, whose PHP return type is `bool`;
-	- array: `is_array`, then `array_values`, whose PHP return type is a list;
+	- array: `is_array`, then `array_values`, whose PHP return type is a list,
+	  or `array_merge` of it alone, which keeps its string keys;
 	- post: `Std.downcast(value, WpPost)`, which stock Haxe compiles to
 	  `$value instanceof \WP_Post ? $value : null`, a checked conversion with
 	  the type `Null<WpPost>`; a term likewise with `WpTerm`;
@@ -104,6 +105,18 @@ extern class Native {
 
 	/** `get_the_terms`: the post's terms of a taxonomy, false for none, or a `WP_Error`. */
 	static function get_the_terms(id:Int, taxonomy:String):NativeValue;
+
+	/** `post_type_exists`: whether the post type is registered. */
+	static function post_type_exists(postType:String):Bool;
+
+	/** `taxonomy_exists`: whether the taxonomy is registered. */
+	static function taxonomy_exists(taxonomy:String):Bool;
+
+	/** `get_current_user_id`: the current user's id, 0 for a visitor. */
+	static function get_current_user_id():Int;
+
+	/** The entries of an array by key, its string keys kept; call it only after `is_array`. */
+	@:native("array_merge") static function arrayEntries(value:NativeValue):NativeAssocArray<NativeValue>;
 
 	/** `is_wp_error`: whether the value is a `WP_Error`. */
 	static function is_wp_error(value:NativeValue):Bool;

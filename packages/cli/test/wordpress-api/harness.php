@@ -63,7 +63,8 @@ final class WP_Error
 // What each `new WP_Query` finds, in the order the driver runs its queries:
 // the posts, and found_posts as a filter could leave it.
 $GLOBALS['wordpresshx_queries'] = array(
-    // list default: two tasks, a post of another type, an item that is not a post, and a draft the user may not read.
+    // list default: two tasks, a post of another type, an item that is not a post, and a draft the user may
+    // not read; a pre_get_posts action made the page size 2.
     array(
         array(
             new WP_Post(56, 'api_test_task', 'publish', 'Fifty-six', 'fifty-six', '2026-12-01 08:00:00', '2026-12-01 02:00:00'),
@@ -73,6 +74,7 @@ $GLOBALS['wordpresshx_queries'] = array(
             new WP_Post(61, 'api_test_task', 'draft', 'not yours', 'n'),
         ),
         5,
+        array('posts_per_page' => 2),
     ),
     // list draft: posts that are not an array, as a posts_results filter could leave them.
     array(false, 0),
@@ -82,8 +84,8 @@ $GLOBALS['wordpresshx_queries'] = array(
     array(array(), 2),
     // list pinned: a found_posts outside Haxe's Int.
     array(array(new WP_Post(58, 'api_test_task', 'publish', 'Fifty-eight', 'fifty-eight', '2026-12-02 10:00:00', '2026-12-02 04:00:00')), 2147483648),
-    // list due: page 2, with posts, is not counted again.
-    array(array(new WP_Post(59, 'api_test_task', 'publish', 'Fifty-nine', 'fifty-nine', 'garbage', 'garbage')), 11),
+    // list due: page 2, with posts, is not counted again; a page size that is not an int counts as the one asked for.
+    array(array(new WP_Post(59, 'api_test_task', 'publish', 'Fifty-nine', 'fifty-nine', 'garbage', 'garbage')), 11, array('posts_per_page' => '3')),
     // list post: a post, a page, and a private post the user may read.
     array(
         array(
@@ -99,6 +101,7 @@ final class WP_Query
 {
     public $posts;
     public $found_posts = 0;
+    public $query_vars = array();
 
     public function __construct($args)
     {
@@ -106,7 +109,30 @@ final class WP_Query
         $answer = array_shift($GLOBALS['wordpresshx_queries']);
         $this->posts = $answer[0];
         $this->found_posts = $answer[1];
+        $this->query_vars = $answer[2] ?? $args;
     }
+}
+
+// The post type and the taxonomy that are not registered yet, as before init.
+function post_type_exists($post_type)
+{
+    wordpresshx_record('post_type_exists', array($post_type));
+    return 'api_test_note' !== $post_type;
+}
+
+function taxonomy_exists($taxonomy)
+{
+    wordpresshx_record('taxonomy_exists', array($taxonomy));
+    return 'api_test_label' !== $taxonomy;
+}
+
+// The current user of each call: a user for the draft and the private lists, then a visitor.
+$GLOBALS['wordpresshx_users'] = array(7, 7, 0);
+
+function get_current_user_id()
+{
+    wordpresshx_record('get_current_user_id', array());
+    return array_shift($GLOBALS['wordpresshx_users']);
 }
 
 // The stored post meta, by "<post id>/<meta key>"; a key that is not here has no row.

@@ -3327,6 +3327,14 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7980: `Posts.find` post type `Job` names the class `negative.content.Job`, which `postTypes` of `WordPress.plugin` does "
         "not declare as a post type. Fix: Add `PostTypes.of(Job)` to `postTypes`, or name `Post` or `Page`.",
     ),
+    # Typed before the declaration, a class that no post type class could be is refused as undeclared, not
+    # for its field.
+    "ReadUnknownFloatClass": (
+        10,
+        "RatioTask",
+        "WPHX7980: `Posts.find` post type `RatioTask` names the class `negative.content.RatioTask`, which `postTypes` of "
+        "`WordPress.plugin` does not declare as a post type. Fix: Add `PostTypes.of(RatioTask)` to `postTypes`, or name `Post` or `Page`.",
+    ),
     "ReadUnknownTypeAfter": (
         12,
         "Job",

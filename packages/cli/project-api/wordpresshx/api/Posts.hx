@@ -19,15 +19,17 @@ import haxe.macro.Expr;
 	`read_post` capability check, as the core REST posts endpoint decides for
 	one post. So a public route cannot show a draft or a private post to a
 	visitor. (For a list, core REST refuses a non-published status to a user
-	without `edit_posts`; `query` returns such a user the posts they may read,
-	which for a visitor is none.) In a cron job or a WP-CLI command the
+	without `edit_posts`; `query` and `list` return such a user the posts
+	they may read, which for a visitor is none.) In a cron job or a WP-CLI command the
 	current user is usually nobody (user 0), so there only published posts
 	are returned. A password-protected post returns its title and slug, as
 	core REST does.
 
-	Only the post types in `PostType` and the statuses in `PostStatus` are
-	returned. Attachments, revisions, menu items, reusable blocks, templates,
-	custom post types, and trashed or auto-draft posts never are.
+	`get` and `query` return only the post types in `PostType`, `find` and
+	`list` only the post type they name, and all of them only the statuses in
+	`PostStatus`. Attachments, revisions, menu items, reusable blocks,
+	templates, other plugins' post types, and trashed or auto-draft posts
+	never are.
 
 	Hook callbacks, route handlers, settings sanitizers and loaders can call
 	these functions; stock Haxe compiles them to PHP. Code in the markup
@@ -91,6 +93,10 @@ final class Posts {
 		post with none reads the field's default, as does a value of another
 		type, such as one that other code stored before the plugin was
 		active. When a key has several stored rows, the first one is read.
+
+		While the post type is not registered, such as in a callback of
+		`plugins_loaded` or `after_setup_theme`, which run before `init`
+		registers the plugin's post types, it is null.
 	**/
 	public static macro function find(?postType:Expr, ?id:ExprOf<Int>):Expr {
 		return wordpresshx._internal.TypedReadMacros.find(postType, id);
@@ -132,7 +138,14 @@ final class Posts {
 		as for `find`; they still count in `total`. A status other than
 		`Publish` passes WP_Query's `perm`, so the database counts only the
 		posts the user may read. A page past the last has no posts and the
-		total of all of them, as the core REST API counts it.
+		total of all of them, as the core REST API counts it. `pages` divides
+		`total` by the page size WordPress used, which a `pre_get_posts`
+		action can change.
+
+		The result is empty without a query while the post type, or the
+		taxonomy of `term`, is not registered (before `init`), and for a
+		visitor's list of another status than `Publish`, which no visitor
+		may read: WP_Query would count the posts without an author for one.
 	**/
 	public static macro function list(?postType:Expr, ?options:Expr):Expr {
 		return wordpresshx._internal.TypedReadMacros.list(postType, options);

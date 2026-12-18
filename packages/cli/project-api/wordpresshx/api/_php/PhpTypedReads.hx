@@ -24,6 +24,9 @@ private typedef PostRow = {
 private typedef Found = {
 	final items:NativeIndexedArray<NativeValue>;
 	final total:Int;
+
+	/** The page size WordPress used: `query_vars['posts_per_page']` after `pre_get_posts`, as core REST reads it. */
+	final perPage:Int;
 }
 
 /**
@@ -39,6 +42,15 @@ private typedef Found = {
 	query counts the matching posts without the page, as the core REST API's
 	posts controller does.
 
+	Nothing is read while the post type, or the taxonomy of a term filter, is
+	not registered: before `init` registers the plugin's, `get_permalink`
+	would give a post's link as a blog post's and `read_post` would report
+	`_doing_it_wrong()`, and WP_Query would match no term. `find` then gives
+	null and a list the empty one. A visitor's list of another status than
+	`publish` is empty without a query too: WP_Query's `perm` would count the
+	posts that have no author (user 0) in `found_posts`, and core REST
+	refuses such a list to a visitor.
+
 	A meta value is the stored value without the registered default
 	(`get_metadata_raw`, whose `get_post_metadata` filter still runs), read
 	with the rules of the generated sanitize callbacks: a `String` field
@@ -52,7 +64,7 @@ final class PhpTypedReads {
 	static inline final NO_DATE = "0000-00-00 00:00:00";
 
 	public static function find<T>(id:Int, postType:String, meta:Int->T):Null<PostOf<T>> {
-		return typed(Native.get_post(id), postType, meta);
+		return Native.post_type_exists(postType) ? typed(Native.get_post(id), postType, meta) : null;
 	}
 
 	public static function list<T>(query:ReadQuery, meta:Int->T):PostList<PostOf<T>> {
@@ -65,7 +77,7 @@ final class PhpTypedReads {
 				posts.push(post);
 			}
 		}
-		return {posts: posts, total: found.total, pages: TypedReads.pages(found.total, perPage)};
+		return {posts: posts, total: found.total, pages: TypedReads.pages(found.total, found.perPage)};
 	}
 
 	public static function listCore(query:ReadQuery):PostList<Post> {
@@ -78,7 +90,7 @@ final class PhpTypedReads {
 				posts.push(post);
 			}
 		}
-		return {posts: posts, total: found.total, pages: TypedReads.pages(found.total, perPage)};
+		return {posts: posts, total: found.total, pages: TypedReads.pages(found.total, found.perPage)};
 	}
 
 	public static function terms(taxonomy:String, postTypes:Array<String>, id:Int):Null<Array<Term>> {
@@ -167,12 +179,10 @@ final class PhpTypedReads {
 		args["no_found_rows"] = Native.boolArg(false);
 		args["suppress_filters"] = Native.boolArg(false);
 		// As for Posts.query: the database returns only the posts the user may read, so a page holds them.
-		switch status {
-			case Publish:
-			case Private:
-				args["perm"] = Native.textArg("readable");
-			case Draft | Pending | Future:
-				args["perm"] = Native.textArg("editable");
+		if (status == Private) {
+			args["perm"] = Native.textArg("readable");
+		} else if (status != Publish) {
+			args["perm"] = Native.textArg("editable");
 		}
 		if (query.search != null) {
 			args["s"] = Native.textArg(query.search);
@@ -222,6 +232,13 @@ final class PhpTypedReads {
 		the core REST API does.
 	**/
 	static function run(query:ReadQuery, perPage:Int):Found {
+		final none:Found = {items: new NativeIndexedArray<NativeValue>(), total: 0, perPage: perPage};
+		if (!Native.post_type_exists(query.postType) || (query.term != null && !Native.taxonomy_exists(query.taxonomy))) {
+			return none;
+		}
+		if (query.status != null && query.status != PostStatus.Publish && Native.get_current_user_id() == 0) {
+			return none;
+		}
 		final fields = Native.queryFields(new WpQuery(args(query, perPage, false)));
 		final posts = PhpPosts.field(fields, "posts");
 		final items = posts != null && Native.is_array(posts) ? Native.array_values(posts) : new NativeIndexedArray<NativeValue>();
@@ -229,7 +246,20 @@ final class PhpTypedReads {
 		if (total < 1 && TypedReads.page(query.page) > 1) {
 			total = count(PhpPosts.field(Native.queryFields(new WpQuery(args(query, perPage, true))), "found_posts"));
 		}
-		return {items: items, total: total};
+		return {items: items, total: total, perPage: usedPerPage(PhpPosts.field(fields, "query_vars"), perPage)};
+	}
+
+	/** `posts_per_page` of the query's `query_vars`, an int from 1 to 2147483647, or `fallback`. */
+	static function usedPerPage(queryVars:Null<NativeValue>, fallback:Int):Int {
+		if (queryVars == null || !Native.is_array(queryVars)) {
+			return fallback;
+		}
+		final value = PhpPosts.field(Native.arrayEntries(queryVars), "posts_per_page");
+		if (value == null || !Native.is_int(value)) {
+			return fallback;
+		}
+		final number = Native.intval(value);
+		return number >= 1 && number <= INT_MAX ? number : fallback;
 	}
 
 	/** A number of posts: an int from 0 to 2147483647, or 0. */

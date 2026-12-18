@@ -6,7 +6,7 @@ package apitest;
 	under a key of its own.
 **/
 @:structInit final class Task {
-	public final due = "";
+	public final due = "soon";
 	public final done = false;
 	public final estimate = 1;
 	@:key("api_pinned") public final pinned = true;

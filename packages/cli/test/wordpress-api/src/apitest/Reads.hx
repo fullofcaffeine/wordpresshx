@@ -41,6 +41,11 @@ final class Reads {
 		final slug:Null<String> = null;
 		tasks("list pinned", Posts.list(Task, {meta: {pinned: true}, term: {taxonomy: Topic, slug: slug}, search: null}));
 		tasks("list due", Posts.list(Task, {meta: {due: " Friday"}, page: 2}));
+		Sys.println("find note: " + (Posts.find(Note, 50) == null ? "null" : "a note"));
+		final notes = Posts.list(Note);
+		Sys.println("list note: " + notes.posts.length + " " + notes.total + "/" + notes.pages);
+		tasks("list label", Posts.list(Task, {term: {taxonomy: Label, slug: "x"}}));
+		tasks("list visitor pending", Posts.list(Task, {status: Pending}));
 		final core:PostList<Post> = Posts.list(Post, {search: "", perPage: 2, term: {taxonomy: Topic, slug: "news"}});
 		Sys.println("list post: [" + [for (post in core.posts) post.id + "|" + post.type.toString()].join(", ")
 			+ "] "

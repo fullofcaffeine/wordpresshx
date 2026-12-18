@@ -150,24 +150,32 @@ EXPECTED_OUTPUT = [
     "find 52: null",
     # - find 53: a readable draft without a date of its own (get_gmt_from_date of its local date), whose
     #   values have other forms: an array, 'yes', '042' and 'true' read as the defaults.
-    "find 53: 53|draft|Mine|mine|https://example.test/?p=53|2026-12-18T09:30:00||false|1|true",
+    "find 53: 53|draft|Mine|mine|https://example.test/?p=53|2026-12-18T09:30:00|soon|false|1|true",
     # - find 54: no link (get_permalink false) and no date; no due row; true, the int 5 and the int 0.
-    "find 54: 54|publish|No link|no-link||||true|5|false",
+    "find 54: 54|publish|No link|no-link|||soon|true|5|false",
     "find 55: null",
     "find 0: null",
     # - list default: 56 has a link of the wrong type, '' for false, '-7' and the int 1 for true; 57 has
     #   no date, the int 1 for true, an int outside Haxe's Int and false. The post, the plain object and
-    #   the unreadable draft 61 are left out; found_posts 5 is one page of 10.
+    #   the unreadable draft 61 are left out; found_posts 5 fills 3 pages of the 2 posts that a
+    #   pre_get_posts action made the page size, as core REST counts them.
     "list default: [56|publish|Fifty-six|fifty-six||2026-12-01T08:00:00|x|false|-7|true, "
-    "57|publish|Fifty-seven|fifty-seven|https://example.test/?p=57|||true|1|false] 5/1",
+    "57|publish|Fifty-seven|fifty-seven|https://example.test/?p=57|||true|1|false] 5/3",
     # - list draft: posts that are not an array read as none; page 1 is not counted again.
     "list draft: [] 0/0",
     # - list past the end: page 3 is empty, and the count without the page finds 2 posts, 2 pages of 1.
     "list past the end: [] 2/2",
     # - list pinned: found_posts outside Haxe's Int reads as 0; '0' and '' are false, '2147483647' is the largest Int.
     "list pinned: [58|publish|Fifty-eight|fifty-eight|https://example.test/?p=58|2026-12-02T10:00:00|Friday|false|2147483647|false] 0/0",
-    # - list due: a date mysql_to_rfc3339 refuses reads as ""; '+5' is not canonical; no pinned row.
+    # - list due: a date mysql_to_rfc3339 refuses reads as ""; '+5' is not canonical; no pinned row; a
+    #   page size '3' in query_vars is not an int, so 11 posts are 2 pages of the 10 asked for.
     "list due: [59|publish|Fifty-nine|fifty-nine|https://example.test/?p=59|| Friday|false|1|true] 11/2",
+    # - Before init: the post type api_test_note and the taxonomy api_test_label are not registered, so
+    #   nothing is read. A visitor's list of pending posts is empty without a query.
+    "find note: null",
+    "list note: 0 0/0",
+    "list label: [] 0/0",
+    "list visitor pending: [] 0/0",
     # - list post: the page 6 is of another type; the private 9 is readable; 3 posts are 2 pages of 2.
     "list post: [3|post, 9|post] 3/2",
     "find post 7: Seven",
@@ -220,9 +228,13 @@ def done_is(values: list[str], or_missing: bool) -> object:
     return {"relation": "OR", "0": clause, "1": {"key": "_api_test_done", "compare": "NOT EXISTS"}} if or_missing else [clause]
 
 
-FIND_50 = [["get_post", [50]], ["get_permalink", [50]], ["mysql_to_rfc3339", ["2026-12-18 09:30:00"]], *meta_reads(50)]
-FIND_52 = [["get_post", [52]], ["current_user_can", ["read_post", 52]]]
+TASK_TYPE = ["post_type_exists", ["api_test_task"]]
+TOPIC_TAXONOMY = ["taxonomy_exists", ["api_test_topic"]]
+USER = ["get_current_user_id", []]
+FIND_50 = [TASK_TYPE, ["get_post", [50]], ["get_permalink", [50]], ["mysql_to_rfc3339", ["2026-12-18 09:30:00"]], *meta_reads(50)]
+FIND_52 = [TASK_TYPE, ["get_post", [52]], ["current_user_can", ["read_post", 52]]]
 FIND_53 = [
+    TASK_TYPE,
     ["get_post", [53]],
     ["current_user_can", ["read_post", 53]],
     ["get_permalink", [53]],
@@ -230,7 +242,7 @@ FIND_53 = [
     ["mysql_to_rfc3339", ["2026-12-18 09:30:00"]],
     *meta_reads(53),
 ]
-FIND_54 = [["get_post", [54]], ["get_permalink", [54]], *meta_reads(54)]
+FIND_54 = [TASK_TYPE, ["get_post", [54]], ["get_permalink", [54]], *meta_reads(54)]
 PAST_THE_END = {
     "post_status": "private",
     "posts_per_page": 1,
@@ -243,11 +255,14 @@ PAST_THE_END = {
 # The calls of apitest.Reads, in order, after those of the other reads.
 EXPECTED_READ_CALLS = [
     *FIND_50,
+    TASK_TYPE,
     ["get_post", [51]],
     *FIND_52,
     *FIND_53,
     *FIND_54,
+    TASK_TYPE,
     ["get_post", [55]],
+    TASK_TYPE,
     task_query(),
     ["get_permalink", [56]],
     ["mysql_to_rfc3339", ["2026-12-01 08:00:00"]],
@@ -255,6 +270,9 @@ EXPECTED_READ_CALLS = [
     ["get_permalink", [57]],
     *meta_reads(57),
     ["current_user_can", ["read_post", 61]],
+    TASK_TYPE,
+    TOPIC_TAXONOMY,
+    USER,
     task_query(
         post_status="draft",
         posts_per_page=100,
@@ -265,9 +283,12 @@ EXPECTED_READ_CALLS = [
         # false is the default, so a task with no stored value matches too.
         meta_query=done_is(["0", ""], True),
     ),
+    TASK_TYPE,
+    USER,
     task_query(**PAST_THE_END),
     # The count: no page, only ids, one post per page, no caches (WP_REST_Posts_Controller::get_items).
     task_query(**{**PAST_THE_END, "paged": None, "fields": "ids", "update_post_meta_cache": False, "update_post_term_cache": False}),
+    TASK_TYPE,
     task_query(
         meta_query={
             "relation": "OR",
@@ -279,10 +300,19 @@ EXPECTED_READ_CALLS = [
     ["mysql_to_rfc3339", ["2026-12-02 10:00:00"]],
     *meta_reads(58),
     # The value as it is written, with its space: WordPress trims a value compared with '=', not with IN.
+    TASK_TYPE,
     task_query(paged=2, meta_query=[{"key": "_api_test_due", "value": [" Friday"], "compare": "IN", "type": "BINARY"}]),
     ["get_permalink", [59]],
     ["mysql_to_rfc3339", ["garbage"]],
     *meta_reads(59),
+    ["post_type_exists", ["api_test_note"]],
+    ["post_type_exists", ["api_test_note"]],
+    TASK_TYPE,
+    ["taxonomy_exists", ["api_test_label"]],
+    TASK_TYPE,
+    USER,
+    ["post_type_exists", ["post"]],
+    TOPIC_TAXONOMY,
     task_query(
         post_type="post", posts_per_page=2, s="", tax_query=[{"taxonomy": "api_test_topic", "field": "slug", "terms": ["news"]}]
     ),
@@ -364,6 +394,13 @@ PRIVATE_CASES: dict[str, tuple[str | None, int, str, str]] = {
         "Task",
         "WPHX7005: The plugin plan lists the post meta fields `due, done, estimate` of `apitest.Task`, but the class declares "
         f"`due, done, estimate, pinned`. {PLAN_FIX}",
+    ),
+    "another default": (
+        "other-default.txt",
+        9,
+        "Task",
+        "WPHX7005: The plugin plan has the type and default `integer:2` for `apitest.Task.estimate`, but the class gives `integer:1`. "
+        f"{PLAN_FIX}",
     ),
     "another key": (
         "other-key.txt",
@@ -547,7 +584,7 @@ def main() -> None:
     print(
         f"wordpresshx.api passed: {public} public types equal in the target-less and PHP compiles and typed without PHP, "
         f"{len(NEGATIVE_CASES)} positioned compile errors, {len(MARKUP_CASES)} markup refusals, "
-        f"{len(PRIVATE_CASES)} plans that differ from a read's source, and narrowing on {php_runs} PHP runtimes"
+        f"{len(PRIVATE_CASES)} reads compiled for PHP without a plan or with one that differs from the source, and narrowing on {php_runs} PHP runtimes"
     )
 
 

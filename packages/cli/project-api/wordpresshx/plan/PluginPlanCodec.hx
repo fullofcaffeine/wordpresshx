@@ -92,8 +92,9 @@ class PluginPlanCodec {
 		The plugin's post types and taxonomies as text that wphx gives the
 		private compile, where `Posts.find`, `Posts.list` and `Terms.forPost`
 		read the names that the generated registration uses: for each post
-		type a line `postType <class> <name>` followed by ` <field>=<meta key>`
-		for each of its post meta fields, and for each taxonomy a line
+		type a line `postType <class> <name>` followed by
+		` <field>=<meta key>=<type and default>` (`metaKind`) for each of its
+		post meta fields, and for each taxonomy a line
 		`taxonomy <class> <name>` followed by ` <post type name>` for each
 		post type it is attached to. Every value is an identifier or a dotted
 		path, so a space separates them.
@@ -101,12 +102,32 @@ class PluginPlanCodec {
 	public static function contentText(postTypes:Array<PluginPostType>, taxonomies:Array<PluginTaxonomy>):String {
 		final lines:Array<String> = [];
 		for (postType in postTypes) {
-			lines.push(["postType", postType.className, postType.name].concat([for (meta in postType.meta) meta.field + "=" + meta.key]).join(" "));
+			lines.push(["postType", postType.className, postType.name].concat([
+				for (meta in postType.meta)
+					meta.field + "=" + meta.key + "=" + metaKind(meta.kind)
+			]).join(" "));
 		}
 		for (taxonomy in taxonomies) {
 			lines.push(["taxonomy", taxonomy.className, taxonomy.name].concat(taxonomy.postTypes).join(" "));
 		}
 		return lines.join("\n");
+	}
+
+	/**
+		A post meta value's type and default as one word of `contentText`:
+		`boolean:true`, `integer:-2`, or `string:` followed by the default's
+		characters as two hexadecimal digits each (a default is printable
+		ASCII, which `WordPress.plugin` checks), so that it holds no space.
+	**/
+	public static function metaKind(kind:PluginMetaKind):String {
+		return switch kind {
+			case StringMeta(text): "string:" + [
+					for (index in 0...text.length)
+						StringTools.hex(StringTools.fastCodeAt(text, index), 2)
+				].join("");
+			case BoolMeta(value): "boolean:" + (value ? "true" : "false");
+			case IntMeta(value): "integer:" + value;
+		};
 	}
 
 	/** The post types and taxonomies of `contentText`, or null when the text is not what it writes. */
@@ -122,12 +143,12 @@ class PluginPlanCodec {
 			switch words[0] {
 				case "postType":
 					final keys:Array<MetaKeyLine> = [];
-					for (pair in words.slice(3)) {
-						final parts = pair.split("=");
-						if (parts.length != 2 || parts[0].length == 0 || parts[1].length == 0) {
+					for (entry in words.slice(3)) {
+						final parts = entry.split("=");
+						if (parts.length != 3 || parts[0].length == 0 || parts[1].length == 0 || parts[2].length == 0) {
 							return null;
 						}
-						keys.push({field: parts[0], key: parts[1]});
+						keys.push({field: parts[0], key: parts[1], kind: parts[2]});
 					}
 					postTypes.push({className: words[1], name: words[2], keys: keys});
 				case "taxonomy":
@@ -815,10 +836,11 @@ typedef PostTypeLine = {
 	final keys:Array<MetaKeyLine>;
 }
 
-/** One post meta field of a `PostTypeLine` and its meta key. */
+/** One post meta field of a `PostTypeLine`: its meta key, and its type and default as `PluginPlanCodec.metaKind` writes them. */
 typedef MetaKeyLine = {
 	final field:String;
 	final key:String;
+	final kind:String;
 }
 
 /** One taxonomy of `PluginPlanCodec.contentText`: its class, its name, and the names of the post types it is attached to. */

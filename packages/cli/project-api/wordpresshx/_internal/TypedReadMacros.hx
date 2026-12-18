@@ -97,15 +97,20 @@ final class TypedReadMacros {
 		requireArgument(postType, "`Posts.find` is called without a post type", "Posts.find(Task, id)", position);
 		requireArgument(id, "`Posts.find` is called without an id", "Posts.find(" + ExprTools.toString(postType) + ", id)", position);
 		final checkedId = macro @:pos(id.pos) ($id : Int);
-		return switch readType(postType, "`Posts.find` post type") {
+		// The author's expression is evaluated outside the call, which alone may use the private functions of TypedReads.
+		final call = switch readType(postType, "`Posts.find` post type") {
 			case CoreType(name):
 				final coreType = coreConstant(name);
-				macro wordpresshx.api._internal.TypedReads.findCore($checkedId, $coreType);
+				macro @:privateAccess wordpresshx.api._internal.TypedReads.findCore(wphxReadId, $coreType);
 			case CoreRecord:
 				macro null;
 			case PluginType(reference, _, name, meta):
 				final reader = metaReader(reference, meta, postType.pos);
-				macro @:pos(position) wordpresshx.api._internal.TypedReads.find($checkedId, $v{name}, $reader);
+				macro @:privateAccess wordpresshx.api._internal.TypedReads.find(wphxReadId, $v{name}, $reader);
+		};
+		return macro @:pos(position) {
+			final wphxReadId = $checkedId;
+			$call;
 		};
 	}
 
@@ -117,24 +122,40 @@ final class TypedReadMacros {
 		WordPress.refuseEmptyCall("Posts.list", [postType, options], "Posts.list(Task, {perPage: 20})");
 		requireArgument(postType, "`Posts.list` is called without a post type", "Posts.list(Task, {perPage: 20})", position);
 		final type = readType(postType, "`Posts.list` post type");
-		final values = listOptions(options);
+		// The options in the order they are written, which is the order Haxe evaluates the record's fields in.
 		final fields:Array<ObjectField> = [{field: "postType", expr: macro $v{postTypeName(type)}}];
-		for (name in ["status", "perPage", "page", "orderBy", "order", "search"]) {
-			final value = values.get(name);
-			final optionType = OPTION_TYPES.get(name);
-			fields.push({field: name, expr: value == null ? macro null : macro @:pos(value.pos) ($value : $optionType)});
+		var taxonomy = "";
+		for (option in listOptions(options)) {
+			final value = option.expr;
+			switch option.field {
+				case "term":
+					final term = termFilter(value, type);
+					taxonomy = term.taxonomy;
+					fields.push({field: "term", expr: term.slug});
+				case "meta":
+					fields.push({field: "meta", expr: metaFilter(value, type)});
+				case name:
+					final optionType = OPTION_TYPES.get(name);
+					fields.push({field: name, expr: macro @:pos(value.pos) ($value : $optionType)});
+			}
 		}
-		final term = termFilter(values.get("term"), type);
-		fields.push({field: "taxonomy", expr: macro $v{term.taxonomy}});
-		fields.push({field: "term", expr: term.slug});
-		fields.push({field: "meta", expr: metaFilter(values.get("meta"), type)});
+		for (name in ["status", "perPage", "page", "orderBy", "order", "search", "term", "meta"]) {
+			if (!Lambda.exists(fields, field -> field.field == name)) {
+				fields.push({field: name, expr: macro null});
+			}
+		}
+		fields.push({field: "taxonomy", expr: macro $v{taxonomy}});
 		final query = {expr: EObjectDecl(fields), pos: position};
-		return switch type {
+		final call = switch type {
 			case CoreType(_) | CoreRecord:
-				macro @:pos(position) wordpresshx.api._internal.TypedReads.listCore($query);
+				macro @:privateAccess wordpresshx.api._internal.TypedReads.listCore(wphxReadQuery);
 			case PluginType(reference, _, _, meta):
 				final reader = metaReader(reference, meta, postType.pos);
-				macro @:pos(position) wordpresshx.api._internal.TypedReads.list($query, $reader);
+				macro @:privateAccess wordpresshx.api._internal.TypedReads.list(wphxReadQuery, $reader);
+		};
+		return macro @:pos(position) {
+			final wphxReadQuery:wordpresshx.api._internal.TypedReads.ReadQuery = $query;
+			$call;
 		};
 	}
 
@@ -155,27 +176,34 @@ final class TypedReadMacros {
 			case PluginType(_, _, name, _): [name];
 		};
 		final stored = Context.storeTypedExpr(typedPost);
-		return macro @:pos(position) wordpresshx.api._internal.TypedReads.terms($v{resolved.name}, $v{postTypes}, $stored);
+		return macro @:pos(position) {
+			final wphxReadPost = $stored;
+			@:privateAccess wordpresshx.api._internal.TypedReads.terms($v{resolved.name}, $v{postTypes}, wphxReadPost);
+		};
 	}
 
 	/**
 		Whether this compile only answers an editor (a display request) or
 		builds the browser script, where a read neither checks nor resolves:
-		the arguments are typed for the editor's answers, and the read is a
-		value of its type.
+		the arguments are typed for the editor's answers, and the read has
+		its type and throws, as the API does on every target but PHP.
 	**/
 	static function quiet():Bool {
 		return WordPress.isDisplayRequest() || WordPress.isEditorCompile();
 	}
 
-	/** Each written argument typed as a statement, then null with the read's type. */
+	/** Each written argument typed as a statement, then a throw with the read's type. */
 	static function placeholder(arguments:Array<Null<Expr>>, result:ComplexType):Expr {
 		final statements = [
 			for (argument in arguments)
 				if (argument != null && !WordPress.isNullLiteral(argument)) argument
 		];
-		statements.push(macro(null : $result));
+		statements.push(unavailable(result));
 		return macro $b{statements};
+	}
+
+	static function unavailable(result:ComplexType):Expr {
+		return macro(throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend"):$result);
 	}
 
 	/**
@@ -231,7 +259,7 @@ final class TypedReadMacros {
 					statements.push(options);
 				}
 		}
-		statements.push(macro(null : $result));
+		statements.push(unavailable(result));
 		return macro $b{statements};
 	}
 
@@ -306,23 +334,59 @@ final class TypedReadMacros {
 		final owner = reference.get();
 		final className = owner.pack.concat([owner.name]).join(".");
 		final known = view(position);
-		final declared = known == null ? null : requirePostType(known, className, written, subject, position);
-		if (known == null && (owner.isExtern || owner.isInterface || !owner.isFinal || !owner.meta.has(":structInit"))) {
-			// No post type class has this shape, so the declaration cannot name it.
-			unknownPostType(className, written, subject, position);
-		}
-		final slug = WordPress.requiredDefine("wordpress-hx-project-id", position);
-		final meta = [for (field in WordPress.postMetaFields(owner, className, slug)) field.value];
-		if (declared == null) {
+		if (known == null) {
+			// The declaration is checked after typing; until then the class is read only for its fields'
+			// types, so that a class that no declaration could name is refused as one that is not declared.
 			defer(later -> {
 				requirePostType(later, className, written, subject, position);
 			});
-			return PluginType(reference, className, "", meta);
+			return PluginType(reference, className, "", fieldTypes(owner, className, written, subject, position));
 		}
+		final declared = requirePostType(known, className, written, subject, position);
+		final slug = WordPress.requiredDefine("wordpress-hx-project-id", position);
+		final meta = [for (field in WordPress.postMetaFields(owner, className, slug)) field.value];
 		if (known.planned) {
 			checkPlannedKeys(declared, meta, className, position);
 		}
 		return PluginType(reference, className, declared.name, meta);
+	}
+
+	/**
+		The post meta of a class that the compile cannot check against its
+		declaration yet, for the expansion's types only: each field with the
+		type of its value and an empty key and default, which only the private
+		compile, which knows the declaration, writes into PHP. A class that is
+		not a final `@:structInit` class of `public final` `String`, `Int` and
+		`Bool` fields is no post type class, so the declaration cannot name it.
+	**/
+	static function fieldTypes(owner:ClassType, className:String, written:String, subject:String, position:Position):Array<PluginPostMeta> {
+		if (owner.isExtern
+			|| owner.isInterface
+			|| !owner.isFinal
+			|| !owner.meta.has(":structInit")
+			|| owner.statics.get().length > 0) {
+			unknownPostType(className, written, subject, position);
+		}
+		final meta:Array<PluginPostMeta> = [];
+		for (field in owner.fields.get()) {
+			final kind = switch [field.kind, Context.follow(field.type)] {
+				case [FVar(_, _), TInst(_.get() => {pack: [], name: "String"}, [])]: StringMeta("");
+				case [FVar(_, _), TAbstract(_.get() => {pack: [], name: "Int"}, [])]: IntMeta(0);
+				case [FVar(_, _), TAbstract(_.get() => {pack: [], name: "Bool"}, [])]: BoolMeta(false);
+				case _: unknownPostType(className, written, subject, position);
+			};
+			meta.push({
+				field: field.name,
+				key: "",
+				namedKey: false,
+				label: "",
+				kind: kind,
+				sanitize: null,
+				capability: null,
+				location: null
+			});
+		}
+		return meta;
 	}
 
 	static function requirePostType(known:ContentView, className:String, written:String, subject:String, position:Position):PostTypeLine {
@@ -346,7 +410,11 @@ final class TypedReadMacros {
 			WordPress.simpleName(className), "`Post` or `Page`", position);
 	}
 
-	/** The meta keys the plan records for a post type must be those its class gives, since the registration uses the plan's. */
+	/**
+		The meta fields the plan records for a post type, with their keys,
+		types and defaults, must be those its class gives: the registration
+		uses the plan's, and the read the class's.
+	**/
 	static function checkPlannedKeys(planned:PostTypeLine, meta:Array<PluginPostMeta>, className:String, position:Position):Void {
 		final declared = [for (field in meta) field.field];
 		final recorded = [for (key in planned.keys) key.field];
@@ -356,6 +424,19 @@ final class TypedReadMacros {
 				position);
 		}
 		for (index in 0...meta.length) {
+			final kind = PluginPlanCodec.metaKind(meta[index].kind);
+			if (planned.keys[index].kind != kind) {
+				PluginErrors.PlanDiffers.fail("The plugin plan has the type and default `"
+					+ PluginError.quote(planned.keys[index].kind)
+					+ "` for `"
+					+ className
+					+ "."
+					+ meta[index].field
+						+ "`, but the class gives `"
+						+ PluginError.quote(kind)
+						+ "`",
+					position);
+			}
 			if (planned.keys[index].key != meta[index].key) {
 				PluginErrors.PlanDiffers.fail("The plugin plan has the meta key `"
 					+ PluginError.quote(planned.keys[index].key)
@@ -443,9 +524,9 @@ final class TypedReadMacros {
 		return macro @:pos(position) (postId:Int) -> ($record : $ownerType);
 	}
 
-	/** The options object of `Posts.list` by option, each written once; empty when it is left out. */
-	static function listOptions(options:Null<Expr>):Map<String, Expr> {
-		final values = new Map<String, Expr>();
+	/** The options of `Posts.list` in the order they are written, each once; none when they are left out. */
+	static function listOptions(options:Null<Expr>):Array<ObjectField> {
+		final values:Array<ObjectField> = [];
 		if (options == null || WordPress.isNullLiteral(options)) {
 			return values;
 		}
@@ -456,10 +537,10 @@ final class TypedReadMacros {
 						PluginErrors.UnknownOption.fail("`Posts.list` has no option `" + field.field + "`", field.field,
 							PluginError.optionChoice(field.field, LIST_OPTIONS, "Posts.list"), field.expr.pos);
 					}
-					if (values.exists(field.field)) {
+					if (Lambda.exists(values, value -> value.field == field.field)) {
 						PluginErrors.OptionTwice.fail("`Posts.list` sets `" + field.field + "` twice", field.field, field.expr.pos);
 					}
-					values.set(field.field, field.expr);
+					values.push(field);
 				}
 			case _:
 				PluginErrors.OptionsNotObject.fail("`Posts.list` options are `" + PluginError.quote(ExprTools.toString(options)) + "`, not an object literal",
