@@ -1893,6 +1893,18 @@ own names; the error message fills it in.
 | <a id="wphx7990"></a>`WPHX7990` | A taxonomy reference is a string, a constant or a conversion, not a taxonomy class name. | Replace it with {choice}. |
 | <a id="wphx7991"></a>`WPHX7991` | The post of `Terms.forPost` is not a post record that `Posts.find` or `Posts.list` returns. | Pass a post that `Posts.find` or `Posts.list` returned, a `PostOf<T>` or a `Post`. |
 | <a id="wphx7992"></a>`WPHX7992` | A post query's `term` names a taxonomy but no `slug`. | Add `slug` to `term`, such as `{example}`. |
+| <a id="wphx8001"></a>`WPHX8001` | A project declares both `WordPress.plugin` and `WordPress.theme`. | Keep one of the two: a project builds one plugin or one theme. |
+| <a id="wphx8002"></a>`WPHX8002` | A project declares `WordPress.theme` twice. | Remove this `WordPress.theme` call. |
+| <a id="wphx8003"></a>`WPHX8003` | A theme has no `Index` template, which WordPress needs as `index.php` in every theme. | Add `Template.of(Index, {render})` to `templates`. |
+| <a id="wphx8004"></a>`WPHX8004` | Two templates of a theme fill the same place of the template hierarchy. | Remove one of the two `Template.of({slot}, ...)` entries. |
+| <a id="wphx8005"></a>`WPHX8005` | A template's place in the hierarchy is not a `TemplateSlot` constructor written in place. | Write the constructor itself, such as `{example}`. |
+| <a id="wphx8006"></a>`WPHX8006` | A template, header or footer function takes parameters that WordPress does not give it there. | Take {choice}. |
+| <a id="wphx8007"></a>`WPHX8007` | A field of a template record is not a value that the template can read from WordPress. | Rename `{field}` to `{name}`, or remove it. |
+| <a id="wphx8008"></a>`WPHX8008` | A field of a template record has another type than the value WordPress gives under its name. | Change the type of `{field}` to `{type}`. |
+| <a id="wphx8009"></a>`WPHX8009` | A template record is not a typedef of required `final` fields. | Declare the record as a typedef of `final` fields, such as `{example}`. |
+| <a id="wphx8010"></a>`WPHX8010` | The `stylesheet` of a theme is not a `.css` file in one of the project's asset roots. | Set `stylesheet` to the path of a `.css` file in an asset root, such as `{example}`. |
+| <a id="wphx8011"></a>`WPHX8011` | `Template.of` is called outside the `templates` of `WordPress.theme`. | Move this `Template.of` call into the `templates` array of `WordPress.theme`. |
+| <a id="wphx8012"></a>`WPHX8012` | A template, header or footer function is outside the markup package. | Move `{function}` into `{markup}`. |
 
 Retired codes: none.
 <!-- END plugin-error-codes -->
@@ -5452,6 +5464,196 @@ content, excerpt or author of a post; a post type class is not a REST answer
 or a loader result yet (`wordpresshx-khj.1.88`), so a route or a loader
 copies the fields it needs into a record of its own, as the examples do;
 and `wphx dev` with these reads is untested.
+
+## Classic themes: `WordPress.theme`
+
+A project declares a classic WordPress theme instead of a plugin with
+`WordPress.theme` in its entry point. A project builds one plugin or one
+theme: declaring both is `WPHX8001`. `wphx new plugin` writes the project;
+replace its `WordPress.plugin()` with the theme's declaration.
+
+```haxe
+final class Site {
+    public static final definition = WordPress.theme({
+        description: "A quiet reading theme, written in Haxe.",
+        version: "1.0.0",
+        stylesheet: "assets/theme.css",
+        header: SiteHeader.render,
+        footer: SiteFooter.render,
+        templates: [Template.of(Index, Listing.render), Template.of(Single, Article.render)]
+    });
+}
+```
+
+```haxe
+typedef Entry = {final title:String; final link:ValidatedUrl; final date:String; final content:PostContent;}
+
+final class Article { // in the markup package
+    public static function render(post:Entry):ServerMarkup {
+        return <article class="entry">
+            <h1 class="entry__title">{post.title}</h1>
+            <p class="entry__date"><a href={post.link}>{post.date}</a></p>
+            <div class="entry__content">{post.content}</div>
+        </article>;
+    }
+}
+```
+
+The theme's slug, folder name and text domain are the project ID. `name`,
+`description`, `version`, `author`, `license`, `namespace` and `updateUri`
+are optional, as for a plugin. WordPress has read `Update URI` for themes
+since 6.1, and the default is `Update URI: false`.
+
+### Templates and their records
+
+`Template.of(slot, render)` fills one place of WordPress's template
+hierarchy. The slot is a `TemplateSlot` constructor, not a file name, so a
+misspelt template file, which WordPress would silently ignore, cannot be
+written:
+
+| Slot | File | What WordPress uses it for | The render function takes |
+| --- | --- | --- | --- |
+| `Index` | `index.php` | every request no other template fits; every theme needs it (`WPHX8003`) | `posts:Array<Entry>`, the posts of the Loop |
+| `Single` | `single.php` | a single post | `post:Entry`, called once for each post of the Loop, or `posts:Array<Entry>` |
+
+The render function is a public static function of the markup package that
+returns `ServerMarkup`. Its one parameter is a record (a `typedef` of `final`
+fields), or a list of records, whose field names say what the template reads:
+
+| Field | Type | Read with |
+| --- | --- | --- |
+| `id` | `Int` | `get_the_ID()` |
+| `title` | `String` | `get_the_title()`, written with `esc_html` |
+| `link` | `ValidatedUrl` | `get_permalink()`, checked as described below |
+| `date` | `String` | `get_the_date()` |
+| `content` | `PostContent` | `the_content()`, buffered and written as it is |
+
+The header and footer functions take one record of the site's values:
+`name` (`get_bloginfo( 'name' )`), `description` (the tagline) and `homeUrl`
+(`home_url( '/' )`, checked like `link`). reflaxe.php compiles a markup
+function that takes at least one value, so a template, header or footer
+function that takes nothing is refused (`WPHX8006`).
+
+The generated `includes/TemplateLocals.php` reads exactly the fields the
+record declares, inside WordPress's own Loop. A template whose record has no
+`content` never runs the `the_content` filters, which have side effects
+(other plugins' filters and core's counters for lazy-loaded images).
+
+- **Titles are text.** A title is escaped with `esc_html`. A title that holds
+  `<em>` shows the tag as text, where a theme that prints `the_title()`
+  shows it as HTML. `esc_html` does not encode a reference twice, so the
+  curly quotes and `&#038;` that `wptexturize` writes display correctly. To
+  print a title's allowed HTML, write `{Kses.postContent(post.title)}`, which
+  goes through `wp_kses_post`.
+- **Links are checked at run time.** WordPress makes the URL, but a filter
+  such as `post_link` can return anything. The reader keeps a URL only when
+  it starts with `https://`, `http://`, a single `/` or `#`, and holds no
+  whitespace, control character or backslash, the rule of `Url.literal`.
+  Anything else, such as `javascript:alert(1)` or `//other.test/x`, is `""`,
+  and `esc_url` still runs where the markup writes it (ADR-012).
+- **Print order.** A list template collects the Loop before its markup
+  prints. Output that a `the_content` filter prints stays in place, because
+  the content is buffered. Output that `loop_start`, `the_post`, or a title
+  or date filter prints comes before the template's markup, inside
+  `<main id="content">`. A template that takes one post (`post:Entry`) runs
+  the Loop itself and prints each post's markup in turn, so there output from
+  `loop_start` comes before the first post, as in a hand-written theme.
+
+Compile errors at the line that causes them: a template slot written as a
+variable (`WPHX8005`), two templates for one slot (`WPHX8004`), an `Index`
+function that takes one post (`WPHX8006`), a field that is not one of the
+values above (`WPHX8007`, with the nearest name), a field of another type
+(`WPHX8008`), a field that is not a required `final` field (`WPHX8009`), a
+stylesheet that is not a `.css` file in an asset root (`WPHX8010`),
+`Template.of` outside `templates` (`WPHX8011`), and a function outside the
+markup package (`WPHX8012`). The reflaxe.php compile checks each function
+against the recorded plan again, as for a plugin's render functions.
+
+### What wphx generates
+
+`wphx build` writes `build/wordpress/<slug>/` and `dist/<slug>.zip`, whose one
+top folder is `<slug>/`, as Appearance > Themes > Add New Theme > Upload Theme
+expects. The theme holds:
+
+- `style.css`: the theme header (`Theme Name`, `Description`, `Version`,
+  `Author`, `License`, `Text Domain`, `Requires at least: 7.0`,
+  `Requires PHP: 7.4`, `Update URI`) and the rule that hides the skip link
+  until it has the keyboard focus;
+- `functions.php`: the functions `setup()`, which turns on `title-tag`, and
+  `enqueue()`, which enqueues `style.css` and then the stylesheet, in the
+  theme's PHP namespace and added on `after_setup_theme` and
+  `wp_enqueue_scripts`;
+- `header.php`, which `get_header()` loads: the doctype, `<html>` with
+  `language_attributes()`, the charset and viewport `<meta>` elements,
+  `wp_head()`, `<body>` with `body_class()`, `wp_body_open()`, a skip link to
+  `#content`, and the header markup;
+- `footer.php`, which `get_footer()` loads: the footer markup, `wp_footer()`,
+  and the closing `</body>` and `</html>`;
+- one template per slot, such as `single.php`: `get_header()`,
+  `<main id="content" class="site-main">` around the markup, and
+  `get_footer()`. A function that takes one post runs inside
+  `while ( have_posts() ) : the_post();`;
+- `includes/TemplateLocals.php`, the reader above, and
+  `includes/autoload.php`;
+- `includes/markup/`: the reflaxe.php classes of the markup package;
+- `css/<name>.css`: the stylesheet as it is, when `stylesheet` names one. It
+  is optional and hand-written; typed design tokens and generated CSS are
+  `wordpresshx-sdk-084`.
+
+WordPress's template hierarchy picks the template for each request. The theme
+adds no `template_include` or `template_redirect` hook, no template resolver,
+and no HXX parser or runtime; its PHP passes the same quality gate as a
+plugin's.
+
+### What is checked
+
+`packages/cli/scripts/test-project-api.py` checks the compile errors above and
+the recorded plan of a theme. `packages/hxx/scripts/test-server.sh` checks that
+server HXX writes `PostContent` as it is and refuses it in an attribute and
+as `ServerMarkup`. `scripts/scaffold/test-theme.py`, the `theme` lane of
+`scripts/scaffold/test-production.sh` (`haxe (scaffold-theme)` in CI), builds
+the theme in `packages/cli/test/theme`. It compares the eight generated files
+with goldens reviewed by hand, the folder and the ZIP with a hand-written
+list, and a second build's ZIP bytes with the first's. In WordPress 7.0 it:
+
+- installs the ZIP with `Theme_Upgrader`, with ZipArchive and with PclZip;
+- activates it with no theme error and reads its header values;
+- checks that the hierarchy picks `single.php` for a post and `index.php` for
+  the home page and for a page;
+- compares each page's HTML with the same request served by Quiet Press
+  Twin, the theme written by hand in PHP (`packages/cli/test/theme/twin`);
+- checks hand-written fragments: a `<script>` title as text, curly quotes as
+  single references, the skip link, `<main id="content">`, and `the_content`
+  run once on a post and never on the home page;
+- checks hostile links: a `javascript:` and a `//host` permalink give
+  `href=""`, where the twin's `esc_url` keeps `//host`;
+- checks the print order of a `loop_start` hook that prints;
+- checks that `WP_DEBUG` reports no notice;
+- runs axe-core 4.10.2 in Chromium on the home page and a post at 1280 and
+  390 pixels: no serious or critical WCAG 2 A/AA violation, the skip link
+  on the first Tab, no sideways overflow, and the landmarks in the order
+  header, main, footer;
+- deletes the theme and finds its folder gone.
+
+"Visual" here means only the overflow and landmark checks: CI keeps the
+screenshots for a reviewer, and nothing compares them.
+
+Limits:
+
+- only the `Index` and `Single` slots;
+- no comments, pagination, menus, custom logo or `post_class()`;
+- no theme supports besides `title-tag`;
+- no widgets or sidebars;
+- no external PHP templates (`Template.external`);
+- no typed slots for a plugin's post types and taxonomies
+  (`wordpresshx-5uw`);
+- no theme hooks (`wordpresshx-c9v`);
+- no Theme Check run yet; all of these continue in `wordpresshx-sdk-083`.
+
+A child theme's overrides of the generated templates are not tested. `tr` in
+a theme's markup uses the theme's text domain, but its translations are not
+tested. `wphx dev` builds and publishes a theme but does not activate it in
+its site; this is not tested.
 
 ## The plugin plan
 

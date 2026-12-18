@@ -44,6 +44,8 @@ public static function page(string $pageClass, string $title, string $detailsUrl
 | element text | `String` | `esc_html` |
 | element text | `Int` | its decimal text through `esc_html` |
 | element text | `ServerMarkup` from another server HXX function | as is |
+| element text | `BlockContent`, a dynamic block's inner content that WordPress rendered | as is |
+| element text | `PostContent`, a post's content as a theme template reads it from `the_content()` | as is |
 | element text | `KsesHtml<PostContentPolicy>` from `Kses.postContent` | `wp_kses_post` |
 | ordinary attribute | `String` | `esc_attr` |
 | `href`, `src`, `action`, `formaction` | `ValidatedUrl` | `esc_url` |
@@ -55,6 +57,11 @@ variable (`esc_html` does not encode an existing reference twice).
 
 `ServerMarkup`, `ValidatedUrl`, and `KsesHtml` have no constructor and no
 conversion from `String`; only the compile-time macros create them.
+`BlockContent` and `PostContent` have none either: generated WordPress PHP
+passes them in, a block's render adapter and a theme's template reader, which
+is also the one place that makes a `ValidatedUrl` at run time, after it
+checks the URL with the rule of `Url.literal` (ADR-012, amendment of
+2026-12-18).
 `Markup.empty()` is markup that renders nothing (an empty
 `ServerMarkup`), for a function that has nothing to show, such as a dynamic
 block's render function. That

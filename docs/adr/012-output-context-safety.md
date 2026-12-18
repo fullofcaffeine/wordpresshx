@@ -522,3 +522,37 @@ that makes a successful plan from a `String` is forbidden. This is a
 deliberate narrowing of the evidence. The compile-time guard against direct
 `JsonPlan` construction and its compile-negative fixtures still run in
 `scripts/output-context/test.sh`.
+
+## Amendment 2026-12-18: a run-time producer of `ValidatedUrl` for theme templates
+
+Until now only compile-time macros made a `ValidatedUrl`: `Url.literal` and a
+literal URL attribute, both checked by `Url.literalRejection`. A classic theme
+declared with `WordPress.theme` (bead `wordpresshx-sdk-083`) adds a second
+producer. A template record may declare `link:ValidatedUrl` (the post's
+`get_permalink()`), and a header or footer record `homeUrl:ValidatedUrl`
+(`home_url( '/' )`).
+
+The generated PHP template reader, `includes/TemplateLocals.php` in the theme,
+makes these values at run time. WordPress makes the URLs, but filters such as
+`post_link` can return anything. So the reader keeps a URL only when it passes
+the same rule as `Url.literal`:
+
+- it starts with `https://`, `http://` (both in any letter case), a single `/`
+  (not `//`), or `#`;
+- it holds no whitespace, control character or backslash.
+
+Any other value becomes the empty string. Rejected values include a
+`javascript:` URL, a protocol-relative `//host` URL, and `false` when WordPress
+has no permalink. `esc_url` still runs where markup writes the value.
+
+This producer is generated PHP owned by WordPressHx; it is not a Haxe API.
+Application Haxe code still cannot convert a `String` into a `ValidatedUrl`,
+and a plugin loader still may not return one (`WPHX7501`). The
+`theme-wordpress` test (`scripts/scaffold/test-theme.py`) checks the rule in
+WordPress 7.0 with a `post_link` filter that returns `javascript:alert(1)` and
+one that returns `//other.test/x`: both give `href=""`. The same request with
+a hand-written theme that calls only `esc_url` keeps `//other.test/x`.
+
+The same reader makes the theme's `PostContent`, the HTML that `the_content()`
+prints, by buffering that call. `PostContent` is written as it is, like
+`BlockContent`, and a plugin loader may not return it either.

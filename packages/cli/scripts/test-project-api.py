@@ -280,6 +280,72 @@ TR_INITIALIZER = (
 TR_CONVERSION = "WPHX7859: `tr` text contains the `printf` conversion `{0}`. Fix: Replace `{0}` with a value written as `$name`."
 
 NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
+    # WordPress.theme, its templates and their records (WPHX80nn).
+    "ThemeWithoutIndex": (
+        8,
+        "[Template.of(Single, ThemeSingle.render)]",
+        "WPHX8003: `WordPress.theme` declares no `Index` template. Fix: Add `Template.of(Index, Listing.render)` to `templates`.",
+    ),
+    "TemplateSlotTwice": (
+        9,
+        "Index",
+        "WPHX8004: Two templates fill `Index` (`index.php`); the first renders with `fixture.markup.ThemeIndex.render`. Fix: Remove one of the two `Template.of(Index, ...)` entries.",
+    ),
+    "TemplateIndexPost": (
+        8,
+        "ThemeSingle.render",
+        "WPHX8006: `Template.of(Index)` render function `fixture.markup.ThemeSingle.render` takes `post:fixture.theme.Entry`, but `Index` renders the posts of the Loop, which may be many. Fix: Take `posts:Array<Entry>`, the posts of the Loop, where `Entry` is a record of the post values it reads.",
+    ),
+    "TemplateTakesNothing": (
+        9,
+        "ThemeNothing.render",
+        "WPHX8006: `Template.of(Single)` render function `fixture.markup.ThemeNothing.render` takes nothing, but a markup function takes at least one value. Fix: Take `post:Entry`, the current post of the Loop, or `posts:Array<Entry>`, where `Entry` is a record of the post values it reads.",
+    ),
+    "TemplateFieldUnknown": (
+        6,
+        "final titel:String;",
+        "WPHX8007: Field `titel` of `{titel:String}` is not one of the values `id`, `title`, `link`, `date`, `content` that `Template.of(Single)` render function `fixture.markup.ThemeTypo.render` can read. Fix: Rename `titel` to `title`, or remove it.",
+    ),
+    "TemplateFieldType": (
+        6,
+        "final content:String;",
+        "WPHX8008: Field `content` of `{content:String}` is `String`, but WordPress gives `content` as `PostContent`. Fix: Change the type of `content` to `PostContent`.",
+    ),
+    "TemplateRecordMutable": (
+        6,
+        "var title:String;",
+        "WPHX8009: Field `title` of `{title:String}` is not a required `final` field. Fix: Declare the record as a typedef of `final` fields, such as `typedef Entry = {final title:String; final content:PostContent;}`.",
+    ),
+    "TemplateSlotVariable": (
+        11,
+        "home",
+        "WPHX8005: The template slot `home` is not a `TemplateSlot` constructor written in place. Fix: Write the constructor itself, such as `Single`.",
+    ),
+    "PluginAndTheme": (
+        9,
+        "WordPress.theme({templates: [Template.of(Index, ThemeIndex.render)]})",
+        "WPHX8001: `WordPress.theme` is declared here, but `negative.PluginAndTheme` declares `WordPress.plugin`. Fix: Keep one of the two: a project builds one plugin or one theme.",
+    ),
+    "ThemeTwice": (
+        9,
+        "WordPress.theme({templates: [Template.of(Index, ThemeIndex.render)]})",
+        "WPHX8002: `WordPress.theme` is declared a second time here; the first declaration is in `negative.ThemeTwice`. Fix: Remove this `WordPress.theme` call.",
+    ),
+    "TemplateOutsideTheme": (
+        8,
+        "Template.of(Index, ThemeIndex.render)",
+        "WPHX8011: `Template.of` is called outside the `templates` of `WordPress.theme`, so it adds no template. Fix: Move this `Template.of` call into the `templates` array of `WordPress.theme`.",
+    ),
+    "TemplateOutsideMarkup": (
+        7,
+        "TemplateOutsideMarkup.render",
+        "WPHX8012: `Template.of(Index)` render function `negative.TemplateOutsideMarkup.render` is outside the markup package `fixture.markup`, where a theme's markup functions are. Fix: Move `negative.TemplateOutsideMarkup.render` into `fixture.markup`.",
+    ),
+    "ThemeStylesheetNotCss": (
+        8,
+        "\"assets/theme.scss\"",
+        "WPHX8010: `stylesheet` is `assets/theme.scss`, which is not a relative path of a `.css` file. Fix: Set `stylesheet` to the path of a `.css` file in an asset root, such as `assets/theme.css`.",
+    ),
     # The Update URI header names the plugin's own update server. WordPress 5.8+
     # sends every installed plugin to the WordPress.org update check, and
     # WordPress.org skips a plugin whose Update URI is not its wordpress.org page.
@@ -2040,6 +2106,13 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "`ValidatedUrl`, which markup would write as a URL without the check that `Url.literal` makes. Fix: "
         "Change `ValidatedUrl` to `String`.",
     ),
+    "LoaderReturnsPostContent": (
+        17,
+        "LoaderReturnsPostContent.entries",
+        "WPHX7501: `hook-tracer/card` loader `negative.LoaderReturnsPostContent.entries` item field `content` has "
+        "type `PostContent`, which markup would print as a post's content that WordPress rendered, without escaping "
+        "it. Fix: Change `PostContent` to `String`.",
+    ),
     "LoaderReturnsKses": (
         18,
         "LoaderReturnsKses.content",
@@ -3744,6 +3817,9 @@ PROJECT_IDS = {
 
 # Negative fixtures whose error is in another file: the settings class they list.
 NEGATIVE_PATHS = {
+    "TemplateFieldUnknown": "src/fixture/markup/ThemeTypo.hx",
+    "TemplateFieldType": "src/fixture/markup/ThemeRawContent.hx",
+    "TemplateRecordMutable": "src/fixture/markup/ThemeMutable.hx",
     "MarkupLoadedNarrowed": "src/fixture/markup/NegativeViews.hx",
     "MarkupLoaderDropped": "src/fixture/markup/NegativeViews.hx",
     "MarkupInlinePlanned": "src/fixture/markup/InlineViews.hx",
@@ -7536,6 +7612,7 @@ def main() -> None:
         check_positive(scratch, "fixture.extensions.Site", "extensions-plan.json")
         check_positive(scratch, "fixture.content.Site", "content-plan.json")
         check_positive(scratch, "fixture.notices.Site", "notices-plan.json")
+        check_positive(scratch, "fixture.theme.Theme", "theme-plan.json", "quiet-press")
         check_reads_fixture(scratch)
         check_redeclared(scratch)
         check_stub_scan(scratch)

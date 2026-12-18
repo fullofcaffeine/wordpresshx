@@ -197,7 +197,7 @@ class PluginEmitter {
 					])
 			]))
 		]), false), "utf8");
-		return new PluginEmission(plan, files, planBytes, resultBytes);
+		return PluginEmission.ofPlugin(plan, files, planBytes, resultBytes);
 	}
 
 	static function hookValue(plan:PluginPlan, hook:PluginHook):JsonValue {

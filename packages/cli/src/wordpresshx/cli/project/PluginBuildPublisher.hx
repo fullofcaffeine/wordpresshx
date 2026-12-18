@@ -69,9 +69,9 @@ class PluginBuildPublisher {
 		if (live == null) {
 			return PluginFilesChanged;
 		}
-		final paths = OwnershipPaths.plugin(context.bootstrap, emission.plan.slug);
+		final paths = OwnershipPaths.plugin(context.bootstrap, emission.slug);
 		final metadataRoot = requiredRoot(context, paths.metadataRootId);
-		final pluginPrefix = pluginPrefix(context, emission.plan.slug);
+		final pluginPrefix = pluginPrefix(context, emission.slug);
 		final liveFiles = new Map<String, String>();
 		var livePluginFiles = 0;
 		for (file in live.files) {
@@ -93,9 +93,11 @@ class PluginBuildPublisher {
 			paths.reproducibilityPath,
 			metadataRoot.path + "/.wphx/php-quality.json"
 		];
-		final compiled = [
-			metadataRoot.path + "/.wphx/plugin-plan.json" => emission.planSha256,
-			metadataRoot.path + "/.wphx/plugin-emission.json" => emission.resultSha256,
+		final compiled = [metadataRoot.path + "/.wphx/" + emission.kind + "-plan.json" => emission.planSha256,
+			metadataRoot.path
+			+ "/.wphx/"
+			+ emission.kind
+			+ "-emission.json" => emission.resultSha256,
 			paths.archivePath => OwnershipJson.digest(ReproducibleBuild.create(context, zipPayloads(emission), false).archiveBytes)
 		];
 		for (path => digest in compiled) {
@@ -153,7 +155,7 @@ class PluginBuildPublisher {
 					run: root -> validateQualityStage(root, generation.pluginBase, generation.qualityPath, emission, checked)
 				});
 			}
-			if (emission.plan.hasPrivateRuntime()) {
+			if (emission.hasPrivateRuntime) {
 				validators.push({
 					validatorId: "wphx.plugin-private-php",
 					run: root -> validatePluginStage(root, generation.pluginBase, emission)
@@ -189,10 +191,10 @@ class PluginBuildPublisher {
 	}
 
 	static function prepare(context:ProjectContext, emission:PluginEmission, quality:Null<PluginPhpQualityResult>) {
-		final paths = OwnershipPaths.plugin(context.bootstrap, emission.plan.slug);
+		final paths = OwnershipPaths.plugin(context.bootstrap, emission.slug);
 		final wordpressRoot = requiredRoot(context, "wordpress");
 		final metadataRoot = requiredRoot(context, paths.metadataRootId);
-		final pluginBase = wordpressRoot.path + "/" + emission.plan.slug;
+		final pluginBase = wordpressRoot.path + "/" + emission.slug;
 		final qualityPath = metadataRoot.path + "/.wphx/php-quality.json";
 		final effectiveBytes = OwnershipJson.encodeDocument(context.effectiveInputs);
 		// The installable ZIP holds exactly the emitted plugin files below one
@@ -204,7 +206,7 @@ class PluginBuildPublisher {
 		if (quality != null) {
 			commonValidators.push("wphx.plugin-php-quality");
 		}
-		if (emission.plan.hasPrivateRuntime()) {
+		if (emission.hasPrivateRuntime) {
 			commonValidators.push("wphx.plugin-private-php");
 		}
 		commonValidators.sort(compareText);
@@ -220,19 +222,19 @@ class PluginBuildPublisher {
 				}
 		];
 		artifacts.push({
-			path: metadataRoot.path + "/.wphx/plugin-plan.json",
+			path: metadataRoot.path + "/.wphx/" + emission.kind + "-plan.json",
 			rootId: metadataRoot.id,
 			bytes: emission.planBytes,
-			kind: "semantic.plugin-plan.json",
-			projectionIds: ["plan/plugin"],
+			kind: "semantic." + emission.kind + "-plan.json",
+			projectionIds: ["plan/" + emission.kind],
 			validatorIds: ["wphx.plugin-public-php"]
 		});
 		artifacts.push({
-			path: metadataRoot.path + "/.wphx/plugin-emission.json",
+			path: metadataRoot.path + "/.wphx/" + emission.kind + "-emission.json",
 			rootId: metadataRoot.id,
 			bytes: emission.resultBytes,
-			kind: "semantic.plugin-emission.json",
-			projectionIds: ["emission/plugin"],
+			kind: "semantic." + emission.kind + "-emission.json",
+			projectionIds: ["emission/" + emission.kind],
 			validatorIds: ["wphx.plugin-public-php"]
 		});
 		if (quality != null) {
@@ -265,8 +267,8 @@ class PluginBuildPublisher {
 			path: paths.archivePath,
 			rootId: paths.distributionRootId,
 			bytes: reproducible.archiveBytes,
-			kind: "package.unsigned-wordpress-plugin-zip",
-			projectionIds: ["package/unsigned-plugin-zip"],
+			kind: "package.unsigned-wordpress-" + emission.kind + "-zip",
+			projectionIds: ["package/unsigned-" + emission.kind + "-zip"],
 			validatorIds: ["wphx.deterministic-archive", "wphx.plugin-public-php"]
 		});
 		artifacts.sort((left, right) -> compareText(left.path, right.path));
@@ -285,22 +287,22 @@ class PluginBuildPublisher {
 	static function zipPayloads(emission:PluginEmission):Array<ReproduciblePayload> {
 		return [
 			for (file in emission.files)
-				{path: emission.plan.slug + "/" + file.relativePath, bytes: file.bytes}
+				{path: emission.slug + "/" + file.relativePath, bytes: file.bytes}
 		];
 	}
 
 	static function manifest(context:ProjectContext, emission:PluginEmission, paths:ProjectOwnershipPaths, artifacts:Array<PreparedArtifact>,
 			quality:Null<PluginPhpQualityResult>):JsonValue {
 		final lock = PluginLockReader.read(context);
-		final sourceBytes = ProjectFiles.read(context.bootstrap.root, emission.plan.location.path, "plugin declaration", "artifact-validation");
+		final sourceBytes = ProjectFiles.read(context.bootstrap.root, emission.sourcePath, "plugin declaration", "artifact-validation");
 		final sourceSpan = OwnershipJson.object([
-			"path" => emission.plan.location.path,
+			"path" => emission.sourcePath,
 			"sourceSha256" => OwnershipJson.digest(sourceBytes),
 			"start" => OwnershipJson.object(["offset" => 0, "line" => 1, "column" => 0]),
 			"end" => endPosition(sourceBytes),
 			"symbol" => "Site.definition"
 		]);
-		final ownerNodeId = "plugin/" + emission.plan.slug;
+		final ownerNodeId = emission.kind + "/" + emission.slug;
 		final files:Array<JsonValue> = [
 			for (artifact in artifacts)
 				OwnershipJson.object([
@@ -332,7 +334,7 @@ class PluginBuildPublisher {
 				"outcome" => "passed"
 			]));
 		}
-		if (emission.plan.hasPrivateRuntime()) {
+		if (emission.hasPrivateRuntime) {
 			validators.push(validator("wphx.plugin-private-php", "WordPressHx dependency-closed private PHP packager", "sdk-024-v1", lock, context,
 				"complete-staged-tree"));
 		}
@@ -352,7 +354,7 @@ class PluginBuildPublisher {
 			"generator" => OwnershipJson.object([
 				"sdkVersion" => lock.sdkVersion,
 				"cliVersion" => lock.cliVersion,
-				"generatorId" => "wordpress-hx.cli.plugin-build",
+				"generatorId" => "wordpress-hx.cli." + emission.kind + "-build",
 				"generatorSourceSha256" => lock.sdkLockEntrySha256,
 				"toolchainSha256" => lock.lockDigest
 			]),
@@ -362,7 +364,7 @@ class PluginBuildPublisher {
 				"emissionResultSha256s" => [emission.resultSha256],
 				"generationSha256" => OwnershipJson.generationDigest(files),
 				"profile" => OwnershipJson.object([
-					"profileId" => emission.plan.profile,
+					"profileId" => emission.profile,
 					"catalogRevision" => lock.catalogRevision,
 					"catalogSha256" => lock.catalogSha256
 				])
@@ -393,6 +395,9 @@ class PluginBuildPublisher {
 			case PublicNative: "php/plugin/" + file.role;
 			case PublicMarkup: "php/plugin/markup/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
 			case BlockAsset: "block/plugin/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
+			case ThemeNative: "theme/" + file.role;
+			case ThemeMarkup: "php/theme/markup/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
+			case ThemeAsset: "asset/theme/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
 			case _: "php/plugin/private/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
 		};
 	}

@@ -377,10 +377,106 @@ final class Blocks {
 
 enum abstract WordPressTarget(String) {
 	final Plugin = "plugin";
+	final Theme = "theme";
 }
 
 typedef PluginDefinition = {
 	final target:WordPressTarget;
+}
+
+typedef ThemeDefinition = {
+	final target:WordPressTarget;
+}
+
+/**
+	A classic WordPress theme's metadata, shell and templates. Identity and
+	packaging are derived: the slug and text domain are the project's
+	`projectId`, and the theme folder and ZIP are named after it.
+**/
+typedef ThemeOptions = {
+	/** The `Theme Name` header; the project ID in words when left out. */
+	@:optional final name:String;
+
+	@:optional final description:String;
+	@:optional final version:String;
+	@:optional final author:String;
+	@:optional final license:String;
+	@:optional final namespace:String;
+
+	/**
+		The `Update URI` theme header, which WordPress reads for themes since
+		6.1 as it does for plugins: the https address of the server that
+		updates this theme. Leave it out to write `Update URI: false`, so that
+		WordPress never offers a WordPress.org theme of the same slug as an
+		update of this one.
+	**/
+	@:optional final updateUri:String;
+
+	/**
+		The theme's stylesheet: the path, from the project root, of a `.css`
+		file in one of the project's asset roots, such as
+		`"assets/theme.css"`. It is optional and hand-written; wphx copies it
+		to `css/` in the theme and enqueues it after `style.css`.
+	**/
+	@:optional final stylesheet:String;
+
+	/**
+		The markup of the site header: a public static markup-package
+		function that returns `ServerMarkup` and takes one record of the site's
+		values it reads (`name`, `description`, `homeUrl`). The
+		generated `header.php` prints it inside `<body>`, after
+		`wp_body_open()` and the skip link.
+	**/
+	@:optional final header:haxe.Constraints.Function;
+
+	/**
+		The markup of the site footer, as `header`. The generated
+		`footer.php` prints it after the content and before `wp_footer()`.
+	**/
+	@:optional final footer:haxe.Constraints.Function;
+
+	/**
+		The templates, each one `Template.of(slot, render)` call. `Index` is
+		required: WordPress needs `index.php` in every theme.
+	**/
+	@:optional final templates:Array<TemplateRegistration>;
+}
+
+/** Compile-time marker for one collected `templates` entry. */
+final class TemplateRegistration {
+	/** The value every `Template.of` call expands to; never emitted. */
+	@:noCompletion public static final collected:TemplateRegistration = null;
+
+	function new() {}
+}
+
+/**
+	A template of a theme declared with `WordPress.theme`:
+
+	```haxe
+	templates: [
+		Template.of(Index, Listing.render),
+		Template.of(Single, Article.render)
+	]
+	```
+**/
+final class Template {
+	/**
+		The template of one hierarchy slot. `render` is a public static
+		function of the markup package that returns `ServerMarkup`; it takes
+		what its slot gives, each as a record whose fields name the post
+		values it reads (`id`, `title`, `link`, `date`, `content`):
+
+		- `Index`: `posts:Array<Entry>`, the posts of the Loop;
+		- `Single`: `post:Entry`, the current post (called once for each post
+		  of the Loop), or `posts:Array<Entry>`.
+
+		The generated template runs WordPress's own Loop and reads only the
+		fields the record declares.
+	**/
+	public static macro function of(?slot:ExprOf<TemplateSlot>, ?render:ExprOf<haxe.Constraints.Function>):ExprOf<TemplateRegistration> {
+		return wordpresshx._internal.ThemeDeclaration.collectTemplate(slot, render);
+	}
 }
 
 /**
@@ -1448,6 +1544,7 @@ private enum RouteSegment {
 #end
 
 /** Haxe-first WordPress declarations collected at compile time. */
+@:allow(wordpresshx._internal.ThemeDeclaration)
 final class WordPress {
 	#if macro
 	/*
@@ -1542,6 +1639,24 @@ final class WordPress {
 		Declare the project as an ordinary WordPress plugin. The zero-argument
 		form derives every conventional value from the scaffold identity.
 	**/
+	/**
+		Declare the project as an ordinary classic WordPress theme: its
+		header, a document shell, and templates that WordPress's template
+		hierarchy picks. Every template prints the markup of a server HXX
+		function; wphx generates the native `style.css`, `functions.php`,
+		`header.php`, `footer.php` and one PHP file for each template.
+	**/
+	public static macro function theme(?options:ExprOf<ThemeOptions>):ExprOf<ThemeDefinition> {
+		if (!Context.defined(IDE_DEFINE)) {
+			return wordpresshx._internal.ThemeDeclaration.declare(options);
+		}
+		return try {
+			wordpresshx._internal.ThemeDeclaration.declare(options);
+		} catch (error:haxe.macro.Expr.Error) {
+			PluginError.reportAgain(error);
+		}
+	}
+
 	public static macro function plugin(?options:ExprOf<PluginOptions>):ExprOf<PluginDefinition> {
 		if (!Context.defined(IDE_DEFINE)) {
 			return declarePlugin(options);
@@ -1591,6 +1706,10 @@ final class WordPress {
 				+ "`, line "
 				+ first.location.startLine,
 				position);
+		}
+		if (wordpresshx._internal.ThemeDeclaration.collected != null) {
+			PluginErrors.PluginAndTheme.fail("`WordPress.plugin` is declared here, but `" + wordpresshx._internal.ThemeDeclaration.collectedIn
+				+ "` declares `WordPress.theme`", position);
 		}
 		final slug = requiredDefine("wordpress-hx-project-id", position);
 		final profile = requiredDefine("wordpress-hx-profile", position);
@@ -8913,6 +9032,7 @@ final class WordPress {
 			case "wordpress.hx.hxx.ServerMarkup": "which markup would print without escaping it again";
 			case "wordpress.hx.output.ValidatedUrl": "which markup would write as a URL without the check that `Url.literal` makes";
 			case "wordpress.hx.output.KsesHtml": "which markup would trust as HTML for its KSES policy";
+			case "wordpress.hx.hxx.PostContent": "which markup would print as a post's content that WordPress rendered, without escaping it";
 			case _: "which markup would trust as `" + abstractType.name + "` without checking it";
 		};
 	}

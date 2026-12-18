@@ -144,10 +144,10 @@ class PluginPhpQuality {
 				liveFiles.set(file.path, file.contentSha256);
 			}
 		}
-		final prefix = PluginBuildPublisher.pluginPrefix(context, emission.plan.slug);
+		final prefix = PluginBuildPublisher.pluginPrefix(context, emission.slug);
 		final changed = [
 			for (file in emission.files)
-				if (file.lane != BlockAsset
+				if (!file.lane.isAsset()
 					&& StringTools.endsWith(file.relativePath, ".php")
 					&& liveFiles.get(prefix + file.relativePath) != file.sha256) file
 		];
@@ -318,7 +318,7 @@ class PluginPhpQuality {
 
 	/** The identity of the PHP that the gate checks: each staged file's path and SHA-256. */
 	public static function stageIdentity(emission:PluginEmission):String {
-		final staged = [for (file in emission.files) if (file.lane != BlockAsset) file];
+		final staged = [for (file in emission.files) if (!file.lane.isAsset()) file];
 		staged.sort((left, right) -> compareText(left.relativePath, right.relativePath));
 		return OwnershipJson.digestValue(OwnershipJson.array([
 			for (file in staged)
@@ -370,7 +370,7 @@ class PluginPhpQuality {
 		ensureDirectory(pluginRoot);
 		for (file in emission.files) {
 			// Block assets are official @wordpress/scripts output, not generated PHP source.
-			if (file.lane != BlockAsset) {
+			if (!file.lane.isAsset()) {
 				write(pluginRoot, file.relativePath, file.bytes);
 			}
 		}
@@ -469,7 +469,7 @@ class PluginPhpQuality {
 	/** Everything the gate's verdict depends on, or null when part of it cannot be read (the gate then runs and is not stored). */
 	static function reuseKey(toolRoot:String, emission:PluginEmission, policySha256:String, composerLockSha256:String):Null<JsonValue> {
 		try {
-			final staged = [for (file in emission.files) if (file.lane != BlockAsset) file];
+			final staged = [for (file in emission.files) if (!file.lane.isAsset()) file];
 			staged.sort((left, right) -> compareText(left.relativePath, right.relativePath));
 			final stage = OwnershipJson.array([
 				for (file in staged)
@@ -693,7 +693,7 @@ class PluginPhpQuality {
 		var expectedPublic = 0;
 		var expectedPrivate = 0;
 		for (file in emission.files) {
-			if (file.lane == BlockAsset || !StringTools.endsWith(file.relativePath, ".php")) {
+			if (file.lane.isAsset() || !StringTools.endsWith(file.relativePath, ".php")) {
 				continue;
 			}
 			if (StringTools.startsWith(file.relativePath, "private/wordpresshx/")) {

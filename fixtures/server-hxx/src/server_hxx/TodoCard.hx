@@ -1,6 +1,7 @@
 package server_hxx;
 
 import wordpress.hx.hxx.BlockContent;
+import wordpress.hx.hxx.PostContent;
 import wordpress.hx.hxx.ServerMarkup;
 import wordpress.hx.output.Kses;
 import wordpress.hx.output.Url;
@@ -44,5 +45,10 @@ class TodoCard {
 	/** A block's inner content, which WordPress rendered, written as it is beside escaped text. */
 	public static function wrapper(title:String, content:BlockContent):ServerMarkup {
 		return <div class="todo-wrapper"><h3>{title}</h3>{content}</div>;
+	}
+
+	/** A post as a theme template takes it: the content that `the_content()` printed, written as it is, beside a URL and a text field. */
+	public static function entry(post:{final title:String; final link:ValidatedUrl; final content:PostContent;}):ServerMarkup {
+		return <article class="todo-entry"><h2><a href={post.link}>{post.title}</a></h2><div class="entry-content">{post.content}</div></article>;
 	}
 }

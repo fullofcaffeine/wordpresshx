@@ -76,6 +76,11 @@ class CompilerRunner {
 		}
 		final plan = typePlugin(context, session, baseArguments, hxmlPath);
 		if (plan == null) {
+			final theme = PluginCompilationRegistry.theme(context.bootstrap.root);
+			if (theme != null) {
+				// A theme's templates are server HXX: reflaxe.php types, compiles and checks them in the same stage.
+				PluginCompilationRegistry.putMarkup(context.bootstrap.root, PluginMarkupCompiler.compileTheme(context, theme));
+			}
 			return;
 		}
 		PluginCompilationRegistry.put(context.bootstrap.root, plan);

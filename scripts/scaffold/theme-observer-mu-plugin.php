@@ -1,0 +1,90 @@
+<?php
+/**
+ * A must-use plugin of scripts/scaffold/test-theme.py that observes, and does
+ * not change, how WordPress renders a page:
+ *
+ * - the X-WordPressHx-Template header names the file that the template
+ *   hierarchy chose, read at the last priority of template_include and
+ *   returned unchanged;
+ * - an HTML comment after the page counts the the_content filter runs and
+ *   lists every _doing_it_wrong(), deprecation and PHP warning or notice.
+ *
+ * Two hooks act only when the request asks for them, for the theme test's
+ * own cases: ?wphx_link=js|relative makes post_link return a javascript:
+ * URL or a protocol-relative //host URL, and ?wphx_loop_start=1 makes
+ * loop_start print a marker comment.
+ *
+ * @package wordpresshx
+ */
+
+$GLOBALS['wphx_observed'] = array(
+	'content' => 0,
+	'notices' => array(),
+);
+
+add_filter(
+	'template_include',
+	static function ( $template ) {
+		if ( ! headers_sent() ) {
+			header( 'X-WordPressHx-Template: ' . basename( (string) $template ) );
+		}
+		return $template;
+	},
+	PHP_INT_MAX
+);
+
+add_filter(
+	'the_content',
+	static function ( $content ) {
+		++$GLOBALS['wphx_observed']['content'];
+		return $content;
+	},
+	0
+);
+
+foreach ( array( 'doing_it_wrong_run', 'deprecated_function_run', 'deprecated_file_included', 'deprecated_argument_run', 'deprecated_hook_run' ) as $wphx_hook ) {
+	add_action(
+		$wphx_hook,
+		static function ( $subject = '' ) use ( $wphx_hook ) {
+			$GLOBALS['wphx_observed']['notices'][] = $wphx_hook . ': ' . ( is_string( $subject ) ? $subject : '' );
+		}
+	);
+}
+
+set_error_handler(
+	static function ( $severity, $message ) {
+		$GLOBALS['wphx_observed']['notices'][] = 'php: ' . $message;
+		return false;
+	}
+);
+
+add_action(
+	'shutdown',
+	static function () {
+		if ( 'cli' === PHP_SAPI || is_admin() || wp_doing_ajax() || defined( 'REST_REQUEST' ) || wp_doing_cron() ) {
+			return;
+		}
+		echo "\n<!-- wphx-observed " . wp_json_encode( $GLOBALS['wphx_observed'] ) . " -->\n";
+	}
+);
+
+// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a test switch, read only
+$wphx_link = isset( $_GET['wphx_link'] ) ? sanitize_key( wp_unslash( $_GET['wphx_link'] ) ) : '';
+if ( '' !== $wphx_link ) {
+	add_filter(
+		'post_link',
+		static function () use ( $wphx_link ) {
+			return 'js' === $wphx_link ? 'javascript:alert(1)' : '//other.test/x';
+		}
+	);
+}
+
+// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a test switch, read only
+if ( isset( $_GET['wphx_loop_start'] ) ) {
+	add_action(
+		'loop_start',
+		static function () {
+			echo '<!-- loop_start -->';
+		}
+	);
+}

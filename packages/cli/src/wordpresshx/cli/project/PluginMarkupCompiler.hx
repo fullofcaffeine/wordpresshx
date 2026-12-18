@@ -17,6 +17,8 @@ import wordpresshx.plan.PhpTargetRules;
 import wordpresshx.plan.PluginPlan;
 import wordpresshx.plan.PluginPlanCodec;
 import wordpresshx.plan.PluginPlanRules.RestRules;
+import wordpresshx.plan.ThemePlan;
+import wordpresshx.plan.ThemePlanCodec;
 import wordpresshx.cli.SourcePosition.SourceOrigin;
 
 using wordpresshx.cli.project.PluginPlanTools;
@@ -45,6 +47,13 @@ typedef PluginMarkupCompilation = {
 	prints its intro's `ServerMarkup`. The stock Haxe compiles type only the
 	package's signatures (`WordPress.markupLane`).
 **/
+/** A markup function the compiled package must declare, and what calls it, for the report when it does not. */
+private typedef RequiredMethod = {
+	final className:String;
+	final methodName:String;
+	final what:String;
+}
+
 class PluginMarkupCompiler {
 	/** The start of its temporary directories' names (PrivateTemporaryDirectory). */
 	public static inline final TEMPORARY_PREFIX = "wordpresshx-markup-";
@@ -277,26 +286,30 @@ class PluginMarkupCompiler {
 			}
 			return null;
 		}
-		final packageName = packageName(context);
-		final markupDirectory = root + "/" + packageName.split(".").join("/");
-		// sourceRoot found at least one module there.
-		final modules = modules(context, markupDirectory, packageName);
-		requireNoReservedModules(context);
-		final sdk = requireSdk(context);
-		final haxe = PluginEditorBuild.lixHaxeShim();
-		if (haxe == null) {
-			throw missingSdk("no Lix Haxe shim is on PATH");
+		final introPages = plan.introPages();
+		final notices = plan.markupNotices();
+		final required:Array<RequiredMethod> = [];
+		for (callback in plan.markupCallbacks()) {
+			required.push({className: callback.className, methodName: callback.methodName, what: "the markup callback " + callback.identity()});
 		}
-		final reflaxe = reflaxeRoot(haxe);
-		final namespace = plan.php.namespace + "\\Markup";
-		final sourceRoot = Path.join(context.bootstrap.root, root);
-		final temporaryRoot = PrivateTemporaryDirectory.create(TEMPORARY_PREFIX, Fs.realpathSync(Os.tmpdir()));
-		try {
-			final graphRoot = Path.join(temporaryRoot, "graph");
-			final apiRoot = Path.join(temporaryRoot, "api");
-			Fs.mkdirSync(apiRoot, 0x1c0);
-			PluginMacroRuntime.writeProjectApi(apiRoot);
-			final arguments = laneArguments(context, sourceRoot, ["-lib", "tink_hxx"], sdk, reflaxe, apiRoot, graphRoot, namespace);
+		for (entry in renders) {
+			required.push({className: entry.render.className, methodName: entry.render.methodName, what: "the render function of " + entry.block.name});
+		}
+		for (page in introPages) {
+			final intro = page.intro;
+			if (intro != null) {
+				required.push({className: intro.className, methodName: intro.methodName, what: "the intro of the settings page " + page.slug});
+			}
+		}
+		for (notice in notices) {
+			required.push({
+				className: notice.message.className,
+				methodName: notice.message.methodName,
+				what: "the message function of the admin notice " + notice.message.identity()
+			});
+		}
+		return compileLane(context, root, plan.php.namespace + "\\Markup", temporaryRoot -> {
+			final arguments:Array<String> = [];
 			final callbacks = plan.markupCallbacks();
 			if (callbacks.length > 0) {
 				arguments.push("-D");
@@ -306,12 +319,10 @@ class PluginMarkupCompiler {
 				arguments.push("-D");
 				arguments.push("wordpress-hx-block-renders=" + [for (entry in renders) renderEntry(entry.block, entry.render)].join(";"));
 			}
-			final introPages = plan.introPages();
 			if (introPages.length > 0) {
 				arguments.push("-D");
 				arguments.push("wordpress-hx-settings-intros=" + [for (page in introPages) introEntry(page)].join(";"));
 			}
-			final notices = plan.markupNotices();
 			if (notices.length > 0) {
 				arguments.push("-D");
 				arguments.push("wordpress-hx-notice-messages=" + [for (notice in notices) callbackEntry(notice.message)].join(";"));
@@ -333,6 +344,88 @@ class PluginMarkupCompiler {
 				Fs.writeFileSync(contextsPath, contexts.join("\n") + "\n");
 				arguments.push("-D");
 				arguments.push("wordpress-hx-planned-contexts=" + contextsPath);
+			}
+			arguments;
+		}, required);
+	}
+
+	/**
+		Compile a theme's markup package, which holds every template, header
+		and footer function the theme plan names; this compile checks each of
+		them against the plan (`ThemeDeclaration.checkTemplates`).
+	**/
+	public static function compileTheme(context:ProjectContext, plan:ThemePlan):PluginMarkupCompilation {
+		final root = sourceRoot(context);
+		if (root == null) {
+			throw invalid("the theme plan names markup functions, but the project has no markup package");
+		}
+		final renders:Array<{place:String, render:ThemeRender}> = [
+			for (template in plan.templates)
+				{place: (template.slot : String), render: template.render}
+		];
+		final header = plan.header;
+		if (header != null) {
+			renders.push({place: "header", render: header});
+		}
+		final footer = plan.footer;
+		if (footer != null) {
+			renders.push({place: "footer", render: footer});
+		}
+		final required:Array<RequiredMethod> = [
+			for (entry in renders)
+				{className: entry.render.className, methodName: entry.render.methodName, what: "the " + entry.place + " function of the theme"}
+		];
+		return compileLane(context, root, plan.php.namespace + "\\Markup", temporaryRoot -> {
+			final path = Path.join(temporaryRoot, "theme-renders.txt");
+			Fs.writeFileSync(path, [
+				for (entry in renders)
+					entry.place
+					+ " "
+					+ entry.render.className
+					+ " "
+					+ entry.render.methodName
+					+ " "
+					+ ThemePlanCodec.localsText(entry.render.locals)
+					+ "\n"].join(""));
+			[
+				"-D",
+				"wordpress-hx-theme-renders=" + path,
+				"--macro",
+				"wordpresshx._internal.ThemeDeclaration.checkTemplates()"
+			];
+		}, required);
+	}
+
+	/**
+		The reflaxe.php compile of the markup package below `root`, into the
+		PHP namespace `namespace`: `checks` gives the arguments that make the
+		compile check the plan's functions (it may write files below the
+		compile's private directory, which it receives), and each of
+		`required` must then be a method of a compiled class.
+	**/
+	static function compileLane(context:ProjectContext, root:String, namespace:String, checks:String->Array<String>,
+			required:Array<RequiredMethod>):PluginMarkupCompilation {
+		final packageName = packageName(context);
+		final markupDirectory = root + "/" + packageName.split(".").join("/");
+		// sourceRoot found at least one module there.
+		final modules = modules(context, markupDirectory, packageName);
+		requireNoReservedModules(context);
+		final sdk = requireSdk(context);
+		final haxe = PluginEditorBuild.lixHaxeShim();
+		if (haxe == null) {
+			throw missingSdk("no Lix Haxe shim is on PATH");
+		}
+		final reflaxe = reflaxeRoot(haxe);
+		final sourceRoot = Path.join(context.bootstrap.root, root);
+		final temporaryRoot = PrivateTemporaryDirectory.create(TEMPORARY_PREFIX, Fs.realpathSync(Os.tmpdir()));
+		try {
+			final graphRoot = Path.join(temporaryRoot, "graph");
+			final apiRoot = Path.join(temporaryRoot, "api");
+			Fs.mkdirSync(apiRoot, 0x1c0);
+			PluginMacroRuntime.writeProjectApi(apiRoot);
+			final arguments = laneArguments(context, sourceRoot, ["-lib", "tink_hxx"], sdk, reflaxe, apiRoot, graphRoot, namespace);
+			for (argument in checks(temporaryRoot)) {
+				arguments.push(argument);
 			}
 			for (module in modules) {
 				arguments.push(module);
@@ -371,21 +464,8 @@ class PluginMarkupCompiler {
 					], null, positioned, paths);
 			}
 			final compilation:PluginMarkupCompilation = {packageName: packageName, namespace: namespace, files: readGraph(context, graphRoot, namespace)};
-			for (callback in plan.markupCallbacks()) {
-				requireMethod(compilation, callback.className, callback.methodName, "the markup callback " + callback.identity());
-			}
-			for (entry in renders) {
-				requireMethod(compilation, entry.render.className, entry.render.methodName, "the render function of " + entry.block.name);
-			}
-			for (page in introPages) {
-				final intro = page.intro;
-				if (intro != null) {
-					requireMethod(compilation, intro.className, intro.methodName, "the intro of the settings page " + page.slug);
-				}
-			}
-			for (notice in notices) {
-				requireMethod(compilation, notice.message.className, notice.message.methodName,
-					"the message function of the admin notice " + notice.message.identity());
+			for (method in required) {
+				requireMethod(compilation, method.className, method.methodName, method.what);
 			}
 			removeTree(temporaryRoot);
 			return compilation;

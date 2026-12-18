@@ -9,16 +9,17 @@ set -euo pipefail
 #   core      site and plugin production checks, generated-output integration
 #   rest, blocks, settings, markup, content, queries
 #             the plugin WordPress lanes ("plugins" names all six)
+#   theme     the classic theme written in Haxe, in WordPress 7.0 and Chromium
 # With no argument every lane runs. CI runs "checks", "core", "rest settings
-# content" and "blocks markup queries" in four parallel jobs, so each check runs exactly once
+# content", "blocks markup queries" and "theme" in five parallel jobs, so each check runs exactly once
 # and no job nears its timeout. Each lane prints its start and its time.
-usage="usage: test-production.sh [all|checks|core|plugins|rest|blocks|settings|markup|content|queries]..."
+usage="usage: test-production.sh [all|checks|core|plugins|rest|blocks|settings|markup|content|queries|theme]..."
 selected=" "
 for lane in "${@:-all}"; do
   case "${lane}" in
-    all) selected+="checks core rest blocks settings markup content queries " ;;
+    all) selected+="checks core rest blocks settings markup content queries theme " ;;
     plugins) selected+="rest blocks settings markup content queries " ;;
-    checks | core | rest | blocks | settings | markup | content | queries) selected+="${lane} " ;;
+    checks | core | rest | blocks | settings | markup | content | queries | theme) selected+="${lane} " ;;
     *)
       echo "${usage}" >&2
       exit 2
@@ -104,7 +105,7 @@ echo "scaffold gate: setup took ${SECONDS} s"
 
 if selected_lane checks; then
   start_lane checks
-  haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/content-adapter" -s "${package_root}/test/uninstall-adapter" -s "${package_root}/test/plugin-markup" -s "${package_root}/test/plugin-dynamic-block" -s "${package_root}/test/wordpress-api" -s "${package_root}/test/editor-entry" -s "${package_root}/test/display-requests"
+  haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/content-adapter" -s "${package_root}/test/uninstall-adapter" -s "${package_root}/test/plugin-markup" -s "${package_root}/test/plugin-dynamic-block" -s "${package_root}/test/wordpress-api" -s "${package_root}/test/editor-entry" -s "${package_root}/test/display-requests" -s "${package_root}/test/theme"
   python3 "${package_root}/scripts/test-project-api.py"
   python3 "${package_root}/scripts/test-wordpress-api.py"
   # The editor half of WordPress.plugin's blocks, compiled with Genes as wphx does.
@@ -256,6 +257,11 @@ fi
 if selected_lane queries; then
   start_lane queries
   python3 "${repository_root}/scripts/scaffold/test-plugin-queries.py" "${test_root}/runtime-a"
+  finish_lane
+fi
+if selected_lane theme; then
+  start_lane theme
+  python3 "${repository_root}/scripts/scaffold/test-theme.py" "${test_root}/runtime-a"
   finish_lane
 fi
 echo "SDK-045 Haxe-first scaffold gate passed (lanes:${selected% })"
