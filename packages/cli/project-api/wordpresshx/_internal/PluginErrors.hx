@@ -553,7 +553,7 @@ final class PluginErrors {
 
 	// WPHX7350-7399: admin notices.
 	public static final NoticeListedTwice = entry1("WPHX7351", "One message function is listed twice in `notices`",
-		"Remove the second `AdminNotice.of({function})`, or name the screens of both in one `screens`");
+		"Remove the second `AdminNotice.of({function})`, and add its screens to the first one's `screens`");
 
 	public static final NoticeTextResult = entry2("WPHX7352",
 		"An admin notice's message function outside the markup package returns another type than exactly `String`",
@@ -588,8 +588,8 @@ final class PluginErrors {
 	public static final ScreensEmpty = entry0("WPHX7361", "An admin notice's `screens` is empty, so the notice would show on no screen",
 		"Name a screen, such as `screens: [Dashboard]`, or remove `screens` to show the notice on every admin screen");
 
-	public static final NoticeNameTwice = entry2("WPHX7362",
-		"Two admin notices' message functions have names with the same words, such as `greetingNotice` and `greeting_notice`, which would give both notices one HTML id",
+	public static final NoticeName = entry2("WPHX7362",
+		"An admin notice's message function has a name that gives no HTML id, without a letter or digit, or the id of another notice, as `greetingNotice` and `greeting_notice` do",
 		"Rename `{function}`, such as to `{name}`");
 
 	// WPHX74nn: blocks, and the root element of a dynamic block's markup.

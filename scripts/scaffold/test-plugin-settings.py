@@ -28,7 +28,8 @@ default-on box read back as saved. Saving the page changes what the route
 answers, what the block renders on the public page, and the filtered title;
 values of another PHP type stored directly read as the defaults, without a
 TypeError. Two admin notices read the greeting settings: a text notice for
-users who can manage options on the Dashboard and the first settings page,
+users who can manage options on the Dashboard, the Plugins screen and the
+first settings page,
 and a dismissible server HXX notice, with a link, on every screen while the
 greeting is shouted. Each shows in core's notice markup where it should,
 not on another screen or to a subscriber without the capability, not when
@@ -97,7 +98,7 @@ final class Site {
 \t\t],
 \t\troutes: [Rest.get("/greeting", Public, Greeting.current)],
 \t\tnotices: [
-\t\t\tAdminNotice.of(Greeting.greetingNotice, {capability: ManageOptions, screens: [Dashboard, GreetingSettings]}),
+\t\t\tAdminNotice.of(Greeting.greetingNotice, {capability: ManageOptions, screens: [Dashboard, Plugins, GreetingSettings]}),
 \t\t\tAdminNotice.of(GreetingNotice.shouted, {type: Warning, dismissible: true})
 \t\t],
 \t\tsettings: [
@@ -222,8 +223,9 @@ final class GreetingNotice {
 \tpublic static function shouted(settings:GreetingSettings):ServerMarkup {
 \t\tif (!settings.shout) {
 \t\t\treturn Markup.empty();
+\t\t} else {
+\t\t\treturn <span>The greeting <strong>{settings.text}</strong> is shouted. <a href="/wp-admin/options-general.php?page=greeting-settings">Change it</a></span>;
 \t\t}
-\t\treturn <span>The greeting <strong>{settings.text}</strong> is shouted. <a href="options-general.php?page=greeting-settings">Change it</a></span>;
 \t}
 }
 """
@@ -452,7 +454,7 @@ EXPECTED_ADAPTER_METHODS = [
     "notice_shouted():void",
 ]
 
-# The two notice methods, written by hand: the text notice checks its capability and its two
+# The two notice methods, written by hand: the text notice checks its capability and its three
 # screens before it calls the Haxe function, and escapes the text; the server HXX notice shows
 # on every screen to every user and passes the markup on. wp_admin_notice() writes the notice.
 EXPECTED_NOTICE_METHODS = (
@@ -461,7 +463,8 @@ EXPECTED_NOTICE_METHODS = (
     "\t\t\treturn;\n"
     "\t\t}\n"
     "\t\t$screen = \\function_exists( 'get_current_screen' ) ? \\get_current_screen() : null;\n"
-    "\t\tif ( null === $screen || ( 'dashboard' !== $screen->id && 'settings_page_greeting-settings' !== $screen->id ) ) {\n"
+    "\t\tif ( null === $screen || ( 'dashboard' !== $screen->id && 'plugins' !== $screen->id && 'settings_page_greeting-settings' !== "
+    "$screen->id ) ) {\n"
     "\t\t\treturn;\n"
     "\t\t}\n"
     "\t\t$message = (string) \\",
@@ -912,7 +915,7 @@ def shouted_notice(text: str) -> str:
     """
     return (
         f'<div {SHOUTED_NOTICE_ID} class="notice notice-warning is-dismissible"><p><span>The greeting <strong>{text}</strong> '
-        'is shouted. <a href="options-general.php?page=greeting-settings">Change it</a></span></p></div>'
+        'is shouted. <a href="/wp-admin/options-general.php?page=greeting-settings">Change it</a></span></p></div>'
     )
 
 
@@ -1409,15 +1412,19 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
     require(stored() == {"greeting_settings_text": None, "greeting_settings_shout": None}, "options exist before saving")
 
     # The admin notices with the defaults, the text "Hello" shouted: the text notice for an administrator on
-    # the Dashboard and the settings page, the server HXX notice on every admin screen, each in core's markup.
+    # the Dashboard, the Plugins screen and the first settings page, the server HXX notice on every admin
+    # screen, each in core's markup. The text notice is absent from the screens it does not name: the
+    # profile screen and the second settings page.
     require(greeting_notice("Hello") in page and shouted_notice("Hello") in page, "the settings page lacks a notice")
-    status, _location, dashboard = admin.request("GET", DASHBOARD)
-    require(status == 200, f"administrator got {status} for the Dashboard")
-    require(greeting_notice("Hello") in dashboard and shouted_notice("Hello") in dashboard, "the Dashboard lacks a notice")
-    status, _location, plugins = admin.request("GET", PLUGINS)
-    require(status == 200, f"administrator got {status} for the Plugins screen")
-    require(GREETING_NOTICE_ID not in plugins, "the text notice shows on the Plugins screen, which it does not name")
-    require(shouted_notice("Hello") in plugins, "the server HXX notice is missing on the Plugins screen")
+    for screen in (DASHBOARD, PLUGINS):
+        status, _location, content = admin.request("GET", screen)
+        require(status == 200, f"administrator got {status} for {screen}")
+        require(greeting_notice("Hello") in content and shouted_notice("Hello") in content, f"{screen} lacks a notice")
+    for screen in (PROFILE, SIGNATURE_PAGE):
+        status, _location, content = admin.request("GET", screen)
+        require(status == 200, f"administrator got {status} for {screen}")
+        require(GREETING_NOTICE_ID not in content, f"the text notice shows on {screen}, which it does not name")
+        require(shouted_notice("Hello") in content, f"the server HXX notice is missing on {screen}")
 
     # Saving the page with the defaults stores no row: update_option compares
     # the value with what get_option returns, the default, and stops when they

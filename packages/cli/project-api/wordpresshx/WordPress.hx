@@ -1005,8 +1005,8 @@ final class AdminNotice {
 		- in the markup package (`<entry package>.markup`) it returns
 		  `ServerMarkup`, server HXX that may hold a link or emphasis; the
 		  notice puts it in a paragraph, so it is inline markup, such as one
-		  `<span>`, without a `<p>` or `<div>` of its own; `Markup.empty()`
-		  shows nothing.
+		  `<span>`, without a `<p>` or `<div>` of its own (which is not
+		  checked yet); `Markup.empty()` shows nothing.
 
 		```haxe
 		public static function missingKey(settings:SyncSettings):String {
@@ -1017,8 +1017,9 @@ final class AdminNotice {
 		public static function connected(settings:SyncSettings):ServerMarkup {
 			if (settings.account == "") {
 				return Markup.empty();
+			} else {
+				return <span>Connected as <strong>{settings.account}</strong>. <a href="/wp-admin/options-general.php?page=sync">Settings</a></span>;
 			}
-			return <span>Connected as <strong>{settings.account}</strong>. <a href="options-general.php?page=sync">Settings</a></span>;
 		}
 		```
 
@@ -5755,12 +5756,16 @@ final class WordPress {
 		}
 		final pluginSlug = requiredDefine("wordpress-hx-project-id", position);
 		final id = PluginPlanRules.noticeId(pluginSlug, message.methodName);
+		if (!PluginPlanRules.validNoticeId(id)) {
+			final problem = "The message function `" + display + "` has no letter or digit in its name, which gives the admin notice its HTML id";
+			PluginErrors.NoticeName.fail(problem, display, lowerFirst(simpleName(message.className)) + "Notice", messageExpr.pos);
+		}
 		for (existing in notices) {
 			if (PluginPlanRules.noticeId(pluginSlug, existing.value.message.methodName) == id) {
 				final other = qualified(existing.value.message);
 				final renamed = lowerFirst(simpleName(message.className)) + upperFirst(message.methodName);
-				PluginErrors.NoticeNameTwice.fail("The message functions `" + other + "` and `" + display + "` both give their admin notices the HTML id `"
-					+ id + "`", display, renamed,
+				PluginErrors.NoticeName.fail("The message functions `" + other + "` and `" + display + "` both give their admin notices the HTML id `" + id
+					+ "`", display, renamed,
 					messageExpr.pos);
 			}
 		}
@@ -5982,7 +5987,18 @@ final class WordPress {
 				PluginErrors.UnknownScreen.fail("`AdminNotice.of` screen `" + shown + "` names a screen by string", shown, constant ?? choice, entry.pos);
 			case _:
 		}
-		// The constants first: with `AdminScreen` expected, Haxe reads them as its values even where a class of that name is imported.
+		// With `AdminScreen` expected, Haxe reads `Dashboard` and `Plugins` as its constants even where a class of that name is
+		// imported, so a settings class of that name, written by its name alone, would silently name WordPress's screen.
+		switch entry.expr {
+			case EConst(CIdent(name)) if (name == "Dashboard" || name == "Plugins"):
+				final page = Lambda.find(declaredPages, candidate -> simpleName(candidate.className) == name);
+				if (page != null) {
+					final problem = "`AdminNotice.of` screen `" + name + "` names both WordPress's screen and the settings class `" + page.className + "`";
+					final either = "`wordpresshx.AdminScreen." + name + "` or `" + page.className + "`";
+					PluginErrors.UnknownScreen.fail(problem, name, either, entry.pos);
+				}
+			case _:
+		}
 		final asCore = try {
 			Context.typeExpr(macro @:pos(entry.pos) ($entry : wordpresshx.AdminScreen));
 		} catch (error:haxe.macro.Expr.Error) {

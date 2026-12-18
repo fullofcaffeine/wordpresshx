@@ -9,8 +9,9 @@ final class SyncNotice {
 	public static function connected(settings:SyncSettings):ServerMarkup {
 		if (settings.account == "") {
 			return Markup.empty();
+		} else {
+			return <span>Connected as <strong>{settings.account}</strong>. <a href="/wp-admin/options-general.php?page=hook-tracer">Settings</a></span>;
 		}
-		return <span>Connected as <strong>{settings.account}</strong>. <a href="options-general.php?page=hook-tracer">Settings</a></span>;
 	}
 
 	public static function plain(settings:SyncSettings):String {

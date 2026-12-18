@@ -1769,7 +1769,7 @@ own names; the error message fills it in.
 | <a id="wphx7324"></a>`WPHX7324` | A callback takes a value that WordPress passes after a settings parameter. | Move `{parameter}` before `{settings}`. |
 | <a id="wphx7325"></a>`WPHX7325` | A callback takes an object whose class is not a settings class that `WordPress.plugin` lists. | Change the type of `{parameter}` to {choice}. |
 | <a id="wphx7326"></a>`WPHX7326` | A callback takes one settings class twice. | Remove `{parameter}` from `{callback}`. |
-| <a id="wphx7351"></a>`WPHX7351` | One message function is listed twice in `notices`. | Remove the second `AdminNotice.of({function})`, or name the screens of both in one `screens`. |
+| <a id="wphx7351"></a>`WPHX7351` | One message function is listed twice in `notices`. | Remove the second `AdminNotice.of({function})`, and add its screens to the first one's `screens`. |
 | <a id="wphx7352"></a>`WPHX7352` | An admin notice's message function outside the markup package returns another type than exactly `String`. | Change the return type of `{function}` to `String`, or move it into `{markup}` and return `ServerMarkup`. |
 | <a id="wphx7353"></a>`WPHX7353` | An admin notice's `type` names a type that `NoticeType` does not have. | Rename `{name}` to {choice}. |
 | <a id="wphx7354"></a>`WPHX7354` | An admin notice's `type` is not a `NoticeType` constant written in the call. | Write the type in the call, such as `type: Warning`. |
@@ -1780,7 +1780,7 @@ own names; the error message fills it in.
 | <a id="wphx7359"></a>`WPHX7359` | An admin notice's screen is not `Dashboard`, `Plugins` or a settings class that `WordPress.plugin` lists, written directly. | Replace `{screen}` with {choice}. |
 | <a id="wphx7360"></a>`WPHX7360` | An admin notice's `screens` names one screen twice. | Remove the second `{screen}`. |
 | <a id="wphx7361"></a>`WPHX7361` | An admin notice's `screens` is empty, so the notice would show on no screen. | Name a screen, such as `screens: [Dashboard]`, or remove `screens` to show the notice on every admin screen. |
-| <a id="wphx7362"></a>`WPHX7362` | Two admin notices' message functions have names with the same words, such as `greetingNotice` and `greeting_notice`, which would give both notices one HTML id. | Rename `{function}`, such as to `{name}`. |
+| <a id="wphx7362"></a>`WPHX7362` | An admin notice's message function has a name that gives no HTML id, without a letter or digit, or the id of another notice, as `greetingNotice` and `greeting_notice` do. | Rename `{function}`, such as to `{name}`. |
 | <a id="wphx7401"></a>`WPHX7401` | A dynamic block's render function returns something other than one element. | Wrap what this `return` gives in one element, such as `<section>...</section>`, or return `Markup.empty()` to render nothing. |
 | <a id="wphx7402"></a>`WPHX7402` | `Blocks.deprecated` is called outside the `deprecations` of a `Blocks.staticBlock`. | Move this `Blocks.deprecated` call into the `deprecations` array of the `Blocks.staticBlock` whose earlier saved form it describes. |
 | <a id="wphx7403"></a>`WPHX7403` | A static block sets `render`, `load` or `context`, or a dynamic block sets `save` or `deprecations`, which only the other kind of block takes. | Remove `{option}`. |
@@ -4199,13 +4199,17 @@ It is also the notice's condition: an empty message shows no notice.
   public static function connected(settings:SyncSettings):ServerMarkup {
       if (settings.account == "") {
           return Markup.empty();
+      } else {
+          return <span>Connected as <strong>{settings.account}</strong>. <a href="/wp-admin/options-general.php?page=sync-board">Settings</a></span>;
       }
-      return <span>Connected as <strong>{settings.account}</strong>. <a href="options-general.php?page=sync-board">Settings</a></span>;
   }
   ```
 
 A string is never printed as HTML: text is escaped, and only server HXX,
-which escaped every value it holds, is printed as markup. A message can be
+which escaped every value it holds, is printed as markup. A literal link in
+server HXX starts with `https://`, `http://`, `/` or `#`, so a link to an
+admin page is written from the site's root, as above; it does not follow a
+site that WordPress serves from a subdirectory. A message can be
 translated with `tr` and `trn`, as any server text
 ([Translations](#translations-tr-and-trn)).
 
@@ -4263,16 +4267,19 @@ another type than exactly `String`, also `Null<String>`
 ([`WPHX7352`](#wphx7352)); a parameter that is not a settings class
 ([`WPHX7033`](#wphx7033)), or a settings class that the plugin does not list
 ([`WPHX7325`](#wphx7325)); one function listed twice
-([`WPHX7351`](#wphx7351)), or two whose names give one HTML id, such as
-`quotaExceeded` and `quota_exceeded` ([`WPHX7362`](#wphx7362)); an unknown
+([`WPHX7351`](#wphx7351)), or a name that gives no HTML id or the id of
+another notice, such as `quotaExceeded` and `quota_exceeded`
+([`WPHX7362`](#wphx7362)); an unknown
 type ([`WPHX7353`](#wphx7353)) or one that is not a constant written in
 the call ([`WPHX7354`](#wphx7354)); a `dismissible` that is not `true` or
 `false` ([`WPHX7355`](#wphx7355)); a capability that is not written in the
 call ([`WPHX7356`](#wphx7356)), or that every user has, no user has, or
 WordPress checks for one post or user ([`WPHX7357`](#wphx7357)); and
 `screens` that is not an array literal ([`WPHX7358`](#wphx7358)), is empty
-([`WPHX7361`](#wphx7361)), names a screen by string or a class that is not
-a listed settings class ([`WPHX7359`](#wphx7359)), or names one screen
+([`WPHX7361`](#wphx7361)), names a screen by string, through a type
+conversion, or by a class that is not a listed settings class, or names a
+settings class called `Dashboard` or `Plugins` by that name alone
+([`WPHX7359`](#wphx7359)), or names one screen
 twice ([`WPHX7360`](#wphx7360)). The plugin plan records each notice; the
 plan reader checks a rewritten plan again, and the private compile and the
 reflaxe.php compile of the markup package check each message function's real
@@ -4295,7 +4302,9 @@ Limits:
   list, are not available.
 - `wp_admin_notice()`'s `additional_classes` and `attributes` are not
   available, and `paragraph_wrap` is always on, so a message is one
-  paragraph of inline markup.
+  paragraph of inline markup. That a server HXX message holds no block
+  element such as `<div>` or `<p>` is not checked yet
+  (`wordpresshx-khj.1.90`); one breaks the paragraph in the browser.
 - Notices in the block editor and with `wphx dev` are not checked.
 
 `packages/cli/scripts/test-project-api.py` checks the recorded plan, the

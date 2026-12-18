@@ -44,7 +44,7 @@
       "message": {
         "className": "fixture.markup.SyncNotice",
         "endColumn": 3,
-        "endLine": 14,
+        "endLine": 15,
         "methodName": "connected",
         "parameters": [],
         "returnType": "ServerMarkup",

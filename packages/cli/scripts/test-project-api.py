@@ -3533,8 +3533,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         11,
         "Sync.welcome",
         "WPHX7351: The message function `fixture.notices.Sync.welcome` is listed twice in `notices`, and each message "
-        "function is one notice. Fix: Remove the second `AdminNotice.of(Sync.welcome)`, or name the screens of both in "
-        "one `screens`.",
+        "function is one notice. Fix: Remove the second `AdminNotice.of(Sync.welcome)`, and add its screens to the first "
+        "one's `screens`.",
     ),
     "NoticeNameTwice": (
         10,
@@ -3542,6 +3542,27 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7362: The message functions `fixture.notices.Sync.quota_exceeded` and `negative.NoticeNameTwice.quotaExceeded` "
         "both give their admin notices the HTML id `hook-tracer-quota-exceeded`. Fix: Rename "
         "`negative.NoticeNameTwice.quotaExceeded`, such as to `noticeNameTwiceQuotaExceeded`.",
+    ),
+    # A settings class named like a screen of WordPress, written by its name alone.
+    "NoticeScreenAmbiguous": (
+        11,
+        "Dashboard",
+        "WPHX7359: `AdminNotice.of` screen `Dashboard` names both WordPress's screen and the settings class "
+        "`negative.notices.Dashboard`. Fix: Replace `Dashboard` with `wordpresshx.AdminScreen.Dashboard` or "
+        "`negative.notices.Dashboard`.",
+    ),
+    "NoticeCapabilityVariable": (
+        11,
+        "CAPABILITY",
+        "WPHX7356: The capability of the admin notice of `fixture.notices.Sync.welcome` is `CAPABILITY`, not a `Capability` "
+        "constant or a `Capability.custom` call written in place. Fix: Write the capability in the call, such as "
+        "`capability: ManageOptions`.",
+    ),
+    "NoticeNameless": (
+        8,
+        "_",
+        "WPHX7362: The message function `negative.NoticeNameless._` has no letter or digit in its name, which gives the admin "
+        "notice its HTML id. Fix: Rename `negative.NoticeNameless._`, such as to `noticeNamelessNotice`.",
     ),
     "NoticeOutsideList": (
         8,
@@ -3564,8 +3585,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     # A rewritten plan that names a markup function returning String as a notice's message: the
     # reflaxe.php compile of the markup package checks it (here the stock compile, which sees the same signature).
     "MarkupNoticePlanned": (
-        16,
-        "lines 16-18",
+        17,
+        "lines 17-19",
         "WPHX7005: The plugin plan shows the admin notice whose message is "
         "`fixture.markup.SyncNotice.plain(settings:fixture.notices.SyncSettings):ServerMarkup`, but the markup package "
         "declares `fixture.markup.SyncNotice.plain` as `(settings:fixture.notices.SyncSettings) -> String`" + PLANNED,
@@ -3726,6 +3747,52 @@ final class RouteCapabilityInlineCast {
 """,
     ),
 }
+
+# A type, capability or screen made with cast could be any value: each is refused at the cast.
+for _case, _option, _value, _message in (
+    (
+        "NoticeTypeCast",
+        "type",
+        'cast "critical"',
+        'WPHX7354: `AdminNotice.of` `type` `cast "critical"` is not a `NoticeType` constant written in the call. Fix: Write the '
+        "type in the call, such as `type: Warning`.",
+    ),
+    (
+        "NoticeCapabilityCast",
+        "capability",
+        'cast "exist"',
+        'WPHX7356: The capability of the admin notice of `negative.NoticeCapabilityCast.welcome`, `cast "exist"`, converts a '
+        "value to `Capability`, which would admit any capability name. Fix: Write the capability in the call, such as "
+        "`capability: ManageOptions`.",
+    ),
+    (
+        "NoticeScreenCast",
+        "screens",
+        '[cast "dashboard"]',
+        'WPHX7359: `AdminNotice.of` screen `cast "dashboard"` converts a value, which could name any screen. Fix: Replace '
+        '`cast "dashboard"` with `Dashboard` or `Plugins`.',
+    ),
+):
+    GENERATED_NEGATIVES[_case] = (
+        7,
+        _value.strip("[]"),
+        _message,
+        f"""package negative;
+
+import wordpresshx.WordPress;
+
+final class {_case} {{
+\tpublic static final definition = WordPress.plugin({{
+\t\tnotices: [AdminNotice.of(welcome, {{{_option}: {_value}}})]
+\t}});
+
+\tpublic static function welcome():String {{
+\t\treturn "Ready.";
+\t}}
+}}
+""",
+    )
+
 
 # Defines that wphx would pass to the compile of these fixtures.
 FIXTURE_DEFINES = {
