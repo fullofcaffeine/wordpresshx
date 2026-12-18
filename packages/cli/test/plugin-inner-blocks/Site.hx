@@ -6,8 +6,9 @@ import wordpresshx.WordPress;
 /**
 	Blocks that hold blocks, all static:
 
-	- the card list holds cards (`allowedBlocks`), starts with two, and has
-	  an earlier saved form (a `div` where it now writes a `ul`);
+	- the card list admits only the blocks whose `parent` names it
+	  (`allowedBlocks: []`), so cards; it starts with two, and has an earlier
+	  saved form (a `div` where it now writes a `ul`);
 	- a card may be placed only in a card list or a card pair (`parent`), and
 	  holds any blocks of its own;
 	- a badge may be placed anywhere inside a card list (`ancestor`), such as
@@ -24,7 +25,7 @@ final class Site {
 				title: "Card list",
 				category: Design,
 				description: "Cards side by side.",
-				allowedBlocks: [Card],
+				allowedBlocks: [],
 				edit: CardListViews.edit,
 				save: CardListViews.save,
 				deprecations: [

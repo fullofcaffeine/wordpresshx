@@ -2,8 +2,9 @@
 """Build a plugin whose blocks hold blocks, and use them in WordPress 7.0.
 
 The project packages/cli/test/plugin-inner-blocks declares six static blocks
-in `nested.cards.Site`: a card list that admits cards (`allowedBlocks`), has a
-template of two cards and an earlier saved form; a card whose `parent` is the
+in `nested.cards.Site`: a card list that admits only the blocks whose `parent`
+names it (`allowedBlocks: []`), so cards, and has a template of two cards and
+an earlier saved form; a card whose `parent` is the
 list or the pair and which holds blocks of its own; a badge whose `ancestor`
 is the list; a card pair whose template of two cards is locked
 (`templateLock: All`); a shelf that admits WordPress's paragraph; and a note
@@ -24,7 +25,8 @@ checks, with expected values written by hand:
   everything plugin-inner-blocks-playwright.mjs describes: insertion through
   the inserter where the relations admit a block and nowhere else, templates,
   the lock, undo and redo, the stored posts, a reload, the public pages, a
-  duplicate, a post stored with a block outside `allowedBlocks`, and a post
+  duplicate, copy and paste, a post stored with a block outside
+  `allowedBlocks`, and a post
   stored in the card list's earlier form;
 - no request of the editor run called _doing_it_wrong().
 
@@ -66,7 +68,8 @@ DIRECTORIES = ("card-list", "card", "badge", "card-pair", "shelf", "note")
 EXPECTED_RELATIONS = {
     "nested-cards/badge": {"parent": None, "ancestor": ["nested-cards/card-list"], "allowedBlocks": None},
     "nested-cards/card": {"parent": ["nested-cards/card-list", "nested-cards/card-pair"], "ancestor": None, "allowedBlocks": None},
-    "nested-cards/card-list": {"parent": None, "ancestor": None, "allowedBlocks": ["nested-cards/card"]},
+    # An empty list stays one: WordPress reads block.json's allowedBlocks with isset() and gives the editor [].
+    "nested-cards/card-list": {"parent": None, "ancestor": None, "allowedBlocks": []},
     "nested-cards/card-pair": {"parent": None, "ancestor": None, "allowedBlocks": ["nested-cards/card"]},
     "nested-cards/note": {"parent": None, "ancestor": None, "allowedBlocks": None},
     "nested-cards/shelf": {"parent": None, "ancestor": None, "allowedBlocks": ["core/paragraph"]},

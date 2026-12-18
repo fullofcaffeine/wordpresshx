@@ -209,18 +209,18 @@ class InnerBlocksBuilder {
 		}
 		for (block in blocks) {
 			final allowed = block.metadata.allowedBlocks;
-			if (allowed.length > 0 && !shown.exists(block.name)) {
+			if (allowed != null && !shown.exists(block.name)) {
 				if (block.isDynamic) {
 					fail("WPX6140",
 						"`"
 						+ block.name
 						+ "` sets `allowedBlocks`, but it is a dynamic block, and WordPressHx does not save the inner blocks "
 						+ "of a dynamic block yet",
-						"Declare it with `Blocks.staticBlock` to hold inner blocks, or remove `allowedBlocks`", allowed[0].position);
+						"Declare it with `Blocks.staticBlock` to hold inner blocks, or remove `allowedBlocks`", allowed.position);
 				}
 				fail("WPX6137",
 					"`" + block.name + "` sets `allowedBlocks`, but no edit view calls `InnerBlocksProps.edit` with its props, so it holds no blocks",
-					"Spread `InnerBlocksProps.edit(props, BlockProps.edit({}))` on the element of its edit view that holds the blocks", allowed[0].position);
+					"Spread `InnerBlocksProps.edit(props, BlockProps.edit({}))` on the element of its edit view that holds the blocks", allowed.position);
 			}
 			for (relation in ["parent", "ancestor"]) {
 				for (reference in (relation == "parent" ? block.metadata.parent : block.metadata.ancestor)) {
@@ -282,8 +282,12 @@ class InnerBlocksBuilder {
 		final sharing = byClass.get(use.attributesClass) ?? [];
 		if (sharing.length == 0) {
 			fail("WPX6141",
-				"`InnerBlocksProps.edit` takes the props of `" + use.attributesClass + "`, which is not the attributes class of a block of this plugin",
-				"Pass the `props` of the block's edit view", use.position);
+				"`InnerBlocksProps.edit` takes the props of `"
+				+ use.attributesClass
+				+ "`, which is not the attributes class of a block of this plugin",
+				"Add `Blocks.staticBlock("
+				+ simpleName(use.attributesClass)
+				+ ", ...)` to `blocks` of `WordPress.plugin`, or remove the call", use.position);
 		}
 		if (sharing.length > 1) {
 			fail("WPX6141",
@@ -312,7 +316,10 @@ class InnerBlocksBuilder {
 				if (classPath != null) {
 					final declared = BlockReferences.blockOfClass(classPath, "The template block", entry.position);
 					if (name == "" && !Context.defined("wordpress-hx-ide")) {
-						fail("WPX6132", "The template block names the class `" + classPath + "` before `WordPress.plugin` declared the plugin's blocks",
+						// The editor compile declares the blocks before it types any view; only an IDE request types one first.
+						fail("WPX6143",
+							"WordPressHx internal error: the template block names the class `" + classPath +
+							"` before `WordPress.plugin` declared the plugin's blocks",
 							"Report it at https://github.com/fullofcaffeine/wordpresshx/issues", entry.position);
 					}
 					name = declared;
@@ -331,7 +338,8 @@ class InnerBlocksBuilder {
 		WordPress lets an author insert a block where the container's
 		`allowedBlocks` names it, or where the block's `parent` names the
 		container, or, when neither list is set, anywhere
-		(`canInsertBlockTypeUnmemoized` in the block editor's store). A
+		(`canInsertBlockTypeUnmemoized` in the block editor's store); an empty
+		`allowedBlocks` is set, and admits only by the block's `parent`. A
 		template entry follows the same rule here; a WordPress block's own
 		lists are not known, so only the plugin's lists count. `ancestor` is
 		not checked: the blocks around the template's block are not known.
@@ -343,8 +351,8 @@ class InnerBlocksBuilder {
 			+ "` puts `";
 		for (entry in entries) {
 			final block = entry.classPath == null ? null : byName.get(entry.name);
-			final allowed = container.block == null
-				|| container.block.metadata.allowedBlocks.length == 0 ? null : names(container.block.metadata.allowedBlocks);
+			final allowedBlocks = container.block == null ? null : container.block.metadata.allowedBlocks;
+			final allowed = allowedBlocks == null ? null : names(allowedBlocks.blocks);
 			final parents = block == null || block.metadata.parent.length == 0 ? null : names(block.metadata.parent);
 			final admitted = (allowed == null && parents == null)
 				|| (allowed != null && allowed.contains(entry.name))
@@ -389,7 +397,7 @@ class InnerBlocksBuilder {
 						"Remove the inner entries", entry.position);
 				}
 				if (block != null && !shown.exists(block.name)) {
-					fail("WPX6139",
+					fail("WPX6137",
 						"The template of `"
 						+ root
 						+ "` gives `"

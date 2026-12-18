@@ -281,7 +281,7 @@ class BrowserHxxLowerer {
 				Context.error('WPX3212: <${contract.displayName}> does not accept children.', nodePosition);
 			}
 			if (spreadNames.exists("children")) {
-				Context.error('WPX3231: <${contract.displayName}> takes its children from a spread, and nested children would replace them; remove the nested children.',
+				Context.error('WPX3231: <${contract.displayName}> takes its children from a spread, and nested children would replace them. Fix: Remove the nested children.',
 					nodePosition);
 			}
 			present["children"] = true;

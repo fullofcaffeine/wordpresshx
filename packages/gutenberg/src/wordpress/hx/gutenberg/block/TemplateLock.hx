@@ -13,7 +13,7 @@ import haxe.extern.EitherType;
 	- `ContentOnly`: only the content of the blocks may change, and the
 	  blocks always follow the template;
 	- `Unlocked`: writes `false`, which lifts a lock that a block around
-	  this one sets.
+	  this one sets. Write `Unlocked`, not `false`.
 
 	Leaving `templateLock` out is not `Unlocked`: the inner blocks then
 	inherit the lock of the block around this one, as WordPress does.

@@ -237,9 +237,9 @@ class BlockOptions {
 			fail("WPX6024", "block textdomain must be a lowercase slug", fields.exists("textdomain") ? fields.get("textdomain").pos : fields.get("name").pos);
 		}
 
-		final parent = optionalReferences(fields, "parent");
-		final ancestor = optionalReferences(fields, "ancestor");
-		final allowedBlocks = optionalReferences(fields, "allowedBlocks");
+		final parent = references(fields, "parent", name) ?? [];
+		final ancestor = references(fields, "ancestor", name) ?? [];
+		final allowedBlocks = references(fields, "allowedBlocks", name);
 		final usesContext = fields.exists("usesContext") ? contextNames(fields.get("usesContext"), "usesContext") : [];
 		final providesContext = fields.exists("providesContext") ? contextProviders(fields.get("providesContext"), attributes) : [];
 		final supports = fields.exists("supports") ? supportsValue(profile, fields.get("supports")) : null;
@@ -256,7 +256,10 @@ class BlockOptions {
 			textdomain: textdomain,
 			parent: parent,
 			ancestor: ancestor,
-			allowedBlocks: allowedBlocks,
+			allowedBlocks: allowedBlocks == null ? null : {
+				blocks: allowedBlocks,
+				position: fields.get("allowedBlocks").pos
+			},
 			usesContext: usesContext,
 			providesContext: providesContext,
 			supports: supports,
@@ -316,17 +319,20 @@ class BlockOptions {
 	}
 
 	/**
-		`parent`, `ancestor` or `allowedBlocks`: an array literal of block
-		references (`BlockReferences.resolve`), each a block's attributes
-		class or a `CoreBlock` value, as the block names WordPress reads. The
-		list names each block once and is not empty: an empty `parent` or
-		`ancestor` would let the block in nowhere, and an empty
-		`allowedBlocks` would let nothing in.
+		`parent`, `ancestor` or `allowedBlocks` of the block `declaring`, or
+		null when it is not written: an array literal of block references
+		(`BlockReferences.resolve`), each a block's attributes class, a
+		`CoreBlock` value or another plugin's block (`ForeignBlock.named`), as
+		the block names WordPress reads. The list names each block once. An
+		empty `parent` or `ancestor` would let the block in nowhere, so it is
+		an error; an empty `allowedBlocks` admits only the blocks whose
+		`parent` names this one, as WordPress reads it
+		(`canInsertBlockTypeUnmemoized` in the block editor's store).
 	**/
-	static function optionalReferences(fields:Map<String, Expr>, name:String):Array<BlockReference> {
+	static function references(fields:Map<String, Expr>, name:String, declaring:String):Null<Array<BlockReference>> {
 		final expression = fields.get(name);
 		if (expression == null) {
-			return [];
+			return null;
 		}
 		final entries = switch expression.expr {
 			case EArrayDecl(values): values;
@@ -340,18 +346,23 @@ class BlockOptions {
 					+ ": [...]` with the blocks it names.",
 					expression.pos);
 		};
-		if (entries.length == 0) {
-			fail("WPX6134", "`" + name + "` is empty, so it names no block. Fix: Name the blocks in `" + name + "`, or remove it.", expression.pos);
+		if (entries.length == 0 && name != "allowedBlocks") {
+			fail("WPX6134", "`"
+				+ name
+				+ "` is empty, so the block may be placed nowhere. Fix: Name the blocks in `"
+				+ name
+				+ "`, or remove it.",
+				expression.pos);
 		}
-		final references:Array<BlockReference> = [];
+		final named:Array<BlockReference> = [];
 		for (entry in entries) {
-			final resolved = BlockReferences.resolve(entry, "`" + name + "` entry");
-			if (Lambda.exists(references, reference -> reference.name == resolved.name) && resolved.name != "") {
+			final resolved = BlockReferences.resolve(entry, "`" + name + "` entry", false, declaring);
+			if (Lambda.exists(named, reference -> reference.name == resolved.name) && resolved.name != "") {
 				fail("WPX6134", "`" + name + "` names `" + resolved.name + "` twice. Fix: Remove one of them.", entry.pos);
 			}
-			references.push({name: resolved.name, position: entry.pos});
+			named.push({name: resolved.name, position: entry.pos});
 		}
-		return references;
+		return named;
 	}
 
 	/**

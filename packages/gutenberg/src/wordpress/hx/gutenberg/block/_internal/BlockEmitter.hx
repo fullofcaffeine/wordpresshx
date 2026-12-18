@@ -106,7 +106,11 @@ class BlockEmitter {
 		optionalStrings(fields, "keywords", draft.keywords);
 		optionalStrings(fields, "parent", [for (reference in draft.parent) reference.name]);
 		optionalStrings(fields, "ancestor", [for (reference in draft.ancestor) reference.name]);
-		optionalStrings(fields, "allowedBlocks", [for (reference in draft.allowedBlocks) reference.name]);
+		final allowedBlocks = draft.allowedBlocks;
+		if (allowedBlocks != null) {
+			// Written even when empty: WordPress then admits only the blocks whose `parent` names this one.
+			fields.push(field("allowedBlocks", ArrayValue([for (reference in allowedBlocks.blocks) StringValue(reference.name)])));
+		}
 		optionalStrings(fields, "usesContext", draft.usesContext);
 		if (draft.providesContext.length > 0) {
 			fields.push(field("providesContext", contextObject(draft.providesContext)));

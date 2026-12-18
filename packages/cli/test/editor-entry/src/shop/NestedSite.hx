@@ -14,11 +14,12 @@ import wordpresshx.WordPress;
 
 /**
 	Blocks that hold blocks. `Book` names `Shelf`, declared after it, as its
-	`parent`; `Bookmark` names `Shelf` as its `ancestor`; `Shelf` admits only
-	books, and `Rack` only WordPress's paragraph, heading, image and list
-	blocks: `Image` names `core/image`, although the class `shop.Image` is
-	imported, because no block of the plugin has that class, and
-	`CoreDefaults.LIST` is a `static final` that holds `core/list`.
+	`parent`; `Bookmark` names `Shelf`, or another plugin's product
+	collection, as its `ancestor`; `Shelf` admits only books, and `Rack` only
+	WordPress's paragraph, heading, image and list blocks and another
+	plugin's product image: `Image` names `core/image`, although the class
+	`shop.Image` is imported, because no block of the plugin has that class,
+	and `CoreDefaults.LIST` is a `static final` that holds `core/list`.
 **/
 final class NestedSite {
 	public static final definition = WordPress.plugin({
@@ -33,7 +34,7 @@ final class NestedSite {
 			Blocks.staticBlock(Bookmark, {
 				title: "Bookmark",
 				category: Text,
-				ancestor: [Shelf],
+				ancestor: [Shelf, ForeignBlock.named("woocommerce/product-collection")],
 				edit: BookmarkViews.edit,
 				save: BookmarkViews.save
 			}),
@@ -47,7 +48,13 @@ final class NestedSite {
 			Blocks.staticBlock(Rack, {
 				title: "Rack",
 				category: Design,
-				allowedBlocks: [Paragraph, CoreBlock.Heading, Image, CoreDefaults.LIST],
+				allowedBlocks: [
+					Paragraph,
+					CoreBlock.Heading,
+					Image,
+					CoreDefaults.LIST,
+					ForeignBlock.named("woocommerce/product-image")
+				],
 				edit: RackViews.edit,
 				save: RackViews.save
 			})

@@ -10,14 +10,18 @@
 // 1. A card list through the inserter: it starts with the two cards of its
 //    template, the second holding a badge. With its second card selected, a card picked in the inserter
 //    goes into the list, and a card note goes after the list, at the root
-//    (the list's allowedBlocks admits only cards). A paragraph inside the
+//    (the list's allowedBlocks is empty, so it admits only the blocks whose
+//    parent names it: cards). A paragraph inside the
 //    third card, then a badge after it through the inserter: two levels below
 //    the list, where the badge's ancestor admits it; the editor's Undo and
 //    Redo buttons take the badge out and put it back. With the list selected,
 //    or a card in it, the inserter does not list the badge at all; the
 //    editor's own rule (canInsertBlockType) agrees, also for a group at the
 //    root. Publish, read the stored post, reload, read the public page;
-//    duplicate the list, save and read again.
+//    duplicate the list, save and read again. Copy the third card and paste
+//    it: over the second list, at the root, the editor refuses it; over the
+//    second list's first card, the copy takes that card's place, with its
+//    paragraph and badge. Save and read again.
 // 2. A card pair through the inserter: the two cards of its template, locked
 //    (templateLock: All): nothing can be inserted, moved or removed (with a
 //    card of the pair selected, the inserter lists no card), but a card's
@@ -264,6 +268,37 @@ async function remove(clientId) {
   await page.evaluate((id) => window.wp.data.dispatch("core/block-editor").removeBlock(id, false), clientId);
 }
 
+/**
+ * Send a `copy` or `paste` ClipboardEvent, with `data` on its clipboard, to the block `clientId`, selected as a whole
+ * and focused, with no text selected, as after a click on its border. Returns whether the editor's clipboard handler
+ * took the event, and the clipboard's markup and text after it.
+ */
+async function clipboard(type, clientId, data = {}) {
+  // An initial position of null keeps the editor from moving the focus into the block's first text field.
+  await page.evaluate((id) => window.wp.data.dispatch("core/block-editor").selectBlock(id, null), clientId);
+  await page.waitForFunction((id) => window.wp.data.select("core/block-editor").getSelectedBlockClientId() === id, clientId, {
+    timeout: 15_000,
+  });
+  return page.evaluate(
+    ({ eventType, id, transfer }) => {
+      const doc = document.querySelector('iframe[name="editor-canvas"]').contentDocument;
+      const element = doc.querySelector(`[data-block="${id}"]`);
+      doc.getSelection()?.removeAllRanges();
+      element.focus();
+      if (doc.activeElement !== element) {
+        throw new Error(`the block ${id} did not take the focus`);
+      }
+      const event = new ClipboardEvent(eventType, { bubbles: true, cancelable: true, clipboardData: new DataTransfer() });
+      for (const [format, value] of Object.entries(transfer)) {
+        event.clipboardData.setData(format, value);
+      }
+      element.dispatchEvent(event);
+      return { handled: event.defaultPrevented, html: event.clipboardData.getData("text/html"), plain: event.clipboardData.getData("text/plain") };
+    },
+    { eventType: type, id: clientId, transfer: data },
+  );
+}
+
 function canInsert(name, rootClientId) {
   return page.evaluate(
     ({ blockName, root }) => window.wp.data.select("core/block-editor").canInsertBlockType(blockName, root),
@@ -403,8 +438,9 @@ const rules = {
   badgeInCard: await canInsert(badge, thirdId),
   badgeInGroup: await canInsert(badge, groupId),
 };
-// The list's allowedBlocks admits only cards; a card's parent is the list or the pair; the badge's ancestor is the list,
-// which a block directly in the list would satisfy, but the list's allowedBlocks does not admit it there.
+// The list's allowedBlocks is empty, so only a block whose parent names the list goes in: a card, whose parent is the
+// list or the pair. The badge's ancestor is the list, which a block directly in the list would satisfy, but the badge's
+// parent does not name the list, so the list does not admit it there.
 assert.deepEqual(rules, {
   cardInList: true,
   noteInList: false,
@@ -428,7 +464,7 @@ await holds(withBadge);
 const listPublic = await publicPage(listPost.link);
 assert.ok(listPublic.includes(listPage), `the public page lacks the card list: ${listPublic.match(/<ul class="wp-block-nested-cards[\s\S]*?<\/ul>/g)}`);
 
-// Duplicate the list, as the block's Duplicate menu item and shortcut do.
+// Duplicate the list through the editor store's duplicateBlocks, the action that the block's Duplicate menu item calls.
 await openEditor(`/wp-admin/post.php?post=${listPostId}&action=edit`);
 const [[reloadedListId]] = await ids();
 await page.evaluate((id) => window.wp.data.dispatch("core/block-editor").duplicateBlocks([id]), reloadedListId);
@@ -436,6 +472,27 @@ await holds([withBadge[0], withBadge[0]]);
 const duplicated = await save(listPostId);
 assert.equal(duplicated.content, `${listContent}\n\n${listContent}`);
 assert.equal((await publicPage(duplicated.link)).split(listPage).length - 1, 2, "the public page does not show the list twice");
+
+// Copy and paste. The test sends the clipboard events as Gutenberg's own end-to-end tests do (pressKeys in
+// @wordpress/e2e-test-utils-playwright), since a headless browser's shortcuts do not reach a real clipboard: a
+// ClipboardEvent with its own DataTransfer, sent to the focused block, which the editor's clipboard handler
+// (useClipboardHandler in writing-flow) reads and writes. A selected block copies as its serialized markup; a paste
+// over a selected block replaces it (replaceBlocks), which does nothing where the pasted block may not go.
+await openEditor(`/wp-admin/post.php?post=${listPostId}&action=edit`);
+const [[, [, , [copiedCardId]]], [secondListId, [[replacedCardId]]]] = await ids();
+const secondCardBlock = cardBlock("Second card", badgeBlock);
+const thirdCardBlock = cardBlock("Third card", `${paragraphBlock("Card text")}\n\n${badgeBlock}`);
+const copied = await clipboard("copy", copiedCardId);
+assert.equal(copied.handled, true);
+assert.equal(copied.html, thirdCardBlock);
+const pasted = { "text/plain": copied.plain, "text/html": copied.html };
+assert.equal((await clipboard("paste", secondListId, pasted)).handled, true);
+await holds([withBadge[0], withBadge[0]]);
+assert.equal((await clipboard("paste", replacedCardId, pasted)).handled, true);
+const thirdCardNode = withBadge[0].inner[2];
+await holds([withBadge[0], listNode([thirdCardNode, withBadge[0].inner[1], thirdCardNode])]);
+const pastedPost = await save(listPostId);
+assert.equal(pastedPost.content, `${listContent}\n\n${listBlock([thirdCardBlock, secondCardBlock, thirdCardBlock])}`);
 
 // 2. The card pair and the shelf.
 await openEditor("/wp-admin/post-new.php");

@@ -12,8 +12,6 @@
       "default": "plain"
     }
   },
-  "allowedBlocks": [
-    "nested-cards/card"
-  ],
+  "allowedBlocks": [],
   "editorScript": "file:../../editor/editor.js"
 }

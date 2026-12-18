@@ -35,10 +35,11 @@ test checks, with expected values written by hand:
 
 The fixture's shop.NestedSite declares blocks that hold blocks: a book whose
 `parent` is the shelf declared after it, a bookmark whose `ancestor` is the
-shelf, a shelf whose `allowedBlocks` is the book, and a rack whose
-`allowedBlocks` are WordPress's paragraph, heading, image and list blocks
-(`Image` names `core/image` although a class `shop.Image` is imported, and a
-`static final` holds `core/list`). The test checks each block.json's `parent`,
+shelf or another plugin's block, a shelf whose `allowedBlocks` is the book,
+and a rack whose `allowedBlocks` are WordPress's paragraph, heading, image and
+list blocks and another plugin's block (`Image` names `core/image` although a
+class `shop.Image` is imported, and a `static final` holds `core/list`;
+`ForeignBlock.named` names the other plugin's blocks). The test checks each block.json's `parent`,
 `ancestor` and `allowedBlocks`, and that the edit and save views call
 WordPress's `useInnerBlocksProps(blockProps, options)` and
 `useInnerBlocksProps.save(blockProps)` with the template as WordPress's nested
@@ -47,8 +48,11 @@ them, and the lock (`Insert`, `ContentOnly`, and `Unlocked` as `false`) and the
 orientation as their strings, also from a helper that the book's edit view
 calls. The `shop.Nested*` entry points each fail with one positioned
 error: a bare name that is both a plugin block's class and a WordPress block
-(`Quote`, `Group`, `Button`, `List`, `Image`), a block named by string, a class
-that is not a block, an empty or repeated `allowedBlocks`, a block that admits
+(`Quote`, `Group`, `Button`, `List`, `Image`), a block named by string (also
+another plugin's, whose fix is `ForeignBlock.named`), a `ForeignBlock.named`
+that is not a block name, names WordPress's or the plugin's own block, is in a
+template or outside block metadata, a class that is not a block, an empty
+`parent` or a repeated `allowedBlocks`, a block that admits
 or is the `parent` of blocks but shows none, a block that shows inner blocks
 and does not save them, template entries that `allowedBlocks` or `parent` keep
 out, a dynamic block with inner blocks, `Template.block` outside a template or
@@ -178,7 +182,7 @@ NEGATIVE_CASES.update(
         "shop.NestedEmpty": (
             "shop/NestedEmpty.hx",
             14,
-            "WPX6134: `allowedBlocks` is empty, so it names no block. Fix: Name the blocks in `allowedBlocks`, or remove it.",
+            "WPX6134: `parent` is empty, so the block may be placed nowhere. Fix: Name the blocks in `parent`, or remove it.",
         ),
         "shop.NestedTwice": ("shop/NestedTwice.hx", 32, "WPX6134: `allowedBlocks` names `shop/book` twice. Fix: Remove one of them."),
         # The checks after typing: every block's views are typed by then, helpers included.
@@ -253,13 +257,15 @@ NEGATIVE_CASES.update(
         "shop.NestedChildren": (
             "shop/editor/ChildrenViews.hx",
             13,
-            "WPX3231: <div> takes its children from a spread, and nested children would replace them; remove the nested children.",
+            "WPX3231: <div> takes its children from a spread, and nested children would replace them. Fix: Remove the nested "
+            "children.",
         ),
         "shop.NestedNotBlock": (
             "shop/editor/StrayViews.hx",
             17,
             "WPX6141: `InnerBlocksProps.edit` takes the props of `shop.editor.Shelf`, which is not the attributes class of a "
-            "block of this plugin. Fix: Pass the `props` of the block's edit view.",
+            "block of this plugin. Fix: Add `Blocks.staticBlock(Shelf, ...)` to `blocks` of `WordPress.plugin`, or remove the "
+            "call.",
         ),
         "shop.NestedNeither": (
             "shop/NestedNeither.hx",
@@ -298,7 +304,7 @@ NEGATIVE_CASES.update(
         "shop.NestedChildrenPlain": (
             "shop/editor/TemplateChildrenViews.hx",
             14,
-            "WPX6139: The template of `shop/rack` gives `shop/note` blocks of its own, but no edit view calls "
+            "WPX6137: The template of `shop/rack` gives `shop/note` blocks of its own, but no edit view calls "
             "`InnerBlocksProps.edit` with the props of `shop/note`. Fix: Spread `InnerBlocksProps.edit(props, "
             "BlockProps.edit({}))` on an element of the edit view of `Note`, or remove the inner entries.",
         ),
@@ -342,6 +348,48 @@ NEGATIVE_CASES.update(
             14,
             "WPX6136: `template` is `blocks`, not an array literal. Fix: Write the blocks in the call, as "
             "`[Template.block(Card)]`.",
+        ),
+        # Another plugin's block: by string, as `main` accepted it, the fix names ForeignBlock.named; that names only a
+        # well-formed name outside `core/` and the plugin's namespace, in block metadata and nowhere else.
+        "shop.NestedForeignString": (
+            "shop/NestedForeignString.hx",
+            14,
+            'WPX6131: `allowedBlocks` entry `"woocommerce/product-image"` names a block by string. Fix: Write '
+            '`ForeignBlock.named("woocommerce/product-image")` for another plugin\'s block, or a block\'s attributes class, '
+            "such as `Rack`, or a WordPress block, such as `Paragraph`.",
+        ),
+        "shop.NestedForeignFormat": (
+            "shop/NestedForeignFormat.hx",
+            14,
+            'WPX6142: `allowedBlocks` entry `ForeignBlock.named("WooCommerce/product-image")` names '
+            "`WooCommerce/product-image`, which is not a block name. Fix: Write the name as WordPress registers the block: "
+            "`namespace/name`, each part lowercase letters, digits and hyphens that start with a letter.",
+        ),
+        "shop.NestedForeignCore": (
+            "shop/NestedForeignCore.hx",
+            14,
+            'WPX6142: `allowedBlocks` entry `ForeignBlock.named("core/paragraph")` names WordPress\'s block `core/paragraph`. '
+            "Fix: Write `Paragraph`, or `CoreBlock.Paragraph`.",
+        ),
+        "shop.NestedForeignOwn": (
+            "shop/NestedForeignOwn.hx",
+            18,
+            'WPX6142: `parent` entry `ForeignBlock.named("shop/shelf")` names `shop/shelf`, in the namespace of this '
+            "plugin's blocks. Fix: Write its attributes class, `Shelf`.",
+        ),
+        "shop.NestedForeignTemplate": (
+            "shop/editor/ForeignTemplateViews.hx",
+            14,
+            'WPX6142: The template block `ForeignBlock.named("woocommerce/product-image")` names another plugin\'s block, '
+            "which WordPressHx does not place in a template. Fix: Name a block of this plugin by its attributes class, such "
+            "as `Rack`, or a WordPress block, such as `Paragraph`.",
+        ),
+        "shop.NestedForeignOutside": (
+            "shop/editor/ForeignOutsideViews.hx",
+            12,
+            "WPX6142: `ForeignBlock.named` is outside `parent`, `ancestor` and `allowedBlocks` of a block declaration, so it "
+            'names no block. Fix: Move it into one of those lists, as in `allowedBlocks: [ForeignBlock.named("woocommerce/'
+            'product-image")]`.',
         ),
         "shop.NestedTemplateEntry": (
             "shop/editor/TemplateEntryViews.hx",
@@ -510,12 +558,12 @@ def check_nested(haxe: str, port: int, api: Path, scratch: Path) -> dict[str, ob
     if statements != expected_statements:
         raise SystemExit("the nested block script's main differs:\n" + "\n".join(statements))
     # block.json's relations: the attributes classes as block names, the declared shelf before its declaration,
-    # and WordPress's blocks by their core names, in the order written.
+    # WordPress's blocks by their core names, and other plugins' blocks as written, in the order written.
     expected_relations = {
         "book": {"parent": ["shop/shelf"]},
-        "bookmark": {"ancestor": ["shop/shelf"]},
+        "bookmark": {"ancestor": ["shop/shelf", "woocommerce/product-collection"]},
         "shelf": {"allowedBlocks": ["shop/book"]},
-        "rack": {"allowedBlocks": ["core/paragraph", "core/heading", "core/image", "core/list"]},
+        "rack": {"allowedBlocks": ["core/paragraph", "core/heading", "core/image", "core/list", "woocommerce/product-image"]},
     }
     for directory, relations in expected_relations.items():
         metadata = json.loads((output / "metadata/blocks" / directory / "block.json").read_text(encoding="utf-8"))

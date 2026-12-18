@@ -31,7 +31,10 @@ import haxe.macro.Expr;
 	block's own element holds the inner blocks, or `{className: ...}` for an
 	element inside it. The call is WordPress's
 	`useInnerBlocksProps(blockProps, options)` or
-	`useInnerBlocksProps.save(blockProps)`, unchanged.
+	`useInnerBlocksProps.save(blockProps)`, unchanged. On the block's own
+	element, `{className: ...}` without `BlockProps.edit` compiles, but the
+	editor then cannot select the block or apply its supports; no check
+	catches that yet (`wordpresshx-dzc`).
 
 	Which blocks may be placed inside is the block's `allowedBlocks`, and the
 	`parent` and `ancestor` of the blocks placed, in its declaration; the

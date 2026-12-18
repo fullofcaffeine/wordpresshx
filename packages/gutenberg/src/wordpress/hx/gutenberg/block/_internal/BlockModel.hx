@@ -62,12 +62,22 @@ typedef BlockDraft = {
 	final textdomain:String;
 	final parent:Array<BlockReference>;
 	final ancestor:Array<BlockReference>;
-	final allowedBlocks:Array<BlockReference>;
+	final allowedBlocks:Null<AllowedBlocks>;
 	final usesContext:Array<String>;
 	final providesContext:Array<BlockContextProvider>;
 	final supports:Null<JsonValue>;
 	final attributes:Array<BlockAttribute>;
 	final assets:Array<OwnedAsset>;
+	final position:Position;
+}
+
+/**
+	`allowedBlocks` as written, and where: an empty list is valid, and
+	differs from none, as WordPress admits then only the blocks whose
+	`parent` names the block.
+**/
+typedef AllowedBlocks = {
+	final blocks:Array<BlockReference>;
 	final position:Position;
 }
 
