@@ -104,7 +104,7 @@ echo "scaffold gate: setup took ${SECONDS} s"
 
 if selected_lane checks; then
   start_lane checks
-  haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/content-adapter" -s "${package_root}/test/uninstall-adapter" -s "${package_root}/test/plugin-markup" -s "${package_root}/test/plugin-dynamic-block" -s "${package_root}/test/wordpress-api" -s "${package_root}/test/editor-entry" -s "${package_root}/test/display-requests"
+  haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/content-adapter" -s "${package_root}/test/uninstall-adapter" -s "${package_root}/test/plugin-markup" -s "${package_root}/test/plugin-dynamic-block" -s "${package_root}/test/plugin-inner-blocks" -s "${package_root}/test/wordpress-api" -s "${package_root}/test/editor-entry" -s "${package_root}/test/display-requests"
   python3 "${package_root}/scripts/test-project-api.py"
   python3 "${package_root}/scripts/test-wordpress-api.py"
   # The editor half of WordPress.plugin's blocks, compiled with Genes as wphx does.
@@ -171,6 +171,7 @@ if selected_lane checks; then
 	"${package_root}/test/uninstall-adapter" \
 	"${package_root}/test/plugin-markup" \
 	"${package_root}/test/plugin-dynamic-block" \
+	"${package_root}/test/plugin-inner-blocks" \
 	"${package_root}/test/editor-entry" \
 	"${package_root}/test/wordpress-api" <<'PY'
 import re
@@ -236,6 +237,8 @@ fi
 if selected_lane blocks; then
   start_lane blocks
   python3 "${repository_root}/scripts/scaffold/test-plugin-blocks.py" "${test_root}/runtime-a"
+  # Blocks that hold blocks, in their own WordPress 7.0 site.
+  python3 "${repository_root}/scripts/scaffold/test-plugin-inner-blocks.py" "${test_root}/runtime-a"
   finish_lane
 fi
 if selected_lane settings; then

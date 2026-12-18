@@ -10,12 +10,13 @@ package wordpress.hx.gutenberg.block;
 	Blocks.staticBlock(Shelf, {title: "Shelf", category: Design, allowedBlocks: [Card, Paragraph], ...})
 	```
 
-	There is one value for each block that WordPress registers in the
-	profile: for `wp70-release`, each `block.json` below
+	There is one value for each block that WordPress registers from a
+	`block.json` in the profile: for `wp70-release`, each `block.json` below
 	`src/wp-includes/blocks` at the WordPress 7.0 tag, as
 	`profile/wp70-release.core-blocks.json` lists them with each file's Git
-	blob. The value's name is the block name after `core/` in PascalCase:
-	`core/list-item` is `ListItem`.
+	blob. WordPress 7.0 also registers the legacy `core/post-comments` from
+	PHP, hidden from the inserter; it has no value. The value's name is the
+	block name after `core/` in PascalCase: `core/list-item` is `ListItem`.
 
 	A plugin block whose attributes class has the same simple name, such as a
 	class `Quote`, makes the bare name ambiguous: write `CoreBlock.Quote` for

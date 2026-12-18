@@ -41,7 +41,8 @@ names `core/image` although a class `shop.Image` is imported). The test checks
 each block.json's `parent`, `ancestor` and `allowedBlocks`, and that the edit
 and save views call WordPress's `useInnerBlocksProps(blockProps, options)` and
 `useInnerBlocksProps.save(blockProps)` with the template as WordPress's nested
-`[name, attributes, inner blocks]` arrays, the lock and the orientation as
+`[name, attributes]` arrays, with inner blocks third only where an entry gives
+them, the lock and the orientation as
 their strings (`Unlocked` as `false`), also from a helper that the book's edit
 view calls. The `shop.Nested*` entry points each fail with one positioned
 error: a bare name that is both a plugin block's class and a WordPress block
@@ -143,7 +144,7 @@ for name in SIMILAR_CORE_NAMES:
     lower = name.lower()
     NEGATIVE_CASES[f"shop.Nested{name}"] = (
         f"shop/Nested{name}.hx",
-        17,
+        22,
         f"WPX6133: `allowedBlocks` entry `{name}` names both WordPress's block `core/{lower}` and this plugin's block "
         f"`shop/{lower}`, whose class is `shop.blocks.{name}`. Fix: Write `CoreBlock.{name}` for WordPress's block, or "
         f"`shop.blocks.{name}` for the plugin's.",
@@ -168,7 +169,7 @@ NEGATIVE_CASES.update(
             "WPX6134: `allowedBlocks` is empty, so no block may be placed in this block. Fix: Name the blocks in "
             "`allowedBlocks`, or remove it.",
         ),
-        "shop.NestedTwice": ("shop/NestedTwice.hx", 21, "WPX6134: `allowedBlocks` names `shop/book` twice. Fix: Remove one of them."),
+        "shop.NestedTwice": ("shop/NestedTwice.hx", 32, "WPX6134: `allowedBlocks` names `shop/book` twice. Fix: Remove one of them."),
         # The checks after typing: every block's views are typed by then, helpers included.
         "shop.NestedNoInnerBlocks": (
             "shop/NestedNoInnerBlocks.hx",
@@ -419,7 +420,9 @@ def check_nested(haxe: str, port: int, api: Path, scratch: Path) -> dict[str, ob
         if found != relations:
             raise SystemExit(f"block.json of shop/{directory} has the relations {found}, expected {relations}")
     # The views call WordPress's hook with the props they spread, and the options as WordPress reads them: each
-    # template entry is [name, attributes, inner blocks], Insert is "insert", Unlocked is false. The names `tmp`
+    # template entry is [name, attributes], with its inner blocks third only when it gives some (an empty list
+    # would remove a block's own blocks where WordPress applies the template again), Insert is "insert" and
+    # Unlocked is false. The names `tmp`
     # and `thisN` are Genes's locals, which hold the useBlockProps result and each entry in order.
     shelf = (tsx / "shop/editor/ShelfViews.tsx").read_text(encoding="utf-8")
     if not shelf.startswith('import {useBlockProps, useInnerBlocksProps} from "@wordpress/block-editor"\n'):
@@ -427,9 +430,9 @@ def check_nested(haxe: str, port: int, api: Path, scratch: Path) -> dict[str, ob
     expected_bodies = {
         ("ShelfViews", "edit"): [
             'const tmp: BlockElementProps = useBlockProps({"className": "shelf"});',
-            'const this1: unknown[] = ["shop/book", {"title": "First"}, []];',
-            'const this2: unknown[] = ["shop/bookmark", {"page": 12}, []];',
-            'const this3: unknown[] = ["core/paragraph", {}, []];',
+            'const this1: unknown[] = ["shop/book", {"title": "First"}];',
+            'const this2: unknown[] = ["shop/bookmark", {"page": 12}];',
+            'const this3: unknown[] = ["core/paragraph", {}];',
             'const this4: unknown[] = ["shop/book", {"title": "Second", "pages": 250}, [this2, this3]];',
             'return <ul {...useInnerBlocksProps(tmp, {"template": [this1, this4], "templateLock": "insert", "orientation": "horizontal"})} />;',
         ],
@@ -441,8 +444,8 @@ def check_nested(haxe: str, port: int, api: Path, scratch: Path) -> dict[str, ob
         ],
         ("RackViews", "edit"): [
             'const tmp: BlockElementProps = useBlockProps({"className": "rack"});',
-            'const this1: unknown[] = ["core/heading", {}, []];',
-            'const this2: unknown[] = ["core/paragraph", {}, []];',
+            'const this1: unknown[] = ["core/heading", {}];',
+            'const this2: unknown[] = ["core/paragraph", {}];',
             'return <div {...useInnerBlocksProps(tmp, {"template": [this1, this2], "templateLock": false})} />;',
         ],
     }

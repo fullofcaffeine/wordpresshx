@@ -383,19 +383,24 @@ class InnerBlocksBuilder {
 				};
 			}
 		}
-		final natives:Array<Expr> = [];
+		final name = resolved.name;
 		final children:Array<TemplateEntry> = [];
+		// Without inner blocks the entry is [name, attributes]: an empty list would remove the blocks that the block holds
+		// wherever WordPress applies the template again (TemplateBlock).
+		var native = macro @:pos(expression.pos) @:privateAccess wordpress.hx.gutenberg.block._internal.TemplateBlock.of($v{name}, $attributes);
 		if (arguments.length > 2 && !isNullLiteral(arguments[2])) {
+			final natives:Array<Expr> = [];
 			for (item in templateItems(arguments[2], "The inner blocks of `Template.block`")) {
 				final built = templateEntry(item);
 				natives.push(built.native);
 				children.push(built.entry);
 			}
+			final childArray:Expr = {expr: EArrayDecl(natives), pos: arguments[2].pos};
+			native = macro @:pos(expression.pos) @:privateAccess wordpress.hx.gutenberg.block._internal.TemplateBlock.holding($v{name}, $attributes,
+				$childArray);
 		}
-		final childArray:Expr = {expr: EArrayDecl(natives), pos: arguments.length > 2 ? arguments[2].pos : expression.pos};
-		final name = resolved.name;
 		return {
-			native: macro @:pos(expression.pos) @:privateAccess wordpress.hx.gutenberg.block._internal.TemplateBlock.of($v{name}, $attributes, $childArray),
+			native: native,
 			entry: {
 				name: name,
 				classPath: resolved.classPath,

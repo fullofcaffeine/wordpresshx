@@ -1,0 +1,494 @@
+// Blocks that hold blocks, in WordPress 7.0's editor: the nested-cards plugin
+// (packages/cli/test/plugin-inner-blocks), whose blocks are all static.
+//
+// WordPress 7.0's inserter lists the blocks that it can place after the
+// selection or at the closest place up the tree that admits them, and puts a
+// picked block there (useBlockTypesState and getClosestAllowedInsertionPoint
+// in @wordpress/block-editor). So where a picked block lands, and which
+// blocks a search lists, show the rules.
+//
+// 1. A card list through the inserter: it starts with the two cards of its
+//    template. With its second card selected, a card picked in the inserter
+//    goes into the list, and a card note goes after the list, at the root
+//    (the list's allowedBlocks admits only cards). A paragraph inside the
+//    third card, then a badge after it through the inserter: two levels below
+//    the list, where the badge's ancestor admits it; the editor's Undo and
+//    Redo buttons take the badge out and put it back. With the list selected,
+//    or a card in it, the inserter does not list the badge at all; the
+//    editor's own rule (canInsertBlockType) agrees, also for a group at the
+//    root. Publish, read the stored post, reload, read the public page;
+//    duplicate the list, save and read again.
+// 2. A card pair through the inserter: the two cards of its template, locked
+//    (templateLock: All): nothing can be inserted, moved or removed (with a
+//    card of the pair selected, the inserter lists no card), but a card's
+//    title can change. A shelf after it, whose template gives one paragraph and
+//    whose allowedBlocks is WordPress's paragraph: a heading picked with the
+//    shelf's paragraph selected goes after the shelf. Publish, read, reload,
+//    read the public page.
+// 3. A post stored with a card note inside a card list, which its
+//    allowedBlocks leaves out: WordPress keeps the note when it opens and
+//    saves the post (the parser does not apply allowedBlocks), though the
+//    inserter would not offer it.
+// 4. A post stored with the card list's earlier form, a div: the editor
+//    opens it as valid through the deprecation, with its card, and saves the
+//    ul form.
+//
+// Expected values are written by hand from Gutenberg's serializer
+// (packages/blocks/src/api/serializer.js at the pinned commit): a block is
+// `<!-- wp:name attributes -->\n` + its HTML + `\n<!-- /wp:name -->`, with only
+// the attributes that differ from their defaults; inner blocks are joined by
+// "\n\n" where useInnerBlocksProps.save puts them; core blocks lose `core/`.
+// useBlockProps.save puts the generated class first. On the public page,
+// WordPress prints a static block's saved HTML and adds wp-block-paragraph to
+// a paragraph (block_core_paragraph_add_class); the page is compared with
+// whitespace between tags removed.
+//
+// test-plugin-inner-blocks.py turns on SCRIPT_DEBUG for this run, so React's
+// development build reports its warnings; the console must stay free of
+// errors and warnings.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import process from "node:process";
+
+import { chromium } from "playwright";
+
+const [baseUrl, evidencePath] = process.argv.slice(2);
+assert.match(baseUrl, /^http:\/\/[a-z0-9-]+(?::[0-9]+)?$/);
+assert.ok(evidencePath, "evidence path is required");
+
+const list = "nested-cards/card-list";
+const card = "nested-cards/card";
+const badge = "nested-cards/badge";
+const pair = "nested-cards/card-pair";
+const shelf = "nested-cards/shelf";
+const note = "nested-cards/note";
+
+const cardHtml = (title, body = "") =>
+  `<li class="wp-block-nested-cards-card card"><h3 class="card__title">${title}</h3><div class="card__body">${body}</div></li>`;
+const cardBlock = (title, body = "") => `<!-- wp:nested-cards/card {"title":"${title}"} -->\n${cardHtml(title, body)}\n<!-- /wp:nested-cards/card -->`;
+const listOpen = '<ul class="wp-block-nested-cards-card-list card-list card-list--plain">';
+const listBlock = (inner) => `<!-- wp:nested-cards/card-list -->\n${listOpen}${inner.join("\n\n")}</ul>\n<!-- /wp:nested-cards/card-list -->`;
+const paragraphBlock = (text) => `<!-- wp:paragraph -->\n<p>${text}</p>\n<!-- /wp:paragraph -->`;
+const badgeHtml = '<span class="wp-block-nested-cards-badge badge">New</span>';
+const badgeBlock = `<!-- wp:nested-cards/badge -->\n${badgeHtml}\n<!-- /wp:nested-cards/badge -->`;
+const noteBlock = '<!-- wp:nested-cards/note -->\n<p class="wp-block-nested-cards-note note">Note</p>\n<!-- /wp:nested-cards/note -->';
+
+const listContent = listBlock([
+  cardBlock("First card"),
+  cardBlock("Second card"),
+  cardBlock("Third card", `${paragraphBlock("Card text")}\n\n${badgeBlock}`),
+]);
+const listPage =
+  listOpen +
+  cardHtml("First card") +
+  cardHtml("Second card") +
+  cardHtml("Third card", `<p class="wp-block-paragraph">Card text</p>${badgeHtml}`) +
+  "</ul>";
+const pairContent =
+  '<!-- wp:nested-cards/card-pair -->\n<section class="wp-block-nested-cards-card-pair card-pair"><h2>Compare</h2><ul class="card-pair__cards">' +
+  `${cardBlock("Left side")}\n\n${cardBlock("Right")}</ul></section>\n<!-- /wp:nested-cards/card-pair -->`;
+const pairPage =
+  '<section class="wp-block-nested-cards-card-pair card-pair"><h2>Compare</h2><ul class="card-pair__cards">' +
+  `${cardHtml("Left side")}${cardHtml("Right")}</ul></section>`;
+const shelfContent =
+  '<!-- wp:nested-cards/shelf -->\n<section class="wp-block-nested-cards-shelf shelf"><h2>Reading</h2><div class="shelf__items">' +
+  `${paragraphBlock("Shelf text")}</div></section>\n<!-- /wp:nested-cards/shelf -->`;
+const shelfPage =
+  '<section class="wp-block-nested-cards-shelf shelf"><h2>Reading</h2><div class="shelf__items"><p class="wp-block-paragraph">Shelf text</p></div></section>';
+const seededContent = listBlock([noteBlock]);
+const oldListContent =
+  `<!-- wp:nested-cards/card-list -->\n<div class="wp-block-nested-cards-card-list card-list card-list--plain">${cardBlock("Old card")}</div>\n` +
+  "<!-- /wp:nested-cards/card-list -->";
+const migratedContent = listBlock([cardBlock("Old card")]);
+
+const cardNode = (title, inner = []) => ({ name: card, attributes: { title }, inner });
+const listNode = (inner) => ({ name: list, attributes: { tone: "plain" }, inner });
+const paragraphNode = (content) => ({ name: "core/paragraph", attributes: { content }, inner: [] });
+const badgeNode = { name: badge, attributes: { label: "New" }, inner: [] };
+
+const browser = await chromium.launch({ headless: true });
+const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+const consoleMessages = [];
+const pageErrors = [];
+page.on("console", (entry) => {
+  if (entry.type() === "error" || entry.type() === "warning") {
+    consoleMessages.push({ type: entry.type(), text: entry.text(), url: entry.location().url });
+  }
+});
+page.on("pageerror", (error) => pageErrors.push(error.message));
+// A search that finds none of the site's blocks also asks WordPress.org's block directory (wp/v2/block-directory/search)
+// and lists what it offers to install; the test answers that search with nothing, so a search lists the site's own blocks.
+await page.route(/block-directory(%2F|\/)search/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+
+await page.goto(`${baseUrl}/wp-login.php`, { waitUntil: "domcontentloaded" });
+await page.locator("#user_login").fill("wordpresshx_admin");
+await page.locator("#user_pass").fill("wordpresshx-test-only");
+await Promise.all([page.waitForURL(/\/wp-admin\//, { timeout: 120_000 }), page.locator("#wp-submit").click()]);
+const canvas = page.frameLocator('iframe[name="editor-canvas"]');
+
+async function openEditor(path) {
+  await page.goto(`${baseUrl}${path}`, { waitUntil: "domcontentloaded" });
+  await page.locator(".edit-post-layout, .interface-interface-skeleton").first().waitFor({ state: "visible", timeout: 120_000 });
+  await page.waitForFunction((name) => window.wp?.blocks?.getBlockType(name) !== undefined, list, { timeout: 60_000 });
+  // The first visit opens the editor's welcome guide, which would cover the canvas.
+  await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core/edit-post", "welcomeGuide", false));
+  await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core", "enableChoosePatternModal", false));
+  // SCRIPT_DEBUG is on: the editor runs React's development build, not react.min.js.
+  const react = await page.evaluate(() =>
+    [...document.scripts].map((script) => script.src && new URL(script.src).pathname).filter((path) => /\/vendor\/react(\.min)?\.js$/.test(path)),
+  );
+  assert.deepEqual(react, ["/wp-includes/js/dist/vendor/react.js"], "the editor does not run React's development build");
+}
+
+// The block tree as the editor holds it: each block's name and validity, its attributes (a paragraph's content as
+// text, none for WordPress's other blocks), and its inner blocks.
+function tree() {
+  return page.evaluate(() => {
+    const attributesOf = (block) =>
+      block.name === "core/paragraph"
+        ? { content: String(block.attributes.content) }
+        : block.name.startsWith("core/")
+          ? {}
+          : JSON.parse(JSON.stringify(block.attributes));
+    const shape = (block) => ({
+      name: block.name,
+      valid: block.isValid,
+      attributes: attributesOf(block),
+      inner: block.innerBlocks.map(shape),
+    });
+    return window.wp.data.select("core/block-editor").getBlocks().map(shape);
+  });
+}
+
+/** Wait until the editor holds `expected`, every block valid; then compare, so that a timeout fails with the tree it holds. */
+async function holds(expected) {
+  const valid = (nodes) => nodes.map((node) => ({ ...node, valid: true, inner: valid(node.inner) }));
+  const wanted = valid(expected);
+  await page
+    .waitForFunction(
+      (want) => {
+        const shape = (block) => ({
+          name: block.name,
+          valid: block.isValid,
+          attributes:
+            block.name === "core/paragraph"
+              ? { content: String(block.attributes.content) }
+              : block.name.startsWith("core/")
+                ? {}
+                : JSON.parse(JSON.stringify(block.attributes)),
+          inner: block.innerBlocks.map(shape),
+        });
+        return JSON.stringify(window.wp.data.select("core/block-editor").getBlocks().map(shape)) === JSON.stringify(want);
+      },
+      wanted,
+      { timeout: 15_000 },
+    )
+    .catch(() => undefined);
+  assert.deepEqual(await tree(), wanted);
+}
+
+/** The client IDs of the tree, as nested arrays: [id, [inner...]]. */
+function ids() {
+  return page.evaluate(() => {
+    const shape = (block) => [block.clientId, block.innerBlocks.map(shape)];
+    return window.wp.data.select("core/block-editor").getBlocks().map(shape);
+  });
+}
+
+async function select(clientId) {
+  await page.evaluate((id) => window.wp.data.dispatch("core/block-editor").selectBlock(id), clientId);
+}
+
+const search = page.getByRole("searchbox", { name: "Search" });
+
+/** Open the inserter afresh, so that it inserts where the selection is now. */
+async function openInserter() {
+  const toggle = page.getByRole("button", { name: "Block Inserter", exact: true });
+  if (await search.isVisible()) {
+    await toggle.click();
+    await search.waitFor({ state: "hidden" });
+  }
+  await toggle.click();
+  await search.waitFor({ state: "visible" });
+}
+
+/** Pick the block `title` in the open inserter. */
+async function pick(title) {
+  await search.fill("");
+  await search.fill(title);
+  const option = page.getByRole("option", { name: title, exact: true });
+  await option.waitFor({ state: "visible", timeout: 15_000 });
+  await option.click();
+}
+
+/**
+ * Search the open inserter for `title` and check that it lists no such block, once the search's results are shown:
+ * `witness`, a block that it lists, while it no longer lists the paragraph of its browsing view; or, without a
+ * witness, WordPress's statement that none of the site's blocks matches: "No results available from your installed
+ * blocks." while the block directory panel loads, then "No results found." (DownloadableBlocksPanel and
+ * InserterNoResults in @wordpress/block-directory and @wordpress/block-editor).
+ */
+async function notListed(title, witness) {
+  await search.fill("");
+  await search.fill(title);
+  if (witness === undefined) {
+    await page
+      .getByText("No results available from your installed blocks.")
+      .or(page.getByText("No results found."))
+      .first()
+      .waitFor({ state: "visible", timeout: 15_000 })
+      .catch(async () => {
+        const listed = await page.getByRole("option").allTextContents();
+        const panel = await page.locator(".editor-inserter-sidebar").innerText().catch(() => "(no inserter)");
+        await page.screenshot({ path: "inserter-search.png" }).catch(() => undefined);
+        throw new Error(`searching the inserter for ${title} found ${JSON.stringify(listed)} in ${JSON.stringify(panel)}`);
+      });
+  } else {
+    await page.getByRole("option", { name: witness, exact: true }).waitFor({ state: "visible", timeout: 15_000 });
+    await page.getByRole("option", { name: "Paragraph", exact: true }).waitFor({ state: "hidden", timeout: 15_000 });
+  }
+  assert.equal(await page.getByRole("option", { name: title, exact: true }).count(), 0, `the inserter lists ${title}`);
+}
+
+async function remove(clientId) {
+  await page.evaluate((id) => window.wp.data.dispatch("core/block-editor").removeBlock(id, false), clientId);
+}
+
+function canInsert(name, rootClientId) {
+  return page.evaluate(
+    ({ blockName, root }) => window.wp.data.select("core/block-editor").canInsertBlockType(blockName, root),
+    { blockName: name, root: rootClientId },
+  );
+}
+
+async function save(id) {
+  await page.evaluate(() => window.wp.data.dispatch("core/editor").savePost());
+  await page.waitForFunction(
+    () => !window.wp.data.select("core/editor").isSavingPost() && !window.wp.data.select("core/editor").isEditedPostDirty(),
+    undefined,
+    { timeout: 60_000 },
+  );
+  return page.evaluate(async (postId) => {
+    const post = await window.wp.apiFetch({ path: `/wp/v2/posts/${postId}?context=edit` });
+    return { content: post.content.raw, link: post.link, status: post.status };
+  }, id);
+}
+
+async function publish() {
+  return page.evaluate(() => {
+    window.wp.data.dispatch("core/editor").editPost({ status: "publish" });
+    return window.wp.data.select("core/editor").getCurrentPostId();
+  });
+}
+
+/** The public page's HTML as WordPress sent it, without the whitespace between tags. */
+async function publicPage(link) {
+  const response = await page.goto(link, { waitUntil: "domcontentloaded" });
+  assert.equal(response?.status(), 200);
+  return (await response.text()).replace(/>\s+</g, "><");
+}
+
+/** A post stored through the REST API as written, as an administrator may store any HTML. */
+function stored(title, content) {
+  return page.evaluate(
+    async (data) => (await window.wp.apiFetch({ path: "/wp/v2/posts", method: "POST", data: { ...data, status: "publish" } })).id,
+    { title, content },
+  );
+}
+
+// 1. The card list.
+await openEditor("/wp-admin/post-new.php");
+await canvas.getByRole("textbox", { name: "Add title" }).fill("Card lists");
+await openInserter();
+await pick("Card list");
+await holds([listNode([cardNode("First card"), cardNode("Second card")])]);
+const [[listId, [, [secondId]]]] = await ids();
+
+// With the second card selected: a card note goes after the list, at the root; a card goes into the list.
+await select(secondId);
+await openInserter();
+await pick("Card note");
+const noteAfterList = { name: note, attributes: { text: "Note" }, inner: [] };
+await holds([listNode([cardNode("First card"), cardNode("Second card")]), noteAfterList]);
+const [, [strayNoteId]] = await ids();
+await remove(strayNoteId);
+await select(secondId);
+await openInserter();
+await pick("Card");
+await holds([listNode([cardNode("First card"), cardNode("Second card"), cardNode("Untitled card")])]);
+const [[, [, , [thirdId]]]] = await ids();
+await canvas.locator(`[data-block="${thirdId}"] textarea[aria-label="Card title"]`).fill("Third card");
+
+await page.evaluate((root) => {
+  const paragraph = window.wp.blocks.createBlock("core/paragraph", { content: "Card text" });
+  window.wp.data.dispatch("core/block-editor").insertBlock(paragraph, 0, root);
+}, thirdId);
+await openInserter();
+await pick("Badge");
+const withBadge = [listNode([cardNode("First card"), cardNode("Second card"), cardNode("Third card", [paragraphNode("Card text"), badgeNode])])];
+await holds(withBadge);
+const undo = page.getByRole("button", { name: "Undo", exact: true });
+const redo = page.getByRole("button", { name: "Redo", exact: true });
+await undo.click();
+await holds([listNode([cardNode("First card"), cardNode("Second card"), cardNode("Third card", [paragraphNode("Card text")])])]);
+await redo.click();
+await holds(withBadge);
+
+// With the list selected, or a card in it, no place admits the badge: neither the list nor the root.
+await select(listId);
+await openInserter();
+await notListed("Badge");
+await select(secondId);
+await openInserter();
+await notListed("Badge");
+await holds(withBadge);
+const groupId = await page.evaluate(() => {
+  const group = window.wp.blocks.createBlock("core/group");
+  window.wp.data.dispatch("core/block-editor").insertBlock(group, undefined, undefined, false);
+  return group.clientId;
+});
+const rules = {
+  cardInList: await canInsert(card, listId),
+  noteInList: await canInsert(note, listId),
+  paragraphInList: await canInsert("core/paragraph", listId),
+  cardAtRoot: await canInsert(card, ""),
+  listAtRoot: await canInsert(list, ""),
+  badgeAtRoot: await canInsert(badge, ""),
+  badgeInList: await canInsert(badge, listId),
+  badgeInCard: await canInsert(badge, thirdId),
+  badgeInGroup: await canInsert(badge, groupId),
+};
+// The list's allowedBlocks admits only cards; a card's parent is the list or the pair; the badge's ancestor is the list,
+// which a block directly in the list would satisfy, but the list's allowedBlocks does not admit it there.
+assert.deepEqual(rules, {
+  cardInList: true,
+  noteInList: false,
+  paragraphInList: false,
+  cardAtRoot: false,
+  listAtRoot: true,
+  badgeAtRoot: false,
+  badgeInList: false,
+  badgeInCard: true,
+  badgeInGroup: false,
+});
+await page.evaluate((id) => window.wp.data.dispatch("core/block-editor").removeBlock(id, false), groupId);
+await holds(withBadge);
+
+const listPostId = await publish();
+const listPost = await save(listPostId);
+assert.equal(listPost.status, "publish");
+assert.equal(listPost.content, listContent);
+await openEditor(`/wp-admin/post.php?post=${listPostId}&action=edit`);
+await holds(withBadge);
+const listPublic = await publicPage(listPost.link);
+assert.ok(listPublic.includes(listPage), `the public page lacks the card list: ${listPublic.match(/<ul class="wp-block-nested-cards[\s\S]*?<\/ul>/g)}`);
+
+// Duplicate the list, as the block's Duplicate menu item and shortcut do.
+await openEditor(`/wp-admin/post.php?post=${listPostId}&action=edit`);
+const [[reloadedListId]] = await ids();
+await page.evaluate((id) => window.wp.data.dispatch("core/block-editor").duplicateBlocks([id]), reloadedListId);
+await holds([withBadge[0], withBadge[0]]);
+const duplicated = await save(listPostId);
+assert.equal(duplicated.content, `${listContent}\n\n${listContent}`);
+assert.equal((await publicPage(duplicated.link)).split(listPage).length - 1, 2, "the public page does not show the list twice");
+
+// 2. The card pair and the shelf.
+await openEditor("/wp-admin/post-new.php");
+await canvas.getByRole("textbox", { name: "Add title" }).fill("A pair and a shelf");
+await openInserter();
+await pick("Card pair");
+const pairNode = (left) => ({ name: pair, attributes: { heading: "Compare" }, inner: [cardNode(left), cardNode("Right")] });
+await holds([pairNode("Left")]);
+const [[pairId, [[leftId]]]] = await ids();
+const locked = await page.evaluate(
+  ({ pairClientId, leftClientId, cardName }) => {
+    const editor = window.wp.data.select("core/block-editor");
+    return {
+      templateLock: editor.getTemplateLock(pairClientId),
+      canInsertCard: editor.canInsertBlockType(cardName, pairClientId),
+      canRemoveCard: editor.canRemoveBlock(leftClientId),
+      canMoveCard: editor.canMoveBlock(leftClientId),
+    };
+  },
+  { pairClientId: pairId, leftClientId: leftId, cardName: card },
+);
+assert.deepEqual(locked, { templateLock: "all", canInsertCard: false, canRemoveCard: false, canMoveCard: false });
+// With a card of the pair selected, no card is listed: the pair is locked, and the root does not admit a card.
+await select(leftId);
+await openInserter();
+await notListed("Card", "Card list");
+await holds([pairNode("Left")]);
+// The lock leaves the cards' content: the left card's title changes through its edit view.
+await canvas.locator(`[data-block="${leftId}"] textarea[aria-label="Card title"]`).fill("Left side");
+await holds([pairNode("Left side")]);
+
+await select(pairId);
+await openInserter();
+await pick("Shelf");
+const shelfNode = (text) => ({ name: shelf, attributes: { heading: "Reading" }, inner: [paragraphNode(text)] });
+await holds([pairNode("Left side"), shelfNode("")]);
+const [, [shelfId, [[shelfParagraphId]]]] = await ids();
+await canvas.locator(`[data-block="${shelfParagraphId}"]`).click();
+await page.keyboard.type("Shelf text");
+await holds([pairNode("Left side"), shelfNode("Shelf text")]);
+const shelfRules = {
+  paragraph: await canInsert("core/paragraph", shelfId),
+  heading: await canInsert("core/heading", shelfId),
+  card: await canInsert(card, shelfId),
+};
+assert.deepEqual(shelfRules, { paragraph: true, heading: false, card: false });
+// A heading picked with the shelf's paragraph selected goes after the shelf, which admits only paragraphs.
+await select(shelfParagraphId);
+await openInserter();
+await pick("Heading");
+await holds([pairNode("Left side"), shelfNode("Shelf text"), { name: "core/heading", attributes: {}, inner: [] }]);
+const [, , [headingId]] = await ids();
+await remove(headingId);
+await holds([pairNode("Left side"), shelfNode("Shelf text")]);
+
+const pairPostId = await publish();
+const pairPost = await save(pairPostId);
+assert.equal(pairPost.content, `${pairContent}\n\n${shelfContent}`);
+await openEditor(`/wp-admin/post.php?post=${pairPostId}&action=edit`);
+await holds([pairNode("Left side"), shelfNode("Shelf text")]);
+const pairPublic = await publicPage(pairPost.link);
+assert.ok(pairPublic.includes(pairPage) && pairPublic.includes(shelfPage), `the public page lacks the pair or the shelf: ${pairPublic.match(/<section class="wp-block-nested-cards[\s\S]*?<\/section>/g)}`);
+
+// 3. A note stored inside a card list.
+await openEditor("/wp-admin/post-new.php");
+const seededId = await stored("Stored note", seededContent);
+await openEditor(`/wp-admin/post.php?post=${seededId}&action=edit`);
+await holds([listNode([{ name: note, attributes: { text: "Note" }, inner: [] }])]);
+const [[seededListId]] = await ids();
+const noteInsertable = await canInsert(note, seededListId);
+assert.equal(noteInsertable, false);
+await page.evaluate(() => window.wp.data.dispatch("core/editor").editPost({ title: "Stored note, saved again" }));
+const seeded = await save(seededId);
+assert.equal(seeded.content, seededContent, "WordPress changed a post that holds a block outside allowedBlocks");
+
+// 4. The card list's earlier form.
+const oldId = await stored("Earlier card list", oldListContent);
+await openEditor(`/wp-admin/post.php?post=${oldId}&action=edit`);
+await holds([listNode([cardNode("Old card")])]);
+await page.evaluate(() => window.wp.data.dispatch("core/editor").editPost({ title: "Earlier card list, saved again" }));
+const migrated = await save(oldId);
+assert.equal(migrated.content, migratedContent);
+
+assert.deepEqual(pageErrors, [], "the editor raised page errors");
+assert.deepEqual(consoleMessages, [], "the console logged errors or warnings");
+await browser.close();
+
+fs.writeFileSync(
+  evidencePath,
+  `${JSON.stringify({
+    check: "wordpresshx-plugin-inner-blocks-editor-v1",
+    listContent: listPost.content,
+    rules,
+    pairContent: pairPost.content,
+    locked,
+    shelfRules,
+    storedNote: { kept: true, refusedForNewInserts: !noteInsertable },
+    migratedContent: migrated.content,
+    outcome: "passed",
+  })}\n`,
+);

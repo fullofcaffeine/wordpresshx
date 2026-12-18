@@ -23,6 +23,10 @@ import haxe.macro.Expr;
 	`EditAttributes.set` checks them, and the blocks it holds. A WordPress
 	block takes no attributes here.
 
+	An entry without inner blocks leaves alone the blocks that its block
+	holds; with a list, even an empty one, a template that applies again (a
+	`templateLock` of `All` or `ContentOnly`) makes them that list.
+
 	WordPress does not check a template against `allowedBlocks` and
 	`parent`, but WordPressHx does: each entry must be a block that the
 	editor lets an author insert where the template puts it.
