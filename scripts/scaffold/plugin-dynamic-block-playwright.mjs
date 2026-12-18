@@ -359,7 +359,9 @@ const secondPage = await frontEnd(second.link);
 assert.ok(secondPage.includes(secondMarkup(postId)), `the public page did not change with the edited attributes: ${JSON.stringify(cards(secondPage))}`);
 assert.ok(!secondPage.includes(escapedTitle), "the public page still shows the first title");
 
-// A card stored with a paragraph inside it, as a template, a pattern or another tool may store one.
+// A card stored with a paragraph inside it, as a template, a pattern or another tool may store one, through the REST
+// API of the editor's page (the public page has no wp.apiFetch).
+await openEditor("/wp-admin/post-new.php");
 const storedId = await page.evaluate(
   async (content) => (await window.wp.apiFetch({ path: "/wp/v2/posts", method: "POST", data: { title: "Stored card", content, status: "publish" } })).id,
   storedContent("Stored"),
