@@ -330,20 +330,28 @@ A pull request skips the jobs and lanes that its changed files cannot affect,
 and each push to `main` still runs every one of them. [Which jobs a pull
 request runs](#which-jobs-a-pull-request-runs) states the rule and its cost.
 
-The `haxe` job in `repository.yml` runs fifteen lanes in parallel, each with
+The `haxe` job in `repository.yml` runs sixteen lanes in parallel, each with
 a 15-minute timeout; on a slow runner each should still finish in about 11
-minutes. Each check runs once, in one lane. Seven lanes share
+minutes. Each check runs once, in one lane. Eight lanes share
 `scripts/scaffold/test-production.sh`, which takes lane names (`checks`,
-`core`, `rest`, `blocks`, `nested`, `supports`, `settings`, `markup`,
-`content`, `queries`, `theme`; no name runs all of them) and prints the setup
-time and each lane's time. `haxe (scaffold)` runs `checks`, `haxe
+`api-content`, `editor`, `core`, `rest`, `blocks`, `nested`, `supports`,
+`settings`, `markup`, `content`, `queries`, `theme`; no name runs all of
+them) and prints the setup time and each lane's time. `haxe (scaffold)` runs
+`checks`, with the `hooks` part of `packages/cli/scripts/test-project-api.py`
+(hooks, REST routes, settings, notices, lifecycle, admin URLs, the error
+codes and the plugin plans), `haxe (scaffold-editor)` runs `editor`, the
+editor entry test, which takes about six minutes on its own, `haxe
 (scaffold-core)` runs `core`, `haxe (plugins-rest-settings)` runs `rest
 settings content`, `haxe (plugins-blocks-markup)` runs `blocks markup
 queries`, `haxe (plugins-nested)` runs `nested`, the blocks that hold blocks,
 which take about seven minutes on their own, `haxe (plugins-supports)` runs
 `supports`, typed block supports and block styles, and `haxe (scaffold-theme)`
-runs `theme`, the classic theme written in Haxe, in WordPress 7.0 and
-Chromium, with a 10-minute step timeout. Each job
+runs `api-content theme`: the `content` part of `test-project-api.py`
+(blocks, the editor, markup, themes, templates, post types, reads and
+translations), then the classic theme written in Haxe, in WordPress 7.0 and
+Chromium, with a 10-minute step timeout. `test-project-api.py` takes its part
+as an argument and runs both with none; it was split in two when the whole
+test, at about seven minutes, pushed `haxe (scaffold)` past its timeout. Each job
 repeats the shared setup (tools, downloads and one `wphx` build, about one
 minute). When one of these jobs nears its timeout, pair the lanes again from
 the printed times before raising the timeout. `haxe (examples)` builds the
@@ -393,7 +401,7 @@ The rules, in the order the script applies them:
 | --- | --- |
 | `compiler/`, `packages/cli/src`, `packages/cli/project-api`, `packages/cli/profiles`, `packages/hxx`, `packages/gutenberg/src`, `.github/`, `scripts/ci`, any `.haxerc`, `haxe_libraries`, `package.json` or lock file | every job and lane |
 | `packages/cli/README.md`, whose table of error codes `test-project-api.py` checks | `haxe (scaffold)` |
-| one lane's own test scripts and fixtures | that lane, and every other lane that runs or imports them: `scripts/scaffold/test-theme.py` runs `haxe (scaffold-theme)`; `scripts/examples/test-quick-start.sh` runs `haxe (cli)` and `node-range`; `packages/cli/scripts/test-dev-doctor.py` runs `haxe (dev-saves)` and `node-range` |
+| one lane's own test scripts and fixtures | that lane, and every other lane that runs or imports them: `scripts/scaffold/test-theme.py` runs `haxe (scaffold-theme)`; `packages/cli/scripts/test-project-api.py` runs `haxe (scaffold)` and `haxe (scaffold-theme)`, which run its two parts; `scripts/examples/test-quick-start.sh` runs `haxe (cli)` and `node-range`; `packages/cli/scripts/test-dev-doctor.py` runs `haxe (dev-saves)` and `node-range` |
 | scripts that only the three jobs above run, such as `scripts/security`, `scripts/hooks` and `benchmarks/` | nothing more |
 | `fixtures/`, `examples/<project>/`, `profiles/`, `generated/`, `LICENSES/`, `manifests/`, `schemas/`, `tooling/` and the test folders of `packages/`, where no earlier rule names them | every job and lane; Markdown there is test data too |
 | `docs/` and every other Markdown file | nothing more |

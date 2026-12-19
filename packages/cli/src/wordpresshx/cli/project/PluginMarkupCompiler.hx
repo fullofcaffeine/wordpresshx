@@ -403,6 +403,10 @@ class PluginMarkupCompiler {
 			[
 				"-D",
 				"wordpress-hx-theme-renders=" + path,
+				"-D",
+				"wordpress-hx-theme-supports=" + [for (support in plan.supports) (support : String)].join(","),
+				"-D",
+				"wordpress-hx-theme-menus=" + [for (menu in plan.menus) menu.location].join(","),
 				// A theme declares no settings pages and no post types, so an admin link in its markup names a
 				// class that is not listed: WPHX7327 or WPHX7993 (AdminUrlMacros), not a defect of wphx.
 				"-D",

@@ -44,6 +44,15 @@ class ThemeDeclaration {
 	/** Non-null only while `WordPress.theme` types its `templates` entries. */
 	static var templateCollection:Null<Array<ThemeTemplate>> = null;
 
+	/** Non-null only while `WordPress.theme` types its `menus` entries. */
+	static var menuCollection:Null<Array<{menu:ThemeMenu, position:Position}>> = null;
+
+	/** The supports of the theme being checked: of the declaration, or in the markup compile of `wordpress-hx-theme-supports`. */
+	static var declaredSupports:Array<ThemeSupportName> = [];
+
+	/** The menu locations of the theme being checked, as `declaredSupports`. */
+	static var declaredMenus:Array<String> = [];
+
 	static inline final TEMPLATE_EXAMPLE = "Templates.of(Index, Listing.render)";
 	static inline final RECORD_EXAMPLE = "typedef Entry = {final title:String; final content:PostContent;}";
 	static final THEME_OPTIONS = [
@@ -55,6 +64,8 @@ class ThemeDeclaration {
 		"namespace",
 		"updateUri",
 		"stylesheet",
+		"supports",
+		"menus",
 		"header",
 		"footer",
 		"templates"
@@ -115,6 +126,24 @@ class ThemeDeclaration {
 		var footer:Null<ThemeRender> = null;
 		var templates:Null<Array<ThemeTemplate>> = null;
 		var templatesExpr:Null<Expr> = null;
+		// The supports and the menu locations first: the records of the header, the footer and the templates read them.
+		declaredSupports = [];
+		declaredMenus = [];
+		var menus:Array<{menu:ThemeMenu, position:Position}> = [];
+		switch options == null ? null : options.expr {
+			case EObjectDecl(fields):
+				for (field in fields) {
+					switch field.field {
+						case "supports":
+							declaredSupports = supportsOf(field.expr);
+						case "menus":
+							menus = collectMenus(field.expr);
+							declaredMenus = [for (entry in menus) entry.menu.location];
+						case _:
+					}
+				}
+			case _:
+		}
 		switch options == null ? null : options.expr {
 			case null | EConst(CIdent("null")):
 			case EObjectDecl(fields):
@@ -135,6 +164,7 @@ class ThemeDeclaration {
 							footer = render(field.expr, "`WordPress.theme` `footer` function", null);
 						case "templates":
 							templatesExpr = field.expr;
+						case "supports" | "menus":
 						case "stylesheet":
 							stylesheet = checkedStylesheet(field.expr);
 						case name:
@@ -177,6 +207,20 @@ class ThemeDeclaration {
 			PluginErrors.ThemeWithoutIndex.fail("`WordPress.theme` declares no `Index` template", "Listing.render",
 				templatesExpr == null ? position : templatesExpr.pos);
 		}
+		// A location's menu is shown only where a site record reads it.
+		final read = [
+			for (part in [header, footer].concat([for (template in declared) if (template.slot == NotFoundSlot) template.render]))
+				if (part != null) for (location in part.locals.menus)
+					location
+		];
+		for (entry in menus) {
+			if (read.indexOf(entry.menu.location) < 0) {
+				PluginErrors.MenuLocationUnread.fail("The menu location `"
+					+ entry.menu.location
+					+ "` is declared, but no record of the header, the footer or `NotFound` has a field for it, so no template can show its menu",
+					ThemeFields.menuField(entry.menu.location), entry.position);
+			}
+		}
 		WordPress.validate(values, position);
 		collected = {
 			slug: slug,
@@ -194,11 +238,207 @@ class ThemeDeclaration {
 			stylesheet: stylesheet,
 			header: header,
 			footer: footer,
-			templates: declared
+			templates: declared,
+			supports: declaredSupports,
+			menus: [for (entry in menus) entry.menu]
 		};
 		collectedIn = declaredIn;
 		registerWriter(position);
 		return definition;
+	}
+
+	/** The `supports` of `WordPress.theme`: an array literal of `ThemeSupport` constructors, each written once. */
+	static function supportsOf(expression:Expr):Array<ThemeSupportName> {
+		final example = ThemeFields.supports[0].constructorName();
+		final entries = switch expression.expr {
+			case EArrayDecl(values): values;
+			case _:
+				PluginErrors.ListNotArrayLiteral.fail("`supports` is `"
+					+ PluginError.quote(ExprTools.toString(expression))
+					+ "`, not an array literal",
+					"supports", "supports: ["
+					+ example
+					+ "]", expression.pos);
+		};
+		final names = [for (support in ThemeFields.supports) support.constructorName()];
+		final supports:Array<ThemeSupportName> = [];
+		for (entry in entries) {
+			final written = PluginError.quote(ExprTools.toString(entry));
+			final choice = listed(names, "or");
+			final typed = try {
+				WordPress.unwrap(Context.typeExpr(macro @:pos(entry.pos) ($entry : wordpresshx.ThemeSupport)));
+			} catch (error:haxe.macro.Expr.Error) {
+				final problem = writtenSlotName(entry) != null ? "is not one of " + listed(names,
+					"and") : "is a variable or an expression, not a `ThemeSupport` constructor";
+				PluginErrors.ThemeSupportForm.fail("The theme support `" + written + "` " + problem, written, choice, entry.pos);
+			};
+			final name = switch typed.expr {
+				case TField(_, FEnum(reference, constructor)) if (reference.get().module == "wordpresshx.ThemeSupport"): constructor.name;
+				case _:
+					PluginErrors.ThemeSupportForm.fail("The theme support `" + written + "` is a variable or an expression, not a `ThemeSupport` constructor",
+						written, choice, entry.pos);
+			};
+			final support = Lambda.find(ThemeFields.supports, candidate -> candidate.constructorName() == name);
+			if (support == null) {
+				PluginErrors.WordPressHxDefect.fail("`ThemeSupport." + name + "` has no WordPress name", entry.pos);
+			}
+			if (supports.indexOf(support) >= 0) {
+				PluginErrors.ThemeSupportTwice.fail("The theme support `" + name + "` is listed twice", name, entry.pos);
+			}
+			supports.push(support);
+		}
+		return supports;
+	}
+
+	/** The `menus` of `WordPress.theme`: an array literal of `MenuLocations.of` calls. */
+	static function collectMenus(expression:Expr):Array<{menu:ThemeMenu, position:Position}> {
+		final example = "MenuLocations.of(\"primary\", \"Primary menu\")";
+		final entries = switch expression.expr {
+			case EArrayDecl(values): values;
+			case _:
+				PluginErrors.ListNotArrayLiteral.fail("`menus` is `"
+					+ PluginError.quote(ExprTools.toString(expression))
+					+ "`, not an array literal", "menus",
+					"menus: ["
+					+ example
+					+ "]", expression.pos);
+		};
+		final menus:Array<{menu:ThemeMenu, position:Position}> = [];
+		for (entry in entries) {
+			final before = menus.length;
+			if (WordPress.isCall(entry, "of")) {
+				menuCollection = menus;
+				final typed = Context.typeExpr(entry);
+				menuCollection = null;
+				if (menus.length == before + 1 && WordPress.isMarker(typed, "MenuLocationRegistration")) {
+					continue;
+				}
+			}
+			PluginErrors.ListEntryNotDeclaration.fail("`menus` entry `" + PluginError.quote(ExprTools.toString(entry)) + "` is not a `MenuLocations.of` call",
+				example, entry.pos);
+		}
+		return menus;
+	}
+
+	/** One `MenuLocations.of(location, description, fallback)` call, checked where it is written. */
+	public static function collectMenu(locationExpr:Null<Expr>, descriptionExpr:Null<Expr>, optionsExpr:Null<Expr>):Expr {
+		final marker = macro wordpresshx.WordPress.MenuLocationRegistration.collected;
+		if (WordPress.isDisplayRequest()) {
+			final typedOptions = optionsExpr == null ? null : macro @:pos(optionsExpr.pos) ($optionsExpr : wordpresshx.WordPress.MenuLocationOptions);
+			return WordPress.displayed([locationExpr, descriptionExpr, typedOptions], marker);
+		}
+		final position = Context.currentPos();
+		final menus = menuCollection;
+		if (menus == null) {
+			PluginErrors.MenuLocationOutsideList.fail("`MenuLocations.of` is called outside the `menus` of `WordPress.theme`, so it adds no menu location",
+				position);
+		}
+		WordPress.refuseEmptyCall("MenuLocations.of", [locationExpr, descriptionExpr], "MenuLocations.of(\"primary\", \"Primary menu\")");
+		final location = literal(locationExpr, "location", "\"primary\"", position);
+		final description = literal(descriptionExpr, "description", "\"Primary menu\"", position);
+		final locationPos = locationExpr == null ? position : locationExpr.pos;
+		final problem = ThemeFields.menuLocationProblem(location);
+		if (problem != null) {
+			final words = menuDescriptionOf(location).toLowerCase().split(" ").filter(word -> word.length > 0);
+			final candidates = [words.join("-"), words.concat(["menu"]).join("-"), "primary"];
+			final example = candidates.filter(name -> name.length > 0 && ThemeFields.menuLocationProblem(name) == null)[0];
+			PluginErrors.MenuLocationName.fail("The menu location `" + PluginError.quote(location) + "` " + problem, PluginError.quote(location), example,
+				locationPos);
+		}
+		final descriptionProblem = ThemeFields.menuDescriptionProblem(description);
+		if (descriptionProblem != null) {
+			final cleaned = StringTools.trim(~/[\x00-\x20\x7f]+/g.replace(description, " "));
+			PluginErrors.MenuDescription.fail("The description of the menu location `" + location + "` " + descriptionProblem,
+				cleaned.length > 0 ? cleaned : menuDescriptionOf(location), descriptionExpr == null ? position : descriptionExpr.pos);
+		}
+		final field = ThemeFields.menuField(location);
+		for (entry in menus) {
+			if (entry.menu.location == location || ThemeFields.menuField(entry.menu.location) == field) {
+				PluginErrors.MenuLocationTwice.fail(entry.menu.location == location ? "The menu location `" + location +
+					"` is declared twice" : "The menu locations `"
+					+ entry.menu.location
+					+ "` and `"
+					+ location
+					+ "` are both read as the field `"
+					+ field
+					+ "`",
+					location, locationPos);
+			}
+		}
+		var fallback = NoMenuFallback;
+		switch optionsExpr == null ? null : optionsExpr.expr {
+			case null | EConst(CIdent("null")):
+			case EObjectDecl(fields):
+				final seen:Array<String> = [];
+				for (option in fields) {
+					if (option.field != "fallback") {
+						PluginErrors.UnknownOption.fail("`MenuLocations.of` has no option `" + option.field + "`", option.field,
+							PluginError.optionChoice(option.field, ["fallback"], "MenuLocations.of"), option.expr.pos);
+					}
+					if (seen.indexOf(option.field) >= 0) {
+						PluginErrors.OptionTwice.fail("`MenuLocations.of` sets `" + option.field + "` twice", option.field, option.expr.pos);
+					}
+					seen.push(option.field);
+					fallback = fallbackOfOption(option.expr, location);
+				}
+			case _:
+				PluginErrors.OptionsNotObject.fail("`MenuLocations.of` options are `" + PluginError.quote(ExprTools.toString(optionsExpr))
+					+ "`, not an object literal",
+					"MenuLocations.of(\"" + location + "\", \"" + description + "\", {fallback: PageList})", optionsExpr.pos);
+		}
+		menus.push({menu: {location: location, description: description, fallback: fallback}, position: position});
+		return marker;
+	}
+
+	/** The `fallback` option of a menu location: a `MenuFallback` constructor written in place. */
+	static function fallbackOfOption(expression:Expr, location:String):ThemeMenuFallback {
+		final written = PluginError.quote(ExprTools.toString(expression));
+		final named = writtenSlotName(expression) != null;
+		final problem = "The fallback `"
+			+ written
+			+ "` of the menu location `"
+			+ location
+			+ "` "
+			+ (named ? "is not a `MenuFallback` constructor" : "is a variable or an expression, not a `MenuFallback` constructor");
+		final typed = try {
+			WordPress.unwrap(Context.typeExpr(macro @:pos(expression.pos) ($expression : wordpresshx.MenuFallback)));
+		} catch (error:haxe.macro.Expr.Error) {
+			PluginErrors.MenuFallbackForm.fail(problem, written, expression.pos);
+		};
+		return switch typed.expr {
+			case TField(_, FEnum(reference, constructor)) if (reference.get().module == "wordpresshx.MenuFallback"
+				&& constructor.name == "PageList"):
+				PageListFallback;
+			case _: PluginErrors.MenuFallbackForm.fail(problem, written, expression.pos);
+		};
+	}
+
+	/** A description to suggest for `location`: its words, the first capitalized, and "menu", such as `Footer menu`. */
+	static function menuDescriptionOf(location:String):String {
+		var text = "";
+		for (index in 0...location.length) {
+			final char = location.charAt(index);
+			text += char == "-" || char == "_" ? " " : (char != char.toLowerCase() ? " " + char.toLowerCase() : char);
+		}
+		text = StringTools.trim(~/ +/g.replace(text, " "));
+		final phrase = StringTools.endsWith(text, "menu") ? text : text + " menu";
+		return phrase.charAt(0).toUpperCase() + phrase.substr(1);
+	}
+
+	/** A string literal argument of `MenuLocations.of`. */
+	static function literal(expression:Null<Expr>, name:String, example:String, position:Position):String {
+		return switch expression == null ? null : expression.expr {
+			case EConst(CString(text, _)): text;
+			case _:
+				PluginErrors.NotStringLiteral.fail("`MenuLocations.of` `"
+					+ name
+					+ "` is `"
+					+ (expression == null ? "missing" : PluginError.quote(ExprTools.toString(expression)))
+					+ "`, not a string literal",
+					name
+					+ ": "
+					+ example, expression == null ? position : expression.pos);
+		};
 	}
 
 	static function collectTemplates(expression:Expr):Array<ThemeTemplate> {
@@ -377,7 +617,7 @@ class ThemeDeclaration {
 		} else if (singular) {
 			"`post:Entry`, the current post of the Loop, or `posts:Array<Entry>`, where `Entry` is a record of the post values it reads";
 		} else {
-			"`site:SiteInfo`, a record of the site values it reads (`name`, `description`, `homeUrl`)";
+			"`site:SiteInfo`, a record of the site values it reads (`name`, `description`, `homeUrl`, `customLogo`, and the menu locations of `menus`)";
 		};
 		if (arguments.length == 0) {
 			PluginErrors.TemplateParameter.fail(subject + " takes nothing, but a markup function takes at least one value", takes, position);
@@ -433,11 +673,30 @@ class ThemeDeclaration {
 				final reason = slot == null ? "" : ", but `NotFound` renders a request that found nothing, so it takes the site";
 				PluginErrors.TemplateParameter.fail(subject + " takes " + shown + reason, takes, position);
 			}
-			{kind: SiteRecord, parameter: argument.name, fields: recordFields(argument.t, ThemeFields.site, subject, "", position, null, null)};
+			final menus:Array<String> = [];
+			final fields = recordFields(argument.t, ThemeFields.site, subject, "", position, null, null, menus);
+			// In the order of the locations' names, as the plan reader expects; a record's fields come in their own names' order.
+			menus.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);
+			{
+				kind: SiteRecord,
+				parameter: argument.name,
+				fields: fields,
+				menus: menus
+			};
 		} else if (item != null) {
-			{kind: PostList, parameter: argument.name, fields: postRecord(item, slot, subject, position)};
+			{
+				kind: PostList,
+				parameter: argument.name,
+				fields: postRecord(item, slot, subject, position),
+				menus: []
+			};
 		} else if (singular) {
-			{kind: OnePost, parameter: argument.name, fields: postRecord(argument.t, slot, subject, position)};
+			{
+				kind: OnePost,
+				parameter: argument.name,
+				fields: postRecord(argument.t, slot, subject, position),
+				menus: []
+			};
 		} else {
 			final reason = if (slot == FrontPageSlot) {
 				", but `FrontPage` renders the front page, which lists the latest posts or shows one static page, as the site's `show_on_front` setting says, so it takes the posts of the Loop";
@@ -451,7 +710,15 @@ class ThemeDeclaration {
 		}
 		final second = arguments[1];
 		final fields = recordFields(second.t, ThemeFields.requestFields(slot), subject, " in its record of the request", position, slot, item);
-		return {locals: locals, request: {kind: RequestRecord, parameter: second.name, fields: fields}};
+		return {
+			locals: locals,
+			request: {
+				kind: RequestRecord,
+				parameter: second.name,
+				fields: fields,
+				menus: []
+			}
+		};
 	}
 
 	/** The fields of a post record at `slot`, which may name only the post values that WordPress gives there. */
@@ -509,7 +776,7 @@ class ThemeDeclaration {
 		value of `known` and typed exactly as WordPress gives that value.
 	**/
 	static function recordFields(type:Type, known:Array<ThemeFieldType>, subject:String, record:String, position:Position, slot:Null<ThemeSlot>,
-			postType:Null<Type>):Array<ThemeField> {
+			postType:Null<Type>, ?menus:Array<String>):Array<ThemeField> {
 		final shown = PluginError.typeText(type);
 		final fields = switch Context.follow(type) {
 			case TAnonymous(reference): reference.get().fields.copy();
@@ -520,57 +787,98 @@ class ThemeDeclaration {
 			PluginErrors.TemplateRecordForm.fail(subject + " takes the record `" + shown + "`, which has no fields", RECORD_EXAMPLE, position);
 		}
 		fields.sort((left, right) -> left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
-		final names = [for (value in known) (value.field : String)];
-		return [
-			for (field in fields) {
-				final entry = Lambda.find(known, value -> (value.field : String) == field.name);
-				if (entry == null) {
-					final among = "not one of the values `" + names.join("`, `") + "` that " + subject + " can read" + record;
-					final found = placesOf(field.name);
-					if (found.length > 0) {
-						// A post value comes first: no field is both, but a post value is the likelier reading.
-						final request = !Lambda.exists(found, each -> !each.request);
-						final places = [for (each in found) if (each.request == request) each.place];
-						final kind = request ? "a value of the request that " : "a post value that ";
-						final here = slot == null ? null : slot.slotName();
-						final target = if (request && here != null && places.indexOf(here) >= 0 && postType != null) {final value = Lambda.find(ThemeFields.requestFields(slot),
-							each -> (each.field : String) == field.name);
-							"a second parameter, such as `render(posts:Array<"
-							+ shortType(postType)
-							+ ">, request:{final "
-							+ field.name
-							+ ":"
-							+ (value == null ? "String" : value.type.split(".").pop())
-							+ ";})`";
-						} else if (!request && here != null && places.indexOf(here) >= 0) {
-							"the post record, the first parameter";
-						} else {
-							"a " + [for (place in places) "`Templates.of(" + place + ", ...)`"].join(" or ") + " function";
-						};
-						PluginErrors.TemplateFieldElsewhere.fail("Field `" + field.name + "` of `" + shown + "` is " + kind + listed(places, "and")
-							+ (places.length == 1 ? " reads, " : " read, ") + among,
-							field.name, target, field.pos);
-					}
-					PluginErrors.TemplateFieldUnknown.fail("Field `" + field.name + "` of `" + shown + "` is " + among, field.name,
-						nearest(field.name, names), field.pos);
+		final names = [for (value in known) (value.field : String)].concat(menus == null ? [] : [for (location in declaredMenus) ThemeFields.menuField(location)]);
+		final result:Array<ThemeField> = [];
+		for (field in fields) {
+			// A site record reads a declared menu location as a field named after it.
+			final menuLocation = Lambda.find(declaredMenus, location -> ThemeFields.menuField(location) == field.name);
+			final menu = menus != null && menuLocation != null;
+			final entry = menu ? null : Lambda.find(known, value -> (value.field : String) == field.name);
+			final expectedType = menu ? "wordpress.hx.hxx.TemplateTagHtml" : (entry == null ? null : entry.type);
+			if (expectedType == null) {
+				final among = "not one of the values `" + names.join("`, `") + "` that " + subject + " can read" + record;
+				if (menus == null && menuLocation != null) {
+					PluginErrors.TemplateFieldElsewhere.fail("Field `"
+						+ field.name
+						+ "` of `"
+						+ shown
+						+ "` is a menu location, which only the records of the header, the footer and `NotFound` read, "
+						+ among,
+						field.name, "the record of the header, the footer or `NotFound`", field.pos);
 				}
-				final writable = switch field.kind {
-					case FVar(_, AccNever | AccCtor) if (field.isFinal): false;
-					case _: true;
-				};
-				if (writable || field.meta.has(":optional") || field.isExtern) {
-					PluginErrors.TemplateRecordForm.fail("Field `" + field.name + "` of `" + shown + "` is not a required `final` field", RECORD_EXAMPLE,
-						field.pos);
+				final found = placesOf(field.name);
+				if (found.length > 0) {
+					// A post value comes first: no field is both, but a post value is the likelier reading.
+					final request = !Lambda.exists(found, each -> !each.request);
+					final places = [for (each in found) if (each.request == request) each.place];
+					final kind = request ? "a value of the request that " : "a post value that ";
+					final here = slot == null ? null : slot.slotName();
+					final target = if (request && here != null && places.indexOf(here) >= 0 && postType != null) {final value = Lambda.find(ThemeFields.requestFields(slot),
+						each -> (each.field : String) == field.name);
+						"a second parameter, such as `render(posts:Array<"
+						+ shortType(postType)
+						+ ">, request:{final "
+						+ field.name
+						+ ":"
+						+ (value == null ? "String" : value.type.split(".").pop())
+						+ ";})`";
+					} else if (!request && here != null && places.indexOf(here) >= 0) {
+						"the post record, the first parameter";
+					} else {
+						"a " + [for (place in places) "`Templates.of(" + place + ", ...)`"].join(" or ") + " function";
+					};
+					PluginErrors.TemplateFieldElsewhere.fail("Field `" + field.name + "` of `" + shown + "` is " + kind + listed(places, "and")
+						+ (places.length == 1 ? " reads, " : " read, ") + among,
+						field.name, target, field.pos);
 				}
-				if (identity(field.type) != entry.type) {
-					final expected = entry.type.split(".").pop();
-					PluginErrors.TemplateFieldType.fail("Field `" + field.name + "` of `" + shown + "` is `" + PluginError.typeText(field.type)
-						+ "`, but WordPress gives `" + field.name + "` as `" + expected + "`",
-						field.name, expected, field.pos);
+				final close = nearest(field.name, names);
+				if (menus != null && distance(field.name.toLowerCase(), close.toLowerCase()) <= 2) {
+					PluginErrors.TemplateFieldUnknown.fail("Field `" + field.name + "` of `" + shown + "` is " + among, field.name, close, field.pos);
 				}
-				entry.field;
+				if (menus != null && identity(field.type) == "wordpress.hx.hxx.TemplateTagHtml") {
+					PluginErrors.MenuLocationUndeclared.fail("Field `"
+						+ field.name
+						+ "` of `"
+						+ shown
+						+ "` is `TemplateTagHtml`, as a menu location is, but `menus` declares no location `"
+						+ field.name
+						+ "`, and it is "
+						+ among,
+						field.name, menuDescriptionOf(field.name), field.pos);
+				}
+				PluginErrors.TemplateFieldUnknown.fail("Field `" + field.name + "` of `" + shown + "` is " + among, field.name, nearest(field.name, names),
+					field.pos);
 			}
-		];
+			final writable = switch field.kind {
+				case FVar(_, AccNever | AccCtor) if (field.isFinal): false;
+				case _: true;
+			};
+			if (writable || field.meta.has(":optional") || field.isExtern) {
+				PluginErrors.TemplateRecordForm.fail("Field `" + field.name + "` of `" + shown + "` is not a required `final` field", RECORD_EXAMPLE,
+					field.pos);
+			}
+			if (identity(field.type) != expectedType) {
+				final expected = expectedType.split(".").pop();
+				PluginErrors.TemplateFieldType.fail("Field `" + field.name + "` of `" + shown + "` is `" + PluginError.typeText(field.type)
+					+ "`, but WordPress gives `" + field.name + "` as `" + expected + "`",
+					field.name, expected, field.pos);
+			}
+			if (menus != null && menuLocation != null) {
+				menus.push(menuLocation);
+				continue;
+			}
+			if (entry == null) {
+				PluginErrors.WordPressHxDefect.fail("Field `" + field.name + "` has a type but no value", field.pos);
+			}
+			final required = ThemeFields.requiredSupport(entry.field);
+			if (required != null && declaredSupports.indexOf(required.support) < 0) {
+				PluginErrors.FieldNeedsSupport.fail("Field `" + field.name + "` of `" + shown + "` reads " + required.value
+					+ ", which WordPress gives only with the theme support `" + required.support.constructorName() + "`, and `supports` does not list it",
+					required.support.constructorName(), field.pos);
+			}
+			result.push(entry.field);
+		}
+		return result;
 	}
 
 	/** The dotted path of a type after typedefs, keeping abstracts (`Null<String>` is `Null`, not `String`). */
@@ -672,6 +980,8 @@ class ThemeDeclaration {
 		`ServerMarkup` and takes exactly the planned record, which is derived
 		again from the function and compared.
 
+		`wordpress-hx-theme-supports` and `wordpress-hx-theme-menus` list the
+		plan's supports and menu locations, comma-separated.
 		`wordpress-hx-theme-renders` names a file of one line per function:
 		`<place> <class> <method> <locals> <request>`, where the place is a
 		`ThemeSlot` (`index`, `single`, `front-page`, `404` and the others),
@@ -684,6 +994,19 @@ class ThemeDeclaration {
 		if (file == null || file.length == 0) {
 			return;
 		}
+		// The supports and menu locations of the plan, which the records are derived against again.
+		final supports = (Context.definedValue("wordpress-hx-theme-supports") ?? "").split(",").filter(name -> name.length > 0);
+		declaredSupports = [
+			for (name in supports) {
+				final support = Lambda.find(ThemeFields.supports, candidate -> (candidate : String) == name);
+				if (support == null) {
+					PluginErrors.WordPressHxDefect.fatal("wphx gave Haxe the theme support `" + PluginError.quote(name) + "`, which it cannot read",
+						Context.currentPos());
+				}
+				support;
+			}
+		];
+		declaredMenus = (Context.definedValue("wordpress-hx-theme-menus") ?? "").split(",").filter(name -> name.length > 0);
 		final planned = [
 			for (line in File.getContent(file).split("\n"))
 				if (line.length > 0) {

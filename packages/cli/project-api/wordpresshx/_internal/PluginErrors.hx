@@ -966,6 +966,35 @@ final class PluginErrors {
 	public static final TemplateParametersSwapped = entry2("WPHX8017", "A list template's function takes the record of the request before the posts",
 		"Put `{posts}` first: `{signature}`");
 
+	public static final MenuLocationUnread = entry1("WPHX8018", "A theme declares a menu location that no header, footer or `NotFound` function reads",
+		"Read it as `final {location}:TemplateTagHtml;` in the record of the header, the footer or `NotFound`, or remove it");
+
+	public static final FieldNeedsSupport = entry1("WPHX8019",
+		"A template record reads a value that WordPress gives only with a theme support that `supports` does not list", "Add `{support}` to `supports`");
+
+	public static final MenuLocationName = entry2("WPHX8020", "A menu location's name is not one that a record can read as a field",
+		"Rename `{location}` to `{example}`");
+
+	public static final MenuLocationTwice = entry1("WPHX8021", "A theme declares one menu location twice",
+		"Remove the second `MenuLocations.of(\"{location}\", ...)`");
+
+	public static final MenuLocationOutsideList = entry0("WPHX8022", "`MenuLocations.of` is called outside the `menus` of `WordPress.theme`",
+		"Move this `MenuLocations.of` call into the `menus` array of `WordPress.theme`");
+
+	public static final ThemeSupportForm = entry2("WPHX8023", "An entry of a theme's `supports` is not a `ThemeSupport` constructor",
+		"Replace `{written}` with one of {choice}");
+
+	public static final MenuFallbackForm = entry1("WPHX8024", "A menu location's fallback is not a `MenuFallback` constructor",
+		"Rename `{written}` to `PageList`, or leave `fallback` out");
+
+	public static final MenuDescription = entry1("WPHX8025", "A menu location's description is not one line of text that Appearance > Menus can show",
+		"Change the description to `{example}`");
+
+	public static final MenuLocationUndeclared = entry2("WPHX8026", "A site record reads a menu location that `menus` does not declare",
+		"Declare it in `menus` as `MenuLocations.of(\"{location}\", \"{description}\")`, or remove it");
+
+	public static final ThemeSupportTwice = entry1("WPHX8027", "A theme's `supports` lists one support twice", "Remove the second `{support}`");
+
 	static function entry0(code:String, summary:String, fix:String):PluginError0 {
 		final error = new PluginError0(code, summary, fix);
 		all.push(error);

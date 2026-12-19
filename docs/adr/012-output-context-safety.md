@@ -572,8 +572,12 @@ Theme PR 2 (bead `wordpresshx-sdk-083.4`) adds one more such type,
 `TemplateTagHtml`: the HTML that a template tag rendered with WordPress's own
 escaping, for a list's `pagination` (`get_the_posts_pagination()`), an
 archive's `archiveTitle` (`get_the_archive_title()`), and a post's `pageLinks`
-(`wp_link_pages()`) and `comments` (`comments_template()`, buffered). It has
-the rules of `PostContent`: written as it is in element text only, no
+(`wp_link_pages()`) and `comments` (`comments_template()`, buffered). Theme
+PR 3 (bead `wordpresshx-sdk-083.7`) gives it three more tags: a post's
+`thumbnail` (`get_the_post_thumbnail()`), the site's `customLogo`
+(`get_custom_logo()`), and each menu location's menu (`wp_nav_menu()` with
+`'echo' => false`), the first two only with the theme support that gives them.
+It has the rules of `PostContent`: written as it is in element text only, no
 constructor or conversion, refused in a loader's result (`WPHX7501`), and made
 only by the generated reader. The trust is the trust a hand-written theme
 gives the same tags: core's themes print `the_archive_title()` and

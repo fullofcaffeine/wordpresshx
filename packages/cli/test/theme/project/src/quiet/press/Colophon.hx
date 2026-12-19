@@ -1,6 +1,9 @@
 package quiet.press;
 
-/** The site, as the footer names it. */
+import wordpress.hx.hxx.TemplateTagHtml;
+
+/** The site, as the footer names it, with the footer menu. */
 typedef Colophon = {
 	final name:String;
+	final footerMenu:TemplateTagHtml;
 }

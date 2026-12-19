@@ -428,6 +428,21 @@ typedef ThemeOptions = {
 	@:optional final stylesheet:String;
 
 	/**
+		The features of WordPress the theme turns on with `add_theme_support`,
+		such as `[CustomLogo, PostThumbnails]`. `title-tag`,
+		`automatic-feed-links` and `html5` are always on.
+	**/
+	@:optional final supports:Array<ThemeSupport>;
+
+	/**
+		The theme's menu locations, each one `MenuLocations.of(location,
+		description)` call, which Appearance > Menus lists. A record of the
+		header, the footer or `NotFound` reads each as a field named after
+		its location, such as `final primary:TemplateTagHtml;`.
+	**/
+	@:optional final menus:Array<MenuLocationRegistration>;
+
+	/**
 		The markup of the site header: a public static markup-package
 		function that returns `ServerMarkup` and takes one record of the site's
 		values it reads (`name`, `description`, `homeUrl`). The
@@ -447,6 +462,54 @@ typedef ThemeOptions = {
 		required: WordPress needs `index.php` in every theme.
 	**/
 	@:optional final templates:Array<TemplateRegistration>;
+}
+
+/** Compile-time marker for one collected `menus` entry. */
+final class MenuLocationRegistration {
+	/** The value every `MenuLocations.of` call expands to; never emitted. */
+	@:noCompletion public static final collected:MenuLocationRegistration = null;
+
+	function new() {}
+}
+
+/** The options of one menu location, the third argument of `MenuLocations.of`. */
+typedef MenuLocationOptions = {
+	/** What the location shows while no menu is assigned to it; without one, nothing. */
+	@:optional final fallback:MenuFallback;
+}
+
+/**
+	The menu locations of a theme declared with `WordPress.theme`:
+
+	```haxe
+	menus: [
+		MenuLocations.of("primary", "Primary menu"),
+		MenuLocations.of("footer-menu", "Footer menu", {fallback: PageList})
+	]
+	```
+**/
+final class MenuLocations {
+	/**
+		One menu location. `location` is its name, under which Appearance >
+		Menus keeps the menu assigned to it: a name such as `primary`, which a
+		record reads as the field `primary`, or lowercase words joined by
+		hyphens, such as `footer-menu`, read as `footerMenu`, which keeps the
+		names of a PHP theme that this theme replaces. `description` is what
+		Appearance > Menus shows for it (translated with the theme's text
+		domain, not tested in another language), and the label of the `<nav>`
+		around its menu. Without `fallback`, the location shows nothing while no
+		menu is assigned; with `{fallback: PageList}`, it shows the site's pages,
+		in a `<nav>` with the same label.
+
+		The generated `functions.php` registers it with `register_nav_menus`,
+		and the template reader renders it with `wp_nav_menu`. A location for
+		which no record of the header, the footer or `NotFound` has a field is
+		a compile error (`WPHX8018`).
+	**/
+	public static macro function of(?location:ExprOf<String>, ?description:ExprOf<String>,
+			?options:ExprOf<MenuLocationOptions>):ExprOf<MenuLocationRegistration> {
+		return wordpresshx._internal.ThemeDeclaration.collectMenu(location, description, options);
+	}
 }
 
 /** Compile-time marker for one collected `templates` entry. */
