@@ -26,7 +26,14 @@ test checks, with expected values written by hand:
 - shop.PanelSite, compiled as the project `2fa-shop`, registers its meta
   panel under a valid editor plugin name (`my-2fa-shop-ticket-meta`, as the
   slug starts with a digit), for the post type that `name` sets, reading the
-  plugin's own settings key and each meta key, also the keyword `new`;
+  plugin's own settings key and each meta key, also the keyword `new`, with
+  no control of the author;
+- shop.ControlsSite registers a meta panel with `controls`: each field in
+  the class's order, two with the author's components, one with the panel's
+  own control, and one hidden; a control that takes the `MetaControl` of
+  another type, a control that takes no argument, and a control that
+  renders a component the editor profile does not admit each fail with one
+  positioned error;
 - an edit view outside the editor package, an edit view that is a markup
   function, an attributes class in the markup package, an edit view that
   calls a markup function, a block.json field the Gutenberg builder does
@@ -189,6 +196,27 @@ NEGATIVE_CASES = {
         "shop/SiteStoreType.hx",
         11,
         "Int should be wordpress.hx.gutenberg.data.TypedDataStore<Unknown<0>, Unknown<1>>",
+    ),
+    # A meta panel's control: the editor compile types it against its field's `MetaControl`, and the HXX checks of
+    # the editor profile apply inside it as in any other browser code.
+    "shop.ControlsTypeSite": (
+        "shop/ControlsTypeSite.hx",
+        11,
+        "WPHX7618: `Editor.metaPanel` control `shop.editor.ErrandControls.place` of the `Int` field `Errand.minutes` "
+        "takes `MetaControl<String>`. Fix: Change `shop.editor.ErrandControls.place` to take "
+        "`control:MetaControl<Int>` and return `BrowserNode`.",
+    ),
+    "shop.ControlsShapeSite": (
+        "shop/ControlsShapeSite.hx",
+        11,
+        "WPHX7618: `Editor.metaPanel` control `shop.editor.ErrandControls.label` of the `String` field `Errand.place` "
+        "takes no argument. Fix: Change `shop.editor.ErrandControls.label` to take `control:MetaControl<String>` and "
+        "return `BrowserNode`.",
+    ),
+    "shop.ControlsUnadmittedSite": (
+        "shop/editor/UnadmittedControls.hx",
+        13,
+        "WPX3207: <RangeControl> is neither an exact-profile component nor a typed Haxe function component.",
     ),
     # The editor entry's main replays the registration, where the local does not exist.
     "shop.SiteCapturedLocal": (
@@ -1612,6 +1640,9 @@ EXTENSIONS_CASES = {
     "shop.SiteOnLoadArgument",
     "shop.SiteOnLoadPrivate",
     "shop.SiteStoreType",
+    "shop.ControlsTypeSite",
+    "shop.ControlsShapeSite",
+    "shop.ControlsUnadmittedSite",
 }
 
 
@@ -1880,6 +1911,51 @@ def check_meta_panel(haxe: str, port: int, api: Path, scratch: Path) -> int:
     editor_plan = (output / "editor-plan.txt").read_text(encoding="utf-8")
     if editor_plan != "metaPanel fa_ticket\n":
         raise SystemExit(f"the meta panel's editor plan differs: {editor_plan!r}")
+    # A panel without `controls` keeps its one call, with no field of another kind.
+    if "registerWithControls" in main or "PostMetaControl" in main:
+        raise SystemExit(f"the meta panel without controls registers controls:\n{main}")
+    return 1 + check_meta_panel_controls(haxe, port, api, scratch)
+
+
+def check_meta_panel_controls(haxe: str, port: int, api: Path, scratch: Path) -> int:
+    """The editor extensions compile of shop.ControlsSite registers its panel with the controls written by hand below."""
+    output = scratch / "meta-panel-controls"
+    result = compile_entry(haxe, port, "shop.ControlsSite", api, output, extensions=True)
+    if result.returncode != 0:
+        raise SystemExit(f"the meta panel with controls failed to compile:\n{result.stderr}")
+    entry = (output / "tsx/wordpresshx/EditorEntry.tsx").read_text(encoding="utf-8")
+    main = entry[entry.index("static main(): void {") : entry.index("static get __name__()")]
+    # One field per field of `Errand`: the place and the minutes with the author's components, the urgent flag with
+    # the panel's own toggle (no entry in `controls`), and `archived` hidden, still read so that a save leaves out a
+    # stored value that the REST API reads as null. Each constructor call has the meta record as its TypeScript type
+    # argument, `<{...}>`. The hidden field's label shows nowhere, so it is not translated; Haxe computes that entry
+    # before the call, so only the others are checked in the call's order.
+    record = r"<\{[^<>]*\}>"
+    expected = [
+        r'PostMetaPanel\.registerWithControls\(PluginName\.parse\("shop-errand-meta"\), PostTypeName\.parse\("shop_errand"\), '
+        r'__\("Errand", "shop"\)',
+        r"settings\.wphx_shop_post_meta",
+        r"PostMetaControl\.OwnText" + record + r'\("_shop_place", __\("Place", "shop"\), ""',
+        r"ErrandControls\.place\)",
+        r"PostMetaControl\.OwnInt" + record + r'\("_shop_minutes", __\("Minutes", "shop"\), 0',
+        r"ErrandControls\.minutes\)",
+        r"PostMetaControl\.Generated" + record + r"\(PostMetaField\.BoolMeta" + record + r'\("_shop_urgent", __\("Urgent", "shop"\), false',
+    ]
+    call = main[main.index("PostMetaPanel.registerWithControls(") :]
+    matches = [re.search(pattern, main if index == 0 else call) for index, pattern in enumerate(expected)]
+    positions = [match.start() for match in matches[1:] if match is not None]
+    if None in matches or positions != sorted(positions):
+        missing = [pattern for pattern, match in zip(expected, matches) if match is None]
+        raise SystemExit(f"the meta panel's controls differ (missing {missing}, or out of order):\n{main}")
+    hidden = r"PostMetaControl\.Omitted" + record + r"\(PostMetaField\.BoolMeta" + record + r'\("_shop_archived", "Archived", false'
+    if re.search(hidden, main) is None:
+        raise SystemExit(f"the meta panel's hidden field differs:\n{main}")
+    # No field has the panel's number field, whose help text is the only other translated text of a panel.
+    if "Enter a whole number" in main:
+        raise SystemExit(f"the meta panel with controls has the number field's help text:\n{main}")
+    editor_plan = (output / "editor-plan.txt").read_text(encoding="utf-8")
+    if editor_plan != "metaPanel shop_errand\n":
+        raise SystemExit(f"the controlled meta panel's editor plan differs: {editor_plan!r}")
     return 1
 
 

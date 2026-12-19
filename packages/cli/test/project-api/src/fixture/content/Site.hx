@@ -11,7 +11,7 @@ import wordpresshx.WordPress;
 	singular name of its own and a hierarchy. Two taxonomies: `Topic`,
 	hierarchical, with its plural, on `Task` and core's posts, and `Label`,
 	flat, with a name of its own, on `Note`. Save callbacks: one after a task
-	and a page is saved, one with the update flag, one after a REST save; a meta panel for `Task`.
+	and a page is saved, one with the update flag, one after a REST save; a meta panel for `Task` (two controls of its own, the priority hidden).
 **/
 final class Site {
 	public static final definition = WordPress.plugin({
@@ -38,7 +38,8 @@ final class Site {
 		],
 		editor: [
 			Editor.metaPanel(Task, {
-				title: "Task details"
+				title: "Task details",
+				controls: {due: fixture.editor.TaskControls.due, done: fixture.editor.TaskControls.done, priority: Hidden}
 			})
 		]
 	});

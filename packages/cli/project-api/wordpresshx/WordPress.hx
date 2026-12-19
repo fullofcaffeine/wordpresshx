@@ -291,8 +291,7 @@ final class Editor {
 		fields and with `Editor` in its `supports`, so that WordPress opens
 		its posts in the block editor. `title` is a literal string that heads
 		the panel and names it in the editor's Preferences, translated with
-		`__` and the plugin's text domain, its slug. `title` is its only
-		option.
+		`__` and the plugin's text domain, its slug.
 
 		The panel has one control per field, in the class's order, labelled
 		with the field's label: a text field for a `String`, a number field
@@ -301,6 +300,21 @@ final class Editor {
 		for a `Bool`. Each shows the post's value, or the field's default when
 		the post stores none, and edits the post as the block editor edits
 		it, so an edit is an undo level and is saved with the post.
+
+		`controls`, the other option, changes that per field, by the class's
+		field name: `Hidden` leaves the field out of the panel, and a public
+		static function of the editor package, a component that takes the
+		field's `MetaControl` (`wordpress.hx.gutenberg.editor.MetaControl`)
+		and returns `BrowserNode`, replaces its control:
+
+		```haxe
+		Editor.metaPanel(Task, {title: "Task details", controls: {estimate: TaskControls.estimate, done: Hidden}})
+		```
+
+		The component's `MetaControl<T>` must be of the field's type: an
+		`Int` field takes `MetaControl<Int>`. A key that is no field of the
+		class, a field listed twice, and a `controls` that hides every field
+		are compile errors.
 
 		The panel shows only the fields that the current user may write in the
 		post (`edit_post_meta`, which the REST API asks before it saves a
@@ -322,6 +336,16 @@ final class Editor {
 	public static macro function metaPanel(?postType:Expr, ?options:Expr):ExprOf<EditorRegistration> {
 		return WordPress.collectMetaPanel(postType, options);
 	}
+}
+
+/**
+	A value of `Editor.metaPanel`'s `controls` that is no component:
+	`controls: {done: Hidden}` leaves the field `done` out of the panel.
+	The field keeps its value, which each save of the post still sends.
+**/
+enum abstract PanelControl(String) {
+	/** No control: the field is left out of the panel. */
+	final Hidden = "hidden";
 }
 
 /** Compile-time marker for one collected block. */
@@ -1808,6 +1832,15 @@ private enum RouteSegment {
 
 	/** Literal text and values together, written canonically; it matches only what an identical segment matches, as far as this check knows. */
 	SegmentMixed(canonical:String);
+}
+
+/** What `Editor.metaPanel`'s `controls` gives one field instead of the panel's own control. */
+private enum MetaPanelChoice {
+	/** `Hidden`: no control. */
+	HiddenField;
+
+	/** A component of the editor package, `member` as `editorMember` reads it. */
+	OwnControl(target:Expr, member:{className:String, path:String});
 }
 #end
 
@@ -4066,23 +4099,24 @@ final class WordPress {
 	static inline final META_PANEL_EXAMPLE = "Editor.metaPanel(Task, {title: \"Task details\"})";
 
 	/** The options of `Editor.metaPanel`. */
-	static final META_PANEL_OPTIONS = ["title"];
+	static final META_PANEL_OPTIONS = ["title", "controls"];
 
 	/**
 		One `Editor.metaPanel` call. Both compiles check the post type class
-		and the options and record the entry under the post type's name; the
-		server compile also checks that the class is a post type of
-		`postTypes` with meta and with the block editor, and the editor
-		compile types the panel's registration from the class's fields
-		(`postMetaFields`), as the server compile reads them, and the post
-		type's name as `PostTypes.of` writes it (`editorPostTypeName`).
+		and the options, among them `controls` against the class's fields,
+		and record the entry under the post type's name; the server compile
+		also checks that the class is a post type of `postTypes` with meta and
+		with the block editor, and the editor compile types the panel's
+		registration from the class's fields (`postMetaFields`), as the server
+		compile reads them, and the post type's name as `PostTypes.of` writes
+		it (`editorPostTypeName`), and each control against its field's type.
 	**/
 	public static function collectMetaPanel(postTypeExpr:Null<Expr>, optionsExpr:Null<Expr>):Expr {
 		final marker = macro wordpresshx.WordPress.EditorRegistration.collected;
 		final label = "Editor.metaPanel";
 		if (isDisplayRequest()) {
-			// The class and the title type as written; the checks would refuse an entry that is still being typed.
-			return displayed([postTypeExpr].concat(optionValues(optionsExpr, META_PANEL_OPTIONS)), marker);
+			// The class, the title and each control as written; the checks would refuse an entry that is still being typed.
+			return displayed([postTypeExpr].concat(optionValues(optionsExpr, ["title"])).concat(displayedControls(optionsExpr)), marker);
 		}
 		final entries = editorCollection;
 		if (entries == null) {
@@ -4096,7 +4130,8 @@ final class WordPress {
 				Context.currentPos());
 		}
 		final slug = requiredDefine("wordpress-hx-project-id", postTypeExpr.pos);
-		final title = metaPanelOptions(optionsExpr, label);
+		final options = metaPanelOptions(optionsExpr, label);
+		final title = options.title;
 		// The server compile checks the reference first, so that `Post` or `Page`, which are no classes, get their own error.
 		final name = isEditorCompile() ? editorPostTypeName(postTypeExpr) : metaPanelPostType(postTypeExpr, label, written);
 		final owner = typedClass(postTypeExpr);
@@ -4126,9 +4161,12 @@ final class WordPress {
 					existing.position);
 			}
 		}
+		final fields = [for (field in postMetaFields(owner, className, slug)) field.value];
+		final controls = options.controls == null ? new Map<String, MetaPanelChoice>() : metaPanelControls(options.controls, fields, owner.name,
+			label + "(" + written + ")");
 		if (isEditorCompile()) {
-			final fields = [for (field in postMetaFields(owner, className, slug)) field.value];
-			final registration = metaPanelRegistration(pluginName, name, title, fields, slug, postTypeExpr.pos);
+			final registration = Lambda.count(controls) == 0 ? metaPanelRegistration(pluginName, name, title, fields, slug,
+				postTypeExpr.pos) : controlledPanelRegistration(pluginName, name, title, fields, controls, owner.name, slug, postTypeExpr.pos);
 			editorEntries.push(Context.storeTypedExpr(Context.typeExpr(registration)));
 			editorPlan.push(MetaPanel + " " + name);
 		}
@@ -4221,8 +4259,12 @@ final class WordPress {
 		};
 	}
 
-	/** The `title` of `Editor.metaPanel`'s options, with the rules of a sidebar's title. */
-	static function metaPanelOptions(expression:Expr, label:String):{text:String, position:Position} {
+	/**
+		`Editor.metaPanel`'s options: the `title`, with the rules of a
+		sidebar's title, and `controls`, as written (`metaPanelControls` reads
+		it against the class's fields).
+	**/
+	static function metaPanelOptions(expression:Expr, label:String):{title:{text:String, position:Position}, controls:Null<Expr>} {
 		final titleExample = "title: \"Task details\"";
 		final entries = switch expression.expr {
 			case EObjectDecl(entries): entries;
@@ -4234,19 +4276,32 @@ final class WordPress {
 					"{" + titleExample + "}", expression.pos);
 		};
 		var title:Null<{text:String, position:Position}> = null;
-		final titled = Lambda.exists(entries, entry -> entry.field == "title");
+		var controls:Null<Expr> = null;
+		final unset = [
+			for (option in META_PANEL_OPTIONS)
+				if (!Lambda.exists(entries, entry -> entry.field == option)) option
+		];
 		for (entry in entries) {
 			if (entry.field == "postTypes") {
 				PluginErrors.MetaPanelOtherOption.fail("`" + label + "` sets `postTypes`, which only a sidebar takes", "postTypes",
-					"a meta panel shows only in its own post type's editor, and `title` is its only option", entry.expr.pos);
+					"a meta panel shows only in its own post type's editor", entry.expr.pos);
 			}
-			if (entry.field != "title" && titled) {
+			// An unknown option is a misspelt one only when it is close to one that is not set, or when the required `title` is not set.
+			if (META_PANEL_OPTIONS.indexOf(entry.field) < 0
+				&& (unset.length == 0 || unset.indexOf("title") < 0 && PluginError.misspelled(entry.field, unset) == null)) {
 				PluginErrors.MetaPanelOtherOption.fail("`" + label + "` has no option `" + entry.field + "`", entry.field,
-					"`title` is a meta panel's only option, and it is set", entry.expr.pos);
+					"a meta panel's options are `title` and `controls`", entry.expr.pos);
 			}
-			if (entry.field != "title") {
+			if (META_PANEL_OPTIONS.indexOf(entry.field) < 0) {
 				PluginErrors.UnknownOption.fail("`" + label + "` has no option `" + entry.field + "`", entry.field,
-					PluginError.optionChoice(entry.field, META_PANEL_OPTIONS, label), entry.expr.pos);
+					PluginError.optionChoice(entry.field, unset, label), entry.expr.pos);
+			}
+			if (entry.field == "controls") {
+				if (controls != null) {
+					PluginErrors.OptionTwice.fail("`" + label + "` sets `controls` twice", "controls", entry.expr.pos);
+				}
+				controls = entry.expr;
+				continue;
 			}
 			if (title != null) {
 				PluginErrors.OptionTwice.fail("`" + label + "` sets `title` twice", "title", entry.expr.pos);
@@ -4271,21 +4326,217 @@ final class WordPress {
 			PluginErrors.OptionMissing.fail("`" + label + "` sets no `title`, the text that heads the panel and names it in the editor's Preferences",
 				"title", titleExample, expression.pos);
 		}
-		return title;
+		return {title: title, controls: controls};
 	}
 
 	/**
-		The editor compile's registration of a meta panel: `PostMetaPanel.register`
-		with the panel's editor plugin name, the post type, the translated
-		title, the reader of the plugin's own key of the editor settings, and
-		one field per meta value, each typed against a record of the post
-		type's meta: a field per field of the class, whose native name is its
-		meta key, so that a key such as `new` reads as a field.
+		`Editor.metaPanel`'s `controls`: an object literal that maps fields of
+		the post type class `className`, each once, to `Hidden` or to a
+		public static member of the editor package (`editorMember`), and
+		that leaves at least one field with a control. `entry` is the call,
+		for a fix. Only the editor compile types the editor package, so it
+		checks each member against its field's type (`checkMetaControl`).
+	**/
+	static function metaPanelControls(expression:Expr, fields:Array<PluginPostMeta>, className:String, entry:String):Map<String, MetaPanelChoice> {
+		final label = "Editor.metaPanel";
+		final names = [for (field in fields) field.field];
+		final entries = switch expression.expr {
+			case EObjectDecl(entries): entries;
+			// Haxe reads `{}` as an empty block: no field has a control of its own.
+			case EBlock([]): [];
+			case _:
+				PluginErrors.ControlsNotObject.fail("`" + label + "` `controls` is `" + PluginError.quote(ExprTools.toString(expression))
+					+ "`, not an object literal",
+					"controls: {" + names[0] + ": Hidden}", expression.pos);
+		};
+		final choices = new Map<String, MetaPanelChoice>();
+		for (field in entries) {
+			if (names.indexOf(field.field) < 0) {
+				PluginErrors.UnknownMetaField.fail("`" + label + "` `controls` names `" + field.field + "`, which is not a field of `" + className + "`",
+					field.field, PluginError.nameChoice(field.field, names), field.expr.pos);
+			}
+			if (choices.exists(field.field)) {
+				PluginErrors.OptionTwice.fail("`" + label + "` `controls` sets `" + field.field + "` twice", field.field, field.expr.pos);
+			}
+			choices.set(field.field,
+				isHiddenControl(field.expr) ? HiddenField : OwnControl(field.expr, editorMember(field.expr, label, MetaPanel, "`" + label + "` control")));
+		}
+		final shown = Lambda.exists(fields, field -> switch choices.get(field.field) {
+			case HiddenField: false;
+			case null | OwnControl(_, _): true;
+		});
+		if (!shown) {
+			PluginErrors.MetaPanelAllHidden.fail("`" + label + "` `controls` hides every field of `" + className + "`, so the panel would show nothing",
+				entry, expression.pos);
+		}
+		return choices;
+	}
+
+	/** Whether `expression` is the `PanelControl` constant `Hidden`, written in place as `Hidden` or `PanelControl.Hidden`. */
+	static function isHiddenControl(expression:Expr):Bool {
+		final named = switch unwrapped(expression).expr {
+			case EConst(CIdent("Hidden")) | EField(_, "Hidden"): true;
+			case _: false;
+		};
+		if (!named) {
+			return false;
+		}
+		final typed = try {
+			Context.typeExpr(macro @:pos(expression.pos) ($expression : wordpresshx.WordPress.PanelControl));
+		} catch (_:haxe.macro.Expr.Error) {
+			null;
+		};
+		return typed != null && constantString(typed) == "hidden";
+	}
+
+	/**
+		`Editor.metaPanel`'s controls in a display request: `Hidden` typed as
+		the `PanelControl` it is in a build, and, in the editor compile, each
+		control as written, so that an editor hovers and completes them. The
+		server compiles see the editor package as stand-ins, which type no
+		control.
+	**/
+	static function displayedControls(options:Null<Expr>):Array<Null<Expr>> {
+		final values:Array<Null<Expr>> = [];
+		for (controls in optionValues(options, ["controls"])) {
+			switch controls.expr {
+				case EObjectDecl(fields) | EDisplay({expr: EObjectDecl(fields)}, _):
+					for (field in fields) {
+						final value = field.expr;
+						// The value at the cursor is wrapped in `EDisplay`.
+						switch value.expr {
+							case EConst(CIdent("Hidden")) | EDisplay({expr: EConst(CIdent("Hidden"))}, _):
+								values.push(macro @:pos(value.pos) ($value : wordpresshx.WordPress.PanelControl));
+							case _ if (isEditorCompile()):
+								values.push(value);
+							case _:
+						}
+					}
+				case _ if (isEditorCompile()):
+					values.push(controls);
+				case _:
+			}
+		}
+		return values;
+	}
+
+	/**
+		In the editor compile, refuse a control of the field `field` of
+		`className` that is not a component taking the field's
+		`MetaControl<T>` and returning a node: `checkMetaControl` names what
+		it takes or returns instead.
+	**/
+	static function checkMetaControl(target:Expr, path:String, field:PluginPostMeta, className:String):Void {
+		final valueType = metaValueType(field.kind);
+		final typeName = switch field.kind {
+			case StringMeta(_): "String";
+			case IntMeta(_): "Int";
+			case BoolMeta(_): "Bool";
+		};
+		final control = Context.resolveType(macro :wordpress.hx.gutenberg.editor.MetaControl<$valueType>, target.pos);
+		final expected = Context.resolveType(macro :wordpress.hx.gutenberg.editor.MetaControl<$valueType>->wordpress.hx.gutenberg.react.ReactTypes.ReactNode,
+			target.pos);
+		final actual = Context.typeof(target);
+		if (Context.unify(actual, expected)) {
+			return;
+		}
+		final found = switch Context.follow(actual) {
+			case TFun([], _): "takes no argument";
+			case TFun([argument], _) if (!Context.unify(control, argument.t)): "takes `" + shownType(argument.t) + "`";
+			case TFun([_], result): "returns `" + shownType(result) + "`";
+			case TFun(arguments, _): "takes " + arguments.length + " arguments";
+			case other: "is `" + shownType(other) + "`, not a function";
+		};
+		PluginErrors.MetaControlType.fail("`Editor.metaPanel` control `" + path + "` of the `" + typeName + "` field `" + className + "." + field.field
+			+ "` " + found, path, typeName,
+			target.pos);
+	}
+
+	/** `type` for a report: `MetaControl<String>` for that typedef, else as Haxe prints it. */
+	static function shownType(type:Type):String {
+		return switch type {
+			case TType(reference, [parameter]) if (reference.get().name == "MetaControl"): "MetaControl<" + shownType(parameter) + ">";
+			case _: PluginError.quote(TypeTools.toString(type));
+		};
+	}
+
+	/** The Haxe type of a post meta value. */
+	static function metaValueType(kind:PluginMetaKind):ComplexType {
+		return switch kind {
+			case StringMeta(_): macro :String;
+			case IntMeta(_): macro :Int;
+			case BoolMeta(_): macro :Bool;
+		};
+	}
+
+	/**
+		The editor compile's registration of a meta panel without `controls`:
+		`PostMetaPanel.register` with the panel's editor plugin name, the post
+		type, the translated title, the reader of the plugin's own key of the
+		editor settings (`metaSettingsReader`), and one field per meta value
+		(`metaFieldExpr`), each typed against a record of the post type's meta
+		(`metaRecordType`).
 	**/
 	static function metaPanelRegistration(pluginName:String, postType:String, title:{text:String, position:Position}, fields:Array<PluginPostMeta>,
 			slug:String, position:Position):Expr {
-		// Each field of the record is the class's field, an identifier that no keyword takes, whose native name is its meta key.
-		final metaType:ComplexType = TAnonymous([
+		final metaType = metaRecordType(fields, position);
+		final controls:Array<Expr> = [for (field in fields) metaFieldExpr(field, metaType, slug, position, true)];
+		return macro @:pos(position) wordpress.hx.gutenberg.editor.PostMetaPanel.register(wordpress.hx.gutenberg.editor.PluginName.literal($v{pluginName}),
+			wordpress.hx.gutenberg.editor.PostTypeName.literal($v{postType}), @:pos(title.position) wordpress.hx.gutenberg.i18n.I18n.__($v{title.text},
+				$v{slug}),
+			${metaSettingsReader(slug, position)}, ([$a{controls}] : Array<wordpress.hx.gutenberg.editor.PostMetaField<$metaType>>));
+	}
+
+	/**
+		The editor compile's registration of a meta panel with `controls`:
+		`PostMetaPanel.registerWithControls`, with the same arguments as
+		`metaPanelRegistration` but one `PostMetaControl` per field, in the
+		class's order: `Generated` for a field that `controls` leaves out,
+		`Omitted` for a hidden one, and `OwnText`, `OwnInt` or `OwnBool` with
+		the component for a field with one, which `checkMetaControl` checks
+		first. A hidden field shows no label, so its label is not translated.
+	**/
+	static function controlledPanelRegistration(pluginName:String, postType:String, title:{text:String, position:Position}, fields:Array<PluginPostMeta>,
+			controls:Map<String, MetaPanelChoice>, className:String, slug:String, position:Position):Expr {
+		final metaType = metaRecordType(fields, position);
+		final entries:Array<Expr> = [
+			for (field in fields) {
+				switch controls.get(field.field) {
+					case null:
+						macro wordpress.hx.gutenberg.editor.PostMetaControl.Generated(${metaFieldExpr(field, metaType, slug, position, true)});
+					case HiddenField:
+						macro wordpress.hx.gutenberg.editor.PostMetaControl.Omitted(${metaFieldExpr(field, metaType, slug, position, false)});
+					case OwnControl(target, member):
+						checkMetaControl(target, member.path, field, className);
+						final read = metaFieldReader(field, metaType, position);
+						final write = metaFieldWriter(field, metaType, position);
+						final label = metaFieldLabel(field, slug, true);
+						switch field.kind {
+							case StringMeta(text):
+								macro wordpress.hx.gutenberg.editor.PostMetaControl.OwnText($v{field.key}, $label, $v{text}, $read, $write, $target);
+							case IntMeta(number):
+								macro wordpress.hx.gutenberg.editor.PostMetaControl.OwnInt($v{field.key}, $label, $v{number}, $read, $write, $target);
+							case BoolMeta(flag):
+								macro wordpress.hx.gutenberg.editor.PostMetaControl.OwnBool($v{field.key}, $label, $v{flag}, $read, $write, $target);
+						}
+				}
+			}
+		];
+		return
+			macro @:pos(position) wordpress.hx.gutenberg.editor.PostMetaPanel.registerWithControls(wordpress.hx.gutenberg.editor.PluginName.literal($v{pluginName}),
+				wordpress.hx.gutenberg.editor.PostTypeName.literal($v{postType}), @:pos(title.position)
+			wordpress.hx.gutenberg.i18n.I18n.__($v{title.text}, $v{slug}), ${metaSettingsReader(slug, position)},
+			([$a{entries}] : Array<wordpress.hx.gutenberg.editor.PostMetaControl<$metaType>>));
+	}
+
+	/**
+		The record of a post type's meta that a meta panel reads and edits:
+		a field per field of the class, an identifier that no keyword takes,
+		optional, whose native name is its meta key, so that a key such as
+		`new` reads as a field.
+	**/
+	static function metaRecordType(fields:Array<PluginPostMeta>, position:Position):ComplexType {
+		return TAnonymous([
 			for (field in fields)
 				{
 					name: field.field,
@@ -4295,13 +4546,13 @@ final class WordPress {
 						{name: ":optional", pos: position},
 						{name: ":native", params: [macro $v{field.key}], pos: position}
 					],
-					kind: FVar(switch field.kind {
-						case StringMeta(_): macro :String;
-						case IntMeta(_): macro :Int;
-						case BoolMeta(_): macro :Bool;
-					})
+					kind: FVar(metaValueType(field.kind))
 				}
 		]);
+	}
+
+	/** The reader of the plugin's own key of the editor settings, typed against a record with only that key. */
+	static function metaSettingsReader(slug:String, position:Position):Expr {
 		final optional:Metadata = [{name: ":optional", pos: position}];
 		final settingsKey = PluginPlanRules.postMetaSettingsKey(slug);
 		final settingsType:ComplexType = TAnonymous([
@@ -4314,30 +4565,46 @@ final class WordPress {
 			}
 		]);
 		final readSettings:Expr = {expr: EField(macro settings, settingsKey), pos: position};
-		final controls:Array<Expr> = [
-			for (field in fields) {
-				final key = field.key;
-				final read:Expr = {expr: EField(macro record, field.field), pos: position};
-				final edit:Expr = {expr: EObjectDecl([{field: field.field, expr: macro value}]), pos: position};
-				final label = macro wordpress.hx.gutenberg.i18n.I18n.__($v{field.label}, $v{slug});
-				switch field.kind {
-					case StringMeta(text):
-						macro wordpress.hx.gutenberg.editor.PostMetaField.TextMeta($v{key}, $label, $v{text}, (record:$metaType) -> $read,
-							(value:String) -> ($edit : $metaType));
-					case IntMeta(number):
-						final help = macro wordpress.hx.gutenberg.i18n.I18n.__("Enter a whole number from -2147483648 to 2147483647.", $v{slug});
-						macro wordpress.hx.gutenberg.editor.PostMetaField.IntMeta($v{key}, $label, $v{number}, $help, (record:$metaType) -> $read,
-							(value:Int) -> ($edit : $metaType));
-					case BoolMeta(flag):
-						macro wordpress.hx.gutenberg.editor.PostMetaField.BoolMeta($v{key}, $label, $v{flag}, (record:$metaType) -> $read,
-							(value:Bool) -> ($edit : $metaType));
-				}
-			}
-		];
-		return macro @:pos(position) wordpress.hx.gutenberg.editor.PostMetaPanel.register(wordpress.hx.gutenberg.editor.PluginName.literal($v{pluginName}),
-			wordpress.hx.gutenberg.editor.PostTypeName.literal($v{postType}), @:pos(title.position) wordpress.hx.gutenberg.i18n.I18n.__($v{title.text},
-				$v{slug}),
-			(settings:$settingsType) -> $readSettings, ([$a{controls}] : Array<wordpress.hx.gutenberg.editor.PostMetaField<$metaType>>));
+		return macro(settings:$settingsType) -> $readSettings;
+	}
+
+	/**
+		One field of a meta panel as a `PostMetaField`. `shown` is false for a
+		hidden field, whose label is not translated and whose number field's
+		help text is empty: neither shows.
+	**/
+	static function metaFieldExpr(field:PluginPostMeta, metaType:ComplexType, slug:String, position:Position, shown:Bool):Expr {
+		final key = field.key;
+		final label = metaFieldLabel(field, slug, shown);
+		final read = metaFieldReader(field, metaType, position);
+		final write = metaFieldWriter(field, metaType, position);
+		return switch field.kind {
+			case StringMeta(text):
+				macro wordpress.hx.gutenberg.editor.PostMetaField.TextMeta($v{key}, $label, $v{text}, $read, $write);
+			case IntMeta(number):
+				final help = shown ? macro wordpress.hx.gutenberg.i18n.I18n.__("Enter a whole number from -2147483648 to 2147483647.", $v{slug}) : macro "";
+				macro wordpress.hx.gutenberg.editor.PostMetaField.IntMeta($v{key}, $label, $v{number}, $help, $read, $write);
+			case BoolMeta(flag):
+				macro wordpress.hx.gutenberg.editor.PostMetaField.BoolMeta($v{key}, $label, $v{flag}, $read, $write);
+		};
+	}
+
+	/** A field's label, translated with the plugin's text domain when it shows. */
+	static function metaFieldLabel(field:PluginPostMeta, slug:String, shown:Bool):Expr {
+		return shown ? macro wordpress.hx.gutenberg.i18n.I18n.__($v{field.label}, $v{slug}) : macro $v{field.label};
+	}
+
+	/** The function that reads a field from the meta record. */
+	static function metaFieldReader(field:PluginPostMeta, metaType:ComplexType, position:Position):Expr {
+		final read:Expr = {expr: EField(macro record, field.field), pos: position};
+		return macro(record:$metaType) -> $read;
+	}
+
+	/** The function that makes the partial meta record that edits a field. */
+	static function metaFieldWriter(field:PluginPostMeta, metaType:ComplexType, position:Position):Expr {
+		final edit:Expr = {expr: EObjectDecl([{field: field.field, expr: macro value}]), pos: position};
+		final valueType = metaValueType(field.kind);
+		return macro(value:$valueType) -> ($edit : $metaType);
 	}
 
 	/**
@@ -5608,7 +5875,7 @@ final class WordPress {
 		};
 		for (field in fields) {
 			if (names.indexOf(field.field) < 0) {
-				PluginErrors.AuthUnknownField.fail("`auth` names `" + field.field + "`, which is not a field of `" + owner + "`", field.field,
+				PluginErrors.UnknownMetaField.fail("`auth` names `" + field.field + "`, which is not a field of `" + owner + "`", field.field,
 					PluginError.nameChoice(field.field, names), field.expr.pos);
 			}
 			if (result.exists(field.field)) {
