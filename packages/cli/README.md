@@ -1689,7 +1689,7 @@ own names; the error message fills it in.
 | <a id="wphx7047"></a>`WPHX7047` | A record in a route's answer or a loader's result, or a record nested in a route's body, has an optional field. | Remove the `?` or `@:optional` of `{field}`. |
 | <a id="wphx7048"></a>`WPHX7048` | A record in a route's answer or a loader's result has a property or a method. | Declare `{field}` as a plain `var` or `final` field. |
 | <a id="wphx7049"></a>`WPHX7049` | A route's answer or body, or a loader's result, has a type that contains itself, directly or through a generic typedef that grows at each level. | Use a flat `Array` whose items name their parent by ID, instead of nesting `{type}` in itself. |
-| <a id="wphx7050"></a>`WPHX7050` | A declaration that takes a class, such as `SettingsPage.of` or `PostTypes.of`, is given something other than the name of a class. | Pass the class by its name, such as `{example}`. |
+| <a id="wphx7050"></a>`WPHX7050` | A declaration or link that takes a class, such as `SettingsPage.of`, `PostTypes.of` or `SettingsPage.url`, is given something other than the name of a class. | Pass the class by its name, such as `{example}`. |
 | <a id="wphx7051"></a>`WPHX7051` | A settings class, a block's attributes or context class, or a post type class is not declared as a `@:structInit final class`. | Declare it as `@:structInit final class {name}`. |
 | <a id="wphx7052"></a>`WPHX7052` | A settings class, a block's attributes or context class, or a post type class extends a class, implements an interface or has type parameters. | Remove `{clause}` from `{class}`. |
 | <a id="wphx7053"></a>`WPHX7053` | A settings class, a block's attributes or context class, or a post type class has a method or a static member. | Move `{member}` to another class. |
@@ -1792,6 +1792,7 @@ own names; the error message fills it in.
 | <a id="wphx7324"></a>`WPHX7324` | A callback takes a value that WordPress passes after a settings parameter. | Move `{parameter}` before `{settings}`. |
 | <a id="wphx7325"></a>`WPHX7325` | A callback takes an object whose class is not a settings class that `WordPress.plugin` lists. | Change the type of `{parameter}` to {choice}. |
 | <a id="wphx7326"></a>`WPHX7326` | A callback takes one settings class twice. | Remove `{parameter}` from `{callback}`. |
+| <a id="wphx7327"></a>`WPHX7327` | `SettingsPage.url` names a class that `settings` of `WordPress.plugin` does not list, so no settings page has that URL. | Add `SettingsPage.of({class})` to `settings`. |
 | <a id="wphx7351"></a>`WPHX7351` | One message function is listed twice in `notices`. | Remove the second `AdminNotice.of({function})`, and add its screens to the first one's `screens`. |
 | <a id="wphx7352"></a>`WPHX7352` | An admin notice's message function outside the markup package returns another type than exactly `String`. | Change the return type of `{function}` to `String`, or move it into `{markup}` and return `ServerMarkup`. |
 | <a id="wphx7353"></a>`WPHX7353` | An admin notice's `type` names a type that `NoticeType` does not have. | Rename `{name}` to {choice}. |
@@ -1836,6 +1837,7 @@ own names; the error message fills it in.
 | <a id="wphx7611"></a>`WPHX7611` | A sidebar's `postTypes` names one of the plugin's own post types by its name in quotes, which a renamed class or a changed `name` does not follow. | Write the post type class `{class}` in place of the name. |
 | <a id="wphx7701"></a>`WPHX7701` | Code outside the markup package uses a module of it, other than in a registration of `WordPress.plugin`. | Use `{module}` only in a `WordPress.plugin` registration, or move what this code needs out of `{markup}`. |
 | <a id="wphx7702"></a>`WPHX7702` | Code in the markup package uses `wordpresshx.api`, directly or through other project code, but markup only renders the values it is given. | Call `{api}` in a loader instead, and take what it returns as a parameter of the render function or intro. |
+| <a id="wphx7703"></a>`WPHX7703` | `SettingsPage.url`, `PostTypes.listUrl` or `PostTypes.newUrl` is called outside the markup package, the only code that writes the link it gives into HTML. | Move this `{call}` call into a function of `{markup}`. |
 | <a id="wphx7801"></a>`WPHX7801` | `keepDataOnUninstall` is not the literal `true` or `false`. | Write `keepDataOnUninstall: true` or `keepDataOnUninstall: false`. |
 | <a id="wphx7802"></a>`WPHX7802` | `keepDataOnUninstall` is set, but the plugin has no settings to keep. | Remove `keepDataOnUninstall`. |
 | <a id="wphx7803"></a>`WPHX7803` | The `onUninstall` callback takes parameters. | Remove the parameters of `{callback}`. |
@@ -4564,13 +4566,21 @@ Limits:
   paragraph of inline markup. That a server HXX message holds no block
   element such as `<div>` or `<p>` is not checked yet
   (`wordpresshx-khj.1.90`); one breaks the paragraph in the browser.
-- No link to an admin page yet. A literal link in server HXX starts with
-  `https://`, `http://`, `/` or `#`, and a link written from the site's
-  root, such as `/wp-admin/options-general.php?page=sync-board`, breaks on a
-  site served from a subdirectory and on the other sites of a subdirectory
-  network. A typed `SettingsPage.url(SyncSettings)`, written as
-  `admin_url(...)`, is planned (`wordpresshx-g4.5`), as are post type
-  screens in `screens`.
+- A link to one of the plugin's admin screens comes from
+  `SettingsPage.url`, `PostTypes.listUrl` or `PostTypes.newUrl`, not from a
+  literal (see [Links to the plugin's admin screens](#links-to-the-plugins-admin-screens)).
+  A literal link in server HXX starts with `https://`, `http://`, `/` or
+  `#`, so a hand-typed one is written from the site's root and breaks on a
+  site served from a subdirectory:
+
+  ```haxe
+  // Before: the path and the page slug typed by hand.
+  <a href="/wp-admin/options-general.php?page=sync-board">Open the settings</a>
+  // After: admin_url() with the page slug that the registration uses.
+  <a href={SettingsPage.url(SyncSettings)}>Open the settings</a>
+  ```
+
+  Post type screens are not available in `screens` yet.
 - A notice cannot show once after an action, such as a save: it shows
   whenever its function returns a message. WordPress already prints
   "Settings saved." on a settings page.
@@ -4589,6 +4599,140 @@ settings, refuses rewritten plans, and checks in WordPress 7.0, over HTTP as
 an administrator and a subscriber, the exact markup core prints, the screens
 and the capability, a hostile setting escaped in both notices, and that both
 are absent when their functions return an empty message.
+
+## Links to the plugin's admin screens
+
+Server HXX refuses a relative `href` literal, and a link written from the
+site's root, such as `/wp-admin/options-general.php?page=sync-board`, breaks
+on a site served from a subdirectory and on the other sites of a
+subdirectory network. It also repeats the page slug, which the plugin
+derives. Three functions give the URL of one of the plugin's own admin
+screens, or of core's posts and pages, as a `ValidatedUrl`, which an `href`
+takes:
+
+| Function | Screen | Path that `admin_url()` gets |
+| --- | --- | --- |
+| `SettingsPage.url(SyncSettings)` | the settings page of a settings class that `settings` lists | `options-general.php?page=<page slug>` |
+| `PostTypes.listUrl(Task)` | the admin list (not the public archive) of the posts of a post type class that `postTypes` declares | `edit.php?post_type=<post type name>` |
+| `PostTypes.newUrl(Task)` | the screen that adds a post of that type | `post-new.php?post_type=<post type name>` |
+| `PostTypes.listUrl(Post)`, `PostTypes.newUrl(Post)` | core's Posts list and Add New | `edit.php`, `post-new.php` |
+| `PostTypes.listUrl(Page)`, `PostTypes.newUrl(Page)` | core's Pages list and Add New | `edit.php?post_type=page`, `post-new.php?post_type=page` |
+
+They are written in the markup package, in a module that imports the class
+it uses, `wordpresshx.WordPress.SettingsPage` or
+`wordpresshx.WordPress.PostTypes` (`markup/import.hx` does not import
+them):
+
+```haxe
+package sync.board.markup;
+
+import wordpresshx.WordPress.SettingsPage;
+
+final class SyncNotice {
+    public static function missingKey(settings:SyncSettings):ServerMarkup {
+        if (settings.apiKey != "") {
+            return Markup.empty();
+        } else {
+            return <span>Sync needs an API key. <a href={SettingsPage.url(SyncSettings)}>Open the settings</a></span>;
+        }
+    }
+}
+```
+
+The generated PHP writes the link as:
+
+```php
+'<a href="' . \esc_url( \preg_replace( '<the run-time rule>', '', \strval( \admin_url( 'options-general.php?page=sync-board' ) ) ) ) . '">Open the settings</a>'
+```
+
+- `admin_url()` makes the absolute URL of the screen in the current site's
+  admin, from the site's `siteurl` option, so the link works on a site
+  served from a subdirectory.
+- If an `admin_url` filter returns anything but a plain `http(s)://`, `/`
+  or `#` URL, the link is `href=""` and opens the current page (the exact
+  rule is below).
+- The link does not check that the viewer may open the screen (a settings
+  page needs `manage_options`). Write it where they can, such as in a
+  notice with `capability: ManageOptions`.
+- The path holds the page slug or post type name of the plugin plan, which
+  the registration uses too, so the link follows a renamed page or a `name`
+  option.
+- The `admin_url` filter can return anything, so the PHP keeps its result
+  only when it passes a run-time rule: it starts with `https://`, `http://`,
+  a single `/` or `#`; it holds only bytes that `esc_url` keeps (letters,
+  digits, `-~+_.?#=!&;,/:%@$|*'()[]` and bytes from 0x80); it holds no
+  `%0a`, `%0d` or `&#`; and it is at most 4,096 bytes long. Anything else
+  gives `href=""`: a `javascript:`, `mailto:` or `?page=` URL, a
+  protocol-relative `//host` URL, and a value such as `/"/host` or
+  `/&#47;host` that `esc_url` or the browser would turn into `//host`.
+  `strval` makes a filter result that is not a string, such as `null`, an
+  empty link instead of a `TypeError`.
+- The rule is stricter than `Url.literal`'s, which a literal written in the
+  source meets: every URL that it admits, `Url.literal` admits too. The
+  pattern is `CheckedUrl.PATTERN` (`wordpress.hx.output._internal`); it
+  matches the whole of a refused value, so the result is the empty string,
+  and nothing in an admitted one.
+- `esc_url` still escapes the result where markup writes it.
+
+ADR-012's amendment of 2026-12-18 records this run-time producer of
+`ValidatedUrl` and why its rule is stricter.
+
+The checks:
+
+- A call outside the markup package is [`WPHX7703`](#wphx7703): only
+  markup writes a link into HTML. The stock compiles refuse one in code
+  they type, and the reflaxe.php compile one in project code that markup
+  calls.
+- A settings class written as a string, a variable, a call or a type
+  conversion is [`WPHX7050`](#wphx7050), as for `SettingsPage.of`. A post
+  type is taken as `PostTypes.saved` takes it: a string or a conversion is
+  [`WPHX7981`](#wphx7981).
+- A class that `settings` does not list is [`WPHX7327`](#wphx7327), and one
+  that `postTypes` does not declare is [`WPHX7980`](#wphx7980). The stock
+  compiles see only the signatures of markup functions, so the reflaxe.php
+  compile of the markup package reports these, with the page slugs and post
+  type names that wphx gives it from the plan. The editor's own compile of
+  the package has no plan, and checks only the form of the class.
+  A compile of the package without the plan's names is a defect of wphx
+  ([`WPHX7015`](#wphx7015)), not an empty link.
+
+Limits:
+
+- Only these screens. An edit link for one post needs a post ID at run time
+  and is not available yet (`wordpresshx-g4.9`); core's other screens, the
+  screens of another plugin and the network admin are not either.
+- A REST answer, editor code or an email cannot get one of these links yet
+  (`wordpresshx-khj.1.94`).
+- A multisite network is not tested; `admin_url()` gives the current site's
+  admin there, as for any plugin.
+- A refused `admin_url` result leaves an `<a href="">` in the markup, which
+  links to the current page. That includes an admin URL with a literal space,
+  such as from a `siteurl` that holds one, which `esc_url` alone would write
+  as `%20`.
+- `esc_url`'s own `clean_url` filter runs after the check, in every
+  `esc_url` call of the site, and is outside it.
+- A loader cannot return a link, and a text notice outside the markup
+  package cannot hold one.
+
+`packages/cli/scripts/test-project-api.py` checks the compile errors (also
+for project code outside the package that markup calls, and a compile
+without the plan's names), and compiles a fixture through reflaxe.php, whose
+PHP must equal the reviewed `test/admin-urls/expected/Links.php`. It runs
+that PHP with stand-ins for `admin_url`, `esc_url` and `esc_html` on the
+host's PHP and in the pinned PHP 7.4 and 8.4 images. For 48 `admin_url`
+results, 4 byte strings (2 that are not UTF-8, 2 of 2 MB) and 4 values that
+are not strings, each link must be the result or `""`, as verdicts written
+by hand say, and `Url.literalRejection` must admit every URL that the rule
+keeps. `scripts/scaffold/test-plugin-settings.py` checks in WordPress 7.0
+an admin notice's link and a settings page intro's link; `admin_url`
+filters that return `javascript:`, `mailto:`, `?page=`, `//host`, `/\host`,
+`/"/host`, `/%0a/host`, `/&#47;host` and `/&#9;/host` URLs, a URL with a
+quote and a script, `null`, and two `http` and `https` URLs; and the links
+with WordPress served from `/blog/`, which open their pages.
+`scripts/scaffold/test-plugin-content.py` checks an admin footer's links to
+a post type's list and its Add New screen, and to core's Posts and Pages and
+their Add New screens, which open those screens; the post type's Add New
+link is the one WordPress's own list screen writes.
 
 ## Post types and post meta
 
@@ -4894,6 +5038,10 @@ would read as another post type or not find (`WPHX7983`): name the class by
 its own name, not an `import ... as` alias or a typedef, in `PostTypes.of`
 and in the sidebar. Code under `#if` that gives the two compiles different
 `postTypes` is not checked.
+
+`PostTypes.listUrl(Task)` and `PostTypes.newUrl(Task)` link markup to a
+post type's admin screens; they take only a class that `postTypes` declares
+(see [Links to the plugin's admin screens](#links-to-the-plugins-admin-screens)).
 
 A sidebar that names one of the plugin's own post types in quotes, such as
 `postTypes: ["task_board_task"]`, still compiles, with the warning
@@ -5610,12 +5758,32 @@ stored title, as for `Post`), `slug:String`, `link:String`
 (`get_permalink`), `dateGmt:String` (core REST's `date_gmt`, such as
 `2026-01-05T10:00:00`; a draft without a date of its own gives its local
 date converted to UTC, as core REST does) and `meta:Task`. A `Term` has
-`id`, `name`, `slug` and `parent` (`0` without one). A title and a term name
-are the stored HTML text: WordPress stores `&` in a term name as `&amp;`,
-so server HXX, which escapes a `String`, shows `&amp;` literally; print
-them through WordPress's own filters, or decode them, where that matters.
-The rule of the module: `find` and `list` take a post type by class; `get`
-and `query` are the older reads, whose post type is a `PostType` value.
+`id`, `name`, `slug` and `parent` (`0` without one). The rule of the
+module: `find` and `list` take a post type by class; `get` and `query` are
+the older reads, whose post type is a `PostType` value.
+
+A title and a term name are text that WordPress stores as HTML. WordPress
+filters a term name with KSES on every save. It filters a title only when
+the user may not post unfiltered HTML, such as an author or a contributor.
+KSES stores `&` as `&amp;`. An editor's or an administrator's title is
+stored as typed. So the topic "Fish & Chips" reads as `Fish &amp; Chips`.
+The title "Jo's Fish & Chips" reads as `Jo's Fish &amp; Chips` when an
+author saved it, and as `Jo's Fish & Chips` when an editor saved it.
+
+- **Server HXX shows it correctly.** Server HXX escapes a `String` with
+  WordPress's `esc_html` and `esc_attr`. These escape a bare `&`, and keep a
+  character reference such as `&amp;` or `&#8217;` as it is. So both forms
+  of the title print as `Jo&#039;s Fish &amp; Chips`, and a browser shows
+  Jo's Fish & Chips. A tag in a title shows as text.
+- **A route answers it as stored.** Core REST answers a term's `name` and a
+  title's `raw` the same way. Core's `title.rendered` is the title after the
+  `the_title` filters, such as `Jo&#8217;s Fish &amp; Chips`; the reads do
+  not apply those filters. Browser code that shows the answer as text must
+  decode the character references first, as the block editor does with
+  `decodeEntities` from `@wordpress/html-entities`. Otherwise React shows
+  `&amp;` as it is.
+- **A comparison sees the stored form.** `term.name == "Fish & Chips"` is
+  false for that topic. Compare slugs, which hold no character references.
 
 `Posts.list` takes these options, each optional, a null value the same as
 none: a null `slug` is no term filter and a null `meta` value no meta
@@ -5748,7 +5916,13 @@ hand with `new WP_Query`; 14 single reads with their meta (one field whose
 default is true), link, date, and terms of both taxonomies, 7 of them also
 against core's own REST API for the same post; the terms of core posts; a
 page by id; and that a list of six posts runs as many queries as a list of
-one.
+one. Last, an editor creates the topic "Fish & Chips" through core REST,
+and an author and the editor each publish a task with an apostrophe and `&`
+in its title. The lane compares, with hand-written values, core REST's
+stored and rendered titles, the plugin route's answer, and the markup of a
+block whose loader reads the tasks with `Posts.list` and `Terms.forPost` and
+whose server HXX prints them as text and in attributes. It also checks that
+the text a browser shows from that markup is what the users typed.
 
 Limits: reading only; one term filter by slug, one `meta` filter by
 equality; no ordering by meta, no author, date, id list, parent, offset or

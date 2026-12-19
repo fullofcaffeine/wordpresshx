@@ -212,7 +212,7 @@ final class PluginErrors {
 		"Use a flat `Array` whose items name their parent by ID, instead of nesting `{type}` in itself");
 
 	public static final NotAClass = entry1("WPHX7050",
-		"A declaration that takes a class, such as `SettingsPage.of` or `PostTypes.of`, is given something other than the name of a class",
+		"A declaration or link that takes a class, such as `SettingsPage.of`, `PostTypes.of` or `SettingsPage.url`, is given something other than the name of a class",
 		"Pass the class by its name, such as `{example}`");
 
 	public static final RecordClassForm = entry1("WPHX7051",
@@ -560,6 +560,10 @@ final class PluginErrors {
 
 	public static final SettingsClassTwice = entry2("WPHX7326", "A callback takes one settings class twice", "Remove `{parameter}` from `{callback}`");
 
+	public static final SettingsUrlNotListed = entry1("WPHX7327",
+		"`SettingsPage.url` names a class that `settings` of `WordPress.plugin` does not list, so no settings page has that URL",
+		"Add `SettingsPage.of({class})` to `settings`");
+
 	// WPHX7350-7399: admin notices.
 	public static final NoticeListedTwice = entry1("WPHX7351", "One message function is listed twice in `notices`",
 		"Remove the second `AdminNotice.of({function})`, and add its screens to the first one's `screens`");
@@ -717,6 +721,10 @@ final class PluginErrors {
 	public static final ApiInMarkup = entry1("WPHX7702",
 		"Code in the markup package uses `wordpresshx.api`, directly or through other project code, but markup only renders the values it is given",
 		"Call `{api}` in a loader instead, and take what it returns as a parameter of the render function or intro");
+
+	public static final AdminUrlOutsideMarkup = entry2("WPHX7703",
+		"`SettingsPage.url`, `PostTypes.listUrl` or `PostTypes.newUrl` is called outside the markup package, the only code that writes the link it gives into HTML",
+		"Move this `{call}` call into a function of `{markup}`");
 
 	// WPHX7800-7849: activation, deactivation and uninstall.
 	public static final KeepDataNotLiteral = entry0("WPHX7801", "`keepDataOnUninstall` is not the literal `true` or `false`",

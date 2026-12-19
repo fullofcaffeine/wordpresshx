@@ -42,7 +42,7 @@ lix_haxelib="${lix_bin}/haxelib"
 # are missing. The Lix haxe shim calls Haxe's haxelib, even for
 # `haxe --version`, and that haxelib needs Neko, which `lix install haxe` does
 # not download. So this runs before the check below.
-if ! (cd "${package_root}" && lix --silent download); then
+if ! (cd "${package_root}" && bash "${repository_root}/scripts/ci/fetch.sh" lix --silent download); then
   echo "building wphx: lix download in packages/cli failed; it installs Neko, Haxe 4.3.7 and the Haxe libraries of packages/cli" >&2
   exit 1
 fi
@@ -119,12 +119,12 @@ download_plugin_build_libraries() {
   for library_root in packages/gutenberg packages/hxx; do
     (
       cd "${repository_root}/${library_root}"
-      lix --silent download
+      bash "${repository_root}/scripts/ci/fetch.sh" lix --silent download
     )
   done
   # wphx looks reflaxe up with the haxelib next to the Lix shim.
   if [[ ! -f "$("${lix_haxelib}" libpath reflaxe:4.0.0-beta 2>/dev/null)haxelib.json" ]]; then
-    "${lix_haxelib}" install reflaxe 4.0.0-beta --always --quiet
+    bash "${repository_root}/scripts/ci/fetch.sh" "${lix_haxelib}" install reflaxe 4.0.0-beta --always --quiet
   fi
 }
 start_job "Haxe libraries of packages/gutenberg and packages/hxx, and reflaxe" download_plugin_build_libraries

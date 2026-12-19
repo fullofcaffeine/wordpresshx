@@ -37,7 +37,7 @@ if [[ ! -f "${server_hxx_reflaxe_root}haxelib.json" ]]; then
 fi
 (
 	cd "${server_hxx_package_root}"
-	lix --silent download
+	bash "${server_hxx_package_root}/../../scripts/ci/fetch.sh" lix --silent download
 )
 
 # Turns inline markup in the compiled program into ServerMarkup.

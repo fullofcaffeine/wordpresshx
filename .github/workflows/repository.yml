@@ -25,6 +25,14 @@ concurrency:
 permissions:
   contents: read
 
+# Network stalls (wordpresshx-g8.1.5). Each step that downloads has its own
+# timeout, well inside its job's, so a stall fails that step by name:
+# checkout 6 minutes (Git waits up to 300 s for a connection, then checkout
+# fetches again), setup actions 3 (they take about 10 s), artifact transfers
+# 5, install steps 7 or 8. Shell downloads (haxelib install, lix download,
+# npm ci, docker pull) run through scripts/ci/fetch.sh: 120 s per attempt,
+# three attempts, then a last line that names the command. Tests are never
+# retried.
 jobs:
   repository:
     runs-on: ubuntu-24.04
@@ -32,12 +40,16 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        timeout-minutes: 6
       - name: Install exact adoption evidence Python runtime
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        timeout-minutes: 3
         with:
           python-version: 3.14.5
       - name: Validate bootstrap repository
         run: bash scripts/check-repository.sh
+      - name: Test the bounded retry of network fetches
+        run: bash scripts/ci/test-fetch.sh
 
   semantic-plan:
     runs-on: ubuntu-24.04
@@ -45,8 +57,10 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        timeout-minutes: 6
       - name: Install Haxe 4.3.7
         uses: krdlab/setup-haxe@d93667502be3b4f31a94a3308a74388f2e178a8d # v2.1.0
+        timeout-minutes: 3
         with:
           haxe-version: 4.3.7
       - name: Validate canonical semantic plan and staged emitter result
@@ -60,21 +74,25 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        timeout-minutes: 6
       - name: Install exact project Node runtime
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        timeout-minutes: 3
         with:
           node-version: 22.17.0
           package-manager-cache: false
       - name: Install Haxe 4.3.7
         uses: krdlab/setup-haxe@d93667502be3b4f31a94a3308a74388f2e178a8d # v2.1.0
+        timeout-minutes: 3
         with:
           haxe-version: 4.3.7
       - name: Install exact Haxe, formatter, Genes, and TypeScript dependencies
+        timeout-minutes: 8
         run: |
-          npm install --global lix@15.12.4
-          lix install haxe 4.3.7 --global
-          haxelib install formatter 1.18.0 --quiet
-          npm --prefix packages/gutenberg/build-tooling ci --ignore-scripts --no-audit --no-fund
+          bash scripts/ci/fetch.sh npm install --global lix@15.12.4
+          bash scripts/ci/fetch.sh lix install haxe 4.3.7 --global
+          bash scripts/ci/fetch.sh haxelib install formatter 1.18.0 --quiet
+          bash scripts/ci/fetch.sh npm --prefix packages/gutenberg/build-tooling ci --ignore-scripts --no-audit --no-fund
       - name: Test typed schema and codec authority across Haxe, Genes, and PHP
         run: bash scripts/contracts/test-schema-authority.sh
 
@@ -84,6 +102,7 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        timeout-minutes: 6
       - name: Verify exact WordPress 7.0 source and distribution
         run: python3 scripts/profiles/verify-wp70-release.py
 
@@ -93,6 +112,7 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        timeout-minutes: 6
       - name: Verify exact Gutenberg 23.4 forward source and release
         run: python3 scripts/profiles/verify-gutenberg-forward-23-4.py
 
@@ -102,6 +122,7 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        timeout-minutes: 6
       - name: Regenerate exact catalogs twice and compare committed bytes
         run: bash scripts/profiles/test-catalog-generator.sh
 
@@ -111,6 +132,7 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        timeout-minutes: 6
       - name: Validate exact-profile diff JSON and human goldens
         run: python3 scripts/profiles/test-profile-diff.py
 
@@ -120,6 +142,7 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        timeout-minutes: 6
       - name: Prove the provisional license inventory and blocked publication gate
         run: python3 scripts/licenses/test-license-policy.py
 
@@ -129,12 +152,15 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        timeout-minutes: 6
       - name: Install Haxe 4.3.7
         uses: krdlab/setup-haxe@d93667502be3b4f31a94a3308a74388f2e178a8d # v2.1.0
+        timeout-minutes: 3
         with:
           haxe-version: 4.3.7
       - name: Install Haxe Formatter 1.18.0
-        run: haxelib install formatter 1.18.0 --quiet
+        timeout-minutes: 7
+        run: bash scripts/ci/fetch.sh haxelib install formatter 1.18.0 --quiet
       - name: Validate immutable container inputs
         run: python3 scripts/docker/check-image-lock.py
       - name: Test the shared wait for a ready WordPress container
@@ -148,13 +174,14 @@ jobs:
       - name: Prove dependency-closed private runtime coexistence on WordPress 7.0
         run: bash scripts/runtime-support/test-wordpress.sh
       - name: Install exact scoped browser asset toolchain
+        timeout-minutes: 8
         run: |
-          npm install --global lix@15.12.4
-          lix install haxe 4.3.7 --global
-          haxelib install formatter 1.18.0 --quiet
+          bash scripts/ci/fetch.sh npm install --global lix@15.12.4
+          bash scripts/ci/fetch.sh lix install haxe 4.3.7 --global
+          bash scripts/ci/fetch.sh haxelib install formatter 1.18.0 --quiet
       - name: Render server HXX through reflaxe.php in WordPress 7.0
         run: |
-          haxelib install reflaxe 4.0.0-beta --quiet
+          bash scripts/ci/fetch.sh haxelib install reflaxe 4.0.0-beta --quiet
           bash packages/hxx/scripts/test-server-wordpress.sh
       - name: Prove official assets, handles, enqueue order, and translations
         run: bash packages/gutenberg/scripts/test-assets.sh
@@ -175,9 +202,11 @@ jobs:
     steps:
       - name: Check out complete repository history
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        timeout-minutes: 6
         with:
           fetch-depth: 0
       - name: Install checksum-pinned Gitleaks
+        timeout-minutes: 3
         run: |
           bash scripts/ci/install-gitleaks.sh --install-dir "$RUNNER_TEMP/bin"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
@@ -211,19 +240,24 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        timeout-minutes: 6
       - name: Install exact project Node runtime
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        timeout-minutes: 3
         with:
           node-version: 22.17.0
           package-manager-cache: false
       - name: Install Haxe 4.3.7
         uses: krdlab/setup-haxe@d93667502be3b4f31a94a3308a74388f2e178a8d # v2.1.0
+        timeout-minutes: 3
         with:
           haxe-version: 4.3.7
       - name: Install Haxe Formatter 1.18.0
-        run: haxelib install formatter 1.18.0 --quiet
+        timeout-minutes: 7
+        run: bash scripts/ci/fetch.sh haxelib install formatter 1.18.0 --quiet
       - name: Install exact reflaxe.php compiler dependency
-        run: haxelib install reflaxe 4.0.0-beta --quiet
+        timeout-minutes: 7
+        run: bash scripts/ci/fetch.sh haxelib install reflaxe 4.0.0-beta --quiet
 
       # compiler lane
       - name: Check Haxe formatting
@@ -256,6 +290,7 @@ jobs:
         run: bash compiler/wordpress/scripts/test-php-matrix.sh
       - name: Install exact generated-PHP quality toolchain
         if: matrix.lane == 'compiler'
+        timeout-minutes: 8
         run: bash scripts/php-quality/install.sh
       - name: Test pinned generated-PHP quality policy
         if: matrix.lane == 'compiler'
@@ -272,12 +307,13 @@ jobs:
       # markup package build looks reflaxe up with that haxelib.
       - name: Install exact scoped HXX toolchain
         if: matrix.lane != 'compiler'
+        timeout-minutes: 8
         run: |
-          npm install --global lix@15.12.4
-          lix install haxe 4.3.7 --global
-          haxelib install formatter 1.18.0 --quiet
-          haxelib install reflaxe 4.0.0-beta --quiet
-          "$(dirname "$(command -v lix)")/haxelib" install reflaxe 4.0.0-beta --quiet
+          bash scripts/ci/fetch.sh npm install --global lix@15.12.4
+          bash scripts/ci/fetch.sh lix install haxe 4.3.7 --global
+          bash scripts/ci/fetch.sh haxelib install formatter 1.18.0 --quiet
+          bash scripts/ci/fetch.sh haxelib install reflaxe 4.0.0-beta --quiet
+          bash scripts/ci/fetch.sh "$(dirname "$(command -v lix)")/haxelib" install reflaxe 4.0.0-beta --quiet
 
       # examples lane: example plugins built with wphx and checked in
       # WordPress 7.0 and Playwright. The M1 example plugin comes first; the
@@ -474,7 +510,7 @@ jobs:
       - name: Test server HXX lowering through reflaxe.php
         if: matrix.lane == 'gutenberg'
         run: |
-          haxelib install reflaxe 4.0.0-beta --quiet
+          bash scripts/ci/fetch.sh haxelib install reflaxe 4.0.0-beta --quiet
           bash packages/hxx/scripts/test-server.sh
       - name: Test strict Gutenberg browser compiler profile
         if: matrix.lane == 'gutenberg'
@@ -517,26 +553,31 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        timeout-minutes: 6
       - name: Install Node 22.14.0, outside the supported range
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        timeout-minutes: 3
         with:
           node-version: 22.14.0
           package-manager-cache: false
       - name: Install Node 22.17.0, the floor of the supported range
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        timeout-minutes: 3
         with:
           node-version: 22.17.0
           package-manager-cache: false
       # Installed last, so it comes first on PATH for every later step.
       - name: Install Node ${{ matrix.node }}
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        timeout-minutes: 3
         with:
           node-version: ${{ matrix.node }}
           package-manager-cache: false
       - name: Install Lix and Haxe 4.3.7 as the README's prerequisites say
+        timeout-minutes: 8
         run: |
-          npm install --global lix@15.12.4
-          lix install haxe 4.3.7 --global
+          bash scripts/ci/fetch.sh npm install --global lix@15.12.4
+          bash scripts/ci/fetch.sh lix install haxe 4.3.7 --global
           # Lix's own Neko and a system libneko: neither may be there yet.
           if [[ -e "${HOME}/haxe/neko" ]] || ldconfig -p | grep libneko >/dev/null; then
             echo "Neko is already installed; this job must start without it" >&2
@@ -598,13 +639,18 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        timeout-minutes: 6
       - name: Install exact project Node runtime
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        timeout-minutes: 3
         with:
           node-version: 22.17.0
           package-manager-cache: false
+      # brew install is not retried: a stopped install can leave a half-poured
+      # formula. The timeout fails a stall by this step's name.
       - name: Install PHP 8.3 from Homebrew
         if: runner.os == 'macOS'
+        timeout-minutes: 8
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
@@ -614,9 +660,10 @@ jobs:
       # Only the README's prerequisites: no setup-haxe, and no Neko before the
       # build, which downloads it through Lix (wordpresshx-sdk-plan.6.71).
       - name: Install Lix and Haxe 4.3.7 as the README's prerequisites say
+        timeout-minutes: 8
         run: |
-          npm install --global lix@15.12.4
-          lix install haxe 4.3.7 --global
+          bash scripts/ci/fetch.sh npm install --global lix@15.12.4
+          bash scripts/ci/fetch.sh lix install haxe 4.3.7 --global
           if [[ -e "${HOME}/haxe/neko" ]]; then
             echo "Lix's Neko is already installed; this job must start without it" >&2
             exit 1
@@ -633,6 +680,7 @@ jobs:
       # byte for byte. The project's .wphx folder (compiler caches) stays out.
       - name: Upload the record and the build
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 5
         with:
           name: cross-platform-${{ runner.os }}
           path: |
@@ -653,8 +701,10 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        timeout-minutes: 6
       - name: Download the Linux and macOS records
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 5
         with:
           pattern: cross-platform-*
           path: ${{ runner.temp }}/cross-platform

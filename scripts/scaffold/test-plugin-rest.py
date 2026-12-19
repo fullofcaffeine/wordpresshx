@@ -1483,7 +1483,9 @@ class WordPressLane:
     def start(self, package: Path, scratch: Path) -> str:
         subprocess.run([sys.executable, str(ROOT / "scripts/docker/check-image-lock.py")], check=True, stdout=sys.stderr)
         self.down()
-        self.run("pull", "mariadb", "wordpress-mariadb", capture=False)
+        subprocess.run(
+            ["bash", str(ROOT / "scripts/ci/fetch.sh"), *self.compose, "pull", "mariadb", "wordpress-mariadb"], check=True, stdout=sys.stderr
+        )
         subprocess.run([sys.executable, str(ROOT / "scripts/wordpress/verify-distribution.py")], check=True, stdout=sys.stderr)
         self.run("up", "--detach", "--wait", "--wait-timeout", "180", "mariadb", "wordpress-mariadb", capture=False)
         exec_prefix = " ".join(f"'{part}'" for part in [*self.compose, "exec", "--no-TTY", "wordpress-mariadb"])

@@ -116,7 +116,7 @@ class IdeConfiguration {
 		return try {
 			final arguments = PluginMarkupCompiler.ideArguments(context, API, MARKUP_OUTPUT);
 			arguments == null ? serverInstead("The markup configuration types the markup package " + pack +
-				" once it has a Haxe module") : hxmlLines(arguments);
+				" once it has a Haxe module") : hxmlLines(IDE_DEFINE.concat(arguments));
 		} catch (failure:CliFailure) {
 			serverInstead("The markup configuration of " + pack + " is not available: " + failure.message);
 		}

@@ -28,7 +28,7 @@ python3 "${package_root}/scripts/verify-dependency-lock.py"
 
 (
   cd "${package_root}"
-  lix --silent download
+  bash "${repository_root}/scripts/ci/fetch.sh" lix --silent download
 )
 
 (

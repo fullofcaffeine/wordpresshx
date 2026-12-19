@@ -31,7 +31,7 @@ python3 "${package_root}/scripts/verify-dependency-lock.py" --metadata-only
 python3 "${package_root}/scripts/verify-hxx-profile.py"
 (
   cd "${package_root}"
-  lix --silent download
+  bash "${repository_root}/scripts/ci/fetch.sh" lix --silent download
 )
 # A changed catalog reaches every module that uses it on a warm compile server.
 python3 "${package_root}/scripts/test-warm-hxx-profile.py"
@@ -223,7 +223,7 @@ docker run --rm \
   sh -eu -c '
     test "$(node --version)" = "v22.17.0"
     test "$(npm --version)" = "10.9.2"
-    npm ci --ignore-scripts --no-audit --no-fund
+    bash /repo/scripts/ci/fetch.sh npm ci --ignore-scripts --no-audit --no-fund
     node ./verify-hxx.mjs /repo/packages/gutenberg "$1" "$2"
   ' _ "${container_build_root}" "${container_replay_root}"
 

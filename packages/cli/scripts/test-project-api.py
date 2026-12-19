@@ -3890,6 +3890,15 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "`fixture.markup.SyncNotice.plain(settings:fixture.notices.SyncSettings):ServerMarkup`, but the markup package "
         "declares `fixture.markup.SyncNotice.plain` as `(settings:fixture.notices.SyncSettings) -> String`" + PLANNED,
     ),
+    # A typed admin link outside the markup package, which the stock compile types in full. (The compile of the
+    # markup package checks its own calls: check_admin_urls.)
+    "AdminUrlOutsideMarkup": (
+        10,
+        "SettingsPage.url(SyncSettings)",
+        "WPHX7703: `SettingsPage.url` is called in `negative.AdminUrlOutsideMarkup`, outside the markup package "
+        "`fixture.markup`, and only markup in that package writes the link it gives into HTML. Fix: Move this "
+        "`SettingsPage.url` call into a function of `fixture.markup`.",
+    ),
 }
 
 NEGATIVE_HELPERS = {"NegativeTitles", "NegativeTodo", "NegativeTodos", "NegativeSettings", "NegativeNote"}
@@ -4352,6 +4361,313 @@ def check_block_wrapper_roots(scratch: Path) -> int:
         ):
             raise SystemExit(f"block root fixture {name}: unexpected error:\n{first.group(0)}")
     return len(cases)
+
+
+# SettingsPage.url, PostTypes.listUrl and PostTypes.newUrl expand in the reflaxe.php compile of the markup package,
+# which wphx gives the plan's page slugs and post type names. These fixtures are compiled as that compile types them:
+# with the HXX parser (Lix shim from packages/hxx), the defines below as the plan of a plugin `link-board`, and,
+# for the positive one, reflaxe.php itself, as PluginMarkupCompiler runs it.
+ADMIN_URLS = PACKAGE / "test/admin-urls"
+ADMIN_URL_DEFINES = [
+    "-D",
+    "wordpress-hx-settings-pages=adminurls.LinkSettings=link-board;adminurls.AdvancedSettings=link-board-advanced",
+    "-D",
+    "wordpress-hx-post-types=adminurls.Task=link_board_task",
+    "-D",
+    "wordpress-hx-markup-lane=adminurls.markup",
+]
+# The markup module compiled: (the file and line of the error, the text its range covers, the message), written by hand.
+ADMIN_URL_NEGATIVE = {
+    "SettingsNotListed": (
+        "markup/SettingsNotListed.hx",
+        10,
+        "SpareSettings",
+        "WPHX7327: `SettingsPage.url` names the class `adminurls.SpareSettings`, which `settings` of `WordPress.plugin` "
+        "does not list as a settings class. Fix: Add `SettingsPage.of(SpareSettings)` to `settings`.",
+    ),
+    "PostTypeNotDeclared": (
+        "markup/PostTypeNotDeclared.hx",
+        10,
+        "Note",
+        "WPHX7980: `PostTypes.newUrl` post type `Note` names the class `adminurls.Note`, which `postTypes` of "
+        "`WordPress.plugin` does not declare as a post type. Fix: Add `PostTypes.of(Note)` to `postTypes`, or name `Post` or "
+        "`Page`.",
+    ),
+    # The variable holds LinkSettings, which the fix names.
+    "SettingsClassVariable": (
+        "markup/SettingsClassVariable.hx",
+        11,
+        "page",
+        "WPHX7050: `SettingsPage.url` is given `page`, not the name of a class, so the page is not known when the plugin is "
+        "built. Fix: Pass the class by its name, such as `SettingsPage.url(LinkSettings)`.",
+    ),
+    "PostTypeByString": (
+        "markup/PostTypeByString.hx",
+        9,
+        '"Task"',
+        'WPHX7981: `PostTypes.listUrl` post type `"Task"` names a post type by string. Fix: Replace it with a post type '
+        "class of the plugin, `Post` or `Page`.",
+    ),
+    # Project code outside the markup package, which only the markup compile types, because markup calls it.
+    "ThroughShortcut": (
+        "Shortcuts.hx",
+        9,
+        "SettingsPage.url(LinkSettings)",
+        "WPHX7703: `SettingsPage.url` is called in `adminurls.Shortcuts`, outside the markup package `adminurls.markup`, "
+        "and only markup in that package writes the link it gives into HTML. Fix: Move this `SettingsPage.url` call into "
+        "a function of `adminurls.markup`.",
+    ),
+}
+# (URL, kept), each what an `admin_url` filter returns, written from the run-time rule of CheckedUrl.PATTERN: a URL
+# is kept when it starts with https://, http:// (in any letter case), a single / (not //) or #, holds only the bytes
+# that esc_url keeps (letters, digits, -~+_.?#=!&;,/:%@$|*'()[] and bytes from 0x80) and no %0a, %0d or &#, and
+# is at most 4,096 bytes long. A refused one must reach esc_url as "".
+URL_RULE_CASES = [
+    ("http://example.test/wp-admin/options-general.php?page=link-board", True),
+    ("https://example.test/blog/wp-admin/edit.php?post_type=link_board_task", True),
+    ("https://example.test/a?b=1&c=2&amp;d='e'(f)*[g]~h|i$j@k!l;m,n+o%20p%0b", True),
+    ("HTTPS://EXAMPLE.TEST/A", True),
+    ("HtTp://example.test", True),
+    ("https://", True),
+    ("/wp-admin/options-general.php?page=link-board", True),
+    ("/", True),
+    ("/ünïcödé", True),
+    ("/x\u2028y", True),  # LINE SEPARATOR, Unicode whitespace outside ASCII: bytes from 0x80 are kept
+    ("#", True),
+    ("#section", True),
+    ("/&sol;other.test/x", True),  # a named reference: esc_url writes its & as &#038;, so it stays text
+    ("", False),
+    ("//other.test/x", False),
+    ("/\\other.test", False),
+    ("https://example.test\\x", False),
+    ("javascript:alert(1)", False),
+    ("JaVaScRiPt:alert(1)", False),
+    ("data:text/html,x", False),
+    ("mailto:a@example.test", False),
+    ("?page=link-board", False),
+    ("options-general.php?page=link-board", False),
+    ("example.test/x", False),
+    ("ftp://example.test", False),
+    ("https://a b", False),
+    ("https://a\tb", False),
+    ("http://example.test/wp-admin/\n", False),
+    ("http://example.test/wp-admin/\r\njavascript:alert(1)", False),
+    (" /x", False),
+    (" /x", False),  # NO-BREAK SPACE first: none of the four starts
+    ("\x00/x", False),
+    ("/x\x00", False),
+    ("/x\x1f", False),
+    ("/x\x7f", False),
+    # Bytes that Url.literal admits but esc_url deletes or a browser decodes, so that the link would become //host.
+    ('/"/other.test/x', False),
+    ("/</other.test/x", False),
+    ("/{/other.test/x", False),
+    ("/^/other.test/x", False),
+    ("/`/other.test/x", False),
+    ("/%0a/other.test/x", False),
+    ("/%0D/other.test/x", False),
+    ("/&#47;other.test/x", False),
+    ("/&#x2f;other.test/x", False),
+    ("/&#9;/other.test/x", False),
+    ("/&#92;other.test/x", False),
+    ("/" + "a" * 4095, True),
+    ("/" + "a" * 4096, False),
+]
+# Values that Haxe strings cannot hold, run in PHP only: bytes that are not UTF-8, which PCRE without the `u` flag
+# reads as bytes, so they neither make preg_replace fail (null) nor are refused for that; and a value of 2 MB, which
+# the length bound refuses without reaching PCRE's backtracking limit.
+URL_RULE_BYTE_CASES = [
+    (b"/x\xff\xfe", True),
+    (b"javascript:\xff", False),
+    (b"/" + b"a" * 2_000_000, False),
+    (b"/" + b"a" * 2_000_000 + b" ", False),
+]
+
+ADMIN_URL_RUNNER = r"""<?php
+declare(strict_types=1);
+
+namespace {
+    // Stand-ins for WordPress: admin_url() gives the site's admin URL and the path, or what a filter returned,
+    // which may be another type than a string.
+    $GLOBALS['admin_base'] = 'http://example.test/wp-admin/';
+    $GLOBALS['admin_filtered'] = null;
+    $GLOBALS['admin_filtering'] = false;
+    $GLOBALS['admin_paths'] = array();
+    $GLOBALS['escaped_urls'] = array();
+
+    /** @return mixed */
+    function admin_url(string $path = '', string $scheme = 'admin') {
+        $GLOBALS['admin_paths'][] = $path;
+        return $GLOBALS['admin_filtering'] ? $GLOBALS['admin_filtered'] : $GLOBALS['admin_base'] . $path;
+    }
+
+    function esc_url(string $url): string {
+        $GLOBALS['escaped_urls'][] = $url;
+        return htmlspecialchars($url, ENT_QUOTES);
+    }
+
+    function esc_html(string $text): string {
+        return htmlspecialchars($text, ENT_QUOTES);
+    }
+
+    /** What reaches esc_url for the eight links, when admin_url() returns $value: one verdict. */
+    function verdict($value): string {
+        $links = 'Link\\Board\\Markup\\Hx_9_adminurls_6_markup_5_Links';
+        $GLOBALS['admin_filtering'] = true;
+        $GLOBALS['admin_filtered'] = $value;
+        $GLOBALS['escaped_urls'] = array();
+        $links::settings(1);
+        $links::tasks('x');
+        $links::core('x');
+        $seen = array_values(array_unique($GLOBALS['escaped_urls']));
+        if (count($GLOBALS['escaped_urls']) !== 8 || count($seen) !== 1) {
+            return 'mixed';
+        }
+        return '' === $seen[0] ? 'rejected' : ($value === $seen[0] ? 'kept' : 'changed');
+    }
+
+    require $argv[1];
+    $links = 'Link\\Board\\Markup\\Hx_9_adminurls_6_markup_5_Links';
+    $result = array('markup' => array($links::settings(2), $links::tasks('All <tasks>'), $links::core('Posts')), 'paths' => $GLOBALS['admin_paths']);
+    // A site served from a subdirectory over HTTPS.
+    $GLOBALS['admin_base'] = 'https://example.test/blog/wp-admin/';
+    $GLOBALS['escaped_urls'] = array();
+    $links::settings(1);
+    $links::tasks('x');
+    $links::core('x');
+    $result['subdirectory'] = $GLOBALS['escaped_urls'];
+    // An admin_url filter that returns each URL of the file.
+    $result['verdicts'] = array();
+    foreach (file($argv[2], FILE_IGNORE_NEW_LINES) as $line) {
+        $result['verdicts'][] = verdict((string) hex2bin(substr($line, 1)));
+    }
+    // A filter that returns no string, such as one that forgets to return: an empty link, not a TypeError.
+    $result['notStrings'] = array(verdict(null), verdict(false), verdict(7), verdict(1.5));
+    echo json_encode($result, JSON_UNESCAPED_SLASHES);
+}
+"""
+
+
+def admin_url_haxe(arguments: list[str]) -> subprocess.CompletedProcess[str]:
+    lix = subprocess.run(["bash", "-c", "command -v lix"], text=True, capture_output=True, check=True).stdout.strip()
+    return subprocess.run(
+        [str(Path(lix).parent / "haxe"), "-lib", "tink_hxx", "-cp", "src", "-cp", str(API), "-cp", str(ADMIN_URLS / "src"), *arguments],
+        cwd=REPOSITORY / "packages/hxx",
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+
+def first_error(result: subprocess.CompletedProcess[str]) -> re.Match[str] | None:
+    errors = [ERROR.match(text) for text in result.stderr.splitlines() if "Warning :" not in text]
+    return next((match for match in errors if match is not None), None)
+
+
+def check_admin_urls(scratch: Path) -> int:
+    """SettingsPage.url and the post type URLs: the refusals at the class, the PHP that reflaxe.php writes for the
+    positive fixture (reviewed golden), and what that PHP links to for each value an `admin_url` filter can give,
+    on the host's PHP and in the pinned PHP 7.4 and 8.4 images, against verdicts written by hand."""
+    markup = [
+        "-D",
+        "reflaxe_php_profile=php74-modern-v1",
+        *ADMIN_URL_DEFINES,
+        "--macro",
+        "wordpress.hx.hxx.ServerHxx.enable()",
+    ]
+    fixtures = sorted(path.stem for path in (ADMIN_URLS / "src/adminurls/markup").glob("*.hx"))
+    if fixtures != sorted(["Links", *ADMIN_URL_NEGATIVE]):
+        raise SystemExit(f"admin URL fixtures and expectations differ: {fixtures}")
+    for name, (relative, line, token, message) in ADMIN_URL_NEGATIVE.items():
+        result = admin_url_haxe([f"adminurls.markup.{name}", *markup, "--no-output"])
+        first = first_error(result)
+        if result.returncode == 0 or first is None:
+            raise SystemExit(f"admin URL fixture {name}: a positioned error was expected:\n{result.stderr}")
+        path = ADMIN_URLS / "src/adminurls" / relative
+        covered = path.read_text(encoding="utf-8").splitlines()[line - 1][int(first["start"] or 1) - 1 : int(first["end"] or 1) - 1]
+        if (Path(first["path"]).resolve(), int(first["line"]), covered, first["message"]) != (path.resolve(), line, token, message):
+            raise SystemExit(f"admin URL fixture {name}: unexpected error:\n{first.group(0)}")
+    # Without the plan's names, the editor's compile of the markup package (-D wordpress-hx-ide) types a call and checks
+    # only its form; any other compile without them is a defect of wphx, not a silent empty link.
+    without_plan = ["adminurls.markup.SettingsNotListed", "-D", "reflaxe_php_profile=php74-modern-v1", "--macro",
+                    "wordpress.hx.hxx.ServerHxx.enable()", "--no-output"]  # fmt: skip
+    editor = admin_url_haxe([*without_plan, "-D", "wordpress-hx-ide"])
+    if editor.returncode != 0:
+        raise SystemExit(f"the editor's markup compile should type an admin URL without the plan's names:\n{editor.stderr}")
+    defect = admin_url_haxe(without_plan)
+    if defect.returncode == 0 or "WPHX7015: wphx compiled the markup package without the settings pages and post types of the plan" not in defect.stderr:
+        raise SystemExit(f"a markup compile without the plan's names should stop as a defect:\n{defect.stderr}")
+    # The positive fixture through reflaxe.php, with PluginMarkupCompiler's arguments.
+    reflaxe = subprocess.run(["haxelib", "libpath", "reflaxe:4.0.0-beta"], text=True, capture_output=True, check=True).stdout.strip()
+    graph = scratch / "admin-urls-graph"
+    compiled = admin_url_haxe(
+        [
+            "-cp", str(REPOSITORY / "compiler/reflaxe.php/src"), "-cp", str(Path(reflaxe) / "src"),
+            "-D", "reflaxe=4.0.0-beta", "--macro", 'nullSafety("reflaxe")', "--macro", "reflaxe.ReflectCompiler.Start()",
+            "-D", f"reflaxe_php_source_root={ADMIN_URLS / 'src'}", "-D", f"reflaxe_php_output={graph}",
+            "-D", "reflaxe_php_library", "-D", "reflaxe_php_namespace=Link\\Board\\Markup", "-D", "wordpress-hx-project-id=link-board",
+            *markup, "adminurls.markup.Links", "--macro", "reflaxe.php.compiler.CompilerInit.Start()",
+        ]
+    )  # fmt: skip
+    generated = graph / "modules/9_adminurls/6_markup/5_Links/5_Links.php"
+    if compiled.returncode != 0 or not generated.is_file():
+        raise SystemExit(f"the admin URL fixture did not compile through reflaxe.php:\n{compiled.stderr}")
+    expected_php = (ADMIN_URLS / "expected/Links.php").read_text(encoding="utf-8")
+    if generated.read_text(encoding="utf-8") != expected_php:
+        raise SystemExit(f"generated admin URL PHP differs from the reviewed golden:\n{generated.read_text(encoding='utf-8')}")
+    # The run-time rule is stricter than Url.literal's: Url.literal, in the Haxe macro interpreter, admits every URL
+    # that it keeps.
+    cases = scratch / "admin-url-cases"
+    cases.mkdir()
+    (cases / "haxe.hex").write_text("".join("u" + url.encode("utf-8").hex() + "\n" for url, _ in URL_RULE_CASES), encoding="ascii")
+    probe = subprocess.run(
+        ["haxe", "-cp", str(REPOSITORY / "packages/hxx/src"), "-cp", str(ADMIN_URLS / "probe"), "--macro",
+         f"UrlRuleProbe.run('{cases / 'haxe.hex'}')"],
+        text=True, capture_output=True, check=False,
+    )  # fmt: skip
+    literal = probe.stdout.splitlines()
+    if probe.returncode != 0 or len(literal) != len(URL_RULE_CASES):
+        raise SystemExit(f"the Url.literal probe failed:\n{probe.stdout}{probe.stderr}")
+    for (url, kept), verdict in zip(URL_RULE_CASES, literal):
+        if kept and verdict != "kept":
+            raise SystemExit(f"{url!r}: the run-time rule keeps it, but Url.literal does not")
+    php_cases = [url.encode("utf-8") for url, _ in URL_RULE_CASES] + [url for url, _ in URL_RULE_BYTE_CASES]
+    (cases / "urls.hex").write_text("".join("u" + url.hex() + "\n" for url in php_cases), encoding="ascii")
+    (cases / "Links.php").write_bytes(generated.read_bytes())
+    (cases / "run-links.php").write_text(ADMIN_URL_RUNNER, encoding="utf-8")
+    admin = "http://example.test/wp-admin/"
+    subdirectory = "https://example.test/blog/wp-admin/"
+    paths = [
+        "options-general.php?page=link-board",
+        "options-general.php?page=link-board-advanced",
+        "edit.php?post_type=link_board_task",
+        "post-new.php?post_type=link_board_task",
+        # Core's post types: WordPress's Posts menu links edit.php and post-new.php without post_type.
+        "edit.php",
+        "post-new.php",
+        "edit.php?post_type=page",
+        "post-new.php?post_type=page",
+    ]
+    check_php_runs(
+        cases,
+        ["run-links.php", "Links.php", "urls.hex"],
+        {
+            "markup": [
+                f'<span>2 links wait. <a href="{admin}options-general.php?page=link-board">Settings</a> '
+                f'<a href="{admin}options-general.php?page=link-board-advanced">Advanced</a></span>',
+                f'<p><a href="{admin}edit.php?post_type=link_board_task">All &lt;tasks&gt;</a> '
+                f'<a href="{admin}post-new.php?post_type=link_board_task">Add a task</a></p>',
+                f'<p><a href="{admin}edit.php">Posts</a> <a href="{admin}post-new.php">Add a post</a> '
+                f'<a href="{admin}edit.php?post_type=page">Pages</a> <a href="{admin}post-new.php?post_type=page">Add a page</a></p>',
+            ],
+            "paths": paths,
+            "subdirectory": [subdirectory + path for path in paths],
+            "verdicts": ["kept" if kept else "rejected" for _, kept in URL_RULE_CASES + URL_RULE_BYTE_CASES],
+            "notStrings": ["rejected", "rejected", "rejected", "rejected"],
+        },
+        "the admin URL markup",
+    )
+    return len(ADMIN_URL_NEGATIVE) + 1
 
 
 def check_markup_loaded_control(scratch: Path) -> None:
@@ -4955,7 +5271,7 @@ def check_php_runs(directory: Path, files: list[str], expected: dict[str, object
         # not cached yet. Pull it here and refuse to pull below, so the run's
         # stderr holds only what PHP wrote.
         if subprocess.run(["docker", "image", "inspect", image], capture_output=True, check=False).returncode != 0:
-            subprocess.run(["docker", "pull", "--quiet", image], capture_output=True, check=True)
+            subprocess.run(["bash", str(PACKAGE.parents[1] / "scripts/ci/fetch.sh"), "docker", "pull", "--quiet", image], stdout=subprocess.DEVNULL, check=True)
         runs.append(
             (
                 image,
@@ -7770,6 +8086,7 @@ def check_error_codes() -> None:
     expected = [message for _, _, message in NEGATIVE_CASES.values()]
     expected += [message for _, _, message, _ in GENERATED_NEGATIVES.values()]
     expected += [BLOCK_ROOT_MESSAGE.format(name=name, returned=returned) for name, returned in BLOCK_ROOT_RETURNED.items()]
+    expected += [message for _, _, _, message in ADMIN_URL_NEGATIVE.values()]
     for message in expected:
         text = message.pattern if isinstance(message, re.Pattern) else message
         coded = codes.CODED.match(text)
@@ -7826,6 +8143,7 @@ def main() -> None:
         check_markup_inline_control(scratch)
         check_theme_renders_control(scratch)
         block_root_errors = check_block_wrapper_roots(scratch)
+        admin_url_errors = check_admin_urls(scratch)
         check_uninstall_adapter(scratch)
         check_i18n_fallback()
         check_positive(scratch, "fixture.hooks.Site", "hooks-plan.json")
@@ -7861,7 +8179,8 @@ def main() -> None:
         f"{len(STUB_SCAN_CASES) + len(STUB_ORDER_CASES)} stub scan cases, "
         f"{len(REDECLARED_WARNINGS)} positioned warnings of re-declared core hooks, "
         f"{len(SIDEBAR_HINT_WARNINGS)} of a sidebar post type in quotes, "
-        f"{len(BLOCK_ROOT_POSITIVE)} render functions with a block wrapper root and {block_root_errors} without"
+        f"{len(BLOCK_ROOT_POSITIVE)} render functions with a block wrapper root and {block_root_errors} without, "
+        f"{admin_url_errors} refused admin URLs and {len(URL_RULE_CASES) + len(URL_RULE_BYTE_CASES)} admin_url results checked"
     )
 
 

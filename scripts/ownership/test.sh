@@ -37,7 +37,7 @@ fi
 docker info >/dev/null
 (
   cd packages/cli
-  lix --silent download
+  bash "${repository_root}/scripts/ci/fetch.sh" lix --silent download
 )
 bash packages/cli/scripts/check-ownership-haxe.sh
 haxelib run formatter --check \

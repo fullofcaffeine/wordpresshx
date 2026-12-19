@@ -8,12 +8,17 @@ package wordpress.hx.output;
 	`Url.literal` creates one from a URL literal it checks at compile time.
 	There is no constructor and no conversion from `String`.
 
-	One other producer exists, in generated PHP rather than Haxe: the template
-	reader of a theme declared with `WordPress.theme` gives a template record's
-	`link` (`get_permalink()`) and `homeUrl` (`home_url( '/' )`) fields as this
-	type. It checks each URL at run time with the rule of `Url.literal`, and
-	gives `""` for any URL that fails it, such as a `javascript:` or a
-	protocol-relative `//host` URL from a filter (ADR-012, amendment of
-	2026-12-18). A run-time validator that Haxe code can call is future work.
+	The SDK makes one more kind at run time, in generated PHP, from a URL
+	that WordPress makes and that a filter can change. `SettingsPage.url`,
+	`PostTypes.listUrl` and `PostTypes.newUrl` give the URL of one admin
+	screen of the plugin from WordPress's `admin_url()`. The template reader
+	of a theme declared with `WordPress.theme` gives a template record's
+	`link` (`get_permalink()`) and `homeUrl` (`home_url( '/' )`) fields. Both
+	check the URL with one rule, stricter than `Url.literal`'s, which
+	`esc_url` and the browser cannot turn into another kind of link: a URL
+	that fails it, such as a `javascript:` or `//host` URL from a filter,
+	becomes `""` (`wordpress.hx.output._internal.UrlRule`; ADR-012,
+	amendments of 2026-12-18). A run-time validator that application code
+	can call on any `String` is future work.
 **/
 abstract ValidatedUrl(String) {}

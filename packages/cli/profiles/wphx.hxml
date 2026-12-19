@@ -13,6 +13,8 @@
 -resource project-api/wordpresshx/NoticeType.hx@wordpresshx-project-api/wordpresshx/NoticeType.hx
 -resource project-api/wordpresshx/AdminScreen.hx@wordpresshx-project-api/wordpresshx/AdminScreen.hx
 -resource project-api/wordpresshx/TemplateSlot.hx@wordpresshx-project-api/wordpresshx/TemplateSlot.hx
+-resource project-api/wordpresshx/_internal/AdminUrl.hx@wordpresshx-project-api/wordpresshx/_internal/AdminUrl.hx
+-resource project-api/wordpresshx/_internal/AdminUrlMacros.hx@wordpresshx-project-api/wordpresshx/_internal/AdminUrlMacros.hx
 -resource project-api/wordpresshx/_internal/BlockWrapperRoot.hx@wordpresshx-project-api/wordpresshx/_internal/BlockWrapperRoot.hx
 -resource project-api/wordpresshx/_internal/PhpGettext.hx@wordpresshx-project-api/wordpresshx/_internal/PhpGettext.hx
 -resource project-api/wordpresshx/_internal/PluginError.hx@wordpresshx-project-api/wordpresshx/_internal/PluginError.hx

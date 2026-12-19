@@ -74,6 +74,14 @@ literal in a URL attribute or in `Url.literal` must start with `https://`,
 `http://`, a single `/`, or `#`, and must not contain an ASCII space or
 control character (U+0000 to U+0020, U+007F) or a backslash.
 
+One `ValidatedUrl` is made at run time, and checked there: the URL of one
+of a plugin's own admin screens, from WordPress's `admin_url()`
+(`SettingsPage.url`, `PostTypes.listUrl` and `PostTypes.newUrl` in the
+WordPressHx project API). The generated PHP keeps that URL only when it
+passes a rule stricter than `Url.literal`'s, and gives `""` otherwise
+(`wordpress.hx.output._internal.CheckedUrl`; ADR-012, amendment of
+2026-12-18).
+
 Markup can choose between branches and repeat a body for each item of a
 list:
 

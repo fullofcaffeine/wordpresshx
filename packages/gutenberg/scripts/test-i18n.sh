@@ -59,7 +59,7 @@ if [[ ! -f "${genes_root}/genes/Register.hx" ]] \
 	|| [[ ! -f "${helder_root}/helder/Set.hx" ]]; then
 	(
 		cd "${package_root}"
-		lix --silent download
+		bash "${repository_root}/scripts/ci/fetch.sh" lix --silent download
 	)
 fi
 python3 "${package_root}/scripts/verify-dependency-lock.py" --metadata-only
@@ -141,7 +141,7 @@ docker run --rm \
 	sh -eu -c '
 		test "$(node --version)" = "v22.17.0"
 		test "$(npm --version)" = "10.9.2"
-		npm ci --ignore-scripts --no-audit --no-fund
+		bash /repo/scripts/ci/fetch.sh npm ci --ignore-scripts --no-audit --no-fund
 		for root in "$1" "$2"; do
 			ln -s /tooling/node_modules "${root}/node_modules"
 			(
