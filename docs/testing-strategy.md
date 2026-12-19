@@ -302,8 +302,8 @@ optimized.
 | --- | --- | --- |
 | R0 focused/editor | The active semantic owner selected from the manifest | Contract architecture first/repeat sample: 0.10s/0.04s |
 | R1 local smoke | A representative surface tracer, normally the focused owner followed by its real vertical | WordPress PHP emitter/native caller first/repeat: 3.07s/2.49s |
-| R2 required pull request | All current required workflow jobs plus the repository bootstrap | Local repository policy first/repeat: 86.82s/71.35s; hosted topology currently runs every workflow |
-| R3 affected extended | Exact WordPress, browser, package, adoption, and platform owners selected by risk | Not yet separated from R2; individual workflows are manually dispatchable |
+| R2 required pull request | The repository bootstrap, security and license jobs, and the other jobs that the change can affect | Local repository policy first/repeat: 86.82s/71.35s; hosted, a pull request runs only the jobs its changed files can affect |
+| R3 affected extended | Exact WordPress, browser, package, adoption, and platform owners selected by risk | Chosen per pull request from its changed paths (see below); individual workflows are manually dispatchable |
 | R4 main full | Every current-primary hosted workflow on each `main` push | Clean baseline critical path: 905s; Haxe 904s and WordPress runtime 709s |
 | R5 release | Clean final artifact, consumer install, and every claimed exact matrix | Withheld; the release-policy command proves publication remains blocked, not that a release works |
 
@@ -326,8 +326,9 @@ observation planned in `wordpresshx-sdk-plan.3.6` was dropped on 2026-12-01;
 changes to the CI layout now rest on step and lane times read from the hosted
 job logs.
 
-The current R2/R4 topology is evidence-heavy but safe: no affected selector can
-skip a job. Optimization begins with attribution and observation, not removal.
+A pull request skips the jobs and lanes that its changed files cannot affect,
+and each push to `main` still runs every one of them. [Which jobs a pull
+request runs](#which-jobs-a-pull-request-runs) states the rule and its cost.
 
 The `haxe` job in `repository.yml` runs fifteen lanes in parallel, each with
 a 15-minute timeout; on a slow runner each should still finish in about 11
@@ -366,6 +367,57 @@ The `cross-platform` jobs build `wphx` and Recipe Cards on ubuntu-24.04
 (x86_64) and on macos-15 (arm64), the macOS one in another time zone and
 locale, and `cross-platform (compare)` requires every file of `build/` and
 `dist/` to have the same bytes (`scripts/examples/test-cross-platform-build.py`).
+
+### Which jobs a pull request runs
+
+The account's runners run only a few jobs at a time. When every pull request
+started all of the about 30 jobs of `repository.yml`, each one waited two hours or more for
+its result, whatever it changed. Since `wordpresshx-4uh.19`, a pull request
+runs only the jobs and `haxe` lanes that its changed files can affect:
+
+- The `affected` job runs `scripts/ci/affected-lanes.py` on the paths that the
+  pull request changes (`git diff --name-only --no-renames`, so a moved file
+  counts at its old path and at its new one). The `RULES` table in that file is
+  the one place that maps paths to lanes. Each path takes the lanes of the
+  first rule that matches it.
+- `repository`, `security` and `license-policy` have no condition, so they run
+  on every pull request.
+- Each other job has an `if:` that reads the `affected` job's `skip` output.
+  The `haxe` job also removes the lanes in `haxe-exclude` from its matrix, and
+  is skipped as a whole when no lane is affected.
+- A push to `main`, a manual run and a merge-queue run skip nothing.
+
+The rules, in the order the script applies them:
+
+| Changed path | Runs, beyond `repository`, `security` and `license-policy` |
+| --- | --- |
+| `compiler/`, `packages/cli/src`, `packages/cli/project-api`, `packages/cli/profiles`, `packages/hxx`, `packages/gutenberg/src`, `.github/`, `scripts/ci`, any `.haxerc`, `haxe_libraries`, `package.json` or lock file | every job and lane |
+| `packages/cli/README.md`, whose table of error codes `test-project-api.py` checks | `haxe (scaffold)` |
+| one lane's own test scripts and fixtures | that lane, and every other lane that runs or imports them: `scripts/scaffold/test-theme.py` runs `haxe (scaffold-theme)`; `scripts/examples/test-quick-start.sh` runs `haxe (cli)` and `node-range`; `packages/cli/scripts/test-dev-doctor.py` runs `haxe (dev-saves)` and `node-range` |
+| scripts that only the three jobs above run, such as `scripts/security`, `scripts/hooks` and `benchmarks/` | nothing more |
+| `fixtures/`, `examples/<project>/`, `profiles/`, `generated/`, `LICENSES/`, `manifests/`, `schemas/`, `tooling/` and the test folders of `packages/`, where no earlier rule names them | every job and lane; Markdown there is test data too |
+| `docs/` and every other Markdown file | nothing more |
+| any other path | every job and lane |
+
+Shared helpers have no narrow rule, so they run every lane:
+`packages/cli/scripts/build.sh`, `test-warm-server.py`, `scripts/lib`,
+`scripts/php-quality/install.sh`, `scripts/docker` and the like. Run
+`python3 scripts/ci/affected-lanes.py --base origin/main` to see what the
+committed changes of a branch would run, and why.
+
+The cost: a pull request no longer shows that the lanes it skips still pass.
+A skip is only as right as its rule. When a rule leaves out a lane that a file
+really affects, the pull request merges without that lane, and the full run
+on `main` right after the merge is the first to fail; then fix the rule as
+well as the code. The rules stay conservative to keep this rare, and any path
+that no rule names runs everything. On a pull request, the script also fails
+when a rule names a lane that `repository.yml` does not have, or when the
+workflow has a lane that no rule names, so a new lane needs its rules before
+its pull request can pass. `scripts/ci/test-affected-lanes.py`, a step of the
+`repository` job, checks the table with hand-written cases. The
+`Output-context safety` and `Windows development service ownership` workflows
+are separate and unchanged: they still run on every pull request that changes
+more than docs.
 
 ## Executable examples
 
