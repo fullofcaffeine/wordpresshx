@@ -759,7 +759,7 @@ class PluginPlanReader {
 		}
 		if (!regularProjectFile(context, path)) {
 			throw new CliFailure("WPHX3508", label + " stylesheet " + path + " is not a regular file of the project", 6, "haxe-typing-and-plan", path, [
-				"Keep the block's stylesheet as an ordinary file, not a symbolic link, in an asset root of wordpress-hx.json."
+				"Keep the block's stylesheet as an ordinary file, not a symbolic link, named with its exact letter case, in an asset root of wordpress-hx.json."
 			]);
 		}
 	}

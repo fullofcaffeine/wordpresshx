@@ -2967,12 +2967,31 @@ final class WordPress {
 		}
 		if (declared != null && !isEditorCompile() && !isDisplayRequest()) {
 			// Only the server compile runs in the project root; a changed file types the entry point again.
-			if (!FileSystem.exists(path) || FileSystem.isDirectory(path)) {
+			if (!projectFile(path)) {
 				PluginErrors.BlockStylesheet.fail(problem + "which is not a file", example, expression.pos);
 			}
 			Context.registerModuleDependency(Context.getLocalModule(), FileSystem.fullPath(path));
 		}
 		return path;
+	}
+
+	/**
+		Whether `path`, from the project root (the working directory of the
+		compiles that check project files), names a file through directories,
+		each name with its exact letter case: a file system that ignores case,
+		as macOS and Windows do by default, would accept `Card.css` for
+		`card.css`, which wphx's plan reader and a build on Linux then refuse.
+	**/
+	static function projectFile(path:String):Bool {
+		final parts = path.split("/");
+		var current = ".";
+		for (index in 0...parts.length) {
+			if (!FileSystem.isDirectory(current) || FileSystem.readDirectory(current).indexOf(parts[index]) < 0) {
+				return false;
+			}
+			current = current + "/" + parts[index];
+		}
+		return !FileSystem.isDirectory(current);
 	}
 
 	/** The last name in `expression` as written, such as `Card` in `blocks.Card`, or `fallback` when it is no name. */

@@ -866,7 +866,7 @@ def build_external(cli: list[str], project: Path) -> dict[str, object]:
 # another file, or at a slot that a generated template fills, stops the build before anything is written.
 EXTERNAL_ENTRY = '{"path":"assets/templates/single.php","slot":"single"}'
 EXTERNAL_TAMPERING = (
-    # A file of the build's own output, which the build would copy over itself.
+    # A source in the build's own output, outside the asset roots.
     ('{"path":"build/wordpress/quiet-press/functions.php","slot":"single"}', "theme single external template is not the path of a .php file in an asset root"),
     ('{"path":"assets/../src/quiet/press/Site.php","slot":"single"}', "theme single external template is not the path of a .php file in an asset root"),
     ('{"path":"assets/theme.css","slot":"single"}', "theme single external template is not the path of a .php file in an asset root"),

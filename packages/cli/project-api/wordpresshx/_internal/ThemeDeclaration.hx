@@ -594,30 +594,11 @@ class ThemeDeclaration {
 			PluginErrors.ExternalTemplatePath.fail(problem + "which is not a relative path of a `.php` file", example, position);
 		}
 		if (declared != null) {
-			if (!projectFile(path)) {
+			if (!WordPress.projectFile(path)) {
 				PluginErrors.ExternalTemplateMissing.fail(problem + "which is not a file", path, position);
 			}
 			Context.registerModuleDependency(Context.getLocalModule(), FileSystem.fullPath(path));
 		}
-	}
-
-	/**
-		Whether `path`, from the project root (the typing compile's working
-		directory), names a file through directories, each name with its exact
-		letter case: a file system that ignores case, as macOS and Windows
-		do by default, would accept `Single.php` for `single.php`, which a
-		build on Linux then refuses.
-	**/
-	static function projectFile(path:String):Bool {
-		final parts = path.split("/");
-		var current = ".";
-		for (index in 0...parts.length) {
-			if (!FileSystem.isDirectory(current) || FileSystem.readDirectory(current).indexOf(parts[index]) < 0) {
-				return false;
-			}
-			current = current + "/" + parts[index];
-		}
-		return !FileSystem.isDirectory(current);
 	}
 
 	/** The slot of a `Templates.of` or `Templates.external` call: a `TemplateSlot` constructor written in place. */
@@ -1071,7 +1052,7 @@ class ThemeDeclaration {
 			PluginErrors.ThemeStylesheet.fail(problem + "which is outside " + listed, example, expression.pos);
 		}
 		if (declared != null) {
-			if (!FileSystem.exists(path) || FileSystem.isDirectory(path)) {
+			if (!WordPress.projectFile(path)) {
 				PluginErrors.ThemeStylesheet.fail(problem + "which is not a file", example, expression.pos);
 			}
 			Context.registerModuleDependency(Context.getLocalModule(), FileSystem.fullPath(path));

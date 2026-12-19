@@ -162,7 +162,7 @@ class ThemePlanReader {
 		}
 		if (!PluginPlanReader.regularProjectFile(context, path)) {
 			throw new CliFailure("WPHX3301", label + " " + path + " is not a regular file of the project", 6, "haxe-typing-and-plan", path, [
-				"Keep the template as an ordinary file, not a symbolic link, in an asset root of wordpress-hx.json."
+				"Keep the template as an ordinary file, not a symbolic link, named with its exact letter case, in an asset root of wordpress-hx.json."
 			]);
 		}
 	}
