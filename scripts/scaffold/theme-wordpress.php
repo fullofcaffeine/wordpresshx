@@ -19,6 +19,8 @@
  *                              primary location and a custom logo, and give
  *                              the post <post> a featured image, as
  *                              Appearance > Menus, Customize and the editor do
+ *   registered                 the menu locations and theme supports that the
+ *                              active theme registered on after_setup_theme
  *   themecheck <stylesheet>    run the Theme Check plugin, copied unactivated
  *                              to wp-content/plugins/theme-check, against the
  *                              theme, as its own `wp theme-check run` does
@@ -27,7 +29,7 @@
 declare(strict_types=1);
 
 if ($argc < 2) {
-	fwrite(STDERR, "usage: theme-wordpress.php serve|install|activate|seed|front|decorate|delete|themecheck ...\n");
+	fwrite(STDERR, "usage: theme-wordpress.php serve|install|activate|seed|front|decorate|registered|delete|themecheck ...\n");
 	exit(2);
 }
 
@@ -215,7 +217,29 @@ if ($mode === 'front') {
 	exit(0);
 }
 
+if ($mode === 'registered') {
+	$supports = array();
+	foreach (array('title-tag', 'automatic-feed-links', 'custom-logo', 'post-thumbnails', 'wp-block-styles', 'responsive-embeds', 'custom-header', 'custom-background') as $feature) {
+		$supports[$feature] = current_theme_supports($feature);
+	}
+	$html5 = get_theme_support('html5');
+	wphx_print(
+		array(
+			'stylesheet' => get_stylesheet(),
+			'menus' => get_registered_nav_menus(),
+			'supports' => $supports,
+			'html5' => is_array($html5) ? array_values($html5[0]) : $html5,
+		)
+	);
+	exit(0);
+}
+
 if ($mode === 'decorate') {
+	// As Appearance > Menus does, a menu goes only to a location that the active theme registered.
+	if (!array_key_exists('primary', get_registered_nav_menus())) {
+		fwrite(STDERR, "the active theme registers no primary menu location\n");
+		exit(1);
+	}
 	require_once ABSPATH . 'wp-admin/includes/image.php';
 	require_once ABSPATH . 'wp-admin/includes/nav-menu.php';
 	$post = (int) $argv[2];

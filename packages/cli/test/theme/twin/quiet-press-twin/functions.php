@@ -12,7 +12,7 @@ add_action(
 	function () {
 		add_theme_support( 'title-tag' );
 		add_theme_support( 'automatic-feed-links' );
-		add_theme_support( 'html5', array( 'comment-form', 'comment-list', 'search-form', 'gallery', 'caption', 'style', 'script', 'navigation-widgets' ) );
+		add_theme_support( 'html5', array( 'comment-form', 'comment-list', 'search-form', 'gallery', 'caption', 'navigation-widgets' ) );
 		add_theme_support( 'custom-logo' );
 		add_theme_support( 'post-thumbnails' );
 		add_theme_support( 'wp-block-styles' );

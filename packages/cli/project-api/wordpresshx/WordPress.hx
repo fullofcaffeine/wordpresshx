@@ -483,14 +483,15 @@ final class MenuLocations {
 		One menu location. `location` is its name, which a record reads as a
 		field (`final primary:TemplateTagHtml;`) and Appearance > Menus keeps
 		the assignment under; `description` is what Appearance > Menus shows
-		for it, and the label of the `<nav>` around it. Without `fallback`, the
-		location shows nothing while no menu is assigned; with `PageList`, it
-		shows the site's pages.
+		for it, and the label of the `<nav>` around its menu. Without
+		`fallback`, the location shows nothing while no menu is assigned; with
+		`PageList`, it shows the site's pages, in a `<nav>` without a label
+		(`wp_page_menu()` takes none).
 
 		The generated `functions.php` registers it with `register_nav_menus`,
-		and the template reader renders it with `wp_nav_menu`, in a `<nav>`
-		labelled with the description. A location that no header, footer or
-		`NotFound` function reads is a compile error (`WPHX8018`).
+		and the template reader renders it with `wp_nav_menu`. A location for
+		which no record of the header, the footer or `NotFound` has a field is
+		a compile error (`WPHX8018`).
 	**/
 	public static macro function of(?location:ExprOf<String>, ?description:ExprOf<String>, ?fallback:ExprOf<MenuFallback>):ExprOf<MenuLocationRegistration> {
 		return wordpresshx._internal.ThemeDeclaration.collectMenu(location, description, fallback);

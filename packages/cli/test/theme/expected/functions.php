@@ -15,14 +15,14 @@ require_once __DIR__ . '/includes/autoload.php';
 
 /**
  * Lets WordPress write the document title, which the generated header does not write, and links to the feeds;
- * writes core's forms, comment lists, galleries, captions, styles, scripts and navigation widgets in HTML5;
+ * writes core's forms, comment lists, galleries, captions and navigation widgets in HTML5;
  * turns on custom-logo, post-thumbnails, wp-block-styles, responsive-embeds;
  * and registers the menu locations.
  */
 function setup(): void {
 	add_theme_support( 'title-tag' );
 	add_theme_support( 'automatic-feed-links' );
-	add_theme_support( 'html5', array( 'comment-form', 'comment-list', 'search-form', 'gallery', 'caption', 'style', 'script', 'navigation-widgets' ) );
+	add_theme_support( 'html5', array( 'comment-form', 'comment-list', 'search-form', 'gallery', 'caption', 'navigation-widgets' ) );
 	add_theme_support( 'custom-logo' );
 	add_theme_support( 'post-thumbnails' );
 	add_theme_support( 'wp-block-styles' );

@@ -46,9 +46,6 @@ typedef ThemePlan = {
 
 	/** The menu locations, in declared order. */
 	final menus:Array<ThemeMenu>;
-
-	/** The `License URI` header: the address of `license` when wphx knows it (`ThemeFields.licenseUri`), or null. */
-	final licenseUri:Null<String>;
 }
 
 /** One menu location: its name, which a site record reads as a field, its description, and what it shows without a menu. */
@@ -79,7 +76,7 @@ enum abstract ThemeSupportName(String) to String {
 		return switch (abstract) {
 			case CustomLogoSupport: "CustomLogo";
 			case PostThumbnailsSupport: "PostThumbnails";
-			case BlockStylesSupport: "BlockStyles";
+			case BlockStylesSupport: "BlockLibraryStyles";
 			case ResponsiveEmbedsSupport: "ResponsiveEmbeds";
 		};
 	}
@@ -276,10 +273,95 @@ class ThemeFields {
 		};
 	}
 
-	/** Whether `location` can name a menu location: a record field's name, and not the name of a site value. */
-	public static function validMenuLocation(location:String):Bool {
-		return ~/^[a-z][A-Za-z0-9]{0,31}$/.match(location) && !Lambda.exists(site, value -> (value.field : String) == location);
+	/**
+		Why `location` cannot name a menu location, or null when it can: a
+		location is read as a record field, so its name is a Haxe field's (a
+		lowercase letter, then letters, digits and underscores, and no
+		keyword), at most 32 characters long, and not the name of a site value.
+	**/
+	public static function menuLocationProblem(location:String):Null<String> {
+		return if (!~/^[a-z][A-Za-z0-9_]*$/.match(location)) {
+			"is not a name that a record can read as a field: a lowercase letter, then letters, digits and underscores";
+		} else if (location.length > 32) {
+			"is longer than 32 characters";
+		} else if (KEYWORDS.indexOf(location) >= 0) {
+			"is a Haxe keyword, which no record field can be named";
+		} else if (Lambda.exists(site, value -> (value.field : String) == location)) {
+			"is the name of a site value that a record reads";
+		} else {
+			null;
+		};
 	}
+
+	/**
+		Why `description` cannot describe a menu location, or null when it
+		can: Appearance > Menus shows it and the location's `<nav>` is
+		labelled with it, so it is one line of text without spaces at either
+		end.
+	**/
+	public static function menuDescriptionProblem(description:String):Null<String> {
+		return if (description.length == 0) {
+			"is empty";
+		} else if (StringTools.trim(description) != description) {
+			"has spaces at its start or end";
+		} else if (~/[\x00-\x1f\x7f]/.match(description)) {
+			"holds a line break or another control character";
+		} else {
+			null;
+		};
+	}
+
+	/*
+		Haxe's keywords, which no field can be named. The two keywords that turn
+		type checking off are left out: the repository's weak-type guard refuses
+		those words in every Haxe file, so a location named after one meets
+		Haxe's own parse error where its field is written.
+	 */
+	static final KEYWORDS = [
+		"abstract",
+		"break",
+		"case",
+		"catch",
+		"class",
+		"continue",
+		"default",
+		"do",
+		"dynamic",
+		"else",
+		"enum",
+		"extends",
+		"extern",
+		"false",
+		"final",
+		"for",
+		"function",
+		"if",
+		"implements",
+		"import",
+		"in",
+		"inline",
+		"interface",
+		"macro",
+		"new",
+		"null",
+		"operator",
+		"overload",
+		"override",
+		"package",
+		"private",
+		"public",
+		"return",
+		"static",
+		"switch",
+		"this",
+		"throw",
+		"true",
+		"try",
+		"typedef",
+		"using",
+		"var",
+		"while"
+	];
 
 	static final pagination:ThemeFieldType = {field: RequestPagination, type: "wordpress.hx.hxx.TemplateTagHtml"};
 	static final archiveTitle:ThemeFieldType = {field: RequestArchiveTitle, type: "wordpress.hx.hxx.TemplateTagHtml"};

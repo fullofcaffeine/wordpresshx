@@ -395,7 +395,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "ThemeMenuUnread": (
         9,
         'MenuLocations.of("primary", "Primary menu")',
-        "WPHX8018: The menu location `primary` is declared, but no header, footer or `NotFound` function reads it, so no page shows its menu. Fix: Read it as `final primary:TemplateTagHtml;` in the record of the header, the footer or `NotFound`, or remove it.",
+        "WPHX8018: The menu location `primary` is declared, but no record of the header, the footer or `NotFound` has a field for it, so no template can show its menu. Fix: Read it as `final primary:TemplateTagHtml;` in the record of the header, the footer or `NotFound`, or remove it.",
     ),
     "ThemeLogoWithoutSupport": (
         10,
@@ -410,7 +410,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "ThemeMenuLocationName": (
         9,
         '"main-menu"',
-        "WPHX8020: The menu location `main-menu` is not a name that a record can read as a field: a lowercase letter, then letters and digits. Fix: Name the location like a record field, such as `mainMenu`.",
+        "WPHX8020: The menu location `main-menu` is not a name that a record can read as a field: a lowercase letter, then letters, digits and underscores. Fix: Name the location like a record field, such as `mainMenu`.",
     ),
     "ThemeMenuLocationReserved": (
         9,
@@ -427,10 +427,30 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         'MenuLocations.of("spare", "Spare menu")',
         "WPHX8022: `MenuLocations.of` is called outside the `menus` of `WordPress.theme`, so it adds no menu location. Fix: Move this `MenuLocations.of` call into the `menus` array of `WordPress.theme`.",
     ),
+    "ThemeMenuLocationKeyword": (
+        9,
+        '"default"',
+        "WPHX8020: The menu location `default` is a Haxe keyword, which no record field can be named. Fix: Name the location like a record field, such as `defaultMenu`.",
+    ),
+    "ThemeMenuDescription": (
+        10,
+        '" Footer menu"',
+        "WPHX8025: The description of the menu location `footer` has spaces at its start or end. Fix: Write the description as one line of text, such as `Primary menu`.",
+    ),
+    "ThemeMenuUndeclared": (
+        8,
+        "final footer:TemplateTagHtml;",
+        'WPHX8026: Field `footer` of `fixture.theme.FooterNav` is `TemplateTagHtml`, as a menu location is, but `menus` declares no location `footer`, and it is not one of the values `name`, `description`, `homeUrl`, `customLogo` that `WordPress.theme` `footer` function `fixture.markup.ThemeColophon.render` can read. Fix: Declare it in `menus` as `MenuLocations.of("footer", "...")`, or remove it.',
+    ),
+    "ThemeMenuInPost": (
+        8,
+        "final footer:TemplateTagHtml;",
+        "WPHX8014: Field `footer` of `fixture.theme.MenuSummary` is a menu location, which only the records of the header, the footer and `NotFound` read, not one of the values `id`, `title`, `link`, `date`, `postClass`, `thumbnail`, `content` that `Templates.of(Index)` render function `fixture.markup.ThemeIndexMenu.render` can read. Fix: Move `footer` to the record of the header, the footer or `NotFound`, or remove it.",
+    ),
     "ThemeSupportUnknown": (
         9,
         "CustomHeader",
-        "WPHX8023: The theme support `CustomHeader` is not one of `CustomLogo`, `PostThumbnails`, `BlockStyles` and `ResponsiveEmbeds`. Fix: List each support once, as a `ThemeSupport` constructor such as `CustomLogo`.",
+        "WPHX8023: The theme support `CustomHeader` is not one of `CustomLogo`, `PostThumbnails`, `BlockLibraryStyles` and `ResponsiveEmbeds`. Fix: List each support once, as a `ThemeSupport` constructor such as `CustomLogo`.",
     ),
     "ThemeSupportTwice": (
         9,
@@ -4063,6 +4083,8 @@ NEGATIVE_PATHS = {
     "ThemeLogoWithoutSupport": "src/fixture/theme/Masthead.hx",
     "ThemeThumbnailWithoutSupport": "src/fixture/theme/Featured.hx",
     "ThemeMenuFieldType": "src/fixture/markup/ThemeMenuText.hx",
+    "ThemeMenuUndeclared": "src/fixture/theme/FooterNav.hx",
+    "ThemeMenuInPost": "src/fixture/theme/MenuSummary.hx",
     "TemplateRequestFieldType": "src/fixture/markup/ThemeArchiveRaw.hx",
     "TemplateFieldUnknown": "src/fixture/markup/ThemeTypo.hx",
     "TemplateFieldType": "src/fixture/markup/ThemeRawContent.hx",

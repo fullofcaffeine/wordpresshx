@@ -217,7 +217,7 @@ class ThemeDeclaration {
 			if (read.indexOf(entry.menu.location) < 0) {
 				PluginErrors.MenuLocationUnread.fail("The menu location `"
 					+ entry.menu.location
-					+ "` is declared, but no header, footer or `NotFound` function reads it, so no page shows its menu",
+					+ "` is declared, but no record of the header, the footer or `NotFound` has a field for it, so no template can show its menu",
 					entry.menu.location, entry.position);
 			}
 		}
@@ -240,8 +240,7 @@ class ThemeDeclaration {
 			footer: footer,
 			templates: declared,
 			supports: declaredSupports,
-			menus: [for (entry in menus) entry.menu],
-			licenseUri: ThemeFields.licenseUri(values.get("license"))
+			menus: [for (entry in menus) entry.menu]
 		};
 		collectedIn = declaredIn;
 		registerWriter(position);
@@ -335,20 +334,20 @@ class ThemeDeclaration {
 		final location = literal(locationExpr, "location", "\"primary\"", position);
 		final description = literal(descriptionExpr, "description", "\"Primary menu\"", position);
 		final locationPos = locationExpr == null ? position : locationExpr.pos;
-		if (!ThemeFields.validMenuLocation(location)) {
-			final named = ~/^[a-z][A-Za-z0-9]*$/.match(location);
+		final problem = ThemeFields.menuLocationProblem(location);
+		if (problem != null) {
 			final words = ~/[^A-Za-z0-9]+/g.split(location).filter(word -> word.length > 0);
 			final joined = [
 				for (index in 0...words.length)
 					index == 0 ? words[index].charAt(0).toLowerCase() + words[index].substr(1) : words[index].charAt(0).toUpperCase() + words[index].substr(1)
 			].join("");
-			final example = ThemeFields.validMenuLocation(joined) ? joined : (ThemeFields.validMenuLocation(joined + "Menu") ? joined + "Menu" : "primary");
-			PluginErrors.MenuLocationName.fail("The menu location `"
-				+ PluginError.quote(location)
-				+ "` "
-				+
-				(named ? "is the name of a site value that a record reads" : "is not a name that a record can read as a field: a lowercase letter, then letters and digits"),
-				example, locationPos);
+			final example = [joined, joined + "Menu", "primary"].filter(name -> ThemeFields.menuLocationProblem(name) == null)[0];
+			PluginErrors.MenuLocationName.fail("The menu location `" + PluginError.quote(location) + "` " + problem, example, locationPos);
+		}
+		final descriptionProblem = ThemeFields.menuDescriptionProblem(description);
+		if (descriptionProblem != null) {
+			PluginErrors.MenuDescription.fail("The description of the menu location `" + location + "` " + descriptionProblem,
+				descriptionExpr == null ? position : descriptionExpr.pos);
 		}
 		if (Lambda.exists(menus, entry -> entry.menu.location == location)) {
 			PluginErrors.MenuLocationTwice.fail("The menu location `" + location + "` is declared twice", location, locationPos);
@@ -747,6 +746,26 @@ class ThemeDeclaration {
 			final expectedType = menu ? "wordpress.hx.hxx.TemplateTagHtml" : (entry == null ? null : entry.type);
 			if (expectedType == null) {
 				final among = "not one of the values `" + names.join("`, `") + "` that " + subject + " can read" + record;
+				if (menus == null && declaredMenus.indexOf(field.name) >= 0) {
+					PluginErrors.TemplateFieldElsewhere.fail("Field `"
+						+ field.name
+						+ "` of `"
+						+ shown
+						+ "` is a menu location, which only the records of the header, the footer and `NotFound` read, "
+						+ among,
+						field.name, "the record of the header, the footer or `NotFound`", field.pos);
+				}
+				if (menus != null && identity(field.type) == "wordpress.hx.hxx.TemplateTagHtml") {
+					PluginErrors.MenuLocationUndeclared.fail("Field `"
+						+ field.name
+						+ "` of `"
+						+ shown
+						+ "` is `TemplateTagHtml`, as a menu location is, but `menus` declares no location `"
+						+ field.name
+						+ "`, and it is "
+						+ among,
+						field.name, field.pos);
+				}
 				final found = placesOf(field.name);
 				if (found.length > 0) {
 					// A post value comes first: no field is both, but a post value is the likelier reading.

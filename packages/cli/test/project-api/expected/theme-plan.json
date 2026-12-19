@@ -47,7 +47,6 @@
     },
     "kind": "theme",
     "license": "GPL-2.0-or-later",
-    "licenseUri": "https://www.gnu.org/licenses/gpl-2.0.html",
     "menus": [
         {
             "description": "Primary menu",
@@ -227,7 +226,7 @@
         },
         {
             "render": {
-                "className": "fixture.markup.ThemeMissing",
+                "className": "fixture.markup.ThemeLost",
                 "endColumn": 3,
                 "endLine": 9,
                 "locals": {
@@ -235,12 +234,14 @@
                         "name"
                     ],
                     "kind": "site",
-                    "menus": [],
+                    "menus": [
+                        "footer"
+                    ],
                     "parameter": "site"
                 },
                 "methodName": "render",
                 "request": null,
-                "sourcePath": "src/fixture/markup/ThemeMissing.hx",
+                "sourcePath": "src/fixture/markup/ThemeLost.hx",
                 "startColumn": 2,
                 "startLine": 7
             },

@@ -144,8 +144,7 @@ class ThemePlanCodec {
 			footer: r.field("footer", PlanCodec.nullable(RENDER.codec), plan -> plan.footer),
 			templates: r.field("templates", PlanCodec.list(TEMPLATE.codec), plan -> plan.templates),
 			supports: r.field("supports", PlanCodec.list(SUPPORT), plan -> plan.supports),
-			menus: r.field("menus", PlanCodec.list(MENU.codec), plan -> plan.menus),
-			licenseUri: r.field("licenseUri", PlanCodec.nullable(PlanCodec.text), plan -> plan.licenseUri)
+			menus: r.field("menus", PlanCodec.list(MENU.codec), plan -> plan.menus)
 		};
 	});
 }

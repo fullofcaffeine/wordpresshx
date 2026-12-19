@@ -177,12 +177,13 @@ final class TemplateLocals {
 	/**
 	 * The site, as the record of quiet.press.markup.MissingView.render.
 	 *
-	 * @return array{homeUrl: string, name: string}
+	 * @return array{homeUrl: string, name: string, footer: string}
 	 */
 	public static function notFound(): array {
 		return array(
 			'name'    => get_bloginfo( 'name' ),
 			'homeUrl' => self::url( home_url( '/' ) ),
+			'footer'  => self::menu( 'footer', __( 'Footer menu', 'quiet-press' ), 'wp_page_menu' ),
 		);
 	}
 

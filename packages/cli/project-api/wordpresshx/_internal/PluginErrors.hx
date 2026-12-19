@@ -987,6 +987,12 @@ final class PluginErrors {
 	public static final MenuFallbackForm = entry0("WPHX8024", "A menu location's fallback is not a `MenuFallback` constructor written in place",
 		"Write `PageList`, or leave the fallback out");
 
+	public static final MenuDescription = entry0("WPHX8025", "A menu location's description is not one line of text that Appearance > Menus can show",
+		"Write the description as one line of text, such as `Primary menu`");
+
+	public static final MenuLocationUndeclared = entry1("WPHX8026", "A site record reads a menu location that `menus` does not declare",
+		"Declare it in `menus` as `MenuLocations.of(\"{location}\", \"...\")`, or remove it");
+
 	static function entry0(code:String, summary:String, fix:String):PluginError0 {
 		final error = new PluginError0(code, summary, fix);
 		all.push(error);

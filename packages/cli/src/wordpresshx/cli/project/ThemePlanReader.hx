@@ -82,9 +82,6 @@ class ThemePlanReader {
 				invalid("theme stylesheet " + stylesheet + " is not a regular file");
 			}
 		}
-		if (plan.licenseUri != ThemeFields.licenseUri(plan.license)) {
-			invalid("theme licenseUri is not the address of its license");
-		}
 		final supports:Array<String> = [];
 		for (support in plan.supports) {
 			if (supports.indexOf(support) >= 0) {
@@ -94,11 +91,11 @@ class ThemePlanReader {
 		}
 		final locations:Array<String> = [];
 		for (menu in plan.menus) {
-			if (!ThemeFields.validMenuLocation(menu.location) || locations.indexOf(menu.location) >= 0) {
+			if (ThemeFields.menuLocationProblem(menu.location) != null || locations.indexOf(menu.location) >= 0) {
 				invalid("theme menu location " + menu.location + " is not a record field's name, or is declared twice");
 			}
-			if (!PluginPlanRules.safeHeaderValue(menu.description) || menu.description.length == 0) {
-				invalid("theme menu location " + menu.location + " has a description that is empty or not safe text");
+			if (ThemeFields.menuDescriptionProblem(menu.description) != null) {
+				invalid("theme menu location " + menu.location + " has a description that is empty or not one line of text");
 			}
 			locations.push(menu.location);
 		}

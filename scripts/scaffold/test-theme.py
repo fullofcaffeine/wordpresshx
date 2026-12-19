@@ -4,8 +4,11 @@
 The theme, Quiet Press (packages/cli/test/theme/project), declares
 `WordPress.theme` with a template for each slot (`Index`, `Single`, `Page`,
 `Archive`, `FrontPage`, `Search`, `NotFound`), a header and a footer, and a
-hand-written stylesheet. Its lists show their pagination, its posts their
-classes, page links and comments. The compiled wphx CLI given as the first
+hand-written stylesheet. It declares four theme supports and two menu
+locations, primary and footer (with the pages as its fallback). Its lists
+show their pagination, its posts their classes, featured image, page links
+and comments, its header the custom logo and the primary menu, and its footer
+and 404 page the footer menu. The compiled wphx CLI given as the first
 argument builds it. The script then checks:
 
 1. the build: every generated PHP file and style.css against a golden
@@ -22,6 +25,10 @@ argument builds it. The script then checks:
      the built files;
    - switch_theme() activates it with no theme error and no output, and
      WordPress reads the header values written below;
+   - the pinned Theme Check plugin (THEME_CHECK_URL, its SHA-256 checked)
+     finds exactly the REQUIRED and WARNING items written below;
+   - WordPress holds the menu locations and theme supports written below
+     (REGISTERED) for the theme and for the twin;
    - the template hierarchy picks front-page.php for the front page (the
      latest posts, their second page, and a static page), single.php for a
      post (of two post types, and the second page of a post split with
@@ -50,6 +57,10 @@ argument builds it. The script then checks:
      before the template's markup on the front page, and before the article
      on a post page, and loop_no_results before a search's empty results
      (see "Print order" in the CLI README);
+   - with no menu assigned, the primary location writes nothing and the
+     footer location the pages; with a menu at the primary location, a custom
+     logo and a featured image set, the front page, a post and the 404 page
+     show them, the same as the twin;
    - WP_DEBUG reports no notice, warning, deprecation or _doing_it_wrong;
    - in Chromium (the pinned Playwright image), axe-core finds no serious or
      critical WCAG 2 A/AA violation on the home page and a post, at 1280 and
@@ -89,8 +100,11 @@ HOST = "wordpress-mysql"
 PROBE = "/opt/wordpresshx/theme-wordpress.php"
 PLAYWRIGHT_IMAGE = "mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d"
 NODE_MODULES = ROOT / "packages/gutenberg/build-tooling/node_modules"
-# The Theme Check plugin of WordPress.org's theme review, pinned by version and by the SHA-256 of its ZIP.
-THEME_CHECK_URL = "https://downloads.wordpress.org/plugin/theme-check.20260901.zip"
+# The Theme Check plugin of WordPress.org's theme review, pinned by version and by the SHA-256 of its ZIP. WordPress.org
+# builds plugin ZIPs on request; should it ever rebuild this one, the SHA-256 check fails loudly, and the same version
+# is in the plugin's SVN at https://plugins.svn.wordpress.org/theme-check/tags/20260901/.
+THEME_CHECK_VERSION = "20260901"
+THEME_CHECK_URL = f"https://downloads.wordpress.org/plugin/theme-check.{THEME_CHECK_VERSION}.zip"
 THEME_CHECK_SHA256 = "41681c1d4d878cc7f487b6f38c8866df0243897bd51deab1ba38f0afa2738042"
 # Theme Check's REQUIRED items that the generated theme still has, written by hand from its report; the README
 # lists them as limits. The first two are what the WordPress.org directory asks of a submitted theme; the third is
@@ -100,6 +114,25 @@ THEME_CHECK_REQUIRED = [
     "No screenshot detected! Please include a screenshot.png or screenshot.jpg.",
     "Update URI: is found from your style.css header. This feature is only for themes that are distributed outside the theme directory. Remove from your style.css file.",
 ]
+# Its one WARNING, written from the plugin's checks/class-copyright-notice-check.php.
+THEME_CHECK_WARNINGS = [
+    "Could not find a copyright notice for the theme. A copyright notice is needed if your theme is licenced as GPL. Learn how to add a copyright notice (opens in a new window).",
+]
+# What WordPress registered for both themes on after_setup_theme, written from functions.php of each.
+REGISTERED = {
+    "menus": {"primary": "Primary menu", "footer": "Footer menu"},
+    "supports": {
+        "title-tag": True,
+        "automatic-feed-links": True,
+        "custom-logo": True,
+        "post-thumbnails": True,
+        "wp-block-styles": True,
+        "responsive-embeds": True,
+        "custom-header": False,
+        "custom-background": False,
+    },
+    "html5": ["comment-form", "comment-list", "search-form", "gallery", "caption", "navigation-widgets"],
+}
 
 # The theme folder, written by hand: the native files wphx generates, one
 # template per slot and comments.php, and the reflaxe.php classes of the ten
@@ -258,8 +291,6 @@ PLAN_TAMPERING = (
     ('"kind":"request","menus":[],"parameter":"request"', '"kind":"request","menus":[],"parameter":"posts"', "theme index template takes two parameters of one name"),
     # The featured image read without the support that gives it.
     ('"supports":["custom-logo","post-thumbnails","wp-block-styles","responsive-embeds"]', '"supports":["custom-logo","wp-block-styles","responsive-embeds"]', "theme single template record field thumbnail needs the theme support post-thumbnails, which the plan does not list"),
-    # A License URI that is not the address of the license.
-    ('"licenseUri":"https://www.gnu.org/licenses/gpl-2.0.html"', '"licenseUri":"https://other.test/license"', "theme licenseUri is not the address of its license"),
     # A menu location that no record reads any more.
     ('"kind":"site","menus":["footer"]', '"kind":"site","menus":[]', "theme menu location footer is read by no header, footer or 404 record"),
 )
@@ -703,12 +734,30 @@ def check_theme_check(site: Site, scratch: Path) -> dict[str, object]:
     report = site.php("themecheck", SLUG)
     required = sorted(str(item["value"]) for item in report["messages"] if item["type"] == "REQUIRED")
     require(required == sorted(THEME_CHECK_REQUIRED), "Theme Check's REQUIRED items differ:\n" + "\n".join(required))
+    warnings = sorted(str(item["value"]) for item in report["messages"] if item["type"] == "WARNING")
+    require(warnings == sorted(THEME_CHECK_WARNINGS), "Theme Check's WARNING items differ:\n" + "\n".join(warnings))
     counts: dict[str, int] = {}
     for item in report["messages"]:
         counts[str(item["type"])] = counts.get(str(item["type"]), 0) + 1
-    # The other items are reported for the log; the lane compares only the REQUIRED ones.
-    others = {kind: sorted(str(item["value"])[:120] for item in report["messages"] if item["type"] == kind) for kind in ("WARNING", "RECOMMENDED")}
-    return {"version": "20260901", "passed": report["success"], "required": len(required), "messages": dict(sorted(counts.items())), "others": others}
+    # The RECOMMENDED items are printed for the log, not compared.
+    recommended = sorted(str(item["value"])[:120] for item in report["messages"] if item["type"] == "RECOMMENDED")
+    return {"version": THEME_CHECK_VERSION, "passed": report["success"], "required": len(required), "warnings": len(warnings), "messages": dict(sorted(counts.items())), "recommended": recommended}
+
+
+def check_registered(site: Site) -> dict[str, bool]:
+    """The menu locations and theme supports that WordPress holds for each theme, which rendering alone does not show:
+    wp_nav_menu() reads a location's menu, and get_custom_logo() and get_the_post_thumbnail() their images, whether
+    or not the theme registered them."""
+    results = {}
+    for stylesheet in (TWIN, SLUG):
+        if stylesheet == SLUG:
+            activate(site)
+        else:
+            require(site.php("activate", TWIN)["errors"] is None, "the twin did not activate")
+        registered = site.php("registered")
+        require(registered == {"stylesheet": stylesheet, **REGISTERED}, f"{stylesheet} registered {registered!r}")
+        results[stylesheet] = True
+    return results
 
 
 def exercise(site: Site, archive: Path, scratch: Path) -> dict[str, object]:
@@ -722,6 +771,7 @@ def exercise(site: Site, archive: Path, scratch: Path) -> dict[str, object]:
     extractors = install(site, archive)
     activate(site)
     theme_check = check_theme_check(site, scratch)
+    registered = check_registered(site)
     seeded = site.php("seed")
     ids = {str(title): int(value) for title, value in seeded["ids"].items()}
     links = {str(title): str(value) for title, value in seeded["links"].items()}
@@ -734,6 +784,7 @@ def exercise(site: Site, archive: Path, scratch: Path) -> dict[str, object]:
         "wordpress": "7.0",
         "install": extractors,
         "themeCheck": theme_check,
+        "registered": registered,
         "pages": pages,
         "accessibility": accessibility["accessibility"],
         "deleted": True,

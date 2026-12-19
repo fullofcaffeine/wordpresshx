@@ -1922,6 +1922,8 @@ own names; the error message fills it in.
 | <a id="wphx8022"></a>`WPHX8022` | `MenuLocations.of` is called outside the `menus` of `WordPress.theme`. | Move this `MenuLocations.of` call into the `menus` array of `WordPress.theme`. |
 | <a id="wphx8023"></a>`WPHX8023` | An entry of a theme's `supports` is not a `ThemeSupport` constructor written once. | List each support once, as a `ThemeSupport` constructor such as `{example}`. |
 | <a id="wphx8024"></a>`WPHX8024` | A menu location's fallback is not a `MenuFallback` constructor written in place. | Write `PageList`, or leave the fallback out. |
+| <a id="wphx8025"></a>`WPHX8025` | A menu location's description is not one line of text that Appearance > Menus can show. | Write the description as one line of text, such as `Primary menu`. |
+| <a id="wphx8026"></a>`WPHX8026` | A site record reads a menu location that `menus` does not declare. | Declare it in `menus` as `MenuLocations.of("{location}", "...")`, or remove it. |
 
 Retired codes: none.
 <!-- END plugin-error-codes -->
@@ -6248,7 +6250,8 @@ the other GPL versions and `MIT`) and `Tested up to: 7.0`.
 | `ResponsiveEmbeds` | `responsive-embeds` | embeds that keep their aspect ratio as the page narrows |
 
 `title-tag`, `automatic-feed-links` and `html5` (core's comment form and list,
-search form, gallery, caption, styles, scripts and navigation widgets) are
+search form, gallery, caption and navigation widgets; WordPress 7.0 no longer
+uses the `script` and `style` arguments) are
 always on. A field that reads a value of a support the theme does not list is
 a compile error at the field (`WPHX8019`), as is a support that is not a
 constructor or is listed twice (`WPHX8023`).
@@ -6279,7 +6282,9 @@ named after it, of type `TemplateTagHtml`. The reader writes it with
 with `PageList` the site's pages (`wp_page_menu()`). `functions.php` registers
 the locations with `register_nav_menus`, the descriptions translated with the
 theme's text domain. A location that no record reads is a compile error at its
-`MenuLocations.of` call (`WPHX8018`), because no page would show its menu.
+`MenuLocations.of` call (`WPHX8018`): no record has a field for it, so no
+template could show its menu. (The check is that a record declares the field;
+whether the markup prints it is the author's.)
 So are a name that is not a record field's, or that a site value already has
 (`WPHX8020`), a location declared twice (`WPHX8021`), `MenuLocations.of`
 outside `menus` (`WPHX8022`), and a fallback that is not a `MenuFallback`
@@ -6422,12 +6427,13 @@ top folder is `<slug>/`, as Appearance > Themes > Add New Theme > Upload Theme
 expects. The theme holds:
 
 - `style.css`: the theme header (`Theme Name`, `Description`, `Version`,
-  `Author`, `License`, `Text Domain`, `Requires at least: 7.0`,
-  `Requires PHP: 7.4`, `Update URI`) and the rule that hides the skip link
+  `Author`, `License`, `License URI` for a known license, `Text Domain`,
+  `Requires at least: 7.0`, `Requires PHP: 7.4`, `Tested up to: 7.0`,
+  `Update URI`) and the rule that hides the skip link
   until it has the keyboard focus;
 - `functions.php`: the functions `setup()`, which turns on `title-tag`,
   `automatic-feed-links`, HTML5 markup for core's comment form and list,
-  search form, gallery, caption, styles, scripts and navigation widgets, the
+  search form, gallery, caption and navigation widgets, the
   declared supports, and registers the menu locations, and `enqueue()`, which enqueues `style.css` and
   then the stylesheet, in the theme's PHP namespace and added on
   `after_setup_theme` and `wp_enqueue_scripts`;
@@ -6470,12 +6476,12 @@ type checking and from a native declaration. `scripts/scaffold/test-theme.py`, t
 the theme in `packages/cli/test/theme`, which fills every slot. It compares
 the fourteen generated files with goldens reviewed by hand, the folder and the
 ZIP with a hand-written list, and a second build's ZIP bytes with the
-first's. It rewrites the theme plan with a project macro ten ways (a `*/` in
+first's. It rewrites the theme plan with a project macro nine ways (a `*/` in
 the name, `Index` given one post, an unknown field, the search query in an
 archive's record of the request, a record of the request for the footer and
 for `single.php`, two parameters of one name, the featured image without
-`post-thumbnails`, another `License URI`, and a menu location that no record
-reads) and requires `WPHX3301` and nothing written. It puts
+`post-thumbnails`, and a menu location that no record reads) and requires
+`WPHX3301` and nothing written. It puts
 `SettingsPage.url(Site)` and then `PostTypes.newUrl(Site)` in the footer's
 markup and requires `WPHX7327` and `WPHX7980`: a theme has no settings pages
 or post types of its own. The
@@ -6522,7 +6528,10 @@ In WordPress 7.0 `test-theme.py`:
 - runs the Theme Check plugin of WordPress.org's theme review (20260901,
   downloaded through `scripts/ci/fetch.sh` and checked against its pinned
   SHA-256) against the installed theme, and requires exactly the REQUIRED
-  items listed in the limits below;
+  and WARNING items listed in the limits below;
+- checks what WordPress registered for the generated theme and the twin on
+  `after_setup_theme`: both menu locations with their descriptions, the
+  supports, and HTML5's list, which rendering alone does not show;
 - checks that `WP_DEBUG` reports no notice;
 - runs axe-core 4.10.2 in Chromium on the front page, with its pagination,
   menu and logo, and a post, with its featured image, comments and comment
@@ -6568,10 +6577,10 @@ Limits:
   only for the WordPress.org directory: no `readme.txt`, no `screenshot.png`,
   and `Update URI: false`, which wphx writes on purpose so that WordPress
   never offers a directory theme of the same slug as an update. It also
-  reports one WARNING, no copyright notice, and eighteen RECOMMENDED items,
-  such as `Theme URI`, a custom header and background, an editor style, block
-  patterns and the `.alignleft` style classes, which the lane prints but does
-  not compare;
+  reports one WARNING, no copyright notice, which the lane compares too, and
+  eighteen RECOMMENDED items, such as `Theme URI`, a custom header and
+  background, an editor style, block patterns and the `.alignleft` style
+  classes, which it prints but does not compare;
 - menus are read only in the records of the header, the footer and
   `NotFound`, with `wp_nav_menu()`'s other arguments (depth, classes, walker)
   left at WordPress's defaults; the `PageList` fallback's `<nav>` has no
