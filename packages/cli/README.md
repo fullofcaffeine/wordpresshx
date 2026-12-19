@@ -3737,7 +3737,7 @@ What checks it:
   hold blocks and checks each `block.json`'s relations and each view's
   `useInnerBlocksProps` call, from a helper too, against hand-written
   expectations, and 45 compile errors about blocks that hold blocks at their
-  positions (of the test's 182), among them the bare names `Quote`, `Group`,
+  positions (of the test's 183), among them the bare names `Quote`, `Group`,
   `Button`, `List` and `Image` beside plugin blocks of those names and each
   misuse of `ForeignBlock.named`;
 - `scripts/scaffold/test-plugin-inner-blocks.py` builds the six blocks of
@@ -4286,9 +4286,12 @@ Here these are compile errors (`WPX6037`), at the transform or the value:
   result;
 - a transform from a block that holds inner blocks into one whose edit view
   shows none, or whose edit view locks its template with `templateLock: All`
-  or `ContentOnly` (the editor makes the blocks it gets follow the template);
-- a transform into a block with `supports: {inserter: false}`, which the
-  switcher never lists;
+  or `ContentOnly` (the editor makes the blocks it gets follow the template),
+  unless the transform takes one block whose own edit view locks a template
+  that fits the target's;
+- a transform into a block with `supports: {inserter: false}` from a block
+  that holds no inner blocks: the switcher never lists the target, and
+  pasting into it uses only the inner blocks that a transform gives;
 - a transform that the editor never uses, after one that fits first;
 - `transforms` on a dynamic block (declare the transform on the other
   block);
@@ -4333,7 +4336,8 @@ What checks it: `packages/cli/scripts/test-editor-entry.py` (the
 `registerBlockType` calls of a plugin with `to`, `from` and merging
 transforms against hand-written calls, a block without transforms unchanged,
 no `transforms` in any `block.json`, a dynamic block named by another's
-transforms, and 27 compile errors at their positions for the mistakes above) and, in WordPress 7.0, the `supports` lane
+transforms, a pair whose locked templates fit, and 28 compile errors at
+their positions for the mistakes above) and, in WordPress 7.0, the `supports` lane
 (`scripts/scaffold/test-plugin-block-supports.py`) on static blocks, with
 React's development build and a clean console: a panel with a `to`
 transform to a frame, a label list with a merging `from` transform from

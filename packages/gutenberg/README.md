@@ -872,10 +872,13 @@ several the first that merges several.
   string, not the declared enum value);
 - a function that returns `Null<Target>`;
 - a transform from a block that holds inner blocks into one whose edit view
-  shows none or locks its template with `All` or `ContentOnly` (checked
-  after typing, with the edit views);
-- a transform into a block with `supports: {inserter: false}`, which the
-  switcher never lists (`getBlockTransformItems`);
+  shows none or locks its template with `All` or `ContentOnly`, unless the
+  transform takes one block whose own edit view locks a template that fits
+  the target's (checked after typing, with the edit views);
+- a transform into a block with `supports: {inserter: false}` from a block
+  that holds no inner blocks: the switcher never lists the target
+  (`getBlockTransformItems`), and pasting into it uses only the inner blocks
+  that a transform gives (`useClipboardHandler`);
 - a transform that the editor never uses: after a transform that always
   fits first, by the order above;
 - `transforms` on a dynamic block;
