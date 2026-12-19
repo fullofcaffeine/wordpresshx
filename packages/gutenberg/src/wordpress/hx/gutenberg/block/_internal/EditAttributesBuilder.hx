@@ -72,13 +72,13 @@ class EditAttributesBuilder {
 			Context.error('WPX6106: ${label} cannot write the enum attribute ${field.name} yet: the editor would store the Haxe enum value, not its @:wpValue string.',
 				value.pos);
 		}
-		// A type conversion or an unchecked block types as an unknown type, which the unification below would make the
-		// attribute's type, whatever the value is.
+		// An unchecked conversion or block types as an unknown type, which the unification below would make the attribute's
+		// type, whatever the value is. A checked conversion is refused too: it defers the check to run time.
 		final unsafe = unsafeExpr(value);
 		if (unsafe != null) {
 			final expected = TypeTools.toString(field.type);
-			Context.error('WPX6103: `${label}` sets `${field.name}` of `${typePath(owner)}` to `${written(value)}`, where `${unsafe}` skips the type check, so the block could store a value that is not ${article(expected)} `${expected}`. Fix: Write ${article(expected)} `${expected}` value.',
-				value.pos);
+			Context.error('WPX6103: `${label}` sets `${field.name}` of `${typePath(owner)}` to `${written(value)}`, where `${written(unsafe)}` skips the type check, so the block could store a value that is not ${article(expected)} `${expected}`. Fix: Write ${article(expected)} `${expected}` value.',
+				unsafe.pos);
 		}
 		final valueType = Context.typeof(value);
 		final found = switch value.expr {
@@ -129,14 +129,14 @@ class EditAttributesBuilder {
 
 	/**
 		The first type conversion (an `ECast` node) or unchecked block (an
-		`EUntyped` node) in `expression`, as written, which would let a value of
-		another type through the type check; null without one.
+		`EUntyped` node) in `expression`, which would let a value of another
+		type through the type check; null without one.
 	**/
-	static function unsafeExpr(expression:Expr):Null<String> {
+	static function unsafeExpr(expression:Expr):Null<Expr> {
 		return switch expression.expr {
-			case ECast(_, _) | EUntyped(_): written(expression);
+			case ECast(_, _) | EUntyped(_): expression;
 			case _:
-				var found:Null<String> = null;
+				var found:Null<Expr> = null;
 				ExprTools.iter(expression, inner -> found = found ?? unsafeExpr(inner));
 				found;
 		};

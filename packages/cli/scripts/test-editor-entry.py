@@ -1521,9 +1521,9 @@ final class EditUncheckedViews {
 """,
     ),
     # Inside the value: the conditional takes the type of its other branch, Int, so the deck would store "two" as its
-    # Int columns.
+    # Int columns. The error is at the conversion, not at the start of the value.
     "shop.EditNestedConversion": (
-        14,
+        17,
         "WPX6103: `EditAttributes.set` sets `columns` of `shop.editor.Deck` to `props.attributes.framed ? 2 : cast "
         '"two"`, where `cast "two"` skips the type check, so the block could store a value that is not an `Int`. Fix: '
         "Write an `Int` value.",
@@ -1540,7 +1540,11 @@ import wordpress.hx.gutenberg.components.Button;
 final class EditNestedConversionViews {
 \tpublic static function edit(props:EditProps<Deck>):BrowserNode {
 \t\treturn <div {...BlockProps.edit({className: "deck"})}>
-\t\t\t<Button onClick={_ -> EditAttributes.set(props, {columns: props.attributes.framed ? 2 : cast "two"})}>Wider</Button>
+\t\t\t<Button onClick={_ -> EditAttributes.set(props, {
+\t\t\t\tcolumns: props.attributes.framed
+\t\t\t\t\t? 2
+\t\t\t\t\t: cast "two"
+\t\t\t})}>Wider</Button>
 \t\t</div>;
 \t}
 
@@ -1615,6 +1619,11 @@ final class {name} {{
 """
 
 
+def generated_entry(api: Path, entry_point: str) -> Path:
+    """The module of a generated entry point."""
+    return generated_root(api) / (entry_point.replace(".", "/") + ".hx")
+
+
 def generated_views(api: Path, entry_point: str) -> Path:
     """The views module of a GENERATED_VIEW_NEGATIVES case."""
     return generated_root(api) / "shop/editor" / (entry_point.removeprefix("shop.") + "Views.hx")
@@ -1626,9 +1635,11 @@ def generated_root(api: Path) -> Path:
 
 
 def write_generated(api: Path) -> None:
-    sources = {generated_root(api) / (entry_point.replace(".", "/") + ".hx"): source for entry_point, (_, _, source) in GENERATED_NEGATIVES.items()}
+    sources: dict[Path, str] = {}
+    for entry_point, (_, _, source) in GENERATED_NEGATIVES.items():
+        sources[generated_entry(api, entry_point)] = source
     for entry_point, (_, _, views) in GENERATED_VIEW_NEGATIVES.items():
-        sources[generated_root(api) / (entry_point.replace(".", "/") + ".hx")] = view_entry_point(entry_point)
+        sources[generated_entry(api, entry_point)] = view_entry_point(entry_point)
         sources[generated_views(api, entry_point)] = views
     for path, source in sources.items():
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -2022,7 +2033,7 @@ def check_extensions(haxe: str, port: int, api: Path, scratch: Path) -> int:
 def check_negative(haxe: str, port: int, api: Path, scratch: Path, entry_point: str) -> None:
     if entry_point in GENERATED_NEGATIVES:
         line, message, _ = GENERATED_NEGATIVES[entry_point]
-        source = generated_root(api) / (entry_point.replace(".", "/") + ".hx")
+        source = generated_entry(api, entry_point)
     elif entry_point in GENERATED_VIEW_NEGATIVES:
         line, message, _ = GENERATED_VIEW_NEGATIVES[entry_point]
         source = generated_views(api, entry_point)

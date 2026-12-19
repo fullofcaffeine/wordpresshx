@@ -380,7 +380,7 @@ class BlockVariations {
 				+ "` to `"
 				+ written(value)
 				+ "`, where `"
-				+ unsafe
+				+ written(unsafe)
 				+ "` skips the type check, so `block.json` could hold a value that is not "
 				+ article(expected)
 				+ " `"
@@ -390,7 +390,7 @@ class BlockVariations {
 				+ " `"
 				+ expected
 				+ "` literal.",
-				value.pos);
+				unsafe.pos);
 		}
 		switch value.expr {
 			case EConst(CIdent("null")):
