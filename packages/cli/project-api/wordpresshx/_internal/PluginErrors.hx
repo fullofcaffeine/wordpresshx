@@ -9,7 +9,7 @@ import wordpresshx._internal.PluginError.PluginError2;
 	stable code. One entry is one mistake; several places may report it,
 	each naming what the author wrote.
 
-	The codes are `WPHX7000` to `WPHX7999`, one hundred for each area:
+	The codes are `WPHX7000` to `WPHX8099`, one hundred for each area:
 
 	- `WPHX70nn`: `WordPress.plugin` and its options, and the rules that every
 	  declaration shares (options, literals, callbacks, the plugin plan);
@@ -24,7 +24,8 @@ import wordpresshx._internal.PluginError.PluginError2;
 	- `WPHX78nn`: activation, deactivation and uninstall (`7800`-`7849`),
 	  and translations (`7850`-`7899`);
 	- `WPHX79nn`: the program that `wphx test` runs (`7900`-`7949`), and
-	  post types and their post meta (`7950`-`7999`).
+	  post types and their post meta (`7950`-`7999`);
+	- `WPHX80nn`: `WordPress.theme`, its templates and their records.
 
 	A code is never renumbered and never reused: authors, tools and AI agents
 	search for it. A new mistake takes the next free code of its area, and
@@ -912,6 +913,45 @@ final class PluginErrors {
 
 	public static final TermFilterWithoutSlug = entry1("WPHX7992", "A post query's `term` names a taxonomy but no `slug`",
 		"Add `slug` to `term`, such as `{example}`");
+
+	// WPHX80nn: WordPress.theme, its templates and their records.
+	public static final PluginAndTheme = entry0("WPHX8001", "A project declares both `WordPress.plugin` and `WordPress.theme`",
+		"Remove `WordPress.plugin` or `WordPress.theme`, and build the other in its own project");
+
+	public static final SecondTheme = entry0("WPHX8002", "A project declares `WordPress.theme` twice", "Remove this `WordPress.theme` call");
+
+	public static final ThemeWithoutIndex = entry1("WPHX8003", "A theme has no `Index` template, which WordPress needs as `index.php` in every theme",
+		"Add `Template.of(Index, {render})` to `templates`");
+
+	public static final TemplateSlotTwice = entry1("WPHX8004", "Two templates of a theme fill the same place of the template hierarchy",
+		"Remove one of the two `Template.of({slot}, ...)` entries");
+
+	public static final TemplateSlotNotWritten = entry1("WPHX8005", "A template's slot is a variable or an expression, not a `TemplateSlot` constructor",
+		"Write the constructor itself, such as `{example}`");
+
+	public static final TemplateParameter = entry1("WPHX8006", "A template, header or footer function does not take the one value its place gives",
+		"Take {choice}");
+
+	public static final TemplateFieldUnknown = entry2("WPHX8007", "A field of a template record is not a value that the template can read from WordPress",
+		"Rename `{field}` to `{name}`, or remove it");
+
+	public static final TemplateFieldType = entry2("WPHX8008", "A field of a template record has another type than the value WordPress gives under its name",
+		"Change the type of `{field}` to `{type}`");
+
+	public static final TemplateRecordForm = entry1("WPHX8009", "A template record is not a typedef of required `final` fields",
+		"Declare the record as a typedef of `final` fields, such as `{example}`");
+
+	public static final ThemeStylesheet = entry1("WPHX8010", "The `stylesheet` of a theme is not a `.css` file in one of the project's asset roots",
+		"Set `stylesheet` to the path of a `.css` file in an asset root, such as `{example}`");
+
+	public static final TemplateOutsideList = entry0("WPHX8011", "`Template.of` is called outside the `templates` of `WordPress.theme`",
+		"Move this `Template.of` call into the `templates` array of `WordPress.theme`");
+
+	public static final TemplateOutsideMarkup = entry2("WPHX8012", "A template, header or footer function is outside the markup package",
+		"Move `{function}` into `{markup}`");
+
+	public static final TemplateSlotUnknown = entry1("WPHX8013", "A template's slot is not one of the `TemplateSlot` constructors",
+		"Use `Index` for `{slot}`: WordPress falls back to `index.php` for it");
 
 	static function entry0(code:String, summary:String, fix:String):PluginError0 {
 		final error = new PluginError0(code, summary, fix);

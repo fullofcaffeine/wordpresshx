@@ -2,11 +2,11 @@
 """Check the stable codes of the project API's compile-time errors, and the README table made from them.
 
 project-api/wordpresshx/_internal/PluginErrors.hx lists every compile-time
-error that the project API reports, each with a WPHX7nnn code, a summary and
+error that the project API reports, each with a WPHX7nnn or WPHX80nn code, a summary and
 a fix. The Haxe interpreter runs test/project-api/codes/PrintErrorCodes.hx,
 which prints that list, and this script checks that:
 
-- each code is WPHX7000 to WPHX7999 and unique, and the codes ascend in the
+- each code is WPHX7000 to WPHX8099 and unique, and the codes ascend in the
   order of the list;
 - no code is both in use and retired, and no retired code repeats;
 - each summary and fix is one sentence without its final period (the message
@@ -41,7 +41,7 @@ REGISTRY = API / "wordpresshx/_internal/PluginErrors.hx"
 README = PACKAGE / "README.md"
 BEGIN = "<!-- BEGIN plugin-error-codes: written by packages/cli/scripts/plugin-error-codes.py --write -->"
 END = "<!-- END plugin-error-codes -->"
-CODE = re.compile(r"^WPHX7[0-9]{3}$")
+CODE = re.compile(r"^WPHX(?:7[0-9]{3}|80[0-9]{2})$")
 ENTRY = re.compile(r'public static final ([A-Za-z0-9_]+) = entry[0-2]\("(WPHX[0-9]{4})"')
 REFERENCE = re.compile(r"\bPluginErrors\.([A-Za-z_][A-Za-z0-9_]*)\b")
 # Words that name WordPressHx internals rather than what an author wrote or WordPress does.
@@ -125,10 +125,10 @@ def problems_of(entries: list[tuple[str, str, str]], retired: list[str]) -> list
     codes = [code for code, _, _ in entries]
     for code in retired:
         if not CODE.match(code) or code in codes or retired.count(code) > 1:
-            problems.append(f"the retired code {code} is not a WPHX7nnn code, is still in use, or is retired twice")
+            problems.append(f"the retired code {code} is not a WPHX7nnn or WPHX80nn code, is still in use, or is retired twice")
     for code, summary, fix in entries:
         if not CODE.match(code):
-            problems.append(f"{code} is not a code from WPHX7000 to WPHX7999")
+            problems.append(f"{code} is not a code from WPHX7000 to WPHX8099")
         for label, text in (("summary", summary), ("fix", fix)):
             if not text or text != text.strip() or text.endswith("."):
                 problems.append(f"{code}: the {label} must be a sentence without its final period: {text!r}")

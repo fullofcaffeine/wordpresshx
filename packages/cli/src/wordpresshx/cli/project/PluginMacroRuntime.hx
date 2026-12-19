@@ -281,9 +281,15 @@ class PluginMacroRuntime {
 			final stats = Fs.lstatSync(invocation.planPath);
 			if (stats.isSymbolicLink() || !stats.isFile()) {
 				discard(invocation);
-				throw new CliFailure("WPHX3301", "plugin compiler plan is not a regular private file", 6, "haxe-typing-and-plan");
+				throw new CliFailure("WPHX3301", "plugin or theme compiler plan is not a regular private file", 6, "haxe-typing-and-plan");
 			}
-			plan = PluginPlanReader.decode(Fs.readFileSync(invocation.planPath).toString("utf8"), context);
+			final source = Fs.readFileSync(invocation.planPath).toString("utf8");
+			if (ThemePlanReader.isTheme(source)) {
+				// A theme's plan: the build reads it from the registry, beside the plugin plan it is not.
+				PluginCompilationRegistry.putTheme(context.bootstrap.root, ThemePlanReader.decode(source, context));
+			} else {
+				plan = PluginPlanReader.decode(source, context);
+			}
 		}
 		discard(invocation);
 		return plan;

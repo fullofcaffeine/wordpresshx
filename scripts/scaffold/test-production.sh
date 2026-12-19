@@ -11,17 +11,18 @@ set -euo pipefail
 #             the plugin WordPress lanes ("plugins" names all eight); nested
 #             is blocks that hold blocks, and supports is typed block
 #             supports, each in its own WordPress 7.0 site
+#   theme     the classic theme written in Haxe, in WordPress 7.0 and Chromium
 # With no argument every lane runs. CI runs "checks", "core", "rest settings
-# content", "blocks markup queries", "nested" and "supports" in six parallel
-# jobs, so each check runs exactly once and no job nears its timeout. Each
-# lane prints its start and its time.
-usage="usage: test-production.sh [all|checks|core|plugins|rest|blocks|nested|supports|settings|markup|content|queries]..."
+# content", "blocks markup queries", "nested", "supports" and "theme" in seven
+# parallel jobs, so each check runs exactly once and no job nears its
+# timeout. Each lane prints its start and its time.
+usage="usage: test-production.sh [all|checks|core|plugins|rest|blocks|nested|supports|settings|markup|content|queries|theme]..."
 selected=" "
 for lane in "${@:-all}"; do
   case "${lane}" in
-    all) selected+="checks core rest blocks nested supports settings markup content queries " ;;
+    all) selected+="checks core rest blocks nested supports settings markup content queries theme " ;;
     plugins) selected+="rest blocks nested supports settings markup content queries " ;;
-    checks | core | rest | blocks | nested | supports | settings | markup | content | queries) selected+="${lane} " ;;
+    checks | core | rest | blocks | nested | supports | settings | markup | content | queries | theme) selected+="${lane} " ;;
     *)
       echo "${usage}" >&2
       exit 2
@@ -107,8 +108,10 @@ echo "scaffold gate: setup took ${SECONDS} s"
 
 if selected_lane checks; then
   start_lane checks
-  haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/content-adapter" -s "${package_root}/test/uninstall-adapter" -s "${package_root}/test/plugin-markup" -s "${package_root}/test/plugin-dynamic-block" -s "${package_root}/test/plugin-inner-blocks" -s "${package_root}/test/plugin-block-supports" -s "${package_root}/test/wordpress-api" -s "${package_root}/test/editor-entry" -s "${package_root}/test/display-requests"
+  haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/content-adapter" -s "${package_root}/test/uninstall-adapter" -s "${package_root}/test/plugin-markup" -s "${package_root}/test/plugin-dynamic-block" -s "${package_root}/test/plugin-inner-blocks" -s "${package_root}/test/plugin-block-supports" -s "${package_root}/test/theme" -s "${package_root}/test/wordpress-api" -s "${package_root}/test/editor-entry" -s "${package_root}/test/display-requests"
   python3 "${package_root}/scripts/test-project-api.py"
+  # The theme reader's run-time URL check against written verdicts, without WordPress.
+  python3 "${repository_root}/scripts/scaffold/test-theme-url-rule.py"
   python3 "${package_root}/scripts/test-wordpress-api.py"
   # The editor half of WordPress.plugin's blocks, compiled with Genes as wphx does.
   python3 "${package_root}/scripts/test-editor-entry.py"
@@ -165,6 +168,9 @@ if selected_lane checks; then
 	"${package_root}/src/wordpresshx/cli/project/PluginEditorBuild.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginEditorScriptAdapter.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginMarkupCompiler.hx" \
+	"${package_root}/src/wordpresshx/cli/project/ThemeEmitter.hx" \
+	"${package_root}/src/wordpresshx/cli/project/ThemePlanReader.hx" \
+	"${package_root}/src/wordpresshx/cli/project/ThemeProjectBuild.hx" \
 	"${package_root}/test/project-api" \
 	"${package_root}/test/hook-adapter" \
 	"${package_root}/test/rest-adapter" \
@@ -176,6 +182,7 @@ if selected_lane checks; then
 	"${package_root}/test/plugin-dynamic-block" \
 	"${package_root}/test/plugin-inner-blocks" \
 	"${package_root}/test/plugin-block-supports" \
+	"${package_root}/test/theme" \
 	"${package_root}/test/editor-entry" \
 	"${package_root}/test/wordpress-api" <<'PY'
 import re
@@ -273,6 +280,11 @@ fi
 if selected_lane queries; then
   start_lane queries
   python3 "${repository_root}/scripts/scaffold/test-plugin-queries.py" "${test_root}/runtime-a"
+  finish_lane
+fi
+if selected_lane theme; then
+  start_lane theme
+  python3 "${repository_root}/scripts/scaffold/test-theme.py" "${test_root}/runtime-a"
   finish_lane
 fi
 echo "SDK-045 Haxe-first scaffold gate passed (lanes:${selected% })"

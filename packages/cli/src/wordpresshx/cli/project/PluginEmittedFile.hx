@@ -26,6 +26,9 @@ class PluginEmittedFile {
 			case PrivateClassmap: "wordpress.plugin.private-classmap.php";
 			case PrivateManifest: "wordpress.plugin.private-runtime-manifest.json";
 			case BlockAsset: "wordpress.plugin.block-asset." + role;
+			case ThemeNative: "wordpress.theme.native." + role;
+			case ThemeMarkup: "wordpress.theme.public-markup.php";
+			case ThemeAsset: "wordpress.theme.asset." + role;
 		};
 	}
 }

@@ -12,6 +12,7 @@
 -resource project-api/wordpresshx/CorePostType.hx@wordpresshx-project-api/wordpresshx/CorePostType.hx
 -resource project-api/wordpresshx/NoticeType.hx@wordpresshx-project-api/wordpresshx/NoticeType.hx
 -resource project-api/wordpresshx/AdminScreen.hx@wordpresshx-project-api/wordpresshx/AdminScreen.hx
+-resource project-api/wordpresshx/TemplateSlot.hx@wordpresshx-project-api/wordpresshx/TemplateSlot.hx
 -resource project-api/wordpresshx/_internal/AdminUrl.hx@wordpresshx-project-api/wordpresshx/_internal/AdminUrl.hx
 -resource project-api/wordpresshx/_internal/AdminUrlMacros.hx@wordpresshx-project-api/wordpresshx/_internal/AdminUrlMacros.hx
 -resource project-api/wordpresshx/_internal/BlockWrapperRoot.hx@wordpresshx-project-api/wordpresshx/_internal/BlockWrapperRoot.hx
@@ -20,11 +21,14 @@
 -resource project-api/wordpresshx/_internal/PluginErrors.hx@wordpresshx-project-api/wordpresshx/_internal/PluginErrors.hx
 -resource project-api/wordpresshx/_internal/TextFormat.hx@wordpresshx-project-api/wordpresshx/_internal/TextFormat.hx
 -resource project-api/wordpresshx/_internal/TypedReadMacros.hx@wordpresshx-project-api/wordpresshx/_internal/TypedReadMacros.hx
+-resource project-api/wordpresshx/_internal/ThemeDeclaration.hx@wordpresshx-project-api/wordpresshx/_internal/ThemeDeclaration.hx
 -resource project-api/wordpresshx/plan/PluginPlan.hx@wordpresshx-project-api/wordpresshx/plan/PluginPlan.hx
 -resource project-api/wordpresshx/plan/PluginPlanCodec.hx@wordpresshx-project-api/wordpresshx/plan/PluginPlanCodec.hx
 -resource project-api/wordpresshx/plan/PluginPlanRules.hx@wordpresshx-project-api/wordpresshx/plan/PluginPlanRules.hx
 -resource project-api/wordpresshx/plan/CoreOptions.hx@wordpresshx-project-api/wordpresshx/plan/CoreOptions.hx
 -resource project-api/wordpresshx/plan/PhpTargetRules.hx@wordpresshx-project-api/wordpresshx/plan/PhpTargetRules.hx
+-resource project-api/wordpresshx/plan/ThemePlan.hx@wordpresshx-project-api/wordpresshx/plan/ThemePlan.hx
+-resource project-api/wordpresshx/plan/ThemePlanCodec.hx@wordpresshx-project-api/wordpresshx/plan/ThemePlanCodec.hx
 -resource project-api/wordpresshx/api/Post.hx@wordpresshx-project-api/wordpresshx/api/Post.hx
 -resource project-api/wordpresshx/api/PostQuery.hx@wordpresshx-project-api/wordpresshx/api/PostQuery.hx
 -resource project-api/wordpresshx/api/PostStatus.hx@wordpresshx-project-api/wordpresshx/api/PostStatus.hx
@@ -56,5 +60,7 @@
 -resource ../../tooling/php-quality/toolchain.json@wordpresshx-php-quality-toolchain
 -cp ../../compiler/reflaxe.php/src
 -cp ../../compiler/wordpress/src
+# The run-time URL rule (wordpress.hx.output._internal.UrlRule), which a theme's template reader writes.
+-cp ../hxx/src
 -D js-es=6
 -dce full

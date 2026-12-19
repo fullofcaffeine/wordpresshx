@@ -43,6 +43,10 @@ class ProjectBuild {
 		if (pluginPlan != null) {
 			return PluginProjectBuild.finish(context, pluginPlan, events, mode, buildId, publish, dryRun, generation, development);
 		}
+		final themePlan = PluginCompilationRegistry.theme(context.bootstrap.root);
+		if (themePlan != null) {
+			return ThemeProjectBuild.finish(context, themePlan, events, mode, buildId, publish, dryRun, generation, development);
+		}
 		events.stageSkipped(STAGES[1], "no PHP target producer is registered in the current build graph", mode);
 		events.stageSkipped(STAGES[2], "no browser target producer is registered in the current build graph", mode);
 		events.stageStarted(STAGES[3], stagePayload());

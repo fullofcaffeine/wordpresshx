@@ -3,23 +3,58 @@ package wordpresshx.cli.project;
 import js.node.Buffer;
 import wordpresshx.plan.PluginPlan;
 
-/** Complete deterministic native bootstrap emission and its typed receipts. */
+using wordpresshx.cli.project.PluginPlanTools;
+
+/** What a generated folder and its ZIP are: a plugin or a theme. */
+enum abstract DeployableKind(String) to String {
+	final Plugin = "plugin";
+	final Theme = "theme";
+}
+
+/**
+	Complete deterministic native emission of one deployable, a plugin or a
+	theme, and its typed receipts. The publisher, the ZIP and the PHP
+	quality gate read only what is here, so they take a theme's files as
+	they take a plugin's.
+**/
 class PluginEmission {
-	public final plan:PluginPlan;
+	public final kind:DeployableKind;
+
+	/** The folder name, ZIP name and text domain. */
+	public final slug:String;
+
+	public final profile:String;
+
+	/** The project-relative path of the file that declares the deployable. */
+	public final sourcePath:String;
+
+	/** Whether the files include a plugin's private Haxe runtime (ADR-018); a theme has none. */
+	public final hasPrivateRuntime:Bool;
+
 	public final files:Array<PluginEmittedFile>;
 	public final planBytes:Buffer;
 	public final planSha256:String;
 	public final resultBytes:Buffer;
 	public final resultSha256:String;
 
-	public function new(plan:PluginPlan, files:Array<PluginEmittedFile>, planBytes:Buffer, resultBytes:Buffer) {
-		this.plan = plan;
+	public function new(kind:DeployableKind, slug:String, profile:String, sourcePath:String, hasPrivateRuntime:Bool, files:Array<PluginEmittedFile>,
+			planBytes:Buffer, resultBytes:Buffer) {
+		this.kind = kind;
+		this.slug = slug;
+		this.profile = profile;
+		this.sourcePath = sourcePath;
+		this.hasPrivateRuntime = hasPrivateRuntime;
 		this.files = files.copy();
 		this.files.sort((left, right) -> compareText(left.relativePath, right.relativePath));
 		this.planBytes = planBytes;
 		this.planSha256 = wordpresshx.cli.ownership.OwnershipJson.digest(planBytes);
 		this.resultBytes = resultBytes;
 		this.resultSha256 = wordpresshx.cli.ownership.OwnershipJson.digest(resultBytes);
+	}
+
+	/** A plugin's emission. */
+	public static function ofPlugin(plan:PluginPlan, files:Array<PluginEmittedFile>, planBytes:Buffer, resultBytes:Buffer):PluginEmission {
+		return new PluginEmission(Plugin, plan.slug, plan.profile, plan.location.path, plan.hasPrivateRuntime(), files, planBytes, resultBytes);
 	}
 
 	static function compareText(left:String, right:String):Int {
