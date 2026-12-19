@@ -128,12 +128,14 @@ if ($mode === 'seed') {
 	update_option('show_on_front', 'posts');
 	update_option('blogdescription', 'Notes & essays');
 	update_option('default_comment_status', 'open');
-	// No Gravatar images: the browser checks run without the network.
-	update_option('show_avatars', 0);
+	// Avatars, as WordPress shows them by default; the observer mu-plugin points them at a local image, so that the
+	// browser checks run without the network.
+	update_option('show_avatars', 1);
+	update_option('thread_comments', 1);
 	$ids = array();
 	foreach (
 		array(
-			array('Hello & welcome', '<!-- wp:paragraph --><p>First paragraph, with <em>emphasis</em>.</p><!-- /wp:paragraph -->', '2026-01-02 10:00:00', 'post'),
+			array('Hello & welcome', '<!-- wp:paragraph --><p>First paragraph, with <em>emphasis</em>.</p><!-- /wp:paragraph --><!-- wp:image --><figure class="wp-block-image"><img src="/wp-includes/images/w-logo-blue.png" alt="The WordPress logo" width="80" height="80"/></figure><!-- /wp:image -->', '2026-01-02 10:00:00', 'post'),
 			array("It's \"quoted\"", '<!-- wp:paragraph --><p>Quotes become curly in the title.</p><!-- /wp:paragraph -->', '2026-01-03 10:00:00', 'post'),
 			array('<script>alert(1)</script> loud', '<!-- wp:paragraph --><p>A title with a script element.</p><!-- /wp:paragraph -->', '2026-01-04 10:00:00', 'post'),
 			array('Two pages', '<!-- wp:paragraph --><p>Page one.</p><!-- /wp:paragraph --><!--nextpage--><!-- wp:paragraph --><p>Page two.</p><!-- /wp:paragraph -->', '2026-01-05 10:00:00', 'post'),
@@ -150,6 +152,8 @@ if ($mode === 'seed') {
 				'post_status' => 'publish',
 				'post_type' => $post[3],
 				'post_author' => 1,
+				// Two pages takes no comments and has none, so its page has no comments section.
+				'comment_status' => $post[0] === 'Two pages' ? 'closed' : 'open',
 			),
 			true
 		);
@@ -159,26 +163,32 @@ if ($mode === 'seed') {
 		}
 		$ids[$post[0]] = $id;
 	}
-	$comment = wp_insert_comment(
-		array(
-			'comment_post_ID' => $ids['Hello & welcome'],
-			'comment_author' => 'Ada',
-			'comment_author_email' => 'ada@example.test',
-			'comment_content' => 'A first comment.',
-			'comment_date' => '2026-01-02 12:00:00',
-			'comment_date_gmt' => '2026-01-02 12:00:00',
-			'comment_approved' => 1,
-		)
-	);
-	if ($comment === false) {
-		fwrite(STDERR, "the comment was not written\n");
-		exit(1);
+	// Three comments, so that their avatars would use up the images that WordPress loads without loading="lazy"
+	// if the comments were read before the post's content.
+	$comments = array();
+	foreach (array(array('Ada', 'A first comment.'), array('Ben', 'A second comment.'), array('Cy', 'A third comment.')) as $index => $written) {
+		$comment = wp_insert_comment(
+			array(
+				'comment_post_ID' => $ids['Hello & welcome'],
+				'comment_author' => $written[0],
+				'comment_author_email' => strtolower($written[0]) . '@example.test',
+				'comment_content' => $written[1],
+				'comment_date' => sprintf('2026-01-02 12:0%d:00', $index),
+				'comment_date_gmt' => sprintf('2026-01-02 12:0%d:00', $index),
+				'comment_approved' => 1,
+			)
+		);
+		if ($comment === false) {
+			fwrite(STDERR, "a comment was not written\n");
+			exit(1);
+		}
+		$comments[] = $comment;
 	}
 	$links = array();
 	foreach ($ids as $title => $id) {
 		$links[$title] = wp_make_link_relative((string) get_permalink($id));
 	}
-	wphx_print(array('ids' => $ids, 'links' => $links, 'name' => get_bloginfo('name'), 'comment' => $comment));
+	wphx_print(array('ids' => $ids, 'links' => $links, 'name' => get_bloginfo('name'), 'comments' => $comments));
 	exit(0);
 }
 

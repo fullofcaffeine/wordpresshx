@@ -34,8 +34,9 @@ enum TemplateSlot {
 	Index;
 
 	/**
-		`single.php`: a single post, of any post type that has no
-		`single-<type>.php`. It takes the current post, `post:Entry`, once
+		`single.php`: a single post, of any post type but pages (which have
+		`Page`) that has no `single-<type>.php`; an attachment tries
+		`attachment.php` first. It takes the current post, `post:Entry`, once
 		for each post of the Loop, or the Loop's posts.
 	**/
 	Single;
@@ -48,8 +49,9 @@ enum TemplateSlot {
 	Page;
 
 	/**
-		`archive.php`: a category, tag, author, date or post type archive
-		without a more specific template, such as `category.php`. It takes
+		`archive.php`: a category, tag, custom taxonomy, author, date or post
+		type archive without a more specific template, such as
+		`category.php`. It takes
 		the Loop's posts, and may take a record of the request with
 		`pagination` and `archiveTitle`.
 	**/

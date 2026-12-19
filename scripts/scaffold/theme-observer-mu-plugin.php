@@ -36,6 +36,14 @@ add_action(
 	}
 );
 
+// Avatars from the site itself instead of Gravatar, so that no page needs the network.
+add_filter(
+	'get_avatar_url',
+	static function () {
+		return includes_url( 'images/blank.gif' );
+	}
+);
+
 $GLOBALS['wphx_observed'] = array(
 	'content' => 0,
 	'notices' => array(),

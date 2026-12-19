@@ -229,6 +229,21 @@ PLAN_TAMPERING = (
     ('"fields":["date","id","link","postClass","title"]', '"fields":["date","id","link","postClass","secret","title"]', "theme plan field is not a value a template can read"),
     # The search query read in an archive's record of the request.
     ('"fields":["archiveTitle","pagination"]', '"fields":["archiveTitle","pagination","searchQuery"]', "theme archive template request record field searchQuery is not a value it can read, or is out of order"),
+    # A record of the request for the footer, which takes the site only. (The plan's keys are sorted, and only the
+    # footer's record reads the site's name alone.)
+    (
+        '{"fields":["name"],"kind":"site","parameter":"site"},"methodName":"render","request":null',
+        '{"fields":["name"],"kind":"site","parameter":"site"},"methodName":"render","request":{"fields":["pagination"],"kind":"request","parameter":"page"}',
+        "theme footer takes a record of the request, which its place does not give",
+    ),
+    # A record of the request for single.php, which shows one post.
+    (
+        '"pageLinks","postClass","title"],"kind":"post","parameter":"post"},"methodName":"render","request":null,"sourcePath":"src/quiet/press/markup/Article.hx"',
+        '"pageLinks","postClass","title"],"kind":"post","parameter":"post"},"methodName":"render","request":{"fields":["pagination"],"kind":"request","parameter":"page"},"sourcePath":"src/quiet/press/markup/Article.hx"',
+        "theme single template takes a record of the request, which its place does not give",
+    ),
+    # Both parameters of index.php's function under one name, which PHP would not accept.
+    ('"kind":"request","parameter":"page"', '"kind":"request","parameter":"posts"', "theme index template takes two parameters of one name"),
 )
 
 
@@ -467,14 +482,24 @@ def check_pages(site: Site, ids: dict[str, int], links: dict[str, str]) -> dict[
     contains(html[f"/?p={hello}"], (
         f'<article class="entry post-{hello} post type-post status-publish format-standard hentry category-uncategorized"><h1 class="entry__title">Hello &#038; welcome</h1>',
         # WordPress 7.0 renders the paragraph block with its block class.
-        '<div class="entry__content"><p class="wp-block-paragraph">First paragraph, with <em>emphasis</em>.</p></div><section id="comments" class="comments-area"><h2 class="comments-title">1 comment</h2><ol class="comment-list">',
+        '<div class="entry__content"><p class="wp-block-paragraph">First paragraph, with <em>emphasis</em>.</p>',
+        '</figure></div><section id="comments" class="comments-area"><h2 class="comments-title">3 comments</h2><ol class="comment-list">',
         "<p>A first comment.</p>",
+        "<p>A third comment.</p>",
+        # Threaded comments: functions.php enqueues the script that moves the form under the comment replied to.
+        "/wp-includes/js/comment-reply.min.js",
         f'<form action="http://{HOST}/wp-comments-post.php" method="post" id="commentform" class="comment-form">',
         "</section></article></main>",
     ), "the post page")
     require("post-nav-links" not in html[f"/?p={hello}"], "a post of one page has page links")
+    # The post's content is read before its comments, as a hand-written theme prints it, so its image is among the
+    # first that WordPress loads without loading="lazy", ahead of the three comments' avatars.
+    image = re.search(r'<img[^>]*w-logo-blue\.png[^>]*>', html[f"/?p={hello}"])
+    require(image is not None and 'loading="lazy"' not in image.group(0), f"the post's first image is lazy-loaded: {image.group(0) if image else None!r}")
     contains(html[f"/?p={two}"], ("<p class=\"wp-block-paragraph\">Page one.</p></div><p class=\"post-nav-links\">", f"?p={two}&#038;page=2"), "the first page of Two pages")
     require("Page two." not in html[f"/?p={two}"], "the first page of Two pages shows its second page")
+    # Two pages takes no comments and has none: no comments section, no comment form, no reply script.
+    require('id="comments"' not in html[f"/?p={two}"] and "comment-reply" not in html[f"/?p={two}"], "a post closed to comments shows a comments section")
     contains(html[f"/?p={two}&page=2"], ("<p class=\"wp-block-paragraph\">Page two.</p></div><p class=\"post-nav-links\">",), "the second page of Two pages")
     require("Page one." not in html[f"/?p={two}&page=2"], "the second page of Two pages shows its first page")
     contains(html[links["A book"]], ('<h1 class="entry__title">A book</h1>',), "the book")

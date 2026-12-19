@@ -19,7 +19,9 @@ import wordpresshx.plan.ThemePlanCodec;
 	the declaration where it is written and records the theme plan that wphx
 	builds the theme from.
 
-	A template's render function takes one record (or a list of them) whose fields
+	A template's render function takes a record of the current post, a list of
+	post records, or a record of the site, and a template of a list of posts
+	may take a second record of the request's values; each record's fields
 	name the WordPress values it reads (`ThemeField`). The generated template
 	reads exactly those values with WordPress's own template tags, inside
 	WordPress's own Loop, so the `the_content` filters run only for a
@@ -382,7 +384,7 @@ class ThemeDeclaration {
 					"`" + each.name + ":" + PluginError.typeText(each.t) + "`"
 			].join(", ");
 			final reason = if (optional) {
-				" as optional";
+				", with `" + [for (each in arguments) if (each.opt) each.name].join("`, `") + "` optional, but the template passes every value it takes";
 			} else if (list) {
 				"";
 			} else {
@@ -399,7 +401,7 @@ class ThemeDeclaration {
 				final reason = slot == null ? "" : ", but `NotFound` renders a request that found nothing, so it takes the site";
 				PluginErrors.TemplateParameter.fail(subject + " takes " + shown + reason, takes, position);
 			}
-			{kind: SiteRecord, parameter: argument.name, fields: recordFields(argument.t, ThemeFields.site, [], subject, "", position)};
+			{kind: SiteRecord, parameter: argument.name, fields: recordFields(argument.t, ThemeFields.site, subject, "", position)};
 		} else if (item != null) {
 			{kind: PostList, parameter: argument.name, fields: postRecord(item, slot, subject, position)};
 		} else if (singular) {
@@ -416,23 +418,34 @@ class ThemeDeclaration {
 			return {locals: locals, request: null};
 		}
 		final second = arguments[1];
-		final elsewhere = [
-			for (each in ThemeFields.slots)
-				for (value in ThemeFields.requestFields(each))
-					{field: value.field, place: each.slotName()}
-		];
-		final fields = recordFields(second.t, ThemeFields.requestFields(slot), elsewhere, subject, " in its record of the request", position);
+		final fields = recordFields(second.t, ThemeFields.requestFields(slot), subject, " in its record of the request", position);
 		return {locals: locals, request: {kind: RequestRecord, parameter: second.name, fields: fields}};
 	}
 
 	/** The fields of a post record at `slot`, which may name only the post values that WordPress gives there. */
 	static function postRecord(type:Type, slot:ThemeSlot, subject:String, position:Position):Array<ThemeField> {
-		final elsewhere = [
-			for (each in ThemeFields.slots)
-				for (value in ThemeFields.postFields(each))
-					{field: value.field, place: each.slotName()}
-		];
-		return recordFields(type, ThemeFields.postFields(slot), elsewhere, subject, "", position);
+		return recordFields(type, ThemeFields.postFields(slot), subject, "", position);
+	}
+
+	/**
+		Where else a field of a post record or of a record of the request is
+		read: the slots whose post records (`request` false) or records of the
+		request (`request` true) have it, for the message of a field written
+		in the wrong place or the wrong record.
+	**/
+	static function placesOf(field:String):Array<{place:String, request:Bool}> {
+		final places:Array<{place:String, request:Bool}> = [];
+		for (each in ThemeFields.slots) {
+			if (Lambda.exists(ThemeFields.postFields(each), value -> (value.field : String) == field)) {
+				places.push({place: each.slotName(), request: false});
+			}
+		}
+		for (each in ThemeFields.slots) {
+			if (Lambda.exists(ThemeFields.requestFields(each), value -> (value.field : String) == field)) {
+				places.push({place: each.slotName(), request: true});
+			}
+		}
+		return places;
 	}
 
 	/** `names` in backquotes, joined by commas, with `last` before the last one. */
@@ -458,8 +471,7 @@ class ThemeDeclaration {
 		anonymous structure) of required `final` fields, each named after a
 		value of `known` and typed exactly as WordPress gives that value.
 	**/
-	static function recordFields(type:Type, known:Array<ThemeFieldType>, elsewhere:Array<{field:ThemeField, place:String}>, subject:String, record:String,
-			position:Position):Array<ThemeField> {
+	static function recordFields(type:Type, known:Array<ThemeFieldType>, subject:String, record:String, position:Position):Array<ThemeField> {
 		final shown = PluginError.typeText(type);
 		final fields = switch Context.follow(type) {
 			case TAnonymous(reference): reference.get().fields.copy();
@@ -475,13 +487,17 @@ class ThemeDeclaration {
 			for (field in fields) {
 				final entry = Lambda.find(known, value -> (value.field : String) == field.name);
 				if (entry == null) {
-					final places = [for (other in elsewhere) if ((other.field : String) == field.name) other.place];
 					final among = "not one of the values `" + names.join("`, `") + "` that " + subject + " can read" + record;
-					if (places.length > 0) {
-						final kind = record.length > 0 ? "a value of the request that " : "a post value that ";
+					final found = placesOf(field.name);
+					if (found.length > 0) {
+						// A post value comes first: no field is both, but a post value is the likelier reading.
+						final request = !Lambda.exists(found, each -> !each.request);
+						final places = [for (each in found) if (each.request == request) each.place];
+						final kind = request ? "a value of the request that " : "a post value that ";
+						final where = request ? "the record of the request of " : "a post record of ";
 						PluginErrors.TemplateFieldElsewhere.fail("Field `" + field.name + "` of `" + shown + "` is " + kind + listed(places, "and")
 							+ (places.length == 1 ? " reads, " : " read, ") + among,
-							field.name, listed(places, "or"), field.pos);
+							field.name, where + listed(places, "or"), field.pos);
 					}
 					PluginErrors.TemplateFieldUnknown.fail("Field `" + field.name + "` of `" + shown + "` is " + among, field.name,
 						nearest(field.name, names), field.pos);

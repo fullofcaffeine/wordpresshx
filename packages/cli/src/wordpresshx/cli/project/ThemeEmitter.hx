@@ -174,6 +174,7 @@ class ThemeEmitter {
 			"\twp_enqueue_style( " + handle + ", get_parent_theme_file_uri( 'style.css' ), array(), " + version + " );"
 		];
 		final stylesheet = plan.stylesheet;
+		final replies = readsComments(plan);
 		if (stylesheet != null) {
 			enqueues.push("\twp_enqueue_style( " + phpString(plan.slug + "-theme") + ", get_parent_theme_file_uri( " + phpString(stylesheetPath(stylesheet))
 				+ " ), array( " + handle + " ), " + version + " );");
@@ -190,9 +191,12 @@ class ThemeEmitter {
 			+ "\tadd_theme_support( 'html5', array( 'comment-form', 'comment-list', 'search-form', 'gallery', 'caption', 'style', 'script' ) );\n}\n\n"
 			+ "/**\n * Enqueues style.css"
 			+ (stylesheet == null ? "" : ", then the theme's stylesheet")
+			+ (replies ? ",\n * and on a post that takes threaded comments the script that moves the comment form under the comment\n * replied to" : "")
 			+ ".\n */\n"
 			+ "function enqueue(): void {\n"
 			+ enqueues.join("\n")
+			+
+			(replies ? "\n\tif ( is_singular() && comments_open() && get_option( 'thread_comments' ) ) {\n\t\twp_enqueue_script( 'comment-reply' );\n\t}" : "")
 			+ "\n}\n\n"
 			+ "add_action( 'after_setup_theme', __NAMESPACE__ . '\\setup' );\n"
 			+ "add_action( 'wp_enqueue_scripts', __NAMESPACE__ . '\\enqueue' );\n";
@@ -249,9 +253,9 @@ class ThemeEmitter {
 		final render = template.render;
 		final purpose = switch template.slot {
 			case IndexSlot: "WordPress loads it for every request that no other template of the theme fits.";
-			case SingleSlot: "WordPress loads it for a single post of any post type without a single-<type>.php.";
+			case SingleSlot: "WordPress loads it for a single post of any post type but pages without a single-<type>.php.";
 			case PageSlot: "WordPress loads it for a page without a page template of its own.";
-			case ArchiveSlot: "WordPress loads it for a category, tag, author, date or post type archive without a template of its own.";
+			case ArchiveSlot: "WordPress loads it for a category, tag, custom taxonomy, author, date or post type archive without a template of its own.";
 			case FrontPageSlot: "WordPress loads it for the front page, whether it lists the latest posts or shows a static page.";
 			case SearchSlot: "WordPress loads it for search results.";
 			case NotFoundSlot: "WordPress loads it for a request that found nothing, which it answers with status 404.";
@@ -319,7 +323,7 @@ class ThemeEmitter {
 		The theme's `comments.php`, which `comments_template()` loads where a
 		post's markup reads `comments`: WordPress's own comment list, comment
 		navigation and comment form, and nothing for a post that needs its
-		password.
+		password, or that takes no comments and has none.
 	**/
 	static function commentsPhp(plan:ThemePlan, generated:String):String {
 		final domain = phpString(plan.slug);
@@ -328,11 +332,12 @@ class ThemeEmitter {
 			"post's markup reads its comments.",
 			"",
 			generated,
-			"It writes WordPress's own comment list, comment navigation and comment form."
+			"It writes WordPress's own comment list, comment navigation and comment form, and nothing",
+			"for a post that needs its password, or takes no comments and has none."
 		],
 			plan)
 			+ "\ndefined( 'ABSPATH' ) || exit;\n\n"
-			+ "if ( post_password_required() ) {\n"
+			+ "if ( post_password_required() || ( ! comments_open() && ! get_comments_number() ) ) {\n"
 			+ "\treturn;\n"
 			+ "}\n"
 			+ "?>\n"
@@ -488,8 +493,13 @@ class ThemeEmitter {
 			+ "}\n";
 	}
 
-	/** A record's fields as a multi-line PHP array, each value read with its template tag; `indent` is the line's indentation. */
-	static function record(fields:Array<ThemeField>, indent:String):String {
+	/**
+		A record's fields as a multi-line PHP array, each value read with its
+		template tag in the order `ThemeFields.readOrder` gives; `indent` is
+		the line's indentation.
+	**/
+	static function record(declared:Array<ThemeField>, indent:String):String {
+		final fields = ThemeFields.readOrder(declared);
 		var width = 0;
 		for (field in fields) {
 			width = width > (field : String).length + 2 ? width : (field : String).length + 2;

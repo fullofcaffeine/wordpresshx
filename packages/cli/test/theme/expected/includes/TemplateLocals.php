@@ -26,11 +26,11 @@ final class TemplateLocals {
 		while ( have_posts() ) {
 			the_post();
 			$posts[] = array(
-				'date'      => (string) get_the_date(),
 				'id'        => (int) get_the_ID(),
-				'link'      => self::url( get_permalink() ),
-				'postClass' => implode( ' ', get_post_class() ),
 				'title'     => get_the_title(),
+				'link'      => self::url( get_permalink() ),
+				'date'      => (string) get_the_date(),
+				'postClass' => implode( ' ', get_post_class() ),
 			);
 		}
 		return $posts;
@@ -54,13 +54,13 @@ final class TemplateLocals {
 	 */
 	public static function single(): array {
 		return array(
-			'comments'  => self::comments(),
-			'content'   => self::content(),
-			'date'      => (string) get_the_date(),
-			'link'      => self::url( get_permalink() ),
-			'pageLinks' => (string) wp_link_pages( array( 'echo' => 0 ) ),
-			'postClass' => implode( ' ', get_post_class() ),
 			'title'     => get_the_title(),
+			'link'      => self::url( get_permalink() ),
+			'date'      => (string) get_the_date(),
+			'content'   => self::content(),
+			'postClass' => implode( ' ', get_post_class() ),
+			'pageLinks' => (string) wp_link_pages( array( 'echo' => 0 ) ),
+			'comments'  => self::comments(),
 		);
 	}
 
@@ -71,10 +71,10 @@ final class TemplateLocals {
 	 */
 	public static function page(): array {
 		return array(
-			'content'   => self::content(),
-			'pageLinks' => (string) wp_link_pages( array( 'echo' => 0 ) ),
-			'postClass' => implode( ' ', get_post_class() ),
 			'title'     => get_the_title(),
+			'content'   => self::content(),
+			'postClass' => implode( ' ', get_post_class() ),
+			'pageLinks' => (string) wp_link_pages( array( 'echo' => 0 ) ),
 		);
 	}
 
@@ -88,11 +88,11 @@ final class TemplateLocals {
 		while ( have_posts() ) {
 			the_post();
 			$posts[] = array(
-				'date'      => (string) get_the_date(),
 				'id'        => (int) get_the_ID(),
-				'link'      => self::url( get_permalink() ),
-				'postClass' => implode( ' ', get_post_class() ),
 				'title'     => get_the_title(),
+				'link'      => self::url( get_permalink() ),
+				'date'      => (string) get_the_date(),
+				'postClass' => implode( ' ', get_post_class() ),
 			);
 		}
 		return $posts;
@@ -105,8 +105,8 @@ final class TemplateLocals {
 	 */
 	public static function archiveRequest(): array {
 		return array(
-			'archiveTitle' => get_the_archive_title(),
 			'pagination'   => get_the_posts_pagination(),
+			'archiveTitle' => get_the_archive_title(),
 		);
 	}
 
@@ -120,11 +120,11 @@ final class TemplateLocals {
 		while ( have_posts() ) {
 			the_post();
 			$posts[] = array(
-				'date'      => (string) get_the_date(),
 				'id'        => (int) get_the_ID(),
-				'link'      => self::url( get_permalink() ),
-				'postClass' => implode( ' ', get_post_class() ),
 				'title'     => get_the_title(),
+				'link'      => self::url( get_permalink() ),
+				'date'      => (string) get_the_date(),
+				'postClass' => implode( ' ', get_post_class() ),
 			);
 		}
 		return $posts;
@@ -151,11 +151,11 @@ final class TemplateLocals {
 		while ( have_posts() ) {
 			the_post();
 			$posts[] = array(
-				'date'      => (string) get_the_date(),
 				'id'        => (int) get_the_ID(),
-				'link'      => self::url( get_permalink() ),
-				'postClass' => implode( ' ', get_post_class() ),
 				'title'     => get_the_title(),
+				'link'      => self::url( get_permalink() ),
+				'date'      => (string) get_the_date(),
+				'postClass' => implode( ' ', get_post_class() ),
 			);
 		}
 		return $posts;
@@ -180,8 +180,8 @@ final class TemplateLocals {
 	 */
 	public static function notFound(): array {
 		return array(
-			'homeUrl' => self::url( home_url( '/' ) ),
 			'name'    => get_bloginfo( 'name' ),
+			'homeUrl' => self::url( home_url( '/' ) ),
 		);
 	}
 
@@ -192,9 +192,9 @@ final class TemplateLocals {
 	 */
 	public static function header(): array {
 		return array(
+			'name'        => get_bloginfo( 'name' ),
 			'description' => get_bloginfo( 'description' ),
 			'homeUrl'     => self::url( home_url( '/' ) ),
-			'name'        => get_bloginfo( 'name' ),
 		);
 	}
 

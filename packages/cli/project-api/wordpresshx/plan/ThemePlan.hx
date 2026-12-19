@@ -98,13 +98,13 @@ enum abstract ThemeSlot(String) to String {
 	/** `index.php`, which WordPress uses when no other template fits, and which every theme needs. */
 	final IndexSlot = "index";
 
-	/** `single.php`, for a single post of any post type without its own `single-<type>.php`. */
+	/** `single.php`, for a single post of any post type but pages without its own `single-<type>.php`. */
 	final SingleSlot = "single";
 
 	/** `page.php`, for a page without its own page template. */
 	final PageSlot = "page";
 
-	/** `archive.php`, for a category, tag, author, date or post type archive without its own template. */
+	/** `archive.php`, for a category, tag, custom taxonomy, author, date or post type archive without its own template. */
 	final ArchiveSlot = "archive";
 
 	/** `front-page.php`, for the site's front page, whether it lists the latest posts or shows a static page. */
@@ -200,6 +200,24 @@ class ThemeFields {
 	static final pagination:ThemeFieldType = {field: RequestPagination, type: "wordpress.hx.hxx.TemplateTagHtml"};
 	static final archiveTitle:ThemeFieldType = {field: RequestArchiveTitle, type: "wordpress.hx.hxx.TemplateTagHtml"};
 	static final searchQuery:ThemeFieldType = {field: RequestSearchQuery, type: "String"};
+
+	/**
+		`fields` in the order the template reader reads them: the order of the
+		lists above, the order a hand-written theme prints them in (the title
+		before the content, the comments last). Reading the content before
+		the comments matters: WordPress loads the first images of the main
+		Loop without `loading="lazy"`, and the comments' avatars count among
+		them.
+	**/
+	public static function readOrder(fields:Array<ThemeField>):Array<ThemeField> {
+		final order = [
+			for (value in post.concat(singular).concat(site).concat([pagination, archiveTitle, searchQuery]))
+				value.field
+		];
+		final sorted = fields.copy();
+		sorted.sort((left, right) -> order.indexOf(left) - order.indexOf(right));
+		return sorted;
+	}
 
 	/** Whether WordPress shows one post at `slot`, so that its template may read the post's page links and comments. */
 	public static function isSingular(slot:ThemeSlot):Bool {

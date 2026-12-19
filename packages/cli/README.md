@@ -6137,9 +6137,9 @@ the theme does not fill falls back along WordPress's hierarchy, ending at
 | Slot | File | What WordPress uses it for | The render function takes |
 | --- | --- | --- | --- |
 | `Index` | `index.php` | every request no other template fits, such as the page of posts when the front page is a static page; every theme needs it (`WPHX8003`) | `posts:Array<Entry>`, and optionally a record of the request |
-| `Single` | `single.php` | a single post of any post type that has no `single-<type>.php` of its own, a plugin's post types included | `post:Entry`, called once for each post of the Loop, or `posts:Array<Entry>` |
+| `Single` | `single.php` | a single post of any post type but pages that has no `single-<type>.php` of its own, a plugin's post types included; an attachment tries `attachment.php` first | `post:Entry`, called once for each post of the Loop, or `posts:Array<Entry>` |
 | `Page` | `page.php` | a page without a page template of its own | `post:Entry` or `posts:Array<Entry>` |
-| `Archive` | `archive.php` | a category, tag, author, date or post type archive without a template of its own | `posts:Array<Entry>`, and optionally a record of the request |
+| `Archive` | `archive.php` | a category, tag, custom taxonomy, author, date or post type archive without a template of its own | `posts:Array<Entry>`, and optionally a record of the request |
 | `FrontPage` | `front-page.php` | the front page, whether it lists the latest posts or shows a static page (Settings > Reading, `show_on_front`) | `posts:Array<Entry>`, and optionally a record of the request; with a static front page the list holds that page, so `post:Entry` is refused (`WPHX8006`) |
 | `Search` | `search.php` | search results | `posts:Array<Entry>`, and optionally a record of the request |
 | `NotFound` | `404.php` | a request that found nothing, answered with status 404 | `site:R`, a record of the site's values |
@@ -6224,7 +6224,12 @@ record declares, inside WordPress's own Loop. A template whose record has no
   and prints each post's markup in turn, so there `loop_start` output comes
   before the post and `loop_end` output after it, as in a hand-written theme.
   A post's `comments` are buffered like its content, so output that the
-  `comment_form` actions print stays inside the comments. A list
+  `comment_form` actions print stays inside the comments. The reader reads a
+  record's values in the order of the tables above, as a hand-written theme
+  prints them: the title before the content, and the comments last. That
+  order matters: WordPress loads the first images of the main Loop without
+  `loading="lazy"`, and the comments' avatars count among them, so reading
+  the comments first would make the post's own first images lazy. A list
   template's record of the request is read after the Loop, and `NotFound`
   runs no Loop, so `loop_no_results` never fires there.
 
@@ -6272,7 +6277,9 @@ expects. The theme holds:
 - `comments.php`, when a template reads `comments`: what `comments_template()`
   loads, WordPress's own comment list (`wp_list_comments()`), comment
   navigation and `comment_form()`, under a heading with the number of
-  comments, and nothing for a post that needs its password;
+  comments, and nothing for a post that needs its password or that takes no
+  comments and has none. `functions.php` then also enqueues `comment-reply`
+  on a post that takes threaded comments;
 - `includes/TemplateLocals.php`, the reader above, and
   `includes/autoload.php`;
 - `includes/markup/`: the reflaxe.php classes of the markup package;
@@ -6296,10 +6303,11 @@ type checking and from a native declaration. `scripts/scaffold/test-theme.py`, t
 the theme in `packages/cli/test/theme`, which fills every slot. It compares
 the fourteen generated files with goldens reviewed by hand, the folder and the
 ZIP with a hand-written list, and a second build's ZIP bytes with the
-first's. It rewrites the theme plan with a project macro four ways (a `*/` in
+first's. It rewrites the theme plan with a project macro seven ways (a `*/` in
 the name, `Index` given one post, an unknown field, the search query in an
-archive's record of the request) and requires `WPHX3301` and nothing
-written. It puts
+archive's record of the request, a record of the request for the footer and
+for `single.php`, and two parameters of one name) and requires `WPHX3301` and
+nothing written. It puts
 `SettingsPage.url(Site)` and then `PostTypes.newUrl(Site)` in the footer's
 markup and requires `WPHX7327` and `WPHX7980`: a theme has no settings pages
 or post types of its own. The
@@ -6325,9 +6333,12 @@ In WordPress 7.0 `test-theme.py`:
 - checks hand-written fragments: a `<script>` title and a search for markup
   as text, curly quotes as single references, the skip link,
   `<main id="content">`, the pagination of two posts a page, the post classes
-  of posts and pages, the page links of a post of two pages, a post's comment
-  and comment form, an archive's title, the empty results of a search, and
-  `the_content` run once on a post or a page and never on a list;
+  of posts and pages, the page links of a post of two pages, a post's three
+  comments with avatars, its comment form and the `comment-reply` script, no
+  comments section on a post closed to comments, an archive's title, the empty
+  results of a search, the post's first image not lazy-loaded although the
+  avatars come after it, and `the_content` run once on a post or a page and
+  never on a list;
 - checks hostile links: a `javascript:`, a `//host`, a `/"/host` and a
   `/&#47;host` permalink, and a `javascript:` home URL, give `href=""`,
   where the twin's `esc_url` writes `//host` for the second and third and
@@ -6355,6 +6366,15 @@ Limits:
 - `comments.php` is generated and writes core's comment list and form as they
   are: its markup is not the author's, and `wp_list_comments()` takes no
   arguments from the theme;
+- a template reads only the values of its own slot: `Index`, when WordPress
+  falls back to it for an archive or a search, cannot read `archiveTitle` or
+  `searchQuery`, and `FrontPage` with a static front page cannot read that
+  page's `pageLinks` or `comments`;
+- `postClass` is `get_post_class()` without the theme's own classes, so a
+  `post_class` filter gets no class names from the theme, and a class written
+  before it in markup is not removed when WordPress adds it too;
+- `TemplateTagHtml` has no members, so markup cannot test whether it is
+  empty, for example to leave out a heading when there is no pagination;
 - the run-time URL check covers the record's `link` and `homeUrl` only: links
   inside `TemplateTagHtml`, such as a comment's permalink, are core's, escaped
   with `esc_url` alone, as in a hand-written theme;

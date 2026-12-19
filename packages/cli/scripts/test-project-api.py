@@ -314,12 +314,32 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "TemplateRequestElsewhere": (
         5,
         "final searchQuery:String;",
-        "WPHX8014: Field `searchQuery` of `fixture.theme.SearchPage` is a value of the request that `Search` reads, not one of the values `pagination`, `archiveTitle` that `Template.of(Archive)` render function `fixture.markup.ThemeSearch.render` can read in its record of the request. Fix: Remove `searchQuery`, or read it in `Search`.",
+        "WPHX8014: Field `searchQuery` of `fixture.theme.SearchPage` is a value of the request that `Search` reads, not one of the values `pagination`, `archiveTitle` that `Template.of(Archive)` render function `fixture.markup.ThemeSearch.render` can read in its record of the request. Fix: Remove `searchQuery`, or read it in the record of the request of `Search`.",
     ),
     "TemplateListPageLinks": (
         10,
         "final pageLinks:TemplateTagHtml;",
-        "WPHX8014: Field `pageLinks` of `fixture.theme.PageEntry` is a post value that `Single` and `Page` read, not one of the values `id`, `title`, `link`, `date`, `content`, `postClass` that `Template.of(Index)` render function `fixture.markup.ThemeListLinks.render` can read. Fix: Remove `pageLinks`, or read it in `Single` or `Page`.",
+        "WPHX8014: Field `pageLinks` of `fixture.theme.PageEntry` is a post value that `Single` and `Page` read, not one of the values `id`, `title`, `link`, `date`, `content`, `postClass` that `Template.of(Index)` render function `fixture.markup.ThemeListLinks.render` can read. Fix: Remove `pageLinks`, or read it in a post record of `Single` or `Page`.",
+    ),
+    "TemplateListPagination": (
+        8,
+        "final pagination:TemplateTagHtml;",
+        "WPHX8014: Field `pagination` of `fixture.theme.Paginated` is a value of the request that `Index`, `Archive`, `FrontPage` and `Search` read, not one of the values `id`, `title`, `link`, `date`, `content`, `postClass` that `Template.of(Index)` render function `fixture.markup.ThemeListPaged.render` can read. Fix: Remove `pagination`, or read it in the record of the request of `Index`, `Archive`, `FrontPage` or `Search`.",
+    ),
+    "TemplateNotFoundRequest": (
+        12,
+        "ThemeMissingRequest.render",
+        "WPHX8006: `Template.of(NotFound)` render function `fixture.markup.ThemeMissingRequest.render` takes `site:fixture.theme.Colophon`, `search:fixture.theme.SearchPage`, but only a template that lists posts (`Index`, `Archive`, `FrontPage`, `Search`) takes a second record. Fix: Take `site:SiteInfo`, a record of the site values it reads (`name`, `description`, `homeUrl`).",
+    ),
+    "TemplateRequestOptional": (
+        12,
+        "ThemeArchiveOptional.render",
+        "WPHX8006: `Template.of(Archive)` render function `fixture.markup.ThemeArchiveOptional.render` takes `posts:Array<fixture.theme.Summary>`, `archive:Null<fixture.theme.ArchivePage>`, with `archive` optional, but the template passes every value it takes. Fix: Take `posts:Array<Entry>`, the posts of the Loop, where `Entry` is a record of the post values it reads, and, if it shows them, a second record of the request's values (`pagination` and `archiveTitle`).",
+    ),
+    "TemplateRequestNotRecord": (
+        12,
+        "ThemeArchiveText.render",
+        "WPHX8009: `Template.of(Archive)` render function `fixture.markup.ThemeArchiveText.render` takes `String`, which is not a record. Fix: Declare the record as a typedef of `final` fields, such as `typedef Entry = {final title:String; final content:PostContent;}`.",
     ),
     "TemplateRequestFieldType": (
         7,
@@ -3969,6 +3989,7 @@ NEGATIVE_PATHS = {
     "ThemeRendersRequest": "src/fixture/markup/ThemeArchive.hx",
     "TemplateRequestElsewhere": "src/fixture/theme/SearchPage.hx",
     "TemplateListPageLinks": "src/fixture/theme/PageEntry.hx",
+    "TemplateListPagination": "src/fixture/theme/Paginated.hx",
     "TemplateRequestFieldType": "src/fixture/markup/ThemeArchiveRaw.hx",
     "TemplateFieldUnknown": "src/fixture/markup/ThemeTypo.hx",
     "TemplateFieldType": "src/fixture/markup/ThemeRawContent.hx",

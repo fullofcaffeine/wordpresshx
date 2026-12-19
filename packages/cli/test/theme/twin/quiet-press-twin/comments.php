@@ -1,11 +1,12 @@
 <?php
 /**
- * The comments of a post: WordPress's own comment list, comment navigation and comment form.
+ * The comments of a post: WordPress's own comment list, comment navigation and comment form,
+ * and nothing for a post that needs its password, or takes no comments and has none.
  *
  * @package quiet-press
  */
 
-if ( post_password_required() ) {
+if ( post_password_required() || ( ! comments_open() && ! get_comments_number() ) ) {
 	return;
 }
 ?>
