@@ -7,6 +7,8 @@ Run it after `npm --prefix packages/cli run build`:
 
 The default executable is packages/cli/build/wphx.js, run with node. CI runs
 this script in the dev-warm lane of the haxe job and in the node-range job.
+`--self-test` checks only how case 5 writes its stale lease, against leases
+written by hand; scripts/check-repository.sh runs it.
 
 `wphx dev --services=none` starts one `haxe --wait` compile server for its
 builds. `haxe` on PATH is the Lix shim here, as after `npm install --global
@@ -202,6 +204,60 @@ def ended_pid() -> int:
     return process.pid
 
 
+def canonical_json(value: object) -> str:
+    """JSON as wphx writes its leases (OwnershipJson.encodeDocument): keys sorted, no spaces, one final LF."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"
+
+
+def plant_stale_lease(lease_text: str, owner_pid: int, server_pid: int) -> str:
+    """`lease_text`, a lease that wphx wrote, with its ownerPid and serverPid replaced.
+
+    wphx reads only a lease in exactly the form it writes, so the lease must come back unchanged from canonical_json;
+    otherwise wphx would ignore the planted lease and case 5 would check nothing.
+    """
+    lease = json.loads(lease_text)
+    if canonical_json(lease) != lease_text:
+        raise SystemExit(f"could not plant the stale lease: wphx wrote it in another form than this test writes: {lease_text!r}")
+    lease["ownerPid"] = owner_pid
+    lease["serverPid"] = server_pid
+    planted = canonical_json(lease)
+    written = json.loads(planted)
+    if written["ownerPid"] != owner_pid or written["serverPid"] != server_pid:
+        raise SystemExit(f"could not plant the stale lease: {planted!r}")
+    return planted
+
+
+def self_test() -> None:
+    """plant_stale_lease against leases written by hand in the form that wphx writes."""
+    digest = "1234" + "a" * 60
+    root = "b" * 64
+
+    def lease(owner: int, port: int, server: int) -> str:
+        return (
+            f'{{"compatibilityDigest":"{digest}","ownerPid":{owner},"port":{port},"processOwnership":"owned",'
+            f'"projectRootDigest":"{root}","schema":"wordpress-hx.compiler-server-lease.v1","serverPid":{server}}}\n'
+        )
+
+    problems = []
+    # The decoy's process ID, 1234, also occurs in the port and in the digest.
+    planted = plant_stale_lease(lease(4321, 61234, 5555), 777, 1234)
+    if planted != lease(777, 61234, 1234):
+        problems.append(f"planting serverPid 1234 next to port 61234 wrote {planted!r}")
+    # The new owner's process ID is the old server's, and the new server's is part of the old one's.
+    planted = plant_stale_lease(lease(4321, 61234, 12345), 12345, 1234)
+    if planted != lease(12345, 61234, 1234):
+        problems.append(f"planting ownerPid 12345 and serverPid 1234 over serverPid 12345 wrote {planted!r}")
+    # A lease in another form is refused: wphx would not read a lease written from it.
+    try:
+        plant_stale_lease(lease(4321, 61234, 5555).replace('"port":', '"port": '), 777, 1234)
+        problems.append("a lease with a space after a colon was planted")
+    except SystemExit:
+        pass
+    if problems:
+        raise SystemExit("self-test failed:\n" + "\n".join(problems))
+    print("plant_stale_lease self-test passed")
+
+
 def server(project: Path) -> tuple[int, int]:
     """The shim's process ID, from the lease, and the real Haxe server that it started."""
     lease = json.loads((project / LEASE).read_text(encoding="utf-8"))
@@ -302,6 +358,9 @@ class TerminalSession:
 
 
 def main() -> None:
+    if sys.argv[1:] == ["--self-test"]:
+        self_test()
+        return
     argument = sys.argv[1] if len(sys.argv) > 1 else None
     executable = (
         ["node", str(PACKAGE / "build/wphx.js")] if argument is None else [str(Path(argument).resolve()) if os.sep in argument else argument]
@@ -483,13 +542,9 @@ def main() -> None:
             (project / SOURCE / "Slow.hx").unlink()
             decoy = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)", "--wait", "9"], start_new_session=True)
             decoys.append(decoy)
-            lease = json.loads(old_lease)
-            planted = old_lease.replace(f'"ownerPid":{lease["ownerPid"]}', f'"ownerPid":{ended_pid()}').replace(
-                f'"serverPid":{lease["serverPid"]}', f'"serverPid":{decoy.pid}'
-            )
-            if planted.count(str(decoy.pid)) != 1 or lease["port"] == 9:
-                raise SystemExit("could not plant the stale lease")
-            (project / LEASE).write_text(planted, encoding="utf-8")
+            if json.loads(old_lease)["port"] == 9:
+                raise SystemExit("could not plant the stale lease: its port is the decoy's, 9")
+            (project / LEASE).write_text(plant_stale_lease(old_lease, ended_pid(), decoy.pid), encoding="utf-8")
 
             # 6. Closing the terminal.
             before = set(directories(session_temporary))
