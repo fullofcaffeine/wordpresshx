@@ -6672,7 +6672,8 @@ plugin's.
 ### What is checked
 
 `packages/cli/scripts/test-project-api.py` checks the compile errors above and
-the recorded plan of a theme. `packages/hxx/scripts/test-server.sh` checks that
+the recorded plan of a theme, in its `content` part, which `haxe
+(scaffold-theme)` runs before the theme. `packages/hxx/scripts/test-server.sh` checks that
 server HXX writes `PostContent` and `TemplateTagHtml` as they are and refuses
 them in an attribute, as `ServerMarkup`, from a string, from code that skips
 type checking and from a native declaration. `scripts/scaffold/test-theme.py`, the `theme` lane of

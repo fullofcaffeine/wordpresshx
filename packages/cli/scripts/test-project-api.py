@@ -138,6 +138,14 @@ which the macro runs in the Haxe interpreter to write a plan and wphx runs in
 Node to read it. test/project-api/codec/PlanRoundTrip.hx reads each
 hand-written plan and each plan the macro wrote, and writes it again; on both
 targets the result must be the macro's exact bytes.
+
+The test has two parts, which CI runs in two lanes to keep each well inside
+its timeout. `test-project-api.py hooks` runs the hook, REST route, settings,
+notice, lifecycle and admin URL checks, the error codes and the twelve plugin
+plans; `test-project-api.py content` runs the block, editor, markup, theme,
+template, post type, read and translation checks. A negative case belongs to
+`content` when its name starts with one of CONTENT_CASES. With no argument,
+both parts run.
 """
 
 from __future__ import annotations
@@ -8318,7 +8326,95 @@ def check_negative(
         raise SystemExit(f"{case}: unexpected message:\n  actual:   {match['message']}\n  expected: {shown}")
 
 
+# The negative cases of the content part, by the start of their names; every
+# other case is in the hooks part.
+CONTENT_CASES = (
+    "Block",
+    "Content",
+    "Editor",
+    "Find",
+    "Intro",
+    "Loader",
+    "Markup",
+    "Menu",
+    "PluginAndTheme",
+    "Read",
+    "Render",
+    "RestSaved",
+    "Saved",
+    "Taxonomy",
+    "Template",
+    "Terms",
+    "Theme",
+    "Tr",
+)
+PARTS = ("hooks", "content")
+
+
+def part_of(case: str) -> str:
+    return "content" if case.startswith(CONTENT_CASES) else "hooks"
+
+
+def check_hooks(scratch: Path) -> str:
+    """The hooks part: hooks, REST routes, settings, notices, lifecycle, admin URLs and the plugin plans."""
+    check_error_codes()
+    check_contract_table()
+    check_core_contracts()
+    check_adapter_shapes(scratch)
+    check_rest_adapter_shapes(scratch)
+    check_settings_adapter(scratch)
+    check_notice_adapter(scratch)
+    admin_url_errors = check_admin_urls(scratch)
+    check_uninstall_adapter(scratch)
+    check_positive(scratch, "fixture.hooks.Site", "hooks-plan.json")
+    check_positive(scratch, "fixture.rest.Site", "rest-plan.json")
+    check_positive(scratch, "fixture.settings.Site", "settings-plan.json")
+    check_positive(scratch, "fixture.lanes.Site", "markup-plan.json")
+    check_positive(scratch, "fixture.declared.Site", "declared-plan.json")
+    check_positive(scratch, "fixture.wpslug.Site", "wpslug-plan.json", "wp-probe")
+    check_positive(scratch, "fixture.core.Site", "core-plan.json")
+    check_positive(scratch, "fixture.lifecycle.Site", "lifecycle-plan.json")
+    check_positive(scratch, "fixture.blocks.Site", "blocks-plan.json")
+    check_positive(scratch, "fixture.extensions.Site", "extensions-plan.json")
+    check_positive(scratch, "fixture.content.Site", "content-plan.json")
+    check_positive(scratch, "fixture.notices.Site", "notices-plan.json")
+    # It reads the twelve plans that check_positive wrote.
+    check_codec_round_trip(scratch)
+    check_redeclared(scratch)
+    return (
+        "contract table, hook, REST, settings, notice and uninstall adapter shapes, "
+        f"{len(POSITIVE_PLANS)} positive plans read and written alike on Node and the Haxe interpreter, "
+        f"{len(REDECLARED_WARNINGS)} positioned warnings of re-declared core hooks, "
+        f"{admin_url_errors} refused admin URLs and {len(URL_RULE_CASES) + len(URL_RULE_BYTE_CASES)} admin_url results checked"
+    )
+
+
+def check_content(scratch: Path) -> str:
+    """The content part: blocks, the editor, markup, themes, templates, post types, reads and translations."""
+    check_loader_adapter_shapes(scratch)
+    check_content_adapter(scratch)
+    check_markup_loaded_control(scratch)
+    check_markup_inline_control(scratch)
+    check_theme_renders_control(scratch)
+    block_root_errors = check_block_wrapper_roots(scratch)
+    check_i18n_fallback()
+    check_positive(scratch, "fixture.theme.Theme", "theme-plan.json", "quiet-press")
+    check_reads_fixture(scratch)
+    check_sidebar_hint(scratch)
+    check_stub_scan(scratch)
+    return (
+        "loader and post type adapter shapes, the theme plan, "
+        f"{len(STUB_SCAN_CASES) + len(STUB_ORDER_CASES)} stub scan cases, "
+        f"positioned warnings of a sidebar post type in quotes: {len(SIDEBAR_HINT_WARNINGS)}, "
+        f"{len(BLOCK_ROOT_POSITIVE)} render functions with a block wrapper root and {block_root_errors} without"
+    )
+
+
 def main() -> None:
+    arguments = sys.argv[1:]
+    if len(arguments) > 1 or (arguments and arguments[0] not in PARTS):
+        raise SystemExit("usage: test-project-api.py [hooks|content]")
+    parts = arguments or list(PARTS)
     version = subprocess.run(["haxe", "--version"], text=True, capture_output=True, check=True).stdout.strip()
     if version != "4.3.7":
         raise SystemExit(f"project API hook test requires Haxe 4.3.7, found {version}")
@@ -8327,58 +8423,22 @@ def main() -> None:
         raise SystemExit(f"negative fixture files and expectations differ: {fixtures} vs {sorted(NEGATIVE_CASES)}")
     with tempfile.TemporaryDirectory(prefix="wordpresshx-project-api-") as raw:
         scratch = Path(raw)
-        check_error_codes()
-        check_contract_table()
-        check_core_contracts()
-        check_adapter_shapes(scratch)
-        check_rest_adapter_shapes(scratch)
-        check_loader_adapter_shapes(scratch)
-        check_settings_adapter(scratch)
-        check_notice_adapter(scratch)
-        check_content_adapter(scratch)
-        check_markup_loaded_control(scratch)
-        check_markup_inline_control(scratch)
-        check_theme_renders_control(scratch)
-        block_root_errors = check_block_wrapper_roots(scratch)
-        admin_url_errors = check_admin_urls(scratch)
-        check_uninstall_adapter(scratch)
-        check_i18n_fallback()
-        check_positive(scratch, "fixture.hooks.Site", "hooks-plan.json")
-        check_positive(scratch, "fixture.rest.Site", "rest-plan.json")
-        check_positive(scratch, "fixture.settings.Site", "settings-plan.json")
-        check_positive(scratch, "fixture.lanes.Site", "markup-plan.json")
-        check_positive(scratch, "fixture.declared.Site", "declared-plan.json")
-        check_positive(scratch, "fixture.wpslug.Site", "wpslug-plan.json", "wp-probe")
-        check_positive(scratch, "fixture.core.Site", "core-plan.json")
-        check_positive(scratch, "fixture.lifecycle.Site", "lifecycle-plan.json")
-        check_positive(scratch, "fixture.blocks.Site", "blocks-plan.json")
-        check_positive(scratch, "fixture.extensions.Site", "extensions-plan.json")
-        check_positive(scratch, "fixture.content.Site", "content-plan.json")
-        check_positive(scratch, "fixture.notices.Site", "notices-plan.json")
-        check_positive(scratch, "fixture.theme.Theme", "theme-plan.json", "quiet-press")
-        check_reads_fixture(scratch)
-        check_redeclared(scratch)
-        check_sidebar_hint(scratch)
-        check_stub_scan(scratch)
-        check_codec_round_trip(scratch)
-        for case, (line, token, message) in NEGATIVE_CASES.items():
-            check_negative(scratch, case, line, token, message)
-        # The generated fixtures' root holds them and a copy of the API's source root layout.
-        generated = scratch / "generated"
-        (generated / "src/negative").mkdir(parents=True)
-        for case, (line, token, message, source) in GENERATED_NEGATIVES.items():
-            (generated / "src/negative" / f"{case}.hx").write_text(source, encoding="utf-8")
-            check_negative(scratch, case, line, token, message, generated)
-    print(
-        "WordPressHx project API hooks, routes, and settings passed: contract table, hook, REST, and settings adapter "
-        f"shapes, {len(POSITIVE_PLANS)} positive plans read and written alike on Node and the Haxe interpreter, "
-        f"{len(NEGATIVE_CASES) + len(GENERATED_NEGATIVES)} positioned compile errors, "
-        f"{len(STUB_SCAN_CASES) + len(STUB_ORDER_CASES)} stub scan cases, "
-        f"{len(REDECLARED_WARNINGS)} positioned warnings of re-declared core hooks, "
-        f"{len(SIDEBAR_HINT_WARNINGS)} of a sidebar post type in quotes, "
-        f"{len(BLOCK_ROOT_POSITIVE)} render functions with a block wrapper root and {block_root_errors} without, "
-        f"{admin_url_errors} refused admin URLs and {len(URL_RULE_CASES) + len(URL_RULE_BYTE_CASES)} admin_url results checked"
-    )
+        for part in parts:
+            checked = check_hooks(scratch) if part == "hooks" else check_content(scratch)
+            negatives = 0
+            for case, (line, token, message) in NEGATIVE_CASES.items():
+                if part_of(case) == part:
+                    check_negative(scratch, case, line, token, message)
+                    negatives += 1
+            # The generated fixtures' root holds them and a copy of the API's source root layout.
+            generated = scratch / part / "generated"
+            (generated / "src/negative").mkdir(parents=True)
+            for case, (line, token, message, source) in GENERATED_NEGATIVES.items():
+                if part_of(case) == part:
+                    (generated / "src/negative" / f"{case}.hx").write_text(source, encoding="utf-8")
+                    check_negative(scratch, case, line, token, message, generated)
+                    negatives += 1
+            print(f"WordPressHx project API, {part} part, passed: {checked}, {negatives} positioned compile errors")
 
 
 if __name__ == "__main__":
