@@ -1910,8 +1910,11 @@ own names; the error message fills it in.
 | <a id="wphx8010"></a>`WPHX8010` | The `stylesheet` of a theme is not a `.css` file in one of the project's asset roots. | Set `stylesheet` to the path of a `.css` file in an asset root, such as `{example}`. |
 | <a id="wphx8011"></a>`WPHX8011` | `Template.of` is called outside the `templates` of `WordPress.theme`. | Move this `Template.of` call into the `templates` array of `WordPress.theme`. |
 | <a id="wphx8012"></a>`WPHX8012` | A template, header or footer function is outside the markup package. | Move `{function}` into `{markup}`. |
-| <a id="wphx8013"></a>`WPHX8013` | A template's slot is not one of the `TemplateSlot` constructors. | Use `{use}` for `{slot}`, the template WordPress falls back to for it. |
-| <a id="wphx8014"></a>`WPHX8014` | A field of a template record is a value that WordPress gives at another place of the theme, not at this one. | Remove `{field}`, or read it in {places}. |
+| <a id="wphx8013"></a>`WPHX8013` | A template's slot is not one of the `TemplateSlot` constructors. | Use {use} instead of `{slot}`. |
+| <a id="wphx8014"></a>`WPHX8014` | A field of a template record is a value that WordPress gives at another place of the theme, not at this one. | Move `{field}` to {place}, or remove it. |
+| <a id="wphx8015"></a>`WPHX8015` | A template's slot is a misspelt `TemplateSlot` constructor. | Rename `{written}` to `{slot}`. |
+| <a id="wphx8016"></a>`WPHX8016` | A template, header or footer function takes a value that its place does not give. | Remove `{parameter}`. |
+| <a id="wphx8017"></a>`WPHX8017` | A list template's function takes the record of the request before the posts. | Put `{posts}` first: `{signature}`. |
 
 Retired codes: none.
 <!-- END plugin-error-codes -->
@@ -6238,9 +6241,9 @@ the theme does not fill falls back along WordPress's hierarchy, ending at
 | `Single` | `single.php` | a single post of any post type but pages that has no `single-<type>.php` of its own, a plugin's post types included; an attachment tries `attachment.php` first | `post:Entry`, called once for each post of the Loop, or `posts:Array<Entry>` |
 | `Page` | `page.php` | a page without a page template of its own | `post:Entry` or `posts:Array<Entry>` |
 | `Archive` | `archive.php` | a category, tag, custom taxonomy, author, date or post type archive without a template of its own | `posts:Array<Entry>`, and optionally a record of the request |
-| `FrontPage` | `front-page.php` | the front page, whether it lists the latest posts or shows a static page (Settings > Reading, `show_on_front`) | `posts:Array<Entry>`, and optionally a record of the request; with a static front page the list holds that page, so `post:Entry` is refused (`WPHX8006`) |
+| `FrontPage` | `front-page.php` | the front page, whether it lists the latest posts or shows a static page (Settings > Reading, `show_on_front`) | `posts:Array<Entry>`, and optionally a record of the request; with a static front page the list holds that page, so `post:Entry` is refused (`WPHX8006`). Leave out `FrontPage` unless the front page has its own design: without it, WordPress uses `Page` for a static front page and `Index` for the latest posts |
 | `Search` | `search.php` | search results | `posts:Array<Entry>`, and optionally a record of the request |
-| `NotFound` | `404.php` | a request that found nothing, answered with status 404 | `site:R`, a record of the site's values |
+| `NotFound` | `404.php` | a request that found nothing, answered with status 404 | `site:SiteInfo`, a record of the site's values |
 
 The render function is a public static function of the markup package that
 returns `ServerMarkup`. Its first parameter is a record (a `typedef` of
@@ -6271,10 +6274,10 @@ parameter, a record of the request's values, read after the Loop:
 typedef Paged = {final pagination:TemplateTagHtml;}
 
 final class Listing { // in the markup package
-    public static function render(posts:Array<Summary>, page:Paged):ServerMarkup {
+    public static function render(posts:Array<Summary>, request:Paged):ServerMarkup {
         return <section class="posts">
             <for {post in posts}><h2><a href={post.link}>{post.title}</a></h2></for>
-            {page.pagination}
+            {request.pagination}
         </section>;
     }
 }
@@ -6333,13 +6336,17 @@ record declares, inside WordPress's own Loop. A template whose record has no
 
 Compile errors at the line that causes them: a slot that is not a
 `TemplateSlot` constructor, such as `Home` or `Category`, whose fix names the
-slot WordPress falls back to for it, `Index` or `Archive` (`WPHX8013`), a template
-slot written as a variable or an expression (`WPHX8005`), two templates for
-one slot (`WPHX8004`), a list template or `FrontPage` that takes one post, a
-`NotFound` function that takes posts, or a second record outside a list
-template (`WPHX8006`), a field that is not one of the values above
-(`WPHX8007`, with the nearest name), a field that another place reads, such
-as `pageLinks` in a list or `searchQuery` in an archive (`WPHX8014`), a field
+slot to use instead, `Index` or `Archive` (`WPHX8013`), a misspelt slot such
+as `Singel` (`WPHX8015`, with the slot it is close to), a template slot
+written as a variable or an expression (`WPHX8005`), two templates for one
+slot (`WPHX8004`), a list template or `FrontPage` that takes one post, or a
+`NotFound` function that takes posts (`WPHX8006`), a second record outside a
+list template (`WPHX8016`), a list template that takes the record of the
+request before the posts (`WPHX8017`), a field that is not one of the values
+above (`WPHX8007`, with the nearest name), a field that another place or the
+other record reads, such as `pageLinks` in a list, `searchQuery` in an
+archive or `pagination` in a post record, whose fix says where to move it
+(`WPHX8014`), a field
 of another type (`WPHX8008`), a field that is not a required `final` field
 (`WPHX8009`), a
 stylesheet that is not a `.css` file in an asset root (`WPHX8010`),
@@ -6422,9 +6429,9 @@ In WordPress 7.0 `test-theme.py`:
   latest posts, their second page, and a static page), `single.php` for a
   post, for a post of another public post type and for the second page of a
   post split with `<!--nextpage-->`, `page.php` for a page, `search.php` for
-  two searches, `archive.php` for a category and an author, `404.php` for a
-  missing post (status 404), and `index.php` for the page of posts, with each
-  expectation written from WordPress's documented hierarchy;
+  two searches, `archive.php` for a category, its second page and an author,
+  `404.php` for a missing post (status 404), and `index.php` for the page of
+  posts, with each expectation written from WordPress's documented hierarchy;
 - compares each of these pages' HTML with the same request served by Quiet
   Press Twin, the theme written by hand in PHP
   (`packages/cli/test/theme/twin`);

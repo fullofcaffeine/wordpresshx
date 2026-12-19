@@ -5,7 +5,7 @@ import fixture.theme.Summary;
 import wordpress.hx.hxx.ServerMarkup;
 
 final class ThemeArchiveOptional {
-	public static function render(posts:Array<Summary>, ?archive:ArchivePage):ServerMarkup {
+	public static function render(posts:Array<Summary>, ?request:ArchivePage):ServerMarkup {
 		return <ul><for {post in posts}><li>{post.title}</li></for></ul>;
 	}
 }

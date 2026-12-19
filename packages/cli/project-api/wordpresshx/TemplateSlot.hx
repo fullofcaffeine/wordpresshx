@@ -63,6 +63,10 @@ enum TemplateSlot {
 		setting, so it takes the Loop's posts: with a static front page,
 		the list holds that page. It may take a record of the request with
 		`pagination`.
+
+		Leave out `FrontPage` unless the front page has its own design.
+		Without it, WordPress uses `Page` for a static front page and `Index`
+		for the latest posts.
 	**/
 	FrontPage;
 

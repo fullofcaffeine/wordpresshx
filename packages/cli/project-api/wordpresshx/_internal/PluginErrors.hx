@@ -951,11 +951,20 @@ final class PluginErrors {
 		"Move `{function}` into `{markup}`");
 
 	public static final TemplateSlotUnknown = entry2("WPHX8013", "A template's slot is not one of the `TemplateSlot` constructors",
-		"Use `{use}` for `{slot}`, the template WordPress falls back to for it");
+		"Use {use} instead of `{slot}`");
 
 	public static final TemplateFieldElsewhere = entry2("WPHX8014",
 		"A field of a template record is a value that WordPress gives at another place of the theme, not at this one",
-		"Remove `{field}`, or read it in {places}");
+		"Move `{field}` to {place}, or remove it");
+
+	public static final TemplateSlotMisspelt = entry2("WPHX8015", "A template's slot is a misspelt `TemplateSlot` constructor",
+		"Rename `{written}` to `{slot}`");
+
+	public static final TemplateParameterExtra = entry1("WPHX8016", "A template, header or footer function takes a value that its place does not give",
+		"Remove `{parameter}`");
+
+	public static final TemplateParametersSwapped = entry2("WPHX8017", "A list template's function takes the record of the request before the posts",
+		"Put `{posts}` first: `{signature}`");
 
 	static function entry0(code:String, summary:String, fix:String):PluginError0 {
 		final error = new PluginError0(code, summary, fix);

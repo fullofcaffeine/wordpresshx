@@ -2,11 +2,11 @@ package quiet.press.markup;
 
 /** Search results, for `search.php`, under the terms the visitor searched for. */
 final class SearchView {
-	public static function render(posts:Array<Summary>, search:SearchInfo):ServerMarkup {
+	public static function render(posts:Array<Summary>, request:SearchInfo):ServerMarkup {
 		return <section class="posts" aria-labelledby="posts-title">
-			<h1 id="posts-title" class="posts__title">Results for {search.searchQuery}</h1>
+			<h1 id="posts-title" class="posts__title">Results for {request.searchQuery}</h1>
 			{Summaries.items(posts)}
-			{search.pagination}
+			{request.pagination}
 		</section>;
 	}
 }

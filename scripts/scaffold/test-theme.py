@@ -26,7 +26,7 @@ argument builds it. The script then checks:
      latest posts, their second page, and a static page), single.php for a
      post (of two post types, and the second page of a post split with
      <!--nextpage-->), page.php for a page, search.php for a search,
-     archive.php for a category and an author, 404.php for a missing post,
+     archive.php for a category, its second page and an author, 404.php for a missing post,
      and index.php for the page of posts, each expectation written from the
      hierarchy of WordPress's documentation (the observer mu-plugin reads
      template_include, and returns it unchanged);
@@ -233,17 +233,17 @@ PLAN_TAMPERING = (
     # footer's record reads the site's name alone.)
     (
         '{"fields":["name"],"kind":"site","parameter":"site"},"methodName":"render","request":null',
-        '{"fields":["name"],"kind":"site","parameter":"site"},"methodName":"render","request":{"fields":["pagination"],"kind":"request","parameter":"page"}',
+        '{"fields":["name"],"kind":"site","parameter":"site"},"methodName":"render","request":{"fields":["pagination"],"kind":"request","parameter":"request"}',
         "theme footer takes a record of the request, which its place does not give",
     ),
     # A record of the request for single.php, which shows one post.
     (
         '"pageLinks","postClass","title"],"kind":"post","parameter":"post"},"methodName":"render","request":null,"sourcePath":"src/quiet/press/markup/Article.hx"',
-        '"pageLinks","postClass","title"],"kind":"post","parameter":"post"},"methodName":"render","request":{"fields":["pagination"],"kind":"request","parameter":"page"},"sourcePath":"src/quiet/press/markup/Article.hx"',
+        '"pageLinks","postClass","title"],"kind":"post","parameter":"post"},"methodName":"render","request":{"fields":["pagination"],"kind":"request","parameter":"request"},"sourcePath":"src/quiet/press/markup/Article.hx"',
         "theme single template takes a record of the request, which its place does not give",
     ),
     # Both parameters of index.php's function under one name, which PHP would not accept.
-    ('"kind":"request","parameter":"page"', '"kind":"request","parameter":"posts"', "theme index template takes two parameters of one name"),
+    ('"kind":"request","parameter":"request"', '"kind":"request","parameter":"posts"', "theme index template takes two parameters of one name"),
 )
 
 
@@ -420,6 +420,7 @@ def requests_of(ids: dict[str, int], links: dict[str, str]) -> list[tuple[str, s
         ("/?s=welcome", "search.php", 200),  # a search: search.php
         ("/?s=%3Cb%3Ewelcome", "search.php", 200),  # a search for markup, which finds nothing
         ("/?cat=1", "archive.php", 200),  # a category: category-<slug>.php, category-<id>.php, category.php, archive.php
+        ("/?cat=1&paged=2", "archive.php", 200),  # its second page is the same archive
         ("/?author=1", "archive.php", 200),  # an author: author-<nicename>.php, author-<id>.php, author.php, archive.php
         ("/?p=999999", "404.php", 404),  # no such post: 404.php
     ]
@@ -514,6 +515,12 @@ def check_pages(site: Site, ids: dict[str, int], links: dict[str, str]) -> dict[
         '<h1 id="posts-title" class="posts__title">Results for &lt;b&gt;welcome</h1><div class="posts__items"><p class="posts__empty">Nothing here yet.</p></div></section>',
     ), "the search for markup")
     contains(html["/?cat=1"], ('<h1 id="posts-title" class="posts__title">Category: <span>Uncategorized</span></h1>', f'href="http://{HOST}/?paged=2&#038;cat=1"'), "the category")
+    contains(html["/?cat=1&paged=2"], (
+        '<h1 id="posts-title" class="posts__title">Category: <span>Uncategorized</span></h1>',
+        f'<a href="http://{HOST}/?p={hello}">Hello &#038; welcome</a>',
+        f'href="http://{HOST}/?cat=1"',
+    ), "the category's second page")
+    require(f"?p={two}" not in html["/?cat=1&paged=2"], "the category's second page lists a post of its first page")
     contains(html["/?author=1"], ('<h1 id="posts-title" class="posts__title">Author: <span>',), "the author archive")
     contains(html["/?p=999999"], (
         '<main id="content" class="site-main"><section class="missing" aria-labelledby="missing-title"><h1 id="missing-title" class="missing__title">Nothing here</h1>',

@@ -5,7 +5,7 @@ import fixture.theme.SearchPage;
 import wordpress.hx.hxx.ServerMarkup;
 
 final class ThemeSingleRequest {
-	public static function render(post:Entry, search:SearchPage):ServerMarkup {
-		return <article><h1>{post.title}</h1><p>{search.searchQuery}</p></article>;
+	public static function render(post:Entry, request:SearchPage):ServerMarkup {
+		return <article><h1>{post.title}</h1><p>{request.searchQuery}</p></article>;
 	}
 }

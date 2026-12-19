@@ -140,7 +140,7 @@
                         "pagination"
                     ],
                     "kind": "request",
-                    "parameter": "archive"
+                    "parameter": "request"
                 },
                 "sourcePath": "src/fixture/markup/ThemeArchive.hx",
                 "startColumn": 2,
@@ -188,7 +188,7 @@
                         "searchQuery"
                     ],
                     "kind": "request",
-                    "parameter": "search"
+                    "parameter": "request"
                 },
                 "sourcePath": "src/fixture/markup/ThemeSearch.hx",
                 "startColumn": 2,

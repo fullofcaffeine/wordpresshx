@@ -33,7 +33,10 @@ package wordpress.hx.hxx;
 	refuses it in a loader's result (`WPHX7501`).
 
 	It declares no members: reflaxe.php reads an abstract over `String` as a
-	plain string only while it declares none, as for `ServerMarkup`. The
-	guarantee has the limits of `PostContent`'s (ADR-012).
+	plain string only while it declares none, as for `ServerMarkup`.
+
+	The run-time URL check of a theme covers a post's `link` and the site's
+	`homeUrl`; links inside core's HTML (`comments`, `pagination`) get
+	`esc_url` only, as in a hand-written theme (ADR-012).
 **/
 abstract TemplateTagHtml(String) {}
