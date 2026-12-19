@@ -73,6 +73,9 @@ typedef RegisteredBlock = {
 		current one.
 	**/
 	final deprecatedSaves:Array<String>;
+
+	/** The block's transforms, from other blocks and to them. */
+	final transforms:Array<wordpress.hx.gutenberg.block._internal.BlockTransforms.BlockTransform>;
 }
 
 /** The container a template entry is placed in: a block of the plugin, or a WordPress block, whose rules are not known here. */
@@ -378,6 +381,79 @@ class InnerBlocksBuilder {
 			checkEntries("the template of `" + owner.name + "`", "the template", {name: owner.name, block: owner}, resolvedEntries(template.entries), byName,
 				shown);
 		}
+		// A transform gives the target the source's inner blocks (createBlock in StaticBlockRuntime): a target that shows none
+		// would hold them out of sight, and its save view would not write them; one whose edit view locks its template makes
+		// them follow the template (useInnerBlockTemplateSync). The switcher lists only targets that the inserter may list
+		// (getBlockTransformItems, canIncludeBlockTypeInInserter): `supports.inserter: false` keeps a target out of it.
+		for (block in blocks) {
+			for (transform in block.transforms) {
+				final source = transform.direction == "from" ? transform.other : block.name;
+				final target = transform.direction == "from" ? block.name : transform.other;
+				final targetBlock = byName.get(target);
+				if (targetBlock == null) {
+					continue;
+				}
+				final targetClass = simpleName(targetBlock.attributesClass);
+				final subject = BlockTransforms.subject(simpleName(block.attributesClass), transform.direction, simpleName(transform.otherClass));
+				// The block that declares a `to` transform is its source, whose inner blocks are then "its inner blocks".
+				final sourceBlocks = transform.direction == "to" ? "its inner blocks" : "the inner blocks of `" + simpleName(transform.otherClass) + "`";
+				// Pasting a block into a container that does not admit it turns it into the container and inserts the
+				// result's inner blocks (useClipboardHandler): a hidden target is used there only for the inner blocks that
+				// the transform gives, which a source without inner blocks has none of.
+				if (hiddenFromInserter(targetBlock) && !shown.exists(source)) {
+					fail("WPX6037",
+						subject
+						+ " is never offered: `supports: {inserter: false}` keeps `"
+						+ targetClass
+						+ "` out of the inserter, so the toolbar's switcher never lists it",
+						"Remove `inserter: false` from the supports of `"
+						+ targetClass
+						+ "`, or remove the transform", transform.position);
+				}
+				if (!shown.exists(source)) {
+					continue;
+				}
+				if (!shown.exists(target)) {
+					fail("WPX6037", subject
+						+ " would lose "
+						+ sourceBlocks
+						+ ", as the edit view of `"
+						+ targetClass
+						+ "` shows none",
+						"Spread `InnerBlocksProps.edit(props, BlockProps.edit({}))` on an element of the edit view of `"
+						+ targetClass
+						+ "`, or remove the transform",
+						transform.position);
+				}
+				final locked = Lambda.find(templates, view -> view.attributesClass == targetBlock.attributesClass && view.locked != null);
+				// A source whose own edit view locks a template that fits the target's holds blocks that the target's template
+				// keeps (synchronizeBlocksWithTemplate keeps a block whose name matches the entry at its place); blocks that
+				// a merging transform puts together follow no one template.
+				final sourceBlock = byName.get(source);
+				final sourceLocked = sourceBlock == null ? null : Lambda.find(templates,
+					view -> view.attributesClass == sourceBlock.attributesClass && view.locked != null);
+				final fits = locked != null
+					&& sourceLocked != null
+					&& !transform.multi
+					&& followsTemplate(resolvedEntries(sourceLocked.entries), resolvedEntries(locked.entries));
+				if (locked != null && !fits) {
+					fail("WPX6037",
+						subject
+						+ " would make "
+						+ sourceBlocks
+						+ " follow the locked template of `"
+						+ targetClass
+						+ "`: the edit view `"
+						+ locked.view
+						+ "` locks it with `templateLock: "
+						+ locked.locked
+						+ "`, so the editor drops or replaces the blocks that differ",
+						"Remove the lock from `"
+						+ locked.view
+						+ "`, or remove the transform", transform.position);
+				}
+			}
+		}
 		for (block in blocks) {
 			for (template in block.metadata.variationTemplates) {
 				if (template.entries.length == 0) {
@@ -507,6 +583,14 @@ class InnerBlocksBuilder {
 			}
 		}
 		return null;
+	}
+
+	/** Whether `block` declares `supports: {inserter: false}`. */
+	static function hiddenFromInserter(block:RegisteredBlock):Bool {
+		return switch block.metadata.supports {
+			case ObjectValue(fields): Lambda.exists(fields, field -> field.name == "inserter" && field.value.match(BoolValue(false)));
+			case _: false;
+		};
 	}
 
 	/** Template entries as a message names them: "`Heading`, `Paragraph`", and "`Group` holding `Paragraph`". */

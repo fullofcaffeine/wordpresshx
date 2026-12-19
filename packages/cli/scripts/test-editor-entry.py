@@ -1050,6 +1050,212 @@ NEGATIVE_CASES.update(
             "WPX6036: A block variation is `\"notes\"`, not an object literal. Fix: Write `{name: \"wide\", title: "
             "\"Wide\"}`.",
         ),
+        # Block transforms (registerBlockType's transforms): typed block references and functions, and transforms that the
+        # editor would never use or that would lose inner blocks.
+        "shop.TransformsUndeclared": (
+            "shop/TransformsUndeclared.hx",
+            27,
+            "WPX6037: A `from` transform's `block` `Deck` is the class `shop.editor.Deck`, which no block of "
+            "`WordPress.plugin` has as its attributes class. Fix: Add `Blocks.staticBlock(Deck, ...)` to `blocks`, or name "
+            "the attributes class of another block, such as `Tag`.",
+        ),
+        "shop.TransformsWrongType": (
+            "shop/TransformsWrongType.hx",
+            27,
+            "WPX6037: A `from` transform's `transform` is `TagTransforms.same`, a `(tag : shop.editor.Tag) -> "
+            "shop.editor.Tag`, but it must map `Tag` to `TagList`, or `Array<Tag>` to `TagList` to merge several selected "
+            "blocks. Fix: Give it the type `(tag:Tag) -> TagList`.",
+        ),
+        "shop.TransformsSelf": (
+            "shop/TransformsSelf.hx",
+            26,
+            "WPX6037: `TagList`'s `from` transform names `TagList` itself, but a transform turns a block into another one."
+            " Fix: Name another block, such as `Tag`, or remove the transform.",
+        ),
+        "shop.TransformsCore": (
+            "shop/TransformsCore.hx",
+            26,
+            "WPX6037: A `from` transform's `block` `Paragraph` names WordPress's block `core/paragraph`, whose attributes "
+            "WordPressHx does not type yet (wordpresshx-sdk-065.6), so it cannot type the transform's function. Fix: Name a"
+            " block of this plugin by its attributes class, such as `Tag`.",
+        ),
+        "shop.TransformsForeign": (
+            "shop/TransformsForeign.hx",
+            26,
+            "WPX6037: A `from` transform's `block` `ForeignBlock.named(\"acme/badge\")` names another plugin's block, whose "
+            "attributes WordPressHx does not know, so it cannot type the transform's function. Fix: Name a block of this "
+            "plugin by its attributes class, such as `Tag`.",
+        ),
+        "shop.TransformsRichText": (
+            "shop/TransformsRichText.hx",
+            27,
+            "WPX6037: `Caption`'s `to` transform into `Tag` cannot take the rich-text attribute `text`: the editor holds "
+            "rich text as a `RichTextData` value, not the `String` that `Caption` declares, so the transform's function "
+            "would read another type. Fix: Remove the transform; WordPressHx does not convert rich text in a transform yet "
+            "(wordpresshx-sdk-065.20).",
+        ),
+        "shop.TransformsInnerLost": (
+            "shop/TransformsInnerLost.hx",
+            33,
+            "WPX6037: `Deck`'s `to` transform into `Tag` would lose its inner blocks, as the edit view of `Tag` shows none."
+            " Fix: Spread `InnerBlocksProps.edit(props, BlockProps.edit({}))` on an element of the edit view of `Tag`, or "
+            "remove the transform.",
+        ),
+        "shop.TransformsNeverUsed": (
+            "shop/TransformsNeverUsed.hx",
+            33,
+            "WPX6037: The editor never uses `TagTransforms.listOf` in `TagList`'s `from`: for one `Tag` it takes "
+            "`TagTransforms.listOf` in `Tag`'s `to`, because a source's `to` comes before a target's `from`. Fix: Remove "
+            "one of the two.",
+        ),
+        "shop.TransformsShadowed": (
+            "shop/TransformsShadowed.hx",
+            29,
+            "WPX6037: The editor never uses `TagTransforms.listOf` in `TagList`'s `from`: for one `Tag` it takes "
+            "`TagTransforms.merge`, which comes first and also takes one block, and for several it needs a function of "
+            "`Array<Tag>`. Fix: Move `{block: Tag, transform: TagTransforms.listOf}` before `TagTransforms.merge`, or "
+            "remove it.",
+        ),
+        "shop.TransformsNotObject": (
+            "shop/TransformsNotObject.hx",
+            23,
+            "WPX6037: `transforms` is `\"transforms.js\"`, not an object literal. Fix: Write `transforms: {from: [{block: "
+            "Tag, transform: TagListTransforms.fromTag}]}`.",
+        ),
+        "shop.TransformsEmpty": (
+            "shop/TransformsEmpty.hx",
+            23,
+            "WPX6037: `transforms` is empty. Fix: Write `from` or `to` transforms, as in `transforms: {from: [{block: Tag, "
+            "transform: TagListTransforms.fromTag}]}`, or remove `transforms`.",
+        ),
+        "shop.TransformsKey": (
+            "shop/TransformsKey.hx",
+            24,
+            "WPX6037: `transforms` has no `into`: WordPressHx takes `from` and `to`. Fix: Remove `into`, or rename it to "
+            "one of them.",
+        ),
+        "shop.TransformsFromNotArray": (
+            "shop/TransformsFromNotArray.hx",
+            24,
+            "WPX6037: `transforms.from` is `TagTransforms.merge`, not an array literal. Fix: Write `from: [{block: Tag, "
+            "transform: TagListTransforms.fromTag}]`.",
+        ),
+        "shop.TransformsFromEmpty": (
+            "shop/TransformsFromEmpty.hx",
+            24,
+            "WPX6037: `transforms.from` is empty. Fix: Write its transforms, or remove `from`.",
+        ),
+        "shop.TransformsType": (
+            "shop/TransformsType.hx",
+            26,
+            "WPX6037: A transform's `type` is not written: WordPressHx takes `block` transforms, from one block of the "
+            "plugin to another, and writes `type: \"block\"` itself; `raw`, `shortcode`, `prefix`, `enter` and `files` "
+            "transforms are not typed yet. Fix: Remove `type`.",
+        ),
+        "shop.TransformsMultiKey": (
+            "shop/TransformsMultiKey.hx",
+            28,
+            "WPX6037: A transform's `isMultiBlock` is not written: WordPressHx reads it from the function, and one that "
+            "takes an array, such as `Array<Tag>`, merges several selected blocks. Fix: Remove `isMultiBlock`.",
+        ),
+        "shop.TransformsNoFunction": (
+            "shop/TransformsNoFunction.hx",
+            25,
+            "WPX6037: A transform needs a `block` and a `transform`. Fix: Write `{block: Tag, transform: "
+            "TagListTransforms.fromTag}`.",
+        ),
+        "shop.TransformsBlocks": (
+            "shop/TransformsBlocks.hx",
+            26,
+            "WPX6037: A transform names one block, in `block`: its function takes that block's attributes. Fix: Write "
+            "`block: Tag`, and a transform for each block.",
+        ),
+        "shop.TransformsDynamic": (
+            "shop/TransformsDynamic.hx",
+            26,
+            "WPX6037: `Banner`'s `to` transform into `Tag` is not typed yet, as `Banner` is a dynamic block. Fix: Declare "
+            "it on `Tag` as `from: [{block: Banner, transform: ...}]`.",
+        ),
+        "shop.TransformsEnum": (
+            "shop/TransformsEnum.hx",
+            21,
+            "WPX6037: `Tag`'s `from` transform from `Gauge` cannot take the enum attribute `accent`: the editor holds it as"
+            " its `@:wpValue` string, not as the `shop.editor.GaugeAccent` value that `Gauge` declares, so the transform's "
+            "function would read another type, and WordPressHx does not convert enum attributes in a transform yet "
+            "(wordpresshx-sdk-065.20). Fix: Remove the transform. This covers every enum attribute of `Gauge`, even ones "
+            "the function does not read, as `EditAttributes.set` refuses them (WPX6106).",
+        ),
+        "shop.TransformsEnumWrite": (
+            "shop/TransformsEnumWrite.hx",
+            21,
+            "WPX6037: `Tag`'s `to` transform into `Gauge` cannot take the enum attribute `accent`: the editor holds it as "
+            "its `@:wpValue` string, not as the `shop.editor.GaugeAccent` value that `Gauge` declares, so the transform's "
+            "function would write another type, and WordPressHx does not convert enum attributes in a transform yet "
+            "(wordpresshx-sdk-065.20). Fix: Remove the transform. This covers every enum attribute of `Gauge`, even ones "
+            "the function does not write, as `EditAttributes.set` refuses them (WPX6106).",
+        ),
+        "shop.TransformsLockedTarget": (
+            "shop/TransformsLockedTarget.hx",
+            35,
+            "WPX6037: `Tray`'s `to` transform into `Deck` would make its inner blocks follow the locked template of `Deck`:"
+            " the edit view `LockedDeckViews.edit` locks it with `templateLock: All`, so the editor drops or replaces the "
+            "blocks that differ. Fix: Remove the lock from `LockedDeckViews.edit`, or remove the transform.",
+        ),
+        "shop.TransformsHiddenTarget": (
+            "shop/TransformsHiddenTarget.hx",
+            19,
+            "WPX6037: `Tag`'s `to` transform into `TagList` is never offered: `supports: {inserter: false}` keeps "
+            "`TagList` out of the inserter, so the toolbar's switcher never lists it. Fix: Remove `inserter: false` from "
+            "the supports of `TagList`, or remove the transform.",
+        ),
+        "shop.TransformsNullResult": (
+            "shop/TransformsNullResult.hx",
+            27,
+            "WPX6037: A `from` transform's `transform` is `TagTransforms.maybeList`, which returns "
+            "`Null<shop.editor.TagList>`, but WordPress makes the block from the result, so it must be a `TagList`. Fix: "
+            "Return a `TagList`, not `Null<TagList>`.",
+        ),
+        "shop.TransformsInnerLostFrom": (
+            "shop/TransformsInnerLostFrom.hx",
+            21,
+            "WPX6037: `Tag`'s `from` transform from `Deck` would lose the inner blocks of `Deck`, as the edit view of `Tag` "
+            "shows none. Fix: Spread `InnerBlocksProps.edit(props, BlockProps.edit({}))` on an element of the edit view of "
+            "`Tag`, or remove the transform.",
+        ),
+        "shop.TransformsNeverUsedMulti": (
+            "shop/TransformsNeverUsedMulti.hx",
+            29,
+            "WPX6037: The editor never uses `TagTransforms.mergeReversed` in `TagList`'s `from`: for one `Tag` and for "
+            "several it takes `TagTransforms.merge`, which comes first. Fix: Remove one of the two.",
+        ),
+        "shop.TransformsNeverUsedTwice": (
+            "shop/TransformsNeverUsedTwice.hx",
+            29,
+            "WPX6037: The editor never uses `TagTransforms.doubled` in `TagList`'s `from`: for one `Tag` it takes "
+            "`TagTransforms.listOf`, which comes first, and for several it needs a function of `Array<Tag>`. Fix: Remove "
+            "one of the two.",
+        ),
+        "shop.TransformsNeverUsedSplit": (
+            "shop/TransformsNeverUsedSplit.hx",
+            33,
+            "WPX6037: The editor never uses `TagTransforms.mergeReversed` in `TagList`'s `from`: for one `Tag` it takes "
+            "`TagTransforms.listOf`, and for several `TagTransforms.merge`, which come first. Fix: Remove it, or "
+            "`TagTransforms.merge`.",
+        ),
+        "shop.TransformsWrongArgument": (
+            "shop/TransformsWrongArgument.hx",
+            27,
+            "WPX6037: A `from` transform's `transform` is `TagTransforms.listOfDeck`, a `(deck : shop.editor.Deck) -> "
+            "shop.editor.TagList`, but it must map `Tag` to `TagList`, or `Array<Tag>` to `TagList` to merge several "
+            "selected blocks. Fix: Give it the type `(tag:Tag) -> TagList`.",
+        ),
+        "shop.TransformsArity": (
+            "shop/TransformsArity.hx",
+            27,
+            "WPX6037: A `from` transform's `transform` is `TagTransforms.pair`, a `(first : shop.editor.Tag, second : "
+            "shop.editor.Tag) -> shop.editor.TagList`, but it must map `Tag` to `TagList`, or `Array<Tag>` to `TagList` to "
+            "merge several selected blocks. Fix: Give it the type `(tag:Tag) -> TagList`.",
+        ),
         "shop.NestedTemplateEntry": (
             "shop/editor/TemplateEntryViews.hx",
             13,
@@ -1058,6 +1264,40 @@ NEGATIVE_CASES.update(
         ),
     }
 )
+
+# The registerBlockType calls of an entry point's editor script, hand-written from its declaration: a block's transforms go
+# in the settings. WordPress's `blocks` names the other block either way, the source of a `from` transform and the target
+# of a `to` transform (switchToBlockType in @wordpress/blocks 15.13.0), so a `from` transform is blockTransform(the other,
+# this block, its function) and a `to` transform blockTransform(the other, the other, its function); multiBlockTransform
+# for a function of an array. A block without transforms keeps the registration it had before transforms existed.
+COMPILING_REGISTRATIONS: dict[str, list[str]] = {
+    "shop.TransformsSite": [
+        'registerBlockType("shop/tag", {"edit": TagViews.edit, "save": TagViews.save, "deprecated": [], "transforms": '
+        '{"from": [StaticBlockRuntime.blockTransform("shop/banner", "shop/tag", TagTransforms.tagOfBanner)], "to": '
+        '[StaticBlockRuntime.blockTransform("shop/tag-list", "shop/tag-list", TagTransforms.listOf), '
+        'StaticBlockRuntime.blockTransform("shop/banner", "shop/banner", TagTransforms.bannerOf)]}});',
+        'registerBlockType("shop/tag-list", {"edit": TagListViews.edit, "save": TagListViews.save, "deprecated": [], '
+        '"transforms": {"from": [StaticBlockRuntime.multiBlockTransform("shop/tag", "shop/tag-list", TagTransforms.merge)], '
+        '"to": [StaticBlockRuntime.blockTransform("shop/tag", "shop/tag", TagTransforms.first)]}});',
+        'registerBlockType("shop/deck", {"edit": DeckViews.edit, "save": DeckViews.save, "deprecated": [], "transforms": '
+        '{"from": [], "to": [StaticBlockRuntime.blockTransform("shop/tray", "shop/tray", TagTransforms.trayOf)]}});',
+        'registerBlockType("shop/tray", {"edit": TrayViews.edit, "save": TrayViews.save, "deprecated": []});',
+        # A dynamic block declares no transforms; the tag's transforms name it.
+        'registerBlockType("shop/banner", {"edit": BannerEditor.edit, "save": DynamicBlockRuntime.save});',
+    ],
+}
+
+
+def check_registrations(entry_point: str, output: Path) -> None:
+    """The registerBlockType calls of the entry point's editor script against COMPILING_REGISTRATIONS."""
+    expected = COMPILING_REGISTRATIONS.get(entry_point)
+    if expected is None:
+        return
+    entry = (output / "tsx/wordpresshx/EditorEntry.tsx").read_text(encoding="utf-8")
+    found = [line.strip() for line in entry.splitlines() if line.strip().startswith("registerBlockType(")]
+    if found != expected:
+        raise SystemExit(f"{entry_point}: the editor script registers\n" + "\n".join(found) + "\nexpected\n" + "\n".join(expected))
+
 
 # Negative fixtures that use cast or untyped, written by this script into a scratch source root at run time: the
 # repository's weak-type guard refuses both words in every tracked Haxe file. (entry point: (line, message, source))
@@ -1288,6 +1528,11 @@ COMPILING_CASES: dict[str, dict[str, dict[str, object]]] = {
         },
         "banner": {"variations": [{"name": "sale", "title": "Sale banner", "attributes": {"headline": "Half price"}, "scope": ["inserter"]}]},
     },
+    # Block transforms live in the editor script's registerBlockType settings, not in block.json (the pinned block.json
+    # schema has no transforms): each block.json of the site holds none of these keys.
+    "shop.TransformsSite": {"tag": {}, "tag-list": {}, "deck": {}, "tray": {}, "banner": {}},
+    # A deck and a tray that lock the same template: the tray's template keeps the deck's blocks, so the transform compiles.
+    "shop.TransformsLockedSame": {"deck": {}, "tray": {}},
     # Typed supports as block.json writes them, hand-written from the pinned schema (schemas/json/block.json): the layout's
     # type and its properties under "default", its allow settings beside it, and spacing sides or axes as arrays.
     "shop.SupportsSite": {
@@ -1661,11 +1906,12 @@ def main() -> None:
                     metadata = json.loads(path.read_text(encoding="utf-8"))
                     found = {
                         key: metadata[key]
-                        for key in ("parent", "ancestor", "allowedBlocks", "supports", "styles", "variations")
+                        for key in ("parent", "ancestor", "allowedBlocks", "supports", "styles", "variations", "transforms")
                         if key in metadata
                     }
                     if found != relations:
                         raise SystemExit(f"{entry_point}: block.json of shop/{directory} has {found}, expected {relations}")
+                check_registrations(entry_point, scratch / entry_point)
         cases = [*NEGATIVE_CASES, *GENERATED_NEGATIVES]
         for first in range(0, len(cases), COMPILES_PER_SERVER):
             with compile_server(haxe) as port:

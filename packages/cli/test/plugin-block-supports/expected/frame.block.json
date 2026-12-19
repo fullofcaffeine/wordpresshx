@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/block.json",
+  "apiVersion": 3,
+  "name": "typed-supports/frame",
+  "title": "Frame",
+  "category": "design",
+  "textdomain": "typed-supports",
+  "attributes": {
+    "kind": {
+      "type": "string",
+      "default": "plain"
+    }
+  },
+  "editorScript": "file:../../editor/editor.js"
+}

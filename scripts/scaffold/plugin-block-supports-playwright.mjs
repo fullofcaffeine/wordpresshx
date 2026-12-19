@@ -41,7 +41,20 @@
 //   toolbar's switcher is labelled with the active variation and offers the
 //   other transform variations; choosing Quiet panel there sets its tone and
 //   keeps the panel's blocks; the stored post, the reloaded editor and the
-//   public page hold the panels.
+//   public page hold the panels;
+// - block transforms (registerBlockType's transforms, switchToBlockType in
+//   @wordpress/blocks 15.13.0), each offered under its target's title and no
+//   block offered as a transform into itself: the switcher of a label, and of
+//   two labels selected together, offers Label list (the list's merging
+//   `from` transform, which also takes one label); choosing it for one label
+//   gives a list of that label, and undo the label back; choosing it for both
+//   merges them into one list of their labels, in order; undo gives the two
+//   labels back and redo the list; the list's switcher offers Label (the
+//   label's `from` transform), which gives a label of the first label, and
+//   undo gives the list back; the warning panel's switcher offers Frame (the
+//   panel's `to` transform), which gives a frame of the panel's tone that
+//   keeps its heading and paragraph; the stored post, the reloaded editor and
+//   the public page hold the frame and the list.
 //
 // Expected markup is written by hand from Gutenberg's serializer: a block is
 // `<!-- wp:name attributes -->\n` + its HTML + `\n<!-- /wp:name -->`; inner
@@ -68,6 +81,9 @@ const gallery = "typed-supports/gallery";
 const box = "typed-supports/box";
 const badge = "typed-supports/badge";
 const panel = "typed-supports/panel";
+const labelBlock = "typed-supports/label";
+const labelListBlock = "typed-supports/label-list";
+const frameBlock = "typed-supports/frame";
 
 const paragraphBlock = (text) => `<!-- wp:paragraph -->\n<p>${text}</p>\n<!-- /wp:paragraph -->`;
 const rowContent =
@@ -102,10 +118,20 @@ const panelTitles = ["Note panel", "Warning panel", "Quiet panel"];
 const quietPanel =
   `<!-- wp:typed-supports/panel {"tone":"quiet"} -->\n<div class="wp-block-typed-supports-panel panel">${paragraphBlock("Note")}</div>\n` +
   "<!-- /wp:typed-supports/panel -->";
-const warningPanel =
-  '<!-- wp:typed-supports/panel {"columns":2,"tone":"warning"} -->\n<div class="wp-block-typed-supports-panel panel">' +
+// The transformed blocks: the warning panel became a frame of its tone with its blocks, and two labels a list of both.
+const labelNode = (text) => ({ name: labelBlock, attributes: { label: text }, inner: [] });
+const labelListNode = (labels) => ({ name: labelListBlock, attributes: { labels }, inner: [] });
+const frameNode = (kind, inner) => ({ name: frameBlock, attributes: { kind }, inner });
+// The titles of the switcher's items that the transforms concern: a block of the plugin that a transform may make, and the
+// panel itself, which a transform must not offer to make from a panel.
+const transformTitles = ["Label", "Label list", "Frame", "Varied panel"];
+const warningFrame =
+  '<!-- wp:typed-supports/frame {"kind":"warning"} -->\n<div class="wp-block-typed-supports-frame frame">' +
   `<!-- wp:heading -->\n<h2 class="wp-block-heading"></h2>\n<!-- /wp:heading -->\n\n${paragraphBlock("Careful")}</div>\n` +
-  "<!-- /wp:typed-supports/panel -->";
+  "<!-- /wp:typed-supports/frame -->";
+const redBlueList =
+  '<!-- wp:typed-supports/label-list {"labels":["red","blue"]} -->\n<p class="wp-block-typed-supports-label-list label-list">red, blue</p>\n' +
+  "<!-- /wp:typed-supports/label-list -->";
 
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -517,19 +543,24 @@ await holds([...before, panelNode(1, "note", [paragraphNode("Note")]), panelNode
 
 /**
 	The block toolbar's switcher for the block `clientId`: its label, the title of the active variation, which is the
-	one whose isActive attributes the block has (getActiveBlockVariation, useBlockDisplayTitle), and the panel variations
-	that its "Transform to" menu offers: those of the transform scope but the active one (useBlockVariationTransforms).
+	one whose isActive attributes the block has (getActiveBlockVariation, useBlockDisplayTitle), and the items of `titles`
+	that its menu offers: for the panels, the variations of the transform scope but the active one
+	(useBlockVariationTransforms); for the transforms, the blocks it may become (getPossibleBlockTransformations).
 	The menu stays open.
 **/
-async function switcher(clientId) {
+async function switcher(clientId, titles = panelTitles) {
   await select(clientId);
+  return openSwitcher(titles);
+}
+/** The switcher of the blocks selected now, opened, as `switcher` reads it. */
+async function openSwitcher(titles) {
   const toggle = page.locator(".block-editor-block-toolbar .block-editor-block-switcher").getByRole("button").first();
   await toggle.waitFor({ state: "visible", timeout: 15_000 });
   const label = await toggle.getAttribute("aria-label");
   await toggle.click();
   const menu = page.locator(".block-editor-block-switcher__popover");
   await menu.getByRole("menuitem").first().waitFor({ state: "visible", timeout: 15_000 });
-  const offered = (await menu.getByRole("menuitem").allTextContents()).map((text) => text.trim()).filter((text) => panelTitles.includes(text));
+  const offered = (await menu.getByRole("menuitem").allTextContents()).map((text) => text.trim()).filter((text) => titles.includes(text));
   return { label, offered, menu };
 }
 async function closeSwitcher(menu) {
@@ -553,14 +584,66 @@ for (const [clientId, expected] of [
   await closeSwitcher(open.menu);
 }
 
+// Block transforms. Two labels, at the end of the post.
+const quiet = panelNode(1, "quiet", [paragraphNode("Note")]);
+const warning = panelNode(2, "warning", [headingNode(), paragraphNode("Careful")]);
+for (let added = 0; added < 2; added += 1) {
+  await page.evaluate(() => window.wp.data.dispatch("core/block-editor").clearSelectedBlock());
+  await openInserter();
+  await pick("Label");
+}
+await holds([...before, quiet, warning, labelNode("label"), labelNode("label")]);
+const [, , , , , , , [redLabelId], [blueLabelId]] = await ids();
+await page.evaluate(
+  ([red, blue]) => {
+    const { updateBlockAttributes } = window.wp.data.dispatch("core/block-editor");
+    updateBlockAttributes(red, { label: "red" });
+    updateBlockAttributes(blue, { label: "blue" });
+  },
+  [redLabelId, blueLabelId],
+);
+await holds([...before, quiet, warning, labelNode("red"), labelNode("blue")]);
+// One label, and both labels: the list's `from` transform, which merges one or more. One label becomes a list of its
+// label, and undo gives the label back.
+const oneLabel = await switcher(redLabelId, transformTitles);
+await oneLabel.menu.getByRole("menuitem").filter({ hasText: whole("Label list") }).click();
+await holds([...before, quiet, warning, labelListNode(["red"]), labelNode("blue")]);
+const undo = page.getByRole("button", { name: "Undo", exact: true });
+const redo = page.getByRole("button", { name: "Redo", exact: true });
+await undo.click();
+await holds([...before, quiet, warning, labelNode("red"), labelNode("blue")]);
+await page.evaluate(([red, blue]) => window.wp.data.dispatch("core/block-editor").multiSelect(red, blue), [redLabelId, blueLabelId]);
+const bothLabels = await openSwitcher(transformTitles);
+await bothLabels.menu.getByRole("menuitem").filter({ hasText: whole("Label list") }).click();
+await holds([...before, quiet, warning, labelListNode(["red", "blue"])]);
+// Undo gives the labels back, as they were; redo the list.
+await undo.click();
+await holds([...before, quiet, warning, labelNode("red"), labelNode("blue")]);
+await redo.click();
+await holds([...before, quiet, warning, labelListNode(["red", "blue"])]);
+// The label's `from` transform: the list becomes a label of its first label; undo gives the list back.
+const [, , , , , , , [listId]] = await ids();
+const listToLabel = await switcher(listId, transformTitles);
+await listToLabel.menu.getByRole("menuitem").filter({ hasText: whole("Label") }).click();
+await holds([...before, quiet, warning, labelNode("red")]);
+await undo.click();
+await holds([...before, quiet, warning, labelListNode(["red", "blue"])]);
+// The panel's `to` transform: a frame of its tone that keeps its blocks.
+const panelToFrame = await switcher(warningPanelId, transformTitles);
+await panelToFrame.menu.getByRole("menuitem").filter({ hasText: whole("Frame") }).click();
+const transformed = [...before, quiet, frameNode("warning", [headingNode(), paragraphNode("Careful")]), labelListNode(["red", "blue"])];
+await holds(transformed);
+const transforms = { oneLabel: oneLabel.offered, bothLabels: bothLabels.offered, list: listToLabel.offered, panel: panelToFrame.offered };
+assert.deepEqual(transforms, { oneLabel: ["Label list"], bothLabels: ["Label list"], list: ["Label"], panel: ["Frame"] });
+
 const postId = await publish();
 const post = await save(postId);
 assert.equal(
   post.content,
-  `${rowContent}\n\n${galleryContent}\n\n${boxContent}\n\n${plainBadge}\n\n${framedBadge}\n\n${quietPanel}\n\n${warningPanel}`,
+  `${rowContent}\n\n${galleryContent}\n\n${boxContent}\n\n${plainBadge}\n\n${framedBadge}\n\n${quietPanel}\n\n${warningFrame}\n\n${redBlueList}`,
 );
 await openEditor(`/wp-admin/post.php?post=${postId}&action=edit`);
-await holds([...before, panelNode(1, "quiet", [paragraphNode("Note")]), panelNode(2, "warning", [headingNode(), paragraphNode("Careful")])]);
+await holds(transformed);
 
 // The public page.
 const html = await publicPage(post.link);
@@ -598,10 +681,15 @@ assert.ok(html.includes(boxHtml), `the page lacks the box: ${html.match(/<p clas
 const pageBadges = html.match(/<span class="wp-block-typed-supports-badge[^"]*">Badge<\/span>/g);
 assert.deepEqual(pageBadges, ['<span class="wp-block-typed-supports-badge badge">Badge</span>', framedBadgeHtml]);
 const pagePanels = html.match(/<div class="wp-block-typed-supports-panel[^"]*">.*?<\/div>/g);
-assert.deepEqual(pagePanels, [
-  '<div class="wp-block-typed-supports-panel panel"><p class="wp-block-paragraph">Note</p></div>',
-  '<div class="wp-block-typed-supports-panel panel"><h2 class="wp-block-heading"></h2><p class="wp-block-paragraph">Careful</p></div>',
-]);
+assert.deepEqual(pagePanels, ['<div class="wp-block-typed-supports-panel panel"><p class="wp-block-paragraph">Note</p></div>']);
+const pageTransformed = {
+  frames: html.match(/<div class="wp-block-typed-supports-frame[^"]*">.*?<\/div>/g),
+  lists: html.match(/<p class="wp-block-typed-supports-label-list[^"]*">.*?<\/p>/g),
+};
+assert.deepEqual(pageTransformed, {
+  frames: ['<div class="wp-block-typed-supports-frame frame"><h2 class="wp-block-heading"></h2><p class="wp-block-paragraph">Careful</p></div>'],
+  lists: ['<p class="wp-block-typed-supports-label-list label-list">red, blue</p>'],
+});
 
 assert.deepEqual(pageErrors, [], "the editor raised page errors");
 assert.deepEqual(consoleMessages, [], "the console logged errors or warnings");
@@ -617,6 +705,7 @@ fs.writeFileSync(
     spacingControls: sides,
     styles: { before: stylesBefore, after: stylesAfter, classes: badgeClasses },
     variations: { inserter: inserterPanels, switchers },
+    transforms,
     rowContainer,
     galleryContainer,
     outcome: "passed",

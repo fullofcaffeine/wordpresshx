@@ -16,7 +16,11 @@ import wordpresshx.WordPress;
 	- the panel has three variations, each with its tone: a note panel, the
 	  default, that starts with a paragraph; a warning panel for the inserter
 	  and the toolbar's switcher, with two columns, a heading and a
-	  paragraph; and a quiet panel only for the switcher.
+	  paragraph; and a quiet panel only for the switcher;
+	- block transforms: a panel becomes a frame of its tone that keeps the
+	  panel's blocks (a `to` transform of the panel); one or more labels merge
+	  into one label list (a `from` transform of the list); and a list becomes
+	  a label of its first label (a `from` transform of the label).
 **/
 final class Site {
 	public static final definition = WordPress.plugin({
@@ -63,6 +67,9 @@ final class Site {
 				title: "Varied panel",
 				category: Design,
 				allowedBlocks: [Paragraph, Heading],
+				transforms: {
+					to: [{block: Frame, transform: LabelTransforms.frameOf}]
+				},
 				variations: [
 					{
 						name: "note",
@@ -94,6 +101,30 @@ final class Site {
 				],
 				edit: PanelViews.edit,
 				save: PanelViews.save
+			}),
+			Blocks.staticBlock(Label, {
+				title: "Label",
+				category: Text,
+				transforms: {
+					from: [{block: LabelList, transform: LabelTransforms.firstOf}]
+				},
+				edit: LabelViews.edit,
+				save: LabelViews.save
+			}),
+			Blocks.staticBlock(LabelList, {
+				title: "Label list",
+				category: Text,
+				transforms: {
+					from: [{block: Label, transform: LabelTransforms.merge}]
+				},
+				edit: LabelListViews.edit,
+				save: LabelListViews.save
+			}),
+			Blocks.staticBlock(Frame, {
+				title: "Frame",
+				category: Design,
+				edit: FrameViews.edit,
+				save: FrameViews.save
 			})
 		]
 	});

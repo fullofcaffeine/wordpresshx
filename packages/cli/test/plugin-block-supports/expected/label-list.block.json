@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/block.json",
+  "apiVersion": 3,
+  "name": "typed-supports/label-list",
+  "title": "Label list",
+  "category": "text",
+  "textdomain": "typed-supports",
+  "attributes": {
+    "labels": {
+      "type": "array",
+      "default": []
+    }
+  },
+  "editorScript": "file:../../editor/editor.js"
+}
