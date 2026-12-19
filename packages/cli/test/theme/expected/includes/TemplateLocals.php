@@ -83,17 +83,15 @@ final class TemplateLocals {
 	}
 
 	/**
-	 * A URL that WordPress made, kept for a link only when it starts with https://, http://,
-	 * a single / or #, and holds no ASCII space or control character and no backslash: the rule of
-	 * Url.literal. Anything else, such as a javascript: URL or a protocol-relative //host URL
-	 * from a filter, is the empty string. esc_url() still runs where the markup writes it.
+	 * A URL that WordPress made, or what a filter returned in its place, kept for a link only when it
+	 * passes the run-time rule of ValidatedUrl, which typed admin links use too: it starts with
+	 * https://, http://, a single / or #, holds only bytes that esc_url() keeps and no %0a, %0d or &#,
+	 * and is at most 4,096 bytes long. Anything else, such as a javascript: URL, a protocol-relative
+	 * //host URL or null, is the empty string. esc_url() still runs where the markup writes it.
 	 *
-	 * @param string|false $value The URL, or false when WordPress has none.
+	 * @param mixed $value The URL, or what a filter returned in its place.
 	 */
 	private static function url( $value ): string {
-		if ( ! is_string( $value ) || 1 === preg_match( '/[\x00-\x20\x7f\\\\]/', $value ) ) {
-			return '';
-		}
-		return 1 === preg_match( '#^(?:https?://|/(?!/)|\#)#i', $value ) ? $value : '';
+		return preg_replace( '~^(?!(?=.{0,4096}\\z)(?:https?://|/(?!/)|#)(?:[-a-z0-9\\x7e+_.?#=!;,/:@$|*\'()\\[\\]\\x80-\\xff]|&(?!#)|%(?!0[ad]))*+\\z).*\\z~is', '', strval( $value ) ) ?? '';
 	}
 }

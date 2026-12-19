@@ -11,7 +11,9 @@ first argument builds it. The script then checks:
    list and the ZIP's entries against a list written by hand, a second build
    with the same ZIP bytes, and no template dispatcher or HXX code in any
    file (no template_include, template_redirect, locate_template,
-   load_template, tink_hxx or component registry);
+   load_template, tink_hxx or component registry); a plan rewritten by a
+   project macro, and an admin link in the footer's markup, each stop the
+   build with their error and write nothing;
 2. in a fresh WordPress 7.0/MySQL site from the repository's pinned images:
    - the ZIP installs through Theme_Upgrader, as Appearance > Themes >
      Upload Theme does, with ZipArchive and again with PclZip, with exactly
@@ -28,9 +30,12 @@ first argument builds it. The script then checks:
      stay single entities, the content's blocks are rendered, the skip link
      and main#content are there, and the_content runs once on a post page
      and never on the home page, whose record has no `content`;
-   - a post_link filter that returns `javascript:alert(1)` or the
-     protocol-relative `//other.test/x` gives `href=""`, where the
-     hand-written twin's esc_url() keeps `//other.test/x`;
+   - a post_link filter that returns `javascript:alert(1)`, the
+     protocol-relative `//other.test/x`, `/"/other.test/x` or
+     `/&#47;other.test/x` gives `href=""`, where the hand-written twin's
+     esc_url() writes `//other.test/x` for the second and third, and keeps
+     the character reference of the last (as `&#047;`), which the browser
+     decodes to `/`;
    - a loop_start hook that prints writes its output inside main#content
      before the template's markup on the home page, and before the article
      on a post page (see "Print order" in the CLI README);
@@ -151,9 +156,10 @@ def check_build(cli: list[str], project: Path) -> dict[str, object]:
         require(match is None, f"{name} holds {match.group(0) if match else ''!r}")
     first = archive.read_bytes()
     tampered = reject_tampered_plans(cli, project)
+    admin_links = reject_admin_links(cli, project)
     run([*cli, "build", "--project", str(project), "--json"])
     require(archive.read_bytes() == first, "a second build gave other ZIP bytes")
-    return {"files": len(files), "goldens": len(GOLDENS), "tamperedPlans": tampered}
+    return {"files": len(files), "goldens": len(GOLDENS), "tamperedPlans": tampered, "adminLinks": admin_links}
 
 
 # A test-only project macro that rewrites the theme plan after WordPress.theme wrote it, as a project macro could.
@@ -219,6 +225,48 @@ def reject_tampered_plans(cli: list[str], project: Path) -> int:
         tamper.unlink()
         site.write_text(good, encoding="utf-8")
     return len(PLAN_TAMPERING)
+
+
+# (import, link, code and problem): an admin link of the plugin API in the theme's footer. A theme has no settings
+# pages and no post types of its own, so each names a class that is not declared; without the empty lists that
+# PluginMarkupCompiler passes, the markup compile stopped with the WPHX7015 defect instead.
+ADMIN_LINKS = (
+    (
+        "wordpresshx.WordPress.SettingsPage",
+        "SettingsPage.url(quiet.press.Site)",
+        "WPHX7327",
+        "`SettingsPage.url` names the class `quiet.press.Site`, which `settings` of `WordPress.plugin` does not list as a "
+        "settings class.",
+    ),
+    (
+        "wordpresshx.WordPress.PostTypes",
+        "PostTypes.newUrl(quiet.press.Site)",
+        "WPHX7980",
+        "`PostTypes.newUrl` post type `quiet.press.Site` names the class `quiet.press.Site`, which `postTypes` of "
+        "`WordPress.plugin` does not declare as a post type.",
+    ),
+)
+
+
+def reject_admin_links(cli: list[str], project: Path) -> int:
+    """An admin link in the theme's markup stops the build at its line, before anything is written."""
+    footer = project / "src/quiet/press/markup/SiteFooter.hx"
+    good = footer.read_text(encoding="utf-8")
+    before = snapshot(project)
+    try:
+        for imported, link, code, problem in ADMIN_LINKS:
+            linked = good.replace("package quiet.press.markup;\n", f"package quiet.press.markup;\n\nimport {imported};\n")
+            linked = linked.replace("<p>{site.name} is written", f"<p><a href={{{link}}}>{{site.name}}</a> is written")
+            require(linked.count(link) == 1, f"the footer fixture no longer has the text that {link} replaces")
+            footer.write_text(linked, encoding="utf-8")
+            result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
+            require(result.returncode == 6, f"a footer with {link} built ({result.returncode}):\n{result.stdout}")
+            diagnostics = [json.loads(line)["payload"]["diagnostic"] for line in result.stdout.splitlines() if json.loads(line).get("event") == "diagnostic"]
+            require([(item["code"], item["problem"]) for item in diagnostics] == [(code, problem)], f"a footer with {link} gave {diagnostics!r}")
+            require(snapshot(project) == before, f"a footer with {link} changed the build")
+    finally:
+        footer.write_text(good, encoding="utf-8")
+    return len(ADMIN_LINKS)
 
 
 class Site:
@@ -376,12 +424,21 @@ def check_pages(site: Site, ids: dict[str, int], links: dict[str, str]) -> dict[
 
 
 def check_hostile(site: Site, post: int) -> dict[str, str]:
-    """With the twin active: esc_url keeps a protocol-relative URL. Then with Quiet Press: every such link is empty."""
-    _, _, body = site.get(f"/?p={post}&wphx_link=relative")
-    require('<p class="entry__date"><a href="//other.test/x">' in normalized(body), "the twin's esc_url did not keep //other.test/x")
+    """With the twin active: esc_url writes a link to another host for these URLs. Then with Quiet Press: every such link
+    is empty."""
+    twin = {
+        "relative": '<a href="//other.test/x">',
+        # esc_url deletes the quote, so /"/other.test/x becomes a protocol-relative link.
+        "quote": '<a href="//other.test/x">',
+        # esc_url keeps a numeric character reference, written as &#047;, which the browser decodes to /.
+        "entity": '<a href="/&#047;other.test/x">',
+    }
+    for value, fragment in twin.items():
+        _, _, body = site.get(f"/?p={post}&wphx_link={value}")
+        require(f'<p class="entry__date">{fragment}' in normalized(body), f"wphx_link={value}: the twin's esc_url did not write {fragment}")
     activate(site)
     results = {}
-    for value in ("js", "relative"):
+    for value in ("js", "relative", "quote", "entity"):
         html, _ = page(site, f"/?p={post}&wphx_link={value}", "single.php")
         require('<p class="entry__date"><a href="">' in normalized(html), f"wphx_link={value} kept a link:\n{normalized(html)}")
         # Core's own <link rel="canonical"> in wp_head() prints the filtered URL too; the theme's markup does not.

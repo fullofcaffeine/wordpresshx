@@ -401,6 +401,12 @@ class PluginMarkupCompiler {
 			[
 				"-D",
 				"wordpress-hx-theme-renders=" + path,
+				// A theme declares no settings pages and no post types, so an admin link in its markup names a
+				// class that is not listed: WPHX7327 or WPHX7993 (AdminUrlMacros), not a defect of wphx.
+				"-D",
+				"wordpress-hx-settings-pages=",
+				"-D",
+				"wordpress-hx-post-types=",
 				"--macro",
 				"wordpresshx._internal.ThemeDeclaration.checkTemplates()"
 			];

@@ -4669,8 +4669,8 @@ The generated PHP writes the link as:
   empty link instead of a `TypeError`.
 - The rule is stricter than `Url.literal`'s, which a literal written in the
   source meets: every URL that it admits, `Url.literal` admits too. The
-  pattern is `CheckedUrl.PATTERN` (`wordpress.hx.output._internal`); it
-  matches the whole of a refused value, so the result is the empty string,
+  pattern is `UrlRule.PATTERN` (`wordpress.hx.output._internal`), which a
+  theme's template reader uses too; it matches the whole of a refused value, so the result is the empty string,
   and nothing in an admitted one.
 - `esc_url` still escapes the result where markup writes it.
 
@@ -6016,11 +6016,14 @@ record declares, inside WordPress's own Loop. A template whose record has no
   goes through `wp_kses_post`.
 - **Links are checked at run time.** WordPress makes the URL, but a filter
   such as `post_link` can return anything. The reader keeps a URL only when
-  it starts with `https://`, `http://`, a single `/` or `#`, and holds no
-  ASCII space or control character (U+0000 to U+0020, U+007F) and no
-  backslash, the rule of `Url.literal`.
-  Anything else, such as `javascript:alert(1)` or `//other.test/x`, is `""`,
-  and `esc_url` still runs where the markup writes it (ADR-012).
+  it passes the run-time rule of typed admin links (`UrlRule.PATTERN`): it
+  starts with `https://`, `http://`, a single `/` or `#`; it holds only the
+  bytes that `esc_url` keeps, and no `%0a`, `%0d` or `&#`; and it is at most
+  4,096 bytes long. Anything else is `""`: `javascript:alert(1)`,
+  `//other.test/x`, a value such as `/"/other.test/x` or
+  `/&#47;other.test/x` that `esc_url` or the browser would turn into
+  `//other.test/x`, and a filter result that is not a string, such as
+  `null`. `esc_url` still runs where the markup writes it (ADR-012).
 - **Print order.** A list template collects the Loop before its markup
   prints. Output that a `the_content` filter prints stays in place, because
   the content is buffered. Output that `loop_start`, `the_post`,
@@ -6092,11 +6095,15 @@ the theme in `packages/cli/test/theme`. It compares the eight generated files
 with goldens reviewed by hand, the folder and the ZIP with a hand-written
 list, and a second build's ZIP bytes with the first's. It rewrites the theme
 plan with a project macro three ways (a `*/` in the name, `Index` given one
-post, an unknown field) and requires `WPHX3301` and nothing written. The
+post, an unknown field) and requires `WPHX3301` and nothing written. It puts
+`SettingsPage.url(Site)` and then `PostTypes.newUrl(Site)` in the footer's
+markup and requires `WPHX7327` and `WPHX7980`: a theme has no settings pages
+or post types of its own. The
 reflaxe.php compile's check of a rewritten plan is a compile-negative case of
 `test-project-api.py` (`WPHX7005`). `scripts/scaffold/test-theme-url-rule.py`
-runs the generated reader's URL check in PHP and `Url.literalRejection` in
-Haxe over 32 URLs and requires both to give the verdicts written by hand.
+runs the generated reader's URL check in PHP over 50 URLs and 4 values that
+are not strings, and requires the verdicts written by hand;
+`Url.literalRejection`, in Haxe, must admit every URL that the check keeps.
 In WordPress 7.0 `test-theme.py`:
 
 - installs the ZIP with `Theme_Upgrader`, with ZipArchive and with PclZip;
@@ -6111,9 +6118,11 @@ In WordPress 7.0 `test-theme.py`:
 - checks hand-written fragments: a `<script>` title as text, curly quotes as
   single references, the skip link, `<main id="content">`, and `the_content`
   run once on a post and never on the home page;
-- checks hostile links: a `javascript:` and a `//host` permalink, and a
-  `javascript:` home URL, give `href=""`, where the twin's `esc_url` keeps
-  `//host`;
+- checks hostile links: a `javascript:`, a `//host`, a `/"/host` and a
+  `/&#47;host` permalink, and a `javascript:` home URL, give `href=""`,
+  where the twin's `esc_url` writes `//host` for the second and third and
+  keeps the reference of the fourth (as `&#047;`), which the browser decodes
+  to `/`;
 - checks where `loop_start`, `loop_end` and `loop_no_results` output lands;
 - checks that `WP_DEBUG` reports no notice;
 - runs axe-core 4.10.2 in Chromium on the home page and a post at 1280 and

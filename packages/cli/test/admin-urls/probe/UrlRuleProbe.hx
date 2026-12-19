@@ -7,9 +7,9 @@ import wordpress.hx.output.Url;
 /**
 	Prints, for each URL of a file of lines `u<hex of the URL>`, `kept` when
 	`Url.literal` admits it and `rejected` otherwise, in the order of the
-	file. packages/cli/scripts/test-project-api.py runs it as an
-	initialization macro and compares the result with verdicts written by
-	hand and with what the PHP of `SettingsPage.url` links to.
+	file. packages/cli/scripts/test-project-api.py and
+	scripts/scaffold/test-theme-url-rule.py run it as an initialization
+	macro and require it to admit every URL that the run-time rule keeps.
 **/
 class UrlRuleProbe {
 	#if macro

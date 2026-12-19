@@ -109,7 +109,7 @@ if selected_lane checks; then
   start_lane checks
   haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/content-adapter" -s "${package_root}/test/uninstall-adapter" -s "${package_root}/test/plugin-markup" -s "${package_root}/test/plugin-dynamic-block" -s "${package_root}/test/plugin-inner-blocks" -s "${package_root}/test/theme" -s "${package_root}/test/wordpress-api" -s "${package_root}/test/editor-entry" -s "${package_root}/test/display-requests"
   python3 "${package_root}/scripts/test-project-api.py"
-  # The theme reader's run-time URL check against Url.literal, without WordPress.
+  # The theme reader's run-time URL check against written verdicts, without WordPress.
   python3 "${repository_root}/scripts/scaffold/test-theme-url-rule.py"
   python3 "${package_root}/scripts/test-wordpress-api.py"
   # The editor half of WordPress.plugin's blocks, compiled with Genes as wphx does.
@@ -167,7 +167,6 @@ if selected_lane checks; then
 	"${package_root}/src/wordpresshx/cli/project/PluginEditorBuild.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginEditorScriptAdapter.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginMarkupCompiler.hx" \
-	"${package_root}/src/wordpresshx/cli/project/RuntimeUrlCheck.hx" \
 	"${package_root}/src/wordpresshx/cli/project/ThemeEmitter.hx" \
 	"${package_root}/src/wordpresshx/cli/project/ThemePlanReader.hx" \
 	"${package_root}/src/wordpresshx/cli/project/ThemeProjectBuild.hx" \

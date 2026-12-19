@@ -58,10 +58,9 @@ variable (`esc_html` does not encode an existing reference twice).
 `ServerMarkup`, `ValidatedUrl`, and `KsesHtml` have no constructor and no
 conversion from `String`; only the compile-time macros create them.
 `BlockContent` and `PostContent` have none either: generated WordPress PHP
-passes them in, a block's render adapter and a theme's template reader, which
-is also the one place that makes a `ValidatedUrl` at run time, after it
-checks the URL with the rule of `Url.literal` (ADR-012, amendment of
-2026-12-18).
+passes them in: a block's render adapter, and a theme's template reader,
+which also makes a `ValidatedUrl` at run time for a post's permalink and the
+home URL, with the run-time rule below.
 `Markup.empty()` is markup that renders nothing (an empty
 `ServerMarkup`), for a function that has nothing to show, such as a dynamic
 block's render function. That
@@ -74,12 +73,14 @@ literal in a URL attribute or in `Url.literal` must start with `https://`,
 `http://`, a single `/`, or `#`, and must not contain an ASCII space or
 control character (U+0000 to U+0020, U+007F) or a backslash.
 
-One `ValidatedUrl` is made at run time, and checked there: the URL of one
-of a plugin's own admin screens, from WordPress's `admin_url()`
+Two kinds of `ValidatedUrl` are made at run time, and checked there: the
+URL of one of a plugin's own admin screens, from WordPress's `admin_url()`
 (`SettingsPage.url`, `PostTypes.listUrl` and `PostTypes.newUrl` in the
-WordPressHx project API). The generated PHP keeps that URL only when it
-passes a rule stricter than `Url.literal`'s, and gives `""` otherwise
-(`wordpress.hx.output._internal.CheckedUrl`; ADR-012, amendment of
+WordPressHx project API), and a theme template's permalink and home URL
+(`WordPress.theme`). The generated PHP keeps such a URL only when it passes
+one rule, stricter than `Url.literal`'s, and gives `""` otherwise
+(`wordpress.hx.output._internal.UrlRule`, which `CheckedUrl.of` writes into
+markup and wphx into the theme's reader; ADR-012, amendments of
 2026-12-18).
 
 Markup can choose between branches and repeat a body for each item of a

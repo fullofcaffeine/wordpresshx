@@ -13,6 +13,7 @@ import wordpresshx.cli.project.PluginMarkupCompiler.PluginMarkupCompilation;
 import wordpresshx.cli.scaffold.ScaffoldJson;
 import wordpresshx.plan.ThemePlan;
 import wordpresshx.plan.ThemePlanCodec;
+import wordpress.hx.output._internal.UrlRule;
 
 /**
 	The files of a classic theme, generated from its plan: readable PHP that
@@ -35,7 +36,8 @@ import wordpresshx.plan.ThemePlanCodec;
 	- `includes/TemplateLocals.php`: one method per place that reads the
 	  values its record declares with WordPress's template tags, and nothing
 	  else. A link (`get_permalink()`, `home_url()`) is kept only when it
-	  passes the rule of `Url.literal` and is `""` otherwise.
+	  passes the run-time rule of `ValidatedUrl` (`UrlRule.PATTERN`, the rule
+	  of `CheckedUrl.of` too) and is `""` otherwise.
 	- `includes/autoload.php`, which `functions.php` requires: the markup
 	  classes and `TemplateLocals.php`.
 	- `css/<name>.css`: the author's stylesheet, as it is.
@@ -341,7 +343,20 @@ class ThemeEmitter {
 				+ "\t}\n");
 		}
 		if (readsLink) {
-			methods.push(RuntimeUrlCheck.method("url", "\t"));
+			methods.push("\t/**\n"
+				+ "\t * A URL that WordPress made, or what a filter returned in its place, kept for a link only when it\n"
+				+ "\t * passes the run-time rule of ValidatedUrl, which typed admin links use too: it starts with\n"
+				+ "\t * https://, http://, a single / or #, holds only bytes that esc_url() keeps and no %0a, %0d or &#,\n"
+				+ "\t * and is at most 4,096 bytes long. Anything else, such as a javascript: URL, a protocol-relative\n"
+				+ "\t * //host URL or null, is the empty string. esc_url() still runs where the markup writes it.\n"
+				+ "\t *\n"
+				+ "\t * @param mixed $value The URL, or what a filter returned in its place.\n"
+				+ "\t */\n"
+				+ "\tprivate static function url( $value ): string {\n"
+				+ "\t\treturn preg_replace( "
+				+ phpString(UrlRule.PATTERN)
+				+ ", '', strval( $value ) ) ?? '';\n"
+				+ "\t}\n");
 		}
 		return fileDoc([
 			"The values the templates of " + plan.name + " read from WordPress, as the records",

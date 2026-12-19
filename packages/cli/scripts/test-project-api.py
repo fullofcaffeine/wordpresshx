@@ -4418,7 +4418,7 @@ ADMIN_URL_NEGATIVE = {
         "a function of `adminurls.markup`.",
     ),
 }
-# (URL, kept), each what an `admin_url` filter returns, written from the run-time rule of CheckedUrl.PATTERN: a URL
+# (URL, kept), each what an `admin_url` filter returns, written from the run-time rule of UrlRule.PATTERN: a URL
 # is kept when it starts with https://, http:// (in any letter case), a single / (not //) or #, holds only the bytes
 # that esc_url keeps (letters, digits, -~+_.?#=!&;,/:%@$|*'()[] and bytes from 0x80) and no %0a, %0d or &#, and
 # is at most 4,096 bytes long. A refused one must reach esc_url as "".

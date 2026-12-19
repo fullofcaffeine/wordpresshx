@@ -60,5 +60,7 @@
 -resource ../../tooling/php-quality/toolchain.json@wordpresshx-php-quality-toolchain
 -cp ../../compiler/reflaxe.php/src
 -cp ../../compiler/wordpress/src
+# The run-time URL rule (wordpress.hx.output._internal.UrlRule), which a theme's template reader writes.
+-cp ../hxx/src
 -D js-es=6
 -dce full

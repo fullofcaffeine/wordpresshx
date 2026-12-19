@@ -13,10 +13,12 @@
  * can read a single post of a type that is not `post`.
  *
  * Some hooks act only when the request asks for them, for the theme test's
- * own cases: ?wphx_link=js|relative makes post_link return a javascript:
- * URL or a protocol-relative //host URL, ?wphx_home=js makes home_url('/')
- * return a javascript: URL, and ?wphx_loop_start=1 makes loop_start,
- * loop_end and loop_no_results print marker comments.
+ * own cases: ?wphx_link=js|relative|quote|entity makes post_link return a
+ * javascript: URL, a protocol-relative //host URL, /"/host (esc_url deletes
+ * the quote) or /&#47;host (the browser decodes the reference to /),
+ * ?wphx_home=js makes home_url('/') return a javascript: URL, and
+ * ?wphx_loop_start=1 makes loop_start, loop_end and loop_no_results print
+ * marker comments.
  *
  * @package wordpresshx
  */
@@ -91,7 +93,12 @@ if ( '' !== $wphx_link ) {
 	add_filter(
 		'post_link',
 		static function () use ( $wphx_link ) {
-			return 'js' === $wphx_link ? 'javascript:alert(1)' : '//other.test/x';
+			$links = array(
+				'js'     => 'javascript:alert(1)',
+				'quote'  => '/"/other.test/x',
+				'entity' => '/&#47;other.test/x',
+			);
+			return $links[ $wphx_link ] ?? '//other.test/x';
 		}
 	);
 }

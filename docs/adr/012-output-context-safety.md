@@ -558,7 +558,8 @@ WordPress 7.0 with a `post_link` filter that returns `javascript:alert(1)`,
 `//other.test/x`, `/"/other.test/x` or `/&#47;other.test/x`: each gives
 `href=""`. The same requests with a hand-written theme that calls only
 `esc_url` write `//other.test/x` for the second and third, and keep the
-character reference of the fourth, which the browser decodes to `/`.
+character reference of the fourth (as `&#047;`), which the browser decodes
+to `/`.
 `scripts/scaffold/test-theme-url-rule.py` runs the reader's method from the
 reviewed golden over URLs, bytes that are not UTF-8 and values that are not
 strings (`null`, `false`, `7`, `1.5`), against verdicts written by hand.
