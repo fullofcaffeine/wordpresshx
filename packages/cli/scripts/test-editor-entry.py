@@ -113,6 +113,16 @@ that are not an array literal (a stylesheet's path), a style that is not an
 object literal, an empty list, and styles on a block whose
 `supports.customClassName` is `false`.
 
+shop.EditValuesSite compiles: edit views that write ordinary attribute values
+with `EditAttributes.set` (literals, a typed local, a local function's
+parameter that the call types, a function's result, a nested record's field,
+a conditional, arithmetic, a type check and arrays), and a template that
+gives notes their text. The entry points of GENERATED_VIEW_NEGATIVES, whose
+views this script writes at run time, each fail with `WPX6103` at the value:
+a type conversion or an untyped block in `EditAttributes.set` (in both forms,
+and inside a conditional), and a conversion in a view template's
+`Template.block`.
+
 The compiles share Haxe compile servers, as `wphx dev` does, a fresh one for
 each batch of compiles.
 """
@@ -1454,15 +1464,188 @@ final class VariationsUnchecked {
     ),
 }
 
+# Edit views that write an attribute value with cast or untyped, generated for the same reason. Each is the module
+# shop.editor.<name>Views of the entry point shop.<name>, which declares the note, and the deck with these views
+# (view_entry_point). (entry point: (line in the views, message, source of the views))
+GENERATED_VIEW_NEGATIVES: dict[str, tuple[int, str, str]] = {
+    # A type conversion types as any type, so without the check the deck would store the number 5 as its String tone.
+    "shop.EditConversion": (
+        14,
+        "WPX6103: `EditAttributes.set` sets `tone` of `shop.editor.Deck` to `cast 5`, where `cast 5` skips the type "
+        "check, so the block could store a value that is not a `String`. Fix: Write a `String` value.",
+        """package shop.editor;
+
+import wordpress.hx.gutenberg.block.BlockProps;
+import wordpress.hx.gutenberg.block.EditAttributes;
+import wordpress.hx.gutenberg.block.EditProps;
+import wordpress.hx.gutenberg.block.SaveProps;
+import wordpress.hx.gutenberg.browser.BrowserNode;
+import wordpress.hx.gutenberg.components.Button;
+
+/** A button that gives the deck's String tone a number through a type conversion. */
+final class EditConversionViews {
+\tpublic static function edit(props:EditProps<Deck>):BrowserNode {
+\t\treturn <div {...BlockProps.edit({className: "deck"})}>
+\t\t\t<Button onClick={_ -> EditAttributes.set(props, {tone: cast 5})}>Louder</Button>
+\t\t</div>;
+\t}
+
+\tpublic static function save(props:SaveProps<Deck>):BrowserNode {
+\t\treturn <div {...BlockProps.save({className: "deck"})} />;
+\t}
+}
+""",
+    ),
+    # An untyped block types as any type too; here in the selector form.
+    "shop.EditUnchecked": (
+        14,
+        "WPX6103: `EditAttributes.set` sets `tone` of `shop.editor.Deck` to `untyped 5`, where `untyped 5` skips the "
+        "type check, so the block could store a value that is not a `String`. Fix: Write a `String` value.",
+        """package shop.editor;
+
+import wordpress.hx.gutenberg.block.BlockProps;
+import wordpress.hx.gutenberg.block.EditAttributes;
+import wordpress.hx.gutenberg.block.EditProps;
+import wordpress.hx.gutenberg.block.SaveProps;
+import wordpress.hx.gutenberg.browser.BrowserNode;
+import wordpress.hx.gutenberg.components.Button;
+
+/** A button that gives the deck's String tone a number through an untyped block. */
+final class EditUncheckedViews {
+\tpublic static function edit(props:EditProps<Deck>):BrowserNode {
+\t\treturn <div {...BlockProps.edit({className: "deck"})}>
+\t\t\t<Button onClick={_ -> EditAttributes.set(props, attributes -> attributes.tone, untyped 5)}>Louder</Button>
+\t\t</div>;
+\t}
+
+\tpublic static function save(props:SaveProps<Deck>):BrowserNode {
+\t\treturn <div {...BlockProps.save({className: "deck"})} />;
+\t}
+}
+""",
+    ),
+    # Inside the value: the conditional takes the type of its other branch, Int, so the deck would store "two" as its
+    # Int columns. The error is at the conversion, not at the start of the value.
+    "shop.EditNestedConversion": (
+        17,
+        "WPX6103: `EditAttributes.set` sets `columns` of `shop.editor.Deck` to `props.attributes.framed ? 2 : cast "
+        '"two"`, where `cast "two"` skips the type check, so the block could store a value that is not an `Int`. Fix: '
+        "Write an `Int` value.",
+        """package shop.editor;
+
+import wordpress.hx.gutenberg.block.BlockProps;
+import wordpress.hx.gutenberg.block.EditAttributes;
+import wordpress.hx.gutenberg.block.EditProps;
+import wordpress.hx.gutenberg.block.SaveProps;
+import wordpress.hx.gutenberg.browser.BrowserNode;
+import wordpress.hx.gutenberg.components.Button;
+
+/** A button that gives the deck's Int columns a string through a type conversion in one branch. */
+final class EditNestedConversionViews {
+\tpublic static function edit(props:EditProps<Deck>):BrowserNode {
+\t\treturn <div {...BlockProps.edit({className: "deck"})}>
+\t\t\t<Button onClick={_ -> EditAttributes.set(props, {
+\t\t\t\tcolumns: props.attributes.framed
+\t\t\t\t\t? 2
+\t\t\t\t\t: cast "two"
+\t\t\t})}>Wider</Button>
+\t\t</div>;
+\t}
+
+\tpublic static function save(props:SaveProps<Deck>):BrowserNode {
+\t\treturn <div {...BlockProps.save({className: "deck"})} />;
+\t}
+}
+""",
+    ),
+    # A template's attributes are checked as EditAttributes.set checks them: without the check a new note would start
+    # with the number 5 as its String text.
+    "shop.TemplateConversion": (
+        14,
+        "WPX6103: `Template.block` sets `text` of `shop.editor.Note` to `cast 5`, where `cast 5` skips the type check, "
+        "so the block could store a value that is not a `String`. Fix: Write a `String` value.",
+        """package shop.editor;
+
+import wordpress.hx.gutenberg.block.BlockProps;
+import wordpress.hx.gutenberg.block.EditProps;
+import wordpress.hx.gutenberg.block.InnerBlocksProps;
+import wordpress.hx.gutenberg.block.SaveProps;
+import wordpress.hx.gutenberg.block.Template;
+import wordpress.hx.gutenberg.browser.BrowserNode;
+
+/** A template that gives a note's String text a number through a type conversion. */
+final class TemplateConversionViews {
+\tpublic static function edit(props:EditProps<Deck>):BrowserNode {
+\t\treturn <div {...InnerBlocksProps.edit(props, BlockProps.edit({className: "deck"}), {
+\t\t\ttemplate: [Template.block(Note, {text: cast 5})]
+\t\t})} />;
+\t}
+
+\tpublic static function save(props:SaveProps<Deck>):BrowserNode {
+\t\treturn <div {...InnerBlocksProps.save(props, BlockProps.save({className: "deck"}))} />;
+\t}
+}
+""",
+    ),
+}
+
+
+def view_entry_point(entry_point: str) -> str:
+    """The entry point of a GENERATED_VIEW_NEGATIVES case: the note, and the deck with the case's views."""
+    name = entry_point.removeprefix("shop.")
+    return f"""package shop;
+
+import shop.editor.Deck;
+import shop.editor.{name}Views;
+import shop.editor.Note;
+import shop.editor.NoteViews;
+import wordpresshx.WordPress;
+
+/** The note, and the deck with the views of this case. **/
+final class {name} {{
+\tpublic static final definition = WordPress.plugin({{
+\t\tblocks: [
+\t\t\tBlocks.staticBlock(Note, {{
+\t\t\t\ttitle: "Note",
+\t\t\t\tcategory: Text,
+\t\t\t\tedit: NoteViews.edit,
+\t\t\t\tsave: NoteViews.save
+\t\t\t}}),
+\t\t\tBlocks.staticBlock(Deck, {{
+\t\t\t\ttitle: "Deck",
+\t\t\t\tcategory: Design,
+\t\t\t\tedit: {name}Views.edit,
+\t\t\t\tsave: {name}Views.save
+\t\t\t}})
+\t\t]
+\t}});
+}}
+"""
+
+
+def generated_entry(api: Path, entry_point: str) -> Path:
+    """The module of a generated entry point."""
+    return generated_root(api) / (entry_point.replace(".", "/") + ".hx")
+
+
+def generated_views(api: Path, entry_point: str) -> Path:
+    """The views module of a GENERATED_VIEW_NEGATIVES case."""
+    return generated_root(api) / "shop/editor" / (entry_point.removeprefix("shop.") + "Views.hx")
+
 
 def generated_root(api: Path) -> Path:
-    """The scratch source root of GENERATED_NEGATIVES, beside the compile's copy of the project API."""
+    """The scratch source root of GENERATED_NEGATIVES and GENERATED_VIEW_NEGATIVES, beside the compile's copy of the project API."""
     return api.parent / "generated-negatives"
 
 
 def write_generated(api: Path) -> None:
+    sources: dict[Path, str] = {}
     for entry_point, (_, _, source) in GENERATED_NEGATIVES.items():
-        path = generated_root(api) / (entry_point.replace(".", "/") + ".hx")
+        sources[generated_entry(api, entry_point)] = source
+    for entry_point, (_, _, views) in GENERATED_VIEW_NEGATIVES.items():
+        sources[generated_entry(api, entry_point)] = view_entry_point(entry_point)
+        sources[generated_views(api, entry_point)] = views
+    for path, source in sources.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(source, encoding="utf-8")
 
@@ -1532,6 +1715,10 @@ COMPILING_CASES: dict[str, dict[str, dict[str, object]]] = {
         },
         "banner": {"variations": [{"name": "sale", "title": "Sale banner", "attributes": {"headline": "Half price"}, "scope": ["inserter"]}]},
     },
+    # Attribute values that EditAttributes.set and a view template take: literals, a typed local, a local function's
+    # parameter that the call types, a function's result, a nested record's field, a conditional, arithmetic, a type
+    # check and arrays. None of them holds a conversion or an untyped block (GENERATED_VIEW_NEGATIVES).
+    "shop.EditValuesSite": {},
     # Block transforms live in the editor script's registerBlockType settings, not in block.json (the pinned block.json
     # schema has no transforms): each block.json of the site holds none of these keys.
     "shop.TransformsSite": {"tag": {}, "tag-list": {}, "deck": {}, "tray": {}, "banner": {}},
@@ -1886,7 +2073,10 @@ def check_meta_panel(haxe: str, port: int, api: Path, scratch: Path) -> int:
 def check_negative(haxe: str, port: int, api: Path, scratch: Path, entry_point: str) -> None:
     if entry_point in GENERATED_NEGATIVES:
         line, message, _ = GENERATED_NEGATIVES[entry_point]
-        source = generated_root(api) / (entry_point.replace(".", "/") + ".hx")
+        source = generated_entry(api, entry_point)
+    elif entry_point in GENERATED_VIEW_NEGATIVES:
+        line, message, _ = GENERATED_VIEW_NEGATIVES[entry_point]
+        source = generated_views(api, entry_point)
     else:
         path, line, message = NEGATIVE_CASES[entry_point]
         source = SOURCE / path
@@ -1952,7 +2142,7 @@ def main() -> None:
                     if found != relations:
                         raise SystemExit(f"{entry_point}: block.json of shop/{directory} has {found}, expected {relations}")
                 check_registrations(entry_point, scratch / entry_point)
-        cases = [*NEGATIVE_CASES, *GENERATED_NEGATIVES]
+        cases = [*NEGATIVE_CASES, *GENERATED_NEGATIVES, *GENERATED_VIEW_NEGATIVES]
         for first in range(0, len(cases), COMPILES_PER_SERVER):
             with compile_server(haxe) as port:
                 for entry_point in cases[first : first + COMPILES_PER_SERVER]:
@@ -1963,7 +2153,7 @@ def main() -> None:
             {
                 "check": "wordpresshx-editor-entry-v1",
                 "positive": positive,
-                "negativeCases": len(NEGATIVE_CASES) + len(GENERATED_NEGATIVES),
+                "negativeCases": len(NEGATIVE_CASES) + len(GENERATED_NEGATIVES) + len(GENERATED_VIEW_NEGATIVES),
                 "seconds": seconds,
                 "outcome": "passed",
             },
