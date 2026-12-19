@@ -1,0 +1,81 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/block.json",
+  "apiVersion": 3,
+  "name": "typed-supports/panel",
+  "title": "Varied panel",
+  "category": "design",
+  "textdomain": "typed-supports",
+  "allowedBlocks": [
+    "core/paragraph",
+    "core/heading"
+  ],
+  "attributes": {
+    "columns": {
+      "type": "integer",
+      "default": 1
+    },
+    "tone": {
+      "type": "string",
+      "default": "plain"
+    }
+  },
+  "variations": [
+    {
+      "name": "note",
+      "title": "Note panel",
+      "description": "A panel that starts with a paragraph.",
+      "icon": "info",
+      "attributes": {
+        "tone": "note"
+      },
+      "innerBlocks": [
+        [
+          "core/paragraph"
+        ]
+      ],
+      "isActive": [
+        "tone"
+      ],
+      "isDefault": true
+    },
+    {
+      "name": "warning",
+      "title": "Warning panel",
+      "icon": "warning",
+      "attributes": {
+        "tone": "warning",
+        "columns": 2
+      },
+      "innerBlocks": [
+        [
+          "core/heading"
+        ],
+        [
+          "core/paragraph"
+        ]
+      ],
+      "scope": [
+        "inserter",
+        "transform"
+      ],
+      "isActive": [
+        "tone"
+      ]
+    },
+    {
+      "name": "quiet",
+      "title": "Quiet panel",
+      "icon": "hidden",
+      "attributes": {
+        "tone": "quiet"
+      },
+      "scope": [
+        "transform"
+      ],
+      "isActive": [
+        "tone"
+      ]
+    }
+  ],
+  "editorScript": "file:../../editor/editor.js"
+}
