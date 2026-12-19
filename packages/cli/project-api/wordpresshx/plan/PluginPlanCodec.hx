@@ -619,8 +619,8 @@ class PluginPlanCodec {
 		viewScript: r.field("viewScript", PlanCodec.nullable(PlanCodec.text), block -> block.viewScript)
 	});
 
-	static final EDITOR_KIND:PlanCodec<PluginEditorKind> = PlanCodec.closed([Sidebar, Store, OnLoad], kind -> kind,
-		"plugin editor entry kind must be sidebar, store or onLoad");
+	static final EDITOR_KIND:PlanCodec<PluginEditorKind> = PlanCodec.closed([Sidebar, Store, OnLoad, MetaPanel], kind -> kind,
+		"plugin editor entry kind must be sidebar, store, onLoad or metaPanel");
 
 	static final EDITOR:PlanRecord<PluginEditorExtension> = PlanRecord.sorted("plugin editor entry", (r:PlanFields<PluginEditorExtension>) -> {
 		kind: r.field("kind", EDITOR_KIND, extension -> extension.kind),

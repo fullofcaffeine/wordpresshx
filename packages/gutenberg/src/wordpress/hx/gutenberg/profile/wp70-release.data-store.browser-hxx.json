@@ -61,6 +61,22 @@
       }
     },
     {
+      "tag": "PluginDocumentSettingPanel",
+      "haxeType": "wordpress.hx.gutenberg.editor.PluginDocumentSettingPanel",
+      "propsType": "wordpress.hx.gutenberg.editor.PluginDocumentSettingPanelProps",
+      "children": "required",
+      "request": "@wordpress/editor",
+      "export": "PluginDocumentSettingPanel",
+      "source": {
+        "path": "packages/editor/src/components/index.js",
+        "blob": "d940532be75a3dc71e3f8bf6c3aed11e3d350204",
+        "sha256": "69b3bd3e83183a693a18aee16463c9794634f43b570bad1920db55d50c354065",
+        "propsPath": "packages/editor/src/components/plugin-document-setting-panel/index.js",
+        "propsBlob": "6408d82fe7e118bb3d5c116e66b49979f8e77548",
+        "propsSha256": "c4e9c0a589aa9479608f6768321aa958338a081f965ce1d5462c6aa70edbb76b"
+      }
+    },
+    {
       "tag": "PluginSidebar",
       "haxeType": "wordpress.hx.gutenberg.editor.PluginSidebar",
       "propsType": "wordpress.hx.gutenberg.editor.PluginSidebarProps",
@@ -90,6 +106,22 @@
         "propsPath": "packages/editor/src/components/plugin-sidebar-more-menu-item/index.js",
         "propsBlob": "379a0720dc8a91004f34009eee563658c0d44395",
         "propsSha256": "ebe43ab70ddc9e5b71b4f7ad485bdeb25005b1ab6fa618fd219bbaa365a7dd4a"
+      }
+    },
+    {
+      "tag": "TextControl",
+      "haxeType": "wordpress.hx.gutenberg.components.TextControl",
+      "propsType": "wordpress.hx.gutenberg.components.TextControlProps",
+      "children": "forbidden",
+      "request": "@wordpress/components",
+      "export": "TextControl",
+      "source": {
+        "path": "packages/components/src/index.ts",
+        "blob": "07b1a6b7125c01bf2d3aca7fcddfa7956a364818",
+        "sha256": "314b658a422edb8132a87451fe663bd37d80d54d20023e20a10e0c99446c8d7d",
+        "propsPath": "packages/components/src/text-control/types.ts",
+        "propsBlob": "09876b82f11fb8d3dd39a5b5ae835f260862b042",
+        "propsSha256": "060bf8e402b9f3be76c44f1534866e251ab4ac9354ba9df348892c006e8c7581"
       }
     },
     {
@@ -131,6 +163,7 @@
   ],
   "mappings": [
     {"request": "@wordpress/components", "handle": "wp-components"},
+    {"request": "@wordpress/core-data", "handle": "wp-core-data"},
     {"request": "@wordpress/data", "handle": "wp-data"},
     {"request": "@wordpress/editor", "handle": "wp-editor"},
     {"request": "@wordpress/element", "handle": "wp-element"},

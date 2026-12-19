@@ -2614,8 +2614,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "EditorEntryNotCall": (
         10,
         "Board.watch",
-        "WPHX7024: `editor` entry `Board.watch` is not an `Editor.sidebar`, `Editor.store` or `Editor.onLoad` "
-        "call. Fix: Write the entry as one call, such as `Editor.sidebar(Readiness.render, {title: "
+        "WPHX7024: `editor` entry `Board.watch` is not an `Editor.sidebar`, `Editor.metaPanel`, `Editor.store` or "
+        "`Editor.onLoad` call. Fix: Write the entry as one call, such as `Editor.sidebar(Readiness.render, {title: "
         '"Readiness"})`.',
     ),
     "EditorNotArray": (
@@ -3829,6 +3829,102 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "`save_post_hook_tracer_task` passes `postId:Int` at position 1. Fix: Change the type of `value` to `Int`.",
     ),
     # A sidebar's postTypes take a name in quotes, as before, or a post type reference.
+    # Editor.metaPanel: a post type class of `postTypes`, with fields and the block editor, once, and a literal title.
+    "MetaPanelWithoutArguments": (
+        9,
+        "Editor.metaPanel()",
+        "WPHX7062: `Editor.metaPanel` is called without arguments. Fix: Complete the call, such as "
+        '`Editor.metaPanel(Task, {title: "Task details"})`.',
+    ),
+    "MetaPanelWithoutOptions": (
+        9,
+        "Editor.metaPanel(Task)",
+        "WPHX7063: `Editor.metaPanel` is called without options. Fix: Pass the options as an object literal, such as "
+        '`Editor.metaPanel(Task, {title: "Task details"})`.',
+    ),
+    "MetaPanelWithoutMeta": (
+        10,
+        "Job",
+        "WPHX7612: `Editor.metaPanel` names the post type `hook_tracer_job`, whose class `Job` has no fields, so it has no "
+        "meta to edit. Fix: Add a field to `Job`, or remove this `Editor.metaPanel` entry.",
+    ),
+    "MetaPanelWithoutEditor": (
+        10,
+        "Task",
+        "WPHX7613: `Editor.metaPanel` names the post type `hook_tracer_task`, whose `supports` leaves out `Editor`, so "
+        "WordPress opens its posts in the classic editor, which shows no panels. Fix: Add `Editor` to the `supports` of "
+        "`PostTypes.of(Task)`.",
+    ),
+    "MetaPanelCorePostType": (
+        10,
+        "Post",
+        "WPHX7614: `Editor.metaPanel` names core's post type `post`, whose meta the plugin does not declare. Fix: Name a "
+        "post type class of the plugin, such as `Task`.",
+    ),
+    "MetaPanelUnknownPostType": (
+        10,
+        "Job",
+        "WPHX7980: `Editor.metaPanel` post type `Job` names the class `negative.content.Job`, which `postTypes` of "
+        "`WordPress.plugin` does not declare as a post type. Fix: Add `PostTypes.of(Job)` to `postTypes`, or name a post "
+        "type class of `postTypes`, such as `Task`.",
+    ),
+    "MetaPanelTwice": (
+        12,
+        "Task",
+        "WPHX7615: `Editor.metaPanel` names the post type `hook_tracer_task` twice, and its editor shows one panel for "
+        "it. Fix: Remove this `Editor.metaPanel(Task)` entry.",
+    ),
+    "MetaPanelTitleNotLiteral": (
+        11,
+        "title",
+        "WPHX7008: `Editor.metaPanel` `title` is `title`, not a string literal, so the editor script cannot translate "
+        'it. Fix: Write it as a string literal in quotes, such as `title: "Task details"`.',
+    ),
+    # A sidebar's option, which a panel does not take; renaming it to `title` would not fix it.
+    "MetaPanelPostTypesOption": (
+        10,
+        "[Task]",
+        "WPHX7617: `Editor.metaPanel` sets `postTypes`, which only a sidebar takes. Fix: Remove `postTypes`: a meta panel "
+        "shows only in its own post type's editor, and `title` is its only option.",
+    ),
+    # A misspelt title: the panel has no title, so the fix renames the option.
+    "MetaPanelUnknownOption": (
+        10,
+        '"Task details"',
+        "WPHX7007: `Editor.metaPanel` has no option `titel`. Fix: Rename `titel` to `title`, or remove it.",
+    ),
+    "MetaPanelOtherOption": (
+        10,
+        '"Task"',
+        "WPHX7617: `Editor.metaPanel` has no option `label`. Fix: Remove `label`: `title` is a meta panel's only option, "
+        "and it is set.",
+    ),
+    "MetaPanelNoTitle": (
+        9,
+        "{}",
+        "WPHX7060: `Editor.metaPanel` sets no `title`, the text that heads the panel and names it in the editor's "
+        'Preferences. Fix: Add `title` to the options, such as `title: "Task details"`.',
+    ),
+    # The sidebar listed first: the panel finds its name taken, and the error points at the sidebar's name.
+    "MetaPanelSidebarNameFirst": (
+        12,
+        '"hook-tracer-task-meta"',
+        "WPHX7616: The sidebar `hook-tracer-task-meta` has the editor plugin name of the meta panel of "
+        '`negative.content.Task`. Fix: Give the sidebar another name, such as `name: "hook-tracer-task-meta-sidebar"`.',
+    ),
+    "MetaPanelPostTypeString": (
+        10,
+        '"hook_tracer_task"',
+        'WPHX7981: `Editor.metaPanel` post type `"hook_tracer_task"` names a post type by string; a meta panel takes a '
+        "post type class of the plugin. Fix: Replace it with `Task`.",
+    ),
+    "MetaPanelSidebarName": (
+        13,
+        '"hook-tracer-task-meta"',
+        "WPHX7616: The sidebar `hook-tracer-task-meta` has the editor plugin name of the meta panel of "
+        "`negative.content.Task`. Fix: "
+        'Give the sidebar another name, such as `name: "hook-tracer-task-meta-sidebar"`.',
+    ),
     "EditorSidebarUnknownPostType": (
         10,
         "Job",
@@ -8619,6 +8715,7 @@ CONTENT_CASES = (
     "Loader",
     "Markup",
     "Menu",
+    "MetaPanel",
     "PluginAndTheme",
     "Read",
     "Render",

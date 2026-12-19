@@ -94,6 +94,8 @@ fi
     -s "${package_root}/src/wordpress/hx/gutenberg/components/PanelBodyProps.hx" \
     -s "${package_root}/src/wordpress/hx/gutenberg/components/ToggleControl.hx" \
     -s "${package_root}/src/wordpress/hx/gutenberg/components/ToggleControlProps.hx" \
+    -s "${package_root}/src/wordpress/hx/gutenberg/components/TextControl.hx" \
+    -s "${package_root}/src/wordpress/hx/gutenberg/components/TextControlProps.hx" \
     -s "${package_root}/src/wordpress/hx/gutenberg/hxx/_internal/BrowserHxxProfile.hx" \
     -s "${package_root}/test/editor-plugin-fixture/src" \
     -s "${package_root}/test-negative-editor"
@@ -165,6 +167,13 @@ expect_compile_failure invalid_plugin_name "WPX6301"
 expect_compile_failure missing_sidebar_title "WPX3216"
 expect_compile_failure private_component "WPX3207"
 expect_compile_failure wrong_identity_kind "PluginName"
+# The admitted TextControl requires its 40px size (WordPress 7.0 warns without
+# it), a String value and only its curated props; a document settings panel
+# requires a title, the header that opens it.
+expect_compile_failure text_control_missing_size "WPX3216: <TextControl> is missing required prop __next40pxDefaultSize:Bool."
+expect_compile_failure text_control_wrong_value "Int should be String"
+expect_compile_failure text_control_unknown_prop "WPX3226: unknown prop placeholder on <TextControl>."
+expect_compile_failure document_panel_missing_title "WPX3216: <PluginDocumentSettingPanel> is missing required prop title:String."
 
 cp -f "${package_root}/build-tooling/package.json" "${tooling_root}/package.json"
 cp -f "${package_root}/build-tooling/package-lock.json" "${tooling_root}/package-lock.json"

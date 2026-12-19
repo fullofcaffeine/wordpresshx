@@ -168,6 +168,7 @@ class PluginEditorBuild {
 		"wp-block-editor",
 		"wp-blocks",
 		"wp-components",
+		"wp-core-data",
 		"wp-editor",
 		"wp-plugins",
 		"wp-server-side-render"

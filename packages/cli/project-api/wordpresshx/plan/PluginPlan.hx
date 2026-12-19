@@ -715,6 +715,9 @@ enum abstract PluginEditorKind(String) to String {
 
 	/** A function the editor script calls when it loads (`Editor.onLoad`). */
 	final OnLoad = "onLoad";
+
+	/** A Document settings panel that edits a post type's meta (`Editor.metaPanel`). */
+	final MetaPanel = "metaPanel";
 }
 
 /**
@@ -729,7 +732,9 @@ typedef PluginEditorExtension = {
 		`todo-readiness-runway`, which is also its sidebar's name; WordPress
 		stores the open and pinned sidebar under it. For a store, the static
 		field that holds it, and for an onLoad entry, the function, as a Haxe
-		path such as `todo.lab.editor.TodoStore.store`.
+		path such as `todo.lab.editor.TodoStore.store`. For a meta panel, the
+		name of the post type whose meta it edits, such as `task_board_task`,
+		one of `postTypes`.
 	**/
 	final name:String;
 

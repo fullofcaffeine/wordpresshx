@@ -1,0 +1,256 @@
+package wordpress.hx.gutenberg.editor;
+
+import wordpress.hx.gutenberg.components.TextControl;
+import wordpress.hx.gutenberg.components.TextControlProps.TextControlType;
+import wordpress.hx.gutenberg.components.ToggleControl;
+import wordpress.hx.gutenberg.editor.EditorPlugins.RegisteredEditorPlugin;
+import wordpress.hx.gutenberg.react.Hooks.useState;
+import wordpress.hx.gutenberg.react.ReactTypes.ReactKey;
+import wordpress.hx.gutenberg.react.ReactTypes.ReactNode;
+
+/**
+	JavaScript's `Object.assign` into a new empty object, for records of one
+	type: the object, with the fields of `record`, then the keys of `left`,
+	then the fields of `change`, is a record of that type, as each key of
+	`left` is a field of it that holds `undefined`. `defineProperty` gives an
+	object such a key.
+**/
+@:native("Object")
+private extern class NativeObject {
+	static function assign<T:{}>(target:{}, record:T, left:{}, change:T):T;
+	static function defineProperty(target:{}, key:String, descriptor:PropertyWithoutValue):{};
+}
+
+/** A property that holds `undefined`, enumerable, so that `Object.assign` copies it. */
+private typedef PropertyWithoutValue = {
+	final configurable:Bool;
+	final enumerable:Bool;
+	final writable:Bool;
+}
+
+/** One field of the panel, read from the post's meta record and bound to the edit of its value. */
+private enum BoundField {
+	BoundText(key:String, label:String, value:String, set:String->Void);
+	BoundInt(key:String, label:String, value:Int, help:String, set:Int->Void);
+	BoundBool(key:String, label:String, value:Bool, set:Bool->Void);
+}
+
+private typedef TextFieldProps = {
+	@:optional final key:ReactKey;
+	final label:String;
+	final value:String;
+	final set:String->Void;
+}
+
+private typedef IntFieldProps = {
+	@:optional final key:ReactKey;
+	final label:String;
+	final value:Int;
+	final help:String;
+	final set:Int->Void;
+}
+
+/** Text of a number field that is no whole number in range, and the value it was typed over. */
+private typedef IntDraft = {
+	final text:String;
+	final base:Int;
+}
+
+private typedef BoolFieldProps = {
+	@:optional final key:ReactKey;
+	final label:String;
+	final value:Bool;
+	final set:Bool->Void;
+}
+
+/**
+	A panel of the block editor's Document settings that edits typed post
+	meta of one post type, registered as one plugin of WordPress's editor
+	plugin registry. `WordPress.plugin({editor: [Editor.metaPanel(...)]})`
+	registers its panels with it.
+
+	The panel is shown only in the editor of its post type, and only with the
+	fields that the current user may write in the post that the editor opens,
+	as the plugin's PHP tells the editor in its settings (`PostMetaAccess`):
+	none while that answer is missing or about another post, and no panel when
+	the user may write no field. Each field edits the post's meta through
+	core-data, so an edit is an undo level of the editor and is saved with
+	the post. A `String` is a text field, an `Int` a number field from
+	-2147483648 to 2147483647, and a `Bool` a toggle.
+**/
+class PostMetaPanel {
+	/** The smallest and largest `Int` that WordPress stores for a field, as the meta's REST schema allows. */
+	static inline final MIN_INT = -2147483648;
+
+	static inline final MAX_INT = 2147483647;
+
+	static final WHOLE_NUMBER = ~/^-?[0-9]+$/;
+
+	/**
+		Register the panel `title` of `postType`'s editor as the editor plugin
+		`name`, with `fields` in that order. `access` reads the plugin's own
+		key of the editor settings. `Meta` is the record of the post type's
+		meta, an anonymous structure of optional fields, which an edit copies
+		with `Object.assign`; `wphx build` writes it from the post type class.
+	**/
+	public static function register<Settings, Meta:{}>(name:PluginName, postType:PostTypeName, title:String, access:Settings->Null<PostMetaAccess>,
+			fields:Array<PostMetaField<Meta>>):RegisteredEditorPlugin {
+		// Its own component, so its hooks run in the same order on every render, whichever post type the editor shows.
+		final Panel = () -> panel(postType, title, access, fields);
+		return EditorPlugins.register(name, () -> {
+			final shown = CurrentPost.isType(postType);
+			return <if {shown}>
+				<Panel />
+			<else>
+				<></>
+			</if>;
+		});
+	}
+
+	static function panel<Settings, Meta:{}>(postType:PostTypeName, title:String, access:Settings->Null<PostMetaAccess>,
+			fields:Array<PostMetaField<Meta>>):ReactNode {
+		final settings:Settings = EditorSettings.current();
+		final meta = EntityProp.ofPost(postType, "meta");
+		final id = EntityProp.ofPost(postType, "id");
+		final writable = writableKeys(access(settings), id.first);
+		final record = meta.first;
+		final edit = meta.second;
+		final shown = [for (field in fields) if (writable.indexOf(keyOf(field)) >= 0) field];
+		final left = record == null ? {} : leftOut(fields, record);
+		final bound = record == null ? [] : [for (field in shown) bind(field, record, left, edit)];
+		return <if {bound.length > 0}>
+			<PluginDocumentSettingPanel name="meta" title={title}>
+				{[for (field in bound) control(field)]}
+			</PluginDocumentSettingPanel>
+		<else>
+			<></>
+		</if>;
+	}
+
+	/**
+		The meta keys that the settings say the user may write, when they are
+		about the post that the editor opens; none otherwise. The settings come
+		from PHP as JSON, so each value is checked.
+	**/
+	static function writableKeys(access:Null<PostMetaAccess>, postId:Null<Int>):Array<String> {
+		if (access == null || postId == null || !Std.isOfType(access.postId, Int) || access.postId != postId || !Std.isOfType(access.writable, Array)) {
+			return [];
+		}
+		return [for (key in access.writable) if (Std.isOfType(key, String)) key];
+	}
+
+	static function keyOf<Meta>(field:PostMetaField<Meta>):String {
+		return switch field {
+			case TextMeta(key, _, _, _, _) | IntMeta(key, _, _, _, _, _) | BoolMeta(key, _, _, _, _): key;
+		};
+	}
+
+	/**
+		The field with its value in `record`, or its default when the record
+		holds none of its type. An edit passes the whole meta record with the
+		field's new value: core-data keeps the edit as passed for redo, which
+		would otherwise replace the post's meta with the one field. The keys
+		of `left` are left out of it.
+	**/
+	static function bind<Meta:{}>(field:PostMetaField<Meta>, record:Meta, left:{}, edit:Meta->Void):BoundField {
+		return switch field {
+			case TextMeta(key, label, initial, read, write):
+				final stored = read(record);
+				final shown = stored != null && Std.isOfType(stored, String) ? stored : initial;
+				BoundText(key, label, shown, value -> edit(NativeObject.assign({}, record, left, write(value))));
+			case IntMeta(key, label, initial, help, read, write):
+				final stored = read(record);
+				final shown = stored != null && Std.isOfType(stored, Int) ? stored : initial;
+				BoundInt(key, label, shown, help, value -> edit(NativeObject.assign({}, record, left, write(value))));
+			case BoolMeta(key, label, initial, read, write):
+				final stored = read(record);
+				final shown = stored != null && Std.isOfType(stored, Bool) ? stored : initial;
+				BoundBool(key, label, shown, value -> edit(NativeObject.assign({}, record, left, write(value))));
+		};
+	}
+
+	/**
+		The keys whose value `record` holds as null, each holding `undefined`.
+		The REST API reads a stored value that the meta's schema refuses, such
+		as an `Int` outside 32 bits, as null, and answers a save of that null
+		with 500 (`rest_invalid_stored_value`). core-data merges each edit of
+		`meta` with the record, so a key that an edit leaves out would come
+		back as null; a key that holds `undefined` stays, and JSON leaves it
+		out of the save, so the stored value stays as it is until the field is
+		set.
+	**/
+	static function leftOut<Meta:{}>(fields:Array<PostMetaField<Meta>>, record:Meta):{} {
+		final left:{} = {};
+		for (field in fields) {
+			final unread = switch field {
+				case TextMeta(_, _, _, read, _): read(record) == null;
+				case IntMeta(_, _, _, _, read, _): read(record) == null;
+				case BoolMeta(_, _, _, read, _): read(record) == null;
+			};
+			if (unread) {
+				NativeObject.defineProperty(left, keyOf(field), {configurable: true, enumerable: true, writable: true});
+			}
+		}
+		return left;
+	}
+
+	static function control(field:BoundField):ReactNode {
+		return switch field {
+			case BoundText(key, label, value, set): <TextField key={key} label={label} value={value} set={set} />;
+			case BoundInt(key, label, value, help, set): <IntField key={key} label={label} value={value} help={help} set={set} />;
+			case BoundBool(key, label, value, set): <BoolField key={key} label={label} value={value} set={set} />;
+		};
+	}
+
+	static function TextField(props:TextFieldProps):ReactNode {
+		return <TextControl __next40pxDefaultSize={true} label={props.label} value={props.value} onChange={props.set} />;
+	}
+
+	/**
+		A number field. While its text is a whole number in range, the field
+		shows the stored value, so undo and redo show what they restore, and
+		each change of the number is an edit. Other text, such as an empty
+		field, a minus sign alone, a fraction or a number out of range, stays as
+		it is typed, marked invalid with the help text, and edits nothing,
+		until the value changes otherwise (undo, redo, another control): the
+		field then shows the new value.
+	**/
+	static function IntField(props:IntFieldProps):ReactNode {
+		final draft = useState((null : Null<IntDraft>));
+		final typed = draft.value;
+		if (typed != null && typed.base != props.value) {
+			// The value changed since the text was typed: the text no longer applies.
+			draft.set(null);
+		}
+		final current = typed != null && typed.base == props.value ? typed : null;
+		final text = current == null ? Std.string(props.value) : current.text;
+		final invalid = current != null;
+		final change = (next:String) -> {
+			final whole = wholeNumber(next);
+			if (whole == null) {
+				draft.set({text: next, base: props.value});
+			} else {
+				draft.set(null);
+				if (whole != props.value) {
+					props.set(whole);
+				}
+			}
+		};
+		final help:ReactNode = invalid ? props.help : null;
+		return
+			<TextControl __next40pxDefaultSize={true} ariaInvalid={invalid} help={help} label={props.label} max={MAX_INT} min={MIN_INT} onChange={change} step={1} type={TextControlType.Number} value={text} />;
+	}
+
+	static function BoolField(props:BoolFieldProps):ReactNode {
+		return <ToggleControl checked={props.value} label={props.label} onChange={props.set} />;
+	}
+
+	/** `text` as an `Int` when it is a whole number from -2147483648 to 2147483647; null otherwise. */
+	static function wholeNumber(text:String):Null<Int> {
+		if (!WHOLE_NUMBER.match(text)) {
+			return null;
+		}
+		final number = Std.parseFloat(text);
+		return number < MIN_INT || number > MAX_INT ? null : Std.int(number);
+	}
+}
