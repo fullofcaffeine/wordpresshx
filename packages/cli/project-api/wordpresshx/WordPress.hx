@@ -454,8 +454,10 @@ typedef ThemeOptions = {
 	@:optional final footer:haxe.Constraints.Function;
 
 	/**
-		The templates, each one `Templates.of(slot, render)` call. `Index` is
-		required: WordPress needs `index.php` in every theme.
+		The templates, each one `Templates.of(slot, render)` call, or one
+		`Templates.external(slot, path)` call for a slot whose template stays
+		hand-written PHP. `Index` is required: WordPress needs `index.php` in
+		every theme.
 	**/
 	@:optional final templates:Array<TemplateRegistration>;
 }
@@ -523,6 +525,7 @@ final class TemplateRegistration {
 	templates: [
 		Templates.of(Index, Listing.render),
 		Templates.of(Single, Article.render),
+		Templates.external(Page, "assets/templates/page.php"),
 		Templates.of(NotFound, Missing.render)
 	]
 	```
@@ -547,6 +550,24 @@ final class Templates {
 	**/
 	public static macro function of(?slot:ExprOf<TemplateSlot>, ?render:ExprOf<haxe.Constraints.Function>):ExprOf<TemplateRegistration> {
 		return wordpresshx._internal.ThemeDeclaration.collectTemplate(slot, render);
+	}
+
+	/**
+		A template of one hierarchy slot that stays hand-written PHP, such as
+		`Templates.external(Single, "assets/templates/single.php")` while a
+		theme moves to Haxe one template at a time. `path` is a string literal:
+		the path, from the project root, of a `.php` file in one of the
+		project's asset roots. wphx copies the file as it is into the theme as
+		the slot's template, such as `single.php`, and never writes the file
+		itself.
+
+		The file is interop only: wphx checks that it parses (`php -l`), but
+		not what it prints, so its escaping is the author's, as in any
+		hand-written theme. It reads WordPress itself, with no typed record. A
+		slot has one template, generated or external.
+	**/
+	public static macro function external(?slot:ExprOf<TemplateSlot>, ?path:ExprOf<String>):ExprOf<TemplateRegistration> {
+		return wordpresshx._internal.ThemeDeclaration.collectExternal(slot, path);
 	}
 }
 

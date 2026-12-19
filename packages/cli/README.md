@@ -1901,14 +1901,14 @@ own names; the error message fills it in.
 | <a id="wphx8001"></a>`WPHX8001` | A project declares both `WordPress.plugin` and `WordPress.theme`. | Remove `WordPress.plugin` or `WordPress.theme`, and build the other in its own project. |
 | <a id="wphx8002"></a>`WPHX8002` | A project declares `WordPress.theme` twice. | Remove this `WordPress.theme` call. |
 | <a id="wphx8003"></a>`WPHX8003` | A theme has no `Index` template, which WordPress needs as `index.php` in every theme. | Add `Templates.of(Index, {render})` to `templates`. |
-| <a id="wphx8004"></a>`WPHX8004` | Two templates of a theme fill the same place of the template hierarchy. | Remove one of the two `Templates.of({slot}, ...)` entries. |
+| <a id="wphx8004"></a>`WPHX8004` | Two templates of a theme fill the same place of the template hierarchy. | Remove one of the two templates of `{slot}` from `templates`. |
 | <a id="wphx8005"></a>`WPHX8005` | A template's slot is a variable or an expression, not a `TemplateSlot` constructor. | Write the constructor itself, such as `{example}`. |
 | <a id="wphx8006"></a>`WPHX8006` | A template, header or footer function does not take the values its place gives. | Take {choice}. |
 | <a id="wphx8007"></a>`WPHX8007` | A field of a template record is not a value that the template can read from WordPress. | Rename `{field}` to `{name}`, or remove it. |
 | <a id="wphx8008"></a>`WPHX8008` | A field of a template record has another type than the value WordPress gives under its name. | Change the type of `{field}` to `{type}`. |
 | <a id="wphx8009"></a>`WPHX8009` | A template record is not a typedef of required `final` fields. | Declare the record as a typedef of `final` fields, such as `{example}`. |
 | <a id="wphx8010"></a>`WPHX8010` | The `stylesheet` of a theme is not a `.css` file in one of the project's asset roots. | Set `stylesheet` to the path of a `.css` file in an asset root, such as `{example}`. |
-| <a id="wphx8011"></a>`WPHX8011` | `Templates.of` is called outside the `templates` of `WordPress.theme`. | Move this `Templates.of` call into the `templates` array of `WordPress.theme`. |
+| <a id="wphx8011"></a>`WPHX8011` | `Templates.of` or `Templates.external` is called outside the `templates` of `WordPress.theme`. | Move this `{call}` call into the `templates` array of `WordPress.theme`. |
 | <a id="wphx8012"></a>`WPHX8012` | A template, header or footer function is outside the markup package. | Move `{function}` into `{markup}`. |
 | <a id="wphx8013"></a>`WPHX8013` | A template's slot is not one of the `TemplateSlot` constructors. | Use {use} instead of `{slot}`. |
 | <a id="wphx8014"></a>`WPHX8014` | A field of a template record is a value that WordPress gives at another place of the theme, not at this one. | Move `{field}` to {place}, or remove it. |
@@ -1925,6 +1925,8 @@ own names; the error message fills it in.
 | <a id="wphx8025"></a>`WPHX8025` | A menu location's description is not one line of text that Appearance > Menus can show. | Change the description to `{example}`. |
 | <a id="wphx8026"></a>`WPHX8026` | A site record reads a menu location that `menus` does not declare. | Declare it in `menus` as `MenuLocations.of("{location}", "{description}")`, or remove it. |
 | <a id="wphx8027"></a>`WPHX8027` | A theme's `supports` lists one support twice. | Remove the second `{support}`. |
+| <a id="wphx8028"></a>`WPHX8028` | The path of an external template is not a `.php` file in one of the project's asset roots. | Set the path to a `.php` file in an asset root, such as `{example}`. |
+| <a id="wphx8029"></a>`WPHX8029` | The path of an external template names no file of the project. | Create `{path}`, or correct the path. |
 
 Retired codes: none.
 <!-- END plugin-error-codes -->
@@ -6408,8 +6410,12 @@ and `wphx dev` with these reads is untested.
 
 A project declares a classic WordPress theme instead of a plugin with
 `WordPress.theme` in its entry point. A project builds one plugin or one
-theme: declaring both is `WPHX8001`. `wphx new plugin` writes the project;
-replace its `WordPress.plugin()` with the theme's declaration.
+theme: declaring both is `WPHX8001`. `wphx new theme <name>` writes a theme
+project: `Site.hx` with a stylesheet, one menu location (`primary`), a header,
+a footer and templates for `Index`, `Single` and `Page`, whose markup
+functions are in the markup package, each next to the record of the values
+it reads, and a test. The root README's
+[Write a classic theme](../../README.md#write-a-classic-theme) runs it.
 
 ```haxe
 final class Site {
@@ -6654,6 +6660,48 @@ stylesheet that is not a `.css` file in an asset root (`WPHX8010`),
 markup package (`WPHX8012`). The reflaxe.php compile checks each function
 against the recorded plan again, as for a plugin's render functions.
 
+### Hand-written templates: `Templates.external`
+
+`Templates.external(slot, path)` fills a slot with a template that stays
+hand-written PHP, for example while a theme moves to Haxe one template at a
+time:
+
+```haxe
+templates: [
+    Templates.of(Index, Listing.render),
+    Templates.external(Single, "assets/templates/single.php")
+]
+```
+
+`path` is a string literal: the path, from the project root, of a `.php` file
+in one of the project's asset roots. wphx copies the file as it is to the
+slot's file in the theme, here `single.php`, and WordPress's hierarchy picks
+it like any other template. The asset roots are inputs of the build, never
+its output, so an edit of the file changes the build's inputs, and no
+generation writes or removes the file: the generated-file record lists the
+copy in `build/` as an author-owned copy (kind
+`wordpress.theme.author-owned-copy.template-<slot>`) whose source is the file,
+which `wphx inspect --why build/wordpress/<slug>/single.php` shows, and
+`wphx clean` removes the copy only.
+
+The file is interop only. wphx runs `php -l` on it, with the `php` on the
+PATH, in every build, check and `wphx dev` generation; a syntax error stops
+the build with `WPHX3400` and publishes nothing. The rest of the PHP quality
+gate (the formatter, WPCS, PHP compatibility and PHPStan) checks only the
+PHP that wphx generates. wphx does not check what the file prints: its
+escaping and the values it reads are the author's, as in any hand-written
+theme, and it takes no typed record. A hand-written `Single` or `Page`
+template may call `comments_template()`, so the theme then also gets the
+generated `comments.php` and the `comment-reply` script, as for a template
+that reads `comments`.
+
+Compile errors at the call: a path that is outside the project, not a `.php`
+file, or outside the asset roots (`WPHX8028`), a file that is missing
+(`WPHX8029`), a slot that `Templates.of` or another `Templates.external`
+already fills (`WPHX8004`), a path that is not a string literal (`WPHX7008`),
+and `Templates.external` outside `templates` (`WPHX8011`). An external
+`Index` counts as the theme's `index.php`.
+
 ### What wphx generates
 
 `wphx build` writes `build/wordpress/<slug>/` and `dist/<slug>.zip`, whose one
@@ -6681,7 +6729,8 @@ expects. The theme holds:
   `<main id="content" class="site-main">` around the markup, and
   `get_footer()`. A function that takes one post runs inside
   `while ( have_posts() ) : the_post();`;
-- `comments.php`, when a template reads `comments`: what `comments_template()`
+- `comments.php`, when a template reads `comments` or a hand-written template
+  fills `Single` or `Page`: what `comments_template()`
   loads, WordPress's own comment list (`wp_list_comments()`), comment
   navigation and `comment_form()`, under a heading with the number of
   comments, and nothing for a post that needs its password or that takes no
@@ -6692,7 +6741,9 @@ expects. The theme holds:
 - `includes/markup/`: the reflaxe.php classes of the markup package;
 - `css/<name>.css`: the stylesheet as it is, when `stylesheet` names one. It
   is optional and hand-written; typed design tokens and generated CSS are
-  `wordpresshx-sdk-084`.
+  `wordpresshx-sdk-084`;
+- the slot's file, such as `single.php`, for each `Templates.external`: the
+  author's file as it is.
 
 WordPress's template hierarchy picks the template for each request. The theme
 adds no `template_include` or `template_redirect` hook, no template resolver,
@@ -6773,6 +6824,27 @@ In WordPress 7.0 `test-theme.py`:
   form, at 1280 and 390 pixels: no serious or critical WCAG 2 A/AA violation, the skip link
   on the first Tab, no sideways overflow, and the landmarks in the order
   header, main, footer;
+- replaces the theme, as the upload screen's "Replace installed with
+  uploaded" does, with a build of Quiet Press whose `single.php` is the
+  twin's file with one marker comment (`packages/cli/test/theme/external`,
+  through `Templates.external`); checks that the build copied the file as it
+  is, kept `comments.php` and `functions.php` as their goldens, and recorded
+  the copy as an author-owned copy of the file (also through `wphx inspect
+  --why`), outside the PHP quality gate's files; and that the hierarchy picks
+  the copied `single.php` for every post request, whose HTML is the twin's
+  with the marker, while every other page still equals the twin's;
+- edits the hand-written file and finds the edit in the next build's copy and
+  the file untouched by the build; gives it a syntax error and requires
+  `WPHX3400`, naming the file, and nothing written; and finds the file kept by
+  `wphx clean`;
+- runs the commands of the root README's
+  [Write a classic theme](../../README.md#write-a-classic-theme) as they are
+  written, with this wphx as `wphx` (`wphx new theme`, `wphx build`, `npm
+  test`); installs the new theme's ZIP, activates it with the header values
+  written in the test, and checks that the hierarchy picks its `index.php`,
+  `single.php` and `page.php` (and `index.php` for the 404 page), with
+  hand-written fragments and no notice; requires Theme Check's same REQUIRED
+  and WARNING items; and runs the same axe-core and layout checks;
 - deletes the theme and finds its folder gone.
 
 "Visual" here means only the overflow and landmark checks: CI keeps the
@@ -6822,11 +6894,15 @@ Limits:
   (`.wp-post-image`); there is no custom header or background, editor style,
   or block patterns;
 - no widgets or sidebars;
-- no external PHP templates (`Template.external`);
+- a hand-written template (`Templates.external`) gets `php -l` only: what it
+  prints, its escaping and the values it reads are not checked, and its
+  syntax is checked with the PHP on the PATH, not against `Requires PHP:
+  7.4`; a slot's file is the only file it can replace, so a hand-written
+  `comments.php`, `header.php`, template part or page template cannot be
+  kept;
 - no typed slots for a plugin's post types and taxonomies
   (`wordpresshx-5uw`);
 - no theme hooks (`wordpresshx-c9v`);
-- external templates continue in `wordpresshx-sdk-083`;
 - the theme is checked on PHP 8.4 only, although its header says
   `Requires PHP: 7.4`.
 

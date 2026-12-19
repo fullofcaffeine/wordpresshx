@@ -78,6 +78,7 @@ class PluginPhpQuality {
 	**/
 	public static function validate(context:ProjectContext, emission:PluginEmission, useCache:Bool):PluginPhpQualityResult {
 		final gate = prepareGate(context, emission);
+		lint(context, handWritten(emission), gate.toolRoot);
 		final reused = reusedResult(context, emission, gate);
 		if (reused != null) {
 			return reused;
@@ -133,6 +134,7 @@ class PluginPhpQuality {
 	**/
 	public static function planForDevelopment(context:ProjectContext, emission:PluginEmission):PluginPhpQualityPlan {
 		final gate = prepareGate(context, emission);
+		lint(context, handWritten(emission), gate.toolRoot);
 		final reused = reusedResult(context, emission, gate);
 		if (reused != null) {
 			return Checked(reused);
@@ -147,7 +149,7 @@ class PluginPhpQuality {
 		final prefix = PluginBuildPublisher.pluginPrefix(context, emission.slug);
 		final changed = [
 			for (file in emission.files)
-				if (!file.lane.isAsset()
+				if (file.lane.inQualityGate()
 					&& StringTools.endsWith(file.relativePath, ".php")
 					&& liveFiles.get(prefix + file.relativePath) != file.sha256) file
 		];
@@ -318,7 +320,7 @@ class PluginPhpQuality {
 
 	/** The identity of the PHP that the gate checks: each staged file's path and SHA-256. */
 	public static function stageIdentity(emission:PluginEmission):String {
-		final staged = [for (file in emission.files) if (!file.lane.isAsset()) file];
+		final staged = [for (file in emission.files) if (file.lane.inQualityGate()) file];
 		staged.sort((left, right) -> compareText(left.relativePath, right.relativePath));
 		return OwnershipJson.digestValue(OwnershipJson.array([
 			for (file in staged)
@@ -369,12 +371,24 @@ class PluginPhpQuality {
 		final pluginRoot = Path.join(temporaryRoot, "plugin");
 		ensureDirectory(pluginRoot);
 		for (file in emission.files) {
-			// Block assets are official @wordpress/scripts output, not generated PHP source.
-			if (!file.lane.isAsset()) {
+			// Block assets are official @wordpress/scripts output, not generated PHP source, and a
+			// theme's hand-written template is the author's code (lint only, see `handWritten`).
+			if (file.lane.inQualityGate()) {
 				write(pluginRoot, file.relativePath, file.bytes);
 			}
 		}
 		return pluginRoot;
+	}
+
+	/**
+		A theme's hand-written templates (`Templates.external`). The full gate
+		does not check them: they are the author's PHP, not wphx's, and their
+		output is not escaped by wphx. Every build, check and `wphx dev`
+		generation runs `php -l` on them, before a stored gate result is
+		reused, so a syntax error never reaches WordPress.
+	**/
+	static function handWritten(emission:PluginEmission):Array<PluginEmittedFile> {
+		return [for (file in emission.files) if (file.lane == ThemeExternal) file];
 	}
 
 	/** `php -l` for each of `files`, written to a private directory first; the first syntax error fails with WPHX3400. */
@@ -403,13 +417,17 @@ class PluginPhpQuality {
 				CompileInterrupted.check(result, "the PHP syntax check (php -l)", "format-and-static-check");
 				if (result.status != 0) {
 					final transcript = StringTools.trim(Std.string(result.stdout) + "\n" + Std.string(result.stderr));
-					final redacted = StringTools.replace(transcript, Path.join(temporaryRoot, file.relativePath), file.relativePath);
-					throw new CliFailure("WPHX3400",
-						"php -l found an error in the generated "
-						+ file.relativePath
-						+ ": "
-						+ StringTools.replace(StringTools.replace(redacted, "\r", " "), "\n", " | "),
-						6, "format-and-static-check", null, [
+					final author = file.authorSource;
+					final shown = author == null ? file.relativePath : author;
+					final redacted = StringTools.replace(transcript, Path.join(temporaryRoot, file.relativePath), shown);
+					final found = StringTools.replace(StringTools.replace(redacted, "\r", " "), "\n", " | ");
+					if (author != null) {
+						throw new CliFailure("WPHX3400",
+							"php -l found an error in the hand-written template " + author + " (" + file.relativePath + "): " + found, 6,
+							"format-and-static-check", author, ["Fix the PHP of " + author + ", then build again. Nothing was published."]);
+					}
+					throw new CliFailure("WPHX3400", "php -l found an error in the generated " + file.relativePath + ": " + found, 6,
+						"format-and-static-check", null, [
 							"The generated PHP does not parse, which is a WordPressHx bug: report it with this message. Nothing was published; the last plugin stays live."
 						]);
 				}
@@ -469,7 +487,7 @@ class PluginPhpQuality {
 	/** Everything the gate's verdict depends on, or null when part of it cannot be read (the gate then runs and is not stored). */
 	static function reuseKey(toolRoot:String, emission:PluginEmission, policySha256:String, composerLockSha256:String):Null<JsonValue> {
 		try {
-			final staged = [for (file in emission.files) if (!file.lane.isAsset()) file];
+			final staged = [for (file in emission.files) if (file.lane.inQualityGate()) file];
 			staged.sort((left, right) -> compareText(left.relativePath, right.relativePath));
 			final stage = OwnershipJson.array([
 				for (file in staged)
@@ -693,7 +711,7 @@ class PluginPhpQuality {
 		var expectedPublic = 0;
 		var expectedPrivate = 0;
 		for (file in emission.files) {
-			if (file.lane.isAsset() || !StringTools.endsWith(file.relativePath, ".php")) {
+			if (!file.lane.inQualityGate() || !StringTools.endsWith(file.relativePath, ".php")) {
 				continue;
 			}
 			if (StringTools.startsWith(file.relativePath, "private/wordpresshx/")) {

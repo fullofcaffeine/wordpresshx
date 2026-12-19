@@ -46,6 +46,11 @@ import wordpress.hx.output._internal.UrlRule;
 	- `includes/autoload.php`, which `functions.php` requires: the markup
 	  classes and `TemplateLocals.php`.
 	- `css/<name>.css`: the author's stylesheet, as it is.
+	- The slot's file, such as `single.php`, for each template the author
+	  keeps in hand-written PHP (`Templates.external`): the file of the asset
+	  root, copied as it is. It is the author's code: the PHP quality gate
+	  runs only `php -l` on it, and the ownership manifest names the author's
+	  file as its source.
 
 	WordPress's template hierarchy picks the template for each request; no
 	generated code takes part in that choice.
@@ -68,7 +73,7 @@ class ThemeEmitter {
 			files.push(new PluginEmittedFile(ThemeNative, "template-" + template.slot, template.slot.fileName(),
 				templatePhp(plan, template, markup, generated)));
 		}
-		if (readsComments(plan)) {
+		if (hasComments(plan)) {
 			files.push(new PluginEmittedFile(ThemeNative, "comments", "comments.php", commentsPhp(plan, generated)));
 		}
 		final locals = localsPhp(plan, generated);
@@ -82,6 +87,10 @@ class ThemeEmitter {
 		final stylesheet = plan.stylesheet;
 		if (stylesheet != null) {
 			files.push(new PluginEmittedFile(ThemeAsset, "stylesheet", stylesheetPath(stylesheet), readStylesheet(context, stylesheet)));
+		}
+		for (external in plan.externalTemplates) {
+			files.push(new PluginEmittedFile(ThemeExternal, "template-" + external.slot, external.slot.fileName(), readExternal(context, external.path),
+				external.path));
 		}
 		final planBytes = Buffer.from(ThemePlanCodec.write(plan) + "\n", "utf8");
 		final sorted = files.copy();
@@ -117,6 +126,24 @@ class ThemeEmitter {
 			]);
 		}
 		return Fs.readFileSync(absolute).toString("utf8");
+	}
+
+	/**
+		The text of a hand-written template, which the plan reader checked is
+		a regular `.php` file of an asset root. It must be UTF-8, so that the
+		copy holds exactly its bytes, and not empty.
+	**/
+	static function readExternal(context:ProjectContext, path:String):String {
+		final bytes = Fs.readFileSync(Path.join(context.bootstrap.root, path));
+		final text = bytes.toString("utf8");
+		if (Buffer.compareBuffers(bytes, Buffer.from(text, "utf8")) != 0) {
+			throw new CliFailure("WPHX3301", "external template " + path + " is not UTF-8 text", 6, "php-emission", path, ["Save the template as UTF-8."]);
+		}
+		if (bytes.length == 0) {
+			throw new CliFailure("WPHX3301", "external template " + path + " is empty", 6, "php-emission", path,
+				["Write the template's PHP in the file, or remove its Templates.external entry."]);
+		}
+		return text;
 	}
 
 	static function styleCss(plan:ThemePlan, generated:String):String {
@@ -183,7 +210,7 @@ class ThemeEmitter {
 			"\twp_enqueue_style( " + handle + ", get_parent_theme_file_uri( 'style.css' ), array(), " + version + " );"
 		];
 		final stylesheet = plan.stylesheet;
-		final replies = readsComments(plan);
+		final replies = hasComments(plan);
 		if (stylesheet != null) {
 			enqueues.push("\twp_enqueue_style( " + phpString(plan.slug + "-theme") + ", get_parent_theme_file_uri( " + phpString(stylesheetPath(stylesheet))
 				+ " ), array( " + handle + " ), " + version + " );");
@@ -666,9 +693,20 @@ class ThemeEmitter {
 		]).join(", ") + "}";
 	}
 
-	/** Whether a template reads a post's `comments`, so that the theme needs its `comments.php`. */
+	/** Whether a generated template reads a post's `comments`, so that the reader needs its `comments()`. */
 	static function readsComments(plan:ThemePlan):Bool {
 		return Lambda.exists(plan.templates, template -> template.render.locals.fields.indexOf(PostComments) >= 0);
+	}
+
+	/**
+		Whether the theme needs its `comments.php`, and the `comment-reply`
+		script on a post that takes threaded comments: a generated template
+		reads a post's `comments`, or a hand-written `Single` or `Page`
+		template may call `comments_template()`, which without a
+		`comments.php` in the theme loads WordPress's deprecated fallback.
+	**/
+	static function hasComments(plan:ThemePlan):Bool {
+		return readsComments(plan) || Lambda.exists(plan.externalTemplates, template -> ThemeFields.isSingular(template.slot));
 	}
 
 	static function autoloadPhp(markup:PluginMarkupCompilation, hasLocals:Bool):String {

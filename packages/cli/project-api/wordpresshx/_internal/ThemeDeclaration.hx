@@ -41,8 +41,11 @@ class ThemeDeclaration {
 
 	static var writerRegistered = false;
 
-	/** Non-null only while `WordPress.theme` types its `templates` entries. */
+	/** Non-null only while `WordPress.theme` types its `templates` entries: the generated templates. */
 	static var templateCollection:Null<Array<ThemeTemplate>> = null;
+
+	/** Non-null only while `WordPress.theme` types its `templates` entries: the hand-written ones (`Templates.external`). */
+	static var externalCollection:Null<Array<ThemeExternalTemplate>> = null;
 
 	/** Non-null only while `WordPress.theme` types its `menus` entries. */
 	static var menuCollection:Null<Array<{menu:ThemeMenu, position:Position}>> = null;
@@ -54,6 +57,7 @@ class ThemeDeclaration {
 	static var declaredMenus:Array<String> = [];
 
 	static inline final TEMPLATE_EXAMPLE = "Templates.of(Index, Listing.render)";
+	static inline final EXTERNAL_EXAMPLE = "Templates.external(Single, \"assets/templates/single.php\")";
 	static inline final RECORD_EXAMPLE = "typedef Entry = {final title:String; final content:PostContent;}";
 	static final THEME_OPTIONS = [
 		"name",
@@ -125,6 +129,7 @@ class ThemeDeclaration {
 		var header:Null<ThemeRender> = null;
 		var footer:Null<ThemeRender> = null;
 		var templates:Null<Array<ThemeTemplate>> = null;
+		var externals:Array<ThemeExternalTemplate> = [];
 		var templatesExpr:Null<Expr> = null;
 		// The supports and the menu locations first: the records of the header, the footer and the templates read them.
 		declaredSupports = [];
@@ -200,10 +205,13 @@ class ThemeDeclaration {
 					+ "]})", options.pos);
 		}
 		if (templatesExpr != null) {
-			templates = collectTemplates(templatesExpr);
+			final collected = collectTemplates(templatesExpr);
+			templates = collected.templates;
+			externals = collected.externals;
 		}
 		final declared = templates ?? [];
-		if (!Lambda.exists(declared, template -> template.slot == IndexSlot)) {
+		if (!Lambda.exists(declared, template -> template.slot == IndexSlot)
+			&& !Lambda.exists(externals, template -> template.slot == IndexSlot)) {
 			PluginErrors.ThemeWithoutIndex.fail("`WordPress.theme` declares no `Index` template", "Listing.render",
 				templatesExpr == null ? position : templatesExpr.pos);
 		}
@@ -239,6 +247,7 @@ class ThemeDeclaration {
 			header: header,
 			footer: footer,
 			templates: declared,
+			externalTemplates: externals,
 			supports: declaredSupports,
 			menus: [for (entry in menus) entry.menu]
 		};
@@ -441,7 +450,8 @@ class ThemeDeclaration {
 		};
 	}
 
-	static function collectTemplates(expression:Expr):Array<ThemeTemplate> {
+	/** The `templates` of `WordPress.theme`: an array literal of `Templates.of` and `Templates.external` calls. */
+	static function collectTemplates(expression:Expr):{templates:Array<ThemeTemplate>, externals:Array<ThemeExternalTemplate>} {
 		final entries = switch expression.expr {
 			case EArrayDecl(values): values;
 			case _:
@@ -453,20 +463,24 @@ class ThemeDeclaration {
 					+ "]", expression.pos);
 		};
 		final templates:Array<ThemeTemplate> = [];
+		final externals:Array<ThemeExternalTemplate> = [];
 		for (entry in entries) {
-			final before = templates.length;
-			if (WordPress.isCall(entry, "of")) {
+			final before = templates.length + externals.length;
+			if (WordPress.isCall(entry, "of") || WordPress.isCall(entry, "external")) {
 				templateCollection = templates;
+				externalCollection = externals;
 				final typed = Context.typeExpr(entry);
 				templateCollection = null;
-				if (templates.length == before + 1 && WordPress.isMarker(typed, "TemplateRegistration")) {
+				externalCollection = null;
+				if (templates.length + externals.length == before + 1 && WordPress.isMarker(typed, "TemplateRegistration")) {
 					continue;
 				}
 			}
-			PluginErrors.ListEntryNotDeclaration.fail("`templates` entry `" + PluginError.quote(ExprTools.toString(entry)) + "` is not a `Templates.of` call",
+			PluginErrors.ListEntryNotDeclaration.fail("`templates` entry `" + PluginError.quote(ExprTools.toString(entry))
+				+ "` is not a `Templates.of` or `Templates.external` call",
 				TEMPLATE_EXAMPLE, entry.pos);
 		}
-		return templates;
+		return {templates: templates, externals: externals};
 	}
 
 	/** One `Templates.of(slot, render)` call, checked where it is written. */
@@ -479,25 +493,113 @@ class ThemeDeclaration {
 		final position = Context.currentPos();
 		final templates = templateCollection;
 		if (templates == null) {
-			PluginErrors.TemplateOutsideList.fail("`Templates.of` is called outside the `templates` of `WordPress.theme`, so it adds no template", position);
+			PluginErrors.TemplateOutsideList.fail("`Templates.of` is called outside the `templates` of `WordPress.theme`, so it adds no template",
+				"Templates.of", position);
 		}
 		WordPress.refuseEmptyCall("Templates.of", [slotExpr, renderExpr], TEMPLATE_EXAMPLE);
 		if (slotExpr == null || renderExpr == null || WordPress.isNullLiteral(renderExpr)) {
 			PluginErrors.ListEntryNotDeclaration.fail("`Templates.of` names a slot but no render function", TEMPLATE_EXAMPLE, position);
 		}
 		final slot = slotOf(slotExpr);
-		for (existing in templates) {
-			if (existing.slot == slot.slot) {
-				PluginErrors.TemplateSlotTwice.fail("Two templates fill `" + slot.name + "` (`" + slot.slot.fileName() + "`); the first renders with `"
-					+ existing.render.className + "." + existing.render.methodName + "`",
-					slot.name, slotExpr.pos);
-			}
-		}
+		refuseSecondTemplate(slot, null, slotExpr.pos);
 		templates.push({slot: slot.slot, render: render(renderExpr, "`Templates.of(" + slot.name + ")` render function", slot.slot)});
 		return marker;
 	}
 
-	/** The slot of a `Templates.of` call: a `TemplateSlot` constructor written in place. */
+	/**
+		One `Templates.external(slot, path)` call, checked where it is written:
+		a slot that no other entry fills, and the path, from the project root,
+		of a `.php` file in an asset root.
+	**/
+	public static function collectExternal(slotExpr:Null<Expr>, pathExpr:Null<Expr>):Expr {
+		final marker = macro wordpresshx.WordPress.TemplateRegistration.collected;
+		if (WordPress.isDisplayRequest()) {
+			final typedSlot = slotExpr == null ? null : macro @:pos(slotExpr.pos) ($slotExpr : wordpresshx.TemplateSlot);
+			final typedPath = pathExpr == null ? null : macro @:pos(pathExpr.pos) ($pathExpr : String);
+			return WordPress.displayed([typedSlot, typedPath], marker);
+		}
+		final position = Context.currentPos();
+		final externals = externalCollection;
+		if (externals == null) {
+			PluginErrors.TemplateOutsideList.fail("`Templates.external` is called outside the `templates` of `WordPress.theme`, so it adds no template",
+				"Templates.external", position);
+		}
+		WordPress.refuseEmptyCall("Templates.external", [slotExpr, pathExpr], EXTERNAL_EXAMPLE);
+		if (slotExpr == null || pathExpr == null || WordPress.isNullLiteral(pathExpr)) {
+			PluginErrors.ListEntryNotDeclaration.fail("`Templates.external` names a slot but no path", EXTERNAL_EXAMPLE, position);
+		}
+		final slot = slotOf(slotExpr);
+		final subject = "`Templates.external(" + slot.name + ")` path";
+		final roots = (Context.definedValue("wordpress-hx-asset-roots") ?? "").split(",").filter(root -> root.length > 0);
+		final example = (roots.length > 0 ? roots[0] : "assets") + "/templates/" + slot.slot.fileName();
+		final path = switch pathExpr.expr {
+			case EConst(CString(text, _)): text;
+			case _:
+				PluginErrors.NotStringLiteral.fail(subject + " is `" + PluginError.quote(ExprTools.toString(pathExpr)) + "`, not a string literal",
+					"\"" + example + "\"", pathExpr.pos);
+		};
+		refuseSecondTemplate(slot, path, slotExpr.pos);
+		checkExternalPath(path, subject, example, pathExpr.pos);
+		externals.push({slot: slot.slot, path: path});
+		return marker;
+	}
+
+	/**
+		Refuse a second template for `slot`, generated or external; `path` is
+		the hand-written file of the template being added, null for a
+		generated one.
+	**/
+	static function refuseSecondTemplate(slot:{slot:ThemeSlot, name:String}, path:Null<String>, position:Position):Void {
+		final generated = Lambda.find(templateCollection ?? [], existing -> existing.slot == slot.slot);
+		final external = Lambda.find(externalCollection ?? [], existing -> existing.slot == slot.slot);
+		if (generated == null && external == null) {
+			return;
+		}
+		final first = generated != null ? "the first renders with `" + generated.render.className + "." + generated.render.methodName +
+			"`" : "the first copies the hand-written `"
+			+ PluginError.quote(external.path)
+			+ "`";
+		final second = path == null ? "" : ", and this one copies the hand-written `" + PluginError.quote(path) + "`";
+		PluginErrors.TemplateSlotTwice.fail("Two templates fill `" + slot.name + "` (`" + slot.slot.fileName() + "`); " + first + second, slot.name, position);
+	}
+
+	/**
+		The path of an external template: a `.php` file inside the project, by
+		its path from the project root, in one of the asset roots, whose files
+		are inputs of the build (so a changed template builds again) and never
+		its output. The typing compile runs in the project root and also checks
+		that the file exists; without asset roots (a compile outside wphx),
+		only the form is checked.
+	**/
+	static function checkExternalPath(path:String, subject:String, example:String, position:Position):Void {
+		final declared = Context.definedValue("wordpress-hx-asset-roots");
+		final roots = (declared ?? "").split(",").filter(root -> root.length > 0);
+		final problem = subject + " is `" + PluginError.quote(path) + "`, ";
+		if (StringTools.startsWith(path, "/") || StringTools.startsWith(path, "~") || path.indexOf("\\") >= 0 || ~/^[A-Za-z]:/.match(path)
+			|| path.split("/").indexOf("..") >= 0) {
+			PluginErrors.ExternalTemplatePath.fail(problem + "which is outside the project", example, position);
+		}
+		if (!StringTools.endsWith(path, ".php")) {
+			PluginErrors.ExternalTemplatePath.fail(problem + "which is not a `.php` file", example, position);
+		}
+		if (declared != null && !Lambda.exists(roots, root -> StringTools.startsWith(path, root + "/"))) {
+			final listed = roots.length == 0 ? "the project's asset roots, and `wordpress-hx.json` lists none" : "the asset roots `"
+				+ roots.join("`, `")
+				+ "`";
+			PluginErrors.ExternalTemplatePath.fail(problem + "which is outside " + listed, example, position);
+		}
+		if (!PluginPlanRules.validAssetPath(path)) {
+			PluginErrors.ExternalTemplatePath.fail(problem + "which is not a relative path of a `.php` file", example, position);
+		}
+		if (declared != null) {
+			if (!FileSystem.exists(path) || FileSystem.isDirectory(path)) {
+				PluginErrors.ExternalTemplateMissing.fail(problem + "which is not a file", path, position);
+			}
+			Context.registerModuleDependency(Context.getLocalModule(), FileSystem.fullPath(path));
+		}
+	}
+
+	/** The slot of a `Templates.of` or `Templates.external` call: a `TemplateSlot` constructor written in place. */
 	static function slotOf(expression:Expr):{slot:ThemeSlot, name:String} {
 		final written = PluginError.quote(ExprTools.toString(expression));
 		final typed = try {

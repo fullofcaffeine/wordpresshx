@@ -297,7 +297,45 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "TemplateSlotTwice": (
         9,
         "Index",
-        "WPHX8004: Two templates fill `Index` (`index.php`); the first renders with `fixture.markup.ThemeIndex.render`. Fix: Remove one of the two `Templates.of(Index, ...)` entries.",
+        "WPHX8004: Two templates fill `Index` (`index.php`); the first renders with `fixture.markup.ThemeIndex.render`. Fix: Remove one of the two templates of `Index` from `templates`.",
+    ),
+    # Templates.external: a hand-written PHP template for one slot, copied as it is.
+    "TemplateExternalAndGenerated": (
+        13,
+        "Single",
+        "WPHX8004: Two templates fill `Single` (`single.php`); the first renders with `fixture.markup.ThemeSingle.render`, and this one copies the hand-written `assets/templates/single.php`. Fix: Remove one of the two templates of `Single` from `templates`.",
+    ),
+    "TemplateExternalOutside": (
+        11,
+        '"../legacy-theme/single.php"',
+        "WPHX8028: `Templates.external(Single)` path is `../legacy-theme/single.php`, which is outside the project. Fix: Set the path to a `.php` file in an asset root, such as `assets/templates/single.php`.",
+    ),
+    "TemplateExternalNotPhp": (
+        11,
+        '"assets/templates/single.html"',
+        "WPHX8028: `Templates.external(Single)` path is `assets/templates/single.html`, which is not a `.php` file. Fix: Set the path to a `.php` file in an asset root, such as `assets/templates/single.php`.",
+    ),
+    # These two run with the project's asset roots, as wphx compiles a project.
+    "TemplateExternalOutsideAssets": (
+        11,
+        '"src/templates/single.php"',
+        "WPHX8028: `Templates.external(Single)` path is `src/templates/single.php`, which is outside the asset roots `assets`. Fix: Set the path to a `.php` file in an asset root, such as `assets/templates/single.php`.",
+    ),
+    "TemplateExternalMissing": (
+        11,
+        '"assets/templates/missing.php"',
+        "WPHX8029: `Templates.external(Single)` path is `assets/templates/missing.php`, which is not a file. Fix: Create `assets/templates/missing.php`, or correct the path.",
+    ),
+    "TemplateExternalPathVariable": (
+        10,
+        "PATH",
+        "WPHX7008: `Templates.external(Single)` path is `PATH`, not a string literal. Fix: Write it as a string literal in "
+        'quotes, such as `"assets/templates/single.php"`.',
+    ),
+    "TemplateExternalOutsideTheme": (
+        7,
+        'Templates.external(Single, "assets/templates/single.php")',
+        "WPHX8011: `Templates.external` is called outside the `templates` of `WordPress.theme`, so it adds no template. Fix: Move this `Templates.external` call into the `templates` array of `WordPress.theme`.",
     ),
     "TemplateIndexPost": (
         8,
@@ -4353,6 +4391,10 @@ FIXTURE_DEFINES = {
     ],
     # WordPress.checkMarkupCallbacks reads only the typed signatures, so the stock
     # compile of the same markup package checks them as the reflaxe.php compile does.
+    # wphx gives a project's compile its asset roots; the path of an external template must be a file in one of them.
+    "negative.TemplateExternalOutsideAssets": ["-D", "wordpress-hx-asset-roots=assets"],
+    "negative.TemplateExternalMissing": ["-D", "wordpress-hx-asset-roots=assets"],
+    "fixture.theme.ExternalTheme": ["-D", "wordpress-hx-asset-roots=assets"],
     "negative.ThemeRendersNarrowed": [
         "-D",
         "wordpress-hx-theme-renders=planned/theme-renders-narrowed.txt",
@@ -8681,11 +8723,12 @@ def check_content(scratch: Path) -> str:
     block_root_errors = check_block_wrapper_roots(scratch)
     check_i18n_fallback()
     check_positive(scratch, "fixture.theme.Theme", "theme-plan.json", "quiet-press")
+    check_positive(scratch, "fixture.theme.ExternalTheme", "theme-external-plan.json", "quiet-press")
     check_reads_fixture(scratch)
     check_sidebar_hint(scratch)
     check_stub_scan(scratch)
     return (
-        "loader and post type adapter shapes, the theme plan, "
+        "loader and post type adapter shapes, two theme plans, "
         f"{len(STUB_SCAN_CASES) + len(STUB_ORDER_CASES)} stub scan cases, "
         f"positioned warnings of a sidebar post type in quotes: {len(SIDEBAR_HINT_WARNINGS)}, "
         f"{len(BLOCK_ROOT_POSITIVE)} render functions with a block wrapper root and {block_root_errors} without"

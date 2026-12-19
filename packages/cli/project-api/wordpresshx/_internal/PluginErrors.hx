@@ -924,7 +924,7 @@ final class PluginErrors {
 		"Add `Templates.of(Index, {render})` to `templates`");
 
 	public static final TemplateSlotTwice = entry1("WPHX8004", "Two templates of a theme fill the same place of the template hierarchy",
-		"Remove one of the two `Templates.of({slot}, ...)` entries");
+		"Remove one of the two templates of `{slot}` from `templates`");
 
 	public static final TemplateSlotNotWritten = entry1("WPHX8005", "A template's slot is a variable or an expression, not a `TemplateSlot` constructor",
 		"Write the constructor itself, such as `{example}`");
@@ -944,8 +944,9 @@ final class PluginErrors {
 	public static final ThemeStylesheet = entry1("WPHX8010", "The `stylesheet` of a theme is not a `.css` file in one of the project's asset roots",
 		"Set `stylesheet` to the path of a `.css` file in an asset root, such as `{example}`");
 
-	public static final TemplateOutsideList = entry0("WPHX8011", "`Templates.of` is called outside the `templates` of `WordPress.theme`",
-		"Move this `Templates.of` call into the `templates` array of `WordPress.theme`");
+	public static final TemplateOutsideList = entry1("WPHX8011",
+		"`Templates.of` or `Templates.external` is called outside the `templates` of `WordPress.theme`",
+		"Move this `{call}` call into the `templates` array of `WordPress.theme`");
 
 	public static final TemplateOutsideMarkup = entry2("WPHX8012", "A template, header or footer function is outside the markup package",
 		"Move `{function}` into `{markup}`");
@@ -994,6 +995,12 @@ final class PluginErrors {
 		"Declare it in `menus` as `MenuLocations.of(\"{location}\", \"{description}\")`, or remove it");
 
 	public static final ThemeSupportTwice = entry1("WPHX8027", "A theme's `supports` lists one support twice", "Remove the second `{support}`");
+
+	public static final ExternalTemplatePath = entry1("WPHX8028", "The path of an external template is not a `.php` file in one of the project's asset roots",
+		"Set the path to a `.php` file in an asset root, such as `{example}`");
+
+	public static final ExternalTemplateMissing = entry1("WPHX8029", "The path of an external template names no file of the project",
+		"Create `{path}`, or correct the path");
 
 	static function entry0(code:String, summary:String, fix:String):PluginError0 {
 		final error = new PluginError0(code, summary, fix);

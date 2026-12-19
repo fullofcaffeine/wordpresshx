@@ -366,10 +366,6 @@ class PluginMarkupCompiler {
 		them against the plan (`ThemeDeclaration.checkTemplates`).
 	**/
 	public static function compileTheme(context:ProjectContext, plan:ThemePlan):PluginMarkupCompilation {
-		final root = sourceRoot(context);
-		if (root == null) {
-			throw invalid("the theme plan names markup functions, but the project has no markup package");
-		}
 		final renders:Array<{place:String, render:ThemeRender}> = [
 			for (template in plan.templates)
 				{place: (template.slot : String), render: template.render}
@@ -381,6 +377,14 @@ class PluginMarkupCompiler {
 		final footer = plan.footer;
 		if (footer != null) {
 			renders.push({place: "footer", render: footer});
+		}
+		final root = sourceRoot(context);
+		if (root == null) {
+			if (renders.length == 0) {
+				// Every template is hand-written (Templates.external), and the shell has no markup of its own.
+				return {packageName: packageName(context), namespace: plan.php.namespace + "\\Markup", files: []};
+			}
+			throw invalid("the theme plan names markup functions, but the project has no markup package");
 		}
 		final required:Array<RequiredMethod> = [
 			for (entry in renders)

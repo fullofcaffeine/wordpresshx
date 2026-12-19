@@ -21,15 +21,28 @@ enum abstract PluginArtifactLane(String) {
 	/** A theme's stylesheet, copied from an asset root. */
 	final ThemeAsset = "theme-asset";
 
+	/**
+		A theme template that the author keeps in hand-written PHP
+		(`Templates.external`), copied as it is from an asset root. The file in
+		the asset root is the author's, and wphx never writes it; the copy is
+		owned like every other file of the theme.
+	**/
+	final ThemeExternal = "theme-external";
+
 	public inline function label():String {
 		return this;
 	}
 
-	/** Whether the file is an asset that the PHP quality gate leaves out of its stage. */
-	public function isAsset():Bool {
+	/**
+		Whether the full PHP quality gate (formatter, WPCS, PHP compatibility,
+		PHPStan, symbols and autoload) checks the file: every PHP file that wphx
+		generates. Assets are not PHP, and a hand-written template is the
+		author's code, which wphx checks only with `php -l`.
+	**/
+	public function inQualityGate():Bool {
 		return switch (abstract) {
-			case BlockAsset | ThemeAsset: true;
-			case _: false;
+			case BlockAsset | ThemeAsset | ThemeExternal: false;
+			case _: true;
 		};
 	}
 }

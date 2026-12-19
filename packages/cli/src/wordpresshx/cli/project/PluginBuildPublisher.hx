@@ -218,7 +218,8 @@ class PluginBuildPublisher {
 					bytes: file.bytes,
 					kind: file.artifactKind(),
 					projectionIds: [projectionId(file)],
-					validatorIds: commonValidators
+					validatorIds: commonValidators,
+					authorSource: file.authorSource
 				}
 		];
 		artifacts.push({
@@ -314,7 +315,9 @@ class PluginBuildPublisher {
 					"ownerNodeId" => ownerNodeId,
 					"projectionIds" => artifact.projectionIds,
 					"sourceNodeIds" => [ownerNodeId],
-					"sourceSpans" => [sourceSpan],
+					"sourceSpans" => [
+						artifact.authorSource == null ? sourceSpan : authorSpan(artifact.authorSource, artifact.bytes)
+					],
 					"validatorIds" => artifact.validatorIds
 				])
 		];
@@ -378,6 +381,23 @@ class PluginBuildPublisher {
 		return result;
 	}
 
+	/**
+		The source of a copy of an author's file, such as a theme's external
+		template: the whole file at `path`, whose bytes the copy holds. The file
+		stays the author's: it is in an asset root, never below an output root,
+		so no generation writes or removes it, and `wphx inspect --why` on the
+		copy names it.
+	**/
+	static function authorSpan(path:String, bytes:Buffer):JsonValue {
+		return OwnershipJson.object([
+			"path" => path,
+			"sourceSha256" => OwnershipJson.digest(bytes),
+			"start" => OwnershipJson.object(["offset" => 0, "line" => 1, "column" => 0]),
+			"end" => endPosition(bytes),
+			"symbol" => "Templates.external"
+		]);
+	}
+
 	static function validator(id:String, tool:String, version:String, lock:PluginLockIdentity, context:ProjectContext, scope:String):JsonValue {
 		return OwnershipJson.object([
 			"validatorId" => id,
@@ -398,6 +418,7 @@ class PluginBuildPublisher {
 			case ThemeNative: "theme/" + file.role;
 			case ThemeMarkup: "php/theme/markup/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
 			case ThemeAsset: "asset/theme/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
+			case ThemeExternal: "author/theme/" + file.role;
 			case _: "php/plugin/private/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
 		};
 	}

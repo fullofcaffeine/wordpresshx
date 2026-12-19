@@ -590,6 +590,18 @@ reaches it, as it reaches the same comment in a hand-written theme
 (`scripts/scaffold/test-theme.py` scopes its hostile-link check to the
 theme's own markup for this reason).
 
+Theme PR 4 (bead `wordpresshx-sdk-083.10`, 2026-12-19) adds
+`Templates.external(slot, path)`: a slot whose template stays a hand-written
+PHP file of an asset root, which wphx copies as it is. That file is outside
+this ADR's guarantee. wphx runs `php -l` on it and nothing else: no output
+context, record or escaping rule applies to what it prints, as in any
+hand-written theme. The API name says so (`external`), the README calls it
+interop only, and the generated-file record names the author's file as the
+copy's source, so `wphx inspect --why` on the theme's file shows that it is
+not generated. The generated templates of the same theme keep every rule
+above; the theme test checks that their pages still equal the hand-written
+twin's next to a hand-written `single.php`.
+
 ## Amendment 2026-12-18: typed admin links, checked at run time
 
 Bead `wordpresshx-g4.5` adds a producer of `ValidatedUrl` whose value is
