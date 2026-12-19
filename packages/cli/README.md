@@ -1703,6 +1703,7 @@ own names; the error message fills it in.
 | <a id="wphx7061"></a>`WPHX7061` | A callback or a settings class is declared outside the project's source roots, which wphx compiles and packages. | Use a function or class declared under `{root}` in place of `{declaration}`. |
 | <a id="wphx7062"></a>`WPHX7062` | A declaration, such as `Hook.filter` or `Blocks.dynamicBlock`, is called without arguments. | Complete the call, such as `{example}`. |
 | <a id="wphx7063"></a>`WPHX7063` | A declaration that takes options, such as a block or a sidebar, is called without them. | Pass the options as an object literal, such as `{example}`. |
+| <a id="wphx7064"></a>`WPHX7064` | A path from the project root names a file of the project with other letter case than the file's name on disk, which a build on Linux does not find. | Write `"{path}"`. |
 | <a id="wphx7101"></a>`WPHX7101` | A hook is registered or declared as an action when it is a filter, or as a filter when it is an action. | Replace `{used}` with `{other}`. |
 | <a id="wphx7102"></a>`WPHX7102` | One callback is registered twice on one hook at one priority. | Remove this registration of `{callback}`. |
 | <a id="wphx7103"></a>`WPHX7103` | A hook priority is not an `Int` literal or a `Priority` constant. | Replace `{priority}` with an `Int` literal or a `Priority` constant, such as `20` or `Priority.Late`. |
@@ -1931,8 +1932,9 @@ own names; the error message fills it in.
 | <a id="wphx8025"></a>`WPHX8025` | A menu location's description is not one line of text that Appearance > Menus can show. | Change the description to `{example}`. |
 | <a id="wphx8026"></a>`WPHX8026` | A site record reads a menu location that `menus` does not declare. | Declare it in `menus` as `MenuLocations.of("{location}", "{description}")`, or remove it. |
 | <a id="wphx8027"></a>`WPHX8027` | A theme's `supports` lists one support twice. | Remove the second `{support}`. |
-| <a id="wphx8028"></a>`WPHX8028` | The path of an external template is not a `.php` file in one of the project's asset roots. | Set the path to a `.php` file in an asset root, such as `{example}`. |
+| <a id="wphx8028"></a>`WPHX8028` | The path of an external template is not a `.php` file in one of the project's asset roots. | Set the path to a `.php` file in an asset root (`assets/` by default; `paths.assetRoots` in `wordpress-hx.json` lists them), such as `{example}`. |
 | <a id="wphx8029"></a>`WPHX8029` | The path of an external template names no file of the project. | Create `{path}`, or correct the path. |
+| <a id="wphx8030"></a>`WPHX8030` | The path of an external template is outside the project. | Copy the file into an asset root, such as `{example}`. |
 
 Retired codes: none.
 <!-- END plugin-error-codes -->
@@ -3572,8 +3574,9 @@ public static function render(card:Card, context:CardContext, content:BlockConte
   take it when the inner blocks come only from templates, patterns or
   stored content.
 - **Stylesheet.** `style` names a `.css` file of an asset root by its path
-  from the project root ([`WPHX7410`](#wphx7410)). wphx publishes it as
-  `blocks/<name>/style.css`, and `block.json` names it as `style`, so
+  from the project root ([`WPHX7410`](#wphx7410)), named with its exact
+  letter case, on every system ([`WPHX7064`](#wphx7064)). wphx publishes it
+  as `blocks/<name>/style.css`, and `block.json` names it as `style`, so
   WordPress registers it under `<namespace>-<name>-style` and loads it in the
   editor and on the front end. With a block theme, as in the blocks lane,
   WordPress 7.0 loads it only on a page that shows the block, and prints a
@@ -6900,7 +6903,8 @@ archive or `pagination` in a post record, whose fix says where to move it
 (`WPHX8014`), a field
 of another type (`WPHX8008`), a field that is not a required `final` field
 (`WPHX8009`), a
-stylesheet that is not a `.css` file in an asset root (`WPHX8010`),
+stylesheet that is not a `.css` file in an asset root (`WPHX8010`) or that
+names it in other letter case (`WPHX7064`),
 `Templates.of` outside `templates` (`WPHX8011`), and a function outside the
 markup package (`WPHX8012`). The reflaxe.php compile checks each function
 against the recorded plan again, as for a plugin's render functions.
@@ -6919,7 +6923,8 @@ templates: [
 ```
 
 `path` is a string literal: the path, from the project root, of a `.php` file
-in one of the project's asset roots, each folder and the file named with its
+in an asset root (`assets/` by default; `paths.assetRoots` in
+`wordpress-hx.json` lists them), each folder and the file named with its
 exact letter case and separated by `/`. The file must be UTF-8 text and not
 empty; the build refuses another with `WPHX3301` and writes nothing. wphx
 copies it as it is to the slot's file in the theme, here `single.php`, and
@@ -6933,24 +6938,30 @@ source is the file and which no PHP quality validator names;
 `wphx clean` removes the copy only. A theme whose every template is
 hand-written needs no markup package.
 
-The file is interop only. wphx runs `php -l` on it, with the `php` on the
-PATH, in every build, check and `wphx dev` generation; a syntax error stops
-the build with `WPHX3400` and publishes nothing. The rest of the PHP quality
+**Not checked for escaping.** The file is interop only. wphx runs `php -l` on
+it, with the `php` on the PATH, in every build, check and `wphx dev`
+generation; a syntax error stops the build with `WPHX3400` and publishes
+nothing. The rest of the PHP quality
 gate (the formatter, WPCS, PHP compatibility and PHPStan) checks only the
 PHP that wphx generates. wphx does not check what the file prints: its
 escaping and the values it reads are the author's, as in any hand-written
-theme, and it takes no typed record. A hand-written template may call
+theme, and it takes no typed record. It calls `get_header()` and
+`get_footer()` and writes `<main id="content">` itself, or the skip link of
+the generated header goes nowhere. A hand-written template may call
 `comments_template()` (`Index` and `FrontPage` show single posts and pages
 too when no other template does), so a theme with one also gets the
 generated `comments.php` and the `comment-reply` script, as for a template
 that reads `comments`.
 
-Compile errors at the call: a path that is outside the project, not a `.php`
-file, outside the asset roots or written with `\` (`WPHX8028`), a file that
-is missing, also one named with other letter case (`WPHX8029`), a slot that `Templates.of` or another `Templates.external`
-already fills (`WPHX8004`), a path that is not a string literal (`WPHX7008`),
-and `Templates.external` outside `templates` (`WPHX8011`). An external
-`Index` counts as the theme's `index.php`.
+Compile errors at the call: a path that is outside the project (`WPHX8030`,
+whose fix is to copy the file into an asset root), not a `.php` file,
+outside the asset roots or written with `\` (`WPHX8028`), a file that is
+missing (`WPHX8029`), a folder or file named in other letter case than on
+disk (`WPHX7064`, which names it as it is on disk; macOS and Windows ignore
+letter case by default, Linux does not), a slot that `Templates.of` or
+another `Templates.external` already fills (`WPHX8004`), a path that is not
+a string literal (`WPHX7008`), and `Templates.external` outside `templates`
+(`WPHX8011`). An external `Index` counts as the theme's `index.php`.
 
 ### What wphx generates
 
@@ -7159,6 +7170,11 @@ Limits:
 - no typed slots for a plugin's post types and taxonomies
   (`wordpresshx-5uw`);
 - no theme hooks (`wordpresshx-c9v`);
+- a slug with a word that PHP reserves, such as `echo-press`, `quiet-list`
+  or one that starts with `print-`, `global-`, `new-`, `static-` or
+  `default-`, scaffolds with `wphx new theme` but does not build
+  (`WPHX2002`): each slug word becomes a part of the markup's default PHP
+  namespace, where PHP refuses a reserved word (`wordpresshx-not`);
 - the theme is checked on PHP 8.4 only, although its header says
   `Requires PHP: 7.4`.
 

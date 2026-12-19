@@ -579,7 +579,7 @@ class ThemeDeclaration {
 			PluginErrors.ExternalTemplatePath.fail(problem + "which separates its folders with `\\`, not `/`", example, position);
 		}
 		if (StringTools.startsWith(path, "/") || StringTools.startsWith(path, "~") || ~/^[A-Za-z]:/.match(path) || path.split("/").indexOf("..") >= 0) {
-			PluginErrors.ExternalTemplatePath.fail(problem + "which is outside the project", example, position);
+			PluginErrors.ExternalTemplateOutsideProject.fail(problem + "which is outside the project", example, position);
 		}
 		if (!StringTools.endsWith(path, ".php")) {
 			PluginErrors.ExternalTemplatePath.fail(problem + "which is not a `.php` file", example, position);
@@ -595,6 +595,7 @@ class ThemeDeclaration {
 		}
 		if (declared != null) {
 			if (!WordPress.projectFile(path)) {
+				WordPress.refuseOtherLetterCase(problem, path, position);
 				PluginErrors.ExternalTemplateMissing.fail(problem + "which is not a file", path, position);
 			}
 			Context.registerModuleDependency(Context.getLocalModule(), FileSystem.fullPath(path));
@@ -1053,6 +1054,7 @@ class ThemeDeclaration {
 		}
 		if (declared != null) {
 			if (!WordPress.projectFile(path)) {
+				WordPress.refuseOtherLetterCase(problem, path, expression.pos);
 				PluginErrors.ThemeStylesheet.fail(problem + "which is not a file", example, expression.pos);
 			}
 			Context.registerModuleDependency(Context.getLocalModule(), FileSystem.fullPath(path));
