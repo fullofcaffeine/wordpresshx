@@ -14,7 +14,8 @@ class Url {
 		A URL literal checked at compile time.
 
 		The literal must start with `https://`, `http://`, a single `/`, or
-		`#`, and must not contain whitespace, control characters, or a
+		`#`, and must not contain an ASCII space or control character
+		(U+0000 to U+0020, U+007F) or a
 		backslash. Anything else is a compile error at the literal.
 	**/
 	public static macro function literal(value:ExprOf<String>):ExprOf<ValidatedUrl> {

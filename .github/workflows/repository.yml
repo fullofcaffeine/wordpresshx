@@ -236,7 +236,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [compiler, examples, cli, scaffold, scaffold-core, plugins-rest-settings, plugins-blocks-markup, plugins-nested, plugins-supports, gutenberg, editor-dev, dev-warm, dev-saves, dev-php]
+        lane: [compiler, examples, cli, scaffold, scaffold-core, plugins-rest-settings, plugins-blocks-markup, plugins-nested, plugins-supports, scaffold-theme, gutenberg, editor-dev, dev-warm, dev-saves, dev-php]
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -413,6 +413,24 @@ jobs:
       - name: Test the lane of typed block supports
         if: matrix.lane == 'plugins-supports'
         run: bash scripts/scaffold/test-production.sh supports
+      # A classic theme written in Haxe (wordpresshx-sdk-083): built, installed
+      # from its ZIP and read in WordPress 7.0 and Chromium. The screenshots
+      # are for a reviewer to look at; no step compares them.
+      - name: Test the Haxe theme lane
+        if: matrix.lane == 'scaffold-theme'
+        timeout-minutes: 10
+        env:
+          WORDPRESSHX_THEME_SCREENSHOTS: ${{ runner.temp }}/theme-screenshots
+        run: bash scripts/scaffold/test-production.sh theme
+      - name: Upload the theme screenshots
+        if: always() && matrix.lane == 'scaffold-theme'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 5
+        with:
+          name: theme-screenshots
+          path: ${{ runner.temp }}/theme-screenshots
+          if-no-files-found: ignore
+          retention-days: 14
 
       # dev lanes: checks of wphx dev that need no Docker. Each lane builds
       # wphx once with the README's build command. The scripts run wphx from

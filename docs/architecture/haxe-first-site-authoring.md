@@ -1,11 +1,11 @@
 # Haxe-first site authoring
 
-- Status: accepted product direction; site foundation and native plugin bootstrap implemented
+- Status: accepted product direction; site foundation, native plugin bootstrap, and the first slice of a classic theme (`WordPress.theme`: `Index` and `Single` templates, header, footer, metadata) implemented
 - Product owner clarification: 2026-07-17
 - Tracking: `wordpresshx-hy6`
 - Implements later through: `SDK-045`, `SDK-081`, `SDK-083`, `SDK-084`,
   `SDK-110`, `SDK-111`, and the `SDK-112` through `SDK-123` reference suite
-- Does not claim: HXX lowering, full theme/site production, public package installation, or production compatibility
+- Does not claim: full theme/site production, block themes, public package installation, or production compatibility
 
 ## Outcome
 

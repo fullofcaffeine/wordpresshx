@@ -1,0 +1,97 @@
+{
+    "author": "WordPressHx project",
+    "description": "A quiet reading theme, written in Haxe.",
+    "endColumn": 4,
+    "endLine": 24,
+    "footer": {
+        "className": "fixture.markup.ThemeFooter",
+        "endColumn": 3,
+        "endLine": 9,
+        "locals": {
+            "fields": [
+                "name"
+            ],
+            "kind": "site",
+            "parameter": "site"
+        },
+        "methodName": "render",
+        "sourcePath": "src/fixture/markup/ThemeFooter.hx",
+        "startColumn": 2,
+        "startLine": 7
+    },
+    "header": {
+        "className": "fixture.markup.ThemeHeader",
+        "endColumn": 3,
+        "endLine": 9,
+        "locals": {
+            "fields": [
+                "homeUrl",
+                "name"
+            ],
+            "kind": "site",
+            "parameter": "site"
+        },
+        "methodName": "render",
+        "sourcePath": "src/fixture/markup/ThemeHeader.hx",
+        "startColumn": 2,
+        "startLine": 7
+    },
+    "kind": "theme",
+    "license": "GPL-2.0-or-later",
+    "name": "Quiet Press",
+    "namespace": "Quiet\\Press",
+    "profile": "wp70-release",
+    "schema": "wordpress-hx.theme-plan.v1",
+    "slug": "quiet-press",
+    "sourcePath": "src/fixture/theme/Theme.hx",
+    "startColumn": 35,
+    "startLine": 16,
+    "stylesheet": "assets/theme.css",
+    "templates": [
+        {
+            "render": {
+                "className": "fixture.markup.ThemeIndex",
+                "endColumn": 3,
+                "endLine": 9,
+                "locals": {
+                    "fields": [
+                        "link",
+                        "title"
+                    ],
+                    "kind": "posts",
+                    "parameter": "posts"
+                },
+                "methodName": "render",
+                "sourcePath": "src/fixture/markup/ThemeIndex.hx",
+                "startColumn": 2,
+                "startLine": 7
+            },
+            "slot": "index"
+        },
+        {
+            "render": {
+                "className": "fixture.markup.ThemeSingle",
+                "endColumn": 3,
+                "endLine": 9,
+                "locals": {
+                    "fields": [
+                        "content",
+                        "date",
+                        "id",
+                        "link",
+                        "title"
+                    ],
+                    "kind": "post",
+                    "parameter": "post"
+                },
+                "methodName": "render",
+                "sourcePath": "src/fixture/markup/ThemeSingle.hx",
+                "startColumn": 2,
+                "startLine": 7
+            },
+            "slot": "single"
+        }
+    ],
+    "updateUri": "false",
+    "version": "1.2.0"
+}

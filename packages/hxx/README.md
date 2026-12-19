@@ -44,6 +44,8 @@ public static function page(string $pageClass, string $title, string $detailsUrl
 | element text | `String` | `esc_html` |
 | element text | `Int` | its decimal text through `esc_html` |
 | element text | `ServerMarkup` from another server HXX function | as is |
+| element text | `BlockContent`, a dynamic block's inner content that WordPress rendered | as is |
+| element text | `PostContent`, a post's content as a theme template reads it from `the_content()` | as is |
 | element text | `KsesHtml<PostContentPolicy>` from `Kses.postContent` | `wp_kses_post` |
 | ordinary attribute | `String` | `esc_attr` |
 | `href`, `src`, `action`, `formaction` | `ValidatedUrl` | `esc_url` |
@@ -55,6 +57,10 @@ variable (`esc_html` does not encode an existing reference twice).
 
 `ServerMarkup`, `ValidatedUrl`, and `KsesHtml` have no constructor and no
 conversion from `String`; only the compile-time macros create them.
+`BlockContent` and `PostContent` have none either: generated WordPress PHP
+passes them in: a block's render adapter, and a theme's template reader,
+which also makes a `ValidatedUrl` at run time for a post's permalink and the
+home URL, with the run-time rule below.
 `Markup.empty()` is markup that renders nothing (an empty
 `ServerMarkup`), for a function that has nothing to show, such as a dynamic
 block's render function. That
@@ -64,15 +70,17 @@ rejects native extern calls used as values unless they are declared to
 return `String`. Untrusted macros and libraries that replace SDK modules
 are outside the claim (ADR-012). A URL
 literal in a URL attribute or in `Url.literal` must start with `https://`,
-`http://`, a single `/`, or `#`, and must not contain whitespace, control
-characters, or a backslash.
+`http://`, a single `/`, or `#`, and must not contain an ASCII space or
+control character (U+0000 to U+0020, U+007F) or a backslash.
 
-One `ValidatedUrl` is made at run time, and checked there: the URL of one
-of a plugin's own admin screens, from WordPress's `admin_url()`
+Two kinds of `ValidatedUrl` are made at run time, and checked there: the
+URL of one of a plugin's own admin screens, from WordPress's `admin_url()`
 (`SettingsPage.url`, `PostTypes.listUrl` and `PostTypes.newUrl` in the
-WordPressHx project API). The generated PHP keeps that URL only when it
-passes a rule stricter than `Url.literal`'s, and gives `""` otherwise
-(`wordpress.hx.output._internal.CheckedUrl`; ADR-012, amendment of
+WordPressHx project API), and a theme template's permalink and home URL
+(`WordPress.theme`). The generated PHP keeps such a URL only when it passes
+one rule, stricter than `Url.literal`'s, and gives `""` otherwise
+(`wordpress.hx.output._internal.UrlRule`, which `CheckedUrl.of` writes into
+markup and wphx into the theme's reader; ADR-012, amendments of
 2026-12-18).
 
 Markup can choose between branches and repeat a body for each item of a

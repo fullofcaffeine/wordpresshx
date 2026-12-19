@@ -12,6 +12,15 @@ class Hx_10_server_hxx_8_TodoCard {
 	 *
 	 * @param array{content: string, link: string, title: string} $post Read-only record.
 	 */
+	public static function entry(array $post): string {
+		return '<article class="todo-entry"><h2><a href="' . \esc_url( $post['link'] ) . '">' . \esc_html( $post['title'] ) . '</a></h2><div class="entry-content">' . $post['content'] . '</div></article>';
+	}
+
+	/**
+	 * Takes each record parameter as an array of its fields.
+	 *
+	 * @param array{content: string, link: string, title: string} $post Read-only record.
+	 */
 	public static function linked(array $post): string {
 		return '<article class="todo-linked"><h2><a href="' . \esc_url( $post['link'] ) . '">' . \esc_html( $post['title'] ) . '</a></h2>' . $post['content'] . '</article>';
 	}

@@ -4,10 +4,12 @@ import wordpresshx.cli.project.PluginEditorBuild.PluginEditorBlock;
 import wordpresshx.cli.project.PluginEditorBuild.PluginEditorCompilation;
 import wordpresshx.cli.project.PluginMarkupCompiler.PluginMarkupCompilation;
 import wordpresshx.plan.PluginPlan;
+import wordpresshx.plan.ThemePlan;
 
 /** Process-local handoff from one bounded compiler invocation to its build. */
 class PluginCompilationRegistry {
 	static final plans = new Map<String, PluginPlan>();
+	static final themes = new Map<String, ThemePlan>();
 	static final editors = new Map<String, PluginEditorCompilation>();
 	static final editorBlocks = new Map<String, Array<PluginEditorBlock>>();
 	static final markups = new Map<String, PluginMarkupCompilation>();
@@ -15,6 +17,7 @@ class PluginCompilationRegistry {
 
 	public static function clear(projectRoot:String):Void {
 		plans.remove(projectRoot);
+		themes.remove(projectRoot);
 		discardEditor(projectRoot);
 		editorBlocks.remove(projectRoot);
 		markups.remove(projectRoot);
@@ -47,6 +50,15 @@ class PluginCompilationRegistry {
 			PluginEditorBuild.discard(editor);
 			editors.remove(projectRoot);
 		}
+	}
+
+	/** The theme plan of the current compilation; a project declares a theme or a plugin, never both. */
+	public static function putTheme(projectRoot:String, plan:ThemePlan):Void {
+		themes.set(projectRoot, plan);
+	}
+
+	public static function theme(projectRoot:String):Null<ThemePlan> {
+		return themes.get(projectRoot);
 	}
 
 	public static function put(projectRoot:String, plan:PluginPlan):Void {

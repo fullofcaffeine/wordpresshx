@@ -523,6 +523,51 @@ deliberate narrowing of the evidence. The compile-time guard against direct
 `JsonPlan` construction and its compile-negative fixtures still run in
 `scripts/output-context/test.sh`.
 
+## Amendment 2026-12-18: a run-time producer of `ValidatedUrl` for theme templates
+
+Until now only compile-time macros made a `ValidatedUrl`: `Url.literal` and a
+literal URL attribute, both checked by `Url.literalRejection`. A classic theme
+declared with `WordPress.theme` (bead `wordpresshx-sdk-083`) adds a second
+producer. A template record may declare `link:ValidatedUrl` (the post's
+`get_permalink()`), and a header or footer record `homeUrl:ValidatedUrl`
+(`home_url( '/' )`).
+
+The generated PHP template reader, `includes/TemplateLocals.php` in the theme,
+makes these values at run time. WordPress makes the URLs, but filters such as
+`post_link` and `home_url` can return any value. The reader first checked them
+with `Url.literal`'s rule, which `esc_url` and the browser's decoding can
+defeat, as the next amendment shows. It now checks them with the run-time rule
+of that amendment, `UrlRule.PATTERN`, the one the typed admin links use:
+
+```php
+return preg_replace( '<UrlRule.PATTERN>', '', strval( $value ) ) ?? '';
+```
+
+Any other value becomes the empty string. Rejected values include a
+`javascript:` URL, a protocol-relative `//host` URL, `/"/host` and
+`/&#47;host`, and `false` when WordPress has no permalink. `esc_url` still
+runs where markup writes the value. The method is written by the CLI
+(`ThemeEmitter`) with the pattern from the same constant that
+`CheckedUrl.of` writes, so the two run-time producers cannot drift apart.
+
+This producer is generated PHP owned by WordPressHx; it is not a Haxe API.
+Application Haxe code still cannot convert a `String` into a `ValidatedUrl`,
+and a plugin loader still may not return one (`WPHX7501`). The
+`theme-wordpress` test (`scripts/scaffold/test-theme.py`) checks the rule in
+WordPress 7.0 with a `post_link` filter that returns `javascript:alert(1)`,
+`//other.test/x`, `/"/other.test/x` or `/&#47;other.test/x`: each gives
+`href=""`. The same requests with a hand-written theme that calls only
+`esc_url` write `//other.test/x` for the second and third, and keep the
+character reference of the fourth (as `&#047;`), which the browser decodes
+to `/`.
+`scripts/scaffold/test-theme-url-rule.py` runs the reader's method from the
+reviewed golden over URLs, bytes that are not UTF-8 and values that are not
+strings (`null`, `false`, `7`, `1.5`), against verdicts written by hand.
+
+The same reader makes the theme's `PostContent`, the HTML that `the_content()`
+prints, by buffering that call. `PostContent` is written as it is, like
+`BlockContent`, and a plugin loader may not return it either.
+
 ## Amendment 2026-12-18: typed admin links, checked at run time
 
 Bead `wordpresshx-g4.5` adds a producer of `ValidatedUrl` whose value is
@@ -566,7 +611,7 @@ value that is checked is the value that is escaped and written (unless a
 `clean_url` filter rewrites it):
 
 ```php
-\esc_url( \preg_replace( '<CheckedUrl.PATTERN>', '', \strval( \admin_url( 'options-general.php?page=sync-board' ) ) ) )
+\esc_url( \preg_replace( '<UrlRule.PATTERN>', '', \strval( \admin_url( 'options-general.php?page=sync-board' ) ) ) )
 ```
 
 - `strval` makes a value that is not a string into a string, so the strictly
@@ -581,7 +626,9 @@ value that is checked is the value that is escaped and written (unless a
 
 The producer is the macro `wordpress.hx.output._internal.CheckedUrl.of`. It
 types a `String` expression, wraps it in this check, and gives the result the
-type `ValidatedUrl` through `OutputBrand`. The project API's macros expand to
+type `ValidatedUrl` through `OutputBrand`. The pattern is one constant,
+`wordpress.hx.output._internal.UrlRule.PATTERN`, which the theme reader's
+check uses too. The project API's macros expand to
 it with `admin_url()` of the planned path
 (`wordpresshx._internal.AdminUrlMacros`). Only reflaxe.php compiles the PHP
 functions (`@:phpGlobalFunction` externs), so the links work only in the
@@ -591,13 +638,11 @@ markup calls. Application Haxe code still has no conversion from `String` to
 `ValidatedUrl`, and code that calls `CheckedUrl.of` gets the check with its
 value.
 
-The theme template reader of the amendment above checks a permalink with
-`Url.literal`'s rule alone, so the same `esc_url` and decoding gap applies
-to a `post_link` filter's result there, and to a `Url.literal` value written
-through `{...}`, which the author controls. Bead `wordpresshx-g4.10` tracks
-moving them to this rule. The reader's check is a private method of the
-generated theme class, which reflaxe.php output cannot call, so the markup
-links do not reuse it.
+The theme template reader of the amendment above first checked a permalink
+with `Url.literal`'s rule alone, so the same `esc_url` and decoding gap
+applied to a `post_link` filter's result there. It now uses this rule, from
+the same constant. A `Url.literal` value written through `{...}`, which the
+author controls, still has the gap; bead `wordpresshx-g4.10` tracks it.
 
 Evidence:
 

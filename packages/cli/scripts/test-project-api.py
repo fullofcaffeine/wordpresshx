@@ -280,6 +280,91 @@ TR_INITIALIZER = (
 TR_CONVERSION = "WPHX7859: `tr` text contains the `printf` conversion `{0}`. Fix: Replace `{0}` with a value written as `$name`."
 
 NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
+    # WordPress.theme, its templates and their records (WPHX80nn).
+    "ThemeWithoutIndex": (
+        8,
+        "[Template.of(Single, ThemeSingle.render)]",
+        "WPHX8003: `WordPress.theme` declares no `Index` template. Fix: Add `Template.of(Index, Listing.render)` to `templates`.",
+    ),
+    "TemplateSlotTwice": (
+        9,
+        "Index",
+        "WPHX8004: Two templates fill `Index` (`index.php`); the first renders with `fixture.markup.ThemeIndex.render`. Fix: Remove one of the two `Template.of(Index, ...)` entries.",
+    ),
+    "TemplateIndexPost": (
+        8,
+        "ThemeSingle.render",
+        "WPHX8006: `Template.of(Index)` render function `fixture.markup.ThemeSingle.render` takes `post:fixture.theme.Entry`, but `Index` renders the posts of the Loop, which may be many. Fix: Take `posts:Array<Entry>`, the posts of the Loop, where `Entry` is a record of the post values it reads.",
+    ),
+    "TemplateTakesNothing": (
+        9,
+        "ThemeNothing.render",
+        "WPHX8006: `Template.of(Single)` render function `fixture.markup.ThemeNothing.render` takes nothing, but a markup function takes at least one value. Fix: Take `post:Entry`, the current post of the Loop, or `posts:Array<Entry>`, where `Entry` is a record of the post values it reads.",
+    ),
+    "ThemeRendersNarrowed": (
+        7,
+        "lines 7-9",
+        "WPHX7005: The theme renders its single with `fixture.markup.ThemeSingle.render` and its record as "
+        '`{"fields":["title"],"kind":"post","parameter":"post"}`, but the markup package declares '
+        '`{"fields":["content","date","id","link","title"],"kind":"post","parameter":"post"}`' + PLANNED,
+    ),
+    "ThemeRendersKind": (
+        7,
+        "lines 7-9",
+        "WPHX7005: The theme renders its index with `fixture.markup.ThemeIndex.render` and its record as "
+        '`{"fields":["link","title"],"kind":"post","parameter":"posts"}`, but the markup package declares '
+        '`{"fields":["link","title"],"kind":"posts","parameter":"posts"}`' + PLANNED,
+    ),
+    "TemplateSlotUnknown": (
+        9,
+        "Page",
+        "WPHX8013: The template slot `Page` is not one of `Index` and `Single`. Fix: Use `Index` for `Page`: WordPress falls back to `index.php` for it.",
+    ),
+    "TemplateFieldUnknown": (
+        6,
+        "final titel:String;",
+        "WPHX8007: Field `titel` of `{titel:String}` is not one of the values `id`, `title`, `link`, `date`, `content` that `Template.of(Single)` render function `fixture.markup.ThemeTypo.render` can read. Fix: Rename `titel` to `title`, or remove it.",
+    ),
+    "TemplateFieldType": (
+        6,
+        "final content:String;",
+        "WPHX8008: Field `content` of `{content:String}` is `String`, but WordPress gives `content` as `PostContent`. Fix: Change the type of `content` to `PostContent`.",
+    ),
+    "TemplateRecordMutable": (
+        6,
+        "var title:String;",
+        "WPHX8009: Field `title` of `{title:String}` is not a required `final` field. Fix: Declare the record as a typedef of `final` fields, such as `typedef Entry = {final title:String; final content:PostContent;}`.",
+    ),
+    "TemplateSlotVariable": (
+        11,
+        "home",
+        "WPHX8005: The template slot `home` is not a `TemplateSlot` constructor written in place. Fix: Write the constructor itself, such as `Single`.",
+    ),
+    "PluginAndTheme": (
+        9,
+        "WordPress.theme({templates: [Template.of(Index, ThemeIndex.render)]})",
+        "WPHX8001: `WordPress.theme` is declared here, but `negative.PluginAndTheme` declares `WordPress.plugin`. Fix: Remove `WordPress.plugin` or `WordPress.theme`, and build the other in its own project.",
+    ),
+    "ThemeTwice": (
+        9,
+        "WordPress.theme({templates: [Template.of(Index, ThemeIndex.render)]})",
+        "WPHX8002: `WordPress.theme` is declared a second time here; the first declaration is in `negative.ThemeTwice`. Fix: Remove this `WordPress.theme` call.",
+    ),
+    "TemplateOutsideTheme": (
+        8,
+        "Template.of(Index, ThemeIndex.render)",
+        "WPHX8011: `Template.of` is called outside the `templates` of `WordPress.theme`, so it adds no template. Fix: Move this `Template.of` call into the `templates` array of `WordPress.theme`.",
+    ),
+    "TemplateOutsideMarkup": (
+        7,
+        "TemplateOutsideMarkup.render",
+        "WPHX8012: `Template.of(Index)` render function `negative.TemplateOutsideMarkup.render` is outside the markup package `fixture.markup`, where a theme's markup functions are. Fix: Move `negative.TemplateOutsideMarkup.render` into `fixture.markup`.",
+    ),
+    "ThemeStylesheetNotCss": (
+        8,
+        "\"assets/theme.scss\"",
+        "WPHX8010: `stylesheet` is `assets/theme.scss`, which is not a relative path of a `.css` file. Fix: Set `stylesheet` to the path of a `.css` file in an asset root, such as `assets/theme.css`.",
+    ),
     # The Update URI header names the plugin's own update server. WordPress 5.8+
     # sends every installed plugin to the WordPress.org update check, and
     # WordPress.org skips a plugin whose Update URI is not its wordpress.org page.
@@ -2046,6 +2131,13 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7501: `hook-tracer/card` loader `negative.LoaderReturnsBlockContent.contents` item field `content` has "
         "type `BlockContent`, which markup would print as HTML that WordPress rendered, without escaping it. Fix: "
         "Change `BlockContent` to `String`.",
+    ),
+    "LoaderReturnsPostContent": (
+        17,
+        "LoaderReturnsPostContent.entries",
+        "WPHX7501: `hook-tracer/card` loader `negative.LoaderReturnsPostContent.entries` item field `content` has "
+        "type `PostContent`, which markup would print as a post's content that WordPress rendered, without escaping "
+        "it. Fix: Change `PostContent` to `String`.",
     ),
     "LoaderReturnsKses": (
         18,
@@ -3828,6 +3920,11 @@ PROJECT_IDS = {
 
 # Negative fixtures whose error is in another file: the settings class they list.
 NEGATIVE_PATHS = {
+    "ThemeRendersNarrowed": "src/fixture/markup/ThemeSingle.hx",
+    "ThemeRendersKind": "src/fixture/markup/ThemeIndex.hx",
+    "TemplateFieldUnknown": "src/fixture/markup/ThemeTypo.hx",
+    "TemplateFieldType": "src/fixture/markup/ThemeRawContent.hx",
+    "TemplateRecordMutable": "src/fixture/markup/ThemeMutable.hx",
     "MarkupLoadedNarrowed": "src/fixture/markup/NegativeViews.hx",
     "MarkupLoaderDropped": "src/fixture/markup/NegativeViews.hx",
     "MarkupInlinePlanned": "src/fixture/markup/InlineViews.hx",
@@ -4049,6 +4146,18 @@ FIXTURE_DEFINES = {
     ],
     # WordPress.checkMarkupCallbacks reads only the typed signatures, so the stock
     # compile of the same markup package checks them as the reflaxe.php compile does.
+    "negative.ThemeRendersNarrowed": [
+        "-D",
+        "wordpress-hx-theme-renders=planned/theme-renders-narrowed.txt",
+        "--macro",
+        "wordpresshx._internal.ThemeDeclaration.checkTemplates()",
+    ],
+    "negative.ThemeRendersKind": [
+        "-D",
+        "wordpress-hx-theme-renders=planned/theme-renders-kind.txt",
+        "--macro",
+        "wordpresshx._internal.ThemeDeclaration.checkTemplates()",
+    ],
     "negative.MarkupLoadedNarrowed": [
         "-D",
         "wordpress-hx-block-renders=hook-tracer/card=fixture.markup.NegativeViews.loaded(card:negative.blocks.Card)",
@@ -4309,7 +4418,7 @@ ADMIN_URL_NEGATIVE = {
         "a function of `adminurls.markup`.",
     ),
 }
-# (URL, kept), each what an `admin_url` filter returns, written from the run-time rule of CheckedUrl.PATTERN: a URL
+# (URL, kept), each what an `admin_url` filter returns, written from the run-time rule of UrlRule.PATTERN: a URL
 # is kept when it starts with https://, http:// (in any letter case), a single / (not //) or #, holds only the bytes
 # that esc_url keeps (letters, digits, -~+_.?#=!&;,/:%@$|*'()[] and bytes from 0x80) and no %0a, %0d or &#, and
 # is at most 4,096 bytes long. A refused one must reach esc_url as "".
@@ -4580,6 +4689,15 @@ def check_markup_inline_control(scratch: Path) -> None:
     result = compile_fixture("negative.MarkupInlinePlanned", scratch / "markup-inline-control.json", defines=defines)
     if result.returncode != 0:
         raise SystemExit(f"the markup check refused the normal render function it should accept:\n{result.stderr}")
+
+
+def check_theme_renders_control(scratch: Path) -> None:
+    """The theme tamper cases fail because of the rewrite: the plan's own entries compile."""
+    defines = [value.replace("theme-renders-narrowed.txt", "theme-renders-control.txt") for value in FIXTURE_DEFINES["negative.ThemeRendersNarrowed"]]
+    assert defines != FIXTURE_DEFINES["negative.ThemeRendersNarrowed"]
+    result = compile_fixture("negative.ThemeRendersNarrowed", scratch / "theme-renders-control.json", defines=defines)
+    if result.returncode != 0:
+        raise SystemExit(f"the theme check refused the planned template entries it should accept:\n{result.stderr}")
 
 
 def check_positive(scratch: Path, module: str, expected_name: str, project_id: str = "hook-tracer") -> None:
@@ -8023,6 +8141,7 @@ def main() -> None:
         check_content_adapter(scratch)
         check_markup_loaded_control(scratch)
         check_markup_inline_control(scratch)
+        check_theme_renders_control(scratch)
         block_root_errors = check_block_wrapper_roots(scratch)
         admin_url_errors = check_admin_urls(scratch)
         check_uninstall_adapter(scratch)
@@ -8039,6 +8158,7 @@ def main() -> None:
         check_positive(scratch, "fixture.extensions.Site", "extensions-plan.json")
         check_positive(scratch, "fixture.content.Site", "content-plan.json")
         check_positive(scratch, "fixture.notices.Site", "notices-plan.json")
+        check_positive(scratch, "fixture.theme.Theme", "theme-plan.json", "quiet-press")
         check_reads_fixture(scratch)
         check_redeclared(scratch)
         check_sidebar_hint(scratch)
