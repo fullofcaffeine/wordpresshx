@@ -695,6 +695,7 @@ class BrowserHxxLowerer {
 			case "aria-labelledby" | "ariaLabelledBy": {haxeName: "ariaLabelledBy", targetName: "aria-labelledby"};
 			case "aria-describedby" | "ariaDescribedBy": {haxeName: "ariaDescribedBy", targetName: "aria-describedby"};
 			case "aria-hidden" | "ariaHidden": {haxeName: "ariaHidden", targetName: "aria-hidden"};
+			case "aria-invalid" | "ariaInvalid": {haxeName: "ariaInvalid", targetName: "aria-invalid"};
 			case "aria-live" | "ariaLive": {haxeName: "ariaLive", targetName: "aria-live"};
 			case "aria-atomic" | "ariaAtomic": {haxeName: "ariaAtomic", targetName: "aria-atomic"};
 			case "aria-controls" | "ariaControls": {haxeName: "ariaControls", targetName: "aria-controls"};

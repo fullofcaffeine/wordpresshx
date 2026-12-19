@@ -12,6 +12,23 @@
   },
   "packages": [
     {
+      "request": "@wordpress/core-data",
+      "version": "7.40.0",
+      "packageCapability": "gutenberg.package.@wordpress/core-data",
+      "wordpressHandle": "wp-core-data",
+      "handleCapability": "wordpress.script-handle.wp-core-data",
+      "source": {
+        "path": "packages/core-data/package.json",
+        "blob": "9579446ed69142e9eebafaadbd9b55a4a2122d42",
+        "sha256": "cf5ed50a1d03c3174365081c55d1775cf8ea0a923fbf93467e9471380c4ad187"
+      },
+      "npm": {
+        "tarball": "https://registry.npmjs.org/@wordpress/core-data/-/core-data-7.40.0.tgz",
+        "integrity": "sha512-+KpB1ERsv762D4NvqgaeQb7FEh5UaM7xaFOI+E40Qt4aucbc32Ntu+KAjrQ31aJD2xu6fht3svLlSd3rDgJ2Rw==",
+        "shasum": "e64d2321149c35219c9145ae893d0a55f607e67f"
+      }
+    },
+    {
       "request": "@wordpress/data",
       "version": "10.40.0",
       "packageCapability": "gutenberg.package.@wordpress/data",
@@ -64,15 +81,21 @@
     }
   ],
   "admittedCapabilities": [
+    {"capabilityId": "gutenberg.export.@wordpress/components.TextControl", "classification": "public", "evidenceStatus": "source-verified"},
+    {"capabilityId": "gutenberg.export.@wordpress/core-data.useEntityProp", "classification": "public", "evidenceStatus": "source-verified"},
     {"capabilityId": "gutenberg.export.@wordpress/data.useSelect", "classification": "public", "evidenceStatus": "source-verified"},
+    {"capabilityId": "gutenberg.export.@wordpress/editor.PluginDocumentSettingPanel", "classification": "public", "evidenceStatus": "source-verified"},
     {"capabilityId": "gutenberg.export.@wordpress/editor.PluginSidebar", "classification": "public", "evidenceStatus": "source-verified"},
     {"capabilityId": "gutenberg.export.@wordpress/editor.PluginSidebarMoreMenuItem", "classification": "public", "evidenceStatus": "source-verified"},
     {"capabilityId": "gutenberg.export.@wordpress/editor.getCurrentPostType", "classification": "public", "evidenceStatus": "source-verified"},
+    {"capabilityId": "gutenberg.export.@wordpress/editor.getEditorSettings", "classification": "public", "evidenceStatus": "source-verified"},
     {"capabilityId": "gutenberg.export.@wordpress/editor.store", "classification": "public", "evidenceStatus": "source-verified"},
     {"capabilityId": "gutenberg.export.@wordpress/plugins.registerPlugin", "classification": "public", "evidenceStatus": "source-verified"},
     {"capabilityId": "gutenberg.export.@wordpress/plugins.unregisterPlugin", "classification": "public", "evidenceStatus": "source-verified"},
+    {"capabilityId": "gutenberg.package.@wordpress/core-data", "classification": "public", "evidenceStatus": "source-verified"},
     {"capabilityId": "gutenberg.package.@wordpress/editor", "classification": "public", "evidenceStatus": "source-verified"},
     {"capabilityId": "gutenberg.package.@wordpress/plugins", "classification": "public", "evidenceStatus": "source-verified"},
+    {"capabilityId": "wordpress.script-handle.wp-core-data", "classification": "public", "evidenceStatus": "source-verified"},
     {"capabilityId": "wordpress.script-handle.wp-editor", "classification": "public", "evidenceStatus": "source-verified"},
     {"capabilityId": "wordpress.script-handle.wp-plugins", "classification": "public", "evidenceStatus": "source-verified"}
   ],
@@ -91,6 +114,22 @@
         "propsPath": "packages/components/src/panel/types.ts",
         "propsBlob": "c28a4e1a25166bba39da61026182897d762313a9",
         "propsSha256": "54a7a22c16d463e4732121cbd57e80caa860ba1a67bb67809c1f884ba8d609df"
+      }
+    },
+    {
+      "tag": "PluginDocumentSettingPanel",
+      "haxeType": "wordpress.hx.gutenberg.editor.PluginDocumentSettingPanel",
+      "propsType": "wordpress.hx.gutenberg.editor.PluginDocumentSettingPanelProps",
+      "children": "required",
+      "request": "@wordpress/editor",
+      "export": "PluginDocumentSettingPanel",
+      "source": {
+        "path": "packages/editor/src/components/index.js",
+        "blob": "d940532be75a3dc71e3f8bf6c3aed11e3d350204",
+        "sha256": "69b3bd3e83183a693a18aee16463c9794634f43b570bad1920db55d50c354065",
+        "propsPath": "packages/editor/src/components/plugin-document-setting-panel/index.js",
+        "propsBlob": "6408d82fe7e118bb3d5c116e66b49979f8e77548",
+        "propsSha256": "c4e9c0a589aa9479608f6768321aa958338a081f965ce1d5462c6aa70edbb76b"
       }
     },
     {
@@ -123,6 +162,22 @@
         "propsPath": "packages/editor/src/components/plugin-sidebar-more-menu-item/index.js",
         "propsBlob": "379a0720dc8a91004f34009eee563658c0d44395",
         "propsSha256": "ebe43ab70ddc9e5b71b4f7ad485bdeb25005b1ab6fa618fd219bbaa365a7dd4a"
+      }
+    },
+    {
+      "tag": "TextControl",
+      "haxeType": "wordpress.hx.gutenberg.components.TextControl",
+      "propsType": "wordpress.hx.gutenberg.components.TextControlProps",
+      "children": "forbidden",
+      "request": "@wordpress/components",
+      "export": "TextControl",
+      "source": {
+        "path": "packages/components/src/index.ts",
+        "blob": "07b1a6b7125c01bf2d3aca7fcddfa7956a364818",
+        "sha256": "314b658a422edb8132a87451fe663bd37d80d54d20023e20a10e0c99446c8d7d",
+        "propsPath": "packages/components/src/text-control/types.ts",
+        "propsBlob": "09876b82f11fb8d3dd39a5b5ae835f260862b042",
+        "propsSha256": "060bf8e402b9f3be76c44f1534866e251ab4ac9354ba9df348892c006e8c7581"
       }
     },
     {
@@ -164,7 +219,7 @@
     {
       "request": "@wordpress/editor",
       "exports": ["store"],
-      "selectors": ["getCurrentPostType"],
+      "selectors": ["getCurrentPostType", "getEditorSettings"],
       "source": {
         "path": "packages/editor/src/store/index.js",
         "blob": "a3241a2fc7e1843cf32a6d6b0cced06b74ad5f1d",
@@ -174,6 +229,20 @@
         "path": "packages/editor/src/store/selectors.js",
         "blob": "321c29a0f4ced8c42fa668bc85fb7e9a282b4968",
         "sha256": "736e3f2216f7a1437872f542c3e9dfc9fa4c68bf692a772b0ab30a9766dfee3a"
+      }
+    },
+    {
+      "request": "@wordpress/core-data",
+      "exports": ["useEntityProp"],
+      "source": {
+        "path": "packages/core-data/src/hooks/use-entity-prop.js",
+        "blob": "eefb99d44a279db50e9a9f058db3b41c5f020405",
+        "sha256": "999bbfef8aee5143758b13003df84cfb173c61850af002895d68bf23a1eb1607"
+      },
+      "exportSource": {
+        "path": "packages/core-data/src/hooks/index.ts",
+        "blob": "9843d9a7c2252221a1deba5d27b363729372196f",
+        "sha256": "c92dd3b95f11c4376834ab6b70276466b229434fa00d54e2ec04e9dd77ae0d14"
       }
     }
   ],
@@ -186,6 +255,7 @@
   },
   "mappings": [
     {"request": "@wordpress/components", "handle": "wp-components"},
+    {"request": "@wordpress/core-data", "handle": "wp-core-data"},
     {"request": "@wordpress/data", "handle": "wp-data"},
     {"request": "@wordpress/editor", "handle": "wp-editor"},
     {"request": "@wordpress/element", "handle": "wp-element"},
@@ -197,7 +267,7 @@
     "privateApisAllowed": false,
     "experimentalApisAllowed": false,
     "componentCatalogGeneratedOrCurated": "curated-exact-source-and-published-types",
-    "stringStoreKeyScope": "core/editor/getCurrentPostType-only",
+    "stringStoreKeyScope": "core/editor/getCurrentPostType-and-getEditorSettings-only",
     "unknownPropsAllowed": false,
     "manualRegistrationJavaScriptAllowed": false,
     "npmWorkspaceOnlyVersionResolution": {

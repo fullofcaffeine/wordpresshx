@@ -69,6 +69,7 @@ final class PhpTargetRules {
 		"registerrestroutes",
 		"registerblocks",
 		"enqueueeditorextensions",
+		"editorpostmetasettings",
 		ITEMS_METHOD,
 		BLOCK_WRAPPER_METHOD
 	];

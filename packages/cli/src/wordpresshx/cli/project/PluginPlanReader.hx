@@ -657,7 +657,9 @@ class PluginPlanReader {
 	/**
 		Recheck each `editor` entry as the macro checked it: a sidebar has a
 		valid name that no other sidebar has; a store or an onLoad entry names
-		a static member of the editor package, once.
+		a static member of the editor package, once; a meta panel names a post
+		type of the plugin that has meta and uses the block editor (`editor`
+		support), once, and no sidebar has its editor plugin name.
 	**/
 	static function checkEditor(plan:PluginPlan, context:ProjectContext):Void {
 		final editor = PluginEditorBuild.editorPackage(context);
@@ -667,12 +669,28 @@ class PluginPlanReader {
 			final valid = switch entry.kind {
 				case Sidebar: PluginPlanRules.validEditorPluginName(entry.name);
 				case Store | OnLoad: PluginPlanRules.haxeTypePath(entry.name) && StringTools.startsWith(entry.name, editor + ".");
+				case MetaPanel: Lambda.exists(plan.postTypes,
+						postType -> postType.name == entry.name
+							&& postType.meta.length > 0
+							&& postType.supports.indexOf(SupportsEditor) >= 0);
 			};
 			if (!valid || seen.exists(entry.kind + " " + entry.name)) {
 				invalid(label + " is invalid or listed twice");
 			}
 			seen.set(entry.kind + " " + entry.name, true);
 			sourceRange(entry.location, context, label);
+		}
+		// A meta panel's editor plugin name, which its post type class gives, is no sidebar's.
+		for (entry in plan.editor) {
+			final postType = entry.kind == MetaPanel ? Lambda.find(plan.postTypes, candidate -> candidate.name == entry.name) : null;
+			if (postType == null) {
+				continue;
+			}
+			final simple = postType.className.substr(postType.className.lastIndexOf(".") + 1);
+			final pluginName = PluginPlanRules.metaPanelPluginName(plan.slug, simple);
+			if (seen.exists(Sidebar + " " + pluginName)) {
+				invalid("plugin editor entry sidebar " + pluginName + " has the editor plugin name of the meta panel of " + postType.className);
+			}
 		}
 	}
 

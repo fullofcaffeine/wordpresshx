@@ -457,10 +457,11 @@ jobs:
       - name: Test the lane of blocks that hold blocks
         if: matrix.lane == 'plugins-nested'
         run: bash scripts/scaffold/test-production.sh nested
-      # Typed block supports and block styles in their own WordPress 7.0 site.
-      - name: Test the lane of typed block supports
+      # Typed block supports and block styles, and the block editor's panels for
+      # typed post meta, each in its own WordPress 7.0 site.
+      - name: Test the lanes of typed block supports and meta panels
         if: matrix.lane == 'plugins-supports'
-        run: bash scripts/scaffold/test-production.sh supports
+        run: bash scripts/scaffold/test-production.sh supports panel
       # The content part of the project API test (blocks, the editor, markup,
       # themes, post types, reads and translations; the scaffold lane runs
       # its hooks part), then a classic theme written in Haxe

@@ -82,8 +82,9 @@ def source_records(profile: dict[str, object]) -> list[tuple[str, dict[str, str]
         )
     for api in profile["apis"]:
         remember("gutenberg", api["source"])
-        if "selectorSource" in api:
-            remember("gutenberg", api["selectorSource"])
+        for extra in ("selectorSource", "exportSource"):
+            if extra in api:
+                remember("gutenberg", api[extra])
     handle_source = dict(profile["handleSource"])
     remember(
         "wordpress",
@@ -136,29 +137,39 @@ def verify_metadata(profile: dict[str, object]) -> None:
     }
 
     assert [item["request"] for item in profile["packages"]] == [
+        "@wordpress/core-data",
         "@wordpress/data",
         "@wordpress/editor",
         "@wordpress/plugins",
     ]
     assert [item["tag"] for item in profile["components"]] == [
         "PanelBody",
+        "PluginDocumentSettingPanel",
         "PluginSidebar",
         "PluginSidebarMoreMenuItem",
+        "TextControl",
         "ToggleControl",
     ]
     assert [item["children"] for item in profile["components"]] == [
         "optional",
         "required",
         "required",
+        "required",
+        "forbidden",
         "forbidden",
     ]
     assert [item["request"] for item in profile["apis"]] == [
         "@wordpress/plugins",
         "@wordpress/data",
         "@wordpress/editor",
+        "@wordpress/core-data",
     ]
+    # The two core/editor selectors that the editor bindings read by the store's string key.
+    assert profile["apis"][2]["selectors"] == ["getCurrentPostType", "getEditorSettings"]
+    assert profile["apis"][3]["exports"] == ["useEntityProp"]
     assert profile["mappings"] == [
         {"request": "@wordpress/components", "handle": "wp-components"},
+        {"request": "@wordpress/core-data", "handle": "wp-core-data"},
         {"request": "@wordpress/data", "handle": "wp-data"},
         {"request": "@wordpress/editor", "handle": "wp-editor"},
         {"request": "@wordpress/element", "handle": "wp-element"},
@@ -170,7 +181,7 @@ def verify_metadata(profile: dict[str, object]) -> None:
         item["capabilityId"] for item in profile["admittedCapabilities"]
     ]
     assert capability_ids == sorted(capability_ids)
-    assert len(capability_ids) == len(set(capability_ids)) == 11
+    assert len(capability_ids) == len(set(capability_ids)) == 17
     assert all(
         item["classification"] == "public"
         and item["evidenceStatus"] == "source-verified"
@@ -182,7 +193,7 @@ def verify_metadata(profile: dict[str, object]) -> None:
     assert policy["unknownPropsAllowed"] is False
     assert policy["manualRegistrationJavaScriptAllowed"] is False
     assert policy["stringStoreKeyScope"] == (
-        "core/editor/getCurrentPostType-only"
+        "core/editor/getCurrentPostType-and-getEditorSettings-only"
     )
     assert policy["npmWorkspaceOnlyVersionResolution"] == {
         "scope": "build-input-only-unimported-from-final-bundle",
@@ -290,6 +301,27 @@ def verify_sources(profile: dict[str, object]) -> None:
     assert "default as PluginSidebarMoreMenuItem" in text[
         "packages/editor/src/components/index.js"
     ]
+    assert "default as PluginDocumentSettingPanel" in text[
+        "packages/editor/src/components/index.js"
+    ]
+    assert "const PluginDocumentSettingPanel = ( {" in text[
+        "packages/editor/src/components/plugin-document-setting-panel/index.js"
+    ]
+    assert "export { default as TextControl } from './text-control';" in text[
+        "packages/components/src/index.ts"
+    ]
+    assert "__next40pxDefaultSize?: boolean;" in text[
+        "packages/components/src/text-control/types.ts"
+    ]
+    assert "export default function useEntityProp(" in text[
+        "packages/core-data/src/hooks/use-entity-prop.js"
+    ]
+    assert "export { default as useEntityProp } from './use-entity-prop';" in text[
+        "packages/core-data/src/hooks/index.ts"
+    ]
+    assert "export function getEditorSettings(" in text[
+        "packages/editor/src/store/selectors.js"
+    ]
     assert "export function registerPlugin(" in text[
         "packages/plugins/src/api/index.ts"
     ]
@@ -308,6 +340,7 @@ def verify_sources(profile: dict[str, object]) -> None:
     handles = text["src/wp-includes/assets/script-loader-packages.php"]
     assert handles.count("'editor.js' => array(") == 1
     assert handles.count("'plugins.js' => array(") == 1
+    assert handles.count("'core-data.js' => array(") == 1
 
 
 def main() -> None:
@@ -319,8 +352,8 @@ def main() -> None:
     if not args.metadata_only:
         verify_sources(profile)
     print(
-        "SDK-063 exact editor profile passed: 4 components, "
-        "11 public capabilities, 77 exact WordPress npm packages"
+        "SDK-063 exact editor profile passed: 6 components, "
+        "17 public capabilities, 77 exact WordPress npm packages"
     )
 
 

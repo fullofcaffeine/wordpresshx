@@ -126,6 +126,8 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
         ("scripts/scaffold/test-plugin-block-supports.py", "scripts/scaffold/plugin-block-supports-*"),
         ("plugins-supports",),
     ),
+    # The lane of the block editor's panels for typed post meta runs in the plugins-supports job.
+    (("scripts/scaffold/test-plugin-meta-panel.py", "scripts/scaffold/plugin-meta-panel-*"), ("plugins-supports",)),
     (("scripts/scaffold/test-theme.py", "scripts/scaffold/theme-*"), ("scaffold-theme",)),
     (("scripts/scaffold/test-theme-url-rule.py",), ("scaffold",)),
     # packages/cli/scripts/build.sh runs it, so every lane that builds wphx does.
@@ -172,6 +174,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     (("packages/cli/test/plugin-markup/**",), ("scaffold", "plugins-blocks-markup")),
     (("packages/cli/test/plugin-inner-blocks/**",), ("scaffold", "plugins-nested", "plugins-supports")),
     (("packages/cli/test/plugin-block-supports/**",), ("scaffold", "plugins-supports")),
+    (("packages/cli/test/plugin-meta-panel/**",), ("scaffold", "plugins-supports")),
     (("packages/cli/test/theme/**",), ("scaffold", "scaffold-theme")),
     (
         (
