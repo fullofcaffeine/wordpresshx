@@ -743,6 +743,76 @@ Limits: a style's CSS goes in the block's `style` stylesheet (`inline_style`
 and `style_handle` are not typed); no styles for WordPress's or other
 plugins' blocks.
 
+### Block variations
+
+`variations` of a block declaration is `block.json`'s `variations`
+(`BlockVariations`): an array literal of `{name, title, description, icon,
+attributes, innerBlocks, scope, isActive, isDefault}`, written to
+`block.json` in the order written, with `isDefault` only on the default.
+
+```haxe
+variations: [
+    {name: "note", title: "Note panel", icon: "info", attributes: {tone: "note"},
+        innerBlocks: [Template.block(Paragraph)], isActive: ["tone"], isDefault: true},
+    {name: "quiet", title: "Quiet panel", attributes: {tone: "quiet"}, scope: [Transform], isActive: ["tone"]}
+]
+```
+
+Each value in `attributes` is typed against the block's attributes class, as
+`EditAttributes.set` types a value, and must be a literal or an inline
+constant; an enum value is written as its `@:wpValue` string. `innerBlocks`
+are `Template.block` entries, written as WordPress's `[name, attributes,
+inner blocks]` arrays, and checked by the template rules (`WPX6136`,
+`WPX6137`, `WPX6139`). `scope` is a list of `VariationScope` values:
+`Inserter` (the inserter), `Block` (the variation picker of a block's
+placeholder) and `Transform` (the toolbar's block switcher); a variation
+without `scope` has `Inserter` and `Block`. The editor reads them as the
+pinned Gutenberg (a2a354cf) does: the inserter lists the variations of the
+`inserter` scope and leaves out the block when one of them is the default
+(`getInserterItems`); the active variation, whose title labels the toolbar's
+switcher, is the one whose `isActive` attributes all have the values that its
+`attributes` set, the most of them winning (`getActiveBlockVariation`).
+`variations` is among the profile's allowed metadata keys, as the pinned
+`block.json` schema lists it.
+
+| Code | Mistake |
+| --- | --- |
+| `WPX6036` | One of the mistakes listed below the table. |
+
+`WPX6036` for `variations`:
+
+- `variations` that is not an array literal (`block.json` also takes a PHP
+  file's path, which WordPressHx does not) or is empty;
+- a variation that is not an object literal, sets a key twice, or lacks a
+  `name` or `title`;
+- a key other than `name`, `title`, `description`, `icon`, `attributes`,
+  `innerBlocks`, `scope`, `isActive` and `isDefault`; `category`,
+  `keywords` and `example` are "not typed yet";
+- a `name`, `title`, `description` or `icon` that is not a non-empty string
+  literal, or is single-quoted with `$`; a blank title or description, or
+  one with a control character; an `icon` that is not a Dashicon-style name;
+- in `attributes`, and in the attributes of an `innerBlocks` entry of a
+  plugin block: an attribute that the block does not have, one set twice, a
+  value of another type, and a value that is not a literal or an inline
+  constant;
+- `attributes` that is not an object literal;
+- `scope` that is not an array literal, is empty, names a scope twice, or
+  names something that is not a `VariationScope`;
+- `isActive` that is not an array of string literals or is empty; a name in
+  it that is not an attribute of the block, or that the variation's
+  `attributes` do not set (it would never match); and two variations with
+  the same `isActive` attributes and the same values for them (the editor
+  would show only the first as active);
+- a name written twice, a second `isDefault: true`, and an `isDefault` that
+  is not `true` or `false`.
+
+Limits: `isActive` takes attribute names only (no function, no
+`"query.postType"` path); a variation sets only the block's own attributes,
+not those that supports add, such as `className` or `style`; an
+`innerBlocks` entry gives no attributes to WordPress's blocks; no
+`category`, `keywords` or `example`; no variations for WordPress's or other
+plugins' blocks; and the `Block` scope's picker is not wrapped yet.
+
 ## Typed editor plugins and SlotFill
 
 SDK-063 adds a Haxe-only editor extension on the same exact WordPress 7.0
