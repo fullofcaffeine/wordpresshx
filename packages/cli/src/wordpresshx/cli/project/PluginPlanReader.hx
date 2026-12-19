@@ -775,20 +775,35 @@ class PluginPlanReader {
 			|| !Lambda.exists(context.bootstrap.assetRoots, root -> StringTools.startsWith(path, root + "/"))) {
 			invalid(label + " stylesheet is not the path of a .css file in an asset root");
 		}
+		if (!regularProjectFile(context, path)) {
+			throw new CliFailure("WPHX3508", label + " stylesheet " + path + " is not a regular file of the project", 6, "haxe-typing-and-plan", path, [
+				"Keep the block's stylesheet as an ordinary file, not a symbolic link, named with its exact letter case, in an asset root of wordpress-hx.json."
+			]);
+		}
+	}
+
+	/**
+		Whether `path`, relative to the project root, names a regular file
+		through regular directories, none of them a symbolic link, each name
+		written with its exact letter case (a file system that ignores case
+		would otherwise accept a name that another one refuses), so that wphx
+		reads the project's own file.
+	**/
+	public static function regularProjectFile(context:ProjectContext, path:String):Bool {
 		final parts = path.split("/");
 		var current = context.bootstrap.root;
 		for (index in 0...parts.length) {
+			final names = Fs.existsSync(current) && Fs.lstatSync(current).isDirectory() ? Fs.readdirSync(current) : [];
+			if (names.indexOf(parts[index]) < 0) {
+				return false;
+			}
 			current = Path.join(current, parts[index]);
-			final stats = Fs.existsSync(current) ? Fs.lstatSync(current) : null;
-			final expected = stats != null
-				&& !stats.isSymbolicLink()
-				&& (index == parts.length - 1 ? stats.isFile() : stats.isDirectory());
-			if (!expected) {
-				throw new CliFailure("WPHX3508", label + " stylesheet " + path + " is not a regular file of the project", 6, "haxe-typing-and-plan", path, [
-					"Keep the block's stylesheet as an ordinary file, not a symbolic link, in an asset root of wordpress-hx.json."
-				]);
+			final stats = Fs.lstatSync(current);
+			if (stats.isSymbolicLink() || !(index == parts.length - 1 ? stats.isFile() : stats.isDirectory())) {
+				return false;
 			}
 		}
+		return true;
 	}
 
 	static function sourceRange(range:PluginSourceRange, context:ProjectContext, label:String):Void {

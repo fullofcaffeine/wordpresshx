@@ -125,6 +125,11 @@ class ThemePlanCodec {
 		render: r.field("render", RENDER.codec, template -> template.render)
 	});
 
+	static final EXTERNAL:PlanRecord<ThemeExternalTemplate> = PlanRecord.sorted("theme external template", (r:PlanFields<ThemeExternalTemplate>) -> {
+		slot: r.field("slot", SLOT, template -> template.slot),
+		path: r.field("path", PlanCodec.text, template -> template.path)
+	});
+
 	static final PLAN:PlanRecord<ThemePlan> = PlanRecord.sorted("theme compiler plan", (r:PlanFields<ThemePlan>) -> {
 		r.constant("schema", SCHEMA, "theme plan schema differs from the authenticated project");
 		r.constant("kind", "theme", "theme plan kind differs from the authenticated project");
@@ -143,6 +148,7 @@ class ThemePlanCodec {
 			header: r.field("header", PlanCodec.nullable(RENDER.codec), plan -> plan.header),
 			footer: r.field("footer", PlanCodec.nullable(RENDER.codec), plan -> plan.footer),
 			templates: r.field("templates", PlanCodec.list(TEMPLATE.codec), plan -> plan.templates),
+			externalTemplates: r.field("externalTemplates", PlanCodec.list(EXTERNAL.codec), plan -> plan.externalTemplates),
 			supports: r.field("supports", PlanCodec.list(SUPPORT), plan -> plan.supports),
 			menus: r.field("menus", PlanCodec.list(MENU.codec), plan -> plan.menus)
 		};

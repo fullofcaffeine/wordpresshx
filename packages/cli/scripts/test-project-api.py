@@ -297,7 +297,59 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "TemplateSlotTwice": (
         9,
         "Index",
-        "WPHX8004: Two templates fill `Index` (`index.php`); the first renders with `fixture.markup.ThemeIndex.render`. Fix: Remove one of the two `Templates.of(Index, ...)` entries.",
+        "WPHX8004: Two templates fill `Index` (`index.php`); the first renders with `fixture.markup.ThemeIndex.render`. Fix: Remove one of the two templates of `Index` from `templates`.",
+    ),
+    # Templates.external: a hand-written PHP template for one slot, copied as it is.
+    "TemplateExternalAndGenerated": (
+        13,
+        "Single",
+        "WPHX8004: Two templates fill `Single` (`single.php`); the first renders with `fixture.markup.ThemeSingle.render`, and this one copies the hand-written `assets/templates/single.php`. Fix: Remove one of the two templates of `Single` from `templates`.",
+    ),
+    "TemplateExternalOutside": (
+        11,
+        '"../legacy-theme/single.php"',
+        "WPHX8030: `Templates.external(Single)` path is `../legacy-theme/single.php`, which is outside the project. Fix: Copy the file into an asset root, such as `assets/templates/single.php`.",
+    ),
+    "TemplateExternalNotPhp": (
+        11,
+        '"assets/templates/single.html"',
+        "WPHX8028: `Templates.external(Single)` path is `assets/templates/single.html`, which is not a `.php` file. Fix: Set the path to a `.php` file in an asset root (`assets/` by default; `paths.assetRoots` in `wordpress-hx.json` lists them), such as `assets/templates/single.php`.",
+    ),
+    # These two run with the project's asset roots, as wphx compiles a project.
+    "TemplateExternalOutsideAssets": (
+        11,
+        '"src/templates/single.php"',
+        "WPHX8028: `Templates.external(Single)` path is `src/templates/single.php`, which is outside the asset roots `assets`. Fix: Set the path to a `.php` file in an asset root (`assets/` by default; `paths.assetRoots` in `wordpress-hx.json` lists them), such as `assets/templates/single.php`.",
+    ),
+    "TemplateExternalMissing": (
+        11,
+        '"assets/templates/missing.php"',
+        "WPHX8029: `Templates.external(Single)` path is `assets/templates/missing.php`, which is not a file. Fix: Create `assets/templates/missing.php`, or correct the path.",
+    ),
+    # test/project-api/assets/templates/single.php exists; a file system that ignores case, as macOS's does by
+    # default, also opens it as assets/Templates/Single.php, so the report names the file as it is on disk.
+    "TemplateExternalCase": (
+        11,
+        '"assets/Templates/Single.php"',
+        "WPHX7064: `Templates.external(Single)` path is `assets/Templates/Single.php`, which is named "
+        "`assets/templates/single.php` on disk; wphx requires the exact letter case, as Linux does. "
+        'Fix: Write `"assets/templates/single.php"`.',
+    ),
+    "TemplateExternalBackslash": (
+        11,
+        '"assets\\\\templates\\\\single.php"',
+        "WPHX8028: `Templates.external(Single)` path is `assets\\templates\\single.php`, which separates its folders with `\\`, not `/`. Fix: Set the path to a `.php` file in an asset root (`assets/` by default; `paths.assetRoots` in `wordpress-hx.json` lists them), such as `assets/templates/single.php`.",
+    ),
+    "TemplateExternalPathVariable": (
+        10,
+        "PATH",
+        "WPHX7008: `Templates.external(Single)` path is `PATH`, not a string literal. Fix: Write it as a string literal in "
+        'quotes, such as `"assets/templates/single.php"`.',
+    ),
+    "TemplateExternalOutsideTheme": (
+        7,
+        'Templates.external(Single, "assets/templates/single.php")',
+        "WPHX8011: `Templates.external` is called outside the `templates` of `WordPress.theme`, so it adds no template. Fix: Move this `Templates.external` call into the `templates` array of `WordPress.theme`.",
     ),
     "TemplateIndexPost": (
         8,
@@ -544,6 +596,18 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         8,
         "\"assets/theme.scss\"",
         "WPHX8010: `stylesheet` is `assets/theme.scss`, which is not a relative path of a `.css` file. Fix: Set `stylesheet` to the path of a `.css` file in an asset root, such as `assets/theme.css`.",
+    ),
+    # These two run with the project's asset roots; test/project-api/assets/theme.css exists.
+    "ThemeStylesheetMissing": (
+        8,
+        "\"assets/missing.css\"",
+        "WPHX8010: `stylesheet` is `assets/missing.css`, which is not a file. Fix: Set `stylesheet` to the path of a `.css` file in an asset root, such as `assets/theme.css`.",
+    ),
+    "ThemeStylesheetCase": (
+        8,
+        "\"assets/Theme.css\"",
+        "WPHX7064: `stylesheet` is `assets/Theme.css`, which is named `assets/theme.css` on disk; wphx requires the exact "
+        'letter case, as Linux does. Fix: Write `"assets/theme.css"`.',
     ),
     # The Update URI header names the plugin's own update server. WordPress 5.8+
     # sends every installed plugin to the WordPress.org update check, and
@@ -2496,6 +2560,19 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "the project root, not `file:`. Fix: Set `style` to the path of the block's stylesheet from the project root, "
         'such as `"assets/card.css"`.',
     ),
+    # These two run with the project's asset roots; test/project-api/assets/card.css exists.
+    "BlocksStyleMissing": (
+        15,
+        '"assets/missing.css"',
+        "WPHX7410: `hook-tracer/card` `style` is `assets/missing.css`, which is not a file. "
+        'Fix: Set `style` to the path of the block\'s stylesheet from the project root, such as `"assets/card.css"`.',
+    ),
+    "BlocksStyleCase": (
+        15,
+        '"assets/Card.css"',
+        "WPHX7064: `hook-tracer/card` `style` is `assets/Card.css`, which is named `assets/card.css` on disk; wphx "
+        'requires the exact letter case, as Linux does. Fix: Write `"assets/card.css"`.',
+    ),
     # WordPress gives postId, postType and queryId with their own types and only under their own names.
     "BlocksContextCoreType": (
         5,
@@ -4447,6 +4524,16 @@ FIXTURE_DEFINES = {
         "--macro",
         "wordpresshx.WordPress.checkPrivateCallbacks()",
     ],
+    # wphx gives a project's compile its asset roots; the path of an external template or a stylesheet must be a
+    # file in one of them.
+    "negative.TemplateExternalOutsideAssets": ["-D", "wordpress-hx-asset-roots=assets"],
+    "negative.TemplateExternalMissing": ["-D", "wordpress-hx-asset-roots=assets"],
+    "negative.TemplateExternalCase": ["-D", "wordpress-hx-asset-roots=assets"],
+    "negative.ThemeStylesheetMissing": ["-D", "wordpress-hx-asset-roots=assets"],
+    "negative.ThemeStylesheetCase": ["-D", "wordpress-hx-asset-roots=assets"],
+    "negative.BlocksStyleMissing": ["-D", "wordpress-hx-asset-roots=assets"],
+    "negative.BlocksStyleCase": ["-D", "wordpress-hx-asset-roots=assets"],
+    "fixture.theme.ExternalTheme": ["-D", "wordpress-hx-asset-roots=assets"],
     # WordPress.checkMarkupCallbacks reads only the typed signatures, so the stock
     # compile of the same markup package checks them as the reflaxe.php compile does.
     "negative.ThemeRendersNarrowed": [
@@ -8778,11 +8865,12 @@ def check_content(scratch: Path) -> str:
     block_root_errors = check_block_wrapper_roots(scratch)
     check_i18n_fallback()
     check_positive(scratch, "fixture.theme.Theme", "theme-plan.json", "quiet-press")
+    check_positive(scratch, "fixture.theme.ExternalTheme", "theme-external-plan.json", "quiet-press")
     check_reads_fixture(scratch)
     check_sidebar_hint(scratch)
     check_stub_scan(scratch)
     return (
-        "loader and post type adapter shapes, the theme plan, "
+        "loader and post type adapter shapes, two theme plans, "
         f"{len(STUB_SCAN_CASES) + len(STUB_ORDER_CASES)} stub scan cases, "
         f"positioned warnings of a sidebar post type in quotes: {len(SIDEBAR_HINT_WARNINGS)}, "
         f"{len(BLOCK_ROOT_POSITIVE)} render functions with a block wrapper root and {block_root_errors} without"

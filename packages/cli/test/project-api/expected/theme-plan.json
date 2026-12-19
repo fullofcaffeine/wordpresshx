@@ -3,6 +3,7 @@
     "description": "A quiet reading theme, written in Haxe.",
     "endColumn": 4,
     "endLine": 46,
+    "externalTemplates": [],
     "footer": {
         "className": "fixture.markup.ThemeColophon",
         "endColumn": 3,
