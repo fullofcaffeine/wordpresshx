@@ -8,6 +8,9 @@ the table. The cases:
 - a docs-only change runs only the jobs that every pull request runs;
 - a change under compiler/ runs every lane;
 - a change to scripts/scaffold/test-theme.py runs the theme lane;
+- the project API test runs in the two lanes that run its two parts, the
+  editor entry test in its own lane and in the lanes that import it, and
+  test-production.sh in every lane that calls it;
 - a path that no rule names runs every lane, so the table fails safe;
 - Markdown that a test reads, and Markdown in test data, are not docs;
 - a renamed file counts at its old path and at its new one;
@@ -61,6 +64,26 @@ expect("docs only", lanes("docs/testing-strategy.md", "README.md", "docs/adr/REA
 expect("compiler", lanes("compiler/reflaxe.php/src/reflaxe/php/PhpCompiler.hx"), EVERYTHING)
 # test-production.sh theme runs test-theme.py, in the haxe (scaffold-theme) lane only.
 expect("theme script", lanes("scripts/scaffold/test-theme.py"), {"scaffold-theme"})
+# test-project-api.py hooks runs in haxe (scaffold), test-project-api.py
+# content in haxe (scaffold-theme).
+expect("project API test", lanes("packages/cli/scripts/test-project-api.py"), {"scaffold", "scaffold-theme"})
+# haxe (scaffold-editor) runs test-editor-entry.py; test-display-requests.py,
+# in haxe (scaffold) and imported by the examples lane's checks, imports it.
+expect("editor entry test", lanes("packages/cli/scripts/test-editor-entry.py"), {"scaffold", "scaffold-editor", "examples"})
+expect(
+    "scaffold gate",
+    lanes("scripts/scaffold/test-production.sh"),
+    {
+        "scaffold",
+        "scaffold-core",
+        "plugins-rest-settings",
+        "plugins-blocks-markup",
+        "plugins-nested",
+        "plugins-supports",
+        "scaffold-theme",
+        "scaffold-editor",
+    },
+)
 # No rule names it, so every lane runs.
 expect("unknown path", lanes("brand-new/tool.sh"), EVERYTHING)
 expect("unknown path among docs", lanes("docs/README.md", "brand-new/tool.sh"), EVERYTHING)

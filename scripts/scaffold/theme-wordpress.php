@@ -14,12 +14,22 @@
  *   front page <front> <posts> show the page <front> on the front page, and
  *                              the latest posts on the page <posts>
  *   delete <stylesheet>        delete the theme as Appearance > Themes does
+ *   decorate <post> <page>     give both themes a menu "Main" (the front page,
+ *                              the page <page> and the post <post>) at the
+ *                              primary location and a custom logo, and give
+ *                              the post <post> a featured image, as
+ *                              Appearance > Menus, Customize and the editor do
+ *   registered                 the menu locations and theme supports that the
+ *                              active theme registered on after_setup_theme
+ *   themecheck <stylesheet>    run the Theme Check plugin, copied unactivated
+ *                              to wp-content/plugins/theme-check, against the
+ *                              theme, as its own `wp theme-check run` does
  */
 
 declare(strict_types=1);
 
 if ($argc < 2) {
-	fwrite(STDERR, "usage: theme-wordpress.php serve|install|activate|seed|front|delete ...\n");
+	fwrite(STDERR, "usage: theme-wordpress.php serve|install|activate|seed|front|decorate|registered|delete|themecheck ...\n");
 	exit(2);
 }
 
@@ -204,6 +214,105 @@ if ($mode === 'front') {
 			'pageForPosts' => (int) get_option('page_for_posts'),
 		)
 	);
+	exit(0);
+}
+
+if ($mode === 'registered') {
+	$supports = array();
+	foreach (array('title-tag', 'automatic-feed-links', 'custom-logo', 'post-thumbnails', 'wp-block-styles', 'responsive-embeds', 'custom-header', 'custom-background') as $feature) {
+		$supports[$feature] = current_theme_supports($feature);
+	}
+	$html5 = get_theme_support('html5');
+	wphx_print(
+		array(
+			'stylesheet' => get_stylesheet(),
+			'menus' => get_registered_nav_menus(),
+			'supports' => $supports,
+			'html5' => is_array($html5) ? array_values($html5[0]) : $html5,
+		)
+	);
+	exit(0);
+}
+
+if ($mode === 'decorate') {
+	// As Appearance > Menus does, a menu goes only to a location that the active theme registered.
+	if (!array_key_exists('primary', get_registered_nav_menus())) {
+		fwrite(STDERR, "the active theme registers no primary menu location\n");
+		exit(1);
+	}
+	require_once ABSPATH . 'wp-admin/includes/image.php';
+	require_once ABSPATH . 'wp-admin/includes/nav-menu.php';
+	$post = (int) $argv[2];
+	$page = (int) $argv[3];
+	// One image of WordPress itself in the uploads folder, as the media library keeps an upload.
+	$uploads = wp_upload_dir();
+	$file = $uploads['path'] . '/quiet-press-logo.png';
+	copy(ABSPATH . WPINC . '/images/w-logo-blue.png', $file);
+	$image = wp_insert_attachment(
+		array(
+			'post_mime_type' => 'image/png',
+			'post_title' => 'Quiet Press logo',
+			'post_status' => 'inherit',
+		),
+		$file,
+		0,
+		true
+	);
+	if (is_wp_error($image)) {
+		fwrite(STDERR, $image->get_error_message() . "\n");
+		exit(1);
+	}
+	wp_update_attachment_metadata($image, wp_generate_attachment_metadata($image, $file));
+	set_post_thumbnail($post, $image);
+	$menu = wp_create_nav_menu('Main');
+	if (is_wp_error($menu)) {
+		fwrite(STDERR, $menu->get_error_message() . "\n");
+		exit(1);
+	}
+	$items = array(
+		wp_update_nav_menu_item($menu, 0, array('menu-item-title' => 'Front page', 'menu-item-url' => home_url('/'), 'menu-item-type' => 'custom', 'menu-item-status' => 'publish')),
+		wp_update_nav_menu_item($menu, 0, array('menu-item-object-id' => $page, 'menu-item-object' => 'page', 'menu-item-type' => 'post_type', 'menu-item-status' => 'publish')),
+		wp_update_nav_menu_item($menu, 0, array('menu-item-object-id' => $post, 'menu-item-object' => 'post', 'menu-item-type' => 'post_type', 'menu-item-status' => 'publish')),
+	);
+	// Menu locations and the logo are theme mods, kept for each theme apart: both themes get the same.
+	foreach (array('quiet-press', 'quiet-press-twin') as $stylesheet) {
+		$mods = get_option('theme_mods_' . $stylesheet);
+		$mods = is_array($mods) ? $mods : array();
+		$mods['nav_menu_locations'] = array('primary' => $menu);
+		$mods['custom_logo'] = $image;
+		update_option('theme_mods_' . $stylesheet, $mods);
+	}
+	wphx_print(array('menu' => $menu, 'items' => count(array_filter($items, 'is_int')), 'image' => $image));
+	exit(0);
+}
+
+if ($mode === 'themecheck') {
+	wp_set_current_user(1);
+	require_once WP_PLUGIN_DIR . '/theme-check/checkbase.php';
+	require_once WP_PLUGIN_DIR . '/theme-check/main.php';
+	$theme = wp_get_theme($argv[2]);
+	ob_start();
+	$success = run_themechecks_against_theme($theme, $argv[2]);
+	ob_end_clean();
+	// Each check's messages as the plugin's own WP-CLI command reads them: the type in a <span>, then the text.
+	$messages = array();
+	foreach ($GLOBALS['themechecks'] as $check) {
+		if ($check instanceof themecheck) {
+			foreach ((array) $check->getError() as $message) {
+				$type = '';
+				$text = (string) $message;
+				if (preg_match('/<span[^>]*>(.*?)<\/span>(.*)/s', $text, $parts) === 1) {
+					$type = $parts[1];
+					$text = $parts[2];
+				}
+				$messages[] = array(
+					'type' => trim(rtrim(html_entity_decode(wp_strip_all_tags($type), ENT_QUOTES, 'UTF-8'), ':')),
+					'value' => trim(ltrim(html_entity_decode(wp_strip_all_tags($text), ENT_QUOTES, 'UTF-8'), ': ')),
+				);
+			}
+		}
+	}
+	wphx_print(array('success' => $success, 'messages' => $messages));
 	exit(0);
 }
 

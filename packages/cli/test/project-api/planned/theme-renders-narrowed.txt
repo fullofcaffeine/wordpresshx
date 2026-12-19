@@ -1,2 +1,2 @@
-index fixture.markup.ThemeIndex render {"fields":["link","title"],"kind":"posts","parameter":"posts"} null
-single fixture.markup.ThemeSingle render {"fields":["title"],"kind":"post","parameter":"post"} null
+index fixture.markup.ThemeIndex render {"fields":["link","title"],"kind":"posts","menus":[],"parameter":"posts"} null
+single fixture.markup.ThemeSingle render {"fields":["title"],"kind":"post","menus":[],"parameter":"post"} null

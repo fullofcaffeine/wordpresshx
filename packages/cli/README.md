@@ -1915,6 +1915,16 @@ own names; the error message fills it in.
 | <a id="wphx8015"></a>`WPHX8015` | A template's slot is a misspelt `TemplateSlot` constructor. | Rename `{written}` to `{slot}`. |
 | <a id="wphx8016"></a>`WPHX8016` | A template, header or footer function takes a value that its place does not give. | Remove `{parameter}`. |
 | <a id="wphx8017"></a>`WPHX8017` | A list template's function takes the record of the request before the posts. | Put `{posts}` first: `{signature}`. |
+| <a id="wphx8018"></a>`WPHX8018` | A theme declares a menu location that no header, footer or `NotFound` function reads. | Read it as `final {location}:TemplateTagHtml;` in the record of the header, the footer or `NotFound`, or remove it. |
+| <a id="wphx8019"></a>`WPHX8019` | A template record reads a value that WordPress gives only with a theme support that `supports` does not list. | Add `{support}` to `supports`. |
+| <a id="wphx8020"></a>`WPHX8020` | A menu location's name is not one that a record can read as a field. | Rename `{location}` to `{example}`. |
+| <a id="wphx8021"></a>`WPHX8021` | A theme declares one menu location twice. | Remove the second `MenuLocations.of("{location}", ...)`. |
+| <a id="wphx8022"></a>`WPHX8022` | `MenuLocations.of` is called outside the `menus` of `WordPress.theme`. | Move this `MenuLocations.of` call into the `menus` array of `WordPress.theme`. |
+| <a id="wphx8023"></a>`WPHX8023` | An entry of a theme's `supports` is not a `ThemeSupport` constructor. | Replace `{written}` with one of {choice}. |
+| <a id="wphx8024"></a>`WPHX8024` | A menu location's fallback is not a `MenuFallback` constructor. | Rename `{written}` to `PageList`, or leave `fallback` out. |
+| <a id="wphx8025"></a>`WPHX8025` | A menu location's description is not one line of text that Appearance > Menus can show. | Change the description to `{example}`. |
+| <a id="wphx8026"></a>`WPHX8026` | A site record reads a menu location that `menus` does not declare. | Declare it in `menus` as `MenuLocations.of("{location}", "{description}")`, or remove it. |
+| <a id="wphx8027"></a>`WPHX8027` | A theme's `supports` lists one support twice. | Remove the second `{support}`. |
 
 Retired codes: none.
 <!-- END plugin-error-codes -->
@@ -6449,7 +6459,70 @@ final class Article { // in the markup package
 The theme's slug, folder name and text domain are the project ID. `name`,
 `description`, `version`, `author`, `license`, `namespace` and `updateUri`
 are optional, as for a plugin. WordPress has read `Update URI` for themes
-since 6.1, and the default is `Update URI: false`.
+since 6.1, and the default is `Update URI: false`. `style.css` also gets
+`License URI` for a license wphx knows (`GPL-2.0-or-later`, the default, and
+the other GPL versions and `MIT`) and `Tested up to: 7.0`.
+
+### Theme supports, menus and the logo
+
+`supports` lists the features of WordPress the theme turns on with
+`add_theme_support`, as `ThemeSupport` constructors written in place:
+
+| Constructor | Support | What it gives |
+| --- | --- | --- |
+| `CustomLogo` | `custom-logo` | a logo set in Appearance > Customize, which a site record reads as `customLogo` (`get_custom_logo()`) |
+| `PostThumbnails` | `post-thumbnails` | a featured image for posts, which a post record reads as `thumbnail` (`get_the_post_thumbnail()`) |
+| `OpinionatedBlockStyles` | `wp-block-styles` | the block library's opinionated styles (`wp-block-library-theme`), on the front end and in the editor, besides `wp-block-library`, which always loads |
+| `ResponsiveEmbeds` | `responsive-embeds` | embeds that keep their aspect ratio as the page narrows |
+
+`title-tag`, `automatic-feed-links` and `html5` (core's comment form and list,
+search form, gallery, caption and navigation widgets; WordPress 7.0 no longer
+uses the `script` and `style` arguments) are
+always on. A field that reads a value of a support the theme does not list is
+a compile error at the field (`WPHX8019`), as is a support that is not a
+constructor (`WPHX8023`) or is listed twice (`WPHX8027`).
+
+`menus` lists the menu locations that Appearance > Menus offers, each one
+`MenuLocations.of(location, description, fallback)` call:
+
+```haxe
+WordPress.theme({
+    supports: [CustomLogo, PostThumbnails],
+    menus: [MenuLocations.of("primary", "Primary menu"), MenuLocations.of("footer-menu", "Footer menu", {fallback: PageList})],
+    header: SiteHeader.render,
+    footer: SiteFooter.render,
+    templates: [Templates.of(Index, Listing.render)]
+});
+
+typedef Brand = {final name:String; final homeUrl:ValidatedUrl; final customLogo:TemplateTagHtml; final primary:TemplateTagHtml;}
+
+public static function render(site:Brand):ServerMarkup {
+    return <header class="site-header">{site.customLogo}<a href={site.homeUrl} rel="home">{site.name}</a>{site.primary}</header>;
+}
+```
+
+A record of the header, the footer or `NotFound` reads a location as a field
+of type `TemplateTagHtml` named after it: `primary` as `primary`, and a name of
+lowercase words joined by hyphens, as many PHP themes use, in camel case
+(`footer-menu` as `footerMenu`, `menu-1` as `menu1`). A theme that replaces a
+PHP theme of the same slug keeps its location names, so WordPress keeps the
+menus assigned to them. The reader writes a location with `wp_nav_menu()` in a
+`<nav>` labelled with its description, and `'echo' => false`. While no menu is
+assigned, a location writes nothing, which is wphx's default (`wp_nav_menu()`'s
+own default is the page list), or with `{fallback: PageList}` the site's pages
+(`wp_page_menu()`) in a `<nav>` with the same label. `functions.php` registers
+the locations with `register_nav_menus`, the descriptions translated with the
+theme's text domain (not tested in another language). A location that no record reads is a compile error at its
+`MenuLocations.of` call (`WPHX8018`): no record has a field for it, so no
+template could show its menu. (The check is that a record declares the field;
+whether the markup prints it is the author's.)
+So are a name that cannot be read as a record field, or whose field a value of
+the site, a post or the request already has (`WPHX8020`), a location declared
+twice or two locations read as one field (`WPHX8021`), `MenuLocations.of`
+outside `menus` (`WPHX8022`), a fallback that is not a `MenuFallback`
+constructor (`WPHX8024`), a description that is not one line of text
+(`WPHX8025`), and a field that names no declared location (`WPHX8026`, or
+`WPHX8007` with the location it is close to).
 
 ### Templates and their records
 
@@ -6483,6 +6556,7 @@ template reads:
 | `date` | `String` | every post record | `get_the_date()` |
 | `content` | `PostContent` | every post record | `the_content()`, buffered and written as it is |
 | `postClass` | `String` | every post record | `implode( ' ', get_post_class() )`, the classes `post_class()` writes, for `class={"entry " + post.postClass}` |
+| `thumbnail` | `TemplateTagHtml` | every post record, with `PostThumbnails` | `get_the_post_thumbnail()`, the featured image, empty without one |
 | `pageLinks` | `TemplateTagHtml` | `Single`, `Page` | `wp_link_pages()` for a post split with `<!--nextpage-->`, empty otherwise, written as it is |
 | `comments` | `TemplateTagHtml` | `Single`, `Page` | `comments_template()`, buffered: the generated `comments.php`, written as it is |
 
@@ -6513,8 +6587,9 @@ escaping, as `PostContent` is the HTML of `the_content()`: server HXX writes it
 as it is in element text, refuses it in an attribute, and no string becomes
 one; only the generated reader makes it, and a plugin loader may not return it
 (`WPHX7501`). `NotFound`, the header and the footer take one record of the
-site's values: `name` (`get_bloginfo( 'name' )`), `description` (the tagline)
-and `homeUrl` (`home_url( '/' )`, checked like `link`). reflaxe.php compiles a
+site's values: `name` (`get_bloginfo( 'name' )`), `description` (the tagline),
+`homeUrl` (`home_url( '/' )`, checked like `link`), `customLogo` (with
+`CustomLogo`) and the theme's menu locations (see above). reflaxe.php compiles a
 markup function that takes at least one value, so a template, header or footer
 function that takes nothing is refused (`WPHX8006`).
 
@@ -6586,12 +6661,14 @@ top folder is `<slug>/`, as Appearance > Themes > Add New Theme > Upload Theme
 expects. The theme holds:
 
 - `style.css`: the theme header (`Theme Name`, `Description`, `Version`,
-  `Author`, `License`, `Text Domain`, `Requires at least: 7.0`,
-  `Requires PHP: 7.4`, `Update URI`) and the rule that hides the skip link
+  `Author`, `License`, `License URI` for a known license, `Text Domain`,
+  `Requires at least: 7.0`, `Requires PHP: 7.4`, `Tested up to: 7.0`,
+  `Update URI`) and the rule that hides the skip link
   until it has the keyboard focus;
-- `functions.php`: the functions `setup()`, which turns on `title-tag` and
-  HTML5 markup for core's comment form and list, search form, gallery,
-  caption, styles and scripts, and `enqueue()`, which enqueues `style.css` and
+- `functions.php`: the functions `setup()`, which turns on `title-tag`,
+  `automatic-feed-links`, HTML5 markup for core's comment form and list,
+  search form, gallery, caption and navigation widgets, the
+  declared supports, and registers the menu locations, and `enqueue()`, which enqueues `style.css` and
   then the stylesheet, in the theme's PHP namespace and added on
   `after_setup_theme` and `wp_enqueue_scripts`;
 - `header.php`, which `get_header()` loads: the doctype, `<html>` with
@@ -6625,7 +6702,8 @@ plugin's.
 ### What is checked
 
 `packages/cli/scripts/test-project-api.py` checks the compile errors above and
-the recorded plan of a theme. `packages/hxx/scripts/test-server.sh` checks that
+the recorded plan of a theme, in its `content` part, which `haxe
+(scaffold-theme)` runs before the theme. `packages/hxx/scripts/test-server.sh` checks that
 server HXX writes `PostContent` and `TemplateTagHtml` as they are and refuses
 them in an attribute, as `ServerMarkup`, from a string, from code that skips
 type checking and from a native declaration. `scripts/scaffold/test-theme.py`, the `theme` lane of
@@ -6633,11 +6711,12 @@ type checking and from a native declaration. `scripts/scaffold/test-theme.py`, t
 the theme in `packages/cli/test/theme`, which fills every slot. It compares
 the fourteen generated files with goldens reviewed by hand, the folder and the
 ZIP with a hand-written list, and a second build's ZIP bytes with the
-first's. It rewrites the theme plan with a project macro seven ways (a `*/` in
+first's. It rewrites the theme plan with a project macro nine ways (a `*/` in
 the name, `Index` given one post, an unknown field, the search query in an
 archive's record of the request, a record of the request for the footer and
-for `single.php`, and two parameters of one name) and requires `WPHX3301` and
-nothing written. It puts
+for `single.php`, two parameters of one name, the featured image without
+`post-thumbnails`, and a menu location that no record reads) and requires
+`WPHX3301` and nothing written. It puts
 `SettingsPage.url(Site)` and then `PostTypes.newUrl(Site)` in the footer's
 markup and requires `WPHX7327` and `WPHX7980`: a theme has no settings pages
 or post types of its own. The
@@ -6675,9 +6754,23 @@ In WordPress 7.0 `test-theme.py`:
   keeps the reference of the fourth (as `&#047;`), which the browser decodes
   to `/`;
 - checks where `loop_start`, `loop_end` and `loop_no_results` output lands;
+- checks menus, the logo and a featured image: with no menu assigned, the
+  primary location writes nothing and the footer location its fallback, the
+  pages; with a menu "Main" assigned to the primary location and a logo and a
+  featured image set, as Appearance > Menus, Customize and the editor do,
+  the front page, a post and the 404 page show them, each in the same HTML as
+  the twin's `wp_nav_menu()`, `the_custom_logo()` and `the_post_thumbnail()`;
+- runs the Theme Check plugin of WordPress.org's theme review (20260901,
+  downloaded through `scripts/ci/fetch.sh` and checked against its pinned
+  SHA-256) against the installed theme, and requires exactly the REQUIRED
+  and WARNING items listed in the limits below;
+- checks what WordPress registered for the generated theme and the twin on
+  `after_setup_theme`: both menu locations with their descriptions, the
+  supports, and HTML5's list, which rendering alone does not show;
 - checks that `WP_DEBUG` reports no notice;
 - runs axe-core 4.10.2 in Chromium on the front page, with its pagination,
-  and a post, with its comments and comment form, at 1280 and 390 pixels: no serious or critical WCAG 2 A/AA violation, the skip link
+  menu and logo, and a post, with its featured image, comments and comment
+  form, at 1280 and 390 pixels: no serious or critical WCAG 2 A/AA violation, the skip link
   on the first Tab, no sideways overflow, and the landmarks in the order
   header, main, footer;
 - deletes the theme and finds its folder gone.
@@ -6715,14 +6808,25 @@ Limits:
 - there is no `get_template_part()`: templates share markup through ordinary
   Haxe functions of the markup package, which the compiler checks like any
   other call, instead of a file name and an untyped `$args` array;
-- no menus or custom logo (the next theme slice);
-- no theme supports besides `title-tag` and `html5`;
+- Theme Check reports three REQUIRED items and one WARNING. For the WordPress.org directory a theme needs a `readme.txt` with a copyright notice, a `screenshot.png`, and no `Update URI` header. wphx cannot add or remove these yet, so the ZIP must be edited by hand (`wordpresshx-sdk-083.9`). wphx writes `Update URI: false` on purpose, so that
+  WordPress never offers a directory theme of the same slug as an update of a
+  theme installed from its ZIP. Theme Check (20260901) also reports
+  eighteen RECOMMENDED items, such as `Theme URI`, a custom header and
+  background, an editor style, block patterns and the `.alignleft` style
+  classes, which it prints but does not compare;
+- menus are read only in the records of the header, the footer and
+  `NotFound`, with `wp_nav_menu()`'s other arguments (depth, classes, walker)
+  left at WordPress's defaults;
+- `CustomLogo` takes no size or flex options, and the theme registers no image
+  size, so its stylesheet must size `.custom-logo` and the featured image
+  (`.wp-post-image`); there is no custom header or background, editor style,
+  or block patterns;
 - no widgets or sidebars;
 - no external PHP templates (`Template.external`);
 - no typed slots for a plugin's post types and taxonomies
   (`wordpresshx-5uw`);
 - no theme hooks (`wordpresshx-c9v`);
-- no Theme Check run yet; all of these continue in `wordpresshx-sdk-083`;
+- external templates continue in `wordpresshx-sdk-083`;
 - the theme is checked on PHP 8.4 only, although its header says
   `Requires PHP: 7.4`.
 
