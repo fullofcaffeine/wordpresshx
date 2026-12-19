@@ -466,10 +466,12 @@ jobs:
       # its hooks part), then a classic theme written in Haxe
       # (wordpresshx-sdk-083): built, installed from its ZIP and read in
       # WordPress 7.0 and Chromium. The screenshots are for a reviewer to
-      # look at; no step compares them.
+      # look at; no step compares them. The theme lane also checks a hand-written
+      # single.php (Templates.external) and runs the root README's theme commands
+      # (the step took 6 min 55 s before those, in #164).
       - name: Test the project API content part and the Haxe theme lane
         if: matrix.lane == 'scaffold-theme'
-        timeout-minutes: 10
+        timeout-minutes: 13
         env:
           WORDPRESSHX_THEME_SCREENSHOTS: ${{ runner.temp }}/theme-screenshots
         run: bash scripts/scaffold/test-production.sh api-content theme
