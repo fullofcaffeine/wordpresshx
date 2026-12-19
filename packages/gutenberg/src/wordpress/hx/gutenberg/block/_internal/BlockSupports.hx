@@ -35,6 +35,7 @@ private typedef WrittenField = {
 	`Grid` or `Center` typed without an expected type would resolve to a class
 	of the plugin with that name first, or to nothing.
 **/
+@:allow(wordpress.hx.gutenberg.block._internal.BlockVariations)
 class BlockSupports {
 	static inline final PACKAGE = "wordpress.hx.gutenberg.block.";
 
@@ -317,9 +318,9 @@ class BlockSupports {
 		The value that the name `expression` stands for among the values of
 		the enum abstract `abstractName`: `Flex`, `LayoutType.Flex` or the
 		abstract's full path. Another expression, or a name that the
-		abstract does not have, is an error that starts with `subject`.
+		abstract does not have, is the error `code` that starts with `subject`.
 	**/
-	static function enumValue(expression:Expr, abstractName:String, subject:String, alternative:String):String {
+	static function enumValue(expression:Expr, abstractName:String, subject:String, alternative:String, code:String = "WPX6029"):String {
 		final names = values(abstractName);
 		final name = switch expression.expr {
 			case EConst(CIdent(name)): name;
@@ -331,7 +332,7 @@ class BlockSupports {
 		if (value == null) {
 			final ordered = [for (name in names.keys()) name];
 			ordered.sort((left, right) -> order(abstractName).indexOf(left) - order(abstractName).indexOf(right));
-			return fail("WPX6029",
+			return fail(code,
 				(subject.length == 0 ? "`" + ExprTools.toString(expression) + "`" : subject + " `" + ExprTools.toString(expression) + "`")
 				+ ", which is not a `"
 				+ abstractName

@@ -52,6 +52,7 @@ class BlockOptions {
 		"providesContext",
 		"supports",
 		"styles",
+		"variations",
 		"assets"
 	];
 
@@ -244,6 +245,7 @@ class BlockOptions {
 		final providesContext = fields.exists("providesContext") ? contextProviders(fields.get("providesContext"), attributes) : [];
 		final supports = fields.exists("supports") ? supportsValue(profile, fields.get("supports")) : null;
 		final styles = fields.exists("styles") ? BlockStyles.parse(fields.get("styles"), supports, name) : null;
+		final variations = fields.exists("variations") ? BlockVariations.parse(fields.get("variations"), attributes, name) : null;
 		final layoutExpr = fields.exists("supports") ? objectFields(fields.get("supports")).get("layout") : null;
 		final assets = resolveAssets(name);
 
@@ -266,6 +268,8 @@ class BlockOptions {
 			providesContext: providesContext,
 			supports: supports,
 			styles: styles,
+			variations: variations == null ? null : variations.json,
+			variationTemplates: variations == null ? [] : variations.templates,
 			layoutSupport: layoutExpr == null || isFalse(layoutExpr) ? null : layoutExpr.pos,
 			attributes: attributes,
 			assets: assets,

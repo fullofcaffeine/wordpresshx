@@ -2,6 +2,7 @@ package wordpress.hx.gutenberg.block._internal;
 
 #if macro
 import haxe.macro.Expr.Position;
+import haxe.macro.Type;
 import wordpress.hx.build._internal.JsonValue;
 
 typedef BlockProfile = {
@@ -49,6 +50,12 @@ typedef BlockAttribute = {
 	final htmlAttribute:Null<String>;
 	final role:Null<String>;
 	final defaultValue:Null<AttributeDefault>;
+
+	/** The field's Haxe type, against which a value written for the attribute is checked. */
+	final fieldType:Type;
+
+	/** For an enum attribute, the `@:wpValue` string of each constructor, by name. */
+	final enumNames:Map<String, String>;
 }
 
 typedef BlockDraft = {
@@ -70,6 +77,12 @@ typedef BlockDraft = {
 	/** The block's styles, as `block.json`'s `styles` writes them; null when it declares none. */
 	final styles:Null<JsonValue>;
 
+	/** The block's variations, as `block.json`'s `variations` writes them; null when it declares none. */
+	final variations:Null<JsonValue>;
+
+	/** The inner blocks of each variation that gives some, for the checks after typing. */
+	final variationTemplates:Array<VariationTemplate>;
+
 	/** Where `supports.layout` is written, when it is not `false`: the block then lays out the blocks it holds. */
 	final layoutSupport:Null<Position>;
 
@@ -85,6 +98,21 @@ typedef BlockDraft = {
 **/
 typedef AllowedBlocks = {
 	final blocks:Array<BlockReference>;
+	final position:Position;
+}
+
+/** One entry of a template, or of a variation's inner blocks: the block it names, where, and the entries it holds. */
+typedef TemplateEntry = {
+	final name:String;
+	final classPath:Null<String>;
+	final position:Position;
+	final children:Array<TemplateEntry>;
+}
+
+/** The inner blocks that a block's variation `variation` gives it, written at `position`. */
+typedef VariationTemplate = {
+	final variation:String;
+	final entries:Array<TemplateEntry>;
 	final position:Position;
 }
 

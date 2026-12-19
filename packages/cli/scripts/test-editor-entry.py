@@ -746,6 +746,197 @@ NEGATIVE_CASES.update(
             "WPX6035: `styles` needs the block's `className` attribute, which `supports: {customClassName: false}` "
             "removes, so a chosen style is not saved. Fix: Remove `customClassName: false`, or remove `styles`.",
         ),
+        # Block variations (block.json's variations): typed attributes, inner blocks as a Template, scope and isActive.
+        "shop.VariationsUnknownAttribute": (
+            "shop/VariationsUnknownAttribute.hx",
+            23,
+            "WPX6036: A block variation's `attributes` set `tones`, which is not an attribute of `shop/deck`. Fix: Name "
+            "`columns`, `framed` or `tone`.",
+        ),
+        "shop.VariationsAttributeType": (
+            "shop/VariationsAttributeType.hx",
+            23,
+            "WPX6036: A block variation sets `columns` to `\"two\"`, a `String`, but `columns` of `shop/deck` is an `Int`. "
+            "Fix: Write an `Int`.",
+        ),
+        "shop.VariationsAttributeValue": (
+            "shop/VariationsAttributeValue.hx",
+            23,
+            "WPX6036: A block variation sets `tone` to `\"no\" + \"te\"`, which is not a literal: `block.json` holds the "
+            "value as written. Fix: Write a literal or an inline constant.",
+        ),
+        "shop.VariationsAttributesNotObject": (
+            "shop/VariationsAttributesNotObject.hx",
+            23,
+            "WPX6036: A block variation's `attributes` are `[\"tone\"]`, not an object literal. Fix: Write them in the "
+            "declaration, as in `attributes: {columns: 1}`.",
+        ),
+        "shop.VariationsAttributeTwice": (
+            "shop/VariationsAttributeTwice.hx",
+            23,
+            "WPX6036: A block variation's `attributes` set `tone` twice. Fix: Remove one of them.",
+        ),
+        "shop.VariationsScopeNotArray": (
+            "shop/VariationsScopeNotArray.hx",
+            23,
+            "WPX6036: A variation's `scope` is `Inserter`, not an array literal. Fix: Write `scope: [Inserter]`.",
+        ),
+        "shop.VariationsTwice": (
+            "shop/VariationsTwice.hx",
+            25,
+            "WPX6036: `variations` names the variation `notes` twice. Fix: Remove one of them, or rename one.",
+        ),
+        "shop.VariationsTwoDefaults": (
+            "shop/VariationsTwoDefaults.hx",
+            25,
+            "WPX6036: `variations` makes both `notes` and `quiet` the default variation, but a block has only one. Fix: "
+            "Keep `isDefault: true` on one of them.",
+        ),
+        "shop.VariationsActiveUnknown": (
+            "shop/VariationsActiveUnknown.hx",
+            28,
+            "WPX6036: `isActive` names `tones`, which is not an attribute of `shop/deck`. Fix: Name `columns`, `framed` "
+            "or `tone`.",
+        ),
+        "shop.VariationsActiveUnset": (
+            "shop/VariationsActiveUnset.hx",
+            28,
+            "WPX6036: `isActive` names `columns`, which the variation's `attributes` do not set, so the editor never "
+            "shows `notes` as active. Fix: Set `columns` in `attributes`, or remove it from `isActive`.",
+        ),
+        "shop.VariationsActiveNotArray": (
+            "shop/VariationsActiveNotArray.hx",
+            28,
+            "WPX6036: `isActive` is `\"tone\"`, not an array of attribute names. Fix: Write `isActive: [\"tone\"]`.",
+        ),
+        "shop.VariationsActiveTwice": (
+            "shop/VariationsActiveTwice.hx",
+            28,
+            "WPX6036: `isActive` names `tone` twice. Fix: Remove one of them.",
+        ),
+        "shop.VariationsActiveSame": (
+            "shop/VariationsActiveSame.hx",
+            34,
+            "WPX6036: The variations `notes` and `loud` give their `isActive` attributes (`tone`) the same values, so the "
+            "editor never shows `loud` as active: it shows the first that matches. Fix: Give `loud` another value for one "
+            "of them, or name another attribute that it sets in its `isActive`.",
+        ),
+        "shop.VariationsActiveEmpty": (
+            "shop/VariationsActiveEmpty.hx",
+            28,
+            "WPX6036: `isActive` is empty, so the editor never shows `notes` as active. Fix: Name the attributes that "
+            "tell it, as in `isActive: [\"tone\"]`, or remove `isActive`.",
+        ),
+        "shop.VariationsTemplateAllowed": (
+            "shop/VariationsTemplateAllowed.hx",
+            23,
+            "WPX6139: WordPressHx requires every block of a template to be one that the editor lets an author insert there: "
+            "the variation `quoted` of `shop/deck` puts `core/quote` in `shop/deck`, whose `allowedBlocks` leaves it out. "
+            "Fix: Add `Quote` to `allowedBlocks` of `Deck`, or remove it from the variation's `innerBlocks`.",
+        ),
+        "shop.VariationsTemplateAttribute": (
+            "shop/VariationsTemplateAttribute.hx",
+            24,
+            "WPX6036: `Template.block`'s `attributes` set `txt`, which is not an attribute of `shop/note`. Fix: Name `text`.",
+        ),
+        "shop.VariationsTemplateAttributeTwice": (
+            "shop/VariationsTemplateAttributeTwice.hx",
+            24,
+            "WPX6036: `Template.block` sets `text` twice. Fix: Remove one of them.",
+        ),
+        "shop.VariationsTemplateEntry": (
+            "shop/VariationsTemplateEntry.hx",
+            23,
+            "WPX6136: The template entry `[\"shop/note\"]` is not a `Template.block` call. Fix: Write each entry as "
+            "`Template.block(Card, {title: \"First\"})`.",
+        ),
+        "shop.VariationsNoInnerBlocks": (
+            "shop/VariationsNoInnerBlocks.hx",
+            16,
+            "WPX6137: The variation `pair` of `shop/note` gives it inner blocks, but no edit view calls "
+            "`InnerBlocksProps.edit` with the props of `shop/note`, so it holds none. Fix: Spread "
+            "`InnerBlocksProps.edit(props, BlockProps.edit({}))` on an element of the edit view of `Note`, or remove `innerBlocks`.",
+        ),
+        "shop.VariationsScope": (
+            "shop/VariationsScope.hx",
+            23,
+            "WPX6036: A variation's `scope` names `Sidebar`, which is not a `VariationScope`. Fix: Write `Inserter`, "
+            "`Block` or `Transform`.",
+        ),
+        "shop.VariationsScopeEmpty": (
+            "shop/VariationsScopeEmpty.hx",
+            23,
+            "WPX6036: A variation's `scope` is empty, so the editor offers `notes` nowhere. Fix: Name where, as in "
+            "`scope: [Inserter]`, or remove `scope`.",
+        ),
+        "shop.VariationsScopeTwice": (
+            "shop/VariationsScopeTwice.hx",
+            23,
+            "WPX6036: A variation's `scope` names `Inserter` twice. Fix: Remove one of them.",
+        ),
+        "shop.VariationsKey": (
+            "shop/VariationsKey.hx",
+            23,
+            "WPX6036: A block variation's `keywords` is not typed yet. Fix: Remove `keywords`.",
+        ),
+        "shop.VariationsTypo": (
+            "shop/VariationsTypo.hx",
+            23,
+            "WPX6036: A block variation has no `titel`: WordPressHx takes `name`, `title`, `description`, `icon`, "
+            "`attributes`, `innerBlocks`, `scope`, `isActive` and `isDefault`. Fix: Remove `titel`, or rename it to one of them.",
+        ),
+        "shop.VariationsKeyTwice": (
+            "shop/VariationsKeyTwice.hx",
+            23,
+            "WPX6036: A block variation sets `title` twice. Fix: Remove one of them.",
+        ),
+        "shop.VariationsNoTitle": (
+            "shop/VariationsNoTitle.hx",
+            23,
+            "WPX6036: A block variation needs a `name` and a `title`. Fix: Write `{name: \"wide\", title: \"Wide\"}`.",
+        ),
+        "shop.VariationsTitle": (
+            "shop/VariationsTitle.hx",
+            23,
+            "WPX6036: A block variation's `title` is `\" \"`: the inserter shows it, so it needs a word and no control "
+            "character. Fix: Write the title, as in `title: \"Wide\"`.",
+        ),
+        "shop.VariationsName": (
+            "shop/VariationsName.hx",
+            23,
+            "WPX6036: A block variation's `name` is `Deck`, not a non-empty string literal. Fix: Write it in the "
+            "declaration, as in `name: \"wide\"`.",
+        ),
+        "shop.VariationsIcon": (
+            "shop/VariationsIcon.hx",
+            23,
+            "WPX6036: A block variation's `icon` is `\"Index Card\"`, not a Dashicon name. Fix: Write the name in "
+            "lowercase with `-`, as in `icon: \"index-card\"`.",
+        ),
+        "shop.VariationsDefaultValue": (
+            "shop/VariationsDefaultValue.hx",
+            23,
+            "WPX6036: A block variation's `isDefault` is `\"yes\"`, not `true` or `false`. Fix: Write `isDefault: "
+            "true`, or leave it out.",
+        ),
+        "shop.VariationsEmpty": (
+            "shop/VariationsEmpty.hx",
+            23,
+            "WPX6036: `variations` is empty. Fix: Declare the variations, or remove `variations`.",
+        ),
+        "shop.VariationsNotArray": (
+            "shop/VariationsNotArray.hx",
+            23,
+            "WPX6036: `variations` is `\"variations.php\"`, not an array literal: WordPressHx writes the variations "
+            "into `block.json` and does not take a PHP file of them. Fix: Write `variations: [{name: \"wide\", title: "
+            "\"Wide\"}, ...]`.",
+        ),
+        "shop.VariationsNotObject": (
+            "shop/VariationsNotObject.hx",
+            23,
+            "WPX6036: A block variation is `\"notes\"`, not an object literal. Fix: Write `{name: \"wide\", title: "
+            "\"Wide\"}`.",
+        ),
         "shop.NestedTemplateEntry": (
             "shop/editor/TemplateEntryViews.hx",
             13,
@@ -770,6 +961,52 @@ COMPILING_CASES: dict[str, dict[str, dict[str, object]]] = {
     "shop.StylesSite": {
         "rack": {"styles": [{"name": "plain", "label": "Plain", "isDefault": True}, {"name": "framed_box-2", "label": "Framed box"}]},
         "banner": {"styles": [{"name": "wide", "label": "Wide"}, {"name": "default", "label": "Default", "isDefault": True}]},
+    },
+    # Block variations as block.json writes them (schemas/json/block.json): attributes as JSON values of the blocks'
+    # attribute types (an enum as its @:wpValue string), inner blocks as [name], [name, attributes] or [name, attributes,
+    # inner blocks], scope as strings; for static blocks and a dynamic banner.
+    "shop.VariationsSite": {
+        "deck": {
+            "allowedBlocks": ["shop/note", "core/paragraph", "core/heading"],
+            "variations": [
+                {
+                    "name": "notes",
+                    "title": "Note deck",
+                    "description": "A deck of two notes.",
+                    "icon": "index-card",
+                    "attributes": {"tone": "note", "columns": 2, "framed": True},
+                    "innerBlocks": [["shop/note", {"text": "First"}], ["shop/note"]],
+                    "isActive": ["tone"],
+                    "isDefault": True,
+                },
+                {"name": "quiet", "title": "Quiet deck", "attributes": {"tone": "quiet"}, "scope": ["transform"], "isActive": ["tone"]},
+                {
+                    "name": "headed",
+                    "title": "Headed deck",
+                    "attributes": {"tone": "headed", "columns": 1},
+                    "innerBlocks": [["core/heading"], ["core/paragraph", {}, []]],
+                    "scope": ["inserter", "block"],
+                    "isActive": ["tone", "columns"],
+                },
+            ],
+        },
+        "gauge": {
+            "variations": [
+                {
+                    "name": "alert",
+                    "title": "Alert gauge",
+                    "attributes": {"accent": "alert", "ratio": -0.25, "offset": -3, "marks": [1, -2, 3]},
+                    "isActive": ["accent"],
+                },
+                {
+                    "name": "tilted",
+                    "title": "Tilted alert gauge",
+                    "attributes": {"accent": "alert", "ratio": 1.5, "marks": []},
+                    "isActive": ["accent", "ratio"],
+                },
+            ]
+        },
+        "banner": {"variations": [{"name": "sale", "title": "Sale banner", "attributes": {"headline": "Half price"}, "scope": ["inserter"]}]},
     },
     # Typed supports as block.json writes them, hand-written from the pinned schema (schemas/json/block.json): the layout's
     # type and its properties under "default", its allow settings beside it, and spacing sides or axes as arrays.
@@ -1136,7 +1373,9 @@ def main() -> None:
                     path = scratch / entry_point / "metadata/blocks" / directory / "block.json"
                     metadata = json.loads(path.read_text(encoding="utf-8"))
                     found = {
-                        key: metadata[key] for key in ("parent", "ancestor", "allowedBlocks", "supports", "styles") if key in metadata
+                        key: metadata[key]
+                        for key in ("parent", "ancestor", "allowedBlocks", "supports", "styles", "variations")
+                        if key in metadata
                     }
                     if found != relations:
                         raise SystemExit(f"{entry_point}: block.json of shop/{directory} has {found}, expected {relations}")

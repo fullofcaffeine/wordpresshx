@@ -8,6 +8,9 @@ import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockDraft;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockReference;
+import wordpress.hx.gutenberg.block._internal.BlockModel.TemplateEntry;
+import wordpress.hx.build._internal.JsonValue;
+import wordpress.hx.build._internal.JsonValue.JsonField;
 
 /**
 	One `InnerBlocksProps.edit` or `InnerBlocksProps.save` call, by the
@@ -50,13 +53,6 @@ private enum WrapperClass {
 	`name` is empty for a plugin block that the entry named before
 	`WordPress.plugin` declared the blocks (`BlockReferences.resolve`).
 **/
-private typedef TemplateEntry = {
-	final name:String;
-	final classPath:Null<String>;
-	final position:Position;
-	final children:Array<TemplateEntry>;
-}
-
 /** The template of one `InnerBlocksProps.edit` call. */
 private typedef ContainerTemplate = {
 	final attributesClass:String;
@@ -365,7 +361,33 @@ class InnerBlocksBuilder {
 			if (owner == null) {
 				continue;
 			}
-			checkEntries(owner.name, {name: owner.name, block: owner}, resolvedEntries(template.entries), byName, shown);
+			checkEntries("the template of `" + owner.name + "`", "the template", {name: owner.name, block: owner}, resolvedEntries(template.entries), byName,
+				shown);
+		}
+		for (block in blocks) {
+			for (template in block.metadata.variationTemplates) {
+				if (template.entries.length == 0) {
+					continue;
+				}
+				final source = "the variation `" + template.variation + "` of `" + block.name + "`";
+				if (!shown.exists(block.name)) {
+					fail("WPX6137",
+						"The variation `"
+						+ template.variation
+						+ "` of `"
+						+ block.name
+						+ "` gives it inner blocks, but no edit view calls `InnerBlocksProps.edit` with the props of `"
+						+ block.name
+						+ "`, so it holds none",
+						"Spread `InnerBlocksProps.edit(props, BlockProps.edit({}))` on an element of the edit view of `"
+						+ simpleName(block.attributesClass)
+						+ "`"
+						+ renderTakesContent(block)
+						+ ", or remove `innerBlocks`",
+						template.position);
+				}
+				checkEntries(source, "the variation's `innerBlocks`", {name: block.name, block: block}, resolvedEntries(template.entries), byName, shown);
+			}
 		}
 	}
 
@@ -439,11 +461,9 @@ class InnerBlocksBuilder {
 		lists are not known, so only the plugin's lists count. `ancestor` is
 		not checked: the blocks around the template's block are not known.
 	**/
-	static function checkEntries(root:String, container:Container, entries:Array<TemplateEntry>, byName:Map<String, RegisteredBlock>,
+	static function checkEntries(source:String, remove:String, container:Container, entries:Array<TemplateEntry>, byName:Map<String, RegisteredBlock>,
 			shown:Map<String, InnerBlocksUse>):Void {
-		final rule = "WordPressHx requires every block of a template to be one that the editor lets an author insert there: the template of `"
-			+ root
-			+ "` puts `";
+		final rule = "WordPressHx requires every block of a template to be one that the editor lets an author insert there: " + source + " puts `";
 		for (entry in entries) {
 			final block = entry.classPath == null ? null : byName.get(entry.name);
 			final allowedBlocks = container.block == null ? null : container.block.metadata.allowedBlocks;
@@ -466,7 +486,8 @@ class InnerBlocksBuilder {
 						+ BlockReferences.writtenName(container.name)
 						+ "` to `parent` of `"
 						+ written
-						+ "`, or remove it from the template",
+						+ "`, or remove it from "
+						+ remove,
 						entry.position);
 				}
 				if (allowed != null) {
@@ -479,7 +500,8 @@ class InnerBlocksBuilder {
 						+ written
 						+ "` to `allowedBlocks` of `"
 						+ BlockReferences.writtenName(container.name)
-						+ "`, or remove it from the template",
+						+ "`, or remove it from "
+						+ remove,
 						entry.position);
 				}
 				fail("WPX6139", rule
@@ -493,15 +515,15 @@ class InnerBlocksBuilder {
 					+ BlockReferences.writtenName(container.name)
 					+ "` to `parent` of `"
 					+ written
-					+ "`, or remove it from the template",
-					entry.position);
+					+ "`, or remove it from "
+					+ remove, entry.position);
 			}
 			if (entry.children.length > 0) {
 				if (block != null && !shown.exists(block.name)) {
 					fail("WPX6137",
-						"The template of `"
-						+ root
-						+ "` gives `"
+						source.substr(0, 1).toUpperCase()
+						+ source.substr(1)
+						+ " gives `"
 						+ entry.name
 						+ "` blocks of its own, but no edit view calls `InnerBlocksProps.edit` with the props of `"
 						+ entry.name
@@ -513,7 +535,7 @@ class InnerBlocksBuilder {
 						+ ", or remove the inner entries",
 						entry.position);
 				}
-				checkEntries(root, {name: entry.name, block: block}, entry.children, byName, shown);
+				checkEntries(source, remove, {name: entry.name, block: block}, entry.children, byName, shown);
 			}
 		}
 	}
@@ -527,10 +549,35 @@ class InnerBlocksBuilder {
 		};
 	}
 
-	/** `Template.block(reference, ?attributes, ?children)`, as written, and WordPress's template entry for it. */
-	static function templateEntry(expression:Expr):{final native:Expr; final entry:TemplateEntry;} {
+	/**
+		The inner blocks of a block variation (`innerBlocks`): `Template.block`
+		entries, as a template takes them, written to `block.json` as
+		WordPress's nested `[name, attributes, inner blocks]` arrays. An
+		entry's attributes are values that `block.json` holds as written.
+	**/
+	public static function variationTemplate(expression:Expr):{final json:JsonValue; final entries:Array<TemplateEntry>;} {
+		final items:Array<JsonValue> = [];
+		final entries:Array<TemplateEntry> = [];
+		for (item in templateItems(expression, "The `innerBlocks` of a variation")) {
+			final built = templateEntry(item, true);
+			items.push(built.json ?? ArrayValue([]));
+			entries.push(built.entry);
+		}
+		return {json: ArrayValue(items), entries: entries};
+	}
+
+	/**
+		`Template.block(reference, ?attributes, ?children)`, as written, and
+		WordPress's template entry for it: an expression for a view, or, with
+		`json`, its `block.json` form too.
+	**/
+	static function templateEntry(expression:Expr, json:Bool = false):{final native:Expr; final entry:TemplateEntry; final json:Null<JsonValue>;} {
 		final arguments = switch unwrap(expression).expr {
-			case ECall({expr: EField(owner, "block")}, arguments) if (isTemplateClass(owner)): arguments;
+			// Block metadata is written where `WordPress.plugin` is, whose `wordpresshx.WordPress` import brings a theme's
+			// `Template`; there `Template.block` is read by name, as the other names of block metadata are.
+			case ECall({expr: EField(owner, "block")}, arguments) if (isTemplateClass(owner)
+				|| (json && TEMPLATE_NAMES.contains(ExprTools.toString(owner)))):
+				arguments;
 			case _: fail("WPX6136", "The template entry `" + ExprTools.toString(expression) + "` is not a `Template.block` call",
 					"Write each entry as `Template.block(Card, {title: \"First\"})`", expression.pos);
 		};
@@ -543,6 +590,7 @@ class InnerBlocksBuilder {
 			requireDeclaredBlocks();
 		}
 		var attributes:Expr = macro @:pos(expression.pos) {};
+		final attributesJson:Array<JsonField> = [];
 		if (arguments.length > 1 && !isNullLiteral(arguments[1])) {
 			final written = arguments[1];
 			final values = switch written.expr {
@@ -562,6 +610,15 @@ class InnerBlocksBuilder {
 						"Remove the attributes, as in `Template.block("
 						+ BlockReferences.writtenName(resolved.name)
 						+ ")`", written.pos);
+				}
+			} else if (json) {
+				final declared = BlockAttributeDeriver.derive(Context.parse(classPath, arguments[0].pos));
+				for (value in values) {
+					// `block.json` holds the attributes as a JSON object, which has each name once.
+					if (Lambda.exists(attributesJson, done -> done.name == value.field)) {
+						fail("WPX6036", "`Template.block` sets `" + value.field + "` twice", "Remove one of them", value.expr.pos);
+					}
+					attributesJson.push({name: value.field, value: BlockVariations.attributeValue(declared, resolved.name, value, "`Template.block`")});
 				}
 			} else {
 				final owner = switch Context.getType(classPath) {
@@ -584,16 +641,28 @@ class InnerBlocksBuilder {
 		}
 		final name = resolved.name;
 		final children:Array<TemplateEntry> = [];
+		// In block.json an entry without attributes or inner blocks is [name]: WordPress decodes block.json into PHP arrays, which
+		// give the editor an empty object as `[]`, and createBlock takes missing attributes as none.
+		final entryJson:Array<JsonValue> = [StringValue(name)];
+		final givesChildren = arguments.length > 2 && !isNullLiteral(arguments[2]);
+		if (attributesJson.length > 0 || givesChildren) {
+			entryJson.push(ObjectValue(attributesJson));
+		}
 		// Without inner blocks the entry is [name, attributes]: an empty list would remove the blocks that the block holds
 		// wherever WordPress applies the template again (TemplateBlock).
 		var native = macro @:pos(expression.pos) @:privateAccess wordpress.hx.gutenberg.block._internal.TemplateBlock.of($v{name}, $attributes);
-		if (arguments.length > 2 && !isNullLiteral(arguments[2])) {
+		if (givesChildren) {
 			final natives:Array<Expr> = [];
+			final childrenJson:Array<JsonValue> = [];
 			for (item in templateItems(arguments[2], "The inner blocks of `Template.block`")) {
-				final built = templateEntry(item);
+				final built = templateEntry(item, json);
 				natives.push(built.native);
 				children.push(built.entry);
+				if (built.json != null) {
+					childrenJson.push(built.json);
+				}
 			}
+			entryJson.push(ArrayValue(childrenJson));
 			final childArray:Expr = {expr: EArrayDecl(natives), pos: arguments[2].pos};
 			native = macro @:pos(expression.pos) @:privateAccess wordpress.hx.gutenberg.block._internal.TemplateBlock.holding($v{name}, $attributes,
 				$childArray);
@@ -605,9 +674,13 @@ class InnerBlocksBuilder {
 				classPath: resolved.classPath,
 				position: arguments[0].pos,
 				children: children
-			}
+			},
+			json: json ? ArrayValue(entryJson) : null
 		};
 	}
+
+	/** How block metadata may write `wordpress.hx.gutenberg.block.Template`. */
+	static final TEMPLATE_NAMES = ["Template", "wordpress.hx.gutenberg.block.Template"];
 
 	static function isTemplateClass(owner:Expr):Bool {
 		final typed = try {
