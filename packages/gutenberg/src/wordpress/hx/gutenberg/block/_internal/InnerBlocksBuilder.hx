@@ -73,6 +73,9 @@ typedef RegisteredBlock = {
 		current one.
 	**/
 	final deprecatedSaves:Array<String>;
+
+	/** The block's transforms, from other blocks and to them. */
+	final transforms:Array<wordpress.hx.gutenberg.block._internal.BlockTransforms.BlockTransform>;
 }
 
 /** The container a template entry is placed in: a block of the plugin, or a WordPress block, whose rules are not known here. */
@@ -377,6 +380,31 @@ class InnerBlocksBuilder {
 			}
 			checkEntries("the template of `" + owner.name + "`", "the template", {name: owner.name, block: owner}, resolvedEntries(template.entries), byName,
 				shown);
+		}
+		// A transform gives the target the source's inner blocks (createBlock in StaticBlockRuntime): a target that shows none
+		// would hold them out of sight, and its save view would not write them.
+		for (block in blocks) {
+			for (transform in block.transforms) {
+				final source = transform.direction == "from" ? transform.other : block.name;
+				final target = transform.direction == "from" ? block.name : transform.other;
+				final targetBlock = byName.get(target);
+				if (shown.exists(source) && !shown.exists(target) && targetBlock != null) {
+					fail("WPX6037",
+						"The `"
+						+ transform.direction
+						+ "` transform of `"
+						+ block.name
+						+ "` turns `"
+						+ source
+						+ "`, which holds inner blocks, into `"
+						+ target
+						+ "`, whose edit view shows none, so the inner blocks would be lost",
+						"Spread `InnerBlocksProps.edit(props, BlockProps.edit({}))` on an element of the edit view of `"
+						+ simpleName(targetBlock.attributesClass)
+						+ "`, or remove the transform",
+						transform.position);
+				}
+			}
 		}
 		for (block in blocks) {
 			for (template in block.metadata.variationTemplates) {

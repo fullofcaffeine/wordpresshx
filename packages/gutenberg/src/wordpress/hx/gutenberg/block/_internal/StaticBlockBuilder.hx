@@ -13,6 +13,7 @@ import wordpress.hx.build._internal.JsonValue.JsonField;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockAttribute;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockDraft;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockProfile;
+import wordpress.hx.gutenberg.block._internal.BlockTransforms.BlockTransform;
 
 private typedef StaticDeprecation = {
 	final version:String;
@@ -32,6 +33,9 @@ private typedef StaticPlan = {
 	final metadata:BlockDraft;
 	final attributes:Array<BlockAttribute>;
 	final deprecations:Array<StaticDeprecation>;
+
+	/** The block's `transforms`, from other blocks and to them; none for a dynamic block. */
+	final transforms:Array<BlockTransform>;
 
 	/** A dynamic block has no `save` view: the server renders its front end. */
 	final isDynamic:Bool;
@@ -55,7 +59,8 @@ private typedef StaticPlan = {
 class StaticBlockBuilder {
 	static final SEMVER = ~/^[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[0-9A-Za-z.-]+)?$/;
 	static final REGISTER_REQUIRED = ["name", "title", "category", "edit", "save"];
-	static final REGISTER_FIELDS = BlockOptions.METADATA_FIELDS.concat(BlockOptions.REGISTERED_ASSET_FIELDS).concat(["edit", "save", "deprecations"]);
+	static final REGISTER_FIELDS = BlockOptions.METADATA_FIELDS.concat(BlockOptions.REGISTERED_ASSET_FIELDS)
+		.concat(["edit", "save", "deprecations", "transforms"]);
 	static final DEPRECATION_FIELDS = ["version", "save", "migrate", "isEligible"];
 	static final DYNAMIC_REQUIRED = ["name", "title", "category", "edit"];
 	static final DYNAMIC_FIELDS = BlockOptions.METADATA_FIELDS.concat(BlockOptions.REGISTERED_ASSET_FIELDS).concat(["edit"]);
@@ -95,10 +100,31 @@ class StaticBlockBuilder {
 		validateView(save, "wordpress.hx.gutenberg.block.SaveProps", currentOwner, "save", "WPX6113");
 		final deprecationsExpression = fields.exists("deprecations") ? fields.get("deprecations") : macro @:pos(options.pos) [];
 		final deprecations = parseDeprecations(deprecationsExpression, currentOwner);
-		addPlan(name, metadata, currentAttributes, deprecations, false, currentOwner, staticFunctionPath(save), options.pos);
+		final transformsExpression = fields.get("transforms");
+		final transforms = transformsExpression == null ? [] : BlockTransforms.parse(transformsExpression, currentOwner, name);
+		addPlan(name, metadata, currentAttributes, deprecations, transforms, false, currentOwner, staticFunctionPath(save), options.pos);
 
 		final nativeDeprecations:Array<Expr> = [for (deprecation in deprecations) nativeDeprecation(deprecation)];
 		final nativeArray:Expr = {expr: EArrayDecl(nativeDeprecations), pos: deprecationsExpression.pos};
+		if (transformsExpression != null) {
+			// A block without transforms keeps its registration as it was: `transforms` only where the block declares some.
+			final from:Expr = {
+				expr: EArrayDecl([
+					for (transform in transforms)
+						if (transform.direction == "from") BlockTransforms.native(transform, name)
+				]),
+				pos: transformsExpression.pos
+			};
+			final to:Expr = {
+				expr: EArrayDecl([
+					for (transform in transforms)
+						if (transform.direction == "to") BlockTransforms.native(transform, name)
+				]),
+				pos: transformsExpression.pos
+			};
+			return macro @:pos(options.pos) wordpress.hx.gutenberg.block._internal.StaticBlockRuntime.registerTransforming($v{name}, $edit, $save,
+				$nativeArray, $from, $to);
+		}
 		return macro @:pos(options.pos) wordpress.hx.gutenberg.block._internal.StaticBlockRuntime.register($v{name}, $edit, $save, $nativeArray);
 	}
 
@@ -114,6 +140,11 @@ class StaticBlockBuilder {
 		requireExplicitDefaults(owner, attributes, "dynamic block");
 		requireServerAttributes(owner, attributes);
 		final fields = objectFields(options, "WPX6120", "DynamicBlock.register options");
+		final transforms = fields.get("transforms");
+		if (transforms != null) {
+			Context.error("WPX6037: A dynamic block's `transforms` are not typed yet. Fix: Declare the transform on the other block, with `to` for a transform into this block or `from` for one out of it, or remove `transforms`.",
+				transforms.pos);
+		}
 		requireAllowedAndRequired(fields, DYNAMIC_FIELDS, DYNAMIC_REQUIRED, "WPX6120", options.pos);
 		final name = literalString(fields.get("name"), "WPX6111", "dynamic block name");
 		if (!BlockInputs.isBlockName(name)) {
@@ -126,13 +157,13 @@ class StaticBlockBuilder {
 		final metadata = BlockOptions.registeredDraft(blockProfile(options.pos), attributes, metadataFields, options.pos);
 		final edit = fields.get("edit");
 		validateView(edit, "wordpress.hx.gutenberg.block.EditProps", owner, "edit", "WPX6112");
-		addPlan(name, metadata, attributes, [], true, owner, "", options.pos);
+		addPlan(name, metadata, attributes, [], [], true, owner, "", options.pos);
 		return macro @:pos(options.pos) wordpress.hx.gutenberg.block._internal.DynamicBlockRuntime.register($v{name}, $edit);
 	}
 
 	/** One block per name. */
-	static function addPlan(name:String, metadata:BlockDraft, attributes:Array<BlockAttribute>, deprecations:Array<StaticDeprecation>, isDynamic:Bool,
-			owner:ClassType, savePath:String, position:Position):Void {
+	static function addPlan(name:String, metadata:BlockDraft, attributes:Array<BlockAttribute>, deprecations:Array<StaticDeprecation>,
+			transforms:Array<BlockTransform>, isDynamic:Bool, owner:ClassType, savePath:String, position:Position):Void {
 		installCallback();
 		for (plan in plans) {
 			if (plan.name == name) {
@@ -144,6 +175,7 @@ class StaticBlockBuilder {
 			metadata: metadata,
 			attributes: attributes,
 			deprecations: deprecations,
+			transforms: transforms,
 			isDynamic: isDynamic,
 			attributesClass: owner.pack.concat([owner.name]).join("."),
 			savePath: savePath,
@@ -293,22 +325,30 @@ class StaticBlockBuilder {
 			return;
 		}
 		callbackInstalled = true;
-		// After typing, every edit and save view has run its InnerBlocksProps calls.
-		Context.onAfterTyping(_ -> InnerBlocksBuilder.check([
+		// After typing, every edit and save view has run its InnerBlocksProps calls, and every block has its transforms.
+		Context.onAfterTyping(_ -> {
+			BlockTransforms.checkUse([for (plan in plans) {name: plan.name, transforms: plan.transforms}]);
+			checkInnerBlocks();
+		});
+		Context.onAfterGenerate(emitPlan);
+	}
+
+	static function checkInnerBlocks():Void {
+		InnerBlocksBuilder.check([
 			for (plan in plans)
 				{
 					name: plan.name,
 					attributesClass: plan.attributesClass,
 					isDynamic: plan.isDynamic,
 					metadata: plan.metadata,
+					transforms: plan.transforms,
 					// A deprecation may reuse the current save view, when only the attributes changed: that view still saves the current form.
 					deprecatedSaves: [
 						for (deprecation in plan.deprecations)
 							if (deprecation.savePath != plan.savePath) deprecation.savePath
 					]
 				}
-		]));
-		Context.onAfterGenerate(emitPlan);
+		]);
 	}
 
 	static function emitPlan():Void {

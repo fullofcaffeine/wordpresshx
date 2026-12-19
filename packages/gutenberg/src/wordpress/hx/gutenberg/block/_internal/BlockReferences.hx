@@ -232,6 +232,34 @@ class BlockReferences {
 		return declared != null;
 	}
 
+	/**
+		The path of the class that `expression` names, when it names neither a
+		WordPress block nor another plugin's block, so that it may be the
+		attributes class of a block of the plugin; null otherwise.
+	**/
+	public static function namedClass(expression:Expr):Null<String> {
+		final unwrapped = unwrap(expression);
+		if (isForeign(unwrapped) || coreName(unwrapped) != null) {
+			return null;
+		}
+		final typed = try {
+			Context.typeExpr(unwrapped);
+		} catch (_:Error) {
+			null;
+		};
+		return switch typed == null ? null : typed.expr {
+			case TTypeExpr(TClassDecl(reference)):
+				final owner = reference.get();
+				owner.pack.concat([owner.name]).join(".");
+			case _: null;
+		};
+	}
+
+	/** The attributes classes of the plugin's blocks, by their simple names, in declaration order. */
+	public static function declaredClasses():Array<String> {
+		return [for (block in declared ?? []) block.simpleName];
+	}
+
 	/** The block that a plugin's attributes class names, or null when the plugin declares no block with it. */
 	public static function nameOfClass(classPath:String):Null<String> {
 		final block = Lambda.find(declared ?? [], block -> block.classPath == classPath);
