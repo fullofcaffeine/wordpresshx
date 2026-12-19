@@ -388,11 +388,15 @@ read-only serialization input. `EditAttributes.set(props, {message: next})`
 takes an object literal and checks it field by field at compile time: each
 field must be a public field of the attribute class (`WPX6102`), and each value
 must already have that field's type (`WPX6103`): `null`, a dynamically typed
-value such as the result of `haxe.Json.parse`, and an abstract that converts
-only through `@:to` are refused, because WordPress would store them as they
-are. An `Int` is accepted for a `Float` attribute. An enum attribute cannot be
-written yet (`WPX6106`): the editor would store the Haxe enum value rather than
-its `@:wpValue` string. One call can set several fields. Each value is emitted
+value such as the result of `haxe.Json.parse`, an abstract that converts
+only through `@:to`, and a value with a type conversion (`cast`) or an
+untyped block in it are refused, because WordPress would store them as they
+are. A conversion takes whatever type the call expects, so without this
+check `EditAttributes.set(props, {message: cast 5})` would store the number
+5. The check reads the value as written: a conversion in a local or a helper
+that the value only names is not seen. An `Int` is accepted for a `Float`
+attribute. An enum attribute cannot be written yet (`WPX6106`): the editor
+would store the Haxe enum value rather than its `@:wpValue` string. One call can set several fields. Each value is emitted
 with its field's type, and the literal becomes the native
 `props.setAttributes({message: next})` call Gutenberg expects. The selector
 form, `EditAttributes.set(props, selected -> selected.message, next)`, sets one

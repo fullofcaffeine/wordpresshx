@@ -3,15 +3,16 @@ package wordpress.hx.gutenberg.block._internal;
 #if macro
 import haxe.macro.Context;
 import haxe.macro.Expr;
+import haxe.macro.ExprTools;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
 
 /**
 	Checks an attribute update, an object literal or a field selector with a
 	value, and emits one native partial attribute object. Each value must
-	already have its field's type: no `null`, no dynamically typed value, and
-	no implicit abstract conversion, because WordPress stores exactly what the
-	editor passes.
+	already have its field's type: no `null`, no dynamically typed value, no
+	implicit abstract conversion, and no type conversion or unchecked block in
+	it, because WordPress stores exactly what the editor passes.
 **/
 @:allow(wordpress.hx.gutenberg.block._internal.InnerBlocksBuilder)
 @:allow(wordpress.hx.gutenberg.block._internal.BlockVariations)
@@ -35,7 +36,11 @@ class EditAttributesBuilder {
 		}
 		final checked:Array<ObjectField> = [
 			for (entry in fields)
-				{field: entry.field, expr: checkValue(classField(attributesType, entry.field, entry.expr.pos), entry.expr), quotes: entry.quotes}
+				{
+					field: entry.field,
+					expr: checkValue(attributesType, classField(attributesType, entry.field, entry.expr.pos), entry.expr),
+					quotes: entry.quotes
+				}
 		];
 		final object:Expr = {expr: EObjectDecl(checked), pos: update.pos};
 		return macro @:pos(update.pos) wordpress.hx.gutenberg.block._internal.EditAttributesRuntime.apply($props, $object);
@@ -50,20 +55,29 @@ class EditAttributesBuilder {
 				values.length == 0 ? selector.pos : values[1].pos);
 		}
 		final update:Expr = {
-			expr: EObjectDecl([{field: selected.name, expr: checkValue(field, values[0])}]),
+			expr: EObjectDecl([{field: selected.name, expr: checkValue(attributesType, field, values[0])}]),
 			pos: selector.pos
 		};
 		return macro @:pos(selector.pos) wordpress.hx.gutenberg.block._internal.EditAttributesRuntime.apply($props, $update);
 	}
 
 	/**
-		Rejects a value that Haxe would let through only by unifying loosely,
-		and returns it as `(value : FieldType)`, so the emitted literal is typed
-		against the attribute class rather than against `{}`.
+		Rejects a value of the attribute `field` of `owner` that Haxe would let
+		through only by unifying loosely, and returns it as
+		`(value : FieldType)`, so the emitted literal is typed against the
+		attribute class rather than against `{}`.
 	**/
-	static function checkValue(field:ClassField, value:Expr, label:String = "EditAttributes.set"):Expr {
+	static function checkValue(owner:ClassType, field:ClassField, value:Expr, label:String = "EditAttributes.set"):Expr {
 		if (containsEnum(field.type)) {
 			Context.error('WPX6106: ${label} cannot write the enum attribute ${field.name} yet: the editor would store the Haxe enum value, not its @:wpValue string.',
+				value.pos);
+		}
+		// A type conversion or an unchecked block types as an unknown type, which the unification below would make the
+		// attribute's type, whatever the value is.
+		final unsafe = unsafeExpr(value);
+		if (unsafe != null) {
+			final expected = TypeTools.toString(field.type);
+			Context.error('WPX6103: `${label}` sets `${field.name}` of `${typePath(owner)}` to `${written(value)}`, where `${unsafe}` skips the type check, so the block could store a value that is not ${article(expected)} `${expected}`. Fix: Write ${article(expected)} `${expected}` value.',
 				value.pos);
 		}
 		final valueType = Context.typeof(value);
@@ -111,6 +125,33 @@ class EditAttributesBuilder {
 				].indexOf(false) < 0;
 			case _: false;
 		};
+	}
+
+	/**
+		The first type conversion (an `ECast` node) or unchecked block (an
+		`EUntyped` node) in `expression`, as written, which would let a value of
+		another type through the type check; null without one.
+	**/
+	static function unsafeExpr(expression:Expr):Null<String> {
+		return switch expression.expr {
+			case ECast(_, _) | EUntyped(_): written(expression);
+			case _:
+				var found:Null<String> = null;
+				ExprTools.iter(expression, inner -> found = found ?? unsafeExpr(inner));
+				found;
+		};
+	}
+
+	/** `expression` as written: Haxe prints a parenthesized type check, `("x" : T)`, with its parentheses twice. */
+	static function written(expression:Expr):String {
+		return switch expression.expr {
+			case EParenthesis(inner = {expr: ECheckType(_, _)}): ExprTools.toString(inner);
+			case _: ExprTools.toString(expression);
+		};
+	}
+
+	static function article(typeName:String):String {
+		return ~/^[AEIOUaeiou]/.match(typeName) ? "an" : "a";
 	}
 
 	/** Enum attributes travel as their `@:wpValue` strings, which the editor does not map yet. */
