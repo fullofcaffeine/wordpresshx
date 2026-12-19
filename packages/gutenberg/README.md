@@ -795,13 +795,15 @@ switcher, is the one whose `isActive` attributes all have the values that its
   plugin block: an attribute that the block does not have (one that a
   support adds, such as `className`, is named as such), one set twice, a
   value of another type, `null`, a value that is not a literal or an inline
-  constant, and a value with a type conversion or an untyped block in it;
+  constant, a value with a type conversion or an untyped block in it, and a
+  value that comes out in `block.json` as another type than the attribute's;
 - `attributes` that is not an object literal;
 - `innerBlocks` on a variation whose `scope` has no `Inserter` (the switcher
   sets only attributes, and the placeholder's picker is not wrapped), and
-  `innerBlocks` that differ from the template of the block's edit view when
-  that view writes `templateLock: All` or `ContentOnly` (the editor would
-  replace them with the template's);
+  `innerBlocks` that differ from a template that the edit view of the block,
+  or of a plugin block inside them, locks with `templateLock: All` or
+  `ContentOnly` (the editor makes them follow the template; an entry that
+  the template writes with an empty list is emptied);
 - `scope` that is not an array literal, is empty, names a scope twice, or
   names something that is not a `VariationScope`;
 - `isActive` that is not an array of string literals or is empty; a name in
@@ -811,7 +813,9 @@ switcher, is the one whose `isActive` attributes all have the values that its
   matching after a reload), or that has the local role (not saved); and two
   variations with the same `isActive` attributes and the same values for
   them (the block toolbar would show only the first as active);
-- a name written twice, two defaults whose scopes share a place, and an
+- a name written twice, two defaults without `isActive` whose scopes share
+  `Block` or `Transform` (the editor shows the first as active when no
+  variation matches, and a variation picker takes the last), and an
   `isDefault` that is not `true` or `false`.
 
 Limits: `isActive` takes attribute names only (no function, no

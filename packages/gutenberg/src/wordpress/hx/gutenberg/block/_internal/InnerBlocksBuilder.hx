@@ -661,8 +661,9 @@ class InnerBlocksBuilder {
 	**/
 	static function templateEntry(expression:Expr, json:Bool = false):{final native:Expr; final entry:TemplateEntry; final json:Null<JsonValue>;} {
 		final arguments = switch unwrap(expression).expr {
-			// Block metadata is written where `WordPress.plugin` is, whose `wordpresshx.WordPress` import brings a theme's
-			// `Template`; there `Template.block` is read by name, as the other names of block metadata are.
+			// Block metadata is written in the module of `WordPress.plugin`, which the server compile compiles too, without the
+			// Gutenberg types: an import of `Template` there fails a wphx build with "Type not found". So `Template.block`
+			// in block metadata is read by how it is written, as `Paragraph` and `CoreBlock.Heading` are there.
 			case ECall({expr: EField(owner, "block")}, arguments) if (isTemplateClass(owner)
 				|| (json && TEMPLATE_NAMES.contains(ExprTools.toString(owner)))):
 				arguments;

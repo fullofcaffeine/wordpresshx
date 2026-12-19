@@ -3734,8 +3734,8 @@ What checks it:
 - `packages/cli/scripts/test-editor-entry.py` compiles a plugin whose blocks
   hold blocks and checks each `block.json`'s relations and each view's
   `useInnerBlocksProps` call, from a helper too, against hand-written
-  expectations, and 44 compile errors about blocks that hold blocks at their
-  positions (of the test's 147), among them the bare names `Quote`, `Group`,
+  expectations, and 45 compile errors about blocks that hold blocks at their
+  positions (of the test's 153), among them the bare names `Quote`, `Group`,
   `Button`, `List` and `Image` beside plugin blocks of those names and each
   misuse of `ForeignBlock.named`;
 - `scripts/scaffold/test-plugin-inner-blocks.py` builds the six blocks of
@@ -4060,8 +4060,11 @@ correct forms are tested in WordPress):
   blocks with its own (`useInnerBlockTemplateSync`);
 - a misspelt scope, such as `"inserters"`, offers the variation nowhere;
 - of two variations with one name the editor keeps the first
-  (`getUniqueItemsByName`), and of two defaults offered in one place it
-  takes the last (`getDefaultBlockVariation`).
+  (`getUniqueItemsByName`); and of two defaults without `isActive`, a block
+  that no variation matches shows the first as active in the inspector's
+  variation control (`getActiveBlockVariation` for the `transform` and
+  `block` scopes), while a variation picker takes the last
+  (`getDefaultBlockVariation`).
 
 Here each is a compile error. `attributes` are checked against the block's
 attributes class as `EditAttributes.set` checks a value; `innerBlocks` are
@@ -4087,12 +4090,16 @@ blocks); `scope` is a list of `VariationScope` values (`Inserter`, `Block`,
   such as `className`, gets its own message), one set twice, a value of
   another type (an enum's fix names its constructors), `null`, a value that
   is not a literal or an inline constant (`block.json` holds it as written),
-  and a value with a type conversion or an untyped block anywhere in it,
-  which would skip the type check;
+  a value with a type conversion or an untyped block anywhere in it, which
+  would skip the type check, and a value that comes out in `block.json` as
+  another type than the attribute's (a value checked against a weak type,
+  or an inline constant made with a conversion);
 - `innerBlocks` on a variation whose `scope` has no `Inserter`, and
-  `innerBlocks` that differ from a template that the block's edit view locks
-  with `templateLock: All` or `ContentOnly` written as a name (another
-  block at some place, or another number of blocks);
+  `innerBlocks` that differ from a template locked with `templateLock: All`
+  or `ContentOnly`, written as a name, in the edit view of the block or of a
+  plugin block inside them: another block at some place, another number of
+  blocks, or blocks inside an entry that the template writes with an empty
+  list, which WordPress empties;
 - `scope` that is not an array literal, is empty, or names a scope twice;
 - `isActive` that is not an array of string literals or is empty; a name in
   it written twice, that is not an attribute of the block, that the
@@ -4100,9 +4107,11 @@ blocks); `scope` is a list of `VariationScope` values (`Inserter`, `Block`,
   has the local role; and two variations whose `isActive` attributes are the
   same and have the same values (the block toolbar, which reads the
   variations of every scope, shows only the first);
-- a name written twice, two defaults whose scopes share a place (a variation
-  without `scope` is offered in `Inserter` and `Block`), and an `isDefault`
-  that is not `true` or `false`.
+- a name written twice, two defaults without `isActive` whose scopes share
+  `Block` or `Transform` (a variation without `scope` has `Inserter` and
+  `Block`; defaults that share only `Inserter` are accepted, as the inserter
+  lists them all and leaves out the block), and an `isDefault` that is not
+  `true` or `false`.
 
 `block.json` gets the variations in the order written, with `isDefault`
 only on the default. An `innerBlocks` entry
@@ -4135,8 +4144,7 @@ Limits:
 - a variation sets the block's own attributes only, not those that supports
   add, such as `className`, `style` or `layout`;
 - the locked-template check reads a `templateLock` written as `All` or
-  `ContentOnly` on the call, not one in a variable or one that the block
-  inherits from a block around it;
+  `ContentOnly` on the call, not one held in a variable;
 - an `innerBlocks` entry gives no attributes to WordPress's blocks, and
   holds only the plugin's blocks and WordPress's, as a template does;
 - no `category`, `keywords` or `example`; no `tr`, as WordPress translates
@@ -4153,9 +4161,9 @@ Limits:
 What checks it: `packages/cli/scripts/test-editor-entry.py` (the
 `variations` of a static and a dynamic block in `block.json` against
 hand-written expectations, with string, number, boolean, enum and array
-values, inner blocks with and without attributes, and two defaults in
-different scopes, and 46 compile errors at their positions for the mistakes
-above) and, in WordPress 7.0, the `supports` lane
+values, inner blocks with and without attributes, and two defaults in the
+inserter, and 51 compile errors at their positions for the mistakes above)
+and, in WordPress 7.0, the `supports` lane
 (`scripts/scaffold/test-plugin-block-supports.py`) on a static panel with
 four variations, one with each scope and one without (all four
 `isActive: ["tone"]`):
