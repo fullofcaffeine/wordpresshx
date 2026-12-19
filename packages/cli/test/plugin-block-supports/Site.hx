@@ -11,7 +11,8 @@ import wordpresshx.WordPress;
 	- the gallery lays out its blocks in a grid of columns at least 16rem
 	  wide, in an element inside it;
 	- the box's padding may be set at the top and bottom only, and its margin
-	  only on the vertical axis.
+	  only on the vertical axis;
+	- the badge has two styles, plain, the default, and framed.
 **/
 final class Site {
 	public static final definition = WordPress.plugin({
@@ -43,6 +44,16 @@ final class Site {
 				supports: {spacing: {padding: [Top, Bottom], margin: [Vertical]}},
 				edit: BoxViews.edit,
 				save: BoxViews.save
+			}),
+			Blocks.staticBlock(Badge, {
+				title: "Styled badge",
+				category: Design,
+				styles: [
+					{name: "plain", label: "Plain", isDefault: true},
+					{name: "framed", label: "Framed"}
+				],
+				edit: BadgeViews.edit,
+				save: BadgeViews.save
 			})
 		]
 	});

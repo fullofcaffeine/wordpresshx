@@ -67,6 +67,9 @@ typedef BlockDraft = {
 	final providesContext:Array<BlockContextProvider>;
 	final supports:Null<JsonValue>;
 
+	/** The block's styles, as `block.json`'s `styles` writes them; null when it declares none. */
+	final styles:Null<JsonValue>;
+
 	/** Where `supports.layout` is written, when it is not `false`: the block then lays out the blocks it holds. */
 	final layoutSupport:Null<Position>;
 

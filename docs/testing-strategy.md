@@ -340,7 +340,7 @@ each lane's time. `haxe (scaffold)` runs `checks`, `haxe (scaffold-core)` runs `
 (plugins-blocks-markup)` runs `blocks markup queries`, and `haxe
 (plugins-nested)` runs `nested`, the blocks that hold blocks, which take about
 seven minutes on their own, and `haxe (plugins-supports)` runs `supports`,
-typed block supports. Each job
+typed block supports and block styles. Each job
 repeats the shared setup (tools, downloads and one `wphx` build, about one
 minute). When one of these jobs nears its timeout, pair the lanes again from
 the printed times before raising the timeout. `haxe (examples)` builds the

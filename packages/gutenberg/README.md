@@ -695,6 +695,27 @@ settings other than `allowOrientation` are checked at compile time only. Flow an
 `settings.spacing.blockGap`). A classic theme shows none of them. Flex and
 grid work in any theme.
 
+### Block styles
+
+`styles` of a block declaration is `block.json`'s `styles` (`BlockStyles`):
+an array literal of `{name, label, isDefault}`, written to `block.json` in the
+order written, with `isDefault` only on the default style.
+
+```haxe
+styles: [{name: "plain", label: "Plain", isDefault: true}, {name: "framed", label: "Framed"}]
+```
+
+The editor's Styles panel lists them by label and adds `is-style-<name>` to
+the block's `className` attribute when an author chooses one; the default
+style is the one shown as chosen while the block has no `is-style-` class
+(`packages/block-editor/src/components/block-styles` at Gutenberg a2a354cf).
+`styles` is among the profile's allowed metadata keys, as the pinned
+`block.json` schema lists it.
+
+| Code | Mistake |
+| --- | --- |
+| `WPX6035` | `styles` that is not an array literal or is empty; a style that is not an object literal, has a key other than `name`, `label` and `isDefault`, sets a key twice, or lacks a `name` or `label`; a `name` or `label` that is not a non-empty string literal; a name with a character other than letters, digits, `-` and `_` (WordPress adds `is-style-<name>` to the block's class, and refuses a space in `register_block_style`); a name written twice; a second `isDefault: true`; an `isDefault` that is not `true` or `false`. |
+
 ## Typed editor plugins and SlotFill
 
 SDK-063 adds a Haxe-only editor extension on the same exact WordPress 7.0

@@ -2899,7 +2899,8 @@ final class Site {
   `Blocks.deprecated(OldNote, {version: "1.0.0", save: ..., migrate: ...})`.
 - **The metadata.** `title`, `category` (a `BlockCategory` value, which may
   be written without its type, as `Text`), `description`, `icon`, `keywords`,
-  `version`, `supports`, and the other fields of the Gutenberg block builder
+  `version`, `supports`, `styles` ([Block styles](#block-styles)), and the
+  other fields of the Gutenberg block builder
   (`packages/gutenberg`) go to `block.json`.
 
 Plain `wphx build` (and `check` and `build --dry-run`) then:
@@ -3882,6 +3883,69 @@ What checks it:
   not on the gallery's own, in the editor and on the public page, with the
   layout rules that WordPress writes for them; and the box's spacing stored
   in its comment and written as inline styles, against hand-written markup.
+
+### Block styles
+
+A block's `styles` are the alternatives an author picks in the editor's
+Styles panel; each adds the class `is-style-<name>` to the block, which the
+block's stylesheet or the theme styles. A badge with a plain style, the
+default, and a framed one:
+
+```haxe
+Blocks.staticBlock(Badge, {title: "Styled badge", category: Design,
+    styles: [{name: "plain", label: "Plain", isDefault: true}, {name: "framed", label: "Framed"}],
+    edit: BadgeViews.edit, save: BadgeViews.save})
+```
+
+By hand that is `block.json`'s `styles`, or a `register_block_style` call in
+PHP for each style:
+
+```json
+{ "styles": [{ "name": "plain", "label": "Plain", "isDefault": true }, { "name": "framed", "label": "Framed" }] }
+```
+
+```php
+register_block_style( 'acme/badge', array( 'name' => 'framed', 'label' => __( 'Framed', 'acme' ) ) );
+```
+
+Neither checks the styles before the editor runs: a name with a space, such
+as `"framed box"`, adds two classes, `is-style-framed` and `box`
+(`register_block_style` refuses it only when the site runs, with
+`_doing_it_wrong()`); of two styles with one name the editor keeps the first
+(`getUniqueItemsByName` in the blocks store); and of two defaults it shows
+the first as chosen (`getDefaultStyle`). Here these are compile errors at the
+style (`WPX6035`): a name that is not letters, digits, `-` and `_`, a name
+written twice, a second `isDefault: true`, an empty list, a key other than
+`name`, `label` and `isDefault` (a style's CSS belongs in the block's
+stylesheet, under `.is-style-<name>`), and a name or label that is not a
+non-empty string literal. `block.json` gets the list in the order written,
+with `isDefault` only on the default style; WordPress translates the labels
+with the block's text domain (`block-i18n.json` lists `styles[].label`), which
+this does not check.
+
+The editor shows the default style as chosen while the block has no
+`is-style-` class, so a block left at the default stores no class. Choosing a
+style replaces the block's `is-style-` class in its `className` attribute,
+which `BlockProps` writes on the block's element in the editor and in the
+saved HTML. In the editor the element also carries
+`is-style-<name>-<clientId>`, which the editor adds to scope a theme's
+`theme.json` styles for the style; it is not stored.
+
+Limits: the styles are `block.json`'s; a style's CSS (`register_block_style`'s
+`inline_style` or `style_handle`) is not typed, so it goes in the block's
+stylesheet; choosing the default style after another stores
+`is-style-<default>`, as the editor does for core blocks
+(`replaceActiveStyle`).
+
+What checks it: `packages/cli/scripts/test-editor-entry.py` (a block's
+`styles` in `block.json` against a hand-written expectation, and 5 compile
+errors at their positions) and, in WordPress 7.0, the `supports` lane
+(`scripts/scaffold/test-plugin-block-supports.py`): WordPress registers the
+badge's styles and gives them to the editor; the Styles panel lists Plain and
+Framed with Plain chosen; choosing Framed adds `is-style-framed` to the block
+in the editor, in the stored post (`{"className":"is-style-framed"}`) and on
+the public page; and a badge left at the default stores no class, against
+hand-written markup.
 
 ### Data from WordPress: loaders
 

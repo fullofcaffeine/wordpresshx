@@ -8,8 +8,8 @@ declare(strict_types=1);
 //   <plugin-slug>
 //       The active theme (its stylesheet, and whether it has a theme.json,
 //       which turns on the editor's spacing controls), and for every block of
-//       the plugin its `supports` as WP_Block_Type holds them and as
-//       get_block_editor_server_block_settings() gives the block editor.
+//       the plugin its `supports` and `styles` as WP_Block_Type holds them and
+//       as get_block_editor_server_block_settings() gives the block editor.
 //
 // This harness only observes: the plugin's own generated PHP registers its
 // blocks on init.
@@ -37,8 +37,11 @@ foreach (WP_Block_Type_Registry::get_instance()->get_all_registered() as $name =
         continue;
     }
     $blocks[$name] = array(
-        'registered' => $type->supports,
-        'editor' => $editorSettings[$name]['supports'] ?? null,
+        'registered' => array('supports' => $type->supports, 'styles' => $type->styles),
+        'editor' => array(
+            'supports' => $editorSettings[$name]['supports'] ?? null,
+            'styles' => $editorSettings[$name]['styles'] ?? array(),
+        ),
     );
 }
 ksort($blocks);

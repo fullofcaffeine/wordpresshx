@@ -602,6 +602,35 @@ NEGATIVE_CASES.update(
             "without a class, and WordPress finds the element that gets the layout classes by its class. Fix: Give the "
             "element a class, as in `InnerBlocksProps.save(props, {className: \"tray__items\"})`.",
         ),
+        # Block styles (block.json's styles): a name that becomes the is-style-<name> class, a label, one default.
+        "shop.StylesName": (
+            "shop/StylesName.hx",
+            14,
+            "WPX6035: `styles` names a style `Framed box`, which is not a CSS class fragment: WordPress adds "
+            "`is-style-<name>` to the block's class. Fix: Write letters, digits, `-` and `_` only, as in `framed-box`.",
+        ),
+        "shop.StylesTwice": (
+            "shop/StylesTwice.hx",
+            14,
+            "WPX6035: `styles` names the style `framed` twice. Fix: Remove one of them.",
+        ),
+        "shop.StylesTwoDefaults": (
+            "shop/StylesTwoDefaults.hx",
+            16,
+            "WPX6035: `styles` makes both `plain` and `boxed` the default style, and a block has one. Fix: Keep "
+            "`isDefault: true` on one of them.",
+        ),
+        "shop.StylesKey": (
+            "shop/StylesKey.hx",
+            15,
+            "WPX6035: A block style has no `inlineStyle`: block.json's styles take only `name`, `label` and `isDefault`. "
+            "Fix: Remove `inlineStyle`, and put the style's CSS in the block's stylesheet under `.is-style-framed`.",
+        ),
+        "shop.StylesEmpty": (
+            "shop/StylesEmpty.hx",
+            14,
+            "WPX6035: `styles` is empty, so the block has no style to choose. Fix: Name the styles, or remove `styles`.",
+        ),
         "shop.NestedTemplateEntry": (
             "shop/editor/TemplateEntryViews.hx",
             13,
@@ -623,6 +652,10 @@ COMPILING_CASES: dict[str, dict[str, dict[str, object]]] = {
     "shop.NestedDynamicContent": {"book": {"parent": ["shop/crate"]}, "bookmark": {"ancestor": ["shop/crate"]}},
     # Typed supports as block.json writes them, hand-written from the pinned schema (schemas/json/block.json): the layout's
     # type and its properties under "default", its allow settings beside it, and spacing sides or axes as arrays.
+    # Block styles as block.json writes them (schemas/json/block.json: name, label, isDefault).
+    "shop.StylesSite": {
+        "rack": {"styles": [{"name": "plain", "label": "Plain", "isDefault": True}, {"name": "framed_box-2", "label": "Framed box"}]}
+    },
     "shop.SupportsSite": {
         # A flow layout's content width toggle turns it into the constrained layout, so a constrained setting is valid.
         "shelf": {
@@ -985,7 +1018,9 @@ def main() -> None:
                 for directory, relations in expected_relations.items():
                     path = scratch / entry_point / "metadata/blocks" / directory / "block.json"
                     metadata = json.loads(path.read_text(encoding="utf-8"))
-                    found = {key: metadata[key] for key in ("parent", "ancestor", "allowedBlocks", "supports") if key in metadata}
+                    found = {
+                        key: metadata[key] for key in ("parent", "ancestor", "allowedBlocks", "supports", "styles") if key in metadata
+                    }
                     if found != relations:
                         raise SystemExit(f"{entry_point}: block.json of shop/{directory} has {found}, expected {relations}")
         cases = list(NEGATIVE_CASES)
