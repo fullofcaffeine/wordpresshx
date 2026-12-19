@@ -2913,7 +2913,9 @@ final class Site {
   functions of a class in the editor package, `<entry package>.editor`,
   typed with `EditProps<Attributes>` and `SaveProps<Attributes>`. A static
   block's `deprecations` lists earlier saved forms as
-  `Blocks.deprecated(OldNote, {version: "1.0.0", save: ..., migrate: ...})`.
+  `Blocks.deprecated(OldNote, {version: "1.0.0", save: ..., migrate: ...})`,
+  and its `transforms` turn it into other blocks of the plugin, or them into
+  it ([Block transforms](#block-transforms)).
 - **The metadata.** `title`, `category` (a `BlockCategory` value, which may
   be written without its type, as `Text`), `description`, `icon`, `keywords`,
   `version`, `supports`, `styles` ([Block styles](#block-styles)),
@@ -3735,7 +3737,7 @@ What checks it:
   hold blocks and checks each `block.json`'s relations and each view's
   `useInnerBlocksProps` call, from a helper too, against hand-written
   expectations, and 45 compile errors about blocks that hold blocks at their
-  positions (of the test's 155), among them the bare names `Quote`, `Group`,
+  positions (of the test's 174), among them the bare names `Quote`, `Group`,
   `Button`, `List` and `Image` beside plugin blocks of those names and each
   misuse of `ForeignBlock.named`;
 - `scripts/scaffold/test-plugin-inner-blocks.py` builds the six blocks of
@@ -4027,9 +4029,11 @@ so importing `Template` there fails `wphx build` with `Type not found`.
 
 Variations set the attributes of one block. Block styles (`styles`, which
 `theme.json` calls style variations) only add `is-style-<name>`. Block
-transforms turn one block type into another; the `Transform` scope only lists
-a variation in this block's switcher. `isDefault: true` on an `Inserter`
-variation replaces the block's own inserter item.
+transforms ([Block transforms](#block-transforms)) turn one block type into
+another, and the switcher lists them under "Transform to"; the `Transform`
+scope only lists a variation in this block's switcher, where choosing it sets
+attributes and keeps the block. `isDefault: true` on an `Inserter` variation
+replaces the block's own inserter item.
 
 By hand that is `block.json`'s `variations`, or a `registerBlockVariation`
 call in the editor script for each variation:
@@ -4192,6 +4196,140 @@ and offers Warning panel and Quiet panel; choosing Quiet panel sets its tone
 and keeps the paragraph, and the switcher is then labelled Quiet panel and
 offers Warning panel; and the stored post, the reloaded editor and the public
 page hold both panels, against hand-written markup.
+
+### Block transforms
+
+A static block's `transforms` turn it into another block of the plugin, or
+another block into it, from the toolbar's block switcher ("Transform to").
+A label that becomes a list of one label, several labels that merge into one
+list, and a panel that becomes a frame and keeps the blocks it holds:
+
+```haxe
+Blocks.staticBlock(Label, {title: "Label", category: Text,
+    transforms: {to: [{block: LabelList, transform: LabelTransforms.listOf}]},
+    edit: LabelViews.edit, save: LabelViews.save}),
+Blocks.staticBlock(LabelList, {title: "Label list", category: Text,
+    transforms: {from: [{block: Label, transform: LabelTransforms.merge}]},
+    edit: LabelListViews.edit, save: LabelListViews.save}),
+Blocks.staticBlock(Panel, {title: "Panel", category: Design,
+    transforms: {to: [{block: Frame, transform: LabelTransforms.frameOf}]},
+    edit: PanelViews.edit, save: PanelViews.save})
+```
+
+```haxe
+// src/acme/editor/LabelTransforms.hx
+final class LabelTransforms {
+    public static function listOf(label:Label):LabelList return {labels: [label.label]};
+    public static function merge(labels:Array<Label>):LabelList return {labels: [for (label in labels) label.label]};
+    public static function frameOf(panel:Panel):Frame return {kind: panel.tone};
+}
+```
+
+`block` names the other block by its attributes class. The function maps
+one block's attributes class to the other's: for `from`, the other block's
+to this block's; for `to`, this block's to the other's. A function of an
+array, such as `Array<Label>`, merges several selected blocks into one
+(WordPress's `isMultiBlock`), and also takes one selected block. The block
+that a transform makes gets the inner blocks of the block it replaces, in
+order.
+
+By hand that is a `transforms` object in each block's `registerBlockType`
+settings in the editor script; `block.json` has no `transforms`:
+
+```js
+registerBlockType( 'acme/label-list', { edit, save, transforms: { from: [ {
+    type: 'block', blocks: [ 'acme/label' ], isMultiBlock: true,
+    transform: ( attributes, innerBlocks ) =>
+        createBlock( 'acme/label-list', { labels: attributes.map( ( { label } ) => label ) }, innerBlocks.flat() ),
+} ] } } );
+registerBlockType( 'acme/panel', { edit, save, transforms: { to: [ {
+    type: 'block', blocks: [ 'acme/frame' ],
+    transform: ( attributes, innerBlocks ) => createBlock( 'acme/frame', { kind: attributes.tone }, innerBlocks ),
+} ] } } );
+```
+
+Nothing checks it before the editor runs, and each mistake fails without a
+word (read from the pinned Gutenberg, `switchToBlockType` and
+`getPossibleBlockTransformations` in `@wordpress/blocks` 15.13.0; only the
+correct forms are tested in WordPress):
+
+- a misspelt name in `blocks` makes the switcher offer no transform, and a
+  misspelt name in `createBlock` makes the transform do nothing, as
+  `switchToBlockType` drops a result whose block is not registered;
+- a misspelt attribute in the object given to `createBlock` is dropped, and
+  `attributes.labels` read from one block where `isMultiBlock` gives an
+  array is `undefined`;
+- leaving out `innerBlocks` drops the panel's blocks, and a target whose
+  edit view shows no inner blocks holds them out of sight, and its save view
+  does not write them;
+- for one selected block the editor takes the first transform that fits, a
+  `to` transform of the source before a `from` transform of the target; for
+  several, the first that merges several. A transform after one that always
+  fits first is never used.
+
+Here these are compile errors (`WPX6037`), at the transform or the value:
+
+- `block` that names a class that no block of `WordPress.plugin` has, the
+  block itself, WordPress's block (its attributes are not typed yet,
+  `wordpresshx-sdk-065.6`) or another plugin's block (`ForeignBlock.named`);
+- a function of another type than the attributes classes say;
+- a transform from a block whose attributes include rich text: the editor
+  holds rich text as a `RichTextData` value, not the `String` that the class
+  declares;
+- a transform from a block that holds inner blocks into one whose edit view
+  shows none;
+- a transform that the editor never uses, after one that fits first;
+- `transforms` on a dynamic block (declare the transform on the other
+  block);
+- `transforms` that is not an object literal or is empty, a key other than
+  `from` and `to` (`ungroup` is "not typed yet"), a `from` or `to` that is not
+  an array literal or is empty; a transform that is not an object literal,
+  sets a key twice, lacks `block` or `transform`, writes `type` (WordPressHx
+  writes `type: "block"`; `raw`, `shortcode`, `prefix`, `enter` and `files`
+  transforms are not typed yet), `isMultiBlock` (read from the function),
+  `blocks` (one block per transform), `isMatch` or `priority`.
+
+The editor script gets each block's transforms in its `registerBlockType`
+settings: WordPressHx writes `{type: "block", blocks: [other], transform}`,
+where `blocks` names the other block either way, the source of a `from`
+transform and the target of a `to` transform, as WordPress reads it; with
+`isMultiBlock: true` for a function of an array. The `transform` calls the
+function and makes the target with `createBlock`, with the source's inner
+blocks. A block without `transforms` keeps the registration it had.
+
+Limits:
+
+- only `block` transforms between blocks of this plugin: no `raw`,
+  `shortcode`, `prefix`, `enter`, `files` or `ungroup` transforms, no
+  `isMatch` or `priority`, and no wildcard `*` source;
+- no WordPress blocks until their attributes are typed
+  (`wordpresshx-sdk-065.6`), and no other plugins' blocks;
+- a dynamic block declares no transforms yet, but other blocks may name it;
+- no transform from a block with a rich-text attribute yet;
+- the function makes the target's attributes: it does not make several
+  blocks or change the inner blocks, which the target gets as they are.
+  Neither the editor nor WordPressHx checks that the target's
+  `allowedBlocks` admits them;
+- in a WordPressHx plugin, the function may be any function of the right
+  type, as a deprecation's `migrate` may: it runs in the editor script.
+
+What checks it: `packages/cli/scripts/test-editor-entry.py` (the
+`registerBlockType` calls of a plugin with `to`, `from` and merging
+transforms against hand-written calls, a block without transforms unchanged,
+no `transforms` in any `block.json`, and 19 compile errors at their positions
+for the mistakes above) and, in WordPress 7.0, the `supports` lane
+(`scripts/scaffold/test-plugin-block-supports.py`) on static blocks, with
+React's development build and a clean console: a panel with a `to`
+transform to a frame, a label list with a merging `from` transform from
+labels, and a label with a `from` transform from a list. The switcher of one
+label, and of two labels selected together, offers Label list; choosing it
+for both merges them into one list of their labels in order, undo gives the
+two labels back and redo the list; the list's switcher offers Label, which
+gives a label of the first label, and undo gives the list back; the
+warning panel's switcher offers Frame, which gives a frame of the panel's
+tone that keeps its heading and paragraph; no block is offered as a
+transform into itself; and the stored post, the reloaded editor and the
+public page hold the frame and the list, against hand-written markup.
 
 ### Data from WordPress: loaders
 
