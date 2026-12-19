@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a plugin whose blocks declare typed supports, and use them in WordPress 7.0.
 
-The project packages/cli/test/plugin-block-supports declares five static
+The project packages/cli/test/plugin-block-supports declares eight static
 blocks in `typed.supports.Site`: a row whose `supports.layout` is a flex row
 that does not wrap, centred, without the orientation control; a gallery whose
 `supports.layout` is a grid of columns at least 16rem wide, in an element
@@ -9,9 +9,11 @@ inside it; a box whose padding may be set at the top and bottom only and
 whose margin only on the vertical axis; a badge with two block styles,
 plain, the default, and framed; and a panel with three block variations, one
 without a scope, one for the inserter and the toolbar's switcher, and one for
-the switcher only, each with its tone and two with inner blocks. One
-`wphx build` must compile them,
-and the test checks, with expected values written by hand:
+the switcher only, each with its tone and two with inner blocks; the panel
+also becomes a frame that keeps its blocks; and a label and a label list,
+where a label becomes a list of one label and several labels merge into one
+list. One `wphx build` must compile them, and the test checks, with expected
+values written by hand:
 
 - the plugin's files, the ZIP, each block's `block.json` against the goldens
   in packages/cli/test/plugin-block-supports/expected (the typed supports as
@@ -25,8 +27,10 @@ and the test checks, with expected values written by hand:
   control in the block inspector, and each support's classes and styles on
   the block's elements in the editor, in the stored post and on the public
   page; the block styles in the Styles panel, and the class of the chosen
-  one; and the block variations in the inserter and the toolbar's switcher,
-  the attributes and blocks that inserting one gives, and the saved post;
+  one; the block variations in the inserter and the toolbar's switcher, the
+  attributes and blocks that inserting one gives, and the saved post; and the
+  block transforms in the switcher's "Transform to", the attributes and inner
+  blocks that they give, the labels that several merge into, and undo;
 - no request of the editor run called _doing_it_wrong().
 
 usage: test-plugin-block-supports.py <compiled-runtime-root>
@@ -60,7 +64,7 @@ NODE_MODULES = ROOT / "packages/gutenberg/build-tooling/node_modules"
 PLAYWRIGHT_IMAGE = inner_blocks.PLAYWRIGHT_IMAGE
 SERVICE = inner_blocks.SERVICE
 SLUG = "typed-supports"
-DIRECTORIES = ("row", "gallery", "box", "badge", "panel")
+DIRECTORIES = ("row", "gallery", "box", "badge", "panel", "label", "label-list", "frame")
 
 
 def install(project: Path) -> None:

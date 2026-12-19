@@ -27,4 +27,11 @@ declare module "@wordpress/blocks" {
     name: string,
     settings: object,
   ): object | undefined;
+
+  // A block transform makes the new block with it (StaticBlockRuntime).
+  export function createBlock<Attributes>(
+    name: string,
+    attributes: Attributes,
+    innerBlocks: readonly object[],
+  ): object;
 }

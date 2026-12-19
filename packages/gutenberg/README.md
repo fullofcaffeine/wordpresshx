@@ -835,6 +835,69 @@ not those that supports add, such as `className` or `style`; an
 for WordPress's or other plugins' blocks; and no WordPressHx block shows the
 `Block` scope's picker yet.
 
+### Block transforms
+
+`transforms` of a static block (`BlockTransforms`) is `{from: [...], to:
+[...]}` of `block` transforms between the plugin's own blocks, each
+`{block: Card, transform: NoteTransforms.fromCard}`. `block` names the other
+block by its attributes class; the function maps the source's attributes
+class to the target's (for `from`, the other block's to this one's; for
+`to`, this one's to the other's), or an array of the source's to the target's
+to merge several selected blocks (`isMultiBlock`). The editor script gets
+them in `registerBlockType`'s settings through `StaticBlockRuntime`
+(`blockTransform` and `multiBlockTransform`, which call the function and
+`createBlock` with the source's inner blocks); `block.json` has no
+`transforms`, and a block without them keeps its registration. The editor
+reads them as the pinned Gutenberg does (`switchToBlockType` and
+`getPossibleBlockTransformations` in `@wordpress/blocks` 15.13.0): `blocks`
+names the source of a `from` transform and the target of a `to` transform;
+for one selected block the first transform that fits is used, a `to`
+transform of the source before a `from` transform of the target, and for
+several the first that merges several.
+
+| Code | Mistake |
+| --- | --- |
+| `WPX6037` | One of the mistakes listed below the table. |
+
+`WPX6037` for `transforms`:
+
+- `block` that names a class that no block of `WordPress.plugin` has, the
+  block itself, WordPress's block (typed core attributes are
+  `wordpresshx-sdk-065.6`) or another plugin's block;
+- a function whose type is not the source's attributes class, or an array
+  of it, to the target's;
+- a transform from a block with a rich-text attribute (the editor holds it
+  as a `RichTextData` value, not the declared `String`), or from or to a
+  block with an enum attribute (the editor holds it as its `@:wpValue`
+  string, not the declared enum value);
+- a function that returns `Null<Target>`;
+- a transform from a block that holds inner blocks into one whose edit view
+  shows none or locks its template with `All` or `ContentOnly`, unless the
+  transform takes one block whose own edit view locks a template that fits
+  the target's (checked after typing, with the edit views: `wphx build` and
+  `wphx dev` report these; the editor's own diagnostics do not);
+- a transform into a block with `supports: {inserter: false}` from a block
+  that holds no inner blocks: the switcher never lists the target
+  (`getBlockTransformItems`), and pasting into it uses only the inner blocks
+  that a transform gives (`useClipboardHandler`); checked after typing too;
+- a transform that the editor never uses: after a transform that always
+  fits first, by the order above;
+- `transforms` on a dynamic block;
+- `transforms` that is not an object literal or is empty, a key other than
+  `from` and `to` (`ungroup` is "not typed yet"), a `from` or `to` that is
+  not an array literal or is empty, a transform that is not an object
+  literal, sets a key twice, lacks `block` or `transform`, or writes
+  `type`, `isMultiBlock`, `blocks`, `isMatch` or `priority`.
+
+Limits: only `block` transforms between the plugin's blocks (no `raw`,
+`shortcode`, `prefix`, `enter`, `files` or `ungroup`, no `isMatch`,
+`priority` or wildcard `*`); no WordPress or other plugins' blocks; no
+transforms declared on a dynamic block; no rich-text source and no enum
+attribute on either side, even one the function does not read
+(`wordpresshx-sdk-065.20`); the function makes the target's attributes
+only, and the target gets the source's inner blocks as they are, without a
+check of its `allowedBlocks`.
+
 ## Typed editor plugins and SlotFill
 
 SDK-063 adds a Haxe-only editor extension on the same exact WordPress 7.0

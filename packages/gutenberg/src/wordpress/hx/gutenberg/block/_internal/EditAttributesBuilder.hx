@@ -15,6 +15,7 @@ import haxe.macro.TypeTools;
 **/
 @:allow(wordpress.hx.gutenberg.block._internal.InnerBlocksBuilder)
 @:allow(wordpress.hx.gutenberg.block._internal.BlockVariations)
+@:allow(wordpress.hx.gutenberg.block._internal.BlockTransforms)
 class EditAttributesBuilder {
 	public static function build(props:Expr, update:Expr, values:Array<Expr>):Expr {
 		final attributesType = editAttributesType(Context.follow(Context.typeof(props)), props.pos);
