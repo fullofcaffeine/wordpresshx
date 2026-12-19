@@ -388,15 +388,22 @@ read-only serialization input. `EditAttributes.set(props, {message: next})`
 takes an object literal and checks it field by field at compile time: each
 field must be a public field of the attribute class (`WPX6102`), and each value
 must already have that field's type (`WPX6103`): `null`, a dynamically typed
-value such as the result of `haxe.Json.parse`, and an abstract that converts
-only through `@:to` are refused, because WordPress would store them as they
-are. An `Int` is accepted for a `Float` attribute. An enum attribute cannot be
-written yet (`WPX6106`): the editor would store the Haxe enum value rather than
-its `@:wpValue` string. One call can set several fields. Each value is emitted
-with its field's type, and the literal becomes the native
-`props.setAttributes({message: next})` call Gutenberg expects. The selector
-form, `EditAttributes.set(props, selected -> selected.message, next)`, sets one
-field with the same checks and emits the same call.
+value such as the result of `haxe.Json.parse`, an abstract that converts
+only through `@:to`, and a value with a type conversion (`cast`) or an
+untyped block in it are refused, because WordPress would store them as they
+are. A conversion takes whatever type the call expects, so without this
+check `EditAttributes.set(props, {message: cast 5})` would store the number
+five. The check reads the value as written, so it does not see a conversion
+in a local, a constant or a function that the value only names. A type check
+written in the value, such as `(haxe.Json.parse(text) : String)` or
+`(null : String)`, is still taken as the type that it names
+(`wordpresshx-sdk-065.21`). An `Int` is accepted for a `Float` attribute. An
+enum attribute cannot be written yet (`WPX6106`): the editor would store the
+Haxe enum value rather than its `@:wpValue` string. One call can set several
+fields. Each value is emitted with its field's type, and the literal becomes
+the native `props.setAttributes({message: next})` call Gutenberg expects. The
+selector form, `EditAttributes.set(props, selected -> selected.message, next)`,
+sets one field with the same checks and emits the same call.
 
 This boundary prevents an edit setter from leaking into save code; it is not a
 general Haxe effect system. Application `save` and migration callbacks must

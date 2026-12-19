@@ -3826,7 +3826,7 @@ What checks it:
   hold blocks and checks each `block.json`'s relations and each view's
   `useInnerBlocksProps` call, from a helper too, against hand-written
   expectations, and 45 compile errors about blocks that hold blocks at their
-  positions (of the test's 185), among them the bare names `Quote`, `Group`,
+  positions (of the test's 189), among them the bare names `Quote`, `Group`,
   `Button`, `List` and `Image` beside plugin blocks of those names and each
   misuse of `ForeignBlock.named`;
 - `scripts/scaffold/test-plugin-inner-blocks.py` builds the six blocks of

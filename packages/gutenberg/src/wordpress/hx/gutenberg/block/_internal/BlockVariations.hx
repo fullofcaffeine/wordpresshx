@@ -11,6 +11,9 @@ import wordpress.hx.build._internal.JsonValue.JsonField;
 import wordpress.hx.gutenberg.block._internal.BlockInputs.fail;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockAttribute;
 import wordpress.hx.gutenberg.block._internal.BlockModel.VariationTemplate;
+import wordpress.hx.gutenberg.block._internal.EditAttributesBuilder.article;
+import wordpress.hx.gutenberg.block._internal.EditAttributesBuilder.unsafeExpr;
+import wordpress.hx.gutenberg.block._internal.EditAttributesBuilder.written;
 
 /**
 	A block's `variations`, as `block.json` writes them (schemas/json/block.json
@@ -377,7 +380,7 @@ class BlockVariations {
 				+ "` to `"
 				+ written(value)
 				+ "`, where `"
-				+ unsafe
+				+ written(unsafe)
 				+ "` skips the type check, so `block.json` could hold a value that is not "
 				+ article(expected)
 				+ " `"
@@ -387,7 +390,7 @@ class BlockVariations {
 				+ " `"
 				+ expected
 				+ "` literal.",
-				value.pos);
+				unsafe.pos);
 		}
 		switch value.expr {
 			case EConst(CIdent("null")):
@@ -483,21 +486,6 @@ class BlockVariations {
 		};
 	}
 
-	/**
-		The first type conversion (an `ECast` node) or unchecked block (an
-		`EUntyped` node) in `expression`, as written, which would let a value of
-		another type through the type check; null without one.
-	**/
-	static function unsafeExpr(expression:Expr):Null<String> {
-		return switch expression.expr {
-			case ECast(_, _) | EUntyped(_): written(expression);
-			case _:
-				var found:Null<String> = null;
-				ExprTools.iter(expression, inner -> found = found ?? unsafeExpr(inner));
-				found;
-		};
-	}
-
 	static function wrongType<T>(subject:String, field:ObjectField, blockName:String, expected:String, found:Null<String>, ?fix:String):T {
 		return fail("WPX6036",
 			subject
@@ -519,14 +507,6 @@ class BlockVariations {
 			+ (fix ?? article(expected) + " `" + expected + "`")
 			+ ".",
 			field.expr.pos);
-	}
-
-	/** `expression` as written: Haxe prints a parenthesized type check, `("x" : T)`, with its parentheses twice. */
-	static function written(expression:Expr):String {
-		return switch expression.expr {
-			case EParenthesis(inner = {expr: ECheckType(_, _)}): ExprTools.toString(inner);
-			case _: ExprTools.toString(expression);
-		};
 	}
 
 	/** `scope`: an array literal of `VariationScope` names, each once, as the strings that `block.json` holds. */
@@ -751,10 +731,6 @@ class BlockVariations {
 	static function iconSuggestion(icon:String):String {
 		final parts = ~/[^a-z0-9]+/g.split(icon.toLowerCase()).filter(part -> part.length > 0);
 		return parts.length == 0 ? "index-card" : parts.join("-");
-	}
-
-	static function article(typeName:String):String {
-		return ~/^[AEIOUaeiou]/.match(typeName) ? "an" : "a";
 	}
 
 	/** `names` quoted, as "`a`, `b` or `c`", or with `conjunction` in place of "or". */
