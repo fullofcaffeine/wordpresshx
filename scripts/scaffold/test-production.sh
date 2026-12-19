@@ -7,22 +7,23 @@ set -euo pipefail
 #             wordpresshx.api and editor entry tests, a second wphx build that must be
 #             byte-identical, a new site typed by Haxe, the pinned Node image
 #   core      site and plugin production checks, generated-output integration
-#   rest, blocks, nested, supports, settings, markup, content, queries
-#             the plugin WordPress lanes ("plugins" names all eight); nested
-#             is blocks that hold blocks, and supports is typed block
-#             supports, each in its own WordPress 7.0 site
+#   rest, blocks, nested, supports, panel, settings, markup, content, queries
+#             the plugin WordPress lanes ("plugins" names all nine); nested
+#             is blocks that hold blocks, supports is typed block supports,
+#             and panel is the block editor's panels for typed post meta,
+#             each in its own WordPress 7.0 site
 #   theme     the classic theme written in Haxe, in WordPress 7.0 and Chromium
 # With no argument every lane runs. CI runs "checks", "core", "rest settings
-# content", "blocks markup queries", "nested", "supports" and "theme" in seven
+# content", "blocks markup queries", "nested", "supports panel" and "theme" in seven
 # parallel jobs, so each check runs exactly once and no job nears its
 # timeout. Each lane prints its start and its time.
-usage="usage: test-production.sh [all|checks|core|plugins|rest|blocks|nested|supports|settings|markup|content|queries|theme]..."
+usage="usage: test-production.sh [all|checks|core|plugins|rest|blocks|nested|supports|panel|settings|markup|content|queries|theme]..."
 selected=" "
 for lane in "${@:-all}"; do
   case "${lane}" in
-    all) selected+="checks core rest blocks nested supports settings markup content queries theme " ;;
-    plugins) selected+="rest blocks nested supports settings markup content queries " ;;
-    checks | core | rest | blocks | nested | supports | settings | markup | content | queries | theme) selected+="${lane} " ;;
+    all) selected+="checks core rest blocks nested supports panel settings markup content queries theme " ;;
+    plugins) selected+="rest blocks nested supports panel settings markup content queries " ;;
+    checks | core | rest | blocks | nested | supports | panel | settings | markup | content | queries | theme) selected+="${lane} " ;;
     *)
       echo "${usage}" >&2
       exit 2
@@ -260,6 +261,12 @@ if selected_lane supports; then
   start_lane supports
   # Typed block supports, in their own WordPress 7.0 site.
   python3 "${repository_root}/scripts/scaffold/test-plugin-block-supports.py" "${test_root}/runtime-a"
+  finish_lane
+fi
+if selected_lane panel; then
+  start_lane panel
+  # Block editor panels for typed post meta, in their own WordPress 7.0 site.
+  python3 "${repository_root}/scripts/scaffold/test-plugin-meta-panel.py" "${test_root}/runtime-a"
   finish_lane
 fi
 if selected_lane settings; then

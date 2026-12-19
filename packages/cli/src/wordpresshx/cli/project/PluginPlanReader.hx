@@ -657,7 +657,9 @@ class PluginPlanReader {
 	/**
 		Recheck each `editor` entry as the macro checked it: a sidebar has a
 		valid name that no other sidebar has; a store or an onLoad entry names
-		a static member of the editor package, once.
+		a static member of the editor package, once; a meta panel names a post
+		type of the plugin that has meta and uses the block editor (`editor`
+		support), once.
 	**/
 	static function checkEditor(plan:PluginPlan, context:ProjectContext):Void {
 		final editor = PluginEditorBuild.editorPackage(context);
@@ -667,6 +669,10 @@ class PluginPlanReader {
 			final valid = switch entry.kind {
 				case Sidebar: PluginPlanRules.validEditorPluginName(entry.name);
 				case Store | OnLoad: PluginPlanRules.haxeTypePath(entry.name) && StringTools.startsWith(entry.name, editor + ".");
+				case MetaPanel: Lambda.exists(plan.postTypes,
+						postType -> postType.name == entry.name
+							&& postType.meta.length > 0
+							&& postType.supports.indexOf(SupportsEditor) >= 0);
 			};
 			if (!valid || seen.exists(entry.kind + " " + entry.name)) {
 				invalid(label + " is invalid or listed twice");

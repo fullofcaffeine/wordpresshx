@@ -1829,12 +1829,17 @@ own names; the error message fills it in.
 | <a id="wphx7603"></a>`WPHX7603` | A sidebar name is not two or more words of lowercase letters and digits joined by hyphens, starting with a letter. | Name the sidebar with `name: "{name}"`. |
 | <a id="wphx7604"></a>`WPHX7604` | Two sidebars have one name. | Give this sidebar another name, such as `name: "{name}"`. |
 | <a id="wphx7605"></a>`WPHX7605` | Two `Editor.store` or two `Editor.onLoad` entries name one member. | Remove this `{entry}` entry. |
-| <a id="wphx7606"></a>`WPHX7606` | A sidebar title is empty, has more than 100 characters, has a line break or another control character, or has a space at one end. | Write it as `"{text}"`. |
+| <a id="wphx7606"></a>`WPHX7606` | A sidebar or meta panel title is empty, has more than 100 characters, has a line break or another control character, or has a space at one end. | Write it as `"{text}"`. |
 | <a id="wphx7607"></a>`WPHX7607` | A sidebar's `postTypes` is not an array literal. | Write `postTypes` as an array literal of post type names, such as `{example}`. |
 | <a id="wphx7608"></a>`WPHX7608` | A sidebar's `postTypes` lists no post type, where leaving it out shows the sidebar in every block editor. | Remove `postTypes`. |
 | <a id="wphx7609"></a>`WPHX7609` | A post type name is not a lowercase letter followed by up to 19 lowercase letters, digits or underscores. | Rename the post type to `{name}`. |
 | <a id="wphx7610"></a>`WPHX7610` | A sidebar's `postTypes` lists one post type twice. | Remove one of the two `{postType}` entries. |
 | <a id="wphx7611"></a>`WPHX7611` | A sidebar's `postTypes` names one of the plugin's own post types by its name in quotes, which a renamed class or a changed `name` does not follow. | Write the post type class `{class}` in place of the name. |
+| <a id="wphx7612"></a>`WPHX7612` | A meta panel names a post type whose class has no fields, so it has no meta to edit. | Add a field to `{class}`, or remove this `Editor.metaPanel` entry. |
+| <a id="wphx7613"></a>`WPHX7613` | A meta panel names a post type without `Editor` in its `supports`, whose posts WordPress opens in the classic editor, which shows no panels. | Add `Editor` to the `supports` of `PostTypes.of({class})`. |
+| <a id="wphx7614"></a>`WPHX7614` | A meta panel names `Post` or `Page`, whose meta the plugin does not declare. | Name a post type class of the plugin. |
+| <a id="wphx7615"></a>`WPHX7615` | Two meta panels name one post type. | Remove this `{entry}` entry. |
+| <a id="wphx7616"></a>`WPHX7616` | A sidebar has the editor plugin name of a meta panel of the plugin. | Give the sidebar another name, such as `name: "{name}"`. |
 | <a id="wphx7701"></a>`WPHX7701` | Code outside the markup package uses a module of it, other than in a registration of `WordPress.plugin`. | Use `{module}` only in a `WordPress.plugin` registration, or move what this code needs out of `{markup}`. |
 | <a id="wphx7702"></a>`WPHX7702` | Code in the markup package uses `wordpresshx.api`, directly or through other project code, but markup only renders the values it is given. | Call `{api}` in a loader instead, and take what it returns as a parameter of the render function or intro. |
 | <a id="wphx7703"></a>`WPHX7703` | `SettingsPage.url`, `PostTypes.listUrl` or `PostTypes.newUrl` is called outside the markup package, the only code that writes the link it gives into HTML. | Move this `{call}` call into a function of `{markup}`. |
@@ -3096,6 +3101,55 @@ final class Site {
   digit). `wphx build` reports the names in the `browser-emission` stage. The
   Gutenberg SDK function that renders it is
   `wordpress.hx.gutenberg.editor.EditorSidebar.register`.
+- **`Editor.metaPanel(postType, {title})`** adds a panel of the editor's
+  Document settings that edits the post meta of a post type class of the
+  plugin (see [Post types and post meta](#post-types-and-post-meta)), whose
+  class has fields and whose `supports` has `Editor`: WordPress opens the
+  posts of a type without it in the classic editor, which shows no panels.
+  `title` is a literal string, translated with `__` and the plugin slug,
+  that heads the panel and names it in the editor's Preferences. The panel
+  has one control per field, in the class's order, labelled with the
+  field's label: a text field (`TextControl`) for a `String`, a number field
+  (`TextControl` of type number) for an `Int`, and a toggle
+  (`ToggleControl`) for a `Bool`. Each shows the post's value, or the
+  field's default when the post stores none, and edits the post through
+  core-data's `useEntityProp`, as the editor edits a post: an edit is an
+  undo level, marks the post as changed, and is saved with it. An edit
+  passes the post's whole meta object with the new value, because core-data
+  keeps the edit as given for Redo. The number field writes only a whole
+  number from -2147483648 to 2147483647, the meta's REST range: other text,
+  such as a fraction, a number out of range or an empty field, stays as
+  typed, marked `aria-invalid`, with the help text "Enter a whole number
+  from -2147483648 to 2147483647." (translated with the plugin slug), and
+  edits nothing.
+
+  The panel shows only the fields that the current user may write in the
+  post, which the REST API asks before it saves a value too
+  (`current_user_can( 'edit_post_meta', $post_id, $key )`: the user may edit
+  the post and has the field's `auth` capability). The generated PHP tells
+  the editor which those are: it filters `block_editor_settings_all`, and
+  for a post of a type with a panel it adds, under the plugin's own key,
+  `wphx_<prefix>post_meta` (`wphx_task_board_post_meta` for `task-board`),
+  the post's ID and the list of writable keys. The panel reads only that key
+  with `getEditorSettings`, checks its values, and shows no field while the
+  answer is missing or names another post. A user who may write no field
+  gets no panel at all. The block editor sends the post's whole meta object
+  when it saves a change to any value, also the values that the user may
+  not write, at the value it read; WordPress skips its check for a value
+  equal to a stored row, and the plugin's REST filter for an unchanged
+  default (see [A value that did not change](#post-types-and-post-meta)),
+  so such a save succeeds.
+
+  The panel is registered with WordPress's editor plugin registry under the
+  sidebar name that its post type class would give, then `-meta`: `Task` in
+  `task-board` is `task-board-task-meta`. WordPress keeps whether the panel
+  is open (closed at first) and shown in each user's preferences, under
+  `<name>/meta`. A sidebar with that name is the error `WPHX7616`. A type
+  without fields is `WPHX7612`, one without `Editor` `WPHX7613`, `Post` or
+  `Page` `WPHX7614`, and two panels for one type `WPHX7615`. The Gutenberg
+  SDK function that renders it is
+  `wordpress.hx.gutenberg.editor.PostMetaPanel.register`. Checked in
+  WordPress 7.0 by `scripts/scaffold/test-plugin-meta-panel.py`.
 - **`Editor.store(field)`** registers a typed store with WordPress's
   `@wordpress/data` registry: a public static field of type
   `TypedDataStore<State, Action>`, made with `DataStore.define`.

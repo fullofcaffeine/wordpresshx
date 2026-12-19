@@ -125,7 +125,7 @@ def verify_metadata(profile: dict[str, object]) -> None:
     }
     assert profile["components"] == editor["components"]
     assert profile["mappings"] == editor["mappings"]
-    assert profile["package"] == editor["packages"][0]
+    assert [profile["package"]] == [package for package in editor["packages"] if package["request"] == "@wordpress/data"]
 
     capability_ids = [
         item["capabilityId"] for item in profile["admittedCapabilities"]

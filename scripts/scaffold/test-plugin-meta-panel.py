@@ -1,0 +1,287 @@
+#!/usr/bin/env python3
+"""Build a plugin with block editor panels for its typed post meta, and use them in WordPress 7.0.
+
+The project packages/cli/test/plugin-meta-panel declares, in `task.panel.Site`,
+two post types: tasks, whose class has a due date (String), a done flag (Bool)
+and an estimate (Int) that needs manage_options, and reviews, whose one field,
+a score (Int), needs it too; and an `Editor.metaPanel` for each. One
+`wphx build` must compile them, and the test checks, with expected values
+written by hand:
+
+- that the shared CLI runtime, which has no browser SDK, builds the same task
+  type without a panel (packages/cli/test/plugin-meta-panel/without-panel),
+  as server code only, and refuses the panel plugin with WPHX3500, as its
+  panels are browser code;
+
+- the plugin's editor extensions script and its dependencies, among them
+  core-data's useEntityProp (wp-core-data), against the golden in
+  packages/cli/test/plugin-meta-panel/expected;
+- in a fresh WordPress 7.0 site, that the plugin filters the block editor's
+  settings and its post types' REST updates, and what the settings filter
+  tells each user about each post: an administrator may write every field,
+  an editor every field but the estimate and the score; the site editor,
+  which opens no post, gets nothing, and other settings survive;
+- in the editor, with SCRIPT_DEBUG on and no console error or warning,
+  everything plugin-meta-panel-playwright.mjs describes: each user's panel
+  starts closed (both users' preferences are removed first), each control
+  shows the post's value or the field's default, edits are undo levels that
+  Undo and Redo step through, a number that is no whole number in range is
+  not written, the saved values reload, an editor sees no estimate and saves
+  without one, and gets no review panel at all, and axe finds no serious or
+  critical violation;
+- what WordPress stored after the editor run: through get_post_meta, the
+  stored rows and the REST API; and that each save answered 200 and sent
+  every meta value of the task, as core-data merges an edit of one into the
+  post's whole meta object;
+- no request of the editor run called _doing_it_wrong().
+
+usage: test-plugin-meta-panel.py <compiled-runtime-root>
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+SCRIPT_DIRECTORY = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPT_DIRECTORY))
+
+from importlib import import_module  # noqa: E402
+
+plugin_production = import_module("test-plugin-production")
+blocks_lane = import_module("test-plugin-blocks")
+inner_blocks = import_module("test-plugin-inner-blocks")
+Runtime = plugin_production.Runtime
+Site = inner_blocks.Site
+require = inner_blocks.require
+
+ROOT = SCRIPT_DIRECTORY.parents[1]
+FIXTURE = ROOT / "packages/cli/test/plugin-meta-panel"
+NODE_MODULES = ROOT / "packages/gutenberg/build-tooling/node_modules"
+PLAYWRIGHT_IMAGE = inner_blocks.PLAYWRIGHT_IMAGE
+SERVICE = inner_blocks.SERVICE
+SLUG = "task-panel"
+HELPER = "/opt/wordpresshx/plugin-meta-panel-wordpress.php"
+DUE, DONE, ESTIMATE, SCORE = "_task_panel_due", "_task_panel_done", "_task_panel_estimate", "_task_panel_score"
+TASK_KEYS = sorted([DUE, DONE, ESTIMATE])
+# The dependency file that @wordpress/scripts writes for the extensions script, which WordPress reads to enqueue it.
+EXTENSIONS_ASSET = re.compile(r"<\?php return array\('dependencies' => array\((?P<deps>'[a-z0-9-]+'(?:, '[a-z0-9-]+')*)\), 'version' => '[0-9a-f]{20}'\);\n")
+
+
+def build(runtime: Runtime, evidence: Path) -> Path:
+    parent = evidence / "panel"
+    parent.mkdir()
+    runtime.scaffold(["new", "plugin", SLUG, "--project", str(parent)])
+    project = parent / SLUG
+    package = project / "src/task/panel"
+    for name in ("Site.hx", "Task.hx", "Review.hx"):
+        shutil.copyfile(FIXTURE / name, package / name)
+    documents = runtime.command(project, "build")
+    require(any(value.get("event") == "build-published" for value in documents), "the build published nothing")
+    plugin = project / "build/wordpress" / SLUG
+    files = {path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file()}
+    # The panels are editor entries: the extensions script, and no block script.
+    require({"editor/extensions.js", "editor/extensions.asset.php"} <= files and "editor/editor.js" not in files, f"unexpected editor files: {sorted(files)}")
+    plugin_production.assert_public_plugin_permissions(plugin)
+    expected_asset = json.loads((FIXTURE / "expected/extensions-asset.json").read_text())
+    asset = (plugin / "editor/extensions.asset.php").read_text(encoding="utf-8")
+    match = EXTENSIONS_ASSET.fullmatch(asset)
+    require(match is not None, f"editor/extensions.asset.php is not the @wordpress/scripts dependency file: {asset!r}")
+    dependencies = [value[1:-1] for value in match.group("deps").split(", ")]
+    require(dependencies == expected_asset["dependencies"], f"the editor extensions script depends on {dependencies}")
+    return plugin
+
+
+def without_sdk(shared_runtime: Path, evidence: Path) -> dict[str, object]:
+    """The shared runtime has no browser SDK. A plugin whose post types have no meta panel builds with it, as an
+    install without the SDK builds such a plugin; the panel plugin, whose editor entries are browser code, stops."""
+    require(not (shared_runtime / "browser-sdk").exists(), "the shared CLI runtime exposes the browser SDK")
+    runtime = Runtime(shared_runtime, plugin_production.exact_environment())
+    parent = evidence / "without-sdk"
+    parent.mkdir()
+    runtime.scaffold(["new", "plugin", "task-plain", "--project", str(parent)])
+    plain = parent / "task-plain"
+    for name in ("Site.hx", "Task.hx"):
+        shutil.copyfile(FIXTURE / "without-panel" / name, plain / "src/task/plain" / name)
+    documents = runtime.command(plain, "build")
+    require(any(value.get("event") == "build-published" for value in documents), "the plugin without a panel did not build without the SDK")
+    require(not (plain / "build/wordpress/task-plain/editor").exists(), "the plugin without a panel has an editor script")
+    runtime.scaffold(["new", "plugin", SLUG, "--project", str(parent)])
+    panel = parent / SLUG
+    for name in ("Site.hx", "Task.hx", "Review.hx"):
+        shutil.copyfile(FIXTURE / name, panel / "src/task/panel" / name)
+    refused = runtime.command(panel, "build", expected=7)
+    codes = [value["payload"]["diagnostic"]["code"] for value in refused if value.get("event") == "diagnostic"]
+    require(codes == ["WPHX3500"], f"the panel plugin without the SDK reported {codes}")
+    return {"withoutPanel": "built", "withPanel": codes[0]}
+
+
+def run_editor(site: Site, scratch: Path) -> dict[str, object]:
+    tooling = scratch / "tooling"
+    tooling.mkdir()
+    script = "plugin-meta-panel-playwright.mjs"
+    shutil.copyfile(SCRIPT_DIRECTORY / script, tooling / script)
+    result = subprocess.run(
+        [
+            "docker", "run", "--rm", "--network", f"{site.project}_default", "--ipc=host",
+            # node_modules sits beside the script's directory, so Docker makes no mount point in it.
+            "--mount", f"type=bind,src={tooling},dst=/work/tooling",
+            "--mount", f"type=bind,src={NODE_MODULES},dst=/work/node_modules,readonly",
+            "-w", "/work/tooling", PLAYWRIGHT_IMAGE,
+            "node", script, f"http://{SERVICE}", "/work/tooling/evidence.json",
+        ],
+        stdout=sys.stderr,
+        stderr=sys.stderr,
+        check=False,
+    )  # fmt: skip
+    require(result.returncode == 0, f"the Playwright check exited {result.returncode} (137 means the container was killed)")
+    evidence = json.loads((tooling / "evidence.json").read_text())
+    require(evidence.get("outcome") == "passed", f"the editor check failed: {evidence!r}")
+    return evidence
+
+
+def value(rows: list[str] | None, reads: object, rest: object) -> dict[str, object]:
+    return {"rows": rows, "reads": reads, "rest": rest}
+
+
+def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
+    site = Site()
+    try:
+        site.start()
+        install_result = site.php("/opt/wordpresshx/install.php")
+        require(install_result == {"freshInstall": True, "installed": True, "seed": "sdk-090"}, f"unexpected install: {install_result!r}")
+        for helper in ("plugin-blocks-wordpress.php", "plugin-inner-blocks-wordpress.php", "plugin-meta-panel-wordpress.php"):
+            site.copy(SCRIPT_DIRECTORY / helper, f"/opt/wordpresshx/{helper}")
+        # One must-use plugin records every _doing_it_wrong() call of the browser's requests; the other turns off the
+        # block directory, whose inserter would search WordPress.org.
+        site.run("exec", "--no-TTY", SERVICE, "mkdir", "-p", "/var/www/html/wp-content/mu-plugins")
+        for mu_plugin in ("widgets-probe-mu-plugin.php", "no-block-directory-mu-plugin.php"):
+            site.copy(SCRIPT_DIRECTORY / mu_plugin, f"/var/www/html/wp-content/mu-plugins/{mu_plugin}")
+        site.copy(plugin, f"/var/www/html/wp-content/plugins/{SLUG}")
+        # The plugin has no block; the helper's block name is only checked for its form here.
+        activation = site.php("/opt/wordpresshx/plugin-blocks-wordpress.php", "activate", SLUG, f"{SLUG}/none")
+        require(activation == {"activationOutputBytes": 0, "pluginActive": True}, f"the plugin did not activate cleanly: {activation!r}")
+        users = site.php(HELPER, "prepare")
+        require(
+            users
+            == {
+                "wordpresshx_admin": {"roles": ["administrator"], "manageOptions": True, "preferences": ""},
+                "wordpresshx_editor": {"roles": ["editor"], "manageOptions": False, "preferences": ""},
+            },
+            f"unexpected users: {users!r}",
+        )
+        registered = site.php(HELPER, "registered")
+        require(
+            registered == {"editorSettings": 10, "restUnchanged": {"task_panel_task": 10, "task_panel_review": 10}},
+            f"unexpected filters: {registered!r}",
+        )
+
+        on = site.php("/opt/wordpresshx/plugin-inner-blocks-wordpress.php", "script-debug", "on")
+        require(on == {"scriptDebug": True}, f"unexpected SCRIPT_DEBUG change: {on!r}")
+        try:
+            editor = run_editor(site, scratch)
+        finally:
+            site.php("/opt/wordpresshx/plugin-inner-blocks-wordpress.php", "script-debug", "off")
+        task, editor_task = editor["task"], editor["editorTask"]
+        review, editor_review = editor["adminReview"], editor["editorReview"]
+
+        # Two saves: the administrator's task and the editor's. Each answered 200 and sent every meta value of the
+        # task: the administrator's three edits, and the editor's changed due date with the done flag and the
+        # estimate it read, the default 1 of a task without a stored estimate.
+        require(
+            editor["saves"]
+            == [
+                {"user": "wordpresshx_admin", "postType": "task_panel_task", "post": task, "status": 200, "metaKeys": TASK_KEYS},
+                {"user": "wordpresshx_editor", "postType": "task_panel_task", "post": editor_task, "status": 200, "metaKeys": TASK_KEYS},
+            ],
+            f"unexpected saves: {editor['saves']!r}",
+        )
+        # What WordPress stored. The administrator's save wrote all three values; the editor's wrote the due date and
+        # the done flag (false, stored as '0'), and left out the estimate: the plugin's REST filter drops a value
+        # that the user may not write and that equals the default of a post without a row.
+        stored = {
+            "task": site.php(HELPER, "read", str(task)),
+            "editorTask": site.php(HELPER, "read", str(editor_task)),
+        }
+        require(
+            stored
+            == {
+                "task": {
+                    "status": 200,
+                    "author": "wordpresshx_admin",
+                    "meta": {
+                        DUE: value(["2026-12-31"], "2026-12-31", "2026-12-31"),
+                        DONE: value(["1"], "1", True),
+                        ESTIMATE: value(["5"], "5", 5),
+                    },
+                },
+                "editorTask": {
+                    "status": 200,
+                    "author": "wordpresshx_editor",
+                    "meta": {
+                        DUE: value(["2027-01-15"], "2027-01-15", "2027-01-15"),
+                        DONE: value(["0"], "0", False),
+                        ESTIMATE: value(None, 1, 1),
+                    },
+                },
+            },
+            "unexpected stored meta:\n" + json.dumps(stored, indent=2),
+        )
+        # What the settings filter tells each user about each post: the keys that edit_post_meta allows.
+        settings = {
+            "adminTask": site.php(HELPER, "settings", "wordpresshx_admin", str(task)),
+            "editorTask": site.php(HELPER, "settings", "wordpresshx_editor", str(task)),
+            "adminReview": site.php(HELPER, "settings", "wordpresshx_admin", str(review)),
+            "editorReview": site.php(HELPER, "settings", "wordpresshx_editor", str(editor_review)),
+            "siteEditor": site.php(HELPER, "settings", "wordpresshx_admin", "0"),
+        }
+        require(
+            settings
+            == {
+                "adminTask": {"panel": {"postId": task, "writable": [DUE, DONE, ESTIMATE]}, "otherKept": True},
+                "editorTask": {"panel": {"postId": task, "writable": [DUE, DONE]}, "otherKept": True},
+                "adminReview": {"panel": {"postId": review, "writable": [SCORE]}, "otherKept": True},
+                "editorReview": {"panel": {"postId": editor_review, "writable": []}, "otherKept": True},
+                "siteEditor": {"panel": None, "otherKept": True},
+            },
+            "unexpected editor settings:\n" + json.dumps(settings, indent=2),
+        )
+        doing_it_wrong = site.php("/opt/wordpresshx/plugin-blocks-wordpress.php", "doing-it-wrong", SLUG, f"{SLUG}/none")
+        require(doing_it_wrong == [], f"WordPress reported _doing_it_wrong() during the editor run: {doing_it_wrong!r}")
+    finally:
+        site.down()
+    return {"editor": editor, "stored": stored, "settings": len(settings)}
+
+
+def run(shared_runtime: Path) -> dict[str, object]:
+    started = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix="wordpresshx-meta-panel-") as raw:
+        evidence = Path(raw).resolve()
+        sdk = without_sdk(shared_runtime, evidence)
+        runtime = Runtime(blocks_lane.private_runtime(shared_runtime, evidence), plugin_production.exact_environment())
+        plugin = build(runtime, evidence)
+        built_seconds = round(time.monotonic() - started)
+        site = wordpress(plugin, evidence)
+    return {
+        "check": "wordpresshx-plugin-meta-panel-v1",
+        "withoutSdk": sdk,
+        "wordpress": site,
+        "seconds": {"build": built_seconds, "total": round(time.monotonic() - started)},
+        "outcome": "passed",
+    }
+
+
+def main() -> None:
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: test-plugin-meta-panel.py <compiled-runtime-root>")
+    print(json.dumps(run(Path(sys.argv[1])), sort_keys=True, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    main()

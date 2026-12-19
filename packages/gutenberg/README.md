@@ -902,6 +902,25 @@ state changes, focus-preserving close through the pinned toolbar control, zero
 serious/critical axe findings, post-only visibility, public unregister
 behavior, a German title, and zero console/page errors).
 
+### Panels that edit typed post meta
+
+`PostMetaPanel.register` renders a `PluginDocumentSettingPanel` of the
+editor's Document settings for one post type, with a `TextControl`, a number
+`TextControl` or a `ToggleControl` per `PostMetaField`, bound to the post's
+meta with core-data's `useEntityProp`. It shows only the fields that the
+plugin's PHP names as writable for the opened post in the editor settings,
+read with the `core/editor` selector `getEditorSettings`, and nothing when
+the user may write none. `wphx build` replays `Editor.metaPanel(Task, {title})`
+as a call to it, with a record type of the class's meta keys. The
+editor-plugin catalog admits these from the exact WordPress 7.0 sources, with
+their npm provenance: `PluginDocumentSettingPanel` (`@wordpress/editor`
+14.40.0), `TextControl` (`@wordpress/components` 32.2.0, which requires
+`__next40pxDefaultSize`: WordPress 7.0 logs a deprecation without it),
+`useEntityProp` (`@wordpress/core-data` 7.40.0, the script handle
+`wp-core-data`), and `getEditorSettings`. `scripts/test-editor-plugin.sh`
+checks a `TextControl` without its size, with a wrong value or an unknown
+prop, and a panel without a title, each refused at its line.
+
 The editor overlay is selected explicitly with
 `-D wordpress_hx_browser_hxx_catalog=editor-plugin`. It composes with the
 unchanged SDK-032 base catalog, so adding this vertical does not rewrite or
@@ -909,8 +928,9 @@ invalidate the earlier browser-HXX receipt. The define takes a comma-separated
 list of catalogs, merged in order; `wphx build` selects every catalog of the
 profile (`data-store,editor-plugin,static-block`). Several catalogs may admit
 the same component, as `editor-plugin` and `data-store` both admit
-`PanelBody`, `PluginSidebar` and `PluginSidebarMoreMenuItem`, and those two
-and `static-block` all admit `ToggleControl`, only with
+`PanelBody`, `PluginDocumentSettingPanel`, `PluginSidebar`,
+`PluginSidebarMoreMenuItem` and `TextControl`, and those two and
+`static-block` all admit `ToggleControl`, only with
 identical entries (Haxe type, props type, children rule, request and export);
 otherwise the compile fails with `WPX3202` naming both catalogs, and an
 unknown catalog fails with `WPX3201`. `scripts/test-hxx.sh` compiles
