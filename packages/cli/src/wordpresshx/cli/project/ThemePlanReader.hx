@@ -89,8 +89,20 @@ class ThemePlanReader {
 				invalid("theme plan fills the slot " + template.slot + " twice");
 			}
 			slots.push(template.slot);
-			render(template.render, template.slot == SingleSlot ? [OnePost, PostList] : [PostList], POST_FIELDS, markupPackage,
-				"theme " + template.slot + " template");
+			final label = "theme " + template.slot + " template";
+			final fields = ThemeFields.kinds(template.slot).indexOf(SiteRecord) >= 0 ? ThemeFields.site : ThemeFields.postFields(template.slot);
+			render(template.render, ThemeFields.kinds(template.slot), names(fields), markupPackage, label);
+			final request = template.render.request;
+			if (request != null) {
+				final allowed = names(ThemeFields.requestFields(template.slot));
+				if (allowed.length == 0) {
+					invalid(label + " takes a record of the request, which its place does not give");
+				}
+				record(request, [RequestRecord], allowed, label + " request");
+				if (request.parameter == template.render.locals.parameter) {
+					invalid(label + " takes two parameters of one name");
+				}
+			}
 		}
 		if (slots.indexOf(IndexSlot) < 0) {
 			invalid("theme plan has no index template, which every theme needs");
@@ -98,13 +110,17 @@ class ThemePlanReader {
 		for (part in [{render: plan.header, label: "header"}, {render: plan.footer, label: "footer"}]) {
 			final value = part.render;
 			if (value != null) {
-				render(value, [SiteRecord], SITE_FIELDS, markupPackage, "theme " + part.label);
+				render(value, [SiteRecord], names(ThemeFields.site), markupPackage, "theme " + part.label);
+				if (value.request != null) {
+					invalid("theme " + part.label + " takes a record of the request, which its place does not give");
+				}
 			}
 		}
 	}
 
-	static final POST_FIELDS:Array<ThemeField> = [for (entry in ThemeFields.post) entry.field];
-	static final SITE_FIELDS:Array<ThemeField> = [for (entry in ThemeFields.site) entry.field];
+	static function names(fields:Array<ThemeFieldType>):Array<ThemeField> {
+		return [for (entry in fields) entry.field];
+	}
 
 	static function render(value:ThemeRender, kinds:Array<ThemeLocalsKind>, fields:Array<ThemeField>, markupPackage:String, label:String):Void {
 		if (!PluginPlanRules.haxeTypePath(value.className) || !StringTools.startsWith(value.className, markupPackage + ".")) {
@@ -114,7 +130,11 @@ class ThemePlanReader {
 			invalid(label + " method " + value.methodName + " is not a Haxe identifier");
 		}
 		source(value.location, label);
-		final locals = value.locals;
+		record(value.locals, kinds, fields, label);
+	}
+
+	/** One parameter of a render function: a record of a kind its place gives, naming only values it can read, in name order. */
+	static function record(locals:ThemeLocals, kinds:Array<ThemeLocalsKind>, fields:Array<ThemeField>, label:String):Void {
 		if (kinds.indexOf(locals.kind) < 0) {
 			invalid(label + " takes " + locals.kind + ", which its place does not give");
 		}

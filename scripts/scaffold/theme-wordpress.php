@@ -9,14 +9,17 @@
  *                              Add New Theme > Upload Theme does
  *                              (Theme_Upgrader), with ZipArchive or PclZip
  *   activate <stylesheet>      switch to the theme as Appearance > Themes does
- *   seed                       write the posts and the page the test reads
+ *   seed                       write the posts, pages and comment the test reads
+ *   front posts                show the latest posts on the front page
+ *   front page <front> <posts> show the page <front> on the front page, and
+ *                              the latest posts on the page <posts>
  *   delete <stylesheet>        delete the theme as Appearance > Themes does
  */
 
 declare(strict_types=1);
 
 if ($argc < 2) {
-	fwrite(STDERR, "usage: theme-wordpress.php serve|install|activate|seed|delete ...\n");
+	fwrite(STDERR, "usage: theme-wordpress.php serve|install|activate|seed|front|delete ...\n");
 	exit(2);
 }
 
@@ -116,17 +119,29 @@ if ($mode === 'seed') {
 	// The posts are written as stored data, without the filters that would clean a title for a user without
 	// unfiltered_html, so that the theme meets a title with a <script> element as other code could store it.
 	kses_remove_filters();
-	update_option('posts_per_page', 10);
+	// Only the posts below: the install's "Hello world!" post would be the newest of the lists.
+	foreach (get_posts(array('post_type' => 'post', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids')) as $existing) {
+		wp_delete_post((int) $existing, true);
+	}
+	// Two posts a page, so that the lists of four posts have a second page and their pagination.
+	update_option('posts_per_page', 2);
 	update_option('show_on_front', 'posts');
 	update_option('blogdescription', 'Notes & essays');
+	update_option('default_comment_status', 'open');
+	// Avatars, as WordPress shows them by default; the observer mu-plugin points them at a local image, so that the
+	// browser checks run without the network.
+	update_option('show_avatars', 1);
+	update_option('thread_comments', 1);
 	$ids = array();
 	foreach (
 		array(
-			array('Hello & welcome', '<!-- wp:paragraph --><p>First paragraph, with <em>emphasis</em>.</p><!-- /wp:paragraph -->', '2026-01-02 10:00:00', 'post'),
+			array('Hello & welcome', '<!-- wp:paragraph --><p>First paragraph, with <em>emphasis</em>.</p><!-- /wp:paragraph --><!-- wp:image --><figure class="wp-block-image"><img src="/wp-includes/images/w-logo-blue.png" alt="The WordPress logo" width="80" height="80"/></figure><!-- /wp:image -->', '2026-01-02 10:00:00', 'post'),
 			array("It's \"quoted\"", '<!-- wp:paragraph --><p>Quotes become curly in the title.</p><!-- /wp:paragraph -->', '2026-01-03 10:00:00', 'post'),
 			array('<script>alert(1)</script> loud', '<!-- wp:paragraph --><p>A title with a script element.</p><!-- /wp:paragraph -->', '2026-01-04 10:00:00', 'post'),
-			array('About', '<!-- wp:paragraph --><p>A page, which this theme shows with index.php.</p><!-- /wp:paragraph -->', '2026-01-05 10:00:00', 'page'),
-			array('A book', '<!-- wp:paragraph --><p>A post of another post type.</p><!-- /wp:paragraph -->', '2026-01-06 10:00:00', 'wphx_book'),
+			array('Two pages', '<!-- wp:paragraph --><p>Page one.</p><!-- /wp:paragraph --><!--nextpage--><!-- wp:paragraph --><p>Page two.</p><!-- /wp:paragraph -->', '2026-01-05 10:00:00', 'post'),
+			array('About', '<!-- wp:paragraph --><p>A page, which this theme shows with page.php.</p><!-- /wp:paragraph -->', '2026-01-06 10:00:00', 'page'),
+			array('A book', '<!-- wp:paragraph --><p>A post of another post type.</p><!-- /wp:paragraph -->', '2026-01-07 10:00:00', 'wphx_book'),
+			array('Blog', '', '2026-01-08 10:00:00', 'page'),
 		) as $post
 	) {
 		$id = wp_insert_post(
@@ -137,6 +152,8 @@ if ($mode === 'seed') {
 				'post_status' => 'publish',
 				'post_type' => $post[3],
 				'post_author' => 1,
+				// Two pages takes no comments and has none, so its page has no comments section.
+				'comment_status' => $post[0] === 'Two pages' ? 'closed' : 'open',
 			),
 			true
 		);
@@ -146,11 +163,47 @@ if ($mode === 'seed') {
 		}
 		$ids[$post[0]] = $id;
 	}
+	// Three comments, so that their avatars would use up the images that WordPress loads without loading="lazy"
+	// if the comments were read before the post's content.
+	$comments = array();
+	foreach (array(array('Ada', 'A first comment.'), array('Ben', 'A second comment.'), array('Cy', 'A third comment.')) as $index => $written) {
+		$comment = wp_insert_comment(
+			array(
+				'comment_post_ID' => $ids['Hello & welcome'],
+				'comment_author' => $written[0],
+				'comment_author_email' => strtolower($written[0]) . '@example.test',
+				'comment_content' => $written[1],
+				'comment_date' => sprintf('2026-01-02 12:0%d:00', $index),
+				'comment_date_gmt' => sprintf('2026-01-02 12:0%d:00', $index),
+				'comment_approved' => 1,
+			)
+		);
+		if ($comment === false) {
+			fwrite(STDERR, "a comment was not written\n");
+			exit(1);
+		}
+		$comments[] = $comment;
+	}
 	$links = array();
 	foreach ($ids as $title => $id) {
 		$links[$title] = wp_make_link_relative((string) get_permalink($id));
 	}
-	wphx_print(array('ids' => $ids, 'links' => $links, 'name' => get_bloginfo('name')));
+	wphx_print(array('ids' => $ids, 'links' => $links, 'name' => get_bloginfo('name'), 'comments' => $comments));
+	exit(0);
+}
+
+if ($mode === 'front') {
+	$static = $argv[2] === 'page';
+	update_option('show_on_front', $static ? 'page' : 'posts');
+	update_option('page_on_front', $static ? (int) $argv[3] : 0);
+	update_option('page_for_posts', $static ? (int) $argv[4] : 0);
+	wphx_print(
+		array(
+			'showOnFront' => get_option('show_on_front'),
+			'pageOnFront' => (int) get_option('page_on_front'),
+			'pageForPosts' => (int) get_option('page_for_posts'),
+		)
+	);
 	exit(0);
 }
 

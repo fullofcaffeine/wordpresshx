@@ -11,6 +11,7 @@ add_action(
 	'after_setup_theme',
 	function () {
 		add_theme_support( 'title-tag' );
+		add_theme_support( 'html5', array( 'comment-form', 'comment-list', 'search-form', 'gallery', 'caption', 'style', 'script' ) );
 	}
 );
 
@@ -19,5 +20,8 @@ add_action(
 	function () {
 		wp_enqueue_style( 'quiet-press', get_stylesheet_uri(), array(), '1.0.0' );
 		wp_enqueue_style( 'quiet-press-theme', get_theme_file_uri( 'css/theme.css' ), array( 'quiet-press' ), '1.0.0' );
+		if ( is_singular() && comments_open() && get_option( 'thread_comments' ) ) {
+			wp_enqueue_script( 'comment-reply' );
+		}
 	}
 );

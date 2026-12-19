@@ -2,7 +2,7 @@
     "author": "WordPressHx project",
     "description": "A quiet reading theme, written in Haxe.",
     "endColumn": 4,
-    "endLine": 24,
+    "endLine": 37,
     "footer": {
         "className": "fixture.markup.ThemeFooter",
         "endColumn": 3,
@@ -15,6 +15,7 @@
             "parameter": "site"
         },
         "methodName": "render",
+        "request": null,
         "sourcePath": "src/fixture/markup/ThemeFooter.hx",
         "startColumn": 2,
         "startLine": 7
@@ -32,6 +33,7 @@
             "parameter": "site"
         },
         "methodName": "render",
+        "request": null,
         "sourcePath": "src/fixture/markup/ThemeHeader.hx",
         "startColumn": 2,
         "startLine": 7
@@ -45,7 +47,7 @@
     "slug": "quiet-press",
     "sourcePath": "src/fixture/theme/Theme.hx",
     "startColumn": 35,
-    "startLine": 16,
+    "startLine": 21,
     "stylesheet": "assets/theme.css",
     "templates": [
         {
@@ -62,6 +64,7 @@
                     "parameter": "posts"
                 },
                 "methodName": "render",
+                "request": null,
                 "sourcePath": "src/fixture/markup/ThemeIndex.hx",
                 "startColumn": 2,
                 "startLine": 7
@@ -75,21 +78,143 @@
                 "endLine": 9,
                 "locals": {
                     "fields": [
+                        "comments",
                         "content",
                         "date",
                         "id",
                         "link",
+                        "pageLinks",
+                        "postClass",
                         "title"
                     ],
                     "kind": "post",
                     "parameter": "post"
                 },
                 "methodName": "render",
+                "request": null,
                 "sourcePath": "src/fixture/markup/ThemeSingle.hx",
                 "startColumn": 2,
                 "startLine": 7
             },
             "slot": "single"
+        },
+        {
+            "render": {
+                "className": "fixture.markup.ThemePage",
+                "endColumn": 3,
+                "endLine": 9,
+                "locals": {
+                    "fields": [
+                        "content",
+                        "pageLinks",
+                        "title"
+                    ],
+                    "kind": "post",
+                    "parameter": "post"
+                },
+                "methodName": "render",
+                "request": null,
+                "sourcePath": "src/fixture/markup/ThemePage.hx",
+                "startColumn": 2,
+                "startLine": 7
+            },
+            "slot": "page"
+        },
+        {
+            "render": {
+                "className": "fixture.markup.ThemeArchive",
+                "endColumn": 3,
+                "endLine": 10,
+                "locals": {
+                    "fields": [
+                        "link",
+                        "title"
+                    ],
+                    "kind": "posts",
+                    "parameter": "posts"
+                },
+                "methodName": "render",
+                "request": {
+                    "fields": [
+                        "archiveTitle",
+                        "pagination"
+                    ],
+                    "kind": "request",
+                    "parameter": "request"
+                },
+                "sourcePath": "src/fixture/markup/ThemeArchive.hx",
+                "startColumn": 2,
+                "startLine": 8
+            },
+            "slot": "archive"
+        },
+        {
+            "render": {
+                "className": "fixture.markup.ThemeIndex",
+                "endColumn": 3,
+                "endLine": 9,
+                "locals": {
+                    "fields": [
+                        "link",
+                        "title"
+                    ],
+                    "kind": "posts",
+                    "parameter": "posts"
+                },
+                "methodName": "render",
+                "request": null,
+                "sourcePath": "src/fixture/markup/ThemeIndex.hx",
+                "startColumn": 2,
+                "startLine": 7
+            },
+            "slot": "front-page"
+        },
+        {
+            "render": {
+                "className": "fixture.markup.ThemeSearch",
+                "endColumn": 3,
+                "endLine": 10,
+                "locals": {
+                    "fields": [
+                        "link",
+                        "title"
+                    ],
+                    "kind": "posts",
+                    "parameter": "posts"
+                },
+                "methodName": "render",
+                "request": {
+                    "fields": [
+                        "searchQuery"
+                    ],
+                    "kind": "request",
+                    "parameter": "request"
+                },
+                "sourcePath": "src/fixture/markup/ThemeSearch.hx",
+                "startColumn": 2,
+                "startLine": 8
+            },
+            "slot": "search"
+        },
+        {
+            "render": {
+                "className": "fixture.markup.ThemeMissing",
+                "endColumn": 3,
+                "endLine": 9,
+                "locals": {
+                    "fields": [
+                        "name"
+                    ],
+                    "kind": "site",
+                    "parameter": "site"
+                },
+                "methodName": "render",
+                "request": null,
+                "sourcePath": "src/fixture/markup/ThemeMissing.hx",
+                "startColumn": 2,
+                "startLine": 7
+            },
+            "slot": "404"
         }
     ],
     "updateUri": "false",

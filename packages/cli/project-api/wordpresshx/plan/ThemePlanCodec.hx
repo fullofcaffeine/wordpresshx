@@ -31,12 +31,18 @@ class ThemePlanCodec {
 	}
 
 	/**
-		A template's or header's locals as one line of JSON, which wphx gives
-		the markup package's compile, where they are derived again from the
-		render function and compared.
+		A template's or header's locals, or a list template's record of the
+		request, as one line of JSON, which wphx gives the markup package's
+		compile, where they are derived again from the render function and
+		compared.
 	**/
 	public static function localsText(locals:ThemeLocals):String {
 		return PlanCodec.print(LOCALS.codec.write(locals));
+	}
+
+	/** A list template's record of the request as `localsText` writes it, or `null` when it takes none. */
+	public static function requestText(request:Null<ThemeLocals>):String {
+		return request == null ? "null" : localsText(request);
 	}
 
 	static final RANGE:PlanRecord<PluginSourceRange> = PlanRecord.sorted("theme source range", (r:PlanFields<PluginSourceRange>) -> {
@@ -51,8 +57,8 @@ class ThemePlanCodec {
 		namespace: r.field("namespace", PlanCodec.text, php -> php.namespace)
 	});
 
-	static final KIND:PlanCodec<ThemeLocalsKind> = PlanCodec.closed([OnePost, PostList, SiteRecord], kind -> kind,
-		"theme plan locals kind must be post, posts or site");
+	static final KIND:PlanCodec<ThemeLocalsKind> = PlanCodec.closed([OnePost, PostList, SiteRecord, RequestRecord], kind -> kind,
+		"theme plan locals kind must be post, posts, site or request");
 
 	static final FIELD:PlanCodec<ThemeField> = PlanCodec.closed([
 		PostId,
@@ -60,12 +66,26 @@ class ThemePlanCodec {
 		PostLink,
 		PostDate,
 		PostContentField,
+		PostClass,
+		PostPageLinks,
+		PostComments,
 		SiteName,
 		SiteDescription,
-		SiteHomeUrl
+		SiteHomeUrl,
+		RequestPagination,
+		RequestArchiveTitle,
+		RequestSearchQuery
 	], field -> field, "theme plan field is not a value a template can read");
 
-	static final SLOT:PlanCodec<ThemeSlot> = PlanCodec.closed([IndexSlot, SingleSlot], slot -> slot, "theme plan slot is not a hierarchy slot");
+	static final SLOT:PlanCodec<ThemeSlot> = PlanCodec.closed([
+		IndexSlot,
+		SingleSlot,
+		PageSlot,
+		ArchiveSlot,
+		FrontPageSlot,
+		SearchSlot,
+		NotFoundSlot
+	], slot -> slot, "theme plan slot is not a hierarchy slot");
 
 	static final LOCALS:PlanRecord<ThemeLocals> = PlanRecord.sorted("theme locals", (r:PlanFields<ThemeLocals>) -> {
 		kind: r.field("kind", KIND, locals -> locals.kind),
@@ -77,6 +97,7 @@ class ThemePlanCodec {
 		className: r.field("className", PlanCodec.text, render -> render.className),
 		methodName: r.field("methodName", PlanCodec.text, render -> render.methodName),
 		locals: r.field("locals", LOCALS.codec, render -> render.locals),
+		request: r.field("request", PlanCodec.nullable(LOCALS.codec), render -> render.request),
 		location: r.merged(RANGE, render -> render.location)
 	});
 

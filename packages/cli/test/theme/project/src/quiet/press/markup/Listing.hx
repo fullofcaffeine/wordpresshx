@@ -1,20 +1,12 @@
 package quiet.press.markup;
 
-/** The posts of the Loop, for `index.php`: the home page, and every request without a template of its own. */
+/** The posts of the Loop, for `index.php`: the page of posts when the front page is a static page, and every request without a template of its own. */
 final class Listing {
-	public static function render(posts:Array<Summary>):ServerMarkup {
+	public static function render(posts:Array<Summary>, request:Paged):ServerMarkup {
 		return <section class="posts" aria-labelledby="posts-title">
-			<h1 id="posts-title" class="posts__title">Latest writing</h1>
-			<if {posts.length == 0}>
-				<p class="posts__empty">Nothing here yet.</p>
-			<else>
-				<for {post in posts}>
-					<article class="post-summary">
-						<h2 class="post-summary__title"><a href={post.link}>{post.title}</a></h2>
-						<p class="post-summary__meta">No. {post.id}, {post.date}</p>
-					</article>
-				</for>
-			</if>
+			<h1 id="posts-title" class="posts__title">All writing</h1>
+			{Summaries.items(posts)}
+			{request.pagination}
 		</section>;
 	}
 }
