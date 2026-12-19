@@ -1,5 +1,6 @@
 package wordpress.hx.gutenberg.block._internal;
 
+import genes.ts.Unknown;
 import wordpress.hx.gutenberg.block.EditProps;
 import wordpress.hx.gutenberg.block.SaveProps;
 import wordpress.hx.gutenberg.browser.BrowserNode;
@@ -20,8 +21,13 @@ private typedef NativeTransformingBlockSettings<Attributes> = {
 
 private extern class NativeRegisteredBlock {}
 
-/** A block object of the editor, as `createBlock` makes it and as a transform receives a block's inner blocks. */
-private extern class NativeBlock {}
+/**
+	A block object of the editor, as `createBlock` makes it and as a transform
+	receives a block's inner blocks. WordPressHx only passes it on, so it is
+	opaque here, and an `object` in the emitted TypeScript.
+**/
+@:ts.type("object")
+private abstract NativeBlock(Unknown) {}
 
 @:jsRequire("@wordpress/blocks", "registerBlockType")
 private extern function registerBlockType<Attributes>(name:String, settings:NativeStaticBlockSettings<Attributes>):Null<NativeRegisteredBlock>;

@@ -46,7 +46,8 @@
 //   @wordpress/blocks 15.13.0), each offered under its target's title and no
 //   block offered as a transform into itself: the switcher of a label, and of
 //   two labels selected together, offers Label list (the list's merging
-//   `from` transform, which also takes one label); choosing it for both
+//   `from` transform, which also takes one label); choosing it for one label
+//   gives a list of that label, and undo the label back; choosing it for both
 //   merges them into one list of their labels, in order; undo gives the two
 //   labels back and redo the list; the list's switcher offers Label (the
 //   label's `from` transform), which gives a label of the first label, and
@@ -602,16 +603,20 @@ await page.evaluate(
   [redLabelId, blueLabelId],
 );
 await holds([...before, quiet, warning, labelNode("red"), labelNode("blue")]);
-// One label, and both labels: the list's `from` transform, which merges one or more.
+// One label, and both labels: the list's `from` transform, which merges one or more. One label becomes a list of its
+// label, and undo gives the label back.
 const oneLabel = await switcher(redLabelId, transformTitles);
-await closeSwitcher(oneLabel.menu);
+await oneLabel.menu.getByRole("menuitem").filter({ hasText: whole("Label list") }).click();
+await holds([...before, quiet, warning, labelListNode(["red"]), labelNode("blue")]);
+const undo = page.getByRole("button", { name: "Undo", exact: true });
+const redo = page.getByRole("button", { name: "Redo", exact: true });
+await undo.click();
+await holds([...before, quiet, warning, labelNode("red"), labelNode("blue")]);
 await page.evaluate(([red, blue]) => window.wp.data.dispatch("core/block-editor").multiSelect(red, blue), [redLabelId, blueLabelId]);
 const bothLabels = await openSwitcher(transformTitles);
 await bothLabels.menu.getByRole("menuitem").filter({ hasText: whole("Label list") }).click();
 await holds([...before, quiet, warning, labelListNode(["red", "blue"])]);
 // Undo gives the labels back, as they were; redo the list.
-const undo = page.getByRole("button", { name: "Undo", exact: true });
-const redo = page.getByRole("button", { name: "Redo", exact: true });
 await undo.click();
 await holds([...before, quiet, warning, labelNode("red"), labelNode("blue")]);
 await redo.click();

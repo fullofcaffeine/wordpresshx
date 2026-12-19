@@ -1177,6 +1177,66 @@ NEGATIVE_CASES.update(
             "WPX6037: A dynamic block's `transforms` are not typed yet. Fix: Declare the transform on the other block, with"
             " `to` for a transform into this block or `from` for one out of it, or remove `transforms`.",
         ),
+        "shop.TransformsEnum": (
+            "shop/TransformsEnum.hx",
+            21,
+            "WPX6037: A `from` transform turns `shop/gauge` into `shop/tag`, and `Gauge`'s attribute `accent` is an enum: "
+            "the editor holds it as its `@:wpValue` string, not as the `shop.editor.GaugeAccent` value that `Gauge` "
+            "declares, so the transform's function would read another type. Fix: Remove the transform; WordPressHx does not"
+            " give a transform enum attributes yet.",
+        ),
+        "shop.TransformsLockedTarget": (
+            "shop/TransformsLockedTarget.hx",
+            35,
+            "WPX6037: The `to` transform of `shop/tray` turns `shop/tray`, which holds inner blocks, into `shop/deck`, "
+            "whose edit view `LockedDeckViews.edit` locks its template with `templateLock: All`, so the editor makes the "
+            "blocks it gets follow the template, and drops or replaces those that differ. Fix: Remove the lock from "
+            "`LockedDeckViews.edit`, or remove the transform.",
+        ),
+        "shop.TransformsHiddenTarget": (
+            "shop/TransformsHiddenTarget.hx",
+            19,
+            "WPX6037: The `to` transform of `shop/tag` turns `shop/tag` into `shop/tag-list`, which `supports: {inserter: "
+            "false}` keeps out of the inserter, so the toolbar's switcher never lists it. Fix: Remove `inserter: false` "
+            "from the supports of `TagList`, or remove the transform.",
+        ),
+        "shop.TransformsNullResult": (
+            "shop/TransformsNullResult.hx",
+            27,
+            "WPX6037: A `from` transform's `transform` is `TagTransforms.maybeList`, which returns "
+            "`Null<shop.editor.TagList>`, but WordPress makes the block from the result, so it must be a `TagList`. Fix: "
+            "Return a `TagList`, not `Null<TagList>`.",
+        ),
+        "shop.TransformsInnerLostFrom": (
+            "shop/TransformsInnerLostFrom.hx",
+            21,
+            "WPX6037: The `from` transform of `shop/tag` turns `shop/deck`, which holds inner blocks, into `shop/tag`, "
+            "whose edit view shows none, so the inner blocks would be lost. Fix: Spread `InnerBlocksProps.edit(props, "
+            "BlockProps.edit({}))` on an element of the edit view of `Tag`, or remove the transform.",
+        ),
+        "shop.TransformsNeverUsedMulti": (
+            "shop/TransformsNeverUsedMulti.hx",
+            29,
+            "WPX6037: The `from` transform `TagTransforms.mergeReversed` of `shop/tag-list` from `shop/tag` is never used: "
+            "the editor takes the first transform that fits, and for one selected block that is the `from` transform "
+            "`TagTransforms.merge` of `shop/tag-list` from `shop/tag`, and for several the `from` transform "
+            "`TagTransforms.merge` of `shop/tag-list` from `shop/tag`. Fix: Remove it, or the transform that the editor "
+            "takes first.",
+        ),
+        "shop.TransformsWrongArgument": (
+            "shop/TransformsWrongArgument.hx",
+            27,
+            "WPX6037: A `from` transform's `transform` is `TagTransforms.listOfDeck`, a `(deck : shop.editor.Deck) -> "
+            "shop.editor.TagList`, but it must map `Tag` to `TagList`, or `Array<Tag>` to `TagList` to merge several "
+            "selected blocks. Fix: Give it the type `(tag:Tag) -> TagList`.",
+        ),
+        "shop.TransformsArity": (
+            "shop/TransformsArity.hx",
+            27,
+            "WPX6037: A `from` transform's `transform` is `TagTransforms.pair`, a `(first : shop.editor.Tag, second : "
+            "shop.editor.Tag) -> shop.editor.TagList`, but it must map `Tag` to `TagList`, or `Array<Tag>` to `TagList` to "
+            "merge several selected blocks. Fix: Give it the type `(tag:Tag) -> TagList`.",
+        ),
         "shop.NestedTemplateEntry": (
             "shop/editor/TemplateEntryViews.hx",
             13,
@@ -1194,13 +1254,17 @@ NEGATIVE_CASES.update(
 COMPILING_REGISTRATIONS: dict[str, list[str]] = {
     "shop.TransformsSite": [
         'registerBlockType("shop/tag", {"edit": TagViews.edit, "save": TagViews.save, "deprecated": [], "transforms": '
-        '{"from": [], "to": [StaticBlockRuntime.blockTransform("shop/tag-list", "shop/tag-list", TagTransforms.listOf)]}});',
+        '{"from": [StaticBlockRuntime.blockTransform("shop/banner", "shop/tag", TagTransforms.tagOfBanner)], "to": '
+        '[StaticBlockRuntime.blockTransform("shop/tag-list", "shop/tag-list", TagTransforms.listOf), '
+        'StaticBlockRuntime.blockTransform("shop/banner", "shop/banner", TagTransforms.bannerOf)]}});',
         'registerBlockType("shop/tag-list", {"edit": TagListViews.edit, "save": TagListViews.save, "deprecated": [], '
         '"transforms": {"from": [StaticBlockRuntime.multiBlockTransform("shop/tag", "shop/tag-list", TagTransforms.merge)], '
         '"to": [StaticBlockRuntime.blockTransform("shop/tag", "shop/tag", TagTransforms.first)]}});',
         'registerBlockType("shop/deck", {"edit": DeckViews.edit, "save": DeckViews.save, "deprecated": [], "transforms": '
         '{"from": [], "to": [StaticBlockRuntime.blockTransform("shop/tray", "shop/tray", TagTransforms.trayOf)]}});',
         'registerBlockType("shop/tray", {"edit": TrayViews.edit, "save": TrayViews.save, "deprecated": []});',
+        # A dynamic block declares no transforms; the tag's transforms name it.
+        'registerBlockType("shop/banner", {"edit": BannerEditor.edit, "save": DynamicBlockRuntime.save});',
     ],
 }
 
@@ -1447,7 +1511,7 @@ COMPILING_CASES: dict[str, dict[str, dict[str, object]]] = {
     },
     # Block transforms live in the editor script's registerBlockType settings, not in block.json (the pinned block.json
     # schema has no transforms): each block.json of the site holds none of these keys.
-    "shop.TransformsSite": {"tag": {}, "tag-list": {}, "deck": {}, "tray": {}},
+    "shop.TransformsSite": {"tag": {}, "tag-list": {}, "deck": {}, "tray": {}, "banner": {}},
     # Typed supports as block.json writes them, hand-written from the pinned schema (schemas/json/block.json): the layout's
     # type and its properties under "default", its allow settings beside it, and spacing sides or axes as arrays.
     "shop.SupportsSite": {

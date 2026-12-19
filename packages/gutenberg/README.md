@@ -867,9 +867,15 @@ several the first that merges several.
 - a function whose type is not the source's attributes class, or an array
   of it, to the target's;
 - a transform from a block with a rich-text attribute (the editor holds it
-  as a `RichTextData` value, not the declared `String`);
+  as a `RichTextData` value, not the declared `String`), or from or to a
+  block with an enum attribute (the editor holds it as its `@:wpValue`
+  string, not the declared enum value);
+- a function that returns `Null<Target>`;
 - a transform from a block that holds inner blocks into one whose edit view
-  shows none (checked after typing, with the edit views);
+  shows none or locks its template with `All` or `ContentOnly` (checked
+  after typing, with the edit views);
+- a transform into a block with `supports: {inserter: false}`, which the
+  switcher never lists (`getBlockTransformItems`);
 - a transform that the editor never uses: after a transform that always
   fits first, by the order above;
 - `transforms` on a dynamic block;
@@ -882,7 +888,8 @@ several the first that merges several.
 Limits: only `block` transforms between the plugin's blocks (no `raw`,
 `shortcode`, `prefix`, `enter`, `files` or `ungroup`, no `isMatch`,
 `priority` or wildcard `*`); no WordPress or other plugins' blocks; no
-transforms declared on a dynamic block; no rich-text source; the function
+transforms declared on a dynamic block; no rich-text source and no enum
+attributes on either side; the function
 makes the target's attributes only, and the target gets the source's inner
 blocks as they are, without a check of its `allowedBlocks`.
 

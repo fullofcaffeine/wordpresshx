@@ -382,27 +382,57 @@ class InnerBlocksBuilder {
 				shown);
 		}
 		// A transform gives the target the source's inner blocks (createBlock in StaticBlockRuntime): a target that shows none
-		// would hold them out of sight, and its save view would not write them.
+		// would hold them out of sight, and its save view would not write them; one whose edit view locks its template makes
+		// them follow the template (useInnerBlockTemplateSync). The switcher lists only targets that the inserter may list
+		// (getBlockTransformItems, canIncludeBlockTypeInInserter): `supports.inserter: false` keeps a target out of it.
 		for (block in blocks) {
 			for (transform in block.transforms) {
 				final source = transform.direction == "from" ? transform.other : block.name;
 				final target = transform.direction == "from" ? block.name : transform.other;
 				final targetBlock = byName.get(target);
-				if (shown.exists(source) && !shown.exists(target) && targetBlock != null) {
+				if (targetBlock == null) {
+					continue;
+				}
+				final subject = "The `" + transform.direction + "` transform of `" + block.name + "` turns `" + source + "`";
+				if (hiddenFromInserter(targetBlock)) {
 					fail("WPX6037",
-						"The `"
-						+ transform.direction
-						+ "` transform of `"
-						+ block.name
-						+ "` turns `"
-						+ source
-						+ "`, which holds inner blocks, into `"
+						subject
+						+ " into `"
+						+ target
+						+ "`, which `supports: {inserter: false}` keeps out of the inserter, so the toolbar's switcher never lists it",
+						"Remove `inserter: false` from the supports of `"
+						+ simpleName(targetBlock.attributesClass)
+						+ "`, or remove the transform",
+						transform.position);
+				}
+				if (!shown.exists(source)) {
+					continue;
+				}
+				if (!shown.exists(target)) {
+					fail("WPX6037",
+						subject
+						+ ", which holds inner blocks, into `"
 						+ target
 						+ "`, whose edit view shows none, so the inner blocks would be lost",
 						"Spread `InnerBlocksProps.edit(props, BlockProps.edit({}))` on an element of the edit view of `"
 						+ simpleName(targetBlock.attributesClass)
 						+ "`, or remove the transform",
 						transform.position);
+				}
+				final locked = Lambda.find(templates, view -> view.attributesClass == targetBlock.attributesClass && view.locked != null);
+				if (locked != null) {
+					fail("WPX6037",
+						subject
+						+ ", which holds inner blocks, into `"
+						+ target
+						+ "`, whose edit view `"
+						+ locked.view
+						+ "` locks its template with `templateLock: "
+						+ locked.locked
+						+ "`, so the editor makes the blocks it gets follow the template, and drops or replaces those that differ",
+						"Remove the lock from `"
+						+ locked.view
+						+ "`, or remove the transform", transform.position);
 				}
 			}
 		}
@@ -535,6 +565,14 @@ class InnerBlocksBuilder {
 			}
 		}
 		return null;
+	}
+
+	/** Whether `block` declares `supports: {inserter: false}`. */
+	static function hiddenFromInserter(block:RegisteredBlock):Bool {
+		return switch block.metadata.supports {
+			case ObjectValue(fields): Lambda.exists(fields, field -> field.name == "inserter" && field.value.match(BoolValue(false)));
+			case _: false;
+		};
 	}
 
 	/** Template entries as a message names them: "`Heading`, `Paragraph`", and "`Group` holding `Paragraph`". */

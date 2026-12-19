@@ -60,7 +60,8 @@ class BlockTransforms {
 	static final UNTYPED_KEYS = ["isMatch", "priority", "__experimentalConvert"];
 
 	/** The `transforms` of the block `name`, whose attributes class is `owner`. */
-	public static function parse(expression:Expr, owner:ClassType, name:String):Array<BlockTransform> {
+	public static function parse(written:Expr, owner:ClassType, name:String):Array<BlockTransform> {
+		final expression = undisplayed(written);
 		final other = exampleBlock(owner);
 		final example = "transforms: {from: [{block: " + other + ", transform: " + owner.name + "Transforms.from" + other + "}]}";
 		final fields = switch expression.expr {
@@ -86,7 +87,7 @@ class BlockTransforms {
 			seen.push(field.field);
 			switch field.field {
 				case "from" | "to":
-					final entries = switch field.expr.expr {
+					final entries = switch undisplayed(field.expr).expr {
 						case EArrayDecl(entries): entries;
 						case _: fail("WPX6037",
 								"`transforms."
@@ -128,7 +129,8 @@ class BlockTransforms {
 	}
 
 	/** One entry of `transforms.from` or `transforms.to`. */
-	static function transform(entry:Expr, direction:String, owner:ClassType, name:String):BlockTransform {
+	static function transform(written:Expr, direction:String, owner:ClassType, name:String):BlockTransform {
+		final entry = undisplayed(written);
 		final other = exampleBlock(owner);
 		final example = "{block: " + other + ", transform: " + owner.name + "Transforms." + direction + other + "}";
 		final fields = switch entry.expr {
@@ -257,7 +259,55 @@ class BlockTransforms {
 				"` declares, so the transform's function would read another type. Fix: Remove the transform; WordPressHx does not give a transform rich text yet.",
 				entry.pos);
 		}
+		// The editor holds an enum attribute as its @:wpValue string, and createBlock stores what the function returns as it
+		// is: the function would read a string as an enum value, and write an enum value that the parser drops after a reload
+		// (EditAttributes.set refuses an enum value for the same reason, WPX6106).
+		for (side in [source, target]) {
+			final path = side.pack.concat([side.name]).join(".");
+			final enumAttribute = Lambda.find(BlockAttributeDeriver.derive(Context.parse(path, entry.pos)), attribute -> attribute.enumNames.keys().hasNext());
+			if (enumAttribute != null) {
+				fail("WPX6037",
+					"A `"
+					+ direction
+					+ "` transform turns `"
+					+ (direction == "from" ? resolved.name : name)
+					+ "` into `"
+					+ (direction == "from" ? name : resolved.name)
+					+ "`, and `"
+					+ side.name
+					+ "`'s attribute `"
+					+ enumAttribute.name
+					+ "` is an enum: the editor holds it as its `@:wpValue` string, not as the `"
+					+ TypeTools.toString(enumAttribute.fieldType)
+					+ "` value that `"
+					+ side.name
+					+ "` declares, so the transform's function would "
+					+ (side == source ? "read" : "write")
+					+ " another type. Fix: Remove the transform; WordPressHx does not give a transform enum attributes yet.",
+					entry.pos);
+			}
+		}
 		final type = Context.follow(Context.typeof(transformExpr));
+		// WordPress makes the block from what the function returns (createBlock), which must be attributes.
+		switch type {
+			case TFun([_], result) if (EditAttributesBuilder.isNullable(result)):
+				fail("WPX6037",
+					"A `"
+					+ direction
+					+ "` transform's `transform` is `"
+					+ ExprTools.toString(transformExpr)
+					+ "`, which returns `"
+					+ TypeTools.toString(result)
+					+ "`, but WordPress makes the block from the result, so it must be a `"
+					+ target.name
+					+ "`. Fix: Return a `"
+					+ target.name
+					+ "`, not `Null<"
+					+ target.name
+					+ ">`.",
+					transformExpr.pos);
+			case _:
+		}
 		final multi = switch type {
 			case TFun([argument], result) if (isClass(result, target)):
 				if (isClass(argument.t, source)) {
@@ -304,6 +354,17 @@ class BlockTransforms {
 			+ target.name
 			+ "`.",
 			expression.pos);
+	}
+
+	/**
+		`expression` without the marker of an editor's completion request
+		(`EDisplay`), which the compiler wraps around what the cursor is in.
+	**/
+	static function undisplayed(expression:Expr):Expr {
+		return switch expression.expr {
+			case EDisplay(inner, _): undisplayed(inner);
+			case _: expression;
+		};
 	}
 
 	/** A block of the plugin other than `owner` to name in a fix, by its attributes class. */

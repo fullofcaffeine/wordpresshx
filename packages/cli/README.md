@@ -3737,7 +3737,7 @@ What checks it:
   hold blocks and checks each `block.json`'s relations and each view's
   `useInnerBlocksProps` call, from a helper too, against hand-written
   expectations, and 45 compile errors about blocks that hold blocks at their
-  positions (of the test's 174), among them the bare names `Quote`, `Group`,
+  positions (of the test's 182), among them the bare names `Quote`, `Group`,
   `Button`, `List` and `Image` beside plugin blocks of those names and each
   misuse of `ForeignBlock.named`;
 - `scripts/scaffold/test-plugin-inner-blocks.py` builds the six blocks of
@@ -4254,8 +4254,10 @@ word (read from the pinned Gutenberg, `switchToBlockType` and
 correct forms are tested in WordPress):
 
 - a misspelt name in `blocks` makes the switcher offer no transform, and a
-  misspelt name in `createBlock` makes the transform do nothing, as
-  `switchToBlockType` drops a result whose block is not registered;
+  misspelt name in `createBlock` makes the transform do nothing:
+  `createBlock` makes a `core/missing` block of an unknown name, and
+  `switchToBlockType` drops a result that holds no block of the target's
+  name;
 - a misspelt attribute in the object given to `createBlock` is dropped, and
   `attributes.labels` read from one block where `isMultiBlock` gives an
   array is `undefined`;
@@ -4276,8 +4278,17 @@ Here these are compile errors (`WPX6037`), at the transform or the value:
 - a transform from a block whose attributes include rich text: the editor
   holds rich text as a `RichTextData` value, not the `String` that the class
   declares;
+- a transform from or to a block with an enum attribute: the editor holds it
+  as its `@:wpValue` string, not the enum value that the class declares, so
+  the function would read a string as an enum and write an enum value that
+  WordPress drops after a reload;
+- a function that returns `Null<Target>`: WordPress makes the block from the
+  result;
 - a transform from a block that holds inner blocks into one whose edit view
-  shows none;
+  shows none, or whose edit view locks its template with `templateLock: All`
+  or `ContentOnly` (the editor makes the blocks it gets follow the template);
+- a transform into a block with `supports: {inserter: false}`, which the
+  switcher never lists;
 - a transform that the editor never uses, after one that fits first;
 - `transforms` on a dynamic block (declare the transform on the other
   block);
@@ -4305,26 +4316,32 @@ Limits:
 - no WordPress blocks until their attributes are typed
   (`wordpresshx-sdk-065.6`), and no other plugins' blocks;
 - a dynamic block declares no transforms yet, but other blocks may name it;
-- no transform from a block with a rich-text attribute yet;
+- no transform from a block with a rich-text attribute, or from or to a
+  block with an enum attribute, yet;
 - the function makes the target's attributes: it does not make several
   blocks or change the inner blocks, which the target gets as they are.
   Neither the editor nor WordPressHx checks that the target's
-  `allowedBlocks` admits them;
+  `allowedBlocks` admits them, or that a `parent` of theirs that names the
+  source names the target too;
+- the switcher lists a target only where it may be inserted: a target whose
+  `parent` or `ancestor` the place does not meet is not offered there, which
+  WordPressHx does not check;
 - in a WordPressHx plugin, the function may be any function of the right
   type, as a deprecation's `migrate` may: it runs in the editor script.
 
 What checks it: `packages/cli/scripts/test-editor-entry.py` (the
 `registerBlockType` calls of a plugin with `to`, `from` and merging
 transforms against hand-written calls, a block without transforms unchanged,
-no `transforms` in any `block.json`, and 19 compile errors at their positions
-for the mistakes above) and, in WordPress 7.0, the `supports` lane
+no `transforms` in any `block.json`, a dynamic block named by another's
+transforms, and 27 compile errors at their positions for the mistakes above) and, in WordPress 7.0, the `supports` lane
 (`scripts/scaffold/test-plugin-block-supports.py`) on static blocks, with
 React's development build and a clean console: a panel with a `to`
 transform to a frame, a label list with a merging `from` transform from
 labels, and a label with a `from` transform from a list. The switcher of one
 label, and of two labels selected together, offers Label list; choosing it
-for both merges them into one list of their labels in order, undo gives the
-two labels back and redo the list; the list's switcher offers Label, which
+for one label gives a list of that label, and undo the label back; choosing
+it for both merges them into one list of their labels in order, undo gives
+the two labels back and redo the list; the list's switcher offers Label, which
 gives a label of the first label, and undo gives the list back; the
 warning panel's switcher offers Frame, which gives a frame of the panel's
 tone that keeps its heading and paragraph; no block is offered as a
