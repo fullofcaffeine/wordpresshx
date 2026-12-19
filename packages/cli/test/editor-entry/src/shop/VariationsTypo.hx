@@ -20,7 +20,12 @@ final class VariationsTypo {
 				title: "Deck",
 				category: Design,
 				allowedBlocks: [Note, Paragraph, CoreBlock.Heading],
-				variations: [{name: "notes", titel: "Note deck"}],
+				variations: [
+					{
+						name: "notes",
+						titel: "Note deck"
+					}
+				],
 				edit: DeckViews.edit,
 				save: DeckViews.save
 			})

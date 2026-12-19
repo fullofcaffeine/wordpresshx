@@ -20,7 +20,13 @@ final class VariationsTemplateAllowed {
 				title: "Deck",
 				category: Design,
 				allowedBlocks: [Note, Paragraph, CoreBlock.Heading],
-				variations: [{name: "quoted", title: "Quoted deck", innerBlocks: [Template.block(Quote)]}],
+				variations: [
+					{
+						name: "quoted",
+						title: "Quoted deck",
+						innerBlocks: [Template.block(Quote)]
+					}
+				],
 				edit: DeckViews.edit,
 				save: DeckViews.save
 			})

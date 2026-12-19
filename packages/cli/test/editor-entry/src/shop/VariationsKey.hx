@@ -20,7 +20,13 @@ final class VariationsKey {
 				title: "Deck",
 				category: Design,
 				allowedBlocks: [Note, Paragraph, CoreBlock.Heading],
-				variations: [{name: "notes", title: "Note deck", keywords: ["cards"]}],
+				variations: [
+					{
+						name: "notes",
+						title: "Note deck",
+						keywords: ["cards"]
+					}
+				],
 				edit: DeckViews.edit,
 				save: DeckViews.save
 			})

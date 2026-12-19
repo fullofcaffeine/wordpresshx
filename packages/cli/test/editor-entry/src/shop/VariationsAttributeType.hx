@@ -20,7 +20,13 @@ final class VariationsAttributeType {
 				title: "Deck",
 				category: Design,
 				allowedBlocks: [Note, Paragraph, CoreBlock.Heading],
-				variations: [{name: "notes", title: "Note deck", attributes: {columns: "two"}}],
+				variations: [
+					{
+						name: "notes",
+						title: "Note deck",
+						attributes: {columns: "two"}
+					}
+				],
 				edit: DeckViews.edit,
 				save: DeckViews.save
 			})

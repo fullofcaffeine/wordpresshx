@@ -44,6 +44,30 @@ class BlockVariations {
 	/** The keys of a variation in the pinned schema that WordPressHx does not type yet. */
 	static final UNTYPED_KEYS = ["category", "keywords", "example"];
 
+	/**
+		Attributes that WordPress 7.0 gives a block for a support (`className`,
+		`anchor`, `align`, `style`, the color, font and layout ones,
+		`allowedBlocks`, `ariaLabel`) or gives every block (`lock`,
+		`metadata`), which an attributes class does not declare.
+	**/
+	static final SUPPORT_ATTRIBUTES = [
+		"align",
+		"allowedBlocks",
+		"anchor",
+		"ariaLabel",
+		"backgroundColor",
+		"borderColor",
+		"className",
+		"fontFamily",
+		"fontSize",
+		"gradient",
+		"layout",
+		"lock",
+		"metadata",
+		"style",
+		"textColor"
+	];
+
 	/** `variations` of the block `blockName`, whose attributes are `attributes`. */
 	public static function parse(expression:Expr, attributes:Array<BlockAttribute>,
 			blockName:String):{final json:JsonValue; final templates:Array<VariationTemplate>;} {
@@ -67,7 +91,8 @@ class BlockVariations {
 		final names:Array<String> = [];
 		// What each variation's `isActive` attributes must hold for the editor to show it as active, by variation.
 		final activeValues:Array<{final variation:String; final values:String;}> = [];
-		var defaultName:Null<String> = null;
+		// The default variations, with the scopes where the editor offers each.
+		final defaults:Array<{final variation:String; final scopes:Array<String>;}> = [];
 		for (entry in entries) {
 			final fields = switch entry.expr {
 				case EObjectDecl(fields): fields;
@@ -147,17 +172,25 @@ class BlockVariations {
 				fail("WPX6036", "`variations` names the variation `" + name + "` twice. Fix: Remove one of them, or rename one.", entry.pos);
 			}
 			names.push(name);
+			// The editor reads `scope` as written, and a variation without it as `inserter` and `block` (getBlockVariations).
+			final scopes = scopeExpr == null ? ["inserter", "block"] : scope(scopeExpr, name);
 			if (isDefault) {
-				if (defaultName != null) {
-					fail("WPX6036",
-						"`variations` makes both `"
-						+ defaultName
-						+ "` and `"
-						+ name
-						+ "` the default variation, but a block has only one. Fix: Keep `isDefault: true` on one of them.",
-						defaultPosition);
+				// Each place takes one default, the last (getDefaultBlockVariation for a scope).
+				for (other in defaults) {
+					final shared = scopes.filter(scope -> other.scopes.contains(scope));
+					if (shared.length > 0) {
+						fail("WPX6036",
+							"`variations` makes both `"
+							+ other.variation
+							+ "` and `"
+							+ name
+							+ "` the default variation where the editor offers both ("
+							+ listed(shared, "and")
+							+ "), but it takes only one there. Fix: Keep `isDefault: true` on one of them.",
+							defaultPosition);
+					}
 				}
-				defaultName = name;
+				defaults.push({variation: name, scopes: scopes});
 			}
 			final values:Array<JsonField> = [
 				{name: "name", value: StringValue(name)},
@@ -197,19 +230,28 @@ class BlockVariations {
 				values.push({name: "attributes", value: ObjectValue(attributeValues)});
 			}
 			if (innerBlocksExpr != null) {
+				// Inserting a variation creates its inner blocks (getItemFromVariation); the toolbar's switcher and the
+				// inspector set only its attributes (onBlockVariationTransform), and the placeholder's picker of the
+				// block scope is not wrapped.
+				if (!scopes.contains("inserter")) {
+					fail("WPX6036",
+						"The variation `" + name +
+						"` gives inner blocks, but its `scope` has no `Inserter`: the toolbar's switcher (`Transform`) sets only a variation's attributes, and WordPressHx does not wrap the variation picker of a block's placeholder (`Block`) yet, so nothing creates them. Fix: Add `Inserter` to `scope`, or remove `innerBlocks`.",
+						innerBlocksExpr.pos);
+				}
 				final template = InnerBlocksBuilder.variationTemplate(innerBlocksExpr);
 				values.push({name: "innerBlocks", value: template.json});
 				templates.push({variation: name, entries: template.entries, position: innerBlocksExpr.pos});
 			}
 			if (scopeExpr != null) {
-				values.push({name: "scope", value: scope(scopeExpr, name)});
+				values.push({name: "scope", value: ArrayValue([for (scope in scopes) StringValue(scope)])});
 			}
 			if (isActiveExpr != null) {
 				final active = isActive(isActiveExpr, attributes, blockName, name, set);
 				values.push({name: "isActive", value: ArrayValue([for (attribute in active) StringValue(attribute)])});
-				// The editor shows as active the variation whose isActive attributes match the most, the first of those
-				// that match as many (getActiveBlockVariation): a later variation with the same attributes and values
-				// never shows.
+				// The block toolbar shows as active the variation whose isActive attributes match the most, the first of
+				// those that match as many, of every scope (getActiveBlockVariation, useBlockDisplayTitle): a later
+				// variation with the same attributes and values never shows there.
 				final sorted = active.copy();
 				sorted.sort(compareText);
 				final key = [
@@ -224,8 +266,8 @@ class BlockVariations {
 						+ "` and `"
 						+ name
 						+ "` give their `isActive` attributes ("
-						+ listed(sorted)
-						+ ") the same values, so the editor never shows `"
+						+ listed(sorted, "and")
+						+ ") the same values, so the block toolbar never shows `"
 						+ name
 						+ "` as active: it shows the first that matches. Fix: Give `"
 						+ name
@@ -250,6 +292,17 @@ class BlockVariations {
 	**/
 	public static function attributeValue(attributes:Array<BlockAttribute>, blockName:String, field:ObjectField, subject:String):JsonValue {
 		final attribute = Lambda.find(attributes, attribute -> attribute.name == field.field);
+		if (attribute == null && SUPPORT_ATTRIBUTES.contains(field.field)) {
+			return fail("WPX6036",
+				subject
+				+ "'s `attributes` set `"
+				+ field.field
+				+
+				"`, an attribute that WordPress adds to a block for a support or to every block: WordPressHx does not type those in a variation yet. Fix: Remove `"
+				+ field.field
+				+ "`.",
+				field.expr.pos);
+		}
 		if (attribute == null) {
 			return fail("WPX6036",
 				subject
@@ -264,13 +317,51 @@ class BlockVariations {
 		}
 		final value = field.expr;
 		final expected = TypeTools.toString(attribute.fieldType);
+		final unsafe = unsafeExpr(value);
+		if (unsafe != null) {
+			return fail("WPX6036",
+				subject
+				+ " sets `"
+				+ field.field
+				+ "` to `"
+				+ ExprTools.toString(value)
+				+ "`, where `"
+				+ unsafe
+				+ "` skips the type check, so `block.json` could hold a value that is not "
+				+ article(expected)
+				+ " `"
+				+ expected
+				+ "`. Fix: Write "
+				+ article(expected)
+				+ " `"
+				+ expected
+				+ "` literal.",
+				value.pos);
+		}
+		switch value.expr {
+			case EConst(CIdent("null")):
+				// The parser drops a stored null as of the wrong type (getBlockAttributes), so the block has its default.
+				return fail("WPX6036",
+					subject
+					+ " sets `"
+					+ field.field
+					+ "` to `null`, which the editor reads back as the attribute's default after a reload. Fix: Leave `"
+					+ field.field
+					+ "` out, and the block starts with its default.",
+					value.pos);
+			case _:
+		}
 		final complexType = TypeTools.toComplexType(attribute.fieldType);
 		final typed = if (EditAttributesBuilder.containsEnum(attribute.fieldType)) {
 			// An enum constructor resolves against the attribute's type, so the value is typed with it.
 			try {
 				Context.typeExpr({expr: ECheckType(value, complexType), pos: value.pos});
 			} catch (_:Error) {
-				wrongType(subject, field, blockName, expected, null);
+				final constructors = switch Context.follow(attribute.fieldType) {
+					case TEnum(reference, _): reference.get().names;
+					case _: [];
+				};
+				wrongType(subject, field, blockName, expected, null, constructors.length == 0 ? null : "one of its constructors, " + listed(constructors));
 			}
 		} else {
 			final valueType = try {
@@ -300,7 +391,22 @@ class BlockVariations {
 		return json;
 	}
 
-	static function wrongType<T>(subject:String, field:ObjectField, blockName:String, expected:String, found:Null<String>):T {
+	/**
+		The first type conversion (an `ECast` node) or unchecked block (an
+		`EUntyped` node) in `expression`, as written, which would let a value of
+		another type through the type check; null without one.
+	**/
+	static function unsafeExpr(expression:Expr):Null<String> {
+		return switch expression.expr {
+			case ECast(_, _) | EUntyped(_): ExprTools.toString(expression);
+			case _:
+				var found:Null<String> = null;
+				ExprTools.iter(expression, inner -> found = found ?? unsafeExpr(inner));
+				found;
+		};
+	}
+
+	static function wrongType<T>(subject:String, field:ObjectField, blockName:String, expected:String, found:Null<String>, ?fix:String):T {
 		return fail("WPX6036",
 			subject
 			+ " sets `"
@@ -318,15 +424,13 @@ class BlockVariations {
 			+ " `"
 			+ expected
 			+ "`. Fix: Write "
-			+ article(expected)
-			+ " `"
-			+ expected
-			+ "`.",
+			+ (fix ?? article(expected) + " `" + expected + "`")
+			+ ".",
 			field.expr.pos);
 	}
 
-	/** `scope`: an array literal of `VariationScope` names, each once. */
-	static function scope(expression:Expr, variation:String):JsonValue {
+	/** `scope`: an array literal of `VariationScope` names, each once, as the strings that `block.json` holds. */
+	static function scope(expression:Expr, variation:String):Array<String> {
 		final written = switch expression.expr {
 			case EArrayDecl(values): values;
 			case _: fail("WPX6036",
@@ -338,17 +442,15 @@ class BlockVariations {
 				"` nowhere. Fix: Name where, as in `scope: [Inserter]`, or remove `scope`.",
 				expression.pos);
 		}
-		final scopes:Array<JsonValue> = [];
-		final seen:Array<String> = [];
+		final scopes:Array<String> = [];
 		for (value in written) {
 			final scope = BlockSupports.enumValue(value, "VariationScope", "A variation's `scope` names", "", "WPX6036");
-			if (seen.contains(scope)) {
+			if (scopes.contains(scope)) {
 				fail("WPX6036", "A variation's `scope` names `" + ExprTools.toString(value) + "` twice. Fix: Remove one of them.", value.pos);
 			}
-			seen.push(scope);
-			scopes.push(StringValue(scope));
+			scopes.push(scope);
 		}
-		return ArrayValue(scopes);
+		return scopes;
 	}
 
 	/**
@@ -385,8 +487,9 @@ class BlockVariations {
 						+ example
 						+ "`.", value.pos);
 			};
-			if (!Lambda.exists(attributes, attribute -> attribute.name == name)) {
-				fail("WPX6036",
+			final attribute = Lambda.find(attributes, attribute -> attribute.name == name);
+			if (attribute == null) {
+				return fail("WPX6036",
 					"`isActive` names `"
 					+ name
 					+ "`, which is not an attribute of `"
@@ -394,6 +497,26 @@ class BlockVariations {
 					+ "`. Fix: Name "
 					+ listed([for (attribute in attributes) attribute.name])
 					+ ".",
+					value.pos);
+			}
+			// The editor compares an array by identity (matchesAttributes), so a reloaded block's array never matches.
+			if (attribute.typeName == "array") {
+				fail("WPX6036",
+					"`isActive` names `"
+					+ name
+					+ "`, an array, which the editor compares by identity: after a reload the block's array is another one, so the editor no longer shows `"
+					+ variation
+					+ "` as active. Fix: Name an attribute of a string, number, Bool or enum type.",
+					value.pos);
+			}
+			// The serializer leaves out an attribute of the local role (getCommentAttributes), so a reload gives its default.
+			if (attribute.role == "local") {
+				fail("WPX6036",
+					"`isActive` names `"
+					+ name
+					+ "`, whose role is `Local`: WordPress does not save it, so after a reload the editor no longer shows `"
+					+ variation
+					+ "` as active. Fix: Name an attribute that the block saves.",
 					value.pos);
 			}
 			if (!set.contains(name)) {
@@ -488,9 +611,14 @@ class BlockVariations {
 		return ~/^[AEIOUaeiou]/.match(typeName) ? "an" : "a";
 	}
 
-	static function listed(names:Array<String>):String {
+	/** `names` quoted, as "`a`, `b` or `c`", or with `conjunction` in place of "or". */
+	static function listed(names:Array<String>, conjunction = "or"):String {
 		final quoted = [for (name in names) "`" + name + "`"];
-		return quoted.length <= 1 ? quoted.join("") : quoted.slice(0, quoted.length - 1).join(", ") + " or " + quoted[quoted.length - 1];
+		return quoted.length <= 1 ? quoted.join("") : quoted.slice(0, quoted.length - 1).join(", ")
+			+ " "
+			+ conjunction
+			+ " "
+			+ quoted[quoted.length - 1];
 	}
 }
 #end

@@ -20,7 +20,12 @@ final class VariationsTitle {
 				title: "Deck",
 				category: Design,
 				allowedBlocks: [Note, Paragraph, CoreBlock.Heading],
-				variations: [{name: "notes", title: " "}],
+				variations: [
+					{
+						name: "notes",
+						title: " "
+					}
+				],
 				edit: DeckViews.edit,
 				save: DeckViews.save
 			})

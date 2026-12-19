@@ -13,7 +13,13 @@ final class VariationsNoInnerBlocks {
 			Blocks.staticBlock(Note, {
 				title: "Note",
 				category: Text,
-				variations: [{name: "pair", title: "Note pair", innerBlocks: [Template.block(Paragraph)]}],
+				variations: [
+					{
+						name: "pair",
+						title: "Note pair",
+						innerBlocks: [Template.block(Paragraph)]
+					}
+				],
 				edit: NoteViews.edit,
 				save: NoteViews.save
 			}),

@@ -749,36 +749,54 @@ NEGATIVE_CASES.update(
         # Block variations (block.json's variations): typed attributes, inner blocks as a Template, scope and isActive.
         "shop.VariationsUnknownAttribute": (
             "shop/VariationsUnknownAttribute.hx",
-            23,
+            27,
             "WPX6036: A block variation's `attributes` set `tones`, which is not an attribute of `shop/deck`. Fix: Name "
             "`columns`, `framed` or `tone`.",
         ),
         "shop.VariationsAttributeType": (
             "shop/VariationsAttributeType.hx",
-            23,
+            27,
             "WPX6036: A block variation sets `columns` to `\"two\"`, a `String`, but `columns` of `shop/deck` is an `Int`. "
             "Fix: Write an `Int`.",
         ),
+        "shop.VariationsEnumValue": (
+            "shop/VariationsEnumValue.hx",
+            18,
+            "WPX6036: A block variation sets `accent` to `\"alert\"`, but `accent` of `shop/gauge` is a "
+            "`shop.editor.GaugeAccent`. Fix: Write one of its constructors, `Plain` or `Alert`.",
+        ),
+        "shop.VariationsNull": (
+            "shop/VariationsNull.hx",
+            27,
+            "WPX6036: A block variation sets `tone` to `null`, which the editor reads back as the attribute's default after "
+            "a reload. Fix: Leave `tone` out, and the block starts with its default.",
+        ),
+        "shop.VariationsSupportAttribute": (
+            "shop/VariationsSupportAttribute.hx",
+            27,
+            "WPX6036: A block variation's `attributes` set `className`, an attribute that WordPress adds to a block for a "
+            "support or to every block: WordPressHx does not type those in a variation yet. Fix: Remove `className`.",
+        ),
         "shop.VariationsAttributeValue": (
             "shop/VariationsAttributeValue.hx",
-            23,
+            27,
             "WPX6036: A block variation sets `tone` to `\"no\" + \"te\"`, which is not a literal: `block.json` holds the "
             "value as written. Fix: Write a literal or an inline constant.",
         ),
         "shop.VariationsAttributesNotObject": (
             "shop/VariationsAttributesNotObject.hx",
-            23,
+            27,
             "WPX6036: A block variation's `attributes` are `[\"tone\"]`, not an object literal. Fix: Write them in the "
             "declaration, as in `attributes: {columns: 1}`.",
         ),
         "shop.VariationsAttributeTwice": (
             "shop/VariationsAttributeTwice.hx",
-            23,
+            27,
             "WPX6036: A block variation's `attributes` set `tone` twice. Fix: Remove one of them.",
         ),
         "shop.VariationsScopeNotArray": (
             "shop/VariationsScopeNotArray.hx",
-            23,
+            27,
             "WPX6036: A variation's `scope` is `Inserter`, not an array literal. Fix: Write `scope: [Inserter]`.",
         ),
         "shop.VariationsTwice": (
@@ -789,8 +807,8 @@ NEGATIVE_CASES.update(
         "shop.VariationsTwoDefaults": (
             "shop/VariationsTwoDefaults.hx",
             25,
-            "WPX6036: `variations` makes both `notes` and `quiet` the default variation, but a block has only one. Fix: "
-            "Keep `isDefault: true` on one of them.",
+            "WPX6036: `variations` makes both `notes` and `quiet` the default variation where the editor offers both "
+            "(`inserter` and `block`), but it takes only one there. Fix: Keep `isDefault: true` on one of them.",
         ),
         "shop.VariationsActiveUnknown": (
             "shop/VariationsActiveUnknown.hx",
@@ -818,8 +836,26 @@ NEGATIVE_CASES.update(
             "shop/VariationsActiveSame.hx",
             34,
             "WPX6036: The variations `notes` and `loud` give their `isActive` attributes (`tone`) the same values, so the "
-            "editor never shows `loud` as active: it shows the first that matches. Fix: Give `loud` another value for one "
+            "block toolbar never shows `loud` as active: it shows the first that matches. Fix: Give `loud` another value for one "
             "of them, or name another attribute that it sets in its `isActive`.",
+        ),
+        "shop.VariationsActiveName": (
+            "shop/VariationsActiveName.hx",
+            28,
+            "WPX6036: `isActive` is `[tone]`, not an array of attribute names. Fix: Write `isActive: [\"tone\"]`.",
+        ),
+        "shop.VariationsActiveArray": (
+            "shop/VariationsActiveArray.hx",
+            19,
+            "WPX6036: `isActive` names `marks`, an array, which the editor compares by identity: after a reload the block's "
+            "array is another one, so the editor no longer shows `marked` as active. Fix: Name an attribute of a string, "
+            "number, Bool or enum type.",
+        ),
+        "shop.VariationsActiveLocal": (
+            "shop/VariationsActiveLocal.hx",
+            19,
+            "WPX6036: `isActive` names `open`, whose role is `Local`: WordPress does not save it, so after a reload the "
+            "editor no longer shows `opened` as active. Fix: Name an attribute that the block saves.",
         ),
         "shop.VariationsActiveEmpty": (
             "shop/VariationsActiveEmpty.hx",
@@ -829,93 +865,126 @@ NEGATIVE_CASES.update(
         ),
         "shop.VariationsTemplateAllowed": (
             "shop/VariationsTemplateAllowed.hx",
-            23,
+            27,
             "WPX6139: WordPressHx requires every block of a template to be one that the editor lets an author insert there: "
             "the variation `quoted` of `shop/deck` puts `core/quote` in `shop/deck`, whose `allowedBlocks` leaves it out. "
             "Fix: Add `Quote` to `allowedBlocks` of `Deck`, or remove it from the variation's `innerBlocks`.",
         ),
         "shop.VariationsTemplateAttribute": (
             "shop/VariationsTemplateAttribute.hx",
-            24,
+            27,
             "WPX6036: `Template.block`'s `attributes` set `txt`, which is not an attribute of `shop/note`. Fix: Name `text`.",
         ),
         "shop.VariationsTemplateAttributeTwice": (
             "shop/VariationsTemplateAttributeTwice.hx",
-            24,
+            27,
             "WPX6036: `Template.block` sets `text` twice. Fix: Remove one of them.",
+        ),
+        "shop.VariationsTemplateAttributeType": (
+            "shop/VariationsTemplateAttributeType.hx",
+            27,
+            "WPX6036: `Template.block` sets `text` to `5`, an `Int`, but `text` of `shop/note` is a `String`. Fix: Write a "
+            "`String`.",
+        ),
+        "shop.VariationsTransformInner": (
+            "shop/VariationsTransformInner.hx",
+            27,
+            "WPX6036: The variation `quiet` gives inner blocks, but its `scope` has no `Inserter`: the toolbar's switcher "
+            "(`Transform`) sets only a variation's attributes, and WordPressHx does not wrap the variation picker of a "
+            "block's placeholder (`Block`) yet, so nothing creates them. Fix: Add `Inserter` to `scope`, or remove "
+            "`innerBlocks`.",
+        ),
+        "shop.VariationsLockedTemplate": (
+            "shop/VariationsLockedTemplate.hx",
+            32,
+            "WPX6036: The variation `headed` of `shop/deck` gives it inner blocks that differ from the template of its edit "
+            "view, which `templateLock: All` keeps: the editor replaces them with the template's blocks. Fix: Give the "
+            "variation the template's blocks in its order (`core/paragraph`), or remove `innerBlocks`.",
         ),
         "shop.VariationsTemplateEntry": (
             "shop/VariationsTemplateEntry.hx",
-            23,
+            27,
             "WPX6136: The template entry `[\"shop/note\"]` is not a `Template.block` call. Fix: Write each entry as "
             "`Template.block(Card, {title: \"First\"})`.",
         ),
         "shop.VariationsNoInnerBlocks": (
             "shop/VariationsNoInnerBlocks.hx",
-            16,
+            20,
             "WPX6137: The variation `pair` of `shop/note` gives it inner blocks, but no edit view calls "
             "`InnerBlocksProps.edit` with the props of `shop/note`, so it holds none. Fix: Spread "
             "`InnerBlocksProps.edit(props, BlockProps.edit({}))` on an element of the edit view of `Note`, or remove `innerBlocks`.",
         ),
         "shop.VariationsScope": (
             "shop/VariationsScope.hx",
-            23,
+            27,
             "WPX6036: A variation's `scope` names `Sidebar`, which is not a `VariationScope`. Fix: Write `Inserter`, "
             "`Block` or `Transform`.",
         ),
         "shop.VariationsScopeEmpty": (
             "shop/VariationsScopeEmpty.hx",
-            23,
+            27,
             "WPX6036: A variation's `scope` is empty, so the editor offers `notes` nowhere. Fix: Name where, as in "
             "`scope: [Inserter]`, or remove `scope`.",
         ),
         "shop.VariationsScopeTwice": (
             "shop/VariationsScopeTwice.hx",
-            23,
+            27,
             "WPX6036: A variation's `scope` names `Inserter` twice. Fix: Remove one of them.",
         ),
         "shop.VariationsKey": (
             "shop/VariationsKey.hx",
-            23,
+            27,
             "WPX6036: A block variation's `keywords` is not typed yet. Fix: Remove `keywords`.",
         ),
         "shop.VariationsTypo": (
             "shop/VariationsTypo.hx",
-            23,
+            26,
             "WPX6036: A block variation has no `titel`: WordPressHx takes `name`, `title`, `description`, `icon`, "
             "`attributes`, `innerBlocks`, `scope`, `isActive` and `isDefault`. Fix: Remove `titel`, or rename it to one of them.",
         ),
         "shop.VariationsKeyTwice": (
             "shop/VariationsKeyTwice.hx",
-            23,
+            27,
             "WPX6036: A block variation sets `title` twice. Fix: Remove one of them.",
         ),
         "shop.VariationsNoTitle": (
             "shop/VariationsNoTitle.hx",
-            23,
+            24,
             "WPX6036: A block variation needs a `name` and a `title`. Fix: Write `{name: \"wide\", title: \"Wide\"}`.",
+        ),
+        "shop.VariationsInterpolated": (
+            "shop/VariationsInterpolated.hx",
+            26,
+            "WPX6036: A block variation's `title` is `'Deck $tone'`, a single-quoted string with `$`, which Haxe reads as "
+            "interpolation. Fix: Write it in double quotes.",
+        ),
+        "shop.VariationsTitleControl": (
+            "shop/VariationsTitleControl.hx",
+            26,
+            "WPX6036: A block variation's `title` is `\"Note\\tdeck\"`: the inserter shows it, so it needs a word and no "
+            "control character. Fix: Write the title, as in `title: \"Wide\"`.",
         ),
         "shop.VariationsTitle": (
             "shop/VariationsTitle.hx",
-            23,
+            26,
             "WPX6036: A block variation's `title` is `\" \"`: the inserter shows it, so it needs a word and no control "
             "character. Fix: Write the title, as in `title: \"Wide\"`.",
         ),
         "shop.VariationsName": (
             "shop/VariationsName.hx",
-            23,
+            25,
             "WPX6036: A block variation's `name` is `Deck`, not a non-empty string literal. Fix: Write it in the "
             "declaration, as in `name: \"wide\"`.",
         ),
         "shop.VariationsIcon": (
             "shop/VariationsIcon.hx",
-            23,
+            27,
             "WPX6036: A block variation's `icon` is `\"Index Card\"`, not a Dashicon name. Fix: Write the name in "
             "lowercase with `-`, as in `icon: \"index-card\"`.",
         ),
         "shop.VariationsDefaultValue": (
             "shop/VariationsDefaultValue.hx",
-            23,
+            27,
             "WPX6036: A block variation's `isDefault` is `\"yes\"`, not `true` or `false`. Fix: Write `isDefault: "
             "true`, or leave it out.",
         ),
@@ -945,6 +1014,99 @@ NEGATIVE_CASES.update(
         ),
     }
 )
+
+# Negative fixtures that use cast or untyped, written by this script into a scratch source root at run time: the
+# repository's weak-type guard refuses both words in every tracked Haxe file. (entry point: (line, message, source))
+GENERATED_NEGATIVES: dict[str, tuple[int, str, str]] = {
+    # A type conversion inside an array would let a string into the gauge's Array<Int> marks.
+    "shop.VariationsConversion": (
+        18,
+        'WPX6036: A block variation sets `marks` to `[1, cast "x"]`, where `cast "x"` skips the type check, so '
+        "`block.json` could hold a value that is not an `Array<Int>`. Fix: Write an `Array<Int>` literal.",
+        """package shop;
+
+import shop.editor.Gauge;
+import shop.editor.GaugeViews;
+import wordpresshx.WordPress;
+
+/** A variation's array value with a type conversion. **/
+final class VariationsConversion {
+\tpublic static final definition = WordPress.plugin({
+\t\tblocks: [
+\t\t\tBlocks.staticBlock(Gauge, {
+\t\t\t\ttitle: "Gauge",
+\t\t\t\tcategory: Widgets,
+\t\t\t\tvariations: [
+\t\t\t\t\t{
+\t\t\t\t\t\tname: "marked",
+\t\t\t\t\t\ttitle: "Marked gauge",
+\t\t\t\t\t\tattributes: {marks: [1, cast "x"]}
+\t\t\t\t\t}
+\t\t\t\t],
+\t\t\t\tedit: GaugeViews.edit,
+\t\t\t\tsave: GaugeViews.save
+\t\t\t})
+\t\t]
+\t});
+}
+""",
+    ),
+    # untyped in the attributes of a variation's inner block would let a number into the note's String text.
+    "shop.VariationsUnchecked": (
+        27,
+        "WPX6036: `Template.block` sets `text` to `untyped 5`, where `untyped 5` skips the type check, so `block.json` "
+        "could hold a value that is not a `String`. Fix: Write a `String` literal.",
+        """package shop;
+
+import shop.editor.Deck;
+import shop.editor.DeckViews;
+import shop.editor.Note;
+import shop.editor.NoteViews;
+import wordpresshx.WordPress;
+
+/** An inner block of a variation whose attribute is untyped. **/
+final class VariationsUnchecked {
+\tpublic static final definition = WordPress.plugin({
+\t\tblocks: [
+\t\t\tBlocks.staticBlock(Note, {
+\t\t\t\ttitle: "Note",
+\t\t\t\tcategory: Text,
+\t\t\t\tedit: NoteViews.edit,
+\t\t\t\tsave: NoteViews.save
+\t\t\t}),
+\t\t\tBlocks.staticBlock(Deck, {
+\t\t\t\ttitle: "Deck",
+\t\t\t\tcategory: Design,
+\t\t\t\tallowedBlocks: [Note, Paragraph, CoreBlock.Heading],
+\t\t\t\tvariations: [
+\t\t\t\t\t{
+\t\t\t\t\t\tname: "notes",
+\t\t\t\t\t\ttitle: "Note deck",
+\t\t\t\t\t\tinnerBlocks: [Template.block(Note, {text: untyped 5})]
+\t\t\t\t\t}
+\t\t\t\t],
+\t\t\t\tedit: DeckViews.edit,
+\t\t\t\tsave: DeckViews.save
+\t\t\t})
+\t\t]
+\t});
+}
+""",
+    ),
+}
+
+
+def generated_root(api: Path) -> Path:
+    """The scratch source root of GENERATED_NEGATIVES, beside the compile's copy of the project API."""
+    return api.parent / "generated"
+
+
+def write_generated(api: Path) -> None:
+    for entry_point, (_, _, source) in GENERATED_NEGATIVES.items():
+        path = generated_root(api) / (entry_point.replace(".", "/") + ".hx")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source, encoding="utf-8")
+
 
 # Entry points that must compile, with the block.json relations, supports and styles they write: a deprecation that reuses the current save
 # view, which still saves the current form, and an edit view that passes empty options; and a shelf whose empty
@@ -995,14 +1157,17 @@ COMPILING_CASES: dict[str, dict[str, dict[str, object]]] = {
                 {
                     "name": "alert",
                     "title": "Alert gauge",
-                    "attributes": {"accent": "alert", "ratio": -0.25, "offset": -3, "marks": [1, -2, 3]},
+                    "attributes": {"accent": "alert", "ratio": -0.25, "offset": -3, "marks": [1, -2, 3], "accents": ["alert", "plain"]},
                     "isActive": ["accent"],
+                    "isDefault": True,
                 },
                 {
                     "name": "tilted",
                     "title": "Tilted alert gauge",
                     "attributes": {"accent": "alert", "ratio": 1.5, "marks": []},
+                    "scope": ["transform"],
                     "isActive": ["accent", "ratio"],
+                    "isDefault": True,
                 },
             ]
         },
@@ -1124,6 +1289,8 @@ def arguments(entry_point: str, api: Path, output: Path, extensions: bool) -> li
         str(api),
         "-cp",
         str(SOURCE),
+        "-cp",
+        str(generated_root(api)),
         "-main",
         "wordpresshx.EditorEntry",
         "-D",
@@ -1316,7 +1483,12 @@ def check_extensions(haxe: str, port: int, api: Path, scratch: Path) -> int:
 
 
 def check_negative(haxe: str, port: int, api: Path, scratch: Path, entry_point: str) -> None:
-    path, line, message = NEGATIVE_CASES[entry_point]
+    if entry_point in GENERATED_NEGATIVES:
+        line, message, _ = GENERATED_NEGATIVES[entry_point]
+        source = generated_root(api) / (entry_point.replace(".", "/") + ".hx")
+    else:
+        path, line, message = NEGATIVE_CASES[entry_point]
+        source = SOURCE / path
     # Editor entries are typed by the editor extensions script's compile.
     extensions = entry_point in EXTENSIONS_CASES
     result = compile_entry(haxe, port, entry_point, api, scratch / entry_point, extensions)
@@ -1325,10 +1497,8 @@ def check_negative(haxe: str, port: int, api: Path, scratch: Path, entry_point: 
     if result.returncode == 0 or not errors:
         raise SystemExit(f"{entry_point}: a positioned error was expected:\n{result.stderr}")
     first = errors[0]
-    if (first["path"], int(first["line"]), first["message"]) != (str(SOURCE / path), line, message):
-        raise SystemExit(
-            f"{entry_point}: unexpected error:\n  actual:   {first.group(0)}\n  expected: {SOURCE / path}:{line}: {message}"
-        )
+    if (first["path"], int(first["line"]), first["message"]) != (str(source), line, message):
+        raise SystemExit(f"{entry_point}: unexpected error:\n  actual:   {first.group(0)}\n  expected: {source}:{line}: {message}")
 
 
 # Compiles per compile server. One server grew past a gigabyte and stalled for minutes after about 45 of these compiles on
@@ -1361,6 +1531,7 @@ def main() -> None:
         api = scratch / "api"
         # The project API and the editor entry, where wphx materializes them for the editor compile.
         subprocess.run(["cp", "-R", str(PACKAGE / "project-api"), str(api)], check=True)
+        write_generated(api)
         started = time.monotonic()
         with compile_server(haxe) as port:
             positive = check_positive(haxe, port, api, scratch)
@@ -1379,7 +1550,7 @@ def main() -> None:
                     }
                     if found != relations:
                         raise SystemExit(f"{entry_point}: block.json of shop/{directory} has {found}, expected {relations}")
-        cases = list(NEGATIVE_CASES)
+        cases = [*NEGATIVE_CASES, *GENERATED_NEGATIVES]
         for first in range(0, len(cases), COMPILES_PER_SERVER):
             with compile_server(haxe) as port:
                 for entry_point in cases[first : first + COMPILES_PER_SERVER]:
@@ -1390,7 +1561,7 @@ def main() -> None:
             {
                 "check": "wordpresshx-editor-entry-v1",
                 "positive": positive,
-                "negativeCases": len(NEGATIVE_CASES),
+                "negativeCases": len(NEGATIVE_CASES) + len(GENERATED_NEGATIVES),
                 "seconds": seconds,
                 "outcome": "passed",
             },

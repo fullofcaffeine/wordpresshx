@@ -20,7 +20,13 @@ final class VariationsScopeNotArray {
 				title: "Deck",
 				category: Design,
 				allowedBlocks: [Note, Paragraph, CoreBlock.Heading],
-				variations: [{name: "notes", title: "Note deck", scope: Inserter}],
+				variations: [
+					{
+						name: "notes",
+						title: "Note deck",
+						scope: Inserter
+					}
+				],
 				edit: DeckViews.edit,
 				save: DeckViews.save
 			})

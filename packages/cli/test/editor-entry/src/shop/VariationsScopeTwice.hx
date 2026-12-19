@@ -20,7 +20,13 @@ final class VariationsScopeTwice {
 				title: "Deck",
 				category: Design,
 				allowedBlocks: [Note, Paragraph, CoreBlock.Heading],
-				variations: [{name: "notes", title: "Note deck", scope: [Inserter, Inserter]}],
+				variations: [
+					{
+						name: "notes",
+						title: "Note deck",
+						scope: [Inserter, Inserter]
+					}
+				],
 				edit: DeckViews.edit,
 				save: DeckViews.save
 			})

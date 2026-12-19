@@ -54,7 +54,7 @@ typedef BlockAttribute = {
 	/** The field's Haxe type, against which a value written for the attribute is checked. */
 	final fieldType:Type;
 
-	/** For an enum attribute, the `@:wpValue` string of each constructor, by name. */
+	/** For an enum attribute, or an array of enum values, the `@:wpValue` string of each constructor, by name. */
 	final enumNames:Map<String, String>;
 }
 
@@ -101,7 +101,12 @@ typedef AllowedBlocks = {
 	final position:Position;
 }
 
-/** One entry of a template, or of a variation's inner blocks: the block it names, where, and the entries it holds. */
+/**
+	One `Template.block` entry of a template, or of a variation's inner
+	blocks: the block it names, where, and the entries it holds. `name` is
+	empty for a plugin block that the entry named before `WordPress.plugin`
+	declared the blocks (`BlockReferences.resolve`).
+**/
 typedef TemplateEntry = {
 	final name:String;
 	final classPath:Null<String>;

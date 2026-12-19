@@ -21,7 +21,11 @@ final class VariationsTemplateAttribute {
 				category: Design,
 				allowedBlocks: [Note, Paragraph, CoreBlock.Heading],
 				variations: [
-					{name: "notes", title: "Note deck", innerBlocks: [Template.block(Note, {txt: "First"})]}
+					{
+						name: "notes",
+						title: "Note deck",
+						innerBlocks: [Template.block(Note, {txt: "First"})]
+					}
 				],
 				edit: DeckViews.edit,
 				save: DeckViews.save

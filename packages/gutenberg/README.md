@@ -792,19 +792,27 @@ switcher, is the one whose `isActive` attributes all have the values that its
   literal, or is single-quoted with `$`; a blank title or description, or
   one with a control character; an `icon` that is not a Dashicon-style name;
 - in `attributes`, and in the attributes of an `innerBlocks` entry of a
-  plugin block: an attribute that the block does not have, one set twice, a
-  value of another type, and a value that is not a literal or an inline
-  constant;
+  plugin block: an attribute that the block does not have (one that a
+  support adds, such as `className`, is named as such), one set twice, a
+  value of another type, `null`, a value that is not a literal or an inline
+  constant, and a value with a type conversion or an untyped block in it;
 - `attributes` that is not an object literal;
+- `innerBlocks` on a variation whose `scope` has no `Inserter` (the switcher
+  sets only attributes, and the placeholder's picker is not wrapped), and
+  `innerBlocks` that differ from the template of the block's edit view when
+  that view writes `templateLock: All` or `ContentOnly` (the editor would
+  replace them with the template's);
 - `scope` that is not an array literal, is empty, names a scope twice, or
   names something that is not a `VariationScope`;
 - `isActive` that is not an array of string literals or is empty; a name in
-  it that is not an attribute of the block, or that the variation's
-  `attributes` do not set (it would never match); and two variations with
-  the same `isActive` attributes and the same values for them (the editor
-  would show only the first as active);
-- a name written twice, a second `isDefault: true`, and an `isDefault` that
-  is not `true` or `false`.
+  it written twice, that is not an attribute of the block, that the
+  variation's `attributes` do not set (it would never match), that is an
+  array attribute (the editor compares arrays by identity, so it stops
+  matching after a reload), or that has the local role (not saved); and two
+  variations with the same `isActive` attributes and the same values for
+  them (the block toolbar would show only the first as active);
+- a name written twice, two defaults whose scopes share a place, and an
+  `isDefault` that is not `true` or `false`.
 
 Limits: `isActive` takes attribute names only (no function, no
 `"query.postType"` path); a variation sets only the block's own attributes,

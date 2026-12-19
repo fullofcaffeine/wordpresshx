@@ -20,7 +20,13 @@ final class VariationsAttributeTwice {
 				title: "Deck",
 				category: Design,
 				allowedBlocks: [Note, Paragraph, CoreBlock.Heading],
-				variations: [{name: "notes", title: "Note deck", attributes: {tone: "note", "tone": "quiet"}}],
+				variations: [
+					{
+						name: "notes",
+						title: "Note deck",
+						attributes: {tone: "note", "tone": "quiet"}
+					}
+				],
 				edit: DeckViews.edit,
 				save: DeckViews.save
 			})

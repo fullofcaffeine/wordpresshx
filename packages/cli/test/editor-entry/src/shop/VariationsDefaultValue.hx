@@ -20,7 +20,13 @@ final class VariationsDefaultValue {
 				title: "Deck",
 				category: Design,
 				allowedBlocks: [Note, Paragraph, CoreBlock.Heading],
-				variations: [{name: "notes", title: "Note deck", isDefault: "yes"}],
+				variations: [
+					{
+						name: "notes",
+						title: "Note deck",
+						isDefault: "yes"
+					}
+				],
 				edit: DeckViews.edit,
 				save: DeckViews.save
 			})

@@ -78,7 +78,7 @@ class BlockAttributeDeriver {
 				role: role,
 				defaultValue: deriveDefault(field, initializer, attributeType),
 				fieldType: field.type,
-				enumNames: attributeType.enumNames
+				enumNames: valueNames(field.type, attributeType, field.pos)
 			});
 		}
 		if (attributes.length == 0) {
@@ -108,6 +108,22 @@ class BlockAttributeDeriver {
 				};
 			case TEnum(reference, _): enumType(reference.get(), position);
 			case other: fail("WPX6015", "unsupported block attribute type " + TypeTools.toString(other), position);
+		};
+	}
+
+	/**
+		The `@:wpValue` string of each enum constructor that a value of the
+		attribute may hold, by name: the attribute's own enum, or the enum of
+		its array's items.
+	**/
+	static function valueNames(type:Type, attributeType:AttributeType, position:Position):Map<String, String> {
+		return switch Context.follow(type) {
+			case TInst(_.get().name => "Array", [item]):
+				switch Context.follow(item) {
+					case TEnum(reference, _): enumType(reference.get(), position).enumNames;
+					case _: [];
+				}
+			case _: attributeType.enumNames;
 		};
 	}
 

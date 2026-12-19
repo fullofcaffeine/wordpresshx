@@ -20,7 +20,13 @@ final class VariationsUnknownAttribute {
 				title: "Deck",
 				category: Design,
 				allowedBlocks: [Note, Paragraph, CoreBlock.Heading],
-				variations: [{name: "notes", title: "Note deck", attributes: {tones: "note"}}],
+				variations: [
+					{
+						name: "notes",
+						title: "Note deck",
+						attributes: {tones: "note"}
+					}
+				],
 				edit: DeckViews.edit,
 				save: DeckViews.save
 			})

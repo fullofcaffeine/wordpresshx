@@ -20,7 +20,13 @@ final class VariationsIcon {
 				title: "Deck",
 				category: Design,
 				allowedBlocks: [Note, Paragraph, CoreBlock.Heading],
-				variations: [{name: "notes", title: "Note deck", icon: "Index Card"}],
+				variations: [
+					{
+						name: "notes",
+						title: "Note deck",
+						icon: "Index Card"
+					}
+				],
 				edit: DeckViews.edit,
 				save: DeckViews.save
 			})

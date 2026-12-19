@@ -20,7 +20,13 @@ final class VariationsScopeEmpty {
 				title: "Deck",
 				category: Design,
 				allowedBlocks: [Note, Paragraph, CoreBlock.Heading],
-				variations: [{name: "notes", title: "Note deck", scope: []}],
+				variations: [
+					{
+						name: "notes",
+						title: "Note deck",
+						scope: []
+					}
+				],
 				edit: DeckViews.edit,
 				save: DeckViews.save
 			})

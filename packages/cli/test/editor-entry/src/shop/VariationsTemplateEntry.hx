@@ -20,7 +20,13 @@ final class VariationsTemplateEntry {
 				title: "Deck",
 				category: Design,
 				allowedBlocks: [Note, Paragraph, CoreBlock.Heading],
-				variations: [{name: "notes", title: "Note deck", innerBlocks: [["shop/note"]]}],
+				variations: [
+					{
+						name: "notes",
+						title: "Note deck",
+						innerBlocks: [["shop/note"]]
+					}
+				],
 				edit: DeckViews.edit,
 				save: DeckViews.save
 			})

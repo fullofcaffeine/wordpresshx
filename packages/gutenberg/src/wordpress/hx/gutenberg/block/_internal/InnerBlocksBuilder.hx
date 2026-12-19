@@ -48,15 +48,11 @@ private enum WrapperClass {
 	Unread;
 }
 
-/**
-	One `Template.block` entry: the block it names, and the entries it holds.
-	`name` is empty for a plugin block that the entry named before
-	`WordPress.plugin` declared the blocks (`BlockReferences.resolve`).
-**/
-/** The template of one `InnerBlocksProps.edit` call. */
+/** The template of one `InnerBlocksProps.edit` call, and its `templateLock` when it is `All` or `ContentOnly`, as written. */
 private typedef ContainerTemplate = {
 	final attributesClass:String;
 	final entries:Array<TemplateEntry>;
+	final locked:Null<String>;
 }
 
 /** A block that the editor compile registers, as the checks after typing read it. */
@@ -110,6 +106,7 @@ class InnerBlocksBuilder {
 		final fields:Array<ObjectField> = [];
 		final entries:Array<TemplateEntry> = [];
 		var hasTemplate = false;
+		var locked:Null<String> = null;
 		if (options != null && !isNullLiteral(options)) {
 			final written = switch options.expr {
 				case EObjectDecl(written): written;
@@ -145,6 +142,12 @@ class InnerBlocksBuilder {
 						}
 						fields.push({field: "template", expr: {expr: EArrayDecl(natives), pos: value.pos}});
 					case "templateLock":
+						// With these locks the editor makes the inner blocks follow the template, even when the block holds
+						// some (useInnerBlockTemplateSync); a lock that is not written as a name is not known here.
+						locked = switch value.expr {
+							case EConst(CIdent(name)) | EField(_, name) if (name == "All" || name == "ContentOnly"): name;
+							case _: null;
+						};
 						fields.push({field: "templateLock", expr: macro @:pos(value.pos) ($value : wordpress.hx.gutenberg.block.TemplateLock)});
 					case _:
 						fields.push({field: "orientation", expr: macro @:pos(value.pos) ($value : wordpress.hx.gutenberg.block.Orientation)});
@@ -161,7 +164,7 @@ class InnerBlocksBuilder {
 				wrapper: wrapperClass(blockProps)
 			});
 			if (hasTemplate) {
-				templates.push({attributesClass: attributesClass, entries: entries});
+				templates.push({attributesClass: attributesClass, entries: entries, locked: locked});
 			}
 		}
 		final object:Expr = {expr: EObjectDecl(fields), pos: options == null ? position : options.pos};
@@ -386,7 +389,28 @@ class InnerBlocksBuilder {
 						+ ", or remove `innerBlocks`",
 						template.position);
 				}
-				checkEntries(source, "the variation's `innerBlocks`", {name: block.name, block: block}, resolvedEntries(template.entries), byName, shown);
+				final entries = resolvedEntries(template.entries);
+				checkEntries(source, "the variation's `innerBlocks`", {name: block.name, block: block}, entries, byName, shown);
+				for (view in templates) {
+					final lock = view.locked;
+					if (view.attributesClass != block.attributesClass || lock == null) {
+						continue;
+					}
+					final expected = resolvedEntries(view.entries);
+					if (!followsTemplate(entries, expected)) {
+						fail("WPX6036",
+							"The variation `"
+							+ template.variation
+							+ "` of `"
+							+ block.name
+							+ "` gives it inner blocks that differ from the template of its edit view, which `templateLock: "
+							+ lock
+							+ "` keeps: the editor replaces them with the template's blocks",
+							"Give the variation the template's blocks in its order ("
+							+ [for (entry in expected) "`" + entry.name + "`"].join(", ") + "), or remove `innerBlocks`",
+							template.position);
+					}
+				}
 			}
 		}
 	}
@@ -425,6 +449,27 @@ class InnerBlocksBuilder {
 		whose compile writes nothing, and anywhere else it is refused, so that
 		no such template ships.
 	**/
+	/**
+		Whether blocks created from `entries` keep their place when the editor
+		makes them follow `template` (synchronizeBlocksWithTemplate): the same
+		block at each index, and inside each the blocks that the template's
+		entry lists, where it lists some. An entry written with an empty list
+		of inner blocks reads as one without, so its blocks are not compared.
+	**/
+	static function followsTemplate(entries:Array<TemplateEntry>, template:Array<TemplateEntry>):Bool {
+		if (entries.length != template.length) {
+			return false;
+		}
+		for (index in 0...template.length) {
+			final wanted = template[index];
+			final entry = entries[index];
+			if (entry.name != wanted.name || (wanted.children.length > 0 && !followsTemplate(entry.children, wanted.children))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	static function resolvedEntries(entries:Array<TemplateEntry>):Array<TemplateEntry> {
 		return [
 			for (entry in entries) {
