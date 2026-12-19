@@ -8,8 +8,8 @@ import wordpresshx.WordPress;
 final class TemplateNotFoundRequest {
 	public static final definition = WordPress.theme({
 		templates: [
-			Template.of(Index, ThemeIndex.render),
-			Template.of(NotFound, ThemeMissingRequest.render)
+			Templates.of(Index, ThemeIndex.render),
+			Templates.of(NotFound, ThemeMissingRequest.render)
 		]
 	});
 }

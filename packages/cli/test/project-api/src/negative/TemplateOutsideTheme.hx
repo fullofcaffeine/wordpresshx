@@ -5,5 +5,5 @@ import wordpresshx.WordPress;
 
 /** A template outside `templates` adds nothing. */
 final class TemplateOutsideTheme {
-	public static final template = Template.of(Index, ThemeIndex.render);
+	public static final template = Templates.of(Index, ThemeIndex.render);
 }

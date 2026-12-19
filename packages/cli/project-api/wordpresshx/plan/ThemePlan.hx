@@ -121,7 +121,7 @@ enum abstract ThemeSlot(String) to String {
 		return this + ".php";
 	}
 
-	/** The `TemplateSlot` constructor that names this slot in a `Template.of` call. */
+	/** The `TemplateSlot` constructor that names this slot in a `Templates.of` call. */
 	public function slotName():String {
 		return switch (abstract) {
 			case IndexSlot: "Index";

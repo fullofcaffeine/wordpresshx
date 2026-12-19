@@ -283,63 +283,63 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     # WordPress.theme, its templates and their records (WPHX80nn).
     "ThemeWithoutIndex": (
         8,
-        "[Template.of(Single, ThemeSingle.render)]",
-        "WPHX8003: `WordPress.theme` declares no `Index` template. Fix: Add `Template.of(Index, Listing.render)` to `templates`.",
+        "[Templates.of(Single, ThemeSingle.render)]",
+        "WPHX8003: `WordPress.theme` declares no `Index` template. Fix: Add `Templates.of(Index, Listing.render)` to `templates`.",
     ),
     "TemplateSlotTwice": (
         9,
         "Index",
-        "WPHX8004: Two templates fill `Index` (`index.php`); the first renders with `fixture.markup.ThemeIndex.render`. Fix: Remove one of the two `Template.of(Index, ...)` entries.",
+        "WPHX8004: Two templates fill `Index` (`index.php`); the first renders with `fixture.markup.ThemeIndex.render`. Fix: Remove one of the two `Templates.of(Index, ...)` entries.",
     ),
     "TemplateIndexPost": (
         8,
         "ThemeSingle.render",
-        "WPHX8006: `Template.of(Index)` render function `fixture.markup.ThemeSingle.render` takes `post:fixture.theme.Entry`, but `Index` renders the posts of the Loop, which may be many. Fix: Take `posts:Array<Entry>`, the posts of the Loop, where `Entry` is a record of the post values it reads, and, if it shows them, `request:R`, a record of the request's values (`pagination`).",
+        "WPHX8006: `Templates.of(Index)` render function `fixture.markup.ThemeSingle.render` takes `post:fixture.theme.Entry`, but `Index` renders the posts of the Loop, which may be many. Fix: Take `posts:Array<Entry>`, the posts of the Loop, where `Entry` is a record of the post values it reads, and, if it shows them, `request:R`, a record of the request's values (`pagination`).",
     ),
     "TemplateFrontPagePost": (
         12,
         "ThemeSingle.render",
-        "WPHX8006: `Template.of(FrontPage)` render function `fixture.markup.ThemeSingle.render` takes `post:fixture.theme.Entry`, but `FrontPage` renders the front page, which lists the latest posts or shows one static page, as the site's `show_on_front` setting says, so it takes the posts of the Loop. Fix: Take `posts:Array<Entry>`, the posts of the Loop, where `Entry` is a record of the post values it reads, and, if it shows them, `request:R`, a record of the request's values (`pagination`).",
+        "WPHX8006: `Templates.of(FrontPage)` render function `fixture.markup.ThemeSingle.render` takes `post:fixture.theme.Entry`, but `FrontPage` renders the front page, which lists the latest posts or shows one static page, as the site's `show_on_front` setting says, so it takes the posts of the Loop. Fix: Take `posts:Array<Entry>`, the posts of the Loop, where `Entry` is a record of the post values it reads, and, if it shows them, `request:R`, a record of the request's values (`pagination`).",
     ),
     "TemplateNotFoundPosts": (
-        8,
+        11,
         "ThemeIndex.render",
-        "WPHX8006: `Template.of(NotFound)` render function `fixture.markup.ThemeIndex.render` takes `posts:Array<fixture.theme.Summary>`, but `NotFound` renders a request that found nothing, so it takes the site. Fix: Take `site:SiteInfo`, a record of the site values it reads (`name`, `description`, `homeUrl`).",
+        "WPHX8006: `Templates.of(NotFound)` render function `fixture.markup.ThemeIndex.render` takes `posts:Array<fixture.theme.Summary>`, but `NotFound` renders a request that found nothing, so it takes the site. Fix: Take `site:SiteInfo`, a record of the site values it reads (`name`, `description`, `homeUrl`).",
     ),
     "TemplateRequestOnSingle": (
         12,
         "ThemeSingleRequest.render",
-        "WPHX8016: `Template.of(Single)` render function `fixture.markup.ThemeSingleRequest.render` takes `post:fixture.theme.Entry`, `request:fixture.theme.SearchPage`, but only a template that lists posts (`Index`, `Archive`, `FrontPage`, `Search`) takes a second record. Fix: Remove `request:SearchPage`.",
+        "WPHX8016: `Templates.of(Single)` render function `fixture.markup.ThemeSingleRequest.render` takes `post:fixture.theme.Entry`, `request:fixture.theme.SearchPage`, but only a template that lists posts (`Index`, `Archive`, `FrontPage`, `Search`) takes a second record. Fix: Remove `request:SearchPage`.",
     ),
     "TemplateRequestElsewhere": (
         5,
         "final searchQuery:String;",
-        "WPHX8014: Field `searchQuery` of `fixture.theme.SearchPage` is a value of the request that `Search` reads, not one of the values `pagination`, `archiveTitle` that `Template.of(Archive)` render function `fixture.markup.ThemeSearch.render` can read in its record of the request. Fix: Move `searchQuery` to a `Template.of(Search, ...)` function, or remove it.",
+        "WPHX8014: Field `searchQuery` of `fixture.theme.SearchPage` is a value of the request that `Search` reads, not one of the values `pagination`, `archiveTitle` that `Templates.of(Archive)` render function `fixture.markup.ThemeSearch.render` can read in its record of the request. Fix: Move `searchQuery` to a `Templates.of(Search, ...)` function, or remove it.",
     ),
     "TemplateListPageLinks": (
         10,
         "final pageLinks:TemplateTagHtml;",
-        "WPHX8014: Field `pageLinks` of `fixture.theme.PageEntry` is a post value that `Single` and `Page` read, not one of the values `id`, `title`, `link`, `date`, `content`, `postClass` that `Template.of(Index)` render function `fixture.markup.ThemeListLinks.render` can read. Fix: Move `pageLinks` to a `Template.of(Single, ...)` or `Template.of(Page, ...)` function, or remove it.",
+        "WPHX8014: Field `pageLinks` of `fixture.theme.PageEntry` is a post value that `Single` and `Page` read, not one of the values `id`, `title`, `link`, `date`, `content`, `postClass` that `Templates.of(Index)` render function `fixture.markup.ThemeListLinks.render` can read. Fix: Move `pageLinks` to a `Templates.of(Single, ...)` or `Templates.of(Page, ...)` function, or remove it.",
     ),
     "TemplateListPagination": (
         8,
         "final pagination:TemplateTagHtml;",
-        "WPHX8014: Field `pagination` of `fixture.theme.Paginated` is a value of the request that `Index`, `Archive`, `FrontPage` and `Search` read, not one of the values `id`, `title`, `link`, `date`, `content`, `postClass` that `Template.of(Index)` render function `fixture.markup.ThemeListPaged.render` can read. Fix: Move `pagination` to a second parameter, such as `render(posts:Array<Paginated>, request:{final pagination:TemplateTagHtml;})`, or remove it.",
+        "WPHX8014: Field `pagination` of `fixture.theme.Paginated` is a value of the request that `Index`, `Archive`, `FrontPage` and `Search` read, not one of the values `id`, `title`, `link`, `date`, `content`, `postClass` that `Templates.of(Index)` render function `fixture.markup.ThemeListPaged.render` can read. Fix: Move `pagination` to a second parameter, such as `render(posts:Array<Paginated>, request:{final pagination:TemplateTagHtml;})`, or remove it.",
     ),
     "TemplateNotFoundRequest": (
         12,
         "ThemeMissingRequest.render",
-        "WPHX8016: `Template.of(NotFound)` render function `fixture.markup.ThemeMissingRequest.render` takes `site:fixture.theme.Colophon`, `request:fixture.theme.SearchPage`, but only a template that lists posts (`Index`, `Archive`, `FrontPage`, `Search`) takes a second record. Fix: Remove `request:SearchPage`.",
+        "WPHX8016: `Templates.of(NotFound)` render function `fixture.markup.ThemeMissingRequest.render` takes `site:fixture.theme.Colophon`, `request:fixture.theme.SearchPage`, but only a template that lists posts (`Index`, `Archive`, `FrontPage`, `Search`) takes a second record. Fix: Remove `request:SearchPage`.",
     ),
     "TemplateRequestOptional": (
         12,
         "ThemeArchiveOptional.render",
-        "WPHX8006: `Template.of(Archive)` render function `fixture.markup.ThemeArchiveOptional.render` takes `posts:Array<fixture.theme.Summary>`, `request:Null<fixture.theme.ArchivePage>`, with `request` optional, but the template passes every value it takes. Fix: Take `posts:Array<Entry>`, the posts of the Loop, where `Entry` is a record of the post values it reads, and, if it shows them, `request:R`, a record of the request's values (`pagination` and `archiveTitle`).",
+        "WPHX8006: `Templates.of(Archive)` render function `fixture.markup.ThemeArchiveOptional.render` takes `posts:Array<fixture.theme.Summary>`, `request:Null<fixture.theme.ArchivePage>`, with `request` optional, but the template passes every value it takes. Fix: Take `posts:Array<Entry>`, the posts of the Loop, where `Entry` is a record of the post values it reads, and, if it shows them, `request:R`, a record of the request's values (`pagination` and `archiveTitle`).",
     ),
     "TemplateRequestNotRecord": (
         12,
         "ThemeArchiveText.render",
-        "WPHX8009: `Template.of(Archive)` render function `fixture.markup.ThemeArchiveText.render` takes `String`, which is not a record. Fix: Declare the record as a typedef of `final` fields, such as `typedef Entry = {final title:String; final content:PostContent;}`.",
+        "WPHX8009: `Templates.of(Archive)` render function `fixture.markup.ThemeArchiveText.render` takes `String`, which is not a record. Fix: Declare the record as a typedef of `final` fields, such as `typedef Entry = {final title:String; final content:PostContent;}`.",
     ),
     "TemplateRequestFieldType": (
         7,
@@ -347,9 +347,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX8008: Field `pagination` of `{pagination:String}` is `String`, but WordPress gives `pagination` as `TemplateTagHtml`. Fix: Change the type of `pagination` to `TemplateTagHtml`.",
     ),
     "TemplateTakesNothing": (
-        9,
+        12,
         "ThemeNothing.render",
-        "WPHX8006: `Template.of(Single)` render function `fixture.markup.ThemeNothing.render` takes nothing, but a markup function takes at least one value. Fix: Take `post:Entry`, the current post of the Loop, or `posts:Array<Entry>`, where `Entry` is a record of the post values it reads.",
+        "WPHX8006: `Templates.of(Single)` render function `fixture.markup.ThemeNothing.render` takes nothing, but a markup function takes at least one value. Fix: Take `post:Entry`, the current post of the Loop, or `posts:Array<Entry>`, where `Entry` is a record of the post values it reads.",
     ),
     "ThemeRendersNarrowed": (
         7,
@@ -383,19 +383,19 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX8015: The template slot `Singel` is not one of `Index`, `Single`, `Page`, `Archive`, `FrontPage`, `Search` and `NotFound`. Fix: Rename `Singel` to `Single`.",
     ),
     "TemplateSlotSingular": (
-        10,
+        12,
         "Singular",
         "WPHX8013: The template slot `Singular` is not one of `Index`, `Single`, `Page`, `Archive`, `FrontPage`, `Search` and `NotFound`. Fix: Use `Single` and `Page` instead of `Singular`.",
     ),
     "TemplateParametersSwapped": (
         12,
         "ThemeArchiveSwapped.render",
-        "WPHX8017: `Template.of(Archive)` render function `fixture.markup.ThemeArchiveSwapped.render` takes `request:fixture.theme.ArchivePage`, `posts:Array<fixture.theme.Summary>`, the record of the request before the posts of the Loop. Fix: Put `posts` first: `render(posts:Array<Summary>, request:ArchivePage)`.",
+        "WPHX8017: `Templates.of(Archive)` render function `fixture.markup.ThemeArchiveSwapped.render` takes `request:fixture.theme.ArchivePage`, `posts:Array<fixture.theme.Summary>`, the record of the request before the posts of the Loop. Fix: Put `posts` first: `render(posts:Array<Summary>, request:ArchivePage)`.",
     ),
     "TemplateFieldUnknown": (
         6,
         "final titel:String;",
-        "WPHX8007: Field `titel` of `{titel:String}` is not one of the values `id`, `title`, `link`, `date`, `content`, `postClass`, `pageLinks`, `comments` that `Template.of(Single)` render function `fixture.markup.ThemeTypo.render` can read. Fix: Rename `titel` to `title`, or remove it.",
+        "WPHX8007: Field `titel` of `{titel:String}` is not one of the values `id`, `title`, `link`, `date`, `content`, `postClass`, `pageLinks`, `comments` that `Templates.of(Single)` render function `fixture.markup.ThemeTypo.render` can read. Fix: Rename `titel` to `title`, or remove it.",
     ),
     "TemplateFieldType": (
         6,
@@ -414,23 +414,23 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     ),
     "PluginAndTheme": (
         9,
-        "WordPress.theme({templates: [Template.of(Index, ThemeIndex.render)]})",
+        "WordPress.theme({templates: [Templates.of(Index, ThemeIndex.render)]})",
         "WPHX8001: `WordPress.theme` is declared here, but `negative.PluginAndTheme` declares `WordPress.plugin`. Fix: Remove `WordPress.plugin` or `WordPress.theme`, and build the other in its own project.",
     ),
     "ThemeTwice": (
         9,
-        "WordPress.theme({templates: [Template.of(Index, ThemeIndex.render)]})",
+        "WordPress.theme({templates: [Templates.of(Index, ThemeIndex.render)]})",
         "WPHX8002: `WordPress.theme` is declared a second time here; the first declaration is in `negative.ThemeTwice`. Fix: Remove this `WordPress.theme` call.",
     ),
     "TemplateOutsideTheme": (
         8,
-        "Template.of(Index, ThemeIndex.render)",
-        "WPHX8011: `Template.of` is called outside the `templates` of `WordPress.theme`, so it adds no template. Fix: Move this `Template.of` call into the `templates` array of `WordPress.theme`.",
+        "Templates.of(Index, ThemeIndex.render)",
+        "WPHX8011: `Templates.of` is called outside the `templates` of `WordPress.theme`, so it adds no template. Fix: Move this `Templates.of` call into the `templates` array of `WordPress.theme`.",
     ),
     "TemplateOutsideMarkup": (
         7,
         "TemplateOutsideMarkup.render",
-        "WPHX8012: `Template.of(Index)` render function `negative.TemplateOutsideMarkup.render` is outside the markup package `fixture.markup`, where a theme's markup functions are. Fix: Move `negative.TemplateOutsideMarkup.render` into `fixture.markup`.",
+        "WPHX8012: `Templates.of(Index)` render function `negative.TemplateOutsideMarkup.render` is outside the markup package `fixture.markup`, where a theme's markup functions are. Fix: Move `negative.TemplateOutsideMarkup.render` into `fixture.markup`.",
     ),
     "ThemeStylesheetNotCss": (
         8,

@@ -2,8 +2,8 @@ package wordpresshx;
 
 /**
 	A place in WordPress's template hierarchy that a theme template fills.
-	Write the constructor in a `Template.of` call, such as
-	`Template.of(Single, Article.render)`; it needs no import there. Each
+	Write the constructor in a `Templates.of` call, such as
+	`Templates.of(Single, Article.render)`; it needs no import there. Each
 	constructor names exactly one file of the theme, so a misspelt template
 	file name, which WordPress would silently ignore, is a compile error
 	instead.

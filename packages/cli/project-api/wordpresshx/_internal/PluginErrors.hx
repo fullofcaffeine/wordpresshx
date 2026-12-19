@@ -921,10 +921,10 @@ final class PluginErrors {
 	public static final SecondTheme = entry0("WPHX8002", "A project declares `WordPress.theme` twice", "Remove this `WordPress.theme` call");
 
 	public static final ThemeWithoutIndex = entry1("WPHX8003", "A theme has no `Index` template, which WordPress needs as `index.php` in every theme",
-		"Add `Template.of(Index, {render})` to `templates`");
+		"Add `Templates.of(Index, {render})` to `templates`");
 
 	public static final TemplateSlotTwice = entry1("WPHX8004", "Two templates of a theme fill the same place of the template hierarchy",
-		"Remove one of the two `Template.of({slot}, ...)` entries");
+		"Remove one of the two `Templates.of({slot}, ...)` entries");
 
 	public static final TemplateSlotNotWritten = entry1("WPHX8005", "A template's slot is a variable or an expression, not a `TemplateSlot` constructor",
 		"Write the constructor itself, such as `{example}`");
@@ -944,8 +944,8 @@ final class PluginErrors {
 	public static final ThemeStylesheet = entry1("WPHX8010", "The `stylesheet` of a theme is not a `.css` file in one of the project's asset roots",
 		"Set `stylesheet` to the path of a `.css` file in an asset root, such as `{example}`");
 
-	public static final TemplateOutsideList = entry0("WPHX8011", "`Template.of` is called outside the `templates` of `WordPress.theme`",
-		"Move this `Template.of` call into the `templates` array of `WordPress.theme`");
+	public static final TemplateOutsideList = entry0("WPHX8011", "`Templates.of` is called outside the `templates` of `WordPress.theme`",
+		"Move this `Templates.of` call into the `templates` array of `WordPress.theme`");
 
 	public static final TemplateOutsideMarkup = entry2("WPHX8012", "A template, header or footer function is outside the markup package",
 		"Move `{function}` into `{markup}`");

@@ -443,7 +443,7 @@ Each plugin capability below is on `main` and runtime-tested in WordPress 7.0 on
   ```haxe
   // After: the slot, the record and the markup; wphx writes single.php, which calls the same template tags,
   // and comments.php, which comments_template() loads.
-  WordPress.theme({templates: [Template.of(Index, Listing.render), Template.of(Single, Article.render)]});
+  WordPress.theme({templates: [Templates.of(Index, Listing.render), Templates.of(Single, Article.render)]});
 
   typedef Entry = {
     final title:String;

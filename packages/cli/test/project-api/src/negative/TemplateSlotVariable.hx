@@ -8,5 +8,5 @@ import wordpresshx.WordPress;
 final class TemplateSlotVariable {
 	static final home:TemplateSlot = Index;
 
-	public static final definition = WordPress.theme({templates: [Template.of(home, ThemeIndex.render)]});
+	public static final definition = WordPress.theme({templates: [Templates.of(home, ThemeIndex.render)]});
 }
