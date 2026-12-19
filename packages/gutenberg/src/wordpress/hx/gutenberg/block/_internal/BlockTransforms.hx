@@ -18,6 +18,9 @@ typedef BlockTransform = {
 
 	final otherClass:String;
 
+	/** The other block as written in `block`, for a fix that rewrites the entry. */
+	final block:String;
+
 	/** The function from the source's attributes to the target's, as written. */
 	final transform:Expr;
 
@@ -30,6 +33,10 @@ typedef BlockTransform = {
 /** The transforms of one block, as the checks after typing read them. */
 typedef DeclaredTransforms = {
 	final name:String;
+
+	/** The block's attributes class, by its path. */
+	final attributesClass:String;
+
 	final transforms:Array<BlockTransform>;
 }
 
@@ -59,8 +66,8 @@ class BlockTransforms {
 	/** Keys of a WordPress transform that WordPressHx does not type yet, or writes itself. */
 	static final UNTYPED_KEYS = ["isMatch", "priority", "__experimentalConvert"];
 
-	/** The `transforms` of the block `name`, whose attributes class is `owner`. */
-	public static function parse(written:Expr, owner:ClassType, name:String):Array<BlockTransform> {
+	/** The `transforms` of the block whose attributes class is `owner`. */
+	public static function parse(written:Expr, owner:ClassType):Array<BlockTransform> {
 		final expression = undisplayed(written);
 		final other = exampleBlock(owner);
 		final example = "transforms: {from: [{block: " + other + ", transform: " + owner.name + "Transforms.from" + other + "}]}";
@@ -111,7 +118,7 @@ class BlockTransforms {
 							field.expr.pos);
 					}
 					for (entry in entries) {
-						transforms.push(transform(entry, field.field, owner, name));
+						transforms.push(transform(entry, field.field, owner));
 					}
 				case "ungroup":
 					fail("WPX6037", "`transforms.ungroup` is not typed yet. Fix: Remove `ungroup`.", field.expr.pos);
@@ -128,8 +135,60 @@ class BlockTransforms {
 		return transforms;
 	}
 
+	/**
+		Refuse `transforms` on the dynamic block `owner`, which are not typed
+		yet. A static block may name a dynamic one, so the fix moves the first
+		transform onto the block it names, when that is a block of the plugin.
+	**/
+	public static function refuseOnDynamic(written:Expr, owner:ClassType):Void {
+		final first = firstBlock(undisplayed(written));
+		final named = first == null ? null : BlockReferences.namedClass(first.block);
+		if (first == null || named == null || (BlockReferences.hasDeclaredBlocks() && BlockReferences.nameOfClass(named) == null)) {
+			fail("WPX6037",
+				"A dynamic block's `transforms` are not typed yet. Fix: Declare each transform on the other block, with `to` for a transform into this block or `from` for one out of it, or remove `transforms`.",
+				written.pos);
+			return;
+		}
+		final other = ExprTools.toString(first.block);
+		fail("WPX6037",
+			subject(owner.name, first.direction, other)
+			+ " is not typed yet, as `"
+			+ owner.name
+			+ "` is a dynamic block. Fix: Declare it on `"
+			+ other
+			+ "` as `"
+			+ (first.direction == "to" ? "from" : "to")
+			+ ": [{block: "
+			+ owner.name
+			+ ", transform: ...}]`.",
+			written.pos);
+	}
+
+	/** The direction and the `block` of the first entry of `transforms`, when it is written as `{from: [{block: ...}]}`. */
+	static function firstBlock(transforms:Expr):Null<{final direction:String; final block:Expr;}> {
+		switch transforms.expr {
+			case EObjectDecl(fields):
+				for (field in fields) {
+					switch [field.field, undisplayed(field.expr).expr] {
+						case ["from" | "to", EArrayDecl(entries)] if (entries.length > 0):
+							switch undisplayed(entries[0]).expr {
+								case EObjectDecl(entryFields):
+									final block = Lambda.find(entryFields, entryField -> entryField.field == "block");
+									if (block != null) {
+										return {direction: field.field, block: block.expr};
+									}
+								case _:
+							}
+						case _:
+					}
+				}
+			case _:
+		}
+		return null;
+	}
+
 	/** One entry of `transforms.from` or `transforms.to`. */
-	static function transform(written:Expr, direction:String, owner:ClassType, name:String):BlockTransform {
+	static function transform(written:Expr, direction:String, owner:ClassType):BlockTransform {
 		final entry = undisplayed(written);
 		final other = exampleBlock(owner);
 		final example = "{block: " + other + ", transform: " + owner.name + "Transforms." + direction + other + "}";
@@ -226,13 +285,17 @@ class BlockTransforms {
 		}
 		final ownerPath = owner.pack.concat([owner.name]).join(".");
 		if (classPath == ownerPath) {
+			final others = BlockReferences.declaredClasses().filter(simpleName -> simpleName != owner.name);
 			fail("WPX6037",
-				subject
-				+ " `"
-				+ written
-				+ "` names `"
-				+ name
-				+ "` itself, but a transform turns a block into another one. Fix: Name another block, or remove the transform.",
+				"`"
+				+ owner.name
+				+ "`'s `"
+				+ direction
+				+ "` transform names `"
+				+ owner.name
+				+ "` itself, but a transform turns a block into another one. Fix: Name another block"
+				+ (others.length == 0 ? "" : ", such as `" + others[0] + "`")
+				+ ", or remove the transform.",
 				blockExpr.pos);
 		}
 		final otherClass = switch Context.getType(classPath) {
@@ -241,22 +304,20 @@ class BlockTransforms {
 		};
 		final source = direction == "from" ? otherClass : owner;
 		final target = direction == "from" ? owner : otherClass;
+		final theTransform = BlockTransforms.subject(owner.name, direction, otherClass.name);
 		// The editor holds a rich-text attribute as a RichTextData value (getBlockAttributes in @wordpress/blocks 15.13.0),
 		// which the attributes class types as a String: the function would read another type than its own.
 		final sourcePath = source.pack.concat([source.name]).join(".");
 		final richText = Lambda.find(BlockAttributeDeriver.derive(Context.parse(sourcePath, entry.pos)), attribute -> attribute.typeName == "rich-text");
 		if (richText != null) {
 			fail("WPX6037",
-				"A `"
-				+ direction
-				+ "` transform turns `"
-				+ (direction == "from" ? resolved.name : name)
-				+ "`, whose attribute `"
+				theTransform
+				+ " cannot take the rich-text attribute `"
 				+ richText.name
-				+ "` is rich text, into another block: the editor holds rich text as a `RichTextData` value, not the `String` that `"
+				+ "`: the editor holds rich text as a `RichTextData` value, not the `String` that `"
 				+ source.name
 				+
-				"` declares, so the transform's function would read another type. Fix: Remove the transform; WordPressHx does not give a transform rich text yet.",
+				"` declares, so the transform's function would read another type. Fix: Remove the transform; WordPressHx does not convert rich text in a transform yet (wordpresshx-sdk-065.20).",
 				entry.pos);
 		}
 		// The editor holds an enum attribute as its @:wpValue string, and createBlock stores what the function returns as it
@@ -266,24 +327,23 @@ class BlockTransforms {
 			final path = side.pack.concat([side.name]).join(".");
 			final enumAttribute = Lambda.find(BlockAttributeDeriver.derive(Context.parse(path, entry.pos)), attribute -> attribute.enumNames.keys().hasNext());
 			if (enumAttribute != null) {
+				final use = side == source ? "read" : "write";
 				fail("WPX6037",
-					"A `"
-					+ direction
-					+ "` transform turns `"
-					+ (direction == "from" ? resolved.name : name)
-					+ "` into `"
-					+ (direction == "from" ? name : resolved.name)
-					+ "`, and `"
-					+ side.name
-					+ "`'s attribute `"
+					theTransform
+					+ " cannot take the enum attribute `"
 					+ enumAttribute.name
-					+ "` is an enum: the editor holds it as its `@:wpValue` string, not as the `"
+					+ "`: the editor holds it as its `@:wpValue` string, not as the `"
 					+ TypeTools.toString(enumAttribute.fieldType)
 					+ "` value that `"
 					+ side.name
 					+ "` declares, so the transform's function would "
-					+ (side == source ? "read" : "write")
-					+ " another type. Fix: Remove the transform; WordPressHx does not give a transform enum attributes yet.",
+					+ use
+					+
+					" another type, and WordPressHx does not convert enum attributes in a transform yet (wordpresshx-sdk-065.20). Fix: Remove the transform. This covers every enum attribute of `"
+					+ side.name
+					+ "`, even ones the function does not "
+					+ use
+					+ ", as `EditAttributes.set` refuses them (WPX6106).",
 					entry.pos);
 			}
 		}
@@ -323,6 +383,7 @@ class BlockTransforms {
 			direction: direction,
 			other: resolved.name,
 			otherClass: classPath,
+			block: written,
 			transform: transformExpr,
 			multi: multi,
 			position: entry.pos
@@ -420,7 +481,7 @@ class BlockTransforms {
 			}
 		}
 		for (pair in pairs) {
-			final candidates:Array<{final owner:String; final transform:BlockTransform;}> = [];
+			final candidates:Array<UseCandidate> = [];
 			for (direction in ["to", "from"]) {
 				final owner = direction == "to" ? pair.source : pair.target;
 				final other = direction == "to" ? pair.target : pair.source;
@@ -428,7 +489,7 @@ class BlockTransforms {
 				if (block != null) {
 					for (transform in block.transforms) {
 						if (transform.direction == direction && transform.other == other) {
-							candidates.push({owner: owner, transform: transform});
+							candidates.push({owner: simpleName(block.attributesClass), transform: transform});
 						}
 					}
 				}
@@ -439,24 +500,89 @@ class BlockTransforms {
 				if (candidate == single || candidate == several) {
 					continue;
 				}
-				final subject = described(candidate.owner, candidate.transform);
-				fail("WPX6037",
-					subject.substr(0, 1).toUpperCase()
-					+ subject.substr(1)
-					+ " is never used: the editor takes the first transform that fits, and for one selected block that is "
-					+ described(single.owner, single.transform)
-					+ (candidate.transform.multi ? ", and for several " + described(several.owner,
-						several.transform) : ", while a transform of one block does not take several")
-					+ ". Fix: Remove it, or the transform that the editor takes first.",
-					candidate.transform.position);
+				fail("WPX6037", neverUsed(candidate, single, several), candidate.transform.position);
 			}
 		}
 	}
 
-	/** "the `to` transform `TagTransforms.listOf` of `shop/tag` to `shop/tag-list`" */
-	static function described(owner:String, transform:BlockTransform):String {
-		return "the `" + transform.direction + "` transform `" + ExprTools.toString(transform.transform) + "` of `" + owner + "` " + transform.direction
-			+ " `" + transform.other + "`";
+	/**
+		Why the editor never uses `unused`, and the fix: `single` is the
+		transform that it takes for one selected block, `several` the one for
+		several. Moving `unused` up is the fix only when `single` merges
+		several, as `several` then stays the first that merges several.
+	**/
+	static function neverUsed(unused:UseCandidate, single:UseCandidate, several:Null<UseCandidate>):String {
+		final direction = unused.transform.direction;
+		final source = direction == "to" ? unused.owner : simpleName(unused.transform.otherClass);
+		final sameList = (winner:UseCandidate) -> winner.transform.direction == direction;
+		// A transform in another list than `unused` is the source's `to` before the target's `from`: name its list.
+		final placed = (winner:UseCandidate) -> "`"
+			+ functionOf(winner)
+			+ "`"
+			+ (sameList(winner) ? "" : " in `" + winner.owner + "`'s `" + winner.transform.direction + "`");
+		final reason = (winner:UseCandidate) -> sameList(winner) ? ", which comes first" : ", because a source's `to` comes before a target's `from`";
+		final head = "The editor never uses `"
+			+ functionOf(unused)
+			+ "` in `"
+			+ unused.owner
+			+ "`'s `"
+			+ direction
+			+ "`: for one `"
+			+ source
+			+ "` ";
+		if (!unused.transform.multi) {
+			if (!sameList(single)) {
+				return head
+					+ "it takes "
+					+ placed(single)
+					+ (single.transform.multi ? ", which also takes one block," : ",")
+					+ " because a source's `to` comes before a target's `from`. Fix: Remove one of the two.";
+			}
+			return head
+				+ "it takes "
+				+ placed(single)
+				+ ", which comes first"
+				+ (single.transform.multi ? " and also takes one block" : "")
+				+ ", and for several it needs a function of `Array<"
+				+ source
+				+ ">`. Fix: "
+				+ (single.transform.multi ? "Move `{block: " + unused.transform.block + ", transform: " + functionOf(unused) + "}` before `"
+					+ functionOf(single) + "`, or remove it." : "Remove one of the two.");
+		}
+		// `unused` merges several, so `several` is not null: it is an earlier transform that merges several.
+		if (several == single) {
+			return head + "and for several it takes " + placed(single) + reason(single) + ". Fix: Remove one of the two.";
+		}
+		final together = sameList(single) == sameList(several);
+		return head
+			+ "it takes "
+			+ placed(single)
+			+ (together ? "" : reason(single))
+			+ ", and for several "
+			+ placed(several)
+			+ (together ? (sameList(several) ? ", which come first" : reason(several)) : reason(several))
+			+ ". Fix: Remove it, or "
+			+ placed(several)
+			+ ".";
 	}
+
+	/** "`Deck`'s `to` transform into `Tag`", "`Tag`'s `from` transform from `Deck`": a transform as a message names it. */
+	public static function subject(owner:String, direction:String, other:String):String {
+		return "`" + owner + "`'s `" + direction + "` transform " + (direction == "to" ? "into" : "from") + " `" + other + "`";
+	}
+
+	static function functionOf(candidate:UseCandidate):String {
+		return ExprTools.toString(candidate.transform.transform);
+	}
+
+	static function simpleName(classPath:String):String {
+		return classPath.substr(classPath.lastIndexOf(".") + 1);
+	}
+}
+
+/** A transform of one pair of blocks, by the attributes class of the block that declares it. */
+private typedef UseCandidate = {
+	final owner:String;
+	final transform:BlockTransform;
 }
 #end

@@ -1069,8 +1069,8 @@ NEGATIVE_CASES.update(
         "shop.TransformsSelf": (
             "shop/TransformsSelf.hx",
             26,
-            "WPX6037: A `from` transform's `block` `TagList` names `shop/tag-list` itself, but a transform turns a block "
-            "into another one. Fix: Name another block, or remove the transform.",
+            "WPX6037: `TagList`'s `from` transform names `TagList` itself, but a transform turns a block into another one."
+            " Fix: Name another block, such as `Tag`, or remove the transform.",
         ),
         "shop.TransformsCore": (
             "shop/TransformsCore.hx",
@@ -1089,33 +1089,32 @@ NEGATIVE_CASES.update(
         "shop.TransformsRichText": (
             "shop/TransformsRichText.hx",
             27,
-            "WPX6037: A `to` transform turns `shop/caption`, whose attribute `text` is rich text, into another block: the "
-            "editor holds rich text as a `RichTextData` value, not the `String` that `Caption` declares, so the transform's"
-            " function would read another type. Fix: Remove the transform; WordPressHx does not give a transform rich text "
-            "yet.",
+            "WPX6037: `Caption`'s `to` transform into `Tag` cannot take the rich-text attribute `text`: the editor holds "
+            "rich text as a `RichTextData` value, not the `String` that `Caption` declares, so the transform's function "
+            "would read another type. Fix: Remove the transform; WordPressHx does not convert rich text in a transform yet "
+            "(wordpresshx-sdk-065.20).",
         ),
         "shop.TransformsInnerLost": (
             "shop/TransformsInnerLost.hx",
             33,
-            "WPX6037: The `to` transform of `shop/deck` turns `shop/deck`, which holds inner blocks, into `shop/tag`, whose"
-            " edit view shows none, so the inner blocks would be lost. Fix: Spread `InnerBlocksProps.edit(props, "
-            "BlockProps.edit({}))` on an element of the edit view of `Tag`, or remove the transform.",
+            "WPX6037: `Deck`'s `to` transform into `Tag` would lose its inner blocks, as the edit view of `Tag` shows none."
+            " Fix: Spread `InnerBlocksProps.edit(props, BlockProps.edit({}))` on an element of the edit view of `Tag`, or "
+            "remove the transform.",
         ),
         "shop.TransformsNeverUsed": (
             "shop/TransformsNeverUsed.hx",
             33,
-            "WPX6037: The `from` transform `TagTransforms.listOf` of `shop/tag-list` from `shop/tag` is never used: the "
-            "editor takes the first transform that fits, and for one selected block that is the `to` transform "
-            "`TagTransforms.listOf` of `shop/tag` to `shop/tag-list`, while a transform of one block does not take several."
-            " Fix: Remove it, or the transform that the editor takes first.",
+            "WPX6037: The editor never uses `TagTransforms.listOf` in `TagList`'s `from`: for one `Tag` it takes "
+            "`TagTransforms.listOf` in `Tag`'s `to`, because a source's `to` comes before a target's `from`. Fix: Remove "
+            "one of the two.",
         ),
         "shop.TransformsShadowed": (
             "shop/TransformsShadowed.hx",
             29,
-            "WPX6037: The `from` transform `TagTransforms.listOf` of `shop/tag-list` from `shop/tag` is never used: the "
-            "editor takes the first transform that fits, and for one selected block that is the `from` transform "
-            "`TagTransforms.merge` of `shop/tag-list` from `shop/tag`, while a transform of one block does not take "
-            "several. Fix: Remove it, or the transform that the editor takes first.",
+            "WPX6037: The editor never uses `TagTransforms.listOf` in `TagList`'s `from`: for one `Tag` it takes "
+            "`TagTransforms.merge`, which comes first and also takes one block, and for several it needs a function of "
+            "`Array<Tag>`. Fix: Move `{block: Tag, transform: TagTransforms.listOf}` before `TagTransforms.merge`, or "
+            "remove it.",
         ),
         "shop.TransformsNotObject": (
             "shop/TransformsNotObject.hx",
@@ -1174,40 +1173,40 @@ NEGATIVE_CASES.update(
         "shop.TransformsDynamic": (
             "shop/TransformsDynamic.hx",
             26,
-            "WPX6037: A dynamic block's `transforms` are not typed yet. Fix: Declare the transform on the other block, with"
-            " `to` for a transform into this block or `from` for one out of it, or remove `transforms`.",
+            "WPX6037: `Banner`'s `to` transform into `Tag` is not typed yet, as `Banner` is a dynamic block. Fix: Declare "
+            "it on `Tag` as `from: [{block: Banner, transform: ...}]`.",
         ),
         "shop.TransformsEnum": (
             "shop/TransformsEnum.hx",
             21,
-            "WPX6037: A `from` transform turns `shop/gauge` into `shop/tag`, and `Gauge`'s attribute `accent` is an enum: "
-            "the editor holds it as its `@:wpValue` string, not as the `shop.editor.GaugeAccent` value that `Gauge` "
-            "declares, so the transform's function would read another type. Fix: Remove the transform; WordPressHx does not"
-            " give a transform enum attributes yet.",
+            "WPX6037: `Tag`'s `from` transform from `Gauge` cannot take the enum attribute `accent`: the editor holds it as"
+            " its `@:wpValue` string, not as the `shop.editor.GaugeAccent` value that `Gauge` declares, so the transform's "
+            "function would read another type, and WordPressHx does not convert enum attributes in a transform yet "
+            "(wordpresshx-sdk-065.20). Fix: Remove the transform. This covers every enum attribute of `Gauge`, even ones "
+            "the function does not read, as `EditAttributes.set` refuses them (WPX6106).",
         ),
         "shop.TransformsEnumWrite": (
             "shop/TransformsEnumWrite.hx",
             21,
-            "WPX6037: A `to` transform turns `shop/tag` into `shop/gauge`, and `Gauge`'s attribute `accent` is an enum: the"
-            " editor holds it as its `@:wpValue` string, not as the `shop.editor.GaugeAccent` value that `Gauge` declares, "
-            "so the transform's function would write another type. Fix: Remove the transform; WordPressHx does not give a "
-            "transform enum attributes yet.",
+            "WPX6037: `Tag`'s `to` transform into `Gauge` cannot take the enum attribute `accent`: the editor holds it as "
+            "its `@:wpValue` string, not as the `shop.editor.GaugeAccent` value that `Gauge` declares, so the transform's "
+            "function would write another type, and WordPressHx does not convert enum attributes in a transform yet "
+            "(wordpresshx-sdk-065.20). Fix: Remove the transform. This covers every enum attribute of `Gauge`, even ones "
+            "the function does not write, as `EditAttributes.set` refuses them (WPX6106).",
         ),
         "shop.TransformsLockedTarget": (
             "shop/TransformsLockedTarget.hx",
             35,
-            "WPX6037: The `to` transform of `shop/tray` turns `shop/tray`, which holds inner blocks, into `shop/deck`, "
-            "whose edit view `LockedDeckViews.edit` locks its template with `templateLock: All`, so the editor makes the "
-            "blocks it gets follow the template, and drops or replaces those that differ. Fix: Remove the lock from "
-            "`LockedDeckViews.edit`, or remove the transform.",
+            "WPX6037: `Tray`'s `to` transform into `Deck` would make its inner blocks follow the locked template of `Deck`:"
+            " the edit view `LockedDeckViews.edit` locks it with `templateLock: All`, so the editor drops or replaces the "
+            "blocks that differ. Fix: Remove the lock from `LockedDeckViews.edit`, or remove the transform.",
         ),
         "shop.TransformsHiddenTarget": (
             "shop/TransformsHiddenTarget.hx",
             19,
-            "WPX6037: The `to` transform of `shop/tag` turns `shop/tag` into `shop/tag-list`, which `supports: {inserter: "
-            "false}` keeps out of the inserter, so the toolbar's switcher never lists it, and `shop/tag` holds no inner "
-            "blocks that pasting into it would use. Fix: Remove `inserter: false` from the supports of `TagList`, or remove"
-            " the transform.",
+            "WPX6037: `Tag`'s `to` transform into `TagList` is never offered: `supports: {inserter: false}` keeps "
+            "`TagList` out of the inserter, so the toolbar's switcher never lists it. Fix: Remove `inserter: false` from "
+            "the supports of `TagList`, or remove the transform.",
         ),
         "shop.TransformsNullResult": (
             "shop/TransformsNullResult.hx",
@@ -1219,18 +1218,29 @@ NEGATIVE_CASES.update(
         "shop.TransformsInnerLostFrom": (
             "shop/TransformsInnerLostFrom.hx",
             21,
-            "WPX6037: The `from` transform of `shop/tag` turns `shop/deck`, which holds inner blocks, into `shop/tag`, "
-            "whose edit view shows none, so the inner blocks would be lost. Fix: Spread `InnerBlocksProps.edit(props, "
-            "BlockProps.edit({}))` on an element of the edit view of `Tag`, or remove the transform.",
+            "WPX6037: `Tag`'s `from` transform from `Deck` would lose the inner blocks of `Deck`, as the edit view of `Tag` "
+            "shows none. Fix: Spread `InnerBlocksProps.edit(props, BlockProps.edit({}))` on an element of the edit view of "
+            "`Tag`, or remove the transform.",
         ),
         "shop.TransformsNeverUsedMulti": (
             "shop/TransformsNeverUsedMulti.hx",
             29,
-            "WPX6037: The `from` transform `TagTransforms.mergeReversed` of `shop/tag-list` from `shop/tag` is never used: "
-            "the editor takes the first transform that fits, and for one selected block that is the `from` transform "
-            "`TagTransforms.merge` of `shop/tag-list` from `shop/tag`, and for several the `from` transform "
-            "`TagTransforms.merge` of `shop/tag-list` from `shop/tag`. Fix: Remove it, or the transform that the editor "
-            "takes first.",
+            "WPX6037: The editor never uses `TagTransforms.mergeReversed` in `TagList`'s `from`: for one `Tag` and for "
+            "several it takes `TagTransforms.merge`, which comes first. Fix: Remove one of the two.",
+        ),
+        "shop.TransformsNeverUsedTwice": (
+            "shop/TransformsNeverUsedTwice.hx",
+            29,
+            "WPX6037: The editor never uses `TagTransforms.doubled` in `TagList`'s `from`: for one `Tag` it takes "
+            "`TagTransforms.listOf`, which comes first, and for several it needs a function of `Array<Tag>`. Fix: Remove "
+            "one of the two.",
+        ),
+        "shop.TransformsNeverUsedSplit": (
+            "shop/TransformsNeverUsedSplit.hx",
+            33,
+            "WPX6037: The editor never uses `TagTransforms.mergeReversed` in `TagList`'s `from`: for one `Tag` it takes "
+            "`TagTransforms.listOf`, and for several `TagTransforms.merge`, which come first. Fix: Remove it, or "
+            "`TagTransforms.merge`.",
         ),
         "shop.TransformsWrongArgument": (
             "shop/TransformsWrongArgument.hx",

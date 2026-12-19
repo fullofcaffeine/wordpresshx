@@ -7,6 +7,11 @@ final class TagTransforms {
 		return {labels: [tag.label]};
 	}
 
+	/** One tag becomes a list of that tag twice, a second transform of one tag. */
+	public static function doubled(tag:Tag):TagList {
+		return {labels: [tag.label, tag.label]};
+	}
+
 	/** Several tags merge into one list, in their order. */
 	public static function merge(tags:Array<Tag>):TagList {
 		return {labels: [for (tag in tags) tag.label]};

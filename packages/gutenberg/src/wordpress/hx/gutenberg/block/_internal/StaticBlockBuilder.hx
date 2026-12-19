@@ -101,7 +101,7 @@ class StaticBlockBuilder {
 		final deprecationsExpression = fields.exists("deprecations") ? fields.get("deprecations") : macro @:pos(options.pos) [];
 		final deprecations = parseDeprecations(deprecationsExpression, currentOwner);
 		final transformsExpression = fields.get("transforms");
-		final transforms = transformsExpression == null ? [] : BlockTransforms.parse(transformsExpression, currentOwner, name);
+		final transforms = transformsExpression == null ? [] : BlockTransforms.parse(transformsExpression, currentOwner);
 		addPlan(name, metadata, currentAttributes, deprecations, transforms, false, currentOwner, staticFunctionPath(save), options.pos);
 
 		final nativeDeprecations:Array<Expr> = [for (deprecation in deprecations) nativeDeprecation(deprecation)];
@@ -142,8 +142,7 @@ class StaticBlockBuilder {
 		final fields = objectFields(options, "WPX6120", "DynamicBlock.register options");
 		final transforms = fields.get("transforms");
 		if (transforms != null) {
-			Context.error("WPX6037: A dynamic block's `transforms` are not typed yet. Fix: Declare the transform on the other block, with `to` for a transform into this block or `from` for one out of it, or remove `transforms`.",
-				transforms.pos);
+			BlockTransforms.refuseOnDynamic(transforms, owner);
 		}
 		requireAllowedAndRequired(fields, DYNAMIC_FIELDS, DYNAMIC_REQUIRED, "WPX6120", options.pos);
 		final name = literalString(fields.get("name"), "WPX6111", "dynamic block name");
@@ -327,7 +326,10 @@ class StaticBlockBuilder {
 		callbackInstalled = true;
 		// After typing, every edit and save view has run its InnerBlocksProps calls, and every block has its transforms.
 		Context.onAfterTyping(_ -> {
-			BlockTransforms.checkUse([for (plan in plans) {name: plan.name, transforms: plan.transforms}]);
+			BlockTransforms.checkUse([
+				for (plan in plans)
+					{name: plan.name, attributesClass: plan.attributesClass, transforms: plan.transforms}
+			]);
 			checkInnerBlocks();
 		});
 		Context.onAfterGenerate(emitPlan);

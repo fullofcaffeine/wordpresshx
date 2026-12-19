@@ -3737,7 +3737,7 @@ What checks it:
   hold blocks and checks each `block.json`'s relations and each view's
   `useInnerBlocksProps` call, from a helper too, against hand-written
   expectations, and 45 compile errors about blocks that hold blocks at their
-  positions (of the test's 183), among them the bare names `Quote`, `Group`,
+  positions (of the test's 185), among them the bare names `Quote`, `Group`,
   `Button`, `List` and `Image` beside plugin blocks of those names and each
   misuse of `ForeignBlock.named`;
 - `scripts/scaffold/test-plugin-inner-blocks.py` builds the six blocks of
@@ -4030,10 +4030,10 @@ so importing `Template` there fails `wphx build` with `Type not found`.
 Variations set the attributes of one block. Block styles (`styles`, which
 `theme.json` calls style variations) only add `is-style-<name>`. Block
 transforms ([Block transforms](#block-transforms)) turn one block type into
-another, and the switcher lists them under "Transform to"; the `Transform`
-scope only lists a variation in this block's switcher, where choosing it sets
-attributes and keeps the block. `isDefault: true` on an `Inserter` variation
-replaces the block's own inserter item.
+another. The switcher's "Transform to" lists both: a block transform replaces
+the block with another block type; a `Transform` variation keeps the block and
+sets its attributes. `isDefault: true` on an `Inserter` variation replaces the
+block's own inserter item.
 
 By hand that is `block.json`'s `variations`, or a `registerBlockVariation`
 call in the editor script for each variation:
@@ -4303,6 +4303,10 @@ Here these are compile errors (`WPX6037`), at the transform or the value:
   transforms are not typed yet), `isMultiBlock` (read from the function),
   `blocks` (one block per transform), `isMatch` or `priority`.
 
+The checks of inner blocks, locked templates and targets that the editor
+never offers run after typing, with the edit views: `wphx build` and
+`wphx dev` report these; the editor's own diagnostics do not.
+
 The editor script gets each block's transforms in its `registerBlockType`
 settings: WordPressHx writes `{type: "block", blocks: [other], transform}`,
 where `blocks` names the other block either way, the source of a `from`
@@ -4313,14 +4317,15 @@ blocks. A block without `transforms` keeps the registration it had.
 
 Limits:
 
+- no transform from a block with a rich-text attribute, or from or to a
+  block with an enum attribute, even one the function does not read
+  (`wordpresshx-sdk-065.20`);
 - only `block` transforms between blocks of this plugin: no `raw`,
   `shortcode`, `prefix`, `enter`, `files` or `ungroup` transforms, no
   `isMatch` or `priority`, and no wildcard `*` source;
 - no WordPress blocks until their attributes are typed
   (`wordpresshx-sdk-065.6`), and no other plugins' blocks;
 - a dynamic block declares no transforms yet, but other blocks may name it;
-- no transform from a block with a rich-text attribute, or from or to a
-  block with an enum attribute, yet;
 - the function makes the target's attributes: it does not make several
   blocks or change the inner blocks, which the target gets as they are.
   Neither the editor nor WordPressHx checks that the target's
@@ -4336,7 +4341,7 @@ What checks it: `packages/cli/scripts/test-editor-entry.py` (the
 `registerBlockType` calls of a plugin with `to`, `from` and merging
 transforms against hand-written calls, a block without transforms unchanged,
 no `transforms` in any `block.json`, a dynamic block named by another's
-transforms, a pair whose locked templates fit, and 28 compile errors at
+transforms, a pair whose locked templates fit, and 30 compile errors at
 their positions for the mistakes above) and, in WordPress 7.0, the `supports` lane
 (`scripts/scaffold/test-plugin-block-supports.py`) on static blocks, with
 React's development build and a clean console: a panel with a `to`

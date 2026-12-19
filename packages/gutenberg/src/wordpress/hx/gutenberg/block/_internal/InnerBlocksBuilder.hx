@@ -393,34 +393,35 @@ class InnerBlocksBuilder {
 				if (targetBlock == null) {
 					continue;
 				}
-				final subject = "The `" + transform.direction + "` transform of `" + block.name + "` turns `" + source + "`";
+				final targetClass = simpleName(targetBlock.attributesClass);
+				final subject = BlockTransforms.subject(simpleName(block.attributesClass), transform.direction, simpleName(transform.otherClass));
+				// The block that declares a `to` transform is its source, whose inner blocks are then "its inner blocks".
+				final sourceBlocks = transform.direction == "to" ? "its inner blocks" : "the inner blocks of `" + simpleName(transform.otherClass) + "`";
 				// Pasting a block into a container that does not admit it turns it into the container and inserts the
 				// result's inner blocks (useClipboardHandler): a hidden target is used there only for the inner blocks that
 				// the transform gives, which a source without inner blocks has none of.
 				if (hiddenFromInserter(targetBlock) && !shown.exists(source)) {
 					fail("WPX6037",
 						subject
-						+ " into `"
-						+ target
-						+ "`, which `supports: {inserter: false}` keeps out of the inserter, so the toolbar's switcher never lists it, and `"
-						+ source
-						+ "` holds no inner blocks that pasting into it would use",
+						+ " is never offered: `supports: {inserter: false}` keeps `"
+						+ targetClass
+						+ "` out of the inserter, so the toolbar's switcher never lists it",
 						"Remove `inserter: false` from the supports of `"
-						+ simpleName(targetBlock.attributesClass)
-						+ "`, or remove the transform",
-						transform.position);
+						+ targetClass
+						+ "`, or remove the transform", transform.position);
 				}
 				if (!shown.exists(source)) {
 					continue;
 				}
 				if (!shown.exists(target)) {
-					fail("WPX6037",
-						subject
-						+ ", which holds inner blocks, into `"
-						+ target
-						+ "`, whose edit view shows none, so the inner blocks would be lost",
+					fail("WPX6037", subject
+						+ " would lose "
+						+ sourceBlocks
+						+ ", as the edit view of `"
+						+ targetClass
+						+ "` shows none",
 						"Spread `InnerBlocksProps.edit(props, BlockProps.edit({}))` on an element of the edit view of `"
-						+ simpleName(targetBlock.attributesClass)
+						+ targetClass
 						+ "`, or remove the transform",
 						transform.position);
 				}
@@ -438,13 +439,15 @@ class InnerBlocksBuilder {
 				if (locked != null && !fits) {
 					fail("WPX6037",
 						subject
-						+ ", which holds inner blocks, into `"
-						+ target
-						+ "`, whose edit view `"
+						+ " would make "
+						+ sourceBlocks
+						+ " follow the locked template of `"
+						+ targetClass
+						+ "`: the edit view `"
 						+ locked.view
-						+ "` locks its template with `templateLock: "
+						+ "` locks it with `templateLock: "
 						+ locked.locked
-						+ "`, so the editor makes the blocks it gets follow the template, and drops or replaces those that differ",
+						+ "`, so the editor drops or replaces the blocks that differ",
 						"Remove the lock from `"
 						+ locked.view
 						+ "`, or remove the transform", transform.position);

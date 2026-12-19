@@ -874,11 +874,12 @@ several the first that merges several.
 - a transform from a block that holds inner blocks into one whose edit view
   shows none or locks its template with `All` or `ContentOnly`, unless the
   transform takes one block whose own edit view locks a template that fits
-  the target's (checked after typing, with the edit views);
+  the target's (checked after typing, with the edit views: `wphx build` and
+  `wphx dev` report these; the editor's own diagnostics do not);
 - a transform into a block with `supports: {inserter: false}` from a block
   that holds no inner blocks: the switcher never lists the target
   (`getBlockTransformItems`), and pasting into it uses only the inner blocks
-  that a transform gives (`useClipboardHandler`);
+  that a transform gives (`useClipboardHandler`); checked after typing too;
 - a transform that the editor never uses: after a transform that always
   fits first, by the order above;
 - `transforms` on a dynamic block;
@@ -892,9 +893,10 @@ Limits: only `block` transforms between the plugin's blocks (no `raw`,
 `shortcode`, `prefix`, `enter`, `files` or `ungroup`, no `isMatch`,
 `priority` or wildcard `*`); no WordPress or other plugins' blocks; no
 transforms declared on a dynamic block; no rich-text source and no enum
-attributes on either side; the function
-makes the target's attributes only, and the target gets the source's inner
-blocks as they are, without a check of its `allowedBlocks`.
+attribute on either side, even one the function does not read
+(`wordpresshx-sdk-065.20`); the function makes the target's attributes
+only, and the target gets the source's inner blocks as they are, without a
+check of its `allowedBlocks`.
 
 ## Typed editor plugins and SlotFill
 
