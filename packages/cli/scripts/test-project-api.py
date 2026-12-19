@@ -7262,6 +7262,7 @@ namespace {
     // user may write, and the post's stored rows by key.
     $GLOBALS['wphx_writable'] = array();
     $GLOBALS['wphx_rows'] = array();
+    $GLOBALS['wphx_reads'] = array();
     $GLOBALS['wphx_schemas'] = array();
 
     /** @param mixed ...$args */
@@ -7276,6 +7277,21 @@ namespace {
     {
         $GLOBALS['wphx_checks'][] = 'get_metadata_raw:' . $meta_type . ',' . $object_id . ',' . $meta_key . ',' . ($single ? 'single' : 'all');
         return $GLOBALS['wphx_rows'][$meta_key] ?? null;
+    }
+
+    /** @return mixed */
+    function get_post_meta(int $post_id, string $key = '', bool $single = false)
+    {
+        $GLOBALS['wphx_checks'][] = 'get_post_meta:' . $post_id . ',' . $key . ',' . ($single ? 'single' : 'all');
+        // What a post without a row reads: the registered default, unless a
+        // default_post_metadata filter of another plugin returns another value.
+        $defaults = array(
+            '_probe_plugin_estimate' => -1,
+            '_probe_plugin_owner' => 'nobody',
+            '_probe_plugin_approved' => true,
+            '_probe_plugin_reviewer' => ' nobody ',
+        );
+        return array_key_exists($key, $GLOBALS['wphx_reads']) ? $GLOBALS['wphx_reads'][$key] : $defaults[$key];
     }
 
     /**
@@ -7464,11 +7480,12 @@ namespace {
     );
 
     // rest_pre_insert_probe_task passes the prepared post and the request.
-    $unchanged = static function ($prepared, $request, array $writable = array(), array $rows = array()): array {
+    $unchanged = static function ($prepared, $request, array $writable = array(), array $rows = array(), array $reads = array()): array {
         $GLOBALS['wphx_checks'] = array();
         $GLOBALS['wphx_schemas'] = array();
         $GLOBALS['wphx_writable'] = $writable;
         $GLOBALS['wphx_rows'] = $rows;
+        $GLOBALS['wphx_reads'] = $reads;
         \Stock\probe\Tasks::$calls = array();
         $result = PrivateBridge::meta_rest_unchanged_probe_task($prepared, $request);
         return array(
@@ -7499,6 +7516,10 @@ namespace {
         'estimateNull' => $unchanged($post(10), $update(array('_probe_plugin_estimate' => null))),
         'estimateStoredRow' => $unchanged($post(10), $update(array('_probe_plugin_estimate' => -1)), array(), array('_probe_plugin_estimate' => array('7'))),
         'estimateWritable' => $unchanged($post(10), $update(array('_probe_plugin_estimate' => -1)), array('_probe_plugin_estimate')),
+        // Another plugin's default_post_metadata filter makes the post read 4, and -1 would change that.
+        'estimateFilteredDefault' => $unchanged($post(10), $update(array('_probe_plugin_estimate' => -1)), array(), array(), array('_probe_plugin_estimate' => 4)),
+        // The default's text form is not the default.
+        'approvedReadAsText' => $unchanged($post(10), $update(array('_probe_plugin_approved' => true)), array(), array(), array('_probe_plugin_approved' => '1')),
         'ownerTrimmed' => $unchanged($post(10), $update(array('_probe_plugin_owner' => ' nobody '))),
         'ownerChanged' => $unchanged($post(10), $update(array('_probe_plugin_owner' => 'somebody'))),
         'approvedDefault' => $unchanged($post(10), $update(array('_probe_plugin_approved' => true))),
@@ -7727,9 +7748,14 @@ def asked(key: str) -> list[str]:
     return [f"edit_post_meta:10,{key}", f"get_metadata_raw:post,10,{key},all"]
 
 
+def read(key: str) -> list[str]:
+    """Without a row: what the post reads, which must be the registered default."""
+    return asked(key) + [f"get_post_meta:10,{key},single"]
+
+
 def compared(key: str) -> list[str]:
-    """After both checks and a valid value: the value sanitized, as the REST API sanitizes it before it compares."""
-    return asked(key) + [f"sanitize_meta:{key},post,probe_task"]
+    """After those checks and a valid value: the value sanitized, as the REST API sanitizes it before it compares."""
+    return read(key) + [f"sanitize_meta:{key},post,probe_task"]
 
 
 ESTIMATE, OWNER, APPROVED, REVIEWER = "_probe_plugin_estimate", "_probe_plugin_owner", "_probe_plugin_approved", "_probe_plugin_reviewer"
@@ -7746,7 +7772,9 @@ LEFT_OUT = ["set_param:meta"]
 # WordPress does not sanitize the row: so a default that the field's method
 # changes is never left out. It does so only for a value that needs a
 # capability the user lacks (edit_post_meta), when the post stores no row,
-# and when the field's REST schema accepts the value. Values that need no
+# when the post reads the registered default (another plugin's
+# default_post_metadata filter could change what it reads), and when the
+# field's REST schema accepts the value. Values that need no
 # capability, a create (no post ID yet), an earlier filter's error and a
 # request without meta are left as they are, without a check.
 CONTENT_FILTERED = {
@@ -7755,13 +7783,16 @@ CONTENT_FILTERED = {
     "estimateDefaultText": kept([], compared(ESTIMATE) + LEFT_OUT, [INT_SCHEMA]),
     "estimateChanged": kept({ESTIMATE: 3}, compared(ESTIMATE), [INT_SCHEMA]),
     # Values that the schema refuses stay, and the REST API answers 400 for them.
-    "estimateOutOfRange": kept({ESTIMATE: 3000000000}, asked(ESTIMATE), [INT_SCHEMA]),
-    "estimateNotInt": kept({ESTIMATE: "many"}, asked(ESTIMATE), [INT_SCHEMA]),
+    "estimateOutOfRange": kept({ESTIMATE: 3000000000}, read(ESTIMATE), [INT_SCHEMA]),
+    "estimateNotInt": kept({ESTIMATE: "many"}, read(ESTIMATE), [INT_SCHEMA]),
     # null deletes the row, which asks delete_post_meta.
-    "estimateNull": kept({ESTIMATE: None}, asked(ESTIMATE), [INT_SCHEMA]),
+    "estimateNull": kept({ESTIMATE: None}, read(ESTIMATE), [INT_SCHEMA]),
     # Over a stored row, WordPress's own rule decides.
     "estimateStoredRow": kept({ESTIMATE: -1}, asked(ESTIMATE)),
     "estimateWritable": kept({ESTIMATE: -1}, [f"edit_post_meta:10,{ESTIMATE}"]),
+    # When the post reads anything but the registered default, the default is a change, and WordPress decides.
+    "estimateFilteredDefault": kept({ESTIMATE: -1}, read(ESTIMATE)),
+    "approvedReadAsText": kept({APPROVED: True}, read(APPROVED)),
     # The Haxe method trims the value to the default, which WordPress would not write over a row of it either.
     "ownerTrimmed": kept([], compared(OWNER) + LEFT_OUT, [{"type": "string"}], ["cleanDue( nobody )"]),
     "ownerChanged": kept({OWNER: "somebody"}, compared(OWNER), [{"type": "string"}], ["cleanDue(somebody)"]),

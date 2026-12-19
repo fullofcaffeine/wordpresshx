@@ -80,12 +80,14 @@ import wordpresshx.plan.PluginPlanRules;
 	editor sends every meta value it read. So for each such value the filter
 	leaves the value out of the request's meta only when the user may not
 	write it (`edit_post_meta`, as the REST API asks), the post stores no
-	row, the value passes the field's REST schema, and the value, sanitized
-	as the REST API sanitizes it (the schema's sanitizing, then
-	`sanitize_meta`) and as text, equals the default as a row would hold it
-	(`'1'` or `'0'` for a `Bool`): WordPress's own test, with the default in
-	place of the row. It writes nothing. A create has no post ID yet and is
-	left as it is.
+	row, the post reads the registered default (`get_post_meta`, which
+	another plugin's `default_post_metadata` filter could change), the
+	value passes the field's REST schema, and the value, sanitized as the
+	REST API sanitizes it (the schema's sanitizing, then `sanitize_meta`)
+	and as text, equals the default as a row would hold it (`'1'` or `'0'`
+	for a `Bool`): WordPress's own test, with the default in place of the
+	row. It writes nothing. A create has no post ID yet and is left as it
+	is.
 **/
 class PluginContentAdapter {
 	/**
@@ -390,9 +392,10 @@ class PluginContentAdapter {
 		prepared post and the `WP_REST_Request`. For each meta value in
 		`gated`, in declaration order, it leaves the value out of the
 		request's meta when the user may not write it, the post stores no row
-		for it, the value passes the field's REST schema, and the value,
-		sanitized and as text, equals the default as a row would hold it
-		(`defaultText`); then it writes the meta back to the request once.
+		for it and reads the registered default, the value passes the field's
+		REST schema, and the value, sanitized and as text, equals the default
+		as a row would hold it (`defaultText`); then it writes the meta back
+		to the request once.
 		The default itself is not sanitized, as WordPress does not sanitize a
 		stored row before it compares, so a default that the field's Haxe
 		method would change is never left out. It returns the prepared post as
@@ -435,6 +438,8 @@ class PluginContentAdapter {
 				PhpFunctionCall("\\array_key_exists", [key, meta]),
 				PhpNot(PhpFunctionCall("\\current_user_can", [PhpString("edit_post_meta"), postId, key])),
 				PhpBinop("===", PhpNull, PhpFunctionCall("\\get_metadata_raw", [PhpString("post"), postId, key, PhpBool(false)])),
+				// What the post reads is the registered default, unless another plugin's default_post_metadata filter changes it.
+				PhpBinop("===", defaultValue(field.kind), PhpFunctionCall("\\get_post_meta", [postId, key, PhpBool(true)])),
 				PhpBinop("===", PhpBool(true), PhpFunctionCall("\\rest_validate_value_from_schema", [value, schema])),
 				PhpBinop("===", sanitized, PhpString(defaultText(field.kind)))
 			]), [PhpUnset(PhpArrayRead(meta, key)), PhpAssign(unchanged, PhpBool(true))]));

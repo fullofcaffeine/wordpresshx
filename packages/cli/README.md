@@ -5288,7 +5288,9 @@ permission check and before it saves the post. For each field in `auth`, the
 filter leaves a value out of the request's meta only when all of these hold:
 
 - the user may not write it (`edit_post_meta`, as the REST API asks);
-- the post stores no row for it;
+- the post stores no row for it, and reads the registered default
+  (`get_post_meta`; another plugin's `default_post_metadata` filter could
+  make it read something else);
 - the value passes the field's REST schema;
 - the value, sanitized as above and as text, equals the default as a row
   would hold it (`'1'` or `'0'` for a `Bool`, the decimal text of an `Int`).

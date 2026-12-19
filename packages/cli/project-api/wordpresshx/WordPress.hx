@@ -1293,8 +1293,9 @@ final class PostTypes {
 		`auth`, a REST update also leaves out a value that the user may not
 		write and that would store the default of a post without a row, so a
 		client that sends every meta value it read, as the block editor does,
-		may save; nothing is stored for it. `update_post_meta` and the other
-		meta functions write without asking it, as in any WordPress plugin.
+		may save, unless the field's sanitize method changes the default;
+		nothing is stored for it. `update_post_meta` and the other meta
+		functions write without asking it, as in any WordPress plugin.
 
 		Every meta value is in the type's REST API with the schema of its
 		type, so anyone who may read a post may read its meta.

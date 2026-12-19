@@ -521,28 +521,28 @@ class PrivateBridge {
 			'minimum' => -2147483648,
 			'maximum' => 2147483647,
 		);
-		if ( \array_key_exists( '_probe_plugin_estimate', $meta ) && ! \current_user_can( 'edit_post_meta', $post_id, '_probe_plugin_estimate' ) && null === \get_metadata_raw( 'post', $post_id, '_probe_plugin_estimate', false ) && true === \rest_validate_value_from_schema( $meta['_probe_plugin_estimate'], $schema ) && (string) \sanitize_meta( '_probe_plugin_estimate', \rest_sanitize_value_from_schema( $meta['_probe_plugin_estimate'], $schema ), 'post', 'probe_task' ) === '-1' ) {
+		if ( \array_key_exists( '_probe_plugin_estimate', $meta ) && ! \current_user_can( 'edit_post_meta', $post_id, '_probe_plugin_estimate' ) && null === \get_metadata_raw( 'post', $post_id, '_probe_plugin_estimate', false ) && -1 === \get_post_meta( $post_id, '_probe_plugin_estimate', true ) && true === \rest_validate_value_from_schema( $meta['_probe_plugin_estimate'], $schema ) && (string) \sanitize_meta( '_probe_plugin_estimate', \rest_sanitize_value_from_schema( $meta['_probe_plugin_estimate'], $schema ), 'post', 'probe_task' ) === '-1' ) {
 			unset( $meta['_probe_plugin_estimate'] );
 			$unchanged = true;
 		}
 		$schema = array(
 			'type' => 'string',
 		);
-		if ( \array_key_exists( '_probe_plugin_owner', $meta ) && ! \current_user_can( 'edit_post_meta', $post_id, '_probe_plugin_owner' ) && null === \get_metadata_raw( 'post', $post_id, '_probe_plugin_owner', false ) && true === \rest_validate_value_from_schema( $meta['_probe_plugin_owner'], $schema ) && (string) \sanitize_meta( '_probe_plugin_owner', \rest_sanitize_value_from_schema( $meta['_probe_plugin_owner'], $schema ), 'post', 'probe_task' ) === 'nobody' ) {
+		if ( \array_key_exists( '_probe_plugin_owner', $meta ) && ! \current_user_can( 'edit_post_meta', $post_id, '_probe_plugin_owner' ) && null === \get_metadata_raw( 'post', $post_id, '_probe_plugin_owner', false ) && 'nobody' === \get_post_meta( $post_id, '_probe_plugin_owner', true ) && true === \rest_validate_value_from_schema( $meta['_probe_plugin_owner'], $schema ) && (string) \sanitize_meta( '_probe_plugin_owner', \rest_sanitize_value_from_schema( $meta['_probe_plugin_owner'], $schema ), 'post', 'probe_task' ) === 'nobody' ) {
 			unset( $meta['_probe_plugin_owner'] );
 			$unchanged = true;
 		}
 		$schema = array(
 			'type' => 'boolean',
 		);
-		if ( \array_key_exists( '_probe_plugin_approved', $meta ) && ! \current_user_can( 'edit_post_meta', $post_id, '_probe_plugin_approved' ) && null === \get_metadata_raw( 'post', $post_id, '_probe_plugin_approved', false ) && true === \rest_validate_value_from_schema( $meta['_probe_plugin_approved'], $schema ) && (string) \sanitize_meta( '_probe_plugin_approved', \rest_sanitize_value_from_schema( $meta['_probe_plugin_approved'], $schema ), 'post', 'probe_task' ) === '1' ) {
+		if ( \array_key_exists( '_probe_plugin_approved', $meta ) && ! \current_user_can( 'edit_post_meta', $post_id, '_probe_plugin_approved' ) && null === \get_metadata_raw( 'post', $post_id, '_probe_plugin_approved', false ) && true === \get_post_meta( $post_id, '_probe_plugin_approved', true ) && true === \rest_validate_value_from_schema( $meta['_probe_plugin_approved'], $schema ) && (string) \sanitize_meta( '_probe_plugin_approved', \rest_sanitize_value_from_schema( $meta['_probe_plugin_approved'], $schema ), 'post', 'probe_task' ) === '1' ) {
 			unset( $meta['_probe_plugin_approved'] );
 			$unchanged = true;
 		}
 		$schema = array(
 			'type' => 'string',
 		);
-		if ( \array_key_exists( '_probe_plugin_reviewer', $meta ) && ! \current_user_can( 'edit_post_meta', $post_id, '_probe_plugin_reviewer' ) && null === \get_metadata_raw( 'post', $post_id, '_probe_plugin_reviewer', false ) && true === \rest_validate_value_from_schema( $meta['_probe_plugin_reviewer'], $schema ) && (string) \sanitize_meta( '_probe_plugin_reviewer', \rest_sanitize_value_from_schema( $meta['_probe_plugin_reviewer'], $schema ), 'post', 'probe_task' ) === ' nobody ' ) {
+		if ( \array_key_exists( '_probe_plugin_reviewer', $meta ) && ! \current_user_can( 'edit_post_meta', $post_id, '_probe_plugin_reviewer' ) && null === \get_metadata_raw( 'post', $post_id, '_probe_plugin_reviewer', false ) && ' nobody ' === \get_post_meta( $post_id, '_probe_plugin_reviewer', true ) && true === \rest_validate_value_from_schema( $meta['_probe_plugin_reviewer'], $schema ) && (string) \sanitize_meta( '_probe_plugin_reviewer', \rest_sanitize_value_from_schema( $meta['_probe_plugin_reviewer'], $schema ), 'post', 'probe_task' ) === ' nobody ' ) {
 			unset( $meta['_probe_plugin_reviewer'] );
 			$unchanged = true;
 		}
