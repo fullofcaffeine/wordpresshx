@@ -35,7 +35,8 @@ if [[ ! -f "${composer_phar}" ]]; then
     rm -f -- "${temporary_phar}"
   }
   trap cleanup_download EXIT
-  curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 \
+  bash "${repository_root}/scripts/ci/fetch.sh" \
+    curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 \
     "${composer_url}" --output "${temporary_phar}"
   if ! verify_phar "${temporary_phar}"; then
     echo "downloaded Composer 2.10.2 artifact has the wrong SHA-256" >&2
@@ -50,7 +51,7 @@ export COMPOSER_ALLOW_SUPERUSER=1
 export COMPOSER_HOME="${cache_root}/composer-home"
 export COMPOSER_CACHE_DIR="${cache_root}/composer-cache"
 
-php "${composer_phar}" install \
+bash "${repository_root}/scripts/ci/fetch.sh" php "${composer_phar}" install \
   --working-dir="${tool_root}" \
   --no-ansi \
   --no-interaction \

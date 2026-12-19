@@ -383,7 +383,7 @@ fi
 
 (
 	cd "${repository_root}/packages/cli"
-	lix --silent download
+	bash "${repository_root}/scripts/ci/fetch.sh" lix --silent download
 	mkdir -p "${test_root}/ownership-runtime-current" "${test_root}/ownership-runtime-updated"
 	"${scoped_haxe}" \
 		-lib genes-ts \

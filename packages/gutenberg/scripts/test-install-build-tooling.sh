@@ -6,7 +6,7 @@ set -euo pipefail
 # node_modules, and exits with $STUB_NPM_EXIT. Nothing is downloaded. The
 # cases: no install yet, an interrupted install (node_modules without the
 # marker), a matching marker, a changed lock, a marker for another install
-# set, and a failed npm ci.
+# set, and an npm ci that always fails, which is tried three times.
 
 package_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 installer="${package_root}/scripts/install-build-tooling.sh"
@@ -36,6 +36,7 @@ STUB
 chmod +x "${work}/bin/npm"
 export PATH="${work}/bin:${PATH}"
 export STUB_NPM_CALLS="${calls}"
+export WPHX_FETCH_BACKOFF_SECONDS=0
 
 tooling="${work}/tooling"
 marker="${tooling}/node_modules/.wphx-installed-lock"
@@ -102,7 +103,10 @@ rm -f "${marker}"
 if STUB_NPM_EXIT=1 bash "${installer}" --root "${tooling}" >"${work}/output.txt" 2>&1; then
   fail "failed npm ci: the installer succeeded"
 fi
-[[ "$(cat "${calls}")" == "${production}" ]] || fail "failed npm ci: expected one npm ci call"
+[[ "$(cat "${calls}")" == "${production}"$'\n'"${production}"$'\n'"${production}" ]] \
+  || fail "failed npm ci: expected three npm ci calls"
+grep -Fqx "network fetch failed after 3 attempts: npm ${production}" "${work}/output.txt" \
+  || fail "failed npm ci: the output does not name the failed npm ci"
 [[ ! -e "${marker}" ]] || fail "failed npm ci: the marker was written"
 
 echo "build tooling install check passed: 9 cases (first, matching, interrupted, changed lock, other command, install sets, failed npm ci)"

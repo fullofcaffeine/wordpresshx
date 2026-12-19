@@ -39,7 +39,7 @@ python3 "${package_root}/scripts/verify-dependency-lock.py"
 python3 "${repository_root}/scripts/docker/check-image-lock.py"
 (
   cd "${package_root}"
-  lix --silent download
+  bash "${repository_root}/scripts/ci/fetch.sh" lix --silent download
 )
 haxelib run formatter --check \
   -s "${package_root}/src" \
@@ -144,10 +144,11 @@ docker run --rm \
   --mount "type=bind,src=${generated_root},dst=/generated" \
   --mount "type=bind,src=${replay_root},dst=/replay" \
   --mount "type=bind,src=${tooling_root},dst=/tooling" \
+  --mount "type=bind,src=${repository_root}/scripts/ci/fetch.sh,dst=/fetch.sh,readonly" \
   -w /tooling "${node_image}" sh -eu -c '
     test "$(node --version)" = "v22.17.0"
     test "$(npm --version)" = "10.9.2"
-    npm ci --ignore-scripts --no-audit --no-fund
+    bash /fetch.sh npm ci --ignore-scripts --no-audit --no-fund
     node build.mjs /generated /generated/bundles
     node build.mjs /replay /replay/bundles
   '

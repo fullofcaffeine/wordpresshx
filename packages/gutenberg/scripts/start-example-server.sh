@@ -85,7 +85,7 @@ trap cleanup EXIT
 
 python3 "${repository_root}/scripts/docker/check-image-lock.py"
 "${compose[@]}" down --volumes --remove-orphans
-"${compose[@]}" pull mysql "${wordpress_service}"
+bash "${repository_root}/scripts/ci/fetch.sh" "${compose[@]}" pull mysql "${wordpress_service}"
 python3 "${repository_root}/scripts/wordpress/verify-distribution.py"
 "${compose[@]}" up --detach --wait --wait-timeout 180 mysql "${wordpress_service}"
 

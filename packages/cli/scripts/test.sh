@@ -42,7 +42,7 @@ haxe -cp "${package_root}/src" -cp "${package_root}/test/supported-toolchain/src
 haxe -cp "${package_root}/src" -cp "${package_root}/test/line-comments/src" -main linecomments.CheckLineComments --interp
 (
   cd "${package_root}"
-  lix --silent download
+  bash "${repository_root}/scripts/ci/fetch.sh" lix --silent download
 )
 # The CLI's native SHA-256 against the published test vectors and the pure
 # Haxe implementation it replaced, including text with unpaired surrogates.
@@ -109,7 +109,7 @@ docker run --rm --network none "${node_image}" node --version | grep -Fx 'v22.17
 # Pull the pinned image here, then refuse to pull during capture, so a fresh
 # machine and a warm image cache capture the same stacks.
 if ! docker image inspect "${php_image}" >/dev/null 2>&1; then
-  docker pull --quiet "${php_image}" >/dev/null
+  bash "${repository_root}/scripts/ci/fetch.sh" docker pull --quiet "${php_image}" >/dev/null
 fi
 for profile in development packaged-evidence; do
   if [[ "${profile}" == "development" ]]; then

@@ -125,7 +125,7 @@ trap cleanup EXIT
 
 python3 "${repository_root}/scripts/docker/check-image-lock.py" >&2
 "${compose[@]}" down --volumes --remove-orphans >&2
-"${compose[@]}" pull mariadb "${wordpress_service}" >&2
+bash "${repository_root}/scripts/ci/fetch.sh" "${compose[@]}" pull mariadb "${wordpress_service}" >&2
 python3 "${repository_root}/scripts/wordpress/verify-distribution.py" >&2
 "${compose[@]}" up --detach --wait --wait-timeout 180 mariadb "${wordpress_service}" >&2
 

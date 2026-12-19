@@ -430,6 +430,17 @@ attempt. Automatic retries may not turn it green. A diagnostic retry is allowed
 only for a plausibly infrastructural or nondeterministic failure and must retain
 the original attempt.
 
+Network fetches are the one exception, and they are not tests. A download or
+install that is safe to repeat (haxelib install, lix download, npm ci, docker
+pull, a Composer or WordPress download) runs through `scripts/ci/fetch.sh`. Each
+attempt has a time limit (120 s by default), and the helper makes at most three
+attempts, 10 s apart. When all three fail, its last line is
+`network fetch failed after 3 attempts: <command>`. `scripts/ci/test-fetch.sh`
+tests the helper. A command that checks behavior never goes through the helper,
+even when it uses the network. In the workflows, each setup or install step
+also has its own `timeout-minutes`, well below the job's timeout, so a stalled
+action fails under its own step name.
+
 There are no strategy-recognized quarantines today. A future quarantine needs a
 stable test ID, owner, Bead, reason, first/last failure evidence, expiry,
 nonblocking execution lane, and nonpassing claim contribution. A quarantine is

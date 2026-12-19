@@ -74,19 +74,19 @@ if [[ ! -x "${lix_haxe}" ]] || [[ "$(cd "${package_root}" && "${lix_haxe}" --ver
 fi
 (
   cd "${package_root}"
-  lix --silent download
+  bash "${repository_root}/scripts/ci/fetch.sh" lix --silent download
 )
 # The editor build compiles a plugin's browser Haxe with the Gutenberg Genes
 # profile and bundles it with the pinned @wordpress/scripts closure.
 (
   cd "${repository_root}/packages/gutenberg"
-  lix --silent download
+  bash "${repository_root}/scripts/ci/fetch.sh" lix --silent download
 )
 # The markup package compiles server HXX with the pinned tink_hxx parser
 # closure of packages/hxx and reflaxe 4.0.0-beta.
 (
   cd "${repository_root}/packages/hxx"
-  lix --silent download
+  bash "${repository_root}/scripts/ci/fetch.sh" lix --silent download
 )
 # wphx finds reflaxe with the haxelib next to the Lix shim.
 lix_haxelib="$(dirname "${lix_command}")/haxelib"

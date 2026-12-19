@@ -100,10 +100,10 @@ python3 "${package_root}/scripts/verify-lifecycle-runtime-lock.py" >&2
 cleanup
 
 if [[ "${floor_lane}" == "true" ]]; then
-  "${compose[@]}" pull "${database_service}" >&2
+  bash "${repository_root}/scripts/ci/fetch.sh" "${compose[@]}" pull "${database_service}" >&2
   "${compose[@]}" up --detach --wait --wait-timeout 180 "${database_service}" >&2
   floor_image="$(jq -er '.image.reference' "${floor_lock}")"
-  docker pull "${floor_image}" >&2
+  bash "${repository_root}/scripts/ci/fetch.sh" docker pull "${floor_image}" >&2
   docker volume create "${floor_volume}" >/dev/null
   docker run --detach \
     --name "${floor_container}" \
@@ -118,7 +118,7 @@ if [[ "${floor_lane}" == "true" ]]; then
     "${floor_image}" >/dev/null
   # The floor WordPress is replaced below; only its complete wp-config.php is kept.
   wait_for_wordpress 120 runtime_exec
-  floor_source_json="$(python3 "${package_root}/scripts/prepare-wordpress-floor.py")"
+  floor_source_json="$(bash "${repository_root}/scripts/ci/fetch.sh" python3 "${package_root}/scripts/prepare-wordpress-floor.py")"
   floor_source="$(jq -er '.path' <<<"${floor_source_json}")"
   runtime_exec cp -f -- /var/www/html/wp-config.php /tmp/wordpresshx-wp-config.php
   runtime_exec find /var/www/html -mindepth 1 -maxdepth 1 -exec rm -rf -- '{}' +
@@ -130,7 +130,7 @@ if [[ "${floor_lane}" == "true" ]]; then
   wordpress_image="${floor_image}"
   php_version="$(jq -er '.phpVersion' <<<"${floor_distribution}")"
 else
-  "${compose[@]}" pull "${database_service}" "${wordpress_service}" >&2
+  bash "${repository_root}/scripts/ci/fetch.sh" "${compose[@]}" pull "${database_service}" "${wordpress_service}" >&2
   python3 "${repository_root}/scripts/wordpress/verify-distribution.py" >&2
   "${compose[@]}" up --detach --wait --wait-timeout 180 \
     "${database_service}" "${wordpress_service}" >&2
