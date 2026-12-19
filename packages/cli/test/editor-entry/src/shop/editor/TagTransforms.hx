@@ -59,6 +59,11 @@ final class TagTransforms {
 		return {label: "gauge"};
 	}
 
+	/** A tag becomes a gauge, which a transform may not do yet: the gauge's accent is an enum. */
+	public static function gaugeOf(tag:Tag):Gauge {
+		return {accent: GaugeAccent.Alert};
+	}
+
 	/** A tray becomes a deck of its label's tone. */
 	public static function deckOf(tray:Tray):Deck {
 		return {tone: tray.label};

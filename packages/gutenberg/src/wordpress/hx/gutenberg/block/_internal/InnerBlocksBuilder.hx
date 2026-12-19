@@ -394,12 +394,17 @@ class InnerBlocksBuilder {
 					continue;
 				}
 				final subject = "The `" + transform.direction + "` transform of `" + block.name + "` turns `" + source + "`";
-				if (hiddenFromInserter(targetBlock)) {
+				// Pasting a block into a container that does not admit it turns it into the container and inserts the
+				// result's inner blocks (useClipboardHandler): a hidden target is used there only for the inner blocks that
+				// the transform gives, which a source without inner blocks has none of.
+				if (hiddenFromInserter(targetBlock) && !shown.exists(source)) {
 					fail("WPX6037",
 						subject
 						+ " into `"
 						+ target
-						+ "`, which `supports: {inserter: false}` keeps out of the inserter, so the toolbar's switcher never lists it",
+						+ "`, which `supports: {inserter: false}` keeps out of the inserter, so the toolbar's switcher never lists it, and `"
+						+ source
+						+ "` holds no inner blocks that pasting into it would use",
 						"Remove `inserter: false` from the supports of `"
 						+ simpleName(targetBlock.attributesClass)
 						+ "`, or remove the transform",
@@ -420,7 +425,17 @@ class InnerBlocksBuilder {
 						transform.position);
 				}
 				final locked = Lambda.find(templates, view -> view.attributesClass == targetBlock.attributesClass && view.locked != null);
-				if (locked != null) {
+				// A source whose own edit view locks a template that fits the target's holds blocks that the target's template
+				// keeps (synchronizeBlocksWithTemplate keeps a block whose name matches the entry at its place); blocks that
+				// a merging transform puts together follow no one template.
+				final sourceBlock = byName.get(source);
+				final sourceLocked = sourceBlock == null ? null : Lambda.find(templates,
+					view -> view.attributesClass == sourceBlock.attributesClass && view.locked != null);
+				final fits = locked != null
+					&& sourceLocked != null
+					&& !transform.multi
+					&& followsTemplate(resolvedEntries(sourceLocked.entries), resolvedEntries(locked.entries));
+				if (locked != null && !fits) {
 					fail("WPX6037",
 						subject
 						+ ", which holds inner blocks, into `"

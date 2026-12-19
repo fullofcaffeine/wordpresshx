@@ -1185,6 +1185,14 @@ NEGATIVE_CASES.update(
             "declares, so the transform's function would read another type. Fix: Remove the transform; WordPressHx does not"
             " give a transform enum attributes yet.",
         ),
+        "shop.TransformsEnumWrite": (
+            "shop/TransformsEnumWrite.hx",
+            21,
+            "WPX6037: A `to` transform turns `shop/tag` into `shop/gauge`, and `Gauge`'s attribute `accent` is an enum: the"
+            " editor holds it as its `@:wpValue` string, not as the `shop.editor.GaugeAccent` value that `Gauge` declares, "
+            "so the transform's function would write another type. Fix: Remove the transform; WordPressHx does not give a "
+            "transform enum attributes yet.",
+        ),
         "shop.TransformsLockedTarget": (
             "shop/TransformsLockedTarget.hx",
             35,
@@ -1197,8 +1205,9 @@ NEGATIVE_CASES.update(
             "shop/TransformsHiddenTarget.hx",
             19,
             "WPX6037: The `to` transform of `shop/tag` turns `shop/tag` into `shop/tag-list`, which `supports: {inserter: "
-            "false}` keeps out of the inserter, so the toolbar's switcher never lists it. Fix: Remove `inserter: false` "
-            "from the supports of `TagList`, or remove the transform.",
+            "false}` keeps out of the inserter, so the toolbar's switcher never lists it, and `shop/tag` holds no inner "
+            "blocks that pasting into it would use. Fix: Remove `inserter: false` from the supports of `TagList`, or remove"
+            " the transform.",
         ),
         "shop.TransformsNullResult": (
             "shop/TransformsNullResult.hx",
@@ -1512,6 +1521,8 @@ COMPILING_CASES: dict[str, dict[str, dict[str, object]]] = {
     # Block transforms live in the editor script's registerBlockType settings, not in block.json (the pinned block.json
     # schema has no transforms): each block.json of the site holds none of these keys.
     "shop.TransformsSite": {"tag": {}, "tag-list": {}, "deck": {}, "tray": {}, "banner": {}},
+    # A deck and a tray that lock the same template: the tray's template keeps the deck's blocks, so the transform compiles.
+    "shop.TransformsLockedSame": {"deck": {}, "tray": {}},
     # Typed supports as block.json writes them, hand-written from the pinned schema (schemas/json/block.json): the layout's
     # type and its properties under "default", its allow settings beside it, and spacing sides or axes as arrays.
     "shop.SupportsSite": {
