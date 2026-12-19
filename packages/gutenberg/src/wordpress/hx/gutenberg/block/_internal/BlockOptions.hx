@@ -243,7 +243,7 @@ class BlockOptions {
 		final usesContext = fields.exists("usesContext") ? contextNames(fields.get("usesContext"), "usesContext") : [];
 		final providesContext = fields.exists("providesContext") ? contextProviders(fields.get("providesContext"), attributes) : [];
 		final supports = fields.exists("supports") ? supportsValue(profile, fields.get("supports")) : null;
-		final styles = fields.exists("styles") ? BlockStyles.parse(fields.get("styles"), supports) : null;
+		final styles = fields.exists("styles") ? BlockStyles.parse(fields.get("styles"), supports, name) : null;
 		final layoutExpr = fields.exists("supports") ? objectFields(fields.get("supports")).get("layout") : null;
 		final assets = resolveAssets(name);
 

@@ -100,12 +100,13 @@ shop.StylesSite declares block styles on a static rack and a dynamic banner
 test checks each block.json's `styles` against hand-written expectations. The
 `shop.Styles*` entry points each fail with one positioned error: a name with a
 space, ending with `-`, with `--` before a digit, starting with `default`, or
-`default` on a style that is not the default, a name written twice, two defaults, an unknown key, a key
-set twice (once quoted), a style without a label, a name that is not a string
-literal, a single-quoted label with `$`, a label of only a space or with a
-line break, an `isDefault` that is
-not `true` or `false`, styles that are not an array literal, a style that is
-not an object literal, an empty list, and styles on a block whose
+`default` on a style that is not the default, a name written twice, two
+defaults, a CSS key, a misspelt key, a key set twice (once quoted), a style
+without a label, a name or a label that is not a string literal (the label
+translated with `tr`), a single-quoted label with `$`, a label of only a space
+or with a line break, an `isDefault` that is not `true` or `false`, styles
+that are not an array literal (a stylesheet's path), a style that is not an
+object literal, an empty list, and styles on a block whose
 `supports.customClassName` is `false`.
 
 The compiles share Haxe compile servers, as `wphx dev` does, a fresh one for
@@ -628,19 +629,22 @@ NEGATIVE_CASES.update(
             "shop/StylesTrailingDash.hx",
             14,
             "WPX6035: `styles` names a style `framed-`, which ends with `-`: WordPress reads `is-style-framed-` as the "
-            "style `framed` when it applies a theme's theme.json styles. Fix: End the name with a letter, a digit or `_`.",
+            "style `framed`, so a theme's styles for it in theme.json (`styles.blocks.<block>.variations.<name>`) would not "
+            "apply. Fix: Remove the last `-`, as in `framed`.",
         ),
         "shop.StylesNumbered": (
             "shop/StylesNumbered.hx",
             14,
-            "WPX6035: `styles` names a style `framed--2`: WordPress takes a class `is-style-<name>--<number>` for the "
-            "class it adds when it applies a theme's theme.json styles. Fix: Write one `-` before the number.",
+            "WPX6035: `styles` names a style `framed--2`, which has `--` before a digit: WordPress writes its own "
+            "theme.json classes in that form and would mistake this one for one of them, so a theme's styles for it in "
+            "theme.json (`styles.blocks.<block>.variations.<name>`) would not apply. Fix: Write one `-`, as in `framed-2`.",
         ),
         "shop.StylesDefaultPrefix": (
             "shop/StylesDefaultPrefix.hx",
             14,
             "WPX6035: `styles` names a style `default-dark`: WordPress reads a class that starts with `is-style-default` "
-            "as no style when it applies a theme's theme.json styles. Fix: Start the name with another word.",
+            "as no style, so a theme's styles for it in theme.json (`styles.blocks.<block>.variations.<name>`) would not "
+            "apply. Fix: Start the name with another word, as in `dark`.",
         ),
         "shop.StylesDefaultName": (
             "shop/StylesDefaultName.hx",
@@ -651,19 +655,26 @@ NEGATIVE_CASES.update(
         "shop.StylesTwice": (
             "shop/StylesTwice.hx",
             16,
-            "WPX6035: `styles` names the style `framed` twice. Fix: Remove one of them.",
+            "WPX6035: `styles` names the style `framed` twice. Fix: Remove one of them, or rename one.",
         ),
         "shop.StylesTwoDefaults": (
             "shop/StylesTwoDefaults.hx",
             16,
-            "WPX6035: `styles` makes both `plain` and `boxed` the default style, and a block has one. Fix: Keep "
+            "WPX6035: `styles` makes both `plain` and `boxed` the default style, but a block has only one. Fix: Keep "
             "`isDefault: true` on one of them.",
         ),
         "shop.StylesKey": (
             "shop/StylesKey.hx",
             15,
             "WPX6035: A block style has no `inlineStyle`: block.json's styles take only `name`, `label` and `isDefault`. "
-            "Fix: Remove `inlineStyle`, and put the style's CSS in the block's stylesheet under `.is-style-framed`.",
+            "Fix: Remove `inlineStyle`, and put the style's CSS in the block's `style` stylesheet under "
+            "`.wp-block-shop-rack.is-style-framed`.",
+        ),
+        "shop.StylesTypo": (
+            "shop/StylesTypo.hx",
+            14,
+            "WPX6035: A block style has no `lable`: block.json's styles take only `name`, `label` and `isDefault`. Fix: "
+            "Remove `lable`, or rename it to `name`, `label` or `isDefault`.",
         ),
         "shop.StylesKeyTwice": (
             "shop/StylesKeyTwice.hx",
@@ -680,6 +691,13 @@ NEGATIVE_CASES.update(
             14,
             "WPX6035: A block style's `name` is `\"fra\" + \"med\"`, not a non-empty string literal. Fix: Write it in the "
             "declaration, as in `name: \"framed\"`.",
+        ),
+        "shop.StylesLabelValue": (
+            "shop/StylesLabelValue.hx",
+            14,
+            "WPX6035: A block style's `label` is `tr(\"Framed\")`, not a non-empty string literal. Fix: Write the text "
+            "in double quotes, as in `label: \"Framed\"`. WordPress translates block.json labels itself, so `tr` is not "
+            "needed.",
         ),
         "shop.StylesInterpolated": (
             "shop/StylesInterpolated.hx",
@@ -708,8 +726,8 @@ NEGATIVE_CASES.update(
         "shop.StylesNotArray": (
             "shop/StylesNotArray.hx",
             14,
-            "WPX6035: `styles` is `\"framed\"`, not an array literal. Fix: Write `styles: [{name: \"plain\", label: "
-            "\"Plain\", isDefault: true}, ...]`.",
+            "WPX6035: `styles` is `\"assets/rack.css\"`, not an array literal. Fix: Write `styles: [{name: \"plain\", "
+            "label: \"Plain\", isDefault: true}, ...]`. For the block's stylesheet, write `style: \"assets/rack.css\"`.",
         ),
         "shop.StylesNotObject": (
             "shop/StylesNotObject.hx",

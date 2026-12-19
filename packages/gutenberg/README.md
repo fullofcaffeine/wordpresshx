@@ -714,7 +714,34 @@ style is the one shown as chosen while the block has no `is-style-` class
 
 | Code | Mistake |
 | --- | --- |
-| `WPX6035` | `styles` that is not an array literal or is empty, or is on a block whose `supports.customClassName` is `false` (the chosen style would not be saved); a style that is not an object literal, has a key other than `name`, `label` and `isDefault`, sets a key twice, or lacks a `name` or `label`; a `name` or `label` that is not a string literal, or is single-quoted with `$`; a blank label or one with a control character; a name with a character other than ASCII letters, digits, `-` and `_`, one that ends with `-`, has `--` before a digit, or starts with `default` other than `default` itself (WordPress reads those differently when it applies theme.json styles), or `default` on a style that is not the default; a name written twice; a second `isDefault: true`; an `isDefault` that is not `true` or `false`. |
+| `WPX6035` | One of the mistakes listed below the table. |
+
+`WPX6035` for `styles`:
+
+- `styles` that is not an array literal (for a stylesheet's path, the fix
+  names the `style` option) or is empty;
+- `styles` on a block whose `supports.customClassName` is `false`: the
+  chosen style would not be saved;
+- a style that is not an object literal, has a key other than `name`,
+  `label` and `isDefault` (a CSS key's fix names the block's `style`
+  stylesheet and the selector `.wp-block-<namespace>-<name>.is-style-<style>`),
+  sets a key twice, or lacks a `name` or `label`;
+- a `name` or `label` that is not a string literal (WordPress translates
+  `block.json` labels itself, so `tr` is not needed), or is single-quoted
+  with `$`;
+- a blank label, or one with a control character;
+- a name with a character other than ASCII letters, digits, `-` and `_`;
+- a name that ends with `-`, has `--` before a digit, or starts with
+  `default` other than `default` itself: WordPress reads those classes
+  differently, so a theme's styles for the style in theme.json would not
+  apply;
+- `default` on a style that is not the default;
+- a name written twice, a second `isDefault: true`, and an `isDefault` that
+  is not `true` or `false`.
+
+Limits: a style's CSS goes in the block's `style` stylesheet (`inline_style`
+and `style_handle` are not typed); no styles for WordPress's or other
+plugins' blocks.
 
 ## Typed editor plugins and SlotFill
 

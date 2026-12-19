@@ -40,10 +40,25 @@ class BlockStyles {
 	static final NAME = ~/^[A-Za-z0-9_-]+$/;
 	static final NUMBERED = ~/--[0-9]/;
 
-	/** `styles` of a block whose `supports` are `supports` (null without any). */
-	public static function parse(expression:Expr, supports:Null<JsonValue>):JsonValue {
+	/** Keys an author may write for a style's CSS, as `register_block_style` and other tools take it. */
+	static final CSS_KEYS = ["inlineStyle", "inline_style", "styleHandle", "style_handle", "style", "css"];
+
+	/** The theme.json entry that a misread class keeps from applying. */
+	static final THEME_STYLES = "so a theme's styles for it in theme.json (`styles.blocks.<block>.variations.<name>`) would not apply";
+
+	/** `styles` of the block `blockName`, whose `supports` are `supports` (null without any). */
+	public static function parse(expression:Expr, supports:Null<JsonValue>, blockName:String):JsonValue {
 		final entries = switch expression.expr {
 			case EArrayDecl(values): values;
+			case EConst(CString(value,
+				_)): fail("WPX6035",
+					"`styles` is `"
+					+ ExprTools.toString(expression)
+					+
+					"`, not an array literal. Fix: Write `styles: [{name: \"plain\", label: \"Plain\", isDefault: true}, ...]`. For the block's stylesheet, write `style: \""
+					+ value
+					+ "\"`.",
+					expression.pos);
 			case _: fail("WPX6035",
 					"`styles` is `" + ExprTools.toString(expression) +
 					"`, not an array literal. Fix: Write `styles: [{name: \"plain\", label: \"Plain\", isDefault: true}, ...]`.",
@@ -57,6 +72,7 @@ class BlockStyles {
 				"`styles` needs the block's `className` attribute, which `supports: {customClassName: false}` removes, so a chosen style is not saved. Fix: Remove `customClassName: false`, or remove `styles`.",
 				expression.pos);
 		}
+		final blockClass = "wp-block-" + StringTools.replace(blockName, "/", "-");
 		final styles:Array<JsonValue> = [];
 		final names:Array<String> = [];
 		var defaultName:Null<String> = null;
@@ -98,15 +114,25 @@ class BlockStyles {
 									field.expr.pos);
 						};
 						defaultPosition = field.expr.pos;
-					case _:
+					case key if (CSS_KEYS.contains(key)):
 						fail("WPX6035",
 							"A block style has no `"
-							+ field.field
+							+ key
 							+ "`: block.json's styles take only `name`, `label` and `isDefault`. Fix: Remove `"
-							+ field.field
-							+ "`, and put the style's CSS in the block's stylesheet under `.is-style-"
+							+ key
+							+ "`, and put the style's CSS in the block's `style` stylesheet under `."
+							+ blockClass
+							+ ".is-style-"
 							+ (name ?? "<name>")
 							+ "`.",
+							field.expr.pos);
+					case key:
+						fail("WPX6035",
+							"A block style has no `"
+							+ key
+							+ "`: block.json's styles take only `name`, `label` and `isDefault`. Fix: Remove `"
+							+ key
+							+ "`, or rename it to `name`, `label` or `isDefault`.",
 							field.expr.pos);
 				}
 			}
@@ -114,7 +140,7 @@ class BlockStyles {
 				fail("WPX6035", "A block style needs a `name` and a `label`. Fix: Write `{name: \"framed\", label: \"Framed\"}`.", entry.pos);
 			}
 			if (names.contains(name)) {
-				fail("WPX6035", "`styles` names the style `" + name + "` twice. Fix: Remove one of them.", entry.pos);
+				fail("WPX6035", "`styles` names the style `" + name + "` twice. Fix: Remove one of them, or rename one.", entry.pos);
 			}
 			names.push(name);
 			if (name == "default" && !isDefault) {
@@ -129,7 +155,7 @@ class BlockStyles {
 						+ defaultName
 						+ "` and `"
 						+ name
-						+ "` the default style, and a block has one. Fix: Keep `isDefault: true` on one of them.",
+						+ "` the default style, but a block has only one. Fix: Keep `isDefault: true` on one of them.",
 						defaultPosition);
 				}
 				defaultName = name;
@@ -160,6 +186,7 @@ class BlockStyles {
 				expression.pos);
 		}
 		if (StringTools.endsWith(name, "-")) {
+			final trimmed = ~/-+$/.replace(name, "");
 			fail("WPX6035",
 				"`styles` names a style `"
 				+ name
@@ -167,19 +194,34 @@ class BlockStyles {
 				+ name
 				+ "` as the style `"
 				+ name.substr(0, name.length - 1)
-				+ "` when it applies a theme's theme.json styles. Fix: End the name with a letter, a digit or `_`.",
+				+ "`, "
+				+ THEME_STYLES
+				+ ". Fix: Remove the last `-`, as in `"
+				+ (trimmed.length == 0 ? "framed" : trimmed)
+				+ "`.",
 				expression.pos);
 		}
 		if (NUMBERED.match(name)) {
 			fail("WPX6035",
-				"`styles` names a style `" + name +
-				"`: WordPress takes a class `is-style-<name>--<number>` for the class it adds when it applies a theme's theme.json styles. Fix: Write one `-` before the number.",
+				"`styles` names a style `"
+				+ name
+				+ "`, which has `--` before a digit: WordPress writes its own theme.json classes in that form and would mistake this one for one of them, "
+				+ THEME_STYLES
+				+ ". Fix: Write one `-`, as in `"
+				+ ~/-{2,}([0-9])/g.replace(name, "-$1")
+				+ "`.",
 				expression.pos);
 		}
 		if (StringTools.startsWith(name, "default") && name != "default") {
+			final rest = ~/^default[-_]+([A-Za-z0-9].*)$/;
 			fail("WPX6035",
-				"`styles` names a style `" + name +
-				"`: WordPress reads a class that starts with `is-style-default` as no style when it applies a theme's theme.json styles. Fix: Start the name with another word.",
+				"`styles` names a style `"
+				+ name
+				+ "`: WordPress reads a class that starts with `is-style-default` as no style, "
+				+ THEME_STYLES
+				+ ". Fix: Start the name with another word, as in `"
+				+ (rest.match(name) ? rest.matched(1) : "standard")
+				+ "`.",
 				expression.pos);
 		}
 		return name;
@@ -198,6 +240,10 @@ class BlockStyles {
 					+ "`, a single-quoted string with `$`, which Haxe reads as interpolation. Fix: Write it in double quotes.",
 					expression.pos);
 			case EConst(CString(value, SingleQuotes)) if (value.length > 0): value;
+			case _ if (key == "label"): fail("WPX6035",
+					"A block style's `label` is `" + ExprTools.toString(expression) +
+					"`, not a non-empty string literal. Fix: Write the text in double quotes, as in `label: \"Framed\"`. WordPress translates block.json labels itself, so `tr` is not needed.",
+					expression.pos);
 			case _: fail("WPX6035",
 					"A block style's `"
 					+ key

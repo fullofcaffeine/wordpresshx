@@ -3718,7 +3718,7 @@ What checks it:
   hold blocks and checks each `block.json`'s relations and each view's
   `useInnerBlocksProps` call, from a helper too, against hand-written
   expectations, and 44 compile errors about blocks that hold blocks at their
-  positions (of the test's 99), among them the bare names `Quote`, `Group`,
+  positions (of the test's 101), among them the bare names `Quote`, `Group`,
   `Button`, `List` and `Image` beside plugin blocks of those names and each
   misuse of `ForeignBlock.named`;
 - `scripts/scaffold/test-plugin-inner-blocks.py` builds the six blocks of
@@ -3888,11 +3888,12 @@ What checks it:
 
 A block's `styles` are the alternatives an author picks in the editor's
 Styles panel; each adds the class `is-style-<name>` to the block, which the
-block's stylesheet or the theme styles. A badge with a plain style, the
-default, and a framed one:
+block's `style` stylesheet or the theme styles. A badge with a plain style,
+the default, and a framed one:
 
 ```haxe
 Blocks.staticBlock(Badge, {title: "Styled badge", category: Design,
+    style: "assets/badge.css",
     styles: [{name: "plain", label: "Plain", isDefault: true}, {name: "framed", label: "Framed"}],
     edit: BadgeViews.edit, save: BadgeViews.save})
 ```
@@ -3918,25 +3919,33 @@ first as chosen (`getDefaultStyle`); and on a block with
 the block has no `className` attribute to store the chosen one in, so it is
 gone after a save.
 
-Here these are compile errors (`WPX6035`) at the style, or at `styles` for the whole list:
+Here these are compile errors (`WPX6035`) at the style, or at `styles` for
+the whole list:
 
 - a name that is not ASCII letters, digits, `-` and `_`;
 - a name that ends with `-`, has `--` before a digit, or starts with
-  `default` (other than `default` itself), which WordPress reads differently
-  when it applies a theme's `theme.json` styles for the style;
+  `default` (other than `default` itself): WordPress reads those classes
+  differently, so a theme's styles for the style in `theme.json`
+  (`styles.blocks.<block>.variations.<name>`) would not apply;
 - the name `default` on a style that is not the default (the editor and
   WordPress take `is-style-default` for no style);
 - a name written twice, and a second `isDefault: true`;
 - styles on a block whose `supports.customClassName` is `false`;
-- an empty list, a key other than `name`, `label` and `isDefault` (a style's
-  CSS belongs in the block's stylesheet, under `.is-style-<name>`), a key set
-  twice, a style without a `name` or `label`, a name or label that is not a
-  string literal (or is single-quoted with `$`), a blank label or one with a control character, and an
-  `isDefault` that is not `true` or `false`.
+- `styles` that is not an array literal (for a stylesheet's path, the fix
+  names the `style` option), and an empty list;
+- a key other than `name`, `label` and `isDefault`: a CSS key such as
+  `inlineStyle`, whose CSS belongs in the block's `style` stylesheet under
+  `.wp-block-<namespace>-<name>.is-style-<style>`, or a misspelt one such as
+  `lable`;
+- a key set twice, a style without a `name` or `label`, a name or label that
+  is not a string literal (a label in `tr`, which WordPress does not need:
+  it translates `block.json` labels itself) or is single-quoted with `$`, a
+  blank label or one with a control character, and an `isDefault` that is
+  not `true` or `false`.
 
 `block.json` gets the list in the order written, with `isDefault` only on
 the default style; WordPress translates the labels with the block's text
-domain (`block-i18n.json` lists `styles[].label`), which this does not check.
+domain (`block-i18n.json` lists `styles[].label`), not checked in WordPress.
 
 The editor shows the default style as chosen while the block has no
 `is-style-` class, so a block left at the default stores no class. Choosing a
@@ -3946,19 +3955,24 @@ saved HTML. In the editor the element also carries
 `is-style-<name>-<clientId>`, which the editor adds to scope a theme's
 `theme.json` styles for the style; it is not stored.
 
-Limits: the styles are `block.json`'s; a style's CSS (`register_block_style`'s
-`inline_style` or `style_handle`) is not typed, so it goes in the block's
-stylesheet. Styles for blocks of other plugins or of WordPress
-(`register_block_style` on a block this plugin does not declare) are not
-typed. Choosing the default style after another stores `is-style-<default>`,
-as the editor does for core blocks; that is read from `replaceActiveStyle`,
-not tested. A dynamic block takes `styles` the same way, and its
-`block.json` is checked; how its render function writes the class is not
-checked in WordPress.
+Limits:
+
+- a style's CSS goes in the block's `style` stylesheet (`inline_style` and
+  `style_handle` are not typed);
+- no styles for WordPress's or other plugins' blocks (`register_block_style`
+  on a block this plugin does not declare);
+- choosing the default style after another stores `is-style-<default>`, as
+  the editor does for core blocks (read from `replaceActiveStyle`, not
+  tested). So write the default's CSS for both a block with no `is-style-`
+  class and `.is-style-plain`. Renaming a style leaves stored posts with the
+  old class;
+- a dynamic block takes `styles` the same way, and its `block.json` is
+  checked; the generated wrapper attributes (`get_block_wrapper_attributes()`)
+  carry the class; not checked in WordPress.
 
 What checks it: `packages/cli/scripts/test-editor-entry.py` (the `styles` of
 a static and a dynamic block in `block.json` against hand-written
-expectations, and 19 compile errors at their positions, one for each mistake
+expectations, and 21 compile errors at their positions, one for each mistake
 above) and, in WordPress 7.0, the `supports` lane
 (`scripts/scaffold/test-plugin-block-supports.py`) on a static block:
 WordPress registers the badge's styles and gives them to the editor; the
