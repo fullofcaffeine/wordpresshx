@@ -186,6 +186,7 @@ if selected_lane checks; then
 	"${package_root}/test/plugin-dynamic-block" \
 	"${package_root}/test/plugin-inner-blocks" \
 	"${package_root}/test/plugin-block-supports" \
+	"${package_root}/test/plugin-meta-panel" \
 	"${package_root}/test/theme" \
 	"${package_root}/test/editor-entry" \
 	"${package_root}/test/wordpress-api" <<'PY'
