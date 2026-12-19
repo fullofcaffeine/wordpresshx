@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Build a plugin whose blocks declare typed supports, and use them in WordPress 7.0.
 
-The project packages/cli/test/plugin-block-supports declares four static
+The project packages/cli/test/plugin-block-supports declares five static
 blocks in `typed.supports.Site`: a row whose `supports.layout` is a flex row
 that does not wrap, centred, without the orientation control; a gallery whose
 `supports.layout` is a grid of columns at least 16rem wide, in an element
 inside it; a box whose padding may be set at the top and bottom only and
-whose margin only on the vertical axis; and a badge with two block styles,
-plain, the default, and framed. One `wphx build` must compile them,
+whose margin only on the vertical axis; a badge with two block styles,
+plain, the default, and framed; and a panel with three block variations, one
+without a scope, one for the inserter and the toolbar's switcher, and one for
+the switcher only, each with its tone and two with inner blocks. One
+`wphx build` must compile them,
 and the test checks, with expected values written by hand:
 
 - the plugin's files, the ZIP, each block's `block.json` against the goldens
@@ -15,14 +18,15 @@ and the test checks, with expected values written by hand:
   the pinned block.json schema writes them), and the editor script's
   dependencies;
 - in a fresh WordPress 7.0 site with its default theme, Twenty Twenty-Five,
-  that WordPress registers each block with those supports and styles and
-  gives the block editor the same ones;
+  that WordPress registers each block with those supports, styles and
+  variations and gives the block editor the same ones;
 - in the editor, with SCRIPT_DEBUG on and no console error or warning,
   everything plugin-block-supports-playwright.mjs describes: each support's
   control in the block inspector, and each support's classes and styles on
   the block's elements in the editor, in the stored post and on the public
-  page; and the block styles in the Styles panel, and the class of the chosen
-  one;
+  page; the block styles in the Styles panel, and the class of the chosen
+  one; and the block variations in the inserter and the toolbar's switcher,
+  the attributes and blocks that inserting one gives, and the saved post;
 - no request of the editor run called _doing_it_wrong().
 
 usage: test-plugin-block-supports.py <compiled-runtime-root>
@@ -56,7 +60,7 @@ NODE_MODULES = ROOT / "packages/gutenberg/build-tooling/node_modules"
 PLAYWRIGHT_IMAGE = inner_blocks.PLAYWRIGHT_IMAGE
 SERVICE = inner_blocks.SERVICE
 SLUG = "typed-supports"
-DIRECTORIES = ("row", "gallery", "box", "badge")
+DIRECTORIES = ("row", "gallery", "box", "badge", "panel")
 
 
 def install(project: Path) -> None:
@@ -100,7 +104,11 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
         require(json.loads(metadata) == expected, f"blocks/{directory}/block.json differs from its golden: {metadata!r}")
         require(metadata == (json.dumps(expected, sort_keys=True, separators=(",", ":")) + "\n").encode(), f"blocks/{directory}/block.json is not canonical")
         # What WordPress holds for the block: its supports, or null without any, and its styles, or none.
-        supports[f"{SLUG}/{directory}"] = {"supports": expected.get("supports"), "styles": expected.get("styles", [])}
+        supports[f"{SLUG}/{directory}"] = {
+            "supports": expected.get("supports"),
+            "styles": expected.get("styles", []),
+            "variations": expected.get("variations", []),
+        }
     expected_asset = json.loads((FIXTURE / "expected/editor-asset.json").read_text())
     dependencies, version = blocks_lane.parse_asset(plugin / "editor/editor.asset.php", f"wphx-{SLUG}-editor")
     require(dependencies == expected_asset["dependencies"], f"the editor script depends on {dependencies}")

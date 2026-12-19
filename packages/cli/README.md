@@ -2916,9 +2916,9 @@ final class Site {
   `Blocks.deprecated(OldNote, {version: "1.0.0", save: ..., migrate: ...})`.
 - **The metadata.** `title`, `category` (a `BlockCategory` value, which may
   be written without its type, as `Text`), `description`, `icon`, `keywords`,
-  `version`, `supports`, `styles` ([Block styles](#block-styles)), and the
-  other fields of the Gutenberg block builder
-  (`packages/gutenberg`) go to `block.json`.
+  `version`, `supports`, `styles` ([Block styles](#block-styles)),
+  `variations` ([Block variations](#block-variations)), and the other fields
+  of the Gutenberg block builder (`packages/gutenberg`) go to `block.json`.
 
 Plain `wphx build` (and `check` and `build --dry-run`) then:
 
@@ -3734,8 +3734,8 @@ What checks it:
 - `packages/cli/scripts/test-editor-entry.py` compiles a plugin whose blocks
   hold blocks and checks each `block.json`'s relations and each view's
   `useInnerBlocksProps` call, from a helper too, against hand-written
-  expectations, and 44 compile errors about blocks that hold blocks at their
-  positions (of the test's 101), among them the bare names `Quote`, `Group`,
+  expectations, and 45 compile errors about blocks that hold blocks at their
+  positions (of the test's 155), among them the bare names `Quote`, `Group`,
   `Button`, `List` and `Image` beside plugin blocks of those names and each
   misuse of `ForeignBlock.named`;
 - `scripts/scaffold/test-plugin-inner-blocks.py` builds the six blocks of
@@ -3997,6 +3997,201 @@ Styles panel lists Plain and Framed with Plain chosen; choosing Framed adds
 `is-style-framed` to the block in the editor, in the stored post
 (`{"className":"is-style-framed"}`) and on the public page; and a badge left
 at the default stores no class, against hand-written markup.
+
+### Block variations
+
+A block's `variations` are ready-made versions of it that the editor offers:
+each sets some of the block's attributes, and may start the block with inner
+blocks. A panel whose default variation, a note panel, starts with a
+paragraph; a warning panel that the inserter and the toolbar's switcher offer;
+and a quiet panel that only the switcher offers:
+
+```haxe
+Blocks.staticBlock(Panel, {title: "Varied panel", category: Design,
+    allowedBlocks: [Paragraph, Heading],
+    variations: [
+        {name: "note", title: "Note panel", icon: "info", attributes: {tone: "note"},
+            innerBlocks: [Template.block(Paragraph)], isActive: ["tone"], isDefault: true},
+        {name: "warning", title: "Warning panel", icon: "warning", attributes: {tone: "warning", columns: 2},
+            innerBlocks: [Template.block(Heading), Template.block(Paragraph)],
+            scope: [Inserter, Transform], isActive: ["tone"]},
+        {name: "quiet", title: "Quiet panel", attributes: {tone: "quiet"}, scope: [Transform], isActive: ["tone"]}
+    ],
+    edit: PanelViews.edit, save: PanelViews.save})
+```
+
+`Panel` is the attributes class, with `tone = "plain"` and `columns = 1`.
+In `Site.hx`, write `Template.block` without an import, as `Paragraph` is
+written: the server compile also reads `Site.hx` and has no Gutenberg types,
+so importing `Template` there fails `wphx build` with `Type not found`.
+
+Variations set the attributes of one block. Block styles (`styles`, which
+`theme.json` calls style variations) only add `is-style-<name>`. Block
+transforms turn one block type into another; the `Transform` scope only lists
+a variation in this block's switcher. `isDefault: true` on an `Inserter`
+variation replaces the block's own inserter item.
+
+By hand that is `block.json`'s `variations`, or a `registerBlockVariation`
+call in the editor script for each variation:
+
+```json
+{ "variations": [
+  { "name": "note", "title": "Note panel", "icon": "info", "attributes": { "tone": "note" },
+    "innerBlocks": [ [ "core/paragraph" ] ], "isActive": [ "tone" ], "isDefault": true },
+  { "name": "warning", "title": "Warning panel", "icon": "warning", "attributes": { "tone": "warning", "columns": 2 },
+    "innerBlocks": [ [ "core/heading" ], [ "core/paragraph" ] ], "scope": [ "inserter", "transform" ], "isActive": [ "tone" ] }
+] }
+```
+
+```js
+registerBlockVariation( 'acme/panel', { name: 'quiet', title: 'Quiet panel', attributes: { tone: 'quiet' }, scope: [ 'transform' ], isActive: [ 'tone' ] } );
+```
+
+Neither is checked against the block before the editor runs, and each
+mistake fails without a word (read from the pinned Gutenberg; only the
+correct forms are tested in WordPress):
+
+- an attribute that the block does not have, such as `tones`, is dropped
+  when the variation is inserted (`__experimentalSanitizeBlockAttributes`);
+- a value of the wrong type, such as `columns: "2"`, is stored in the post,
+  and after a reload the block has its default instead, as the parser drops
+  a value whose type is not the attribute's;
+- an `isActive` attribute that the variation does not set never matches, so
+  the toolbar never shows the variation as active (`getActiveBlockVariation`);
+  of two variations whose `isActive` attributes have the same values, it
+  shows only the first; an array attribute matches only until a reload, as
+  the editor compares arrays by identity (`matchesAttributes`); and an
+  attribute of the local role, which WordPress does not save, matches only
+  until a reload too;
+- `innerBlocks` on a variation that only the toolbar's switcher offers are
+  never created, as the switcher sets only the attributes
+  (`onBlockVariationTransform`); and a template that the edit view locks
+  with `templateLock: All` or `ContentOnly` replaces a variation's inner
+  blocks with its own (`useInnerBlockTemplateSync`);
+- a misspelt scope, such as `"inserters"`, offers the variation nowhere;
+- of two variations with one name the editor keeps the first
+  (`getUniqueItemsByName`); and of two defaults without `isActive`, a block
+  that no variation matches shows the first as active in the inspector's
+  variation control (`getActiveBlockVariation` for the `transform` and
+  `block` scopes), while a variation picker takes the last
+  (`getDefaultBlockVariation`).
+
+Here each is a compile error. `attributes` are checked against the block's
+attributes class as `EditAttributes.set` checks a value; `innerBlocks` are
+`Template.block` entries, as a template's, under the same rule
+(`WPX6139`: each must be a block that `allowedBlocks` and `parent` let an
+author insert there; `WPX6137`: the block's edit view must show inner
+blocks); `scope` is a list of `VariationScope` values (`Inserter`, `Block`,
+`Transform`); and `isActive` names attributes. The other mistakes are
+`WPX6036`, at the variation or the value:
+
+- `variations` that is not an array literal (such as a PHP file's path,
+  which `block.json` also takes) or is empty;
+- a variation that is not an object literal, sets a key twice, lacks a
+  `name` or `title`, or has a key other than `name`, `title`, `description`,
+  `icon`, `attributes`, `innerBlocks`, `scope`, `isActive` and `isDefault`
+  (`category`, `keywords` and `example` are "not typed yet");
+- a `name`, `title`, `description` or `icon` that is not a non-empty string
+  literal, or is single-quoted with `$`; a blank title or description, or
+  one with a control character; an `icon` that is not a Dashicon-style name
+  (lowercase, with `-`);
+- in `attributes` and in the attributes of an `innerBlocks` entry: an
+  attribute that the block does not have (an attribute that a support adds,
+  such as `className`, gets its own message), one set twice, a value of
+  another type (an enum's fix names its constructors), `null`, a value that
+  is not a literal or an inline constant (`block.json` holds it as written),
+  a value with a type conversion or an untyped block anywhere in it, which
+  would skip the type check, and a value that comes out in `block.json` as
+  another type than the attribute's (a value checked against a weak type,
+  or an inline constant made with a conversion);
+- `innerBlocks` on a variation whose `scope` has no `Inserter`, and
+  `innerBlocks` that differ from a template locked with `templateLock: All`
+  or `ContentOnly`, written as a name, in the edit view of the block or of a
+  plugin block inside them: another block at some place, another number of
+  blocks, or blocks inside an entry that the template writes with an empty
+  list, which WordPress empties;
+- `scope` that is not an array literal, is empty, names a scope twice, or is
+  `[Block]` alone: `Block` is the variation picker of a block's placeholder,
+  which a WordPressHx block does not show, so the variation would be offered
+  nowhere;
+- `isActive` that is not an array of string literals or is empty; a name in
+  it written twice, that is not an attribute of the block, that the
+  variation's `attributes` do not set, that is an array attribute, or that
+  has the local role; and two variations whose `isActive` attributes are the
+  same and have the same values (the block toolbar, which reads the
+  variations of every scope, shows only the first);
+- a name written twice, two defaults without `isActive` whose scopes share
+  `Block` or `Transform` (a variation without `scope` has `Inserter` and
+  `Block`; defaults that share only `Inserter` are accepted, as the inserter
+  lists them all and leaves out the block), and an `isDefault` that is not
+  `true` or `false`.
+
+`block.json` gets the variations in the order written, with `isDefault`
+only on the default. An `innerBlocks` entry
+is WordPress's `[name]`, `[name, attributes]` or
+`[name, attributes, inner blocks]`. A value of an enum attribute is its
+`@:wpValue` string. WordPress registers the variations from `block.json`
+and gives them to the editor; it translates `title` and `description` with
+the block's text domain (`block-i18n.json`), not checked in WordPress.
+
+In the editor:
+
+- the inserter lists each variation whose `scope` has `Inserter` (a variation
+  without `scope` has `Inserter` and `Block`), and leaves out the block
+  itself when one of them is the default;
+- inserting a variation gives the block its `attributes` and creates its
+  `innerBlocks`;
+- the toolbar's block switcher is labelled with the title of the active
+  variation: the one whose `isActive` attributes all have the values that
+  its `attributes` set, the one with the most of them winning;
+- the switcher's menu offers the variations whose `scope` has `Transform`,
+  except the active one; choosing one sets its `attributes` and keeps the
+  blocks that the block holds;
+- `Block` is the scope of the variation picker that a block's placeholder
+  shows (`BlockVariationPicker`), which a WordPressHx block does not show
+  yet, so `Block` counts only beside `Inserter` or `Transform`.
+
+Limits:
+
+- `isActive` takes attribute names only: no function, and no path into an
+  object attribute such as `"query.postType"`;
+- a variation sets the block's own attributes only, not those that supports
+  add, such as `className`, `style` or `layout`;
+- the locked-template check reads a `templateLock` written as `All` or
+  `ContentOnly` on the call, not one held in a variable;
+- an `innerBlocks` entry gives no attributes to WordPress's blocks, and
+  holds only the plugin's blocks and WordPress's, as a template does;
+- no `category`, `keywords` or `example` (`wordpresshx-sdk-065.16`); no
+  `tr`, as WordPress translates `block.json` itself;
+- no variations for WordPress's or other plugins' blocks
+  (`registerBlockVariation` on a block that this plugin does not declare),
+  and no variations added at run time (`get_block_type_variations`);
+- in the inserter, an item whose icon is a Dashicon has the icon's glyph
+  first in its accessible name, as WordPress draws Dashicons with CSS
+  generated content; this is WordPress's behaviour for any Dashicon icon;
+- a dynamic block takes `variations` the same way, and its `block.json` is
+  checked; not checked in WordPress.
+
+What checks it: `packages/cli/scripts/test-editor-entry.py` (the
+`variations` of a static and a dynamic block in `block.json` against
+hand-written expectations, with string, number, boolean, enum and array
+values, inner blocks with and without attributes, and two defaults in the
+inserter, and 53 compile errors at their positions for the mistakes above)
+and, in WordPress 7.0, the `supports` lane
+(`scripts/scaffold/test-plugin-block-supports.py`) on a static panel with
+three variations, Note panel without a scope and the default, Warning panel
+for `Inserter` and `Transform`, and Quiet panel for `Transform` (all three
+`isActive: ["tone"]`):
+WordPress registers them and gives them to the editor, whose blocks store
+holds the three; the inserter, browsed and searched for "panel", lists Note
+panel and Warning panel, and not the block itself or Quiet panel; inserting
+Note panel gives a panel with its tone and a
+paragraph, and Warning panel one with its tone, two columns, a heading and a
+paragraph; the toolbar's switcher of the note panel is labelled Note panel
+and offers Warning panel and Quiet panel; choosing Quiet panel sets its tone
+and keeps the paragraph, and the switcher is then labelled Quiet panel and
+offers Warning panel; and the stored post, the reloaded editor and the public
+page hold both panels, against hand-written markup.
 
 ### Data from WordPress: loaders
 

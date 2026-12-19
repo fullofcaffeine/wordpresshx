@@ -743,6 +743,98 @@ Limits: a style's CSS goes in the block's `style` stylesheet (`inline_style`
 and `style_handle` are not typed); no styles for WordPress's or other
 plugins' blocks.
 
+### Block variations
+
+`variations` of a block declaration is `block.json`'s `variations`
+(`BlockVariations`): an array literal of `{name, title, description, icon,
+attributes, innerBlocks, scope, isActive, isDefault}`, written to
+`block.json` in the order written, with `isDefault` only on the default.
+
+```haxe
+variations: [
+    {name: "note", title: "Note panel", icon: "info", attributes: {tone: "note"},
+        innerBlocks: [Template.block(Paragraph)], isActive: ["tone"], isDefault: true},
+    {name: "quiet", title: "Quiet panel", attributes: {tone: "quiet"}, scope: [Transform], isActive: ["tone"]}
+]
+```
+
+Each value in `attributes` is typed against the block's attributes class, as
+`EditAttributes.set` types a value, and must be a literal or an inline
+constant; an enum attribute takes a constructor, such as `accent: Alert`;
+`block.json` gets its `@:wpValue` string. `innerBlocks`
+are `Template.block` entries, written as WordPress's `[name, attributes,
+inner blocks]` arrays, and checked by the template rules (`WPX6136`,
+`WPX6137`, `WPX6139`). `scope` is a list of `VariationScope` values:
+`Inserter` (the inserter), `Block` (the variation picker of a block's
+placeholder) and `Transform` (the toolbar's block switcher); a variation
+without `scope` has `Inserter` and `Block`. The editor reads them as the
+pinned Gutenberg (a2a354cf) does: the inserter lists the variations of the
+`inserter` scope and leaves out the block when one of them is the default
+(`getInserterItems`); the active variation, whose title labels the toolbar's
+switcher, is the one whose `isActive` attributes all have the values that its
+`attributes` set, the most of them winning (`getActiveBlockVariation`).
+`variations` is among the profile's allowed metadata keys, as the pinned
+`block.json` schema lists it.
+
+In the module of `WordPress.plugin` (`Site.hx`), write `Template.block`
+without an import, as `Paragraph` is written: the server compile also reads
+that module and has no Gutenberg types, so importing `Template` there fails
+`wphx build` with `Type not found`. Block metadata reads `Template.block` by
+how it is written.
+
+| Code | Mistake |
+| --- | --- |
+| `WPX6036` | One of the mistakes listed below the table. |
+
+`WPX6036` for `variations`:
+
+- `variations` that is not an array literal (`block.json` also takes a PHP
+  file's path, which WordPressHx does not) or is empty;
+- a variation that is not an object literal, sets a key twice, or lacks a
+  `name` or `title`;
+- a key other than `name`, `title`, `description`, `icon`, `attributes`,
+  `innerBlocks`, `scope`, `isActive` and `isDefault`; `category`,
+  `keywords` and `example` are "not typed yet";
+- a `name`, `title`, `description` or `icon` that is not a non-empty string
+  literal, or is single-quoted with `$`; a blank title or description, or
+  one with a control character; an `icon` that is not a Dashicon-style name;
+- in `attributes`, and in the attributes of an `innerBlocks` entry of a
+  plugin block: an attribute that the block does not have (one that a
+  support adds, such as `className`, is named as such), one set twice, a
+  value of another type, `null`, a value that is not a literal or an inline
+  constant, a value with a type conversion or an untyped block in it, and a
+  value that comes out in `block.json` as another type than the attribute's;
+- `attributes` that is not an object literal;
+- `innerBlocks` on a variation whose `scope` has no `Inserter` (the switcher
+  sets only attributes, and the placeholder's picker is not wrapped), and
+  `innerBlocks` that differ from a template that the edit view of the block,
+  or of a plugin block inside them, locks with `templateLock: All` or
+  `ContentOnly` (the editor makes them follow the template; an entry that
+  the template writes with an empty list is emptied);
+- `scope` that is not an array literal, is empty, names a scope twice,
+  names something that is not a `VariationScope`, or is `[Block]` alone
+  (a WordPressHx block shows no variation picker, so the variation would be
+  offered nowhere);
+- `isActive` that is not an array of string literals or is empty; a name in
+  it written twice, that is not an attribute of the block, that the
+  variation's `attributes` do not set (it would never match), that is an
+  array attribute (the editor compares arrays by identity, so it stops
+  matching after a reload), or that has the local role (not saved); and two
+  variations with the same `isActive` attributes and the same values for
+  them (the block toolbar would show only the first as active);
+- a name written twice, two defaults without `isActive` whose scopes share
+  `Block` or `Transform` (the editor shows the first as active when no
+  variation matches, and a variation picker takes the last), and an
+  `isDefault` that is not `true` or `false`.
+
+Limits: `isActive` takes attribute names only (no function, no
+`"query.postType"` path); a variation sets only the block's own attributes,
+not those that supports add, such as `className` or `style`; an
+`innerBlocks` entry gives no attributes to WordPress's blocks; no
+`category`, `keywords` or `example` (`wordpresshx-sdk-065.16`); no variations
+for WordPress's or other plugins' blocks; and no WordPressHx block shows the
+`Block` scope's picker yet.
+
 ## Typed editor plugins and SlotFill
 
 SDK-063 adds a Haxe-only editor extension on the same exact WordPress 7.0

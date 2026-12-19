@@ -121,6 +121,9 @@ class BlockEmitter {
 		if (draft.styles != null) {
 			fields.push(field("styles", draft.styles));
 		}
+		if (draft.variations != null) {
+			fields.push(field("variations", draft.variations));
+		}
 		for (assetField in assetFields(draft.assets)) {
 			fields.push(assetField);
 		}

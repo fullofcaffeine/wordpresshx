@@ -76,7 +76,9 @@ class BlockAttributeDeriver {
 				selector: selector,
 				htmlAttribute: htmlAttribute,
 				role: role,
-				defaultValue: deriveDefault(field, initializer, attributeType)
+				defaultValue: deriveDefault(field, initializer, attributeType),
+				fieldType: field.type,
+				enumNames: valueNames(field.type, attributeType, field.pos)
 			});
 		}
 		if (attributes.length == 0) {
@@ -106,6 +108,22 @@ class BlockAttributeDeriver {
 				};
 			case TEnum(reference, _): enumType(reference.get(), position);
 			case other: fail("WPX6015", "unsupported block attribute type " + TypeTools.toString(other), position);
+		};
+	}
+
+	/**
+		The `@:wpValue` string of each enum constructor that a value of the
+		attribute may hold, by name: the attribute's own enum, or the enum of
+		its array's items.
+	**/
+	static function valueNames(type:Type, attributeType:AttributeType, position:Position):Map<String, String> {
+		return switch Context.follow(type) {
+			case TInst(_.get().name => "Array", [item]):
+				switch Context.follow(item) {
+					case TEnum(reference, _): enumType(reference.get(), position).enumNames;
+					case _: [];
+				}
+			case _: attributeType.enumNames;
 		};
 	}
 
@@ -203,6 +221,42 @@ class BlockAttributeDeriver {
 					" must be a literal or an inline constant: a string, number, Bool, enum constructor, or array of strings, numbers or Bools",
 					expression.pos);
 		};
+	}
+
+	/**
+		The JSON of a value typed against an attribute, such as one that a
+		block variation sets: a literal or an inline constant, which Haxe
+		replaces with its literal value, a negative number, an array of them,
+		or an enum constructor, as its `@:wpValue` string (`enumNames`). Null
+		for another expression, or a number that JSON cannot hold.
+	**/
+	public static function literalJson(expression:TypedExpr, enumNames:Map<String, String>):Null<JsonValue> {
+		return switch expression.expr {
+			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, null): literalJson(inner, enumNames);
+			case TConst(TString(value)): StringValue(value);
+			case TConst(TInt(value)): NumberValue(Std.string(value));
+			case TConst(TFloat(value)): finiteNumber(value, "");
+			case TConst(TBool(value)): BoolValue(value);
+			case TUnop(OpNeg, false, {expr: TConst(TInt(value))}): NumberValue(Std.string(-value));
+			case TUnop(OpNeg, false, {expr: TConst(TFloat(value))}): finiteNumber(value, "-");
+			case TArrayDecl(values):
+				final items:Array<JsonValue> = [];
+				for (value in values) {
+					final item = literalJson(value, enumNames);
+					if (item == null) {
+						return null;
+					}
+					items.push(item);
+				}
+				ArrayValue(items);
+			case TField(_, FEnum(_, constructor)) if (enumNames.exists(constructor.name)): StringValue(enumNames.get(constructor.name));
+			case _: null;
+		};
+	}
+
+	static function finiteNumber(literal:String, sign:String):Null<JsonValue> {
+		final value = Std.parseFloat(sign + literal.split("_").join(""));
+		return Math.isFinite(value) ? NumberValue(Std.string(value)) : null;
 	}
 
 	/**

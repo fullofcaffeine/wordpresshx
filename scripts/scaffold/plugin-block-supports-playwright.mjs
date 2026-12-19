@@ -33,7 +33,15 @@
 //   lists Plain and Framed, Plain chosen while the block has no is-style-
 //   class; choosing Framed adds is-style-framed to the block in the editor,
 //   in its stored className and saved class, and on the public page, and the
-//   badge left at the default stores no class.
+//   badge left at the default stores no class;
+// - two panels (variations: note, the default; warning, for the inserter and
+//   transforms; quiet, for transforms):
+//   the inserter lists Note panel and Warning panel, not the block itself;
+//   inserting each gives its tone, its columns and its inner blocks; the
+//   toolbar's switcher is labelled with the active variation and offers the
+//   other transform variations; choosing Quiet panel there sets its tone and
+//   keeps the panel's blocks; the stored post, the reloaded editor and the
+//   public page hold the panels.
 //
 // Expected markup is written by hand from Gutenberg's serializer: a block is
 // `<!-- wp:name attributes -->\n` + its HTML + `\n<!-- /wp:name -->`; inner
@@ -59,6 +67,7 @@ const row = "typed-supports/row";
 const gallery = "typed-supports/gallery";
 const box = "typed-supports/box";
 const badge = "typed-supports/badge";
+const panel = "typed-supports/panel";
 
 const paragraphBlock = (text) => `<!-- wp:paragraph -->\n<p>${text}</p>\n<!-- /wp:paragraph -->`;
 const rowContent =
@@ -85,6 +94,18 @@ const badgeNode = (className) => ({ name: badge, attributes: className === undef
 const plainBadge = '<!-- wp:typed-supports/badge -->\n<span class="wp-block-typed-supports-badge badge">Badge</span>\n<!-- /wp:typed-supports/badge -->';
 const framedBadgeHtml = '<span class="wp-block-typed-supports-badge badge is-style-framed">Badge</span>';
 const framedBadge = `<!-- wp:typed-supports/badge {"className":"is-style-framed"} -->\n${framedBadgeHtml}\n<!-- /wp:typed-supports/badge -->`;
+// The panels: the comment holds the attributes that differ from their defaults, in the order of the block's attributes
+// (columns, tone); WordPress's heading saves an empty h2 with its class.
+const headingNode = () => ({ name: "core/heading", attributes: {}, inner: [] });
+const panelNode = (columns, tone, inner) => ({ name: panel, attributes: { columns, tone }, inner });
+const panelTitles = ["Note panel", "Warning panel", "Quiet panel"];
+const quietPanel =
+  `<!-- wp:typed-supports/panel {"tone":"quiet"} -->\n<div class="wp-block-typed-supports-panel panel">${paragraphBlock("Note")}</div>\n` +
+  "<!-- /wp:typed-supports/panel -->";
+const warningPanel =
+  '<!-- wp:typed-supports/panel {"columns":2,"tone":"warning"} -->\n<div class="wp-block-typed-supports-panel panel">' +
+  `<!-- wp:heading -->\n<h2 class="wp-block-heading"></h2>\n<!-- /wp:heading -->\n\n${paragraphBlock("Careful")}</div>\n` +
+  "<!-- /wp:typed-supports/panel -->";
 
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -199,11 +220,22 @@ async function openInserter() {
   await search.waitFor({ state: "visible" });
 }
 
-/** Pick the block `title` in the open inserter: the first result of that name, as a search lists blocks before patterns. */
+/** The text `text`, whole, as a regular expression. */
+const whole = (text) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+
+/**
+	Pick the block `title` in the open inserter: the first block of that title, as a search lists blocks before
+	patterns. The block is found by its title, not its accessible name: an item whose icon is a Dashicon, such as a
+	variation's `icon: "info"`, has the icon's glyph first in its name, as WordPress draws Dashicons with CSS generated
+	content, which Chromium counts in the name.
+**/
 async function pick(title) {
   await search.fill("");
   await search.fill(title);
-  const option = page.getByRole("option", { name: title, exact: true }).first();
+  const option = page
+    .getByRole("option")
+    .filter({ has: page.locator(".block-editor-block-types-list__item-title", { hasText: whole(title) }) })
+    .first();
   await option.waitFor({ state: "visible", timeout: 15_000 });
   await option.click();
 }
@@ -429,11 +461,106 @@ const badgeClasses = {
 // packages/block-editor/src/hooks/block-style-variation.js); it is not stored.
 assert.deepEqual(badgeClasses, { plain: [], framed: ["is-style-framed", `is-style-framed-${framedId}`] });
 
+// The panels: block variations, as the pinned Gutenberg offers them. The inserter lists the variations of the inserter
+// scope, a variation without scope among them, and not the block itself, which the default variation replaces
+// (getInserterItems); inserting one gives the block its attributes and creates its inner blocks (getItemFromVariation).
+// The editor's blocks store holds the three variations of block.json, in its order.
+const registeredVariations = await page.evaluate(
+  (name) => (window.wp.data.select("core/blocks").getBlockVariations(name) ?? []).map((variation) => variation.name),
+  panel,
+);
+assert.deepEqual(registeredVariations, ["note", "warning", "quiet"]);
+/**
+	The panel items of the open inserter's list, in its order (the titles of the panel's variations and of the block
+	itself), once the list holds every title of `present` and, when it is given, not `absent`. The list renders its
+	categories one after another (useAsyncList in BlockTypesTab), so a title of the first category is there before the
+	Design category, which holds the panels.
+**/
+async function listedPanels(present, absent) {
+  const titles = () =>
+    page.evaluate(() => [...document.querySelectorAll(".block-editor-block-types-list__item-title")].map((title) => title.textContent.trim()));
+  const ready = (listed) => present.every((title) => listed.includes(title)) && (absent === undefined || !listed.includes(absent));
+  await page
+    .waitForFunction(
+      ([want, without]) => {
+        const listed = [...document.querySelectorAll(".block-editor-block-types-list__item-title")].map((title) => title.textContent.trim());
+        return want.every((title) => listed.includes(title)) && (without === null || !listed.includes(without));
+      },
+      [present, absent ?? null],
+      { timeout: 15_000 },
+    )
+    .catch(() => undefined);
+  const listed = await titles();
+  assert.ok(ready(listed), `the inserter lists ${JSON.stringify(listed)}`);
+  return listed.filter((title) => [...panelTitles, "Varied panel"].includes(title));
+}
+await page.evaluate(() => window.wp.data.dispatch("core/block-editor").clearSelectedBlock());
+await openInserter();
+// Without a search the inserter lists every block it may insert here, the panel's items in the Design category, which
+// it renders at once: had it listed the block or another variation, it would be there with them.
+await search.fill("");
+const browsedPanels = await listedPanels(["Paragraph", "Note panel", "Warning panel"]);
+// A search matches a variation by its title (getItemSearchRank); WordPress's paragraph does not match "panel".
+await search.fill("panel");
+const searchedPanels = await listedPanels(["Note panel", "Warning panel"], "Paragraph");
+const inserterPanels = { browsed: browsedPanels, searched: searchedPanels };
+assert.deepEqual(inserterPanels, { browsed: ["Note panel", "Warning panel"], searched: ["Note panel", "Warning panel"] });
+await pick("Note panel");
+await page.evaluate(() => window.wp.data.dispatch("core/block-editor").clearSelectedBlock());
+await openInserter();
+await pick("Warning panel");
+const before = [rowNode("One", "Two"), galleryNode("A", "B", "C"), boxNode(boxStyle), badgeNode(), badgeNode("is-style-framed")];
+await holds([...before, panelNode(1, "note", [paragraphNode("")]), panelNode(2, "warning", [headingNode(), paragraphNode("")])]);
+const [, , , , , [notePanelId, [[noteParagraphId]]], [warningPanelId, [, [warningParagraphId]]]] = await ids();
+await fill([noteParagraphId, warningParagraphId], ["Note", "Careful"]);
+await holds([...before, panelNode(1, "note", [paragraphNode("Note")]), panelNode(2, "warning", [headingNode(), paragraphNode("Careful")])]);
+
+/**
+	The block toolbar's switcher for the block `clientId`: its label, the title of the active variation, which is the
+	one whose isActive attributes the block has (getActiveBlockVariation, useBlockDisplayTitle), and the panel variations
+	that its "Transform to" menu offers: those of the transform scope but the active one (useBlockVariationTransforms).
+	The menu stays open.
+**/
+async function switcher(clientId) {
+  await select(clientId);
+  const toggle = page.locator(".block-editor-block-toolbar .block-editor-block-switcher").getByRole("button").first();
+  await toggle.waitFor({ state: "visible", timeout: 15_000 });
+  const label = await toggle.getAttribute("aria-label");
+  await toggle.click();
+  const menu = page.locator(".block-editor-block-switcher__popover");
+  await menu.getByRole("menuitem").first().waitFor({ state: "visible", timeout: 15_000 });
+  const offered = (await menu.getByRole("menuitem").allTextContents()).map((text) => text.trim()).filter((text) => panelTitles.includes(text));
+  return { label, offered, menu };
+}
+async function closeSwitcher(menu) {
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "hidden", timeout: 15_000 });
+}
+const noteSwitcher = await switcher(notePanelId);
+const switchers = [{ label: noteSwitcher.label, offered: noteSwitcher.offered }];
+assert.deepEqual(switchers[0], { label: "Note panel", offered: ["Warning panel", "Quiet panel"] });
+// Choosing a variation there sets its attributes and leaves the blocks the panel holds.
+// The item is found by its text, as an option of the inserter is (pick): its Dashicon's glyph starts its name.
+await noteSwitcher.menu.getByRole("menuitem").filter({ hasText: whole("Quiet panel") }).click();
+await holds([...before, panelNode(1, "quiet", [paragraphNode("Note")]), panelNode(2, "warning", [headingNode(), paragraphNode("Careful")])]);
+for (const [clientId, expected] of [
+  [notePanelId, { label: "Quiet panel", offered: ["Warning panel"] }],
+  [warningPanelId, { label: "Warning panel", offered: ["Quiet panel"] }],
+]) {
+  const open = await switcher(clientId);
+  switchers.push({ label: open.label, offered: open.offered });
+  assert.deepEqual(switchers[switchers.length - 1], expected);
+  await closeSwitcher(open.menu);
+}
+
 const postId = await publish();
 const post = await save(postId);
-assert.equal(post.content, `${rowContent}\n\n${galleryContent}\n\n${boxContent}\n\n${plainBadge}\n\n${framedBadge}`);
+assert.equal(
+  post.content,
+  `${rowContent}\n\n${galleryContent}\n\n${boxContent}\n\n${plainBadge}\n\n${framedBadge}\n\n${quietPanel}\n\n${warningPanel}`,
+);
 await openEditor(`/wp-admin/post.php?post=${postId}&action=edit`);
-await holds([rowNode("One", "Two"), galleryNode("A", "B", "C"), boxNode(boxStyle), badgeNode(), badgeNode("is-style-framed")]);
+await holds([...before, panelNode(1, "quiet", [paragraphNode("Note")]), panelNode(2, "warning", [headingNode(), paragraphNode("Careful")])]);
 
 // The public page.
 const html = await publicPage(post.link);
@@ -470,6 +597,11 @@ assert.ok(
 assert.ok(html.includes(boxHtml), `the page lacks the box: ${html.match(/<p class="wp-block-typed-supports-box[^>]*>/)}`);
 const pageBadges = html.match(/<span class="wp-block-typed-supports-badge[^"]*">Badge<\/span>/g);
 assert.deepEqual(pageBadges, ['<span class="wp-block-typed-supports-badge badge">Badge</span>', framedBadgeHtml]);
+const pagePanels = html.match(/<div class="wp-block-typed-supports-panel[^"]*">.*?<\/div>/g);
+assert.deepEqual(pagePanels, [
+  '<div class="wp-block-typed-supports-panel panel"><p class="wp-block-paragraph">Note</p></div>',
+  '<div class="wp-block-typed-supports-panel panel"><h2 class="wp-block-heading"></h2><p class="wp-block-paragraph">Careful</p></div>',
+]);
 
 assert.deepEqual(pageErrors, [], "the editor raised page errors");
 assert.deepEqual(consoleMessages, [], "the console logged errors or warnings");
@@ -484,6 +616,7 @@ fs.writeFileSync(
     galleryWidths: widths,
     spacingControls: sides,
     styles: { before: stylesBefore, after: stylesAfter, classes: badgeClasses },
+    variations: { inserter: inserterPanels, switchers },
     rowContainer,
     galleryContainer,
     outcome: "passed",
