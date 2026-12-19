@@ -11,6 +11,8 @@ declare(strict_types=1);
 //   adopt                    a draft task of the administrator whose estimate
 //                            row holds 3000000000, outside the Int range, as a
 //                            key adopted with @:key may hold from before
+//   chore                    a draft chore of the administrator whose effort is
+//                            2147483647, the largest Int
 //   registered               the plugin's filters of the editor settings and of
 //                            its post types' REST updates
 //   settings <login> <post>  the plugin's key of the block editor settings that
@@ -22,8 +24,8 @@ declare(strict_types=1);
 //   edges                    what the generated settings filter returns when
 //                            WordPress's arguments are not what it passes
 
-if ($argc < 2 || !in_array($argv[1], array('prepare', 'adopt', 'registered', 'settings', 'read', 'edges'), true)) {
-    fwrite(STDERR, "usage: plugin-meta-panel-wordpress.php prepare|adopt|registered|settings <login> <post>|read <post>|edges\n");
+if ($argc < 2 || !in_array($argv[1], array('prepare', 'adopt', 'chore', 'registered', 'settings', 'read', 'edges'), true)) {
+    fwrite(STDERR, "usage: plugin-meta-panel-wordpress.php prepare|adopt|chore|registered|settings <login> <post>|read <post>|edges\n");
     exit(2);
 }
 
@@ -40,6 +42,7 @@ $mode = $argv[1];
 $keys = array(
     'task_panel_task' => array('_task_panel_due', '_task_panel_done', '_task_panel_estimate'),
     'task_panel_review' => array('_task_panel_score'),
+    'task_panel_chore' => array('_task_panel_room', '_task_panel_effort', '_task_panel_urgent', '_task_panel_archived'),
 );
 $settingsKey = 'wphx_task_panel_post_meta';
 $bridge = 'Task\\Panel\\PrivateBridge';
@@ -97,6 +100,26 @@ if ($mode === 'adopt') {
     );
     wp_cache_delete($postId, 'post_meta');
     echo wp_json_encode(array('post' => $postId, 'rows' => get_metadata_raw('post', $postId, '_task_panel_estimate')), JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+if ($mode === 'chore') {
+    $postId = wp_insert_post(
+        array(
+            'post_type' => 'task_panel_chore',
+            'post_title' => 'Largest chore',
+            'post_status' => 'draft',
+            'post_author' => get_user_by('login', 'wordpresshx_admin')->ID,
+        ),
+        true
+    );
+    if (is_wp_error($postId)) {
+        fwrite(STDERR, $postId->get_error_message() . "\n");
+        exit(1);
+    }
+    // Through the plugin's sanitize callback, which keeps a value in the Int range.
+    update_post_meta($postId, '_task_panel_effort', 2147483647);
+    echo wp_json_encode(array('post' => $postId, 'rows' => get_metadata_raw('post', $postId, '_task_panel_effort')), JSON_UNESCAPED_SLASHES), "\n";
     exit(0);
 }
 

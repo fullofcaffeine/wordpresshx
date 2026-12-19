@@ -63,6 +63,12 @@ private typedef BoolFieldProps = {
 	final set:Bool->Void;
 }
 
+/** A node with a key, for a component of the plugin's own, whose props have none. */
+private typedef KeyedProps = {
+	@:optional final key:ReactKey;
+	final children:ReactNode;
+}
+
 /**
 	A panel of the block editor's Document settings that edits typed post
 	meta of one post type, registered as one plugin of WordPress's editor
@@ -76,7 +82,9 @@ private typedef BoolFieldProps = {
 	the user may write no field. Each field edits the post's meta through
 	core-data, so an edit is an undo level of the editor and is saved with
 	the post. A `String` is a text field, an `Int` a number field from
-	-2147483648 to 2147483647, and a `Bool` a toggle.
+	-2147483648 to 2147483647, and a `Bool` a toggle; with `controls`
+	(`registerWithControls`), a field may have no control instead, or a
+	component of the plugin's own that receives its `MetaControl`.
 **/
 class PostMetaPanel {
 	/** The smallest and largest `Int` that WordPress stores for a field, as the meta's REST schema allows. */
@@ -97,6 +105,26 @@ class PostMetaPanel {
 			fields:Array<PostMetaField<Meta>>):RegisteredEditorPlugin {
 		// Its own component, so its hooks run in the same order on every render, whichever post type the editor shows.
 		final Panel = () -> panel(postType, title, access, fields);
+		return EditorPlugins.register(name, () -> {
+			final shown = CurrentPost.isType(postType);
+			return <if {shown}>
+				<Panel />
+			<else>
+				<></>
+			</if>;
+		});
+	}
+
+	/**
+		Register the panel as `register` does, with each field of `fields`
+		shown as it says: with the panel's own control, with none, or with a
+		component of the plugin's own. `wphx build` writes this call for a
+		panel with `controls` and `register` for one without, whose code
+		stays apart so that a panel without `controls` keeps its script.
+	**/
+	public static function registerWithControls<Settings, Meta:{}>(name:PluginName, postType:PostTypeName, title:String,
+			access:Settings->Null<PostMetaAccess>, fields:Array<PostMetaControl<Meta>>):RegisteredEditorPlugin {
+		final Panel = () -> controlledPanel(postType, title, access, fields);
 		return EditorPlugins.register(name, () -> {
 			final shown = CurrentPost.isType(postType);
 			return <if {shown}>
@@ -192,6 +220,131 @@ class PostMetaPanel {
 			}
 		}
 		return left;
+	}
+
+	/**
+		`panel` for fields with controls: the same reads in the same order, and
+		a control for each field that has one and that the user may write. A
+		field without a control still counts for `leftOut`, as its value is in
+		each edit; a panel whose writable fields have no control is not shown.
+	**/
+	static function controlledPanel<Settings, Meta:{}>(postType:PostTypeName, title:String, access:Settings->Null<PostMetaAccess>,
+			fields:Array<PostMetaControl<Meta>>):ReactNode {
+		final settings:Settings = EditorSettings.current();
+		final meta = EntityProp.ofPost(postType, "meta");
+		final id = EntityProp.ofPost(postType, "id");
+		final writable = writableKeys(access(settings), id.first);
+		final record = meta.first;
+		final edit = meta.second;
+		final shown = [
+			for (field in fields)
+				if (hasControl(field) && writable.indexOf(keyOf(fieldOf(field))) >= 0) field
+		];
+		final left = record == null ? {} : leftOut([for (field in fields) fieldOf(field)], record);
+		final nodes = record == null ? [] : [for (field in shown) controlOf(field, record, left, edit)];
+		return <if {nodes.length > 0}>
+			<PluginDocumentSettingPanel name="meta" title={title}>
+				{nodes}
+			</PluginDocumentSettingPanel>
+		<else>
+			<></>
+		</if>;
+	}
+
+	static function hasControl<Meta>(field:PostMetaControl<Meta>):Bool {
+		return switch field {
+			case Omitted(_): false;
+			case Generated(_) | OwnText(_, _, _, _, _, _) | OwnInt(_, _, _, _, _, _) | OwnBool(_, _, _, _, _, _): true;
+		};
+	}
+
+	/** The field itself, for its key and for `leftOut`, which read only its key and its value. */
+	static function fieldOf<Meta>(field:PostMetaControl<Meta>):PostMetaField<Meta> {
+		return switch field {
+			case Generated(field) | Omitted(field): field;
+			case OwnText(key, label, initial, read, write, _): TextMeta(key, label, initial, read, write);
+			// The help text shows only in the panel's own number field.
+			case OwnInt(key, label, initial, read, write, _): IntMeta(key, label, initial, "", read, write);
+			case OwnBool(key, label, initial, read, write, _): BoolMeta(key, label, initial, read, write);
+		};
+	}
+
+	/**
+		The control of a field: the panel's own (`bind`, `control`), none for
+		a hidden field, or the plugin's component with the field's
+		`MetaControl`. An edit passes the whole meta record, as `bind`'s do.
+	**/
+	static function controlOf<Meta:{}>(field:PostMetaControl<Meta>, record:Meta, left:{}, edit:Meta->Void):ReactNode {
+		final change = (next:Meta) -> edit(NativeObject.assign({}, record, left, next));
+		return switch field {
+			case Generated(field): control(bind(field, record, left, edit));
+			case Omitted(_): null;
+			case OwnText(key, label, initial, read, write, view):
+				ownText(key, metaControl(label, read(record), initial, isText, value -> change(write(value))), view);
+			case OwnInt(key, label, initial, read, write, view):
+				ownInt(key, metaControl(label, read(record), initial, isWholeNumber, value -> change(write(value))), view);
+			case OwnBool(key, label, initial, read, write, view):
+				ownBool(key, metaControl(label, read(record), initial, isFlag, value -> change(write(value))), view);
+		};
+	}
+
+	/**
+		A field's `MetaControl`: the stored value when `accepts` takes it, else
+		the field's default, and a `set` that writes only a value that
+		`accepts` takes.
+	**/
+	static function metaControl<T>(label:String, stored:Null<T>, initial:T, accepts:Null<T>->Bool, write:T->Void):MetaControl<T> {
+		final value:T = stored != null && accepts(stored) ? stored : initial;
+		return {
+			value: value,
+			set: next -> if (accepts(next)) write(next),
+			label: label
+		};
+	}
+
+	/**
+		The plugin's component of a `String` field, rendered as its own
+		component, so that it may call hooks, with the field's `MetaControl`.
+		`ownInt` and `ownBool` are the same for the other types: the HXX checks
+		of Genes refuse a prop whose type is a type parameter of the function
+		that renders it (wordpresshx-g4.17).
+	**/
+	static function ownText(key:String, control:MetaControl<String>, view:MetaControl<String>->ReactNode):ReactNode {
+		final View = view;
+		return <Keyed key={key}>
+			<View label={control.label} set={control.set} value={control.value} />
+		</Keyed>;
+	}
+
+	static function ownInt(key:String, control:MetaControl<Int>, view:MetaControl<Int>->ReactNode):ReactNode {
+		final View = view;
+		return <Keyed key={key}>
+			<View label={control.label} set={control.set} value={control.value} />
+		</Keyed>;
+	}
+
+	static function ownBool(key:String, control:MetaControl<Bool>, view:MetaControl<Bool>->ReactNode):ReactNode {
+		final View = view;
+		return <Keyed key={key}>
+			<View label={control.label} set={control.set} value={control.value} />
+		</Keyed>;
+	}
+
+	static function Keyed(props:KeyedProps):ReactNode {
+		return props.children;
+	}
+
+	static function isText(value:Null<String>):Bool {
+		return Std.isOfType(value, String);
+	}
+
+	/** Whether `value` is a whole number from -2147483648 to 2147483647: Haxe's `Int` check in JavaScript. */
+	static function isWholeNumber(value:Null<Int>):Bool {
+		return Std.isOfType(value, Int);
+	}
+
+	static function isFlag(value:Null<Bool>):Bool {
+		return Std.isOfType(value, Bool);
 	}
 
 	static function control(field:BoundField):ReactNode {

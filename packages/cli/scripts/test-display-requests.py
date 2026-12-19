@@ -91,6 +91,12 @@ type and a taxonomy, in both of wphx's compiles of it:
   sidebar's view while `Editor.store()` has no arguments, answers in the
   editor compiles.
 
+In shop.ControlsSite, a hover on `Hidden` in a meta panel's `controls` finds
+the `PanelControl` constant in the server compile and in the editor
+extensions script's compile, and a hover on a control finds the component
+with its `MetaControl<Int>` in the editor extensions script's compile, and
+nothing in the server compile, which types no control.
+
 With the wphx entry as its argument (packages/cli/build/wphx.js, or the
 build in scripts/scaffold/test-production.sh), it also asks about the hooks
 plugin through only the editor configuration that wphx writes
@@ -290,7 +296,7 @@ def typing_arguments(plan: Path, retype: bool = True) -> list[str]:
     ]
 
 
-def shop_server_arguments(plan: Path) -> list[str]:
+def shop_server_arguments(plan: Path, entry_point: str = "shop.Site") -> list[str]:
     """wphx's typing compile of test/editor-entry, with the markup and editor packages as CompilerRunner.serverArguments gives them."""
     return [
         "-cp",
@@ -304,7 +310,7 @@ def shop_server_arguments(plan: Path) -> list[str]:
         "-D",
         f"wordpress-hx-plan-output={plan}",
         "-D",
-        "wordpress-hx-entry-point=shop.Site",
+        f"wordpress-hx-entry-point={entry_point}",
         "--macro",
         "wordpresshx.WordPress.retypeProjectSources()",
         "-cp",
@@ -317,7 +323,7 @@ def shop_server_arguments(plan: Path) -> list[str]:
         "wordpresshx.WordPress.stubPackage('shop.editor')",
         "-cp",
         "src",
-        "shop.Site",
+        entry_point,
         "--no-output",
     ]
 
@@ -596,6 +602,7 @@ def main() -> None:
         plan = scratch / "plugin-plan.json"
         check_hooks(requests, Compile("haxe", lambda retype: typing_arguments(plan, retype), ROOT, SITE), plan)
         check_blocks(requests, scratch)
+        check_meta_panel_controls(requests, scratch)
         if wphx is not None:
             project = generated_project(wphx, scratch / "generated")
             check_generated(requests, project)
@@ -701,6 +708,33 @@ def check_hooks(requests: Requests, probe: Compile, plan: Path, prefix: str = ""
     exists = plan.exists()
     requests.expect(prefix + "no display request writes the plugin plan", exists, False, "")
     requests.diagnostics(probe, prefix)
+
+
+def check_meta_panel_controls(requests: Requests, scratch: Path) -> None:
+    """`Editor.metaPanel`'s `controls` in shop.ControlsSite: `Hidden` in both compiles, a control in the editor's only."""
+    site = SHOP / "src/shop/ControlsSite.hx"
+    source = site.read_text(encoding="utf-8")
+    controls = "controls: {place: ErrandControls.place, minutes: ErrandControls.minutes, archived: Hidden}"
+    plan = scratch / "controls-plan.json"
+    server = Compile("haxe", lambda retype: shop_server_arguments(plan, "shop.ControlsSite"), SHOP, site)
+    editor_entry = load_editor_entry_test()
+    api = scratch / "controls-api"
+    shutil.copytree(API, api)
+    output = scratch / "controls-extensions"
+    (output / "tsx").mkdir(parents=True)
+    (output / "metadata").mkdir()
+    extensions = Compile(editor_entry.lix_haxe(), lambda retype: editor_entry.arguments("shop.ControlsSite", api, output, True), GUTENBERG, site)
+    for compile, label in ((server, "server compile"), (extensions, "editor extensions compile")):
+        requests.hover(compile, f"{label}: hover on `Hidden` in a meta panel's controls", at(controls, "Hidden", 2, source), ("Hidden", "wordpresshx.PanelControl"))
+    requests.nothing(server, "server compile: hover on a meta panel's control", at(controls, "ErrandControls.minutes", 16, source))
+    requests.hover(
+        extensions,
+        "editor extensions compile: hover on a meta panel's control",
+        at(controls, "ErrandControls.minutes", 16, source),
+        ("minutes", "(control:wordpress.hx.gutenberg.editor.MetaControl<Int>) -> wordpress.hx.gutenberg.browser.BrowserNode"),
+    )
+    exists = plan.exists()
+    requests.expect("server compile: no display request about controls writes the plugin plan", exists, False, "")
 
 
 def check_blocks(requests: Requests, scratch: Path) -> None:
