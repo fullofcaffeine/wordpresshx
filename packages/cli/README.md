@@ -5273,12 +5273,29 @@ has (`do_not_allow`), or that WordPress checks for one object (`edit_post`)
 is a compile error. `update_post_meta` and the other meta functions write
 without asking any auth callback, as in any WordPress plugin.
 
-WordPress skips the check only for a value equal to a stored row. So a user
-without a field's `auth` capability who sends that field, even with the
-value they read, is refused when the post has no stored value for it (the
-default reads instead); a client should send only the meta it changes.
-Whether the block editor sends every meta value when it saves is not checked
-yet (`wordpresshx-yrb`).
+**A value that did not change.** WordPress's REST API skips the check for a
+value equal to a stored row. A post that stores no row for a field reads the
+field's default, and the block editor sends every meta value of the post
+when it saves one of them, at the value it read. So for a post type with a
+field in `auth`, wphx also adds a filter on `rest_pre_insert_<name>`, which
+WordPress runs for a REST update after its permission check and before it
+saves the post. For each field in `auth`, the filter leaves out of the
+request's meta a value only when all of these hold:
+
+- the user may not write it (`edit_post_meta`, as the REST API asks);
+- the post stores no row for it;
+- the value passes the field's REST schema;
+- the value equals what the post reads, the default, when both are compared
+  as WordPress compares a value with a stored row: sanitized, then as text.
+
+A user without the capability may then save a post with the value they read,
+and nothing is stored for that field. Any other value is still refused with
+`rest_cannot_update`, also the default sent over a stored row that holds
+another value (such as a value that someone else saved after the user read
+it). A REST create is not filtered: its post has no ID yet, so the default
+of a field that the user may not write is still refused there. A user who
+may write a field stores what they send, the default too, because the REST
+API writes every value the request holds.
 
 **What may be stored.** Every meta value has a generated
 `sanitize_callback`. A value of the field's type goes through the Haxe method

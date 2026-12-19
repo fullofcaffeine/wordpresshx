@@ -3341,6 +3341,14 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "generated PHP declares for the plugin's post types and taxonomies. Fix: Rename `negative.content.Tasks.register_post_types`, such as "
         "to `registerPostTypes`.",
     ),
+    # A post type with a field in auth gets the filter of its REST updates, whose name is taken too.
+    "ContentFilterName": (
+        8,
+        "Tasks.meta_rest_unchanged_hook_tracer_task",
+        "WPHX7031: `negative.content.Tasks.meta_rest_unchanged_hook_tracer_task` has the name of "
+        "`meta_rest_unchanged_hook_tracer_task`, a method that the generated PHP declares for the plugin's post types and taxonomies. "
+        "Fix: Rename `negative.content.Tasks.meta_rest_unchanged_hook_tracer_task`, such as to `metaRestUnchangedHookTracerTask`.",
+    ),
     "ContentOutsideList": (
         8,
         "PostTypes.of(Task)",
@@ -7221,6 +7229,118 @@ namespace {
         return $capability === 'manage_options' && $user === 1;
     }
 
+    final class WP_Error
+    {
+    }
+
+    final class WP_REST_Request
+    {
+        /** @var array<string, mixed> */
+        public $params;
+
+        /** @param array<string, mixed> $params */
+        public function __construct(array $params)
+        {
+            $this->params = $params;
+        }
+
+        /** @return mixed */
+        public function get_param(string $key)
+        {
+            return $this->params[$key] ?? null;
+        }
+
+        /** @param mixed $value */
+        public function set_param(string $key, $value): void
+        {
+            $GLOBALS['wphx_checks'][] = 'set_param:' . $key;
+            $this->params[$key] = $value;
+        }
+    }
+
+    // For the REST update filter: the meta keys of post 10 that the current
+    // user may write, and the post's stored rows by key.
+    $GLOBALS['wphx_writable'] = array();
+    $GLOBALS['wphx_rows'] = array();
+    $GLOBALS['wphx_schemas'] = array();
+
+    /** @param mixed ...$args */
+    function current_user_can(string $capability, ...$args): bool
+    {
+        $GLOBALS['wphx_checks'][] = $capability . ':' . implode(',', $args);
+        return $capability === 'edit_post_meta' && ($args[0] ?? 0) === 10 && in_array($args[1] ?? '', $GLOBALS['wphx_writable'], true);
+    }
+
+    /** @return mixed */
+    function get_metadata_raw(string $meta_type, int $object_id, string $meta_key = '', bool $single = false)
+    {
+        $GLOBALS['wphx_checks'][] = 'get_metadata_raw:' . $meta_type . ',' . $object_id . ',' . $meta_key . ',' . ($single ? 'single' : 'all');
+        return $GLOBALS['wphx_rows'][$meta_key] ?? null;
+    }
+
+    /** @return mixed */
+    function get_post_meta(int $post_id, string $key = '', bool $single = false)
+    {
+        $GLOBALS['wphx_checks'][] = 'get_post_meta:' . $post_id . ',' . $key . ',' . ($single ? 'single' : 'all');
+        // What a post without a row reads: the default that register_post_meta registered.
+        $defaults = array('_probe_plugin_estimate' => -1, '_probe_plugin_owner' => 'nobody', '_probe_plugin_approved' => true);
+        return $defaults[$key];
+    }
+
+    /**
+     * WordPress runs the sanitize callback that register_post_meta registered for the key.
+     *
+     * @param mixed $meta_value
+     * @return mixed
+     */
+    function sanitize_meta(string $meta_key, $meta_value, string $object_type, string $object_subtype = '')
+    {
+        $GLOBALS['wphx_checks'][] = 'sanitize_meta:' . $meta_key . ',' . $object_type . ',' . $object_subtype;
+        $method = 'meta_sanitize_probe_task_' . substr($meta_key, strlen('_probe_plugin_'));
+        return \Acme\Probe\PrivateBridge::$method($meta_value);
+    }
+
+    /**
+     * As WordPress answers for the values below: the type, and an integer's range.
+     *
+     * @param mixed $value
+     * @param array<string, mixed> $schema
+     * @return true|WP_Error
+     */
+    function rest_validate_value_from_schema($value, array $schema, string $param = '')
+    {
+        $GLOBALS['wphx_schemas'][] = $schema;
+        switch ($schema['type']) {
+            case 'boolean':
+                $valid = in_array($value, array(true, false, '1', '0', 'true', 'false', 1, 0), true);
+                break;
+            case 'integer':
+                $valid = (is_int($value) || (is_string($value) && (string) (int) $value === $value))
+                    && (int) $value >= $schema['minimum'] && (int) $value <= $schema['maximum'];
+                break;
+            default:
+                $valid = is_string($value);
+        }
+        return $valid ? true : new WP_Error();
+    }
+
+    /**
+     * @param mixed $value
+     * @param array<string, mixed> $schema
+     * @return mixed
+     */
+    function rest_sanitize_value_from_schema($value, array $schema, string $param = '')
+    {
+        switch ($schema['type']) {
+            case 'boolean':
+                return in_array($value, array(true, '1', 'true', 1), true);
+            case 'integer':
+                return (int) $value;
+            default:
+                return (string) $value;
+        }
+    }
+
     function _doing_it_wrong(string $function, string $message, string $version): void
     {
         $GLOBALS['wphx_reports'][] = $function . ' ' . $version;
@@ -7352,6 +7472,63 @@ namespace {
         'duePostFloat' => $auth('meta_auth_probe_task_due', true, 10.0, 1),
     );
 
+    // rest_pre_insert_probe_task passes the prepared post and the request.
+    $unchanged = static function ($prepared, $request, array $writable = array(), array $rows = array()): array {
+        $GLOBALS['wphx_checks'] = array();
+        $GLOBALS['wphx_schemas'] = array();
+        $GLOBALS['wphx_writable'] = $writable;
+        $GLOBALS['wphx_rows'] = $rows;
+        \Stock\probe\Tasks::$calls = array();
+        $result = PrivateBridge::meta_rest_unchanged_probe_task($prepared, $request);
+        return array(
+            'same' => $result === $prepared,
+            'meta' => $request instanceof WP_REST_Request ? $request->get_param('meta') : null,
+            'checks' => $GLOBALS['wphx_checks'],
+            'schemas' => $GLOBALS['wphx_schemas'],
+            'calls' => \Stock\probe\Tasks::$calls,
+        );
+    };
+    $post = static function (int $id): \stdClass {
+        $prepared = new \stdClass();
+        $prepared->ID = $id;
+        return $prepared;
+    };
+    $update = static function (array $meta): WP_REST_Request {
+        return new WP_REST_Request(array('id' => 10, 'meta' => $meta));
+    };
+    // A create's prepared post has no ID yet.
+    $created = new \stdClass();
+    $created->post_title = 'New';
+    $filtered = array(
+        'estimateDefault' => $unchanged($post(10), $update(array('_probe_plugin_estimate' => -1))),
+        'estimateDefaultText' => $unchanged($post(10), $update(array('_probe_plugin_estimate' => '-1'))),
+        'estimateChanged' => $unchanged($post(10), $update(array('_probe_plugin_estimate' => 3))),
+        'estimateOutOfRange' => $unchanged($post(10), $update(array('_probe_plugin_estimate' => 3000000000))),
+        'estimateNotInt' => $unchanged($post(10), $update(array('_probe_plugin_estimate' => 'many'))),
+        'estimateNull' => $unchanged($post(10), $update(array('_probe_plugin_estimate' => null))),
+        'estimateStoredRow' => $unchanged($post(10), $update(array('_probe_plugin_estimate' => -1)), array(), array('_probe_plugin_estimate' => array('7'))),
+        'estimateWritable' => $unchanged($post(10), $update(array('_probe_plugin_estimate' => -1)), array('_probe_plugin_estimate')),
+        'ownerTrimmed' => $unchanged($post(10), $update(array('_probe_plugin_owner' => ' nobody '))),
+        'ownerChanged' => $unchanged($post(10), $update(array('_probe_plugin_owner' => 'somebody'))),
+        'approvedDefault' => $unchanged($post(10), $update(array('_probe_plugin_approved' => true))),
+        'approvedDefaultText' => $unchanged($post(10), $update(array('_probe_plugin_approved' => '1'))),
+        'approvedChanged' => $unchanged($post(10), $update(array('_probe_plugin_approved' => false))),
+        'everyValue' => $unchanged($post(10), $update(array(
+            '_probe_plugin_due' => 'soon',
+            '_probe_plugin_done' => false,
+            '_probe_plugin_estimate' => -1,
+            '_probe_plugin_points' => 0,
+            '_probe_plugin_owner' => 'nobody',
+            '_probe_plugin_approved' => false,
+        ))),
+        'withoutCapability' => $unchanged($post(10), $update(array('_probe_plugin_due' => '', '_probe_plugin_points' => 0))),
+        'withoutMeta' => $unchanged($post(10), new WP_REST_Request(array('id' => 10, 'title' => 'Renamed'))),
+        'create' => $unchanged($created, new WP_REST_Request(array('meta' => array('_probe_plugin_estimate' => -1)))),
+        'postZero' => $unchanged($post(0), $update(array('_probe_plugin_estimate' => -1))),
+        'earlierError' => $unchanged(new WP_Error(), $update(array('_probe_plugin_estimate' => -1))),
+        'notRequest' => $unchanged($post(10), array('meta' => array('_probe_plugin_estimate' => -1))),
+    );
+
     echo json_encode(array(
         'registeredTaxonomies' => $events(static function (): void {
             PrivateBridge::register_taxonomies();
@@ -7370,6 +7547,7 @@ namespace {
         'thrown' => $thrown,
         'afterThrow' => $afterThrow,
         'authorized' => $authorized,
+        'filtered' => $filtered,
     ), JSON_UNESCAPED_SLASHES);
 }
 """
@@ -7427,6 +7605,8 @@ CONTENT_REGISTRATIONS = [
     content_meta("_probe_plugin_done", "boolean", "Done", False, "done"),
     content_meta("_probe_plugin_estimate", "integer", "Estimate", -1, "estimate", {"schema": {"minimum": -2147483648, "maximum": 2147483647}}),
     content_meta("_probe_plugin_points", "integer", "Points", 0, "points", {"schema": {"minimum": -2147483648, "maximum": 2147483647}}),
+    content_meta("_probe_plugin_owner", "string", "Owner", "nobody", "owner"),
+    content_meta("_probe_plugin_approved", "boolean", "Approved", True, "approved"),
     # No editor feature: false, because WordPress gives an empty array title and editor.
     content_type("probe_note", True, False, "field-note", False, None, "Field notes", "Parent Field note:"),
 ]
@@ -7537,6 +7717,75 @@ CONTENT_BEHAVIOR = {
         "duePostFloat": {"allowed": False, "checks": []},
     },
 }
+
+
+INT_SCHEMA = {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}
+
+
+def kept(meta: object, checks: list[str], schemas: list[object] | None = None, calls: list[str] | None = None) -> dict[str, object]:
+    """What the REST update filter leaves: the request's meta, the WordPress calls it made, the schemas it validated against, the Haxe sanitize calls."""
+    return {"same": True, "meta": meta, "checks": checks, "schemas": [] if schemas is None else schemas, "calls": [] if calls is None else calls}
+
+
+def asked(key: str) -> list[str]:
+    """The checks of a value that needs a capability: whether the user may write it, then, when not, the post's stored rows."""
+    return [f"edit_post_meta:10,{key}", f"get_metadata_raw:post,10,{key},all"]
+
+
+def compared(key: str) -> list[str]:
+    """After both checks and a valid value: the value sanitized, then what the post reads, sanitized."""
+    return asked(key) + [f"sanitize_meta:{key},post,probe_task", f"get_post_meta:10,{key},single", f"sanitize_meta:{key},post,probe_task"]
+
+
+ESTIMATE, OWNER, APPROVED = "_probe_plugin_estimate", "_probe_plugin_owner", "_probe_plugin_approved"
+LEFT_OUT = ["set_param:meta"]
+
+# Hand-written from WordPress's rule for a REST meta update, which skips the
+# auth check only for a value equal to a stored row
+# (WP_REST_Meta_Fields::update_meta_value): the filter of a post type's REST
+# updates also leaves out a value equal to what a post without a row reads,
+# its default, but only for a value that needs a capability the user lacks
+# (edit_post_meta), when the post stores no row, and when the value is one
+# that the field's REST schema accepts; both sides are compared as WordPress
+# compares them, sanitized (rest_sanitize_value_from_schema, then the meta's
+# sanitize callback) and as text. Values that need no capability, a create
+# (no post ID yet), an earlier filter's error and a request without meta are
+# left as they are, without a check.
+CONTENT_FILTERED = {
+    "estimateDefault": kept([], compared(ESTIMATE) + LEFT_OUT, [INT_SCHEMA]),
+    # The REST API reads "-1" as the integer -1.
+    "estimateDefaultText": kept([], compared(ESTIMATE) + LEFT_OUT, [INT_SCHEMA]),
+    "estimateChanged": kept({ESTIMATE: 3}, compared(ESTIMATE), [INT_SCHEMA]),
+    # Values that the schema refuses stay, and the REST API answers 400 for them.
+    "estimateOutOfRange": kept({ESTIMATE: 3000000000}, asked(ESTIMATE), [INT_SCHEMA]),
+    "estimateNotInt": kept({ESTIMATE: "many"}, asked(ESTIMATE), [INT_SCHEMA]),
+    # null deletes the row, which asks delete_post_meta.
+    "estimateNull": kept({ESTIMATE: None}, asked(ESTIMATE), [INT_SCHEMA]),
+    # Over a stored row, WordPress's own rule decides.
+    "estimateStoredRow": kept({ESTIMATE: -1}, asked(ESTIMATE)),
+    "estimateWritable": kept({ESTIMATE: -1}, [f"edit_post_meta:10,{ESTIMATE}"]),
+    # The Haxe method trims both sides.
+    "ownerTrimmed": kept([], compared(OWNER) + LEFT_OUT, [{"type": "string"}], ["cleanDue( nobody )", "cleanDue(nobody)"]),
+    "ownerChanged": kept({OWNER: "somebody"}, compared(OWNER), [{"type": "string"}], ["cleanDue(somebody)", "cleanDue(nobody)"]),
+    # A Bool is compared as WordPress stores it, '1' or '0'.
+    "approvedDefault": kept([], compared(APPROVED) + LEFT_OUT, [{"type": "boolean"}]),
+    "approvedDefaultText": kept([], compared(APPROVED) + LEFT_OUT, [{"type": "boolean"}]),
+    "approvedChanged": kept({APPROVED: False}, compared(APPROVED), [{"type": "boolean"}]),
+    # Every value of the post, as the block editor sends them: only the unchanged values that need a capability are left out.
+    "everyValue": kept(
+        {"_probe_plugin_due": "soon", "_probe_plugin_done": False, "_probe_plugin_points": 0, APPROVED: False},
+        compared(ESTIMATE) + compared(OWNER) + compared(APPROVED) + LEFT_OUT,
+        [INT_SCHEMA, {"type": "string"}, {"type": "boolean"}],
+        ["cleanDue(nobody)", "cleanDue(nobody)"],
+    ),
+    "withoutCapability": kept({"_probe_plugin_due": "", "_probe_plugin_points": 0}, []),
+    "withoutMeta": kept(None, []),
+    "create": kept({ESTIMATE: -1}, []),
+    "postZero": kept({ESTIMATE: -1}, []),
+    "earlierError": kept({ESTIMATE: -1}, []),
+    "notRequest": kept(None, []),
+}
+CONTENT_BEHAVIOR["filtered"] = CONTENT_FILTERED
 
 
 def check_content_adapter(scratch: Path) -> None:

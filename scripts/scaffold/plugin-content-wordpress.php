@@ -14,10 +14,12 @@ declare(strict_types=1);
 //   phpsave <user>           a task created and updated with wp_insert_post and
 //                            wp_update_post, and its title after each; then the
 //                            auto-draft that Add New creates, and its title
+//   stored <post>            each meta value's stored rows, or null for none, and
+//                            the value that get_post_meta reads
 //   deactivate <plugin>      deactivate the plugin as the Plugins screen does
 
-if ($argc < 2 || !in_array($argv[1], array('prepare', 'registered', 'rules', 'direct', 'phpsave', 'deactivate'), true)) {
-    fwrite(STDERR, "usage: plugin-content-wordpress.php prepare|registered|rules|direct|phpsave|deactivate ...\n");
+if ($argc < 2 || !in_array($argv[1], array('prepare', 'registered', 'rules', 'direct', 'phpsave', 'stored', 'deactivate'), true)) {
+    fwrite(STDERR, "usage: plugin-content-wordpress.php prepare|registered|rules|direct|phpsave|stored|deactivate ...\n");
     exit(2);
 }
 
@@ -161,6 +163,7 @@ if ($mode === 'registered') {
         'postSaveHook' => has_action('save_post_post', array($bridge, 'countSave')),
         'noteSave' => $accepted("save_post_{$post_type}", 'noteSave'),
         'noteRestSave' => $accepted("rest_after_insert_{$post_type}", 'noteRestSave'),
+        'restUnchanged' => $accepted("rest_pre_insert_{$post_type}", "meta_rest_unchanged_{$post_type}"),
         'postType' => $object === null ? null : array(
             'public' => $object->public,
             'hierarchical' => $object->hierarchical,
@@ -232,6 +235,16 @@ if ($mode === 'phpsave') {
         'updated' => $updated,
         'autoDraft' => array(get_post_status($draft->ID), get_the_title($draft->ID)),
     ), JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+if ($mode === 'stored') {
+    $post_id = (int) $argv[2];
+    $values = array();
+    foreach ($keys as $key) {
+        $values[$key] = array('rows' => get_metadata_raw('post', $post_id, $key), 'reads' => get_post_meta($post_id, $key, true));
+    }
+    echo wp_json_encode($values, JSON_UNESCAPED_SLASHES), "\n";
     exit(0);
 }
 

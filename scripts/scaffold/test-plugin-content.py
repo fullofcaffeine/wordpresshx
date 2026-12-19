@@ -28,6 +28,12 @@ permalinks, activates it, and then:
   administrator, a subscriber and an anonymous visitor, and reads the REST
   schema of the meta; the create's answer shows the one save of the task,
   and a core post with a topic shows none;
+- saves the task, which stores no estimate, as an editor and a contributor
+  without manage_options, sending the estimate it reads (the default)
+  alone, as text, and with every other meta value, as the block editor
+  sends them: each save succeeds and stores nothing for the estimate; the
+  same default sent over another stored estimate is still refused, the
+  stored value is not, and an administrator's default is stored;
 - writes meta as other PHP code would, with add_post_meta and
   update_post_meta, and asks map_meta_cap who may write each value;
 - saves a task through the REST API and from PHP, and reads what the save
@@ -54,7 +60,10 @@ register_meta's auth callback is the only answer for a protected key
 validates a meta value against its schema before it writes
 (rest_validate_value_from_schema: 'rest_invalid_type', 'rest_out_of_bounds')
 and refuses a write that map_meta_cap refuses with 'rest_cannot_update',
-"Sorry, you are not allowed to edit the %s custom field.", or, when the user
+"Sorry, you are not allowed to edit the %s custom field.", except for a
+value equal to the stored row (which the plugin's rest_pre_insert_<type>
+filter extends to a value equal to the default for a post without a row:
+PluginContentAdapter), or, when the user
 may not edit the post at all, 'rest_cannot_edit', "Sorry, you are not
 allowed to edit this post.", answering 401 to a visitor and 403 to a user;
 a null value deletes the stored row, so the default reads again;
@@ -302,6 +311,9 @@ EXPECTED_REGISTERED = {
     # and the WP_REST_Request).
     "noteSave": [10, 3],
     "noteRestSave": [10, 3],
+    # The filter that leaves an unchanged value of estimate, the one field with an auth capability, out of a
+    # REST update takes rest_pre_insert_<type>'s two arguments.
+    "restUnchanged": [10, 2],
     "postType": {
         "public": True,
         "hierarchical": False,
@@ -829,10 +841,6 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
         ("editorEstimate", users["editor"], {"_task_board_estimate": 3}, (403, CANNOT_UPDATE_ESTIMATE)),
         # null deletes, and deleting asks the same auth callback (delete_post_meta).
         ("editorEstimateDelete", users["editor"], {"_task_board_estimate": None}, (403, CANNOT_DELETE_ESTIMATE)),
-        # The task has no stored estimate, so even the value the editor reads,
-        # the default, is a write that needs the capability: WordPress skips the
-        # check only for a value equal to a stored row.
-        ("editorEstimateDefault", users["editor"], {"_task_board_estimate": 1}, (403, CANNOT_UPDATE_ESTIMATE)),
         (
             "adminNotInt",
             users["administrator"],
@@ -859,6 +867,34 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     # Nothing that was refused changed the stored values.
     status, read = rest(base_url, "GET", task, users["administrator"])
     require(status == 200 and read["meta"] == meta("2026-12-31", True, 1), f"a refused write changed the task: {read!r}")
+    # The task stores no estimate, so it reads the default, 1. The REST API
+    # skips the auth check only for a value equal to a stored row; the
+    # plugin's rest_pre_insert_<type> filter also leaves out of the update a
+    # value equal to what a post without a row reads, for a user who may not
+    # write it. So a user without manage_options may send the estimate they
+    # read, as the block editor sends every meta value of the post, and
+    # nothing is stored for it.
+    for name, user, values in (
+        ("editorEstimateDefault", users["editor"], {"_task_board_estimate": 1}),
+        # The REST API reads "1" as the integer 1.
+        ("editorEstimateDefaultText", users["editor"], {"_task_board_estimate": "1"}),
+        ("writerEstimateDefault", users["writer"], {"_task_board_estimate": 1}),
+        # Every meta value as the editor reads it; due and done equal their stored rows.
+        ("editorEveryValue", users["editor"], meta("2026-12-31", True, 1)),
+    ):
+        status, unchanged = rest(base_url, "POST", task, user, {"meta": values})
+        require(status == 200 and unchanged["meta"] == meta("2026-12-31", True, 1), f"{name} answered {status}: {unchanged!r}")
+        observed[name] = status
+    stored_values = site.php(PROBE, "stored", str(created["id"]))
+    require(
+        stored_values
+        == {
+            "_task_board_due": {"rows": ["2026-12-31"], "reads": "2026-12-31"},
+            "_task_board_done": {"rows": ["1"], "reads": "1"},
+            "_task_board_estimate": {"rows": None, "reads": 1},
+        },
+        f"an unchanged estimate was stored: {stored_values!r}",
+    )
     status, edited = rest(base_url, "POST", task, users["editor"], {"meta": {"_task_board_done": False, "_task_board_due": "2027-01-02"}})
     require(status == 200 and edited["meta"] == meta("2027-01-02", False, 1), f"the editor's write answered {status}: {edited!r}")
     # An update: save_post_<type> sees the stored due date, rest_after_insert_<type> the one the request wrote.
@@ -868,10 +904,26 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     )
     status, estimated = rest(base_url, "POST", task, users["administrator"], {"meta": {"_task_board_estimate": 5}})
     require(status == 200 and estimated["meta"]["_task_board_estimate"] == 5, f"the administrator's write answered {status}: {estimated!r}")
+    # Over a stored row the REST API's own rule decides: the stored value is
+    # not a write, and any other value is one, also the default that the
+    # editor read before the administrator's write.
+    answer = refusal(rest(base_url, "POST", task, users["editor"], {"meta": {"_task_board_estimate": 1}}))
+    require(answer == (403, CANNOT_UPDATE_ESTIMATE), f"editorEstimateStale: expected 403, got {answer!r}")
+    status, same = rest(base_url, "POST", task, users["editor"], {"meta": {"_task_board_estimate": 5}})
+    require(status == 200 and same["meta"]["_task_board_estimate"] == 5, f"editorEstimateStored answered {status}: {same!r}")
+    observed.update({"editorEstimateStale": 403, "editorEstimateStored": 200})
     # null deletes the row: the default reads again. WordPress first checks the
     # stored value against the schema, which accepts the stored false, '0'.
     status, reset = rest(base_url, "POST", task, users["administrator"], {"meta": {"_task_board_estimate": None, "_task_board_done": None}})
     require(status == 200 and reset["meta"] == meta("2027-01-02", False, 1), f"the reset answered {status}: {reset!r}")
+    # A user who may write the estimate stores what they send, also the default.
+    status, kept = rest(base_url, "POST", task, users["administrator"], {"meta": {"_task_board_estimate": 1}})
+    stored_values = site.php(PROBE, "stored", str(created["id"]))
+    require(
+        status == 200 and kept["meta"]["_task_board_estimate"] == 1 and stored_values["_task_board_estimate"] == {"rows": ["1"], "reads": "1"},
+        f"the administrator's default answered {status}: {kept!r}, stored {stored_values!r}",
+    )
+    observed["administratorDefault"] = 200
     # A Bool stored as true reads its default, false, once the reset deleted its row.
     status, done = rest(base_url, "POST", task, users["administrator"], {"meta": {"_task_board_done": True}})
     require(status == 200 and done["meta"]["_task_board_done"] is True, f"marking the task done answered {status}: {done!r}")

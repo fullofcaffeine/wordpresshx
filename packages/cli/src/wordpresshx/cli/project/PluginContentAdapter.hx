@@ -68,6 +68,20 @@ import wordpresshx.plan.PluginPlanRules;
 	refuse every REST write of a protected key. Like any plugin's, its
 	answer is the default that later filters on the same hook, and
 	WordPress's own capability filters, can still change.
+
+	A post type with a meta value that needs a capability also gets a
+	filter on `rest_pre_insert_<type>` (`meta_rest_unchanged_<type>`),
+	which WordPress runs for a REST update after the permission check and
+	before it saves the post. The REST API skips the auth check for a value
+	equal to a stored row (WP_REST_Meta_Fields::update_meta_value); a post
+	without a row reads the default instead, and the block editor sends
+	every meta value it read. So for each such value the filter leaves the
+	value out of the request's meta only when the user may not write it
+	(`edit_post_meta`, as the REST API asks), the post stores no row, the
+	value passes the field's REST schema, and it equals what the post reads
+	when both are compared as WordPress compares a value with a stored row:
+	sanitized (the schema's sanitizing, then `sanitize_meta`) and as text.
+	It writes nothing. A create has no post ID yet and is left as it is.
 **/
 class PluginContentAdapter {
 	/**
@@ -83,7 +97,18 @@ class PluginContentAdapter {
 		if (plan.postTypes.length > 0) {
 			result.push(new WordPressHookRegistration(Action, "init", id(PhpTargetRules.postTypeRegistrationMethods()[0]), 10, 0));
 		}
+		for (postType in plan.postTypes) {
+			if (gatedMeta(postType).length > 0) {
+				result.push(new WordPressHookRegistration(Filter, "rest_pre_insert_" + postType.name,
+					id(PhpTargetRules.metaRestUnchangedMethod(postType.name)), 10, 2));
+			}
+		}
 		return result;
+	}
+
+	/** The meta values of `postType` that need a capability besides `edit_post`. */
+	static function gatedMeta(postType:PluginPostType):Array<PluginPostMeta> {
+		return [for (meta in postType.meta) if (meta.capability != null) meta];
 	}
 
 	/** The generated methods' logical signatures, in declaration order, for the private runtime manifest. */
@@ -101,6 +126,9 @@ class PluginContentAdapter {
 				};
 				result.push(PhpTargetRules.metaSanitizeMethod(postType.name, meta.field) + "(" + phpTypeName(meta.kind) + "):" + stored);
 				result.push(PhpTargetRules.metaAuthMethod(postType.name, meta.field) + "(bool,string,int,int):bool");
+			}
+			if (gatedMeta(postType).length > 0) {
+				result.push(PhpTargetRules.metaRestUnchangedMethod(postType.name) + "(mixed,mixed):mixed");
 			}
 		}
 		return result;
@@ -152,6 +180,10 @@ class PluginContentAdapter {
 				final callback = meta.sanitize;
 				callbacks.push(sanitize(plan, postType, meta, sanitizeMethod, callback == null ? null : privateClass(callback.className)));
 				callbacks.push(auth(postType, meta, authMethod));
+			}
+			final gated = gatedMeta(postType);
+			if (gated.length > 0) {
+				callbacks.push(restUnchanged(postType, gated, PhpTargetRules.metaRestUnchangedMethod(postType.name)));
 			}
 		}
 		for (taxonomy in plan.taxonomies) {
@@ -345,6 +377,82 @@ class PluginContentAdapter {
 			[PhpReturn(check)], null, documentation);
 	}
 
+	/**
+		The filter of a post type's REST updates, which WordPress passes the
+		prepared post and the `WP_REST_Request`. For each meta value in
+		`gated`, in declaration order, it leaves the value out of the
+		request's meta when the user may not write it, the post stores no row
+		for it, the value passes the field's REST schema, and it equals what
+		the post reads, both sanitized and compared as text; then it writes
+		the meta back to the request once. It returns the prepared post as
+		it was, also an earlier filter's `WP_Error`, and changes nothing for
+		a create, whose prepared post has no `ID` yet, or for a request
+		without meta.
+	**/
+	static function restUnchanged(postType:PluginPostType, gated:Array<PluginPostMeta>, name:String):PhpMethod {
+		final prepared = PhpVar("prepared_post");
+		final request = PhpVar("request");
+		final meta = PhpVar("meta");
+		final postId = PhpVar("post_id");
+		final unchanged = PhpVar("unchanged");
+		// A create's prepared post has no ID yet; an earlier filter may have returned a WP_Error.
+		final notAnUpdate = any([
+			PhpNot(PhpParenthesized(PhpInstanceOf(request, "\\WP_REST_Request"))),
+			PhpNot(PhpParenthesized(PhpInstanceOf(prepared, "\\stdClass"))),
+			PhpNot(PhpFunctionCall("\\property_exists", [prepared, PhpString("ID")]))
+		]);
+		final body:Array<PhpStmt> = [
+			PhpIf(notAnUpdate, [PhpReturn(prepared)]),
+			PhpLocal("post_id", PhpObjectProperty(prepared, "ID")),
+			PhpLocal("meta", PhpMethodCall(request, "get_param", [PhpString("meta")])),
+			PhpIf(PhpBinop("||", PhpNot(PhpParenthesized(positiveId(postId))), PhpNot(PhpFunctionCall("\\is_array", [meta]))), [PhpReturn(prepared)]),
+			PhpAssign(postId, PhpCastInt(postId)),
+			PhpLocal("unchanged", PhpBool(false))
+		];
+		final schema = PhpVar("schema");
+		for (field in gated) {
+			final key = PhpString(field.key);
+			final value = PhpArrayRead(meta, key);
+			final sanitized = (stored:PhpExpr) -> PhpCastString(PhpFunctionCall("\\sanitize_meta", [key, stored, PhpString("post"), PhpString(postType.name)]));
+			body.push(PhpLocal("schema", restSchema(field.kind)));
+			body.push(PhpIf(all([
+				PhpFunctionCall("\\array_key_exists", [key, meta]),
+				PhpNot(PhpFunctionCall("\\current_user_can", [PhpString("edit_post_meta"), postId, key])),
+				PhpBinop("===", PhpNull, PhpFunctionCall("\\get_metadata_raw", [PhpString("post"), postId, key, PhpBool(false)])),
+				PhpBinop("===", PhpBool(true), PhpFunctionCall("\\rest_validate_value_from_schema", [value, schema])),
+				PhpBinop("===", sanitized(PhpFunctionCall("\\rest_sanitize_value_from_schema", [value, schema])),
+					sanitized(PhpFunctionCall("\\get_post_meta", [postId, key, PhpBool(true)])))
+			]), [PhpUnset(PhpArrayRead(meta, key)), PhpAssign(unchanged, PhpBool(true))]));
+		}
+		body.push(PhpIf(unchanged, [PhpExprStmt(PhpMethodCall(request, "set_param", [PhpString("meta"), meta]))]));
+		body.push(PhpReturn(prepared));
+		final keys = [for (field in gated) field.key].join(", ");
+		final summary = 'Leaves out of a REST update of a ${postType.name} each value of ${keys} that the user may not write and that equals what the post reads without a stored row.';
+		final documentation = new PhpMethodDoc(summary, [
+			new PhpDocParameter(id("prepared_post"), PhpDocType.mixed(), "The post that the REST API prepared."),
+			new PhpDocParameter(id("request"), PhpDocType.mixed(), "The REST request.")
+		], PhpDocType.mixed(), "The prepared post, unchanged.");
+		return new PhpMethod(PhpPublic, true, false, id(name), [
+			PhpParameter.named(id("prepared_post"), null, false, false, PhpNull),
+			PhpParameter.named(id("request"), null, false, false, PhpNull)
+		], PluginPhpTarget.source(postType.location), null, body, null, documentation);
+	}
+
+	/**
+		The part of a meta value's REST schema that WordPress validates a value
+		against: its type, and for an `Int` Haxe's range (`restExposure`).
+	**/
+	static function restSchema(kind:PluginMetaKind):PhpExpr {
+		final entries = [entry("type", PhpString(metaType(kind)))];
+		switch kind {
+			case IntMeta(_):
+				entries.push(entry("minimum", PhpInt(PluginPlanRules.MIN_META_INT)));
+				entries.push(entry("maximum", PhpInt(PluginPlanRules.MAX_META_INT)));
+			case StringMeta(_) | BoolMeta(_):
+		}
+		return PhpLongArray(entries);
+	}
+
 	/** A PHP condition that holds when `value` is a positive int, or the canonical decimal text of one. */
 	static function positiveId(value:PhpExpr):PhpExpr {
 		final canonical = PhpParenthesized(PhpBinop("&&", PhpFunctionCall("\\is_string", [value]), PhpBinop("===", PhpCastString(PhpCastInt(value)), value)));
@@ -395,6 +503,14 @@ class PluginContentAdapter {
 		var result = conditions[0];
 		for (index in 1...conditions.length) {
 			result = PhpBinop("||", result, conditions[index]);
+		}
+		return result;
+	}
+
+	static function all(conditions:Array<PhpExpr>):PhpExpr {
+		var result = conditions[0];
+		for (index in 1...conditions.length) {
+			result = PhpBinop("&&", result, conditions[index]);
 		}
 		return result;
 	}
