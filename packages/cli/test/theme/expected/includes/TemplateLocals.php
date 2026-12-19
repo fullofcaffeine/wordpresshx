@@ -50,15 +50,16 @@ final class TemplateLocals {
 	/**
 	 * The current post of the Loop, as the record of quiet.press.markup.Article.render.
 	 *
-	 * @return array{comments: string, content: string, date: string, link: string, pageLinks: string, postClass: string, title: string}
+	 * @return array{comments: string, content: string, date: string, link: string, pageLinks: string, postClass: string, thumbnail: string, title: string}
 	 */
 	public static function single(): array {
 		return array(
 			'title'     => get_the_title(),
 			'link'      => self::url( get_permalink() ),
 			'date'      => (string) get_the_date(),
-			'content'   => self::content(),
 			'postClass' => implode( ' ', get_post_class() ),
+			'thumbnail' => get_the_post_thumbnail(),
+			'content'   => self::content(),
 			'pageLinks' => (string) wp_link_pages( array( 'echo' => 0 ) ),
 			'comments'  => self::comments(),
 		);
@@ -72,8 +73,8 @@ final class TemplateLocals {
 	public static function page(): array {
 		return array(
 			'title'     => get_the_title(),
-			'content'   => self::content(),
 			'postClass' => implode( ' ', get_post_class() ),
+			'content'   => self::content(),
 			'pageLinks' => (string) wp_link_pages( array( 'echo' => 0 ) ),
 		);
 	}
@@ -188,24 +189,27 @@ final class TemplateLocals {
 	/**
 	 * The site, as the record of quiet.press.markup.SiteHeader.render.
 	 *
-	 * @return array{description: string, homeUrl: string, name: string}
+	 * @return array{customLogo: string, description: string, homeUrl: string, name: string, primary: string}
 	 */
 	public static function header(): array {
 		return array(
 			'name'        => get_bloginfo( 'name' ),
 			'description' => get_bloginfo( 'description' ),
 			'homeUrl'     => self::url( home_url( '/' ) ),
+			'customLogo'  => get_custom_logo(),
+			'primary'     => self::menu( 'primary', __( 'Primary menu', 'quiet-press' ), false ),
 		);
 	}
 
 	/**
 	 * The site, as the record of quiet.press.markup.SiteFooter.render.
 	 *
-	 * @return array{name: string}
+	 * @return array{name: string, footer: string}
 	 */
 	public static function footer(): array {
 		return array(
-			'name' => get_bloginfo( 'name' ),
+			'name'   => get_bloginfo( 'name' ),
+			'footer' => self::menu( 'footer', __( 'Footer menu', 'quiet-press' ), 'wp_page_menu' ),
 		);
 	}
 
@@ -225,6 +229,26 @@ final class TemplateLocals {
 		ob_start();
 		the_content();
 		return (string) ob_get_clean();
+	}
+
+	/**
+	 * The menu assigned to a menu location in Appearance > Menus, as wp_nav_menu() writes it in a nav element
+	 * labelled with the location's description; while none is assigned, what the fallback writes, or nothing.
+	 *
+	 * @param string       $location The menu location.
+	 * @param string       $label    The label of the nav element.
+	 * @param false|string $fallback The function that writes a menu while none is assigned, or false.
+	 */
+	private static function menu( string $location, string $label, $fallback ): string {
+		return (string) wp_nav_menu(
+			array(
+				'theme_location'       => $location,
+				'container'            => 'nav',
+				'container_aria_label' => $label,
+				'fallback_cb'          => $fallback,
+				'echo'                 => false,
+			)
+		);
 	}
 
 	/**

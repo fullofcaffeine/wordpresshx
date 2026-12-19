@@ -40,6 +40,49 @@ typedef ThemePlan = {
 
 	/** One template per hierarchy slot, in declared order; `Index` is always among them. */
 	final templates:Array<ThemeTemplate>;
+
+	/** The features the theme turns on with `add_theme_support`, in declared order, besides those every theme gets. */
+	final supports:Array<ThemeSupportName>;
+
+	/** The menu locations, in declared order. */
+	final menus:Array<ThemeMenu>;
+
+	/** The `License URI` header: the address of `license` when wphx knows it (`ThemeFields.licenseUri`), or null. */
+	final licenseUri:Null<String>;
+}
+
+/** One menu location: its name, which a site record reads as a field, its description, and what it shows without a menu. */
+typedef ThemeMenu = {
+	final location:String;
+	final description:String;
+	final fallback:ThemeMenuFallback;
+}
+
+/** What a menu location shows while no menu is assigned to it. */
+enum abstract ThemeMenuFallback(String) to String {
+	/** Nothing: `'fallback_cb' => false`. */
+	final NoMenuFallback = "none";
+
+	/** The site's pages: `'fallback_cb' => 'wp_page_menu'`. */
+	final PageListFallback = "page-list";
+}
+
+/** A feature of `add_theme_support` that a theme declares, by WordPress's name. */
+enum abstract ThemeSupportName(String) to String {
+	final CustomLogoSupport = "custom-logo";
+	final PostThumbnailsSupport = "post-thumbnails";
+	final BlockStylesSupport = "wp-block-styles";
+	final ResponsiveEmbedsSupport = "responsive-embeds";
+
+	/** The `ThemeSupport` constructor that names this support in `supports`. */
+	public function constructorName():String {
+		return switch (abstract) {
+			case CustomLogoSupport: "CustomLogo";
+			case PostThumbnailsSupport: "PostThumbnails";
+			case BlockStylesSupport: "BlockStyles";
+			case ResponsiveEmbedsSupport: "ResponsiveEmbeds";
+		};
+	}
 }
 
 /** One template: the hierarchy slot it fills and the markup function that renders it. */
@@ -81,6 +124,9 @@ typedef ThemeLocals = {
 	final parameter:String;
 
 	final fields:Array<ThemeField>;
+
+	/** The menu locations that a site record reads, by their fields' names, in name order; empty for every other record. */
+	final menus:Array<String>;
 }
 
 enum abstract ThemeLocalsKind(String) to String {
@@ -181,8 +227,9 @@ class ThemeFields {
 		{field: PostTitle, type: "String"},
 		{field: PostLink, type: "wordpress.hx.output.ValidatedUrl"},
 		{field: PostDate, type: "String"},
-		{field: PostContentField, type: "wordpress.hx.hxx.PostContent"},
-		{field: PostClass, type: "String"}
+		{field: PostClass, type: "String"},
+		{field: PostThumbnail, type: "wordpress.hx.hxx.TemplateTagHtml"},
+		{field: PostContentField, type: "wordpress.hx.hxx.PostContent"}
 	];
 
 	/** The post values that only a post record of a template of one post can read. */
@@ -194,8 +241,45 @@ class ThemeFields {
 	public static final site:Array<ThemeFieldType> = [
 		{field: SiteName, type: "String"},
 		{field: SiteDescription, type: "String"},
-		{field: SiteHomeUrl, type: "wordpress.hx.output.ValidatedUrl"}
+		{field: SiteHomeUrl, type: "wordpress.hx.output.ValidatedUrl"},
+		{field: SiteCustomLogo, type: "wordpress.hx.hxx.TemplateTagHtml"}
 	];
+
+	/** The supports a theme can declare, in the order the docs and messages list them. */
+	public static final supports:Array<ThemeSupportName> = [
+		CustomLogoSupport,
+		PostThumbnailsSupport,
+		BlockStylesSupport,
+		ResponsiveEmbedsSupport
+	];
+
+	/** The support without which WordPress gives no value for `field`, and what the value is; null for a field that needs none. */
+	public static function requiredSupport(field:ThemeField):Null<{support:ThemeSupportName, value:String}> {
+		return switch field {
+			case SiteCustomLogo: {support: CustomLogoSupport, value: "the site's custom logo"};
+			case PostThumbnail: {support: PostThumbnailsSupport, value: "the post's featured image"};
+			case _: null;
+		};
+	}
+
+	/**
+		The address that the `License URI` header gives for a license wphx
+		knows, by its SPDX identifier; null for any other, whose author writes
+		no `License URI` (Theme Check then reports it).
+	**/
+	public static function licenseUri(license:String):Null<String> {
+		return switch license {
+			case "GPL-2.0-or-later" | "GPL-2.0-only": "https://www.gnu.org/licenses/gpl-2.0.html";
+			case "GPL-3.0-or-later" | "GPL-3.0-only": "https://www.gnu.org/licenses/gpl-3.0.html";
+			case "MIT": "https://opensource.org/licenses/MIT";
+			case _: null;
+		};
+	}
+
+	/** Whether `location` can name a menu location: a record field's name, and not the name of a site value. */
+	public static function validMenuLocation(location:String):Bool {
+		return ~/^[a-z][A-Za-z0-9]{0,31}$/.match(location) && !Lambda.exists(site, value -> (value.field : String) == location);
+	}
 
 	static final pagination:ThemeFieldType = {field: RequestPagination, type: "wordpress.hx.hxx.TemplateTagHtml"};
 	static final archiveTitle:ThemeFieldType = {field: RequestArchiveTitle, type: "wordpress.hx.hxx.TemplateTagHtml"};
@@ -267,9 +351,15 @@ enum abstract ThemeField(String) to String {
 	/** What `comments_template()` prints: the theme's generated `comments.php`. */
 	final PostComments = "comments";
 
+	/** `get_the_post_thumbnail()`: the post's featured image, empty without one; needs `PostThumbnails`. */
+	final PostThumbnail = "thumbnail";
+
 	final SiteName = "name";
 	final SiteDescription = "description";
 	final SiteHomeUrl = "homeUrl";
+
+	/** `get_custom_logo()`: the logo, linked to the front page, empty without one; needs `CustomLogo`. */
+	final SiteCustomLogo = "customLogo";
 
 	/** `get_the_posts_pagination()`: links to the other pages of the Loop's posts, empty when there is one page. */
 	final RequestPagination = "pagination";

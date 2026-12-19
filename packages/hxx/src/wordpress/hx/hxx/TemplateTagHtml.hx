@@ -4,9 +4,10 @@ package wordpress.hx.hxx;
 	HTML that one of WordPress's template tags rendered for a theme
 	template: the posts' pagination (`get_the_posts_pagination()`), a
 	post's page links (`wp_link_pages()`), a post's comments
-	(`comments_template()`) and an archive's title
-	(`get_the_archive_title()`). A theme template reads it as a field of its
-	record:
+	(`comments_template()`) and featured image (`get_the_post_thumbnail()`),
+	an archive's title (`get_the_archive_title()`), a menu location's menu
+	(`wp_nav_menu()`) and the site's custom logo (`get_custom_logo()`). A
+	theme template reads it as a field of its record:
 
 	```haxe
 	typedef Listing = {
@@ -36,7 +37,7 @@ package wordpress.hx.hxx;
 	plain string only while it declares none, as for `ServerMarkup`.
 
 	The run-time URL check of a theme covers a post's `link` and the site's
-	`homeUrl`; links inside core's HTML (`comments`, `pagination`) get
-	`esc_url` only, as in a hand-written theme (ADR-012).
+	`homeUrl`; links inside core's HTML (`comments`, `pagination`, a menu,
+	the logo) get `esc_url` only, as in a hand-written theme (ADR-012).
 **/
 abstract TemplateTagHtml(String) {}

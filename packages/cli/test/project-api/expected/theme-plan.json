@@ -2,9 +2,9 @@
     "author": "WordPressHx project",
     "description": "A quiet reading theme, written in Haxe.",
     "endColumn": 4,
-    "endLine": 37,
+    "endLine": 44,
     "footer": {
-        "className": "fixture.markup.ThemeFooter",
+        "className": "fixture.markup.ThemeColophon",
         "endColumn": 3,
         "endLine": 9,
         "locals": {
@@ -12,34 +12,54 @@
                 "name"
             ],
             "kind": "site",
+            "menus": [
+                "footer"
+            ],
             "parameter": "site"
         },
         "methodName": "render",
         "request": null,
-        "sourcePath": "src/fixture/markup/ThemeFooter.hx",
+        "sourcePath": "src/fixture/markup/ThemeColophon.hx",
         "startColumn": 2,
         "startLine": 7
     },
     "header": {
-        "className": "fixture.markup.ThemeHeader",
+        "className": "fixture.markup.ThemeMasthead",
         "endColumn": 3,
         "endLine": 9,
         "locals": {
             "fields": [
+                "customLogo",
                 "homeUrl",
                 "name"
             ],
             "kind": "site",
+            "menus": [
+                "primary"
+            ],
             "parameter": "site"
         },
         "methodName": "render",
         "request": null,
-        "sourcePath": "src/fixture/markup/ThemeHeader.hx",
+        "sourcePath": "src/fixture/markup/ThemeMasthead.hx",
         "startColumn": 2,
         "startLine": 7
     },
     "kind": "theme",
     "license": "GPL-2.0-or-later",
+    "licenseUri": "https://www.gnu.org/licenses/gpl-2.0.html",
+    "menus": [
+        {
+            "description": "Primary menu",
+            "fallback": "none",
+            "location": "primary"
+        },
+        {
+            "description": "Footer menu",
+            "fallback": "page-list",
+            "location": "footer"
+        }
+    ],
     "name": "Quiet Press",
     "namespace": "Quiet\\Press",
     "profile": "wp70-release",
@@ -47,8 +67,14 @@
     "slug": "quiet-press",
     "sourcePath": "src/fixture/theme/Theme.hx",
     "startColumn": 35,
-    "startLine": 21,
+    "startLine": 23,
     "stylesheet": "assets/theme.css",
+    "supports": [
+        "custom-logo",
+        "post-thumbnails",
+        "wp-block-styles",
+        "responsive-embeds"
+    ],
     "templates": [
         {
             "render": {
@@ -61,6 +87,7 @@
                         "title"
                     ],
                     "kind": "posts",
+                    "menus": [],
                     "parameter": "posts"
                 },
                 "methodName": "render",
@@ -73,26 +100,22 @@
         },
         {
             "render": {
-                "className": "fixture.markup.ThemeSingle",
+                "className": "fixture.markup.ThemeFeature",
                 "endColumn": 3,
                 "endLine": 9,
                 "locals": {
                     "fields": [
-                        "comments",
                         "content",
-                        "date",
-                        "id",
-                        "link",
-                        "pageLinks",
-                        "postClass",
+                        "thumbnail",
                         "title"
                     ],
                     "kind": "post",
+                    "menus": [],
                     "parameter": "post"
                 },
                 "methodName": "render",
                 "request": null,
-                "sourcePath": "src/fixture/markup/ThemeSingle.hx",
+                "sourcePath": "src/fixture/markup/ThemeFeature.hx",
                 "startColumn": 2,
                 "startLine": 7
             },
@@ -110,6 +133,7 @@
                         "title"
                     ],
                     "kind": "post",
+                    "menus": [],
                     "parameter": "post"
                 },
                 "methodName": "render",
@@ -131,6 +155,7 @@
                         "title"
                     ],
                     "kind": "posts",
+                    "menus": [],
                     "parameter": "posts"
                 },
                 "methodName": "render",
@@ -140,6 +165,7 @@
                         "pagination"
                     ],
                     "kind": "request",
+                    "menus": [],
                     "parameter": "request"
                 },
                 "sourcePath": "src/fixture/markup/ThemeArchive.hx",
@@ -159,6 +185,7 @@
                         "title"
                     ],
                     "kind": "posts",
+                    "menus": [],
                     "parameter": "posts"
                 },
                 "methodName": "render",
@@ -180,6 +207,7 @@
                         "title"
                     ],
                     "kind": "posts",
+                    "menus": [],
                     "parameter": "posts"
                 },
                 "methodName": "render",
@@ -188,6 +216,7 @@
                         "searchQuery"
                     ],
                     "kind": "request",
+                    "menus": [],
                     "parameter": "request"
                 },
                 "sourcePath": "src/fixture/markup/ThemeSearch.hx",
@@ -206,6 +235,7 @@
                         "name"
                     ],
                     "kind": "site",
+                    "menus": [],
                     "parameter": "site"
                 },
                 "methodName": "render",

@@ -69,9 +69,11 @@ class ThemePlanCodec {
 		PostClass,
 		PostPageLinks,
 		PostComments,
+		PostThumbnail,
 		SiteName,
 		SiteDescription,
 		SiteHomeUrl,
+		SiteCustomLogo,
 		RequestPagination,
 		RequestArchiveTitle,
 		RequestSearchQuery
@@ -90,7 +92,24 @@ class ThemePlanCodec {
 	static final LOCALS:PlanRecord<ThemeLocals> = PlanRecord.sorted("theme locals", (r:PlanFields<ThemeLocals>) -> {
 		kind: r.field("kind", KIND, locals -> locals.kind),
 		parameter: r.field("parameter", PlanCodec.text, locals -> locals.parameter),
-		fields: r.field("fields", PlanCodec.list(FIELD), locals -> locals.fields)
+		fields: r.field("fields", PlanCodec.list(FIELD), locals -> locals.fields),
+		menus: r.field("menus", PlanCodec.list(PlanCodec.text), locals -> locals.menus)
+	});
+
+	static final SUPPORT:PlanCodec<ThemeSupportName> = PlanCodec.closed([
+		CustomLogoSupport,
+		PostThumbnailsSupport,
+		BlockStylesSupport,
+		ResponsiveEmbedsSupport
+	], support -> support, "theme plan support is not a theme support wphx writes");
+
+	static final FALLBACK:PlanCodec<ThemeMenuFallback> = PlanCodec.closed([NoMenuFallback, PageListFallback], fallback -> fallback,
+		"theme plan menu fallback must be none or page-list");
+
+	static final MENU:PlanRecord<ThemeMenu> = PlanRecord.sorted("theme menu location", (r:PlanFields<ThemeMenu>) -> {
+		location: r.field("location", PlanCodec.text, menu -> menu.location),
+		description: r.field("description", PlanCodec.text, menu -> menu.description),
+		fallback: r.field("fallback", FALLBACK, menu -> menu.fallback)
 	});
 
 	static final RENDER:PlanRecord<ThemeRender> = PlanRecord.sorted("theme render function", (r:PlanFields<ThemeRender>) -> {
@@ -123,7 +142,10 @@ class ThemePlanCodec {
 			stylesheet: r.field("stylesheet", PlanCodec.nullable(PlanCodec.text), plan -> plan.stylesheet),
 			header: r.field("header", PlanCodec.nullable(RENDER.codec), plan -> plan.header),
 			footer: r.field("footer", PlanCodec.nullable(RENDER.codec), plan -> plan.footer),
-			templates: r.field("templates", PlanCodec.list(TEMPLATE.codec), plan -> plan.templates)
+			templates: r.field("templates", PlanCodec.list(TEMPLATE.codec), plan -> plan.templates),
+			supports: r.field("supports", PlanCodec.list(SUPPORT), plan -> plan.supports),
+			menus: r.field("menus", PlanCodec.list(MENU.codec), plan -> plan.menus),
+			licenseUri: r.field("licenseUri", PlanCodec.nullable(PlanCodec.text), plan -> plan.licenseUri)
 		};
 	});
 }

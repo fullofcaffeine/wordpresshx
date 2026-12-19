@@ -15,6 +15,11 @@ final class Site {
 		description: "A quiet reading theme, written in Haxe.",
 		version: "1.0.0",
 		stylesheet: "assets/theme.css",
+		supports: [CustomLogo, PostThumbnails, BlockStyles, ResponsiveEmbeds],
+		menus: [
+			MenuLocations.of("primary", "Primary menu"),
+			MenuLocations.of("footer", "Footer menu", PageList)
+		],
 		header: SiteHeader.render,
 		footer: SiteFooter.render,
 		templates: [

@@ -424,6 +424,21 @@ typedef ThemeOptions = {
 	@:optional final stylesheet:String;
 
 	/**
+		The features of WordPress the theme turns on with `add_theme_support`,
+		such as `[CustomLogo, PostThumbnails]`. `title-tag`,
+		`automatic-feed-links` and `html5` are always on.
+	**/
+	@:optional final supports:Array<ThemeSupport>;
+
+	/**
+		The theme's menu locations, each one `MenuLocations.of(location,
+		description)` call, which Appearance > Menus lists. A record of the
+		header, the footer or `NotFound` reads each as a field named after
+		its location, such as `final primary:TemplateTagHtml;`.
+	**/
+	@:optional final menus:Array<MenuLocationRegistration>;
+
+	/**
 		The markup of the site header: a public static markup-package
 		function that returns `ServerMarkup` and takes one record of the site's
 		values it reads (`name`, `description`, `homeUrl`). The
@@ -443,6 +458,43 @@ typedef ThemeOptions = {
 		required: WordPress needs `index.php` in every theme.
 	**/
 	@:optional final templates:Array<TemplateRegistration>;
+}
+
+/** Compile-time marker for one collected `menus` entry. */
+final class MenuLocationRegistration {
+	/** The value every `MenuLocations.of` call expands to; never emitted. */
+	@:noCompletion public static final collected:MenuLocationRegistration = null;
+
+	function new() {}
+}
+
+/**
+	The menu locations of a theme declared with `WordPress.theme`:
+
+	```haxe
+	menus: [
+		MenuLocations.of("primary", "Primary menu"),
+		MenuLocations.of("footer", "Footer menu", PageList)
+	]
+	```
+**/
+final class MenuLocations {
+	/**
+		One menu location. `location` is its name, which a record reads as a
+		field (`final primary:TemplateTagHtml;`) and Appearance > Menus keeps
+		the assignment under; `description` is what Appearance > Menus shows
+		for it, and the label of the `<nav>` around it. Without `fallback`, the
+		location shows nothing while no menu is assigned; with `PageList`, it
+		shows the site's pages.
+
+		The generated `functions.php` registers it with `register_nav_menus`,
+		and the template reader renders it with `wp_nav_menu`, in a `<nav>`
+		labelled with the description. A location that no header, footer or
+		`NotFound` function reads is a compile error (`WPHX8018`).
+	**/
+	public static macro function of(?location:ExprOf<String>, ?description:ExprOf<String>, ?fallback:ExprOf<MenuFallback>):ExprOf<MenuLocationRegistration> {
+		return wordpresshx._internal.ThemeDeclaration.collectMenu(location, description, fallback);
+	}
 }
 
 /** Compile-time marker for one collected `templates` entry. */

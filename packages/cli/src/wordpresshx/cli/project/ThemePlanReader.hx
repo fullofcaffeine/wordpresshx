@@ -82,6 +82,26 @@ class ThemePlanReader {
 				invalid("theme stylesheet " + stylesheet + " is not a regular file");
 			}
 		}
+		if (plan.licenseUri != ThemeFields.licenseUri(plan.license)) {
+			invalid("theme licenseUri is not the address of its license");
+		}
+		final supports:Array<String> = [];
+		for (support in plan.supports) {
+			if (supports.indexOf(support) >= 0) {
+				invalid("theme plan lists the support " + support + " twice");
+			}
+			supports.push(support);
+		}
+		final locations:Array<String> = [];
+		for (menu in plan.menus) {
+			if (!ThemeFields.validMenuLocation(menu.location) || locations.indexOf(menu.location) >= 0) {
+				invalid("theme menu location " + menu.location + " is not a record field's name, or is declared twice");
+			}
+			if (!PluginPlanRules.safeHeaderValue(menu.description) || menu.description.length == 0) {
+				invalid("theme menu location " + menu.location + " has a description that is empty or not safe text");
+			}
+			locations.push(menu.location);
+		}
 		final markupPackage = PluginMarkupCompiler.packageName(context);
 		final slots:Array<String> = [];
 		for (template in plan.templates) {
@@ -91,29 +111,51 @@ class ThemePlanReader {
 			slots.push(template.slot);
 			final label = "theme " + template.slot + " template";
 			final fields = ThemeFields.kinds(template.slot).indexOf(SiteRecord) >= 0 ? ThemeFields.site : ThemeFields.postFields(template.slot);
-			render(template.render, ThemeFields.kinds(template.slot), names(fields), markupPackage, label);
+			render(template.render, ThemeFields.kinds(template.slot), names(fields), markupPackage, label, template.slot == NotFoundSlot ? locations : [],
+				plan.supports);
 			final request = template.render.request;
 			if (request != null) {
 				final allowed = names(ThemeFields.requestFields(template.slot));
 				if (allowed.length == 0) {
 					invalid(label + " takes a record of the request, which its place does not give");
 				}
-				record(request, [RequestRecord], allowed, label + " request");
+				record(request, [RequestRecord], allowed, label + " request", [], plan.supports);
 				if (request.parameter == template.render.locals.parameter) {
 					invalid(label + " takes two parameters of one name");
 				}
 			}
 		}
+		checkMenusRead(plan);
 		if (slots.indexOf(IndexSlot) < 0) {
 			invalid("theme plan has no index template, which every theme needs");
 		}
 		for (part in [{render: plan.header, label: "header"}, {render: plan.footer, label: "footer"}]) {
 			final value = part.render;
 			if (value != null) {
-				render(value, [SiteRecord], names(ThemeFields.site), markupPackage, "theme " + part.label);
+				render(value, [SiteRecord], names(ThemeFields.site), markupPackage, "theme " + part.label, locations, plan.supports);
 				if (value.request != null) {
 					invalid("theme " + part.label + " takes a record of the request, which its place does not give");
 				}
+			}
+		}
+	}
+
+	/** Each menu location is read by the record of the header, the footer or `NotFound`. */
+	static function checkMenusRead(plan:ThemePlan):Void {
+		final read:Array<String> = [];
+		for (render in [plan.header, plan.footer].concat([
+			for (template in plan.templates)
+				if (template.slot == NotFoundSlot) template.render
+		])) {
+			if (render != null) {
+				for (location in render.locals.menus) {
+					read.push(location);
+				}
+			}
+		}
+		for (menu in plan.menus) {
+			if (read.indexOf(menu.location) < 0) {
+				invalid("theme menu location " + menu.location + " is read by no header, footer or 404 record");
 			}
 		}
 	}
@@ -122,7 +164,8 @@ class ThemePlanReader {
 		return [for (entry in fields) entry.field];
 	}
 
-	static function render(value:ThemeRender, kinds:Array<ThemeLocalsKind>, fields:Array<ThemeField>, markupPackage:String, label:String):Void {
+	static function render(value:ThemeRender, kinds:Array<ThemeLocalsKind>, fields:Array<ThemeField>, markupPackage:String, label:String, menus:Array<String>,
+			supports:Array<ThemeSupportName>):Void {
 		if (!PluginPlanRules.haxeTypePath(value.className) || !StringTools.startsWith(value.className, markupPackage + ".")) {
 			invalid(label + " class " + value.className + " is not a class of the markup package");
 		}
@@ -130,18 +173,19 @@ class ThemePlanReader {
 			invalid(label + " method " + value.methodName + " is not a Haxe identifier");
 		}
 		source(value.location, label);
-		record(value.locals, kinds, fields, label);
+		record(value.locals, kinds, fields, label, menus, supports);
 	}
 
 	/** One parameter of a render function: a record of a kind its place gives, naming only values it can read, in name order. */
-	static function record(locals:ThemeLocals, kinds:Array<ThemeLocalsKind>, fields:Array<ThemeField>, label:String):Void {
+	static function record(locals:ThemeLocals, kinds:Array<ThemeLocalsKind>, fields:Array<ThemeField>, label:String, menus:Array<String>,
+			supports:Array<ThemeSupportName>):Void {
 		if (kinds.indexOf(locals.kind) < 0) {
 			invalid(label + " takes " + locals.kind + ", which its place does not give");
 		}
 		if (!PluginPlanRules.haxeIdentifier(locals.parameter) || PhpTargetRules.isSuperglobal(locals.parameter)) {
 			invalid(label + " parameter is not a Haxe identifier that PHP accepts");
 		}
-		if (locals.fields.length == 0) {
+		if (locals.fields.length == 0 && locals.menus.length == 0) {
 			invalid(label + " record has no fields");
 		}
 		var previous = "";
@@ -149,7 +193,18 @@ class ThemePlanReader {
 			if (fields.indexOf(field) < 0 || (field : String) <= previous) {
 				invalid(label + " record field " + field + " is not a value it can read, or is out of order");
 			}
+			final required = ThemeFields.requiredSupport(field);
+			if (required != null && supports.indexOf(required.support) < 0) {
+				invalid(label + " record field " + field + " needs the theme support " + required.support + ", which the plan does not list");
+			}
 			previous = field;
+		}
+		previous = "";
+		for (location in locals.menus) {
+			if (menus.indexOf(location) < 0 || location <= previous) {
+				invalid(label + " record reads the menu location " + location + ", which its place does not give, or out of order");
+			}
+			previous = location;
 		}
 	}
 

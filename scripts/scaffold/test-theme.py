@@ -63,6 +63,7 @@ Every expected value is written by hand from the theme's source, WordPress
 
 from __future__ import annotations
 
+import hashlib
 import http.client
 import json
 import os
@@ -88,6 +89,17 @@ HOST = "wordpress-mysql"
 PROBE = "/opt/wordpresshx/theme-wordpress.php"
 PLAYWRIGHT_IMAGE = "mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d"
 NODE_MODULES = ROOT / "packages/gutenberg/build-tooling/node_modules"
+# The Theme Check plugin of WordPress.org's theme review, pinned by version and by the SHA-256 of its ZIP.
+THEME_CHECK_URL = "https://downloads.wordpress.org/plugin/theme-check.20260901.zip"
+THEME_CHECK_SHA256 = "41681c1d4d878cc7f487b6f38c8866df0243897bd51deab1ba38f0afa2738042"
+# Theme Check's REQUIRED items that the generated theme still has, written by hand from its report; the README
+# lists them as limits. The first two are what the WordPress.org directory asks of a submitted theme; the third is
+# wphx's `Update URI: false`, which keeps WordPress from offering a directory theme of the same slug as an update.
+THEME_CHECK_REQUIRED = [
+    "Could not find the file readme.txt in the theme.",
+    "No screenshot detected! Please include a screenshot.png or screenshot.jpg.",
+    "Update URI: is found from your style.css header. This feature is only for themes that are distributed outside the theme directory. Remove from your style.css file.",
+]
 
 # The theme folder, written by hand: the native files wphx generates, one
 # template per slot and comments.php, and the reflaxe.php classes of the ten
@@ -224,7 +236,7 @@ PLAN_TAMPERING = (
     # A star and a slash would end the comment of style.css that holds the theme header.
     ('"name":"Quiet Press"', '"name":"Quiet */ Press"', "theme name is not a safe printable ASCII header value"),
     # Index renders the posts of the Loop, never one post.
-    ('"kind":"posts","parameter":"posts"', '"kind":"post","parameter":"posts"', "theme index template takes post, which its place does not give"),
+    ('"kind":"posts","menus":[],"parameter":"posts"', '"kind":"post","menus":[],"parameter":"posts"', "theme index template takes post, which its place does not give"),
     # A field the reader has no template tag for.
     ('"fields":["date","id","link","postClass","title"]', '"fields":["date","id","link","postClass","secret","title"]', "theme plan field is not a value a template can read"),
     # The search query read in an archive's record of the request.
@@ -232,18 +244,24 @@ PLAN_TAMPERING = (
     # A record of the request for the footer, which takes the site only. (The plan's keys are sorted, and only the
     # footer's record reads the site's name alone.)
     (
-        '{"fields":["name"],"kind":"site","parameter":"site"},"methodName":"render","request":null',
-        '{"fields":["name"],"kind":"site","parameter":"site"},"methodName":"render","request":{"fields":["pagination"],"kind":"request","parameter":"request"}',
+        '{"fields":["name"],"kind":"site","menus":["footer"],"parameter":"site"},"methodName":"render","request":null',
+        '{"fields":["name"],"kind":"site","menus":["footer"],"parameter":"site"},"methodName":"render","request":{"fields":["pagination"],"kind":"request","menus":[],"parameter":"request"}',
         "theme footer takes a record of the request, which its place does not give",
     ),
     # A record of the request for single.php, which shows one post.
     (
-        '"pageLinks","postClass","title"],"kind":"post","parameter":"post"},"methodName":"render","request":null,"sourcePath":"src/quiet/press/markup/Article.hx"',
-        '"pageLinks","postClass","title"],"kind":"post","parameter":"post"},"methodName":"render","request":{"fields":["pagination"],"kind":"request","parameter":"request"},"sourcePath":"src/quiet/press/markup/Article.hx"',
+        '"pageLinks","postClass","thumbnail","title"],"kind":"post","menus":[],"parameter":"post"},"methodName":"render","request":null,"sourcePath":"src/quiet/press/markup/Article.hx"',
+        '"pageLinks","postClass","thumbnail","title"],"kind":"post","menus":[],"parameter":"post"},"methodName":"render","request":{"fields":["pagination"],"kind":"request","menus":[],"parameter":"request"},"sourcePath":"src/quiet/press/markup/Article.hx"',
         "theme single template takes a record of the request, which its place does not give",
     ),
     # Both parameters of index.php's function under one name, which PHP would not accept.
-    ('"kind":"request","parameter":"request"', '"kind":"request","parameter":"posts"', "theme index template takes two parameters of one name"),
+    ('"kind":"request","menus":[],"parameter":"request"', '"kind":"request","menus":[],"parameter":"posts"', "theme index template takes two parameters of one name"),
+    # The featured image read without the support that gives it.
+    ('"supports":["custom-logo","post-thumbnails","wp-block-styles","responsive-embeds"]', '"supports":["custom-logo","wp-block-styles","responsive-embeds"]', "theme single template record field thumbnail needs the theme support post-thumbnails, which the plan does not list"),
+    # A License URI that is not the address of the license.
+    ('"licenseUri":"https://www.gnu.org/licenses/gpl-2.0.html"', '"licenseUri":"https://other.test/license"', "theme licenseUri is not the address of its license"),
+    # A menu location that no record reads any more.
+    ('"kind":"site","menus":["footer"]', '"kind":"site","menus":[]', "theme menu location footer is read by no header, footer or 404 record"),
 )
 
 
@@ -472,6 +490,11 @@ def check_pages(site: Site, ids: dict[str, int], links: dict[str, str]) -> dict[
         "</section></main><footer class=\"site-footer\">",
     ), "the front page")
     require("<script>alert(1)" not in home, "the front page holds the stored <script> element")
+    # No menu is assigned yet: the primary location writes nothing, and the footer's writes its fallback, the pages.
+    header = normalized(home)[normalized(home).find('<header class="site-header">') : normalized(home).find("</header>")]
+    require("<nav" not in header and "custom-logo" not in header, f"the header shows a menu or a logo before any is set:\n{header}")
+    # wp_page_menu() writes the pages in a nav of its own, which takes no label from container_aria_label.
+    contains(home, (f'<footer class="site-footer"><nav class="menu"><ul><li class="page_item page-item-{about}"><a href="http://{HOST}/?page_id={about}">About</a></li>',), "the footer's page list")
     require(f"?p={hello}" not in home, "the front page lists a post of its second page")
     # functions.php turns on title-tag, so wp_head() writes the document title the shell does not write itself.
     require(len(re.findall(r"<title>[^<]+</title>", home)) == 1, "the front page has no document title from title-tag")
@@ -552,7 +575,33 @@ def check_pages(site: Site, ids: dict[str, int], links: dict[str, str]) -> dict[
     hostile = check_hostile(site, hello)
     activate(site)
     loop = check_loop_hooks(site, hello)
-    return {"pages": len(requests) + len(statics), "hostile": hostile, "loopHooks": loop}
+    decorated = check_decorated(site, ids)
+    return {"pages": len(requests) + len(statics) + decorated, "hostile": hostile, "loopHooks": loop}
+
+
+def check_decorated(site: Site, ids: dict[str, int]) -> int:
+    """A menu at the primary location, a custom logo and a featured image, each rendered as the twin renders them;
+    the footer location, which has no menu, still shows its fallback, the list of pages."""
+    hello, about = ids["Hello & welcome"], ids["About"]
+    decorated = site.php("decorate", str(hello), str(about))
+    require(decorated["items"] == 3, f"the menu was not written: {decorated!r}")
+    requests = [("/", "front-page.php", 200), (f"/?p={hello}", "single.php", 200), ("/?p=999999", "404.php", 404)]
+    theme = {path: page(site, path, template, status) for path, template, status in requests}
+    home = normalized(theme["/"][0])
+    contains(home, (
+        # get_custom_logo(): the logo, linked to the front page, with the site's name as its text.
+        f'<header class="site-header"><a href="http://{HOST}/" class="custom-logo-link" rel="home" aria-current="page"><img',
+        'class="custom-logo"',
+        # wp_nav_menu() in a nav labelled with the location's description, the menu's three items in order.
+        '<nav class="menu-main-container" aria-label="Primary menu"><ul id="menu-main" class="menu">',
+        f'<a href="http://{HOST}/" aria-current="page">Front page</a>',
+        f'<a href="http://{HOST}/?page_id={about}">About</a>',
+        f'<a href="http://{HOST}/?p={hello}">Hello &#038; welcome</a></li></ul></nav></header>',
+    ), "the decorated front page")
+    contains(theme[f"/?p={hello}"][0], ('wp-post-image',), "the post with a featured image")
+    require(home.find('class="custom-logo"') < home.find("site-header__title"), "the logo is not before the site's name")
+    compare_with_twin(site, requests, theme)
+    return len(requests)
 
 
 def check_hostile(site: Site, post: int) -> dict[str, str]:
@@ -630,6 +679,38 @@ def run_playwright(site: Site, scratch: Path, post: int) -> dict[str, object]:
     return evidence
 
 
+def theme_check_plugin(scratch: Path) -> Path:
+    """The pinned Theme Check plugin, downloaded through scripts/ci/fetch.sh, checked against its SHA-256 and unpacked
+    into a folder of its own."""
+    folder = scratch / "theme-check"
+    folder.mkdir()
+    archive = folder / "theme-check.zip"
+    run(["bash", str(ROOT / "scripts/ci/fetch.sh"), "curl", "--fail", "--silent", "--show-error", "--location", "--output", str(archive), THEME_CHECK_URL])
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    require(digest == THEME_CHECK_SHA256, f"the Theme Check ZIP has SHA-256 {digest}, not the pinned {THEME_CHECK_SHA256}")
+    unpacked = folder / "unpacked"
+    unpacked.mkdir()
+    with zipfile.ZipFile(archive) as opened:
+        for name in opened.namelist():
+            require(name.startswith("theme-check/") and ".." not in Path(name).parts, f"the Theme Check ZIP holds {name!r}")
+        opened.extractall(unpacked)
+    return unpacked / "theme-check"
+
+
+def check_theme_check(site: Site, scratch: Path) -> dict[str, object]:
+    """Theme Check's REQUIRED items for the installed theme are exactly the ones written above."""
+    site.inner.copy(theme_check_plugin(scratch), "/var/www/html/wp-content/plugins/theme-check")
+    report = site.php("themecheck", SLUG)
+    required = sorted(str(item["value"]) for item in report["messages"] if item["type"] == "REQUIRED")
+    require(required == sorted(THEME_CHECK_REQUIRED), "Theme Check's REQUIRED items differ:\n" + "\n".join(required))
+    counts: dict[str, int] = {}
+    for item in report["messages"]:
+        counts[str(item["type"])] = counts.get(str(item["type"]), 0) + 1
+    # The other items are reported for the log; the lane compares only the REQUIRED ones.
+    others = {kind: sorted(str(item["value"])[:120] for item in report["messages"] if item["type"] == kind) for kind in ("WARNING", "RECOMMENDED")}
+    return {"version": "20260901", "passed": report["success"], "required": len(required), "messages": dict(sorted(counts.items())), "others": others}
+
+
 def exercise(site: Site, archive: Path, scratch: Path) -> dict[str, object]:
     installed = site.inner.php("/opt/wordpresshx/install.php")
     require(installed == {"freshInstall": True, "installed": True, "seed": "sdk-090"}, f"unexpected install: {installed!r}")
@@ -640,6 +721,7 @@ def exercise(site: Site, archive: Path, scratch: Path) -> dict[str, object]:
     require(site.php("serve") == {"home": f"http://{HOST}"}, "the site did not move to its container name")
     extractors = install(site, archive)
     activate(site)
+    theme_check = check_theme_check(site, scratch)
     seeded = site.php("seed")
     ids = {str(title): int(value) for title, value in seeded["ids"].items()}
     links = {str(title): str(value) for title, value in seeded["links"].items()}
@@ -648,7 +730,14 @@ def exercise(site: Site, archive: Path, scratch: Path) -> dict[str, object]:
     site.php("activate", TWIN)
     deleted = site.php("delete", SLUG)
     require(deleted == {"result": True, "exists": False, "active": TWIN}, f"deleting the theme gave {deleted!r}")
-    return {"wordpress": "7.0", "install": extractors, "pages": pages, "accessibility": accessibility["accessibility"], "deleted": True}
+    return {
+        "wordpress": "7.0",
+        "install": extractors,
+        "themeCheck": theme_check,
+        "pages": pages,
+        "accessibility": accessibility["accessibility"],
+        "deleted": True,
+    }
 
 
 def main() -> None:

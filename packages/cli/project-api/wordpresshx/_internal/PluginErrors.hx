@@ -966,6 +966,27 @@ final class PluginErrors {
 	public static final TemplateParametersSwapped = entry2("WPHX8017", "A list template's function takes the record of the request before the posts",
 		"Put `{posts}` first: `{signature}`");
 
+	public static final MenuLocationUnread = entry1("WPHX8018", "A theme declares a menu location that no header, footer or `NotFound` function reads",
+		"Read it as `final {location}:TemplateTagHtml;` in the record of the header, the footer or `NotFound`, or remove it");
+
+	public static final FieldNeedsSupport = entry1("WPHX8019",
+		"A template record reads a value that WordPress gives only with a theme support that `supports` does not list", "Add `{support}` to `supports`");
+
+	public static final MenuLocationName = entry1("WPHX8020", "A menu location's name is not one that a record can read as a field",
+		"Name the location like a record field, such as `{example}`");
+
+	public static final MenuLocationTwice = entry1("WPHX8021", "A theme declares one menu location twice",
+		"Remove the second `MenuLocations.of(\"{location}\", ...)`");
+
+	public static final MenuLocationOutsideList = entry0("WPHX8022", "`MenuLocations.of` is called outside the `menus` of `WordPress.theme`",
+		"Move this `MenuLocations.of` call into the `menus` array of `WordPress.theme`");
+
+	public static final ThemeSupportForm = entry1("WPHX8023", "An entry of a theme's `supports` is not a `ThemeSupport` constructor written once",
+		"List each support once, as a `ThemeSupport` constructor such as `{example}`");
+
+	public static final MenuFallbackForm = entry0("WPHX8024", "A menu location's fallback is not a `MenuFallback` constructor written in place",
+		"Write `PageList`, or leave the fallback out");
+
 	static function entry0(code:String, summary:String, fix:String):PluginError0 {
 		final error = new PluginError0(code, summary, fix);
 		all.push(error);

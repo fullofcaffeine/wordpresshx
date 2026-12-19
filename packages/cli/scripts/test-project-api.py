@@ -304,7 +304,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "TemplateNotFoundPosts": (
         11,
         "ThemeIndex.render",
-        "WPHX8006: `Templates.of(NotFound)` render function `fixture.markup.ThemeIndex.render` takes `posts:Array<fixture.theme.Summary>`, but `NotFound` renders a request that found nothing, so it takes the site. Fix: Take `site:SiteInfo`, a record of the site values it reads (`name`, `description`, `homeUrl`).",
+        "WPHX8006: `Templates.of(NotFound)` render function `fixture.markup.ThemeIndex.render` takes `posts:Array<fixture.theme.Summary>`, but `NotFound` renders a request that found nothing, so it takes the site. Fix: Take `site:SiteInfo`, a record of the site values it reads (`name`, `description`, `homeUrl`, `customLogo`, and the menu locations of `menus`).",
     ),
     "TemplateRequestOnSingle": (
         12,
@@ -319,12 +319,12 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "TemplateListPageLinks": (
         10,
         "final pageLinks:TemplateTagHtml;",
-        "WPHX8014: Field `pageLinks` of `fixture.theme.PageEntry` is a post value that `Single` and `Page` read, not one of the values `id`, `title`, `link`, `date`, `content`, `postClass` that `Templates.of(Index)` render function `fixture.markup.ThemeListLinks.render` can read. Fix: Move `pageLinks` to a `Templates.of(Single, ...)` or `Templates.of(Page, ...)` function, or remove it.",
+        "WPHX8014: Field `pageLinks` of `fixture.theme.PageEntry` is a post value that `Single` and `Page` read, not one of the values `id`, `title`, `link`, `date`, `postClass`, `thumbnail`, `content` that `Templates.of(Index)` render function `fixture.markup.ThemeListLinks.render` can read. Fix: Move `pageLinks` to a `Templates.of(Single, ...)` or `Templates.of(Page, ...)` function, or remove it.",
     ),
     "TemplateListPagination": (
         8,
         "final pagination:TemplateTagHtml;",
-        "WPHX8014: Field `pagination` of `fixture.theme.Paginated` is a value of the request that `Index`, `Archive`, `FrontPage` and `Search` read, not one of the values `id`, `title`, `link`, `date`, `content`, `postClass` that `Templates.of(Index)` render function `fixture.markup.ThemeListPaged.render` can read. Fix: Move `pagination` to a second parameter, such as `render(posts:Array<Paginated>, request:{final pagination:TemplateTagHtml;})`, or remove it.",
+        "WPHX8014: Field `pagination` of `fixture.theme.Paginated` is a value of the request that `Index`, `Archive`, `FrontPage` and `Search` read, not one of the values `id`, `title`, `link`, `date`, `postClass`, `thumbnail`, `content` that `Templates.of(Index)` render function `fixture.markup.ThemeListPaged.render` can read. Fix: Move `pagination` to a second parameter, such as `render(posts:Array<Paginated>, request:{final pagination:TemplateTagHtml;})`, or remove it.",
     ),
     "TemplateNotFoundRequest": (
         12,
@@ -355,22 +355,22 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         7,
         "lines 7-9",
         "WPHX7005: The theme renders its single with `fixture.markup.ThemeSingle.render` and its record as "
-        '`{"fields":["title"],"kind":"post","parameter":"post"}`, but the markup package declares '
-        '`{"fields":["comments","content","date","id","link","pageLinks","postClass","title"],"kind":"post","parameter":"post"}`' + PLANNED,
+        '`{"fields":["title"],"kind":"post","menus":[],"parameter":"post"}`, but the markup package declares '
+        '`{"fields":["comments","content","date","id","link","pageLinks","postClass","title"],"kind":"post","menus":[],"parameter":"post"}`' + PLANNED,
     ),
     "ThemeRendersRequest": (
         8,
         "lines 8-10",
         "WPHX7005: The theme renders its archive with `fixture.markup.ThemeArchive.render` and its record of the request as "
-        '`{"fields":["pagination"],"kind":"request","parameter":"request"}`, but the markup package declares '
-        '`{"fields":["archiveTitle","pagination"],"kind":"request","parameter":"request"}`' + PLANNED,
+        '`{"fields":["pagination"],"kind":"request","menus":[],"parameter":"request"}`, but the markup package declares '
+        '`{"fields":["archiveTitle","pagination"],"kind":"request","menus":[],"parameter":"request"}`' + PLANNED,
     ),
     "ThemeRendersKind": (
         7,
         "lines 7-9",
         "WPHX7005: The theme renders its index with `fixture.markup.ThemeIndex.render` and its record as "
-        '`{"fields":["link","title"],"kind":"post","parameter":"posts"}`, but the markup package declares '
-        '`{"fields":["link","title"],"kind":"posts","parameter":"posts"}`' + PLANNED,
+        '`{"fields":["link","title"],"kind":"post","menus":[],"parameter":"posts"}`, but the markup package declares '
+        '`{"fields":["link","title"],"kind":"posts","menus":[],"parameter":"posts"}`' + PLANNED,
     ),
     "TemplateSlotUnknown": (
         9,
@@ -392,10 +392,65 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "ThemeArchiveSwapped.render",
         "WPHX8017: `Templates.of(Archive)` render function `fixture.markup.ThemeArchiveSwapped.render` takes `request:fixture.theme.ArchivePage`, `posts:Array<fixture.theme.Summary>`, the record of the request before the posts of the Loop. Fix: Put `posts` first: `render(posts:Array<Summary>, request:ArchivePage)`.",
     ),
+    "ThemeMenuUnread": (
+        9,
+        'MenuLocations.of("primary", "Primary menu")',
+        "WPHX8018: The menu location `primary` is declared, but no header, footer or `NotFound` function reads it, so no page shows its menu. Fix: Read it as `final primary:TemplateTagHtml;` in the record of the header, the footer or `NotFound`, or remove it.",
+    ),
+    "ThemeLogoWithoutSupport": (
+        10,
+        "final customLogo:TemplateTagHtml;",
+        "WPHX8019: Field `customLogo` of `fixture.theme.Masthead` reads the site's custom logo, which WordPress gives only with the theme support `CustomLogo`, and `supports` does not list it. Fix: Add `CustomLogo` to `supports`.",
+    ),
+    "ThemeThumbnailWithoutSupport": (
+        9,
+        "final thumbnail:TemplateTagHtml;",
+        "WPHX8019: Field `thumbnail` of `fixture.theme.Featured` reads the post's featured image, which WordPress gives only with the theme support `PostThumbnails`, and `supports` does not list it. Fix: Add `PostThumbnails` to `supports`.",
+    ),
+    "ThemeMenuLocationName": (
+        9,
+        '"main-menu"',
+        "WPHX8020: The menu location `main-menu` is not a name that a record can read as a field: a lowercase letter, then letters and digits. Fix: Name the location like a record field, such as `mainMenu`.",
+    ),
+    "ThemeMenuLocationReserved": (
+        9,
+        '"homeUrl"',
+        "WPHX8020: The menu location `homeUrl` is the name of a site value that a record reads. Fix: Name the location like a record field, such as `homeUrlMenu`.",
+    ),
+    "ThemeMenuTwice": (
+        11,
+        '"primary"',
+        'WPHX8021: The menu location `primary` is declared twice. Fix: Remove the second `MenuLocations.of("primary", ...)`.',
+    ),
+    "MenuLocationOutsideTheme": (
+        10,
+        'MenuLocations.of("spare", "Spare menu")',
+        "WPHX8022: `MenuLocations.of` is called outside the `menus` of `WordPress.theme`, so it adds no menu location. Fix: Move this `MenuLocations.of` call into the `menus` array of `WordPress.theme`.",
+    ),
+    "ThemeSupportUnknown": (
+        9,
+        "CustomHeader",
+        "WPHX8023: The theme support `CustomHeader` is not one of `CustomLogo`, `PostThumbnails`, `BlockStyles` and `ResponsiveEmbeds`. Fix: List each support once, as a `ThemeSupport` constructor such as `CustomLogo`.",
+    ),
+    "ThemeSupportTwice": (
+        9,
+        "CustomLogo",
+        "WPHX8023: The theme support `CustomLogo` is listed twice. Fix: List each support once, as a `ThemeSupport` constructor such as `CustomLogo`.",
+    ),
+    "ThemeMenuFallbackUnknown": (
+        9,
+        "Pages",
+        "WPHX8024: The fallback `Pages` of the menu location `primary` is not a `MenuFallback` constructor written in place. Fix: Write `PageList`, or leave the fallback out.",
+    ),
+    "ThemeMenuFieldType": (
+        6,
+        "final primary:String;",
+        "WPHX8008: Field `primary` of `{primary:String}` is `String`, but WordPress gives `primary` as `TemplateTagHtml`. Fix: Change the type of `primary` to `TemplateTagHtml`.",
+    ),
     "TemplateFieldUnknown": (
         6,
         "final titel:String;",
-        "WPHX8007: Field `titel` of `{titel:String}` is not one of the values `id`, `title`, `link`, `date`, `content`, `postClass`, `pageLinks`, `comments` that `Templates.of(Single)` render function `fixture.markup.ThemeTypo.render` can read. Fix: Rename `titel` to `title`, or remove it.",
+        "WPHX8007: Field `titel` of `{titel:String}` is not one of the values `id`, `title`, `link`, `date`, `postClass`, `thumbnail`, `content`, `pageLinks`, `comments` that `Templates.of(Single)` render function `fixture.markup.ThemeTypo.render` can read. Fix: Rename `titel` to `title`, or remove it.",
     ),
     "TemplateFieldType": (
         6,
@@ -4005,6 +4060,9 @@ NEGATIVE_PATHS = {
     "TemplateRequestElsewhere": "src/fixture/theme/SearchPage.hx",
     "TemplateListPageLinks": "src/fixture/theme/PageEntry.hx",
     "TemplateListPagination": "src/fixture/theme/Paginated.hx",
+    "ThemeLogoWithoutSupport": "src/fixture/theme/Masthead.hx",
+    "ThemeThumbnailWithoutSupport": "src/fixture/theme/Featured.hx",
+    "ThemeMenuFieldType": "src/fixture/markup/ThemeMenuText.hx",
     "TemplateRequestFieldType": "src/fixture/markup/ThemeArchiveRaw.hx",
     "TemplateFieldUnknown": "src/fixture/markup/ThemeTypo.hx",
     "TemplateFieldType": "src/fixture/markup/ThemeRawContent.hx",

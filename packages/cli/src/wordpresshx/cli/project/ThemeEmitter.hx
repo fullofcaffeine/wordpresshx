@@ -125,8 +125,13 @@ class ThemeEmitter {
 			"Text Domain: " + plan.slug,
 			"Requires at least: " + PluginBootstrapPlan.REQUIRES_WORDPRESS,
 			"Requires PHP: " + PluginBootstrapPlan.REQUIRES_PHP,
+			"Tested up to: " + PluginBootstrapPlan.REQUIRES_WORDPRESS,
 			"Update URI: " + plan.updateUri
 		];
+		final licenseUri = plan.licenseUri;
+		if (licenseUri != null) {
+			header.insert(header.indexOf("License: " + plan.license) + 1, "License URI: " + licenseUri);
+		}
 		return "/*\n"
 			+ header.join("\n")
 			+ "\n*/\n\n/* "
@@ -185,10 +190,7 @@ class ThemeEmitter {
 			+ ";\n\n"
 			+ "defined( 'ABSPATH' ) || exit;\n\n"
 			+ "require_once __DIR__ . '/includes/autoload.php';\n\n"
-			+ "/**\n * Lets WordPress write the document title, which the generated header does not write, and core's forms,\n"
-			+ " * comment lists, galleries, captions, styles and scripts in HTML5.\n */\n"
-			+ "function setup(): void {\n\tadd_theme_support( 'title-tag' );\n"
-			+ "\tadd_theme_support( 'html5', array( 'comment-form', 'comment-list', 'search-form', 'gallery', 'caption', 'style', 'script' ) );\n}\n\n"
+			+ setupPhp(plan)
 			+ "/**\n * Enqueues style.css"
 			+ (stylesheet == null ? "" : ", then the theme's stylesheet")
 			+ (replies ? ",\n * and on a post that takes threaded comments the script that moves the comment form under the comment\n * replied to" : "")
@@ -200,6 +202,55 @@ class ThemeEmitter {
 			+ "\n}\n\n"
 			+ "add_action( 'after_setup_theme', __NAMESPACE__ . '\\setup' );\n"
 			+ "add_action( 'wp_enqueue_scripts', __NAMESPACE__ . '\\enqueue' );\n";
+	}
+
+	/**
+		`setup()` of `functions.php`: the supports every theme gets
+		(`title-tag`, `automatic-feed-links`, `html5`), the plan's own, and its
+		menu locations.
+	**/
+	static function setupPhp(plan:ThemePlan):String {
+		final lines = [
+			"\tadd_theme_support( 'title-tag' );",
+			"\tadd_theme_support( 'automatic-feed-links' );",
+			"\tadd_theme_support( 'html5', array( 'comment-form', 'comment-list', 'search-form', 'gallery', 'caption', 'style', 'script', 'navigation-widgets' ) );"
+		].concat([
+			for (support in plan.supports)
+				"\tadd_theme_support( " + phpString(support) + " );"
+		]);
+		if (plan.menus.length > 0) {
+			var width = 0;
+			for (menu in plan.menus) {
+				width = width > phpString(menu.location).length ? width : phpString(menu.location).length;
+			}
+			lines.push("\tregister_nav_menus(\n\t\tarray(\n" + [
+				for (menu in plan.menus)
+					"\t\t\t"
+					+ StringTools.rpad(phpString(menu.location), " ", width)
+					+ " => __( "
+					+ phpString(menu.description)
+					+ ", "
+					+ phpString(plan.slug)
+					+ " ),\n"].join("") + "\t\t)\n\t);");
+		}
+		final doc = [
+			"Lets WordPress write the document title, which the generated header does not write, and links to the feeds;",
+			"writes core's forms, comment lists, galleries, captions, styles, scripts and navigation widgets in HTML5"
+		];
+		if (plan.supports.length > 0) {
+			doc[doc.length - 1] += ";";
+			doc.push("turns on " + [for (support in plan.supports) (support : String)].join(", "));
+		}
+		if (plan.menus.length > 0) {
+			doc[doc.length - 1] += ";";
+			doc.push("and registers the menu locations");
+		}
+		doc[doc.length - 1] += ".";
+		return "/**\n" + [for (line in doc) " * " + line + "\n"].join("")
+			+ " */\n"
+			+ "function setup(): void {\n"
+			+ lines.join("\n")
+			+ "\n}\n\n";
 	}
 
 	static function headerPhp(plan:ThemePlan, markup:PluginMarkupCompilation, generated:String):String {
@@ -391,10 +442,12 @@ class ThemeEmitter {
 		final methods:Array<String> = [];
 		var readsLink = false;
 		var readsContent = false;
+		var readsMenus = false;
 		for (entry in places) {
 			final locals = entry.render.locals;
 			readsLink = readsLink || locals.fields.indexOf(PostLink) >= 0 || locals.fields.indexOf(SiteHomeUrl) >= 0;
 			readsContent = readsContent || locals.fields.indexOf(PostContentField) >= 0;
+			readsMenus = readsMenus || locals.menus.length > 0;
 			final shape = shapeOf(locals);
 			final target = entry.render.className + "." + entry.render.methodName;
 			switch locals.kind {
@@ -418,7 +471,8 @@ class ThemeEmitter {
 						+ "\t}\n");
 				case SiteRecord:
 					methods.push("\t/**\n\t * The site, as the record of " + target + ".\n\t *\n\t * @return " + shape + "\n\t */\n"
-						+ "\tpublic static function " + entry.place + "(): array {\n" + "\t\treturn " + record(locals.fields, "\t\t") + ";\n" + "\t}\n");
+						+ "\tpublic static function " + entry.place + "(): array {\n" + "\t\treturn " + record(locals.fields, "\t\t", menusOf(plan, locals))
+						+ ";\n" + "\t}\n");
 				case RequestRecord:
 					throw new CliFailure("WPHX3301", "theme " + entry.place + " takes a record of the request as its first parameter", 6, "php-emission",
 						null, ["Keep one WordPress.theme declaration with literal typed options, then rebuild."]);
@@ -456,6 +510,27 @@ class ThemeEmitter {
 				+ "\t\tob_start();\n"
 				+ "\t\tthe_content();\n"
 				+ "\t\treturn (string) ob_get_clean();\n"
+				+ "\t}\n");
+		}
+		if (readsMenus) {
+			methods.push("\t/**\n"
+				+ "\t * The menu assigned to a menu location in Appearance > Menus, as wp_nav_menu() writes it in a nav element\n"
+				+ "\t * labelled with the location's description; while none is assigned, what the fallback writes, or nothing.\n"
+				+ "\t *\n"
+				+ "\t * @param string       $location The menu location.\n"
+				+ "\t * @param string       $label    The label of the nav element.\n"
+				+ "\t * @param false|string $fallback The function that writes a menu while none is assigned, or false.\n"
+				+ "\t */\n"
+				+ "\tprivate static function menu( string $location, string $label, $fallback ): string {\n"
+				+ "\t\treturn (string) wp_nav_menu(\n"
+				+ "\t\t\tarray(\n"
+				+ "\t\t\t\t'theme_location'       => $location,\n"
+				+ "\t\t\t\t'container'            => 'nav',\n"
+				+ "\t\t\t\t'container_aria_label' => $label,\n"
+				+ "\t\t\t\t'fallback_cb'          => $fallback,\n"
+				+ "\t\t\t\t'echo'                 => false,\n"
+				+ "\t\t\t)\n"
+				+ "\t\t);\n"
 				+ "\t}\n");
 		}
 		if (readsLink) {
@@ -498,16 +573,42 @@ class ThemeEmitter {
 		template tag in the order `ThemeFields.readOrder` gives; `indent` is
 		the line's indentation.
 	**/
-	static function record(declared:Array<ThemeField>, indent:String):String {
-		final fields = ThemeFields.readOrder(declared);
+	static function record(declared:Array<ThemeField>, indent:String, ?extra:Array<{key:String, value:String}>):String {
+		final entries = [
+			for (field in ThemeFields.readOrder(declared))
+				{key: (field : String), value: read(field)}
+		].concat(extra ?? []);
 		var width = 0;
-		for (field in fields) {
-			width = width > (field : String).length + 2 ? width : (field : String).length + 2;
+		for (entry in entries) {
+			width = width > entry.key.length + 2 ? width : entry.key.length + 2;
 		}
 		return "array(\n" + [
-			for (field in fields)
-				indent + "\t" + StringTools.rpad("'" + field + "'", " ", width) + " => " + read(field) + ",\n"
+			for (entry in entries)
+				indent + "\t" + StringTools.rpad("'" + entry.key + "'", " ", width) + " => " + entry.value + ",\n"
 		].join("") + indent + ")";
+	}
+
+	/**
+		The menu locations that a site record reads, in name order, each read
+		with `self::menu()`: its location, its translated description as the
+		label of its `<nav>`, and its fallback.
+	**/
+	static function menusOf(plan:ThemePlan, locals:ThemeLocals):Array<{key:String, value:String}> {
+		return [
+			for (location in locals.menus)
+				for (menu in plan.menus)
+					if (menu.location == location)
+						{key: menu.location,
+							value: "self::menu( "
+							+ phpString(menu.location)
+							+ ", __( "
+							+ phpString(menu.description)
+							+ ", "
+							+ phpString(plan.slug)
+							+ " ), "
+							+ (menu.fallback == PageListFallback ? "'wp_page_menu'" : "false")
+							+ " )"}
+		];
 	}
 
 	/** The template tag that reads one value, in the Loop for a post field. */
@@ -522,6 +623,8 @@ class ThemeEmitter {
 			case SiteDescription: "get_bloginfo( 'description' )";
 			case SiteHomeUrl: "self::url( home_url( '/' ) )";
 			case PostClass: "implode( ' ', get_post_class() )";
+			case PostThumbnail: "get_the_post_thumbnail()";
+			case SiteCustomLogo: "get_custom_logo()";
 			case PostPageLinks: "(string) wp_link_pages( array( 'echo' => 0 ) )";
 			case PostComments: "self::comments()";
 			case RequestPagination: "get_the_posts_pagination()";
@@ -532,7 +635,10 @@ class ThemeEmitter {
 
 	/** The PHPDoc array shape of a record. */
 	static function shapeOf(locals:ThemeLocals):String {
-		return "array{" + [for (field in locals.fields) field + ": " + (field == PostId ? "int" : "string")].join(", ") + "}";
+		return "array{" + [for (field in locals.fields) field + ": " + (field == PostId ? "int" : "string")].concat([
+			for (location in locals.menus)
+				location + ": string"
+		]).join(", ") + "}";
 	}
 
 	/** Whether a template reads a post's `comments`, so that the theme needs its `comments.php`. */

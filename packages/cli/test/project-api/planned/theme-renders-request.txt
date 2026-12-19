@@ -1,2 +1,2 @@
-index fixture.markup.ThemeIndex render {"fields":["link","title"],"kind":"posts","parameter":"posts"} null
-archive fixture.markup.ThemeArchive render {"fields":["link","title"],"kind":"posts","parameter":"posts"} {"fields":["pagination"],"kind":"request","parameter":"request"}
+index fixture.markup.ThemeIndex render {"fields":["link","title"],"kind":"posts","menus":[],"parameter":"posts"} null
+archive fixture.markup.ThemeArchive render {"fields":["link","title"],"kind":"posts","menus":[],"parameter":"posts"} {"fields":["pagination"],"kind":"request","menus":[],"parameter":"request"}
