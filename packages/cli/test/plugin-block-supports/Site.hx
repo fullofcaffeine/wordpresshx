@@ -12,7 +12,12 @@ import wordpresshx.WordPress;
 	  wide, in an element inside it;
 	- the box's padding may be set at the top and bottom only, and its margin
 	  only on the vertical axis;
-	- the badge has two styles, plain, the default, and framed.
+	- the badge has two styles, plain, the default, and framed;
+	- the panel has four variations, each with its tone: a note panel, the
+	  default, that starts with a paragraph; a warning panel for the inserter
+	  and the toolbar's switcher, with two columns, a heading and a
+	  paragraph; a quiet panel only for the switcher; and a picked panel only
+	  for a placeholder's picker, which the panel does not show.
 **/
 final class Site {
 	public static final definition = WordPress.plugin({
@@ -54,6 +59,49 @@ final class Site {
 				],
 				edit: BadgeViews.edit,
 				save: BadgeViews.save
+			}),
+			Blocks.staticBlock(Panel, {
+				title: "Varied panel",
+				category: Design,
+				allowedBlocks: [Paragraph, Heading],
+				variations: [
+					{
+						name: "note",
+						title: "Note panel",
+						description: "A panel that starts with a paragraph.",
+						icon: "info",
+						attributes: {tone: "note"},
+						innerBlocks: [Template.block(Paragraph)],
+						isActive: ["tone"],
+						isDefault: true
+					},
+					{
+						name: "warning",
+						title: "Warning panel",
+						icon: "warning",
+						attributes: {tone: "warning", columns: 2},
+						innerBlocks: [Template.block(Heading), Template.block(Paragraph)],
+						scope: [Inserter, Transform],
+						isActive: ["tone"]
+					},
+					{
+						name: "quiet",
+						title: "Quiet panel",
+						icon: "hidden",
+						attributes: {tone: "quiet"},
+						scope: [Transform],
+						isActive: ["tone"]
+					},
+					{
+						name: "picked",
+						title: "Picked panel",
+						attributes: {tone: "picked"},
+						scope: [Block],
+						isActive: ["tone"]
+					}
+				],
+				edit: PanelViews.edit,
+				save: PanelViews.save
 			})
 		]
 	});
