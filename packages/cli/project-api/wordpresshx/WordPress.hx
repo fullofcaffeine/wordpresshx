@@ -1289,7 +1289,12 @@ final class PostTypes {
 		default a user may add, change, or delete it only when the user may
 		edit the post (`edit_post`) and has the field's `auth` capability.
 		The REST API asks it before it writes or deletes meta, except for a
-		value equal to a stored row. `update_post_meta` and the other meta
+		value that would store what the stored row holds. For a field in
+		`auth`, a REST update also leaves out a value that the user may not
+		write and that would store the default of a post without a row, so a
+		client that sends every meta value it read, as the block editor does,
+		may save, unless the field's sanitize method changes the default;
+		nothing is stored for it. `update_post_meta` and the other meta
 		functions write without asking it, as in any WordPress plugin.
 
 		Every meta value is in the type's REST API with the schema of its
@@ -4629,7 +4634,8 @@ final class WordPress {
 		if (options.postTypes.length > 0 || options.taxonomies.length > 0) {
 			var generated = PhpTargetRules.contentRegistrationMethods(options.postTypes.length > 0, options.taxonomies.length > 0);
 			for (postType in options.postTypes) {
-				generated = generated.concat(PhpTargetRules.postMetaMethods(postType.value.name, [for (meta in postType.value.meta) meta.field]));
+				generated = generated.concat(PhpTargetRules.postMetaMethods(postType.value.name, [for (meta in postType.value.meta) meta.field],
+					Lambda.exists(postType.value.meta, meta -> meta.capability != null)));
 			}
 			for (method in generated) {
 				final owner = owners.get(method);

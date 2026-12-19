@@ -712,7 +712,8 @@ class PluginPlanReader {
 		}
 		var postTypeMethods = PhpTargetRules.contentRegistrationMethods(plan.postTypes.length > 0, plan.taxonomies.length > 0);
 		for (postType in plan.postTypes) {
-			postTypeMethods = postTypeMethods.concat(PhpTargetRules.postMetaMethods(postType.name, [for (meta in postType.meta) meta.field]));
+			postTypeMethods = postTypeMethods.concat(PhpTargetRules.postMetaMethods(postType.name, [for (meta in postType.meta) meta.field],
+				Lambda.exists(postType.meta, meta -> meta.capability != null)));
 		}
 		for (method in postTypeMethods) {
 			final owner = taken.get(method);
