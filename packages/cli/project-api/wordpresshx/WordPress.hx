@@ -309,7 +309,9 @@ final class Editor {
 		a user who may write none gets no panel. WordPress keeps whether the
 		panel is open, closed at first, in each user's preferences, under the
 		editor plugin `<slug>-<class>-meta`: `task-board-task-meta` for `Task`
-		in `task-board`.
+		in `task-board`. A slug that starts with a digit, which no editor
+		plugin name may, gives `my-<slug>-<class>-meta`: `my-2fa-shop-task-meta`
+		in `2fa-shop`.
 
 		The post type and the options are both required: a call without
 		arguments is the error `WPHX7062`, and one without options `WPHX7063`.

@@ -3152,7 +3152,9 @@ final class Site {
 
   The panel is registered with WordPress's editor plugin registry under the
   sidebar name that its post type class would give, then `-meta`: `Task` in
-  `task-board` is `task-board-task-meta`. WordPress keeps whether the panel
+  `task-board` is `task-board-task-meta`. A slug that starts with a digit,
+  which no editor plugin name may, gives `my-<slug>-<class>-meta`:
+  `my-2fa-shop-task-meta` in `2fa-shop`. WordPress keeps whether the panel
   is open (closed at first) and shown in each user's preferences, under
   `<name>/meta`. A sidebar with that name is the error `WPHX7616`. A type
   without fields is `WPHX7612`, one without `Editor` `WPHX7613`, `Post` or

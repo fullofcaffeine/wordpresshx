@@ -288,6 +288,9 @@ for (const [name, value] of [
   ["writableAsObject", { postId: task.id, writable: { _task_panel_due: true } }],
   ["none", null],
 ]) {
+  // Each case starts from the shown panel, so its absence is this value's doing.
+  await answerWith(answer);
+  await expect(controls.estimate).toBeVisible();
   await answerWith(value);
   await expect(panelButton(admin, "Task details")).toHaveCount(0);
   hiddenBy.push(name);
