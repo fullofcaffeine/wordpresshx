@@ -20,13 +20,16 @@ written by hand:
   settings and its post types' REST updates, and what the settings filter
   tells each user about each post: an administrator may write every field,
   an editor every field but the estimate and the score; the site editor,
-  which opens no post, gets nothing, and other settings survive;
+  which opens no post, and a core post get nothing, other settings survive,
+  and arguments that WordPress does not pass come back unchanged;
 - in the editor, with SCRIPT_DEBUG on and no console error or warning,
   everything plugin-meta-panel-playwright.mjs describes: each user's panel
   starts closed (both users' preferences are removed first), each control
   shows the post's value or the field's default, edits are undo levels that
   Undo and Redo step through, a number that is no whole number in range is
-  not written, the saved values reload, an editor sees no estimate and saves
+  not written, text typed over a value gives way when Undo changes it,
+  settings about another post or with values of another type hide the
+  fields, the saved values reload, an editor sees no estimate and saves
   without one, and gets no review panel at all, and axe finds no serious or
   critical violation;
 - what WordPress stored after the editor run: through get_post_meta, the
@@ -191,12 +194,14 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
         task, editor_task = editor["task"], editor["editorTask"]
         review, editor_review = editor["adminReview"], editor["editorReview"]
 
-        # Two saves: the administrator's task and the editor's. Each answered 200 and sent every meta value of the
-        # task: the administrator's three edits, and the editor's changed due date with the done flag and the
-        # estimate it read, the default 1 of a task without a stored estimate.
+        # Three saves: the administrator's task, twice (the second after an edit and its undo), and the editor's.
+        # Each answered 200 and sent every meta value of the task: the administrator's edits, and the editor's
+        # changed due date with the done flag and the estimate it read, the default 1 of a task without a stored
+        # estimate.
         require(
             editor["saves"]
             == [
+                {"user": "wordpresshx_admin", "postType": "task_panel_task", "post": task, "status": 200, "metaKeys": TASK_KEYS},
                 {"user": "wordpresshx_admin", "postType": "task_panel_task", "post": task, "status": 200, "metaKeys": TASK_KEYS},
                 {"user": "wordpresshx_editor", "postType": "task_panel_task", "post": editor_task, "status": 200, "metaKeys": TASK_KEYS},
             ],
@@ -240,6 +245,8 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
             "adminReview": site.php(HELPER, "settings", "wordpresshx_admin", str(review)),
             "editorReview": site.php(HELPER, "settings", "wordpresshx_editor", str(editor_review)),
             "siteEditor": site.php(HELPER, "settings", "wordpresshx_admin", "0"),
+            # WordPress's sample post, a core post, whose type has no panel.
+            "corePost": site.php(HELPER, "settings", "wordpresshx_admin", "1"),
         }
         require(
             settings
@@ -249,8 +256,14 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
                 "adminReview": {"panel": {"postId": review, "writable": [SCORE]}, "otherKept": True},
                 "editorReview": {"panel": {"postId": editor_review, "writable": []}, "otherKept": True},
                 "siteEditor": {"panel": None, "otherKept": True},
+                "corePost": {"panel": None, "otherKept": True},
             },
             "unexpected editor settings:\n" + json.dumps(settings, indent=2),
+        )
+        edges = site.php(HELPER, "edges")
+        require(
+            edges == {"notArray": "settings", "notContext": {"kept": True}, "noContext": {"kept": True}},
+            f"the settings filter changed arguments that WordPress does not pass: {edges!r}",
         )
         doing_it_wrong = site.php("/opt/wordpresshx/plugin-blocks-wordpress.php", "doing-it-wrong", SLUG, f"{SLUG}/none")
         require(doing_it_wrong == [], f"WordPress reported _doing_it_wrong() during the editor run: {doing_it_wrong!r}")

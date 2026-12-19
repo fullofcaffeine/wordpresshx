@@ -424,10 +424,14 @@ final class PluginPlanRules {
 		(`Editor.metaPanel`): the sidebar name that its post type class would
 		give, then `-meta`, so `Task` in `task-board` gives
 		`task-board-task-meta`. WordPress keeps whether the panel is open and
-		shown under `<name>/meta` in each user's preferences.
+		shown under `<name>/meta` in each user's preferences. A slug that
+		starts with a digit, which no editor plugin name may, gives
+		`my-<slug>-<class>-meta`, as `suggestedEditorPluginName` does.
 	**/
 	public static function metaPanelPluginName(slug:String, className:String):String {
-		return editorPluginName(slug, className) + "-meta";
+		final derived = editorPluginName(slug, className) + "-meta";
+		// A slug that starts with a digit gives no valid name; the suggested sidebar name starts with `my-` then.
+		return validEditorPluginName(derived) ? derived : suggestedEditorPluginName(slug, className) + "-meta";
 	}
 
 	/**

@@ -263,6 +263,42 @@ assert.deepEqual(await history(admin), { undo: false, redo: false });
 const adminViolations = await accessibility(admin);
 assert.deepEqual(adminViolations, [], "the editor with the open panel has serious or critical accessibility violations");
 
+// Text typed over a value gives way when the value changes otherwise: after Undo, the field shows the restored value.
+await controls.estimate.fill("6");
+await taskShows(admin, { due: "2026-12-31", done: true, estimate: 6 });
+await controls.estimate.fill("");
+await expect(controls.estimate).toHaveAttribute("aria-invalid", "true");
+await undo.click();
+await taskShows(admin, { due: "2026-12-31", done: true, estimate: 5 });
+await expect(controls.estimate).toHaveAttribute("aria-invalid", "false");
+// core-data applies an undo as an edit, so the post counts as changed: save it, with the values it stores.
+await save(admin);
+
+// The panel shows only what the plugin's own settings key says about this post. Settings about another post,
+// or with values of another type, hide every field; a value of the list that is not a key hides only itself.
+const answer = await admin.evaluate(() => window.wp.data.select("core/editor").getEditorSettings().wphx_task_panel_post_meta);
+assert.deepEqual(answer, { postId: task.id, writable: ["_task_panel_due", "_task_panel_done", "_task_panel_estimate"] });
+async function answerWith(value) {
+  await admin.evaluate((next) => window.wp.data.dispatch("core/editor").updateEditorSettings({ wphx_task_panel_post_meta: next }), value);
+}
+const hiddenBy = [];
+for (const [name, value] of [
+  ["anotherPost", { postId: task.id + 1000, writable: answer.writable }],
+  ["postIdAsText", { postId: String(task.id), writable: answer.writable }],
+  ["writableAsObject", { postId: task.id, writable: { _task_panel_due: true } }],
+  ["none", null],
+]) {
+  await answerWith(value);
+  await expect(panelButton(admin, "Task details")).toHaveCount(0);
+  hiddenBy.push(name);
+}
+await answerWith({ postId: task.id, writable: [7, "_task_panel_due"] });
+await expect(controls.due).toBeVisible();
+await expect(controls.done).toHaveCount(0);
+await expect(controls.estimate).toHaveCount(0);
+await answerWith(answer);
+await expect(controls.estimate).toBeVisible();
+
 // The administrator may write a review's score too.
 const adminReview = await openEditor(admin, `/wp-admin/post-new.php?post_type=${REVIEW}`, "Review");
 await openPanel(admin, "Review");
@@ -293,6 +329,11 @@ assert.deepEqual(editorSaveError, [], "the editor's save showed an error");
 // A review's only field needs manage_options: the editor gets no panel, not an empty one.
 const editorReview = await openEditor(editor, `/wp-admin/post-new.php?post_type=${REVIEW}`, "Review");
 assert.equal(await editor.evaluate((name) => window.wp.plugins.getPlugin(name) !== undefined, REVIEW_PANEL), true, "the review panel is not registered");
+// The panel has its answer, the post's and no field, before its absence is checked.
+assert.deepEqual(
+  await editor.evaluate(() => window.wp.data.select("core/editor").getEditorSettings().wphx_task_panel_post_meta),
+  { postId: editorReview.id, writable: [] },
+);
 await expect(panelButton(editor, "Review")).toHaveCount(0);
 await expect(editor.getByRole("spinbutton", { name: "Score", exact: true })).toHaveCount(0);
 const editorViolations = await accessibility(editor);
@@ -313,6 +354,7 @@ fs.writeFileSync(
       editorReview: editorReview.id,
       saves,
       invalidInt,
+      hiddenBy,
       undoLevels: 3,
       accessibility: { engine: `axe-core ${axe.version}`, seriousOrCriticalViolations: 0 },
       consoleMessages: 0,

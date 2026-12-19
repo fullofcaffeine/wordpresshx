@@ -16,9 +16,11 @@ declare(strict_types=1);
 //   read <post>              each meta value of the post: its stored rows, or
 //                            null for none, what get_post_meta reads, and what
 //                            the REST API answers an administrator
+//   edges                    what the generated settings filter returns when
+//                            WordPress's arguments are not what it passes
 
-if ($argc < 2 || !in_array($argv[1], array('prepare', 'registered', 'settings', 'read'), true)) {
-    fwrite(STDERR, "usage: plugin-meta-panel-wordpress.php prepare|registered|settings <login> <post>|read <post>\n");
+if ($argc < 2 || !in_array($argv[1], array('prepare', 'registered', 'settings', 'read', 'edges'), true)) {
+    fwrite(STDERR, "usage: plugin-meta-panel-wordpress.php prepare|registered|settings <login> <post>|read <post>|edges\n");
     exit(2);
 }
 
@@ -99,6 +101,20 @@ if ($mode === 'settings') {
         array(
             'panel' => array_key_exists($settingsKey, $settings) ? $settings[$settingsKey] : null,
             'otherKept' => ($settings['wordpresshxProbe'] ?? false) === true,
+        ),
+        JSON_UNESCAPED_SLASHES
+    ), "\n";
+    exit(0);
+}
+
+if ($mode === 'edges') {
+    // Settings that are no array, and a context that is no WP_Block_Editor_Context, pass unchanged.
+    $method = array($bridge, 'editorPostMetaSettings');
+    echo wp_json_encode(
+        array(
+            'notArray' => call_user_func($method, 'settings', new WP_Block_Editor_Context(array('post' => get_post(1)))),
+            'notContext' => call_user_func($method, array('kept' => true), 'context'),
+            'noContext' => call_user_func($method, array('kept' => true), null),
         ),
         JSON_UNESCAPED_SLASHES
     ), "\n";

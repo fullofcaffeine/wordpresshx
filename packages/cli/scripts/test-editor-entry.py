@@ -23,6 +23,10 @@ test checks, with expected values written by hand:
   plan, and emits no block view;
   neither the entry point, the server class, nor the markup class is emitted;
   each block's block.json names the plugin's editor script;
+- shop.PanelSite, compiled as the project `2fa-shop`, registers its meta
+  panel under a valid editor plugin name (`my-2fa-shop-ticket-meta`, as the
+  slug starts with a digit), for the post type that `name` sets, reading the
+  plugin's own settings key and each meta key, also the keyword `new`;
 - an edit view outside the editor package, an edit view that is a markup
   function, an attributes class in the markup package, an edit view that
   calls a markup function, a block.json field the Gutenberg builder does
@@ -1347,7 +1351,14 @@ RENDER_WITHOUT_CONTENT = {
 
 def case_defines(entry_point: str) -> list[str]:
     value = RENDER_WITHOUT_CONTENT.get(entry_point)
-    return [] if value is None else ["-D", f"wordpress_hx_render_without_block_content={value}"]
+    project = PROJECT_IDS.get(entry_point)
+    return ([] if value is None else ["-D", f"wordpress_hx_render_without_block_content={value}"]) + (
+        [] if project is None else ["-D", f"wordpress-hx-project-id={project}"]
+    )
+
+
+# Entry points compiled as another project than `shop`; a later -D replaces the earlier value.
+PROJECT_IDS = {"shop.PanelSite": "2fa-shop"}
 
 EXTENSIONS_CASES = {
     "shop.SiteSidebarViewType",
@@ -1488,7 +1499,12 @@ def check_positive(haxe: str, port: int, api: Path, scratch: Path) -> dict[str, 
     kinds = [(block["name"], block["kind"], block["attributesClass"]) for block in plan["blocks"]]
     if kinds != [("shop/banner", "dynamic", "shop.Banner"), ("shop/note", "static", "shop.editor.Note")]:
         raise SystemExit(f"the editor compile's block plan differs: {kinds}")
-    return {"registrations": registrations, "emittedModules": len(emitted), "extensions": check_extensions(haxe, port, api, scratch)}
+    return {
+        "registrations": registrations,
+        "emittedModules": len(emitted),
+        "extensions": check_extensions(haxe, port, api, scratch),
+        "metaPanels": check_meta_panel(haxe, port, api, scratch),
+    }
 
 
 def method_body(module: str, method: str) -> list[str]:
@@ -1596,6 +1612,30 @@ def check_extensions(haxe: str, port: int, api: Path, scratch: Path) -> int:
     if (output / "static-block-plan.json").exists():
         raise SystemExit("the editor extensions compile wrote a block plan")
     return len(expected_statements)
+
+
+def check_meta_panel(haxe: str, port: int, api: Path, scratch: Path) -> int:
+    """The editor extensions compile of shop.PanelSite registers its meta panel, as written by hand below."""
+    output = scratch / "meta-panel"
+    result = compile_entry(haxe, port, "shop.PanelSite", api, output, extensions=True)
+    if result.returncode != 0:
+        raise SystemExit(f"the meta panel's editor extensions compile failed:\n{result.stderr}")
+    entry = (output / "tsx/wordpresshx/EditorEntry.tsx").read_text(encoding="utf-8")
+    main = entry[entry.index("static main(): void {") : entry.index("static get __name__()")]
+    # The editor plugin name of the panel: the slug `2fa-shop` gives no valid one, so the `my-` rule of a sidebar's
+    # suggested name applies, then the class and `-meta`. The post type is the one that `name` sets, and the title is
+    # translated with the slug as the text domain.
+    registration = 'PostMetaPanel.register(PluginName.parse("my-2fa-shop-ticket-meta"), PostTypeName.parse("fa_ticket"), __("Ticket", "2fa-shop")'
+    if registration not in main:
+        raise SystemExit(f"the meta panel's registration differs:\n{main}")
+    # The panel reads the plugin's own key of the editor settings, and each meta value by its key, also `new`.
+    for text in ("wphx_2fa_shop_post_meta", '"fa_due"', '"new"', '"fa_count"'):
+        if text not in main:
+            raise SystemExit(f"the meta panel's registration does not name {text}:\n{main}")
+    editor_plan = (output / "editor-plan.txt").read_text(encoding="utf-8")
+    if editor_plan != "metaPanel fa_ticket\n":
+        raise SystemExit(f"the meta panel's editor plan differs: {editor_plan!r}")
+    return 1
 
 
 def check_negative(haxe: str, port: int, api: Path, scratch: Path, entry_point: str) -> None:

@@ -40,6 +40,12 @@ private typedef IntFieldProps = {
 	final set:Int->Void;
 }
 
+/** Text of a number field that is no whole number in range, and the value it was typed over. */
+private typedef IntDraft = {
+	final text:String;
+	final base:Int;
+}
+
 private typedef BoolFieldProps = {
 	@:optional final key:ReactKey;
 	final label:String;
@@ -73,7 +79,9 @@ class PostMetaPanel {
 	/**
 		Register the panel `title` of `postType`'s editor as the editor plugin
 		`name`, with `fields` in that order. `access` reads the plugin's own
-		key of the editor settings.
+		key of the editor settings. `Meta` is the record of the post type's
+		meta, an anonymous structure of optional fields, which an edit copies
+		with `Object.assign`; `wphx build` writes it from the post type class.
 	**/
 	public static function register<Settings, Meta:{}>(name:PluginName, postType:PostTypeName, title:String, access:Settings->Null<PostMetaAccess>,
 			fields:Array<PostMetaField<Meta>>):RegisteredEditorPlugin {
@@ -171,16 +179,24 @@ class PostMetaPanel {
 		shows the stored value, so undo and redo show what they restore, and
 		each change of the number is an edit. Other text, such as an empty
 		field, a minus sign alone, a fraction or a number out of range, stays as
-		it is typed, marked invalid with the help text, and edits nothing.
+		it is typed, marked invalid with the help text, and edits nothing,
+		until the value changes otherwise (undo, redo, another control): the
+		field then shows the new value.
 	**/
 	static function IntField(props:IntFieldProps):ReactNode {
-		final draft = useState((null : Null<String>));
-		final text = draft.value ?? Std.string(props.value);
-		final invalid = draft.value != null;
+		final draft = useState((null : Null<IntDraft>));
+		final typed = draft.value;
+		if (typed != null && typed.base != props.value) {
+			// The value changed since the text was typed: the text no longer applies.
+			draft.set(null);
+		}
+		final current = typed != null && typed.base == props.value ? typed : null;
+		final text = current == null ? Std.string(props.value) : current.text;
+		final invalid = current != null;
 		final change = (next:String) -> {
 			final whole = wholeNumber(next);
 			if (whole == null) {
-				draft.set(next);
+				draft.set({text: next, base: props.value});
 			} else {
 				draft.set(null);
 				if (whole != props.value) {

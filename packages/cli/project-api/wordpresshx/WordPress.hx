@@ -1946,6 +1946,7 @@ final class WordPress {
 		];
 		declaredPages = [];
 		declaredPostTypes = [];
+		metaPanelPluginNames = [];
 		declaredContracts = [];
 		adapterArgumentsSeen = [];
 		restNamespace = RestRules.defaultNamespace(slug);
@@ -2467,6 +2468,7 @@ final class WordPress {
 		switch options.expr {
 			case EObjectDecl(fields):
 				editorPostTypeNames = [];
+				metaPanelPluginNames = [];
 				for (field in fields) {
 					if (field.field == "postTypes") {
 						readEditorPostTypeNames(field.expr);
@@ -4075,6 +4077,17 @@ final class WordPress {
 		has fields and whose posts open in the block editor.
 	**/
 	static function metaPanelPostType(expression:Expr, label:String, written:String):String {
+		// A name in quotes: the panel's fields are the class's, so it takes the class.
+		switch unwrapped(expression).expr {
+			case EConst(CString(_, _)):
+				PluginErrors.PostTypeReferenceForm.fail("`"
+					+ label
+					+ "` post type `"
+					+ written
+					+ "` names a post type by string; a meta panel takes a post type class of the plugin",
+					"a post type class of the plugin", expression.pos);
+			case _:
+		}
 		// A class that is no post type of the plugin: the fix names one, not `Post` or `Page`, which a panel does not take.
 		final owner = typedClass(expression);
 		if (owner != null) {
@@ -4178,18 +4191,22 @@ final class WordPress {
 		with the panel's editor plugin name, the post type, the translated
 		title, the reader of the plugin's own key of the editor settings, and
 		one field per meta value, each typed against a record of the post
-		type's meta keys, which are identifiers (`PluginPlanRules.validMetaKey`).
+		type's meta: a field per field of the class, whose native name is its
+		meta key, so that a key such as `new` reads as a field.
 	**/
 	static function metaPanelRegistration(pluginName:String, postType:String, title:{text:String, position:Position}, fields:Array<PluginPostMeta>,
 			slug:String, position:Position):Expr {
-		final optional:Metadata = [{name: ":optional", pos: position}];
+		// Each field of the record is the class's field, an identifier that no keyword takes, whose native name is its meta key.
 		final metaType:ComplexType = TAnonymous([
 			for (field in fields)
 				{
-					name: field.key,
+					name: field.field,
 					pos: position,
 					access: [AFinal],
-					meta: optional,
+					meta: [
+						{name: ":optional", pos: position},
+						{name: ":native", params: [macro $v{field.key}], pos: position}
+					],
 					kind: FVar(switch field.kind {
 						case StringMeta(_): macro :String;
 						case IntMeta(_): macro :Int;
@@ -4197,6 +4214,7 @@ final class WordPress {
 					})
 				}
 		]);
+		final optional:Metadata = [{name: ":optional", pos: position}];
 		final settingsKey = PluginPlanRules.postMetaSettingsKey(slug);
 		final settingsType:ComplexType = TAnonymous([
 			{
@@ -4211,8 +4229,8 @@ final class WordPress {
 		final controls:Array<Expr> = [
 			for (field in fields) {
 				final key = field.key;
-				final read:Expr = {expr: EField(macro record, key), pos: position};
-				final edit:Expr = {expr: EObjectDecl([{field: key, expr: macro value}]), pos: position};
+				final read:Expr = {expr: EField(macro record, field.field), pos: position};
+				final edit:Expr = {expr: EObjectDecl([{field: field.field, expr: macro value}]), pos: position};
 				final label = macro wordpress.hx.gutenberg.i18n.I18n.__($v{field.label}, $v{slug});
 				switch field.kind {
 					case StringMeta(text):

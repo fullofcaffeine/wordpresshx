@@ -3783,6 +3783,19 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7060: `Editor.metaPanel` sets no `title`, the text that heads the panel and names it in the editor's "
         'Preferences. Fix: Add `title` to the options, such as `title: "Task details"`.',
     ),
+    # The sidebar listed first: the panel finds its name taken, and the error points at the sidebar's name.
+    "MetaPanelSidebarNameFirst": (
+        12,
+        '"hook-tracer-task-meta"',
+        "WPHX7616: The sidebar `hook-tracer-task-meta` has the editor plugin name of the meta panel of "
+        '`negative.content.Task`. Fix: Give the sidebar another name, such as `name: "hook-tracer-task-meta-sidebar"`.',
+    ),
+    "MetaPanelPostTypeString": (
+        10,
+        '"hook_tracer_task"',
+        'WPHX7981: `Editor.metaPanel` post type `"hook_tracer_task"` names a post type by string; a meta panel takes a '
+        "post type class of the plugin. Fix: Replace it with a post type class of the plugin.",
+    ),
     "MetaPanelSidebarName": (
         13,
         '"hook-tracer-task-meta"',

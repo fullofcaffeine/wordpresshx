@@ -659,7 +659,7 @@ class PluginPlanReader {
 		valid name that no other sidebar has; a store or an onLoad entry names
 		a static member of the editor package, once; a meta panel names a post
 		type of the plugin that has meta and uses the block editor (`editor`
-		support), once.
+		support), once, and no sidebar has its editor plugin name.
 	**/
 	static function checkEditor(plan:PluginPlan, context:ProjectContext):Void {
 		final editor = PluginEditorBuild.editorPackage(context);
@@ -679,6 +679,18 @@ class PluginPlanReader {
 			}
 			seen.set(entry.kind + " " + entry.name, true);
 			sourceRange(entry.location, context, label);
+		}
+		// A meta panel's editor plugin name, which its post type class gives, is no sidebar's.
+		for (entry in plan.editor) {
+			final postType = entry.kind == MetaPanel ? Lambda.find(plan.postTypes, candidate -> candidate.name == entry.name) : null;
+			if (postType == null) {
+				continue;
+			}
+			final simple = postType.className.substr(postType.className.lastIndexOf(".") + 1);
+			final pluginName = PluginPlanRules.metaPanelPluginName(plan.slug, simple);
+			if (seen.exists(Sidebar + " " + pluginName)) {
+				invalid("plugin editor entry sidebar " + pluginName + " has the editor plugin name of the meta panel of " + postType.className);
+			}
 		}
 	}
 
