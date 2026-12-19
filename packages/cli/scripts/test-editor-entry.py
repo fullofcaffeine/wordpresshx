@@ -99,10 +99,11 @@ shop.StylesSite declares block styles on a static rack and a dynamic banner
 (single-quoted, with `isDefault: false`, and a default named `default`); the
 test checks each block.json's `styles` against hand-written expectations. The
 `shop.Styles*` entry points each fail with one positioned error: a name with a
-space, ending with `-`, starting with `default`, or `default` on a style that
-is not the default, a name written twice, two defaults, an unknown key, a key
+space, ending with `-`, with `--` before a digit, starting with `default`, or
+`default` on a style that is not the default, a name written twice, two defaults, an unknown key, a key
 set twice (once quoted), a style without a label, a name that is not a string
-literal, a label of only a space or with a line break, an `isDefault` that is
+literal, a single-quoted label with `$`, a label of only a space or with a
+line break, an `isDefault` that is
 not `true` or `false`, styles that are not an array literal, a style that is
 not an object literal, an empty list, and styles on a block whose
 `supports.customClassName` is `false`.
@@ -629,6 +630,12 @@ NEGATIVE_CASES.update(
             "WPX6035: `styles` names a style `framed-`, which ends with `-`: WordPress reads `is-style-framed-` as the "
             "style `framed` when it applies a theme's theme.json styles. Fix: End the name with a letter, a digit or `_`.",
         ),
+        "shop.StylesNumbered": (
+            "shop/StylesNumbered.hx",
+            14,
+            "WPX6035: `styles` names a style `framed--2`: WordPress takes a class `is-style-<name>--<number>` for the "
+            "class it adds when it applies a theme's theme.json styles. Fix: Write one `-` before the number.",
+        ),
         "shop.StylesDefaultPrefix": (
             "shop/StylesDefaultPrefix.hx",
             14,
@@ -673,6 +680,12 @@ NEGATIVE_CASES.update(
             14,
             "WPX6035: A block style's `name` is `\"fra\" + \"med\"`, not a non-empty string literal. Fix: Write it in the "
             "declaration, as in `name: \"framed\"`.",
+        ),
+        "shop.StylesInterpolated": (
+            "shop/StylesInterpolated.hx",
+            14,
+            "WPX6035: A block style's `label` is `'$label'`, a single-quoted string with `$`, which Haxe reads as "
+            "interpolation. Fix: Write it in double quotes.",
         ),
         "shop.StylesBlankLabel": (
             "shop/StylesBlankLabel.hx",

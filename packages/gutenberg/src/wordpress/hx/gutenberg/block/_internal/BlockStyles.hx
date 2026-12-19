@@ -28,12 +28,17 @@ import wordpress.hx.gutenberg.block._internal.BlockInputs.fail;
 	  `/\bis-style-(?!default)(\S+)\b/`
 	  (`wp_get_block_style_variation_name_from_class`), which reads
 	  `is-style-framed-` as `framed` and `is-style-default-dark` as no style;
+	- it has no `--` before a digit: WordPress finds the class it adds for
+	  those styles with `/\bis-style-(\S+?--\d+)\b/`
+	  (`wp_render_block_style_variation_class_name`), which takes
+	  `is-style-framed--2` for it;
 	- `default` is the default style only: with no default style the panel
 	  adds its own `default` entry (`getRenderedStyles`), and the editor and
 	  WordPress take `is-style-default` for no style.
 **/
 class BlockStyles {
 	static final NAME = ~/^[A-Za-z0-9_-]+$/;
+	static final NUMBERED = ~/--[0-9]/;
 
 	/** `styles` of a block whose `supports` are `supports` (null without any). */
 	public static function parse(expression:Expr, supports:Null<JsonValue>):JsonValue {
@@ -165,6 +170,12 @@ class BlockStyles {
 				+ "` when it applies a theme's theme.json styles. Fix: End the name with a letter, a digit or `_`.",
 				expression.pos);
 		}
+		if (NUMBERED.match(name)) {
+			fail("WPX6035",
+				"`styles` names a style `" + name +
+				"`: WordPress takes a class `is-style-<name>--<number>` for the class it adds when it applies a theme's theme.json styles. Fix: Write one `-` before the number.",
+				expression.pos);
+		}
 		if (StringTools.startsWith(name, "default") && name != "default") {
 			fail("WPX6035",
 				"`styles` names a style `" + name +
@@ -174,11 +185,19 @@ class BlockStyles {
 		return name;
 	}
 
-	/** A non-empty string literal, single-quoted only without interpolation: the style's `name` or `label`. */
+	/** A non-empty string literal, single-quoted only without `$`: the style's `name` or `label`. */
 	static function literal(expression:Expr, key:String):String {
 		return switch expression.expr {
 			case EConst(CString(value, DoubleQuotes)) if (value.length > 0): value;
-			case EConst(CString(value, SingleQuotes)) if (value.length > 0 && value.indexOf("$") < 0): value;
+			case EConst(CString(value,
+				SingleQuotes)) if (value.indexOf("$") >= 0): fail("WPX6035",
+					"A block style's `"
+					+ key
+					+ "` is `"
+					+ ExprTools.toString(expression)
+					+ "`, a single-quoted string with `$`, which Haxe reads as interpolation. Fix: Write it in double quotes.",
+					expression.pos);
+			case EConst(CString(value, SingleQuotes)) if (value.length > 0): value;
 			case _: fail("WPX6035",
 					"A block style's `"
 					+ key

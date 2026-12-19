@@ -714,7 +714,7 @@ style is the one shown as chosen while the block has no `is-style-` class
 
 | Code | Mistake |
 | --- | --- |
-| `WPX6035` | `styles` that is not an array literal or is empty, or is on a block whose `supports.customClassName` is `false` (the chosen style would not be saved); a style that is not an object literal, has a key other than `name`, `label` and `isDefault`, sets a key twice, or lacks a `name` or `label`; a `name` or `label` that is not a string literal; a blank label or one with a control character; a name with a character other than ASCII letters, digits, `-` and `_`, one that ends with `-` or starts with `default` other than `default` itself (WordPress reads those differently when it applies theme.json styles), or `default` on a style that is not the default; a name written twice; a second `isDefault: true`; an `isDefault` that is not `true` or `false`. |
+| `WPX6035` | `styles` that is not an array literal or is empty, or is on a block whose `supports.customClassName` is `false` (the chosen style would not be saved); a style that is not an object literal, has a key other than `name`, `label` and `isDefault`, sets a key twice, or lacks a `name` or `label`; a `name` or `label` that is not a string literal, or is single-quoted with `$`; a blank label or one with a control character; a name with a character other than ASCII letters, digits, `-` and `_`, one that ends with `-`, has `--` before a digit, or starts with `default` other than `default` itself (WordPress reads those differently when it applies theme.json styles), or `default` on a style that is not the default; a name written twice; a second `isDefault: true`; an `isDefault` that is not `true` or `false`. |
 
 ## Typed editor plugins and SlotFill
 
