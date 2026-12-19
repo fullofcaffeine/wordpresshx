@@ -1451,6 +1451,19 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7025: `Rest.get` is called outside the `routes` of `WordPress.plugin`, so it registers no route. Fix: Move "
         "this `Rest.get` call into the `routes` array of `WordPress.plugin`.",
     ),
+    # PHP 7.4 does not accept a keyword as a part of a namespace name, nor `Self` or `Parent` as a whole one.
+    "NamespaceReserved": (
+        6,
+        'WordPress.plugin({namespace: "Acme\\\\Echo\\\\Press"})',
+        "WPHX7019: `namespace` `Acme\\Echo\\Press` has the part `Echo`, a word that PHP reserves. Fix: Set `namespace` to "
+        "`Acme\\Echo_\\Press`.",
+    ),
+    "NamespaceWholeName": (
+        6,
+        'WordPress.plugin({namespace: "Parent"})',
+        "WPHX7019: `namespace` `Parent` is a name that PHP does not accept for a whole namespace. Fix: Set `namespace` to "
+        "`Parent_`.",
+    ),
     "RouteInvalidNamespace": (
         7,
         '"Todo"',

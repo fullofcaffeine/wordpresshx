@@ -81,7 +81,7 @@ class PluginPlanReader {
 			invalid("plugin updateUri is neither false nor an https URI with a host");
 		}
 		if (!PhpTargetRules.validNamespace(plan.php.namespace)) {
-			invalid("plugin namespace is not a relative PHP namespace");
+			invalid("plugin namespace is not a relative PHP namespace, or has a word that PHP reserves");
 		}
 		if (!PluginPlanRules.validSourcePath(plan.location.path)) {
 			invalid("plugin source path is not project-relative");

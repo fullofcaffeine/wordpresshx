@@ -225,6 +225,16 @@ WordPress JSON, Compose, or raw target segment is required. `dev
 --services=none` is the explicit compile/watch-only opt-out. The CLI package
 is not published; [build it from this checkout](#build-wphx-from-this-checkout).
 
+The PHP namespace is the slug's words, each capitalized: `recipe-cards`
+gives `Recipe\Cards`. A word that starts with a digit gets `P` in front
+(`2fa-tools` gives `P2fa\Tools`). A word that PHP reserves, such as `echo`,
+`list` or `class`, gets `_` after it, because PHP 7.4 does not accept it in
+a namespace: `echo-press` gives `Echo_\Press` and `quiet-list` gives
+`Quiet\List_`. The one-word slugs `self` and `parent` give `Self_` and
+`Parent_`. A theme gets its namespace by the same rule. To choose another,
+set `namespace` in `WordPress.plugin` or `WordPress.theme`; a namespace with
+a word that PHP reserves is a compile error ([`WPHX7019`](#wphx7019)).
+
 ```bash
 wphx build
 wphx build --dry-run --json

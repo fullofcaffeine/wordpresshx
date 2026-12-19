@@ -1281,6 +1281,73 @@ def build_init_only(runtime: Runtime, parent: Path) -> None:
     assert "$reporting" not in bridge, bridge
 
 
+# A markup filter for the plugin echo-press, whose slug starts with a PHP keyword.
+RESERVED_SLUG_BADGE = """package echo.press.markup;
+
+final class TitleBadge {
+\tpublic static function decorate(title:String, postId:Int):ServerMarkup {
+\t\treturn <span class="echo-title">{title} #{postId}</span>;
+\t}
+}
+"""
+
+# Loads the plugin's PHP with stand-ins for the two WordPress functions it calls, then runs its the_title filter.
+RESERVED_SLUG_CALLER = (
+    'function add_filter(string $hook, callable $callback): void { $GLOBALS["filters"][$hook] = $callback; }'
+    " function esc_html(string $text): string { return htmlspecialchars($text, ENT_QUOTES); }"
+    ' require "/plugin/includes/autoload.php";'
+    ' echo ($GLOBALS["filters"]["the_title"])("<b>", 7);'
+)
+
+
+def build_reserved_slug(runtime: Runtime, parent: Path) -> None:
+    """A plugin whose slug has a word that PHP reserves builds, with a markup package (wordpresshx-not).
+
+    PHP 7.4 does not accept the keyword `Echo` in a namespace name, so the
+    plugin echo-press gets the namespace `Echo_\\Press`, and its markup classes
+    `Echo_\\Press\\Markup`. Without the `_`, reflaxe.php's check of the markup
+    namespace stops the build, and so does the build's PHP 7.4 compatibility
+    check of the plugin's own namespace. PHP 7.4 and 8.4 then load the
+    plugin's PHP and run its markup filter.
+    """
+    runtime.scaffold(["new", "plugin", "echo-press", "--project", str(parent)])
+    project = parent / "echo-press"
+    (project / "src/echo/press/markup/TitleBadge.hx").write_text(RESERVED_SLUG_BADGE)
+    site = project / "src/echo/press/Site.hx"
+    source = site.read_text()
+    hooked = source.replace(
+        "import wordpresshx.WordPress;",
+        "import echo.press.markup.TitleBadge;\nimport wordpresshx.WordPress;",
+    ).replace("WordPress.plugin();", "WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, TitleBadge.decorate)]});")
+    assert hooked.count("TitleBadge") == 2, hooked
+    site.write_text(hooked)
+    runtime.command(project, "build")
+    plugin = project / "build/wordpress/echo-press"
+    assert "\nnamespace Echo_\\Press;\n" in (plugin / "includes/PrivateBridge.php").read_text()
+    badges = sorted((plugin / "includes/markup/modules").rglob("*TitleBadge.php"))
+    assert len(badges) == 1 and "\nnamespace Echo_\\Press\\Markup;\n" in badges[0].read_text(), badges
+    for image in PHP_IMAGES:
+        result = subprocess.run(
+            [
+                "docker",
+                "run",
+                "--rm",
+                "--network",
+                "none",
+                "--mount",
+                f"type=bind,src={plugin},dst=/plugin,readonly",
+                image,
+                "php",
+                "-r",
+                RESERVED_SLUG_CALLER,
+            ],
+            check=True,
+            text=True,
+            capture_output=True,
+        )
+        assert result.stdout == '<span class="echo-title">&lt;b&gt; #7</span>', (image, result.stdout, result.stderr)
+
+
 def exercise_private_runtime(
     runtime: Runtime,
     first: Path,
@@ -1289,6 +1356,7 @@ def exercise_private_runtime(
     third_parent: Path,
 ) -> dict[str, object]:
     build_init_only(runtime, third_parent)
+    build_reserved_slug(runtime, third_parent)
     first_source = first / "src/typed/news/Site.hx"
     second_source = second / "src/typed/news/Site.hx"
     private_site = ordered_site_source(source, "news", *DECLARED_ORDER)
