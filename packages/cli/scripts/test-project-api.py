@@ -138,6 +138,14 @@ which the macro runs in the Haxe interpreter to write a plan and wphx runs in
 Node to read it. test/project-api/codec/PlanRoundTrip.hx reads each
 hand-written plan and each plan the macro wrote, and writes it again; on both
 targets the result must be the macro's exact bytes.
+
+The test has two parts, which CI runs in two lanes to keep each well inside
+its timeout. `test-project-api.py hooks` runs the hook, REST route, settings,
+notice, lifecycle and admin URL checks, the error codes and the twelve plugin
+plans; `test-project-api.py content` runs the block, editor, markup, theme,
+template, post type, read and translation checks. A negative case belongs to
+`content` when its name starts with one of CONTENT_CASES. With no argument,
+both parts run.
 """
 
 from __future__ import annotations
@@ -304,7 +312,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "TemplateNotFoundPosts": (
         11,
         "ThemeIndex.render",
-        "WPHX8006: `Templates.of(NotFound)` render function `fixture.markup.ThemeIndex.render` takes `posts:Array<fixture.theme.Summary>`, but `NotFound` renders a request that found nothing, so it takes the site. Fix: Take `site:SiteInfo`, a record of the site values it reads (`name`, `description`, `homeUrl`).",
+        "WPHX8006: `Templates.of(NotFound)` render function `fixture.markup.ThemeIndex.render` takes `posts:Array<fixture.theme.Summary>`, but `NotFound` renders a request that found nothing, so it takes the site. Fix: Take `site:SiteInfo`, a record of the site values it reads (`name`, `description`, `homeUrl`, `customLogo`, and the menu locations of `menus`).",
     ),
     "TemplateRequestOnSingle": (
         12,
@@ -319,12 +327,12 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "TemplateListPageLinks": (
         10,
         "final pageLinks:TemplateTagHtml;",
-        "WPHX8014: Field `pageLinks` of `fixture.theme.PageEntry` is a post value that `Single` and `Page` read, not one of the values `id`, `title`, `link`, `date`, `content`, `postClass` that `Templates.of(Index)` render function `fixture.markup.ThemeListLinks.render` can read. Fix: Move `pageLinks` to a `Templates.of(Single, ...)` or `Templates.of(Page, ...)` function, or remove it.",
+        "WPHX8014: Field `pageLinks` of `fixture.theme.PageEntry` is a post value that `Single` and `Page` read, not one of the values `id`, `title`, `link`, `date`, `postClass`, `thumbnail`, `content` that `Templates.of(Index)` render function `fixture.markup.ThemeListLinks.render` can read. Fix: Move `pageLinks` to a `Templates.of(Single, ...)` or `Templates.of(Page, ...)` function, or remove it.",
     ),
     "TemplateListPagination": (
         8,
         "final pagination:TemplateTagHtml;",
-        "WPHX8014: Field `pagination` of `fixture.theme.Paginated` is a value of the request that `Index`, `Archive`, `FrontPage` and `Search` read, not one of the values `id`, `title`, `link`, `date`, `content`, `postClass` that `Templates.of(Index)` render function `fixture.markup.ThemeListPaged.render` can read. Fix: Move `pagination` to a second parameter, such as `render(posts:Array<Paginated>, request:{final pagination:TemplateTagHtml;})`, or remove it.",
+        "WPHX8014: Field `pagination` of `fixture.theme.Paginated` is a value of the request that `Index`, `Archive`, `FrontPage` and `Search` read, not one of the values `id`, `title`, `link`, `date`, `postClass`, `thumbnail`, `content` that `Templates.of(Index)` render function `fixture.markup.ThemeListPaged.render` can read. Fix: Move `pagination` to a second parameter, such as `render(posts:Array<Paginated>, request:{final pagination:TemplateTagHtml;})`, or remove it.",
     ),
     "TemplateNotFoundRequest": (
         12,
@@ -355,22 +363,22 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         7,
         "lines 7-9",
         "WPHX7005: The theme renders its single with `fixture.markup.ThemeSingle.render` and its record as "
-        '`{"fields":["title"],"kind":"post","parameter":"post"}`, but the markup package declares '
-        '`{"fields":["comments","content","date","id","link","pageLinks","postClass","title"],"kind":"post","parameter":"post"}`' + PLANNED,
+        '`{"fields":["title"],"kind":"post","menus":[],"parameter":"post"}`, but the markup package declares '
+        '`{"fields":["comments","content","date","id","link","pageLinks","postClass","title"],"kind":"post","menus":[],"parameter":"post"}`' + PLANNED,
     ),
     "ThemeRendersRequest": (
         8,
         "lines 8-10",
         "WPHX7005: The theme renders its archive with `fixture.markup.ThemeArchive.render` and its record of the request as "
-        '`{"fields":["pagination"],"kind":"request","parameter":"request"}`, but the markup package declares '
-        '`{"fields":["archiveTitle","pagination"],"kind":"request","parameter":"request"}`' + PLANNED,
+        '`{"fields":["pagination"],"kind":"request","menus":[],"parameter":"request"}`, but the markup package declares '
+        '`{"fields":["archiveTitle","pagination"],"kind":"request","menus":[],"parameter":"request"}`' + PLANNED,
     ),
     "ThemeRendersKind": (
         7,
         "lines 7-9",
         "WPHX7005: The theme renders its index with `fixture.markup.ThemeIndex.render` and its record as "
-        '`{"fields":["link","title"],"kind":"post","parameter":"posts"}`, but the markup package declares '
-        '`{"fields":["link","title"],"kind":"posts","parameter":"posts"}`' + PLANNED,
+        '`{"fields":["link","title"],"kind":"post","menus":[],"parameter":"posts"}`, but the markup package declares '
+        '`{"fields":["link","title"],"kind":"posts","menus":[],"parameter":"posts"}`' + PLANNED,
     ),
     "TemplateSlotUnknown": (
         9,
@@ -392,10 +400,110 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "ThemeArchiveSwapped.render",
         "WPHX8017: `Templates.of(Archive)` render function `fixture.markup.ThemeArchiveSwapped.render` takes `request:fixture.theme.ArchivePage`, `posts:Array<fixture.theme.Summary>`, the record of the request before the posts of the Loop. Fix: Put `posts` first: `render(posts:Array<Summary>, request:ArchivePage)`.",
     ),
+    "ThemeMenuUnread": (
+        9,
+        'MenuLocations.of("primary", "Primary menu")',
+        "WPHX8018: The menu location `primary` is declared, but no record of the header, the footer or `NotFound` has a field for it, so no template can show its menu. Fix: Read it as `final primary:TemplateTagHtml;` in the record of the header, the footer or `NotFound`, or remove it.",
+    ),
+    "ThemeLogoWithoutSupport": (
+        10,
+        "final customLogo:TemplateTagHtml;",
+        "WPHX8019: Field `customLogo` of `fixture.theme.Masthead` reads the site's custom logo, which WordPress gives only with the theme support `CustomLogo`, and `supports` does not list it. Fix: Add `CustomLogo` to `supports`.",
+    ),
+    "ThemeThumbnailWithoutSupport": (
+        9,
+        "final thumbnail:TemplateTagHtml;",
+        "WPHX8019: Field `thumbnail` of `fixture.theme.Featured` reads the post's featured image, which WordPress gives only with the theme support `PostThumbnails`, and `supports` does not list it. Fix: Add `PostThumbnails` to `supports`.",
+    ),
+    "ThemeMenuLocationName": (
+        9,
+        '"main menu"',
+        "WPHX8020: The menu location `main menu` is not a name that a record can read as a field: a lowercase letter, then letters, digits and underscores, or lowercase words joined by hyphens. Fix: Rename `main menu` to `main-menu`.",
+    ),
+    "ThemeMenuLocationReserved": (
+        9,
+        '"homeUrl"',
+        "WPHX8020: The menu location `homeUrl` is read as the field `homeUrl`, the name of a site value that a record reads. Fix: Rename `homeUrl` to `home-url-menu`.",
+    ),
+    "ThemeMenuTwice": (
+        11,
+        '"primary"',
+        'WPHX8021: The menu location `primary` is declared twice. Fix: Remove the second `MenuLocations.of("primary", ...)`.',
+    ),
+    "MenuLocationOutsideTheme": (
+        10,
+        'MenuLocations.of("spare", "Spare menu")',
+        "WPHX8022: `MenuLocations.of` is called outside the `menus` of `WordPress.theme`, so it adds no menu location. Fix: Move this `MenuLocations.of` call into the `menus` array of `WordPress.theme`.",
+    ),
+    "ThemeMenuLocationKeyword": (
+        9,
+        '"default"',
+        "WPHX8020: The menu location `default` is read as the field `default`, a Haxe keyword, which no record field can be named. Fix: Rename `default` to `default-menu`.",
+    ),
+    "ThemeMenuDescription": (
+        10,
+        '" Footer menu"',
+        "WPHX8025: The description of the menu location `footer` has spaces at its start or end. Fix: Change the description to `Footer menu`.",
+    ),
+    "ThemeMenuUndeclared": (
+        8,
+        "final footer:TemplateTagHtml;",
+        'WPHX8026: Field `footer` of `fixture.theme.FooterNav` is `TemplateTagHtml`, as a menu location is, but `menus` declares no location `footer`, and it is not one of the values `name`, `description`, `homeUrl`, `customLogo` that `WordPress.theme` `footer` function `fixture.markup.ThemeColophon.render` can read. Fix: Declare it in `menus` as `MenuLocations.of("footer", "Footer menu")`, or remove it.',
+    ),
+    "ThemeMenuInPost": (
+        8,
+        "final footer:TemplateTagHtml;",
+        "WPHX8014: Field `footer` of `fixture.theme.MenuSummary` is a menu location, which only the records of the header, the footer and `NotFound` read, not one of the values `id`, `title`, `link`, `date`, `postClass`, `thumbnail`, `content` that `Templates.of(Index)` render function `fixture.markup.ThemeIndexMenu.render` can read. Fix: Move `footer` to the record of the header, the footer or `NotFound`, or remove it.",
+    ),
+    "ThemeFooterComments": (
+        8,
+        "final comments:TemplateTagHtml;",
+        "WPHX8014: Field `comments` of `fixture.theme.FooterComments` is a post value that `Single` and `Page` read, not one of the values `name`, `description`, `homeUrl`, `customLogo` that `WordPress.theme` `footer` function `fixture.markup.ThemeCommentsFooter.render` can read. Fix: Move `comments` to a `Templates.of(Single, ...)` or `Templates.of(Page, ...)` function, or remove it.",
+    ),
+    "ThemeMenuLocationValueName": (
+        9,
+        '"comments"',
+        "WPHX8020: The menu location `comments` is read as the field `comments`, the name of a value of a post or of the request, which a record reads under that name. Fix: Rename `comments` to `comments-menu`.",
+    ),
+    "ThemeMenuDescriptionLine": (
+        9,
+        '"Footer\\nmenu"',
+        "WPHX8025: The description of the menu location `footer` holds a line break or another control character. Fix: Change the description to `Footer menu`.",
+    ),
+    "ThemeMenuTypo": (
+        8,
+        "final primray:TemplateTagHtml;",
+        "WPHX8007: Field `primray` of `fixture.theme.MastheadTypo` is not one of the values `name`, `description`, `homeUrl`, `customLogo`, `primary` that `WordPress.theme` `header` function `fixture.markup.ThemeTypoHeader.render` can read. Fix: Rename `primray` to `primary`, or remove it.",
+    ),
+    "ThemeMenuSameField": (
+        11,
+        '"footerMenu"',
+        'WPHX8021: The menu locations `footer-menu` and `footerMenu` are both read as the field `footerMenu`. Fix: Remove the second `MenuLocations.of("footerMenu", ...)`.',
+    ),
+    "ThemeSupportUnknown": (
+        9,
+        "CustomHeader",
+        "WPHX8023: The theme support `CustomHeader` is not one of `CustomLogo`, `PostThumbnails`, `OpinionatedBlockStyles` and `ResponsiveEmbeds`. Fix: Replace `CustomHeader` with one of `CustomLogo`, `PostThumbnails`, `OpinionatedBlockStyles` or `ResponsiveEmbeds`.",
+    ),
+    "ThemeSupportTwice": (
+        9,
+        "CustomLogo",
+        "WPHX8027: The theme support `CustomLogo` is listed twice. Fix: Remove the second `CustomLogo`.",
+    ),
+    "ThemeMenuFallbackUnknown": (
+        9,
+        "Pages",
+        "WPHX8024: The fallback `Pages` of the menu location `primary` is not a `MenuFallback` constructor. Fix: Rename `Pages` to `PageList`, or leave `fallback` out.",
+    ),
+    "ThemeMenuFieldType": (
+        6,
+        "final primary:String;",
+        "WPHX8008: Field `primary` of `{primary:String}` is `String`, but WordPress gives `primary` as `TemplateTagHtml`. Fix: Change the type of `primary` to `TemplateTagHtml`.",
+    ),
     "TemplateFieldUnknown": (
         6,
         "final titel:String;",
-        "WPHX8007: Field `titel` of `{titel:String}` is not one of the values `id`, `title`, `link`, `date`, `content`, `postClass`, `pageLinks`, `comments` that `Templates.of(Single)` render function `fixture.markup.ThemeTypo.render` can read. Fix: Rename `titel` to `title`, or remove it.",
+        "WPHX8007: Field `titel` of `{titel:String}` is not one of the values `id`, `title`, `link`, `date`, `postClass`, `thumbnail`, `content`, `pageLinks`, `comments` that `Templates.of(Single)` render function `fixture.markup.ThemeTypo.render` can read. Fix: Rename `titel` to `title`, or remove it.",
     ),
     "TemplateFieldType": (
         6,
@@ -4094,6 +4202,13 @@ NEGATIVE_PATHS = {
     "TemplateRequestElsewhere": "src/fixture/theme/SearchPage.hx",
     "TemplateListPageLinks": "src/fixture/theme/PageEntry.hx",
     "TemplateListPagination": "src/fixture/theme/Paginated.hx",
+    "ThemeLogoWithoutSupport": "src/fixture/theme/Masthead.hx",
+    "ThemeThumbnailWithoutSupport": "src/fixture/theme/Featured.hx",
+    "ThemeMenuFieldType": "src/fixture/markup/ThemeMenuText.hx",
+    "ThemeMenuUndeclared": "src/fixture/theme/FooterNav.hx",
+    "ThemeMenuInPost": "src/fixture/theme/MenuSummary.hx",
+    "ThemeFooterComments": "src/fixture/theme/FooterComments.hx",
+    "ThemeMenuTypo": "src/fixture/theme/MastheadTypo.hx",
     "TemplateRequestFieldType": "src/fixture/markup/ThemeArchiveRaw.hx",
     "TemplateFieldUnknown": "src/fixture/markup/ThemeTypo.hx",
     "TemplateFieldType": "src/fixture/markup/ThemeRawContent.hx",
@@ -8574,7 +8689,96 @@ def check_negative(
         raise SystemExit(f"{case}: unexpected message:\n  actual:   {match['message']}\n  expected: {shown}")
 
 
+# The negative cases of the content part, by the start of their names; every
+# other case is in the hooks part.
+CONTENT_CASES = (
+    "Block",
+    "Content",
+    "Editor",
+    "Find",
+    "Intro",
+    "Loader",
+    "Markup",
+    "Menu",
+    "MetaPanel",
+    "PluginAndTheme",
+    "Read",
+    "Render",
+    "RestSaved",
+    "Saved",
+    "Taxonomy",
+    "Template",
+    "Terms",
+    "Theme",
+    "Tr",
+)
+PARTS = ("hooks", "content")
+
+
+def part_of(case: str) -> str:
+    return "content" if case.startswith(CONTENT_CASES) else "hooks"
+
+
+def check_hooks(scratch: Path) -> str:
+    """The hooks part: hooks, REST routes, settings, notices, lifecycle, admin URLs and the plugin plans."""
+    check_error_codes()
+    check_contract_table()
+    check_core_contracts()
+    check_adapter_shapes(scratch)
+    check_rest_adapter_shapes(scratch)
+    check_settings_adapter(scratch)
+    check_notice_adapter(scratch)
+    admin_url_errors = check_admin_urls(scratch)
+    check_uninstall_adapter(scratch)
+    check_positive(scratch, "fixture.hooks.Site", "hooks-plan.json")
+    check_positive(scratch, "fixture.rest.Site", "rest-plan.json")
+    check_positive(scratch, "fixture.settings.Site", "settings-plan.json")
+    check_positive(scratch, "fixture.lanes.Site", "markup-plan.json")
+    check_positive(scratch, "fixture.declared.Site", "declared-plan.json")
+    check_positive(scratch, "fixture.wpslug.Site", "wpslug-plan.json", "wp-probe")
+    check_positive(scratch, "fixture.core.Site", "core-plan.json")
+    check_positive(scratch, "fixture.lifecycle.Site", "lifecycle-plan.json")
+    check_positive(scratch, "fixture.blocks.Site", "blocks-plan.json")
+    check_positive(scratch, "fixture.extensions.Site", "extensions-plan.json")
+    check_positive(scratch, "fixture.content.Site", "content-plan.json")
+    check_positive(scratch, "fixture.notices.Site", "notices-plan.json")
+    # It reads the twelve plans that check_positive wrote.
+    check_codec_round_trip(scratch)
+    check_redeclared(scratch)
+    return (
+        "contract table, hook, REST, settings, notice and uninstall adapter shapes, "
+        f"{len(POSITIVE_PLANS)} positive plans read and written alike on Node and the Haxe interpreter, "
+        f"{len(REDECLARED_WARNINGS)} positioned warnings of re-declared core hooks, "
+        f"{admin_url_errors} refused admin URLs and {len(URL_RULE_CASES) + len(URL_RULE_BYTE_CASES)} admin_url results checked"
+    )
+
+
+def check_content(scratch: Path) -> str:
+    """The content part: blocks, the editor, markup, themes, templates, post types, reads and translations."""
+    check_loader_adapter_shapes(scratch)
+    check_content_adapter(scratch)
+    check_markup_loaded_control(scratch)
+    check_markup_inline_control(scratch)
+    check_theme_renders_control(scratch)
+    block_root_errors = check_block_wrapper_roots(scratch)
+    check_i18n_fallback()
+    check_positive(scratch, "fixture.theme.Theme", "theme-plan.json", "quiet-press")
+    check_reads_fixture(scratch)
+    check_sidebar_hint(scratch)
+    check_stub_scan(scratch)
+    return (
+        "loader and post type adapter shapes, the theme plan, "
+        f"{len(STUB_SCAN_CASES) + len(STUB_ORDER_CASES)} stub scan cases, "
+        f"positioned warnings of a sidebar post type in quotes: {len(SIDEBAR_HINT_WARNINGS)}, "
+        f"{len(BLOCK_ROOT_POSITIVE)} render functions with a block wrapper root and {block_root_errors} without"
+    )
+
+
 def main() -> None:
+    arguments = sys.argv[1:]
+    if len(arguments) > 1 or (arguments and arguments[0] not in PARTS):
+        raise SystemExit("usage: test-project-api.py [hooks|content]")
+    parts = arguments or list(PARTS)
     version = subprocess.run(["haxe", "--version"], text=True, capture_output=True, check=True).stdout.strip()
     if version != "4.3.7":
         raise SystemExit(f"project API hook test requires Haxe 4.3.7, found {version}")
@@ -8583,58 +8787,22 @@ def main() -> None:
         raise SystemExit(f"negative fixture files and expectations differ: {fixtures} vs {sorted(NEGATIVE_CASES)}")
     with tempfile.TemporaryDirectory(prefix="wordpresshx-project-api-") as raw:
         scratch = Path(raw)
-        check_error_codes()
-        check_contract_table()
-        check_core_contracts()
-        check_adapter_shapes(scratch)
-        check_rest_adapter_shapes(scratch)
-        check_loader_adapter_shapes(scratch)
-        check_settings_adapter(scratch)
-        check_notice_adapter(scratch)
-        check_content_adapter(scratch)
-        check_markup_loaded_control(scratch)
-        check_markup_inline_control(scratch)
-        check_theme_renders_control(scratch)
-        block_root_errors = check_block_wrapper_roots(scratch)
-        admin_url_errors = check_admin_urls(scratch)
-        check_uninstall_adapter(scratch)
-        check_i18n_fallback()
-        check_positive(scratch, "fixture.hooks.Site", "hooks-plan.json")
-        check_positive(scratch, "fixture.rest.Site", "rest-plan.json")
-        check_positive(scratch, "fixture.settings.Site", "settings-plan.json")
-        check_positive(scratch, "fixture.lanes.Site", "markup-plan.json")
-        check_positive(scratch, "fixture.declared.Site", "declared-plan.json")
-        check_positive(scratch, "fixture.wpslug.Site", "wpslug-plan.json", "wp-probe")
-        check_positive(scratch, "fixture.core.Site", "core-plan.json")
-        check_positive(scratch, "fixture.lifecycle.Site", "lifecycle-plan.json")
-        check_positive(scratch, "fixture.blocks.Site", "blocks-plan.json")
-        check_positive(scratch, "fixture.extensions.Site", "extensions-plan.json")
-        check_positive(scratch, "fixture.content.Site", "content-plan.json")
-        check_positive(scratch, "fixture.notices.Site", "notices-plan.json")
-        check_positive(scratch, "fixture.theme.Theme", "theme-plan.json", "quiet-press")
-        check_reads_fixture(scratch)
-        check_redeclared(scratch)
-        check_sidebar_hint(scratch)
-        check_stub_scan(scratch)
-        check_codec_round_trip(scratch)
-        for case, (line, token, message) in NEGATIVE_CASES.items():
-            check_negative(scratch, case, line, token, message)
-        # The generated fixtures' root holds them and a copy of the API's source root layout.
-        generated = scratch / "generated"
-        (generated / "src/negative").mkdir(parents=True)
-        for case, (line, token, message, source) in GENERATED_NEGATIVES.items():
-            (generated / "src/negative" / f"{case}.hx").write_text(source, encoding="utf-8")
-            check_negative(scratch, case, line, token, message, generated)
-    print(
-        "WordPressHx project API hooks, routes, and settings passed: contract table, hook, REST, and settings adapter "
-        f"shapes, {len(POSITIVE_PLANS)} positive plans read and written alike on Node and the Haxe interpreter, "
-        f"{len(NEGATIVE_CASES) + len(GENERATED_NEGATIVES)} positioned compile errors, "
-        f"{len(STUB_SCAN_CASES) + len(STUB_ORDER_CASES)} stub scan cases, "
-        f"{len(REDECLARED_WARNINGS)} positioned warnings of re-declared core hooks, "
-        f"{len(SIDEBAR_HINT_WARNINGS)} of a sidebar post type in quotes, "
-        f"{len(BLOCK_ROOT_POSITIVE)} render functions with a block wrapper root and {block_root_errors} without, "
-        f"{admin_url_errors} refused admin URLs and {len(URL_RULE_CASES) + len(URL_RULE_BYTE_CASES)} admin_url results checked"
-    )
+        for part in parts:
+            checked = check_hooks(scratch) if part == "hooks" else check_content(scratch)
+            negatives = 0
+            for case, (line, token, message) in NEGATIVE_CASES.items():
+                if part_of(case) == part:
+                    check_negative(scratch, case, line, token, message)
+                    negatives += 1
+            # The generated fixtures' root holds them and a copy of the API's source root layout.
+            generated = scratch / part / "generated"
+            (generated / "src/negative").mkdir(parents=True)
+            for case, (line, token, message, source) in GENERATED_NEGATIVES.items():
+                if part_of(case) == part:
+                    (generated / "src/negative" / f"{case}.hx").write_text(source, encoding="utf-8")
+                    check_negative(scratch, case, line, token, message, generated)
+                    negatives += 1
+            print(f"WordPressHx project API, {part} part, passed: {checked}, {negatives} positioned compile errors")
 
 
 if __name__ == "__main__":

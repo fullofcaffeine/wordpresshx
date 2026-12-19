@@ -50,15 +50,16 @@ final class TemplateLocals {
 	/**
 	 * The current post of the Loop, as the record of quiet.press.markup.Article.render.
 	 *
-	 * @return array{comments: string, content: string, date: string, link: string, pageLinks: string, postClass: string, title: string}
+	 * @return array{comments: string, content: string, date: string, link: string, pageLinks: string, postClass: string, thumbnail: string, title: string}
 	 */
 	public static function single(): array {
 		return array(
 			'title'     => get_the_title(),
 			'link'      => self::url( get_permalink() ),
 			'date'      => (string) get_the_date(),
-			'content'   => self::content(),
 			'postClass' => implode( ' ', get_post_class() ),
+			'thumbnail' => get_the_post_thumbnail(),
+			'content'   => self::content(),
 			'pageLinks' => (string) wp_link_pages( array( 'echo' => 0 ) ),
 			'comments'  => self::comments(),
 		);
@@ -72,8 +73,8 @@ final class TemplateLocals {
 	public static function page(): array {
 		return array(
 			'title'     => get_the_title(),
-			'content'   => self::content(),
 			'postClass' => implode( ' ', get_post_class() ),
+			'content'   => self::content(),
 			'pageLinks' => (string) wp_link_pages( array( 'echo' => 0 ) ),
 		);
 	}
@@ -176,36 +177,40 @@ final class TemplateLocals {
 	/**
 	 * The site, as the record of quiet.press.markup.MissingView.render.
 	 *
-	 * @return array{homeUrl: string, name: string}
+	 * @return array{homeUrl: string, name: string, footerMenu: string}
 	 */
 	public static function notFound(): array {
 		return array(
-			'name'    => get_bloginfo( 'name' ),
-			'homeUrl' => self::url( home_url( '/' ) ),
+			'name'       => get_bloginfo( 'name' ),
+			'homeUrl'    => self::url( home_url( '/' ) ),
+			'footerMenu' => self::menu( 'footer-menu', __( 'Footer menu', 'quiet-press' ), true ),
 		);
 	}
 
 	/**
 	 * The site, as the record of quiet.press.markup.SiteHeader.render.
 	 *
-	 * @return array{description: string, homeUrl: string, name: string}
+	 * @return array{customLogo: string, description: string, homeUrl: string, name: string, primary: string}
 	 */
 	public static function header(): array {
 		return array(
 			'name'        => get_bloginfo( 'name' ),
 			'description' => get_bloginfo( 'description' ),
 			'homeUrl'     => self::url( home_url( '/' ) ),
+			'customLogo'  => get_custom_logo(),
+			'primary'     => self::menu( 'primary', __( 'Primary menu', 'quiet-press' ), false ),
 		);
 	}
 
 	/**
 	 * The site, as the record of quiet.press.markup.SiteFooter.render.
 	 *
-	 * @return array{name: string}
+	 * @return array{name: string, footerMenu: string}
 	 */
 	public static function footer(): array {
 		return array(
-			'name' => get_bloginfo( 'name' ),
+			'name'       => get_bloginfo( 'name' ),
+			'footerMenu' => self::menu( 'footer-menu', __( 'Footer menu', 'quiet-press' ), true ),
 		);
 	}
 
@@ -225,6 +230,46 @@ final class TemplateLocals {
 		ob_start();
 		the_content();
 		return (string) ob_get_clean();
+	}
+
+	/**
+	 * The menu assigned to a menu location in Appearance > Menus, as wp_nav_menu() writes it in a nav element
+	 * labelled with the location's description; while none is assigned, the site's pages in a nav element with
+	 * the same label (pages()), or nothing.
+	 *
+	 * @param string $location The menu location.
+	 * @param string $label    The label of the nav element.
+	 * @param bool   $pages    Whether the location shows the site's pages while no menu is assigned.
+	 */
+	private static function menu( string $location, string $label, bool $pages ): string {
+		return (string) wp_nav_menu(
+			array(
+				'theme_location'       => $location,
+				'container'            => 'nav',
+				'container_aria_label' => $label,
+				'fallback_cb'          => $pages ? array( self::class, 'pages' ) : false,
+				'echo'                 => false,
+			)
+		);
+	}
+
+	/**
+	 * The fallback of a menu location without a menu: the site's pages, as wp_page_menu() lists them, in a nav
+	 * element labelled as the location's menu would be. wp_page_menu() alone writes a nav element without a label.
+	 *
+	 * @param array<string, mixed> $args The arguments of wp_nav_menu().
+	 */
+	public static function pages( array $args ): string {
+		$pages = wp_page_menu(
+			array(
+				'container'  => 'ul',
+				'menu_class' => 'menu',
+				'before'     => '',
+				'after'      => '',
+				'echo'       => false,
+			)
+		);
+		return '<nav aria-label="' . esc_attr( (string) ( $args['container_aria_label'] ?? '' ) ) . '">' . $pages . '</nav>';
 	}
 
 	/**

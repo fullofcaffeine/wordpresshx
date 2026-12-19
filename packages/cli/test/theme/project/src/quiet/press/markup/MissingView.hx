@@ -6,6 +6,7 @@ final class MissingView {
 		return <section class="missing" aria-labelledby="missing-title">
 			<h1 id="missing-title" class="missing__title">Nothing here</h1>
 			<p class="missing__note">There is nothing at this address on {site.name}. <a href={site.homeUrl}>Go to the front page</a>.</p>
+			{site.footerMenu}
 		</section>;
 	}
 }
