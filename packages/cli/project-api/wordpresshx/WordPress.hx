@@ -974,7 +974,9 @@ final class SettingsPage {
 		`WordPress.plugin` lists, for a link in the markup package:
 
 		```haxe
-		// markup/SyncNotice.hx, with `import wordpresshx.WordPress;`
+		// markup/SyncNotice.hx
+		import wordpresshx.WordPress.SettingsPage;
+
 		return <span>Add an API key. <a href={SettingsPage.url(SyncSettings)}>Open the settings</a></span>;
 		```
 
@@ -984,17 +986,18 @@ final class SettingsPage {
 		that the registration uses, so the link follows the slug and works on
 		a site served from a subdirectory.
 
-		`admin_url()` runs its `admin_url` filter, which can return anything,
-		so the PHP checks the result at run time. It keeps a URL that starts
-		with `https://`, `http://`, a single `/` or `#`, holds only bytes that
-		`esc_url` keeps and no `%0a`, `%0d` or `&#`, and is at most 4,096
-		bytes long, and gives `""` for anything else, such as a `javascript:`
-		or `//host` URL, a value that `esc_url` or the browser would turn into
-		one, or `null`. `esc_url` still runs where the link is written.
+		If an `admin_url` filter returns anything but a plain `http(s)://`,
+		`/` or `#` URL, the link is `href=""` and opens the current page. The
+		generated PHP checks the URL when the page is made, and `esc_url`
+		still escapes it.
+
+		The link does not check that the viewer may open the screen (a
+		settings page needs `manage_options`). Write it where they can, such
+		as in a notice with `capability: ManageOptions`.
 
 		It is written in the markup package, where server HXX writes the
 		link: anywhere else it is the error `WPHX7703`. The class is written
-		by its name (`WPHX7704`), and must be listed in `settings`
+		by its name (`WPHX7050`), and must be listed in `settings`
 		(`WPHX7327`), which the compile of the markup package checks.
 	**/
 	public static macro function url(?settings:Expr):Expr {
@@ -1275,34 +1278,49 @@ final class PostTypes {
 	}
 
 	/**
-		The URL of the admin screen that lists the posts of a post type class
-		that `postTypes` of `WordPress.plugin` declares, for a link in the
-		markup package:
+		The URL of the admin list (`edit.php`), not the public archive, of the
+		posts of a post type, for a link in the markup package:
 
 		```haxe
+		// markup/TaskLinks.hx
+		import wordpresshx.WordPress.PostTypes;
+
 		<a href={PostTypes.listUrl(Task)}>All tasks</a> // admin_url( 'edit.php?post_type=task_board_task' )
+		<a href={PostTypes.listUrl(Post)}>All posts</a> // admin_url( 'edit.php' )
 		```
 
-		The result is a `ValidatedUrl`, made and checked at run time as
-		`SettingsPage.url` makes it, from WordPress's `admin_url()` with the
-		path `edit.php?post_type=<name>` and the post type name that the
-		registration uses. Only a post type class of the plugin is taken, not
-		`Post` or `Page`. The errors are those of `SettingsPage.url`, with
-		`WPHX7993` for a class that `postTypes` does not declare.
+		The post type is a post type class that `postTypes` of
+		`WordPress.plugin` declares, with the post type name that the
+		registration uses, or `Post` or `Page`, as `PostTypes.saved` takes
+		it: a class that `postTypes` does not declare is the error
+		`WPHX7980`, and a string or a conversion `WPHX7981`. The result is a
+		`ValidatedUrl` from WordPress's `admin_url()` with the path
+		`edit.php?post_type=<name>` (`edit.php` for `Post`), made and checked
+		as `SettingsPage.url` makes it: if an `admin_url` filter returns
+		anything but a plain `http(s)://`, `/` or `#` URL, the link is
+		`href=""` and opens the current page.
+
+		The link does not check that the viewer may open the screen (the list
+		needs `edit_posts`). Write it where they can, such as in a notice with
+		a `capability`. A call outside the markup package is the error
+		`WPHX7703`.
 	**/
 	public static macro function listUrl(?postType:Expr):Expr {
 		return wordpresshx._internal.AdminUrlMacros.postList(postType);
 	}
 
 	/**
-		The URL of the admin screen that adds a post of a post type class that
-		`postTypes` of `WordPress.plugin` declares, for a link in the markup
-		package: `admin_url( 'post-new.php?post_type=<name>' )`, made and
-		checked as `listUrl` makes it.
+		The URL of the admin screen that adds a post of a post type, for a
+		link in the markup package: `admin_url( 'post-new.php?post_type=<name>' )`,
+		or `post-new.php` for `Post`, with the post type taken, made and
+		checked as `listUrl` takes, makes and checks it.
 
 		```haxe
 		<a href={PostTypes.newUrl(Task)}>Add a task</a>
 		```
+
+		The link does not check that the viewer may add a post of the type.
+		Write it where they can.
 	**/
 	public static macro function newUrl(?postType:Expr):Expr {
 		return wordpresshx._internal.AdminUrlMacros.newPost(postType);

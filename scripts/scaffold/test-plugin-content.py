@@ -36,9 +36,11 @@ permalinks, activates it, and then:
   creating flag, only through REST;
 - opens the task's URL, the archive and the term archives on the public site;
 - as an administrator, finds the admin footer's links, server HXX with
-  PostTypes.listUrl(Task) and PostTypes.newUrl(Task), at admin_url() of
-  edit.php and post-new.php with ?post_type=task_board_task, and opens the
-  task list and the screen that adds a task through them;
+  PostTypes.listUrl and PostTypes.newUrl of Task, Post and Page, at
+  admin_url() of edit.php and post-new.php with ?post_type=task_board_task,
+  without post_type and with ?post_type=page, and opens each list and each
+  screen that adds a post through them; each list's own Add New button
+  links where the footer does;
 - deactivates the plugin and checks that the type, the taxonomies and their
   URLs are gone.
 
@@ -203,21 +205,28 @@ TASK_LINKS_SOURCE = """package task.board.markup;
 
 import task.board.Task;
 import wordpress.hx.hxx.ServerMarkup;
-import wordpresshx.WordPress;
+import wordpresshx.WordPress.PostTypes;
 
-/** The admin footer's text: links to the task screens in place of WordPress's thanks, unless a filter emptied it. */
+/** The admin footer's text: links to the task, post and page screens in place of WordPress's thanks, unless a filter emptied it. */
 final class TaskLinks {
 \tpublic static function footer(text:String):ServerMarkup {
-\t\treturn <span id="task-board-links"><if {"" != text}><a href={PostTypes.listUrl(Task)}>All tasks</a> <a href={PostTypes.newUrl(Task)}>Add a task</a></if></span>;
+\t\treturn <span id="task-board-links"><if {"" != text}>
+\t\t\t<a href={PostTypes.listUrl(Task)}>All tasks</a> <a href={PostTypes.newUrl(Task)}>Add a task</a>
+\t\t\t<a href={PostTypes.listUrl(Post)}>All posts</a> <a href={PostTypes.newUrl(Post)}>Add a post</a>
+\t\t\t<a href={PostTypes.listUrl(Page)}>All pages</a> <a href={PostTypes.newUrl(Page)}>Add a page</a>
+\t\t</if></span>;
 \t}
 }
 """
 ADMIN_URL = "http://wordpresshx.test/wp-admin/"
 # The footer as WordPress 7.0 prints it on every admin screen (wp-admin/admin-footer.php): each link is
-# admin_url() of the screen's path after esc_url, edit.php and post-new.php with ?post_type=<name>.
+# admin_url() of the screen's path after esc_url, edit.php and post-new.php with ?post_type=<name>, and without it
+# for core's post. Server HXX drops the whitespace between the lines of the source, and keeps the space between links.
 TASK_LINKS = (
     f'<span id="task-board-links"><a href="{ADMIN_URL}edit.php?post_type={POST_TYPE}">All tasks</a> '
-    f'<a href="{ADMIN_URL}post-new.php?post_type={POST_TYPE}">Add a task</a></span>'
+    f'<a href="{ADMIN_URL}post-new.php?post_type={POST_TYPE}">Add a task</a>'
+    f'<a href="{ADMIN_URL}edit.php">All posts</a> <a href="{ADMIN_URL}post-new.php">Add a post</a>'
+    f'<a href="{ADMIN_URL}edit.php?post_type=page">All pages</a> <a href="{ADMIN_URL}post-new.php?post_type=page">Add a page</a></span>'
 )
 
 LABEL_SOURCE = """package task.board;
@@ -889,19 +898,29 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     status, _location, html = admin.request("GET", "/wp-admin/")
     require(status == 200 and TASK_LINKS in html, f"the Dashboard answered {status} without the footer's task links")
     status, _location, html = admin.request("GET", f"/wp-admin/edit.php?post_type={POST_TYPE}")
-    # WordPress's own Add New button on that screen (wp-admin/edit.php) links where PostTypes.newUrl does.
-    heading = html.find("wp-heading-inline")
-    require(
-        status == 200
-        and '<h1 class="wp-heading-inline">\nTasks</h1>' in html
-        and f'<a href="{ADMIN_URL}post-new.php?post_type={POST_TYPE}" class="page-title-action">Add Task</a>' in html
-        and "Write the report" in html,
-        f"the footer's task list link answered {status} without the list of tasks: {html[heading - 100 : heading + 200]!r}",
-    )
-    status, _location, html = admin.request("GET", f"/wp-admin/post-new.php?post_type={POST_TYPE}")
-    title = html.find("<title>")
-    require(status == 200 and "<title>Add Task &lsaquo; WordPressHx SDK Harness &#8212; WordPress</title>" in html,
-            f"the footer's Add New link answered {status} without the screen that adds a task: {html[title : title + 200]!r}")  # fmt: skip
+    # Each list screen that a footer link opens, with WordPress's own Add New button on it (wp-admin/edit.php), which
+    # links where PostTypes.newUrl does, and the Add New screen that the footer's other link opens.
+    for list_path, new_path, heading, singular in (
+        (f"edit.php?post_type={POST_TYPE}", f"post-new.php?post_type={POST_TYPE}", "Tasks", "Task"),
+        ("edit.php", "post-new.php", "Posts", "Post"),
+        ("edit.php?post_type=page", "post-new.php?post_type=page", "Pages", "Page"),
+    ):
+        status, _location, html = admin.request("GET", "/wp-admin/" + list_path)
+        heading_at = html.find("wp-heading-inline")
+        require(
+            status == 200
+            and f'<h1 class="wp-heading-inline">\n{heading}</h1>' in html
+            and f'<a href="{ADMIN_URL}{new_path}" class="page-title-action">' in html,
+            f"the footer's {list_path} link answered {status} without its list: {html[heading_at - 100 : heading_at + 250]!r}",
+        )
+        if heading == "Tasks":
+            require("Write the report" in html, "the task list does not list the task")
+        status, _location, html = admin.request("GET", "/wp-admin/" + new_path)
+        title = html.find("<title>")
+        require(
+            status == 200 and f"<title>Add {singular} &lsaquo; WordPressHx SDK Harness &#8212; WordPress</title>" in html,
+            f"the footer's {new_path} link answered {status} without the screen that adds one: {html[title : title + 200]!r}",
+        )
 
     # A save from PHP: save_post_<type> runs, with the meta that wp_insert_post wrote before it, and
     # rest_after_insert_<type> does not. Add New's auto-draft is a create, which Posts.find does not read.

@@ -1689,7 +1689,7 @@ own names; the error message fills it in.
 | <a id="wphx7047"></a>`WPHX7047` | A record in a route's answer or a loader's result, or a record nested in a route's body, has an optional field. | Remove the `?` or `@:optional` of `{field}`. |
 | <a id="wphx7048"></a>`WPHX7048` | A record in a route's answer or a loader's result has a property or a method. | Declare `{field}` as a plain `var` or `final` field. |
 | <a id="wphx7049"></a>`WPHX7049` | A route's answer or body, or a loader's result, has a type that contains itself, directly or through a generic typedef that grows at each level. | Use a flat `Array` whose items name their parent by ID, instead of nesting `{type}` in itself. |
-| <a id="wphx7050"></a>`WPHX7050` | A declaration that takes a class, such as `SettingsPage.of` or `PostTypes.of`, is given something other than the name of a class. | Pass the class by its name, such as `{example}`. |
+| <a id="wphx7050"></a>`WPHX7050` | A declaration or link that takes a class, such as `SettingsPage.of`, `PostTypes.of` or `SettingsPage.url`, is given something other than the name of a class. | Pass the class by its name, such as `{example}`. |
 | <a id="wphx7051"></a>`WPHX7051` | A settings class, a block's attributes or context class, or a post type class is not declared as a `@:structInit final class`. | Declare it as `@:structInit final class {name}`. |
 | <a id="wphx7052"></a>`WPHX7052` | A settings class, a block's attributes or context class, or a post type class extends a class, implements an interface or has type parameters. | Remove `{clause}` from `{class}`. |
 | <a id="wphx7053"></a>`WPHX7053` | A settings class, a block's attributes or context class, or a post type class has a method or a static member. | Move `{member}` to another class. |
@@ -1838,7 +1838,6 @@ own names; the error message fills it in.
 | <a id="wphx7701"></a>`WPHX7701` | Code outside the markup package uses a module of it, other than in a registration of `WordPress.plugin`. | Use `{module}` only in a `WordPress.plugin` registration, or move what this code needs out of `{markup}`. |
 | <a id="wphx7702"></a>`WPHX7702` | Code in the markup package uses `wordpresshx.api`, directly or through other project code, but markup only renders the values it is given. | Call `{api}` in a loader instead, and take what it returns as a parameter of the render function or intro. |
 | <a id="wphx7703"></a>`WPHX7703` | `SettingsPage.url`, `PostTypes.listUrl` or `PostTypes.newUrl` is called outside the markup package, the only code that writes the link it gives into HTML. | Move this `{call}` call into a function of `{markup}`. |
-| <a id="wphx7704"></a>`WPHX7704` | `SettingsPage.url`, `PostTypes.listUrl` or `PostTypes.newUrl` is given a string, a variable, a call or a type conversion instead of the name of a class. | Pass the class by its name, such as `{example}`. |
 | <a id="wphx7801"></a>`WPHX7801` | `keepDataOnUninstall` is not the literal `true` or `false`. | Write `keepDataOnUninstall: true` or `keepDataOnUninstall: false`. |
 | <a id="wphx7802"></a>`WPHX7802` | `keepDataOnUninstall` is set, but the plugin has no settings to keep. | Remove `keepDataOnUninstall`. |
 | <a id="wphx7803"></a>`WPHX7803` | The `onUninstall` callback takes parameters. | Remove the parameters of `{callback}`. |
@@ -1899,7 +1898,6 @@ own names; the error message fills it in.
 | <a id="wphx7990"></a>`WPHX7990` | A taxonomy reference is a string, a constant or a conversion, not a taxonomy class name. | Replace it with {choice}. |
 | <a id="wphx7991"></a>`WPHX7991` | The post of `Terms.forPost` is not a post record that `Posts.find` or `Posts.list` returns. | Pass a post that `Posts.find` or `Posts.list` returned, a `PostOf<T>` or a `Post`. |
 | <a id="wphx7992"></a>`WPHX7992` | A post query's `term` names a taxonomy but no `slug`. | Add `slug` to `term`, such as `{example}`. |
-| <a id="wphx7993"></a>`WPHX7993` | `PostTypes.listUrl` or `PostTypes.newUrl` names a class that `postTypes` of `WordPress.plugin` does not declare, so no admin screen lists its posts. | Add `PostTypes.of({class})` to `postTypes`. |
 
 Retired codes: none.
 <!-- END plugin-error-codes -->
@@ -4596,21 +4594,26 @@ site's root, such as `/wp-admin/options-general.php?page=sync-board`, breaks
 on a site served from a subdirectory and on the other sites of a
 subdirectory network. It also repeats the page slug, which the plugin
 derives. Three functions give the URL of one of the plugin's own admin
-screens as a `ValidatedUrl`, which an `href` takes:
+screens, or of core's posts and pages, as a `ValidatedUrl`, which an `href`
+takes:
 
 | Function | Screen | Path that `admin_url()` gets |
 | --- | --- | --- |
 | `SettingsPage.url(SyncSettings)` | the settings page of a settings class that `settings` lists | `options-general.php?page=<page slug>` |
-| `PostTypes.listUrl(Task)` | the list of the posts of a post type class that `postTypes` declares | `edit.php?post_type=<post type name>` |
+| `PostTypes.listUrl(Task)` | the admin list (not the public archive) of the posts of a post type class that `postTypes` declares | `edit.php?post_type=<post type name>` |
 | `PostTypes.newUrl(Task)` | the screen that adds a post of that type | `post-new.php?post_type=<post type name>` |
+| `PostTypes.listUrl(Post)`, `PostTypes.newUrl(Post)` | core's Posts list and Add New | `edit.php`, `post-new.php` |
+| `PostTypes.listUrl(Page)`, `PostTypes.newUrl(Page)` | core's Pages list and Add New | `edit.php?post_type=page`, `post-new.php?post_type=page` |
 
-They are written in the markup package, in a module that imports
-`wordpresshx.WordPress` (`markup/import.hx` does not):
+They are written in the markup package, in a module that imports the class
+it uses, `wordpresshx.WordPress.SettingsPage` or
+`wordpresshx.WordPress.PostTypes` (`markup/import.hx` does not import
+them):
 
 ```haxe
 package sync.board.markup;
 
-import wordpresshx.WordPress;
+import wordpresshx.WordPress.SettingsPage;
 
 final class SyncNotice {
     public static function missingKey(settings:SyncSettings):ServerMarkup {
@@ -4632,6 +4635,12 @@ The generated PHP writes the link as:
 - `admin_url()` makes the absolute URL of the screen in the current site's
   admin, from the site's `siteurl` option, so the link works on a site
   served from a subdirectory.
+- If an `admin_url` filter returns anything but a plain `http(s)://`, `/`
+  or `#` URL, the link is `href=""` and opens the current page (the exact
+  rule is below).
+- The link does not check that the viewer may open the screen (a settings
+  page needs `manage_options`). Write it where they can, such as in a
+  notice with `capability: ManageOptions`.
 - The path holds the page slug or post type name of the plugin plan, which
   the registration uses too, so the link follows a renamed page or a `name`
   option.
@@ -4661,10 +4670,12 @@ The checks:
   markup writes a link into HTML. The stock compiles refuse one in code
   they type, and the reflaxe.php compile one in project code that markup
   calls.
-- A class written as a string, a variable, a call or a type conversion is
-  [`WPHX7704`](#wphx7704).
+- A settings class written as a string, a variable, a call or a type
+  conversion is [`WPHX7050`](#wphx7050), as for `SettingsPage.of`. A post
+  type is taken as `PostTypes.saved` takes it: a string or a conversion is
+  [`WPHX7981`](#wphx7981).
 - A class that `settings` does not list is [`WPHX7327`](#wphx7327), and one
-  that `postTypes` does not declare is [`WPHX7993`](#wphx7993). The stock
+  that `postTypes` does not declare is [`WPHX7980`](#wphx7980). The stock
   compiles see only the signatures of markup functions, so the reflaxe.php
   compile of the markup package reports these, with the page slugs and post
   type names that wphx gives it from the plan. The editor's own compile of
@@ -4674,10 +4685,11 @@ The checks:
 
 Limits:
 
-- Only these three screens. An edit link for one post needs a post ID at
-  run time and is not available yet (`wordpresshx-g4.9`); `Post` and
-  `Page`, core's screens, the screens of another plugin and the network
-  admin are not either.
+- Only these screens. An edit link for one post needs a post ID at run time
+  and is not available yet (`wordpresshx-g4.9`); core's other screens, the
+  screens of another plugin and the network admin are not either.
+- A REST answer, editor code or an email cannot get one of these links yet
+  (`wordpresshx-khj.1.94`).
 - A multisite network is not tested; `admin_url()` gives the current site's
   admin there, as for any plugin.
 - A refused `admin_url` result leaves an `<a href="">` in the markup, which
@@ -4705,8 +4717,9 @@ filters that return `javascript:`, `mailto:`, `?page=`, `//host`, `/\host`,
 quote and a script, `null`, and two `http` and `https` URLs; and the links
 with WordPress served from `/blog/`, which open their pages.
 `scripts/scaffold/test-plugin-content.py` checks an admin footer's links to
-a post type's list and its Add New screen, which open those screens; the Add
-New link is the one WordPress's own list screen writes.
+a post type's list and its Add New screen, and to core's Posts and Pages and
+their Add New screens, which open those screens; the post type's Add New
+link is the one WordPress's own list screen writes.
 
 ## Post types and post meta
 

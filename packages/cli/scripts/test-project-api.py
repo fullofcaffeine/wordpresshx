@@ -4280,23 +4280,24 @@ ADMIN_URL_NEGATIVE = {
         "markup/PostTypeNotDeclared.hx",
         10,
         "Note",
-        "WPHX7993: `PostTypes.newUrl` names the class `adminurls.Note`, which `postTypes` of `WordPress.plugin` does not "
-        "declare as a post type. Fix: Add `PostTypes.of(Note)` to `postTypes`.",
+        "WPHX7980: `PostTypes.newUrl` post type `Note` names the class `adminurls.Note`, which `postTypes` of "
+        "`WordPress.plugin` does not declare as a post type. Fix: Add `PostTypes.of(Note)` to `postTypes`, or name `Post` or "
+        "`Page`.",
     ),
     # The variable holds LinkSettings, which the fix names.
     "SettingsClassVariable": (
         "markup/SettingsClassVariable.hx",
         11,
         "page",
-        "WPHX7704: `SettingsPage.url` is given `page`, not the name of a class. Fix: Pass the class by its name, such as "
-        "`SettingsPage.url(LinkSettings)`.",
+        "WPHX7050: `SettingsPage.url` is given `page`, not the name of a class, so the page is not known when the plugin is "
+        "built. Fix: Pass the class by its name, such as `SettingsPage.url(LinkSettings)`.",
     ),
     "PostTypeByString": (
         "markup/PostTypeByString.hx",
         9,
         '"Task"',
-        'WPHX7704: `PostTypes.listUrl` is given `"Task"`, not the name of a class. Fix: Pass the class by its name, such '
-        "as `PostTypes.listUrl(Task)`.",
+        'WPHX7981: `PostTypes.listUrl` post type `"Task"` names a post type by string. Fix: Replace it with a post type '
+        "class of the plugin, `Post` or `Page`.",
     ),
     # Project code outside the markup package, which only the markup compile types, because markup calls it.
     "ThroughShortcut": (
@@ -4400,7 +4401,7 @@ namespace {
         return htmlspecialchars($text, ENT_QUOTES);
     }
 
-    /** What reaches esc_url for the four links, when admin_url() returns $value: one verdict. */
+    /** What reaches esc_url for the eight links, when admin_url() returns $value: one verdict. */
     function verdict($value): string {
         $links = 'Link\\Board\\Markup\\Hx_9_adminurls_6_markup_5_Links';
         $GLOBALS['admin_filtering'] = true;
@@ -4408,8 +4409,9 @@ namespace {
         $GLOBALS['escaped_urls'] = array();
         $links::settings(1);
         $links::tasks('x');
+        $links::core('x');
         $seen = array_values(array_unique($GLOBALS['escaped_urls']));
-        if (count($GLOBALS['escaped_urls']) !== 4 || count($seen) !== 1) {
+        if (count($GLOBALS['escaped_urls']) !== 8 || count($seen) !== 1) {
             return 'mixed';
         }
         return '' === $seen[0] ? 'rejected' : ($value === $seen[0] ? 'kept' : 'changed');
@@ -4417,12 +4419,13 @@ namespace {
 
     require $argv[1];
     $links = 'Link\\Board\\Markup\\Hx_9_adminurls_6_markup_5_Links';
-    $result = array('markup' => array($links::settings(2), $links::tasks('All <tasks>')), 'paths' => $GLOBALS['admin_paths']);
+    $result = array('markup' => array($links::settings(2), $links::tasks('All <tasks>'), $links::core('Posts')), 'paths' => $GLOBALS['admin_paths']);
     // A site served from a subdirectory over HTTPS.
     $GLOBALS['admin_base'] = 'https://example.test/blog/wp-admin/';
     $GLOBALS['escaped_urls'] = array();
     $links::settings(1);
     $links::tasks('x');
+    $links::core('x');
     $result['subdirectory'] = $GLOBALS['escaped_urls'];
     // An admin_url filter that returns each URL of the file.
     $result['verdicts'] = array();
@@ -4530,6 +4533,11 @@ def check_admin_urls(scratch: Path) -> int:
         "options-general.php?page=link-board-advanced",
         "edit.php?post_type=link_board_task",
         "post-new.php?post_type=link_board_task",
+        # Core's post types: WordPress's Posts menu links edit.php and post-new.php without post_type.
+        "edit.php",
+        "post-new.php",
+        "edit.php?post_type=page",
+        "post-new.php?post_type=page",
     ]
     check_php_runs(
         cases,
@@ -4540,6 +4548,8 @@ def check_admin_urls(scratch: Path) -> int:
                 f'<a href="{admin}options-general.php?page=link-board-advanced">Advanced</a></span>',
                 f'<p><a href="{admin}edit.php?post_type=link_board_task">All &lt;tasks&gt;</a> '
                 f'<a href="{admin}post-new.php?post_type=link_board_task">Add a task</a></p>',
+                f'<p><a href="{admin}edit.php">Posts</a> <a href="{admin}post-new.php">Add a post</a> '
+                f'<a href="{admin}edit.php?post_type=page">Pages</a> <a href="{admin}post-new.php?post_type=page">Add a page</a></p>',
             ],
             "paths": paths,
             "subdirectory": [subdirectory + path for path in paths],

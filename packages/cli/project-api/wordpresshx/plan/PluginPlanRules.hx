@@ -990,21 +990,22 @@ final class PluginPlanRules {
 		The path below the site's admin of the screen that lists the posts of
 		the post type `name`, for `admin_url()`: `edit.php?post_type=<name>`,
 		where WordPress links the post type's admin menu entry
-		(wp-admin/menu.php). A post type name is lowercase letters, digits and
+		(wp-admin/menu.php), and `edit.php` for core's `post`, as WordPress's
+		Posts menu does. A post type name is lowercase letters, digits and
 		underscores (`validPostType`), so it needs no URL encoding.
 	**/
 	public static function postTypeListPath(name:String):String {
-		return "edit.php?post_type=" + name;
+		return name == "post" ? "edit.php" : "edit.php?post_type=" + name;
 	}
 
 	/**
 		The path below the site's admin of the screen that adds a post of the
 		post type `name`, for `admin_url()`: `post-new.php?post_type=<name>`,
 		where WordPress links the post type's "Add New" menu entry
-		(wp-admin/menu.php).
+		(wp-admin/menu.php), and `post-new.php` for core's `post`.
 	**/
 	public static function postTypeNewPath(name:String):String {
-		return "post-new.php?post_type=" + name;
+		return name == "post" ? "post-new.php" : "post-new.php?post_type=" + name;
 	}
 
 	/**

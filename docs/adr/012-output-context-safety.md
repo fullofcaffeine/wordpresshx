@@ -528,8 +528,8 @@ deliberate narrowing of the evidence. The compile-time guard against direct
 Bead `wordpresshx-g4.5` adds a producer of `ValidatedUrl` whose value is
 known only at run time. `SettingsPage.url(SettingsClass)`,
 `PostTypes.listUrl(PostTypeClass)` and `PostTypes.newUrl(PostTypeClass)` give
-the URL of one admin screen of the plugin, for an `href` in the markup
-package. The URL is what WordPress's `admin_url()` returns for a fixed path
+the URL of one admin screen of the plugin, or of core's posts or pages
+(`Post`, `Page`), for an `href` in the markup package. The URL is what WordPress's `admin_url()` returns for a fixed path
 that comes from the plugin plan: `options-general.php?page=<slug>`,
 `edit.php?post_type=<name>` or `post-new.php?post_type=<name>`. It depends on
 the `siteurl` option, the scheme, and the `admin_url` filter, which any

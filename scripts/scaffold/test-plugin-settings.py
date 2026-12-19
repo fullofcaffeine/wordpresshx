@@ -211,7 +211,7 @@ GREETING_PAGE_SOURCE = """package greeting.settings.markup;
 import greeting.settings.GreetingSettings;
 import greeting.settings.SignatureSettings;
 import wordpress.hx.hxx.ServerMarkup;
-import wordpresshx.WordPress;
+import wordpresshx.WordPress.SettingsPage;
 
 /** Server HXX that the greeting settings page prints above its form. */
 final class GreetingPage {
@@ -233,7 +233,7 @@ GREETING_NOTICE_SOURCE = """package greeting.settings.markup;
 import greeting.settings.GreetingSettings;
 import wordpress.hx.hxx.Markup;
 import wordpress.hx.hxx.ServerMarkup;
-import wordpresshx.WordPress;
+import wordpresshx.WordPress.SettingsPage;
 
 /** The admin notice that says the greeting is shouted, with a link to the page that changes it. */
 final class GreetingNotice {

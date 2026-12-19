@@ -211,7 +211,7 @@ final class PluginErrors {
 		"Use a flat `Array` whose items name their parent by ID, instead of nesting `{type}` in itself");
 
 	public static final NotAClass = entry1("WPHX7050",
-		"A declaration that takes a class, such as `SettingsPage.of` or `PostTypes.of`, is given something other than the name of a class",
+		"A declaration or link that takes a class, such as `SettingsPage.of`, `PostTypes.of` or `SettingsPage.url`, is given something other than the name of a class",
 		"Pass the class by its name, such as `{example}`");
 
 	public static final RecordClassForm = entry1("WPHX7051",
@@ -725,10 +725,6 @@ final class PluginErrors {
 		"`SettingsPage.url`, `PostTypes.listUrl` or `PostTypes.newUrl` is called outside the markup package, the only code that writes the link it gives into HTML",
 		"Move this `{call}` call into a function of `{markup}`");
 
-	public static final AdminUrlClassForm = entry1("WPHX7704",
-		"`SettingsPage.url`, `PostTypes.listUrl` or `PostTypes.newUrl` is given a string, a variable, a call or a type conversion instead of the name of a class",
-		"Pass the class by its name, such as `{example}`");
-
 	// WPHX7800-7849: activation, deactivation and uninstall.
 	public static final KeepDataNotLiteral = entry0("WPHX7801", "`keepDataOnUninstall` is not the literal `true` or `false`",
 		"Write `keepDataOnUninstall: true` or `keepDataOnUninstall: false`");
@@ -916,10 +912,6 @@ final class PluginErrors {
 
 	public static final TermFilterWithoutSlug = entry1("WPHX7992", "A post query's `term` names a taxonomy but no `slug`",
 		"Add `slug` to `term`, such as `{example}`");
-
-	public static final PostTypeUrlNotDeclared = entry1("WPHX7993",
-		"`PostTypes.listUrl` or `PostTypes.newUrl` names a class that `postTypes` of `WordPress.plugin` does not declare, so no admin screen lists its posts",
-		"Add `PostTypes.of({class})` to `postTypes`");
 
 	static function entry0(code:String, summary:String, fix:String):PluginError0 {
 		final error = new PluginError0(code, summary, fix);
