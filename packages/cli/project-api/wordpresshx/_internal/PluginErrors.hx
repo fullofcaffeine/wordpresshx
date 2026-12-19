@@ -972,8 +972,8 @@ final class PluginErrors {
 	public static final FieldNeedsSupport = entry1("WPHX8019",
 		"A template record reads a value that WordPress gives only with a theme support that `supports` does not list", "Add `{support}` to `supports`");
 
-	public static final MenuLocationName = entry1("WPHX8020", "A menu location's name is not one that a record can read as a field",
-		"Name the location like a record field, such as `{example}`");
+	public static final MenuLocationName = entry2("WPHX8020", "A menu location's name is not one that a record can read as a field",
+		"Rename `{location}` to `{example}`");
 
 	public static final MenuLocationTwice = entry1("WPHX8021", "A theme declares one menu location twice",
 		"Remove the second `MenuLocations.of(\"{location}\", ...)`");
@@ -981,17 +981,19 @@ final class PluginErrors {
 	public static final MenuLocationOutsideList = entry0("WPHX8022", "`MenuLocations.of` is called outside the `menus` of `WordPress.theme`",
 		"Move this `MenuLocations.of` call into the `menus` array of `WordPress.theme`");
 
-	public static final ThemeSupportForm = entry1("WPHX8023", "An entry of a theme's `supports` is not a `ThemeSupport` constructor written once",
-		"List each support once, as a `ThemeSupport` constructor such as `{example}`");
+	public static final ThemeSupportForm = entry2("WPHX8023", "An entry of a theme's `supports` is not a `ThemeSupport` constructor",
+		"Replace `{written}` with one of {choice}");
 
-	public static final MenuFallbackForm = entry0("WPHX8024", "A menu location's fallback is not a `MenuFallback` constructor written in place",
-		"Write `PageList`, or leave the fallback out");
+	public static final MenuFallbackForm = entry1("WPHX8024", "A menu location's fallback is not a `MenuFallback` constructor",
+		"Rename `{written}` to `PageList`, or leave `fallback` out");
 
-	public static final MenuDescription = entry0("WPHX8025", "A menu location's description is not one line of text that Appearance > Menus can show",
-		"Write the description as one line of text, such as `Primary menu`");
+	public static final MenuDescription = entry1("WPHX8025", "A menu location's description is not one line of text that Appearance > Menus can show",
+		"Change the description to `{example}`");
 
-	public static final MenuLocationUndeclared = entry1("WPHX8026", "A site record reads a menu location that `menus` does not declare",
-		"Declare it in `menus` as `MenuLocations.of(\"{location}\", \"...\")`, or remove it");
+	public static final MenuLocationUndeclared = entry2("WPHX8026", "A site record reads a menu location that `menus` does not declare",
+		"Declare it in `menus` as `MenuLocations.of(\"{location}\", \"{description}\")`, or remove it");
+
+	public static final ThemeSupportTwice = entry1("WPHX8027", "A theme's `supports` lists one support twice", "Remove the second `{support}`");
 
 	static function entry0(code:String, summary:String, fix:String):PluginError0 {
 		final error = new PluginError0(code, summary, fix);

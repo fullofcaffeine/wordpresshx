@@ -91,8 +91,9 @@ class ThemePlanReader {
 		}
 		final locations:Array<String> = [];
 		for (menu in plan.menus) {
-			if (ThemeFields.menuLocationProblem(menu.location) != null || locations.indexOf(menu.location) >= 0) {
-				invalid("theme menu location " + menu.location + " is not a record field's name, or is declared twice");
+			if (ThemeFields.menuLocationProblem(menu.location) != null
+				|| Lambda.exists(locations, other -> ThemeFields.menuField(other) == ThemeFields.menuField(menu.location))) {
+				invalid("theme menu location " + menu.location + " is not read as a record field, or is declared twice");
 			}
 			if (ThemeFields.menuDescriptionProblem(menu.description) != null) {
 				invalid("theme menu location " + menu.location + " has a description that is empty or not one line of text");

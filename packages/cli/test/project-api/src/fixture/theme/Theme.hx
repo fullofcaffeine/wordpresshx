@@ -25,10 +25,12 @@ final class Theme {
 		description: "A quiet reading theme, written in Haxe.",
 		version: "1.2.0",
 		stylesheet: "assets/theme.css",
-		supports: [CustomLogo, PostThumbnails, BlockLibraryStyles, ResponsiveEmbeds],
+		supports: [CustomLogo, PostThumbnails, OpinionatedBlockStyles, ResponsiveEmbeds],
 		menus: [
 			MenuLocations.of("primary", "Primary menu"),
-			MenuLocations.of("footer", "Footer menu", PageList)
+			MenuLocations.of("footer", "Footer menu", {
+				fallback: PageList
+			})
 		],
 		header: ThemeMasthead.render,
 		footer: ThemeColophon.render,

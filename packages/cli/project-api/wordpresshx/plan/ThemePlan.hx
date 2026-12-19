@@ -76,7 +76,7 @@ enum abstract ThemeSupportName(String) to String {
 		return switch (abstract) {
 			case CustomLogoSupport: "CustomLogo";
 			case PostThumbnailsSupport: "PostThumbnails";
-			case BlockStylesSupport: "BlockLibraryStyles";
+			case BlockStylesSupport: "OpinionatedBlockStyles";
 			case ResponsiveEmbedsSupport: "ResponsiveEmbeds";
 		};
 	}
@@ -274,23 +274,42 @@ class ThemeFields {
 	}
 
 	/**
+		The record field that reads the menu location `location`: the name
+		itself, or for a name of lowercase words joined by hyphens, as many
+		WordPress themes use (`footer-menu`, `menu-1`), the words in camel case
+		(`footerMenu`, `menu1`). A theme that replaces a PHP theme of the same
+		slug keeps that theme's location names, under which WordPress keeps the
+		menus assigned to them.
+	**/
+	public static function menuField(location:String):String {
+		final words = location.split("-");
+		return words[0] + [
+			for (index in 1...words.length)
+				words[index].charAt(0).toUpperCase() + words[index].substr(1)
+		].join("");
+	}
+
+	/**
 		Why `location` cannot name a menu location, or null when it can: a
-		location is read as a record field, so its name is a Haxe field's (a
-		lowercase letter, then letters, digits and underscores, and no
-		keyword), at most 32 characters long, and not the name of a value that
-		a record reads otherwise, of the site, a post or the request.
+		location is read as the record field `menuField(location)`, so it is a
+		Haxe field's name (a lowercase letter, then letters, digits and
+		underscores) or lowercase words joined by hyphens, at most 32
+		characters long, and its field is no keyword and not the name of a
+		value that a record reads otherwise, of the site, a post or the
+		request.
 	**/
 	public static function menuLocationProblem(location:String):Null<String> {
-		return if (!~/^[a-z][A-Za-z0-9_]*$/.match(location)) {
-			"is not a name that a record can read as a field: a lowercase letter, then letters, digits and underscores";
+		final field = menuField(location);
+		return if (!~/^[a-z][A-Za-z0-9_]*(-[a-z0-9]+)*$/.match(location)) {
+			"is not a name that a record can read as a field: a lowercase letter, then letters, digits and underscores, or lowercase words joined by hyphens";
 		} else if (location.length > 32) {
 			"is longer than 32 characters";
-		} else if (KEYWORDS.indexOf(location) >= 0) {
-			"is a Haxe keyword, which no record field can be named";
-		} else if (Lambda.exists(site, value -> (value.field : String) == location)) {
-			"is the name of a site value that a record reads";
-		} else if (Lambda.exists(post.concat(singular).concat([pagination, archiveTitle, searchQuery]), value -> (value.field : String) == location)) {
-			"is the name of a value of a post or of the request, which a record reads under that name";
+		} else if (KEYWORDS.indexOf(field) >= 0) {
+			"is read as the field `" + field + "`, a Haxe keyword, which no record field can be named";
+		} else if (Lambda.exists(site, value -> (value.field : String) == field)) {
+			"is read as the field `" + field + "`, the name of a site value that a record reads";
+		} else if (Lambda.exists(post.concat(singular).concat([pagination, archiveTitle, searchQuery]), value -> (value.field : String) == field)) {
+			"is read as the field `" + field + "`, the name of a value of a post or of the request, which a record reads under that name";
 		} else {
 			null;
 		};

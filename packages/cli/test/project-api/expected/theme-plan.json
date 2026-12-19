@@ -2,7 +2,7 @@
     "author": "WordPressHx project",
     "description": "A quiet reading theme, written in Haxe.",
     "endColumn": 4,
-    "endLine": 44,
+    "endLine": 46,
     "footer": {
         "className": "fixture.markup.ThemeColophon",
         "endColumn": 3,

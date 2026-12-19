@@ -468,33 +468,43 @@ final class MenuLocationRegistration {
 	function new() {}
 }
 
+/** The options of one menu location, the third argument of `MenuLocations.of`. */
+typedef MenuLocationOptions = {
+	/** What the location shows while no menu is assigned to it; without one, nothing. */
+	@:optional final fallback:MenuFallback;
+}
+
 /**
 	The menu locations of a theme declared with `WordPress.theme`:
 
 	```haxe
 	menus: [
 		MenuLocations.of("primary", "Primary menu"),
-		MenuLocations.of("footer", "Footer menu", PageList)
+		MenuLocations.of("footer-menu", "Footer menu", {fallback: PageList})
 	]
 	```
 **/
 final class MenuLocations {
 	/**
-		One menu location. `location` is its name, which a record reads as a
-		field (`final primary:TemplateTagHtml;`) and Appearance > Menus keeps
-		the assignment under; `description` is what Appearance > Menus shows
-		for it, and the label of the `<nav>` around its menu. Without
-		`fallback`, the location shows nothing while no menu is assigned; with
-		`PageList`, it shows the site's pages, in a `<nav>` without a label
-		(`wp_page_menu()` takes none).
+		One menu location. `location` is its name, under which Appearance >
+		Menus keeps the menu assigned to it: a name such as `primary`, which a
+		record reads as the field `primary`, or lowercase words joined by
+		hyphens, such as `footer-menu`, read as `footerMenu`, which keeps the
+		names of a PHP theme that this theme replaces. `description` is what
+		Appearance > Menus shows for it (translated with the theme's text
+		domain, not tested in another language), and the label of the `<nav>`
+		around its menu. Without `fallback`, the location shows nothing while no
+		menu is assigned; with `{fallback: PageList}`, it shows the site's pages,
+		in a `<nav>` with the same label.
 
 		The generated `functions.php` registers it with `register_nav_menus`,
 		and the template reader renders it with `wp_nav_menu`. A location for
 		which no record of the header, the footer or `NotFound` has a field is
 		a compile error (`WPHX8018`).
 	**/
-	public static macro function of(?location:ExprOf<String>, ?description:ExprOf<String>, ?fallback:ExprOf<MenuFallback>):ExprOf<MenuLocationRegistration> {
-		return wordpresshx._internal.ThemeDeclaration.collectMenu(location, description, fallback);
+	public static macro function of(?location:ExprOf<String>, ?description:ExprOf<String>,
+			?options:ExprOf<MenuLocationOptions>):ExprOf<MenuLocationRegistration> {
+		return wordpresshx._internal.ThemeDeclaration.collectMenu(location, description, options);
 	}
 }
 

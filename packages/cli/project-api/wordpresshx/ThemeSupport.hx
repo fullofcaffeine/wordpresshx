@@ -21,10 +21,12 @@ enum ThemeSupport {
 
 	/**
 		`wp-block-styles`: WordPress loads the block library's opinionated
-		styles, such as the quote block's border, on the front end. (Not the
-		block styles of a block's `styles`, which a plugin declares.)
+		styles (`wp-block-library-theme`), such as the quote block's border,
+		on the front end and in the editor, besides `wp-block-library`, which
+		it always loads. (Not the styles of a block's `styles`, which a plugin
+		declares.)
 	**/
-	BlockLibraryStyles;
+	OpinionatedBlockStyles;
 
 	/** `responsive-embeds`: embedded videos keep their aspect ratio as the page narrows. */
 	ResponsiveEmbeds;

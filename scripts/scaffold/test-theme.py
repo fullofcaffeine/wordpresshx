@@ -120,7 +120,7 @@ THEME_CHECK_WARNINGS = [
 ]
 # What WordPress registered for both themes on after_setup_theme, written from functions.php of each.
 REGISTERED = {
-    "menus": {"primary": "Primary menu", "footer": "Footer menu"},
+    "menus": {"primary": "Primary menu", "footer-menu": "Footer menu"},
     "supports": {
         "title-tag": True,
         "automatic-feed-links": True,
@@ -277,8 +277,8 @@ PLAN_TAMPERING = (
     # A record of the request for the footer, which takes the site only. (The plan's keys are sorted, and only the
     # footer's record reads the site's name alone.)
     (
-        '{"fields":["name"],"kind":"site","menus":["footer"],"parameter":"site"},"methodName":"render","request":null',
-        '{"fields":["name"],"kind":"site","menus":["footer"],"parameter":"site"},"methodName":"render","request":{"fields":["pagination"],"kind":"request","menus":[],"parameter":"request"}',
+        '{"fields":["name"],"kind":"site","menus":["footer-menu"],"parameter":"site"},"methodName":"render","request":null',
+        '{"fields":["name"],"kind":"site","menus":["footer-menu"],"parameter":"site"},"methodName":"render","request":{"fields":["pagination"],"kind":"request","menus":[],"parameter":"request"}',
         "theme footer takes a record of the request, which its place does not give",
     ),
     # A record of the request for single.php, which shows one post.
@@ -292,7 +292,7 @@ PLAN_TAMPERING = (
     # The featured image read without the support that gives it.
     ('"supports":["custom-logo","post-thumbnails","wp-block-styles","responsive-embeds"]', '"supports":["custom-logo","wp-block-styles","responsive-embeds"]', "theme single template record field thumbnail needs the theme support post-thumbnails, which the plan does not list"),
     # A menu location that no record reads any more.
-    ('"kind":"site","menus":["footer"]', '"kind":"site","menus":[]', "theme menu location footer is read by no header, footer or 404 record"),
+    ('"kind":"site","menus":["footer-menu"]', '"kind":"site","menus":[]', "theme menu location footer-menu is read by no header, footer or 404 record"),
 )
 
 
@@ -489,7 +489,10 @@ def compare_with_twin(site: Site, requests: list[tuple[str, str, int]], theme: d
     require(activated["stylesheet"] == TWIN and activated["errors"] is None, f"the twin did not activate: {activated!r}")
     for path, template, status in requests:
         twin, twin_record = page(site, path, template, status)
-        require(normalized(twin) == normalized(theme[path][0]), f"{path} differs from the hand-written twin:\n{normalized(theme[path][0])}\n{normalized(twin)}")
+        ours, theirs = normalized(theme[path][0]), normalized(twin)
+        if ours != theirs:
+            at = next((index for index, (left, right) in enumerate(zip(ours, theirs)) if left != right), min(len(ours), len(theirs)))
+            require(False, f"{path} differs from the hand-written twin at character {at}:\ntheme: {ours[max(0, at - 300) : at + 300]}\ntwin:  {theirs[max(0, at - 300) : at + 300]}")
         require(twin_record["content"] == theme[path][1]["content"], f"{path}: the twin ran the_content {twin_record['content']} times")
     activate(site)
 
@@ -524,8 +527,8 @@ def check_pages(site: Site, ids: dict[str, int], links: dict[str, str]) -> dict[
     # No menu is assigned yet: the primary location writes nothing, and the footer's writes its fallback, the pages.
     header = normalized(home)[normalized(home).find('<header class="site-header">') : normalized(home).find("</header>")]
     require("<nav" not in header and "custom-logo" not in header, f"the header shows a menu or a logo before any is set:\n{header}")
-    # wp_page_menu() writes the pages in a nav of its own, which takes no label from container_aria_label.
-    contains(home, (f'<footer class="site-footer"><nav class="menu"><ul><li class="page_item page-item-{about}"><a href="http://{HOST}/?page_id={about}">About</a></li>',), "the footer's page list")
+    # The pages in a nav labelled as the location's menu would be: wp_page_menu() alone writes a nav without a label.
+    contains(home, (f'<footer class="site-footer"><nav aria-label="Footer menu"><ul class="menu"><li class="page_item page-item-{about}"><a href="http://{HOST}/?page_id={about}">About</a></li>',), "the footer's page list")
     require(f"?p={hello}" not in home, "the front page lists a post of its second page")
     # functions.php turns on title-tag, so wp_head() writes the document title the shell does not write itself.
     require(len(re.findall(r"<title>[^<]+</title>", home)) == 1, "the front page has no document title from title-tag")

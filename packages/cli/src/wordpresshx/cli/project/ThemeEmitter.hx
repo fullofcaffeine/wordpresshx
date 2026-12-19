@@ -519,23 +519,44 @@ class ThemeEmitter {
 		if (readsMenus) {
 			methods.push("\t/**\n"
 				+ "\t * The menu assigned to a menu location in Appearance > Menus, as wp_nav_menu() writes it in a nav element\n"
-				+ "\t * labelled with the location's description; while none is assigned, what the fallback writes, or nothing.\n"
+				+ "\t * labelled with the location's description; while none is assigned, the site's pages in a nav element with\n"
+				+ "\t * the same label (pages()), or nothing.\n"
 				+ "\t *\n"
-				+ "\t * @param string       $location The menu location.\n"
-				+ "\t * @param string       $label    The label of the nav element.\n"
-				+ "\t * @param false|string $fallback The function that writes a menu while none is assigned, or false.\n"
+				+ "\t * @param string $location The menu location.\n"
+				+ "\t * @param string $label    The label of the nav element.\n"
+				+ "\t * @param bool   $pages    Whether the location shows the site's pages while no menu is assigned.\n"
 				+ "\t */\n"
-				+ "\tprivate static function menu( string $location, string $label, $fallback ): string {\n"
+				+ "\tprivate static function menu( string $location, string $label, bool $pages ): string {\n"
 				+ "\t\treturn (string) wp_nav_menu(\n"
 				+ "\t\t\tarray(\n"
 				+ "\t\t\t\t'theme_location'       => $location,\n"
 				+ "\t\t\t\t'container'            => 'nav',\n"
 				+ "\t\t\t\t'container_aria_label' => $label,\n"
-				+ "\t\t\t\t'fallback_cb'          => $fallback,\n"
+				+ "\t\t\t\t'fallback_cb'          => $pages ? array( self::class, 'pages' ) : false,\n"
 				+ "\t\t\t\t'echo'                 => false,\n"
 				+ "\t\t\t)\n"
 				+ "\t\t);\n"
 				+ "\t}\n");
+			if (Lambda.exists(plan.menus, menu -> menu.fallback == PageListFallback)) {
+				methods.push("\t/**\n"
+					+ "\t * The fallback of a menu location without a menu: the site's pages, as wp_page_menu() lists them, in a nav\n"
+					+ "\t * element labelled as the location's menu would be. wp_page_menu() alone writes a nav element without a label.\n"
+					+ "\t *\n"
+					+ "\t * @param array<string, mixed> $args The arguments of wp_nav_menu().\n"
+					+ "\t */\n"
+					+ "\tpublic static function pages( array $args ): string {\n"
+					+ "\t\t$pages = wp_page_menu(\n"
+					+ "\t\t\tarray(\n"
+					+ "\t\t\t\t'container'  => 'ul',\n"
+					+ "\t\t\t\t'menu_class' => 'menu',\n"
+					+ "\t\t\t\t'before'     => '',\n"
+					+ "\t\t\t\t'after'      => '',\n"
+					+ "\t\t\t\t'echo'       => false,\n"
+					+ "\t\t\t)\n"
+					+ "\t\t);\n"
+					+ "\t\treturn '<nav aria-label=\"' . esc_attr( (string) ( $args['container_aria_label'] ?? '' ) ) . '\">' . $pages . '</nav>';\n"
+					+ "\t}\n");
+			}
 		}
 		if (readsLink) {
 			methods.push("\t/**\n"
@@ -602,7 +623,7 @@ class ThemeEmitter {
 	static function menusOf(plan:ThemePlan, locals:ThemeLocals):Array<{key:String, value:String}> {
 		return [
 			for (menu in plan.menus)
-				if (locals.menus.indexOf(menu.location) >= 0) {key: menu.location,
+				if (locals.menus.indexOf(menu.location) >= 0) {key: ThemeFields.menuField(menu.location),
 					value: "self::menu( "
 					+ phpString(menu.location)
 					+ ", __( "
@@ -610,7 +631,7 @@ class ThemeEmitter {
 					+ ", "
 					+ phpString(plan.slug)
 					+ " ), "
-					+ (menu.fallback == PageListFallback ? "'wp_page_menu'" : "false")
+					+ (menu.fallback == PageListFallback ? "true" : "false")
 					+ " )"}
 		];
 	}
@@ -641,7 +662,7 @@ class ThemeEmitter {
 	static function shapeOf(locals:ThemeLocals):String {
 		return "array{" + [for (field in locals.fields) field + ": " + (field == PostId ? "int" : "string")].concat([
 			for (location in locals.menus)
-				location + ": string"
+				ThemeFields.menuField(location) + ": string"
 		]).join(", ") + "}";
 	}
 

@@ -409,13 +409,13 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     ),
     "ThemeMenuLocationName": (
         9,
-        '"main-menu"',
-        "WPHX8020: The menu location `main-menu` is not a name that a record can read as a field: a lowercase letter, then letters, digits and underscores. Fix: Name the location like a record field, such as `mainMenu`.",
+        '"main menu"',
+        "WPHX8020: The menu location `main menu` is not a name that a record can read as a field: a lowercase letter, then letters, digits and underscores, or lowercase words joined by hyphens. Fix: Rename `main menu` to `main-menu`.",
     ),
     "ThemeMenuLocationReserved": (
         9,
         '"homeUrl"',
-        "WPHX8020: The menu location `homeUrl` is the name of a site value that a record reads. Fix: Name the location like a record field, such as `homeUrlMenu`.",
+        "WPHX8020: The menu location `homeUrl` is read as the field `homeUrl`, the name of a site value that a record reads. Fix: Rename `homeUrl` to `home-url-menu`.",
     ),
     "ThemeMenuTwice": (
         11,
@@ -430,17 +430,17 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "ThemeMenuLocationKeyword": (
         9,
         '"default"',
-        "WPHX8020: The menu location `default` is a Haxe keyword, which no record field can be named. Fix: Name the location like a record field, such as `defaultMenu`.",
+        "WPHX8020: The menu location `default` is read as the field `default`, a Haxe keyword, which no record field can be named. Fix: Rename `default` to `default-menu`.",
     ),
     "ThemeMenuDescription": (
         10,
         '" Footer menu"',
-        "WPHX8025: The description of the menu location `footer` has spaces at its start or end. Fix: Write the description as one line of text, such as `Primary menu`.",
+        "WPHX8025: The description of the menu location `footer` has spaces at its start or end. Fix: Change the description to `Footer menu`.",
     ),
     "ThemeMenuUndeclared": (
         8,
         "final footer:TemplateTagHtml;",
-        'WPHX8026: Field `footer` of `fixture.theme.FooterNav` is `TemplateTagHtml`, as a menu location is, but `menus` declares no location `footer`, and it is not one of the values `name`, `description`, `homeUrl`, `customLogo` that `WordPress.theme` `footer` function `fixture.markup.ThemeColophon.render` can read. Fix: Declare it in `menus` as `MenuLocations.of("footer", "...")`, or remove it.',
+        'WPHX8026: Field `footer` of `fixture.theme.FooterNav` is `TemplateTagHtml`, as a menu location is, but `menus` declares no location `footer`, and it is not one of the values `name`, `description`, `homeUrl`, `customLogo` that `WordPress.theme` `footer` function `fixture.markup.ThemeColophon.render` can read. Fix: Declare it in `menus` as `MenuLocations.of("footer", "Footer menu")`, or remove it.',
     ),
     "ThemeMenuInPost": (
         8,
@@ -455,27 +455,37 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "ThemeMenuLocationValueName": (
         9,
         '"comments"',
-        "WPHX8020: The menu location `comments` is the name of a value of a post or of the request, which a record reads under that name. Fix: Name the location like a record field, such as `commentsMenu`.",
+        "WPHX8020: The menu location `comments` is read as the field `comments`, the name of a value of a post or of the request, which a record reads under that name. Fix: Rename `comments` to `comments-menu`.",
     ),
     "ThemeMenuDescriptionLine": (
         9,
         '"Footer\\nmenu"',
-        "WPHX8025: The description of the menu location `footer` holds a line break or another control character. Fix: Write the description as one line of text, such as `Primary menu`.",
+        "WPHX8025: The description of the menu location `footer` holds a line break or another control character. Fix: Change the description to `Footer menu`.",
+    ),
+    "ThemeMenuTypo": (
+        8,
+        "final primray:TemplateTagHtml;",
+        "WPHX8007: Field `primray` of `fixture.theme.MastheadTypo` is not one of the values `name`, `description`, `homeUrl`, `customLogo`, `primary` that `WordPress.theme` `header` function `fixture.markup.ThemeTypoHeader.render` can read. Fix: Rename `primray` to `primary`, or remove it.",
+    ),
+    "ThemeMenuSameField": (
+        11,
+        '"footerMenu"',
+        'WPHX8021: The menu locations `footer-menu` and `footerMenu` are both read as the field `footerMenu`. Fix: Remove the second `MenuLocations.of("footerMenu", ...)`.',
     ),
     "ThemeSupportUnknown": (
         9,
         "CustomHeader",
-        "WPHX8023: The theme support `CustomHeader` is not one of `CustomLogo`, `PostThumbnails`, `BlockLibraryStyles` and `ResponsiveEmbeds`. Fix: List each support once, as a `ThemeSupport` constructor such as `CustomLogo`.",
+        "WPHX8023: The theme support `CustomHeader` is not one of `CustomLogo`, `PostThumbnails`, `OpinionatedBlockStyles` and `ResponsiveEmbeds`. Fix: Replace `CustomHeader` with one of `CustomLogo`, `PostThumbnails`, `OpinionatedBlockStyles` or `ResponsiveEmbeds`.",
     ),
     "ThemeSupportTwice": (
         9,
         "CustomLogo",
-        "WPHX8023: The theme support `CustomLogo` is listed twice. Fix: List each support once, as a `ThemeSupport` constructor such as `CustomLogo`.",
+        "WPHX8027: The theme support `CustomLogo` is listed twice. Fix: Remove the second `CustomLogo`.",
     ),
     "ThemeMenuFallbackUnknown": (
         9,
         "Pages",
-        "WPHX8024: The fallback `Pages` of the menu location `primary` is not a `MenuFallback` constructor written in place. Fix: Write `PageList`, or leave the fallback out.",
+        "WPHX8024: The fallback `Pages` of the menu location `primary` is not a `MenuFallback` constructor. Fix: Rename `Pages` to `PageList`, or leave `fallback` out.",
     ),
     "ThemeMenuFieldType": (
         6,
@@ -4101,6 +4111,7 @@ NEGATIVE_PATHS = {
     "ThemeMenuUndeclared": "src/fixture/theme/FooterNav.hx",
     "ThemeMenuInPost": "src/fixture/theme/MenuSummary.hx",
     "ThemeFooterComments": "src/fixture/theme/FooterComments.hx",
+    "ThemeMenuTypo": "src/fixture/theme/MastheadTypo.hx",
     "TemplateRequestFieldType": "src/fixture/markup/ThemeArchiveRaw.hx",
     "TemplateFieldUnknown": "src/fixture/markup/ThemeTypo.hx",
     "TemplateFieldType": "src/fixture/markup/ThemeRawContent.hx",

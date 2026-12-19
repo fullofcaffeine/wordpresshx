@@ -29,8 +29,8 @@ function setup(): void {
 	add_theme_support( 'responsive-embeds' );
 	register_nav_menus(
 		array(
-			'primary' => __( 'Primary menu', 'quiet-press' ),
-			'footer'  => __( 'Footer menu', 'quiet-press' ),
+			'primary'     => __( 'Primary menu', 'quiet-press' ),
+			'footer-menu' => __( 'Footer menu', 'quiet-press' ),
 		)
 	);
 }

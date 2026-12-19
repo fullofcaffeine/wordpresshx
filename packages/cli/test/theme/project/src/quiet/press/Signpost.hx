@@ -7,5 +7,5 @@ import wordpress.hx.output.ValidatedUrl;
 typedef Signpost = {
 	final name:String;
 	final homeUrl:ValidatedUrl;
-	final footer:TemplateTagHtml;
+	final footerMenu:TemplateTagHtml;
 }

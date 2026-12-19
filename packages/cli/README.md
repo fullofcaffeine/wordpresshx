@@ -1917,13 +1917,14 @@ own names; the error message fills it in.
 | <a id="wphx8017"></a>`WPHX8017` | A list template's function takes the record of the request before the posts. | Put `{posts}` first: `{signature}`. |
 | <a id="wphx8018"></a>`WPHX8018` | A theme declares a menu location that no header, footer or `NotFound` function reads. | Read it as `final {location}:TemplateTagHtml;` in the record of the header, the footer or `NotFound`, or remove it. |
 | <a id="wphx8019"></a>`WPHX8019` | A template record reads a value that WordPress gives only with a theme support that `supports` does not list. | Add `{support}` to `supports`. |
-| <a id="wphx8020"></a>`WPHX8020` | A menu location's name is not one that a record can read as a field. | Name the location like a record field, such as `{example}`. |
+| <a id="wphx8020"></a>`WPHX8020` | A menu location's name is not one that a record can read as a field. | Rename `{location}` to `{example}`. |
 | <a id="wphx8021"></a>`WPHX8021` | A theme declares one menu location twice. | Remove the second `MenuLocations.of("{location}", ...)`. |
 | <a id="wphx8022"></a>`WPHX8022` | `MenuLocations.of` is called outside the `menus` of `WordPress.theme`. | Move this `MenuLocations.of` call into the `menus` array of `WordPress.theme`. |
-| <a id="wphx8023"></a>`WPHX8023` | An entry of a theme's `supports` is not a `ThemeSupport` constructor written once. | List each support once, as a `ThemeSupport` constructor such as `{example}`. |
-| <a id="wphx8024"></a>`WPHX8024` | A menu location's fallback is not a `MenuFallback` constructor written in place. | Write `PageList`, or leave the fallback out. |
-| <a id="wphx8025"></a>`WPHX8025` | A menu location's description is not one line of text that Appearance > Menus can show. | Write the description as one line of text, such as `Primary menu`. |
-| <a id="wphx8026"></a>`WPHX8026` | A site record reads a menu location that `menus` does not declare. | Declare it in `menus` as `MenuLocations.of("{location}", "...")`, or remove it. |
+| <a id="wphx8023"></a>`WPHX8023` | An entry of a theme's `supports` is not a `ThemeSupport` constructor. | Replace `{written}` with one of {choice}. |
+| <a id="wphx8024"></a>`WPHX8024` | A menu location's fallback is not a `MenuFallback` constructor. | Rename `{written}` to `PageList`, or leave `fallback` out. |
+| <a id="wphx8025"></a>`WPHX8025` | A menu location's description is not one line of text that Appearance > Menus can show. | Change the description to `{example}`. |
+| <a id="wphx8026"></a>`WPHX8026` | A site record reads a menu location that `menus` does not declare. | Declare it in `menus` as `MenuLocations.of("{location}", "{description}")`, or remove it. |
+| <a id="wphx8027"></a>`WPHX8027` | A theme's `supports` lists one support twice. | Remove the second `{support}`. |
 
 Retired codes: none.
 <!-- END plugin-error-codes -->
@@ -6441,7 +6442,7 @@ the other GPL versions and `MIT`) and `Tested up to: 7.0`.
 | --- | --- | --- |
 | `CustomLogo` | `custom-logo` | a logo set in Appearance > Customize, which a site record reads as `customLogo` (`get_custom_logo()`) |
 | `PostThumbnails` | `post-thumbnails` | a featured image for posts, which a post record reads as `thumbnail` (`get_the_post_thumbnail()`) |
-| `BlockLibraryStyles` | `wp-block-styles` | the block library's opinionated styles on the front end |
+| `OpinionatedBlockStyles` | `wp-block-styles` | the block library's opinionated styles (`wp-block-library-theme`), on the front end and in the editor, besides `wp-block-library`, which always loads |
 | `ResponsiveEmbeds` | `responsive-embeds` | embeds that keep their aspect ratio as the page narrows |
 
 `title-tag`, `automatic-feed-links` and `html5` (core's comment form and list,
@@ -6449,7 +6450,7 @@ search form, gallery, caption and navigation widgets; WordPress 7.0 no longer
 uses the `script` and `style` arguments) are
 always on. A field that reads a value of a support the theme does not list is
 a compile error at the field (`WPHX8019`), as is a support that is not a
-constructor or is listed twice (`WPHX8023`).
+constructor (`WPHX8023`) or is listed twice (`WPHX8027`).
 
 `menus` lists the menu locations that Appearance > Menus offers, each one
 `MenuLocations.of(location, description, fallback)` call:
@@ -6457,7 +6458,7 @@ constructor or is listed twice (`WPHX8023`).
 ```haxe
 WordPress.theme({
     supports: [CustomLogo, PostThumbnails],
-    menus: [MenuLocations.of("primary", "Primary menu"), MenuLocations.of("footer", "Footer menu", PageList)],
+    menus: [MenuLocations.of("primary", "Primary menu"), MenuLocations.of("footer-menu", "Footer menu", {fallback: PageList})],
     header: SiteHeader.render,
     footer: SiteFooter.render,
     templates: [Templates.of(Index, Listing.render)]
@@ -6471,19 +6472,27 @@ public static function render(site:Brand):ServerMarkup {
 ```
 
 A record of the header, the footer or `NotFound` reads a location as a field
-named after it, of type `TemplateTagHtml`. The reader writes it with
-`wp_nav_menu()` in a `<nav>` labelled with the location's description, and
-`'echo' => false`. While no menu is assigned, a location writes nothing, or
-with `PageList` the site's pages (`wp_page_menu()`). `functions.php` registers
+of type `TemplateTagHtml` named after it: `primary` as `primary`, and a name of
+lowercase words joined by hyphens, as many PHP themes use, in camel case
+(`footer-menu` as `footerMenu`, `menu-1` as `menu1`). A theme that replaces a
+PHP theme of the same slug keeps its location names, so WordPress keeps the
+menus assigned to them. The reader writes a location with `wp_nav_menu()` in a
+`<nav>` labelled with its description, and `'echo' => false`. While no menu is
+assigned, a location writes nothing, which is wphx's default (`wp_nav_menu()`'s
+own default is the page list), or with `{fallback: PageList}` the site's pages
+(`wp_page_menu()`) in a `<nav>` with the same label. `functions.php` registers
 the locations with `register_nav_menus`, the descriptions translated with the
-theme's text domain. A location that no record reads is a compile error at its
+theme's text domain (not tested in another language). A location that no record reads is a compile error at its
 `MenuLocations.of` call (`WPHX8018`): no record has a field for it, so no
 template could show its menu. (The check is that a record declares the field;
 whether the markup prints it is the author's.)
-So are a name that is not a record field's, or that a site value already has
-(`WPHX8020`), a location declared twice (`WPHX8021`), `MenuLocations.of`
-outside `menus` (`WPHX8022`), and a fallback that is not a `MenuFallback`
-constructor (`WPHX8024`).
+So are a name that cannot be read as a record field, or whose field a value of
+the site, a post or the request already has (`WPHX8020`), a location declared
+twice or two locations read as one field (`WPHX8021`), `MenuLocations.of`
+outside `menus` (`WPHX8022`), a fallback that is not a `MenuFallback`
+constructor (`WPHX8024`), a description that is not one line of text
+(`WPHX8025`), and a field that names no declared location (`WPHX8026`, or
+`WPHX8007` with the location it is close to).
 
 ### Templates and their records
 
@@ -6768,20 +6777,19 @@ Limits:
 - there is no `get_template_part()`: templates share markup through ordinary
   Haxe functions of the markup package, which the compiler checks like any
   other call, instead of a file name and an untyped `$args` array;
-- Theme Check (20260901) reports three REQUIRED items, which a theme needs
-  only for the WordPress.org directory: no `readme.txt`, no `screenshot.png`,
-  and `Update URI: false`, which wphx writes on purpose so that WordPress
-  never offers a directory theme of the same slug as an update. It also
-  reports one WARNING, no copyright notice, which the lane compares too, and
+- Theme Check reports three REQUIRED items and one WARNING. For the WordPress.org directory a theme needs a `readme.txt` with a copyright notice, a `screenshot.png`, and no `Update URI` header. wphx cannot add or remove these yet, so the ZIP must be edited by hand (`wordpresshx-sdk-083.9`). wphx writes `Update URI: false` on purpose, so that
+  WordPress never offers a directory theme of the same slug as an update of a
+  theme installed from its ZIP. Theme Check (20260901) also reports
   eighteen RECOMMENDED items, such as `Theme URI`, a custom header and
   background, an editor style, block patterns and the `.alignleft` style
   classes, which it prints but does not compare;
 - menus are read only in the records of the header, the footer and
   `NotFound`, with `wp_nav_menu()`'s other arguments (depth, classes, walker)
-  left at WordPress's defaults; the `PageList` fallback's `<nav>` has no
-  label, because `wp_page_menu()` takes none;
-- `CustomLogo` takes no size or flex options, and there is no custom header or
-  background, editor style, or block patterns;
+  left at WordPress's defaults;
+- `CustomLogo` takes no size or flex options, and the theme registers no image
+  size, so its stylesheet must size `.custom-logo` and the featured image
+  (`.wp-post-image`); there is no custom header or background, editor style,
+  or block patterns;
 - no widgets or sidebars;
 - no external PHP templates (`Template.external`);
 - no typed slots for a plugin's post types and taxonomies

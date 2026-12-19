@@ -177,13 +177,13 @@ final class TemplateLocals {
 	/**
 	 * The site, as the record of quiet.press.markup.MissingView.render.
 	 *
-	 * @return array{homeUrl: string, name: string, footer: string}
+	 * @return array{homeUrl: string, name: string, footerMenu: string}
 	 */
 	public static function notFound(): array {
 		return array(
-			'name'    => get_bloginfo( 'name' ),
-			'homeUrl' => self::url( home_url( '/' ) ),
-			'footer'  => self::menu( 'footer', __( 'Footer menu', 'quiet-press' ), 'wp_page_menu' ),
+			'name'       => get_bloginfo( 'name' ),
+			'homeUrl'    => self::url( home_url( '/' ) ),
+			'footerMenu' => self::menu( 'footer-menu', __( 'Footer menu', 'quiet-press' ), true ),
 		);
 	}
 
@@ -205,12 +205,12 @@ final class TemplateLocals {
 	/**
 	 * The site, as the record of quiet.press.markup.SiteFooter.render.
 	 *
-	 * @return array{name: string, footer: string}
+	 * @return array{name: string, footerMenu: string}
 	 */
 	public static function footer(): array {
 		return array(
-			'name'   => get_bloginfo( 'name' ),
-			'footer' => self::menu( 'footer', __( 'Footer menu', 'quiet-press' ), 'wp_page_menu' ),
+			'name'       => get_bloginfo( 'name' ),
+			'footerMenu' => self::menu( 'footer-menu', __( 'Footer menu', 'quiet-press' ), true ),
 		);
 	}
 
@@ -234,22 +234,42 @@ final class TemplateLocals {
 
 	/**
 	 * The menu assigned to a menu location in Appearance > Menus, as wp_nav_menu() writes it in a nav element
-	 * labelled with the location's description; while none is assigned, what the fallback writes, or nothing.
+	 * labelled with the location's description; while none is assigned, the site's pages in a nav element with
+	 * the same label (pages()), or nothing.
 	 *
-	 * @param string       $location The menu location.
-	 * @param string       $label    The label of the nav element.
-	 * @param false|string $fallback The function that writes a menu while none is assigned, or false.
+	 * @param string $location The menu location.
+	 * @param string $label    The label of the nav element.
+	 * @param bool   $pages    Whether the location shows the site's pages while no menu is assigned.
 	 */
-	private static function menu( string $location, string $label, $fallback ): string {
+	private static function menu( string $location, string $label, bool $pages ): string {
 		return (string) wp_nav_menu(
 			array(
 				'theme_location'       => $location,
 				'container'            => 'nav',
 				'container_aria_label' => $label,
-				'fallback_cb'          => $fallback,
+				'fallback_cb'          => $pages ? array( self::class, 'pages' ) : false,
 				'echo'                 => false,
 			)
 		);
+	}
+
+	/**
+	 * The fallback of a menu location without a menu: the site's pages, as wp_page_menu() lists them, in a nav
+	 * element labelled as the location's menu would be. wp_page_menu() alone writes a nav element without a label.
+	 *
+	 * @param array<string, mixed> $args The arguments of wp_nav_menu().
+	 */
+	public static function pages( array $args ): string {
+		$pages = wp_page_menu(
+			array(
+				'container'  => 'ul',
+				'menu_class' => 'menu',
+				'before'     => '',
+				'after'      => '',
+				'echo'       => false,
+			)
+		);
+		return '<nav aria-label="' . esc_attr( (string) ( $args['container_aria_label'] ?? '' ) ) . '">' . $pages . '</nav>';
 	}
 
 	/**

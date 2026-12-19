@@ -6,10 +6,10 @@
 	<?php
 	wp_nav_menu(
 		array(
-			'theme_location'       => 'footer',
+			'theme_location'       => 'footer-menu',
 			'container'            => 'nav',
 			'container_aria_label' => __( 'Footer menu', 'quiet-press' ),
-			'fallback_cb'          => 'wp_page_menu',
+			'fallback_cb'          => 'quiet_press_twin_pages',
 		)
 	);
 	?>
