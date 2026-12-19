@@ -472,33 +472,37 @@ const registeredVariations = await page.evaluate(
 assert.deepEqual(registeredVariations, ["note", "warning", "quiet", "picked"]);
 /**
 	The panel items of the open inserter's list, in its order (the titles of the panel's variations and of the block
-	itself), once the list holds `present` and, when it is given, not `absent`.
+	itself), once the list holds every title of `present` and, when it is given, not `absent`. The list renders its
+	categories one after another (useAsyncList in BlockTypesTab), so a title of the first category is there before the
+	Design category, which holds the panels.
 **/
 async function listedPanels(present, absent) {
   const titles = () =>
     page.evaluate(() => [...document.querySelectorAll(".block-editor-block-types-list__item-title")].map((title) => title.textContent.trim()));
+  const ready = (listed) => present.every((title) => listed.includes(title)) && (absent === undefined || !listed.includes(absent));
   await page
     .waitForFunction(
       ([want, without]) => {
         const listed = [...document.querySelectorAll(".block-editor-block-types-list__item-title")].map((title) => title.textContent.trim());
-        return listed.includes(want) && (without === null || !listed.includes(without));
+        return want.every((title) => listed.includes(title)) && (without === null || !listed.includes(without));
       },
       [present, absent ?? null],
       { timeout: 15_000 },
     )
     .catch(() => undefined);
   const listed = await titles();
-  assert.ok(listed.includes(present) && (absent === undefined || !listed.includes(absent)), `the inserter lists ${JSON.stringify(listed)}`);
+  assert.ok(ready(listed), `the inserter lists ${JSON.stringify(listed)}`);
   return listed.filter((title) => [...panelTitles, "Varied panel"].includes(title));
 }
 await page.evaluate(() => window.wp.data.dispatch("core/block-editor").clearSelectedBlock());
 await openInserter();
-// Without a search the inserter lists every block it may insert here.
+// Without a search the inserter lists every block it may insert here, the panel's items in the Design category, which
+// it renders at once: had it listed the block or another variation, it would be there with them.
 await search.fill("");
-const browsedPanels = await listedPanels("Paragraph");
+const browsedPanels = await listedPanels(["Paragraph", "Note panel", "Warning panel"]);
 // A search matches a variation by its title (getItemSearchRank); WordPress's paragraph does not match "panel".
 await search.fill("panel");
-const searchedPanels = await listedPanels("Note panel", "Paragraph");
+const searchedPanels = await listedPanels(["Note panel", "Warning panel"], "Paragraph");
 const inserterPanels = { browsed: browsedPanels, searched: searchedPanels };
 assert.deepEqual(inserterPanels, { browsed: ["Note panel", "Warning panel"], searched: ["Note panel", "Warning panel"] });
 await pick("Note panel");
