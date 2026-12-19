@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/block.json",
+  "apiVersion": 3,
+  "textdomain": "typed-supports",
+  "editorScript": "file:../../editor/editor.js",
+  "name": "typed-supports/box",
+  "title": "Spaced box",
+  "category": "design",
+  "attributes": {
+    "text": {
+      "type": "string",
+      "default": "Box"
+    }
+  },
+  "supports": {
+    "spacing": {
+      "padding": [
+        "top",
+        "bottom"
+      ],
+      "margin": [
+        "vertical"
+      ]
+    }
+  }
+}

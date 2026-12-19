@@ -1,0 +1,25 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/block.json",
+  "apiVersion": 3,
+  "textdomain": "typed-supports",
+  "editorScript": "file:../../editor/editor.js",
+  "name": "typed-supports/row",
+  "title": "Flex row",
+  "category": "design",
+  "attributes": {
+    "label": {
+      "type": "string",
+      "default": "Row"
+    }
+  },
+  "supports": {
+    "layout": {
+      "default": {
+        "type": "flex",
+        "flexWrap": "nowrap",
+        "justifyContent": "center"
+      },
+      "allowOrientation": false
+    }
+  }
+}
