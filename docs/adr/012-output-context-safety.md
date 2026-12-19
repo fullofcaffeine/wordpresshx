@@ -568,6 +568,24 @@ The same reader makes the theme's `PostContent`, the HTML that `the_content()`
 prints, by buffering that call. `PostContent` is written as it is, like
 `BlockContent`, and a plugin loader may not return it either.
 
+Theme PR 2 (bead `wordpresshx-sdk-083.4`) adds one more such type,
+`TemplateTagHtml`: the HTML that a template tag rendered with WordPress's own
+escaping, for a list's `pagination` (`get_the_posts_pagination()`), an
+archive's `archiveTitle` (`get_the_archive_title()`), and a post's `pageLinks`
+(`wp_link_pages()`) and `comments` (`comments_template()`, buffered). It has
+the rules of `PostContent`: written as it is in element text only, no
+constructor or conversion, refused in a loader's result (`WPHX7501`), and made
+only by the generated reader. The trust is the trust a hand-written theme
+gives the same tags: core's themes print `the_archive_title()` and
+`the_posts_pagination()` without escaping them again. A filter on one of these
+tags can return any HTML, as it can in a hand-written theme. The run-time URL
+rule covers the reader's own link fields (`link`, `homeUrl`), not the links
+inside this HTML: a comment's permalink in `comments_template()` goes through
+core's `esc_url` alone, so a `post_link` filter that returns `//other.test/x`
+reaches it, as it reaches the same comment in a hand-written theme
+(`scripts/scaffold/test-theme.py` scopes its hostile-link check to the
+theme's own markup for this reason).
+
 ## Amendment 2026-12-18: typed admin links, checked at run time
 
 Bead `wordpresshx-g4.5` adds a producer of `ValidatedUrl` whose value is

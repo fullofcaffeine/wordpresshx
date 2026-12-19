@@ -397,6 +397,8 @@ class PluginMarkupCompiler {
 					+ entry.render.methodName
 					+ " "
 					+ ThemePlanCodec.localsText(entry.render.locals)
+					+ " "
+					+ ThemePlanCodec.requestText(entry.render.request)
 					+ "\n"].join(""));
 			[
 				"-D",

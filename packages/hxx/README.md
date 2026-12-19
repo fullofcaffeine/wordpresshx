@@ -46,6 +46,7 @@ public static function page(string $pageClass, string $title, string $detailsUrl
 | element text | `ServerMarkup` from another server HXX function | as is |
 | element text | `BlockContent`, a dynamic block's inner content that WordPress rendered | as is |
 | element text | `PostContent`, a post's content as a theme template reads it from `the_content()` | as is |
+| element text | `TemplateTagHtml`, HTML of a theme's template tag, such as `get_the_posts_pagination()` | as is |
 | element text | `KsesHtml<PostContentPolicy>` from `Kses.postContent` | `wp_kses_post` |
 | ordinary attribute | `String` | `esc_attr` |
 | `href`, `src`, `action`, `formaction` | `ValidatedUrl` | `esc_url` |
@@ -57,7 +58,7 @@ variable (`esc_html` does not encode an existing reference twice).
 
 `ServerMarkup`, `ValidatedUrl`, and `KsesHtml` have no constructor and no
 conversion from `String`; only the compile-time macros create them.
-`BlockContent` and `PostContent` have none either: generated WordPress PHP
+`BlockContent`, `PostContent` and `TemplateTagHtml` have none either: generated WordPress PHP
 passes them in: a block's render adapter, and a theme's template reader,
 which also makes a `ValidatedUrl` at run time for a post's permalink and the
 home URL, with the run-time rule below.

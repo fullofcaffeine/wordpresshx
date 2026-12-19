@@ -19,33 +19,169 @@ final class TemplateLocals {
 	/**
 	 * The posts of the Loop, as the records of quiet.press.markup.Listing.render.
 	 *
-	 * @return array<int, array{date: string, id: int, link: string, title: string}>
+	 * @return array<int, array{date: string, id: int, link: string, postClass: string, title: string}>
 	 */
 	public static function index(): array {
 		$posts = array();
 		while ( have_posts() ) {
 			the_post();
 			$posts[] = array(
-				'date'  => (string) get_the_date(),
-				'id'    => (int) get_the_ID(),
-				'link'  => self::url( get_permalink() ),
-				'title' => get_the_title(),
+				'id'        => (int) get_the_ID(),
+				'title'     => get_the_title(),
+				'link'      => self::url( get_permalink() ),
+				'date'      => (string) get_the_date(),
+				'postClass' => implode( ' ', get_post_class() ),
 			);
 		}
 		return $posts;
 	}
 
 	/**
+	 * The request's values, as the second record of quiet.press.markup.Listing.render, read after the Loop.
+	 *
+	 * @return array{pagination: string}
+	 */
+	public static function indexRequest(): array {
+		return array(
+			'pagination' => get_the_posts_pagination(),
+		);
+	}
+
+	/**
 	 * The current post of the Loop, as the record of quiet.press.markup.Article.render.
 	 *
-	 * @return array{content: string, date: string, link: string, title: string}
+	 * @return array{comments: string, content: string, date: string, link: string, pageLinks: string, postClass: string, title: string}
 	 */
 	public static function single(): array {
 		return array(
-			'content' => self::content(),
-			'date'    => (string) get_the_date(),
-			'link'    => self::url( get_permalink() ),
-			'title'   => get_the_title(),
+			'title'     => get_the_title(),
+			'link'      => self::url( get_permalink() ),
+			'date'      => (string) get_the_date(),
+			'content'   => self::content(),
+			'postClass' => implode( ' ', get_post_class() ),
+			'pageLinks' => (string) wp_link_pages( array( 'echo' => 0 ) ),
+			'comments'  => self::comments(),
+		);
+	}
+
+	/**
+	 * The current post of the Loop, as the record of quiet.press.markup.PageView.render.
+	 *
+	 * @return array{content: string, pageLinks: string, postClass: string, title: string}
+	 */
+	public static function page(): array {
+		return array(
+			'title'     => get_the_title(),
+			'content'   => self::content(),
+			'postClass' => implode( ' ', get_post_class() ),
+			'pageLinks' => (string) wp_link_pages( array( 'echo' => 0 ) ),
+		);
+	}
+
+	/**
+	 * The posts of the Loop, as the records of quiet.press.markup.ArchiveView.render.
+	 *
+	 * @return array<int, array{date: string, id: int, link: string, postClass: string, title: string}>
+	 */
+	public static function archive(): array {
+		$posts = array();
+		while ( have_posts() ) {
+			the_post();
+			$posts[] = array(
+				'id'        => (int) get_the_ID(),
+				'title'     => get_the_title(),
+				'link'      => self::url( get_permalink() ),
+				'date'      => (string) get_the_date(),
+				'postClass' => implode( ' ', get_post_class() ),
+			);
+		}
+		return $posts;
+	}
+
+	/**
+	 * The request's values, as the second record of quiet.press.markup.ArchiveView.render, read after the Loop.
+	 *
+	 * @return array{archiveTitle: string, pagination: string}
+	 */
+	public static function archiveRequest(): array {
+		return array(
+			'pagination'   => get_the_posts_pagination(),
+			'archiveTitle' => get_the_archive_title(),
+		);
+	}
+
+	/**
+	 * The posts of the Loop, as the records of quiet.press.markup.FrontView.render.
+	 *
+	 * @return array<int, array{date: string, id: int, link: string, postClass: string, title: string}>
+	 */
+	public static function frontPage(): array {
+		$posts = array();
+		while ( have_posts() ) {
+			the_post();
+			$posts[] = array(
+				'id'        => (int) get_the_ID(),
+				'title'     => get_the_title(),
+				'link'      => self::url( get_permalink() ),
+				'date'      => (string) get_the_date(),
+				'postClass' => implode( ' ', get_post_class() ),
+			);
+		}
+		return $posts;
+	}
+
+	/**
+	 * The request's values, as the second record of quiet.press.markup.FrontView.render, read after the Loop.
+	 *
+	 * @return array{pagination: string}
+	 */
+	public static function frontPageRequest(): array {
+		return array(
+			'pagination' => get_the_posts_pagination(),
+		);
+	}
+
+	/**
+	 * The posts of the Loop, as the records of quiet.press.markup.SearchView.render.
+	 *
+	 * @return array<int, array{date: string, id: int, link: string, postClass: string, title: string}>
+	 */
+	public static function search(): array {
+		$posts = array();
+		while ( have_posts() ) {
+			the_post();
+			$posts[] = array(
+				'id'        => (int) get_the_ID(),
+				'title'     => get_the_title(),
+				'link'      => self::url( get_permalink() ),
+				'date'      => (string) get_the_date(),
+				'postClass' => implode( ' ', get_post_class() ),
+			);
+		}
+		return $posts;
+	}
+
+	/**
+	 * The request's values, as the second record of quiet.press.markup.SearchView.render, read after the Loop.
+	 *
+	 * @return array{pagination: string, searchQuery: string}
+	 */
+	public static function searchRequest(): array {
+		return array(
+			'pagination'  => get_the_posts_pagination(),
+			'searchQuery' => get_search_query( false ),
+		);
+	}
+
+	/**
+	 * The site, as the record of quiet.press.markup.MissingView.render.
+	 *
+	 * @return array{homeUrl: string, name: string}
+	 */
+	public static function notFound(): array {
+		return array(
+			'name'    => get_bloginfo( 'name' ),
+			'homeUrl' => self::url( home_url( '/' ) ),
 		);
 	}
 
@@ -56,9 +192,9 @@ final class TemplateLocals {
 	 */
 	public static function header(): array {
 		return array(
+			'name'        => get_bloginfo( 'name' ),
 			'description' => get_bloginfo( 'description' ),
 			'homeUrl'     => self::url( home_url( '/' ) ),
-			'name'        => get_bloginfo( 'name' ),
 		);
 	}
 
@@ -71,6 +207,15 @@ final class TemplateLocals {
 		return array(
 			'name' => get_bloginfo( 'name' ),
 		);
+	}
+
+	/**
+	 * What comments_template() prints for the current post: the theme's comments.php.
+	 */
+	private static function comments(): string {
+		ob_start();
+		comments_template();
+		return (string) ob_get_clean();
 	}
 
 	/**

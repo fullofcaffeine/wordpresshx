@@ -14,18 +14,25 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/includes/autoload.php';
 
 /**
- * Lets WordPress write the document title: the generated header has no title element.
+ * Lets WordPress write the document title, which the generated header does not write, and core's forms,
+ * comment lists, galleries, captions, styles and scripts in HTML5.
  */
 function setup(): void {
 	add_theme_support( 'title-tag' );
+	add_theme_support( 'html5', array( 'comment-form', 'comment-list', 'search-form', 'gallery', 'caption', 'style', 'script' ) );
 }
 
 /**
- * Enqueues style.css, then the theme's stylesheet.
+ * Enqueues style.css, then the theme's stylesheet,
+ * and on a post that takes threaded comments the script that moves the comment form under the comment
+ * replied to.
  */
 function enqueue(): void {
 	wp_enqueue_style( 'quiet-press', get_parent_theme_file_uri( 'style.css' ), array(), '1.0.0' );
 	wp_enqueue_style( 'quiet-press-theme', get_parent_theme_file_uri( 'css/theme.css' ), array( 'quiet-press' ), '1.0.0' );
+	if ( is_singular() && comments_open() && get_option( 'thread_comments' ) ) {
+		wp_enqueue_script( 'comment-reply' );
+	}
 }
 
 add_action( 'after_setup_theme', __NAMESPACE__ . '\setup' );

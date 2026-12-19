@@ -459,23 +459,28 @@ final class TemplateRegistration {
 	```haxe
 	templates: [
 		Template.of(Index, Listing.render),
-		Template.of(Single, Article.render)
+		Template.of(Single, Article.render),
+		Template.of(NotFound, Missing.render)
 	]
 	```
 **/
 final class Template {
 	/**
 		The template of one hierarchy slot. `render` is a public static
-		function of the markup package that returns `ServerMarkup`; it takes
-		what its slot gives, each as a record whose fields name the post
-		values it reads (`id`, `title`, `link`, `date`, `content`):
+		function of the markup package that returns `ServerMarkup` and takes
+		what its slot gives, as records whose fields name the values it reads:
 
-		- `Index`: `posts:Array<Entry>`, the posts of the Loop;
-		- `Single`: `post:Entry`, the current post (called once for each post
-		  of the Loop), or `posts:Array<Entry>`.
+		- a list template (`Index`, `Archive`, `FrontPage`, `Search`) takes
+		  `posts:Array<Entry>`, the posts of the Loop, and optionally a second
+		  record of the request's values, such as
+		  `request:{final pagination:TemplateTagHtml;}`;
+		- `Single` and `Page` take `post:Entry`, the current post (called once
+		  for each post of the Loop), or `posts:Array<Entry>`;
+		- `NotFound` takes `site:SiteInfo`, the site's values.
 
 		The generated template runs WordPress's own Loop and reads only the
-		fields the record declares.
+		fields the records declare. `TemplateSlot` lists each slot's file,
+		what WordPress uses it for and the values it can read.
 	**/
 	public static macro function of(?slot:ExprOf<TemplateSlot>, ?render:ExprOf<haxe.Constraints.Function>):ExprOf<TemplateRegistration> {
 		return wordpresshx._internal.ThemeDeclaration.collectTemplate(slot, render);
@@ -9371,6 +9376,7 @@ final class WordPress {
 			case "wordpress.hx.output.KsesHtml": "which markup would trust as HTML for its KSES policy";
 			case "wordpress.hx.hxx.BlockContent": "which markup would print as HTML that WordPress rendered, without escaping it";
 			case "wordpress.hx.hxx.PostContent": "which markup would print as a post's content that WordPress rendered, without escaping it";
+			case "wordpress.hx.hxx.TemplateTagHtml": "which markup would print as HTML that a WordPress template tag rendered, without escaping it";
 			case _: "which markup would trust as `" + abstractType.name + "` without checking it";
 		};
 	}
