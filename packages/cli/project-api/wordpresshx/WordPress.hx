@@ -360,10 +360,6 @@ final class Blocks {
 
 		`deprecations` lists earlier saved forms as
 		`Blocks.deprecated(OldNote, {version: "1.0.0", save: ..., migrate: ...})`.
-		`transforms` turns it into other blocks of the plugin, or them into it:
-		`transforms: {from: [{block: Card, transform: NoteTransforms.fromCard}]}`,
-		where the function maps `Card` to `Note`, or `Array<Card>` to `Note` to
-		merge several selected cards.
 
 		`attributes` and `options` are both required, as they are for
 		`dynamicBlock`.
