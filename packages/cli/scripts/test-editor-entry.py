@@ -815,9 +815,10 @@ NEGATIVE_CASES.update(
         "shop.VariationsTwoDefaults": (
             "shop/VariationsTwoDefaults.hx",
             25,
-            "WPX6036: `variations` makes both `notes` and `quiet` defaults without `isActive` in `Block`, where the editor "
-            "shows the first as active when no variation matches, and a variation picker takes the last. Fix: Keep "
-            "`isDefault: true` on one of them, or give one an `isActive`.",
+            "WPX6036: `variations` makes both `notes` and `quiet` defaults without `isActive`, and both have the `Block` "
+            "scope (a variation without `scope` has `Inserter` and `Block`): when no variation matches, the editor shows "
+            "the first as active, and a variation picker takes the last. Fix: Write `scope: [Inserter]` on both, or keep "
+            "`isDefault: true` on one, or give one an `isActive`.",
         ),
         "shop.VariationsActiveUnknown": (
             "shop/VariationsActiveUnknown.hx",
@@ -844,9 +845,9 @@ NEGATIVE_CASES.update(
         "shop.VariationsActiveSame": (
             "shop/VariationsActiveSame.hx",
             34,
-            "WPX6036: The variations `notes` and `loud` give their `isActive` attributes (`tone`) the same values, so the "
-            "block toolbar never shows `loud` as active: it shows the first that matches. Fix: Give `loud` another value for one "
-            "of them, or name another attribute that it sets in its `isActive`.",
+            "WPX6036: The variations `notes` and `loud` both set `tone` to `\"note\"`, the attribute of their `isActive`, so "
+            "the block toolbar never shows `loud` as active: it shows the first that matches. Fix: Set another `tone` in "
+            "`loud`, or add another attribute that `loud` sets to its `isActive`, such as `columns`.",
         ),
         "shop.VariationsActiveName": (
             "shop/VariationsActiveName.hx",
@@ -855,16 +856,17 @@ NEGATIVE_CASES.update(
         ),
         "shop.VariationsActiveArray": (
             "shop/VariationsActiveArray.hx",
-            19,
-            "WPX6036: `isActive` names `marks`, an array, which the editor compares by identity: after a reload the block's "
-            "array is another one, so the editor no longer shows `marked` as active. Fix: Name an attribute of a string, "
-            "number, Bool or enum type.",
+            20,
+            "WPX6036: `isActive` names `marks`, an array, which the editor matches only while it is the same object, so "
+            "after a reload `marked` no longer shows as active. Fix: Remove `marks` from `isActive`, and name one that "
+            "`marked` sets, such as `accent`.",
         ),
         "shop.VariationsActiveLocal": (
             "shop/VariationsActiveLocal.hx",
-            19,
-            "WPX6036: `isActive` names `open`, whose role is `Local`: WordPress does not save it, so after a reload the "
-            "editor no longer shows `opened` as active. Fix: Name an attribute that the block saves.",
+            20,
+            "WPX6036: `isActive` names `open`, whose role is `Local`: WordPress does not save it, so after a reload "
+            "`opened` no longer shows as active. Fix: Remove `open` from `isActive`, and name one that `opened` sets, such "
+            "as `accent`.",
         ),
         "shop.VariationsActiveEmpty": (
             "shop/VariationsActiveEmpty.hx",
@@ -898,42 +900,43 @@ NEGATIVE_CASES.update(
         "shop.VariationsTransformInner": (
             "shop/VariationsTransformInner.hx",
             27,
-            "WPX6036: The variation `quiet` gives inner blocks, but its `scope` has no `Inserter`: the toolbar's switcher "
-            "(`Transform`) sets only a variation's attributes, and WordPressHx does not wrap the variation picker of a "
-            "block's placeholder (`Block`) yet, so nothing creates them. Fix: Add `Inserter` to `scope`, or remove "
-            "`innerBlocks`.",
+            "WPX6036: The variation `quiet` gives inner blocks, but its `scope` is `[Transform]`: the switcher sets only "
+            "attributes, so nothing creates the blocks. Fix: Write `scope: [Inserter, Transform]`, or remove `innerBlocks`.",
         ),
         "shop.VariationsLockedTemplate": (
             "shop/VariationsLockedTemplate.hx",
             32,
-            "WPX6036: The variation `headed` of `shop/deck` gives it inner blocks that differ from the template of the edit "
-            "view of `shop/deck`, which `templateLock: All` keeps: the editor makes them follow the template, and drops or "
-            "replaces the blocks that differ. Fix: Give the variation the template's blocks in its order (`Paragraph`), or "
-            "remove them.",
+            "WPX6036: The variation `headed` starts `Deck` with `Heading`, `Paragraph`, but `LockedDeckViews.edit` locks its "
+            "template to `Paragraph` with `templateLock: All`, so the editor makes the blocks follow the template. Fix: Write "
+            "`innerBlocks: [Template.block(Paragraph)]`, or remove `innerBlocks`.",
         ),
         "shop.VariationsLockedEmpty": (
             "shop/VariationsLockedEmpty.hx",
             18,
-            "WPX6036: The variation `grouped` of `shop/deck` gives it inner blocks that differ from the template of the edit "
-            "view of `shop/deck`, which `templateLock: All` keeps: the editor makes them follow the template, and drops or "
-            "replaces the blocks that differ. Fix: Give the variation the template's blocks in its order (`Group`), or "
-            "remove them.",
+            "WPX6036: The variation `grouped` starts `Deck` with `Group` holding `Paragraph`, but `EmptyGroupDeckViews.edit` "
+            "locks its template to `Group` holding nothing with `templateLock: All`, so the editor makes the blocks follow "
+            "the template. Fix: Write `innerBlocks: [Template.block(Group, {}, [])]`, or remove `innerBlocks`.",
         ),
         "shop.VariationsLockedNested": (
             "shop/VariationsLockedNested.hx",
             26,
-            "WPX6036: The variation `binned` of `shop/deck` gives `shop/bin` inner blocks that differ from the template of "
-            "the edit view of `shop/bin`, which `templateLock: ContentOnly` keeps: the editor makes them follow the "
-            "template, and drops or replaces the blocks that differ. Fix: Give the variation the template's blocks in its "
-            "order (`Paragraph`), or remove them.",
+            "WPX6036: The variation `binned` starts `Bin` with `Heading`, but `BinViews.edit` locks its template to "
+            "`Paragraph` with `templateLock: ContentOnly`, so the editor makes the blocks follow the template. Fix: Give "
+            "`Bin` the blocks `[Template.block(Paragraph)]` in `innerBlocks`, or remove the blocks inside it.",
+        ),
+        "shop.VariationsBlockScope": (
+            "shop/VariationsBlockScope.hx",
+            27,
+            "WPX6036: A variation's `scope` is `[Block]`, the variation picker of a block's placeholder, which a WordPressHx "
+            "block does not show, so the editor offers `picked` nowhere. Fix: Write `scope: [Inserter]` or `scope: "
+            "[Transform]`, or add one of them to `[Block]`.",
         ),
         "shop.VariationsBlockInner": (
             "shop/VariationsBlockInner.hx",
             27,
-            "WPX6036: The variation `picked` gives inner blocks, but its `scope` has no `Inserter`: the toolbar's switcher "
-            "(`Transform`) sets only a variation's attributes, and WordPressHx does not wrap the variation picker of a "
-            "block's placeholder (`Block`) yet, so nothing creates them. Fix: Add `Inserter` to `scope`, or remove "
-            "`innerBlocks`.",
+            "WPX6036: The variation `picked` gives inner blocks, but its `scope` is `[Block, Transform]`: the switcher sets "
+            "only attributes, and a WordPressHx block shows no variation picker, so nothing creates the blocks. Fix: Write "
+            "`scope: [Inserter, Block, Transform]`, or remove `innerBlocks`.",
         ),
         "shop.VariationsTemplateEntry": (
             "shop/VariationsTemplateEntry.hx",
@@ -997,6 +1000,13 @@ NEGATIVE_CASES.update(
             26,
             "WPX6036: A block variation's `title` is `\"Note\\tdeck\"`: the inserter shows it, so it needs a word and no "
             "control character. Fix: Write the title, as in `title: \"Wide\"`.",
+        ),
+        "shop.VariationsTitleTr": (
+            "shop/VariationsTitleTr.hx",
+            26,
+            "WPX6036: A block variation's `title` is `tr(\"Note deck\")`, not a non-empty string literal. Fix: Write the "
+            "title in double quotes, as in `title: \"Note deck\"`. WordPress translates block.json titles itself, so `tr` "
+            "is not needed.",
         ),
         "shop.VariationsTitle": (
             "shop/VariationsTitle.hx",

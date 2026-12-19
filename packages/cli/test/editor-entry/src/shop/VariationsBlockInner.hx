@@ -6,7 +6,7 @@ import shop.editor.Note;
 import shop.editor.NoteViews;
 import wordpresshx.WordPress;
 
-/** Inner blocks on a variation that only the placeholder's picker offers. **/
+/** Inner blocks on a variation of the placeholder's picker and the toolbar's switcher, neither of which creates them. **/
 final class VariationsBlockInner {
 	public static final definition = WordPress.plugin({
 		blocks: [
@@ -25,7 +25,7 @@ final class VariationsBlockInner {
 						name: "picked",
 						title: "Picked deck",
 						innerBlocks: [Template.block(Note)],
-						scope: [VariationScope.Block]
+						scope: [VariationScope.Block, Transform]
 					}
 				],
 				edit: DeckViews.edit,

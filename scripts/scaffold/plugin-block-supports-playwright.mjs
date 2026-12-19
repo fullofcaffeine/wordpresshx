@@ -35,7 +35,7 @@
 //   in its stored className and saved class, and on the public page, and the
 //   badge left at the default stores no class;
 // - two panels (variations: note, the default; warning, for the inserter and
-//   transforms; quiet, for transforms; picked, for a placeholder's picker):
+//   transforms; quiet, for transforms):
 //   the inserter lists Note panel and Warning panel, not the block itself;
 //   inserting each gives its tone, its columns and its inner blocks; the
 //   toolbar's switcher is labelled with the active variation and offers the
@@ -98,7 +98,7 @@ const framedBadge = `<!-- wp:typed-supports/badge {"className":"is-style-framed"
 // (columns, tone); WordPress's heading saves an empty h2 with its class.
 const headingNode = () => ({ name: "core/heading", attributes: {}, inner: [] });
 const panelNode = (columns, tone, inner) => ({ name: panel, attributes: { columns, tone }, inner });
-const panelTitles = ["Note panel", "Warning panel", "Quiet panel", "Picked panel"];
+const panelTitles = ["Note panel", "Warning panel", "Quiet panel"];
 const quietPanel =
   `<!-- wp:typed-supports/panel {"tone":"quiet"} -->\n<div class="wp-block-typed-supports-panel panel">${paragraphBlock("Note")}</div>\n` +
   "<!-- /wp:typed-supports/panel -->";
@@ -464,12 +464,12 @@ assert.deepEqual(badgeClasses, { plain: [], framed: ["is-style-framed", `is-styl
 // The panels: block variations, as the pinned Gutenberg offers them. The inserter lists the variations of the inserter
 // scope, a variation without scope among them, and not the block itself, which the default variation replaces
 // (getInserterItems); inserting one gives the block its attributes and creates its inner blocks (getItemFromVariation).
-// The editor's blocks store holds the four variations of block.json, in its order.
+// The editor's blocks store holds the three variations of block.json, in its order.
 const registeredVariations = await page.evaluate(
   (name) => (window.wp.data.select("core/blocks").getBlockVariations(name) ?? []).map((variation) => variation.name),
   panel,
 );
-assert.deepEqual(registeredVariations, ["note", "warning", "quiet", "picked"]);
+assert.deepEqual(registeredVariations, ["note", "warning", "quiet"]);
 /**
 	The panel items of the open inserter's list, in its order (the titles of the panel's variations and of the block
 	itself), once the list holds every title of `present` and, when it is given, not `absent`. The list renders its

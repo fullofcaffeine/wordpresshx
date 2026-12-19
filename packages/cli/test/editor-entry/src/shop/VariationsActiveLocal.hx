@@ -1,6 +1,7 @@
 package shop;
 
 import shop.editor.Gauge;
+import shop.editor.GaugeAccent;
 import shop.editor.GaugeViews;
 import wordpresshx.WordPress;
 
@@ -15,7 +16,7 @@ final class VariationsActiveLocal {
 					{
 						name: "opened",
 						title: "Open gauge",
-						attributes: {open: true},
+						attributes: {open: true, accent: GaugeAccent.Alert},
 						isActive: ["open"]
 					}
 				],

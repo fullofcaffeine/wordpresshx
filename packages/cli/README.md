@@ -3735,7 +3735,7 @@ What checks it:
   hold blocks and checks each `block.json`'s relations and each view's
   `useInnerBlocksProps` call, from a helper too, against hand-written
   expectations, and 45 compile errors about blocks that hold blocks at their
-  positions (of the test's 153), among them the bare names `Quote`, `Group`,
+  positions (of the test's 155), among them the bare names `Quote`, `Group`,
   `Button`, `List` and `Image` beside plugin blocks of those names and each
   misuse of `ForeignBlock.named`;
 - `scripts/scaffold/test-plugin-inner-blocks.py` builds the six blocks of
@@ -4021,6 +4021,16 @@ Blocks.staticBlock(Panel, {title: "Varied panel", category: Design,
 ```
 
 `Panel` is the attributes class, with `tone = "plain"` and `columns = 1`.
+In `Site.hx`, write `Template.block` without an import, as `Paragraph` is
+written: the server compile also reads `Site.hx` and has no Gutenberg types,
+so importing `Template` there fails `wphx build` with `Type not found`.
+
+Variations set the attributes of one block. Block styles (`styles`, which
+`theme.json` calls style variations) only add `is-style-<name>`. Block
+transforms turn one block type into another; the `Transform` scope only lists
+a variation in this block's switcher. `isDefault: true` on an `Inserter`
+variation replaces the block's own inserter item.
+
 By hand that is `block.json`'s `variations`, or a `registerBlockVariation`
 call in the editor script for each variation:
 
@@ -4100,7 +4110,10 @@ blocks); `scope` is a list of `VariationScope` values (`Inserter`, `Block`,
   plugin block inside them: another block at some place, another number of
   blocks, or blocks inside an entry that the template writes with an empty
   list, which WordPress empties;
-- `scope` that is not an array literal, is empty, or names a scope twice;
+- `scope` that is not an array literal, is empty, names a scope twice, or is
+  `[Block]` alone: `Block` is the variation picker of a block's placeholder,
+  which a WordPressHx block does not show, so the variation would be offered
+  nowhere;
 - `isActive` that is not an array of string literals or is empty; a name in
   it written twice, that is not an attribute of the block, that the
   variation's `attributes` do not set, that is an array attribute, or that
@@ -4135,7 +4148,8 @@ In the editor:
   except the active one; choosing one sets its `attributes` and keeps the
   blocks that the block holds;
 - `Block` is the scope of the variation picker that a block's placeholder
-  shows (`BlockVariationPicker`), which WordPressHx does not wrap yet.
+  shows (`BlockVariationPicker`), which a WordPressHx block does not show
+  yet, so `Block` counts only beside `Inserter` or `Transform`.
 
 Limits:
 
@@ -4147,8 +4161,8 @@ Limits:
   `ContentOnly` on the call, not one held in a variable;
 - an `innerBlocks` entry gives no attributes to WordPress's blocks, and
   holds only the plugin's blocks and WordPress's, as a template does;
-- no `category`, `keywords` or `example`; no `tr`, as WordPress translates
-  `block.json` itself;
+- no `category`, `keywords` or `example` (`wordpresshx-sdk-065.16`); no
+  `tr`, as WordPress translates `block.json` itself;
 - no variations for WordPress's or other plugins' blocks
   (`registerBlockVariation` on a block that this plugin does not declare),
   and no variations added at run time (`get_block_type_variations`);
@@ -4162,15 +4176,16 @@ What checks it: `packages/cli/scripts/test-editor-entry.py` (the
 `variations` of a static and a dynamic block in `block.json` against
 hand-written expectations, with string, number, boolean, enum and array
 values, inner blocks with and without attributes, and two defaults in the
-inserter, and 51 compile errors at their positions for the mistakes above)
+inserter, and 53 compile errors at their positions for the mistakes above)
 and, in WordPress 7.0, the `supports` lane
 (`scripts/scaffold/test-plugin-block-supports.py`) on a static panel with
-four variations, one with each scope and one without (all four
+three variations, Note panel without a scope and the default, Warning panel
+for `Inserter` and `Transform`, and Quiet panel for `Transform` (all three
 `isActive: ["tone"]`):
 WordPress registers them and gives them to the editor, whose blocks store
-holds the four; the inserter, browsed and searched for "panel", lists Note
-panel and Warning panel, and not the block itself or the transform and
-block variations; inserting Note panel gives a panel with its tone and a
+holds the three; the inserter, browsed and searched for "panel", lists Note
+panel and Warning panel, and not the block itself or Quiet panel; inserting
+Note panel gives a panel with its tone and a
 paragraph, and Warning panel one with its tone, two columns, a heading and a
 paragraph; the toolbar's switcher of the note panel is labelled Note panel
 and offers Warning panel and Quiet panel; choosing Quiet panel sets its tone

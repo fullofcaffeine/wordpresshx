@@ -48,11 +48,16 @@ private enum WrapperClass {
 	Unread;
 }
 
-/** The template of one `InnerBlocksProps.edit` call, and its `templateLock` when it is `All` or `ContentOnly`, as written. */
+/**
+	The template of one `InnerBlocksProps.edit` call, in the edit view `view`
+	(as `CardViews.edit`), and its `templateLock` when it is `All` or
+	`ContentOnly`, as written.
+**/
 private typedef ContainerTemplate = {
 	final attributesClass:String;
 	final entries:Array<TemplateEntry>;
 	final locked:Null<String>;
+	final view:String;
 }
 
 /** A block that the editor compile registers, as the checks after typing read it. */
@@ -164,7 +169,13 @@ class InnerBlocksBuilder {
 				wrapper: wrapperClass(blockProps)
 			});
 			if (hasTemplate) {
-				templates.push({attributesClass: attributesClass, entries: entries, locked: locked});
+				final view = localView().split(".");
+				templates.push({
+					attributesClass: attributesClass,
+					entries: entries,
+					locked: locked,
+					view: view.slice(view.length - 2).join(".")
+				});
 			}
 		}
 		final object:Expr = {expr: EObjectDecl(fields), pos: options == null ? position : options.pos};
@@ -393,24 +404,27 @@ class InnerBlocksBuilder {
 				checkEntries(source, "the variation's `innerBlocks`", {name: block.name, block: block}, entries, byName, shown);
 				final replaced = lockedMismatch(block.name, block.attributesClass, entries, template.position);
 				if (replaced != null) {
+					final owner = BlockReferences.writtenName(replaced.block);
 					fail("WPX6036",
 						"The variation `"
 						+ template.variation
-						+ "` of `"
-						+ block.name
-						+ "` gives "
-						+ (replaced.block == block.name ? "it" : "`" + replaced.block + "`")
-						+ " inner blocks that differ from the template of the edit view of `"
-						+ replaced.block
-						+ "`, which `templateLock: "
+						+ "` starts `"
+						+ owner
+						+ "` with "
+						+ described(replaced.given)
+						+ ", but `"
+						+ replaced.view
+						+ "` locks its template to "
+						+ described(replaced.expected)
+						+ " with `templateLock: "
 						+ replaced.lock
-						+ "` keeps: the editor makes them follow the template, and drops or replaces the blocks that differ",
-						"Give the variation the template's blocks in its order ("
-						+ (replaced.expected.length == 0 ? "none" : [
-							for (entry in replaced.expected)
-								"`" + BlockReferences.writtenName(entry.name) + "`"
-						].join(", "))
-						+ "), or remove them", replaced.position);
+						+ "`, so the editor makes the blocks follow the template",
+						(replaced.block == block.name ? "Write `innerBlocks: " + templateCode(replaced.expected) + "`, or remove `innerBlocks`" : "Give `"
+							+ owner
+							+ "` the blocks `"
+							+ templateCode(replaced.expected)
+							+ "` in `innerBlocks`, or remove the blocks inside it"),
+						replaced.position);
 				}
 			}
 		}
@@ -462,6 +476,8 @@ class InnerBlocksBuilder {
 	static function lockedMismatch(name:String, attributesClass:Null<String>, entries:Array<TemplateEntry>, position:Position):Null<{
 		final block:String;
 		final lock:String;
+		final view:String;
+		final given:Array<TemplateEntry>;
 		final expected:Array<TemplateEntry>;
 		final position:Position;
 	}> {
@@ -475,6 +491,8 @@ class InnerBlocksBuilder {
 				return {
 					block: name,
 					lock: lock,
+					view: view.view,
+					given: entries,
 					expected: expected,
 					position: position
 				};
@@ -489,6 +507,26 @@ class InnerBlocksBuilder {
 			}
 		}
 		return null;
+	}
+
+	/** Template entries as a message names them: "`Heading`, `Paragraph`", and "`Group` holding `Paragraph`". */
+	static function described(entries:Array<TemplateEntry>):String {
+		return entries.length == 0 ? "nothing" : [
+			for (entry in entries)
+				"`"
+				+ BlockReferences.writtenName(entry.name)
+				+ "`"
+				+ (entry.holds ? " holding " + described(entry.children) : "")].join(", ");
+	}
+
+	/** Template entries as an author writes them: `[Template.block(Paragraph), Template.block(Group, {}, [])]`. */
+	static function templateCode(entries:Array<TemplateEntry>):String {
+		return "[" + [
+			for (entry in entries)
+				"Template.block("
+				+ BlockReferences.writtenName(entry.name)
+				+ (entry.holds ? ", {}, " + templateCode(entry.children) : "")
+				+ ")"].join(", ") + "]";
 	}
 
 	/**

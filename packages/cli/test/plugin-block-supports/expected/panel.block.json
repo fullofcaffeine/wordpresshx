@@ -75,19 +75,6 @@
       "isActive": [
         "tone"
       ]
-    },
-    {
-      "name": "picked",
-      "title": "Picked panel",
-      "attributes": {
-        "tone": "picked"
-      },
-      "scope": [
-        "block"
-      ],
-      "isActive": [
-        "tone"
-      ]
     }
   ],
   "editorScript": "file:../../editor/editor.js"

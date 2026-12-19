@@ -7,8 +7,10 @@ that does not wrap, centred, without the orientation control; a gallery whose
 `supports.layout` is a grid of columns at least 16rem wide, in an element
 inside it; a box whose padding may be set at the top and bottom only and
 whose margin only on the vertical axis; a badge with two block styles,
-plain, the default, and framed; and a panel with four block variations, one
-for each scope, each with its tone and some with inner blocks. One `wphx build` must compile them,
+plain, the default, and framed; and a panel with three block variations, one
+without a scope, one for the inserter and the toolbar's switcher, and one for
+the switcher only, each with its tone and two with inner blocks. One
+`wphx build` must compile them,
 and the test checks, with expected values written by hand:
 
 - the plugin's files, the ZIP, each block's `block.json` against the goldens

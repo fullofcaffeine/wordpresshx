@@ -100,7 +100,12 @@ class BlockVariations {
 		// What each variation's `isActive` attributes must hold for the editor to show it as active, by variation.
 		final activeValues:Array<{final variation:String; final values:String;}> = [];
 		// The default variations, with the scopes where the editor offers each.
-		final defaults:Array<{final variation:String; final scopes:Array<String>; final active:Bool;}> = [];
+		final defaults:Array<{
+			final variation:String;
+			final scopes:Array<String>;
+			final active:Bool;
+			final unscoped:Bool;
+		}> = [];
 		for (entry in entries) {
 			final fields = switch entry.expr {
 				case EObjectDecl(fields): fields;
@@ -188,22 +193,32 @@ class BlockVariations {
 				// active (getActiveBlockVariation), and a variation picker takes the last default
 				// (getDefaultBlockVariation): two such defaults that share one of those scopes disagree there.
 				final active = isActiveExpr != null;
+				final unscoped = scopeExpr == null;
 				for (other in defaults) {
 					final shared = scopes.filter(scope -> scope != "inserter" && other.scopes.contains(scope));
 					if (shared.length > 0 && !active && !other.active) {
+						final implicit = unscoped || other.unscoped;
 						fail("WPX6036",
 							"`variations` makes both `"
 							+ other.variation
 							+ "` and `"
 							+ name
-							+ "` defaults without `isActive` in "
+							+ "` defaults without `isActive`, and both have the "
 							+ listed([for (scope in shared) SCOPE_NAMES.get(scope) ?? scope], "and")
-							+
-							", where the editor shows the first as active when no variation matches, and a variation picker takes the last. Fix: Keep `isDefault: true` on one of them, or give one an `isActive`.",
+							+ (shared.length == 1 ? " scope" : " scopes")
+							+ (implicit ? " (a variation without `scope` has `Inserter` and `Block`)" : "")
+							+ ": when no variation matches, the editor shows the first as active, and a variation picker takes the last. Fix: "
+							+ (implicit ? "Write `scope: [Inserter]` on both, or keep" : "Keep")
+							+ " `isDefault: true` on one, or give one an `isActive`.",
 							defaultPosition);
 					}
 				}
-				defaults.push({variation: name, scopes: scopes, active: active});
+				defaults.push({
+					variation: name,
+					scopes: scopes,
+					active: active,
+					unscoped: unscoped
+				});
 			}
 			final values:Array<JsonField> = [
 				{name: "name", value: StringValue(name)},
@@ -247,9 +262,23 @@ class BlockVariations {
 				// inspector set only its attributes (onBlockVariationTransform), and the placeholder's picker of the
 				// block scope is not wrapped.
 				if (!scopes.contains("inserter")) {
+					final reasons:Array<String> = [];
+					if (scopes.contains("transform")) {
+						reasons.push("the switcher sets only attributes");
+					}
+					if (scopes.contains("block")) {
+						reasons.push("a WordPressHx block shows no variation picker");
+					}
 					fail("WPX6036",
-						"The variation `" + name +
-						"` gives inner blocks, but its `scope` has no `Inserter`: the toolbar's switcher (`Transform`) sets only a variation's attributes, and WordPressHx does not wrap the variation picker of a block's placeholder (`Block`) yet, so nothing creates them. Fix: Add `Inserter` to `scope`, or remove `innerBlocks`.",
+						"The variation `"
+						+ name
+						+ "` gives inner blocks, but its `scope` is `"
+						+ scopeCode(scopes)
+						+ "`: "
+						+ reasons.join(", and ")
+						+ ", so nothing creates the blocks. Fix: Write `scope: "
+						+ scopeCode(["inserter"].concat(scopes))
+						+ "`, or remove `innerBlocks`.",
 						innerBlocksExpr.pos);
 				}
 				final template = InnerBlocksBuilder.variationTemplate(innerBlocksExpr);
@@ -273,19 +302,28 @@ class BlockVariations {
 				].join("\n");
 				final earlier = Lambda.find(activeValues, other -> other.values == key);
 				if (earlier != null) {
-					fail("WPX6036",
-						"The variations `"
+					final extra = Lambda.find(set, attribute -> !active.contains(attribute) && activeCandidate(attributes, attribute));
+					fail("WPX6036", "The variations `"
 						+ earlier.variation
 						+ "` and `"
 						+ name
-						+ "` give their `isActive` attributes ("
-						+ listed(sorted, "and")
-						+ ") the same values, so the block toolbar never shows `"
-						+ name
-						+ "` as active: it shows the first that matches. Fix: Give `"
-						+ name
-						+ "` another value for one of them, or name another attribute that it sets in its `isActive`.",
-						isActiveExpr.pos);
+						+ "` both set "
+						+ [
+							for (attribute in active)
+								"`" + attribute + "` to `" + BlockJson.encode(setValues.get(attribute)) + "`"
+						].join(" and ")
+							+ (active.length == 1 ? ", the attribute" : ", the attributes")
+							+ " of their `isActive`, so the block toolbar never shows `"
+							+ name
+							+ "` as active: it shows the first that matches. Fix: Set another "
+							+ (active.length == 1 ? "`" + active[0] + "`" : "value for " + listed(active))
+							+ " in `"
+							+ name
+							+ "`, or add another attribute that `"
+							+ name
+							+ "` sets to its `isActive`"
+							+ (extra == null ? "" : ", such as `" + extra + "`")
+							+ ".", isActiveExpr.pos);
 				}
 				activeValues.push({variation: name, values: key});
 			}
@@ -512,6 +550,14 @@ class BlockVariations {
 			}
 			scopes.push(scope);
 		}
+		// The block scope is that of the variation picker of a block's placeholder (BlockVariationPicker), which no
+		// WordPressHx view shows.
+		if (scopes.length == 1 && scopes[0] == "block") {
+			fail("WPX6036",
+				"A variation's `scope` is `[Block]`, the variation picker of a block's placeholder, which a WordPressHx block does not show, so the editor offers `" +
+				variation + "` nowhere. Fix: Write `scope: [Inserter]` or `scope: [Transform]`, or add one of them to `[Block]`.",
+				expression.pos);
+		}
 		return scopes;
 	}
 
@@ -561,24 +607,27 @@ class BlockVariations {
 					+ ".",
 					value.pos);
 			}
-			// The editor compares an array by identity (matchesAttributes), so a reloaded block's array never matches.
-			if (attribute.typeName == "array") {
+			// The editor matches an array only while it is the same object (matchesAttributes), so a reloaded block's array
+			// never matches; and the serializer leaves out an attribute of the local role (getCommentAttributes), so a
+			// reload gives its default.
+			final reloaded = attribute.typeName == "array" ? "an array, which the editor matches only while it is the same object" : attribute.role == "local" ? "whose role is `Local`: WordPress does not save it" : null;
+			if (reloaded != null) {
+				final other = Lambda.find(set, attribute -> attribute != name && activeCandidate(attributes, attribute));
 				fail("WPX6036",
 					"`isActive` names `"
 					+ name
-					+ "`, an array, which the editor compares by identity: after a reload the block's array is another one, so the editor no longer shows `"
+					+ "`, "
+					+ reloaded
+					+ ", so after a reload `"
 					+ variation
-					+ "` as active. Fix: Name an attribute of a string, number, Bool or enum type.",
-					value.pos);
-			}
-			// The serializer leaves out an attribute of the local role (getCommentAttributes), so a reload gives its default.
-			if (attribute.role == "local") {
-				fail("WPX6036",
-					"`isActive` names `"
+					+ "` no longer shows as active. Fix: Remove `"
 					+ name
-					+ "`, whose role is `Local`: WordPress does not save it, so after a reload the editor no longer shows `"
-					+ variation
-					+ "` as active. Fix: Name an attribute that the block saves.",
+					+ "` from `isActive`"
+					+ (other == null ? ", and name an attribute that `" + variation + "` sets and the block saves." : ", and name one that `"
+						+ variation
+						+ "` sets, such as `"
+						+ other
+						+ "`."),
 					value.pos);
 			}
 			if (!set.contains(name)) {
@@ -600,12 +649,27 @@ class BlockVariations {
 		return names;
 	}
 
+	/** Whether `isActive` may name the attribute `name`: one that the block saves, of a type that the editor matches by value. */
+	static function activeCandidate(attributes:Array<BlockAttribute>, name:String):Bool {
+		final attribute = Lambda.find(attributes, attribute -> attribute.name == name);
+		return attribute != null && attribute.typeName != "array" && attribute.role != "local";
+	}
+
+	/** Scope strings as an author writes them: `[Inserter, Transform]`. */
+	static function scopeCode(scopes:Array<String>):String {
+		return "[" + [for (scope in scopes) SCOPE_NAMES.get(scope) ?? scope].join(", ") + "]";
+	}
+
 	static function compareText(left:String, right:String):Int {
 		return left < right ? -1 : left > right ? 1 : 0;
 	}
 
-	/** A non-empty string literal, single-quoted only without `$`. */
-	static function literal(expression:Expr, key:String, example:String):String {
+	/**
+		A non-empty string literal, single-quoted only without `$`. For text
+		that WordPress translates (`translated`), the fix says that `tr` is not
+		needed, with the call's own text as its example.
+	**/
+	static function literal(expression:Expr, key:String, example:String, translated = false):String {
 		return switch expression.expr {
 			case EConst(CString(value, DoubleQuotes)) if (value.length > 0): value;
 			case EConst(CString(value,
@@ -617,6 +681,26 @@ class BlockVariations {
 					+ "`, a single-quoted string with `$`, which Haxe reads as interpolation. Fix: Write it in double quotes.",
 					expression.pos);
 			case EConst(CString(value, SingleQuotes)) if (value.length > 0): value;
+			case _ if (translated):
+				final text = switch expression.expr {
+					case ECall(_, [{expr: EConst(CString(written, _))}]) if (written.length > 0 && written.indexOf("$") < 0): written;
+					case _: example;
+				};
+				fail("WPX6036",
+					"A block variation's `"
+					+ key
+					+ "` is `"
+					+ ExprTools.toString(expression)
+					+ "`, not a non-empty string literal. Fix: Write the "
+					+ key
+					+ " in double quotes, as in `"
+					+ key
+					+ ": \""
+					+ text
+					+ "\"`. WordPress translates block.json "
+					+ key
+					+ "s itself, so `tr` is not needed.",
+					expression.pos);
 			case _: fail("WPX6036",
 					"A block variation's `"
 					+ key
@@ -633,7 +717,7 @@ class BlockVariations {
 
 	/** Text that the editor shows (`shown` says where): a word, and no control character. */
 	static function text(expression:Expr, key:String, shown:String):String {
-		final value = literal(expression, key, "Wide");
+		final value = literal(expression, key, "Wide", true);
 		var control = false;
 		for (index in 0...value.length) {
 			final character = value.charCodeAt(index);

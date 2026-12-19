@@ -760,7 +760,8 @@ variations: [
 
 Each value in `attributes` is typed against the block's attributes class, as
 `EditAttributes.set` types a value, and must be a literal or an inline
-constant; an enum value is written as its `@:wpValue` string. `innerBlocks`
+constant; an enum attribute takes a constructor, such as `accent: Alert`;
+`block.json` gets its `@:wpValue` string. `innerBlocks`
 are `Template.block` entries, written as WordPress's `[name, attributes,
 inner blocks]` arrays, and checked by the template rules (`WPX6136`,
 `WPX6137`, `WPX6139`). `scope` is a list of `VariationScope` values:
@@ -774,6 +775,12 @@ switcher, is the one whose `isActive` attributes all have the values that its
 `attributes` set, the most of them winning (`getActiveBlockVariation`).
 `variations` is among the profile's allowed metadata keys, as the pinned
 `block.json` schema lists it.
+
+In the module of `WordPress.plugin` (`Site.hx`), write `Template.block`
+without an import, as `Paragraph` is written: the server compile also reads
+that module and has no Gutenberg types, so importing `Template` there fails
+`wphx build` with `Type not found`. Block metadata reads `Template.block` by
+how it is written.
 
 | Code | Mistake |
 | --- | --- |
@@ -804,8 +811,10 @@ switcher, is the one whose `isActive` attributes all have the values that its
   or of a plugin block inside them, locks with `templateLock: All` or
   `ContentOnly` (the editor makes them follow the template; an entry that
   the template writes with an empty list is emptied);
-- `scope` that is not an array literal, is empty, names a scope twice, or
-  names something that is not a `VariationScope`;
+- `scope` that is not an array literal, is empty, names a scope twice,
+  names something that is not a `VariationScope`, or is `[Block]` alone
+  (a WordPressHx block shows no variation picker, so the variation would be
+  offered nowhere);
 - `isActive` that is not an array of string literals or is empty; a name in
   it written twice, that is not an attribute of the block, that the
   variation's `attributes` do not set (it would never match), that is an
@@ -822,8 +831,9 @@ Limits: `isActive` takes attribute names only (no function, no
 `"query.postType"` path); a variation sets only the block's own attributes,
 not those that supports add, such as `className` or `style`; an
 `innerBlocks` entry gives no attributes to WordPress's blocks; no
-`category`, `keywords` or `example`; no variations for WordPress's or other
-plugins' blocks; and the `Block` scope's picker is not wrapped yet.
+`category`, `keywords` or `example` (`wordpresshx-sdk-065.16`); no variations
+for WordPress's or other plugins' blocks; and no WordPressHx block shows the
+`Block` scope's picker yet.
 
 ## Typed editor plugins and SlotFill
 

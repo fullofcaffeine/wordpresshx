@@ -13,11 +13,10 @@ import wordpresshx.WordPress;
 	- the box's padding may be set at the top and bottom only, and its margin
 	  only on the vertical axis;
 	- the badge has two styles, plain, the default, and framed;
-	- the panel has four variations, each with its tone: a note panel, the
+	- the panel has three variations, each with its tone: a note panel, the
 	  default, that starts with a paragraph; a warning panel for the inserter
 	  and the toolbar's switcher, with two columns, a heading and a
-	  paragraph; a quiet panel only for the switcher; and a picked panel only
-	  for a placeholder's picker, which the panel does not show.
+	  paragraph; and a quiet panel only for the switcher.
 **/
 final class Site {
 	public static final definition = WordPress.plugin({
@@ -90,13 +89,6 @@ final class Site {
 						icon: "hidden",
 						attributes: {tone: "quiet"},
 						scope: [Transform],
-						isActive: ["tone"]
-					},
-					{
-						name: "picked",
-						title: "Picked panel",
-						attributes: {tone: "picked"},
-						scope: [Block],
 						isActive: ["tone"]
 					}
 				],

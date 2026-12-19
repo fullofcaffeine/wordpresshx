@@ -1,6 +1,7 @@
 package shop;
 
 import shop.editor.Gauge;
+import shop.editor.GaugeAccent;
 import shop.editor.GaugeViews;
 import wordpresshx.WordPress;
 
@@ -15,7 +16,7 @@ final class VariationsActiveArray {
 					{
 						name: "marked",
 						title: "Marked gauge",
-						attributes: {marks: [1]},
+						attributes: {marks: [1], accent: GaugeAccent.Alert},
 						isActive: ["marks"]
 					}
 				],

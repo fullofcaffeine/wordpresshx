@@ -7,6 +7,9 @@ package wordpress.hx.gutenberg.block;
 	block's toolbar switcher and the inspector's variation control. A
 	variation without `scope` has `Inserter` and `Block`.
 
+	A WordPressHx block shows no variation picker yet, so `scope: [Block]`
+	alone would offer the variation nowhere and is refused (`WPX6036`).
+
 	```haxe
 	variations: [{name: "quiet", title: "Quiet deck", attributes: {tone: "quiet"}, scope: [Transform]}]
 	```
