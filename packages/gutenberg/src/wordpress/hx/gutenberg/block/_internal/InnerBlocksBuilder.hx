@@ -391,25 +391,26 @@ class InnerBlocksBuilder {
 				}
 				final entries = resolvedEntries(template.entries);
 				checkEntries(source, "the variation's `innerBlocks`", {name: block.name, block: block}, entries, byName, shown);
-				for (view in templates) {
-					final lock = view.locked;
-					if (view.attributesClass != block.attributesClass || lock == null) {
-						continue;
-					}
-					final expected = resolvedEntries(view.entries);
-					if (!followsTemplate(entries, expected)) {
-						fail("WPX6036",
-							"The variation `"
-							+ template.variation
-							+ "` of `"
-							+ block.name
-							+ "` gives it inner blocks that differ from the template of its edit view, which `templateLock: "
-							+ lock
-							+ "` keeps: the editor replaces them with the template's blocks",
-							"Give the variation the template's blocks in its order ("
-							+ [for (entry in expected) "`" + entry.name + "`"].join(", ") + "), or remove `innerBlocks`",
-							template.position);
-					}
+				final replaced = lockedMismatch(block.name, block.attributesClass, entries, template.position);
+				if (replaced != null) {
+					fail("WPX6036",
+						"The variation `"
+						+ template.variation
+						+ "` of `"
+						+ block.name
+						+ "` gives "
+						+ (replaced.block == block.name ? "it" : "`" + replaced.block + "`")
+						+ " inner blocks that differ from the template of the edit view of `"
+						+ replaced.block
+						+ "`, which `templateLock: "
+						+ replaced.lock
+						+ "` keeps: the editor makes them follow the template, and drops or replaces the blocks that differ",
+						"Give the variation the template's blocks in its order ("
+						+ (replaced.expected.length == 0 ? "none" : [
+							for (entry in replaced.expected)
+								"`" + BlockReferences.writtenName(entry.name) + "`"
+						].join(", "))
+						+ "), or remove them", replaced.position);
 				}
 			}
 		}
@@ -450,11 +451,52 @@ class InnerBlocksBuilder {
 		no such template ships.
 	**/
 	/**
+		The first place among `entries`, which a variation gives the block
+		`name` (of the attributes class `attributesClass`), or among the blocks
+		they hold, where an edit view's template locked with `All` or
+		`ContentOnly` would change the blocks given there: the editor makes
+		them follow that template, even when the block holds some
+		(useInnerBlockTemplateSync). Only entries that give inner blocks are
+		looked into: a block without any gets the template's anyway.
+	**/
+	static function lockedMismatch(name:String, attributesClass:Null<String>, entries:Array<TemplateEntry>, position:Position):Null<{
+		final block:String;
+		final lock:String;
+		final expected:Array<TemplateEntry>;
+		final position:Position;
+	}> {
+		for (view in templates) {
+			final lock = view.locked;
+			if (attributesClass == null || view.attributesClass != attributesClass || lock == null) {
+				continue;
+			}
+			final expected = resolvedEntries(view.entries);
+			if (!followsTemplate(entries, expected)) {
+				return {
+					block: name,
+					lock: lock,
+					expected: expected,
+					position: position
+				};
+			}
+		}
+		for (entry in entries) {
+			if (entry.children.length > 0) {
+				final nested = lockedMismatch(entry.name, entry.classPath, entry.children, entry.position);
+				if (nested != null) {
+					return nested;
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
 		Whether blocks created from `entries` keep their place when the editor
 		makes them follow `template` (synchronizeBlocksWithTemplate): the same
 		block at each index, and inside each the blocks that the template's
-		entry lists, where it lists some. An entry written with an empty list
-		of inner blocks reads as one without, so its blocks are not compared.
+		entry lists where it writes a list, an empty one included, which
+		removes them.
 	**/
 	static function followsTemplate(entries:Array<TemplateEntry>, template:Array<TemplateEntry>):Bool {
 		if (entries.length != template.length) {
@@ -463,7 +505,7 @@ class InnerBlocksBuilder {
 		for (index in 0...template.length) {
 			final wanted = template[index];
 			final entry = entries[index];
-			if (entry.name != wanted.name || (wanted.children.length > 0 && !followsTemplate(entry.children, wanted.children))) {
+			if (entry.name != wanted.name || (wanted.holds && !followsTemplate(entry.children, wanted.children))) {
 				return false;
 			}
 		}
@@ -490,7 +532,8 @@ class InnerBlocksBuilder {
 					name: name,
 					classPath: classPath,
 					position: entry.position,
-					children: resolvedEntries(entry.children)
+					children: resolvedEntries(entry.children),
+					holds: entry.holds
 				};
 			}
 		];
@@ -718,7 +761,8 @@ class InnerBlocksBuilder {
 				name: name,
 				classPath: resolved.classPath,
 				position: arguments[0].pos,
-				children: children
+				children: children,
+				holds: givesChildren
 			},
 			json: json ? ArrayValue(entryJson) : null
 		};

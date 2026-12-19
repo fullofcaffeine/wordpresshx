@@ -112,6 +112,13 @@ typedef TemplateEntry = {
 	final classPath:Null<String>;
 	final position:Position;
 	final children:Array<TemplateEntry>;
+
+	/**
+		Whether the entry writes a list of inner blocks, even an empty one:
+		where WordPress makes blocks follow a template, an empty list removes
+		the blocks inside, and no list leaves them (synchronizeBlocksWithTemplate).
+	**/
+	final holds:Bool;
 }
 
 /** The inner blocks that a block's variation `variation` gives it, written at `position`. */

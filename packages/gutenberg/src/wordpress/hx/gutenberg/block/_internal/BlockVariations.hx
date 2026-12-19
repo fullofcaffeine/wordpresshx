@@ -4,6 +4,7 @@ package wordpress.hx.gutenberg.block._internal;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.ExprTools;
+import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import wordpress.hx.build._internal.JsonValue;
 import wordpress.hx.build._internal.JsonValue.JsonField;
@@ -31,8 +32,10 @@ import wordpress.hx.gutenberg.block._internal.BlockModel.VariationTemplate;
 	  the values its `attributes` set, the most of them winning; an
 	  attribute that the block does not have is skipped, and one that the
 	  variation does not set never matches (`getActiveBlockVariation`);
-	- of two defaults the last one counts (`getDefaultBlockVariation`), and
-	  of two variations with one name the first (`getUniqueItemsByName`).
+	- for the block and transform scopes, a block that no variation matches
+	  shows the first default without `isActive` as active, while a
+	  variation picker takes the last default (`getDefaultBlockVariation`);
+	  of two variations with one name the first counts (`getUniqueItemsByName`).
 
 	Each attribute value is checked against the block's attributes class, as
 	`EditAttributes.set` checks a value, and must be a literal: `block.json`
@@ -47,8 +50,8 @@ class BlockVariations {
 	/**
 		Attributes that WordPress 7.0 gives a block for a support (`className`,
 		`anchor`, `align`, `style`, the color, font and layout ones,
-		`allowedBlocks`, `ariaLabel`) or gives every block (`lock`,
-		`metadata`), which an attributes class does not declare.
+		`allowedBlocks`, `ariaLabel`, `fitText`, `settings`) or gives every
+		block (`lock`, `metadata`), which an attributes class does not declare.
 	**/
 	static final SUPPORT_ATTRIBUTES = [
 		"align",
@@ -58,15 +61,20 @@ class BlockVariations {
 		"backgroundColor",
 		"borderColor",
 		"className",
+		"fitText",
 		"fontFamily",
 		"fontSize",
 		"gradient",
 		"layout",
 		"lock",
 		"metadata",
+		"settings",
 		"style",
 		"textColor"
 	];
+
+	/** The `VariationScope` value of each scope string, as an author writes it. */
+	static final SCOPE_NAMES = ["inserter" => "Inserter", "block" => "Block", "transform" => "Transform"];
 
 	/** `variations` of the block `blockName`, whose attributes are `attributes`. */
 	public static function parse(expression:Expr, attributes:Array<BlockAttribute>,
@@ -92,7 +100,7 @@ class BlockVariations {
 		// What each variation's `isActive` attributes must hold for the editor to show it as active, by variation.
 		final activeValues:Array<{final variation:String; final values:String;}> = [];
 		// The default variations, with the scopes where the editor offers each.
-		final defaults:Array<{final variation:String; final scopes:Array<String>;}> = [];
+		final defaults:Array<{final variation:String; final scopes:Array<String>; final active:Bool;}> = [];
 		for (entry in entries) {
 			final fields = switch entry.expr {
 				case EObjectDecl(fields): fields;
@@ -175,22 +183,27 @@ class BlockVariations {
 			// The editor reads `scope` as written, and a variation without it as `inserter` and `block` (getBlockVariations).
 			final scopes = scopeExpr == null ? ["inserter", "block"] : scope(scopeExpr, name);
 			if (isDefault) {
-				// Each place takes one default, the last (getDefaultBlockVariation for a scope).
+				// The inserter lists every default and leaves out the block (getInserterItems). For the block and
+				// transform scopes, a block that no variation matches shows the first default without isActive as
+				// active (getActiveBlockVariation), and a variation picker takes the last default
+				// (getDefaultBlockVariation): two such defaults that share one of those scopes disagree there.
+				final active = isActiveExpr != null;
 				for (other in defaults) {
-					final shared = scopes.filter(scope -> other.scopes.contains(scope));
-					if (shared.length > 0) {
+					final shared = scopes.filter(scope -> scope != "inserter" && other.scopes.contains(scope));
+					if (shared.length > 0 && !active && !other.active) {
 						fail("WPX6036",
 							"`variations` makes both `"
 							+ other.variation
 							+ "` and `"
 							+ name
-							+ "` the default variation where the editor offers both ("
-							+ listed(shared, "and")
-							+ "), but it takes only one there. Fix: Keep `isDefault: true` on one of them.",
+							+ "` defaults without `isActive` in "
+							+ listed([for (scope in shared) SCOPE_NAMES.get(scope) ?? scope], "and")
+							+
+							", where the editor shows the first as active when no variation matches, and a variation picker takes the last. Fix: Keep `isDefault: true` on one of them, or give one an `isActive`.",
 							defaultPosition);
 					}
 				}
-				defaults.push({variation: name, scopes: scopes});
+				defaults.push({variation: name, scopes: scopes, active: active});
 			}
 			final values:Array<JsonField> = [
 				{name: "name", value: StringValue(name)},
@@ -324,7 +337,7 @@ class BlockVariations {
 				+ " sets `"
 				+ field.field
 				+ "` to `"
-				+ ExprTools.toString(value)
+				+ written(value)
 				+ "`, where `"
 				+ unsafe
 				+ "` skips the type check, so `block.json` could hold a value that is not "
@@ -357,11 +370,7 @@ class BlockVariations {
 			try {
 				Context.typeExpr({expr: ECheckType(value, complexType), pos: value.pos});
 			} catch (_:Error) {
-				final constructors = switch Context.follow(attribute.fieldType) {
-					case TEnum(reference, _): reference.get().names;
-					case _: [];
-				};
-				wrongType(subject, field, blockName, expected, null, constructors.length == 0 ? null : "one of its constructors, " + listed(constructors));
+				wrongType(subject, field, blockName, expected, null, constructorsFix(attribute));
 			}
 		} else {
 			final valueType = try {
@@ -384,11 +393,56 @@ class BlockVariations {
 				+ " sets `"
 				+ field.field
 				+ "` to `"
-				+ ExprTools.toString(value)
+				+ written(value)
 				+ "`, which is not a literal: `block.json` holds the value as written. Fix: Write a literal or an inline constant.",
 				value.pos);
 		}
+		// What the value comes out as, checked against the attribute's own type: a value checked against a weak type, or an
+		// inline constant made with a conversion, passes the checks above with a value of another type.
+		if (!fitsType(json, attribute.fieldType, [for (name in attribute.enumNames) name])) {
+			return fail("WPX6036",
+				subject
+				+ " sets `"
+				+ field.field
+				+ "` to `"
+				+ written(value)
+				+ "`, which comes out as `"
+				+ BlockJson.encode(json)
+				+ "` in `block.json`, not "
+				+ article(expected)
+				+ " `"
+				+ expected
+				+ "`: something in it skipped the type check. Fix: Write "
+				+ (constructorsFix(attribute) ?? article(expected) + " `" + expected + "` literal")
+				+ ".",
+				value.pos);
+		}
 		return json;
+	}
+
+	/**
+		Whether `json` is a value of the attribute type `type`: an integer for
+		an `Int`, a number for a `Float`, a boolean, a string, one of
+		`enumValues` for an enum, and an array of those for an `Array`.
+	**/
+	static function fitsType(json:JsonValue, type:Type, enumValues:Array<String>):Bool {
+		return switch [Context.follow(type), json] {
+			case [TAbstract(_.get().name => "Int", _), NumberValue(source)]: ~/^-?[0-9]+$/.match(source);
+			case [TAbstract(_.get().name => "Float", _), NumberValue(_)]: true;
+			case [TAbstract(_.get().name => "Bool", _), BoolValue(_)]: true;
+			case [TInst(_.get().name => "String", _), StringValue(_)]: true;
+			case [TEnum(_, _), StringValue(value)]: enumValues.contains(value);
+			case [TInst(_.get().name => "Array", [item]), ArrayValue(items)]: Lambda.foreach(items, value -> fitsType(value, item, enumValues));
+			case _: false;
+		};
+	}
+
+	/** For an enum attribute, a fix that names its constructors; null for another attribute. */
+	static function constructorsFix(attribute:BlockAttribute):Null<String> {
+		return switch Context.follow(attribute.fieldType) {
+			case TEnum(reference, _): "one of its constructors, " + listed(reference.get().names);
+			case _: null;
+		};
 	}
 
 	/**
@@ -398,7 +452,7 @@ class BlockVariations {
 	**/
 	static function unsafeExpr(expression:Expr):Null<String> {
 		return switch expression.expr {
-			case ECast(_, _) | EUntyped(_): ExprTools.toString(expression);
+			case ECast(_, _) | EUntyped(_): written(expression);
 			case _:
 				var found:Null<String> = null;
 				ExprTools.iter(expression, inner -> found = found ?? unsafeExpr(inner));
@@ -412,7 +466,7 @@ class BlockVariations {
 			+ " sets `"
 			+ field.field
 			+ "` to `"
-			+ ExprTools.toString(field.expr)
+			+ written(field.expr)
 			+ "`"
 			+ (found == null ? "" : ", " + article(found) + " `" + found + "`")
 			+ ", but `"
@@ -427,6 +481,14 @@ class BlockVariations {
 			+ (fix ?? article(expected) + " `" + expected + "`")
 			+ ".",
 			field.expr.pos);
+	}
+
+	/** `expression` as written: Haxe prints a parenthesized type check, `("x" : T)`, with its parentheses twice. */
+	static function written(expression:Expr):String {
+		return switch expression.expr {
+			case EParenthesis(inner = {expr: ECheckType(_, _)}): ExprTools.toString(inner);
+			case _: ExprTools.toString(expression);
+		};
 	}
 
 	/** `scope`: an array literal of `VariationScope` names, each once, as the strings that `block.json` holds. */

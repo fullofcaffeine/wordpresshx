@@ -1,0 +1,22 @@
+package shop.editor;
+
+import wordpress.hx.gutenberg.block.BlockProps;
+import wordpress.hx.gutenberg.block.EditProps;
+import wordpress.hx.gutenberg.block.InnerBlocksProps;
+import wordpress.hx.gutenberg.block.SaveProps;
+import wordpress.hx.gutenberg.block.Template;
+import wordpress.hx.gutenberg.browser.BrowserNode;
+
+/** A deck whose edit view keeps an empty group with `templateLock: All`. */
+final class EmptyGroupDeckViews {
+	public static function edit(props:EditProps<Deck>):BrowserNode {
+		return <div {...InnerBlocksProps.edit(props, BlockProps.edit({className: "deck"}), {
+			template: [Template.block(Group, {}, [])],
+			templateLock: All
+		})} />;
+	}
+
+	public static function save(props:SaveProps<Deck>):BrowserNode {
+		return <div {...InnerBlocksProps.save(props, BlockProps.save({className: "deck"}))} />;
+	}
+}

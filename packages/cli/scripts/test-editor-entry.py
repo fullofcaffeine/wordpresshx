@@ -807,8 +807,9 @@ NEGATIVE_CASES.update(
         "shop.VariationsTwoDefaults": (
             "shop/VariationsTwoDefaults.hx",
             25,
-            "WPX6036: `variations` makes both `notes` and `quiet` the default variation where the editor offers both "
-            "(`inserter` and `block`), but it takes only one there. Fix: Keep `isDefault: true` on one of them.",
+            "WPX6036: `variations` makes both `notes` and `quiet` defaults without `isActive` in `Block`, where the editor "
+            "shows the first as active when no variation matches, and a variation picker takes the last. Fix: Keep "
+            "`isDefault: true` on one of them, or give one an `isActive`.",
         ),
         "shop.VariationsActiveUnknown": (
             "shop/VariationsActiveUnknown.hx",
@@ -897,9 +898,34 @@ NEGATIVE_CASES.update(
         "shop.VariationsLockedTemplate": (
             "shop/VariationsLockedTemplate.hx",
             32,
-            "WPX6036: The variation `headed` of `shop/deck` gives it inner blocks that differ from the template of its edit "
-            "view, which `templateLock: All` keeps: the editor replaces them with the template's blocks. Fix: Give the "
-            "variation the template's blocks in its order (`core/paragraph`), or remove `innerBlocks`.",
+            "WPX6036: The variation `headed` of `shop/deck` gives it inner blocks that differ from the template of the edit "
+            "view of `shop/deck`, which `templateLock: All` keeps: the editor makes them follow the template, and drops or "
+            "replaces the blocks that differ. Fix: Give the variation the template's blocks in its order (`Paragraph`), or "
+            "remove them.",
+        ),
+        "shop.VariationsLockedEmpty": (
+            "shop/VariationsLockedEmpty.hx",
+            18,
+            "WPX6036: The variation `grouped` of `shop/deck` gives it inner blocks that differ from the template of the edit "
+            "view of `shop/deck`, which `templateLock: All` keeps: the editor makes them follow the template, and drops or "
+            "replaces the blocks that differ. Fix: Give the variation the template's blocks in its order (`Group`), or "
+            "remove them.",
+        ),
+        "shop.VariationsLockedNested": (
+            "shop/VariationsLockedNested.hx",
+            26,
+            "WPX6036: The variation `binned` of `shop/deck` gives `shop/bin` inner blocks that differ from the template of "
+            "the edit view of `shop/bin`, which `templateLock: ContentOnly` keeps: the editor makes them follow the "
+            "template, and drops or replaces the blocks that differ. Fix: Give the variation the template's blocks in its "
+            "order (`Paragraph`), or remove them.",
+        ),
+        "shop.VariationsBlockInner": (
+            "shop/VariationsBlockInner.hx",
+            27,
+            "WPX6036: The variation `picked` gives inner blocks, but its `scope` has no `Inserter`: the toolbar's switcher "
+            "(`Transform`) sets only a variation's attributes, and WordPressHx does not wrap the variation picker of a "
+            "block's placeholder (`Block`) yet, so nothing creates them. Fix: Add `Inserter` to `scope`, or remove "
+            "`innerBlocks`.",
         ),
         "shop.VariationsTemplateEntry": (
             "shop/VariationsTemplateEntry.hx",
@@ -1051,6 +1077,77 @@ final class VariationsConversion {
 }
 """,
     ),
+    # A value checked against a weak type is no GaugeAccent constructor, though the enum attribute's type check passes.
+    "shop.VariationsWeakEnum": (
+        18,
+        'WPX6036: A block variation sets `accent` to `("x" : Dynamic)`, which comes out as `"x"` in `block.json`, not a '
+        "`shop.editor.GaugeAccent`: something in it skipped the type check. Fix: Write one of its constructors, `Plain` "
+        "or `Alert`.",
+        """package shop;
+
+import shop.editor.Gauge;
+import shop.editor.GaugeViews;
+import wordpresshx.WordPress;
+
+/** An enum attribute's value checked against a weak type. **/
+final class VariationsWeakEnum {
+\tpublic static final definition = WordPress.plugin({
+\t\tblocks: [
+\t\t\tBlocks.staticBlock(Gauge, {
+\t\t\t\ttitle: "Gauge",
+\t\t\t\tcategory: Widgets,
+\t\t\t\tvariations: [
+\t\t\t\t\t{
+\t\t\t\t\t\tname: "alert",
+\t\t\t\t\t\ttitle: "Alert gauge",
+\t\t\t\t\t\tattributes: {accent: ("x" : Dynamic)}
+\t\t\t\t\t}
+\t\t\t\t],
+\t\t\t\tedit: GaugeViews.edit,
+\t\t\t\tsave: GaugeViews.save
+\t\t\t})
+\t\t]
+\t});
+}
+""",
+    ),
+    # An inline constant made with cast types as a String, and its value is the number 5.
+    "shop.VariationsInlineConversion": (
+        19,
+        "WPX6036: A block variation sets `tone` to `BAD`, which comes out as `5` in `block.json`, not a `String`: "
+        "something in it skipped the type check. Fix: Write a `String` literal.",
+        """package shop;
+
+import shop.editor.Deck;
+import shop.editor.DeckViews;
+import wordpresshx.WordPress;
+
+/** A variation that sets an attribute to an inline constant made with cast. **/
+final class VariationsInlineConversion {
+\tpublic static final definition = WordPress.plugin({
+\t\tblocks: [
+\t\t\tBlocks.staticBlock(Deck, {
+\t\t\t\ttitle: "Deck",
+\t\t\t\tcategory: Design,
+\t\t\t\tvariations: [
+\t\t\t\t\t{
+\t\t\t\t\t\tname: "notes",
+\t\t\t\t\t\ttitle: "Note deck",
+\t\t\t\t\t\tattributes: {
+\t\t\t\t\t\t\ttone: BAD
+\t\t\t\t\t\t}
+\t\t\t\t\t}
+\t\t\t\t],
+\t\t\t\tedit: DeckViews.edit,
+\t\t\t\tsave: DeckViews.save
+\t\t\t})
+\t\t]
+\t});
+
+\tstatic inline final BAD:String = cast 5;
+}
+""",
+    ),
     # untyped in the attributes of a variation's inner block would let a number into the note's String text.
     "shop.VariationsUnchecked": (
         27,
@@ -1098,7 +1195,7 @@ final class VariationsUnchecked {
 
 def generated_root(api: Path) -> Path:
     """The scratch source root of GENERATED_NEGATIVES, beside the compile's copy of the project API."""
-    return api.parent / "generated"
+    return api.parent / "generated-negatives"
 
 
 def write_generated(api: Path) -> None:
@@ -1165,7 +1262,7 @@ COMPILING_CASES: dict[str, dict[str, dict[str, object]]] = {
                     "name": "tilted",
                     "title": "Tilted alert gauge",
                     "attributes": {"accent": "alert", "ratio": 1.5, "marks": []},
-                    "scope": ["transform"],
+                    "scope": ["inserter"],
                     "isActive": ["accent", "ratio"],
                     "isDefault": True,
                 },
@@ -1289,8 +1386,9 @@ def arguments(entry_point: str, api: Path, output: Path, extensions: bool) -> li
         str(api),
         "-cp",
         str(SOURCE),
-        "-cp",
-        str(generated_root(api)),
+        # Only a run that writes GENERATED_NEGATIVES has their root; other scripts that compile the fixture, such as
+        # test-display-requests.py, do not.
+        *(["-cp", str(generated_root(api))] if generated_root(api).is_dir() else []),
         "-main",
         "wordpresshx.EditorEntry",
         "-D",

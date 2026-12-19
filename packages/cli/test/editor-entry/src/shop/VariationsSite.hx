@@ -17,8 +17,8 @@ import wordpresshx.WordPress;
 	only for transforms, and a headed deck for the inserter and the block, each
 	with typed attributes and an `isActive` over them; a gauge whose variation
 	sets an enum, a float, negative numbers and arrays, and one with the same
-	accent told apart by a second `isActive` attribute, each the default where
-	the editor offers it; and a dynamic banner.
+	accent told apart by a second `isActive` attribute, both defaults in the
+	inserter, which lists both; and a dynamic banner.
 **/
 final class VariationsSite {
 	public static final definition = WordPress.plugin({
@@ -84,7 +84,7 @@ final class VariationsSite {
 						name: "tilted",
 						title: "Tilted alert gauge",
 						attributes: {accent: GaugeAccent.Alert, ratio: 1.5, marks: []},
-						scope: [Transform],
+						scope: [Inserter],
 						isActive: ["accent", "ratio"],
 						isDefault: true
 					}
