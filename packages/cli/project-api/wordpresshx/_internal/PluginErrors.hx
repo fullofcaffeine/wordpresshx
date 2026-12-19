@@ -695,7 +695,7 @@ final class PluginErrors {
 		"Remove this `{entry}` entry");
 
 	public static final InvalidSidebarTitle = entry1("WPHX7606",
-		"A sidebar title is empty, has more than 100 characters, has a line break or another control character, or has a space at one end",
+		"A sidebar or meta panel title is empty, has more than 100 characters, has a line break or another control character, or has a space at one end",
 		"Write it as `\"{text}\"`");
 
 	public static final PostTypesNotArrayLiteral = entry1("WPHX7607", "A sidebar's `postTypes` is not an array literal",
@@ -712,6 +712,24 @@ final class PluginErrors {
 	public static final SidebarOwnPostTypeByName = entry1("WPHX7611",
 		"A sidebar's `postTypes` names one of the plugin's own post types by its name in quotes, which a renamed class or a changed `name` does not follow",
 		"Write the post type class `{class}` in place of the name");
+
+	public static final MetaPanelWithoutMeta = entry1("WPHX7612", "A meta panel names a post type whose class has no fields, so it has no meta to edit",
+		"Add a field to `{class}`, or remove this `Editor.metaPanel` entry");
+
+	public static final MetaPanelWithoutEditor = entry1("WPHX7613",
+		"A meta panel names a post type without `Editor` in its `supports`, whose posts WordPress opens in the classic editor, which shows no panels",
+		"Add `Editor` to the `supports` of `PostTypes.of({class})`");
+
+	public static final MetaPanelCorePostType = entry1("WPHX7614", "A meta panel names `Post` or `Page`, whose meta the plugin does not declare",
+		"Name {choice}");
+
+	public static final MetaPanelTwice = entry1("WPHX7615", "Two meta panels name one post type", "Remove this `{entry}` entry");
+
+	public static final EditorPluginNameTaken = entry1("WPHX7616", "A sidebar has the editor plugin name of a meta panel of the plugin",
+		"Give the sidebar another name, such as `name: \"{name}\"`");
+
+	public static final MetaPanelOtherOption = entry2("WPHX7617",
+		"A meta panel sets `postTypes`, which only a sidebar takes, or another option beside its `title`", "Remove `{option}`: {reason}");
 
 	// WPHX77nn: the markup package.
 	public static final MarkupUsedOutside = entry2("WPHX7701",

@@ -420,6 +420,33 @@ final class PluginPlanRules {
 	}
 
 	/**
+		The editor plugin name of a post type's meta panel
+		(`Editor.metaPanel`): the sidebar name that its post type class would
+		give, then `-meta`, so `Task` in `task-board` gives
+		`task-board-task-meta`. WordPress keeps whether the panel is open and
+		shown under `<name>/meta` in each user's preferences. A slug that
+		starts with a digit, which no editor plugin name may, gives
+		`my-<slug>-<class>-meta`, as `suggestedEditorPluginName` does.
+	**/
+	public static function metaPanelPluginName(slug:String, className:String):String {
+		final derived = editorPluginName(slug, className) + "-meta";
+		// A slug that starts with a digit gives no valid name; the suggested sidebar name starts with `my-` then.
+		return validEditorPluginName(derived) ? derived : suggestedEditorPluginName(slug, className) + "-meta";
+	}
+
+	/**
+		The key of the block editor settings under which the plugin's PHP tells
+		its meta panels which fields the user may write: `wphx_`, the option
+		prefix, then `_post_meta`, so `task-board` gives
+		`wphx_task_board_post_meta`. It is an identifier, so the editor
+		script reads it as a typed field.
+	**/
+	public static function postMetaSettingsKey(pluginSlug:String):String {
+		// The option prefix ends in `_`.
+		return "wphx_" + optionPrefix(pluginSlug) + "post_meta";
+	}
+
+	/**
 		A valid sidebar name to suggest when the derived one is not: the
 		suggested block name for the same slug and class with a hyphen in place
 		of the slash.

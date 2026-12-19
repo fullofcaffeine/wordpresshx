@@ -1,0 +1,427 @@
+// Use the meta panels of the task-panel plugin (packages/cli/test/plugin-meta-panel)
+// in the WordPress 7.0 block editor, with SCRIPT_DEBUG on, as an administrator
+// and as an editor without manage_options. Every expected value is written by
+// hand from the plugin's declaration: the panel "Task details" has the
+// fields Due date (String, default ""), Done (Bool, false) and Estimate (Int, 1,
+// needs manage_options); the panel "Review" has Score (Int, 0, needs
+// manage_options). Arguments: the site and the evidence file.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import process from "node:process";
+
+import { expect as playwrightExpect } from "@playwright/test";
+import axe from "axe-core";
+import { chromium } from "playwright";
+
+const [baseUrl, evidencePath, adoptedArgument] = process.argv.slice(2);
+// A draft task of the administrator whose estimate row holds 3000000000 (plugin-meta-panel-wordpress.php adopt).
+const adopted = Number(adoptedArgument);
+assert.match(baseUrl, /^http:\/\/[a-z0-9-]+(?::[0-9]+)?$/);
+assert.ok(evidencePath, "the evidence path is required");
+
+const TASK = "task_panel_task";
+const REVIEW = "task_panel_review";
+const TASK_PANEL = "task-panel-task-meta";
+const REVIEW_PANEL = "task-panel-review-meta";
+const HELP = "Enter a whole number from -2147483648 to 2147483647.";
+const PASSWORD = "wordpresshx-test-only";
+
+// A loaded machine can take longer than the locator assertions' default 5 seconds.
+const expect = playwrightExpect.configure({ timeout: 15_000 });
+const browser = await chromium.launch({ headless: true });
+const consoleMessages = [];
+const pageErrors = [];
+const saves = [];
+
+async function session(login) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  page.on("console", (entry) => {
+    if (entry.type() === "error" || entry.type() === "warning") {
+      consoleMessages.push({ user: login, type: entry.type(), text: entry.text(), url: entry.location().url });
+    }
+  });
+  page.on("pageerror", (error) => pageErrors.push(`${login}: ${error.message}`));
+  // Each save of a post: the meta keys it sends and what the REST API answers.
+  page.on("response", async (response) => {
+    const request = response.request();
+    // The post itself, not its autosaves.
+    const match = /\/wp\/v2\/(task_panel_[a-z]+)\/([0-9]+)(?=$|[?&])/.exec(decodeURIComponent(request.url()));
+    if (request.method() !== "POST" || match === null) {
+      return;
+    }
+    const body = request.postDataJSON() ?? {};
+    saves.push({
+      user: login,
+      postType: match[1],
+      post: Number(match[2]),
+      status: response.status(),
+      metaKeys: body.meta === undefined ? null : Object.keys(body.meta).sort(),
+    });
+  });
+  await page.goto(`${baseUrl}/wp-login.php`, { waitUntil: "domcontentloaded" });
+  await page.locator("#user_login").fill(login);
+  await page.locator("#user_pass").fill(PASSWORD);
+  await Promise.all([page.waitForURL(/\/wp-admin\//, { timeout: 120_000 }), page.locator("#wp-submit").click()]);
+  return page;
+}
+
+async function openEditor(page, path, tab) {
+  await page.goto(`${baseUrl}${path}`, { waitUntil: "domcontentloaded" });
+  await page.locator(".edit-post-layout, .interface-interface-skeleton").first().waitFor({ state: "visible", timeout: 120_000 });
+  await page.waitForFunction(() => window.wp?.data?.select("core/editor")?.getCurrentPostId() !== null, undefined, { timeout: 60_000 });
+  // The first visit opens the editor's welcome guide, which would cover the sidebar; the preference keeps it closed.
+  await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core/edit-post", "welcomeGuide", false));
+  // The editor may first show a modal, which hides the rest of the page: a new user's welcome guide, or, for a
+  // post that another user had open within WordPress's lock time (150 seconds), the lock, which a second user
+  // takes over.
+  const settingsButton = page.getByRole("button", { name: "Settings", exact: true });
+  const takeOver = page.getByRole("link", { name: "Take over", exact: true });
+  const closeGuide = page.locator(".components-guide").getByRole("button", { name: /^Close$/i });
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      await settingsButton.or(takeOver).or(closeGuide).first().waitFor({ state: "visible", timeout: 60_000 });
+    } catch (error) {
+      const dialogs = await page.locator('[role="dialog"]').allTextContents().catch(() => []);
+      const buttons = await page.getByRole("button").allTextContents().catch(() => []);
+      console.error(JSON.stringify({ url: page.url(), dialogs, buttons: buttons.slice(0, 40), pageErrors }, null, 2));
+      throw error;
+    }
+    if (await takeOver.isVisible()) {
+      await takeOver.click();
+      await page.locator(".edit-post-layout, .interface-interface-skeleton").first().waitFor({ state: "visible", timeout: 120_000 });
+      continue;
+    }
+    if (await closeGuide.isVisible()) {
+      await closeGuide.click();
+      continue;
+    }
+    break;
+  }
+  // SCRIPT_DEBUG is on: the editor runs React's development build, which reports React's warnings.
+  const react = await page.evaluate(() =>
+    [...document.scripts].map((script) => script.src && new URL(script.src).pathname).filter((path) => /\/vendor\/react(\.min)?\.js$/.test(path)),
+  );
+  assert.deepEqual(react, ["/wp-includes/js/dist/vendor/react.js"], "the editor does not run React's development build");
+  // The document settings sidebar, on the post type's own tab.
+  const settings = page.getByRole("button", { name: "Settings", exact: true }).first();
+  if ((await settings.getAttribute("aria-expanded")) !== "true") {
+    await settings.click();
+  }
+  // The tab of the post (named after the post type), not the block's.
+  const documentTab = page.getByRole("tab", { name: tab, exact: true });
+  if (await documentTab.isVisible().catch(() => false)) {
+    await documentTab.click();
+  }
+  return page.evaluate(() => ({
+    id: window.wp.data.select("core/editor").getCurrentPostId(),
+    type: window.wp.data.select("core/editor").getCurrentPostType(),
+  }));
+}
+
+/** The panels that the user's preferences hold open. */
+function openPanels(page) {
+  return page.evaluate(() => window.wp.data.select("core/preferences").get("core", "openPanels") ?? []);
+}
+
+/** The panel's header button, whose aria-expanded says whether the panel is open. */
+function panelButton(page, title) {
+  return page.locator(".components-panel__body-toggle", { hasText: new RegExp(`^${title}$`) });
+}
+
+async function openPanel(page, title) {
+  const button = panelButton(page, title);
+  await expect(button).toBeVisible();
+  if ((await button.getAttribute("aria-expanded")) !== "true") {
+    await button.click();
+  }
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+}
+
+function meta(page) {
+  return page.evaluate(() => {
+    const value = window.wp.data.select("core/editor").getEditedPostAttribute("meta") ?? {};
+    return Object.fromEntries(Object.entries(value).filter(([key]) => key.startsWith("_task_panel_")));
+  });
+}
+
+function history(page) {
+  return page.evaluate(() => ({
+    undo: window.wp.data.select("core/editor").hasEditorUndo(),
+    redo: window.wp.data.select("core/editor").hasEditorRedo(),
+  }));
+}
+
+function fields(page) {
+  return {
+    due: page.getByRole("textbox", { name: "Due date", exact: true }),
+    done: page.getByRole("checkbox", { name: "Done", exact: true }),
+    estimate: page.getByRole("spinbutton", { name: "Estimate", exact: true }),
+  };
+}
+
+/** The edited meta is `want`, and the panel's controls show it. */
+async function taskShows(page, want) {
+  await page
+    .waitForFunction(
+      (expected) => {
+        const value = window.wp.data.select("core/editor").getEditedPostAttribute("meta") ?? {};
+        return value._task_panel_due === expected.due && value._task_panel_done === expected.done && value._task_panel_estimate === expected.estimate;
+      },
+      want,
+      { timeout: 15_000 },
+    )
+    .catch(() => undefined);
+  assert.deepEqual(await meta(page), { _task_panel_due: want.due, _task_panel_done: want.done, _task_panel_estimate: want.estimate });
+  const controls = fields(page);
+  await expect(controls.due).toHaveValue(want.due);
+  await expect(controls.done).toBeChecked({ checked: want.done });
+  await expect(controls.estimate).toHaveValue(String(want.estimate));
+}
+
+async function save(page) {
+  await page.evaluate(() => window.wp.data.dispatch("core/editor").savePost());
+  await page.waitForFunction(
+    () => !window.wp.data.select("core/editor").isSavingPost() && !window.wp.data.select("core/editor").isEditedPostDirty(),
+    undefined,
+    { timeout: 60_000 },
+  );
+}
+
+async function accessibility(page) {
+  await page.addScriptTag({ content: axe.source });
+  const violations = await page.evaluate(async () => {
+    const result = await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] } });
+    return result.violations.map((violation) => ({ id: violation.id, impact: violation.impact, targets: violation.nodes.map((node) => node.target) }));
+  });
+  return violations.filter(({ impact }) => impact === "serious" || impact === "critical");
+}
+
+// --- An administrator, who may write every field.
+const admin = await session("wordpresshx_admin");
+const task = await openEditor(admin, `/wp-admin/post-new.php?post_type=${TASK}`, "Task");
+assert.equal(task.type, TASK);
+assert.ok(Number.isInteger(task.id) && task.id > 0, `no post ID: ${JSON.stringify(task)}`);
+// A clean preference: the panel starts closed.
+const adminPanelsAtStart = await openPanels(admin);
+assert.ok(!adminPanelsAtStart.includes(`${TASK_PANEL}/meta`), `the administrator's panel starts open: ${adminPanelsAtStart}`);
+await expect(panelButton(admin, "Task details")).toHaveAttribute("aria-expanded", "false");
+await openPanel(admin, "Task details");
+assert.ok((await openPanels(admin)).includes(`${TASK_PANEL}/meta`), "opening the panel did not record it in the preferences");
+// The review panel shows only in a review's editor.
+await expect(panelButton(admin, "Review")).toHaveCount(0);
+const controls = fields(admin);
+// A new task stores no meta: each control shows the field's default.
+await taskShows(admin, { due: "", done: false, estimate: 1 });
+await admin.evaluate(() => window.wp.data.dispatch("core/editor").editPost({ title: "Write the report" }));
+const beforeFields = await history(admin);
+assert.deepEqual(beforeFields, { undo: true, redo: false });
+
+// One edit per field, each one undo level.
+await controls.due.fill("2026-12-31");
+await taskShows(admin, { due: "2026-12-31", done: false, estimate: 1 });
+await controls.done.check();
+await taskShows(admin, { due: "2026-12-31", done: true, estimate: 1 });
+await controls.estimate.fill("5");
+await taskShows(admin, { due: "2026-12-31", done: true, estimate: 5 });
+
+// Text that is no whole number in range writes nothing: it stays as typed, marked invalid with the help text.
+const invalidInt = {};
+for (const text of ["3000000000", "-2147483649", "2.5", ""]) {
+  await controls.estimate.fill(text);
+  await expect(controls.estimate).toHaveAttribute("aria-invalid", "true");
+  await expect(admin.getByText(HELP, { exact: true })).toBeVisible();
+  invalidInt[text] = (await meta(admin))._task_panel_estimate;
+}
+assert.deepEqual(invalidInt, { 3000000000: 5, "-2147483649": 5, 2.5: 5, "": 5 }, "a number field wrote a value that is no whole number in range");
+await controls.estimate.fill("5");
+await expect(controls.estimate).toHaveAttribute("aria-invalid", "false");
+await expect(admin.getByText(HELP, { exact: true })).toHaveCount(0);
+await taskShows(admin, { due: "2026-12-31", done: true, estimate: 5 });
+
+// The editor's Undo button steps back one field at a time, newest first, and its Redo button forward again.
+const undo = admin.getByRole("button", { name: "Undo", exact: true });
+const redo = admin.getByRole("button", { name: "Redo", exact: true });
+await undo.click();
+await taskShows(admin, { due: "2026-12-31", done: true, estimate: 1 });
+await undo.click();
+await taskShows(admin, { due: "2026-12-31", done: false, estimate: 1 });
+await undo.click();
+await taskShows(admin, { due: "", done: false, estimate: 1 });
+assert.deepEqual(await history(admin), { undo: true, redo: true }, "the three edits made other than three undo levels");
+assert.equal(await admin.evaluate(() => window.wp.data.select("core/editor").getEditedPostAttribute("title")), "Write the report");
+await redo.click();
+await taskShows(admin, { due: "2026-12-31", done: false, estimate: 1 });
+await redo.click();
+await taskShows(admin, { due: "2026-12-31", done: true, estimate: 1 });
+await redo.click();
+await taskShows(admin, { due: "2026-12-31", done: true, estimate: 5 });
+assert.deepEqual(await history(admin), { undo: true, redo: false });
+
+await save(admin);
+// The reloaded editor shows the stored values, in the panel that the preference keeps open.
+await openEditor(admin, `/wp-admin/post.php?post=${task.id}&action=edit`, "Task");
+await expect(panelButton(admin, "Task details")).toHaveAttribute("aria-expanded", "true");
+await taskShows(admin, { due: "2026-12-31", done: true, estimate: 5 });
+assert.deepEqual(await history(admin), { undo: false, redo: false });
+const adminViolations = await accessibility(admin);
+assert.deepEqual(adminViolations, [], "the editor with the open panel has serious or critical accessibility violations");
+
+// Text typed over a value gives way when the value changes otherwise: after Undo, the field shows the restored value.
+await controls.estimate.fill("6");
+await taskShows(admin, { due: "2026-12-31", done: true, estimate: 6 });
+await controls.estimate.fill("");
+await expect(controls.estimate).toHaveAttribute("aria-invalid", "true");
+await undo.click();
+await taskShows(admin, { due: "2026-12-31", done: true, estimate: 5 });
+await expect(controls.estimate).toHaveAttribute("aria-invalid", "false");
+// core-data applies an undo as an edit, so the post counts as changed: save it, with the values it stores.
+await save(admin);
+
+// The panel shows only what the plugin's own settings key says about this post. Settings about another post,
+// or with values of another type, hide every field; a value of the list that is not a key hides only itself.
+const answer = await admin.evaluate(() => window.wp.data.select("core/editor").getEditorSettings().wphx_task_panel_post_meta);
+assert.deepEqual(answer, { postId: task.id, writable: ["_task_panel_due", "_task_panel_done", "_task_panel_estimate"] });
+async function answerWith(value) {
+  await admin.evaluate((next) => window.wp.data.dispatch("core/editor").updateEditorSettings({ wphx_task_panel_post_meta: next }), value);
+}
+const hiddenBy = [];
+for (const [name, value] of [
+  ["anotherPost", { postId: task.id + 1000, writable: answer.writable }],
+  ["postIdAsText", { postId: String(task.id), writable: answer.writable }],
+  ["writableAsObject", { postId: task.id, writable: { _task_panel_due: true } }],
+  ["none", null],
+]) {
+  // Each case starts from the shown panel, so its absence is this value's doing.
+  await answerWith(answer);
+  await expect(controls.estimate).toBeVisible();
+  await answerWith(value);
+  await expect(panelButton(admin, "Task details")).toHaveCount(0);
+  hiddenBy.push(name);
+}
+await answerWith({ postId: task.id, writable: [7, "_task_panel_due"] });
+await expect(controls.due).toBeVisible();
+await expect(controls.done).toHaveCount(0);
+await expect(controls.estimate).toHaveCount(0);
+await answerWith(answer);
+await expect(controls.estimate).toBeVisible();
+
+// The administrator may write a review's score too.
+const adminReview = await openEditor(admin, `/wp-admin/post-new.php?post_type=${REVIEW}`, "Review");
+await openPanel(admin, "Review");
+await expect(admin.getByRole("spinbutton", { name: "Score", exact: true })).toHaveValue("0");
+// The task panel shows only in a task's editor: not in a review's, and not in a core post's, where both panels' editor
+// plugins are registered, and the post's own tab is open.
+await expect(panelButton(admin, "Task details")).toHaveCount(0);
+const corePost = await openEditor(admin, "/wp-admin/post-new.php", "Post");
+assert.equal(corePost.type, "post");
+assert.deepEqual(
+  await admin.evaluate((names) => names.map((name) => window.wp.plugins.getPlugin(name) !== undefined), [TASK_PANEL, REVIEW_PANEL]),
+  [true, true],
+);
+await expect(admin.getByRole("tab", { name: "Post", exact: true })).toHaveAttribute("aria-selected", "true");
+await expect(panelButton(admin, "Task details")).toHaveCount(0);
+await expect(panelButton(admin, "Review")).toHaveCount(0);
+
+// A stored value that the REST schema refuses, such as an estimate outside the Int range, reads as null, and the
+// panel shows the field's default. A change of another field saves with 200 and leaves that row as it is: WordPress
+// answers a save of null for such a value with 500 (rest_invalid_stored_value).
+const adoptedTask = await openEditor(admin, `/wp-admin/post.php?post=${adopted}&action=edit`, "Task");
+assert.deepEqual(adoptedTask, { id: adopted, type: TASK });
+await openPanel(admin, "Task details");
+assert.deepEqual(await meta(admin), { _task_panel_due: "", _task_panel_done: false, _task_panel_estimate: null });
+await expect(controls.estimate).toHaveValue("1");
+await controls.due.fill("2027-03-01");
+await expect(controls.due).toHaveValue("2027-03-01");
+const adoptedSave = admin.waitForResponse(
+  (response) => response.request().method() === "POST" && new RegExp(`/wp/v2/${TASK}/${adopted}(?=$|[?&])`).test(decodeURIComponent(response.url())),
+);
+await admin.evaluate(() => window.wp.data.dispatch("core/editor").savePost());
+assert.equal((await adoptedSave).status(), 200, "the save of the task with an estimate outside the Int range failed");
+await admin.waitForFunction(
+  () => !window.wp.data.select("core/editor").isSavingPost() && !window.wp.data.select("core/editor").isEditedPostDirty(),
+  undefined,
+  { timeout: 60_000 },
+);
+// The row is as it was: the REST API still reads it as null, not as the default of a deleted row.
+const adoptedEstimate = await admin.evaluate(
+  ({ type, id }) => window.wp.apiFetch({ path: `/wp/v2/${type}/${id}?context=edit` }).then((post) => post.meta._task_panel_estimate),
+  { type: TASK, id: adopted },
+);
+assert.equal(adoptedEstimate, null, "the save of the due date changed the stored estimate");
+// Setting the estimate itself sends it, and the save replaces the row.
+await controls.estimate.fill("7");
+await expect(controls.estimate).toHaveValue("7");
+await save(admin);
+
+// --- An editor, who may edit every task but not write its estimate.
+const editor = await session("wordpresshx_editor");
+await openEditor(editor, `/wp-admin/post.php?post=${task.id}&action=edit`, "Task");
+const editorPanelsAtStart = await openPanels(editor);
+assert.ok(!editorPanelsAtStart.includes(`${TASK_PANEL}/meta`), `the editor's panel starts open: ${editorPanelsAtStart}`);
+await openPanel(editor, "Task details");
+const editorControls = fields(editor);
+await expect(editorControls.due).toHaveValue("2026-12-31");
+await expect(editorControls.done).toBeChecked();
+await expect(editorControls.estimate).toHaveCount(0);
+
+// A new task stores no estimate; the editor changes its due date and saves.
+const editorTask = await openEditor(editor, `/wp-admin/post-new.php?post_type=${TASK}`, "Task");
+await expect(panelButton(editor, "Task details")).toHaveAttribute("aria-expanded", "true");
+await expect(editorControls.estimate).toHaveCount(0);
+await editor.evaluate(() => window.wp.data.dispatch("core/editor").editPost({ title: "Review the report" }));
+// core-data merges an edit of `meta` into the post's whole meta object: an edit that names one key, as another
+// plugin's code may make, leaves every key in the post's edits, which the block editor sends when it saves.
+const mergedKeys = await editor.evaluate(({ type, id }) => {
+  window.wp.data.dispatch("core").editEntityRecord("postType", type, id, { meta: { _task_panel_due: "2027-01-14" } });
+  const edits = window.wp.data.select("core").getEntityRecordEdits("postType", type, id).meta;
+  return Object.keys(edits).filter((key) => key.startsWith("_task_panel_")).sort();
+}, { type: TASK, id: editorTask.id });
+assert.deepEqual(mergedKeys, ["_task_panel_done", "_task_panel_due", "_task_panel_estimate"], "core-data kept only the edited meta key");
+await expect(editorControls.due).toHaveValue("2027-01-14");
+await editorControls.due.fill("2027-01-15");
+await expect(editorControls.due).toHaveValue("2027-01-15");
+await save(editor);
+const editorSaveError = await editor.evaluate(() => window.wp.data.select("core/notices").getNotices().filter((notice) => notice.status === "error").map((notice) => notice.content));
+assert.deepEqual(editorSaveError, [], "the editor's save showed an error");
+
+// A review's only field needs manage_options: the editor gets no panel, not an empty one.
+const editorReview = await openEditor(editor, `/wp-admin/post-new.php?post_type=${REVIEW}`, "Review");
+assert.equal(await editor.evaluate((name) => window.wp.plugins.getPlugin(name) !== undefined, REVIEW_PANEL), true, "the review panel is not registered");
+// The panel has its answer, the post's and no field, before its absence is checked.
+assert.deepEqual(
+  await editor.evaluate(() => window.wp.data.select("core/editor").getEditorSettings().wphx_task_panel_post_meta),
+  { postId: editorReview.id, writable: [] },
+);
+await expect(panelButton(editor, "Review")).toHaveCount(0);
+await expect(editor.getByRole("spinbutton", { name: "Score", exact: true })).toHaveCount(0);
+const editorViolations = await accessibility(editor);
+assert.deepEqual(editorViolations, [], "the editor's editor has serious or critical accessibility violations");
+
+assert.deepEqual(pageErrors, [], "the editor raised page errors");
+assert.deepEqual(consoleMessages, [], "the console logged errors or warnings");
+await browser.close();
+
+fs.writeFileSync(
+  evidencePath,
+  `${JSON.stringify(
+    {
+      check: "wordpresshx-meta-panel-v1",
+      task: task.id,
+      editorTask: editorTask.id,
+      adminReview: adminReview.id,
+      editorReview: editorReview.id,
+      adopted,
+      corePost: corePost.id,
+      saves,
+      invalidInt,
+      hiddenBy,
+      undoLevels: 3,
+      accessibility: { engine: `axe-core ${axe.version}`, seriousOrCriticalViolations: 0 },
+      consoleMessages: 0,
+      outcome: "passed",
+    },
+    null,
+    2,
+  )}\n`,
+);

@@ -28,7 +28,7 @@ register the block from the plugin's generated PHP. The test checks:
   instead of shipping without it;
 - a block view that pulls in wp-editor (a PluginSidebar), which WordPress
   refuses in the widgets editor where it loads every block's editor script,
-  and one that imports @wordpress/core-data, whose handle no catalog admits,
+  and one that imports @wordpress/notices, whose handle no catalog admits,
   fail as WPHX3504 with hand-written messages and change no output;
 - the edge-case name typed-edge/my--note- (a double hyphen and a trailing
   hyphen, which WordPress and Gutenberg accept) builds and registers;
@@ -370,23 +370,23 @@ def check_refused_handles(runtime: Runtime, project: Path, views: Path) -> dict[
             "editor, where wp-editor is not allowed; move this to an editor entry",
         )
     }
-    # @wordpress/core-data, which @wordpress/scripts maps to wp-core-data, a handle no catalog admits.
-    store = views.parent / "CoreDataStore.hx"
-    shutil.copyfile(FIXTURE / "refused/CoreDataStore.hx", store)
-    core_data = good.replace(
+    # @wordpress/notices, which @wordpress/scripts maps to wp-notices, a handle no catalog admits.
+    store = views.parent / "NoticesStore.hx"
+    shutil.copyfile(FIXTURE / "refused/NoticesStore.hx", store)
+    notices = good.replace(
         "\t\treturn <aside {...BlockProps.edit(",
-        "\t\tmentionCoreData();\n\t\treturn <aside {...BlockProps.edit(",
+        "\t\tmentionNotices();\n\t\treturn <aside {...BlockProps.edit(",
         1,
     )
-    core_data = core_data.rstrip().removesuffix("}") + (
-        "\n\tstatic function mentionCoreData():Void {\n\t\tjs.Browser.console.log(CoreDataStore);\n\t}\n}\n"
+    notices = notices.rstrip().removesuffix("}") + (
+        "\n\tstatic function mentionNotices():Void {\n\t\tjs.Browser.console.log(NoticesStore);\n\t}\n}\n"
     )
-    refused["wp-core-data"] = expect_asset_refusal(
+    refused["wp-notices"] = expect_asset_refusal(
         runtime,
         project,
         views,
-        core_data,
-        "the editor bundle depends on script handle wp-core-data, which the wp70-release browser catalogs do not admit",
+        notices,
+        "the editor bundle depends on script handle wp-notices, which the wp70-release browser catalogs do not admit",
     )
     store.unlink()
     return refused
