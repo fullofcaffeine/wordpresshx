@@ -2,8 +2,14 @@ name: Repository bootstrap
 
 # One run per change: pull requests run on every push to their branch, and
 # main runs again after a merge. A newer push cancels the older run of the
-# same pull request or branch. Changes that touch only docs or Beads data
-# start no run.
+# same pull request or branch. A push to main that touches only docs or Beads
+# data starts no run.
+#
+# A pull request runs only the jobs and haxe lanes that its changed files can
+# affect (wordpresshx-4uh.19). The affected job chooses them with the table in
+# scripts/ci/affected-lanes.py; each job with an `if:` asks it. repository,
+# security and license-policy run on every pull request. A push to main and a
+# manual run start every job, so main runs everything after each merge.
 on:
   push:
     branches: [main]
@@ -12,10 +18,6 @@ on:
       - "docs/**"
       - ".beads/**"
   pull_request:
-    paths-ignore:
-      - "**/*.md"
-      - "docs/**"
-      - ".beads/**"
   workflow_dispatch:
 
 concurrency:
@@ -34,6 +36,26 @@ permissions:
 # three attempts, then a last line that names the command. Tests are never
 # retried.
 jobs:
+  # Its outputs: skip, the jobs to skip ("haxe" when no haxe lane is
+  # affected), and haxe-exclude, the haxe lanes to leave out. Both are empty
+  # for every event but pull_request. A pull request's checkout is the merge
+  # of its branch into the base, so HEAD^1 is the base.
+  affected:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      skip: ${{ steps.lanes.outputs.skip }}
+      haxe-exclude: ${{ steps.lanes.outputs.haxe-exclude }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        timeout-minutes: 6
+        with:
+          fetch-depth: 2
+      - name: Choose the jobs and lanes this change can affect
+        id: lanes
+        run: python3 scripts/ci/affected-lanes.py --event "${GITHUB_EVENT_NAME}" --base HEAD^1 >> "${GITHUB_OUTPUT}"
+
   repository:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -50,8 +72,12 @@ jobs:
         run: bash scripts/check-repository.sh
       - name: Test the bounded retry of network fetches
         run: bash scripts/ci/test-fetch.sh
+      - name: Test the choice of jobs and lanes for pull requests
+        run: python3 scripts/ci/test-affected-lanes.py
 
   semantic-plan:
+    needs: affected
+    if: ${{ !contains(fromJSON(needs.affected.outputs.skip), 'semantic-plan') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -69,6 +95,8 @@ jobs:
         run: bash scripts/semantic-collector/test.sh
 
   contract-schema:
+    needs: affected
+    if: ${{ !contains(fromJSON(needs.affected.outputs.skip), 'contract-schema') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -97,6 +125,8 @@ jobs:
         run: bash scripts/contracts/test-schema-authority.sh
 
   wp70-source:
+    needs: affected
+    if: ${{ !contains(fromJSON(needs.affected.outputs.skip), 'wp70-source') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -107,6 +137,8 @@ jobs:
         run: python3 scripts/profiles/verify-wp70-release.py
 
   gutenberg-forward-source:
+    needs: affected
+    if: ${{ !contains(fromJSON(needs.affected.outputs.skip), 'gutenberg-forward-source') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -117,6 +149,8 @@ jobs:
         run: python3 scripts/profiles/verify-gutenberg-forward-23-4.py
 
   profile-generator:
+    needs: affected
+    if: ${{ !contains(fromJSON(needs.affected.outputs.skip), 'profile-generator') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -127,6 +161,8 @@ jobs:
         run: bash scripts/profiles/test-catalog-generator.sh
 
   profile-diff:
+    needs: affected
+    if: ${{ !contains(fromJSON(needs.affected.outputs.skip), 'profile-diff') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -147,6 +183,8 @@ jobs:
         run: python3 scripts/licenses/test-license-policy.py
 
   wordpress-runtime:
+    needs: affected
+    if: ${{ !contains(fromJSON(needs.affected.outputs.skip), 'wordpress-runtime') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -223,19 +261,23 @@ jobs:
         run: bash scripts/security/run-local-path-audit.sh
 
   haxe:
-    # Fourteen lanes run in parallel. Each lane keeps its steps in their original
+    # Fifteen lanes run in parallel. Each lane keeps its steps in their original
     # order and builds its own inputs, so no lane needs another lane's output.
     # The PHP trace CLI test used to rely on the compiler lane having pulled the
     # PHP Docker image first (wordpresshx-4uh.13); it now pulls the image itself.
     # Steps are spread so that each lane ends in about 11 minutes on a slow
     # runner, 4 minutes inside its timeout (wordpresshx-sdk-plan.6.44 and .6.73).
-    # Each check runs as its own step, once, in one lane.
+    # Each check runs as its own step, once, in one lane. A pull request runs
+    # only its affected lanes: the rest are excluded from the matrix.
     name: haxe (${{ matrix.lane }})
+    needs: affected
+    if: ${{ !contains(fromJSON(needs.affected.outputs.skip), 'haxe') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
+        exclude: ${{ fromJSON(needs.affected.outputs.haxe-exclude) }}
         lane: [compiler, examples, cli, scaffold, scaffold-core, plugins-rest-settings, plugins-blocks-markup, plugins-nested, plugins-supports, scaffold-theme, gutenberg, editor-dev, dev-warm, dev-saves, dev-php]
     steps:
       - name: Check out repository
@@ -409,7 +451,7 @@ jobs:
       - name: Test the lane of blocks that hold blocks
         if: matrix.lane == 'plugins-nested'
         run: bash scripts/scaffold/test-production.sh nested
-      # Typed block supports in their own WordPress 7.0 site.
+      # Typed block supports and block styles in their own WordPress 7.0 site.
       - name: Test the lane of typed block supports
         if: matrix.lane == 'plugins-supports'
         run: bash scripts/scaffold/test-production.sh supports
@@ -549,6 +591,8 @@ jobs:
     # this job fails if the README's commands need anything more
     # (wordpresshx-sdk-plan.6.71).
     name: node (${{ matrix.node }})
+    needs: affected
+    if: ${{ !contains(fromJSON(needs.affected.outputs.skip), 'node-range') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -629,6 +673,8 @@ jobs:
     # 8.3, and the macOS leg installs the same minor version from Homebrew.
     # Windows is not compared.
     name: cross-platform (${{ matrix.os }})
+    needs: affected
+    if: ${{ !contains(fromJSON(needs.affected.outputs.skip), 'cross-platform') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -699,8 +745,9 @@ jobs:
   cross-platform-compare:
     name: cross-platform (compare)
     needs: cross-platform
-    # Also after a failed leg, so that a missing record fails here by name.
-    if: ${{ !cancelled() }}
+    # Also after a failed leg, so that a missing record fails here by name,
+    # but not when the pull request skips the legs.
+    if: ${{ !cancelled() && needs.cross-platform.result != 'skipped' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

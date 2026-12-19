@@ -28,7 +28,12 @@
 //   stored in the block's comment and written as inline styles by
 //   useBlockProps.save, margin before padding and each side in the order top,
 //   right, bottom, left (packages/style-engine at the pinned Gutenberg), with
-//   presets as their custom properties.
+//   presets as their custom properties;
+// - two badges (styles: plain, the default, and framed): the Styles panel
+//   lists Plain and Framed, Plain chosen while the block has no is-style-
+//   class; choosing Framed adds is-style-framed to the block in the editor,
+//   in its stored className and saved class, and on the public page, and the
+//   badge left at the default stores no class.
 //
 // Expected markup is written by hand from Gutenberg's serializer: a block is
 // `<!-- wp:name attributes -->\n` + its HTML + `\n<!-- /wp:name -->`; inner
@@ -53,6 +58,7 @@ assert.ok(evidencePath, "evidence path is required");
 const row = "typed-supports/row";
 const gallery = "typed-supports/gallery";
 const box = "typed-supports/box";
+const badge = "typed-supports/badge";
 
 const paragraphBlock = (text) => `<!-- wp:paragraph -->\n<p>${text}</p>\n<!-- /wp:paragraph -->`;
 const rowContent =
@@ -73,6 +79,12 @@ const paragraphNode = (content) => ({ name: "core/paragraph", attributes: { cont
 const rowNode = (...texts) => ({ name: row, attributes: { label: "Row" }, inner: texts.map(paragraphNode) });
 const galleryNode = (...texts) => ({ name: gallery, attributes: { heading: "Gallery" }, inner: texts.map(paragraphNode) });
 const boxNode = (style) => ({ name: box, attributes: style === undefined ? { text: "Box" } : { text: "Box", style }, inner: [] });
+// The badge's styles: the plain one is the default, and the framed one adds is-style-framed to the block's className
+// attribute, which useBlockProps.save writes after the element's own class.
+const badgeNode = (className) => ({ name: badge, attributes: className === undefined ? { text: "Badge" } : { text: "Badge", className }, inner: [] });
+const plainBadge = '<!-- wp:typed-supports/badge -->\n<span class="wp-block-typed-supports-badge badge">Badge</span>\n<!-- /wp:typed-supports/badge -->';
+const framedBadgeHtml = '<span class="wp-block-typed-supports-badge badge is-style-framed">Badge</span>';
+const framedBadge = `<!-- wp:typed-supports/badge {"className":"is-style-framed"} -->\n${framedBadgeHtml}\n<!-- /wp:typed-supports/badge -->`;
 
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -325,15 +337,15 @@ function spacingControlNames(legend) {
 // The post: a row, a gallery and a box, each picked in the inserter at the end of the post.
 await openEditor("/wp-admin/post-new.php");
 await canvas.getByRole("textbox", { name: "Add title" }).fill("Typed supports");
-for (const title of ["Flex row", "Grid gallery", "Spaced box"]) {
+for (const title of ["Flex row", "Grid gallery", "Spaced box", "Styled badge", "Styled badge"]) {
   await page.evaluate(() => window.wp.data.dispatch("core/block-editor").clearSelectedBlock());
   await openInserter();
   await pick(title);
 }
-await holds([rowNode("", ""), galleryNode("", "", ""), boxNode()]);
-const [[rowId, [[firstId], [secondId]]], [galleryId, [[aId], [bId], [cId]]], [boxId]] = await ids();
+await holds([rowNode("", ""), galleryNode("", "", ""), boxNode(), badgeNode(), badgeNode()]);
+const [[rowId, [[firstId], [secondId]]], [galleryId, [[aId], [bId], [cId]]], [boxId], [plainId], [framedId]] = await ids();
 await fill([firstId, secondId, aId, bId, cId], ["One", "Two", "A", "B", "C"]);
-await holds([rowNode("One", "Two"), galleryNode("A", "B", "C"), boxNode()]);
+await holds([rowNode("One", "Two"), galleryNode("A", "B", "C"), boxNode(), badgeNode(), badgeNode()]);
 
 // The row: the flex layout's classes and styles on the row itself, which holds its blocks.
 const rowInEditor = await canvasElement(`[data-block="${rowId}"]`);
@@ -383,13 +395,45 @@ for (const [support, names] of Object.entries(sides)) {
 }
 // The spacing that those controls set, with the theme's spacing presets.
 await page.evaluate(({ id, style }) => window.wp.data.dispatch("core/block-editor").updateBlockAttributes(id, { style }), { id: boxId, style: boxStyle });
-await holds([rowNode("One", "Two"), galleryNode("A", "B", "C"), boxNode(boxStyle)]);
+await holds([rowNode("One", "Two"), galleryNode("A", "B", "C"), boxNode(boxStyle), badgeNode(), badgeNode()]);
+
+// The badges: the Styles panel lists the block's styles by label, with the default one chosen while the block has no
+// is-style- class (getActiveStyle); choosing the framed style adds is-style-framed (replaceActiveStyle in
+// packages/block-editor/src/components/block-styles at the pinned Gutenberg).
+/** The Styles panel's buttons, each with its label and whether it is the chosen style. */
+function styleButtons(panel) {
+  return panel
+    .locator(".block-editor-block-styles__item")
+    .evaluateAll((buttons) => buttons.map((button) => ({ label: button.textContent.trim(), chosen: button.getAttribute("aria-current") })));
+}
+const badgePanel = await inspector(framedId, "Styles");
+await badgePanel.locator(".block-editor-block-styles__item").first().waitFor({ state: "visible", timeout: 15_000 });
+const stylesBefore = await styleButtons(badgePanel);
+assert.deepEqual(stylesBefore, [
+  { label: "Plain", chosen: "true" },
+  { label: "Framed", chosen: "false" },
+]);
+await badgePanel.locator(".block-editor-block-styles__item", { hasText: "Framed" }).click();
+await holds([rowNode("One", "Two"), galleryNode("A", "B", "C"), boxNode(boxStyle), badgeNode(), badgeNode("is-style-framed")]);
+const stylesAfter = await styleButtons(badgePanel);
+assert.deepEqual(stylesAfter, [
+  { label: "Plain", chosen: "false" },
+  { label: "Framed", chosen: "true" },
+]);
+const badgeClasses = {
+  plain: (await canvasElement(`[data-block="${plainId}"]`)).classes.filter((name) => name.startsWith("is-style-")),
+  framed: (await canvasElement(`[data-block="${framedId}"]`)).classes.filter((name) => name.startsWith("is-style-")),
+};
+// The editor's element also carries is-style-framed-<clientId>: the block style variation hook adds it for every block
+// with a registered style's class, to scope theme.json variation styles (useBlockProps in
+// packages/block-editor/src/hooks/block-style-variation.js); it is not stored.
+assert.deepEqual(badgeClasses, { plain: [], framed: ["is-style-framed", `is-style-framed-${framedId}`] });
 
 const postId = await publish();
 const post = await save(postId);
-assert.equal(post.content, `${rowContent}\n\n${galleryContent}\n\n${boxContent}`);
+assert.equal(post.content, `${rowContent}\n\n${galleryContent}\n\n${boxContent}\n\n${plainBadge}\n\n${framedBadge}`);
 await openEditor(`/wp-admin/post.php?post=${postId}&action=edit`);
-await holds([rowNode("One", "Two"), galleryNode("A", "B", "C"), boxNode(boxStyle)]);
+await holds([rowNode("One", "Two"), galleryNode("A", "B", "C"), boxNode(boxStyle), badgeNode(), badgeNode("is-style-framed")]);
 
 // The public page.
 const html = await publicPage(post.link);
@@ -424,6 +468,8 @@ assert.ok(
   `the page lacks the gallery's layout rule: ${rulesOf(galleryContainer)}`,
 );
 assert.ok(html.includes(boxHtml), `the page lacks the box: ${html.match(/<p class="wp-block-typed-supports-box[^>]*>/)}`);
+const pageBadges = html.match(/<span class="wp-block-typed-supports-badge[^"]*">Badge<\/span>/g);
+assert.deepEqual(pageBadges, ['<span class="wp-block-typed-supports-badge badge">Badge</span>', framedBadgeHtml]);
 
 assert.deepEqual(pageErrors, [], "the editor raised page errors");
 assert.deepEqual(consoleMessages, [], "the console logged errors or warnings");
@@ -437,6 +483,7 @@ fs.writeFileSync(
     rowControls,
     galleryWidths: widths,
     spacingControls: sides,
+    styles: { before: stylesBefore, after: stylesAfter, classes: badgeClasses },
     rowContainer,
     galleryContainer,
     outcome: "passed",

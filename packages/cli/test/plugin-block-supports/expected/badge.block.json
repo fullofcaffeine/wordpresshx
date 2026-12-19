@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/block.json",
+  "apiVersion": 3,
+  "name": "typed-supports/badge",
+  "title": "Styled badge",
+  "category": "design",
+  "textdomain": "typed-supports",
+  "attributes": {
+    "text": {
+      "type": "string",
+      "default": "Badge"
+    }
+  },
+  "styles": [
+    {
+      "name": "plain",
+      "label": "Plain",
+      "isDefault": true
+    },
+    {
+      "name": "framed",
+      "label": "Framed"
+    }
+  ],
+  "editorScript": "file:../../editor/editor.js"
+}

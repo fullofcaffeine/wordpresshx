@@ -95,6 +95,20 @@ blocks, on a dynamic block, or on a block whose save view writes its blocks in
 an element without a class, in one whose class the block's own class
 contains, or with props the compiler cannot read.
 
+shop.StylesSite declares block styles on a static rack and a dynamic banner
+(single-quoted, with `isDefault: false`, and a default named `default`); the
+test checks each block.json's `styles` against hand-written expectations. The
+`shop.Styles*` entry points each fail with one positioned error: a name with a
+space, ending with `-`, with `--` before a digit, starting with `default`, or
+`default` on a style that is not the default, a name written twice, two
+defaults, a CSS key, a misspelt key, a key set twice (once quoted), a style
+without a label, a name or a label that is not a string literal (the label
+translated with `tr`), a single-quoted label with `$`, a label of only a space
+or with a line break, an `isDefault` that is not `true` or `false`, styles
+that are not an array literal (a stylesheet's path), a style that is not an
+object literal, an empty list, and styles on a block whose
+`supports.customClassName` is `false`.
+
 The compiles share Haxe compile servers, as `wphx dev` does, a fresh one for
 each batch of compiles.
 """
@@ -602,6 +616,136 @@ NEGATIVE_CASES.update(
             "without a class, and WordPress finds the element that gets the layout classes by its class. Fix: Give the "
             "element a class, as in `InnerBlocksProps.save(props, {className: \"tray__items\"})`.",
         ),
+        # Block styles (block.json's styles): a name that becomes the is-style-<name> class, a label, one default.
+        # The rules on names follow how the pinned Gutenberg and WordPress 7.0 read is-style- classes (BlockStyles.hx).
+        "shop.StylesName": (
+            "shop/StylesName.hx",
+            14,
+            "WPX6035: `styles` names a style `Framed box`, which is not a plain class name: WordPress adds "
+            "`is-style-<name>` to the block's class and to CSS selectors as it is. Fix: Write ASCII letters, digits, `-` "
+            "and `_` only, as in `framed-box`.",
+        ),
+        "shop.StylesTrailingDash": (
+            "shop/StylesTrailingDash.hx",
+            14,
+            "WPX6035: `styles` names a style `framed-`, which ends with `-`: WordPress reads `is-style-framed-` as the "
+            "style `framed`, so a theme's styles for it in theme.json (`styles.blocks.<block>.variations.<name>`) would not "
+            "apply. Fix: Remove the last `-`, as in `framed`.",
+        ),
+        "shop.StylesNumbered": (
+            "shop/StylesNumbered.hx",
+            14,
+            "WPX6035: `styles` names a style `framed--2`, which has `--` before a digit: WordPress writes its own "
+            "theme.json classes in that form and would mistake this one for one of them, so a theme's styles for it in "
+            "theme.json (`styles.blocks.<block>.variations.<name>`) would not apply. Fix: Write one `-`, as in `framed-2`.",
+        ),
+        "shop.StylesDefaultPrefix": (
+            "shop/StylesDefaultPrefix.hx",
+            14,
+            "WPX6035: `styles` names a style `default-dark`: WordPress reads a class that starts with `is-style-default` "
+            "as no style, so a theme's styles for it in theme.json (`styles.blocks.<block>.variations.<name>`) would not "
+            "apply. Fix: Start the name with another word, as in `dark`.",
+        ),
+        "shop.StylesDefaultName": (
+            "shop/StylesDefaultName.hx",
+            14,
+            "WPX6035: `styles` names a style `default` that is not the default style: the editor and WordPress take "
+            "`is-style-default` for no style. Fix: Write `isDefault: true` on it, or name it another word.",
+        ),
+        "shop.StylesTwice": (
+            "shop/StylesTwice.hx",
+            16,
+            "WPX6035: `styles` names the style `framed` twice. Fix: Remove one of them, or rename one.",
+        ),
+        "shop.StylesTwoDefaults": (
+            "shop/StylesTwoDefaults.hx",
+            16,
+            "WPX6035: `styles` makes both `plain` and `boxed` the default style, but a block has only one. Fix: Keep "
+            "`isDefault: true` on one of them.",
+        ),
+        "shop.StylesKey": (
+            "shop/StylesKey.hx",
+            15,
+            "WPX6035: A block style has no `inlineStyle`: block.json's styles take only `name`, `label` and `isDefault`. "
+            "Fix: Remove `inlineStyle`, and put the style's CSS in the block's `style` stylesheet under "
+            "`.wp-block-shop-rack.is-style-framed`.",
+        ),
+        "shop.StylesTypo": (
+            "shop/StylesTypo.hx",
+            14,
+            "WPX6035: A block style has no `lable`: block.json's styles take only `name`, `label` and `isDefault`. Fix: "
+            "Remove `lable`, or rename it to `name`, `label` or `isDefault`.",
+        ),
+        "shop.StylesKeyTwice": (
+            "shop/StylesKeyTwice.hx",
+            14,
+            "WPX6035: A block style sets `name` twice. Fix: Remove one of them.",
+        ),
+        "shop.StylesNoLabel": (
+            "shop/StylesNoLabel.hx",
+            14,
+            "WPX6035: A block style needs a `name` and a `label`. Fix: Write `{name: \"framed\", label: \"Framed\"}`.",
+        ),
+        "shop.StylesNameValue": (
+            "shop/StylesNameValue.hx",
+            14,
+            "WPX6035: A block style's `name` is `\"fra\" + \"med\"`, not a non-empty string literal. Fix: Write it in the "
+            "declaration, as in `name: \"framed\"`.",
+        ),
+        "shop.StylesLabelValue": (
+            "shop/StylesLabelValue.hx",
+            14,
+            "WPX6035: A block style's `label` is `tr(\"Framed\")`, not a non-empty string literal. Fix: Write the text "
+            "in double quotes, as in `label: \"Framed\"`. WordPress translates block.json labels itself, so `tr` is not "
+            "needed.",
+        ),
+        "shop.StylesInterpolated": (
+            "shop/StylesInterpolated.hx",
+            14,
+            "WPX6035: A block style's `label` is `'$label'`, a single-quoted string with `$`, which Haxe reads as "
+            "interpolation. Fix: Write it in double quotes.",
+        ),
+        "shop.StylesBlankLabel": (
+            "shop/StylesBlankLabel.hx",
+            14,
+            "WPX6035: A block style's `label` is `\" \"`: the Styles panel shows it, so it needs a word and no control "
+            "character. Fix: Write the label, as in `label: \"Framed\"`.",
+        ),
+        "shop.StylesLabelControl": (
+            "shop/StylesLabelControl.hx",
+            14,
+            "WPX6035: A block style's `label` is `\"Framed\\n\"`: the Styles panel shows it, so it needs a word and no "
+            "control character. Fix: Write the label, as in `label: \"Framed\"`.",
+        ),
+        "shop.StylesDefaultValue": (
+            "shop/StylesDefaultValue.hx",
+            14,
+            "WPX6035: A block style's `isDefault` is `1`, not `true` or `false`. Fix: Write `isDefault: true`, or leave "
+            "it out.",
+        ),
+        "shop.StylesNotArray": (
+            "shop/StylesNotArray.hx",
+            14,
+            "WPX6035: `styles` is `\"assets/rack.css\"`, not an array literal. Fix: Write `styles: [{name: \"plain\", "
+            "label: \"Plain\", isDefault: true}, ...]`. For the block's stylesheet, write `style: \"assets/rack.css\"`.",
+        ),
+        "shop.StylesNotObject": (
+            "shop/StylesNotObject.hx",
+            14,
+            "WPX6035: A block style is `\"framed\"`, not an object literal. Fix: Write `{name: \"framed\", label: "
+            "\"Framed\"}`.",
+        ),
+        "shop.StylesEmpty": (
+            "shop/StylesEmpty.hx",
+            14,
+            "WPX6035: `styles` is empty, so the block has no style to choose. Fix: Name the styles, or remove `styles`.",
+        ),
+        "shop.StylesNoClassName": (
+            "shop/StylesNoClassName.hx",
+            15,
+            "WPX6035: `styles` needs the block's `className` attribute, which `supports: {customClassName: false}` "
+            "removes, so a chosen style is not saved. Fix: Remove `customClassName: false`, or remove `styles`.",
+        ),
         "shop.NestedTemplateEntry": (
             "shop/editor/TemplateEntryViews.hx",
             13,
@@ -611,7 +755,7 @@ NEGATIVE_CASES.update(
     }
 )
 
-# Entry points that must compile, with the block.json relations and supports they write: a deprecation that reuses the current save
+# Entry points that must compile, with the block.json relations, supports and styles they write: a deprecation that reuses the current save
 # view, which still saves the current form, and an edit view that passes empty options; and a shelf whose empty
 # allowedBlocks stays empty in block.json and admits the books of its template, whose parent names it.
 COMPILING_CASES: dict[str, dict[str, dict[str, object]]] = {
@@ -621,6 +765,12 @@ COMPILING_CASES: dict[str, dict[str, dict[str, object]]] = {
     # ancestor, and given a book in a rack's template; the banner's render function takes no BlockContent, and its edit
     # view shows no inner blocks.
     "shop.NestedDynamicContent": {"book": {"parent": ["shop/crate"]}, "bookmark": {"ancestor": ["shop/crate"]}},
+    # Block styles as block.json writes them (schemas/json/block.json: name, label, isDefault), in the order written and
+    # with isDefault only on the default style, for a static rack and a dynamic banner with single-quoted strings.
+    "shop.StylesSite": {
+        "rack": {"styles": [{"name": "plain", "label": "Plain", "isDefault": True}, {"name": "framed_box-2", "label": "Framed box"}]},
+        "banner": {"styles": [{"name": "wide", "label": "Wide"}, {"name": "default", "label": "Default", "isDefault": True}]},
+    },
     # Typed supports as block.json writes them, hand-written from the pinned schema (schemas/json/block.json): the layout's
     # type and its properties under "default", its allow settings beside it, and spacing sides or axes as arrays.
     "shop.SupportsSite": {
@@ -985,7 +1135,9 @@ def main() -> None:
                 for directory, relations in expected_relations.items():
                     path = scratch / entry_point / "metadata/blocks" / directory / "block.json"
                     metadata = json.loads(path.read_text(encoding="utf-8"))
-                    found = {key: metadata[key] for key in ("parent", "ancestor", "allowedBlocks", "supports") if key in metadata}
+                    found = {
+                        key: metadata[key] for key in ("parent", "ancestor", "allowedBlocks", "supports", "styles") if key in metadata
+                    }
                     if found != relations:
                         raise SystemExit(f"{entry_point}: block.json of shop/{directory} has {found}, expected {relations}")
         cases = list(NEGATIVE_CASES)
