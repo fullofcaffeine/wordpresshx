@@ -15,7 +15,7 @@ import wordpresshx.plan.ThemePlanCodec;
 #end
 
 /**
-	The compile-time side of `WordPress.theme` and `Template.of`: it checks
+	The compile-time side of `WordPress.theme` and `Templates.of`: it checks
 	the declaration where it is written and records the theme plan that wphx
 	builds the theme from.
 
@@ -44,7 +44,7 @@ class ThemeDeclaration {
 	/** Non-null only while `WordPress.theme` types its `templates` entries. */
 	static var templateCollection:Null<Array<ThemeTemplate>> = null;
 
-	static inline final TEMPLATE_EXAMPLE = "Template.of(Index, Listing.render)";
+	static inline final TEMPLATE_EXAMPLE = "Templates.of(Index, Listing.render)";
 	static inline final RECORD_EXAMPLE = "typedef Entry = {final title:String; final content:PostContent;}";
 	static final THEME_OPTIONS = [
 		"name",
@@ -223,13 +223,13 @@ class ThemeDeclaration {
 					continue;
 				}
 			}
-			PluginErrors.ListEntryNotDeclaration.fail("`templates` entry `" + PluginError.quote(ExprTools.toString(entry)) + "` is not a `Template.of` call",
+			PluginErrors.ListEntryNotDeclaration.fail("`templates` entry `" + PluginError.quote(ExprTools.toString(entry)) + "` is not a `Templates.of` call",
 				TEMPLATE_EXAMPLE, entry.pos);
 		}
 		return templates;
 	}
 
-	/** One `Template.of(slot, render)` call, checked where it is written. */
+	/** One `Templates.of(slot, render)` call, checked where it is written. */
 	public static function collectTemplate(slotExpr:Null<Expr>, renderExpr:Null<Expr>):Expr {
 		final marker = macro wordpresshx.WordPress.TemplateRegistration.collected;
 		if (WordPress.isDisplayRequest()) {
@@ -239,11 +239,11 @@ class ThemeDeclaration {
 		final position = Context.currentPos();
 		final templates = templateCollection;
 		if (templates == null) {
-			PluginErrors.TemplateOutsideList.fail("`Template.of` is called outside the `templates` of `WordPress.theme`, so it adds no template", position);
+			PluginErrors.TemplateOutsideList.fail("`Templates.of` is called outside the `templates` of `WordPress.theme`, so it adds no template", position);
 		}
-		WordPress.refuseEmptyCall("Template.of", [slotExpr, renderExpr], TEMPLATE_EXAMPLE);
+		WordPress.refuseEmptyCall("Templates.of", [slotExpr, renderExpr], TEMPLATE_EXAMPLE);
 		if (slotExpr == null || renderExpr == null || WordPress.isNullLiteral(renderExpr)) {
-			PluginErrors.ListEntryNotDeclaration.fail("`Template.of` names a slot but no render function", TEMPLATE_EXAMPLE, position);
+			PluginErrors.ListEntryNotDeclaration.fail("`Templates.of` names a slot but no render function", TEMPLATE_EXAMPLE, position);
 		}
 		final slot = slotOf(slotExpr);
 		for (existing in templates) {
@@ -253,11 +253,11 @@ class ThemeDeclaration {
 					slot.name, slotExpr.pos);
 			}
 		}
-		templates.push({slot: slot.slot, render: render(renderExpr, "`Template.of(" + slot.name + ")` render function", slot.slot)});
+		templates.push({slot: slot.slot, render: render(renderExpr, "`Templates.of(" + slot.name + ")` render function", slot.slot)});
 		return marker;
 	}
 
-	/** The slot of a `Template.of` call: a `TemplateSlot` constructor written in place. */
+	/** The slot of a `Templates.of` call: a `TemplateSlot` constructor written in place. */
 	static function slotOf(expression:Expr):{slot:ThemeSlot, name:String} {
 		final written = PluginError.quote(ExprTools.toString(expression));
 		final typed = try {
@@ -545,7 +545,7 @@ class ThemeDeclaration {
 						} else if (!request && here != null && places.indexOf(here) >= 0) {
 							"the post record, the first parameter";
 						} else {
-							"a " + [for (place in places) "`Template.of(" + place + ", ...)`"].join(" or ") + " function";
+							"a " + [for (place in places) "`Templates.of(" + place + ", ...)`"].join(" or ") + " function";
 						};
 						PluginErrors.TemplateFieldElsewhere.fail("Field `" + field.name + "` of `" + shown + "` is " + kind + listed(places, "and")
 							+ (places.length == 1 ? " reads, " : " read, ") + among,

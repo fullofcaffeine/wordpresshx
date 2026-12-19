@@ -6,5 +6,5 @@ import wordpresshx.WordPress;
 
 /** A misspelt post field. */
 final class TemplateFieldUnknown {
-	public static final definition = WordPress.theme({templates: [Template.of(Index, ThemeIndex.render), Template.of(Single, ThemeTypo.render)]});
+	public static final definition = WordPress.theme({templates: [Templates.of(Index, ThemeIndex.render), Templates.of(Single, ThemeTypo.render)]});
 }

@@ -286,6 +286,14 @@ NEGATIVE_CASES.update(
             "WPX6136: `Template.block` is outside the `template` of `InnerBlocksProps.edit`, so it places no block. Fix: Move "
             "it into `InnerBlocksProps.edit(props, BlockProps.edit({}), {template: [...]})`.",
         ),
+        # Gutenberg's Template.block written in the module of the block metadata, which imports wordpresshx.WordPress:
+        # Gutenberg's own error, so `Template` there is Gutenberg's type, not one of the project API.
+        "shop.NestedTemplateMetadata": (
+            "shop/NestedTemplateMetadata.hx",
+            26,
+            "WPX6136: `Template.block` is outside the `template` of `InnerBlocksProps.edit`, so it places no block. Fix: Move "
+            "it into `InnerBlocksProps.edit(props, BlockProps.edit({}), {template: [...]})`.",
+        ),
         "shop.NestedCoreAttributes": (
             "shop/editor/CoreAttributesViews.hx",
             14,
@@ -367,7 +375,7 @@ NEGATIVE_CASES.update(
         # neither whose inner blocks a view shows nor which block a reference names.
         "shop.NestedShared": (
             "shop/editor/RackViews.hx",
-            14,
+            16,
             "WPX6141: `InnerBlocksProps.edit` takes the props of `shop.editor.Rack`, which is the attributes class of two blocks, "
             "`shop/rack` and `shop/other-rack`, so it does not tell whose inner blocks these are. Fix: Give each block its own "
             "attributes class.",
@@ -381,7 +389,7 @@ NEGATIVE_CASES.update(
         # The earlier saved form's save view writes inner blocks; the current one does not, so the post loses them.
         "shop.NestedDeprecatedSave": (
             "shop/editor/RackViews.hx",
-            14,
+            16,
             "WPX6138: `shop/rack` shows inner blocks in its edit view, but no save view calls `InnerBlocksProps.save` with its "
             "props, so saving the post drops them. Fix: Spread `InnerBlocksProps.save(props, BlockProps.save({}))` on the "
             "element of its save view that holds them.",

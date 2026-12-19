@@ -1900,15 +1900,15 @@ own names; the error message fills it in.
 | <a id="wphx7992"></a>`WPHX7992` | A post query's `term` names a taxonomy but no `slug`. | Add `slug` to `term`, such as `{example}`. |
 | <a id="wphx8001"></a>`WPHX8001` | A project declares both `WordPress.plugin` and `WordPress.theme`. | Remove `WordPress.plugin` or `WordPress.theme`, and build the other in its own project. |
 | <a id="wphx8002"></a>`WPHX8002` | A project declares `WordPress.theme` twice. | Remove this `WordPress.theme` call. |
-| <a id="wphx8003"></a>`WPHX8003` | A theme has no `Index` template, which WordPress needs as `index.php` in every theme. | Add `Template.of(Index, {render})` to `templates`. |
-| <a id="wphx8004"></a>`WPHX8004` | Two templates of a theme fill the same place of the template hierarchy. | Remove one of the two `Template.of({slot}, ...)` entries. |
+| <a id="wphx8003"></a>`WPHX8003` | A theme has no `Index` template, which WordPress needs as `index.php` in every theme. | Add `Templates.of(Index, {render})` to `templates`. |
+| <a id="wphx8004"></a>`WPHX8004` | Two templates of a theme fill the same place of the template hierarchy. | Remove one of the two `Templates.of({slot}, ...)` entries. |
 | <a id="wphx8005"></a>`WPHX8005` | A template's slot is a variable or an expression, not a `TemplateSlot` constructor. | Write the constructor itself, such as `{example}`. |
 | <a id="wphx8006"></a>`WPHX8006` | A template, header or footer function does not take the values its place gives. | Take {choice}. |
 | <a id="wphx8007"></a>`WPHX8007` | A field of a template record is not a value that the template can read from WordPress. | Rename `{field}` to `{name}`, or remove it. |
 | <a id="wphx8008"></a>`WPHX8008` | A field of a template record has another type than the value WordPress gives under its name. | Change the type of `{field}` to `{type}`. |
 | <a id="wphx8009"></a>`WPHX8009` | A template record is not a typedef of required `final` fields. | Declare the record as a typedef of `final` fields, such as `{example}`. |
 | <a id="wphx8010"></a>`WPHX8010` | The `stylesheet` of a theme is not a `.css` file in one of the project's asset roots. | Set `stylesheet` to the path of a `.css` file in an asset root, such as `{example}`. |
-| <a id="wphx8011"></a>`WPHX8011` | `Template.of` is called outside the `templates` of `WordPress.theme`. | Move this `Template.of` call into the `templates` array of `WordPress.theme`. |
+| <a id="wphx8011"></a>`WPHX8011` | `Templates.of` is called outside the `templates` of `WordPress.theme`. | Move this `Templates.of` call into the `templates` array of `WordPress.theme`. |
 | <a id="wphx8012"></a>`WPHX8012` | A template, header or footer function is outside the markup package. | Move `{function}` into `{markup}`. |
 | <a id="wphx8013"></a>`WPHX8013` | A template's slot is not one of the `TemplateSlot` constructors. | Use {use} instead of `{slot}`. |
 | <a id="wphx8014"></a>`WPHX8014` | A field of a template record is a value that WordPress gives at another place of the theme, not at this one. | Move `{field}` to {place}, or remove it. |
@@ -6357,13 +6357,13 @@ final class Site {
         header: SiteHeader.render,
         footer: SiteFooter.render,
         templates: [
-            Template.of(Index, Listing.render),
-            Template.of(Single, Article.render),
-            Template.of(Page, PageView.render),
-            Template.of(Archive, ArchiveView.render),
-            Template.of(FrontPage, FrontView.render),
-            Template.of(Search, SearchView.render),
-            Template.of(NotFound, MissingView.render)
+            Templates.of(Index, Listing.render),
+            Templates.of(Single, Article.render),
+            Templates.of(Page, PageView.render),
+            Templates.of(Archive, ArchiveView.render),
+            Templates.of(FrontPage, FrontView.render),
+            Templates.of(Search, SearchView.render),
+            Templates.of(NotFound, MissingView.render)
         ]
     });
 }
@@ -6400,7 +6400,7 @@ since 6.1, and the default is `Update URI: false`.
 
 ### Templates and their records
 
-`Template.of(slot, render)` fills one place of WordPress's template
+`Templates.of(slot, render)` fills one place of WordPress's template
 hierarchy. The slot is a `TemplateSlot` constructor, not a file name, so a
 misspelt template file, which WordPress would silently ignore, cannot be
 written. WordPress picks the template for each request; a request whose slot
@@ -6522,7 +6522,7 @@ archive or `pagination` in a post record, whose fix says where to move it
 of another type (`WPHX8008`), a field that is not a required `final` field
 (`WPHX8009`), a
 stylesheet that is not a `.css` file in an asset root (`WPHX8010`),
-`Template.of` outside `templates` (`WPHX8011`), and a function outside the
+`Templates.of` outside `templates` (`WPHX8011`), and a function outside the
 markup package (`WPHX8012`). The reflaxe.php compile checks each function
 against the recorded plan again, as for a plugin's render functions.
 

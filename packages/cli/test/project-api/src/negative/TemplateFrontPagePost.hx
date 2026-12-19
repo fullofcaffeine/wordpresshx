@@ -8,8 +8,8 @@ import wordpresshx.WordPress;
 final class TemplateFrontPagePost {
 	public static final definition = WordPress.theme({
 		templates: [
-			Template.of(Index, ThemeIndex.render),
-			Template.of(FrontPage, ThemeSingle.render)
+			Templates.of(Index, ThemeIndex.render),
+			Templates.of(FrontPage, ThemeSingle.render)
 		]
 	});
 }

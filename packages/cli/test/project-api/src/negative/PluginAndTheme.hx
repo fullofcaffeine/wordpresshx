@@ -6,5 +6,5 @@ import wordpresshx.WordPress;
 /** One project, one deployable. */
 final class PluginAndTheme {
 	public static final plugin = WordPress.plugin();
-	public static final theme = WordPress.theme({templates: [Template.of(Index, ThemeIndex.render)]});
+	public static final theme = WordPress.theme({templates: [Templates.of(Index, ThemeIndex.render)]});
 }

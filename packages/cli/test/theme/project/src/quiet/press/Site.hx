@@ -18,13 +18,13 @@ final class Site {
 		header: SiteHeader.render,
 		footer: SiteFooter.render,
 		templates: [
-			Template.of(Index, Listing.render),
-			Template.of(Single, Article.render),
-			Template.of(Page, PageView.render),
-			Template.of(Archive, ArchiveView.render),
-			Template.of(FrontPage, FrontView.render),
-			Template.of(Search, SearchView.render),
-			Template.of(NotFound, MissingView.render)
+			Templates.of(Index, Listing.render),
+			Templates.of(Single, Article.render),
+			Templates.of(Page, PageView.render),
+			Templates.of(Archive, ArchiveView.render),
+			Templates.of(FrontPage, FrontView.render),
+			Templates.of(Search, SearchView.render),
+			Templates.of(NotFound, MissingView.render)
 		]
 	});
 }

@@ -439,7 +439,7 @@ typedef ThemeOptions = {
 	@:optional final footer:haxe.Constraints.Function;
 
 	/**
-		The templates, each one `Template.of(slot, render)` call. `Index` is
+		The templates, each one `Templates.of(slot, render)` call. `Index` is
 		required: WordPress needs `index.php` in every theme.
 	**/
 	@:optional final templates:Array<TemplateRegistration>;
@@ -447,7 +447,7 @@ typedef ThemeOptions = {
 
 /** Compile-time marker for one collected `templates` entry. */
 final class TemplateRegistration {
-	/** The value every `Template.of` call expands to; never emitted. */
+	/** The value every `Templates.of` call expands to; never emitted. */
 	@:noCompletion public static final collected:TemplateRegistration = null;
 
 	function new() {}
@@ -458,13 +458,13 @@ final class TemplateRegistration {
 
 	```haxe
 	templates: [
-		Template.of(Index, Listing.render),
-		Template.of(Single, Article.render),
-		Template.of(NotFound, Missing.render)
+		Templates.of(Index, Listing.render),
+		Templates.of(Single, Article.render),
+		Templates.of(NotFound, Missing.render)
 	]
 	```
 **/
-final class Template {
+final class Templates {
 	/**
 		The template of one hierarchy slot. `render` is a public static
 		function of the markup package that returns `ServerMarkup` and takes
