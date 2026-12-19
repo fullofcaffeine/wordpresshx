@@ -18,13 +18,14 @@ import wordpresshx.plan.PluginPlan;
 	Prints the post type methods for two post types, as the CLI's generator
 	writes them into PrivateBridge.php, then their native registration, as
 	it writes register-adapters.php. `probe_task` has a menu icon, an
-	archive, and six meta values: a `String` and a `Bool` that typed Haxe
+	archive, and seven meta values: a `String` and a `Bool` that typed Haxe
 	methods sanitize, an `Int` that also needs `manage_options`, with a
 	negative default, an `Int` that a typed Haxe method sanitizes, a
 	`String` that a typed Haxe method sanitizes and that also needs
-	`manage_options`, and a `Bool` that also needs it, with the default
-	`true`; the three that need it give the type a filter of its REST
-	updates. `probe_note` is hierarchical, supports no editor feature and
+	`manage_options`, a `Bool` that also needs it, with the default
+	`true`, and a `String` that needs it too, whose default ` nobody ` the
+	Haxe method that trims would change; the four that need it give the
+	type a filter of its REST updates. `probe_note` is hierarchical, supports no editor feature and
 	has no meta. The taxonomy `probe_topic` is hierarchical and attached to
 	`probe_task` and core's posts, and `probe_label` is flat and attached to
 	`probe_note`. Then the same for a plugin whose only content is the
@@ -50,7 +51,8 @@ final class PrintContent {
 				meta("estimate", "_probe_plugin_estimate", "Estimate", IntMeta(-1), null, "manage_options", 6),
 				meta("points", "_probe_plugin_points", "Points", IntMeta(0), callback("scorePoints", HookInt, 12), null, 7),
 				meta("owner", "_probe_plugin_owner", "Owner", StringMeta("nobody"), callback("cleanDue", HookString, 4), "manage_options", 8),
-				meta("approved", "_probe_plugin_approved", "Approved", BoolMeta(true), null, "manage_options", 9)
+				meta("approved", "_probe_plugin_approved", "Approved", BoolMeta(true), null, "manage_options", 9),
+				meta("reviewer", "_probe_plugin_reviewer", "Reviewer", StringMeta(" nobody "), callback("cleanDue", HookString, 4), "manage_options", 10)
 			],
 			location: range("src/probe/Site.hx", 6, 4, 9, 6)
 		};

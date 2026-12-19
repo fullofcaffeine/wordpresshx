@@ -5274,28 +5274,39 @@ is a compile error. `update_post_meta` and the other meta functions write
 without asking any auth callback, as in any WordPress plugin.
 
 **A value that did not change.** WordPress's REST API skips the check for a
-value equal to a stored row. A post that stores no row for a field reads the
-field's default, and the block editor sends every meta value of the post
-when it saves one of them, at the value it read. So for a post type with a
-field in `auth`, wphx also adds a filter on `rest_pre_insert_<name>`, which
-WordPress runs for a REST update after its permission check and before it
-saves the post. For each field in `auth`, the filter leaves out of the
-request's meta a value only when all of these hold:
+value that would store what the post's stored row holds: the value
+sanitized as the REST API sanitizes it (the schema's sanitizing, then the
+meta's sanitize callback), as text, against the row. A post that stores no
+row for a field shows the field's registered default instead. And the block
+editor sends every meta value of the post, at the value it read, whenever it
+saves a change to any of them: core-data merges each meta edit into the
+whole `meta` object (`mergedEdits: {meta: true}` in Gutenberg's
+`packages/core-data/src/entities.js`); this is not checked in a browser yet.
+So for a post type with a field in `auth`, wphx also adds a filter on
+`rest_pre_insert_<name>`, which WordPress runs for a REST update after its
+permission check and before it saves the post. For each field in `auth`, the
+filter leaves a value out of the request's meta only when all of these hold:
 
 - the user may not write it (`edit_post_meta`, as the REST API asks);
 - the post stores no row for it;
 - the value passes the field's REST schema;
-- the value equals what the post reads, the default, when both are compared
-  as WordPress compares a value with a stored row: sanitized, then as text.
+- the value, sanitized as above and as text, equals the default as a row
+  would hold it (`'1'` or `'0'` for a `Bool`, the decimal text of an `Int`).
 
-A user without the capability may then save a post with the value they read,
-and nothing is stored for that field. Any other value is still refused with
-`rest_cannot_update`, also the default sent over a stored row that holds
-another value (such as a value that someone else saved after the user read
-it). A REST create is not filtered: its post has no ID yet, so the default
-of a field that the user may not write is still refused there. A user who
-may write a field stores what they send, the default too, because the REST
-API writes every value the request holds.
+That is WordPress's own test with the default in place of the row. So a
+value that the field's sanitize method turns into the default (such as the
+default with spaces around it, for a method that trims) is left out too, as
+WordPress would not write it over a row that held the default; and a
+default that the field's own sanitize method would change is never left
+out, so sending it is refused as before. A user without the capability may
+then save a post with the values they read, and nothing is stored for that
+field. Every other value is still refused with `rest_cannot_update`, also
+the default sent over a stored row that holds another value (such as a value
+that someone else saved after the user read it). A REST create is not
+filtered: its post has no ID yet, so the default of a field that the user
+may not write is still refused there. A user who may write a field stores
+what they send, the default too, because the REST API writes every value
+the request holds.
 
 **What may be stored.** Every meta value has a generated
 `sanitize_callback`. A value of the field's type goes through the Haxe method

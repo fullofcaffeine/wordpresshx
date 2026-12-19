@@ -73,15 +73,19 @@ import wordpresshx.plan.PluginPlanRules;
 	filter on `rest_pre_insert_<type>` (`meta_rest_unchanged_<type>`),
 	which WordPress runs for a REST update after the permission check and
 	before it saves the post. The REST API skips the auth check for a value
-	equal to a stored row (WP_REST_Meta_Fields::update_meta_value); a post
-	without a row reads the default instead, and the block editor sends
-	every meta value it read. So for each such value the filter leaves the
-	value out of the request's meta only when the user may not write it
-	(`edit_post_meta`, as the REST API asks), the post stores no row, the
-	value passes the field's REST schema, and it equals what the post reads
-	when both are compared as WordPress compares a value with a stored row:
-	sanitized (the schema's sanitizing, then `sanitize_meta`) and as text.
-	It writes nothing. A create has no post ID yet and is left as it is.
+	that would store what the stored row holds
+	(WP_REST_Meta_Fields::is_meta_value_same_as_stored_value: the value
+	sanitized, then as text, against the row's text); for a post without a
+	row it shows the registered default instead (get_value), and the block
+	editor sends every meta value it read. So for each such value the filter
+	leaves the value out of the request's meta only when the user may not
+	write it (`edit_post_meta`, as the REST API asks), the post stores no
+	row, the value passes the field's REST schema, and the value, sanitized
+	as the REST API sanitizes it (the schema's sanitizing, then
+	`sanitize_meta`) and as text, equals the default as a row would hold it
+	(`'1'` or `'0'` for a `Bool`): WordPress's own test, with the default in
+	place of the row. It writes nothing. A create has no post ID yet and is
+	left as it is.
 **/
 class PluginContentAdapter {
 	/**
@@ -248,14 +252,18 @@ class PluginContentAdapter {
 
 	/** The REST exposure of a meta value: its type's schema, which for an `Int` also holds Haxe's range. */
 	static function restExposure(kind:PluginMetaKind):PhpExpr {
+		final range = schemaRange(kind);
+		return range.length == 0 ? PhpBool(true) : PhpLongArray([entry("schema", PhpLongArray(range))]);
+	}
+
+	/** What `restExposure` adds to the schema that WordPress makes from the meta's type: Haxe's range for an `Int`. */
+	static function schemaRange(kind:PluginMetaKind):Array<PhpArrayEntry> {
 		return switch kind {
-			case IntMeta(_): PhpLongArray([
-					entry("schema", PhpLongArray([
-						entry("minimum", PhpInt(PluginPlanRules.MIN_META_INT)),
-						entry("maximum", PhpInt(PluginPlanRules.MAX_META_INT))
-					]))
-				]);
-			case StringMeta(_) | BoolMeta(_): PhpBool(true);
+			case IntMeta(_): [
+					entry("minimum", PhpInt(PluginPlanRules.MIN_META_INT)),
+					entry("maximum", PhpInt(PluginPlanRules.MAX_META_INT))
+				];
+			case StringMeta(_) | BoolMeta(_): [];
 		};
 	}
 
@@ -382,9 +390,12 @@ class PluginContentAdapter {
 		prepared post and the `WP_REST_Request`. For each meta value in
 		`gated`, in declaration order, it leaves the value out of the
 		request's meta when the user may not write it, the post stores no row
-		for it, the value passes the field's REST schema, and it equals what
-		the post reads, both sanitized and compared as text; then it writes
-		the meta back to the request once. It returns the prepared post as
+		for it, the value passes the field's REST schema, and the value,
+		sanitized and as text, equals the default as a row would hold it
+		(`defaultText`); then it writes the meta back to the request once.
+		The default itself is not sanitized, as WordPress does not sanitize a
+		stored row before it compares, so a default that the field's Haxe
+		method would change is never left out. It returns the prepared post as
 		it was, also an earlier filter's `WP_Error`, and changes nothing for
 		a create, whose prepared post has no `ID` yet, or for a request
 		without meta.
@@ -413,21 +424,25 @@ class PluginContentAdapter {
 		for (field in gated) {
 			final key = PhpString(field.key);
 			final value = PhpArrayRead(meta, key);
-			final sanitized = (stored:PhpExpr) -> PhpCastString(PhpFunctionCall("\\sanitize_meta", [key, stored, PhpString("post"), PhpString(postType.name)]));
+			final sanitized = PhpCastString(PhpFunctionCall("\\sanitize_meta", [
+				key,
+				PhpFunctionCall("\\rest_sanitize_value_from_schema", [value, schema]),
+				PhpString("post"),
+				PhpString(postType.name)
+			]));
 			body.push(PhpLocal("schema", restSchema(field.kind)));
 			body.push(PhpIf(all([
 				PhpFunctionCall("\\array_key_exists", [key, meta]),
 				PhpNot(PhpFunctionCall("\\current_user_can", [PhpString("edit_post_meta"), postId, key])),
 				PhpBinop("===", PhpNull, PhpFunctionCall("\\get_metadata_raw", [PhpString("post"), postId, key, PhpBool(false)])),
 				PhpBinop("===", PhpBool(true), PhpFunctionCall("\\rest_validate_value_from_schema", [value, schema])),
-				PhpBinop("===", sanitized(PhpFunctionCall("\\rest_sanitize_value_from_schema", [value, schema])),
-					sanitized(PhpFunctionCall("\\get_post_meta", [postId, key, PhpBool(true)])))
+				PhpBinop("===", sanitized, PhpString(defaultText(field.kind)))
 			]), [PhpUnset(PhpArrayRead(meta, key)), PhpAssign(unchanged, PhpBool(true))]));
 		}
 		body.push(PhpIf(unchanged, [PhpExprStmt(PhpMethodCall(request, "set_param", [PhpString("meta"), meta]))]));
 		body.push(PhpReturn(prepared));
 		final keys = [for (field in gated) field.key].join(", ");
-		final summary = 'Leaves out of a REST update of a ${postType.name} each value of ${keys} that the user may not write and that equals what the post reads without a stored row.';
+		final summary = 'Leaves out of a REST update of a ${postType.name} each value of ${keys} that the user may not write and that would store the default of a post without a row.';
 		final documentation = new PhpMethodDoc(summary, [
 			new PhpDocParameter(id("prepared_post"), PhpDocType.mixed(), "The post that the REST API prepared."),
 			new PhpDocParameter(id("request"), PhpDocType.mixed(), "The REST request.")
@@ -440,17 +455,23 @@ class PluginContentAdapter {
 
 	/**
 		The part of a meta value's REST schema that WordPress validates a value
-		against: its type, and for an `Int` Haxe's range (`restExposure`).
+		against: its type, and what `restExposure` registers (`schemaRange`).
 	**/
 	static function restSchema(kind:PluginMetaKind):PhpExpr {
-		final entries = [entry("type", PhpString(metaType(kind)))];
-		switch kind {
-			case IntMeta(_):
-				entries.push(entry("minimum", PhpInt(PluginPlanRules.MIN_META_INT)));
-				entries.push(entry("maximum", PhpInt(PluginPlanRules.MAX_META_INT)));
-			case StringMeta(_) | BoolMeta(_):
-		}
-		return PhpLongArray(entries);
+		return PhpLongArray([entry("type", PhpString(metaType(kind)))].concat(schemaRange(kind)));
+	}
+
+	/**
+		The default as a stored row would hold it, the text that WordPress
+		compares a sanitized value with: `'1'` or `'0'` for a `Bool`, as the
+		sanitize callback stores it, and the decimal text of an `Int`.
+	**/
+	static function defaultText(kind:PluginMetaKind):String {
+		return switch kind {
+			case StringMeta(text): text;
+			case BoolMeta(value): value ? "1" : "0";
+			case IntMeta(value): Std.string(value);
+		};
 	}
 
 	/** A PHP condition that holds when `value` is a positive int, or the canonical decimal text of one. */

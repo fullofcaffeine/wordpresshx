@@ -30,10 +30,11 @@ permalinks, activates it, and then:
   and a core post with a topic shows none;
 - saves the task, which stores no estimate, as an editor and a contributor
   without manage_options, sending the estimate it reads (the default)
-  alone, as text, and with every other meta value, as the block editor
-  sends them: each save succeeds and stores nothing for the estimate; the
-  same default sent over another stored estimate is still refused, the
-  stored value is not, and an administrator's default is stored;
+  alone, as text, with every other meta value unchanged, and with every
+  other meta value and a change of one, as the block editor sends them:
+  each save succeeds and stores nothing for the estimate; the same default
+  sent over another stored estimate is still refused, the stored value is
+  not, and an administrator's default is stored;
 - writes meta as other PHP code would, with add_post_meta and
   update_post_meta, and asks map_meta_cap who may write each value;
 - saves a task through the REST API and from PHP, and reads what the save
@@ -61,9 +62,9 @@ validates a meta value against its schema before it writes
 (rest_validate_value_from_schema: 'rest_invalid_type', 'rest_out_of_bounds')
 and refuses a write that map_meta_cap refuses with 'rest_cannot_update',
 "Sorry, you are not allowed to edit the %s custom field.", except for a
-value equal to the stored row (which the plugin's rest_pre_insert_<type>
-filter extends to a value equal to the default for a post without a row:
-PluginContentAdapter), or, when the user
+value that would store what the stored row holds (which the plugin's
+rest_pre_insert_<type> filter extends to the default, as a row would hold
+it, for a post without a row: PluginContentAdapter), or, when the user
 may not edit the post at all, 'rest_cannot_edit', "Sorry, you are not
 allowed to edit this post.", answering 401 to a visitor and 403 to a user;
 a null value deletes the stored row, so the default reads again;
@@ -902,6 +903,19 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
         edited["title"]["rendered"] == "Write the report (saved 1, update true, due 20261231; rest create false, due 20270102, topics 1)",
         f"the editor's write showed the save callbacks as {edited['title']['rendered']!r}",
     )
+    # What the block editor sends for a change of done: every meta value of the
+    # task, the estimate at the default it shows. The change is stored; the
+    # estimate is not.
+    status, toggled = rest(base_url, "POST", task, users["editor"], {"meta": meta("2027-01-02", True, 1)})
+    stored_values = site.php(PROBE, "stored", str(created["id"]))
+    require(
+        status == 200
+        and toggled["meta"] == meta("2027-01-02", True, 1)
+        and stored_values["_task_board_done"] == {"rows": ["1"], "reads": "1"}
+        and stored_values["_task_board_estimate"] == {"rows": None, "reads": 1},
+        f"editorChangeWithDefault answered {status}: {toggled!r}, stored {stored_values!r}",
+    )
+    observed["editorChangeWithDefault"] = 200
     status, estimated = rest(base_url, "POST", task, users["administrator"], {"meta": {"_task_board_estimate": 5}})
     require(status == 200 and estimated["meta"]["_task_board_estimate"] == 5, f"the administrator's write answered {status}: {estimated!r}")
     # Over a stored row the REST API's own rule decides: the stored value is

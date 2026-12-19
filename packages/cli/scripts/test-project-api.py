@@ -7278,15 +7278,6 @@ namespace {
         return $GLOBALS['wphx_rows'][$meta_key] ?? null;
     }
 
-    /** @return mixed */
-    function get_post_meta(int $post_id, string $key = '', bool $single = false)
-    {
-        $GLOBALS['wphx_checks'][] = 'get_post_meta:' . $post_id . ',' . $key . ',' . ($single ? 'single' : 'all');
-        // What a post without a row reads: the default that register_post_meta registered.
-        $defaults = array('_probe_plugin_estimate' => -1, '_probe_plugin_owner' => 'nobody', '_probe_plugin_approved' => true);
-        return $defaults[$key];
-    }
-
     /**
      * WordPress runs the sanitize callback that register_post_meta registered for the key.
      *
@@ -7513,6 +7504,9 @@ namespace {
         'approvedDefault' => $unchanged($post(10), $update(array('_probe_plugin_approved' => true))),
         'approvedDefaultText' => $unchanged($post(10), $update(array('_probe_plugin_approved' => '1'))),
         'approvedChanged' => $unchanged($post(10), $update(array('_probe_plugin_approved' => false))),
+        // The default ' nobody ' is one that the Haxe method trims, so no value stores it.
+        'reviewerDefault' => $unchanged($post(10), $update(array('_probe_plugin_reviewer' => ' nobody '))),
+        'reviewerTrimmed' => $unchanged($post(10), $update(array('_probe_plugin_reviewer' => 'nobody'))),
         'everyValue' => $unchanged($post(10), $update(array(
             '_probe_plugin_due' => 'soon',
             '_probe_plugin_done' => false,
@@ -7607,6 +7601,7 @@ CONTENT_REGISTRATIONS = [
     content_meta("_probe_plugin_points", "integer", "Points", 0, "points", {"schema": {"minimum": -2147483648, "maximum": 2147483647}}),
     content_meta("_probe_plugin_owner", "string", "Owner", "nobody", "owner"),
     content_meta("_probe_plugin_approved", "boolean", "Approved", True, "approved"),
+    content_meta("_probe_plugin_reviewer", "string", "Reviewer", " nobody ", "reviewer"),
     # No editor feature: false, because WordPress gives an empty array title and editor.
     content_type("probe_note", True, False, "field-note", False, None, "Field notes", "Parent Field note:"),
 ]
@@ -7733,24 +7728,27 @@ def asked(key: str) -> list[str]:
 
 
 def compared(key: str) -> list[str]:
-    """After both checks and a valid value: the value sanitized, then what the post reads, sanitized."""
-    return asked(key) + [f"sanitize_meta:{key},post,probe_task", f"get_post_meta:10,{key},single", f"sanitize_meta:{key},post,probe_task"]
+    """After both checks and a valid value: the value sanitized, as the REST API sanitizes it before it compares."""
+    return asked(key) + [f"sanitize_meta:{key},post,probe_task"]
 
 
-ESTIMATE, OWNER, APPROVED = "_probe_plugin_estimate", "_probe_plugin_owner", "_probe_plugin_approved"
+ESTIMATE, OWNER, APPROVED, REVIEWER = "_probe_plugin_estimate", "_probe_plugin_owner", "_probe_plugin_approved", "_probe_plugin_reviewer"
 LEFT_OUT = ["set_param:meta"]
 
 # Hand-written from WordPress's rule for a REST meta update, which skips the
-# auth check only for a value equal to a stored row
-# (WP_REST_Meta_Fields::update_meta_value): the filter of a post type's REST
-# updates also leaves out a value equal to what a post without a row reads,
-# its default, but only for a value that needs a capability the user lacks
-# (edit_post_meta), when the post stores no row, and when the value is one
-# that the field's REST schema accepts; both sides are compared as WordPress
-# compares them, sanitized (rest_sanitize_value_from_schema, then the meta's
-# sanitize callback) and as text. Values that need no capability, a create
-# (no post ID yet), an earlier filter's error and a request without meta are
-# left as they are, without a check.
+# auth check for a value that would store what the stored row holds: the
+# value sanitized (rest_sanitize_value_from_schema, then the meta's sanitize
+# callback) and as text, against the row's text
+# (WP_REST_Meta_Fields::is_meta_value_same_as_stored_value). For a post
+# without a row the REST API shows the registered default (get_value), and
+# the filter of a post type's REST updates applies the same test with the
+# default as a row would hold it ('1' or '0' for a Bool), not sanitized, as
+# WordPress does not sanitize the row: so a default that the field's method
+# changes is never left out. It does so only for a value that needs a
+# capability the user lacks (edit_post_meta), when the post stores no row,
+# and when the field's REST schema accepts the value. Values that need no
+# capability, a create (no post ID yet), an earlier filter's error and a
+# request without meta are left as they are, without a check.
 CONTENT_FILTERED = {
     "estimateDefault": kept([], compared(ESTIMATE) + LEFT_OUT, [INT_SCHEMA]),
     # The REST API reads "-1" as the integer -1.
@@ -7764,9 +7762,13 @@ CONTENT_FILTERED = {
     # Over a stored row, WordPress's own rule decides.
     "estimateStoredRow": kept({ESTIMATE: -1}, asked(ESTIMATE)),
     "estimateWritable": kept({ESTIMATE: -1}, [f"edit_post_meta:10,{ESTIMATE}"]),
-    # The Haxe method trims both sides.
-    "ownerTrimmed": kept([], compared(OWNER) + LEFT_OUT, [{"type": "string"}], ["cleanDue( nobody )", "cleanDue(nobody)"]),
-    "ownerChanged": kept({OWNER: "somebody"}, compared(OWNER), [{"type": "string"}], ["cleanDue(somebody)", "cleanDue(nobody)"]),
+    # The Haxe method trims the value to the default, which WordPress would not write over a row of it either.
+    "ownerTrimmed": kept([], compared(OWNER) + LEFT_OUT, [{"type": "string"}], ["cleanDue( nobody )"]),
+    "ownerChanged": kept({OWNER: "somebody"}, compared(OWNER), [{"type": "string"}], ["cleanDue(somebody)"]),
+    # The post reads ' nobody ', which no value stores, as the method trims it:
+    # 'nobody' is a change, and the default itself stays for WordPress to refuse.
+    "reviewerDefault": kept({REVIEWER: " nobody "}, compared(REVIEWER), [{"type": "string"}], ["cleanDue( nobody )"]),
+    "reviewerTrimmed": kept({REVIEWER: "nobody"}, compared(REVIEWER), [{"type": "string"}], ["cleanDue(nobody)"]),
     # A Bool is compared as WordPress stores it, '1' or '0'.
     "approvedDefault": kept([], compared(APPROVED) + LEFT_OUT, [{"type": "boolean"}]),
     "approvedDefaultText": kept([], compared(APPROVED) + LEFT_OUT, [{"type": "boolean"}]),
@@ -7776,7 +7778,7 @@ CONTENT_FILTERED = {
         {"_probe_plugin_due": "soon", "_probe_plugin_done": False, "_probe_plugin_points": 0, APPROVED: False},
         compared(ESTIMATE) + compared(OWNER) + compared(APPROVED) + LEFT_OUT,
         [INT_SCHEMA, {"type": "string"}, {"type": "boolean"}],
-        ["cleanDue(nobody)", "cleanDue(nobody)"],
+        ["cleanDue(nobody)"],
     ),
     "withoutCapability": kept({"_probe_plugin_due": "", "_probe_plugin_points": 0}, []),
     "withoutMeta": kept(None, []),
