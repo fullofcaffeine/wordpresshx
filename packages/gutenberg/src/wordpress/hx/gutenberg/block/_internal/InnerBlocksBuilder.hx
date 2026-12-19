@@ -841,8 +841,8 @@ class InnerBlocksBuilder {
 						for (value in values)
 							{
 								field: value.field,
-								expr: EditAttributesBuilder.checkValue(EditAttributesBuilder.classField(owner, value.field, value.expr.pos), value.expr,
-									"Template.block"),
+								expr: EditAttributesBuilder.checkValue(owner, EditAttributesBuilder.classField(owner, value.field, value.expr.pos),
+									value.expr, "Template.block"),
 								quotes: value.quotes
 							}
 					]),
