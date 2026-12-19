@@ -13,18 +13,30 @@ import wordpress.hx.gutenberg.block._internal.BlockInputs.fail;
 	`name`, a `label` and, on at most one, `isDefault: true`.
 
 	The editor's Styles panel lists them by label; choosing one adds
-	`is-style-<name>` to the block's class (`replaceActiveStyle` in
-	packages/block-editor/src/components/block-styles/utils.js), and the
-	default style is the one shown as chosen while the block has no
-	`is-style-` class. So a name must be a fragment of a class: WordPress
-	refuses a name with a space (`WP_Block_Styles_Registry::register`), and
-	this takes letters, digits, `-` and `_`, which a class holds without
-	escaping.
+	`is-style-<name>` to the block's `className` attribute
+	(`replaceActiveStyle` in packages/block-editor/src/components/block-styles/utils.js),
+	and the default style is the one shown as chosen while the block has no
+	`is-style-` class. A name is checked against how WordPress uses the
+	class:
+
+	- it is ASCII letters, digits, `-` and `_`: a space splits the class in
+	  two (`WP_Block_Styles_Registry::register` refuses it only at run time),
+	  and WordPress writes `.is-style-<name>` into theme.json selectors
+	  without escaping it;
+	- it does not end with `-`, and does not start with `default` unless it is
+	  `default`: WordPress finds the style of a theme's theme.json styles with
+	  `/\bis-style-(?!default)(\S+)\b/`
+	  (`wp_get_block_style_variation_name_from_class`), which reads
+	  `is-style-framed-` as `framed` and `is-style-default-dark` as no style;
+	- `default` is the default style only: with no default style the panel
+	  adds its own `default` entry (`getRenderedStyles`), and the editor and
+	  WordPress take `is-style-default` for no style.
 **/
 class BlockStyles {
 	static final NAME = ~/^[A-Za-z0-9_-]+$/;
 
-	public static function parse(expression:Expr):JsonValue {
+	/** `styles` of a block whose `supports` are `supports` (null without any). */
+	public static function parse(expression:Expr, supports:Null<JsonValue>):JsonValue {
 		final entries = switch expression.expr {
 			case EArrayDecl(values): values;
 			case _: fail("WPX6035",
@@ -34,6 +46,11 @@ class BlockStyles {
 		};
 		if (entries.length == 0) {
 			fail("WPX6035", "`styles` is empty, so the block has no style to choose. Fix: Name the styles, or remove `styles`.", expression.pos);
+		}
+		if (removesClassName(supports)) {
+			fail("WPX6035",
+				"`styles` needs the block's `className` attribute, which `supports: {customClassName: false}` removes, so a chosen style is not saved. Fix: Remove `customClassName: false`, or remove `styles`.",
+				expression.pos);
 		}
 		final styles:Array<JsonValue> = [];
 		final names:Array<String> = [];
@@ -57,19 +74,15 @@ class BlockStyles {
 				seen.push(field.field);
 				switch field.field {
 					case "name":
-						name = literal(field.expr, "name");
-						if (!whole(NAME, name)) {
-							fail("WPX6035",
-								"`styles` names a style `"
-								+ name
-								+
-								"`, which is not a CSS class fragment: WordPress adds `is-style-<name>` to the block's class. Fix: Write letters, digits, `-` and `_` only, as in `"
-								+ suggestion(name)
-								+ "`.",
-								field.expr.pos);
-						}
+						name = styleName(field.expr);
 					case "label":
 						label = literal(field.expr, "label");
+						if (StringTools.trim(label).length == 0 || hasControlCharacter(label)) {
+							fail("WPX6035",
+								"A block style's `label` is `" + ExprTools.toString(field.expr) +
+								"`: the Styles panel shows it, so it needs a word and no control character. Fix: Write the label, as in `label: \"Framed\"`.",
+								field.expr.pos);
+						}
 					case "isDefault":
 						isDefault = switch field.expr.expr {
 							case EConst(CIdent("true")): true;
@@ -99,6 +112,11 @@ class BlockStyles {
 				fail("WPX6035", "`styles` names the style `" + name + "` twice. Fix: Remove one of them.", entry.pos);
 			}
 			names.push(name);
+			if (name == "default" && !isDefault) {
+				fail("WPX6035",
+					"`styles` names a style `default` that is not the default style: the editor and WordPress take `is-style-default` for no style. Fix: Write `isDefault: true` on it, or name it another word.",
+					entry.pos);
+			}
 			if (isDefault) {
 				if (defaultName != null) {
 					fail("WPX6035",
@@ -123,10 +141,44 @@ class BlockStyles {
 		return ArrayValue(styles);
 	}
 
-	/** A non-empty string literal: the style's `name` or `label`. */
+	/** A style's `name`, checked against how WordPress uses `is-style-<name>`. */
+	static function styleName(expression:Expr):String {
+		final name = literal(expression, "name");
+		if (!whole(NAME, name)) {
+			fail("WPX6035",
+				"`styles` names a style `"
+				+ name
+				+
+				"`, which is not a plain class name: WordPress adds `is-style-<name>` to the block's class and to CSS selectors as it is. Fix: Write ASCII letters, digits, `-` and `_` only, as in `"
+				+ suggestion(name)
+				+ "`.",
+				expression.pos);
+		}
+		if (StringTools.endsWith(name, "-")) {
+			fail("WPX6035",
+				"`styles` names a style `"
+				+ name
+				+ "`, which ends with `-`: WordPress reads `is-style-"
+				+ name
+				+ "` as the style `"
+				+ name.substr(0, name.length - 1)
+				+ "` when it applies a theme's theme.json styles. Fix: End the name with a letter, a digit or `_`.",
+				expression.pos);
+		}
+		if (StringTools.startsWith(name, "default") && name != "default") {
+			fail("WPX6035",
+				"`styles` names a style `" + name +
+				"`: WordPress reads a class that starts with `is-style-default` as no style when it applies a theme's theme.json styles. Fix: Start the name with another word.",
+				expression.pos);
+		}
+		return name;
+	}
+
+	/** A non-empty string literal, single-quoted only without interpolation: the style's `name` or `label`. */
 	static function literal(expression:Expr, key:String):String {
 		return switch expression.expr {
 			case EConst(CString(value, DoubleQuotes)) if (value.length > 0): value;
+			case EConst(CString(value, SingleQuotes)) if (value.length > 0 && value.indexOf("$") < 0): value;
 			case _: fail("WPX6035",
 					"A block style's `"
 					+ key
@@ -134,9 +186,27 @@ class BlockStyles {
 					+ ExprTools.toString(expression)
 					+ "`, not a non-empty string literal. Fix: Write it in the declaration, as in `"
 					+ key
-					+ ": \"Framed\"`.",
+					+ ": \"framed\"`.",
 					expression.pos);
 		};
+	}
+
+	/** Whether `supports` turns off the `className` attribute that a chosen style is stored in. */
+	static function removesClassName(supports:Null<JsonValue>):Bool {
+		return switch supports {
+			case ObjectValue(fields): Lambda.exists(fields, field -> field.name == "customClassName" && field.value.match(BoolValue(false)));
+			case _: false;
+		};
+	}
+
+	static function hasControlCharacter(value:String):Bool {
+		for (index in 0...value.length) {
+			final character = value.charCodeAt(index);
+			if (character < 0x20 || character == 0x7f) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** A name made of the allowed characters, for a fix: other characters become `-`, in lowercase. */

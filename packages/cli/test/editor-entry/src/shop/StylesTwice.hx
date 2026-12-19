@@ -11,7 +11,10 @@ final class StylesTwice {
 			Blocks.staticBlock(Rack, {
 				title: "Rack",
 				category: Design,
-				styles: [{name: "framed", label: "Framed"}, {name: "framed", label: "Framed again"}],
+				styles: [
+					{name: "framed", label: "Framed"},
+					{name: "framed", label: "Framed again, with a thicker border"}
+				],
 				edit: RackViews.edit,
 				save: RackViews.save
 			})
