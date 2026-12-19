@@ -197,18 +197,32 @@ final class PhpTargetRules {
 
 	/**
 		The adapter methods generated for the post meta of one post type: for
-		each field its sanitize callback, then its auth callback. A field name
-		has letters only, so the last `_` separates the post type name from
-		it; PHP method names ignore case, so the fields of one post type may
-		not differ only in case, and then two meta values never share a name.
+		each field its sanitize callback, then its auth callback, and, when a
+		field needs a capability (`gated`), the filter of the type's REST
+		updates. A field name has letters only, so the last `_` separates the
+		post type name from it; PHP method names ignore case, so the fields of
+		one post type may not differ only in case, and then two meta values
+		never share a name.
 	**/
-	public static function postMetaMethods(postType:String, fields:Array<String>):Array<String> {
+	public static function postMetaMethods(postType:String, fields:Array<String>, gated:Bool):Array<String> {
 		final names = [];
 		for (field in fields) {
 			names.push(metaSanitizeMethod(postType, field));
 			names.push(metaAuthMethod(postType, field));
 		}
+		if (gated) {
+			names.push(metaRestUnchangedMethod(postType));
+		}
 		return names;
+	}
+
+	/**
+		The adapter method that WordPress calls on `rest_pre_insert_<type>`
+		to leave out of a REST update the unchanged values of the type's meta
+		that need a capability.
+	**/
+	public static function metaRestUnchangedMethod(postType:String):String {
+		return "meta_rest_unchanged_" + postType;
 	}
 
 	/** The adapter method that WordPress calls to sanitize one post meta value. */
