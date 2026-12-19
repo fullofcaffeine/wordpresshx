@@ -343,6 +343,16 @@ await admin.waitForFunction(
   undefined,
   { timeout: 60_000 },
 );
+// The row is as it was: the REST API still reads it as null, not as the default of a deleted row.
+const adoptedEstimate = await admin.evaluate(
+  ({ type, id }) => window.wp.apiFetch({ path: `/wp/v2/${type}/${id}?context=edit` }).then((post) => post.meta._task_panel_estimate),
+  { type: TASK, id: adopted },
+);
+assert.equal(adoptedEstimate, null, "the save of the due date changed the stored estimate");
+// Setting the estimate itself sends it, and the save replaces the row.
+await controls.estimate.fill("7");
+await expect(controls.estimate).toHaveValue("7");
+await save(admin);
 
 // --- An editor, who may edit every task but not write its estimate.
 const editor = await session("wordpresshx_editor");

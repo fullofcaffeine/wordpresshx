@@ -3880,11 +3880,18 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7008: `Editor.metaPanel` `title` is `title`, not a string literal, so the editor script cannot translate "
         'it. Fix: Write it as a string literal in quotes, such as `title: "Task details"`.',
     ),
-    "MetaPanelUnknownOption": (
-        9,
+    # A sidebar's option, which a panel does not take; renaming it to `title` would not fix it.
+    "MetaPanelPostTypesOption": (
+        10,
         "[Task]",
         "WPHX7617: `Editor.metaPanel` sets `postTypes`, which only a sidebar takes. Fix: Remove `postTypes`: a meta panel "
         "shows only in its own post type's editor, and `title` is its only option.",
+    ),
+    # A misspelt title: the panel has no title, so the fix renames the option.
+    "MetaPanelUnknownOption": (
+        10,
+        '"Task details"',
+        "WPHX7007: `Editor.metaPanel` has no option `titel`. Fix: Rename `titel` to `title`, or remove it.",
     ),
     "MetaPanelOtherOption": (
         10,

@@ -1840,7 +1840,7 @@ own names; the error message fills it in.
 | <a id="wphx7614"></a>`WPHX7614` | A meta panel names `Post` or `Page`, whose meta the plugin does not declare. | Name {choice}. |
 | <a id="wphx7615"></a>`WPHX7615` | Two meta panels name one post type. | Remove this `{entry}` entry. |
 | <a id="wphx7616"></a>`WPHX7616` | A sidebar has the editor plugin name of a meta panel of the plugin. | Give the sidebar another name, such as `name: "{name}"`. |
-| <a id="wphx7617"></a>`WPHX7617` | A meta panel has an option besides `title`, its only option, which it sets. | Remove `{option}`: {reason}. |
+| <a id="wphx7617"></a>`WPHX7617` | A meta panel sets `postTypes`, which only a sidebar takes, or another option beside its `title`. | Remove `{option}`: {reason}. |
 | <a id="wphx7701"></a>`WPHX7701` | Code outside the markup package uses a module of it, other than in a registration of `WordPress.plugin`. | Use `{module}` only in a `WordPress.plugin` registration, or move what this code needs out of `{markup}`. |
 | <a id="wphx7702"></a>`WPHX7702` | Code in the markup package uses `wordpresshx.api`, directly or through other project code, but markup only renders the values it is given. | Call `{api}` in a loader instead, and take what it returns as a parameter of the render function or intro. |
 | <a id="wphx7703"></a>`WPHX7703` | `SettingsPage.url`, `PostTypes.listUrl` or `PostTypes.newUrl` is called outside the markup package, the only code that writes the link it gives into HTML. | Move this `{call}` call into a function of `{markup}`. |
@@ -3176,7 +3176,9 @@ final class Site {
   - A stored value that the REST schema refuses, such as an `Int` outside
     32 bits in a key adopted with `@:key`, reads as null through the REST
     API. The panel shows the field's default and leaves the value out of a
-    save, so the stored value stays until the field is set
+    save, so the stored value stays until the field is set. But an Undo of
+    the first panel edit on such a post puts the null back, and a save then
+    still gets WordPress's 500 (`rest_invalid_stored_value`)
     (`wordpresshx-g4.12`).
   - There is no panel in the site editor, or where the block editor is off
     (the Classic Editor plugin, `use_block_editor_for_post_type`).

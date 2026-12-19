@@ -29,13 +29,16 @@ written by hand:
   Undo and Redo step through, a number that is no whole number in range is
   not written, text typed over a value gives way when Undo changes it,
   settings about another post or with values of another type hide the
-  fields, the saved values reload, an editor sees no estimate and saves
-  without one, and gets no review panel at all, and axe finds no serious or
-  critical violation;
+  fields, the saved values reload, each panel shows only in its own post
+  type's editor, a task whose estimate row holds a value outside the Int
+  range (written past the sanitize callback, as a key adopted with @:key may
+  hold) saves a change of its due date and keeps the row, then replaces it
+  when the estimate is set, a meta edit of one key leaves every key in the
+  post's edits, an editor sees no estimate and saves without one, and gets
+  no review panel at all, and axe finds no serious or critical violation;
 - what WordPress stored after the editor run: through get_post_meta, the
   stored rows and the REST API; and that each save answered 200 and sent
-  every meta value of the task, as core-data merges an edit of one into the
-  post's whole meta object;
+  every meta value of the task that the REST API read;
 - no request of the editor run called _doing_it_wrong().
 
 usage: test-plugin-meta-panel.py <compiled-runtime-root>
@@ -197,17 +200,18 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
         task, editor_task = editor["task"], editor["editorTask"]
         review, editor_review = editor["adminReview"], editor["editorReview"]
 
-        # Four saves: the administrator's task, twice (the second after an edit and its undo), the administrator's
-        # adopted task, and the editor's. Each answered 200 and sent every meta value of the task that the REST API
-        # read: the administrator's edits, and the editor's changed due date with the done flag and the estimate it
-        # read, the default 1 of a task without a stored estimate. The adopted task's estimate, which the REST API
-        # reads as null, is not sent.
+        # Five saves: the administrator's task, twice (the second after an edit and its undo), the administrator's
+        # adopted task, twice, and the editor's. Each answered 200 and sent every meta value of the task that the REST
+        # API read: the administrator's edits, and the editor's changed due date with the done flag and the estimate
+        # it read, the default 1 of a task without a stored estimate. The adopted task's estimate, which the REST API
+        # reads as null, is not sent with the due date, and is sent once it is set.
         require(
             editor["saves"]
             == [
                 {"user": "wordpresshx_admin", "postType": "task_panel_task", "post": task, "status": 200, "metaKeys": TASK_KEYS},
                 {"user": "wordpresshx_admin", "postType": "task_panel_task", "post": task, "status": 200, "metaKeys": TASK_KEYS},
                 {"user": "wordpresshx_admin", "postType": "task_panel_task", "post": adopted["post"], "status": 200, "metaKeys": [DONE, DUE]},
+                {"user": "wordpresshx_admin", "postType": "task_panel_task", "post": adopted["post"], "status": 200, "metaKeys": TASK_KEYS},
                 {"user": "wordpresshx_editor", "postType": "task_panel_task", "post": editor_task, "status": 200, "metaKeys": TASK_KEYS},
             ],
             f"unexpected saves: {editor['saves']!r}",
@@ -241,14 +245,15 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
                         ESTIMATE: value(None, 1, 1),
                     },
                 },
-                # The due date changed, the done flag stored its default, and the estimate row is as it was.
+                # The due date changed, the done flag stored its default, and the estimate, kept by the first save
+                # (the browser check reads it as null after it), is the value set in the panel.
                 "adopted": {
                     "status": 200,
                     "author": "wordpresshx_admin",
                     "meta": {
                         DUE: value(["2027-03-01"], "2027-03-01", "2027-03-01"),
                         DONE: value(["0"], "0", False),
-                        ESTIMATE: value(["3000000000"], "3000000000", None),
+                        ESTIMATE: value(["7"], "7", 7),
                     },
                 },
             },

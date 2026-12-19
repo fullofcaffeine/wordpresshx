@@ -728,8 +728,8 @@ final class PluginErrors {
 	public static final EditorPluginNameTaken = entry1("WPHX7616", "A sidebar has the editor plugin name of a meta panel of the plugin",
 		"Give the sidebar another name, such as `name: \"{name}\"`");
 
-	public static final MetaPanelOtherOption = entry2("WPHX7617", "A meta panel has an option besides `title`, its only option, which it sets",
-		"Remove `{option}`: {reason}");
+	public static final MetaPanelOtherOption = entry2("WPHX7617",
+		"A meta panel sets `postTypes`, which only a sidebar takes, or another option beside its `title`", "Remove `{option}`: {reason}");
 
 	// WPHX77nn: the markup package.
 	public static final MarkupUsedOutside = entry2("WPHX7701",
