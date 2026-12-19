@@ -6674,15 +6674,19 @@ templates: [
 ```
 
 `path` is a string literal: the path, from the project root, of a `.php` file
-in one of the project's asset roots. wphx copies the file as it is to the
-slot's file in the theme, here `single.php`, and WordPress's hierarchy picks
-it like any other template. The asset roots are inputs of the build, never
-its output, so an edit of the file changes the build's inputs, and no
-generation writes or removes the file: the generated-file record lists the
-copy in `build/` as an author-owned copy (kind
-`wordpress.theme.author-owned-copy.template-<slot>`) whose source is the file,
-which `wphx inspect --why build/wordpress/<slug>/single.php` shows, and
-`wphx clean` removes the copy only.
+in one of the project's asset roots, each folder and the file named with its
+exact letter case and separated by `/`. The file must be UTF-8 text and not
+empty; the build refuses another with `WPHX3301` and writes nothing. wphx
+copies it as it is to the slot's file in the theme, here `single.php`, and
+WordPress's hierarchy picks it like any other template. The asset roots are
+inputs of the build, never its output, so an edit of the file changes the
+build's inputs, and no generation writes or removes the file. The copy in
+`build/` is wphx's, and the generated-file record lists it as a copy of the
+author's file (kind `wordpress.theme.author-file-copy.template-<slot>`), whose
+source is the file and which no PHP quality validator names;
+`wphx inspect --why build/wordpress/<slug>/single.php` shows it, and
+`wphx clean` removes the copy only. A theme whose every template is
+hand-written needs no markup package.
 
 The file is interop only. wphx runs `php -l` on it, with the `php` on the
 PATH, in every build, check and `wphx dev` generation; a syntax error stops
@@ -6690,14 +6694,15 @@ the build with `WPHX3400` and publishes nothing. The rest of the PHP quality
 gate (the formatter, WPCS, PHP compatibility and PHPStan) checks only the
 PHP that wphx generates. wphx does not check what the file prints: its
 escaping and the values it reads are the author's, as in any hand-written
-theme, and it takes no typed record. A hand-written `Single` or `Page`
-template may call `comments_template()`, so the theme then also gets the
+theme, and it takes no typed record. A hand-written template may call
+`comments_template()` (`Index` and `FrontPage` show single posts and pages
+too when no other template does), so a theme with one also gets the
 generated `comments.php` and the `comment-reply` script, as for a template
 that reads `comments`.
 
 Compile errors at the call: a path that is outside the project, not a `.php`
-file, or outside the asset roots (`WPHX8028`), a file that is missing
-(`WPHX8029`), a slot that `Templates.of` or another `Templates.external`
+file, outside the asset roots or written with `\` (`WPHX8028`), a file that
+is missing, also one named with other letter case (`WPHX8029`), a slot that `Templates.of` or another `Templates.external`
 already fills (`WPHX8004`), a path that is not a string literal (`WPHX7008`),
 and `Templates.external` outside `templates` (`WPHX8011`). An external
 `Index` counts as the theme's `index.php`.
@@ -6729,8 +6734,8 @@ expects. The theme holds:
   `<main id="content" class="site-main">` around the markup, and
   `get_footer()`. A function that takes one post runs inside
   `while ( have_posts() ) : the_post();`;
-- `comments.php`, when a template reads `comments` or a hand-written template
-  fills `Single` or `Page`: what `comments_template()`
+- `comments.php`, when a template reads `comments` or the theme has a
+  hand-written template: what `comments_template()`
   loads, WordPress's own comment list (`wp_list_comments()`), comment
   navigation and `comment_form()`, under a heading with the number of
   comments, and nothing for a post that needs its password or that takes no
@@ -6829,14 +6834,20 @@ In WordPress 7.0 `test-theme.py`:
   twin's file with one marker comment (`packages/cli/test/theme/external`,
   through `Templates.external`); checks that the build copied the file as it
   is, kept `comments.php` and `functions.php` as their goldens, and recorded
-  the copy as an author-owned copy of the file (also through `wphx inspect
-  --why`), outside the PHP quality gate's files; and that the hierarchy picks
+  the copy as a copy of the author's file with no PHP quality validator (also
+  through `wphx inspect --why`), outside the PHP quality gate's files; that a
+  plan rewritten by a project macro five ways (the copy's source in the
+  build's output, outside the asset roots through `..`, a `.css` file, a
+  missing file, and a slot that a generated template fills) is refused with
+  `WPHX3301` and nothing written; and that the hierarchy picks
   the copied `single.php` for every post request, whose HTML is the twin's
   with the marker, while every other page still equals the twin's;
 - edits the hand-written file and finds the edit in the next build's copy and
   the file untouched by the build; gives it a syntax error and requires
   `WPHX3400`, naming the file, and nothing written; and finds the file kept by
-  `wphx clean`;
+  `wphx clean`; and builds a theme whose only template, `Index`, is
+  hand-written, without a markup package, into a folder written by hand, and
+  refuses an empty and a Latin-1 hand-written file with `WPHX3301`;
 - runs the commands of the root README's
   [Write a classic theme](../../README.md#write-a-classic-theme) as they are
   written, with this wphx as `wphx` (`wphx new theme`, `wphx build`, `npm

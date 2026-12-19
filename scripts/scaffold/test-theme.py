@@ -72,16 +72,21 @@ argument builds it. The script then checks:
    single.php with one marker comment, packages/cli/test/theme/external):
    - the build copies the file as it is to single.php, in the folder and
      the ZIP, keeps comments.php and the comment-reply script for it, lists
-     the copy as an author-owned copy of the file in the generated-file
-     record (and `wphx inspect --why`), and keeps it out of the PHP quality
-     gate's files;
+     the copy as a copy of the author's file in the generated-file record
+     (and `wphx inspect --why`), with no PHP quality validator, and keeps it
+     out of the PHP quality gate's files; a plan that a project macro
+     rewrote to copy another file, or to fill a generated slot, is refused
+     with nothing written;
    - the ZIP replaces the installed theme as the upload screen's "Replace
      installed with uploaded" does; the hierarchy picks the copied
      single.php for every post request, whose HTML is the twin's with the
      marker, and every other page still equals the twin's;
    - an edit of the file builds into the copy and is not touched by the
      build, a syntax error in it stops the build with WPHX3400 and writes
-     nothing, and `wphx clean` removes the copy and keeps the file.
+     nothing, and `wphx clean` removes the copy and keeps the file;
+   - a theme whose only template, Index, is hand-written builds without a
+     markup package into the files written below, and an empty or a
+     Latin-1 hand-written file stops the build with nothing written.
 4. The README's "Write a classic theme" commands, run as they are written
    with this wphx as `wphx` (`wphx new theme`, `wphx build`, `npm test`):
    the new theme installs, activates with the header values written below,
@@ -841,7 +846,9 @@ def build_external(cli: list[str], project: Path) -> dict[str, object]:
     manifest = json.loads((project / "build/wordpress/_GeneratedFiles.json").read_text(encoding="utf-8"))
     entries = {entry["path"]: entry for entry in manifest["files"]}
     copy = entries[f"build/wordpress/{SLUG}/single.php"]
-    require(copy["kind"] == "wordpress.theme.author-owned-copy.template-single", f"the copy is recorded as {copy['kind']!r}")
+    require(copy["kind"] == "wordpress.theme.author-file-copy.template-single", f"the copy is recorded as {copy['kind']!r}")
+    # The PHP quality gate did not check the copy, so the record names no PHP quality validator for it.
+    require(copy["validatorIds"] == ["wphx.deterministic-archive", "wphx.plugin-public-php"], f"the copy names the validators {copy['validatorIds']!r}")
     spans = [(span["path"], span["sourceSha256"], span["symbol"]) for span in copy["sourceSpans"]]
     require(spans == [(EXTERNAL_SOURCE, hashlib.sha256(written).hexdigest(), "Templates.external")], f"the copy's source is {spans!r}")
     require(all(path.startswith(("build/", "dist/", ".wphx/")) for path in entries), "the generated-file record names a file outside the output")
@@ -852,7 +859,101 @@ def build_external(cli: list[str], project: Path) -> dict[str, object]:
     lanes = {entry["path"]: entry["lane"] for entry in quality["files"]}
     require(lanes["single.php"] == "theme-external", f"the PHP quality report gives single.php the lane {lanes['single.php']!r}")
     require(quality["checks"]["phpFileCount"] == GATED_PHP, f"the PHP quality gate checked {quality['checks']['phpFileCount']} PHP files, not {GATED_PHP}")
-    return {"files": len(files), "phpGated": GATED_PHP}
+    return {"files": len(files), "phpGated": GATED_PHP, "tamperedPlans": reject_tampered_externals(cli, project)}
+
+
+# (the plan's hand-written template entry rewritten, the WPHX3301 problem): a project macro that points the copy at
+# another file, or at a slot that a generated template fills, stops the build before anything is written.
+EXTERNAL_ENTRY = '{"path":"assets/templates/single.php","slot":"single"}'
+EXTERNAL_TAMPERING = (
+    # A file of the build's own output, which the build would copy over itself.
+    ('{"path":"build/wordpress/quiet-press/functions.php","slot":"single"}', "theme single external template is not the path of a .php file in an asset root"),
+    ('{"path":"assets/../src/quiet/press/Site.php","slot":"single"}', "theme single external template is not the path of a .php file in an asset root"),
+    ('{"path":"assets/theme.css","slot":"single"}', "theme single external template is not the path of a .php file in an asset root"),
+    ('{"path":"assets/templates/none.php","slot":"single"}', "theme single external template assets/templates/none.php is not a regular file of the project"),
+    # index.php is a generated template of Quiet Press.
+    ('{"path":"assets/templates/single.php","slot":"index"}', "theme plan fills the slot index twice"),
+)
+
+
+def reject_tampered_externals(cli: list[str], project: Path) -> int:
+    """The theme plan reader checks the hand-written template entries of a plan that a project macro rewrote."""
+    site = project / "src/quiet/press/Site.hx"
+    tamper = project / "src/quiet/press/Tamper.hx"
+    good = site.read_text(encoding="utf-8")
+    before = snapshot(project)
+    tamper.write_text(TAMPER_MACRO, encoding="utf-8")
+    try:
+        for replacement, problem in EXTERNAL_TAMPERING:
+            site.write_text(good.replace("final class Site {", f"@:build(quiet.press.Tamper.install('{EXTERNAL_ENTRY}', '{replacement}'))\nfinal class Site {{"), encoding="utf-8")
+            result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
+            require(result.returncode == 6, f"a plan rewritten to {replacement!r} built ({result.returncode}):\n{result.stdout}")
+            diagnostics = [json.loads(line)["payload"]["diagnostic"] for line in result.stdout.splitlines() if json.loads(line).get("event") == "diagnostic"]
+            require([(item["code"], item["problem"]) for item in diagnostics] == [("WPHX3301", problem)], f"a plan rewritten to {replacement!r} gave {diagnostics!r}")
+            require(snapshot(project) == before, f"a plan rewritten to {replacement!r} changed the build")
+    finally:
+        tamper.unlink()
+        site.write_text(good, encoding="utf-8")
+    return len(EXTERNAL_TAMPERING)
+
+
+# A theme whose one template is hand-written: no markup package, no header or footer markup.
+HAND_MADE = "hand-made"
+HAND_MADE_SITE = """package hand.made;
+
+import wordpresshx.WordPress;
+
+/** A theme whose one template is hand-written PHP. */
+final class Site {
+\tpublic static final definition = WordPress.theme({templates: [Templates.external(Index, "assets/templates/index.php")]});
+}
+"""
+HAND_MADE_INDEX = b"""<?php
+get_header();
+?>
+<main id="content" class="site-main">
+<?php
+while ( have_posts() ) :
+\tthe_post();
+\tthe_title( '<h2>', '</h2>' );
+endwhile;
+?>
+</main>
+<?php
+get_footer();
+"""
+# Its theme folder, written by hand: the shell, setup and comments.php that wphx writes, and the copy.
+HAND_MADE_FILES = ["comments.php", "footer.php", "functions.php", "header.php", "includes/autoload.php", "index.php", "style.css"]
+
+
+def check_hand_made(cli: list[str], parent: Path) -> dict[str, object]:
+    """A theme whose only template, Index, is hand-written builds without a markup package. A hand-written file that is
+    empty or not UTF-8 stops the build before anything is written."""
+    run([*cli, "new", "theme", HAND_MADE, "--project", str(parent), "--json"])
+    project = parent / HAND_MADE
+    shutil.rmtree(project / "src/hand/made/markup")
+    (project / "src/hand/made/Site.hx").write_text(HAND_MADE_SITE, encoding="utf-8")
+    source = project / "assets/templates/index.php"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(HAND_MADE_INDEX)
+    events = [json.loads(line) for line in run([*cli, "build", "--project", str(project), "--json"]).stdout.splitlines()]
+    require(any(event.get("event") == "build-published" for event in events), "the theme of one hand-written template published nothing")
+    folder = project / "build/wordpress" / HAND_MADE
+    files = sorted(str(path.relative_to(folder)) for path in folder.rglob("*") if path.is_file())
+    require(files == HAND_MADE_FILES, f"the theme of one hand-written template holds {files!r}")
+    require((folder / "index.php").read_bytes() == HAND_MADE_INDEX, "index.php is not the hand-written file as it is")
+    before = snapshot(project)
+    for written, problem in (
+        (b"", "external template assets/templates/index.php is empty"),
+        (b"<?php\n// \xe9t\xe9\n", "external template assets/templates/index.php is not UTF-8 text"),
+    ):
+        source.write_bytes(written)
+        result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
+        require(result.returncode == 6, f"a hand-written index.php of {written!r} built ({result.returncode}):\n{result.stdout}")
+        diagnostics = [json.loads(line)["payload"]["diagnostic"] for line in result.stdout.splitlines() if json.loads(line).get("event") == "diagnostic"]
+        require([(item["code"], item["problem"]) for item in diagnostics] == [("WPHX3301", problem)], f"a hand-written index.php of {written!r} gave {diagnostics!r}")
+        require(snapshot(project) == before, f"a hand-written index.php of {written!r} changed the build")
+    return {"files": len(files), "refused": 2}
 
 
 def check_external(site: Site, project: Path, ids: dict[str, int], links: dict[str, str]) -> dict[str, object]:
@@ -1047,6 +1148,7 @@ def main() -> None:
         projects.mkdir()
         project = build(cli, projects)
         built = check_build(cli, project)
+        built["handMade"] = check_hand_made(cli, projects)
         with settings_lane.WordPressSite(f"wordpresshx-theme-{scratch.name[-8:].lower()}") as inner:
             result = exercise(Site(inner), project / "dist" / f"{SLUG}.zip", scratch, cli, project)
     print(json.dumps({"build": built, **result}, sort_keys=True))

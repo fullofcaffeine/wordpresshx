@@ -210,6 +210,8 @@ class PluginBuildPublisher {
 			commonValidators.push("wphx.plugin-private-php");
 		}
 		commonValidators.sort(compareText);
+		// A copy of an author's file, such as a theme's hand-written template, is not checked by the PHP quality gate.
+		final copyValidators = commonValidators.filter(id -> id != "wphx.plugin-php-quality");
 		final artifacts:Array<PreparedArtifact> = [
 			for (file in emission.files)
 				{
@@ -218,7 +220,7 @@ class PluginBuildPublisher {
 					bytes: file.bytes,
 					kind: file.artifactKind(),
 					projectionIds: [projectionId(file)],
-					validatorIds: commonValidators,
+					validatorIds: file.authorSource == null ? commonValidators : copyValidators,
 					authorSource: file.authorSource
 				}
 		];

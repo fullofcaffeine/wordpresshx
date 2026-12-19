@@ -326,6 +326,17 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         '"assets/templates/missing.php"',
         "WPHX8029: `Templates.external(Single)` path is `assets/templates/missing.php`, which is not a file. Fix: Create `assets/templates/missing.php`, or correct the path.",
     ),
+    # test/project-api/assets/templates/single.php exists; on a file system that ignores case, so would Single.php.
+    "TemplateExternalCase": (
+        11,
+        '"assets/templates/Single.php"',
+        "WPHX8029: `Templates.external(Single)` path is `assets/templates/Single.php`, which is not a file. Fix: Create `assets/templates/Single.php`, or correct the path.",
+    ),
+    "TemplateExternalBackslash": (
+        11,
+        '"assets\\\\templates\\\\single.php"',
+        "WPHX8028: `Templates.external(Single)` path is `assets\\templates\\single.php`, which separates its folders with `\\`, not `/`. Fix: Set the path to a `.php` file in an asset root, such as `assets/templates/single.php`.",
+    ),
     "TemplateExternalPathVariable": (
         10,
         "PATH",
@@ -4389,12 +4400,13 @@ FIXTURE_DEFINES = {
         "--macro",
         "wordpresshx.WordPress.checkPrivateCallbacks()",
     ],
-    # WordPress.checkMarkupCallbacks reads only the typed signatures, so the stock
-    # compile of the same markup package checks them as the reflaxe.php compile does.
     # wphx gives a project's compile its asset roots; the path of an external template must be a file in one of them.
     "negative.TemplateExternalOutsideAssets": ["-D", "wordpress-hx-asset-roots=assets"],
     "negative.TemplateExternalMissing": ["-D", "wordpress-hx-asset-roots=assets"],
+    "negative.TemplateExternalCase": ["-D", "wordpress-hx-asset-roots=assets"],
     "fixture.theme.ExternalTheme": ["-D", "wordpress-hx-asset-roots=assets"],
+    # WordPress.checkMarkupCallbacks reads only the typed signatures, so the stock
+    # compile of the same markup package checks them as the reflaxe.php compile does.
     "negative.ThemeRendersNarrowed": [
         "-D",
         "wordpress-hx-theme-renders=planned/theme-renders-narrowed.txt",

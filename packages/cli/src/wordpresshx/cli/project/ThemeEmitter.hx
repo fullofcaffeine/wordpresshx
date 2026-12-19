@@ -50,7 +50,7 @@ import wordpress.hx.output._internal.UrlRule;
 	  keeps in hand-written PHP (`Templates.external`): the file of the asset
 	  root, copied as it is. It is the author's code: the PHP quality gate
 	  runs only `php -l` on it, and the ownership manifest names the author's
-	  file as its source.
+	  file as its source and no PHP quality validator.
 
 	WordPress's template hierarchy picks the template for each request; no
 	generated code takes part in that choice.
@@ -701,12 +701,14 @@ class ThemeEmitter {
 	/**
 		Whether the theme needs its `comments.php`, and the `comment-reply`
 		script on a post that takes threaded comments: a generated template
-		reads a post's `comments`, or a hand-written `Single` or `Page`
-		template may call `comments_template()`, which without a
-		`comments.php` in the theme loads WordPress's deprecated fallback.
+		reads a post's `comments`, or the theme has a hand-written template,
+		which may call `comments_template()` (`Index` and `FrontPage` show
+		single posts and pages too when the theme has no template for them).
+		Without a `comments.php` in the theme, that call loads WordPress's
+		deprecated fallback.
 	**/
 	static function hasComments(plan:ThemePlan):Bool {
-		return readsComments(plan) || Lambda.exists(plan.externalTemplates, template -> ThemeFields.isSingular(template.slot));
+		return readsComments(plan) || plan.externalTemplates.length > 0;
 	}
 
 	static function autoloadPhp(markup:PluginMarkupCompilation, hasLocals:Bool):String {

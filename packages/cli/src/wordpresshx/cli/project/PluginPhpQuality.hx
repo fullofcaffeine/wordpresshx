@@ -134,7 +134,6 @@ class PluginPhpQuality {
 	**/
 	public static function planForDevelopment(context:ProjectContext, emission:PluginEmission):PluginPhpQualityPlan {
 		final gate = prepareGate(context, emission);
-		lint(context, handWritten(emission), gate.toolRoot);
 		final reused = reusedResult(context, emission, gate);
 		if (reused != null) {
 			return Checked(reused);
@@ -383,9 +382,10 @@ class PluginPhpQuality {
 	/**
 		A theme's hand-written templates (`Templates.external`). The full gate
 		does not check them: they are the author's PHP, not wphx's, and their
-		output is not escaped by wphx. Every build, check and `wphx dev`
-		generation runs `php -l` on them, before a stored gate result is
-		reused, so a syntax error never reaches WordPress.
+		output is not escaped by wphx. `validate`, which every theme build,
+		check and `wphx dev` generation runs (`planForDevelopment` is a
+		plugin's), runs `php -l` on them before a stored gate result is reused,
+		so a syntax error never reaches WordPress.
 	**/
 	static function handWritten(emission:PluginEmission):Array<PluginEmittedFile> {
 		return [for (file in emission.files) if (file.lane == ThemeExternal) file];

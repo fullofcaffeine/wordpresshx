@@ -1,7 +1,7 @@
 package wordpresshx.cli.scaffold;
 
 /**
-	The author-owned files of `wphx new theme`: a classic WordPress theme
+	The files of `wphx new theme` that the author edits: a classic WordPress theme
 	declared with `WordPress.theme`, with an `Index`, a `Single` and a `Page`
 	template, a header with one menu location, a footer and a stylesheet.
 

@@ -575,8 +575,10 @@ class ThemeDeclaration {
 		final declared = Context.definedValue("wordpress-hx-asset-roots");
 		final roots = (declared ?? "").split(",").filter(root -> root.length > 0);
 		final problem = subject + " is `" + PluginError.quote(path) + "`, ";
-		if (StringTools.startsWith(path, "/") || StringTools.startsWith(path, "~") || path.indexOf("\\") >= 0 || ~/^[A-Za-z]:/.match(path)
-			|| path.split("/").indexOf("..") >= 0) {
+		if (path.indexOf("\\") >= 0) {
+			PluginErrors.ExternalTemplatePath.fail(problem + "which separates its folders with `\\`, not `/`", example, position);
+		}
+		if (StringTools.startsWith(path, "/") || StringTools.startsWith(path, "~") || ~/^[A-Za-z]:/.match(path) || path.split("/").indexOf("..") >= 0) {
 			PluginErrors.ExternalTemplatePath.fail(problem + "which is outside the project", example, position);
 		}
 		if (!StringTools.endsWith(path, ".php")) {
@@ -592,11 +594,30 @@ class ThemeDeclaration {
 			PluginErrors.ExternalTemplatePath.fail(problem + "which is not a relative path of a `.php` file", example, position);
 		}
 		if (declared != null) {
-			if (!FileSystem.exists(path) || FileSystem.isDirectory(path)) {
+			if (!projectFile(path)) {
 				PluginErrors.ExternalTemplateMissing.fail(problem + "which is not a file", path, position);
 			}
 			Context.registerModuleDependency(Context.getLocalModule(), FileSystem.fullPath(path));
 		}
+	}
+
+	/**
+		Whether `path`, from the project root (the typing compile's working
+		directory), names a file through directories, each name with its exact
+		letter case: a file system that ignores case, as macOS and Windows
+		do by default, would accept `Single.php` for `single.php`, which a
+		build on Linux then refuses.
+	**/
+	static function projectFile(path:String):Bool {
+		final parts = path.split("/");
+		var current = ".";
+		for (index in 0...parts.length) {
+			if (!FileSystem.isDirectory(current) || FileSystem.readDirectory(current).indexOf(parts[index]) < 0) {
+				return false;
+			}
+			current = current + "/" + parts[index];
+		}
+		return !FileSystem.isDirectory(current);
 	}
 
 	/** The slot of a `Templates.of` or `Templates.external` call: a `TemplateSlot` constructor written in place. */

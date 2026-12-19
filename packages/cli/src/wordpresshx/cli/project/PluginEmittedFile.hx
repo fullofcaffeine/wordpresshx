@@ -37,7 +37,7 @@ class PluginEmittedFile {
 			case ThemeNative: "wordpress.theme.native." + role;
 			case ThemeMarkup: "wordpress.theme.public-markup.php";
 			case ThemeAsset: "wordpress.theme.asset." + role;
-			case ThemeExternal: "wordpress.theme.author-owned-copy." + role;
+			case ThemeExternal: "wordpress.theme.author-file-copy." + role;
 		};
 	}
 }
