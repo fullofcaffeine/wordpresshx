@@ -3859,7 +3859,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         10,
         "Post",
         "WPHX7614: `Editor.metaPanel` names core's post type `post`, whose meta the plugin does not declare. Fix: Name a "
-        "post type class of the plugin.",
+        "post type class of the plugin, such as `Task`.",
     ),
     "MetaPanelUnknownPostType": (
         10,
@@ -3883,7 +3883,14 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "MetaPanelUnknownOption": (
         9,
         "[Task]",
-        "WPHX7007: `Editor.metaPanel` has no option `postTypes`. Fix: Rename `postTypes` to `title`, or remove it.",
+        "WPHX7617: `Editor.metaPanel` sets `postTypes`, which only a sidebar takes. Fix: Remove `postTypes`: a meta panel "
+        "shows only in its own post type's editor, and `title` is its only option.",
+    ),
+    "MetaPanelOtherOption": (
+        10,
+        '"Task"',
+        "WPHX7617: `Editor.metaPanel` has no option `label`. Fix: Remove `label`: `title` is a meta panel's only option, "
+        "and it is set.",
     ),
     "MetaPanelNoTitle": (
         9,
@@ -3902,12 +3909,13 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         10,
         '"hook_tracer_task"',
         'WPHX7981: `Editor.metaPanel` post type `"hook_tracer_task"` names a post type by string; a meta panel takes a '
-        "post type class of the plugin. Fix: Replace it with a post type class of the plugin.",
+        "post type class of the plugin. Fix: Replace it with `Task`.",
     ),
     "MetaPanelSidebarName": (
         13,
         '"hook-tracer-task-meta"',
-        "WPHX7616: The sidebar `hook-tracer-task-meta` has the editor plugin name of a meta panel of this plugin. Fix: "
+        "WPHX7616: The sidebar `hook-tracer-task-meta` has the editor plugin name of the meta panel of "
+        "`negative.content.Task`. Fix: "
         'Give the sidebar another name, such as `name: "hook-tracer-task-meta-sidebar"`.',
     ),
     "EditorSidebarUnknownPostType": (

@@ -284,14 +284,15 @@ final class Editor {
 		meta of one post type of the plugin:
 
 		```haxe
-		Editor.metaPanel(Task, {title: "Planning"})
+		Editor.metaPanel(Task, {title: "Task details"})
 		```
 
 		The post type is a post type class that `postTypes` declares, with
 		fields and with `Editor` in its `supports`, so that WordPress opens
 		its posts in the block editor. `title` is a literal string that heads
 		the panel and names it in the editor's Preferences, translated with
-		`__` and the plugin's text domain, its slug.
+		`__` and the plugin's text domain, its slug. `title` is its only
+		option.
 
 		The panel has one control per field, in the class's order, labelled
 		with the field's label: a text field for a `String`, a number field
@@ -315,6 +316,8 @@ final class Editor {
 
 		The post type and the options are both required: a call without
 		arguments is the error `WPHX7062`, and one without options `WPHX7063`.
+		They are optional in the signature only, so that an editor can
+		complete the post type before the options are written.
 	**/
 	public static macro function metaPanel(?postType:Expr, ?options:Expr):ExprOf<EditorRegistration> {
 		return WordPress.collectMetaPanel(postType, options);
@@ -1897,7 +1900,7 @@ final class WordPress {
 	static var editorEntries:Array<Expr> = [];
 
 	/** The editor plugin name of each `Editor.metaPanel` collected so far, which a sidebar may not take. */
-	static var metaPanelPluginNames:Array<String> = [];
+	static var metaPanelPluginNames:Map<String, String> = new Map();
 
 	/** In the editor compile, each `editor` entry as `<kind> <name>`, for the plan's cross-check. */
 	static var editorPlan:Array<String> = [];
@@ -2011,7 +2014,7 @@ final class WordPress {
 		];
 		declaredPages = [];
 		declaredPostTypes = [];
-		metaPanelPluginNames = [];
+		metaPanelPluginNames = new Map();
 		declaredContracts = [];
 		adapterArgumentsSeen = [];
 		restNamespace = RestRules.defaultNamespace(slug);
@@ -2533,7 +2536,7 @@ final class WordPress {
 		switch options.expr {
 			case EObjectDecl(fields):
 				editorPostTypeNames = [];
-				metaPanelPluginNames = [];
+				metaPanelPluginNames = new Map();
 				for (field in fields) {
 					if (field.field == "postTypes") {
 						readEditorPostTypeNames(field.expr);
@@ -3978,8 +3981,9 @@ final class WordPress {
 					for (existing in entries)
 						if (existing.value.kind == Sidebar) existing.value.name
 				];
-				if (metaPanelPluginNames.indexOf(name) >= 0) {
-					PluginErrors.EditorPluginNameTaken.fail("The sidebar `" + name + "` has the editor plugin name of a meta panel of this plugin",
+				final panelClass = metaPanelPluginNames.get(name);
+				if (panelClass != null) {
+					PluginErrors.EditorPluginNameTaken.fail("The sidebar `" + name + "` has the editor plugin name of the meta panel of `" + panelClass + "`",
 						name + "-sidebar", namePosition);
 				}
 				if (sidebarNames.indexOf(name) >= 0) {
@@ -4124,7 +4128,7 @@ final class WordPress {
 			editorEntries.push(Context.storeTypedExpr(Context.typeExpr(registration)));
 			editorPlan.push(MetaPanel + " " + name);
 		}
-		metaPanelPluginNames.push(pluginName);
+		metaPanelPluginNames.set(pluginName, className);
 		entries.push({
 			value: {
 				kind: MetaPanel,
@@ -4144,13 +4148,16 @@ final class WordPress {
 	static function metaPanelPostType(expression:Expr, label:String, written:String):String {
 		// A name in quotes: the panel's fields are the class's, so it takes the class.
 		switch unwrapped(expression).expr {
-			case EConst(CString(_, _)):
+			case EConst(CString(value, _)):
+				final named = Lambda.find(declaredPostTypes, postType -> postType.name == value);
 				PluginErrors.PostTypeReferenceForm.fail("`"
 					+ label
 					+ "` post type `"
 					+ written
 					+ "` names a post type by string; a meta panel takes a post type class of the plugin",
-					"a post type class of the plugin", expression.pos);
+					named == null ? "a post type class of the plugin" : "`"
+					+ simpleName(named.className)
+					+ "`", expression.pos);
 			case _:
 		}
 		// A class that is no post type of the plugin: the fix names one, not `Post` or `Page`, which a panel does not take.
@@ -4174,7 +4181,10 @@ final class WordPress {
 		final name = sidebarPostTypeReference(expression, label, "post type");
 		final declared = Lambda.find(declaredPostTypes, postType -> postType.name == name);
 		if (declared == null) {
+			final example = Lambda.find(declaredPostTypes, postType -> postType.meta.length > 0);
 			PluginErrors.MetaPanelCorePostType.fail("`" + label + "` names core's post type `" + name + "`, whose meta the plugin does not declare",
+				example == null ? "a post type class of the plugin, with fields, declared in `postTypes`" : "a post type class of the plugin, such as `" +
+				simpleName(example.className) + "`",
 				expression.pos);
 		}
 		final className = simpleName(declared.className);
@@ -4220,7 +4230,16 @@ final class WordPress {
 					"{" + titleExample + "}", expression.pos);
 		};
 		var title:Null<{text:String, position:Position}> = null;
+		final titled = Lambda.exists(entries, entry -> entry.field == "title");
 		for (entry in entries) {
+			if (entry.field == "postTypes") {
+				PluginErrors.MetaPanelOtherOption.fail("`" + label + "` sets `postTypes`, which only a sidebar takes", "postTypes",
+					"a meta panel shows only in its own post type's editor, and `title` is its only option", entry.expr.pos);
+			}
+			if (entry.field != "title" && titled) {
+				PluginErrors.MetaPanelOtherOption.fail("`" + label + "` has no option `" + entry.field + "`", entry.field,
+					"`title` is a meta panel's only option, and it is set", entry.expr.pos);
+			}
 			if (entry.field != "title") {
 				PluginErrors.UnknownOption.fail("`" + label + "` has no option `" + entry.field + "`", entry.field,
 					PluginError.optionChoice(entry.field, META_PANEL_OPTIONS, label), entry.expr.pos);

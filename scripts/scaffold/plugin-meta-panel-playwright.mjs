@@ -13,7 +13,9 @@ import { expect as playwrightExpect } from "@playwright/test";
 import axe from "axe-core";
 import { chromium } from "playwright";
 
-const [baseUrl, evidencePath] = process.argv.slice(2);
+const [baseUrl, evidencePath, adoptedArgument] = process.argv.slice(2);
+// A draft task of the administrator whose estimate row holds 3000000000 (plugin-meta-panel-wordpress.php adopt).
+const adopted = Number(adoptedArgument);
 assert.match(baseUrl, /^http:\/\/[a-z0-9-]+(?::[0-9]+)?$/);
 assert.ok(evidencePath, "the evidence path is required");
 
@@ -206,6 +208,8 @@ assert.ok(!adminPanelsAtStart.includes(`${TASK_PANEL}/meta`), `the administrator
 await expect(panelButton(admin, "Task details")).toHaveAttribute("aria-expanded", "false");
 await openPanel(admin, "Task details");
 assert.ok((await openPanels(admin)).includes(`${TASK_PANEL}/meta`), "opening the panel did not record it in the preferences");
+// The review panel shows only in a review's editor.
+await expect(panelButton(admin, "Review")).toHaveCount(0);
 const controls = fields(admin);
 // A new task stores no meta: each control shows the field's default.
 await taskShows(admin, { due: "", done: false, estimate: 1 });
@@ -306,6 +310,39 @@ await expect(controls.estimate).toBeVisible();
 const adminReview = await openEditor(admin, `/wp-admin/post-new.php?post_type=${REVIEW}`, "Review");
 await openPanel(admin, "Review");
 await expect(admin.getByRole("spinbutton", { name: "Score", exact: true })).toHaveValue("0");
+// The task panel shows only in a task's editor: not in a review's, and not in a core post's, where both panels' editor
+// plugins are registered, and the post's own tab is open.
+await expect(panelButton(admin, "Task details")).toHaveCount(0);
+const corePost = await openEditor(admin, "/wp-admin/post-new.php", "Post");
+assert.equal(corePost.type, "post");
+assert.deepEqual(
+  await admin.evaluate((names) => names.map((name) => window.wp.plugins.getPlugin(name) !== undefined), [TASK_PANEL, REVIEW_PANEL]),
+  [true, true],
+);
+await expect(admin.getByRole("tab", { name: "Post", exact: true })).toHaveAttribute("aria-selected", "true");
+await expect(panelButton(admin, "Task details")).toHaveCount(0);
+await expect(panelButton(admin, "Review")).toHaveCount(0);
+
+// A stored value that the REST schema refuses, such as an estimate outside the Int range, reads as null, and the
+// panel shows the field's default. A change of another field saves with 200 and leaves that row as it is: WordPress
+// answers a save of null for such a value with 500 (rest_invalid_stored_value).
+const adoptedTask = await openEditor(admin, `/wp-admin/post.php?post=${adopted}&action=edit`, "Task");
+assert.deepEqual(adoptedTask, { id: adopted, type: TASK });
+await openPanel(admin, "Task details");
+assert.deepEqual(await meta(admin), { _task_panel_due: "", _task_panel_done: false, _task_panel_estimate: null });
+await expect(controls.estimate).toHaveValue("1");
+await controls.due.fill("2027-03-01");
+await expect(controls.due).toHaveValue("2027-03-01");
+const adoptedSave = admin.waitForResponse(
+  (response) => response.request().method() === "POST" && new RegExp(`/wp/v2/${TASK}/${adopted}(?=$|[?&])`).test(decodeURIComponent(response.url())),
+);
+await admin.evaluate(() => window.wp.data.dispatch("core/editor").savePost());
+assert.equal((await adoptedSave).status(), 200, "the save of the task with an estimate outside the Int range failed");
+await admin.waitForFunction(
+  () => !window.wp.data.select("core/editor").isSavingPost() && !window.wp.data.select("core/editor").isEditedPostDirty(),
+  undefined,
+  { timeout: 60_000 },
+);
 
 // --- An editor, who may edit every task but not write its estimate.
 const editor = await session("wordpresshx_editor");
@@ -323,6 +360,15 @@ const editorTask = await openEditor(editor, `/wp-admin/post-new.php?post_type=${
 await expect(panelButton(editor, "Task details")).toHaveAttribute("aria-expanded", "true");
 await expect(editorControls.estimate).toHaveCount(0);
 await editor.evaluate(() => window.wp.data.dispatch("core/editor").editPost({ title: "Review the report" }));
+// core-data merges an edit of `meta` into the post's whole meta object: an edit that names one key, as another
+// plugin's code may make, leaves every key in the post's edits, which the block editor sends when it saves.
+const mergedKeys = await editor.evaluate(({ type, id }) => {
+  window.wp.data.dispatch("core").editEntityRecord("postType", type, id, { meta: { _task_panel_due: "2027-01-14" } });
+  const edits = window.wp.data.select("core").getEntityRecordEdits("postType", type, id).meta;
+  return Object.keys(edits).filter((key) => key.startsWith("_task_panel_")).sort();
+}, { type: TASK, id: editorTask.id });
+assert.deepEqual(mergedKeys, ["_task_panel_done", "_task_panel_due", "_task_panel_estimate"], "core-data kept only the edited meta key");
+await expect(editorControls.due).toHaveValue("2027-01-14");
 await editorControls.due.fill("2027-01-15");
 await expect(editorControls.due).toHaveValue("2027-01-15");
 await save(editor);
@@ -355,6 +401,8 @@ fs.writeFileSync(
       editorTask: editorTask.id,
       adminReview: adminReview.id,
       editorReview: editorReview.id,
+      adopted,
+      corePost: corePost.id,
       saves,
       invalidInt,
       hiddenBy,

@@ -8,6 +8,9 @@ declare(strict_types=1);
 //   prepare                  an editor without manage_options, with the test
 //                            password; both users' editor preferences removed,
 //                            so each opens the block editor as a new user
+//   adopt                    a draft task of the administrator whose estimate
+//                            row holds 3000000000, outside the Int range, as a
+//                            key adopted with @:key may hold from before
 //   registered               the plugin's filters of the editor settings and of
 //                            its post types' REST updates
 //   settings <login> <post>  the plugin's key of the block editor settings that
@@ -19,8 +22,8 @@ declare(strict_types=1);
 //   edges                    what the generated settings filter returns when
 //                            WordPress's arguments are not what it passes
 
-if ($argc < 2 || !in_array($argv[1], array('prepare', 'registered', 'settings', 'read', 'edges'), true)) {
-    fwrite(STDERR, "usage: plugin-meta-panel-wordpress.php prepare|registered|settings <login> <post>|read <post>|edges\n");
+if ($argc < 2 || !in_array($argv[1], array('prepare', 'adopt', 'registered', 'settings', 'read', 'edges'), true)) {
+    fwrite(STDERR, "usage: plugin-meta-panel-wordpress.php prepare|adopt|registered|settings <login> <post>|read <post>|edges\n");
     exit(2);
 }
 
@@ -70,6 +73,30 @@ if ($mode === 'prepare') {
         );
     }
     echo wp_json_encode($users, JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+if ($mode === 'adopt') {
+    $postId = wp_insert_post(
+        array(
+            'post_type' => 'task_panel_task',
+            'post_title' => 'Adopted task',
+            'post_status' => 'draft',
+            'post_author' => get_user_by('login', 'wordpresshx_admin')->ID,
+        ),
+        true
+    );
+    if (is_wp_error($postId)) {
+        fwrite(STDERR, $postId->get_error_message() . "\n");
+        exit(1);
+    }
+    // Written past the plugin's sanitize callback, which would store the default instead.
+    $GLOBALS['wpdb']->insert(
+        $GLOBALS['wpdb']->postmeta,
+        array('post_id' => $postId, 'meta_key' => '_task_panel_estimate', 'meta_value' => '3000000000')
+    );
+    wp_cache_delete($postId, 'post_meta');
+    echo wp_json_encode(array('post' => $postId, 'rows' => get_metadata_raw('post', $postId, '_task_panel_estimate')), JSON_UNESCAPED_SLASHES), "\n";
     exit(0);
 }
 

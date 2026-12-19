@@ -720,13 +720,16 @@ final class PluginErrors {
 		"A meta panel names a post type without `Editor` in its `supports`, whose posts WordPress opens in the classic editor, which shows no panels",
 		"Add `Editor` to the `supports` of `PostTypes.of({class})`");
 
-	public static final MetaPanelCorePostType = entry0("WPHX7614", "A meta panel names `Post` or `Page`, whose meta the plugin does not declare",
-		"Name a post type class of the plugin");
+	public static final MetaPanelCorePostType = entry1("WPHX7614", "A meta panel names `Post` or `Page`, whose meta the plugin does not declare",
+		"Name {choice}");
 
 	public static final MetaPanelTwice = entry1("WPHX7615", "Two meta panels name one post type", "Remove this `{entry}` entry");
 
 	public static final EditorPluginNameTaken = entry1("WPHX7616", "A sidebar has the editor plugin name of a meta panel of the plugin",
 		"Give the sidebar another name, such as `name: \"{name}\"`");
+
+	public static final MetaPanelOtherOption = entry2("WPHX7617", "A meta panel has an option besides `title`, its only option, which it sets",
+		"Remove `{option}`: {reason}");
 
 	// WPHX77nn: the markup package.
 	public static final MarkupUsedOutside = entry2("WPHX7701",

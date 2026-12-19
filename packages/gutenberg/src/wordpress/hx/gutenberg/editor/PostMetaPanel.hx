@@ -10,12 +10,22 @@ import wordpress.hx.gutenberg.react.ReactTypes.ReactNode;
 
 /**
 	JavaScript's `Object.assign` into a new empty object, for records of one
-	type: the object, with the fields of `first` and then of `second`, is a
-	record of that type.
+	type: the object, with the fields of `record`, then the keys of `left`,
+	then the fields of `change`, is a record of that type, as each key of
+	`left` is a field of it that holds `undefined`. `defineProperty` gives an
+	object such a key.
 **/
 @:native("Object")
 private extern class NativeObject {
-	static function assign<T:{}>(target:{}, first:T, second:T):T;
+	static function assign<T:{}>(target:{}, record:T, left:{}, change:T):T;
+	static function defineProperty(target:{}, key:String, descriptor:PropertyWithoutValue):{};
+}
+
+/** A property that holds `undefined`, enumerable, so that `Object.assign` copies it. */
+private typedef PropertyWithoutValue = {
+	final configurable:Bool;
+	final enumerable:Bool;
+	final writable:Bool;
 }
 
 /** One field of the panel, read from the post's meta record and bound to the edit of its value. */
@@ -106,7 +116,8 @@ class PostMetaPanel {
 		final record = meta.first;
 		final edit = meta.second;
 		final shown = [for (field in fields) if (writable.indexOf(keyOf(field)) >= 0) field];
-		final bound = record == null ? [] : [for (field in shown) bind(field, record, edit)];
+		final left = record == null ? {} : leftOut(fields, record);
+		final bound = record == null ? [] : [for (field in shown) bind(field, record, left, edit)];
 		return <if {bound.length > 0}>
 			<PluginDocumentSettingPanel name="meta" title={title}>
 				{[for (field in bound) control(field)]}
@@ -138,28 +149,49 @@ class PostMetaPanel {
 		The field with its value in `record`, or its default when the record
 		holds none of its type. An edit passes the whole meta record with the
 		field's new value: core-data keeps the edit as passed for redo, which
-		would otherwise replace the post's meta with the one field.
+		would otherwise replace the post's meta with the one field. The keys
+		of `left` are left out of it.
 	**/
-	static function bind<Meta:{}>(field:PostMetaField<Meta>, record:Meta, edit:Meta->Void):BoundField {
+	static function bind<Meta:{}>(field:PostMetaField<Meta>, record:Meta, left:{}, edit:Meta->Void):BoundField {
 		return switch field {
 			case TextMeta(key, label, initial, read, write):
 				final stored = read(record);
 				final shown = stored != null && Std.isOfType(stored, String) ? stored : initial;
-				BoundText(key, label, shown, value -> edit(merged(record, write(value))));
+				BoundText(key, label, shown, value -> edit(NativeObject.assign({}, record, left, write(value))));
 			case IntMeta(key, label, initial, help, read, write):
 				final stored = read(record);
 				final shown = stored != null && Std.isOfType(stored, Int) ? stored : initial;
-				BoundInt(key, label, shown, help, value -> edit(merged(record, write(value))));
+				BoundInt(key, label, shown, help, value -> edit(NativeObject.assign({}, record, left, write(value))));
 			case BoolMeta(key, label, initial, read, write):
 				final stored = read(record);
 				final shown = stored != null && Std.isOfType(stored, Bool) ? stored : initial;
-				BoundBool(key, label, shown, value -> edit(merged(record, write(value))));
+				BoundBool(key, label, shown, value -> edit(NativeObject.assign({}, record, left, write(value))));
 		};
 	}
 
-	/** A new record with the fields of `record` and then of `change`. */
-	static function merged<Meta:{}>(record:Meta, change:Meta):Meta {
-		return NativeObject.assign({}, record, change);
+	/**
+		The keys whose value `record` holds as null, each holding `undefined`.
+		The REST API reads a stored value that the meta's schema refuses, such
+		as an `Int` outside 32 bits, as null, and answers a save of that null
+		with 500 (`rest_invalid_stored_value`). core-data merges each edit of
+		`meta` with the record, so a key that an edit leaves out would come
+		back as null; a key that holds `undefined` stays, and JSON leaves it
+		out of the save, so the stored value stays as it is until the field is
+		set.
+	**/
+	static function leftOut<Meta:{}>(fields:Array<PostMetaField<Meta>>, record:Meta):{} {
+		final left:{} = {};
+		for (field in fields) {
+			final unread = switch field {
+				case TextMeta(_, _, _, read, _): read(record) == null;
+				case IntMeta(_, _, _, _, read, _): read(record) == null;
+				case BoolMeta(_, _, _, read, _): read(record) == null;
+			};
+			if (unread) {
+				NativeObject.defineProperty(left, keyOf(field), {configurable: true, enumerable: true, writable: true});
+			}
+		}
+		return left;
 	}
 
 	static function control(field:BoundField):ReactNode {

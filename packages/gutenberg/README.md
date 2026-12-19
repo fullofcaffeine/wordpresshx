@@ -910,7 +910,10 @@ editor's Document settings for one post type, with a `TextControl`, a number
 meta with core-data's `useEntityProp`. It shows only the fields that the
 plugin's PHP names as writable for the opened post in the editor settings,
 read with the `core/editor` selector `getEditorSettings`, and nothing when
-the user may write none. `wphx build` replays `Editor.metaPanel(Task, {title})`
+the user may write none. Each edit passes the whole meta record, which Redo
+replays as it is, and leaves out a key that the record holds as null: the
+REST API reads a stored value that the schema refuses as null and answers a
+save of null with 500. `wphx build` replays `Editor.metaPanel(Task, {title})`
 as a call to it, with a record type of the class's meta keys. The
 editor-plugin catalog admits these from the exact WordPress 7.0 sources, with
 their npm provenance: `PluginDocumentSettingPanel` (`@wordpress/editor`

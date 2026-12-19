@@ -125,7 +125,7 @@ def without_sdk(shared_runtime: Path, evidence: Path) -> dict[str, object]:
     return {"withoutPanel": "built", "withPanel": codes[0]}
 
 
-def run_editor(site: Site, scratch: Path) -> dict[str, object]:
+def run_editor(site: Site, scratch: Path, adopted: int) -> dict[str, object]:
     tooling = scratch / "tooling"
     tooling.mkdir()
     script = "plugin-meta-panel-playwright.mjs"
@@ -137,7 +137,7 @@ def run_editor(site: Site, scratch: Path) -> dict[str, object]:
             "--mount", f"type=bind,src={tooling},dst=/work/tooling",
             "--mount", f"type=bind,src={NODE_MODULES},dst=/work/node_modules,readonly",
             "-w", "/work/tooling", PLAYWRIGHT_IMAGE,
-            "node", script, f"http://{SERVICE}", "/work/tooling/evidence.json",
+            "node", script, f"http://{SERVICE}", "/work/tooling/evidence.json", str(adopted),
         ],
         stdout=sys.stderr,
         stderr=sys.stderr,
@@ -179,6 +179,9 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
             },
             f"unexpected users: {users!r}",
         )
+        # A task whose estimate row holds a value outside the Int range, written past the plugin's sanitize callback.
+        adopted = site.php(HELPER, "adopt")
+        require(adopted["rows"] == ["3000000000"], f"unexpected adopted task: {adopted!r}")
         registered = site.php(HELPER, "registered")
         require(
             registered == {"editorSettings": 10, "restUnchanged": {"task_panel_task": 10, "task_panel_review": 10}},
@@ -188,21 +191,23 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
         on = site.php("/opt/wordpresshx/plugin-inner-blocks-wordpress.php", "script-debug", "on")
         require(on == {"scriptDebug": True}, f"unexpected SCRIPT_DEBUG change: {on!r}")
         try:
-            editor = run_editor(site, scratch)
+            editor = run_editor(site, scratch, adopted["post"])
         finally:
             site.php("/opt/wordpresshx/plugin-inner-blocks-wordpress.php", "script-debug", "off")
         task, editor_task = editor["task"], editor["editorTask"]
         review, editor_review = editor["adminReview"], editor["editorReview"]
 
-        # Three saves: the administrator's task, twice (the second after an edit and its undo), and the editor's.
-        # Each answered 200 and sent every meta value of the task: the administrator's edits, and the editor's
-        # changed due date with the done flag and the estimate it read, the default 1 of a task without a stored
-        # estimate.
+        # Four saves: the administrator's task, twice (the second after an edit and its undo), the administrator's
+        # adopted task, and the editor's. Each answered 200 and sent every meta value of the task that the REST API
+        # read: the administrator's edits, and the editor's changed due date with the done flag and the estimate it
+        # read, the default 1 of a task without a stored estimate. The adopted task's estimate, which the REST API
+        # reads as null, is not sent.
         require(
             editor["saves"]
             == [
                 {"user": "wordpresshx_admin", "postType": "task_panel_task", "post": task, "status": 200, "metaKeys": TASK_KEYS},
                 {"user": "wordpresshx_admin", "postType": "task_panel_task", "post": task, "status": 200, "metaKeys": TASK_KEYS},
+                {"user": "wordpresshx_admin", "postType": "task_panel_task", "post": adopted["post"], "status": 200, "metaKeys": [DONE, DUE]},
                 {"user": "wordpresshx_editor", "postType": "task_panel_task", "post": editor_task, "status": 200, "metaKeys": TASK_KEYS},
             ],
             f"unexpected saves: {editor['saves']!r}",
@@ -213,6 +218,7 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
         stored = {
             "task": site.php(HELPER, "read", str(task)),
             "editorTask": site.php(HELPER, "read", str(editor_task)),
+            "adopted": site.php(HELPER, "read", str(adopted["post"])),
         }
         require(
             stored
@@ -233,6 +239,16 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
                         DUE: value(["2027-01-15"], "2027-01-15", "2027-01-15"),
                         DONE: value(["0"], "0", False),
                         ESTIMATE: value(None, 1, 1),
+                    },
+                },
+                # The due date changed, the done flag stored its default, and the estimate row is as it was.
+                "adopted": {
+                    "status": 200,
+                    "author": "wordpresshx_admin",
+                    "meta": {
+                        DUE: value(["2027-03-01"], "2027-03-01", "2027-03-01"),
+                        DONE: value(["0"], "0", False),
+                        ESTIMATE: value(["3000000000"], "3000000000", None),
                     },
                 },
             },
