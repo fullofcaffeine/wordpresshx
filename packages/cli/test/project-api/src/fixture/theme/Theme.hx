@@ -26,13 +26,13 @@ final class Theme {
 		header: ThemeHeader.render,
 		footer: ThemeFooter.render,
 		templates: [
-			Template.of(Index, ThemeIndex.render),
-			Template.of(Single, ThemeSingle.render),
-			Template.of(Page, ThemePage.render),
-			Template.of(Archive, ThemeArchive.render),
-			Template.of(FrontPage, ThemeIndex.render),
-			Template.of(Search, ThemeSearch.render),
-			Template.of(NotFound, ThemeMissing.render)
+			Templates.of(Index, ThemeIndex.render),
+			Templates.of(Single, ThemeSingle.render),
+			Templates.of(Page, ThemePage.render),
+			Templates.of(Archive, ThemeArchive.render),
+			Templates.of(FrontPage, ThemeIndex.render),
+			Templates.of(Search, ThemeSearch.render),
+			Templates.of(NotFound, ThemeMissing.render)
 		]
 	});
 }

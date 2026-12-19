@@ -8,8 +8,8 @@ import wordpresshx.WordPress;
 final class TemplateRequestOptional {
 	public static final definition = WordPress.theme({
 		templates: [
-			Template.of(Index, ThemeIndex.render),
-			Template.of(Archive, ThemeArchiveOptional.render)
+			Templates.of(Index, ThemeIndex.render),
+			Templates.of(Archive, ThemeArchiveOptional.render)
 		]
 	});
 }

@@ -7,6 +7,8 @@ import wordpress.hx.gutenberg.block.InnerBlocksProps;
 import wordpress.hx.gutenberg.block.SaveProps;
 import wordpress.hx.gutenberg.block.Template;
 import wordpress.hx.gutenberg.browser.BrowserNode;
+// Imported last, as sorted imports put it: Gutenberg's `Template` must still be the one `Template.block` names.
+import wordpresshx.WordPress;
 
 /** The rack starts with a heading and a paragraph, and lifts any lock of a block around it. */
 final class RackViews {

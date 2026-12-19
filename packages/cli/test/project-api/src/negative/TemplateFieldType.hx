@@ -8,8 +8,8 @@ import wordpresshx.WordPress;
 final class TemplateFieldType {
 	public static final definition = WordPress.theme({
 		templates: [
-			Template.of(Index, ThemeIndex.render),
-			Template.of(Single, ThemeRawContent.render)
+			Templates.of(Index, ThemeIndex.render),
+			Templates.of(Single, ThemeRawContent.render)
 		]
 	});
 }
