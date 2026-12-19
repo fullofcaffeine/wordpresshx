@@ -31,6 +31,10 @@ python3 scripts/profiles/validate-profile-schema.py
 python3 scripts/source-correlation/validate-contracts.py
 python3 scripts/project-cli/test-contract.py
 
+# How the dev shutdown test writes a stale compile-server lease, against
+# leases written by hand (whatever digits the process IDs share with the rest).
+python3 packages/cli/scripts/test-dev-shutdown.py --self-test
+
 # The Gutenberg build tooling installer runs npm ci only when no completed
 # install of the current lock is there (a stub npm records the calls, so
 # nothing is downloaded).
