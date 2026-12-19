@@ -755,17 +755,6 @@ class ThemeDeclaration {
 						+ among,
 						field.name, "the record of the header, the footer or `NotFound`", field.pos);
 				}
-				if (menus != null && identity(field.type) == "wordpress.hx.hxx.TemplateTagHtml") {
-					PluginErrors.MenuLocationUndeclared.fail("Field `"
-						+ field.name
-						+ "` of `"
-						+ shown
-						+ "` is `TemplateTagHtml`, as a menu location is, but `menus` declares no location `"
-						+ field.name
-						+ "`, and it is "
-						+ among,
-						field.name, field.pos);
-				}
 				final found = placesOf(field.name);
 				if (found.length > 0) {
 					// A post value comes first: no field is both, but a post value is the likelier reading.
@@ -790,6 +779,17 @@ class ThemeDeclaration {
 					PluginErrors.TemplateFieldElsewhere.fail("Field `" + field.name + "` of `" + shown + "` is " + kind + listed(places, "and")
 						+ (places.length == 1 ? " reads, " : " read, ") + among,
 						field.name, target, field.pos);
+				}
+				if (menus != null && identity(field.type) == "wordpress.hx.hxx.TemplateTagHtml") {
+					PluginErrors.MenuLocationUndeclared.fail("Field `"
+						+ field.name
+						+ "` of `"
+						+ shown
+						+ "` is `TemplateTagHtml`, as a menu location is, but `menus` declares no location `"
+						+ field.name
+						+ "`, and it is "
+						+ among,
+						field.name, field.pos);
 				}
 				PluginErrors.TemplateFieldUnknown.fail("Field `" + field.name + "` of `" + shown + "` is " + among, field.name, nearest(field.name, names),
 					field.pos);

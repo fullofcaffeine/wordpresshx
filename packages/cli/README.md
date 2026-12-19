@@ -6246,7 +6246,7 @@ the other GPL versions and `MIT`) and `Tested up to: 7.0`.
 | --- | --- | --- |
 | `CustomLogo` | `custom-logo` | a logo set in Appearance > Customize, which a site record reads as `customLogo` (`get_custom_logo()`) |
 | `PostThumbnails` | `post-thumbnails` | a featured image for posts, which a post record reads as `thumbnail` (`get_the_post_thumbnail()`) |
-| `BlockStyles` | `wp-block-styles` | the block library's opinionated styles on the front end |
+| `BlockLibraryStyles` | `wp-block-styles` | the block library's opinionated styles on the front end |
 | `ResponsiveEmbeds` | `responsive-embeds` | embeds that keep their aspect ratio as the page narrows |
 
 `title-tag`, `automatic-feed-links` and `html5` (core's comment form and list,

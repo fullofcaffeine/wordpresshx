@@ -277,7 +277,8 @@ class ThemeFields {
 		Why `location` cannot name a menu location, or null when it can: a
 		location is read as a record field, so its name is a Haxe field's (a
 		lowercase letter, then letters, digits and underscores, and no
-		keyword), at most 32 characters long, and not the name of a site value.
+		keyword), at most 32 characters long, and not the name of a value that
+		a record reads otherwise, of the site, a post or the request.
 	**/
 	public static function menuLocationProblem(location:String):Null<String> {
 		return if (!~/^[a-z][A-Za-z0-9_]*$/.match(location)) {
@@ -288,6 +289,8 @@ class ThemeFields {
 			"is a Haxe keyword, which no record field can be named";
 		} else if (Lambda.exists(site, value -> (value.field : String) == location)) {
 			"is the name of a site value that a record reads";
+		} else if (Lambda.exists(post.concat(singular).concat([pagination, archiveTitle, searchQuery]), value -> (value.field : String) == location)) {
+			"is the name of a value of a post or of the request, which a record reads under that name";
 		} else {
 			null;
 		};

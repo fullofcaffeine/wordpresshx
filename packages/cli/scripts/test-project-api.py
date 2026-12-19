@@ -447,6 +447,21 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "final footer:TemplateTagHtml;",
         "WPHX8014: Field `footer` of `fixture.theme.MenuSummary` is a menu location, which only the records of the header, the footer and `NotFound` read, not one of the values `id`, `title`, `link`, `date`, `postClass`, `thumbnail`, `content` that `Templates.of(Index)` render function `fixture.markup.ThemeIndexMenu.render` can read. Fix: Move `footer` to the record of the header, the footer or `NotFound`, or remove it.",
     ),
+    "ThemeFooterComments": (
+        8,
+        "final comments:TemplateTagHtml;",
+        "WPHX8014: Field `comments` of `fixture.theme.FooterComments` is a post value that `Single` and `Page` read, not one of the values `name`, `description`, `homeUrl`, `customLogo` that `WordPress.theme` `footer` function `fixture.markup.ThemeCommentsFooter.render` can read. Fix: Move `comments` to a `Templates.of(Single, ...)` or `Templates.of(Page, ...)` function, or remove it.",
+    ),
+    "ThemeMenuLocationValueName": (
+        9,
+        '"comments"',
+        "WPHX8020: The menu location `comments` is the name of a value of a post or of the request, which a record reads under that name. Fix: Name the location like a record field, such as `commentsMenu`.",
+    ),
+    "ThemeMenuDescriptionLine": (
+        9,
+        '"Footer\\nmenu"',
+        "WPHX8025: The description of the menu location `footer` holds a line break or another control character. Fix: Write the description as one line of text, such as `Primary menu`.",
+    ),
     "ThemeSupportUnknown": (
         9,
         "CustomHeader",
@@ -4085,6 +4100,7 @@ NEGATIVE_PATHS = {
     "ThemeMenuFieldType": "src/fixture/markup/ThemeMenuText.hx",
     "ThemeMenuUndeclared": "src/fixture/theme/FooterNav.hx",
     "ThemeMenuInPost": "src/fixture/theme/MenuSummary.hx",
+    "ThemeFooterComments": "src/fixture/theme/FooterComments.hx",
     "TemplateRequestFieldType": "src/fixture/markup/ThemeArchiveRaw.hx",
     "TemplateFieldUnknown": "src/fixture/markup/ThemeTypo.hx",
     "TemplateFieldType": "src/fixture/markup/ThemeRawContent.hx",
