@@ -14,10 +14,12 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/includes/autoload.php';
 
 /**
- * Lets WordPress write the document title: the generated header has no title element.
+ * Lets WordPress write the document title, which the generated header does not write, and core's forms,
+ * comment lists, galleries, captions, styles and scripts in HTML5.
  */
 function setup(): void {
 	add_theme_support( 'title-tag' );
+	add_theme_support( 'html5', array( 'comment-form', 'comment-list', 'search-form', 'gallery', 'caption', 'style', 'script' ) );
 }
 
 /**

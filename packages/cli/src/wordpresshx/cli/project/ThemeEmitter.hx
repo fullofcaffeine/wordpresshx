@@ -21,21 +21,25 @@ import wordpress.hx.output._internal.UrlRule;
 
 	- `style.css`: the theme header, and the rule that hides the skip link
 	  until it has the keyboard focus.
-	- `functions.php`: `add_theme_support( 'title-tag' )` on
-	  `after_setup_theme`, and the stylesheets on `wp_enqueue_scripts`.
+	- `functions.php`: `add_theme_support( 'title-tag' )` and HTML5 markup
+	  for core's forms, lists and scripts on `after_setup_theme`, and the
+	  stylesheets on `wp_enqueue_scripts`.
 	- `header.php` and `footer.php`, the document shell. `header.php` writes
 	  the doctype, `<html>` with `language_attributes()`, the charset and
 	  viewport `<meta>` elements, `wp_head()`, `<body>` with `body_class()`,
 	  `wp_body_open()`, a skip link to `#content`, and the header markup;
 	  `footer.php` writes the footer markup, `wp_footer()`, and closes
 	  `<body>` and `<html>`.
-	- One template per slot, such as `single.php`: `get_header()`, then
-	  `<main id="content" class="site-main">` around the markup function's
-	  result, then `get_footer()`. A function that takes the current post is
-	  called once for each post of WordPress's own Loop.
+	- One template per slot, such as `single.php` or `404.php`:
+	  `get_header()`, then `<main id="content" class="site-main">` around the
+	  markup function's result, then `get_footer()`. A function that takes
+	  the current post is called once for each post of WordPress's own Loop.
+	- `comments.php`, when a template reads a post's `comments`: what
+	  `comments_template()` loads, WordPress's own comment list, comment
+	  navigation and comment form.
 	- `includes/TemplateLocals.php`: one method per place that reads the
 	  values its record declares with WordPress's template tags, and nothing
-	  else. A link (`get_permalink()`, `home_url()`) is kept only when it
+	  else, and one more for a list template's record of the request. A link (`get_permalink()`, `home_url()`) is kept only when it
 	  passes the run-time rule of `ValidatedUrl` (`UrlRule.PATTERN`, the rule
 	  of `CheckedUrl.of` too) and is `""` otherwise.
 	- `includes/autoload.php`, which `functions.php` requires: the markup
@@ -59,6 +63,9 @@ class ThemeEmitter {
 		for (template in plan.templates) {
 			files.push(new PluginEmittedFile(ThemeNative, "template-" + template.slot, template.slot.fileName(),
 				templatePhp(plan, template, markup, generated)));
+		}
+		if (readsComments(plan)) {
+			files.push(new PluginEmittedFile(ThemeNative, "comments", "comments.php", commentsPhp(plan, generated)));
 		}
 		final locals = localsPhp(plan, generated);
 		if (locals != null) {
@@ -177,8 +184,10 @@ class ThemeEmitter {
 			+ ";\n\n"
 			+ "defined( 'ABSPATH' ) || exit;\n\n"
 			+ "require_once __DIR__ . '/includes/autoload.php';\n\n"
-			+ "/**\n * Lets WordPress write the document title: the generated header has no title element.\n */\n"
-			+ "function setup(): void {\n\tadd_theme_support( 'title-tag' );\n}\n\n"
+			+ "/**\n * Lets WordPress write the document title, which the generated header does not write, and core's forms,\n"
+			+ " * comment lists, galleries, captions, styles and scripts in HTML5.\n */\n"
+			+ "function setup(): void {\n\tadd_theme_support( 'title-tag' );\n"
+			+ "\tadd_theme_support( 'html5', array( 'comment-form', 'comment-list', 'search-form', 'gallery', 'caption', 'style', 'script' ) );\n}\n\n"
 			+ "/**\n * Enqueues style.css"
 			+ (stylesheet == null ? "" : ", then the theme's stylesheet")
 			+ ".\n */\n"
@@ -241,20 +250,27 @@ class ThemeEmitter {
 		final purpose = switch template.slot {
 			case IndexSlot: "WordPress loads it for every request that no other template of the theme fits.";
 			case SingleSlot: "WordPress loads it for a single post of any post type without a single-<type>.php.";
+			case PageSlot: "WordPress loads it for a page without a page template of its own.";
+			case ArchiveSlot: "WordPress loads it for a category, tag, author, date or post type archive without a template of its own.";
+			case FrontPageSlot: "WordPress loads it for the front page, whether it lists the latest posts or shows a static page.";
+			case SearchSlot: "WordPress loads it for search results.";
+			case NotFoundSlot: "WordPress loads it for a request that found nothing, which it answers with status 404.";
 		};
 		final takes = switch render.locals.kind {
 			case OnePost: ", once for each post of the Loop, with that post";
-			case PostList | SiteRecord: ", with the posts of the Loop";
+			case PostList: render.request == null ? ", with the posts of the Loop" : ", with the posts of the Loop and the request's values";
+			case SiteRecord: ", with the site's values";
+			case RequestRecord: "";
 		};
 		final body = switch render.locals.kind {
 			case OnePost:
 				"while ( have_posts() ) :\n\tthe_post();\n\t"
 				+ ESCAPED
 				+ "\n\t"
-				+ echo(plan, markup, render, template.slot)
+				+ echo(plan, markup, render, template.slot.method())
 				+ "\nendwhile;\n";
 			case _:
-				ESCAPED + "\n" + echo(plan, markup, render, template.slot) + "\n";
+				ESCAPED + "\n" + echo(plan, markup, render, template.slot.method()) + "\n";
 		};
 		return fileDoc(["The " + template.slot.fileName() + " template of " + plan.name + ": " + purpose,
 			"",
@@ -278,17 +294,86 @@ class ThemeEmitter {
 			+ "get_footer();\n";
 	}
 
-	/** `echo <markup class>::<method>( <locals> );` for a render function at `place`. */
+	/**
+		`echo <markup class>::<method>( <locals> );` for a render function at
+		`place`, the reader's method; a list template's record of the
+		request comes second, from `<place>Request()`, which PHP calls after
+		the first argument has run the Loop.
+	**/
 	static function echo(plan:ThemePlan, markup:PluginMarkupCompilation, render:ThemeRender, place:String):String {
-		return "echo \\" + PluginMarkupCompiler.phpClass(markup, render.className) + "::" + render.methodName + "( \\" + plan.php.namespace + "\\"
-			+ LOCALS_CLASS + "::" + place + "() );";
+		final reader = "\\" + plan.php.namespace + "\\" + LOCALS_CLASS + "::";
+		final request = render.request == null ? "" : ", " + reader + place + "Request()";
+		return "echo \\"
+			+ PluginMarkupCompiler.phpClass(markup, render.className)
+			+ "::"
+			+ render.methodName
+			+ "( "
+			+ reader
+			+ place
+			+ "()"
+			+ request
+			+ " );";
+	}
+
+	/**
+		The theme's `comments.php`, which `comments_template()` loads where a
+		post's markup reads `comments`: WordPress's own comment list, comment
+		navigation and comment form, and nothing for a post that needs its
+		password.
+	**/
+	static function commentsPhp(plan:ThemePlan, generated:String):String {
+		final domain = phpString(plan.slug);
+		return fileDoc([
+			"The comments of a post in " + plan.name + ", which comments_template() loads where the",
+			"post's markup reads its comments.",
+			"",
+			generated,
+			"It writes WordPress's own comment list, comment navigation and comment form."
+		],
+			plan)
+			+ "\ndefined( 'ABSPATH' ) || exit;\n\n"
+			+ "if ( post_password_required() ) {\n"
+			+ "\treturn;\n"
+			+ "}\n"
+			+ "?>\n"
+			+ "<section id=\"comments\" class=\"comments-area\">\n"
+			+ "<?php\n"
+			+ "if ( have_comments() ) :\n"
+			+ "\t?>\n"
+			+
+			"\t<h2 class=\"comments-title\"><?php echo esc_html( sprintf( /* translators: %s: the number of comments. */ _n( '%s comment', '%s comments', (int) get_comments_number(), "
+			+ domain
+			+ " ), number_format_i18n( (int) get_comments_number() ) ) ); ?></h2>\n"
+			+ "\t<ol class=\"comment-list\">\n"
+			+ "\t\t<?php\n"
+			+ "\t\twp_list_comments(\n"
+			+ "\t\t\tarray(\n"
+			+ "\t\t\t\t'style'      => 'ol',\n"
+			+ "\t\t\t\t'short_ping' => true,\n"
+			+ "\t\t\t)\n"
+			+ "\t\t);\n"
+			+ "\t\t?>\n"
+			+ "\t</ol>\n"
+			+ "\t<?php\n"
+			+ "\tthe_comments_navigation();\n"
+			+ "endif;\n"
+			+ "if ( ! comments_open() && get_comments_number() ) :\n"
+			+ "\t?>\n"
+			+ "\t<p class=\"no-comments\"><?php esc_html_e( 'Comments are closed.', "
+			+ domain
+			+ " ); ?></p>\n"
+			+ "\t<?php\n"
+			+ "endif;\n"
+			+ "comment_form();\n"
+			+ "?>\n"
+			+ "</section>\n";
 	}
 
 	/** The reader class, or null when no template, header or footer reads a value. */
 	static function localsPhp(plan:ThemePlan, generated:String):Null<String> {
 		final places:Array<{place:String, render:ThemeRender}> = [
 			for (template in plan.templates)
-				{place: (template.slot : String), render: template.render}
+				{place: template.slot.method(), render: template.render}
 		];
 		final header = plan.header;
 		if (header != null) {
@@ -305,7 +390,7 @@ class ThemeEmitter {
 			final locals = entry.render.locals;
 			readsLink = readsLink || locals.fields.indexOf(PostLink) >= 0 || locals.fields.indexOf(SiteHomeUrl) >= 0;
 			readsContent = readsContent || locals.fields.indexOf(PostContentField) >= 0;
-			final shape = "array{" + [for (field in locals.fields) field + ": " + (field == PostId ? "int" : "string")].join(", ") + "}";
+			final shape = shapeOf(locals);
 			final target = entry.render.className + "." + entry.render.methodName;
 			switch locals.kind {
 				case PostList:
@@ -329,10 +414,36 @@ class ThemeEmitter {
 				case SiteRecord:
 					methods.push("\t/**\n\t * The site, as the record of " + target + ".\n\t *\n\t * @return " + shape + "\n\t */\n"
 						+ "\tpublic static function " + entry.place + "(): array {\n" + "\t\treturn " + record(locals.fields, "\t\t") + ";\n" + "\t}\n");
+				case RequestRecord:
+					throw new CliFailure("WPHX3301", "theme " + entry.place + " takes a record of the request as its first parameter", 6, "php-emission",
+						null, ["Keep one WordPress.theme declaration with literal typed options, then rebuild."]);
+			}
+			final request = entry.render.request;
+			if (request != null) {
+				methods.push("\t/**\n\t * The request's values, as the second record of "
+					+ target
+					+ ", read after the Loop.\n\t *\n\t * @return "
+					+ shapeOf(request)
+					+ "\n\t */\n"
+					+ "\tpublic static function "
+					+ entry.place
+					+ "Request(): array {\n"
+					+ "\t\treturn "
+					+ record(request.fields, "\t\t")
+					+ ";\n"
+					+ "\t}\n");
 			}
 		}
 		if (methods.length == 0) {
 			return null;
+		}
+		if (readsComments(plan)) {
+			methods.push("\t/**\n\t * What comments_template() prints for the current post: the theme's comments.php.\n\t */\n"
+				+ "\tprivate static function comments(): string {\n"
+				+ "\t\tob_start();\n"
+				+ "\t\tcomments_template();\n"
+				+ "\t\treturn (string) ob_get_clean();\n"
+				+ "\t}\n");
 		}
 		if (readsContent) {
 			methods.push("\t/**\n\t * The current post's content exactly as the_content() prints it, after the the_content filters.\n\t */\n"
@@ -400,7 +511,23 @@ class ThemeEmitter {
 			case SiteName: "get_bloginfo( 'name' )";
 			case SiteDescription: "get_bloginfo( 'description' )";
 			case SiteHomeUrl: "self::url( home_url( '/' ) )";
+			case PostClass: "implode( ' ', get_post_class() )";
+			case PostPageLinks: "(string) wp_link_pages( array( 'echo' => 0 ) )";
+			case PostComments: "self::comments()";
+			case RequestPagination: "get_the_posts_pagination()";
+			case RequestArchiveTitle: "get_the_archive_title()";
+			case RequestSearchQuery: "get_search_query( false )";
 		};
+	}
+
+	/** The PHPDoc array shape of a record. */
+	static function shapeOf(locals:ThemeLocals):String {
+		return "array{" + [for (field in locals.fields) field + ": " + (field == PostId ? "int" : "string")].join(", ") + "}";
+	}
+
+	/** Whether a template reads a post's `comments`, so that the theme needs its `comments.php`. */
+	static function readsComments(plan:ThemePlan):Bool {
+		return Lambda.exists(plan.templates, template -> template.render.locals.fields.indexOf(PostComments) >= 0);
 	}
 
 	static function autoloadPhp(markup:PluginMarkupCompilation, hasLocals:Bool):String {

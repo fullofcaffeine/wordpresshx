@@ -49,6 +49,15 @@ class Hx_10_server_hxx_8_TodoCard {
 		return '<main class="' . \esc_attr( $pageClass ) . '"><h1>' . \esc_html( $title ) . '</h1><a href="' . \esc_url( $detailsUrl ) . '">Open task</a></main>';
 	}
 
+	/**
+	 * Takes each record parameter as an array of its fields.
+	 *
+	 * @param array{pageLinks: string, postClass: string, title: string} $post Read-only record.
+	 */
+	public static function paged(array $post): string {
+		return '<article class="' . \esc_attr( 'todo-paged ' . $post['postClass'] ) . '"><h2>' . \esc_html( $post['title'] ) . '</h2>' . $post['pageLinks'] . '</article>';
+	}
+
 	public static function photoForm(string $formUrl, string $photoUrl, string $caption, string $state): string {
 		return '<form class="photo" action="' . \esc_url( $formUrl ) . '" method="post" data-state="' . \esc_attr( $state ) . '"><img src="' . \esc_url( $photoUrl ) . '" alt="' . \esc_attr( $caption ) . '"><button type="submit" aria-label="' . \esc_attr( $caption ) . '">Save</button></form>';
 	}

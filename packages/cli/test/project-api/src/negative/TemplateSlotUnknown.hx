@@ -4,7 +4,7 @@ import fixture.markup.ThemeIndex;
 import fixture.markup.ThemeSingle;
 import wordpresshx.WordPress;
 
-/** A page is a slot of WordPress's hierarchy that the theme API does not have yet: WordPress renders it with index.php. */
+/** `home.php`, the posts page, is a file of WordPress's hierarchy that the theme API has no slot for: WordPress renders it with index.php. */
 final class TemplateSlotUnknown {
-	public static final definition = WordPress.theme({templates: [Template.of(Index, ThemeIndex.render), Template.of(Page, ThemeSingle.render)]});
+	public static final definition = WordPress.theme({templates: [Template.of(Index, ThemeIndex.render), Template.of(Home, ThemeSingle.render)]});
 }

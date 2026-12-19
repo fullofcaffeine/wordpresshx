@@ -1,6 +1,6 @@
 # Haxe-first site authoring
 
-- Status: accepted product direction; site foundation, native plugin bootstrap, and the first slice of a classic theme (`WordPress.theme`: `Index` and `Single` templates, header, footer, metadata) implemented
+- Status: accepted product direction; site foundation, native plugin bootstrap, and a classic theme (`WordPress.theme`: templates for seven hierarchy slots with pagination, post classes, page links and comments, header, footer, metadata) implemented
 - Product owner clarification: 2026-07-17
 - Tracking: `wordpresshx-hy6`
 - Implements later through: `SDK-045`, `SDK-081`, `SDK-083`, `SDK-084`,

@@ -2,9 +2,11 @@
 """A classic WordPress theme written only in Haxe, built by wphx and run in real WordPress 7.0.
 
 The theme, Quiet Press (packages/cli/test/theme/project), declares
-`WordPress.theme` with an `Index` and a `Single` template, a header and a
-footer, and a hand-written stylesheet. The compiled wphx CLI given as the
-first argument builds it. The script then checks:
+`WordPress.theme` with a template for each slot (`Index`, `Single`, `Page`,
+`Archive`, `FrontPage`, `Search`, `NotFound`), a header and a footer, and a
+hand-written stylesheet. Its lists show their pagination, its posts their
+classes, page links and comments. The compiled wphx CLI given as the first
+argument builds it. The script then checks:
 
 1. the build: every generated PHP file and style.css against a golden
    reviewed by hand (packages/cli/test/theme/expected), the folder's file
@@ -20,16 +22,24 @@ first argument builds it. The script then checks:
      the built files;
    - switch_theme() activates it with no theme error and no output, and
      WordPress reads the header values written below;
-   - the template hierarchy picks single.php for a post and index.php for
-     the home page and for a page (the observer mu-plugin reads
+   - the template hierarchy picks front-page.php for the front page (the
+     latest posts, their second page, and a static page), single.php for a
+     post (of two post types, and the second page of a post split with
+     <!--nextpage-->), page.php for a page, search.php for a search,
+     archive.php for a category and an author, 404.php for a missing post,
+     and index.php for the page of posts, each expectation written from the
+     hierarchy of WordPress's documentation (the observer mu-plugin reads
      template_include, and returns it unchanged);
    - each page's HTML, with whitespace between tags removed, equals the
      HTML of the same request with Quiet Press Twin, the same theme written
      by hand in PHP (packages/cli/test/theme/twin);
-   - fragments written by hand: a <script> title is text, texturized quotes
-     stay single entities, the content's blocks are rendered, the skip link
-     and main#content are there, and the_content runs once on a post page
-     and never on the home page, whose record has no `content`;
+   - fragments written by hand: a <script> title and a search for markup
+     are text, texturized quotes stay single entities, the content's blocks
+     are rendered, the skip link and main#content are there, lists show the
+     pagination of two posts a page, posts and pages their post_class(),
+     the post of two pages its page links, a post its comment and comment
+     form, an archive its title, and the_content runs once on a post or page
+     page and never on a list, whose records have no `content`;
    - a post_link filter that returns `javascript:alert(1)`, the
      protocol-relative `//other.test/x`, `/"/other.test/x` or
      `/&#47;other.test/x` gives `href=""`, where the hand-written twin's
@@ -37,8 +47,9 @@ first argument builds it. The script then checks:
      the character reference of the last (as `&#047;`), which the browser
      decodes to `/`;
    - a loop_start hook that prints writes its output inside main#content
-     before the template's markup on the home page, and before the article
-     on a post page (see "Print order" in the CLI README);
+     before the template's markup on the front page, and before the article
+     on a post page, and loop_no_results before a search's empty results
+     (see "Print order" in the CLI README);
    - WP_DEBUG reports no notice, warning, deprecation or _doing_it_wrong;
    - in Chromium (the pinned Playwright image), axe-core finds no serious or
      critical WCAG 2 A/AA violation on the home page and a post, at 1280 and
@@ -78,20 +89,34 @@ PROBE = "/opt/wordpresshx/theme-wordpress.php"
 PLAYWRIGHT_IMAGE = "mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d"
 NODE_MODULES = ROOT / "packages/gutenberg/build-tooling/node_modules"
 
-# The theme folder, written by hand: the native files wphx generates and the
-# reflaxe.php classes of the four markup functions.
+# The theme folder, written by hand: the native files wphx generates, one
+# template per slot and comments.php, and the reflaxe.php classes of the ten
+# markup classes (nine functions that a template names and one helper).
+MARKUP = "includes/markup/modules/5_quiet/5_press/6_markup"
 THEME_FILES = [
+    "404.php",
+    "archive.php",
+    "comments.php",
     "css/theme.css",
     "footer.php",
+    "front-page.php",
     "functions.php",
     "header.php",
     "includes/TemplateLocals.php",
     "includes/autoload.php",
-    "includes/markup/modules/5_quiet/5_press/6_markup/10_SiteFooter/10_SiteFooter.php",
-    "includes/markup/modules/5_quiet/5_press/6_markup/10_SiteHeader/10_SiteHeader.php",
-    "includes/markup/modules/5_quiet/5_press/6_markup/7_Article/7_Article.php",
-    "includes/markup/modules/5_quiet/5_press/6_markup/7_Listing/7_Listing.php",
+    f"{MARKUP}/10_SearchView/10_SearchView.php",
+    f"{MARKUP}/10_SiteFooter/10_SiteFooter.php",
+    f"{MARKUP}/10_SiteHeader/10_SiteHeader.php",
+    f"{MARKUP}/11_ArchiveView/11_ArchiveView.php",
+    f"{MARKUP}/11_MissingView/11_MissingView.php",
+    f"{MARKUP}/7_Article/7_Article.php",
+    f"{MARKUP}/7_Listing/7_Listing.php",
+    f"{MARKUP}/8_PageView/8_PageView.php",
+    f"{MARKUP}/9_FrontView/9_FrontView.php",
+    f"{MARKUP}/9_Summaries/9_Summaries.php",
     "index.php",
+    "page.php",
+    "search.php",
     "single.php",
     "style.css",
 ]
@@ -102,6 +127,12 @@ GOLDENS = [
     "footer.php",
     "index.php",
     "single.php",
+    "page.php",
+    "archive.php",
+    "front-page.php",
+    "search.php",
+    "404.php",
+    "comments.php",
     "includes/TemplateLocals.php",
     "includes/autoload.php",
 ]
@@ -195,7 +226,9 @@ PLAN_TAMPERING = (
     # Index renders the posts of the Loop, never one post.
     ('"kind":"posts","parameter":"posts"', '"kind":"post","parameter":"posts"', "theme index template takes post, which its place does not give"),
     # A field the reader has no template tag for.
-    ('"fields":["date","id","link","title"]', '"fields":["date","id","link","secret","title"]', "theme plan field is not a value a template can read"),
+    ('"fields":["date","id","link","postClass","title"]', '"fields":["date","id","link","postClass","secret","title"]', "theme plan field is not a value a template can read"),
+    # The search query read in an archive's record of the request.
+    ('"fields":["archiveTitle","pagination"]', '"fields":["archiveTitle","pagination","searchQuery"]', "theme archive template request record field searchQuery is not a value it can read, or is out of order"),
 )
 
 
@@ -357,70 +390,137 @@ def activate(site: Site) -> None:
 
 
 def requests_of(ids: dict[str, int], links: dict[str, str]) -> list[tuple[str, str, int]]:
-    """Each request with the template WordPress 7.0's hierarchy picks for it in a theme that has only index.php
-    and single.php, and its status: single.php for a single post of any post type (single-<type>.php and
-    single.php come before singular.php and index.php), index.php for everything else, also a 404 (404.php is
-    missing)."""
+    """Each request with the template WordPress 7.0's hierarchy picks for it in Quiet Press, and its status, written
+    from the Template Hierarchy page of the WordPress developer documentation, with the latest posts on the front page.
+    Quiet Press has front-page.php, single.php, page.php, archive.php, search.php, 404.php and index.php."""
+    hello, two, about = ids["Hello & welcome"], ids["Two pages"], ids["About"]
     return [
-        ("/", "index.php", 200),  # the home page of posts: home.php, then index.php
-        (f"/?p={ids['Hello & welcome']}", "single.php", 200),
+        ("/", "front-page.php", 200),  # the front page: front-page.php, whatever show_on_front says
+        ("/?paged=2", "front-page.php", 200),  # its second page is the front page too (is_front_page)
+        (f"/?p={hello}", "single.php", 200),  # a post: single-post-<slug>.php, single-post.php, then single.php
+        (f"/?p={two}", "single.php", 200),
+        (f"/?p={two}&page=2", "single.php", 200),  # the second page of a post split with <!--nextpage-->
         (links["A book"], "single.php", 200),  # a post of the post type wphx_book: single-wphx_book.php, then single.php
-        (f"/?page_id={ids['About']}", "index.php", 200),  # a page: page.php, singular.php, then index.php
-        ("/?s=welcome", "index.php", 200),  # a search: search.php, then index.php
-        ("/?cat=1", "index.php", 200),  # a category: category.php, archive.php, then index.php
-        ("/?p=999999", "index.php", 404),  # no such post: 404.php, then index.php
+        (f"/?page_id={about}", "page.php", 200),  # a page: its page template, page-<slug>.php, page-<id>.php, page.php
+        ("/?s=welcome", "search.php", 200),  # a search: search.php
+        ("/?s=%3Cb%3Ewelcome", "search.php", 200),  # a search for markup, which finds nothing
+        ("/?cat=1", "archive.php", 200),  # a category: category-<slug>.php, category-<id>.php, category.php, archive.php
+        ("/?author=1", "archive.php", 200),  # an author: author-<nicename>.php, author-<id>.php, author.php, archive.php
+        ("/?p=999999", "404.php", 404),  # no such post: 404.php
     ]
 
 
-def check_pages(site: Site, ids: dict[str, int], links: dict[str, str]) -> dict[str, object]:
-    post = ids["Hello & welcome"]
-    requests = requests_of(ids, links)
-    theme = {path: page(site, path, template, status) for path, template, status in requests}
-    home, home_record = theme["/"]
-    single, single_record = theme[f"/?p={post}"]
-    # Hand-written fragments. The tagline is stored with esc_html (sanitize_option), and esc_html does not
-    # encode its &amp; again; wptexturize turns the title's quotes and & into single character references.
-    for fragment in (
-        '<a class="skip-link screen-reader-text" href="#content">Skip to content</a>',
-        '<p class="site-header__tagline">Notes &amp; essays</p>',
-        f'<main id="content" class="site-main"><section class="posts" aria-labelledby="posts-title">',
-        f'<a href="http://{HOST}/?p={post}">Hello &#038; welcome</a>',
-        f'<a href="http://{HOST}/?p={ids[QUOTED]}">It&#8217;s &#8220;quoted&#8221;</a>',
-        "&lt;script&gt;alert(1)&lt;/script&gt; loud</a>",
-        "</section></main><footer class=\"site-footer\">",
-    ):
-        require(fragment in normalized(home), f"the home page lacks {fragment!r}:\n{body_of(home)}")
-    require("<script>alert(1)" not in home, "the home page holds the stored <script> element")
-    # functions.php turns on title-tag, so wp_head() writes the document title the shell does not write itself.
-    require(len(re.findall(r"<title>[^<]+</title>", home)) == 1, "the home page has no document title from title-tag")
-    require(home_record["content"] == 0, f"the home page ran the_content {home_record['content']} times")
-    for fragment in (
-        '<article class="entry"><h1 class="entry__title">Hello &#038; welcome</h1>',
-        # WordPress 7.0 renders the paragraph block with its block class.
-        '<div class="entry__content"><p class="wp-block-paragraph">First paragraph, with <em>emphasis</em>.</p></div></article></main>',
-    ):
-        require(fragment in normalized(single), f"the post page lacks {fragment!r}:\n{body_of(single)}")
-    require(single_record["content"] == 1, f"the post page ran the_content {single_record['content']} times")
-    page_title = f'<h2 class="post-summary__title"><a href="http://{HOST}/?page_id={ids["About"]}">About</a></h2>'
-    require(page_title in normalized(theme[f"/?page_id={ids['About']}"][0]), "the page did not render with index.php")
-    book = normalized(theme[links["A book"]][0])
-    require('<h1 class="entry__title">A book</h1>' in book, f"the book did not render with single.php:\n{body_of(book)}")
-    search = normalized(theme["/?s=welcome"][0])
-    require(f'<a href="http://{HOST}/?p={post}">Hello &#038; welcome</a>' in search and "loud</a>" not in search, "the search did not list only its match")
-    require(f'<a href="http://{HOST}/?p={ids[QUOTED]}">' in normalized(theme["/?cat=1"][0]), "the category did not list its posts")
-    missing = normalized(theme["/?p=999999"][0])
-    require('<section class="posts" aria-labelledby="posts-title"><h1 id="posts-title" class="posts__title">Latest writing</h1><p class="posts__empty">Nothing here yet.</p></section>' in missing, f"the 404 did not show the empty listing:\n{body_of(missing)}")
-    # The same requests with the hand-written twin.
+def static_front_requests(ids: dict[str, int]) -> list[tuple[str, str, int]]:
+    """With the page About on the front page and the latest posts on the page Blog (Settings > Reading)."""
+    return [
+        ("/", "front-page.php", 200),  # a static front page: front-page.php comes before its page templates
+        (f"/?page_id={ids['Blog']}", "index.php", 200),  # the page of posts: home.php, then index.php
+    ]
+
+
+def compare_with_twin(site: Site, requests: list[tuple[str, str, int]], theme: dict[str, tuple[str, dict[str, object]]]) -> None:
+    """The same requests with the hand-written twin give the same HTML and run the_content as often."""
     activated = site.php("activate", TWIN)
     require(activated["stylesheet"] == TWIN and activated["errors"] is None, f"the twin did not activate: {activated!r}")
     for path, template, status in requests:
         twin, twin_record = page(site, path, template, status)
         require(normalized(twin) == normalized(theme[path][0]), f"{path} differs from the hand-written twin:\n{normalized(theme[path][0])}\n{normalized(twin)}")
         require(twin_record["content"] == theme[path][1]["content"], f"{path}: the twin ran the_content {twin_record['content']} times")
-    hostile = check_hostile(site, post)
     activate(site)
-    loop = check_loop_hooks(site, post)
-    return {"pages": len(requests), "hostile": hostile, "loopHooks": loop}
+
+
+def contains(html: str, fragments: tuple[str, ...], what: str) -> None:
+    for fragment in fragments:
+        require(fragment in normalized(html), f"{what} lacks {fragment!r}:\n{body_of(html)}")
+
+
+def check_pages(site: Site, ids: dict[str, int], links: dict[str, str]) -> dict[str, object]:
+    hello, two, about, quoted = ids["Hello & welcome"], ids["Two pages"], ids["About"], ids[QUOTED]
+    requests = requests_of(ids, links)
+    theme = {path: page(site, path, template, status) for path, template, status in requests}
+    html = {path: value[0] for path, value in theme.items()}
+    content = {path: value[1]["content"] for path, value in theme.items()}
+    # Hand-written fragments. The tagline is stored with esc_html (sanitize_option), and esc_html does not encode
+    # its &amp; again; wptexturize turns the titles' quotes and & into single character references. Two posts a page:
+    # the front page lists the newest two, Two pages and the <script> title, and its second page the other two.
+    home = html["/"]
+    contains(home, (
+        '<a class="skip-link screen-reader-text" href="#content">Skip to content</a>',
+        '<p class="site-header__tagline">Notes &amp; essays</p>',
+        '<main id="content" class="site-main"><section class="posts" aria-labelledby="posts-title"><h1 id="posts-title" class="posts__title">Latest writing</h1><div class="posts__items">',
+        f'<article class="post-summary post-{two} post type-post status-publish format-standard hentry category-uncategorized">',
+        f'<a href="http://{HOST}/?p={two}">Two pages</a>',
+        "&lt;script&gt;alert(1)&lt;/script&gt; loud</a>",
+        '<nav class="navigation pagination"',
+        f'href="http://{HOST}/?paged=2"',
+        "</section></main><footer class=\"site-footer\">",
+    ), "the front page")
+    require("<script>alert(1)" not in home, "the front page holds the stored <script> element")
+    require(f"?p={hello}" not in home, "the front page lists a post of its second page")
+    # functions.php turns on title-tag, so wp_head() writes the document title the shell does not write itself.
+    require(len(re.findall(r"<title>[^<]+</title>", home)) == 1, "the front page has no document title from title-tag")
+    contains(html["/?paged=2"], (
+        f'<a href="http://{HOST}/?p={hello}">Hello &#038; welcome</a>',
+        f'<a href="http://{HOST}/?p={quoted}">It&#8217;s &#8220;quoted&#8221;</a>',
+        f'href="http://{HOST}/"',
+    ), "the front page's second page")
+    contains(html[f"/?p={hello}"], (
+        f'<article class="entry post-{hello} post type-post status-publish format-standard hentry category-uncategorized"><h1 class="entry__title">Hello &#038; welcome</h1>',
+        # WordPress 7.0 renders the paragraph block with its block class.
+        '<div class="entry__content"><p class="wp-block-paragraph">First paragraph, with <em>emphasis</em>.</p></div><section id="comments" class="comments-area"><h2 class="comments-title">1 comment</h2><ol class="comment-list">',
+        "<p>A first comment.</p>",
+        f'<form action="http://{HOST}/wp-comments-post.php" method="post" id="commentform" class="comment-form">',
+        "</section></article></main>",
+    ), "the post page")
+    require("post-nav-links" not in html[f"/?p={hello}"], "a post of one page has page links")
+    contains(html[f"/?p={two}"], ("<p class=\"wp-block-paragraph\">Page one.</p></div><p class=\"post-nav-links\">", f"?p={two}&#038;page=2"), "the first page of Two pages")
+    require("Page two." not in html[f"/?p={two}"], "the first page of Two pages shows its second page")
+    contains(html[f"/?p={two}&page=2"], ("<p class=\"wp-block-paragraph\">Page two.</p></div><p class=\"post-nav-links\">",), "the second page of Two pages")
+    require("Page one." not in html[f"/?p={two}&page=2"], "the second page of Two pages shows its first page")
+    contains(html[links["A book"]], ('<h1 class="entry__title">A book</h1>',), "the book")
+    contains(html[f"/?page_id={about}"], (
+        f'<article class="page-entry post-{about} page type-page status-publish hentry"><h1 class="page-entry__title">About</h1>',
+        '<div class="page-entry__content"><p class="wp-block-paragraph">A page, which this theme shows with page.php.</p></div></article>',
+    ), "the page")
+    search = html["/?s=welcome"]
+    contains(search, ('<h1 id="posts-title" class="posts__title">Results for welcome</h1>', f'<a href="http://{HOST}/?p={hello}">Hello &#038; welcome</a>'), "the search")
+    require("loud</a>" not in search and "navigation pagination" not in search, "the search did not list only its one match")
+    contains(html["/?s=%3Cb%3Ewelcome"], (
+        '<h1 id="posts-title" class="posts__title">Results for &lt;b&gt;welcome</h1><div class="posts__items"><p class="posts__empty">Nothing here yet.</p></div></section>',
+    ), "the search for markup")
+    contains(html["/?cat=1"], ('<h1 id="posts-title" class="posts__title">Category: <span>Uncategorized</span></h1>', f'href="http://{HOST}/?paged=2&#038;cat=1"'), "the category")
+    contains(html["/?author=1"], ('<h1 id="posts-title" class="posts__title">Author: <span>',), "the author archive")
+    contains(html["/?p=999999"], (
+        '<main id="content" class="site-main"><section class="missing" aria-labelledby="missing-title"><h1 id="missing-title" class="missing__title">Nothing here</h1>',
+        f'<a href="http://{HOST}/">Go to the front page</a>',
+    ), "the 404 page")
+    # the_content runs only for a template whose record reads content: once on a post or page page, never on a list.
+    expected_content = {path: (1 if template in ("single.php", "page.php") else 0) for path, template, _ in requests}
+    require(content == expected_content, f"the_content ran {content!r} times, expected {expected_content!r}")
+    compare_with_twin(site, requests, theme)
+    # A static front page (About) and a page of posts (Blog).
+    fronted = site.php("front", "page", str(about), str(ids["Blog"]))
+    require(fronted == {"showOnFront": "page", "pageOnFront": about, "pageForPosts": ids["Blog"]}, f"the static front page gave {fronted!r}")
+    statics = static_front_requests(ids)
+    static = {path: page(site, path, template, status) for path, template, status in statics}
+    front = static["/"][0]
+    contains(front, (
+        f'<h1 id="posts-title" class="posts__title">Latest writing</h1><div class="posts__items"><article class="post-summary post-{about} page type-page status-publish hentry"><h2 class="post-summary__title"><a href="http://{HOST}/">About</a></h2>',
+    ), "the static front page")
+    require("navigation pagination" not in front and f"?p={hello}" not in front, "the static front page lists posts")
+    contains(static[f"/?page_id={ids['Blog']}"][0], (
+        '<h1 id="posts-title" class="posts__title">All writing</h1>',
+        f'<a href="http://{HOST}/?p={two}">Two pages</a>',
+        '<nav class="navigation pagination"',
+    ), "the page of posts")
+    compare_with_twin(site, statics, static)
+    restored = site.php("front", "posts")
+    require(restored["showOnFront"] == "posts", f"the front page did not go back to the latest posts: {restored!r}")
+    site.php("activate", TWIN)
+    hostile = check_hostile(site, hello)
+    activate(site)
+    loop = check_loop_hooks(site, hello)
+    return {"pages": len(requests) + len(statics), "hostile": hostile, "loopHooks": loop}
 
 
 def check_hostile(site: Site, post: int) -> dict[str, str]:
@@ -441,12 +541,13 @@ def check_hostile(site: Site, post: int) -> dict[str, str]:
     for value in ("js", "relative", "quote", "entity"):
         html, _ = page(site, f"/?p={post}&wphx_link={value}", "single.php")
         require('<p class="entry__date"><a href="">' in normalized(html), f"wphx_link={value} kept a link:\n{normalized(html)}")
-        # Core's own <link rel="canonical"> in wp_head() prints the filtered URL too; the theme's markup does not.
-        article = normalized(html)[normalized(html).find('<article class="entry">') : normalized(html).find("</article>")]
+        # Core's own <link rel="canonical"> in wp_head(), and core's comment HTML (each comment's permalink), print the
+        # filtered URL too, through esc_url alone, as in a hand-written theme; the theme's own markup does not.
+        article = normalized(html)[normalized(html).find('<article class="entry ') : normalized(html).find('<section id="comments"')]
         require("javascript:" not in article and "other.test" not in article, f"wphx_link={value} wrote the URL into the article")
         results[value] = 'href=""'
     # home_url('/') filtered to a javascript: URL: the header's home link, read through the same check.
-    html, _ = page(site, "/?wphx_home=js", "index.php")
+    html, _ = page(site, "/?wphx_home=js", "front-page.php")
     require('<p class="site-header__title"><a href="" rel="home">' in normalized(html), f"wphx_home=js kept the home link:\n{body_of(html)}")
     results["home"] = 'href=""'
     site.php("activate", TWIN)
@@ -455,14 +556,14 @@ def check_hostile(site: Site, post: int) -> dict[str, str]:
 
 def check_loop_hooks(site: Site, post: int) -> dict[str, bool]:
     """Where output that the Loop's hooks print lands: a list template collects the Loop before its markup prints."""
-    home, _ = page(site, "/?wphx_loop_start=1", "index.php")
+    home, _ = page(site, "/?wphx_loop_start=1", "front-page.php")
     single, _ = page(site, f"/?p={post}&wphx_loop_start=1", "single.php")
-    missing, _ = page(site, "/?p=999999&wphx_loop_start=1", "index.php", 404)
+    nothing, _ = page(site, "/?s=%3Cb%3Ewelcome&wphx_loop_start=1", "search.php")
     expected = {
         "home": (home, '<main id="content" class="site-main"><!-- loop_start --><!-- loop_end --><section class="posts"'),
-        "post": (single, '<main id="content" class="site-main"><!-- loop_start --><article class="entry">'),
+        "post": (single, '<main id="content" class="site-main"><!-- loop_start --><article class="entry '),
         "postEnd": (single, "</article><!-- loop_end --></main>"),
-        "notFound": (missing, '<main id="content" class="site-main"><!-- loop_no_results --><section class="posts"'),
+        "noResults": (nothing, '<main id="content" class="site-main"><!-- loop_no_results --><section class="posts"'),
     }
     for name, (html, fragment) in expected.items():
         require(fragment in normalized(html), f"{name}: the loop hooks did not print {fragment!r}:\n{body_of(html)}")

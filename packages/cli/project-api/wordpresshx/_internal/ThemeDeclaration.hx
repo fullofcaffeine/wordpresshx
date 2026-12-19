@@ -128,9 +128,9 @@ class ThemeDeclaration {
 					seen.push(field.field);
 					switch field.field {
 						case "header":
-							header = render(field.expr, "`WordPress.theme` `header` function", SiteChoice);
+							header = render(field.expr, "`WordPress.theme` `header` function", null);
 						case "footer":
-							footer = render(field.expr, "`WordPress.theme` `footer` function", SiteChoice);
+							footer = render(field.expr, "`WordPress.theme` `footer` function", null);
 						case "templates":
 							templatesExpr = field.expr;
 						case "stylesheet":
@@ -251,8 +251,7 @@ class ThemeDeclaration {
 					slot.name, slotExpr.pos);
 			}
 		}
-		final choice = slot.slot == SingleSlot ? SingleChoice : IndexChoice;
-		templates.push({slot: slot.slot, render: render(renderExpr, "`Template.of(" + slot.name + ")` render function", choice)});
+		templates.push({slot: slot.slot, render: render(renderExpr, "`Template.of(" + slot.name + ")` render function", slot.slot)});
 		return marker;
 	}
 
@@ -265,7 +264,11 @@ class ThemeDeclaration {
 			// A name such as `Page` or `TemplateSlot.Archive` that is no constructor: a slot this API does not have yet.
 			final name = writtenSlotName(expression);
 			if (name != null) {
-				PluginErrors.TemplateSlotUnknown.fail("The template slot `" + written + "` is not one of `Index` and `Single`", name, expression.pos);
+				PluginErrors.TemplateSlotUnknown.fail("The template slot `"
+					+ written
+					+ "` is not one of "
+					+ listed([for (slot in ThemeFields.slots) slot.slotName()], "and"), fallbackOf(name),
+					name, expression.pos);
 			}
 			PluginErrors.TemplateSlotNotWritten.fail("The template slot `" + written + "` is not a `TemplateSlot` constructor written in place", "Single",
 				expression.pos);
@@ -277,10 +280,26 @@ class ThemeDeclaration {
 				PluginErrors.TemplateSlotNotWritten.fail("The template slot `" + written + "` is not a `TemplateSlot` constructor written in place", "Single",
 					expression.pos);
 		};
+		final slot = Lambda.find(ThemeFields.slots, candidate -> candidate.slotName() == name);
+		if (slot == null) {
+			PluginErrors.WordPressHxDefect.fail("`TemplateSlot." + name + "` has no template file", expression.pos);
+		}
+		return {slot: slot, name: name};
+	}
+
+	/**
+		The slot whose template WordPress's hierarchy falls back to for a file
+		that has no slot here: `archive.php` after the specific archives,
+		`single.php` after an attachment's files, `page.php` after the privacy
+		policy page's, and `index.php` after everything else, `home.php` and
+		`singular.php` included.
+	**/
+	static function fallbackOf(name:String):String {
 		return switch name {
-			case "Index": {slot: IndexSlot, name: name};
-			case "Single": {slot: SingleSlot, name: name};
-			case other: PluginErrors.WordPressHxDefect.fail("`TemplateSlot." + other + "` has no template file", expression.pos);
+			case "Category" | "Tag" | "Author" | "Date" | "Taxonomy" | "PostTypeArchive": "Archive";
+			case "Attachment": "Single";
+			case "PrivacyPolicy": "Page";
+			case _: "Index";
 		};
 	}
 
@@ -297,9 +316,10 @@ class ThemeDeclaration {
 	/**
 		A template, header or footer function: a public static method of the
 		markup package that returns exactly `ServerMarkup` and takes what its
-		place gives (`localsOf`).
+		place gives (`localsOf`). `slot` is the template's slot, null for the
+		header and the footer.
 	**/
-	static function render(expression:Expr, role:String, choice:LocalsChoice):ThemeRender {
+	static function render(expression:Expr, role:String, slot:Null<ThemeSlot>):ThemeRender {
 		final method = WordPress.staticMethod(expression, role);
 		final subject = role + " `" + method.display + "`";
 		final pack = WordPress.markupPackage() ?? WordPress.defaultMarkupPackage();
@@ -312,51 +332,117 @@ class ThemeDeclaration {
 				+ "`, and the template prints its result as HTML as it is", method.display,
 				expression.pos);
 		}
+		final taken = localsOf(method.arguments, subject, slot, expression.pos);
 		return {
 			className: method.className,
 			methodName: method.methodName,
-			locals: localsOf(method.arguments, subject, choice, expression.pos),
+			locals: taken.locals,
+			request: taken.request,
 			location: method.location
 		};
 	}
 
 	/**
 		What a render function takes, checked against what its place gives:
-		one required parameter that is a record of the post's values (`post`,
-		for `Single`), a list of such records (`posts`), or a record of the
-		site's values (`site`, for the header and footer). reflaxe.php
-		compiles a markup function that takes at least one value, so a
-		function that takes nothing is refused here, where it is declared.
+
+		- a template of a list of posts (`ThemeFields.isList`): `posts`, a
+		  list of post records, and optionally a second parameter, a record
+		  of the request's values;
+		- a template of one post (`ThemeFields.isSingular`): `post`, the
+		  current post's record, or `posts`;
+		- `NotFound`, the header and the footer (`slot` null): `site`, a
+		  record of the site's values.
+
+		reflaxe.php compiles a markup function that takes at least one value,
+		so a function that takes nothing is refused here, where it is
+		declared.
 	**/
-	static function localsOf(arguments:Array<{name:String, opt:Bool, t:Type}>, subject:String, choice:LocalsChoice, position:Position):ThemeLocals {
-		final takes = switch choice {
-			case IndexChoice: "`posts:Array<Entry>`, the posts of the Loop, where `Entry` is a record of the post values it reads";
-			case SingleChoice: "`post:Entry`, the current post of the Loop, or `posts:Array<Entry>`, where `Entry` is a record of the post values it reads";
-			case SiteChoice: "`site:SiteInfo`, a record of the site values it reads (`name`, `description`, `homeUrl`)";
+	static function localsOf(arguments:Array<{name:String, opt:Bool, t:Type}>, subject:String, slot:Null<ThemeSlot>,
+			position:Position):{locals:ThemeLocals, request:Null<ThemeLocals>} {
+		final list = slot != null && ThemeFields.isList(slot);
+		final singular = slot != null && ThemeFields.isSingular(slot);
+		final requestNames = slot == null ? [] : [for (value in ThemeFields.requestFields(slot)) (value.field : String)];
+		final takes = if (list) {
+			"`posts:Array<Entry>`, the posts of the Loop, where `Entry` is a record of the post values it reads, and, if it shows them, a second record of the request's values (" +
+			listed(requestNames, "and") + ")";
+		} else if (singular) {
+			"`post:Entry`, the current post of the Loop, or `posts:Array<Entry>`, where `Entry` is a record of the post values it reads";
+		} else {
+			"`site:SiteInfo`, a record of the site values it reads (`name`, `description`, `homeUrl`)";
 		};
 		if (arguments.length == 0) {
 			PluginErrors.TemplateParameter.fail(subject + " takes nothing, but a markup function takes at least one value", takes, position);
 		}
 		final argument = arguments[0];
 		final shown = "`" + argument.name + ":" + PluginError.typeText(argument.t) + "`";
-		if (arguments.length > 1 || argument.opt) {
-			PluginErrors.TemplateParameter.fail(subject + " takes " + [
+		final optional = Lambda.exists(arguments, each -> each.opt);
+		if (arguments.length > (list ? 2 : 1) || optional) {
+			final all = [
 				for (each in arguments)
 					"`" + each.name + ":" + PluginError.typeText(each.t) + "`"
-			].join(", ") + (argument.opt ? " as optional" : ""), takes, position);
+			].join(", ");
+			final reason = if (optional) {
+				" as optional";
+			} else if (list) {
+				"";
+			} else {
+				", but only a template that lists posts (" + [
+					for (each in ThemeFields.slots)
+						if (ThemeFields.isList(each)) "`" + each.slotName() + "`"
+				].join(", ") + ") takes a second record";
+			};
+			PluginErrors.TemplateParameter.fail(subject + " takes " + all + reason, takes, position);
 		}
-		final list = listItem(argument.t);
-		return switch [choice, list] {
-			case [SiteChoice, null]:
-				{kind: SiteRecord, parameter: argument.name, fields: recordFields(argument.t, ThemeFields.site, subject, position)};
-			case [SingleChoice, null]:
-				{kind: OnePost, parameter: argument.name, fields: recordFields(argument.t, ThemeFields.post, subject, position)};
-			case [SingleChoice | IndexChoice, item] if (item != null):
-				{kind: PostList, parameter: argument.name, fields: recordFields(item, ThemeFields.post, subject, position)};
-			case _:
-				final reason = choice == IndexChoice ? ", but `Index` renders the posts of the Loop, which may be many" : "";
+		final item = listItem(argument.t);
+		final locals:ThemeLocals = if (slot == null || slot == NotFoundSlot) {
+			if (item != null) {
+				final reason = slot == null ? "" : ", but `NotFound` renders a request that found nothing, so it takes the site";
 				PluginErrors.TemplateParameter.fail(subject + " takes " + shown + reason, takes, position);
+			}
+			{kind: SiteRecord, parameter: argument.name, fields: recordFields(argument.t, ThemeFields.site, [], subject, "", position)};
+		} else if (item != null) {
+			{kind: PostList, parameter: argument.name, fields: postRecord(item, slot, subject, position)};
+		} else if (singular) {
+			{kind: OnePost, parameter: argument.name, fields: postRecord(argument.t, slot, subject, position)};
+		} else {
+			final reason = if (slot == FrontPageSlot) {
+				", but `FrontPage` renders the front page, which lists the latest posts or shows one static page, as the site's `show_on_front` setting says, so it takes the posts of the Loop";
+			} else {
+				", but `" + slot.slotName() + "` renders the posts of the Loop, which may be many";
+			};
+			PluginErrors.TemplateParameter.fail(subject + " takes " + shown + reason, takes, position);
 		};
+		if (arguments.length == 1 || slot == null) {
+			return {locals: locals, request: null};
+		}
+		final second = arguments[1];
+		final elsewhere = [
+			for (each in ThemeFields.slots)
+				for (value in ThemeFields.requestFields(each))
+					{field: value.field, place: each.slotName()}
+		];
+		final fields = recordFields(second.t, ThemeFields.requestFields(slot), elsewhere, subject, " in its record of the request", position);
+		return {locals: locals, request: {kind: RequestRecord, parameter: second.name, fields: fields}};
+	}
+
+	/** The fields of a post record at `slot`, which may name only the post values that WordPress gives there. */
+	static function postRecord(type:Type, slot:ThemeSlot, subject:String, position:Position):Array<ThemeField> {
+		final elsewhere = [
+			for (each in ThemeFields.slots)
+				for (value in ThemeFields.postFields(each))
+					{field: value.field, place: each.slotName()}
+		];
+		return recordFields(type, ThemeFields.postFields(slot), elsewhere, subject, "", position);
+	}
+
+	/** `names` in backquotes, joined by commas, with `last` before the last one. */
+	static function listed(names:Array<String>, last:String):String {
+		final quoted = [for (name in names) "`" + name + "`"];
+		return quoted.length < 2 ? quoted.join("") : quoted.slice(0, quoted.length - 1).join(", ")
+			+ " "
+			+ last
+			+ " "
+			+ quoted[quoted.length - 1];
 	}
 
 	/** The item type of an `Array`, through typedefs; null for any other type. */
@@ -372,7 +458,8 @@ class ThemeDeclaration {
 		anonymous structure) of required `final` fields, each named after a
 		value of `known` and typed exactly as WordPress gives that value.
 	**/
-	static function recordFields(type:Type, known:Array<{field:ThemeField, type:String}>, subject:String, position:Position):Array<ThemeField> {
+	static function recordFields(type:Type, known:Array<ThemeFieldType>, elsewhere:Array<{field:ThemeField, place:String}>, subject:String, record:String,
+			position:Position):Array<ThemeField> {
 		final shown = PluginError.typeText(type);
 		final fields = switch Context.follow(type) {
 			case TAnonymous(reference): reference.get().fields.copy();
@@ -388,9 +475,16 @@ class ThemeDeclaration {
 			for (field in fields) {
 				final entry = Lambda.find(known, value -> (value.field : String) == field.name);
 				if (entry == null) {
-					PluginErrors.TemplateFieldUnknown.fail("Field `" + field.name + "` of `" + shown + "` is not one of the values `" + names.join("`, `")
-						+ "` that " + subject + " can read",
-						field.name, nearest(field.name, names), field.pos);
+					final places = [for (other in elsewhere) if ((other.field : String) == field.name) other.place];
+					final among = "not one of the values `" + names.join("`, `") + "` that " + subject + " can read" + record;
+					if (places.length > 0) {
+						final kind = record.length > 0 ? "a value of the request that " : "a post value that ";
+						PluginErrors.TemplateFieldElsewhere.fail("Field `" + field.name + "` of `" + shown + "` is " + kind + listed(places, "and")
+							+ (places.length == 1 ? " reads, " : " read, ") + among,
+							field.name, listed(places, "or"), field.pos);
+					}
+					PluginErrors.TemplateFieldUnknown.fail("Field `" + field.name + "` of `" + shown + "` is " + among, field.name,
+						nearest(field.name, names), field.pos);
 				}
 				final writable = switch field.kind {
 					case FVar(_, AccNever | AccCtor) if (field.isFinal): false;
@@ -511,9 +605,11 @@ class ThemeDeclaration {
 		again from the function and compared.
 
 		`wordpress-hx-theme-renders` names a file of one line per function:
-		`<place> <class> <method> <locals>`, where the place is `index`,
-		`single`, `header` or `footer`, and the locals are
-		`ThemePlanCodec.localsText`.
+		`<place> <class> <method> <locals> <request>`, where the place is a
+		`ThemeSlot` (`index`, `single`, `front-page`, `404` and the others),
+		`header` or `footer`, the locals are `ThemePlanCodec.localsText`, and
+		the request is the `ThemePlanCodec.localsText` of the record of the
+		request, or `null`.
 	**/
 	public static function checkTemplates():Void {
 		final file = Context.definedValue("wordpress-hx-theme-renders");
@@ -524,7 +620,7 @@ class ThemeDeclaration {
 			for (line in File.getContent(file).split("\n"))
 				if (line.length > 0) {
 					final parts = line.split(" ");
-					if (parts.length != 4) {
+					if (parts.length != 5) {
 						PluginErrors.WordPressHxDefect.fatal("wphx gave Haxe the theme render entry `" + PluginError.quote(line) + "`, which it cannot read",
 							Context.currentPos());
 					}
@@ -532,18 +628,19 @@ class ThemeDeclaration {
 						place: parts[0],
 						className: parts[1],
 						methodName: parts[2],
-						locals: parts[3]
+						locals: parts[3],
+						request: parts[4]
 					};
 				}
 		];
 		Context.onAfterTyping(types -> {
 			for (entry in planned) {
-				checkRender(entry.place, entry.className, entry.methodName, entry.locals, types);
+				checkRender(entry.place, entry.className, entry.methodName, entry.locals, entry.request, types);
 			}
 		});
 	}
 
-	static function checkRender(place:String, className:String, methodName:String, planned:String, types:Array<ModuleType>):Void {
+	static function checkRender(place:String, className:String, methodName:String, planned:String, plannedRequest:String, types:Array<ModuleType>):Void {
 		final display = className + "." + methodName;
 		final subject = "The theme renders its " + place + " with `" + display + "`";
 		var owner:Null<ClassType> = null;
@@ -569,31 +666,26 @@ class ThemeDeclaration {
 				+ "` is not a public method of the main class of its module, without type parameters, a modifier, `extern` or `@:native`",
 				field.pos);
 		}
-		final choice = switch place {
-			case "index": IndexChoice;
-			case "single": SingleChoice;
-			case "header" | "footer": SiteChoice;
-			case other: PluginErrors.WordPressHxDefect.fatal("wphx gave Haxe the theme place `" + other + "`, which it cannot read", field.pos);
-		};
+		final slot = Lambda.find(ThemeFields.slots, candidate -> (candidate : String) == place);
+		if (slot == null && place != "header" && place != "footer") {
+			PluginErrors.WordPressHxDefect.fatal("wphx gave Haxe the theme place `" + place + "`, which it cannot read", field.pos);
+		}
 		final derived = switch Context.follow(field.type) {
 			case TFun(arguments, result) if (WordPress.exactly(result, WordPress.isServerMarkup)):
-				ThemePlanCodec.localsText(localsOf(arguments, "Markup function `" + display + "`", choice, field.pos));
+				localsOf(arguments, "Markup function `" + display + "`", slot, field.pos);
 			case _:
 				PluginErrors.PlanDiffers.fail(subject + ", but the markup package declares `" + display + "` as `" + PluginError.typeText(field.type) + "`",
 					field.pos);
 		};
-		if (derived != planned) {
-			PluginErrors.PlanDiffers.fail(subject + " and its record as `" + planned + "`, but the markup package declares `" + derived + "`", field.pos);
+		final locals = ThemePlanCodec.localsText(derived.locals);
+		if (locals != planned) {
+			PluginErrors.PlanDiffers.fail(subject + " and its record as `" + planned + "`, but the markup package declares `" + locals + "`", field.pos);
+		}
+		final requestText = ThemePlanCodec.requestText(derived.request);
+		if (requestText != plannedRequest) {
+			PluginErrors.PlanDiffers.fail(subject + " and its record of the request as `" + plannedRequest + "`, but the markup package declares `"
+				+ requestText + "`", field.pos);
 		}
 	}
 	#end
 }
-
-#if macro
-/** What the place of a render function gives it. */
-private enum LocalsChoice {
-	IndexChoice;
-	SingleChoice;
-	SiteChoice;
-}
-#end
