@@ -695,6 +695,54 @@ settings other than `allowOrientation` are checked at compile time only. Flow an
 `settings.spacing.blockGap`). A classic theme shows none of them. Flex and
 grid work in any theme.
 
+### Block styles
+
+`styles` of a block declaration is `block.json`'s `styles` (`BlockStyles`):
+an array literal of `{name, label, isDefault}`, written to `block.json` in the
+order written, with `isDefault` only on the default style.
+
+```haxe
+styles: [{name: "plain", label: "Plain", isDefault: true}, {name: "framed", label: "Framed"}]
+```
+
+The editor's Styles panel lists them by label and adds `is-style-<name>` to
+the block's `className` attribute when an author chooses one; the default
+style is the one shown as chosen while the block has no `is-style-` class
+(`packages/block-editor/src/components/block-styles` at Gutenberg a2a354cf).
+`styles` is among the profile's allowed metadata keys, as the pinned
+`block.json` schema lists it.
+
+| Code | Mistake |
+| --- | --- |
+| `WPX6035` | One of the mistakes listed below the table. |
+
+`WPX6035` for `styles`:
+
+- `styles` that is not an array literal (for a stylesheet's path, the fix
+  names the `style` option) or is empty;
+- `styles` on a block whose `supports.customClassName` is `false`: the
+  chosen style would not be saved;
+- a style that is not an object literal, has a key other than `name`,
+  `label` and `isDefault` (a CSS key's fix names the block's `style`
+  stylesheet and the selector `.wp-block-<namespace>-<name>.is-style-<style>`),
+  sets a key twice, or lacks a `name` or `label`;
+- a `name` or `label` that is not a string literal (WordPress translates
+  `block.json` labels itself, so `tr` is not needed), or is single-quoted
+  with `$`;
+- a blank label, or one with a control character;
+- a name with a character other than ASCII letters, digits, `-` and `_`;
+- a name that ends with `-`, has `--` before a digit, or starts with
+  `default` other than `default` itself: WordPress reads those classes
+  differently, so a theme's styles for the style in theme.json would not
+  apply;
+- `default` on a style that is not the default;
+- a name written twice, a second `isDefault: true`, and an `isDefault` that
+  is not `true` or `false`.
+
+Limits: a style's CSS goes in the block's `style` stylesheet (`inline_style`
+and `style_handle` are not typed); no styles for WordPress's or other
+plugins' blocks.
+
 ## Typed editor plugins and SlotFill
 
 SDK-063 adds a Haxe-only editor extension on the same exact WordPress 7.0

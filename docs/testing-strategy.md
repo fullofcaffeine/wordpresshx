@@ -341,9 +341,9 @@ time and each lane's time. `haxe (scaffold)` runs `checks`, `haxe
 settings content`, `haxe (plugins-blocks-markup)` runs `blocks markup
 queries`, `haxe (plugins-nested)` runs `nested`, the blocks that hold blocks,
 which take about seven minutes on their own, `haxe (plugins-supports)` runs
-`supports`, typed block supports, and `haxe (scaffold-theme)` runs `theme`,
-the classic theme written in Haxe, in WordPress 7.0 and Chromium, with a
-10-minute step timeout. Each job
+`supports`, typed block supports and block styles, and `haxe (scaffold-theme)`
+runs `theme`, the classic theme written in Haxe, in WordPress 7.0 and
+Chromium, with a 10-minute step timeout. Each job
 repeats the shared setup (tools, downloads and one `wphx` build, about one
 minute). When one of these jobs nears its timeout, pair the lanes again from
 the printed times before raising the timeout. `haxe (examples)` builds the

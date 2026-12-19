@@ -451,7 +451,7 @@ jobs:
       - name: Test the lane of blocks that hold blocks
         if: matrix.lane == 'plugins-nested'
         run: bash scripts/scaffold/test-production.sh nested
-      # Typed block supports in their own WordPress 7.0 site.
+      # Typed block supports and block styles in their own WordPress 7.0 site.
       - name: Test the lane of typed block supports
         if: matrix.lane == 'plugins-supports'
         run: bash scripts/scaffold/test-production.sh supports
