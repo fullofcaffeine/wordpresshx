@@ -32,6 +32,15 @@ private enum ReadType {
 	PluginType(reference:Ref<ClassType>, className:String, name:String, meta:Null<Array<PluginPostMeta>>);
 }
 
+/** What a post type reference names as it is written (`TypedReadMacros.writtenPostType`). */
+enum WrittenPostType {
+	/** `Post` or `Page`: core's post type of this name, `post` or `page`. */
+	CorePostTypeName(name:String);
+
+	/** A class, which `postTypes` of `WordPress.plugin` must declare. */
+	PostTypeClass(reference:Ref<ClassType>);
+}
+
 /** The post types and taxonomies a compile knows: those `WordPress.plugin` collected, or those of the plan in the private compile. */
 private typedef ContentView = {
 	final postTypes:Array<PostTypeLine>;
@@ -291,6 +300,20 @@ final class TypedReadMacros {
 		directly, as `PostTypes.saved` takes it.
 	**/
 	static function readType(expression:Expr, subject:String):ReadType {
+		return switch writtenPostType(expression, subject) {
+			case CorePostTypeName(name): CoreType(name);
+			case PostTypeClass(reference): pluginType(reference, PluginError.quote(ExprTools.toString(expression)), subject, expression.pos);
+		};
+	}
+
+	/**
+		What a post type reference names as it is written: `Post` or `Page`,
+		core's post type of that name, or a class, which the caller checks
+		against `postTypes`. A string, a conversion or any other expression is
+		the error `WPHX7981`. `PostTypes.listUrl` and `PostTypes.newUrl` take
+		their post type the same way (`AdminUrlMacros`).
+	**/
+	public static function writtenPostType(expression:Expr, subject:String):WrittenPostType {
 		final written = PluginError.quote(ExprTools.toString(expression));
 		final castAt = WordPress.castPosition(expression);
 		if (castAt != null) {
@@ -312,7 +335,7 @@ final class TypedReadMacros {
 		};
 		final core = asCore == null ? null : WordPress.constantString(asCore);
 		if (core == "post" || core == "page") {
-			return CoreType(core);
+			return CorePostTypeName(core);
 		}
 		final asClass = try {
 			Context.typeExpr(expression);
@@ -321,7 +344,7 @@ final class TypedReadMacros {
 		};
 		return switch asClass == null ? null : WordPress.unwrap(asClass).expr {
 			case TTypeExpr(TClassDecl(reference)):
-				pluginType(reference, written, subject, expression.pos);
+				PostTypeClass(reference);
 			case _:
 				PluginErrors.PostTypeReferenceForm.fail(subject + " `" + written + "` is not a post type class of the plugin, `Post` or `Page`",
 					ANY_POST_TYPE, expression.pos);

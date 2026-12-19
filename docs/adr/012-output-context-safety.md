@@ -522,3 +522,106 @@ that makes a successful plan from a `String` is forbidden. This is a
 deliberate narrowing of the evidence. The compile-time guard against direct
 `JsonPlan` construction and its compile-negative fixtures still run in
 `scripts/output-context/test.sh`.
+
+## Amendment 2026-12-18: typed admin links, checked at run time
+
+Bead `wordpresshx-g4.5` adds a producer of `ValidatedUrl` whose value is
+known only at run time. `SettingsPage.url(SettingsClass)`,
+`PostTypes.listUrl(PostTypeClass)` and `PostTypes.newUrl(PostTypeClass)` give
+the URL of one admin screen of the plugin, or of core's posts or pages
+(`Post`, `Page`), for an `href` in the markup package. The URL is what WordPress's `admin_url()` returns for a fixed path
+that comes from the plugin plan: `options-general.php?page=<slug>`,
+`edit.php?post_type=<name>` or `post-new.php?post_type=<name>`. It depends on
+the `siteurl` option, the scheme, and the `admin_url` filter, which any
+plugin can add and which can return any value.
+
+So the generated PHP checks the value at run time. `Url.literal`'s rule is
+not enough there: `esc_url` changes a URL before it is written, and the
+browser decodes character references in the attribute. With that rule
+alone, a filter result of `/"/host`, `/%0a/host`, `/&#47;host` or
+`/&#9;/host` passes, and the browser then follows `//host`. The independent
+review of this change found these cases with WordPress 7.0's `esc_url`. The
+run-time rule therefore admits a URL only when:
+
+- it starts with `https://` or `http://` (in any letter case), a single `/`
+  (not `//`), or `#`, as `Url.literal` requires;
+- it holds only the bytes that `esc_url` keeps (letters, digits,
+  `-~+_.?#=!&;,/:%@$|*'()[]`, and every byte from 0x80), so `esc_url`
+  deletes nothing;
+- it holds no `%0a` or `%0d` (any letter case), which `esc_url` deletes;
+- it holds no `&#`, the start of a numeric character reference;
+- it is at most 4,096 bytes long.
+
+Anything else becomes the empty string, including a value that is not a
+string, such as `null` from a filter that forgets to return. Every URL that
+this rule admits, `Url.literal` admits too. On an admitted URL, `esc_url`
+only writes `&` as `&#038;` and `'` as `&#039;`, which a browser reads back,
+and `[` and `]` as `%5B` and `%5D`, which is harmless. `esc_url` still runs
+where markup writes the value. Its own `clean_url` filter runs after the
+check, inside every `esc_url` call of the site, and can return any value; it
+is outside this guarantee, as it is for any plugin's escaped URL.
+
+The check is one expression, so `admin_url()` is evaluated once and the
+value that is checked is the value that is escaped and written (unless a
+`clean_url` filter rewrites it):
+
+```php
+\esc_url( \preg_replace( '<CheckedUrl.PATTERN>', '', \strval( \admin_url( 'options-general.php?page=sync-board' ) ) ) )
+```
+
+- `strval` makes a value that is not a string into a string, so the strictly
+  typed generated file does not stop with a `TypeError`. An array becomes
+  `"Array"` with PHP's warning; an object without `__toString` still throws,
+  as it does in core's own `esc_url( admin_url() )`.
+- The pattern matches the whole of a refused value and nothing in an
+  admitted one, so `preg_replace` gives the value or `""`.
+- The length bound and a possessive repetition keep the match inside PCRE's
+  limits, and without the `u` flag PCRE reads bytes, so bytes that are not
+  UTF-8 do not make it fail.
+
+The producer is the macro `wordpress.hx.output._internal.CheckedUrl.of`. It
+types a `String` expression, wraps it in this check, and gives the result the
+type `ValidatedUrl` through `OutputBrand`. The project API's macros expand to
+it with `admin_url()` of the planned path
+(`wordpresshx._internal.AdminUrlMacros`). Only reflaxe.php compiles the PHP
+functions (`@:phpGlobalFunction` externs), so the links work only in the
+markup package. The three functions are refused outside it (`WPHX7703`): by
+the stock compiles, and by the reflaxe.php compile for the project code that
+markup calls. Application Haxe code still has no conversion from `String` to
+`ValidatedUrl`, and code that calls `CheckedUrl.of` gets the check with its
+value.
+
+The theme template reader of the amendment above checks a permalink with
+`Url.literal`'s rule alone, so the same `esc_url` and decoding gap applies
+to a `post_link` filter's result there, and to a `Url.literal` value written
+through `{...}`, which the author controls. Bead `wordpresshx-g4.10` tracks
+moving them to this rule. The reader's check is a private method of the
+generated theme class, which reflaxe.php output cannot call, so the markup
+links do not reuse it.
+
+Evidence:
+
+- `packages/cli/scripts/test-project-api.py` (`check_admin_urls`) compiles a
+  fixture through reflaxe.php and compares its PHP with a reviewed golden. It
+  runs that PHP with stand-ins for `admin_url`, `esc_url` and `esc_html` on
+  the host's PHP and in the pinned PHP 7.4 and 8.4 images. For 48 `admin_url`
+  results, 4 byte strings (2 that are not UTF-8, and 2 of 2 MB) and 4 values
+  that are not strings, the link that reaches `esc_url` must be the result or
+  `""`, as verdicts written by hand say. `Url.literalRejection` must admit
+  every URL that the rule keeps.
+- `scripts/scaffold/test-plugin-settings.py` checks in WordPress 7.0 that an
+  admin notice and a settings page intro link to the plugin's settings pages.
+  An `admin_url` filter that returns `javascript:`, `mailto:`, `?page=`,
+  `//host`, `/\host`, `/"/host`, `/%0a/host`, `/&#47;host`, `/&#9;/host`, a
+  URL with a quote and a script, or `null` gives the link an empty `href`.
+  With `esc_url` alone, WordPress 7.0 would keep three of these as they are
+  (`mailto:`, `?page=`, `//host`), turn four into `//host` (`/"/host`,
+  `/%0a/host`, `/&#47;host`, `/&#9;/host`), write the quote-and-script URL
+  without its `"`, `<` and `>`, write `/\host` as `/host`, and empty only
+  `javascript:` and `null`. Another `http` or `https` URL is kept. On a site
+  served from `/blog/`, the links start with
+  `http://wordpresshx.test/blog/wp-admin/` and open their pages.
+- `scripts/scaffold/test-plugin-content.py` checks in WordPress 7.0 that an
+  admin footer in server HXX links to the post type's list and to its Add New
+  screen, that both links open those screens, and that the Add New link is
+  the one WordPress's own list screen writes.
