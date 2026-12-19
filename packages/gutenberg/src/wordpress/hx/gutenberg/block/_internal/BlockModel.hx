@@ -66,6 +66,10 @@ typedef BlockDraft = {
 	final usesContext:Array<String>;
 	final providesContext:Array<BlockContextProvider>;
 	final supports:Null<JsonValue>;
+
+	/** Where `supports.layout` is written, when it is not `false`: the block then lays out the blocks it holds. */
+	final layoutSupport:Null<Position>;
+
 	final attributes:Array<BlockAttribute>;
 	final assets:Array<OwnedAsset>;
 	final position:Position;

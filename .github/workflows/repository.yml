@@ -223,7 +223,7 @@ jobs:
         run: bash scripts/security/run-local-path-audit.sh
 
   haxe:
-    # Thirteen lanes run in parallel. Each lane keeps its steps in their original
+    # Fourteen lanes run in parallel. Each lane keeps its steps in their original
     # order and builds its own inputs, so no lane needs another lane's output.
     # The PHP trace CLI test used to rely on the compiler lane having pulled the
     # PHP Docker image first (wordpresshx-4uh.13); it now pulls the image itself.
@@ -236,7 +236,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [compiler, examples, cli, scaffold, scaffold-core, plugins-rest-settings, plugins-blocks-markup, plugins-nested, gutenberg, editor-dev, dev-warm, dev-saves, dev-php]
+        lane: [compiler, examples, cli, scaffold, scaffold-core, plugins-rest-settings, plugins-blocks-markup, plugins-nested, plugins-supports, gutenberg, editor-dev, dev-warm, dev-saves, dev-php]
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -409,6 +409,10 @@ jobs:
       - name: Test the lane of blocks that hold blocks
         if: matrix.lane == 'plugins-nested'
         run: bash scripts/scaffold/test-production.sh nested
+      # Typed block supports in their own WordPress 7.0 site.
+      - name: Test the lane of typed block supports
+        if: matrix.lane == 'plugins-supports'
+        run: bash scripts/scaffold/test-production.sh supports
 
       # dev lanes: checks of wphx dev that need no Docker. Each lane builds
       # wphx once with the README's build command. The scripts run wphx from

@@ -329,17 +329,18 @@ job logs.
 The current R2/R4 topology is evidence-heavy but safe: no affected selector can
 skip a job. Optimization begins with attribution and observation, not removal.
 
-The `haxe` job in `repository.yml` runs thirteen lanes in parallel, each with
+The `haxe` job in `repository.yml` runs fourteen lanes in parallel, each with
 a 15-minute timeout; on a slow runner each should still finish in about 11
-minutes. Each check runs once, in one lane. Five lanes share
+minutes. Each check runs once, in one lane. Six lanes share
 `scripts/scaffold/test-production.sh`, which takes lane names (`checks`,
-`core`, `rest`, `blocks`, `nested`, `settings`, `markup`, `content`,
-`queries`; no name runs all of them) and prints the setup time and each lane's
-time. `haxe (scaffold)` runs `checks`, `haxe (scaffold-core)` runs `core`,
+`core`, `rest`, `blocks`, `nested`, `supports`, `settings`, `markup`,
+`content`, `queries`; no name runs all of them) and prints the setup time and
+each lane's time. `haxe (scaffold)` runs `checks`, `haxe (scaffold-core)` runs `core`,
 `haxe (plugins-rest-settings)` runs `rest settings content`, `haxe
 (plugins-blocks-markup)` runs `blocks markup queries`, and `haxe
 (plugins-nested)` runs `nested`, the blocks that hold blocks, which take about
-seven minutes on their own. Each job
+seven minutes on their own, and `haxe (plugins-supports)` runs `supports`,
+typed block supports. Each job
 repeats the shared setup (tools, downloads and one `wphx` build, about one
 minute). When one of these jobs nears its timeout, pair the lanes again from
 the printed times before raising the timeout. `haxe (examples)` builds the
