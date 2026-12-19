@@ -188,8 +188,10 @@ bash scripts/hooks/test.sh                                  # hooks, secret scan
 bash scripts/check-repository.sh                            # repository checks run by the pre-commit hook
 ```
 
-The full set runs in `.github/workflows/repository.yml`. Run the focused
-command for the code you touched before pushing; CI runs the rest.
+The full set runs in `.github/workflows/repository.yml` on each push to `main`.
+A pull request runs only the jobs and lanes that its changed files can affect
+(`scripts/ci/affected-lanes.py`; a new lane needs its rules there). Run the
+focused command for the code you touched before pushing; CI runs the rest.
 
 ## Product Documentation and Positioning
 

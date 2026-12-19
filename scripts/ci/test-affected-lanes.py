@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""Test scripts/ci/affected-lanes.py, which chooses the CI lanes of a pull request.
+
+Every expected lane set below is written by hand from what the lanes run
+(.github/workflows/repository.yml and the scripts its steps call), not from
+the table. The cases:
+
+- a docs-only change runs only the jobs that every pull request runs;
+- a change under compiler/ runs every lane;
+- a change to scripts/scaffold/test-theme.py runs the theme lane;
+- a path that no rule names runs every lane, so the table fails safe;
+- Markdown that a test reads, and Markdown in test data, are not docs;
+- a renamed file counts at its old path and at its new one;
+- the skip list and the matrix exclusions, on a small hand-written workflow;
+- the table and the real repository.yml name the same lanes, and a lane
+  missing from either side fails the script;
+- a push to main skips nothing.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "scripts/ci/affected-lanes.py"
+sys.path.insert(0, str(ROOT / "scripts/lib"))
+
+import fixture_git  # noqa: E402
+
+spec = importlib.util.spec_from_file_location("affected_lanes", SCRIPT)
+if spec is None or spec.loader is None:
+    raise SystemExit("cannot load scripts/ci/affected-lanes.py")
+affected = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(affected)
+
+failures: list[str] = []
+
+
+def expect(name: str, actual: object, wanted: object) -> None:
+    if actual != wanted:
+        failures.append(f"{name}: got {actual!r}, want {wanted!r}")
+
+
+JOBS, HAXE = affected.workflow_lanes((ROOT / ".github/workflows/repository.yml").read_text(encoding="utf-8"))
+UNIVERSE = JOBS + HAXE
+EVERYTHING = set(UNIVERSE)
+
+
+def lanes(*paths: str) -> set[str]:
+    return affected.select(list(paths), UNIVERSE)
+
+
+# A docs-only change: nothing beyond repository, security and license-policy.
+expect("docs only", lanes("docs/testing-strategy.md", "README.md", "docs/adr/README.md", "AGENTS.md"), set())
+# The compiler is an input of every lane.
+expect("compiler", lanes("compiler/reflaxe.php/src/reflaxe/php/PhpCompiler.hx"), EVERYTHING)
+# test-production.sh theme runs test-theme.py, in the haxe (scaffold-theme) lane only.
+expect("theme script", lanes("scripts/scaffold/test-theme.py"), {"scaffold-theme"})
+# No rule names it, so every lane runs.
+expect("unknown path", lanes("brand-new/tool.sh"), EVERYTHING)
+expect("unknown path among docs", lanes("docs/README.md", "brand-new/tool.sh"), EVERYTHING)
+
+# Paths that run every lane, as the owner's list says.
+for path in (
+    "packages/cli/src/wordpresshx/cli/WphxMain.hx",
+    "packages/cli/project-api/wordpresshx/WordPress.hx",
+    "packages/cli/profiles/wphx.hxml",
+    "packages/hxx/src/wordpress/hx/hxx/Markup.hx",
+    "packages/gutenberg/src/wordpress/hx/gutenberg/block/Block.hx",
+    ".github/workflows/repository.yml",
+    "scripts/ci/fetch.sh",
+    "packages/cli/.haxerc",
+    "packages/cli/haxe_libraries/genes-ts.hxml",
+    "packages/gutenberg/dependency-lock.json",
+    "examples/first-vertical/package-lock.json",
+    "docker/images.lock.json",
+):
+    expect(path, lanes(path), EVERYTHING)
+
+# Markdown that is not documentation. The error-code table in
+# packages/cli/README.md is checked by test-project-api.py, in the scaffold
+# lane. A README inside a test fixture, a compiler package or the HXX package
+# is test or package data, so it runs every lane.
+expect("packages/cli/README.md", lanes("packages/cli/README.md"), {"scaffold"})
+expect("fixture README", lanes("packages/gutenberg/test/block-metadata-fixture/README.md"), EVERYTHING)
+expect("compiler README", lanes("compiler/reflaxe.php/README.md"), EVERYTHING)
+expect("hxx README", lanes("packages/hxx/README.md"), EVERYTHING)
+
+# One lane's own scripts. The README quick start runs in the cli lane and in
+# node-range; the plugin lanes' shared helpers run in every scaffold lane and
+# in examples, which imports them.
+expect("REST lane", lanes("scripts/scaffold/test-plugin-rest.py", "docs/README.md"), {"plugins-rest-settings"})
+expect("quick start", lanes("scripts/examples/test-quick-start.sh"), {"cli", "node-range"})
+expect(
+    "plugin helpers",
+    lanes("scripts/scaffold/test-plugin-production.py"),
+    {
+        "scaffold",
+        "scaffold-core",
+        "plugins-rest-settings",
+        "plugins-blocks-markup",
+        "plugins-nested",
+        "plugins-supports",
+        "scaffold-theme",
+        "examples",
+    },
+)
+expect("dev check", lanes("packages/cli/scripts/test-dev-watch-start.py"), {"dev-saves", "node-range"})
+expect(
+    "Recipe Cards",
+    lanes("examples/first-vertical/src/recipe/cards/Site.hx"),
+    {"examples", "cli", "editor-dev", "node-range", "cross-platform"},
+)
+# test-warm-server.py is imported by most dev checks and by
+# test-plugin-production.py, so it has no narrow rule.
+expect("shared dev helper", lanes("packages/cli/scripts/test-warm-server.py"), EVERYTHING)
+expect("build.sh helper", lanes("scripts/scaffold/expose-browser-sdk.sh"), EVERYTHING)
+
+# The outputs, on a hand-written workflow with two gated jobs and two lanes.
+SMALL = """
+jobs:
+  semantic-plan:
+    if: ${{ !contains(fromJSON(needs.affected.outputs.skip), 'semantic-plan') }}
+  haxe:
+    if: ${{ !contains(fromJSON(needs.affected.outputs.skip), 'haxe') }}
+    strategy:
+      matrix:
+        exclude: ${{ fromJSON(needs.affected.outputs.haxe-exclude) }}
+        lane: [compiler, scaffold-theme]
+  node-range:
+    if: ${{ !contains(fromJSON(needs.affected.outputs.skip), 'node-range') }}
+"""
+small_jobs, small_haxe = affected.workflow_lanes(SMALL)
+expect("small jobs", (small_jobs, small_haxe), (["semantic-plan", "node-range"], ["compiler", "scaffold-theme"]))
+expect(
+    "one lane",
+    affected.outputs({"scaffold-theme"}, small_jobs, small_haxe),
+    (["semantic-plan", "node-range"], [{"lane": "compiler"}]),
+)
+# A matrix with every lane excluded is an error, so the whole job is skipped.
+expect("no lane", affected.outputs(set(), small_jobs, small_haxe), (["semantic-plan", "node-range", "haxe"], []))
+expect("everything", affected.outputs({"semantic-plan", "node-range", "compiler", "scaffold-theme"}, small_jobs, small_haxe), ([], []))
+
+
+def refused(text: str) -> str:
+    """The message with which check_table refuses a workflow, or '' when it accepts it."""
+    jobs, haxe = affected.workflow_lanes(text)
+    try:
+        affected.check_table(jobs, haxe)
+    except SystemExit as refusal:
+        return str(refusal)
+    return ""
+
+
+real = (ROOT / ".github/workflows/repository.yml").read_text(encoding="utf-8")
+expect("real workflow", refused(real), "")
+with_new_lane = real.replace("lane: [compiler,", "lane: [brand-new, compiler,", 1)
+expect("lane without a rule", "repository.yml has the lane brand-new, which no rule names" in refused(with_new_lane), True)
+without_dev_php = real.replace(", dev-php]", "]", 1)
+expect("rule for a missing lane", "a rule names dev-php, which repository.yml does not have" in refused(without_dev_php), True)
+
+# A rename counts at both paths: moving a compiler file into docs/ runs every lane.
+fixture_git.isolate("Affected Lanes Fixture", "affected-lanes@example.invalid")
+with tempfile.TemporaryDirectory(prefix="wordpresshx-affected-lanes.") as scratch:
+    repository = Path(scratch)
+
+    def git(*arguments: str) -> None:
+        subprocess.run(["git", *arguments], cwd=repository, check=True, capture_output=True)
+
+    git("init", "--quiet", "--initial-branch=main")
+    (repository / "compiler").mkdir()
+    (repository / "compiler/notes.txt").write_text("the same text before and after the move\n", encoding="utf-8")
+    git("add", "--all")
+    git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "base")
+    (repository / "docs").mkdir()
+    git("mv", "compiler/notes.txt", "docs/notes.txt")
+    git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "move")
+    paths = affected.changed_paths("HEAD^1", cwd=repository)
+    expect("rename paths", sorted(paths), ["compiler/notes.txt", "docs/notes.txt"])
+    expect("rename lanes", affected.select(paths, UNIVERSE), EVERYTHING)
+
+
+def run(*arguments: str) -> dict[str, object]:
+    result = subprocess.run([sys.executable, str(SCRIPT), *arguments], text=True, capture_output=True, check=True)
+    output: dict[str, object] = {}
+    for line in result.stdout.splitlines():
+        name, _, value = line.partition("=")
+        output[name] = json.loads(value)
+    return output
+
+
+# The script's lines for GITHUB_OUTPUT. A push to main skips nothing; a
+# docs-only pull request skips every gated job and the whole haxe job.
+expect("push", run("--event", "push", "--base", "HEAD^1"), {"skip": [], "haxe-exclude": []})
+expect("docs pull request", run("docs/README.md"), {"skip": JOBS + ["haxe"], "haxe-exclude": []})
+quick_start = run("scripts/examples/test-quick-start.sh")
+expect("quick start skip", quick_start["skip"], [job for job in JOBS if job != "node-range"])
+expect("quick start exclude", quick_start["haxe-exclude"], [{"lane": lane} for lane in HAXE if lane != "cli"])
+
+if failures:
+    print("\n".join(failures), file=sys.stderr)
+    raise SystemExit(f"{len(failures)} affected-lanes expectations failed")
+print("affected-lanes: every expectation holds")
