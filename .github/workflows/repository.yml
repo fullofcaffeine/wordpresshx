@@ -54,8 +54,7 @@ jobs:
           fetch-depth: 2
       - name: Choose the jobs and lanes this change can affect
         id: lanes
-        # TEMPORARY, reverted in the next commit: pretend the pull request changed only these two files, to see the skips and the matrix exclusion work on GitHub.
-        run: python3 scripts/ci/affected-lanes.py --event "${GITHUB_EVENT_NAME}" scripts/scaffold/test-plugin-block-supports.py scripts/profiles/verify-wp70-release.py >> "${GITHUB_OUTPUT}"
+        run: python3 scripts/ci/affected-lanes.py --event "${GITHUB_EVENT_NAME}" --base HEAD^1 >> "${GITHUB_OUTPUT}"
 
   repository:
     runs-on: ubuntu-24.04
