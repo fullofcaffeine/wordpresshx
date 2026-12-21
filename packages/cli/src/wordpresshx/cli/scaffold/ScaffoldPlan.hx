@@ -59,6 +59,7 @@ class ScaffoldPlan {
 		return switch kind {
 			case Site: "site";
 			case Plugin: "plugin";
+			case Theme: "theme";
 		};
 	}
 
@@ -66,6 +67,7 @@ class ScaffoldPlan {
 		return switch kind {
 			case Site: ["native-target-producers-not-registered", "public-package-installation-blocked"];
 			case Plugin: ["general-plugin-apis-dependency-gated", "public-package-installation-blocked"];
+			case Theme: ["classic-theme-without-theme-json", "public-package-installation-blocked"];
 		};
 	}
 

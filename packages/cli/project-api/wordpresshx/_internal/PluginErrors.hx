@@ -263,6 +263,10 @@ final class PluginErrors {
 	public static final OptionsLeftOut = entry1("WPHX7063", "A declaration that takes options, such as a block or a sidebar, is called without them",
 		"Pass the options as an object literal, such as `{example}`");
 
+	public static final PathLetterCase = entry1("WPHX7064",
+		"A path from the project root names a file of the project with other letter case than the file's name on disk, which a build on Linux does not find",
+		"Write `\"{path}\"`");
+
 	// WPHX71nn: hooks.
 	public static final HookOtherKind = entry2("WPHX7101",
 		"A hook is registered or declared as an action when it is a filter, or as a filter when it is an action", "Replace `{used}` with `{other}`");
@@ -942,7 +946,7 @@ final class PluginErrors {
 		"Add `Templates.of(Index, {render})` to `templates`");
 
 	public static final TemplateSlotTwice = entry1("WPHX8004", "Two templates of a theme fill the same place of the template hierarchy",
-		"Remove one of the two `Templates.of({slot}, ...)` entries");
+		"Remove one of the two templates of `{slot}` from `templates`");
 
 	public static final TemplateSlotNotWritten = entry1("WPHX8005", "A template's slot is a variable or an expression, not a `TemplateSlot` constructor",
 		"Write the constructor itself, such as `{example}`");
@@ -962,8 +966,9 @@ final class PluginErrors {
 	public static final ThemeStylesheet = entry1("WPHX8010", "The `stylesheet` of a theme is not a `.css` file in one of the project's asset roots",
 		"Set `stylesheet` to the path of a `.css` file in an asset root, such as `{example}`");
 
-	public static final TemplateOutsideList = entry0("WPHX8011", "`Templates.of` is called outside the `templates` of `WordPress.theme`",
-		"Move this `Templates.of` call into the `templates` array of `WordPress.theme`");
+	public static final TemplateOutsideList = entry1("WPHX8011",
+		"`Templates.of` or `Templates.external` is called outside the `templates` of `WordPress.theme`",
+		"Move this `{call}` call into the `templates` array of `WordPress.theme`");
 
 	public static final TemplateOutsideMarkup = entry2("WPHX8012", "A template, header or footer function is outside the markup package",
 		"Move `{function}` into `{markup}`");
@@ -1012,6 +1017,15 @@ final class PluginErrors {
 		"Declare it in `menus` as `MenuLocations.of(\"{location}\", \"{description}\")`, or remove it");
 
 	public static final ThemeSupportTwice = entry1("WPHX8027", "A theme's `supports` lists one support twice", "Remove the second `{support}`");
+
+	public static final ExternalTemplatePath = entry1("WPHX8028", "The path of an external template is not a `.php` file in one of the project's asset roots",
+		"Set the path to a `.php` file in an asset root (`assets/` by default; `paths.assetRoots` in `wordpress-hx.json` lists them), such as `{example}`");
+
+	public static final ExternalTemplateMissing = entry1("WPHX8029", "The path of an external template names no file of the project",
+		"Create `{path}`, or correct the path");
+
+	public static final ExternalTemplateOutsideProject = entry1("WPHX8030", "The path of an external template is outside the project",
+		"Copy the file into an asset root, such as `{example}`");
 
 	static function entry0(code:String, summary:String, fix:String):PluginError0 {
 		final error = new PluginError0(code, summary, fix);

@@ -1,7 +1,5 @@
 package wordpresshx.cli.project;
 
-import js.node.Fs;
-import js.node.Path;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.closedjson.JsonParser;
 import wordpresshx.cli.closedjson.JsonParser.JsonParseError;
@@ -77,8 +75,7 @@ class ThemePlanReader {
 				|| !Lambda.exists(context.bootstrap.assetRoots, root -> StringTools.startsWith(stylesheet, root + "/"))) {
 				invalid("theme stylesheet is not a .css file in an asset root");
 			}
-			final absolute = Path.join(context.bootstrap.root, stylesheet);
-			if (!Fs.existsSync(absolute) || !Fs.lstatSync(absolute).isFile()) {
+			if (!PluginPlanReader.regularProjectFile(context, stylesheet)) {
 				invalid("theme stylesheet " + stylesheet + " is not a regular file");
 			}
 		}
@@ -123,6 +120,13 @@ class ThemePlanReader {
 				}
 			}
 		}
+		for (external in plan.externalTemplates) {
+			if (slots.indexOf(external.slot) >= 0) {
+				invalid("theme plan fills the slot " + external.slot + " twice");
+			}
+			slots.push(external.slot);
+			checkExternal(external, context);
+		}
 		checkMenusRead(plan);
 		if (slots.indexOf(IndexSlot) < 0) {
 			invalid("theme plan has no index template, which every theme needs");
@@ -135,6 +139,31 @@ class ThemePlanReader {
 					invalid("theme " + part.label + " takes a record of the request, which its place does not give");
 				}
 			}
+		}
+	}
+
+	/**
+		A hand-written template (`Templates.external`): a `.php` file in one of
+		the project's asset roots, by its path from the project root, that is a
+		regular file and not a symbolic link, as are the directories that lead
+		to it, with the exact letter case of each name, so that the theme gets
+		the project's own file, and the build never reads its own output. The
+		project loader already refuses a symbolic link in an asset root
+		(`WPHX1008`); this check repeats it where the file is about to be
+		copied.
+	**/
+	static function checkExternal(external:ThemeExternalTemplate, context:ProjectContext):Void {
+		final path = external.path;
+		final label = "theme " + external.slot + " external template";
+		if (!PluginPlanRules.validAssetPath(path)
+			|| !StringTools.endsWith(path, ".php")
+			|| !Lambda.exists(context.bootstrap.assetRoots, root -> StringTools.startsWith(path, root + "/"))) {
+			invalid(label + " is not the path of a .php file in an asset root");
+		}
+		if (!PluginPlanReader.regularProjectFile(context, path)) {
+			throw new CliFailure("WPHX3301", label + " " + path + " is not a regular file of the project", 6, "haxe-typing-and-plan", path, [
+				"Keep the template as an ordinary file, not a symbolic link, named with its exact letter case, in an asset root of wordpress-hx.json."
+			]);
 		}
 	}
 

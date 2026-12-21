@@ -13,7 +13,7 @@ import wordpresshx.cli.scaffold.ScaffoldRequest.ScaffoldMode;
 import wordpresshx.cli.project.IdeConfiguration;
 import wordpresshx.cli.project.SupportedToolchain;
 
-/** Render the complete minimal site tree from one validated slug. */
+/** Render the complete minimal site, plugin or theme tree from one validated slug. */
 class ScaffoldRenderer {
 	/**
 		The editor package's prelude: the browser half's block, component, React
@@ -69,7 +69,6 @@ class ScaffoldRenderer {
 			new ScaffoldFile(".wphx/bootstrap/project.hxml", ScaffoldProjection.hxml(entryPoint, ["src"], ["test"]), CliOwned, Create),
 			new ScaffoldFile(".wphx/project.lock.json", projectLock, CliOwned, Create),
 			new ScaffoldFile("README.md", readme(request.kind, projectId, request.profile), Authored, Create),
-			new ScaffoldFile("assets/.gitkeep", "", Authored, Create),
 			new ScaffoldFile("package.json", manifest, CliOwned, Create),
 			new ScaffoldFile("package-lock.json", packageLock, CliOwned, Create),
 			new ScaffoldFile("src/" + entryPoint.split(".").join("/") + ".hx", siteSource(request.kind, packageName, projectId, request.profile), Authored,
@@ -80,12 +79,21 @@ class ScaffoldRenderer {
 		if (request.mode == NewProject || !Fs.existsSync(Path.join(targetRoot, VSCODE_SETTINGS))) {
 			files.push(new ScaffoldFile(VSCODE_SETTINGS, vscodeSettings(request.kind, packageName), Authored, Create));
 		}
-		if (request.kind == Plugin) {
-			// One import.hx per lane: Haxe adds its imports to every module of the package, so the
-			// plugin's markup and editor modules start without import lines.
-			final packagePath = "src/" + packageName.split(".").join("/");
-			files.push(new ScaffoldFile(packagePath + "/editor/import.hx", EDITOR_IMPORTS, Authored, Create));
-			files.push(new ScaffoldFile(packagePath + "/markup/import.hx", MARKUP_IMPORTS, Authored, Create));
+		switch request.kind {
+			case Plugin:
+				// One import.hx per lane: Haxe adds its imports to every module of the package, so the
+				// plugin's markup and editor modules start without import lines.
+				final packagePath = "src/" + packageName.split(".").join("/");
+				files.push(new ScaffoldFile("assets/.gitkeep", "", Authored, Create));
+				files.push(new ScaffoldFile(packagePath + "/editor/import.hx", EDITOR_IMPORTS, Authored, Create));
+				files.push(new ScaffoldFile(packagePath + "/markup/import.hx", MARKUP_IMPORTS, Authored, Create));
+			case Theme:
+				// The stylesheet in the asset root, and the markup package's import.hx and templates.
+				for (file in ScaffoldTheme.files(packageName)) {
+					files.push(file);
+				}
+			case Site:
+				files.push(new ScaffoldFile("assets/.gitkeep", "", Authored, Create));
 		}
 		return new ScaffoldPlan(request.mode, request.kind, projectId, ScaffoldIdentity.displayName(projectId), packageName, entryPoint, request.profile,
 			targetRoot, projectId, files);
@@ -186,6 +194,10 @@ class ScaffoldRenderer {
 					configuration("wphx markup", IdeConfiguration.MARKUP, packagePath + "/markup/**/*.hx"),
 					configuration("wphx server", IdeConfiguration.SERVER, "**/*.hx")
 				];
+			case Theme: [
+					configuration("wphx markup", IdeConfiguration.MARKUP, packagePath + "/markup/**/*.hx"),
+					configuration("wphx server", IdeConfiguration.SERVER, "**/*.hx")
+				];
 			case Site: [configuration("wphx server", IdeConfiguration.SERVER, null)];
 		};
 		return ScaffoldJson.document(ScaffoldJson.object([
@@ -243,6 +255,9 @@ class ScaffoldRenderer {
 	}
 
 	static function siteSource(kind:ScaffoldKind, packageName:String, projectId:String, profile:String):String {
+		if (kind == Theme) {
+			return ScaffoldTheme.site(packageName);
+		}
 		if (kind == Plugin) {
 			return "package "
 				+ packageName
@@ -269,6 +284,9 @@ class ScaffoldRenderer {
 	}
 
 	static function siteTestSource(kind:ScaffoldKind, packageName:String):String {
+		if (kind == Theme) {
+			return ScaffoldTheme.test(packageName);
+		}
 		if (kind == Plugin) {
 			return "package "
 				+ packageName
@@ -304,6 +322,12 @@ class ScaffoldRenderer {
 			"`.vscode/settings.json` names the Haxe configurations that wphx writes below `.wphx/runtime/ide/`; `wphx new`, `wphx build` and `wphx dev` write them again, and Git leaves them out because they hold paths of this machine.";
 		return switch kind {
 			case Site: common + "\n\n";
+			case Theme:
+				final packagePath = "src/" + packageName.split(".").join("/");
+				common
+				+ " There is one for each compile: the extension switches to the markup configuration in `"
+				+ packagePath
+				+ "/markup/` and to the server configuration elsewhere.\n\n";
 			case Plugin:
 				final packagePath = "src/" + packageName.split(".").join("/");
 				common
@@ -333,6 +357,20 @@ class ScaffoldRenderer {
 				+ ScaffoldIdentity.packageName(projectId).split(".").join("/")
 				+
 				"/markup/import.hx` and `editor/import.hx` beside it hold the imports of every module in the markup package (server HXX, compiled to PHP) and the editor package (block views, compiled to JavaScript), so those modules start without import lines; add an import there when the package's modules need it. Haxe finds the plugin's own classes, such as a block's attributes class next to `Site.hx`, from these packages without an import.\n";
+			case Theme:
+				final markup = "src/" + ScaffoldIdentity.packageName(projectId).split(".").join("/") + "/markup/";
+				"`Site.hx` declares a classic WordPress theme with `WordPress.theme`: its stylesheet, `assets/theme.css`, one menu location and the templates of three slots of the template hierarchy, `Index`, `Single` and `Page`. The markup function of each template, in `"
+				+ markup
+				+
+				"`, takes a record whose fields name the WordPress values it reads, such as `title`, `link` and `content`, and the generated PHP template reads exactly those with WordPress's own template tags. A misspelt field or slot, a field of another type, and a menu location that no record reads are compile errors. `wphx build` writes the theme in `build/wordpress/"
+				+ projectId
+				+ "/` and its ZIP, `dist/"
+				+ projectId
+				+
+				".zip`, which a site owner uploads in Appearance > Themes > Add New Theme > Upload Theme. `wphx dev` builds the theme, but does not activate it in its WordPress site yet. `"
+				+ markup
+				+
+				"import.hx` holds the imports of every module of the markup package. The classic themes section of the wphx README lists the slots, the values each record can read, `Templates.external` for a template kept in hand-written PHP, and the limits.\n";
 		};
 		return "# "
 			+ ScaffoldIdentity.displayName(projectId)
@@ -341,7 +379,7 @@ class ScaffoldRenderer {
 			+ ScaffoldIdentity.entryPoint(projectId).split(".").join("/")
 			+ ".hx`.\n\n"
 			+ "```bash\n"
-			+ "wphx dev\n"
+			+ (kind == Theme ? "" : "wphx dev\n")
 			+ "wphx check\n"
 			+ "wphx test\n"
 			+ "wphx build\n"
