@@ -6,7 +6,7 @@ import wordpresshx.cli.scaffold.ScaffoldRequest.ScaffoldMode;
 
 /** Closed parser for project-creation mutations. */
 class ScaffoldArguments {
-	static final KNOWN_UNAVAILABLE = ["island", "mu-plugin", "block", "block-collection", "theme", "solution"];
+	static final KNOWN_UNAVAILABLE = ["island", "mu-plugin", "block", "block-collection", "solution"];
 
 	public static function parse(arguments:Array<String>):ScaffoldRequest {
 		if (arguments.length == 0) {
@@ -72,13 +72,14 @@ class ScaffoldArguments {
 			final scaffoldKind = switch kind {
 				case "site": Site;
 				case "plugin": Plugin;
+				case "theme": Theme;
 				case _: null;
 			};
 			if (scaffoldKind == null) {
 				if (KNOWN_UNAVAILABLE.indexOf(kind) >= 0) {
 					throw new CliFailure("WPHX3002", "new " + kind + " is unavailable until its native producer passes the real consumer path", 2,
 						"scaffold-plan", null, [
-							"Use new site or new plugin for a proven project foundation, or wait for the named target producer."
+							"Use new site, new plugin or new theme for a proven project foundation, or wait for the named target producer."
 						]);
 				}
 				return usage("unknown scaffold kind: " + kind);
@@ -94,7 +95,7 @@ class ScaffoldArguments {
 
 	static function usage<T>(message:String):T {
 		throw new CliFailure("WPHX3001", message, 2, "scaffold-plan", null, [
-			"Use: wphx new <site|plugin> <name> [--profile wp70-release] [--project <parent>] [--dry-run] [--json], or wphx init [name]."
+			"Use: wphx new <site|plugin|theme> <name> [--profile wp70-release] [--project <parent>] [--dry-run] [--json], or wphx init [name]."
 		]);
 	}
 }

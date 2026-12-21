@@ -67,6 +67,32 @@ argument builds it. The script then checks:
      390 pixels, the skip link takes the first Tab, nothing overflows
      sideways and the landmarks are in order (theme-playwright.mjs);
    - deleting the theme as Appearance > Themes does removes its folder.
+3. Quiet Press with its single.php kept in hand-written PHP
+   (`Templates.external(Single, "assets/templates/single.php")`, the twin's
+   single.php with one marker comment, packages/cli/test/theme/external):
+   - the build copies the file as it is to single.php, in the folder and
+     the ZIP, keeps comments.php and the comment-reply script for it, lists
+     the copy as a copy of the author's file in the generated-file record
+     (and `wphx inspect --why`), with no PHP quality validator, and keeps it
+     out of the PHP quality gate's files; a plan that a project macro
+     rewrote to copy another file, or to fill a generated slot, is refused
+     with nothing written;
+   - the ZIP replaces the installed theme as the upload screen's "Replace
+     installed with uploaded" does; the hierarchy picks the copied
+     single.php for every post request, whose HTML is the twin's with the
+     marker, and every other page still equals the twin's;
+   - an edit of the file builds into the copy and is not touched by the
+     build, a syntax error in it stops the build with WPHX3400 and writes
+     nothing, and `wphx clean` removes the copy and keeps the file;
+   - a theme whose only template, Index, is hand-written builds without a
+     markup package into the files written below, and an empty or a
+     Latin-1 hand-written file stops the build with nothing written.
+4. The README's "Write a classic theme" commands, run as they are written
+   with this wphx as `wphx` (`wphx new theme`, `wphx build`, `npm test`):
+   the new theme installs, activates with the header values written below,
+   and the hierarchy picks its index.php, single.php and page.php with
+   hand-written fragments and no notice; Theme Check finds the REQUIRED and
+   WARNING items written above, and axe-core the same as for Quiet Press.
 
 Every expected value is written by hand from the theme's source, WordPress
 7.0 behavior, and the twin.
@@ -185,6 +211,36 @@ DISPATCH = re.compile(
     r"template_include|template_redirect|locate_template|load_template|tink[._/]hxx|hxx[._/]_internal|coconut|virtual.?dom|component.?registry|template.?resolver",
     re.IGNORECASE,
 )
+# Quiet Press with single.php kept as hand-written PHP: where the project keeps the file, and the one line it adds to the
+# twin's single.php (packages/cli/test/theme/external/single.php).
+EXTERNAL_SOURCE = "assets/templates/single.php"
+EXTERNAL_MARKER = "<!-- single.php of Quiet Press, written by hand in PHP -->"
+# The PHP files of the theme folder that the full PHP quality gate checks: every one but the hand-written copy.
+GATED_PHP = len([name for name in THEME_FILES if name.endswith(".php")]) - 1
+
+# The theme that the README's "Write a classic theme" commands make, written by hand from the scaffold.
+README_HEADING = "## Write a classic theme"
+README_SLUG = "quiet-notes"
+README_MARKUP = "includes/markup/modules/5_quiet/5_notes/6_markup"
+README_THEME_FILES = [
+    "comments.php",
+    "css/theme.css",
+    "footer.php",
+    "functions.php",
+    "header.php",
+    "includes/TemplateLocals.php",
+    "includes/autoload.php",
+    f"{README_MARKUP}/10_SiteFooter/10_SiteFooter.php",
+    f"{README_MARKUP}/10_SiteHeader/10_SiteHeader.php",
+    f"{README_MARKUP}/7_Article/7_Article.php",
+    f"{README_MARKUP}/7_Listing/7_Listing.php",
+    f"{README_MARKUP}/8_PageView/8_PageView.php",
+    "index.php",
+    "page.php",
+    "single.php",
+    "style.css",
+]
+
 # The seeded title whose quotes wptexturize turns into curly ones.
 QUOTED = "It's \"quoted\""
 OBSERVED = re.compile(r"\n<!-- wphx-observed (\{.*\}) -->\n$")
@@ -685,8 +741,8 @@ def check_loop_hooks(site: Site, post: int) -> dict[str, bool]:
     return {name: True for name in expected}
 
 
-def run_playwright(site: Site, scratch: Path, post: int) -> dict[str, object]:
-    tooling = scratch / "playwright"
+def run_playwright(site: Site, scratch: Path, post: int, name: str = "playwright", prefix: str = "") -> dict[str, object]:
+    tooling = scratch / name
     tooling.mkdir()
     shutil.copyfile(SCRIPT_DIRECTORY / "theme-playwright.mjs", tooling / "theme-playwright.mjs")
     result = subprocess.run(
@@ -709,7 +765,7 @@ def run_playwright(site: Site, scratch: Path, post: int) -> dict[str, object]:
     if keep:
         Path(keep).mkdir(parents=True, exist_ok=True)
         for image in tooling.glob("*.png"):
-            shutil.copyfile(image, Path(keep) / image.name)
+            shutil.copyfile(image, Path(keep) / (prefix + image.name))
     return evidence
 
 
@@ -763,7 +819,287 @@ def check_registered(site: Site) -> dict[str, bool]:
     return results
 
 
-def exercise(site: Site, archive: Path, scratch: Path) -> dict[str, object]:
+def build_external(cli: list[str], project: Path) -> dict[str, object]:
+    """Quiet Press with single.php kept as hand-written PHP: the build copies the file as it is, and records the copy as
+    the author's."""
+    site_source = project / "src/quiet/press/Site.hx"
+    declaration = site_source.read_text(encoding="utf-8")
+    generated = "Templates.of(Single, Article.render)"
+    require(declaration.count(generated) == 1, "the theme fixture no longer declares Single with Article.render")
+    source = project / EXTERNAL_SOURCE
+    source.parent.mkdir(parents=True)
+    shutil.copyfile(FIXTURE / "external/single.php", source)
+    site_source.write_text(declaration.replace(generated, f'Templates.external(Single, "{EXTERNAL_SOURCE}")'), encoding="utf-8")
+    events = [json.loads(line) for line in run([*cli, "build", "--project", str(project), "--json"]).stdout.splitlines()]
+    require(any(event.get("event") == "build-published" for event in events), "the theme with an external single.php published nothing")
+    folder = project / "build/wordpress" / SLUG
+    files = sorted(str(path.relative_to(folder)) for path in folder.rglob("*") if path.is_file())
+    # The same files: single.php is now the copy, and Article.render stays a markup class that nothing calls.
+    require(files == THEME_FILES, f"the theme folder with an external single.php holds {files!r}")
+    written = source.read_bytes()
+    require((folder / "single.php").read_bytes() == written, "single.php is not the hand-written file as it is")
+    with zipfile.ZipFile(project / "dist" / f"{SLUG}.zip") as opened:
+        require(opened.read(f"{SLUG}/single.php") == written, "the ZIP's single.php is not the hand-written file")
+    # A hand-written single.php may call comments_template(): comments.php and the comment-reply script stay.
+    for name in ("functions.php", "comments.php"):
+        require((folder / name).read_bytes() == (FIXTURE / "expected" / name).read_bytes(), f"{name} differs from its golden with an external single.php")
+    manifest = json.loads((project / "build/wordpress/_GeneratedFiles.json").read_text(encoding="utf-8"))
+    entries = {entry["path"]: entry for entry in manifest["files"]}
+    copy = entries[f"build/wordpress/{SLUG}/single.php"]
+    require(copy["kind"] == "wordpress.theme.author-file-copy.template-single", f"the copy is recorded as {copy['kind']!r}")
+    # The PHP quality gate did not check the copy, so the record names no PHP quality validator for it.
+    require(copy["validatorIds"] == ["wphx.deterministic-archive", "wphx.plugin-public-php"], f"the copy names the validators {copy['validatorIds']!r}")
+    spans = [(span["path"], span["sourceSha256"], span["symbol"]) for span in copy["sourceSpans"]]
+    require(spans == [(EXTERNAL_SOURCE, hashlib.sha256(written).hexdigest(), "Templates.external")], f"the copy's source is {spans!r}")
+    require(all(path.startswith(("build/", "dist/", ".wphx/")) for path in entries), "the generated-file record names a file outside the output")
+    why = [json.loads(line) for line in run([*cli, "inspect", "--why", f"build/wordpress/{SLUG}/single.php", "--project", str(project), "--json"]).stdout.splitlines()]
+    artifact = next(line["artifact"] for line in why if "artifact" in line)
+    require(artifact["sourceSpans"][0]["path"] == EXTERNAL_SOURCE, f"inspect --why names {artifact['sourceSpans']!r}")
+    quality = json.loads((project / "build/wordpress/.wphx/php-quality.json").read_text(encoding="utf-8"))
+    lanes = {entry["path"]: entry["lane"] for entry in quality["files"]}
+    require(lanes["single.php"] == "theme-external", f"the PHP quality report gives single.php the lane {lanes['single.php']!r}")
+    require(quality["checks"]["phpFileCount"] == GATED_PHP, f"the PHP quality gate checked {quality['checks']['phpFileCount']} PHP files, not {GATED_PHP}")
+    return {"files": len(files), "phpGated": GATED_PHP, "tamperedPlans": reject_tampered_externals(cli, project)}
+
+
+# (the plan's hand-written template entry rewritten, the WPHX3301 problem): a project macro that points the copy at
+# another file, or at a slot that a generated template fills, stops the build before anything is written.
+EXTERNAL_ENTRY = '{"path":"assets/templates/single.php","slot":"single"}'
+EXTERNAL_TAMPERING = (
+    # A source in the build's own output, outside the asset roots.
+    ('{"path":"build/wordpress/quiet-press/functions.php","slot":"single"}', "theme single external template is not the path of a .php file in an asset root"),
+    ('{"path":"assets/../src/quiet/press/Site.php","slot":"single"}', "theme single external template is not the path of a .php file in an asset root"),
+    ('{"path":"assets/theme.css","slot":"single"}', "theme single external template is not the path of a .php file in an asset root"),
+    ('{"path":"assets/templates/none.php","slot":"single"}', "theme single external template assets/templates/none.php is not a regular file of the project"),
+    # index.php is a generated template of Quiet Press.
+    ('{"path":"assets/templates/single.php","slot":"index"}', "theme plan fills the slot index twice"),
+)
+
+
+def reject_tampered_externals(cli: list[str], project: Path) -> int:
+    """The theme plan reader checks the hand-written template entries of a plan that a project macro rewrote."""
+    site = project / "src/quiet/press/Site.hx"
+    tamper = project / "src/quiet/press/Tamper.hx"
+    good = site.read_text(encoding="utf-8")
+    before = snapshot(project)
+    tamper.write_text(TAMPER_MACRO, encoding="utf-8")
+    try:
+        for replacement, problem in EXTERNAL_TAMPERING:
+            site.write_text(good.replace("final class Site {", f"@:build(quiet.press.Tamper.install('{EXTERNAL_ENTRY}', '{replacement}'))\nfinal class Site {{"), encoding="utf-8")
+            result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
+            require(result.returncode == 6, f"a plan rewritten to {replacement!r} built ({result.returncode}):\n{result.stdout}")
+            diagnostics = [json.loads(line)["payload"]["diagnostic"] for line in result.stdout.splitlines() if json.loads(line).get("event") == "diagnostic"]
+            require([(item["code"], item["problem"]) for item in diagnostics] == [("WPHX3301", problem)], f"a plan rewritten to {replacement!r} gave {diagnostics!r}")
+            require(snapshot(project) == before, f"a plan rewritten to {replacement!r} changed the build")
+    finally:
+        tamper.unlink()
+        site.write_text(good, encoding="utf-8")
+    return len(EXTERNAL_TAMPERING)
+
+
+# A theme whose one template is hand-written: no markup package, no header or footer markup.
+HAND_MADE = "hand-made"
+HAND_MADE_SITE = """package hand.made;
+
+import wordpresshx.WordPress;
+
+/** A theme whose one template is hand-written PHP. */
+final class Site {
+\tpublic static final definition = WordPress.theme({templates: [Templates.external(Index, "assets/templates/index.php")]});
+}
+"""
+HAND_MADE_INDEX = b"""<?php
+get_header();
+?>
+<main id="content" class="site-main">
+<?php
+while ( have_posts() ) :
+\tthe_post();
+\tthe_title( '<h2>', '</h2>' );
+endwhile;
+?>
+</main>
+<?php
+get_footer();
+"""
+# Its theme folder, written by hand: the shell, setup and comments.php that wphx writes, and the copy.
+HAND_MADE_FILES = ["comments.php", "footer.php", "functions.php", "header.php", "includes/autoload.php", "index.php", "style.css"]
+
+
+def check_hand_made(cli: list[str], parent: Path) -> dict[str, object]:
+    """A theme whose only template, Index, is hand-written builds without a markup package. A hand-written file that is
+    empty or not UTF-8 stops the build before anything is written."""
+    run([*cli, "new", "theme", HAND_MADE, "--project", str(parent), "--json"])
+    project = parent / HAND_MADE
+    shutil.rmtree(project / "src/hand/made/markup")
+    (project / "src/hand/made/Site.hx").write_text(HAND_MADE_SITE, encoding="utf-8")
+    source = project / "assets/templates/index.php"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(HAND_MADE_INDEX)
+    events = [json.loads(line) for line in run([*cli, "build", "--project", str(project), "--json"]).stdout.splitlines()]
+    require(any(event.get("event") == "build-published" for event in events), "the theme of one hand-written template published nothing")
+    folder = project / "build/wordpress" / HAND_MADE
+    files = sorted(str(path.relative_to(folder)) for path in folder.rglob("*") if path.is_file())
+    require(files == HAND_MADE_FILES, f"the theme of one hand-written template holds {files!r}")
+    require((folder / "index.php").read_bytes() == HAND_MADE_INDEX, "index.php is not the hand-written file as it is")
+    before = snapshot(project)
+    for written, problem in (
+        (b"", "external template assets/templates/index.php is empty"),
+        (b"<?php\n// \xe9t\xe9\n", "external template assets/templates/index.php is not UTF-8 text"),
+    ):
+        source.write_bytes(written)
+        result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
+        require(result.returncode == 6, f"a hand-written index.php of {written!r} built ({result.returncode}):\n{result.stdout}")
+        diagnostics = [json.loads(line)["payload"]["diagnostic"] for line in result.stdout.splitlines() if json.loads(line).get("event") == "diagnostic"]
+        require([(item["code"], item["problem"]) for item in diagnostics] == [("WPHX3301", problem)], f"a hand-written index.php of {written!r} gave {diagnostics!r}")
+        require(snapshot(project) == before, f"a hand-written index.php of {written!r} changed the build")
+    return {"files": len(files), "refused": 2}
+
+
+def check_external(site: Site, project: Path, ids: dict[str, int], links: dict[str, str]) -> dict[str, object]:
+    """The theme with single.php kept in PHP replaces the installed Quiet Press. The hierarchy picks the copy for every
+    post, which renders as written (the twin's single.php and its marker), and every other page still equals the
+    twin's."""
+    site.inner.copy(project / "dist" / f"{SLUG}.zip", f"/tmp/{SLUG}-external.zip")
+    installed = site.php("install", f"/tmp/{SLUG}-external.zip", "ziparchive", "replace")
+    require(
+        installed == {"result": True, "error": None, "stylesheet": SLUG, "files": THEME_FILES, "outputBytes": 0},
+        f"replacing Quiet Press with its external single.php gave {installed!r}",
+    )
+    activate(site)
+    requests = requests_of(ids, links)
+    theme: dict[str, tuple[str, dict[str, object]]] = {}
+    singles = 0
+    for path, template, status in requests:
+        html, record = page(site, path, template, status)
+        if template == "single.php":
+            require(html.count(EXTERNAL_MARKER) == 1, f"{path} did not render the hand-written single.php:\n{body_of(html)}")
+            html = html.replace(EXTERNAL_MARKER, "")
+            singles += 1
+        else:
+            require(EXTERNAL_MARKER not in html, f"{path} ({template}) holds the marker of the hand-written single.php")
+        theme[path] = (html, record)
+    compare_with_twin(site, requests, theme)
+    return {"pages": len(requests), "handWritten": singles}
+
+
+def check_external_source(cli: list[str], project: Path) -> dict[str, bool]:
+    """The hand-written file stays the author's: the build copies an edit and never writes the file, refuses PHP that
+    does not parse, and `wphx clean` keeps it."""
+    source = project / EXTERNAL_SOURCE
+    copy = project / "build/wordpress" / SLUG / "single.php"
+    edited = source.read_bytes() + b"// Edited by hand.\n"
+    source.write_bytes(edited)
+    run([*cli, "build", "--project", str(project), "--json"])
+    require(source.read_bytes() == edited, "the build changed the hand-written single.php")
+    require(copy.read_bytes() == edited, "the build did not copy the edited single.php")
+    before = snapshot(project)
+    source.write_bytes(b"<?php\nget_header(\n")
+    result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
+    require(result.returncode == 6, f"a hand-written single.php that does not parse built ({result.returncode}):\n{result.stdout}")
+    diagnostics = [json.loads(line)["payload"]["diagnostic"] for line in result.stdout.splitlines() if json.loads(line).get("event") == "diagnostic"]
+    require(
+        [item["code"] for item in diagnostics] == ["WPHX3400"]
+        and diagnostics[0]["problem"].startswith(f"php -l found an error in the hand-written template {EXTERNAL_SOURCE} (single.php): ")
+        and diagnostics[0]["source"]["path"] == EXTERNAL_SOURCE,
+        f"a hand-written single.php that does not parse gave {diagnostics!r}",
+    )
+    require(snapshot(project) == before, "a hand-written single.php that does not parse changed the build")
+    source.write_bytes(edited)
+    run([*cli, "clean", "--project", str(project), "--json"])
+    require(not copy.exists(), "wphx clean kept the copy of the hand-written single.php")
+    require(source.read_bytes() == edited, "wphx clean changed the hand-written single.php")
+    return {"editCopied": True, "syntaxErrorRefused": True, "cleanKeepsSource": True}
+
+
+def readme_commands() -> str:
+    """The commands of the README's "Write a classic theme" section: its first bash block, as written."""
+    lines = (ROOT / "README.md").read_text(encoding="utf-8").splitlines()
+    require(lines.count(README_HEADING) == 1, f"README.md has no single {README_HEADING!r} section")
+    start = lines.index("```bash", lines.index(README_HEADING))
+    end = lines.index("```", start + 1)
+    return "\n".join(lines[start + 1 : end]) + "\n"
+
+
+def check_readme_theme(site: Site, cli: list[str], scratch: Path, ids: dict[str, int]) -> dict[str, object]:
+    """The README's theme commands, run as written with this wphx on PATH, make a theme that installs, activates and
+    renders its templates in WordPress 7.0."""
+    commands = readme_commands()
+    require(re.match(rf"wphx new theme {README_SLUG}\b", commands) is not None, f"the README's theme commands start with {commands.splitlines()[0]!r}")
+    tools = scratch / "readme-bin"
+    tools.mkdir()
+    (tools / "wphx").write_text(f'#!/usr/bin/env bash\nexec {cli[0]} "{cli[1]}" "$@"\n', encoding="utf-8")
+    (tools / "wphx").chmod(0o755)
+    folder = scratch / "readme-theme"
+    folder.mkdir()
+    environment = {**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"}
+    result = subprocess.run(["bash", "-euo", "pipefail", "-c", commands], cwd=folder, env=environment, text=True, capture_output=True, check=False)
+    require(result.returncode == 0, f"the README's theme commands failed ({result.returncode}):\n{result.stdout}\n{result.stderr}")
+    # npm test runs wphx test: the scaffold's one test passes.
+    require("✓ quiet.notes.SiteTest.targetIsTyped" in result.stdout and "1 passed, 0 failed" in result.stdout, f"npm test printed:\n{result.stdout}")
+    archive = folder / README_SLUG / "dist" / f"{README_SLUG}.zip"
+    require(archive.is_file(), "the README's theme commands wrote no theme ZIP")
+    site.inner.copy(archive, f"/tmp/{README_SLUG}.zip")
+    installed = site.php("install", f"/tmp/{README_SLUG}.zip", "ziparchive")
+    require(
+        installed == {"result": True, "error": None, "stylesheet": README_SLUG, "files": README_THEME_FILES, "outputBytes": 0},
+        f"installing the README's theme gave {installed!r}",
+    )
+    activated = site.php("activate", README_SLUG)
+    require(
+        activated
+        == {
+            "stylesheet": README_SLUG,
+            "template": README_SLUG,
+            "errors": None,
+            "outputBytes": 0,
+            "name": "Quiet Notes",
+            "description": "Quiet Notes theme generated by WordPressHx.",
+            "version": "0.0.0",
+            "author": "WordPressHx project",
+            "textDomain": README_SLUG,
+            "requiresWP": "7.0",
+            "requiresPHP": "7.4",
+            "updateUri": "false",
+        },
+        f"activating the README's theme gave {activated!r}",
+    )
+    hello, two, about = ids["Hello & welcome"], ids["Two pages"], ids["About"]
+    # The scaffold fills Index, Single and Page: WordPress's hierarchy falls back to index.php for the rest.
+    home = normalized(page(site, "/", "index.php")[0])
+    contains(home, (
+        '<a class="skip-link screen-reader-text" href="#content">Skip to content</a><header class="site-header"><p class="site-header__title"><a href="http://wordpress-mysql/" rel="home">',
+        f'<main id="content" class="site-main"><section class="posts"><article class="post-summary post-{two} post type-post status-publish format-standard hentry category-uncategorized"><h2 class="post-summary__title"><a href="http://{HOST}/?p={two}">Two pages</a></h2>',
+        '<nav class="navigation pagination"',
+        '</section></main><footer class="site-footer"><p>',
+    ), "the README theme's front page")
+    # Its menu location has Quiet Press's name, primary, so switching themes kept the menu "Main" there, as WordPress maps
+    # the locations of the theme it leaves (_wp_menus_changed): the header shows it, in a nav labelled as the location.
+    contains(home, (
+        '</a></p><nav class="menu-main-container" aria-label="Primary menu"><ul id="menu-main" class="menu">',
+        f'<a href="http://{HOST}/?page_id={about}">About</a>',
+    ), "the README theme's header")
+    contains(page(site, f"/?p={hello}", "single.php")[0], (
+        f'<article class="entry post-{hello} post type-post status-publish format-standard hentry category-uncategorized"><h1 class="entry__title">Hello &#038; welcome</h1>',
+        '<section id="comments" class="comments-area"><h2 class="comments-title">3 comments</h2>',
+    ), "the README theme's post")
+    contains(page(site, f"/?page_id={about}", "page.php")[0], (
+        f'<article class="page-entry post-{about} page type-page status-publish hentry"><h1 class="page-entry__title">About</h1><div class="page-entry__content"><p class="wp-block-paragraph">A page, which this theme shows with page.php.</p></div></article>',
+    ), "the README theme's page")
+    contains(page(site, "/?p=999999", "index.php", 404)[0], ('<section class="posts"><p>Nothing here yet.</p></section>',), "the README theme's 404 page")
+    report = site.php("themecheck", README_SLUG)
+    required = sorted(str(item["value"]) for item in report["messages"] if item["type"] == "REQUIRED")
+    require(required == sorted(THEME_CHECK_REQUIRED), "Theme Check's REQUIRED items for the README's theme differ:\n" + "\n".join(required))
+    warnings = sorted(str(item["value"]) for item in report["messages"] if item["type"] == "WARNING")
+    require(warnings == sorted(THEME_CHECK_WARNINGS), "Theme Check's WARNING items for the README's theme differ:\n" + "\n".join(warnings))
+    accessibility = run_playwright(site, scratch, hello, "readme-playwright", "readme-")
+    activate(site)
+    deleted = site.php("delete", README_SLUG)
+    require(deleted == {"result": True, "exists": False, "active": SLUG}, f"deleting the README's theme gave {deleted!r}")
+    return {"commands": len([line for line in commands.splitlines() if line.strip()]), "pages": 4, "themeCheckRequired": len(required), "accessibility": accessibility["accessibility"]}
+
+
+def exercise(site: Site, archive: Path, scratch: Path, cli: list[str], project: Path) -> dict[str, object]:
     installed = site.inner.php("/opt/wordpresshx/install.php")
     require(installed == {"freshInstall": True, "installed": True, "seed": "sdk-090"}, f"unexpected install: {installed!r}")
     site.inner.copy(SCRIPT_DIRECTORY / "theme-wordpress.php", PROBE)
@@ -780,6 +1116,10 @@ def exercise(site: Site, archive: Path, scratch: Path) -> dict[str, object]:
     links = {str(title): str(value) for title, value in seeded["links"].items()}
     pages = check_pages(site, ids, links)
     accessibility = run_playwright(site, scratch, ids["Hello & welcome"])
+    external_build = build_external(cli, project)
+    external = check_external(site, project, ids, links)
+    external_source = check_external_source(cli, project)
+    readme = check_readme_theme(site, cli, scratch, ids)
     site.php("activate", TWIN)
     deleted = site.php("delete", SLUG)
     require(deleted == {"result": True, "exists": False, "active": TWIN}, f"deleting the theme gave {deleted!r}")
@@ -790,6 +1130,8 @@ def exercise(site: Site, archive: Path, scratch: Path) -> dict[str, object]:
         "registered": registered,
         "pages": pages,
         "accessibility": accessibility["accessibility"],
+        "external": {**external_build, **external, **external_source},
+        "readmeTheme": readme,
         "deleted": True,
     }
 
@@ -806,8 +1148,9 @@ def main() -> None:
         projects.mkdir()
         project = build(cli, projects)
         built = check_build(cli, project)
+        built["handMade"] = check_hand_made(cli, projects)
         with settings_lane.WordPressSite(f"wordpresshx-theme-{scratch.name[-8:].lower()}") as inner:
-            result = exercise(Site(inner), project / "dist" / f"{SLUG}.zip", scratch)
+            result = exercise(Site(inner), project / "dist" / f"{SLUG}.zip", scratch, cli, project)
     print(json.dumps({"build": built, **result}, sort_keys=True))
 
 

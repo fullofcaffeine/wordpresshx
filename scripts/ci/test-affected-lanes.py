@@ -59,7 +59,7 @@ def lanes(*paths: str) -> set[str]:
 
 
 # A docs-only change: nothing beyond repository, security and license-policy.
-expect("docs only", lanes("docs/testing-strategy.md", "README.md", "docs/adr/README.md", "AGENTS.md"), set())
+expect("docs only", lanes("docs/testing-strategy.md", "docs/adr/README.md", "AGENTS.md"), set())
 # The compiler is an input of every lane.
 expect("compiler", lanes("compiler/reflaxe.php/src/reflaxe/php/PhpCompiler.hx"), EVERYTHING)
 # test-production.sh theme runs test-theme.py, in the haxe (scaffold-theme) lane only.
@@ -107,9 +107,11 @@ for path in (
 
 # Markdown that is not documentation. The error-code table in
 # packages/cli/README.md is checked by test-project-api.py, in the scaffold
-# lane. A README inside a test fixture, a compiler package or the HXX package
+# lane, and the theme commands of the root README run in the scaffold-theme lane. A README inside a test fixture, a compiler package or the HXX package
 # is test or package data, so it runs every lane.
 expect("packages/cli/README.md", lanes("packages/cli/README.md"), {"scaffold"})
+# The root README's "Write a classic theme" commands run as written in test-theme.py, in haxe (scaffold-theme).
+expect("root README", lanes("README.md"), {"scaffold-theme"})
 expect("fixture README", lanes("packages/gutenberg/test/block-metadata-fixture/README.md"), EVERYTHING)
 expect("compiler README", lanes("compiler/reflaxe.php/README.md"), EVERYTHING)
 expect("hxx README", lanes("packages/hxx/README.md"), EVERYTHING)

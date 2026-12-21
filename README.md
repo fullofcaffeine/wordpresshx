@@ -37,7 +37,7 @@ The checks behind these five: `packages/cli/scripts/test-project-api.py` (hook a
 - **Plugin text in the site's language** (`tr`, `trn`), on the server and in the block editor: found by `wp i18n make-pot` in the PHP and in the built editor scripts, compiled by WP-CLI (`make-mo`, `make-json`), and shown in German on a German site in the public pages, the settings page, a block's edit view and a sidebar, with a translation's HTML shown as text: `scripts/examples/test-first-vertical.sh`, `scripts/examples/test-editor-examples.sh`. Every `block.json` names the plugin slug as its text domain, also for a block in another namespace, and a static block's save view may not translate: `scripts/examples/test-first-vertical.sh`, `scripts/scaffold/test-plugin-blocks.py`.
 - **Reading posts (and a page by id) and the site's name** from plugin code (`wordpresshx.api`): `packages/cli/scripts/test-wordpress-api.py`, `scripts/examples/test-first-vertical.sh`.
 - **Typed reads of the plugin's own post types, post meta and terms** (`Posts.find`, `Posts.list`, `Terms.forPost`): `packages/cli/scripts/test-wordpress-api.py`, `packages/cli/scripts/test-project-api.py`, `scripts/scaffold/test-plugin-queries.py`.
-- **A classic theme from one declaration** (`WordPress.theme`): a template for each of seven slots of the hierarchy (`Index`, `Single`, `Page`, `Archive`, `FrontPage`, `Search`, `NotFound`), a header and a footer in server HXX, its metadata and an optional hand-written stylesheet, built into `style.css`, `functions.php`, `header.php`, `footer.php`, `comments.php` and one PHP template per slot, which WordPress's own template hierarchy picks. Lists show their pagination, posts their `post_class()`, featured image, page links and comments, and the header and footer the site's custom logo and typed menu locations; `supports` turns on `custom-logo`, `post-thumbnails`, `wp-block-styles` and `responsive-embeds`. A pinned Theme Check run leaves three REQUIRED items and one WARNING: Theme Check reports three REQUIRED items and one WARNING. For the WordPress.org directory a theme needs a `readme.txt` with a copyright notice, a `screenshot.png`, and no `Update URI` header. wphx cannot add or remove these yet, so the ZIP must be edited by hand (`wordpresshx-sdk-083.9`). Installed from its ZIP in WordPress 7.0, it renders the same HTML as the same theme written by hand on every request checked: the front page with the latest posts and with a static page, posts, a page, searches, a category and an author archive, a 404 and the page of posts: `scripts/scaffold/test-theme.py`.
+- **A classic theme from one declaration** (`WordPress.theme`), started with `wphx new theme` ([Write a classic theme](#write-a-classic-theme)): a template for each of seven slots of the hierarchy (`Index`, `Single`, `Page`, `Archive`, `FrontPage`, `Search`, `NotFound`), a header and a footer in server HXX, its metadata and an optional hand-written stylesheet, built into `style.css`, `functions.php`, `header.php`, `footer.php`, `comments.php` and one PHP template per slot, which WordPress's own template hierarchy picks. Lists show their pagination, posts their `post_class()`, featured image, page links and comments, and the header and footer the site's custom logo and typed menu locations; `supports` turns on `custom-logo`, `post-thumbnails`, `wp-block-styles` and `responsive-embeds`. A slot can keep a hand-written PHP template (`Templates.external`), copied as it is and checked only with `php -l`. A pinned Theme Check run reports three REQUIRED items and one WARNING. For the WordPress.org directory a theme needs a `readme.txt` with a copyright notice, a `screenshot.png`, and no `Update URI` header. wphx cannot add or remove these yet, so the ZIP must be edited by hand (`wordpresshx-sdk-083.9`). Installed from its ZIP in WordPress 7.0, it renders the same HTML as the same theme written by hand on every request checked: the front page with the latest posts and with a static page, posts, a page, searches, a category and an author archive, a 404 and the page of posts, and again with its `single.php` kept in hand-written PHP; a theme from `wphx new theme` installs and renders its templates: `scripts/scaffold/test-theme.py`.
 - **An installable plugin ZIP**, and the same bytes from two builds of the same source: `scripts/scaffold/test-plugin-rest.py` (installed with WordPress's upload installer), `scripts/scaffold/test-plugin-production.py` (two projects, identical output on one machine). Recipe Cards also builds to the same bytes on Linux x86_64 and macOS arm64 (`scripts/examples/test-cross-platform-build.py`), and on Linux with Node 22, 24 and 26 (`scripts/examples/test-node-range.py`); Windows builds are not compared.
 - **The `wphx` command** for a plugin project: `new`, `build`, `check`, `test` and `dev`, a local WordPress 7.0 site that rebuilds the plugin on save. The rebuild and the page reload are tested in that site for a plugin without blocks or markup. For Recipe Cards, which has both, saves are tested without the site: after each one, what `wphx dev` publishes must equal a cold `wphx build` (`packages/cli/scripts/test-warm-editor.py --dev`). After a passing build, a save that changes only the text of `//` comments compiles nothing, in plugins with blocks and markup too. Such a save is still compiled when a changed file holds inline markup (a block view or a markup function), type parameters or `#if`, or when the project has a macro (`packages/cli/scripts/test-dev-comment-saves.py`, and `test-warm-editor.py --dev` on Recipe Cards). The quick start takes about 2 minutes on a machine with the prerequisites installed (97 s in CI), plus the first Docker image download; CI fails it above 300 s: `scripts/examples/test-quick-start.sh`, `scripts/scaffold/test-plugin-production.py`.
 
@@ -145,6 +145,144 @@ wphx dev                              # starts WordPress 7.0 with the plugin act
 Do not run `npm install` in a project: the `@wordpress-hx/cli` dependency it names is not published, and the linked `wphx` stands in for it. [`packages/cli/README.md`](packages/cli/README.md#build-wphx-from-this-checkout) explains the build command, and [Project commands](packages/cli/README.md#project-commands) explains `wphx test`.
 
 `bash scripts/examples/test-quick-start.sh` runs these commands without a terminal, in the `haxe (cli)` CI job: it builds and links `wphx`, builds Recipe Cards, runs `npm test` there and in a new plugin from `wphx new plugin`, adds a test that throws to that plugin and expects `wphx test` to fail with status 5, waits for `wphx dev` to print the ready line and the login, checks that its build reused the result of `wphx build`, checks the route's answer, logs in to `wp-admin` over HTTP with the printed password, loads Settings > Recipe cards as that administrator, stops `wphx dev` with Ctrl-C (SIGINT), and checks that the site's Docker containers and networks are gone and its volumes kept. It prints how long each README command took (for `wphx dev`, until the ready line) and fails when they add up to more than 300 s; the clone and its own extra checks are not counted. After it, the same CI job runs `packages/cli/scripts/test-wphx-test.py` for the other results of `wphx test` and `packages/cli/scripts/test-php-quality-reuse.py` for when a build reuses the PHP quality result. `scripts/scaffold/test-plugin-production.py` checks, on a new plugin, that a restart keeps a post, an upload and the password, and that `wphx dev --fresh` removes them.
+
+## Write a classic theme
+
+In a hand-written theme, a misspelt template file, a missing escape or a menu that nothing shows fails silently. Here a misspelt template slot and a menu location that no record reads are compile errors, and server HXX escapes text for where it appears, so there is no escape to forget.
+
+A project builds one plugin or one classic WordPress theme: a theme of PHP templates that WordPress's own template hierarchy picks. `wphx new theme` starts a theme as `wphx new plugin` starts a plugin. With `wphx` on your PATH, as the [quick start](#quick-start) leaves it:
+
+```bash
+wphx new theme quiet-notes   # writes a new theme project in quiet-notes/
+cd quiet-notes
+wphx build                   # writes the theme and its ZIP, dist/quiet-notes.zip
+npm test                     # runs the theme's Haxe tests with wphx test
+```
+
+Upload `dist/quiet-notes.zip` in Appearance > Themes > Add New Theme > Upload Theme, and activate it. The ZIP holds an ordinary classic theme: `style.css`, `functions.php`, `header.php`, `footer.php`, `comments.php`, `index.php`, `single.php`, `page.php` and the PHP classes of its markup. The server needs no Haxe or Node. `wphx dev` builds a theme, but does not activate it in its WordPress site yet.
+
+**What you write.** `src/quiet/notes/Site.hx` declares the theme. Each function that it names is in the markup package, `src/quiet/notes/markup/`:
+
+```haxe
+WordPress.theme({
+  stylesheet: "assets/theme.css", // hand-written CSS, which loads after style.css
+  menus: [MenuLocations.of("primary", "Primary menu")],
+  header: SiteHeader.render,
+  footer: SiteFooter.render,
+  templates: [
+    Templates.of(Index, Listing.render),
+    Templates.of(Single, Article.render),
+    Templates.of(Page, PageView.render)
+  ]
+});
+```
+
+A template's function returns server HXX and takes a record whose fields name the WordPress values that it reads. wphx writes the PHP template, which reads exactly those values with WordPress's own template tags, inside WordPress's own Loop. [Classic themes](packages/cli/README.md#classic-themes-wordpresstheme) describes the other slots (`Archive`, `FrontPage`, `Search`, `NotFound`), the values that each record can read, theme supports, the custom logo and featured images.
+
+**What the compiler checks.** Here are `single.php` and `index.php` of a small theme, written by hand and in Haxe:
+
+```php
+// Before: single.php, written by hand. Each escape is remembered, and each value read by name.
+get_header(); ?>
+<main id="content" class="site-main">
+<?php while ( have_posts() ) : the_post(); ?>
+<article <?php post_class( 'entry' ); ?>>
+  <h1 class="entry__title"><?php echo esc_html( get_the_title() ); ?></h1>
+  <p class="entry__date"><a href="<?php echo esc_url( get_permalink() ); ?>"><?php echo esc_html( get_the_date() ); ?></a></p>
+  <div class="entry__content"><?php the_content(); ?></div>
+  <?php wp_link_pages(); ?>
+  <?php comments_template(); ?>
+</article>
+<?php endwhile; ?>
+</main>
+<?php get_footer();
+```
+
+```haxe
+// After: the slot, the record and the markup; wphx writes single.php, which calls the same template tags,
+// and comments.php, which comments_template() loads.
+WordPress.theme({templates: [Templates.of(Index, Listing.render), Templates.of(Single, Article.render)]});
+
+typedef Entry = {
+  final title:String;
+  final link:ValidatedUrl;
+  final date:String;
+  final content:PostContent;
+  final postClass:String; // post_class()
+  final pageLinks:TemplateTagHtml; // wp_link_pages()
+  final comments:TemplateTagHtml; // comments_template()
+}
+
+public static function render(post:Entry):ServerMarkup {
+  return <article class={"entry " + post.postClass}>
+    <h1 class="entry__title">{post.title}</h1>
+    <p class="entry__date"><a href={post.link}>{post.date}</a></p>
+    <div class="entry__content">{post.content}</div>
+    {post.pageLinks}
+    {post.comments}
+  </article>;
+}
+```
+
+The `index.php` half shows what a record without `content` gives. In a hand-written listing, whether the `the_content` filters run for each post depends on which template tags the file calls; here the record states what the template reads, and a record without `content` never runs those filters (other plugins' filters and core's lazy-loading counters) for the listed posts.
+
+```php
+// Before: index.php, written by hand.
+get_header(); ?>
+<main id="content" class="site-main"><section class="posts">
+<?php if ( have_posts() ) : while ( have_posts() ) : the_post(); ?>
+<article class="post-summary">
+  <h2><a href="<?php echo esc_url( get_permalink() ); ?>"><?php echo esc_html( get_the_title() ); ?></a></h2>
+  <p>No. <?php echo esc_html( (string) get_the_ID() ); ?>, <?php echo esc_html( get_the_date() ); ?></p>
+</article>
+<?php endwhile; else : ?>
+<p>Nothing here yet.</p>
+<?php endif; ?>
+<?php the_posts_pagination(); ?>
+</section></main>
+<?php get_footer();
+```
+
+```haxe
+// After: no `content` field, so the generated index.php reads id, title, link and date only, and after the
+// Loop the request's pagination, the second record.
+typedef Summary = {final id:Int; final title:String; final link:ValidatedUrl; final date:String;}
+
+public static function render(posts:Array<Summary>, request:{final pagination:TemplateTagHtml;}):ServerMarkup {
+  return <section class="posts">
+    <if {posts.length == 0}><p>Nothing here yet.</p><else>
+      <for {post in posts}><article class="post-summary">
+        <h2><a href={post.link}>{post.title}</a></h2>
+        <p>No. {post.id}, {post.date}</p>
+      </article></for>
+    </if>
+    {request.pagination}
+  </section>;
+}
+```
+
+In the hand-written files, WordPress raises no error for a mistaken file name, value or escape. In Haxe:
+
+- **Slots, not file names.** A template names its place in the hierarchy with a `TemplateSlot` constructor. WordPress silently ignores a misspelt `singel.php`; `Templates.of(Singel, ...)` is a compile error whose fix is "Rename `Singel` to `Single`".
+- **Typed fields.** A misspelt field (`titel`), a field of another type (`content:String`), a value that the slot does not give (`pageLinks` in a list), and a featured image without the `PostThumbnails` support are compile errors at the field, each with its fix (the [`WPHX80xx` errors](packages/cli/README.md#wphx8001)).
+- **Checked links.** A post's `link` and the site's `homeUrl` are `ValidatedUrl` values. The generated PHP keeps a URL only when it passes the run-time rule of typed links, so a `post_link` filter that returns `javascript:alert(1)` or `//other.test/x` gives `href=""`. The hand-written `esc_url( get_permalink() )` keeps `//other.test/x`, a link to another host.
+- **Escaping by position.** A title is written with `esc_html`. HTML that WordPress rendered, such as the content, the comments, a menu or the pagination, has its own types, `PostContent` and `TemplateTagHtml`, which only the generated PHP makes. Server HXX writes them as they are in element text, and refuses them in an attribute.
+- **Menus that show.** A menu location that no record reads is a compile error, so each location that Appearance > Menus offers is shown somewhere.
+
+**Keep a template in PHP.** While a theme moves to Haxe, a slot can keep a hand-written PHP file:
+
+```haxe
+templates: [
+  Templates.of(Index, Listing.render),
+  Templates.external(Single, "assets/templates/single.php")
+]
+```
+
+**Not checked for escaping.** wphx copies the file as it is and checks only that it parses (`php -l`); what it prints is yours, as in any hand-written theme. The copy is the theme's `single.php`, which WordPress's hierarchy picks like any other template. The file reads WordPress values itself, with no typed record, and `php -l` runs with the `php` on your PATH, not against the theme's `Requires PHP: 7.4`. A hand-written template calls `get_header()` and `get_footer()` and writes `<main id="content">` itself, or the skip link goes nowhere. The path names a `.php` file of UTF-8 text, not empty, in an asset root (`assets/` by default; `paths.assetRoots` in `wordpress-hx.json` lists them), from the project root and with the exact letter case of each name. A missing file (`WPHX8029`), a name in other letter case than on disk (`WPHX7064`), a path outside the project (`WPHX8030`) or outside the asset roots, a file that is not `.php` (`WPHX8028`), and a slot with both `Templates.of` and `Templates.external` (`WPHX8004`) are compile errors. wphx never writes or removes the file. The build copies it into `build/wordpress/quiet-notes/` and the ZIP, and the generated-file record names your file as the copy's source (`wphx inspect --why build/wordpress/quiet-notes/single.php`). A hand-written template may call `comments_template()`, so a theme with one also gets the generated `comments.php`.
+
+**What is checked.** `scripts/scaffold/test-theme.py`, in the `haxe (scaffold-theme)` CI job, runs the four commands above as this README writes them. It installs the ZIP in WordPress 7.0 and checks that WordPress picks its `index.php`, `single.php` and `page.php` with no PHP notice, that Theme Check reports only the items under the limits below, and that axe-core finds no serious violation. It also builds Quiet Press (`packages/cli/test/theme`), a theme that fills all seven slots, and compares its pages with the same theme written by hand in PHP. Then it keeps the `single.php` of Quiet Press in hand-written PHP, and checks that WordPress picks the copied file for every post, that the file renders as written, and that the generated pages still equal the hand-written theme's. `packages/cli/scripts/test-project-api.py` checks each compile error.
+
+**Limits.** Classic themes only: no block themes, `theme.json` or design tokens (`wordpresshx-sdk-084`). Seven slots: WordPress falls back to them for `home.php`, `category.php` and the other specific files. No widgets, custom header or background, theme hooks (`wordpresshx-c9v`), or slots for a plugin's post types (`wordpresshx-5uw`). A hand-written template is not checked for escaping. Theme Check reports three REQUIRED items (no `readme.txt`, no `screenshot.png`, and the `Update URI: false` header, which wphx writes on purpose) and one WARNING (no copyright notice). The WordPress.org directory needs these changed by hand (`wordpresshx-sdk-083.9`). A slug with a word that PHP reserves, such as `echo-press`, `quiet-list` or one that starts with `print-`, `global-`, `new-`, `static-` or `default-`, scaffolds with `wphx new theme` but does not build (`WPHX2002`): each slug word becomes a part of the markup's default PHP namespace, where PHP refuses a reserved word (`wordpresshx-not`). Only WordPress 7.0 on PHP 8.4 is tested. [Classic themes](packages/cli/README.md#classic-themes-wordpresstheme) lists the rest.
 
 ## What works today
 
@@ -439,83 +577,8 @@ Each plugin capability below is on `main` and runtime-tested in WordPress 7.0 on
   ```
   `Editor.metaPanel(Task, {title: "Task details"})` adds a panel of the editor's Document settings to the posts of a post type class of the plugin, with one control per field of the class, in its order and labelled with its label: a text field for a `String`, a number field for an `Int`, which writes only a whole number from -2147483648 to 2147483647 and says so while its text is anything else, and a toggle for a `Bool`. `controls: {estimate: TaskControls.estimate, done: Hidden}` replaces a field's control with a component of the editor package that takes the field's `MetaControl<T>` (its `value`, its `label`, and `set`, which writes only a value of the field's type, so for an `Int` only a whole number in 32 bits), and leaves a `Hidden` field out of the panel; a component of another type than its field, a key that is no field, a field listed twice, and every field hidden are compile errors (`WPHX7618`, `WPHX7967`, `WPHX7006`, `WPHX7619`). Each shows the post's value, or the field's default when the post stores none, and edits the post through core-data (`useEntityProp`), so an edit is an undo level and is saved with the post. It shows only the fields that the current user may write in that post (`edit_post_meta`, which the REST API asks too); the generated PHP tells the editor which those are in the editor settings (`block_editor_settings_all`, under the plugin's own key, with the post's ID), and a user who may write none gets no panel. A post type without fields or without `Editor` in its `supports` (WordPress opens its posts in the classic editor, which shows no panels), `Post` or `Page`, two panels for one type, a title that is not a literal, and a sidebar named as a panel's editor plugin (`<slug>-<class>-meta`, or `my-<slug>-<class>-meta` for a slug that starts with a digit, as no editor plugin name may) are compile errors. Checked in WordPress 7.0 by `scripts/scaffold/test-plugin-meta-panel.py` with SCRIPT_DEBUG on: an administrator edits each field of a new task, Undo and Redo step through the three edits, text that is no whole number in range is not written, the saved values reload and read back through the panel, `get_post_meta`, the stored rows and the REST API; each panel shows only in its own post type's editor, not in another type's or a core post's; a task whose stored estimate is outside the `Int` range saves a change of another field with 200 and keeps that value, and setting the estimate replaces it; an editor without `manage_options` sees no estimate, saves a change with 200 (the editor sends every meta value, and the plugin's REST filter leaves out an unchanged default that the user may not write), and gets no review panel at all, as its only field needs `manage_options`; each user's panel starts closed; in a chore panel with `controls`, the hidden field has no control, the plugin's own controls of the room and the effort edit, undo, redo and save their fields, one hour more than 2147483647 writes nothing, and an editor gets no effort control; no console error or warning, no `_doing_it_wrong()`, and axe finds no serious or critical violation. The same lane builds the task type without a panel with a wphx that has no browser SDK, as server code only, and that wphx refuses the panel plugin with `WPHX3500`: the panels are browser code, so they are opt-in. Limits: a control of your own gets its own field only, and its `set` does not say why it wrote nothing; `title` is required; the panel starts closed for each user, and no option opens it; a save stores a row for every field the user may write, also an untouched default, so a later change of a default does not reach those posts; which fields show is decided when the editor loads, so a change of capabilities shows after a reload; a stored value that the REST schema refuses, such as an `Int` outside 32 bits in a key adopted with `@:key`, shows the default and stays out of saves until the field is set, except after an Undo of the first panel edit, when a save still gets WordPress's 500 (`wordpresshx-g4.12`); no panel in the site editor or where the block editor is off (a type without `Editor`, the Classic Editor plugin, `use_block_editor_for_post_type`); a key without a leading `_` also shows in the Custom Fields box, whose save can replace a panel edit (`wordpresshx-g4.13`); meta of the plugin's own types only.
   `wphx build` compiles the entries into a second script, `editor/extensions.js`, separate from the blocks' script, and the generated PHP enqueues it on `enqueue_block_editor_assets` with the plugin's translations, except in the widgets editors, where WordPress refuses the `wp-editor` a sidebar needs. A view that is not `() -> ReactNode`, a member outside the editor package, a sidebar without a literal title, two sidebars with one name, and an invalid post type (a sidebar's post types are names in quotes, or `Post`, `Page` or a post type class of the plugin) are compile errors at the line that causes them (`packages/cli/scripts/test-project-api.py`, `packages/cli/scripts/test-editor-entry.py`). Checked by `scripts/examples/test-editor-examples.sh`, which builds [the editor sidebar](examples/editor-sidebar/README.md) and [the Todo data-store lab](examples/todo-data-store-lab/README.md) with `wphx build`, installs their ZIPs in WordPress 7.0, and uses their sidebars with Playwright (keyboard and mouse, the store's actions and subscription, axe, focus after closing, one load of the script, the title in German for a German-speaking user), and by `scripts/scaffold/test-plugin-dynamic-block.py` in the CI job, whose plugin has two blocks and two editor entries and loads only its block script in Appearance > Widgets with no `_doing_it_wrong()` call. Limits: `PluginSidebar`, with no icon, and the meta panels' `PluginDocumentSettingPanel` are the only editor SlotFills; body strings use `__` with the text domain written by hand; a block view that reads an editor entry's store finds it only where the editor extensions script loads, not in the widgets editors. [`packages/cli/README.md`](packages/cli/README.md#editor-entries-sidebars-stores-and-code-that-runs-when-the-editor-loads) describes the rest.
-- **A classic theme from one declaration.** `WordPress.theme` declares a theme whose templates are server HXX. WordPress silently ignores a misspelt template file such as `singel.php`; here a template names its place in the hierarchy with a typed slot (`Index`, `Single`, `Page`, `Archive`, `FrontPage`, `Search`, `NotFound`), so there is no file name to misspell. Each template takes a record whose fields name the post values it reads, and the generated template reads exactly those with WordPress's own template tags, inside WordPress's own Loop.
-  ```php
-  // Before: single.php, written by hand. Each escape is remembered, and each value read by name.
-  get_header(); ?>
-  <main id="content" class="site-main">
-  <?php while ( have_posts() ) : the_post(); ?>
-  <article <?php post_class( 'entry' ); ?>>
-    <h1 class="entry__title"><?php echo esc_html( get_the_title() ); ?></h1>
-    <p class="entry__date"><a href="<?php echo esc_url( get_permalink() ); ?>"><?php echo esc_html( get_the_date() ); ?></a></p>
-    <div class="entry__content"><?php the_content(); ?></div>
-    <?php wp_link_pages(); ?>
-    <?php comments_template(); ?>
-  </article>
-  <?php endwhile; ?>
-  </main>
-  <?php get_footer();
-  ```
-  ```haxe
-  // After: the slot, the record and the markup; wphx writes single.php, which calls the same template tags,
-  // and comments.php, which comments_template() loads.
-  WordPress.theme({templates: [Templates.of(Index, Listing.render), Templates.of(Single, Article.render)]});
-
-  typedef Entry = {
-    final title:String;
-    final link:ValidatedUrl;
-    final date:String;
-    final content:PostContent;
-    final postClass:String; // post_class()
-    final pageLinks:TemplateTagHtml; // wp_link_pages()
-    final comments:TemplateTagHtml; // comments_template()
-  }
-
-  public static function render(post:Entry):ServerMarkup {
-    return <article class={"entry " + post.postClass}>
-      <h1 class="entry__title">{post.title}</h1>
-      <p class="entry__date"><a href={post.link}>{post.date}</a></p>
-      <div class="entry__content">{post.content}</div>
-      {post.pageLinks}
-      {post.comments}
-    </article>;
-  }
-  ```
-  The `index.php` half shows what a record without `content` gives. In a hand-written listing, whether the `the_content` filters run for each post depends on which template tags the file calls; here the record states what the template reads, and a record without `content` never runs those filters (other plugins' filters and core's lazy-loading counters) for the listed posts.
-  ```php
-  // Before: index.php, written by hand.
-  get_header(); ?>
-  <main id="content" class="site-main"><section class="posts">
-  <?php if ( have_posts() ) : while ( have_posts() ) : the_post(); ?>
-  <article class="post-summary">
-    <h2><a href="<?php echo esc_url( get_permalink() ); ?>"><?php echo esc_html( get_the_title() ); ?></a></h2>
-    <p>No. <?php echo esc_html( (string) get_the_ID() ); ?>, <?php echo esc_html( get_the_date() ); ?></p>
-  </article>
-  <?php endwhile; else : ?>
-  <p>Nothing here yet.</p>
-  <?php endif; ?>
-  <?php the_posts_pagination(); ?>
-  </section></main>
-  <?php get_footer();
-  ```
-  ```haxe
-  // After: no `content` field, so the generated index.php reads id, title, link and date only, and after the
-  // Loop the request's pagination, the second record.
-  typedef Summary = {final id:Int; final title:String; final link:ValidatedUrl; final date:String;}
-
-  public static function render(posts:Array<Summary>, request:{final pagination:TemplateTagHtml;}):ServerMarkup {
-    return <section class="posts">
-      <if {posts.length == 0}><p>Nothing here yet.</p><else>
-        <for {post in posts}><article class="post-summary">
-          <h2><a href={post.link}>{post.title}</a></h2>
-          <p>No. {post.id}, {post.date}</p>
-        </article></for>
-      </if>
-      {request.pagination}
-    </section>;
-  }
-  ```
-  A list template may take a second record of the request's values, such as `pagination` (`get_the_posts_pagination()`), an archive's `archiveTitle` or a search's `searchQuery`, and a post's record may read `postClass`, and on `Single` and `Page` its `pageLinks` (`wp_link_pages()`) and `comments` (`comments_template()`, with a generated `comments.php`). The HTML of these template tags is one type, `TemplateTagHtml`, written as it is and made only by the generated reader, like `PostContent`. A misspelt field (`titel`), a field of another type (`content:String`), a field that another place reads (`pageLinks` in a list, `searchQuery` in an archive), a misspelt slot (`Singel`), a second template for one slot, a theme without `Index`, a list or front page template that takes one post, and swapped parameters are compile errors (`WPHX8001`-`WPHX8026`), each with its fix, as are a menu location that no record reads and a logo or featured image without its theme support. The generated shell writes the doctype, `language_attributes()`, the charset and viewport, `wp_head()`, `body_class()`, `wp_body_open()`, a skip link, `<main id="content">` around each template, and `wp_footer()`. A title is escaped with `esc_html`, so `<em>` in a title shows as text, where `the_title()` prints it as HTML. A post's `link` or the site's `homeUrl` that a filter turns into a `javascript:` or `//host` URL becomes `href=""`; links inside core's HTML (`comments`, `pagination`, a menu, the logo) get `esc_url` only, as in a hand-written theme. Checked by `packages/cli/scripts/test-project-api.py` (the compile errors and the plan) and in WordPress 7.0 by `scripts/scaffold/test-theme.py`. That test compares the generated files with reviewed goldens and installs the ZIP with `Theme_Upgrader`. It checks that the hierarchy picks each of the seven files for the requests WordPress's documentation gives it (`front-page.php` for the front page with the latest posts and with a static page, `index.php` for the page of posts, `archive.php` for a category and an author), and that each page's HTML equals the hand-written twin's. It also covers the pagination, page links, post classes, comments, hostile links and a script title, and runs axe-core in Chromium on the front page and a post with its comment form at two widths with no serious violation, the skip link, no sideways overflow and the landmarks in order. Limits: no slots for `home.php`, `category.php` and the other specific files, which fall back to the slots above; `comments.php` writes core's comment list and form as they are; CSS is hand-written: no design tokens or generated CSS (`wordpresshx-sdk-084`); no widgets, custom header or background yet; no typed slots for a plugin's post types (`wordpresshx-5uw`); no theme hooks (`wordpresshx-c9v`); `wphx dev` builds a theme but does not activate it. See [Classic themes](packages/cli/README.md#classic-themes-wordpresstheme).
+- **A classic theme from one declaration.** `WordPress.theme` declares a theme whose templates are server HXX. WordPress silently ignores a misspelt template file such as `singel.php`; here a template names its place in the hierarchy with a typed slot (`Index`, `Single`, `Page`, `Archive`, `FrontPage`, `Search`, `NotFound`), so there is no file name to misspell. Each template takes a record whose fields name the post values it reads, and the generated template reads exactly those with WordPress's own template tags, inside WordPress's own Loop. [Write a classic theme](#write-a-classic-theme) shows the same templates written by hand and in Haxe, and how to start a theme with `wphx new theme`.
+  A list template may take a second record of the request's values, such as `pagination` (`get_the_posts_pagination()`), an archive's `archiveTitle` or a search's `searchQuery`, and a post's record may read `postClass`, and on `Single` and `Page` its `pageLinks` (`wp_link_pages()`) and `comments` (`comments_template()`, with a generated `comments.php`). The HTML of these template tags is one type, `TemplateTagHtml`, written as it is and made only by the generated reader, like `PostContent`. A misspelt field (`titel`), a field of another type (`content:String`), a field that another place reads (`pageLinks` in a list, `searchQuery` in an archive), a misspelt slot (`Singel`), a second template for one slot, a theme without `Index`, a list or front page template that takes one post, and swapped parameters are compile errors (the [`WPHX80xx` errors](packages/cli/README.md#wphx8001)), each with its fix, as are a menu location that no record reads, a logo or featured image without its theme support, and a hand-written template (`Templates.external`) whose file is missing, named in other letter case, outside the asset roots or not a `.php` file, or whose slot also has a generated template. The generated shell writes the doctype, `language_attributes()`, the charset and viewport, `wp_head()`, `body_class()`, `wp_body_open()`, a skip link, `<main id="content">` around each template, and `wp_footer()`. A title is escaped with `esc_html`, so `<em>` in a title shows as text, where `the_title()` prints it as HTML. A post's `link` or the site's `homeUrl` that a filter turns into a `javascript:` or `//host` URL becomes `href=""`; links inside core's HTML (`comments`, `pagination`, a menu, the logo) get `esc_url` only, as in a hand-written theme. Checked by `packages/cli/scripts/test-project-api.py` (the compile errors and the plan) and in WordPress 7.0 by `scripts/scaffold/test-theme.py`. That test compares the generated files with reviewed goldens and installs the ZIP with `Theme_Upgrader`. It checks that the hierarchy picks each of the seven files for the requests WordPress's documentation gives it (`front-page.php` for the front page with the latest posts and with a static page, `index.php` for the page of posts, `archive.php` for a category and an author), and that each page's HTML equals the hand-written twin's. It also covers the pagination, page links, post classes, comments, hostile links and a script title, and runs axe-core in Chromium on the front page and a post with its comment form at two widths with no serious violation, the skip link, no sideways overflow and the landmarks in order. It then replaces the theme with a build whose `single.php` is a hand-written file, checks that WordPress picks the copied file for every post and renders it as written while the other pages still equal the twin's, and runs the commands of [Write a classic theme](#write-a-classic-theme) and checks the new theme in the same site. Limits: no slots for `home.php`, `category.php` and the other specific files, which fall back to the slots above; `comments.php` writes core's comment list and form as they are; CSS is hand-written: no design tokens or generated CSS (`wordpresshx-sdk-084`); no widgets, custom header or background yet; no typed slots for a plugin's post types (`wordpresshx-5uw`); no theme hooks (`wordpresshx-c9v`); a hand-written template's output is not checked; `wphx dev` builds a theme but does not activate it. See [Classic themes](packages/cli/README.md#classic-themes-wordpresstheme).
 - **An installable plugin ZIP.** `wphx build` writes `dist/<slug>.zip`, an ordinary WordPress plugin ZIP. A site owner uploads it through Plugins > Add New Plugin > Upload Plugin, and the server needs no Haxe, Node or build tools. The ZIP holds one `<slug>/` folder with only what the plugin needs at run time: the main plugin file, `uninstall.php` for a plugin with settings or an uninstall callback, `includes/`, the private runtime and, for blocks, `blocks/` and `editor/`. Build state, Haxe source, tests and source maps stay out. Two builds of the same source give the same bytes (two projects in `scripts/scaffold/test-plugin-production.py`, on one machine). The ZIP writer takes nothing from the machine: entries are stored, sorted, dated 1980-01-01 and marked `0644`. CI builds Recipe Cards on Linux x86_64 and on macOS arm64 and requires every file of `build/` and `dist/`, the ZIP among them, to have the same bytes (`scripts/examples/test-cross-platform-build.py`). Only Recipe Cards is compared across platforms, and Windows builds are not compared. If a file that wphx does not own is already at that path, the build stops with `WPHX3306` and keeps the file. The plugin header carries `Update URI: false`, or the https address the declaration names with `updateUri`, so that, by WordPress.org's documented rule, a directory plugin with the same slug is not offered as an update that would replace it. Checked by `scripts/scaffold/test-plugin-rest.py`, which `scripts/scaffold/test-production.sh` runs. It installs the ZIP in WordPress 7.0 with `Plugin_Upgrader`, the way the upload screen does, once with PclZip and once with ZipArchive. It then activates the plugin, checks that WordPress's update check would send it to WordPress.org with `UpdateURI` `false`, calls its REST routes, deactivates and deletes it, and finds its files and routes gone. `scripts/scaffold/test-plugin-blocks.py` and `scripts/scaffold/test-plugin-markup.py` check that the ZIP of a plugin with a block, and of one with a markup package, holds exactly the published plugin files. CI also installs the ZIPs of Recipe Cards (`scripts/examples/test-first-vertical.py`) and of the two editor examples (`scripts/examples/test-editor-examples.py`) with `Plugin_Upgrader`. Limits: no SBOM, license texts or third-party notices, checksums or provenance yet (`wordpresshx-sdk-101`), no `readme.txt` for the WordPress.org directory, and installing over an older version is not tested. [`packages/cli/README.md`](packages/cli/README.md#installable-plugin-zip) lists what the ZIP contains and why.
 - **reflaxe.php**, the Haxe-to-PHP compiler, admits a deliberately small typed subset of Haxe and rejects the rest with a compile error at the source position. Every fix is checked by differential tests that run the same program on the Haxe interpreter and as generated PHP and compare the output (`compiler/reflaxe.php/scripts/test.sh`). [`compiler/reflaxe.php/README.md`](compiler/reflaxe.php/README.md) lists what is admitted.
 
@@ -532,7 +595,7 @@ Each plugin capability below is on `main` and runtime-tested in WordPress 7.0 on
 - A dynamic block's attributes and context values must be `String`, `Int` or `Bool`; enum attributes have no defined stored value yet (`wordpresshx-khj.1.27`). The render function gets no `WP_Block`, a context name cannot be namespaced (`acme/tone`, `wordpresshx-g5.4`), and a loader gets no block context (`wordpresshx-g5.3`). A template gives no attributes to WordPress's blocks, and the edit view cannot narrow `allowedBlocks` by an attribute. A block has at most one stylesheet, no editor-only or view-only stylesheet, and its view script is a classic script, not a script module (Interactivity, `wordpresshx-sdk-067`); all view script functions of a plugin share one script. The server-rendered preview (`ServerPreview`) shows the edited post's context, not that of a Query Loop item, and no inner blocks. A static block's save view that does not spread `BlockProps.save` on its root element loses the editor's block supports, such as colors and spacing, and no compile check catches that yet (`wordpresshx-dzc`); neither does one for an edit view whose block element spreads `InnerBlocksProps.edit(props, {className: ...})` without `BlockProps.edit`, which leaves a block that the editor cannot select or style. Editor code may use only the reviewed list of WordPress 7.0 editor components (seven, and `ServerSideRender` through `ServerPreview`) and script handles (ten). Editor stores are checked for their type, not their key. Editor entries offer one SlotFill, the sidebar, and no editor stylesheet.
 - Settings: text fields and checkboxes only, on pages under the Settings menu, with no description, sections, custom slug, menu title or capability. Only hook callbacks, route handlers, render functions and intros read them (not helper code or static initializers), and Haxe code cannot write them. No admin pages whose whole body is server HXX, and no top-level admin menus.
 - The editor package's `tr` and `trn` write no `translators:` comment yet: that needs Genes' typed leading comment, under review upstream (`wordpresshx-khj.1.70`). A static block's save view may not call `tr`, directly or through a static field it reads, but `tr` in a function a save view calls is not refused. No translations are bundled in the plugin's ZIP (`wordpresshx-khj.1.59`), and `wphx` writes no `.pot` file (`wordpresshx-khj.1.53`). The `make-pot` check skips `block.json`'s title and description (`wordpresshx-khj.1.67`), and `tr` reachable from a hook that fires before `after_setup_theme` is not refused (`wordpresshx-khj.1.61`). No versioned upgrade routines for a plugin's stored data (`wordpresshx-khj.1.55`), and deleting a plugin removes only the options of its settings unless its `onUninstall` callback removes more. No typed API for options, cron events or roles in lifecycle callbacks (`wordpresshx-khj.1.56`), no must-use plugins, and a project macro that tampers with the build plan to swap the activation and deactivation callbacks, or to flip `keepDataOnUninstall`, is not caught. The site owner cannot choose to keep the plugin's data when deleting it (`wordpresshx-khj.1.57`).
-- Themes are classic themes with seven hierarchy slots, menus and a custom logo (`wordpresshx-sdk-083` continues with external PHP templates). There are no block themes or `theme.json` (`wordpresshx-sdk-084`), and no complete sites: the site producer is not built yet.
+- Themes are classic themes with seven hierarchy slots, menus and a custom logo; a hand-written PHP template (`Templates.external`) is checked only with `php -l`, and `wphx dev` does not activate a theme. There are no block themes or `theme.json` (`wordpresshx-sdk-084`), and no complete sites: the site producer is not built yet.
 - WordPress 7.0 is the only WordPress version tested. Recipe Cards and the plugin lanes run on PHP 8.4; PHP 7.4 and MySQL 8.4 appear only in narrower checks. CI does not run a PHP built without mbstring; the lane that checks a site without it disables one mbstring function. The PHP error-handling checks run WordPress through the PHP command line, not a web server. CI runs `wphx` on Ubuntu 24.04. On macOS 15, CI only builds `wphx` and Recipe Cards and compares the bytes with the Linux build; `wphx dev`, `wphx test` and WordPress are not run there. On Windows only its process cleanup is tested.
 - The plugin ZIP has no SBOM, license texts or checksums yet (`wordpresshx-sdk-101`), and no `readme.txt` for the WordPress.org directory. Installing a new version over an old one is not tested, and no updater is generated.
 - No release.

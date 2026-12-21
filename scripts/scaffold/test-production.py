@@ -481,7 +481,7 @@ def run(runtime_root: Path) -> dict[str, object]:
                 ],
                 "WPHX3004",
             ),
-            (["new", "theme", "safe-name", "--project", runtime.container(invalid_parent)], "WPHX3002"),
+            (["new", "block", "safe-name", "--project", runtime.container(invalid_parent)], "WPHX3002"),
         ):
             diagnostic = runtime.scaffold(arguments, expected=2)
             assert diagnostic["code"] == code

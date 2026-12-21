@@ -10,12 +10,20 @@ class PluginEmittedFile {
 	public final bytes:Buffer;
 	public final sha256:String;
 
-	public function new(lane:PluginArtifactLane, role:String, relativePath:String, source:String) {
+	/**
+		For a copy of an author's file (`ThemeExternal`), that file's path from
+		the project root, which the ownership manifest names as the copy's
+		source; null for a file that wphx generates.
+	**/
+	public final authorSource:Null<String>;
+
+	public function new(lane:PluginArtifactLane, role:String, relativePath:String, source:String, ?authorSource:String) {
 		this.lane = lane;
 		this.role = role;
 		this.relativePath = relativePath;
 		this.bytes = Buffer.from(source, "utf8");
 		this.sha256 = wordpresshx.cli.Content.digest(source);
+		this.authorSource = authorSource;
 	}
 
 	public function artifactKind():String {
@@ -29,6 +37,7 @@ class PluginEmittedFile {
 			case ThemeNative: "wordpress.theme.native." + role;
 			case ThemeMarkup: "wordpress.theme.public-markup.php";
 			case ThemeAsset: "wordpress.theme.asset." + role;
+			case ThemeExternal: "wordpress.theme.author-file-copy." + role;
 		};
 	}
 }
