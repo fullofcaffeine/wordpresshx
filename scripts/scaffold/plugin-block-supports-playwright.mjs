@@ -563,7 +563,12 @@ async function openSwitcher(titles) {
   const offered = (await menu.getByRole("menuitem").allTextContents()).map((text) => text.trim()).filter((text) => titles.includes(text));
   return { label, offered, menu };
 }
+/**
+	Closes the switcher's menu. Escape closes a popover only while focus is inside it, and focus may not have moved there yet
+	when the menu items have been read, so the first item is focused before Escape is pressed (wordpresshx-wnc).
+**/
 async function closeSwitcher(menu) {
+  await menu.getByRole("menuitem").first().focus();
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "hidden", timeout: 15_000 });
 }
