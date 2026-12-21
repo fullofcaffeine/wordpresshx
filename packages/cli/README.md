@@ -7180,11 +7180,6 @@ Limits:
 - no typed slots for a plugin's post types and taxonomies
   (`wordpresshx-5uw`);
 - no theme hooks (`wordpresshx-c9v`);
-- a slug with a word that PHP reserves, such as `echo-press`, `quiet-list`
-  or one that starts with `print-`, `global-`, `new-`, `static-` or
-  `default-`, scaffolds with `wphx new theme` but does not build
-  (`WPHX2002`): each slug word becomes a part of the markup's default PHP
-  namespace, where PHP refuses a reserved word (`wordpresshx-not`);
 - the theme is checked on PHP 8.4 only, although its header says
   `Requires PHP: 7.4`.
 

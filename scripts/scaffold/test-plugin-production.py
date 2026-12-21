@@ -1348,6 +1348,48 @@ def build_reserved_slug(runtime: Runtime, parent: Path) -> None:
         assert result.stdout == '<span class="echo-title">&lt;b&gt; #7</span>', (image, result.stdout, result.stderr)
 
 
+# Parses every PHP file of the theme; prints the refused file and PHP's message.
+RESERVED_THEME_LINT = 'for f in $(find /theme -name "*.php"); do php -l "$f" >/dev/null 2>&1 || { php -l "$f"; exit 1; }; done'
+
+
+def build_reserved_theme_slug(runtime: Runtime, parent: Path) -> None:
+    """A theme whose slug ends with a word that PHP reserves builds (wordpresshx-not).
+
+    `wphx new theme quiet-list` writes templates in server HXX, so the build
+    compiles a markup package. `List` is a PHP keyword, so the theme's
+    namespace is `Quiet\\List_` and its markup classes `Quiet\\List_\\Markup`;
+    without the `_`, reflaxe.php's check of the markup namespace stops the
+    build. PHP 7.4 and 8.4 then parse every PHP file of the theme.
+    """
+    runtime.scaffold(["new", "theme", "quiet-list", "--project", str(parent)])
+    project = parent / "quiet-list"
+    runtime.command(project, "build")
+    theme = project / "build/wordpress/quiet-list"
+    namespaces = sorted(
+        {line for path in theme.rglob("*.php") for line in path.read_text().splitlines() if line.startswith("namespace ")}
+    )
+    assert namespaces == ["namespace Quiet\\List_;", "namespace Quiet\\List_\\Markup;"], namespaces
+    for image in PHP_IMAGES:
+        subprocess.run(
+            [
+                "docker",
+                "run",
+                "--rm",
+                "--network",
+                "none",
+                "--mount",
+                f"type=bind,src={theme},dst=/theme,readonly",
+                image,
+                "sh",
+                "-c",
+                RESERVED_THEME_LINT,
+            ],
+            check=True,
+            text=True,
+            capture_output=True,
+        )
+
+
 def exercise_private_runtime(
     runtime: Runtime,
     first: Path,
@@ -1357,6 +1399,7 @@ def exercise_private_runtime(
 ) -> dict[str, object]:
     build_init_only(runtime, third_parent)
     build_reserved_slug(runtime, third_parent)
+    build_reserved_theme_slug(runtime, third_parent)
     first_source = first / "src/typed/news/Site.hx"
     second_source = second / "src/typed/news/Site.hx"
     private_site = ordered_site_source(source, "news", *DECLARED_ORDER)
