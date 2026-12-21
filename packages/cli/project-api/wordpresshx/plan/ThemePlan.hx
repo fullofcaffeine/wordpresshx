@@ -38,8 +38,15 @@ typedef ThemePlan = {
 	/** The markup function the shell prints in `footer.php` before `wp_footer()`; null when the footer has no markup of its own. */
 	final footer:Null<ThemeRender>;
 
-	/** One template per hierarchy slot, in declared order; `Index` is always among them. */
+	/** The generated templates, one per hierarchy slot, in declared order. */
 	final templates:Array<ThemeTemplate>;
+
+	/**
+		The hand-written PHP templates (`Templates.external`), in declared
+		order. A slot is in `templates` or here, never in both, and `Index` is
+		in one of them.
+	**/
+	final externalTemplates:Array<ThemeExternalTemplate>;
 
 	/** The features the theme turns on with `add_theme_support`, in declared order, besides those every theme gets. */
 	final supports:Array<ThemeSupportName>;
@@ -86,6 +93,16 @@ enum abstract ThemeSupportName(String) to String {
 typedef ThemeTemplate = {
 	final slot:ThemeSlot;
 	final render:ThemeRender;
+}
+
+/**
+	A template that stays hand-written PHP: the slot it fills, and the path,
+	from the project root, of its `.php` file in an asset root, which wphx
+	copies as it is to the slot's file.
+**/
+typedef ThemeExternalTemplate = {
+	final slot:ThemeSlot;
+	final path:String;
 }
 
 /** A markup-package function that a generated template calls, with the WordPress values it takes. */

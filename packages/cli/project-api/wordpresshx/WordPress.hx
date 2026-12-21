@@ -505,8 +505,10 @@ typedef ThemeOptions = {
 	@:optional final footer:haxe.Constraints.Function;
 
 	/**
-		The templates, each one `Templates.of(slot, render)` call. `Index` is
-		required: WordPress needs `index.php` in every theme.
+		The templates, each one `Templates.of(slot, render)` call, or one
+		`Templates.external(slot, path)` call for a slot whose template stays
+		hand-written PHP. `Index` is required: WordPress needs `index.php` in
+		every theme.
 	**/
 	@:optional final templates:Array<TemplateRegistration>;
 }
@@ -574,6 +576,7 @@ final class TemplateRegistration {
 	templates: [
 		Templates.of(Index, Listing.render),
 		Templates.of(Single, Article.render),
+		Templates.external(Page, "assets/templates/page.php"),
 		Templates.of(NotFound, Missing.render)
 	]
 	```
@@ -598,6 +601,27 @@ final class Templates {
 	**/
 	public static macro function of(?slot:ExprOf<TemplateSlot>, ?render:ExprOf<haxe.Constraints.Function>):ExprOf<TemplateRegistration> {
 		return wordpresshx._internal.ThemeDeclaration.collectTemplate(slot, render);
+	}
+
+	/**
+		A template of one hierarchy slot that stays hand-written PHP, such as
+		`Templates.external(Single, "assets/templates/single.php")` while a
+		theme moves to Haxe one template at a time. `path` is a string literal:
+		the path, from the project root, of a `.php` file in an asset root
+		(`assets/` by default; `paths.assetRoots` in `wordpress-hx.json` lists
+		them), each name with its exact letter case. wphx copies the file as it
+		is into the theme as the slot's template, such as `single.php`, and
+		never writes the file itself.
+
+		Not checked for escaping: wphx checks only that the file parses
+		(`php -l`); what it prints is the author's, as in any hand-written
+		theme. It reads WordPress itself, with no typed record. It calls
+		`get_header()` and `get_footer()` and writes `<main id="content">`
+		itself, or the skip link goes nowhere. A slot has one template,
+		generated or external.
+	**/
+	public static macro function external(?slot:ExprOf<TemplateSlot>, ?path:ExprOf<String>):ExprOf<TemplateRegistration> {
+		return wordpresshx._internal.ThemeDeclaration.collectExternal(slot, path);
 	}
 }
 
@@ -3002,12 +3026,74 @@ final class WordPress {
 		}
 		if (declared != null && !isEditorCompile() && !isDisplayRequest()) {
 			// Only the server compile runs in the project root; a changed file types the entry point again.
-			if (!FileSystem.exists(path) || FileSystem.isDirectory(path)) {
+			if (!projectFile(path)) {
+				refuseOtherLetterCase(problem, path, expression.pos);
 				PluginErrors.BlockStylesheet.fail(problem + "which is not a file", example, expression.pos);
 			}
 			Context.registerModuleDependency(Context.getLocalModule(), FileSystem.fullPath(path));
 		}
 		return path;
+	}
+
+	/**
+		Whether `path`, from the project root (the working directory of the
+		compiles that check project files), names a file through directories,
+		each name with its exact letter case: a file system that ignores case,
+		as macOS and Windows do by default, would accept `Card.css` for
+		`card.css`, which wphx's plan reader and a build on Linux then refuse.
+	**/
+	static function projectFile(path:String):Bool {
+		final parts = path.split("/");
+		var current = ".";
+		for (index in 0...parts.length) {
+			if (!FileSystem.isDirectory(current) || FileSystem.readDirectory(current).indexOf(parts[index]) < 0) {
+				return false;
+			}
+			current = current + "/" + parts[index];
+		}
+		return !FileSystem.isDirectory(current);
+	}
+
+	/**
+		Stop with `WPHX7064` when `path`, which `projectFile` refused, names
+		one project file apart from letter case. On a file system that ignores
+		case, as macOS and Windows do by default, the author sees that file, so
+		"not a file" would mislead; the report names the file as it is on
+		disk. `problem` starts the report, such as "`stylesheet` is `x`, ".
+	**/
+	static function refuseOtherLetterCase(problem:String, path:String, position:Position):Void {
+		final named = namedOnDisk(path);
+		if (named != null) {
+			PluginErrors.PathLetterCase.fail(problem
+				+ "which is named `"
+				+ PluginError.quote(named)
+				+ "` on disk; wphx requires the exact letter case, as Linux does",
+				PluginError.quote(named), position);
+		}
+	}
+
+	/**
+		The path of the one project file that `path` names when letter case is
+		ignored, each name as the directory lists it; null when there is no
+		such file, or more than one, which a file system that tells case apart
+		can hold.
+	**/
+	static function namedOnDisk(path:String):Null<String> {
+		final named = [];
+		var current = ".";
+		for (part in path.split("/")) {
+			if (!FileSystem.isDirectory(current)) {
+				return null;
+			}
+			final entries = FileSystem.readDirectory(current);
+			final matches = entries.indexOf(part) >= 0 ? [part] : entries.filter(entry -> entry.toLowerCase() == part.toLowerCase());
+			if (matches.length != 1) {
+				return null;
+			}
+			named.push(matches[0]);
+			current = current + "/" + matches[0];
+		}
+		return FileSystem.isDirectory(current) ? null : named.join("/");
 	}
 
 	/** The last name in `expression` as written, such as `Card` in `blocks.Card`, or `fallback` when it is no name. */

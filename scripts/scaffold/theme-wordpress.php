@@ -5,9 +5,14 @@
  *
  *   serve                      serve the site as http://wordpress-mysql, the
  *                              name the Playwright container reaches it by
- *   install <zip> <extractor>  install a theme ZIP as Appearance > Themes >
+ *   install <zip> <extractor> [replace]
+ *                              install a theme ZIP as Appearance > Themes >
  *                              Add New Theme > Upload Theme does
- *                              (Theme_Upgrader), with ZipArchive or PclZip
+ *                              (Theme_Upgrader), with ZipArchive or PclZip;
+ *                              with "replace", over the installed theme of
+ *                              the same folder, as that screen's "Replace
+ *                              installed with uploaded" does, which keeps the
+ *                              theme's settings (theme mods)
  *   activate <stylesheet>      switch to the theme as Appearance > Themes does
  *   seed                       write the posts, pages and comment the test reads
  *   front posts                show the latest posts on the front page
@@ -85,7 +90,7 @@ if ($mode === 'install') {
 	WP_Filesystem();
 	$upgrader = new Theme_Upgrader(new Automatic_Upgrader_Skin());
 	ob_start();
-	$result = $upgrader->install($argv[2]);
+	$result = $upgrader->install($argv[2], array('overwrite_package' => ($argv[4] ?? '') === 'replace'));
 	$output = (string) ob_get_clean();
 	$installed = $upgrader->theme_info();
 	wphx_print(
