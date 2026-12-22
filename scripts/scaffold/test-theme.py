@@ -56,8 +56,9 @@ argument builds it. The script then checks:
    - every URL that the URL rule admits in test-theme-url-rule.py goes
      through WordPress's own esc_url() into an href, and Chromium resolves
      each to the kind of link written there by hand (a path of the site, a
-     fragment, or the origin of an http(s) URL), while three URLs that the
-     rule refuses, given to the same check as admitted, are reported;
+     fragment, the origin of an http(s) URL, or no link for `https://`, which
+     has no host), while three URLs that the rule refuses, given to the same
+     check as admitted, are reported;
    - a loop_start hook that prints writes its output inside main#content
      before the template's markup on the front page, and before the article
      on a post page, and loop_no_results before a search's empty results
@@ -792,8 +793,10 @@ def check_url_rule(site: Site, scratch: Path) -> dict[str, int]:
     site.inner.copy(links, "/var/www/html/admitted-urls.html")
     kinds = playwright(site, scratch / "url-rule-playwright", "theme-url-rule-playwright.mjs", f"http://{HOST}/admitted-urls.html")["kinds"]
     require(len(written) == len(kinds) == len(cases), f"{len(cases)} URLs gave {len(written)} hrefs and {len(kinds)} links")
-    reported = {url: kind for (url, expected), kind in zip(cases, kinds) if kind != expected}
-    require(reported == WRONGLY_ADMITTED, f"links of another kind than written by hand: {reported!r}, expected only {WRONGLY_ADMITTED!r}")
+    # A list, not a dict: a URL of WRONGLY_ADMITTED that the corpus admits too is reported twice.
+    reported = [(url, kind) for (url, expected), kind in zip(cases, kinds) if kind != expected]
+    wanted = list(WRONGLY_ADMITTED.items())
+    require(reported == wanted, f"links of another kind than written by hand: {reported!r}, expected only {wanted!r}")
     return {"admitted": len(admitted), "wronglyAdmittedReported": len(reported)}
 
 

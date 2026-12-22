@@ -7171,8 +7171,8 @@ In WordPress 7.0 `test-theme.py`:
   to `/`;
 - gives each URL that `test-theme-url-rule.py` lists as admitted to WordPress's
   own `esc_url`, and requires Chromium to resolve the link to the kind written
-  there by hand: a path of the site, a fragment, or the origin of an http(s)
-  URL. Three refused URLs, such as `//other.test/x`, given to the same check
+  there by hand: a path of the site, a fragment, the origin of an http(s)
+  URL, or no link for `https://`, which has no host. Three refused URLs, such as `//other.test/x`, given to the same check
   as admitted, must be reported;
 - checks where `loop_start`, `loop_end` and `loop_no_results` output lands;
 - checks menus, the logo and a featured image: with no menu assigned, the

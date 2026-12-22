@@ -794,7 +794,7 @@ Evidence:
 - `scripts/scaffold/test-theme.py` repeats a small part of that in CI. It
   gives every URL that `test-theme-url-rule.py` lists as admitted to the
   `esc_url` of the pinned WordPress 7.0, and Chromium must resolve each link
-  to the kind written by hand: a path of the same site, a fragment, or the
-  origin of an http(s) URL. `//other.test/x`, `/"/other.test/x` and
+  to the kind written by hand: a path of the same site, a fragment, the
+  origin of an http(s) URL, or no link for `https://`, which has no host. `//other.test/x`, `/"/other.test/x` and
   `/&#47;other.test/x`, given to the same check as if they were admitted,
   must be reported. It does not run WordPress 6.8 or a generated corpus.

@@ -28,7 +28,8 @@ READER = ROOT / "packages/cli/test/theme/expected/includes/TemplateLocals.php"
 PROBE = ROOT / "packages/cli/test/admin-urls/probe"
 
 # The kinds of link that an admitted URL can be, as a browser follows it from a page of the site: a path of the same
-# site, a fragment of the same page, or an http(s) URL, written as the origin it goes to.
+# site, a fragment of the same page, or an http(s) URL, written as the origin it goes to. "https://" alone, which
+# has no host, is "no link".
 PATH = "path"
 FRAGMENT = "fragment"
 # (URL, kind), written from the documented run-time rule: a URL is kept when it starts with https://, http://
