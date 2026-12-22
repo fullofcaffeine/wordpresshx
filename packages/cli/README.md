@@ -6874,8 +6874,9 @@ assigned, a location writes nothing, which is wphx's default (`wp_nav_menu()`'s
 own default is the page list), or with `{fallback: PageList}` the site's pages
 (`wp_page_menu()`) in a `<nav>` with the same label. `functions.php` registers
 the locations with `register_nav_menus`, the descriptions translated with the
-theme's text domain (checked in Slovenian, see
-[Translations in a theme](#translations-in-a-theme)). A location that no record reads is a compile error at its
+theme's text domain (the label of each `<nav>` is checked in Slovenian, see
+[Translations in a theme](#translations-in-a-theme); the registered
+descriptions only as messages that `make-pot` finds). A location that no record reads is a compile error at its
 `MenuLocations.of` call (`WPHX8018`): no record has a field for it, so no
 template could show its menu. (The check is that a record declares the field;
 whether the markup prints it is the author's.)
@@ -7109,21 +7110,30 @@ What is translated:
   Themes does).
 
 How WordPress loads them: the theme does not call `load_theme_textdomain()`.
-In WordPress 7.0 that function only adds the theme's folder as one more place
-to look (`WP_Textdomain_Registry::set_custom_path()`, since 6.7);
-`_load_textdomain_just_in_time()` loads a theme's translations from
+WordPress 7.0 calls it for each active theme itself, through
+`WP_Theme::load_textdomain()`, before it includes the theme's `functions.php`
+(`wp-settings.php`), and since 6.7 that function only adds the theme's
+`languages/` folder as one more place to look
+(`WP_Textdomain_Registry::set_custom_path()`). `_load_textdomain_just_in_time()`
+then loads a theme's translations from
 `wp-content/languages/themes/<slug>-<locale>.l10n.php` or `.mo`, where
 WordPress.org language packs put them, the first time a text of its domain is
 translated, which in a generated theme is on `after_setup_theme` (the menu
-descriptions of `setup()`) or later. WordPress
-7.0 reads the `.l10n.php` file before a `.mo` file of the same name.
+descriptions of `setup()`) or later. WordPress 7.0 reads the `.l10n.php` file
+before a `.mo` file of the same name.
 
 What is not translated or not provided:
 
-- wphx puts no translation files in the theme, so translations come only from
-  `wp-content/languages/themes/` (language packs, or files put there by hand);
+- wphx puts no translation files in the theme's `languages/` folder, the
+  other place WordPress looks; the check installs its translation in
+  `wp-content/languages/themes/` only;
 - wphx writes no `.pot` file: run `wp i18n make-pot` on the built theme;
-- literal text in markup that does not go through `tr`;
+- literal text in markup that does not go through `tr`, and markup inside a
+  translation: a sentence with a link in it is translated in parts, the link
+  between them;
+- the theme's name and description and the menu descriptions are written as
+  plain literals, not with `tr` (`tr` there is `WPHX7008`): WordPress and the
+  generated PHP translate them;
 - WordPress's own texts in a theme, such as the comment form's, the
   pagination's and an archive title's "Category:", which come from
   WordPress's translation of the site language;
@@ -7139,7 +7149,9 @@ Slovenian translation (`packages/cli/test/theme/languages`, in the
 core translation in `wp-content/languages/`, without which WordPress does not
 let a site use the language, and sets the site language to Slovenian. On the
 front page, a post, a search and the 404 page it requires the translated skip
-link, menu labels and template texts, a `<b>` and `&` of a translation shown
+link, menu labels and the template texts of those pages ("All writing" and
+"Comments are closed." are checked only to have a translation, since none of
+those pages shows them), a `<b>` and `&` of a translation shown
 as text, and "3 komentarji", the form that Slovenian's plural rule gives for
 three (the English rule would give "3 komentarja"). It requires the theme's
 translated name and description, the same HTML on each page as the
@@ -7147,8 +7159,10 @@ hand-written twin, whose text domain is the theme's, and no
 `_doing_it_wrong` report: the observer records the report of a translation
 loaded too early, which the test causes once on purpose to see it recorded.
 `packages/cli/scripts/test-project-api.py` compiles a theme's markup through
-reflaxe.php and requires the gettext calls written by hand, and checks the
-`WPHX7865` errors for pagination, content and a link in a text.
+reflaxe.php and requires the gettext calls written by hand, `trn`'s `_n` with
+the number of posts among them (`trn` is not rendered in WordPress here), and
+checks the `WPHX7865` errors for pagination, content, a link and a link that
+may be null in a text.
 
 ### What wphx generates
 

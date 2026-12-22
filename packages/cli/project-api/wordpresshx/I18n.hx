@@ -122,7 +122,11 @@ final class I18n {
 
 	static final FIELD_CHAIN = ~/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/;
 
-	/** The types of HTML that server HXX prints as HTML, not as text (`markupKind`). */
+	/**
+		The types of HTML that server HXX prints as HTML, not as text
+		(`markupKind`): the raw HTML cases of `ServerHxxLowerer.childExpression`
+		in packages/hxx, which a new HTML type must join here too.
+	**/
 	static final MARKUP_TYPES = [
 		"wordpress.hx.hxx.ServerMarkup",
 		"wordpress.hx.hxx.BlockContent",
@@ -401,18 +405,19 @@ final class I18n {
 		}
 		final expr = Context.parseInlineString(key, position);
 		final type = Context.typeof(expr);
-		if (isNullable(type)) {
-			final local = key.substr(key.lastIndexOf(".") + 1);
-			PluginErrors.NullableTranslationValue.fail("`" + label + "` value `$" + key + "` has type `" + wordpresshx._internal.PluginError.typeText(type)
-				+ "`, so it may be null",
-				"final " + local + " = " + key + " ?? " + (isExactly(type, "Int") ? "0" : "\"\"") + ";", position);
-		}
+		// First, so that a `Null<ValidatedUrl>` gets this fix and not a default of the wrong type.
 		final markup = markupKind(type);
 		if (markup != null) {
 			final example = markup.url ? "<a href={" + key + "}>{" + label + "(\"...\")}</a>" : "{" + label + "(\"...\")} {" + key + "}";
 			PluginErrors.TranslatedMarkupValue.fail("`" + label + "` value `$" + key + "` is a `" + markup.name + "`, "
 				+ (markup.url ? "a URL for a link" : "which is HTML") + ", and a translated text is plain text",
 				"{" + key + "}", example, position);
+		}
+		if (isNullable(type)) {
+			final local = key.substr(key.lastIndexOf(".") + 1);
+			PluginErrors.NullableTranslationValue.fail("`" + label + "` value `$" + key + "` has type `" + wordpresshx._internal.PluginError.typeText(type)
+				+ "`, so it may be null",
+				"final " + local + " = " + key + " ?? " + (isExactly(type, "Int") ? "0" : "\"\"") + ";", position);
 		}
 		final kind = if (isExactly(type, "String")) {
 			"s";

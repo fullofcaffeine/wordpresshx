@@ -497,6 +497,20 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         '" Footer menu"',
         "WPHX8025: The description of the menu location `footer` has spaces at its start or end. Fix: Change the description to `Footer menu`.",
     ),
+    # WordPress translates the theme's name, and the generated PHP a menu description, with the theme's text domain:
+    # each is written as plain text, and the fix suggests the text that tr was given.
+    "ThemeMenuDescriptionTranslated": (
+        11,
+        'tr("Footer menu")',
+        "WPHX7008: `MenuLocations.of` `description` is `tr(\"Footer menu\")`, not a string literal. Fix: Write it as a string "
+        'literal in quotes, such as `description: "Footer menu"`.',
+    ),
+    "ThemeNameTranslated": (
+        10,
+        'tr("Quiet Press")',
+        "WPHX7008: `WordPress.theme` `name` is `tr(\"Quiet Press\")`, not a string literal. Fix: Write it as a string "
+        'literal in quotes, such as `name: "Quiet Press"`.',
+    ),
     "ThemeMenuUndeclared": (
         8,
         "final footer:TemplateTagHtml;",
@@ -5159,6 +5173,13 @@ THEME_TRANSLATION_NEGATIVE = {
         "'Read it at ${post.link}'",
         "WPHX7865: `tr` value `$post.link` is a `ValidatedUrl`, a URL for a link, and a translated text is plain text. "
         'Fix: Print `{post.link}` in the markup outside the translated text, such as `<a href={post.link}>{tr("...")}</a>`.',
+    ),
+    # A link that may be null gets this error, not WPHX7861, whose default "" would not be a ValidatedUrl.
+    "NullableLinkInText": (
+        10,
+        "'Read more at $target'",
+        "WPHX7865: `tr` value `$target` is a `ValidatedUrl`, a URL for a link, and a translated text is plain text. "
+        'Fix: Print `{target}` in the markup outside the translated text, such as `<a href={target}>{tr("...")}</a>`.',
     ),
 }
 # The positive module, Translated, through reflaxe.php: each gettext call that tr and trn must write, written by hand
