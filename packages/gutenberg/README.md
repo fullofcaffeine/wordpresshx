@@ -537,8 +537,9 @@ and every function that they can run:
   initializers of those objects' fields, which Haxe moves into the
   constructor;
 - the initializers of the `static final` fields they read;
-- the overrides of the methods they call on an instance, and, for a value
-  seen through a structure type, the method of the class that made it;
+- the overrides of the methods they call on an instance, also an override
+  that JavaScript reaches by its `@:native` name, and, for a value seen
+  through a structure type, the method of the class that made it;
 - `hasNext` and `next` of a `for` loop over a class;
 - `toString` of an object that they join to a string or pass to
   `Std.string`.
@@ -604,6 +605,10 @@ Format.hx:9: characters 17-21 : WPX6122: The save view `Main.save` calls `Format
 | uses `js.Browser` or `js.Syntax`, also through a function that Haxe writes as JavaScript text, such as `Math.isNaN`, `Math.isFinite`, `Std.parseFloat` and `Std.isOfType` | Do it in the edit view, and keep the result in a block attribute. |
 | calls a `dynamic` function | Remove `dynamic` from the function. |
 | calls a method through an interface | Call the method on a class type. |
+| uses a class as a value, as reflection (`Type`, `Reflect`) does | Call the class's functions by name. |
+| uses a value whose type the compiler does not know (`Dynamic`, `haxe.DynamicAccess`) | Give the value a type. |
+| converts a value without a check (`cast`) to a class that it is not | Remove the conversion, and use a value of the type. |
+| catches an exception, whose message and moment differ between browsers | Check the value before using it, instead of catching the error. |
 | calls a function held in a value that it did not make, such as a callback prop | Call a named function instead. |
 | loops over an iterator type, such as `Iterator<T>`, a type parameter or a `Map` | Loop over an `Array`. |
 | turns into text, also with `Array.join`, a structure, an enum, a type parameter or an object without `toString` | Build the text from its fields. |
@@ -623,7 +628,10 @@ What this proves, and what it does not:
   or reflection, which this repository's rules forbid, or replace a module of
   the Haxe standard library on its class path. A block that other code
   registers, such as with an extern of `registerBlockType`, is not checked;
-  the registration that `StaticBlock.register` writes is private to it.
+  the registration that `StaticBlock.register` writes is private, so other
+  code needs `@:privateAccess` to call it, which skips the check. Nor what
+  `Std.string` writes for an object whose `toString` returns
+  `"[object Object]"`: Haxe's JavaScript runtime then writes its fields.
 - **Separate claims.** `EditProps` and `SaveProps` keep the editor setter out
   of save code. The SDK-061 gate replays the native bytes of its fixture. The
   effect check covers the code of every save view in the compile. `migrate`

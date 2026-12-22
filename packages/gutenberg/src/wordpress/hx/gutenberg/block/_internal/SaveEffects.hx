@@ -49,6 +49,9 @@ private enum Effect {
 	OpaqueIterator(type:String);
 	TextConversion(type:String);
 	EditorComponent(name:String);
+	ClassValue(name:String);
+	UncheckedConversion(from:String, to:String);
+	Catch;
 }
 
 /** Where a value that the call made comes from. */
@@ -441,6 +444,21 @@ class SaveEffects {
 				{what: 'turns a `${type}` into text, which runs code the compiler cannot follow', fix: "Build the text from its fields."};
 			case EditorComponent(name):
 				{what: 'renders the editor component `<${name}>`', fix: "Use HTML elements and your own components in a save view."};
+			case ClassValue(name):
+				{
+					what: 'uses the class `${name}` as a value, through which code can reach its fields by name',
+					fix: "Call the class's functions by name."
+				};
+			case UncheckedConversion(from, to):
+				{
+					what: 'converts a `${from}` to `${to}` without a check, so the methods that run are not the ones the compiler reads',
+					fix: "Remove the conversion, and use a value of the type."
+				};
+			case Catch:
+				{
+					what: "catches an exception, whose message and moment can differ between browsers",
+					fix: "Check the value before using it, instead of catching the error."
+				};
 		};
 	}
 
@@ -469,8 +487,25 @@ class SaveEffects {
 				text(left, scope);
 				text(right, scope);
 			case TField(receiver, access):
-				walk(receiver, scope);
+				switch receiver.expr {
+					// A static field read through its class: the class itself is not a value here.
+					case TTypeExpr(_):
+					case _: walk(receiver, scope);
+				}
 				read(expression, receiver, access, scope);
+			case TTypeExpr(module):
+				report(ClassValue(switch module {
+					case TClassDecl(reference): display(reference.get());
+					case TEnumDecl(reference): path(reference.get());
+					case TTypeDecl(reference): path(reference.get());
+					case TAbstract(reference): path(reference.get());
+				}), scope, expression.pos);
+			case TArray(receiver, index) if (unknown(receiver.t)):
+				report(UnknownField("[]"), scope, expression.pos);
+			case TCast(inner, null) if (lies(inner, expression.t)):
+				report(UncheckedConversion(TypeTools.toString(inner.t), TypeTools.toString(expression.t)), scope, expression.pos);
+			case TTry(_, _):
+				report(Catch, scope, expression.pos);
 			case TCall(callee, arguments):
 				call(expression, callee, arguments, scope);
 			case TNew(owner, _, arguments):
@@ -504,6 +539,8 @@ class SaveEffects {
 				if (!madeHere(receiver, scope)) {
 					report(ChangesShared('writes the field `${field.get().name}` of an object'), scope, position);
 				}
+			case TArray(receiver, _) if (unknown(receiver.t)):
+				report(UnknownField("[]"), scope, position);
 			case TArray(receiver, index):
 				walk(receiver, scope);
 				walk(index, scope);
@@ -588,11 +625,14 @@ class SaveEffects {
 				final f = field.get();
 				final name = '${path(c)}.${f.name}';
 				if (StringTools.startsWith(name, "genes.react.internal.Jsx.") && arguments.length > 0) {
-					markup(arguments, scope);
+					markup(f.name, arguments, scope);
 					return;
 				}
-				for (argument in arguments) {
-					walk(argument, scope);
+				for (index => argument in arguments) {
+					// `js.Syntax.construct(Array, n)`, which Haxe's inline Array code writes, names its class as a value.
+					if (!(name == "js.Syntax.construct" && index == 0)) {
+						walk(argument, scope);
+					}
 				}
 				switch f.kind {
 					case FVar(_, _):
@@ -641,6 +681,9 @@ class SaveEffects {
 				report(name == "`trace" ? Trace : JavaScript, scope, callee.pos);
 			case _:
 				// A function in a local or an element: every function value is checked where it is written.
+				if (!isFunction(callee.t)) {
+					report(UnknownField("()"), scope, expression.pos);
+				}
 				walk(callee, scope);
 				for (argument in arguments) {
 					walk(argument, scope);
@@ -649,8 +692,16 @@ class SaveEffects {
 	}
 
 	/** A JSX element: the tag runs as a component when it is a function; an extern class is an editor component. */
-	static function markup(arguments:Array<TypedExpr>, scope:Scope):Void {
-		final tag = unwrap(arguments[0]);
+	static function markup(marker:String, arguments:Array<TypedExpr>, scope:Scope):Void {
+		// `__hxxJsx` and `__hxxFrag` take a compile-time candidate first, which Genes drops from the output.
+		final first = marker == "__hxxJsx" || marker == "__hxxFrag" ? 1 : 0;
+		if (marker == "__frag" || marker == "__hxxFrag" || marker == "__hxxChildFrag" || arguments.length <= first) {
+			for (index in first...arguments.length) {
+				walk(arguments[index], scope);
+			}
+			return;
+		}
+		final tag = unwrap(arguments[first]);
 		switch tag.expr {
 			case TTypeExpr(TClassDecl(component)):
 				report(EditorComponent(component.get().name), scope, tag.pos);
@@ -663,10 +714,12 @@ class SaveEffects {
 					case FMethod(_):
 						method(owner.get(), field.get(), false, scope, 'renders `<${field.get().name}>`', tag.pos, []);
 				}
+			case TConst(TString(_)):
+				// An HTML element.
 			case _:
-				walk(arguments[0], scope);
+				walk(arguments[first], scope);
 		}
-		for (index in 1...arguments.length) {
+		for (index in first + 1...arguments.length) {
 			walk(arguments[index], scope);
 		}
 	}
@@ -777,7 +830,7 @@ class SaveEffects {
 		for (candidate in classes) {
 			if (inherits(candidate, c)) {
 				for (overriding in candidate.fields.get()) {
-					if (overriding.name == f.name) {
+					if (overriding.name == f.name || emittedName(overriding) == emittedName(f)) {
 						method(candidate, overriding, receiverFresh, scope, 'calls `${display(candidate)}.${f.name}`', position, freshParameters);
 					}
 				}
@@ -1180,6 +1233,10 @@ class SaveEffects {
 
 	/** Types whose values no code can change: text, numbers, booleans, enums and final structures and classes of them. */
 	static function immutable(type:Type, seen:Array<String>):Bool {
+		if (seen.length > 24) {
+			// Types that keep growing as they nest, such as `T<Array<T>>`: refused rather than followed for ever.
+			return false;
+		}
 		return switch type {
 			case TType(reference,
 				parameters): // A typedef may name itself, as a list does through its `next` field: a type seen on the way is taken as it is checked.
@@ -1236,14 +1293,18 @@ class SaveEffects {
 							all;
 					}
 				}
+			case TAbstract(reference, parameters)
+				if (seen.indexOf('abstract ${path(reference.get())}<${[for (parameter in parameters) TypeTools.toString(parameter)].join(",")}>') >= 0):
+				true;
 			case TAbstract(reference, parameters):
 				final a = reference.get();
+				final key = 'abstract ${path(a)}<${[for (parameter in parameters) TypeTools.toString(parameter)].join(",")}>';
 				switch path(a) {
 					case "Int" | "Float" | "Bool": true;
 					case "Null": immutable(parameters[0], seen);
 					case "haxe.ds.ReadOnlyArray": immutable(parameters[0], seen);
 					case _ if (a.meta.has(":coreType")): false;
-					case _: immutable(TypeTools.applyTypeParameters(a.type, a.params, parameters), seen);
+					case _: immutable(TypeTools.applyTypeParameters(a.type, a.params, parameters), seen.concat([key]));
 				}
 			case TEnum(reference, parameters):
 				final e = reference.get();
@@ -1288,6 +1349,41 @@ class SaveEffects {
 					case "Null": basic(Context.followWithAbstracts(parameters[0]));
 					case _: false;
 				}
+			case _: false;
+		};
+	}
+
+	/** The name JavaScript calls a method by: its `@:native` name, or its own. */
+	static function emittedName(field:ClassField):String {
+		for (entry in field.meta.extract(":native")) {
+			if (entry.params != null && entry.params.length == 1) {
+				switch entry.params[0].expr {
+					case EConst(CString(native, _)):
+						return native;
+					case _:
+				}
+			}
+		}
+		return field.name;
+	}
+
+	/** A type whose fields and elements the compiler does not know. */
+	static function unknown(type:Type):Bool {
+		return switch Context.follow(type) {
+			case TDynamic(_) | TMono(_): true;
+			case _: false;
+		};
+	}
+
+	/**
+		An unchecked conversion to a class whose methods would then be read for
+		a value that is not of it. An abstract converted to the type it wraps,
+		as `@:forward` writes, is the value it wraps.
+	**/
+	static function lies(value:TypedExpr, target:Type):Bool {
+		return switch Context.follow(target) {
+			case TInst(reference, _) if (!isTypeParameter(reference.get())): !Context.unify(value.t,
+					target) && !Context.unify(Context.followWithAbstracts(value.t), target);
 			case _: false;
 		};
 	}
