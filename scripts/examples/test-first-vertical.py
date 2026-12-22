@@ -282,7 +282,7 @@ class Session:
         self.cookies: dict[str, str] = {}
         self.rest_nonce: str | None = None
 
-    def request(self, method: str, target: str, form: list[tuple[str, str]] | None = None, body: object = None) -> tuple[int, str, str]:
+    def request(self, method: str, target: str, form: list[tuple[str, str]] | None = None, body: object = None, prints_notice: bool = False) -> tuple[int, str, str]:
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
         headers = {"Host": HOST}
         if self.cookies:
@@ -310,7 +310,7 @@ class Session:
         connection.close()
         powered_by = response.getheader("X-Powered-By")
         require(powered_by == f"PHP/{self.php_version}", f"{method} {target} was answered by {powered_by}, not PHP {self.php_version}")
-        if "<html" in content:
+        if "<html" in content and not prints_notice:
             require(
                 content.startswith("<!DOCTYPE html") and content.rstrip().endswith("</html>"),
                 f"{method} {target} has output outside its HTML document: {content[:200]!r} ... {content[-200:]!r}",
@@ -851,8 +851,8 @@ def check_german(site: Site, scratch: Path, admin: Session, visitor: Session, mo
     site.run("exec", "--no-TTY", SERVICE, "mkdir", "-p", "/var/www/html/wp-content/mu-plugins")
     site.copy(OBSERVER, OBSERVER_PLUGIN)
     try:
-        # The observer's own too-early __() call shows that it records the report.
-        status, _, _ = visitor.request("GET", "/?wordpresshx_translate_early=1")
+        # The observer's own too-early __() call shows that it records the report. WordPress also prints it as a notice.
+        status, _, _ = visitor.request("GET", "/?wordpresshx_translate_early=1", prints_notice=True)
         control = doing_it_wrong(site)
         require(
             status == 200 and any(line.startswith("_load_textdomain_just_in_time: ") and "recipe-cards" in line for line in control),
