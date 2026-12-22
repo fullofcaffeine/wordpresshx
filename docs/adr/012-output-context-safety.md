@@ -779,7 +779,7 @@ Evidence:
   `https://example.test/a?b=c#d`, `/path`, `#top`, an upper-case `HTTP://`
   URL, `&`, `%20` and `%0b`, and characters outside ASCII, and requires each
   in the PHP, given to `esc_url` as written.
-- `scripts/scaffold/test-theme-url-rule.py` (50 URLs) and
+- `scripts/scaffold/test-theme-url-rule.py` (55 URLs) and
   `packages/cli/scripts/test-project-api.py` (51 URLs) require
   `Url.literalRejection` to give the verdicts written by hand for the
   run-time rule, which the generated PHP must give too. They include
@@ -790,5 +790,11 @@ Evidence:
   the `&amp;#` change, about 25,600 admitted strings of a generated corpus
   reached the page as a same-site path, a fragment or an http(s) URL on
   both versions, and the compile-time and PHP verdicts agreed on about
-  60,000 strings. No repository test does that yet (bead
-  `wordpresshx-g4.20`).
+  60,000 strings.
+- `scripts/scaffold/test-theme.py` repeats a small part of that in CI. It
+  gives every URL that `test-theme-url-rule.py` lists as admitted to the
+  `esc_url` of the pinned WordPress 7.0, and Chromium must resolve each link
+  to the kind written by hand: a path of the same site, a fragment, or the
+  origin of an http(s) URL. `//other.test/x`, `/"/other.test/x` and
+  `/&#47;other.test/x`, given to the same check as if they were admitted,
+  must be reported. It does not run WordPress 6.8 or a generated corpus.

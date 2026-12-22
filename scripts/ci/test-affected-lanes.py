@@ -66,6 +66,9 @@ expect("docs only", lanes("docs/testing-strategy.md", "docs/adr/README.md", "AGE
 expect("compiler", lanes("compiler/reflaxe.php/src/reflaxe/php/PhpCompiler.hx"), EVERYTHING)
 # test-production.sh theme runs test-theme.py, in the haxe (scaffold-theme) lane only.
 expect("theme script", lanes("scripts/scaffold/test-theme.py"), {"scaffold-theme"})
+# haxe (scaffold) runs test-theme-url-rule.py, and test-theme.py imports its URLs.
+expect("URL rule", lanes("scripts/scaffold/test-theme-url-rule.py"), {"scaffold", "scaffold-theme"})
+expect("URL rule browser script", lanes("scripts/scaffold/theme-url-rule-playwright.mjs"), {"scaffold-theme"})
 # test-project-api.py hooks runs in haxe (scaffold), test-project-api.py
 # content in haxe (scaffold-theme).
 expect("project API test", lanes("packages/cli/scripts/test-project-api.py"), {"scaffold", "scaffold-theme"})
