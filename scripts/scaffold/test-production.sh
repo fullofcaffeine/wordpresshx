@@ -12,23 +12,25 @@ set -euo pipefail
 #             markup, themes, post types, reads and translations
 #   editor    the editor entry test, the editor half of WordPress.plugin
 #   core      site and plugin production checks, generated-output integration
-#   rest, blocks, nested, supports, panel, settings, markup, content, queries
-#             the plugin WordPress lanes ("plugins" names all nine); nested
+#   rest, blocks, nested, supports, panel, settings, admin, markup, content,
+#   queries
+#             the plugin WordPress lanes ("plugins" names all ten); nested
 #             is blocks that hold blocks, supports is typed block supports,
-#             and panel is the block editor's panels for typed post meta,
+#             panel is the block editor's panels for typed post meta, and
+#             admin is an admin page with typed forms, also in Chromium,
 #             each in its own WordPress 7.0 site
 #   theme     the classic theme written in Haxe, in WordPress 7.0 and Chromium
 # With no argument every lane runs. CI runs "checks queries", "editor", "core",
-# "rest settings", "blocks", "markup content", "nested", "supports panel" and
+# "rest settings admin", "blocks", "markup content", "nested", "supports panel" and
 # "api-content theme" in nine parallel jobs, so each check runs exactly once
 # and no job nears its timeout. Each lane prints its start and its time.
-usage="usage: test-production.sh [all|checks|api-content|editor|core|plugins|rest|blocks|nested|supports|panel|settings|markup|content|queries|theme]..."
+usage="usage: test-production.sh [all|checks|api-content|editor|core|plugins|rest|blocks|nested|supports|panel|settings|admin|markup|content|queries|theme]..."
 selected=" "
 for lane in "${@:-all}"; do
   case "${lane}" in
-    all) selected+="checks api-content editor core rest blocks nested supports panel settings markup content queries theme " ;;
-    plugins) selected+="rest blocks nested supports panel settings markup content queries " ;;
-    checks | api-content | editor | core | rest | blocks | nested | supports | panel | settings | markup | content | queries | theme) selected+="${lane} " ;;
+    all) selected+="checks api-content editor core rest blocks nested supports panel settings admin markup content queries theme " ;;
+    plugins) selected+="rest blocks nested supports panel settings admin markup content queries " ;;
+    checks | api-content | editor | core | rest | blocks | nested | supports | panel | settings | admin | markup | content | queries | theme) selected+="${lane} " ;;
     *)
       echo "${usage}" >&2
       exit 2
@@ -116,6 +118,7 @@ if selected_lane checks; then
   start_lane checks
   haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/content-adapter" -s "${package_root}/test/uninstall-adapter" -s "${package_root}/test/plugin-markup" -s "${package_root}/test/plugin-dynamic-block" -s "${package_root}/test/plugin-inner-blocks" -s "${package_root}/test/plugin-block-supports" -s "${package_root}/test/theme" -s "${package_root}/test/wordpress-api" -s "${package_root}/test/editor-entry" -s "${package_root}/test/display-requests"
   python3 "${package_root}/scripts/test-project-api.py" hooks
+  python3 "${package_root}/scripts/test-admin-pages.py"
   # The theme reader's run-time URL check against written verdicts, without WordPress.
   python3 "${repository_root}/scripts/scaffold/test-theme-url-rule.py"
   python3 "${package_root}/scripts/test-wordpress-api.py"
@@ -131,6 +134,7 @@ if selected_lane checks; then
 	"${package_root}/src/wordpresshx/cli/WphxMain.hx" \
 	"${package_root}/src/wordpresshx/cli/project/CompilerRunner.hx" \
 	"${package_root}/src/wordpresshx/cli/project/ProjectBuild.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginAdminPageAdapter.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginArtifactPermissions.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginArtifactLane.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginBlockRender.hx" \
@@ -287,6 +291,12 @@ fi
 if selected_lane settings; then
   start_lane settings
   python3 "${repository_root}/scripts/scaffold/test-plugin-settings.py" "${test_root}/runtime-a"
+  finish_lane
+fi
+if selected_lane admin; then
+  start_lane admin
+  # An admin page of server HXX with typed forms, in its own WordPress 7.0 site.
+  python3 "${repository_root}/scripts/scaffold/test-plugin-admin-page.py" "${test_root}/runtime-a"
   finish_lane
 fi
 if selected_lane markup; then

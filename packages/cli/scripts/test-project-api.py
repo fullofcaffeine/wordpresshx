@@ -5400,6 +5400,7 @@ POSITIVE_PLANS = (
     "extensions",
     "content",
     "notices",
+    "admin",
 )
 
 
@@ -9178,7 +9179,8 @@ def check_hooks(scratch: Path) -> str:
     check_positive(scratch, "fixture.extensions.Site", "extensions-plan.json")
     check_positive(scratch, "fixture.content.Site", "content-plan.json")
     check_positive(scratch, "fixture.notices.Site", "notices-plan.json")
-    # It reads the twelve plans that check_positive wrote.
+    check_positive(scratch, "fixture.admin.Site", "admin-plan.json")
+    # It reads the thirteen plans that check_positive wrote.
     check_codec_round_trip(scratch)
     check_redeclared(scratch)
     return (

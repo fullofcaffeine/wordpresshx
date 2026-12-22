@@ -49,7 +49,9 @@ public static function page(string $pageClass, string $title, string $detailsUrl
 | element text | `TemplateTagHtml`, HTML of a theme's template tag, such as `get_the_posts_pagination()` | as is |
 | element text | `KsesHtml<PostContentPolicy>` from `Kses.postContent` | `wp_kses_post` |
 | ordinary attribute | `String` | `esc_attr` |
+| ordinary attribute | `Int` | its decimal text through `esc_attr` |
 | `href`, `src`, `action`, `formaction` | `ValidatedUrl` | `esc_url` |
+| `action` of a `<form>` | `FormAction<T>`, the target of a typed form (below) | `method="post"`, the URL of `admin-post.php`, and the hidden action name and nonce |
 | text or a quoted attribute value written in the markup | literal | escaped at compile time |
 
 A value in `{...}` always goes through its WordPress function at run time,
@@ -204,6 +206,29 @@ through `esc_html`, the state's value through `esc_attr` in the attribute.
 The WordPress check renders it with hostile titles and with a state that
 only a PHP caller could pass, which is still escaped.
 
+### Typed forms
+
+`<form action={target}>` with a `FormAction<Reschedule>` is a typed form: it
+sends one object of the class `Reschedule`. A `wphx` plugin gets the target
+from `AdminPage.action(Reschedule)` (see
+[the CLI README](../cli/README.md#forms-and-actions)). Server HXX writes the
+method, URL, action name and nonce, and `TypedForm` checks at compile time
+that the form has exactly one control for each field of the class:
+
+| Code | Mistake |
+| --- | --- |
+| `WPXHXX2060` | the form has a `method`, a control has a `formaction`, or any form holds another form |
+| `WPXHXX2061` | a control's `name` is not written in the markup, or is not a field of the class; or the target's type names no class, as in a helper with a type parameter |
+| `WPXHXX2062` | the control cannot send a value of the field's type, such as a hidden input for an `Int` without an `Int` value, or is disabled |
+| `WPXHXX2063` | a field has two controls, or one inside a `<for>` |
+| `WPXHXX2064` | a field has no control, or only on one branch of an `<if>` |
+
+The check reads the markup of the form itself. It does not see a control
+or a form inside a `ServerMarkup` value that another function returns, so keep the
+controls in the function that writes the form. Tables have `table`,
+`caption`, `thead`, `tbody`, `tfoot`, `tr`, `th` and `td`, with `scope`,
+`abbr`, `headers`, `colspan` and `rowspan`.
+
 `HtmlGrammar` is the one element and attribute table. It rejects unknown
 elements and attributes, event handler attributes, WordPress Interactivity
 directives (`data-wp-*`), `style`, `srcdoc`, `srcset`, raw HTML attributes, `script`, `style`, `textarea`, embedded
@@ -214,7 +239,7 @@ Not lowered yet, each a compile error: `switch` and `let` blocks, `<for>`
 over anything but an `Array<String>` or a list of records, spreads,
 components, `{import "file"}`, `$` in a quoted attribute value (HXX does
 not interpolate it; use `{...}`), dynamic boolean attributes, and values
-other than those in the table, such as `Int` in an attribute or `Float`
+other than those in the table, such as `Float` in an attribute or as
 text. reflaxe.php also requires every parameter of a static `ServerMarkup`
 function to be a `String`-represented type, `Int`, `Bool`,
 `Array<String>`, a read-only record, a `typedef` of `final` `String`,

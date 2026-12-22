@@ -4,7 +4,7 @@ import haxe.Exception;
 import wordpresshx.plan.PluginPlan;
 
 /**
-	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v24`, defined once
+	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v25`, defined once
 	for both directions. The `WordPress.plugin` macro writes a plan with
 	`write` (in the Haxe macro interpreter), and `wphx` reads it back with
 	`read` (in Node).
@@ -23,7 +23,7 @@ import wordpresshx.plan.PluginPlan;
 	`r.field(...)` line to its record here.
 **/
 class PluginPlanCodec {
-	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v24";
+	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v25";
 
 	/** The plan as one line of JSON, without the final line feed. */
 	public static function write(plan:PluginPlan):String {
@@ -648,6 +648,31 @@ class PluginPlanCodec {
 		type: r.field("type", NOTICE_TYPE, notice -> notice.type)
 	});
 
+	static final FORM_FIELD_TYPE:PlanCodec<PluginHookValue> = PlanCodec.closed([HookString, HookInt, HookBool], type -> type,
+		"plugin admin action field type must be String, Int or Bool");
+
+	static final FORM_FIELD:PlanRecord<PluginHookParameter> = PlanRecord.sorted("plugin admin action field", (r:PlanFields<PluginHookParameter>) -> {
+		name: r.field("name", PlanCodec.text, field -> field.name),
+		type: r.field("type", FORM_FIELD_TYPE, field -> field.type)
+	});
+
+	static final ADMIN_ACTION:PlanRecord<PluginAdminAction> = PlanRecord.sorted("plugin admin action", (r:PlanFields<PluginAdminAction>) -> {
+		fields: r.field("fields", PlanCodec.list(FORM_FIELD.codec, "plugin admin action fields must be a non-empty array"), action -> action.fields),
+		form: r.field("form", PlanCodec.text, action -> action.form),
+		handler: r.field("handler", LOADER.codec, action -> action.handler),
+		name: r.field("name", PlanCodec.text, action -> action.name)
+	});
+
+	static final ADMIN_PAGE:PlanRecord<PluginAdminPage> = PlanRecord.sorted("plugin admin page", (r:PlanFields<PluginAdminPage>) -> {
+		actions: r.field("actions", PlanCodec.list(ADMIN_ACTION.codec), page -> page.actions),
+		body: r.field("body", CALLBACK.codec, page -> page.body),
+		capability: r.field("capability", PlanCodec.text, page -> page.capability),
+		loader: r.field("loader", PlanCodec.nullable(LOADER.codec), page -> page.loader),
+		location: r.merged(RANGE, page -> page.location),
+		slug: r.field("slug", PlanCodec.text, page -> page.slug),
+		title: r.field("title", PlanCodec.text, page -> page.title)
+	});
+
 	static final PLAN:PlanRecord<PluginPlan> = PlanRecord.sorted("plugin compiler plan", (r:PlanFields<PluginPlan>) -> {
 		r.constant("schema", SCHEMA, "plugin plan schema differs from the authenticated project");
 		r.constant("kind", "plugin", "plugin plan kind differs from the authenticated project");
@@ -671,7 +696,8 @@ class PluginPlanCodec {
 			blocks: r.field("blocks", PlanCodec.list(BLOCK.codec), plan -> plan.blocks),
 			editor: r.field("editor", PlanCodec.list(EDITOR.codec), plan -> plan.editor),
 			lifecycle: r.field("lifecycle", LIFECYCLE.codec, plan -> plan.lifecycle),
-			notices: r.field("notices", PlanCodec.list(NOTICE.codec), plan -> plan.notices)
+			notices: r.field("notices", PlanCodec.list(NOTICE.codec), plan -> plan.notices),
+			adminPages: r.field("adminPages", PlanCodec.list(ADMIN_PAGE.codec), plan -> plan.adminPages)
 		};
 	});
 }

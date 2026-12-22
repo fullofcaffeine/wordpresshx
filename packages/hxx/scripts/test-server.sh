@@ -30,7 +30,7 @@ server_hxx_compile_fixture "${first_graph}"
 server_hxx_compile_fixture "${second_graph}"
 diff -ru "${first_graph}" "${second_graph}"
 
-for module in TodoCard TodoList; do
+for module in TodoCard TodoList TodoForm; do
 	generated="${first_graph}/modules/10_server_hxx/8_${module}/8_${module}.php"
 	if ! cmp "${fixture_root}/expected/${module}.php" "${generated}"; then
 		/usr/bin/diff -u "${fixture_root}/expected/${module}.php" "${generated}" >&2 || true
@@ -152,14 +152,14 @@ expect_compile_failure url_literal_leading_reference 'Main.hx:10: characters 31-
 url_literal_too_long="/$(printf 'é%.0s' $(seq 2048))"
 expect_compile_failure url_literal_too_long "Main.hx:11: characters 25-2076 : WPXHXX2021 URL literal \"${url_literal_too_long}\" is 4097 bytes long, more than the 4096 that the URL rule admits; shorten it" "${server_hxx_enable[@]}"
 expect_compile_failure text_child_type "WPXHXX2040 element text accepts String, Int, ServerMarkup, BlockContent, PostContent, TemplateTagHtml, or KsesHtml<PostContentPolicy>, found wordpress.hx.output.ValidatedUrl" "${server_hxx_enable[@]}"
-expect_compile_failure markup_in_attribute "WPXHXX2030 attribute title accepts String, found wordpress.hx.hxx.ServerMarkup" "${server_hxx_enable[@]}"
+expect_compile_failure markup_in_attribute "WPXHXX2030 attribute title accepts String or Int, found wordpress.hx.hxx.ServerMarkup" "${server_hxx_enable[@]}"
 # A block's inner content is written as it is in element text only, and it is
 # neither a String nor ServerMarkup: no string becomes it, and it is not markup
 # without an element around it.
-expect_compile_failure block_content_in_attribute "WPXHXX2030 attribute title accepts String, found wordpress.hx.hxx.BlockContent" "${server_hxx_enable[@]}"
+expect_compile_failure block_content_in_attribute "WPXHXX2030 attribute title accepts String or Int, found wordpress.hx.hxx.BlockContent" "${server_hxx_enable[@]}"
 expect_compile_failure block_content_from_string "String should be wordpress.hx.hxx.BlockContent" "${server_hxx_enable[@]}"
 expect_compile_failure block_content_as_markup "wordpress.hx.hxx.BlockContent should be wordpress.hx.hxx.ServerMarkup" "${server_hxx_enable[@]}"
-expect_compile_failure post_content_in_attribute "WPXHXX2030 attribute title accepts String, found wordpress.hx.hxx.PostContent" "${server_hxx_enable[@]}"
+expect_compile_failure post_content_in_attribute "WPXHXX2030 attribute title accepts String or Int, found wordpress.hx.hxx.PostContent" "${server_hxx_enable[@]}"
 expect_compile_failure post_content_as_markup "wordpress.hx.hxx.PostContent should be wordpress.hx.hxx.ServerMarkup" "${server_hxx_enable[@]}"
 # Neither can code that skips type checking, or a native declaration, make one from a string.
 expect_compile_failure block_content_untyped "reflaxe.php cannot lower trust: Haxe marked it :has_untyped" "${server_hxx_enable[@]}"
@@ -168,7 +168,7 @@ expect_compile_failure post_content_from_string "String should be wordpress.hx.h
 expect_compile_failure post_content_untyped "reflaxe.php cannot lower trust: Haxe marked it :has_untyped" "${server_hxx_enable[@]}"
 expect_compile_failure post_content_extern_forge "reflaxe.php native global calls used as a value must be declared to return String or a typedef of String, not wordpress.hx.hxx.PostContent" "${server_hxx_enable[@]}"
 # The HTML of a theme's template tag, such as the posts' pagination, is held to the same rules.
-expect_compile_failure template_tag_html_in_attribute "WPXHXX2030 attribute title accepts String, found wordpress.hx.hxx.TemplateTagHtml" "${server_hxx_enable[@]}"
+expect_compile_failure template_tag_html_in_attribute "WPXHXX2030 attribute title accepts String or Int, found wordpress.hx.hxx.TemplateTagHtml" "${server_hxx_enable[@]}"
 expect_compile_failure template_tag_html_as_markup "wordpress.hx.hxx.TemplateTagHtml should be wordpress.hx.hxx.ServerMarkup" "${server_hxx_enable[@]}"
 expect_compile_failure template_tag_html_from_string "String should be wordpress.hx.hxx.TemplateTagHtml" "${server_hxx_enable[@]}"
 expect_compile_failure template_tag_html_untyped "reflaxe.php cannot lower trust: Haxe marked it :has_untyped" "${server_hxx_enable[@]}"
@@ -185,8 +185,28 @@ expect_compile_failure url_literal_interpolated "WPXHXX2022 Url.literal requires
 expect_compile_failure duplicate_attribute "WPXHXX2012 duplicate attribute class on <div>" "${server_hxx_enable[@]}"
 expect_compile_failure control_flow "WPXHXX2041 server HXX does not lower switch or let blocks yet" "${server_hxx_enable[@]}"
 expect_compile_failure float_text "WPXHXX2040 element text accepts String, Int, ServerMarkup, BlockContent, PostContent, TemplateTagHtml, or KsesHtml<PostContentPolicy>, found Float" "${server_hxx_enable[@]}"
-# Int text is converted for element text only; an attribute still needs a String.
-expect_compile_failure int_attribute "WPXHXX2030 attribute data-count accepts String, found Int" "${server_hxx_enable[@]}"
+expect_compile_failure float_attribute "WPXHXX2030 attribute data-count accepts String or Int, found Float" "${server_hxx_enable[@]}"
+# A form whose action is a FormAction<T> sends exactly the fields of T, each from
+# one control that can send it, and always with post and its own nonce.
+expect_compile_failure form_method "WPXHXX2060 a form with a typed action always uses method=\"post\"" "${server_hxx_enable[@]}"
+expect_compile_failure form_nested "WPXHXX2060 HTML has no form inside a form" "${server_hxx_enable[@]}"
+expect_compile_failure form_inside_plain_form "Main.hx:18: characters 6-10 : WPXHXX2060 HTML has no form inside a form" "${server_hxx_enable[@]}"
+expect_compile_failure form_hidden_int_text "WPXHXX2062 the field todo of server_hxx.Due is Int, and this hidden input sends String; give it an Int" "${server_hxx_enable[@]}"
+expect_compile_failure form_hidden_int_literal "WPXHXX2062 the field todo of server_hxx.Due is Int, and this hidden input sends the text \"abc\"; give it an Int" "${server_hxx_enable[@]}"
+expect_compile_failure form_hidden_int_missing "WPXHXX2062 the field todo of server_hxx.Due is Int, and this hidden input sends no value; give it an Int" "${server_hxx_enable[@]}"
+expect_compile_failure form_type_parameter "WPXHXX2061 a typed form needs the form class itself, found the type parameter" "${server_hxx_enable[@]}"
+expect_compile_failure form_formaction "WPXHXX2060 formaction would send the form and its nonce to another URL" "${server_hxx_enable[@]}"
+expect_compile_failure form_unknown_field "Main.hx:18: characters 29-32 : WPXHXX2061 server_hxx.Due has no field deu; its fields are todo, due, notify" "${server_hxx_enable[@]}"
+expect_compile_failure form_dynamic_name "WPXHXX2061 the name of a control in a form that sends server_hxx.Due is a quoted field name" "${server_hxx_enable[@]}"
+expect_compile_failure form_checkbox_value "WPXHXX2062 the field notify of server_hxx.Due is Bool, which this <input> cannot send; write <input type=\"checkbox\" name=\"notify\" value=\"1\"/>" "${server_hxx_enable[@]}"
+expect_compile_failure form_int_as_text "WPXHXX2062 the field todo of server_hxx.Due is Int, which this <input> cannot send" "${server_hxx_enable[@]}"
+expect_compile_failure form_number_not_required "WPXHXX2062 the field todo of server_hxx.Due is Int, which this <input> cannot send" "${server_hxx_enable[@]}"
+expect_compile_failure form_disabled_field "WPXHXX2062 a browser does not send a disabled control" "${server_hxx_enable[@]}"
+expect_compile_failure form_field_twice "WPXHXX2063 the form has more than one control for the field due" "${server_hxx_enable[@]}"
+expect_compile_failure form_field_in_loop "WPXHXX2063 the form has more than one control for the field due" "${server_hxx_enable[@]}"
+expect_compile_failure form_field_missing "Main.hx:16: characters 11-15 : WPXHXX2064 the form sends server_hxx.Due, but has a control for its field due nowhere between its tags; add <input type=\"text\" name=\"due\"/>" "${server_hxx_enable[@]}"
+expect_compile_failure form_field_on_one_branch "WPXHXX2064 the form sends server_hxx.Due, but has a control for its field due only on some branches of an <if>" "${server_hxx_enable[@]}"
+expect_compile_failure form_action_from_string "String should be wordpress.hx.hxx.FormAction<server_hxx.Main>" "${server_hxx_enable[@]}"
 expect_compile_failure if_condition_not_bool "WPXHXX2043 <if> condition must be Bool, found String" "${server_hxx_enable[@]}"
 # Markup inside a branch or a loop body is checked like any other markup: a
 # String still cannot reach a URL position, and a loop body's own errors are

@@ -158,7 +158,8 @@ final class PrintContent {
 				uninstall: null,
 				keepDataOnUninstall: false
 			},
-			notices: []
+			notices: [],
+			adminPages: []
 		};
 	}
 

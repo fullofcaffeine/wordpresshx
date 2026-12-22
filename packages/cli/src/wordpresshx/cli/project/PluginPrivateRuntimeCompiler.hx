@@ -105,8 +105,8 @@ class PluginPrivateRuntimeCompiler {
 		}
 		// A plugin whose only Haxe-owned behavior is a settings page, a post type or a taxonomy still
 		// compiles: the adapter's settings and content methods ship with the private runtime.
-		if (callbacks.length == 0 && plan.settingsPages.length == 0 && plan.postTypes.length == 0 && plan.taxonomies.length == 0) {
-			invalid("private PHP compilation requires at least one compiler-resolved hook callback, route handler, sanitize callback, settings page, post type, or taxonomy");
+		if (callbacks.length == 0 && plan.settingsPages.length == 0 && plan.postTypes.length == 0 && plan.taxonomies.length == 0 && plan.adminPages.length == 0) {
+			invalid("private PHP compilation requires at least one compiler-resolved hook callback, route handler, sanitize callback, settings page, post type, taxonomy, or admin page");
 		}
 		assertNoEntryShadow(context);
 		final identity = PluginPrivateRuntimeIdentity.derive(plan);
@@ -127,7 +127,7 @@ class PluginPrivateRuntimeCompiler {
 		try {
 			final sourceRoot = Path.join(root, "source");
 			PluginMacroRuntime.syncProjectApi(sourceRoot);
-			CompileServerSession.writeIfChanged(Path.join(sourceRoot, ENTRY_PATH), Buffer.from(entrySource(callbacks), "utf8"));
+			CompileServerSession.writeIfChanged(Path.join(sourceRoot, ENTRY_PATH), Buffer.from(entrySource(callbacks, plan.adminActions()), "utf8"));
 			compileStock(context, session, plan, identity, sourceRoot, outputRoot, root, planOutput, callbacks);
 			final runtime = packageOutput(context, plan, callbacks, identity, outputRoot);
 			release();
@@ -258,6 +258,16 @@ class PluginPrivateRuntimeCompiler {
 					+ loader.loader.methodName
 					+ "="
 					+ RestRules.responseSignature(loader.loader.result, false)].join(";"));
+		}
+		// The action adapters build each form object from the planned fields in order, so the
+		// real form classes must declare exactly those.
+		final forms = [
+			for (action in plan.adminActions())
+				action.form + "=" + PluginPlanRules.formSignature(action.fields)
+		];
+		if (forms.length > 0) {
+			arguments.push("-D");
+			arguments.push("wordpress-hx-private-forms=" + forms.join(";"));
 		}
 		// Posts.find, Posts.list and Terms.forPost read the names that the generated registration
 		// uses from the plan (TypedReadMacros), since this compile does not type the declaration.
@@ -553,7 +563,8 @@ class PluginPrivateRuntimeCompiler {
 		}
 		return signatures.concat(PluginSettingsAdapter.signatures(plan))
 			.concat(PluginContentAdapter.signatures(plan))
-			.concat(PluginNoticeAdapter.signatures(plan));
+			.concat(PluginNoticeAdapter.signatures(plan))
+			.concat(PluginAdminPageAdapter.signatures(plan));
 	}
 
 	/** The adapter method takes only the hook's arguments; settings objects come from the options. */
@@ -725,7 +736,12 @@ class PluginPrivateRuntimeCompiler {
 		return {source: source, sha256: wordpresshx.cli.ownership.OwnershipJson.digest(bytes), sizeBytes: bytes.length};
 	}
 
-	static function entrySource(callbacks:Array<PrivateEntryMethod>):String {
+	static function entrySource(callbacks:Array<PrivateEntryMethod>, actions:Array<PluginAdminAction>):String {
+		// A form class has no defaults, so its object names each field.
+		final forms = [
+			for (action in actions)
+				action.form => "{" + [for (field in action.fields) field.name + ": " + placeholder(field.type)].join(", ") + "}"
+		];
 		final calls = [
 			for (callback in callbacks)
 				"\t\t"
@@ -737,8 +753,8 @@ class PluginPrivateRuntimeCompiler {
 					.concat(callback.body ? ["null"] : [])
 					.concat([
 						// A settings class is a @:structInit class whose fields all have defaults.
-						for (_ in callback.settings)
-							"{}"
+						for (setting in callback.settings)
+							forms.get(setting.className) ?? "{}"
 					])
 					.join(", ") + ");\n"];
 		return "package wordpresshx.privateentry;\n\n"
@@ -824,7 +840,8 @@ class PluginPrivateRuntimeCompiler {
 	/**
 		Every loader with the objects its adapter passes: a block's
 		attributes object (an instance of the block's attributes class), when
-		the loader takes it, then its settings objects.
+		the loader takes it, then its settings objects. An admin action's
+		function takes its form object the same way.
 	**/
 	static function plannedLoaders(plan:PluginPlan):Array<{loader:PluginLoader, parameters:Array<PluginSettingsParameter>}> {
 		final result:Array<{loader:PluginLoader, parameters:Array<PluginSettingsParameter>}> = [];
@@ -841,6 +858,17 @@ class PluginPrivateRuntimeCompiler {
 			final loader = page.introLoader;
 			if (loader != null) {
 				result.push({loader: loader, parameters: loader.settings});
+			}
+		}
+		for (page in plan.adminPages) {
+			final loader = page.loader;
+			if (loader != null) {
+				result.push({loader: loader, parameters: loader.settings});
+			}
+			for (action in page.actions) {
+				final formName = action.handler.attributesName;
+				final form:Array<PluginSettingsParameter> = formName == null ? [] : [{name: formName, className: action.form}];
+				result.push({loader: action.handler, parameters: form.concat(action.handler.settings)});
 			}
 		}
 		return result;

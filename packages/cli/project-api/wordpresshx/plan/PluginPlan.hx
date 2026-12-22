@@ -73,6 +73,9 @@ typedef PluginPlan = {
 		in this order.
 	**/
 	final notices:Array<PluginAdminNotice>;
+
+	/** The admin pages whose body is server HXX, in declared order, each with the actions its forms run. */
+	final adminPages:Array<PluginAdminPage>;
 }
 
 /**
@@ -814,7 +817,11 @@ typedef PluginLoader = {
 	final className:String;
 	final methodName:String;
 
-	/** The name of its parameter that takes the block's attributes record first, or null when it takes none; always null for an intro's loader. */
+	/**
+		The name of its parameter that takes the block's attributes record
+		first, or an admin action's form object; null when it takes none, and
+		always null for the loader of an intro or an admin page.
+	**/
 	final attributesName:Null<String>;
 
 	/** The settings objects it takes after the attributes record, in order. */
@@ -874,6 +881,59 @@ typedef PluginAdminNotice = {
 	final screens:Array<String>;
 
 	final location:PluginSourceRange;
+}
+
+/**
+	One admin page below the Tools menu, whose body is server HXX. WordPress
+	registers it with `add_management_page()` and refuses it to a user
+	without `capability`; the page method checks the capability again,
+	prints the heading, the result of the action that the user just ran, and
+	the body.
+**/
+typedef PluginAdminPage = {
+	/** The menu slug: the plugin slug and the words of the body's class name (`PluginPlanRules.classSlug`). */
+	final slug:String;
+
+	/** The heading, the browser title and the menu entry. */
+	final title:String;
+
+	/** The capability that opens the page and runs its actions, checked with `current_user_can()`. */
+	final capability:String;
+
+	/** The markup-package function of the page's body: it takes what `loader` returns, then its settings objects (`parameters` is empty). */
+	final body:PluginHookCallback;
+
+	/** The function that reads what the body shows, or null when the body takes only settings. */
+	final loader:Null<PluginLoader>;
+
+	final actions:Array<PluginAdminAction>;
+	final location:PluginSourceRange;
+}
+
+/**
+	What one form of an admin page runs. WordPress fires
+	`admin_post_<name>` for a logged-in user who sends the form to
+	`admin-post.php`; the generated method checks the form's nonce, the
+	page's capability and every submitted field before it calls `handler`,
+	keeps the answer for the user's next view of the page, and redirects
+	there.
+**/
+typedef PluginAdminAction = {
+	/** The action and nonce name: the plugin slug and the words of the form class's name (`PluginPlanRules.classSlug`). */
+	final name:String;
+
+	/** The form class, whose fields the form sends. */
+	final form:String;
+
+	/** The fields of the form class in declaration order, each `HookString`, `HookInt` or `HookBool`. */
+	final fields:Array<PluginHookParameter>;
+
+	/**
+		The private-runtime function that the form runs: `attributesName` is
+		its parameter for the form object, and `result` the type and message
+		of the notice that the page then shows (`PluginPlanRules.ACTION_RESULT`).
+	**/
+	final handler:PluginLoader;
 }
 
 /** The type of an admin notice, as `wp_admin_notice()` names it; core gives each its own color. */

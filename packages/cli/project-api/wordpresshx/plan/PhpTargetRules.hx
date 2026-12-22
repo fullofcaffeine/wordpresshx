@@ -398,6 +398,45 @@ final class PhpTargetRules {
 		return "notice_" + PluginPlanRules.noticeName(methodName).split("-").join("_");
 	}
 
+	/** The adapter method that registers every admin page, on `admin_menu`. */
+	public static inline final ADMIN_PAGES_METHOD = "register_admin_pages";
+
+	/** The adapter method that prints one admin page. */
+	public static function adminPageMethod(slug:String):String {
+		return "admin_page_" + slug.split("-").join("_");
+	}
+
+	/** The private adapter method that calls an admin page's loader and rebuilds its result. */
+	public static function adminPageLoadMethod(slug:String):String {
+		return "load_" + adminPageMethod(slug);
+	}
+
+	/** The adapter method that WordPress calls on `admin_post_<name>`. */
+	public static function adminActionMethod(name:String):String {
+		return "admin_action_" + name.split("-").join("_");
+	}
+
+	/** The private adapter method that calls an admin action's function with checked values. */
+	public static function adminActionRunMethod(name:String):String {
+		return "run_" + adminActionMethod(name);
+	}
+
+	/** The adapter methods generated for a plugin's admin pages, given each page's slug, whether it has a loader, and its actions' names. */
+	public static function adminPageMethods(pages:Array<{slug:String, loads:Bool, actions:Array<String>}>):Array<String> {
+		final names = pages.length == 0 ? [] : [ADMIN_PAGES_METHOD];
+		for (page in pages) {
+			names.push(adminPageMethod(page.slug));
+			if (page.loads) {
+				names.push(adminPageLoadMethod(page.slug));
+			}
+			for (action in page.actions) {
+				names.push(adminActionMethod(action));
+				names.push(adminActionRunMethod(action));
+			}
+		}
+		return names;
+	}
+
 	/** The private adapter method that calls a settings page intro's loader and rebuilds its result. */
 	public static function introLoadMethod(slug:String):String {
 		return "load_" + slug.split("-").join("_");

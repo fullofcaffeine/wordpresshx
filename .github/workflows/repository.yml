@@ -467,9 +467,9 @@ jobs:
       - name: Test Haxe-first site and plugin production
         if: matrix.lane == 'scaffold-core'
         run: bash scripts/scaffold/test-production.sh core
-      - name: Test plugin REST and settings lanes
+      - name: Test plugin REST, settings and admin page lanes
         if: matrix.lane == 'plugins-rest-settings'
-        run: bash scripts/scaffold/test-production.sh rest settings
+        run: bash scripts/scaffold/test-production.sh rest settings admin
       # The block lane takes five to seven minutes on its own.
       - name: Test the plugin block lane
         if: matrix.lane == 'plugins-blocks'
