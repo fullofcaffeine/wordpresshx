@@ -433,6 +433,13 @@ class PluginPlanReader {
 			if (owner != null && owner != callback.identity()) {
 				invalid(label + " shares one PHP adapter method name with " + owner);
 			}
+			// The adapter of PostTypes.afterSave runs its method only with the WP_Post that wp_after_insert_post passes.
+			if (plan.afterSavePostType(callback) != null) {
+				invalid(label
+					+ " is also a callback of PostTypes.afterSave, whose adapter runs it only with the post that "
+					+ PluginPlanRules.AFTER_SAVE_HOOK
+					+ " passes");
+			}
 			adapterMethods.set(adapterMethod, callback.identity());
 		}
 		if (lifecycle.keepDataOnUninstall && plan.settingsPages.length == 0) {

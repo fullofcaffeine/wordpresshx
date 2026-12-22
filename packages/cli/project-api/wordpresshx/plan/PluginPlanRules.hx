@@ -193,8 +193,9 @@ final class PluginPlanRules {
 		The positions, from 0, of the arguments of a contract that a callback
 		taking `taken` of them receives: the first `taken` arguments that are
 		neither `ContractSkipped` nor `ContractPostOfType`. WordPress passes the
-		callback's adapter every argument up to the last of these, or up to a
-		`ContractPostOfType` argument after them (its `accepted_args`).
+		callback's adapter every argument up to the last of these (its
+		`accepted_args`); `PluginPlanTools.hookArguments` adds a
+		`ContractPostOfType` argument after them.
 	**/
 	public static function takenArguments(contract:Array<PluginContractParameter>, taken:Int):Array<Int> {
 		final positions:Array<Int> = [];

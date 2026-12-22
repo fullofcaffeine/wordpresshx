@@ -3824,10 +3824,10 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "AfterSaveArgumentsDiffer": (
         12,
         "Tasks.onSaveFlag",
-        "WPHX7122: `negative.content.Tasks.onSaveFlag` is registered on `PostTypes.saved(Task)` and `PostTypes.afterSave(Task)`, "
-        "and the generated plugin calls each method in one way, which on `PostTypes.afterSave` checks the post's type. Fix: "
-        "Register a second method on `PostTypes.afterSave(Task)`, such as `Tasks.onSaveFlagAfterSave(postId:Int, update:Bool)`, "
-        "that calls `Tasks.onSaveFlag(postId, update)`.",
+        "WPHX7122: `negative.content.Tasks.onSaveFlag` is registered on `PostTypes.saved(Task)` and `PostTypes.afterSave(Task)`; "
+        "the generated plugin calls each method in one way, and on `PostTypes.afterSave` it runs the method only for "
+        "posts of one type. Fix: Register a second method on `PostTypes.afterSave(Task)`, such as "
+        "`Tasks.onSaveFlagAfterSave(postId:Int, update:Bool)`, that calls `Tasks.onSaveFlag(postId, update)`.",
     ),
     "AfterSaveRestArgumentsDiffer": (
         12,
@@ -3843,9 +3843,43 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         12,
         "Tasks.onAfterSave",
         "WPHX7122: `negative.content.Tasks.onAfterSave` is registered on `PostTypes.afterSave(Task)` and "
-        "`PostTypes.afterSave(Post)`, and the generated plugin calls each method in one way, which on `PostTypes.afterSave` "
-        "checks the post's type. Fix: Register a second method on `PostTypes.afterSave(Post)`, such as "
-        "`Tasks.onAfterSaveForPost(postId:Int, update:Bool)`, that calls `Tasks.onAfterSave(postId, update)`.",
+        "`PostTypes.afterSave(Post)`; the generated plugin calls each method in one way, and on `PostTypes.afterSave` it "
+        "runs the method only for posts of one type. Fix: Register a second method on `PostTypes.afterSave(Post)`, such "
+        "as `Tasks.onAfterSaveForPost(postId:Int, update:Bool)`, that calls `Tasks.onAfterSave(postId, update)`.",
+    ),
+    # The same post type twice at one priority is the one entry WordPress keeps.
+    "AfterSaveTwice": (
+        12,
+        "Hook.action(PostTypes.afterSave(Task), Tasks.onAfterSave)",
+        "WPHX7102: `negative.content.Tasks.onAfterSave` is already registered on `wp_after_insert_post` at priority `10`; WordPress "
+        "keeps one entry per callback and priority. Fix: Remove this registration of `negative.content.Tasks.onAfterSave`.",
+    ),
+    # wp_after_insert_post for every post type (CoreHooks) and for one: the second needs its own method.
+    "AfterSaveCoreHooks": (
+        13,
+        "Tasks.onSave",
+        "WPHX7122: `negative.content.Tasks.onSave` is registered on `CoreHooks.wpAfterInsertPost` and `PostTypes.afterSave(Task)`; "
+        "the generated plugin calls each method in one way, and on `PostTypes.afterSave` it runs the method only for "
+        "posts of one type. Fix: Register a second method on `PostTypes.afterSave(Task)`, such as "
+        "`Tasks.onSaveAfterSave(postId:Int)`, that calls `Tasks.onSave(postId)`.",
+    ),
+    # Activation passes only the network-wide flag, and uninstall.php nothing: the adapter that waits for the post
+    # would never run the method.
+    "AfterSaveLifecycle": (
+        11,
+        "Tasks.rebuild",
+        "WPHX7122: `negative.content.Tasks.rebuild` is a lifecycle callback and registered on `PostTypes.afterSave(Task)`; the "
+        "generated plugin calls each method in one way, and on `PostTypes.afterSave` it runs the method only with the "
+        "post that `wp_after_insert_post` passes. Fix: Register a second method on `PostTypes.afterSave(Task)`, such as "
+        "`Tasks.rebuildAfterSave()`, that calls `Tasks.rebuild()`.",
+    ),
+    # A method on the saved action after the REST saved action gets a second method named after `saved`.
+    "RestSavedThenSaved": (
+        12,
+        "Tasks.onSave",
+        "WPHX7122: `negative.content.Tasks.onSave` is registered on `PostTypes.restSaved(Task)` and `PostTypes.saved(Task)`, which "
+        "pass the post in different forms (a `WP_Post`, an ID). Fix: Register a second method on `PostTypes.saved(Task)`, such as "
+        "`Tasks.onSaveSaved(postId:Int)`, that calls `Tasks.onSave(postId)`.",
     ),
     # Posts.find, Posts.list and Terms.forPost (TypedReadMacros) name a post type and a taxonomy by class.
     # A read typed before WordPress.plugin is checked after typing, one typed after it at once; both

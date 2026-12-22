@@ -5,16 +5,16 @@
   "editor": [
     {
       "endColumn": 25,
-      "endLine": 42,
+      "endLine": 43,
       "kind": "metaPanel",
       "name": "hook_tracer_task",
       "sourcePath": "src/fixture/content/Site.hx",
       "startColumn": 21,
-      "startLine": 42
+      "startLine": 43
     }
   ],
   "endColumn": 4,
-  "endLine": 47,
+  "endLine": 48,
   "hookContracts": [
     {
       "hook": "save_post_hook_tracer_task",
@@ -67,6 +67,16 @@
         {
           "name": "creating",
           "type": "Bool"
+        }
+      ]
+    },
+    {
+      "hook": "wp_after_insert_post",
+      "kind": "action",
+      "parameters": [
+        {
+          "name": "postId",
+          "type": "Int"
         }
       ]
     }
@@ -215,6 +225,29 @@
       "hook": "wp_after_insert_post",
       "kind": "action",
       "postType": "post",
+      "priority": 10
+    },
+    {
+      "callback": {
+        "className": "fixture.content.Tasks",
+        "endColumn": 54,
+        "endLine": 23,
+        "methodName": "onAnySave",
+        "parameters": [
+          {
+            "name": "postId",
+            "type": "Int"
+          }
+        ],
+        "returnType": "Void",
+        "settings": [],
+        "sourcePath": "src/fixture/content/Tasks.hx",
+        "startColumn": 2,
+        "startLine": 23
+      },
+      "hook": "wp_after_insert_post",
+      "kind": "action",
+      "postType": null,
       "priority": 10
     }
   ],

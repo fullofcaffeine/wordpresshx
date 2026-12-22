@@ -639,8 +639,10 @@ Decision:
   a published post, both of the type `revision`, do not run the callback.
 - `wphx` accepts a post type only on `wp_after_insert_post`, for a post type
   of the plugin, `post` or `page`. One adapter serves each callback, so a
-  callback registered for two post types, or on `afterSave` and another
-  hook, is the compile error `WPHX7122`, which suggests a second method.
+  callback registered for two post types, on `afterSave` and another hook,
+  or on `afterSave` and as a lifecycle callback (which WordPress calls
+  without the post), is the compile error `WPHX7122`, which suggests a
+  second method.
 - The post before the save is not offered. It is a `WP_Post` whose fields
   are the old ones but whose meta and terms, read through it, are the new
   ones; a typed form waits for object arguments (`wordpresshx-khj.1.31`).
@@ -655,15 +657,19 @@ no new contract; the generated adapters compared with a reviewed copy and run
 against stand-ins on PHP 7.4 and 8.4, where a post of another type and a
 revision are skipped without a report and a plain object, a text flag and a
 missing `WP_Post` are reported) and `scripts/scaffold/test-plugin-content.py`,
-which in WordPress 7.0 reads `accepted_args` 3 on `wp_after_insert_post` and
-nothing on the per-type actions; sees one run per REST create and update and
+which in WordPress 7.0 reads `accepted_args` 3 on `wp_after_insert_post` for
+the callbacks with the flag, 2 for one without parameters and 1 for the
+`CoreHooks` contract next to them, and nothing on the per-type actions; sees
+one run per REST create and update and
 per `wp_insert_post` and `wp_update_post` from PHP, with `update` false, then
 true, after the request's terms and meta; a run for the auto-draft of Add
 New; no run of a task callback for a core post, from REST or PHP; one run of
-a `PostTypes.afterSave(Post)` callback for a REST update of a post that also
-saves a revision; and refuses rewritten plans that give a registration a post
-type that is not the plugin's, `post` or `page`, put a post type on another
-hook, or drop it.
+a `PostTypes.afterSave(Post)` callback, and two of the `CoreHooks` one, for a
+REST update of a post that also saves a revision; and refuses rewritten plans
+that give a registration a post type that is not the plugin's, `post` or
+`page`, put a post type on another hook, drop it, turn the registration into
+a filter, register one callback for two post types or as the activation
+callback, or put `PostOfType` in a contract.
 
 ## Follow-up beads
 

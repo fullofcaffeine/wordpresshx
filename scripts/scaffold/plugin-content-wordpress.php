@@ -166,6 +166,8 @@ if ($mode === 'registered') {
         'noteRestSave' => $accepted("rest_after_insert_{$post_type}", 'noteRestSave'),
         'noteAfterSave' => $accepted('wp_after_insert_post', 'noteAfterSave'),
         'notePostSave' => $accepted('wp_after_insert_post', 'notePostSave'),
+        'countAfterSave' => $accepted('wp_after_insert_post', 'countAfterSave'),
+        'countAnySave' => $accepted('wp_after_insert_post', 'countAnySave'),
         // Not on the per-type save actions: WordPress has no per-type wp_after_insert_post.
         'afterSaveOnTypeHooks' => $accepted("save_post_{$post_type}", 'noteAfterSave') !== null
             || $accepted("rest_after_insert_{$post_type}", 'noteAfterSave') !== null

@@ -19,4 +19,6 @@ final class Tasks {
 	public static function onAfterSave(postId:Int, update:Bool):Void {}
 
 	public static function countPostSave():Void {}
+
+	public static function onAnySave(postId:Int):Void {}
 }

@@ -31,4 +31,6 @@ final class Tasks {
 	public static function onSaveFlag(postId:Int, flag:Bool):Void {}
 
 	public static function onAfterSave(postId:Int, update:Bool):Void {}
+
+	public static function rebuild():Void {}
 }

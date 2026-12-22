@@ -11,7 +11,7 @@ import wordpresshx.WordPress;
 	singular name of its own and a hierarchy. Two taxonomies: `Topic`,
 	hierarchical, with its plural, on `Task` and core's posts, and `Label`,
 	flat, with a name of its own, on `Note`. Save callbacks: one after a task
-	and a page is saved, one with the update flag, one after a REST save, one after every save of a task, and one that takes nothing after every save of a core post; a meta panel for `Task` (two controls of its own, the priority hidden).
+	and a page is saved, one with the update flag, one after a REST save, one after every save of a task, one that takes nothing after every save of a core post, and one for every post type on the same action; a meta panel for `Task` (two controls of its own, the priority hidden).
 **/
 final class Site {
 	public static final definition = WordPress.plugin({
@@ -36,7 +36,8 @@ final class Site {
 			Hook.action(PostTypes.saved(Task), Tasks.noteSave),
 			Hook.action(PostTypes.restSaved(Task), Tasks.onRestSave),
 			Hook.action(PostTypes.afterSave(Task), Tasks.onAfterSave),
-			Hook.action(PostTypes.afterSave(Post), Tasks.countPostSave)
+			Hook.action(PostTypes.afterSave(Post), Tasks.countPostSave),
+			Hook.action(wordpresshx.CoreHooks.wpAfterInsertPost, Tasks.onAnySave)
 		],
 		editor: [
 			Editor.metaPanel(Task, {

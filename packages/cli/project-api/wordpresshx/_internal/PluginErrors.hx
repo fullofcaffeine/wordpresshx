@@ -336,7 +336,7 @@ final class PluginErrors {
 		"Pass the public static method that WordPress calls as the second argument, such as `{example}`");
 
 	public static final CallbackArgumentsDiffer = entry2("WPHX7122",
-		"A callback is registered on two hooks that pass its parameters from different places or, on `PostTypes.afterSave`, for posts of another type, and the generated plugin calls each method in one way",
+		"A callback is registered on two hooks that pass its parameters from different places, or on `PostTypes.afterSave` and another hook, post type or lifecycle option, and the generated plugin calls each method in one way",
 		"Register a second method on `{hook}`, such as {method}");
 
 	public static final FlagNamedOpposite = entry2("WPHX7123",
