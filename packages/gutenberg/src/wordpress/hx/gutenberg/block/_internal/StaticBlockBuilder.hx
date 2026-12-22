@@ -95,15 +95,17 @@ class StaticBlockBuilder {
 		];
 		final metadata = BlockOptions.registeredDraft(blockProfile(options.pos), currentAttributes, metadataFields, options.pos);
 		final edit = fields.get("edit");
-		final save = fields.get("save");
+		final written = fields.get("save");
 		validateView(edit, "wordpress.hx.gutenberg.block.EditProps", currentOwner, "edit", "WPX6112");
-		validateView(save, "wordpress.hx.gutenberg.block.SaveProps", currentOwner, "save", "WPX6113");
-		SaveEffects.record(save, name, null);
+		// Typed once: the effect check reads this code, and the registration runs it.
+		final typedSave = Context.typeExpr(written);
+		validateViewType(typedSave.t, written.pos, "wordpress.hx.gutenberg.block.SaveProps", currentOwner, "save", "WPX6113");
+		final save = SaveEffects.record(typedSave, written.pos, name, null);
 		final deprecationsExpression = fields.exists("deprecations") ? fields.get("deprecations") : macro @:pos(options.pos) [];
 		final deprecations = parseDeprecations(deprecationsExpression, currentOwner, name);
 		final transformsExpression = fields.get("transforms");
 		final transforms = transformsExpression == null ? [] : BlockTransforms.parse(transformsExpression, currentOwner);
-		addPlan(name, metadata, currentAttributes, deprecations, transforms, false, currentOwner, staticFunctionPath(save), options.pos);
+		addPlan(name, metadata, currentAttributes, deprecations, transforms, false, currentOwner, typedStaticFunctionPath(typedSave), options.pos);
 
 		final nativeDeprecations:Array<Expr> = [for (deprecation in deprecations) nativeDeprecation(deprecation)];
 		final nativeArray:Expr = {expr: EArrayDecl(nativeDeprecations), pos: deprecationsExpression.pos};
@@ -123,10 +125,11 @@ class StaticBlockBuilder {
 				]),
 				pos: transformsExpression.pos
 			};
-			return macro @:pos(options.pos) wordpress.hx.gutenberg.block._internal.StaticBlockRuntime.registerTransforming($v{name}, $edit, $save,
-				$nativeArray, $from, $to);
+			return macro @:pos(options.pos) @:privateAccess wordpress.hx.gutenberg.block._internal.StaticBlockRuntime.registerTransforming($v{name}, $edit,
+				$save, $nativeArray, $from, $to);
 		}
-		return macro @:pos(options.pos) wordpress.hx.gutenberg.block._internal.StaticBlockRuntime.register($v{name}, $edit, $save, $nativeArray);
+		return macro @:pos(options.pos) @:privateAccess wordpress.hx.gutenberg.block._internal.StaticBlockRuntime.register($v{name}, $edit, $save,
+			$nativeArray);
 	}
 
 	/**
@@ -230,22 +233,27 @@ class StaticBlockBuilder {
 				Context.error('WPX6114: deprecation version ${version} must be unique semantic version text.', fields.get("version").pos);
 			}
 			versions.set(version, true);
-			final save = fields.get("save");
-			final migrate = fields.get("migrate");
-			final isEligible = fields.get("isEligible");
-			validateView(save, "wordpress.hx.gutenberg.block.SaveProps", oldOwner, "deprecated save", "WPX6115");
-			SaveEffects.record(save, block, version);
-			validateMigration(migrate, oldOwner, currentOwner);
-			SaveEffects.recordMigration(migrate, block, version);
-			if (isEligible != null) {
-				validateEligibility(isEligible, oldOwner);
-				SaveEffects.recordEligibility(isEligible, block, version);
+			final written = fields.get("save");
+			final writtenMigrate = fields.get("migrate");
+			final writtenEligibility = fields.get("isEligible");
+			// Each callback is typed once: the effect check reads this code, and the registration runs it.
+			final typedSave = Context.typeExpr(written);
+			validateViewType(typedSave.t, written.pos, "wordpress.hx.gutenberg.block.SaveProps", oldOwner, "deprecated save", "WPX6115");
+			final save = SaveEffects.record(typedSave, written.pos, block, version);
+			final typedMigrate = Context.typeExpr(writtenMigrate);
+			validateMigration(typedMigrate.t, writtenMigrate.pos, oldOwner, currentOwner);
+			final migrate = SaveEffects.recordMigration(typedMigrate, writtenMigrate.pos, block, version);
+			var isEligible:Null<Expr> = null;
+			if (writtenEligibility != null) {
+				final typedEligibility = Context.typeExpr(writtenEligibility);
+				validateEligibility(typedEligibility.t, writtenEligibility.pos, oldOwner);
+				isEligible = SaveEffects.recordEligibility(typedEligibility, writtenEligibility.pos, block, version);
 			}
 			result.push({
 				version: version,
 				attributes: oldAttributes,
 				save: save,
-				savePath: staticFunctionPath(save),
+				savePath: typedStaticFunctionPath(typedSave),
 				migrate: migrate,
 				isEligible: isEligible,
 				position: entry.pos
@@ -272,7 +280,12 @@ class StaticBlockBuilder {
 	}
 
 	static function validateView(expression:Expr, propsPath:String, attributesOwner:ClassType, label:String, code:String):Void {
-		final type = Context.follow(Context.typeof(expression));
+		validateViewType(Context.typeof(expression), expression.pos, propsPath, attributesOwner, label, code);
+	}
+
+	static function validateViewType(viewType:Type, position:Position, propsPath:String, attributesOwner:ClassType, label:String, code:String):Void {
+		final expression = {pos: position};
+		final type = Context.follow(viewType);
 		final signature = switch type {
 			case TFun(arguments, result) if (arguments.length == 1): {argument: arguments[0].t, result: result};
 			case _:
@@ -287,8 +300,9 @@ class StaticBlockBuilder {
 		}
 	}
 
-	static function validateMigration(expression:Expr, oldOwner:ClassType, currentOwner:ClassType):Void {
-		final type = Context.follow(Context.typeof(expression));
+	static function validateMigration(migrateType:Type, position:Position, oldOwner:ClassType, currentOwner:ClassType):Void {
+		final expression = {pos: position};
+		final type = Context.follow(migrateType);
 		switch type {
 			case TFun(arguments, result) if (arguments.length == 1):
 				if (!sameOwner(arguments[0].t, oldOwner) || !sameOwner(result, currentOwner)) {
@@ -300,8 +314,9 @@ class StaticBlockBuilder {
 		}
 	}
 
-	static function validateEligibility(expression:Expr, oldOwner:ClassType):Void {
-		final type = Context.follow(Context.typeof(expression));
+	static function validateEligibility(eligibilityType:Type, position:Position, oldOwner:ClassType):Void {
+		final expression = {pos: position};
+		final type = Context.follow(eligibilityType);
 		switch type {
 			case TFun(arguments, result) if (arguments.length == 1):
 				if (!sameOwner(arguments[0].t, oldOwner) || !exactBool(result)) {
@@ -448,13 +463,8 @@ class StaticBlockBuilder {
 	}
 
 	/** `pack.Class.method` for a view written as a static function's name; empty for another expression, such as a function literal. */
-	static function staticFunctionPath(expression:Expr):String {
-		final typed = try {
-			Context.typeExpr(expression);
-		} catch (_:Error) {
-			null;
-		};
-		return switch typed == null ? null : typed.expr {
+	static function typedStaticFunctionPath(typed:TypedExpr):String {
+		return switch typed.expr {
 			case TField(_, FStatic(owner, field)): owner.get().pack.concat([owner.get().name, field.get().name]).join(".");
 			case _: "";
 		};

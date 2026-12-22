@@ -538,9 +538,12 @@ The check reads the current save view, the save view, `migrate` and
 
 - the functions they call and the components they render;
 - the functions they pass as values, such as a `sort` comparator;
-- the constructors of the objects they make with `new`;
+- the constructors of the objects they make with `new`, and the
+  initializers of those objects' fields, which Haxe moves into the
+  constructor;
 - the initializers of the `static final` fields they read;
-- the overrides of the methods they call on an instance;
+- the overrides of the methods they call on an instance, and, for a value
+  seen through a structure type, the method of the class that made it;
 - `hasNext` and `next` of a `for` loop over a class;
 - `toString` of an object that they join to a string or pass to
   `Std.string`.
@@ -548,7 +551,9 @@ The check reads the current save view, the save view, `migrate` and
 Property accessors (`get_` and `set_`), `@:op` operators, `@:from` and `@:to`
 conversions and `using` extensions are calls in the typed code, and inline
 functions and macros are already expanded there, so the check reads them as
-they run.
+they run. The builder types a save view once and registers that typed code,
+so a macro in a save view written in place cannot expand one way for the
+check and another way for the browser.
 
 That code may:
 
@@ -560,7 +565,8 @@ That code may:
 - write its locals, and the objects that it made during the call: array and
   object literals, `new`, the copies that `copy`, `slice`, `map`, `filter`,
   `concat` and `split` return, and what a project function returns when it
-  always returns one of these;
+  always returns one of these; a function that the call passes such an
+  object may write it too;
 - call the project's Haxe functions that keep to the same rules;
 - call these functions of Haxe 4.3.7: the methods of `String`; the methods of
   `Array`, where the ones that change the array (`push`, `pop`, `shift`,
@@ -589,8 +595,8 @@ Format.hx:9: characters 17-21 : WPX6122: The save view `Main.save` calls `Format
 | reads a variable of the code around a function literal | Write the save view as a static function, and read the value from `props.attributes`. |
 | changes an array or an object that it did not make, such as `props.attributes.tags.sort(...)` | Change a copy made in the function, such as `values.copy()`. |
 | reads a static `var` | Make it a `static final` of a type that cannot change, or a block attribute. |
-| reads a `static final` whose type lets other code change it (`Array`, `Map`, a class with a `var` field) | Give it a type that cannot change, such as `haxe.ds.ReadOnlyArray<String>`. |
-| calls a function that a static field holds, which may keep state between saves | Call a static function by name. |
+| reads a `static final` whose type lets other code change it (`Array`, `Map`, a class with a `var` field, or a class with a subclass that has one) | Give it a type that cannot change, such as `haxe.ds.ReadOnlyArray<String>`. |
+| calls or renders a function that a static field holds, which may keep state between saves | Call a static function by name. |
 | calls `Math.random` | Choose the value in the edit view and keep it in a block attribute. |
 | reads `Date`: the clock or the time zone | Store the date in a block attribute from the edit view. |
 | calls `Math.pow`, `exp`, `log` or a trigonometric function, whose results browsers may round differently | Compute the value in the edit view and keep it in a block attribute. |
@@ -600,12 +606,13 @@ Format.hx:9: characters 17-21 : WPX6122: The save view `Main.save` calls `Format
 | translates its text | Make the text the default of a block attribute, and print that attribute in the save view. |
 | calls `trace` | Remove the `trace` call. |
 | calls an extern, also one with `@:native` | Call it in the edit view and keep the result in a block attribute. |
+| is itself an extern function | Write the save view as a Haxe function. |
 | uses `js.Browser` or `js.Syntax`, also through a function that Haxe writes as JavaScript text, such as `Math.isNaN`, `Math.isFinite`, `Std.parseFloat` and `Std.isOfType` | Do it in the edit view, and keep the result in a block attribute. |
 | calls a `dynamic` function | Remove `dynamic` from the function. |
 | calls a method through an interface | Call the method on a class type. |
 | calls a function held in a value that it did not make, such as a callback prop | Call a named function instead. |
-| loops over an iterator type, such as `Iterator<T>` or a `Map` | Loop over an `Array`. |
-| turns into text a structure, an enum, an array or an object without `toString` | Build the text from its fields. |
+| loops over an iterator type, such as `Iterator<T>`, a type parameter or a `Map` | Loop over an `Array`. |
+| turns into text, also with `Array.join`, a structure, an enum, a type parameter or an object without `toString` | Build the text from its fields. |
 | renders an editor component, such as `<PlainText>` | Use HTML elements and your own components in a save view. |
 | is not a static function or a function written in place | Pass a static function by name, as `save: Views.save`. |
 
@@ -628,10 +635,12 @@ What this proves, and what it does not:
   their specification; and that code elsewhere does not change a value that
   a save view reads through an unchecked conversion (`cast`), `untyped` code
   or reflection, which this repository's rules forbid, or replace a module of
-  the Haxe standard library on its class path. Nor that `isEligible` gets the
-  type it declares: WordPress passes it the attributes of the block comment as
-  stored, unchecked and without the attributes read from the HTML, not the
-  old attributes (`wordpresshx-g5.7`).
+  the Haxe standard library on its class path. A block that other code
+  registers, such as with an extern of `registerBlockType`, is not checked;
+  the registration that `StaticBlock.register` writes is private to it. Nor
+  that `isEligible` gets the type it declares: WordPress passes it the
+  attributes of the block comment as stored, unchecked and without the
+  attributes read from the HTML, not the old attributes (`wordpresshx-g5.7`).
 - **Separate claims.** `EditProps` and `SaveProps` keep the editor setter out
   of save code. The SDK-061 gate replays the native bytes of its fixture. The
   effect check covers the code of every save view, `migrate` and

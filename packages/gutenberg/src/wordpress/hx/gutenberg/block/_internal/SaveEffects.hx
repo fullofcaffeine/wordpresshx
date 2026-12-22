@@ -64,6 +64,15 @@ private enum Effect {
 	EditorComponent(name:String);
 }
 
+/** Where a value that the call made comes from. */
+private enum Origin {
+	/** An object literal, whose function fields are checked where they are written. */
+	Literal;
+
+	/** `new C(...)`: its methods are those of the class. */
+	Made(owner:ClassType);
+}
+
 /** The state of one function being checked. */
 private typedef Scope = {
 	/** Locals declared in the function, in the functions written inside it included. */
@@ -71,6 +80,9 @@ private typedef Scope = {
 
 	/** Locals that only ever hold a value made during the call. */
 	final fresh:Map<Int, Bool>;
+
+	/** Every value assigned to each local; a parameter's is the function itself. */
+	final values:Map<Int, Array<TypedExpr>>;
 
 	/** Whether `this` was made during the call: in a constructor run by `new`, or a method called on such a value. */
 	final thisFresh:Bool;
@@ -99,10 +111,12 @@ private typedef Scope = {
 
 	What: after typing, every function the save view can run is checked:
 	the functions it calls, the components it renders, the functions it
-	passes as values, the constructors of what it makes with `new`, the
-	initializers of the static fields it reads, the overrides of the methods
-	it calls, the `hasNext` and `next` of the loops it runs, and the
-	`toString` of the objects it turns into text. Property accessors,
+	passes as values, the constructors of what it makes with `new` and the
+	initializers of their fields, the initializers of the static fields it
+	reads, the overrides of the methods it calls, the methods of a class
+	instance it calls through a structure, the `hasNext` and `next` of the
+	loops it runs, and the `toString` of the objects it turns into text,
+	also the elements that `Array.join` joins. Property accessors,
 	operator overloads, implicit conversions and `using` extensions are
 	calls in the typed tree, and inline functions and macros are already
 	expanded there, so they are checked as written. A function may write its
@@ -116,11 +130,13 @@ private typedef Scope = {
 	function, a call through an interface, a function held in a value the
 	call did not make, and a loop over an iterator type is refused.
 
-	How: one walk of the typed tree per function, memoized by function. A
+	How: one walk of the typed tree per function, memoized by function, by
+	whether `this` was made during the call, and by which arguments were. A
 	local is fresh when every value assigned to it is fresh (a greatest
-	fixed point over the function's assignments). The first finding stops
-	the compile, at the expression that has the effect, with the calls that
-	lead there.
+	fixed point over the function's assignments). The builder types each
+	save view once and registers the code it recorded here, so the check
+	reads what runs. The first finding stops the compile, at the expression
+	that has the effect, with the calls that lead there.
 
 	Not covered: termination, exceptions, what the listed functions do
 	beyond their specification, and code elsewhere that changes a value
@@ -267,27 +283,30 @@ class SaveEffects {
 	static var current:Null<SaveRoot> = null;
 
 	/**
-		Records the save view `expression` for the check after typing. It must
-		name a static function or be a function written in place: other
-		expressions run once, when the block is registered, and may return a
-		function that keeps state between saves.
+		Records the save view `view`, typed once by the builder, for the check
+		after typing, and returns the expression to register: that same typed
+		code, so that what runs is what the check reads. It must name a static
+		Haxe function or be a function written in place: other expressions run
+		once, when the block is registered, and may return a function that keeps
+		state between saves.
 	**/
-	public static function record(expression:Expr, block:String, deprecation:Null<String>):Void {
-		add(expression, Save, block, deprecation == null ? "" : ' of deprecation ${deprecation}');
+	public static function record(view:TypedExpr, position:Position, block:String, deprecation:Null<String>):Expr {
+		return add(view, position, Save, block, deprecation == null ? "" : ' of deprecation ${deprecation}');
 	}
 
 	/** Records the `migrate` of deprecation `version`, as `record` does a save view. */
-	public static function recordMigration(expression:Expr, block:String, version:String):Void {
-		add(expression, Migrate, block, ' of deprecation ${version}');
+	public static function recordMigration(view:TypedExpr, position:Position, block:String, version:String):Expr {
+		return add(view, position, Migrate, block, ' of deprecation ${version}');
 	}
 
 	/** Records the `isEligible` of deprecation `version`, as `record` does a save view. */
-	public static function recordEligibility(expression:Expr, block:String, version:String):Void {
-		add(expression, Eligible, block, ' of deprecation ${version}');
+	public static function recordEligibility(view:TypedExpr, position:Position, block:String, version:String):Expr {
+		return add(view, position, Eligible, block, ' of deprecation ${version}');
 	}
 
-	static function add(expression:Expr, role:Role, block:String, of:String):Void {
-		final typed = unwrap(Context.typeExpr(expression));
+	static function add(view:TypedExpr, position:Position, role:Role, block:String, of:String):Expr {
+		final typed = unwrap(view);
+		final expression = {pos: position};
 		final noun = callback(role);
 		final example = switch role {
 			case Save: "save: Views.save";
@@ -295,6 +314,10 @@ class SaveEffects {
 			case Eligible: "isEligible: Views.isEligible";
 		};
 		switch typed.expr {
+			case TField(_, FStatic(owner, field)) if (owner.get().isExtern || field.get().isExtern):
+				fail(code(role),
+					'The ${noun} `${path(owner.get())}.${field.get().name}`${of} is an extern function, whose code the compiler cannot see. Fix: Write it as a Haxe function.',
+					expression.pos);
 			case TField(_, FStatic(owner, field)):
 				final name = '${path(owner.get())}.${field.get().name}';
 				switch field.get().kind {
@@ -316,6 +339,7 @@ class SaveEffects {
 					'The ${noun}${of} of `${block}` is not a static function or a function written in place, so the compiler cannot see the code that runs. Fix: Pass a static function by name, as `${example}`.',
 					expression.pos);
 		}
+		return Context.storeTypedExpr(view);
 	}
 
 	static function code(role:Role):String {
@@ -366,18 +390,21 @@ class SaveEffects {
 			switch root.code {
 				case StaticFunction(owner, field):
 					final body = field.get().expr();
-					if (body != null) {
-						walkFunction(body, false, owner.get(), []);
+					if (body == null) {
+						fail(code(root.role), '${root.label} has no code that the compiler can see. ${reason(root.role)} Fix: Write it as a Haxe function.',
+							field.get().pos);
+					} else {
+						walkFunction(body, false, owner.get(), [], []);
 					}
 				case Literal(code):
-					walkFunction(code, false, null, []);
+					walkFunction(code, false, null, [], []);
 			}
 		}
 		current = null;
 	}
 
-	static function walkFunction(body:TypedExpr, thisFresh:Bool, owner:Null<ClassType>, hops:Array<String>):Void {
-		walk(body, scopeOf(body, thisFresh, owner, hops));
+	static function walkFunction(body:TypedExpr, thisFresh:Bool, owner:Null<ClassType>, hops:Array<String>, freshParameters:Array<Bool>):Void {
+		walk(body, scopeOf(body, thisFresh, owner, hops, freshParameters));
 	}
 
 	static function report(effect:Effect, scope:Scope, position:Position):Void {
@@ -478,7 +505,7 @@ class SaveEffects {
 				report(name == "`trace" ? Trace : JavaScript, scope, expression.pos);
 			case TLocal(v):
 				if (!scope.declared.exists(v.id)) {
-					report(ReadsOuterVariable(v.name), scope, expression.pos);
+					report(ReadsOuterVariable(StringTools.replace(v.name, "`", "")), scope, expression.pos);
 				}
 			case TBinop(OpAssign, target, value):
 				write(target, scope, expression.pos);
@@ -505,7 +532,7 @@ class SaveEffects {
 				for (argument in arguments) {
 					walk(argument, scope);
 				}
-				construct(owner.get(), scope, expression.pos);
+				construct(owner.get(), arguments, scope, expression.pos);
 			case TFor(_, iterator, body):
 				walk(iterator, scope);
 				walk(body, scope);
@@ -523,7 +550,7 @@ class SaveEffects {
 		switch target.expr {
 			case TLocal(v):
 				if (!scope.declared.exists(v.id)) {
-					report(WritesOuterVariable(v.name), scope, position);
+					report(WritesOuterVariable(StringTools.replace(v.name, "`", "")), scope, position);
 				}
 			case TField(_, FStatic(owner, field)):
 				report(WritesStatic('${display(owner.get())}.${field.get().name}'), scope, position);
@@ -557,8 +584,8 @@ class SaveEffects {
 				final shown = '${display(c)}.${f.name}';
 				switch f.kind {
 					case FMethod(_):
-						// A function passed as a value, such as a callback: it may run.
-						method(c, f, false, scope, 'passes `${display(c)}.${f.name}`', expression.pos);
+						// A function passed as a value, such as a callback: it may run, with any arguments.
+						method(c, f, false, scope, 'passes `${display(c)}.${f.name}`', expression.pos, []);
 					case FVar(readAccess, writeAccess):
 						if (c.isExtern) {
 							if (CONSTANTS.indexOf(name) < 0) {
@@ -578,12 +605,12 @@ class SaveEffects {
 								checked.set(key, true);
 								final initializer = f.expr();
 								if (initializer != null) {
-									walk(initializer, scopeOf(initializer, false, c, scope.hops.concat(['reads `${shown}`, whose initializer '])));
+									walk(initializer, scopeOf(initializer, false, c, scope.hops.concat(['reads `${shown}`, whose initializer ']), []));
 								}
 							}
 						}
 				}
-			case FInstance(_, _, field) | FAnon(field):
+			case FInstance(_, _, field):
 				if (isFunction(field.get().type) && !madeHere(receiver, scope)) {
 					switch field.get().kind {
 						case FVar(_, _):
@@ -591,13 +618,17 @@ class SaveEffects {
 						case FMethod(_):
 					}
 				}
+			case FAnon(field):
+				if (isFunction(field.get().type)) {
+					member(receiver, field.get().name, scope, expression.pos);
+				}
 			case FClosure(owner, field):
 				// A bound method passed as a value: it may run.
 				if (owner != null) {
-					instanceMethod(owner.c.get(), field.get(), madeHere(receiver, scope), scope, expression.pos);
-				} else if (!madeHere(receiver, scope)) {
+					instanceMethod(owner.c.get(), field.get(), madeHere(receiver, scope), scope, expression.pos, []);
+				} else {
 					// The method of a structure: of whichever value the structure is.
-					report(FunctionFromValue(field.get().name), scope, expression.pos);
+					member(receiver, field.get().name, scope, expression.pos);
 				}
 			case FDynamic(name):
 				report(UnknownField(name), scope, expression.pos);
@@ -638,7 +669,7 @@ class SaveEffects {
 							report(FunctionFromValue(f.name), scope, expression.pos);
 						}
 					case FMethod(_):
-						instanceCall(owner.get(), f, receiver, scope, expression.pos);
+						instanceCall(owner.get(), f, receiver, arguments, scope, expression.pos);
 				}
 			case TField(receiver, FAnon(field)):
 				walk(receiver, scope);
@@ -659,7 +690,7 @@ class SaveEffects {
 				final owner = scope.owner;
 				final parent = owner == null || owner.superClass == null ? null : owner.superClass.t.get();
 				if (parent != null) {
-					construct(parent, scope, expression.pos);
+					construct(parent, arguments, scope, expression.pos);
 				}
 			case TIdent(name):
 				report(name == "`trace" ? Trace : JavaScript, scope, callee.pos);
@@ -679,7 +710,14 @@ class SaveEffects {
 			case TTypeExpr(TClassDecl(component)):
 				report(EditorComponent(component.get().name), scope, tag.pos);
 			case TField(_, FStatic(owner, field)):
-				method(owner.get(), field.get(), false, scope, 'renders `<${field.get().name}>`', tag.pos);
+				switch field.get().kind {
+					case FVar(_, _):
+						// A component held in a static field: read it, then refuse running what it holds.
+						read(tag, tag, FStatic(owner, field), scope);
+						report(ReadsStaticFunction('${display(owner.get())}.${field.get().name}'), scope, tag.pos);
+					case FMethod(_):
+						method(owner.get(), field.get(), false, scope, 'renders `<${field.get().name}>`', tag.pos, []);
+				}
 			case _:
 				walk(arguments[0], scope);
 		}
@@ -748,11 +786,11 @@ class SaveEffects {
 			case FMethod(MethDynamic):
 				report(DynamicFunction('${display(c)}.${f.name}'), scope, position);
 			case _:
-				method(c, f, false, scope, 'calls `${display(c)}.${f.name}`', position);
+				method(c, f, false, scope, 'calls `${display(c)}.${f.name}`', position, freshness(arguments, scope));
 		}
 	}
 
-	static function instanceCall(c:ClassType, f:ClassField, receiver:TypedExpr, scope:Scope, position:Position):Void {
+	static function instanceCall(c:ClassType, f:ClassField, receiver:TypedExpr, arguments:Array<TypedExpr>, scope:Scope, position:Position):Void {
 		final name = '${path(c)}.${f.name}';
 		if (c.isInterface) {
 			report(Interface('${display(c)}.${f.name}'), scope, position);
@@ -766,6 +804,10 @@ class SaveEffects {
 			}
 			return;
 		}
+		if (name == "Array.join" || name == "Array.toString") {
+			// JavaScript turns each element into text.
+			textOfType(elementType(receiver.t), false, scope, position);
+		}
 		if (PURE_METHODS.indexOf(name) >= 0) {
 			return;
 		}
@@ -774,16 +816,15 @@ class SaveEffects {
 				report(DynamicFunction(name), scope, position);
 			case _:
 		}
-		instanceMethod(c, f, madeHere(receiver, scope), scope, position);
+		instanceMethod(c, f, madeHere(receiver, scope), scope, position, freshness(arguments, scope));
 	}
 
 	/** A method run on an instance: its own code, and that of every override in the program, since the instance may be of a subclass. */
-	static function instanceMethod(c:ClassType, f:ClassField, receiverFresh:Bool, scope:Scope, position:Position):Void {
-		final name = '${path(c)}.${f.name}';
+	static function instanceMethod(c:ClassType, f:ClassField, receiverFresh:Bool, scope:Scope, position:Position, freshParameters:Array<Bool>):Void {
 		if (c.isInterface) {
 			report(Interface('${display(c)}.${f.name}'), scope, position);
 		}
-		method(c, f, receiverFresh, scope, 'calls `${display(c)}.${f.name}`', position);
+		method(c, f, receiverFresh, scope, 'calls `${display(c)}.${f.name}`', position, freshParameters);
 		if (c.isFinal || f.isFinal) {
 			return;
 		}
@@ -791,7 +832,7 @@ class SaveEffects {
 			if (inherits(candidate, c)) {
 				for (overriding in candidate.fields.get()) {
 					if (overriding.name == f.name) {
-						method(candidate, overriding, receiverFresh, scope, 'calls `${display(candidate)}.${f.name}`', position);
+						method(candidate, overriding, receiverFresh, scope, 'calls `${display(candidate)}.${f.name}`', position, freshParameters);
 					}
 				}
 			}
@@ -809,18 +850,95 @@ class SaveEffects {
 				}
 				return;
 			}
+			if (id == "Array.join" || id == "Array.toString") {
+				textOfType(elementType(underlying.value.t), false, scope, position);
+			}
 			if (PURE_METHODS.indexOf(id) >= 0) {
 				return;
 			}
 			report(Hidden(id), scope, position);
 		}
-		if (!madeHere(receiver, scope)) {
+		member(receiver, name, scope, position);
+	}
+
+	/**
+		The function `name` of a value seen through a structure, read or called.
+		The value must be one the call made: an object literal, whose function
+		fields are checked where they are written, or `new C(...)`, whose method
+		of that name is checked.
+	**/
+	static function member(receiver:TypedExpr, name:String, scope:Scope, position:Position):Void {
+		final found = origins(receiver, scope, []);
+		if (found == null) {
 			report(FunctionFromValue(name), scope, position);
+			return;
+		}
+		for (origin in found) {
+			switch origin {
+				case Literal:
+				case Made(owner):
+					final field = findField(owner, name);
+					if (field == null) {
+						report(FunctionFromValue(name), scope, position);
+					} else {
+						switch field.field.kind {
+							case FMethod(_):
+								instanceMethod(field.owner, field.field, true, scope, position, []);
+							case FVar(_, _):
+								// A function field of an object the call made: written by its constructor or by the call, which are checked.
+						}
+					}
+			}
 		}
 	}
 
-	/** `new C(...)`: the constructor runs with a `this` the call made. */
-	static function construct(c:ClassType, scope:Scope, position:Position):Void {
+	/** Where every value of `value` comes from, or null when one is not an object the call made. */
+	static function origins(value:TypedExpr, scope:Scope, seen:Array<Int>):Null<Array<Origin>> {
+		return switch value.expr {
+			case TObjectDecl(_): [Literal];
+			case TNew(owner, _, _): [Made(owner.get())];
+			case TMeta(_, inner) | TParenthesis(inner) | TCast(inner, null): origins(inner, scope, seen);
+			case TBlock(values) if (values.length > 0): origins(values[values.length - 1], scope, seen);
+			case TIf(_, yes, no) if (no != null): final first = origins(yes, scope,
+					seen); final second = origins(no, scope, seen); first == null || second == null ? null : first.concat(second);
+			case TLocal(v):
+				if (seen.indexOf(v.id) >= 0) {
+					[];
+				} else {
+					final assigned = scope.values.get(v.id);
+					if (assigned == null || assigned.length == 0) {
+						null;
+					} else {
+						var all:Null<Array<Origin>> = [];
+						for (entry in assigned) {
+							final found = origins(entry, scope, seen.concat([v.id]));
+							all = all == null || found == null ? null : all.concat(found);
+						}
+						all;
+					}
+				}
+			case _: null;
+		};
+	}
+
+	/** For each argument, whether the call made it: the callee may then change it. */
+	static function freshness(arguments:Array<TypedExpr>, scope:Scope):Array<Bool> {
+		return [for (argument in arguments) madeHere(argument, scope)];
+	}
+
+	static function elementType(type:Type):Type {
+		return switch Context.follow(type) {
+			case TInst(_, [element]): element;
+			case _: type;
+		};
+	}
+
+	/**
+		`new C(...)`: the constructor runs with a `this` the call made, after the
+		initializers of the instance fields of `C` and of the classes it
+		extends, which Haxe moves into the constructor after typing.
+	**/
+	static function construct(c:ClassType, arguments:Array<TypedExpr>, scope:Scope, position:Position):Void {
 		final name = path(c);
 		if (name == "Array" || name == "EReg") {
 			return;
@@ -833,9 +951,28 @@ class SaveEffects {
 		}
 		var owner:Null<ClassType> = c;
 		while (owner != null) {
+			final declaring = owner;
+			for (field in declaring.fields.get()) {
+				switch field.kind {
+					case FVar(_, _):
+						final key = 'field ${path(declaring)}.${field.name}';
+						final initializer = field.expr();
+						if (initializer != null && !checked.exists(key)) {
+							checked.set(key, true);
+							walk(initializer,
+								scopeOf(initializer, true, declaring,
+									scope.hops.concat(['makes a `${name}`, whose field `${field.name}` starts with code that ']), []));
+						}
+					case FMethod(_):
+				}
+			}
+			owner = owner.superClass == null ? null : owner.superClass.t.get();
+		}
+		owner = c;
+		while (owner != null) {
 			final constructor = owner.constructor;
 			if (constructor != null) {
-				method(owner, constructor.get(), true, scope, 'makes a `${name}`, whose constructor', position);
+				method(owner, constructor.get(), true, scope, 'makes a `${name}`, whose constructor', position, freshness(arguments, scope));
 				return;
 			}
 			owner = owner.superClass == null ? null : owner.superClass.t.get();
@@ -845,12 +982,14 @@ class SaveEffects {
 	/** `for (x in iterator)` calls `iterator.hasNext()` and `iterator.next()`, which the typed tree does not show. */
 	static function loop(iterator:TypedExpr, scope:Scope):Void {
 		switch Context.follow(iterator.t) {
-			case TInst(reference, _) if (!reference.get().isExtern && !reference.get().isInterface):
+			case TInst(reference, _) if (!reference.get().isExtern && !reference.get().isInterface && !isTypeParameter(reference.get())):
 				final c = reference.get();
 				for (name in ["hasNext", "next"]) {
 					final f = findField(c, name);
-					if (f != null) {
-						instanceMethod(f.owner, f.field, madeHere(iterator, scope), scope, iterator.pos);
+					if (f == null) {
+						report(OpaqueIterator(TypeTools.toString(iterator.t)), scope, iterator.pos);
+					} else {
+						instanceMethod(f.owner, f.field, madeHere(iterator, scope), scope, iterator.pos, []);
 					}
 				}
 			case _:
@@ -860,24 +999,42 @@ class SaveEffects {
 
 	/** A value joined to a string, or passed to `Std.string`: an object's conversion runs its `toString`. */
 	static function text(value:TypedExpr, scope:Scope):Void {
-		final type = Context.followWithAbstracts(value.t);
-		if (basic(type)) {
+		textOfType(value.t, madeHere(value, scope), scope, value.pos);
+	}
+
+	/** Text of a value of `type`: basic values as they are, an array by its elements, an object by its `toString`. */
+	static function textOfType(type:Type, fresh:Bool, scope:Scope, position:Position):Void {
+		final followed = Context.followWithAbstracts(type);
+		if (basic(followed)) {
 			return;
 		}
-		switch type {
-			case TInst(reference, _) if (!reference.get().isExtern && !reference.get().isInterface):
+		switch followed {
+			case TAbstract(reference, [inner]) if (path(reference.get()) == "Null"):
+				textOfType(inner, fresh, scope, position);
+				return;
+			case TInst(reference, [element]) if (path(reference.get()) == "Array"):
+				textOfType(element, false, scope, position);
+				return;
+			case TInst(reference, _) if (!reference.get().isExtern && !reference.get().isInterface && !isTypeParameter(reference.get())):
 				final found = findField(reference.get(), "toString");
 				if (found != null) {
-					instanceMethod(found.owner, found.field, madeHere(value, scope), scope, value.pos);
+					instanceMethod(found.owner, found.field, fresh, scope, position, []);
 					return;
 				}
 			case _:
 		}
-		report(TextConversion(TypeTools.toString(value.t)), scope, value.pos);
+		report(TextConversion(TypeTools.toString(type)), scope, position);
+	}
+
+	static function isTypeParameter(c:ClassType):Bool {
+		return switch c.kind {
+			case KTypeParameter(_): true;
+			case _: false;
+		};
 	}
 
 	/** Checks one function, once per function and kind of `this`. */
-	static function method(c:ClassType, f:ClassField, thisFresh:Bool, scope:Scope, hop:String, position:Position):Void {
+	static function method(c:ClassType, f:ClassField, thisFresh:Bool, scope:Scope, hop:String, position:Position, freshParameters:Array<Bool>):Void {
 		final name = '${path(c)}.${f.name}';
 		final shown = '${display(c)}.${f.name}';
 		if ((PURE_STATIC.indexOf(name) >= 0 || PURE_METHODS.indexOf(name) >= 0) && c.module == path(c)) {
@@ -891,20 +1048,24 @@ class SaveEffects {
 				report(DynamicFunction(shown), scope, position);
 			case _:
 		}
-		final key = name + (thisFresh ? " new" : "");
+		final key = name + (thisFresh ? " new" : "") + " " + [for (fresh in freshParameters) fresh ? "1" : "0"].join("");
 		if (checked.exists(key)) {
 			return;
 		}
 		checked.set(key, true);
 		final body = f.expr();
 		if (body == null) {
+			if (f.isAbstract) {
+				// An abstract method has no code of its own: instanceMethod reads every override.
+				return;
+			}
 			report(Hidden(shown), scope, position);
 			return;
 		}
-		walkFunction(body, thisFresh, c, scope.hops.concat([StringTools.endsWith(hop, "constructor") ? hop + " " : hop + ", which "]));
+		walkFunction(body, thisFresh, c, scope.hops.concat([StringTools.endsWith(hop, "constructor") ? hop + " " : hop + ", which "]), freshParameters);
 	}
 
-	static function scopeOf(body:TypedExpr, thisFresh:Bool, owner:Null<ClassType>, hops:Array<String>):Scope {
+	static function scopeOf(body:TypedExpr, thisFresh:Bool, owner:Null<ClassType>, hops:Array<String>, freshParameters:Array<Bool>):Scope {
 		final declared:Map<Int, Bool> = [];
 		final values:Map<Int, Array<TypedExpr>> = [];
 		function assign(v:TVar, value:Null<TypedExpr>):Void {
@@ -942,7 +1103,18 @@ class SaveEffects {
 			}
 			TypedExprTools.iter(expression, collect);
 		}
-		collect(body);
+		switch body.expr {
+			case TFunction(code):
+				// The function's own parameters: one holds what the caller made when the caller says so.
+				for (index => argument in code.args) {
+					declared.set(argument.v.id, true);
+					final made = index < freshParameters.length && freshParameters[index];
+					assign(argument.v, made ? {expr: TArrayDecl([]), pos: body.pos, t: argument.v.t} : body);
+				}
+				collect(code.expr);
+			case _:
+				collect(body);
+		}
 		final fresh:Map<Int, Bool> = [];
 		for (id => assigned in values) {
 			fresh.set(id, assigned.length > 0);
@@ -966,6 +1138,7 @@ class SaveEffects {
 		return {
 			declared: declared,
 			fresh: fresh,
+			values: values,
 			thisFresh: thisFresh,
 			owner: owner,
 			hops: hops
@@ -1011,7 +1184,7 @@ class SaveEffects {
 		if (body == null) {
 			return false;
 		}
-		final scope = scopeOf(body, false, c, []);
+		final scope = scopeOf(body, false, c, [], []);
 		var all = true;
 		var any = false;
 		function returns(expression:TypedExpr):Void {
@@ -1061,7 +1234,15 @@ class SaveEffects {
 
 	/** Types whose values no code can change: text, numbers, booleans, enums and final structures and classes of them. */
 	static function immutable(type:Type, seen:Array<String>):Bool {
-		return switch Context.follow(type) {
+		return switch type {
+			case TType(reference,
+				parameters): // A typedef may name itself, as a list does through its `next` field: a type seen on the way is taken as it is checked.
+				final key = 'typedef ${path(reference.get())}<${[for (parameter in parameters) TypeTools.toString(parameter)].join(",")}>';
+				seen.indexOf(key) >= 0
+				|| immutable(Context.follow(type, true), seen.concat([key]));
+			case TMono(reference): final bound = reference.get(); bound != null && immutable(bound, seen);
+			case TLazy(resolve):
+				immutable(resolve(), seen);
 			case TInst(reference, parameters):
 				final c = reference.get();
 				final name = path(c);
@@ -1089,6 +1270,22 @@ class SaveEffects {
 									}
 								}
 								owner = owner.superClass == null ? null : owner.superClass.t.get();
+							}
+							// A value of the class may be of a subclass, with fields of its own.
+							if (all && !c.isFinal) {
+								for (candidate in classes) {
+									if (inherits(candidate, c)) {
+										for (field in candidate.fields.get()) {
+											switch field.kind {
+												case FVar(_, _):
+													if (!field.isFinal || !immutable(field.type, inner)) {
+														all = false;
+													}
+												case FMethod(_):
+											}
+										}
+									}
+								}
 							}
 							all;
 					}
