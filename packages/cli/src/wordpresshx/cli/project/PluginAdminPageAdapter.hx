@@ -5,11 +5,12 @@ import reflaxe.php.ir.PhpExpr;
 import reflaxe.php.ir.PhpIdentifier;
 import reflaxe.php.ir.PhpMethod;
 import reflaxe.php.ir.PhpMethodDoc;
+import reflaxe.php.ir.PhpParameter;
 import reflaxe.php.ir.PhpStmt;
+import reflaxe.php.ir.PhpType;
 import reflaxe.php.ir.PhpVisibility;
 import wordpress.hx.compiler.php.profile.WordPressHookKind;
 import wordpress.hx.compiler.php.profile.WordPressHookRegistration;
-import wordpresshx.cli.project.PluginBlockRender.PluginBlockAttribute;
 import wordpresshx.plan.PhpTargetRules;
 import wordpresshx.plan.PluginPlan;
 import wordpresshx.plan.PluginPlanRules;
@@ -30,9 +31,13 @@ using wordpresshx.cli.project.PluginPlanTools;
 
 	WordPress fires `admin_post_<name>` when a logged-in user sends a form to
 	`admin-post.php`. The action method checks, in this order, the form's
-	nonce (`check_admin_referer()`), the page's capability, and that the form
-	was sent with POST and has a value of its type for every field; only then does
-	it call the Haxe function. It keeps the function's answer for this user
+	nonce (`check_admin_referer()`), the page's capability and the action's
+	own, that the form was sent with POST and has a value of its type for
+	every field, and that each post that a `PostOf` field names exists, is of
+	the field's post type and may be edited by the user (`edit_post`); only
+	then does it call the Haxe function. A post that is refused gets one
+	answer, whatever the reason, so the answer does not tell whether it
+	exists. It keeps the function's answer for this user
 	and redirects to the page, so reloading the page does not send the form
 	again. Nobody who is not logged in reaches the method: the plugin adds
 	nothing to `admin_post_nopriv_<name>`.
@@ -44,6 +49,9 @@ using wordpresshx.cli.project.PluginPlanTools;
 class PluginAdminPageAdapter {
 	/** The prefix of the locals that hold submitted values, so that a field name cannot be another local's. */
 	static inline final FIELD_PREFIX = "field_";
+
+	/** The prefix of the locals that hold the posts that fields name. */
+	static inline final POST_PREFIX = "post_";
 
 	static inline final RESULT = "result";
 	static inline final SUBMITTED = "submitted";
@@ -97,10 +105,13 @@ class PluginAdminPageAdapter {
 				result.push(PluginLoaderAdapter.method(loader, PhpTargetRules.adminPageLoadMethod(page.slug), null, privateClass, settingsObject));
 			}
 			for (action in page.actions) {
-				result.push(run(plan, page, action));
-				final form = {className: privateClass(action.form), fields: [for (field in action.fields) attribute(field)]};
+				result.push(run(plan, page, action, privateClass));
+				final form = {className: privateClass(action.form), fields: [for (field in action.fields) {name: field.name, type: phpType(field)}]};
 				result.push(PluginLoaderAdapter.method(action.handler, PhpTargetRules.adminActionRunMethod(action.name), form, privateClass, settingsObject));
 			}
+		}
+		for (postType in plan.formPostTypes()) {
+			result.push(editablePost(plan, postType, privateClass));
 		}
 		return result;
 	}
@@ -192,12 +203,17 @@ class PluginAdminPageAdapter {
 		return PhpBinop(".", PhpString("wphx_result_" + haxe.crypto.Md5.encode(page.slug) + "_"), PhpFunctionCall("\\get_current_user_id", []));
 	}
 
-	/** The method that `admin-post.php` calls for one form: nonce, capability, values, the Haxe function, then the redirect. */
-	static function run(plan:PluginPlan, page:PluginAdminPage, action:PluginAdminAction):PhpMethod {
+	/** The method that `admin-post.php` calls for one form: nonce, capabilities, values, posts, the Haxe function, then the redirect. */
+	static function run(plan:PluginPlan, page:PluginAdminPage, action:PluginAdminAction, privateClass:String->String):PhpMethod {
 		final name = PhpTargetRules.adminActionMethod(action.name);
+		final capabilities = action.requiredCapabilities(page);
+		final lacking = [
+			for (capability in capabilities)
+				PhpNot(PhpFunctionCall("\\current_user_can", [PhpString(capability)]))
+		];
 		final body:Array<PhpStmt> = [
 			PhpExprStmt(PhpFunctionCall("\\check_admin_referer", [PhpString(action.name)])),
-			PhpIf(PhpNot(PhpFunctionCall("\\current_user_can", [PhpString(page.capability)])), [refuse(plan, "Sorry, you are not allowed to do this.", 403)]),
+			PhpIf(lacking.length == 1 ? lacking[0] : PhpBinop("||", lacking[0], lacking[1]), [refuse(plan, "Sorry, you are not allowed to do this.", 403)]),
 			PhpLocal(SUBMITTED, PhpFunctionCall("\\wp_unslash", [PhpVar("_POST")]))
 		];
 		for (field in action.fields) {
@@ -209,6 +225,17 @@ class PluginAdminPageAdapter {
 		body.push(PhpIf(PhpNot(PhpParenthesized(all([posted].concat([for (field in action.fields) accepted(field)])))), [
 			refuse(plan, "The form was not saved, because a value is missing or is not of the kind that the page expects.", 400)
 		]));
+		for (field in action.fields) {
+			switch field.type {
+				case FormValue(_):
+				case FormPost(className):
+					final method = PhpTargetRules.formPostMethod(plan.postTypeOf(className).name);
+					body.push(PhpLocal(POST_PREFIX + field.name, PhpStaticCall("self", method, [PhpCastInt(PhpVar(FIELD_PREFIX + field.name))])));
+					body.push(PhpIf(PhpBinop("===", PhpNull, PhpVar(POST_PREFIX + field.name)), [
+						refuse(plan, "Nothing was changed, because the item does not exist or you are not allowed to edit it.", 403)
+					]));
+			}
+		}
 		body.push(PhpLocal(RESULT, PhpStaticCall("self", PhpTargetRules.adminActionRunMethod(action.name), [
 			for (field in action.fields)
 				converted(field)
@@ -231,57 +258,84 @@ class PluginAdminPageAdapter {
 		body.push(PhpExprStmt(PhpFunctionCall("\\wp_safe_redirect", [
 			PhpFunctionCall("\\admin_url", [PhpString(PluginPlanRules.adminPagePath(page.slug))])
 		])));
-		final documentation = new PhpMethodDoc("Runs " + action.handler.identity() + " for the form " + action.form + " of the admin page " + page.slug
-			+ " after checking its nonce, the capability " + page.capability + " and the type of every value.",
+		final documentation = new PhpMethodDoc("Runs "
+			+ action.handler.identity()
+			+ " for the form "
+			+ action.form
+			+ " of the admin page "
+			+ page.slug
+			+ " after checking its nonce, the "
+			+ (capabilities.length == 1 ? "capability " : "capabilities ")
+			+ capabilities.join(" and ")
+			+ (Lambda.exists(action.fields,
+				field ->
+					field.type.match(FormPost(_))) ? ", the type of every value, and that the user may edit each post that the form names." : " and the type of every value."),
 			[]);
 		return new PhpMethod(PhpPublic, true, false, id(name), [], PluginPhpTarget.source(action.handler.location), PhpVoidType, body, null, documentation);
+	}
+
+	/**
+		The post of the type `postType` with the ID that a form sent, or null
+		when the user may not edit it (`edit_post`, WordPress's check for one
+		post) or `Posts.find` gives none: it does not exist, is of another
+		post type or is in the trash.
+	**/
+	static function editablePost(plan:PluginPlan, postType:PluginPostType, privateClass:String->String):PhpMethod {
+		final postId = PhpVar("id");
+		final found = PhpStaticCall("\\" + privateClass(PhpTargetRules.FORM_POSTS_CLASS), PhpTargetRules.formPostFunction(postType.name), [postId]);
+		return new PhpMethod(PhpPrivate, true, false, id(PhpTargetRules.formPostMethod(postType.name)), [PhpParameter.named(id("id"), PhpIntType)],
+			PluginPhpTarget.source(plan.adminPages[0].location), PhpNullableType(PhpObjectType), [
+				PhpReturn(PhpTernary(PhpFunctionCall("\\current_user_can", [PhpString("edit_post"), postId]), found, PhpNull))
+			], null,
+			new PhpMethodDoc("The " + postType.name + " post with this ID, or null when it does not exist or the current user may not edit it.", []));
 	}
 
 	/**
 		Whether a submitted value is one that the form's control for the field
 		sends: valid UTF-8 text for a `String`; for an `Int` the canonical
 		decimal form of a 32-bit number, as `PluginHookAdapter.hookIntCheck`
-		reads it; for a `Bool` nothing (an unchecked box) or `1`.
+		reads it, also for a post's ID; for a `Bool` nothing (an unchecked
+		box) or `1`.
 	**/
-	static function accepted(field:PluginHookParameter):PhpExpr {
+	static function accepted(field:PluginFormField):PhpExpr {
 		final value = PhpVar(FIELD_PREFIX + field.name);
 		return switch field.type {
-			case HookString: all([
+			case FormValue(HookString): all([
 					PhpFunctionCall("\\is_string", [value]),
 					PhpBinop("===", PhpInt(1), PhpFunctionCall("\\preg_match", [PhpString("//u"), value]))
 				]);
-			case HookInt: PluginHookAdapter.hookIntCheck(null, value);
-			case HookBool: PhpParenthesized(PhpBinop("||", PhpBinop("===", PhpNull, value), PhpBinop("===", PhpString("1"), value)));
-			case HookVoid | HookMarkup: throw unsupported(field);
+			case FormValue(HookInt) | FormPost(_): PluginHookAdapter.hookIntCheck(null, value);
+			case FormValue(HookBool): PhpParenthesized(PhpBinop("||", PhpBinop("===", PhpNull, value), PhpBinop("===", PhpString("1"), value)));
+			case FormValue(HookVoid | HookMarkup): throw unsupported(field);
 		};
 	}
 
 	/** An accepted value as the field's PHP type. */
-	static function converted(field:PluginHookParameter):PhpExpr {
+	static function converted(field:PluginFormField):PhpExpr {
 		final value = PhpVar(FIELD_PREFIX + field.name);
 		return switch field.type {
-			case HookString: value;
-			case HookInt: PhpCastInt(value);
-			case HookBool: PhpBinop("===", PhpString("1"), value);
-			case HookVoid | HookMarkup: throw unsupported(field);
+			case FormValue(HookString): value;
+			case FormValue(HookInt): PhpCastInt(value);
+			case FormValue(HookBool): PhpBinop("===", PhpString("1"), value);
+			case FormPost(_): PhpVar(POST_PREFIX + field.name);
+			case FormValue(HookVoid | HookMarkup): throw unsupported(field);
 		};
 	}
 
-	/** The field as `PluginLoaderAdapter` types a parameter; no default is read. */
-	static function attribute(field:PluginHookParameter):PluginBlockAttribute {
-		return {
-			name: field.name,
-			value: switch field.type {
-				case HookString: BlockString("");
-				case HookInt: BlockInt(0);
-				case HookBool: BlockBool(false);
-				case HookVoid | HookMarkup: throw unsupported(field);
-			}
+	/** The PHP type of the field's converted value; a post is an anonymous object of the private runtime. */
+	static function phpType(field:PluginFormField):PhpType {
+		return switch field.type {
+			case FormValue(HookString): PhpStringType;
+			case FormValue(HookInt): PhpIntType;
+			case FormValue(HookBool): PhpBoolType;
+			case FormPost(_): PhpObjectType;
+			case FormValue(HookVoid | HookMarkup): throw unsupported(field);
 		};
 	}
 
-	static function unsupported(field:PluginHookParameter):wordpresshx.cli.CliFailure {
-		return new wordpresshx.cli.CliFailure("WPHX5200", "form field " + field.name + " has the type " + field.type, 6, "private-php-emission");
+	static function unsupported(field:PluginFormField):wordpresshx.cli.CliFailure {
+		return new wordpresshx.cli.CliFailure("WPHX5200", "form field " + field.name + " has the type " + PluginPlanRules.formTypeName(field.type), 6,
+			"private-php-emission");
 	}
 
 	/** `wp_die()` ends the request, so nothing after it runs. */

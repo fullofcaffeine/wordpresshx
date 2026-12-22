@@ -201,6 +201,10 @@ expect_compile_failure form_dynamic_name "WPXHXX2061 the name of a control in a 
 expect_compile_failure form_checkbox_value "WPXHXX2062 the field notify of server_hxx.Due is Bool, which this <input> cannot send; write <input type=\"checkbox\" name=\"notify\" value=\"1\"/>" "${server_hxx_enable[@]}"
 expect_compile_failure form_int_as_text "WPXHXX2062 the field todo of server_hxx.Due is Int, which this <input> cannot send" "${server_hxx_enable[@]}"
 expect_compile_failure form_number_not_required "WPXHXX2062 the field todo of server_hxx.Due is Int, which this <input> cannot send" "${server_hxx_enable[@]}"
+# A field whose type is an abstract over Int, such as a post's ID, sends an Int.
+expect_compile_failure form_record_hidden_text "WPXHXX2062 the field todo of server_hxx.Due is a record's ID, and this hidden input sends String; give it that ID, such as value={task.id}" "${server_hxx_enable[@]}"
+expect_compile_failure form_record_as_text "WPXHXX2062 the field todo of server_hxx.Due is a record's ID, which this <input> cannot send; write <input type=\"hidden\" name=\"todo\" value={...}/> with the ID as its value" "${server_hxx_enable[@]}"
+expect_compile_failure form_record_missing "WPXHXX2064 the form sends server_hxx.Due, but has a control for its field todo nowhere between its tags; add <input type=\"hidden\" name=\"todo\" value={...}/> with the ID as its value" "${server_hxx_enable[@]}"
 expect_compile_failure form_disabled_field "WPXHXX2062 a browser does not send a disabled control" "${server_hxx_enable[@]}"
 expect_compile_failure form_field_twice "WPXHXX2063 the form has more than one control for the field due" "${server_hxx_enable[@]}"
 expect_compile_failure form_field_in_loop "WPXHXX2063 the form has more than one control for the field due" "${server_hxx_enable[@]}"

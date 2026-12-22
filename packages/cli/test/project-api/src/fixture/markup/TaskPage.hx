@@ -15,6 +15,7 @@ final class TaskPage {
 					<form action={AdminPage.action(Reschedule)}>
 						<input type="hidden" name="task" value={task.id}/>
 						<input type="text" name="dueDate" value="" aria-label={task.title}/>
+						<input type="number" name="hours" value="1" required aria-label="Hours"/>
 						<input type="checkbox" name="notify" value="1" aria-label="Notify"/>
 						<button>Save</button>
 					</form>

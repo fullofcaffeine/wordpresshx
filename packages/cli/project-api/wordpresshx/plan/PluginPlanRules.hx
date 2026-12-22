@@ -1142,8 +1142,37 @@ final class PluginPlanRules {
 	}
 
 	/** The fields of a form class as `<name>:<type>,...`, which the private compile derives again and compares. */
-	public static function formSignature(fields:Array<PluginHookParameter>):String {
-		return [for (field in fields) field.name + ":" + field.type].join(",");
+	public static function formSignature(fields:Array<PluginFormField>):String {
+		return [for (field in fields) field.name + ":" + formTypeName(field.type)].join(",");
+	}
+
+	/** A form field's type as the plan writes it. */
+	public static function formTypeName(type:PluginFormType):String {
+		return switch type {
+			case FormValue(value): value;
+			case FormPost(className): "PostOf<" + className + ">";
+		};
+	}
+
+	/**
+		What the generated checks of admin pages take from the plan besides
+		the forms' fields: who may open each page and run its actions, as
+		`<page>=<capability>` and `<action>=<capability>`, and the post type
+		that a `PostOf` field means, as `<class>=<post type>`. The plan check
+		derives it from the source again and compares.
+	**/
+	public static function adminChecks(pages:Array<PluginAdminPage>, postTypes:Array<PluginPostType>):String {
+		if (pages.length == 0) {
+			return "";
+		}
+		final entries:Array<String> = [];
+		for (page in pages) {
+			entries.push(page.slug + "=" + page.capability);
+			for (action in page.actions) {
+				entries.push(action.name + "=" + (action.capability ?? "-"));
+			}
+		}
+		return entries.concat([for (postType in postTypes) postType.className + "=" + postType.name]).join(",");
 	}
 
 	/** Whether `value` is an HTML id that WordPress may print as it is: lowercase words of letters and digits joined by single hyphens. */

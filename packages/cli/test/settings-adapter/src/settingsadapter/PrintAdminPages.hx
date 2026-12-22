@@ -18,9 +18,9 @@ import wordpresshx.plan.PluginPlanRules;
 /**
 	Prints the methods of two admin pages of one plugin: "Task review", whose
 	body takes its loader's list of records, with an action whose form has a
-	field of each type; and "Sync state", whose body takes the plugin's
-	settings record and which has no loader and no action. The action takes the
-	settings class after its form. Then the helpers those methods call (the
+	field of each type, and one with a capability of its own; and "Sync state", whose body takes the plugin's
+	settings record and which has no loader and no action. The first action
+	takes the settings class after its form. Then the helpers those methods call (the
 	reader of the page's one setting, and the one that reads a Haxe Array) and
 	the native registrations.
 **/
@@ -65,7 +65,22 @@ final class PrintAdminPages {
 			hooks: [],
 			routes: [],
 			settingsPages: [page],
-			postTypes: [],
+			postTypes: [
+				{
+					className: "probe.Task",
+					name: "probe_plugin_task",
+					namedType: false,
+					slug: "task",
+					singular: "Task",
+					plural: "Tasks",
+					supports: [SupportsTitle],
+					hierarchical: false,
+					hasArchive: false,
+					menuIcon: "",
+					meta: [],
+					location: range("src/probe/Site.hx", 7, 14, 7, 32)
+				}
+			],
 			taxonomies: [],
 			blocks: [],
 			editor: [],
@@ -105,10 +120,12 @@ final class PrintAdminPages {
 						{
 							name: "probe-plugin-reschedule",
 							form: "probe.Reschedule",
+							capability: null,
 							fields: [
-								{name: "task", type: HookInt},
-								{name: "dueDate", type: HookString},
-								{name: "notify", type: HookBool}
+								{name: "task", type: FormPost("probe.Task")},
+								{name: "dueDate", type: FormValue(HookString)},
+								{name: "hours", type: FormValue(HookInt)},
+								{name: "notify", type: FormValue(HookBool)}
 							],
 							handler: {
 								className: "probe.Tasks",
@@ -118,6 +135,21 @@ final class PrintAdminPages {
 								result: PluginPlanRules.ACTION_RESULT,
 								parameter: "result",
 								location: range("src/probe/Tasks.hx", 8, 2, 12, 3)
+							}
+						},
+						{
+							name: "probe-plugin-archive-task",
+							form: "probe.ArchiveTask",
+							capability: "delete_others_posts",
+							fields: [{name: "task", type: FormPost("probe.Task")}],
+							handler: {
+								className: "probe.Tasks",
+								methodName: "archive",
+								attributesName: "form",
+								settings: [],
+								result: PluginPlanRules.ACTION_RESULT,
+								parameter: "result",
+								location: range("src/probe/Tasks.hx", 14, 2, 16, 3)
 							}
 						}
 					],

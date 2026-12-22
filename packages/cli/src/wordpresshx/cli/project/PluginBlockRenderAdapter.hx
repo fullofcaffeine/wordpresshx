@@ -53,7 +53,20 @@ class PluginBlockRenderAdapter {
 		if (loader == null) {
 			return null;
 		}
-		final attributes = loader.attributesName == null ? null : {className: privateClass(render.attributesClass), fields: render.parameters};
+		final attributes = loader.attributesName == null ? null : {
+			className: privateClass(render.attributesClass),
+			fields: [
+				for (parameter in render.parameters)
+					{
+						name: parameter.name,
+						type: switch parameter.value {
+							case BlockString(_): PhpStringType;
+							case BlockInt(_): PhpIntType;
+							case BlockBool(_): PhpBoolType;
+						}
+					}
+			]
+		};
 		return PluginLoaderAdapter.method(loader, PhpTargetRules.loadMethod(blockName), attributes, privateClass,
 			parameter -> PluginSettingsAdapter.instance(plan, parameter, privateClass));
 	}

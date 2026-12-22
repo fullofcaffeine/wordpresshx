@@ -219,7 +219,7 @@ that the form has exactly one control for each field of the class:
 | --- | --- |
 | `WPXHXX2060` | the form has a `method`, a control has a `formaction`, or any form holds another form |
 | `WPXHXX2061` | a control's `name` is not written in the markup, or is not a field of the class; or the target's type names no class, as in a helper with a type parameter |
-| `WPXHXX2062` | the control cannot send a value of the field's type, such as a hidden input for an `Int` without an `Int` value, or is disabled |
+| `WPXHXX2062` | the control cannot send a value of the field's type, such as a hidden input for an `Int` without an `Int` value, or is disabled; a field of an abstract over `Int`, which is a record's ID, takes the controls of an `Int` |
 | `WPXHXX2063` | a field has two controls, or one inside a `<for>` |
 | `WPXHXX2064` | a field has no control, or only on one branch of an `<if>` |
 

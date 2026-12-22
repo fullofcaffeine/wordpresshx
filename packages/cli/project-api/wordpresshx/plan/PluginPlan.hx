@@ -897,7 +897,7 @@ typedef PluginAdminPage = {
 	/** The heading, the browser title and the menu entry. */
 	final title:String;
 
-	/** The capability that opens the page and runs its actions, checked with `current_user_can()`. */
+	/** The capability that opens the page and that every action of it needs, checked with `current_user_can()`. */
 	final capability:String;
 
 	/** The markup-package function of the page's body: it takes what `loader` returns, then its settings objects (`parameters` is empty). */
@@ -914,8 +914,8 @@ typedef PluginAdminPage = {
 	What one form of an admin page runs. WordPress fires
 	`admin_post_<name>` for a logged-in user who sends the form to
 	`admin-post.php`; the generated method checks the form's nonce, the
-	page's capability and every submitted field before it calls `handler`,
-	keeps the answer for the user's next view of the page, and redirects
+	capabilities, every submitted field and each post that a field names
+	before it calls `handler`, keeps the answer for the user's next view of the page, and redirects
 	there.
 **/
 typedef PluginAdminAction = {
@@ -925,8 +925,11 @@ typedef PluginAdminAction = {
 	/** The form class, whose fields the form sends. */
 	final form:String;
 
-	/** The fields of the form class in declaration order, each `HookString`, `HookInt` or `HookBool`. */
-	final fields:Array<PluginHookParameter>;
+	/** The capability that the action needs besides the page's, or null. */
+	final capability:Null<String>;
+
+	/** The fields of the form class in declaration order. */
+	final fields:Array<PluginFormField>;
 
 	/**
 		The private-runtime function that the form runs: `attributesName` is
@@ -934,6 +937,25 @@ typedef PluginAdminAction = {
 		of the notice that the page then shows (`PluginPlanRules.ACTION_RESULT`).
 	**/
 	final handler:PluginLoader;
+}
+
+/** One field of a form class. */
+typedef PluginFormField = {
+	final name:String;
+	final type:PluginFormType;
+}
+
+/** What a form field holds, and so what the generated PHP checks before the action runs. */
+enum PluginFormType {
+	/** A value as the form sends it: `HookString`, `HookInt` or `HookBool`. */
+	FormValue(type:PluginHookValue);
+
+	/**
+		A `PostOf` the plugin's post type class `className`. The form sends
+		the post's ID; the generated PHP reads the post, which must be one of
+		that type that the user may edit.
+	**/
+	FormPost(className:String);
 }
 
 /** The type of an admin notice, as `wp_admin_notice()` names it; core gives each its own color. */
