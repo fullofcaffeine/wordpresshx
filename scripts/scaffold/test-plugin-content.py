@@ -635,7 +635,7 @@ PLAN_TAMPERING = (
     (
         '"postType":"task_board_task"',
         '"postType":"shop_order"',
-        "plugin hook wp_after_insert_post runs task.board.Tasks.noteAfterSave for posts of shop_order, which is not a post type "
+        "plugin hook wp_after_insert_post runs task.board.Tasks.countAfterSave for posts of shop_order, which is not a post type "
         "of the plugin, post or page",
     ),
     (
