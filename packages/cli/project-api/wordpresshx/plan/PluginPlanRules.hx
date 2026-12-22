@@ -1155,11 +1155,16 @@ final class PluginPlanRules {
 	}
 
 	/**
-		Who may open each admin page and run its actions, as
-		`<page>=<capability>` and `<action>=<capability>`: the plan check
+		What the generated checks of admin pages take from the plan besides
+		the forms' fields: who may open each page and run its actions, as
+		`<page>=<capability>` and `<action>=<capability>`, and the post type
+		that a `PostOf` field means, as `<class>=<post type>`. The plan check
 		derives it from the source again and compares.
 	**/
-	public static function adminCapabilities(pages:Array<PluginAdminPage>):String {
+	public static function adminChecks(pages:Array<PluginAdminPage>, postTypes:Array<PluginPostType>):String {
+		if (pages.length == 0) {
+			return "";
+		}
 		final entries:Array<String> = [];
 		for (page in pages) {
 			entries.push(page.slug + "=" + page.capability);
@@ -1167,7 +1172,7 @@ final class PluginPlanRules {
 				entries.push(action.name + "=" + (action.capability ?? "-"));
 			}
 		}
-		return entries.join(",");
+		return entries.concat([for (postType in postTypes) postType.className + "=" + postType.name]).join(",");
 	}
 
 	/** Whether `value` is an HTML id that WordPress may print as it is: lowercase words of letters and digits joined by single hyphens. */

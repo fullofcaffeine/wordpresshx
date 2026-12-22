@@ -74,7 +74,7 @@ class TypedForm {
 			final type = OutputBrand.identity(field.type);
 			if (type != "Int" && OutputBrand.identity(Context.followWithAbstracts(field.type)) == "Int") {
 				ids.set(field.name, true);
-				types.set(field.name, OutputBrand.describe(field.type));
+				types.set(field.name, "a record's ID");
 			} else {
 				types.set(field.name, type);
 			}
@@ -227,7 +227,7 @@ class TypedForm {
 		};
 		if (found != null) {
 			fail('WPXHXX2062 the field $field of $formName is ${types.get(field)}, and this hidden input sends $found; give it '
-				+ (ids.exists(field) ? "the record's ID" : "an Int")
+				+ (ids.exists(field) ? "that ID" : "an Int")
 				+ ", such as value={task.id}",
 				value == null ? node.name.pos : value.pos);
 		}
@@ -262,7 +262,7 @@ class TypedForm {
 	/** A control for the field `name`, to show in a fix. **/
 	function example(name:String):String {
 		if (ids.exists(name)) {
-			return '<input type="hidden" name="$name" value={$name.id}/>, whose value is the record\'s ID';
+			return '<input type="hidden" name="$name" value={...}/> with the ID as its value';
 		}
 		return switch types.get(name) {
 			case "Bool": '<input type="checkbox" name="$name" value="1"/>';

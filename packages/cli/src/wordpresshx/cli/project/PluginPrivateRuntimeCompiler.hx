@@ -847,7 +847,7 @@ class PluginPrivateRuntimeCompiler {
 				"wordpress-hx-plan-output=" + planOutput,
 				"wordpress-hx-entry-point=" + PluginMacroRuntime.entryPoint(context),
 				"wordpress-hx-planned-settings=" + plannedSettings,
-				"wordpress-hx-planned-admin-capabilities=" + PluginPlanRules.adminCapabilities(plan.adminPages)
+				"wordpress-hx-planned-admin-checks=" + PluginPlanRules.adminChecks(plan.adminPages, plan.postTypes)
 			]) {
 				arguments.push("-D");
 				arguments.push(define);

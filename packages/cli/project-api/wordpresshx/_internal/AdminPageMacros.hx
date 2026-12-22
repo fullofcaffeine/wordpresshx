@@ -442,6 +442,12 @@ final class AdminPageMacros {
 		};
 	}
 
+	/** The `PostOf` to show in a fix: a post of the plugin's first post type. */
+	static function declaredPost():String {
+		final declared = WordPress.declaredPostTypes;
+		return declared.length == 0 ? "PostOf<Task>" : "wordpresshx.api.PostOf<" + declared[0].className + ">";
+	}
+
 	/** The type to show in a fix for a field whose type a form cannot send. */
 	static function suggestedType(type:Type):String {
 		final value = WordPress.markupParameterType(type);
@@ -475,21 +481,28 @@ final class AdminPageMacros {
 					case FVar(AccNormal, AccCtor | AccNever): field.isFinal && field.isPublic;
 					case _: false;
 				};
-				final core = type == null && isCorePost(field.type);
+				final core = isCorePost(field.type);
+				// A `PostOf` something that is no class.
+				final noClass = type == null && !core && postRecord(field.type) != null;
+				final reason = if (core) {
+					": a form names only posts of the plugin's own post types. It sends the ID of a WordPress post as a number, and the action itself must check that the user may edit that post";
+				} else if (noClass) {
+					": `PostOf` takes a class that `postTypes` of `WordPress.plugin` declares";
+				} else {
+					"";
+				};
 				final problem = if (!plain) {
 					" is not a `public final` field";
-				} else if (type == null) {" has type `"
-					+ PluginError.typeText(field.type)
-					+ "`, which a form cannot send"
-					+
-					(core ? ": a form names only posts of the plugin's own post types. It sends the ID of a WordPress post as a number, and the action itself must check that the user may edit that post" : "");
+				} else if (type == null) {
+					" has type `" + PluginError.typeText(field.type) + "`, which a form cannot send" + reason;
 				} else if (field.expr() != null) {
 					" has a default, but the form always sends the field";
 				} else {
 					null;
 				};
 				if (problem != null) {
-					final suggested = post != null ? "wordpresshx.api.PostOf<" + post + ">" : core ? HookInt : suggestedType(field.type);
+					final suggested = post != null ? "wordpresshx.api.PostOf<" + post +
+						">" : core ? HookInt : noClass ? declaredPost() : suggestedType(field.type);
 					PluginErrors.FormFieldShape.fail(subject + problem, "public final " + field.name + ":" + suggested + ";", field.pos);
 				}
 				if (!PluginPlanRules.validFormField(field.name)) {
@@ -539,22 +552,22 @@ final class AdminPageMacros {
 	}
 
 	/**
-		In the plan check, the capabilities that the plan gives each page and
-		action (`wordpress-hx-planned-admin-capabilities`) against those of
-		the declaration: the generated checks use the plan's, and nothing else
-		shows that a rewritten plan dropped or weakened one.
+		In the plan check, the capability of each page and action and the post
+		type of each class in the plan (`wordpress-hx-planned-admin-checks`)
+		against those of the declaration: the generated checks use the plan's,
+		and nothing else shows that a rewritten plan changed one.
 	**/
-	public static function checkCapabilities(pages:Array<PluginAdminPage>, position:Position):Void {
-		final planned = Context.definedValue("wordpress-hx-planned-admin-capabilities");
+	public static function checkPlan(pages:Array<PluginAdminPage>, postTypes:Array<PluginPostType>, position:Position):Void {
+		final planned = Context.definedValue("wordpress-hx-planned-admin-checks");
 		if (planned == null) {
 			return;
 		}
 		final found = planned.split(",");
-		final expected = PluginPlanRules.adminCapabilities(pages).split(",");
-		// The first entry, `<name>=<capability>`, that differs.
+		final expected = PluginPlanRules.adminChecks(pages, postTypes).split(",");
+		// The first entry that differs.
 		for (index in 0...(found.length > expected.length ? found.length : expected.length)) {
 			if (found[index] != expected[index]) {
-				PluginErrors.PlanDiffers.fail("The plugin plan has the capability `" + PluginError.quote(found[index] ?? "")
+				PluginErrors.PlanDiffers.fail("The plugin plan checks admin pages with `" + PluginError.quote(found[index] ?? "")
 					+ "`, but `WordPress.plugin` declares `" + (expected[index] ?? "") + "`",
 					position);
 			}

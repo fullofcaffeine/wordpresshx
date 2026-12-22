@@ -197,6 +197,12 @@ class PluginPlanTools {
 		return [for (page in plan.adminPages) for (action in page.actions) action];
 	}
 
+	/** The capabilities that a user needs to run an action of `page`: the page's, and the action's own when it differs. */
+	public static function requiredCapabilities(action:PluginAdminAction, page:PluginAdminPage):Array<String> {
+		return action.capability == null
+			|| action.capability == page.capability ? [page.capability] : [page.capability, action.capability];
+	}
+
 	/** The post type of the class `className`, which the plan reader checked. */
 	public static function postTypeOf(plan:PluginPlan, className:String):PluginPostType {
 		final found = Lambda.find(plan.postTypes, postType -> postType.className == className);

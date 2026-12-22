@@ -5610,11 +5610,13 @@ public static function clear(form:ClearDate):ActionResult {
 
 Before your function runs, WordPress must say that the user may edit that
 post (`current_user_can( 'edit_post', $id )`), and `Posts.find(Task, id)` must
-find it: a post of this type that is not in the trash. Every other ID gets
+find it: a post of this type that is published, scheduled, a draft, pending or
+private. Every other ID, also of a post in the trash or with a status that
+another plugin added, gets
 the same 403 page, "Nothing was changed, because the item does not exist or
 you are not allowed to edit it.", so the answer does not tell which posts
 exist. The post type must be in `postTypes`; another class is a compile
-error.
+error. An action that restores a post from the trash cannot use `PostOf`.
 
 - **An `Int` field is a number, and nothing checks what it means.** The
   compiler cannot tell an ID from a count, and does not guess from the
@@ -5649,7 +5651,7 @@ error.
 
 ### What is checked
 
-`packages/cli/scripts/test-admin-pages.py` compiles 35 mistakes, one change
+`packages/cli/scripts/test-admin-pages.py` compiles 36 mistakes, one change
 each in a correct plugin, checks the message and its position, and compiles
 again with the fix that the message names. It compares the generated methods
 with a reviewed copy and runs them against stand-ins for the WordPress
@@ -5657,7 +5659,7 @@ functions on PHP 7.4 and 8.4. `packages/hxx/scripts/test-server.sh` compiles
 the 22 mistakes in a form.
 
 `scripts/scaffold/test-plugin-admin-page.py` builds a plugin like the one
-above, refuses twelve rewritten plans, of which six drop or weaken the
+above, refuses 13 rewritten plans, of which seven drop or weaken the
 check of the post or a capability, and uses it in WordPress 7.0 over HTTP.
 It checks the exact HTML of the page; a change by an editor, with quotes, a
 backslash and markup in the value; the success and the error notice, each
@@ -5668,7 +5670,8 @@ attacks: a missing nonce, another user's nonce, an author who opens the page
 or sends the form with a nonce of their own, a mistyped value, those posts,
 an action without its own capability, and markup in a title and in the
 notice. Each attack is refused, and works on a copy of the plugin in which
-the one check that stops it is taken out. In Chromium, a task is changed
+the one check that stops it is taken out; for a deleted task, which cannot
+change, the request there ends in a PHP error instead. In Chromium, a task is changed
 with the keyboard alone, and axe finds no serious or critical violation in
 the page's own markup.
 

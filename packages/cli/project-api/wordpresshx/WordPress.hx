@@ -2260,7 +2260,7 @@ final class WordPress {
 				+ declared.settingsPages.length,
 				position);
 		}
-		AdminPageMacros.checkCapabilities([for (page in declared.adminPages) page.value], position);
+		AdminPageMacros.checkPlan([for (page in declared.adminPages) page.value], [for (postType in declared.postTypes) postType.value], position);
 		validate(values, position);
 		checkAdapterNames(declared);
 		collected = {

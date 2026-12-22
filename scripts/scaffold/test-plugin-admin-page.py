@@ -30,7 +30,9 @@ without the capability who has a right nonce, a value of another type, each
 post that the form must not name, an action without its own capability, and
 hostile text in the table and in the notice. Each attack fails on the
 generated plugin, and succeeds on a copy in which the one check that stops
-it is taken out, which shows that the lane would see that check missing.
+it is taken out, which shows that the lane would see that check missing. A
+deleted post cannot change, so without its check that request ends in a PHP
+error instead of the refusal.
 
 In Chromium (plugin-admin-page-playwright.mjs): axe finds no serious or
 critical violation in the page's own markup, and the form works from the
@@ -258,12 +260,15 @@ PLAN_TAMPERING = (
      "The plugin plan has the fields `task:Int,due:String,notify:Bool` for the form class `task.board.Reschedule`"),
     ('"name":"task","type":"PostOf<task.board.Task>"', '"name":"task","type":"PostOf<task.board.Tasks>"', "WPHX3301",
      "field task names task.board.Tasks, which is not a post type class of the plugin"),
+    # The same class with the posts of another plugin.
+    ('"name":"task_board_task","namedType":false', '"name":"product","namedType":true', "WPHX7005",
+     "checks admin pages with `task.board.Task=product`, but `WordPress.plugin` declares `task.board.Task=task_board_task`"),
     ('"capability":"manage_options"', '"capability":"exist"', "WPHX3301",
      "plugin admin action task-board-clear-date capability exist is not one that some users have"),
     ('"capability":"manage_options"', '"capability":null', "WPHX7005",
-     "has the capability `task-board-clear-date=-`, but `WordPress.plugin` declares `task-board-clear-date=manage_options`"),
+     "checks admin pages with `task-board-clear-date=-`, but `WordPress.plugin` declares `task-board-clear-date=manage_options`"),
     ('"capability":"edit_others_posts"', '"capability":"read"', "WPHX7005",
-     "has the capability `task-board-task-page=read`, but `WordPress.plugin` declares `task-board-task-page=edit_others_posts`"),
+     "checks admin pages with `task-board-task-page=read`, but `WordPress.plugin` declares `task-board-task-page=edit_others_posts`"),
     ('"methodName":"reschedule"', '"methodName":"open"', "WPHX7005", "The plugin plan calls `task.board.Tasks.open("),
 )
 
@@ -420,7 +425,7 @@ def post_in_the_trash(lane: Lane) -> bool:
 
 
 def deleted_post(lane: Lane) -> bool:
-    # There is nothing to change; without the check the action's function runs without its task.
+    # There is nothing to change: without the check the request ends in a PHP error instead of the refusal.
     status, _location, _content = lane.send(lane.editor, lane.nonce(lane.editor), due_fields(lane.deleted, CHANGED))
     return status != 403
 

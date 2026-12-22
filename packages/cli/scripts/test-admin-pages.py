@@ -200,6 +200,14 @@ MISTAKES: dict[str, tuple[Edit, str, int, str, str, Edit]] = {
         "user may edit that post. Fix: Declare the field as `public final task:Int;`.",
         (FORM, "public final task:wordpresshx.api.Post;", "public final task:Int;"),
     ),
+    "a post of a type that is no class": (
+        (FORM, "task:PostOf<Task>", "task:PostOf<TaskRow>"),
+        FORM, 7, "public final task:PostOf<TaskRow>;",
+        "WPHX7389: Form field `Reschedule.task` has type `PostOf<fixture.admin.TaskRow>`, which a form cannot send: `PostOf` takes a "
+        "class that `postTypes` of `WordPress.plugin` declares. Fix: Declare the field as "
+        "`public final task:wordpresshx.api.PostOf<fixture.admin.Task>;`.",
+        (FORM, "public final task:PostOf<TaskRow>;", "public final task:wordpresshx.api.PostOf<fixture.admin.Task>;"),
+    ),
     "an unknown capability of an action": (
         (SITE, "ManageOptions", "ManageTasks"),
         SITE, 23, "ManageTasks",

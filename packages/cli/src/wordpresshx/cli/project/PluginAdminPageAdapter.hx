@@ -206,8 +206,7 @@ class PluginAdminPageAdapter {
 	/** The method that `admin-post.php` calls for one form: nonce, capabilities, values, posts, the Haxe function, then the redirect. */
 	static function run(plan:PluginPlan, page:PluginAdminPage, action:PluginAdminAction, privateClass:String->String):PhpMethod {
 		final name = PhpTargetRules.adminActionMethod(action.name);
-		final capabilities = action.capability == null
-			|| action.capability == page.capability ? [page.capability] : [page.capability, action.capability];
+		final capabilities = action.requiredCapabilities(page);
 		final lacking = [
 			for (capability in capabilities)
 				PhpNot(PhpFunctionCall("\\current_user_can", [PhpString(capability)]))
