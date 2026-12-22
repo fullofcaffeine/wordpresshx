@@ -9,7 +9,7 @@ wp_nav_menu(
 	)
 );
 ?>
-<p><?php echo esc_html( get_bloginfo( 'name' ) ); ?> is written in Haxe with WordPressHx.</p></footer>
+<p><?php /* translators: %1$s: the site's name. */ echo esc_html( sprintf( __( '%1$s is written in Haxe with WordPressHx.', 'quiet-press' ), get_bloginfo( 'name' ) ) ); ?></p></footer>
 <?php wp_footer(); ?>
 </body>
 </html>

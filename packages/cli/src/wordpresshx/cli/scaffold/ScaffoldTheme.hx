@@ -135,13 +135,14 @@ typedef Paged = {
 /**
 	The posts of the Loop, for index.php, which WordPress uses for every
 	request that no other template fits: the latest posts, archives, searches
-	and the 404 page.
+	and the 404 page. `tr` makes its text translatable with the theme\'s text
+	domain.
 **/
 final class Listing {
 	public static function render(posts:Array<Summary>, request:Paged):ServerMarkup {
 		return <section class="posts">
 			<if {posts.length == 0}>
-				<p>Nothing here yet.</p>
+				<p>{tr("Nothing here yet.")}</p>
 			<else>
 				<for {post in posts}>
 					<article class={"post-summary " + post.postClass}>

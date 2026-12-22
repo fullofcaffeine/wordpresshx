@@ -5,12 +5,12 @@ final class Summaries {
 	public static function items(posts:Array<Summary>):ServerMarkup {
 		return <div class="posts__items">
 			<if {posts.length == 0}>
-				<p class="posts__empty">Nothing here yet.</p>
+				<p class="posts__empty">{tr("Nothing here yet.")}</p>
 			<else>
 				<for {post in posts}>
 					<article class={"post-summary " + post.postClass}>
 						<h2 class="post-summary__title"><a href={post.link}>{post.title}</a></h2>
-						<p class="post-summary__meta">No. {post.id}, {post.date}</p>
+						<p class="post-summary__meta">{tr('No. ${post.id}, ${post.date}')}</p>
 					</article>
 				</for>
 			</if>

@@ -806,6 +806,9 @@ final class PluginErrors {
 	public static final TranslatedSaveView = entry0("WPHX7864", "A static block's save view translates its text",
 		"Make the text the default of a block attribute, and print that attribute in the save view");
 
+	public static final TranslatedMarkupValue = entry2("WPHX7865", "A value in a translated text is HTML or a URL",
+		"Print `{value}` in the markup outside the translated text, such as `{example}`");
+
 	// WPHX79nn: the program that wphx test runs.
 	public static final TestTypeNotClass = entry1("WPHX7901", "A test module's main type is not a class",
 		"Declare `{module}` as a class with public static test functions");

@@ -499,6 +499,20 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         '" Footer menu"',
         "WPHX8025: The description of the menu location `footer` has spaces at its start or end. Fix: Change the description to `Footer menu`.",
     ),
+    # WordPress translates the theme's name, and the generated PHP a menu description, with the theme's text domain:
+    # each is written as plain text, and the fix suggests the text that tr was given.
+    "ThemeMenuDescriptionTranslated": (
+        11,
+        'tr("Footer menu")',
+        "WPHX7008: `MenuLocations.of` `description` is `tr(\"Footer menu\")`, not a string literal. Fix: Write it as a string "
+        'literal in quotes, such as `description: "Footer menu"`.',
+    ),
+    "ThemeNameTranslated": (
+        10,
+        'tr("Quiet Press")',
+        "WPHX7008: `WordPress.theme` `name` is `tr(\"Quiet Press\")`, not a string literal. Fix: Write it as a string "
+        'literal in quotes, such as `name: "Quiet Press"`.',
+    ),
     "ThemeMenuUndeclared": (
         8,
         "final footer:TemplateTagHtml;",
@@ -5118,10 +5132,11 @@ namespace {
 """
 
 
-def admin_url_haxe(arguments: list[str]) -> subprocess.CompletedProcess[str]:
+def admin_url_haxe(arguments: list[str], sources: Path = ADMIN_URLS / "src") -> subprocess.CompletedProcess[str]:
+    """Haxe with the HXX parser, as the compile of a markup package runs it, with `sources` on the class path."""
     lix = subprocess.run(["bash", "-c", "command -v lix"], text=True, capture_output=True, check=True).stdout.strip()
     return subprocess.run(
-        [str(Path(lix).parent / "haxe"), "-lib", "tink_hxx", "-cp", "src", "-cp", str(API), "-cp", str(ADMIN_URLS / "src"), *arguments],
+        [str(Path(lix).parent / "haxe"), "-lib", "tink_hxx", "-cp", "src", "-cp", str(API), "-cp", str(sources), *arguments],
         cwd=REPOSITORY / "packages/hxx",
         text=True,
         capture_output=True,
@@ -5238,6 +5253,94 @@ def check_admin_urls(scratch: Path) -> int:
         "the admin URL markup",
     )
     return len(ADMIN_URL_NEGATIVE) + 1
+
+
+# What a theme template may translate (wordpresshx.I18n in a theme's markup package, test/theme/translations): its
+# own text, with the String and Int values of its records, but no HTML or URL value, which belongs in the markup next
+# to the text. The modules are compiled as the compile of a theme's markup package types them, for the theme
+# quiet-press. Each negative must fail with (line, the text its range covers, the message), written by hand.
+THEME_TRANSLATIONS = PACKAGE / "test/theme/translations"
+THEME_TRANSLATION_NEGATIVE = {
+    "PaginationInText": (
+        10,
+        "'More results: ${request.pagination}'",
+        "WPHX7865: `tr` value `$request.pagination` is a `TemplateTagHtml`, which is HTML, and a translated text is plain "
+        "text. Fix: Print `{request.pagination}` in the markup outside the translated text, such as "
+        '`{tr("...")} {request.pagination}`.',
+    ),
+    "ContentInText": (
+        10,
+        "'${post.title}: ${post.content}'",
+        "WPHX7865: `tr` value `$post.content` is a `PostContent`, which is HTML, and a translated text is plain text. "
+        'Fix: Print `{post.content}` in the markup outside the translated text, such as `{tr("...")} {post.content}`.',
+    ),
+    "LinkInText": (
+        10,
+        "'Read it at ${post.link}'",
+        "WPHX7865: `tr` value `$post.link` is a `ValidatedUrl`, a URL for a link, and a translated text is plain text. "
+        'Fix: Print `{post.link}` in the markup outside the translated text, such as `<a href={post.link}>{tr("...")}</a>`.',
+    ),
+    # A link that may be null gets this error, not WPHX7861, whose default "" would not be a ValidatedUrl.
+    "NullableLinkInText": (
+        10,
+        "'Read more at $target'",
+        "WPHX7865: `tr` value `$target` is a `ValidatedUrl`, a URL for a link, and a translated text is plain text. "
+        'Fix: Print `{target}` in the markup outside the translated text, such as `<a href={target}>{tr("...")}</a>`.',
+    ),
+}
+# The positive module, Translated, through reflaxe.php: each gettext call that tr and trn must write, written by hand
+# from their rules (README "Translations"), with the theme's slug as the text domain, each value numbered in the text and
+# passed to sprintf, the translators: comment before the call, and the result escaped where the markup prints it. The
+# generated PHP is compared with whitespace runs read as one space.
+THEME_TRANSLATION_CALLS = (
+    "\\esc_html( \\sprintf( /* translators: %1$s: searchQuery */ \\__( 'Results for %1$s', 'quiet-press' ), $request['searchQuery'] ) )",
+    "\\esc_html( \\sprintf( /* translators: %1$d: length */ \\_n( 'One post on this page', '%1$d posts on this page', \\count( $posts ), 'quiet-press' ), (string) \\count( $posts ) ) )",
+    "\\esc_html( \\sprintf( /* translators: 1: id, 2: date */ \\__( 'No. %1$d, %2$s', 'quiet-press' ), (string) $post['id'], $post['date'] ) )",
+    "\\esc_html( \\sprintf( /* translators: %1$s: date */ \\__( 'Posted on %1$s', 'quiet-press' ), $post['date'] ) )",
+    "\\esc_html( \\_x( 'Permalink', 'noun', 'quiet-press' ) )",
+    "\\esc_html( \\sprintf( /* translators: The name of the site */ \\__( '%1$s is written in Haxe.', 'quiet-press' ), $site['name'] ) )",
+)
+
+
+def check_theme_translations(scratch: Path) -> int:
+    """A theme template's tr and trn: the refusals of an HTML or URL value at the text, and the gettext calls that
+    reflaxe.php writes for the positive module, against THEME_TRANSLATION_CALLS."""
+    sources = THEME_TRANSLATIONS / "src"
+    markup = ["-D", "reflaxe_php_profile=php74-modern-v1", "-D", "wordpress-hx-project-id=quiet-press", "--macro", "wordpress.hx.hxx.ServerHxx.enable()"]
+    fixtures = sorted(path.stem for path in (sources / "themetr/markup").glob("*.hx"))
+    if fixtures != sorted(["Translated", *THEME_TRANSLATION_NEGATIVE]):
+        raise SystemExit(f"theme translation fixtures and expectations differ: {fixtures}")
+    for name, (line, token, message) in THEME_TRANSLATION_NEGATIVE.items():
+        result = admin_url_haxe([f"themetr.markup.{name}", *markup, "--no-output"], sources)
+        first = first_error(result)
+        if result.returncode == 0 or first is None:
+            raise SystemExit(f"theme translation fixture {name}: a positioned error was expected:\n{result.stderr}")
+        path = sources / "themetr/markup" / f"{name}.hx"
+        covered = path.read_text(encoding="utf-8").splitlines()[line - 1][int(first["start"] or 1) - 1 : int(first["end"] or 1) - 1]
+        if (Path(first["path"]).resolve(), int(first["line"]), covered, first["message"]) != (path.resolve(), line, token, message):
+            raise SystemExit(f"theme translation fixture {name}: unexpected error:\n{first.group(0)}")
+    reflaxe = subprocess.run(["haxelib", "libpath", "reflaxe:4.0.0-beta"], text=True, capture_output=True, check=True).stdout.strip()
+    graph = scratch / "theme-translations-graph"
+    compiled = admin_url_haxe(
+        [
+            "-cp", str(REPOSITORY / "compiler/reflaxe.php/src"), "-cp", str(Path(reflaxe) / "src"),
+            "-D", "reflaxe=4.0.0-beta", "--macro", 'nullSafety("reflaxe")', "--macro", "reflaxe.ReflectCompiler.Start()",
+            "-D", f"reflaxe_php_source_root={sources}", "-D", f"reflaxe_php_output={graph}",
+            "-D", "reflaxe_php_library", "-D", "reflaxe_php_namespace=Quiet\\Press\\Markup",
+            *markup, "themetr.markup.Translated", "--macro", "reflaxe.php.compiler.CompilerInit.Start()",
+        ],
+        sources,
+    )  # fmt: skip
+    generated = graph / "modules/7_themetr/6_markup/10_Translated/10_Translated.php"
+    if compiled.returncode != 0 or not generated.is_file():
+        raise SystemExit(f"the theme translation fixture did not compile through reflaxe.php:\n{compiled.stderr}")
+    text = re.sub(r"\s+", " ", generated.read_text(encoding="utf-8"))
+    for call in THEME_TRANSLATION_CALLS:
+        if call not in text:
+            raise SystemExit(f"the theme translation PHP lacks the hand-written call:\n  {call}\n{generated.read_text(encoding='utf-8')}")
+    if text.count("'quiet-press'") != len(THEME_TRANSLATION_CALLS):
+        raise SystemExit(f"the theme translation PHP has another gettext call than the hand-written ones:\n{generated.read_text(encoding='utf-8')}")
+    return len(THEME_TRANSLATION_NEGATIVE)
 
 
 def check_markup_loaded_control(scratch: Path) -> None:
@@ -8986,6 +9089,7 @@ def check_error_codes() -> None:
     expected += [message for _, _, message, _ in GENERATED_NEGATIVES.values()]
     expected += [BLOCK_ROOT_MESSAGE.format(name=name, returned=returned) for name, returned in BLOCK_ROOT_RETURNED.items()]
     expected += [message for _, _, _, message in ADMIN_URL_NEGATIVE.values()]
+    expected += [message for _, _, message in THEME_TRANSLATION_NEGATIVE.values()]
     for message in expected:
         text = message.pattern if isinstance(message, re.Pattern) else message
         coded = codes.CODED.match(text)
@@ -9093,6 +9197,7 @@ def check_content(scratch: Path) -> str:
     check_markup_inline_control(scratch)
     check_theme_renders_control(scratch)
     block_root_errors = check_block_wrapper_roots(scratch)
+    theme_translation_errors = check_theme_translations(scratch)
     check_i18n_fallback()
     check_positive(scratch, "fixture.theme.Theme", "theme-plan.json", "quiet-press")
     check_positive(scratch, "fixture.theme.ExternalTheme", "theme-external-plan.json", "quiet-press")
@@ -9103,7 +9208,8 @@ def check_content(scratch: Path) -> str:
         "loader and post type adapter shapes, two theme plans, "
         f"{len(STUB_SCAN_CASES) + len(STUB_ORDER_CASES)} stub scan cases, "
         f"positioned warnings of a sidebar post type in quotes: {len(SIDEBAR_HINT_WARNINGS)}, "
-        f"{len(BLOCK_ROOT_POSITIVE)} render functions with a block wrapper root and {block_root_errors} without"
+        f"{len(BLOCK_ROOT_POSITIVE)} render functions with a block wrapper root and {block_root_errors} without, "
+        f"{len(THEME_TRANSLATION_CALLS)} gettext calls of a theme template and {theme_translation_errors} refused values"
     )
 
 

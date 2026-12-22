@@ -1880,6 +1880,7 @@ own names; the error message fills it in.
 | <a id="wphx7862"></a>`WPHX7862` | A value in a translated text is a `Float`. | Format `{value}` as a `String` first, such as `final text = Std.string(Math.round({value} * 100) / 100);`, and write `$text`. |
 | <a id="wphx7863"></a>`WPHX7863` | A value in a translated text is neither a `String` nor an `Int`. | Convert `{value}` to a `String` or an `Int` in a local first, and write that local in the text. |
 | <a id="wphx7864"></a>`WPHX7864` | A static block's save view translates its text. | Make the text the default of a block attribute, and print that attribute in the save view. |
+| <a id="wphx7865"></a>`WPHX7865` | A value in a translated text is HTML or a URL. | Print `{value}` in the markup outside the translated text, such as `{example}`. |
 | <a id="wphx7901"></a>`WPHX7901` | A test module's main type is not a class. | Declare `{module}` as a class with public static test functions. |
 | <a id="wphx7951"></a>`WPHX7951` | A post type or taxonomy class's name has a character other than a letter, or two capitals in a row. | Rename `{class}`, such as to `{name}`. |
 | <a id="wphx7952"></a>`WPHX7952` | The post type name that a post type class gives has more than 20 characters, which WordPress refuses. | Add `name: "{name}"` to the post type, a name of at most 20 characters that starts with a prefix of your own. |
@@ -6204,8 +6205,10 @@ plugin is deleted again.
 
 ## Translations: `tr` and `trn`
 
-Display text of a plugin is in the site's language when it goes through
-`wordpresshx.I18n.tr` or `trn`, with the plugin's slug as the text domain:
+Display text of a plugin or a theme is in the site's language when it goes
+through `wordpresshx.I18n.tr` or `trn`, with the project's slug as the text
+domain. A theme translates the text of its markup functions this way
+([Translations in a theme](#translations-in-a-theme)):
 
 ```haxe
 import wordpresshx.I18n.*; // tr and trn; also in markup/import.hx and editor/import.hx
@@ -6320,7 +6323,8 @@ the built editor script keeps them, as webpack writes an imported function:
   plugin gives the template, and WordPress loads a plugin's `.mo` and JSON
   files from `wp-content/languages/plugins/`, where WordPress.org language
   packs put them, without `load_plugin_textdomain`. The plugin header names
-  the slug as its `Text Domain`.
+  the slug as its `Text Domain`. A theme's come from
+  `wp-content/languages/themes/` in the same way.
 - **Two `make-pot` warnings to expect.** `make-pot` warns that a `_n`
   singular without the count's placeholder is "needed for some languages";
   `trn` allows that singular, so the warning names a real choice the author
@@ -6334,7 +6338,10 @@ conversion written by hand, such as `%s`, `%1$d`, `%5s`, `%-3d` or `%.2f`
 (write a value); a `${...}` that is not a name or a chain of field reads; a
 value that is not a `String` or an `Int` (format a `Float` as a `String`
 first, choosing its digits), or that may be null (`Null<T>`: null prints as
-"null" on the Haxe interpreter but as nothing in PHP); more than four
+"null" on the Haxe interpreter but as nothing in PHP); a value that is HTML
+or a URL, such as a theme template's `content`, `pagination` or `link`,
+which server HXX would print as text inside the translation, so it goes in
+the markup next to the text (`WPHX7865`); more than four
 values; an option that is not a literal, another option, or a `comment`
 that would end the PHP comment; a `trn` count that is not an `Int`, or may
 be null; a call in a field initializer (static, instance, or a function
@@ -6935,7 +6942,9 @@ assigned, a location writes nothing, which is wphx's default (`wp_nav_menu()`'s
 own default is the page list), or with `{fallback: PageList}` the site's pages
 (`wp_page_menu()`) in a `<nav>` with the same label. `functions.php` registers
 the locations with `register_nav_menus`, the descriptions translated with the
-theme's text domain (not tested in another language). A location that no record reads is a compile error at its
+theme's text domain (the label of each `<nav>` is checked in Slovenian, see
+[Translations in a theme](#translations-in-a-theme); the registered
+descriptions only as messages that `make-pot` finds). A location that no record reads is a compile error at its
 `MenuLocations.of` call (`WPHX8018`): no record has a field for it, so no
 template could show its menu. (The check is that a record declares the field;
 whether the markup prints it is the author's.)
@@ -7132,6 +7141,97 @@ another `Templates.external` already fills (`WPHX8004`), a path that is not
 a string literal (`WPHX7008`), and `Templates.external` outside `templates`
 (`WPHX8011`). An external `Index` counts as the theme's `index.php`.
 
+### Translations in a theme
+
+A theme's markup functions translate their own text with `tr` and `trn`, as
+plugin code does ([Translations](#translations-tr-and-trn)); the `import.hx`
+of `wphx new theme` imports them, and its `Listing` writes
+`{tr("Nothing here yet.")}`. The text domain is the theme's slug, which
+`style.css` names as its `Text Domain`:
+
+```haxe
+<h1 class="posts__title">{tr("Latest writing")}</h1>
+<h1 class="posts__title">{tr('Results for ${request.searchQuery}')}</h1>
+<p class="post-summary__meta">{tr('No. ${post.id}, ${post.date}')}</p>
+```
+
+```php
+'<h1 class="posts__title">' . \esc_html( \__( 'Latest writing', 'quiet-press' ) ) . '</h1>'
+```
+
+What is translated:
+
+- the text of the markup functions that goes through `tr` and `trn`. A text
+  can hold the `String` and `Int` values of a record (`title`, `date`, `id`,
+  `postClass`, the site's `name` and `description`, `searchQuery`) and the
+  number of posts (`posts.length`). The HTML values (`content`, `comments`,
+  `pageLinks`, `thumbnail`, `pagination`, `archiveTitle`, `customLogo`, a
+  menu) and the links (`link`, `homeUrl`) go in the markup next to the text;
+  one inside a text is a compile error (`WPHX7865`). Server HXX escapes what
+  `tr` gives, so a `<b>` or `&` in a translation shows as text;
+- the texts that wphx generates: the skip link of `header.php` ("Skip to
+  content"), each menu location's description, which labels its `<nav>`, and
+  the number of comments ("%s comment", `_n`, so WordPress picks the plural
+  form of the site's language) and "Comments are closed." of `comments.php`;
+- the theme's name and description, which WordPress translates from the
+  same file where it shows them (`WP_Theme::display()`, as Appearance >
+  Themes does).
+
+How WordPress loads them: the theme does not call `load_theme_textdomain()`.
+WordPress 7.0 calls it for each active theme itself, through
+`WP_Theme::load_textdomain()`, before it includes the theme's `functions.php`
+(`wp-settings.php`), and since 6.7 that function only adds the theme's
+`languages/` folder as one more place to look
+(`WP_Textdomain_Registry::set_custom_path()`). `_load_textdomain_just_in_time()`
+then loads a theme's translations from
+`wp-content/languages/themes/<slug>-<locale>.l10n.php` or `.mo`, where
+WordPress.org language packs put them, the first time a text of its domain is
+translated, which in a generated theme is on `after_setup_theme` (the menu
+descriptions of `setup()`) or later. WordPress 7.0 reads the `.l10n.php` file
+before a `.mo` file of the same name.
+
+What is not translated or not provided:
+
+- wphx puts no translation files in the theme's `languages/` folder, the
+  other place WordPress looks; the check installs its translation in
+  `wp-content/languages/themes/` only;
+- wphx writes no `.pot` file: run `wp i18n make-pot` on the built theme;
+- literal text in markup that does not go through `tr`, and markup inside a
+  translation: a sentence with a link in it is translated in parts, the link
+  between them;
+- the theme's name and description and the menu descriptions are written as
+  plain literals, not with `tr` (`tr` there is `WPHX7008`): WordPress and the
+  generated PHP translate them;
+- WordPress's own texts in a theme, such as the comment form's, the
+  pagination's and an archive title's "Category:", which come from
+  WordPress's translation of the site language;
+- `comments.php` uses the same comment count text for every theme; its
+  wording is not the author's.
+
+`scripts/scaffold/test-theme.py` runs `wp i18n make-pot` (WP-CLI 2.12.0,
+pinned in `docker/images.lock.json`) on the built Quiet Press and requires
+exactly the fourteen messages and five `translators:` comments written in the
+test, and no warning about a missing comment. It then puts a hand-written
+Slovenian translation (`packages/cli/test/theme/languages`, in the
+`.l10n.php` format) in `wp-content/languages/themes/` and an empty Slovenian
+core translation in `wp-content/languages/`, without which WordPress does not
+let a site use the language, and sets the site language to Slovenian. On the
+front page, a post, a search and the 404 page it requires the translated skip
+link, menu labels and the template texts of those pages ("All writing" and
+"Comments are closed." are checked only to have a translation, since none of
+those pages shows them), a `<b>` and `&` of a translation shown
+as text, and "3 komentarji", the form that Slovenian's plural rule gives for
+three (the English rule would give "3 komentarja"). It requires the theme's
+translated name and description, the same HTML on each page as the
+hand-written twin, whose text domain is the theme's, and no
+`_doing_it_wrong` report: the observer records the report of a translation
+loaded too early, which the test causes once on purpose to see it recorded.
+`packages/cli/scripts/test-project-api.py` compiles a theme's markup through
+reflaxe.php and requires the gettext calls written by hand, `trn`'s `_n` with
+the number of posts among them (`trn` is not rendered in WordPress here), and
+checks the `WPHX7865` errors for pagination, content, a link and a link that
+may be null in a text.
+
 ### What wphx generates
 
 `wphx build` writes `build/wordpress/<slug>/` and `dist/<slug>.zip`, whose one
@@ -7250,6 +7350,8 @@ In WordPress 7.0 `test-theme.py`:
   `after_setup_theme`: both menu locations with their descriptions, the
   supports, and HTML5's list, which rendering alone does not show;
 - checks that `WP_DEBUG` reports no notice;
+- runs `wp i18n make-pot` on the theme and checks it in Slovenian, as
+  [Translations in a theme](#translations-in-a-theme) describes;
 - runs axe-core 4.10.2 in Chromium on the front page, with its pagination,
   menu and logo, and a post, with its featured image, comments and comment
   form, at 1280 and 390 pixels: no serious or critical WCAG 2 A/AA violation, the skip link
@@ -7343,9 +7445,9 @@ Limits:
 - the theme is checked on PHP 8.4 only, although its header says
   `Requires PHP: 7.4`.
 
-A child theme's overrides of the generated templates are not tested. `tr` in
-a theme's markup uses the theme's text domain, but its translations are not
-tested. `wphx dev` builds and publishes a theme but does not activate it in
+A child theme's overrides of the generated templates are not tested. A
+theme's translations are tested in one language, Slovenian, from
+hand-written files. `wphx dev` builds and publishes a theme but does not activate it in
 its site; this is not tested.
 
 ## The plugin plan
