@@ -154,6 +154,37 @@ MISTAKES: dict[str, tuple[Edit, str, int, str, str, Edit]] = {
         "`fixture.admin.ArchiveTask`, and a form runs one action. Fix: Give `fixture.admin.Tasks.archive` a form class of its own.",
         (SITE, "actions: [Tasks.archive, Tasks.archive]", ACTIONS),
     ),
+    # In another package, so Haxe has no problem with the two.
+    "two form classes of one name": (
+        (TASKS, "archive(form:ArchiveTask)", "archive(form:fixture.admin.other.Reschedule)"),
+        SITE, 22, "Tasks.archive",
+        "WPHX7392: The form classes `fixture.admin.Reschedule` and `fixture.admin.other.Reschedule` both give their action the "
+        "name `hook-tracer-reschedule`, which comes from the class name. Fix: Rename the class "
+        "`fixture.admin.other.Reschedule`, such as to `OtherReschedule`.",
+        (TASKS, "other.Reschedule", "other.OtherReschedule"),
+    ),
+    "a page with the slug of a settings page": (
+        (SITE, "[SettingsPage.of(ReviewSettings)]", "[SettingsPage.of(ReviewSettings), SettingsPage.of(fixture.admin.other.TaskPageSettings, {title: \"Task page\"})]"),
+        SITE, 18, "TaskPage.render",
+        "WPHX7383: The body function `fixture.markup.TaskPage.render` and the settings class "
+        "`fixture.admin.other.TaskPageSettings` both give their page the slug `hook-tracer-task-page`, which comes from the "
+        "class name. Fix: Move `fixture.markup.TaskPage.render` into a class of another name, such as `OtherTaskPage`.",
+        (SITE, "AdminPage.of(TaskPage.render", "AdminPage.of(fixture.markup.OtherTaskPage.render"),
+    ),
+    "a form class without fields": (
+        (ARCHIVE_FORM, "\tpublic final task:Int;\n", ""),
+        ARCHIVE_FORM, 4, "lines 4-5",
+        "WPHX7054: Form class `fixture.admin.ArchiveTask` has no fields. Fix: Add a field to `fixture.admin.ArchiveTask`, such "
+        "as `public final task:Int;`.",
+        (ARCHIVE_FORM, "ArchiveTask {\n", "ArchiveTask {\n\tpublic final task:Int;\n"),
+    ),
+    "a form class with a method": (
+        (ARCHIVE_FORM, "\tpublic final task:Int;\n", "\tpublic final task:Int;\n\tpublic function valid():Bool return task > 0;\n"),
+        ARCHIVE_FORM, 6, "public function valid():Bool return task > 0",
+        "WPHX7053: Form class `ArchiveTask` has the method `valid`, and a form class holds only the values that its form sends. "
+        "Fix: Move `valid` to another class.",
+        (ARCHIVE_FORM, "\tpublic function valid():Bool return task > 0;\n", ""),
+    ),
     "a form field of another type": (
         (FORM, "notify:Bool", "notify:Float"),
         FORM, 7, "public final notify:Float;",
@@ -199,6 +230,19 @@ MISTAKES: dict[str, tuple[Edit, str, int, str, str, Edit]] = {
 }
 
 
+# Classes that some mistakes and fixes name; no declaration of the positive fixture uses them.
+FORM_SOURCE = "package fixture.admin.other;\n\n@:structInit final class {name} {{\n\tpublic final task:Int;\n}}\n"
+OTHER_SOURCES = {
+    "src/fixture/admin/other/Reschedule.hx": FORM_SOURCE.format(name="Reschedule"),
+    "src/fixture/admin/other/OtherReschedule.hx": FORM_SOURCE.format(name="OtherReschedule"),
+    "src/fixture/admin/other/TaskPageSettings.hx": "package fixture.admin.other;\n\n@:structInit final class TaskPageSettings {\n"
+    '\tpublic final owner = "";\n}\n',
+    "src/fixture/markup/OtherTaskPage.hx": "package fixture.markup;\n\nimport fixture.admin.TaskRow;\n"
+    "import wordpress.hx.hxx.ServerMarkup;\n\nfinal class OtherTaskPage {\n"
+    "\tpublic static function render(tasks:Array<TaskRow>):ServerMarkup {\n\t\treturn <p>Tasks</p>;\n\t}\n}\n",
+}
+
+
 def edited(root: Path, edit: Edit) -> None:
     path, old, new = edit
     source = (root / path).read_text(encoding="utf-8")
@@ -212,6 +256,9 @@ def check_mistakes(scratch: Path) -> int:
         root = scratch / f"mistake-{number}"
         for directory in ("fixture/admin", "fixture/markup"):
             shutil.copytree(api.FIXTURES / "src" / directory, root / "src" / directory)
+        for other, source in OTHER_SOURCES.items():
+            (root / other).parent.mkdir(exist_ok=True)
+            (root / other).write_text(source, encoding="utf-8")
         edited(root, mistake)
         result = api.compile_fixture("fixture.admin.Site", root / "plan.json", root=root)
         first = api.first_error(result)
@@ -424,10 +471,11 @@ namespace {
         return array('events' => $GLOBALS['events'], 'printed' => ob_get_clean());
     }
 
-    function send(array $values): array {
+    function send(array $values, string $method = 'POST'): array {
         $_POST = array_map(static function ($value) {
             return is_string($value) ? addslashes($value) : $value;
         }, $values);
+        $_SERVER['REQUEST_METHOD'] = $method;
         return record(array(PrivateBridge::class, 'admin_action_probe_plugin_reschedule'));
     }
 
@@ -472,6 +520,7 @@ namespace {
     ) as $name => $values) {
         $result['refused'][$name] = implode(', ', send($values)['events']);
     }
+    $result['refused']['link'] = implode(', ', send($right, 'GET')['events']);
     $GLOBALS['can'] = false;
     $result['notAllowed'] = array(record($page), send($right));
     $GLOBALS['nonce'] = false;
@@ -510,7 +559,7 @@ BEHAVIOR: dict[str, object] = {
     "refused": dict.fromkeys(
         (
             "noTask", "noDate", "dateArray", "dateBytes", "taskEmpty", "taskZero", "taskSpace", "taskExponent", "taskWide",
-            "taskHuge", "taskArray", "notifyOn", "notifyEmpty",
+            "taskHuge", "taskArray", "notifyOn", "notifyEmpty", "link",
         ),
         ", ".join([*CHECKED, "die 400", "stopped"]),
     ),  # fmt: skip

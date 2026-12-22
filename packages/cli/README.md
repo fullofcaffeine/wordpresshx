@@ -1708,8 +1708,8 @@ own names; the error message fills it in.
 | <a id="wphx7050"></a>`WPHX7050` | A declaration or link that takes a class, such as `SettingsPage.of`, `PostTypes.of` or `SettingsPage.url`, is given something other than the name of a class. | Pass the class by its name, such as `{example}`. |
 | <a id="wphx7051"></a>`WPHX7051` | A settings class, a block's attributes or context class, or a post type class is not declared as a `@:structInit final class`. | Declare it as `@:structInit final class {name}`. |
 | <a id="wphx7052"></a>`WPHX7052` | A settings class, a block's attributes or context class, or a post type class extends a class, implements an interface or has type parameters. | Remove `{clause}` from `{class}`. |
-| <a id="wphx7053"></a>`WPHX7053` | A settings class, a block's attributes or context class, or a post type class has a method or a static member. | Move `{member}` to another class. |
-| <a id="wphx7054"></a>`WPHX7054` | A settings class or a block's attributes or context class has no fields. | Add a field to `{class}`, such as `{example}`. |
+| <a id="wphx7053"></a>`WPHX7053` | A settings class, a block's attributes or context class, a post type class or a form class has a method or a static member. | Move `{member}` to another class. |
+| <a id="wphx7054"></a>`WPHX7054` | A settings class, a block's attributes or context class or a form class has no fields. | Add a field to `{class}`, such as `{example}`. |
 | <a id="wphx7055"></a>`WPHX7055` | A field of a settings class, a block's attributes or context class, or a post type class is not `public final`. | Declare it as `public final {field}`. |
 | <a id="wphx7056"></a>`WPHX7056` | A field of a settings class, a block's attributes or context class, or a post type class has a type that its setting, attribute, context value or post meta cannot hold. | Give `{field}` the type {choices}. |
 | <a id="wphx7057"></a>`WPHX7057` | A field of a settings class, a block's attributes or context class, or a post type class has no default. | Write its default as the initializer, such as `{example}`. |
@@ -1828,7 +1828,7 @@ own names; the error message fills it in.
 | <a id="wphx7380"></a>`WPHX7380` | An admin page names no `capability`. | Name the capability that a user needs, such as `capability: EditOthersPosts`. |
 | <a id="wphx7381"></a>`WPHX7381` | An admin page's `capability` is not a `Capability` constant or a `Capability.custom` call written in the call. | Write the capability in the call, such as `capability: ManageOptions`. |
 | <a id="wphx7382"></a>`WPHX7382` | An admin page's `capability` is one that every user has, that no user has, or one that is about one post, user or other object. | Name a capability that some users have and that is not about one object, such as `capability: EditOthersPosts`. |
-| <a id="wphx7383"></a>`WPHX7383` | Two admin pages have body functions in classes of one name, which gives the pages one slug. | Move `{function}` into a class of another name, such as `{name}`. |
+| <a id="wphx7383"></a>`WPHX7383` | The class of an admin page's body function gives the page the slug of another admin page or of a settings page. | Move `{function}` into a class of another name, such as `{name}`. |
 | <a id="wphx7384"></a>`WPHX7384` | An admin page's body takes no parameter and the page has no `load`. | Add `load` to the page, and take what it returns as the parameter of `{function}`. |
 | <a id="wphx7385"></a>`WPHX7385` | An admin page's body does not take what `load` returns as its first parameter. | Add `{parameter}` as the first parameter of `{function}`. |
 | <a id="wphx7386"></a>`WPHX7386` | An admin page's action does not take a form class first. | Give `{function}` a form class as its first parameter, such as `form:Reschedule`, a `@:structInit final class` with a field for each value the form sends. |
@@ -1837,6 +1837,7 @@ own names; the error message fills it in.
 | <a id="wphx7389"></a>`WPHX7389` | A field of a form class is not `public final`, has a default, or has a type other than `String`, `Int` or `Bool`. | Declare the field as `{field}`. |
 | <a id="wphx7390"></a>`WPHX7390` | A field of a form class is named `action`, or is not a lowercase letter and then letters and digits. | Rename `{field}`, such as to `{name}`. |
 | <a id="wphx7391"></a>`WPHX7391` | `AdminPage.action` names a class that no action of an admin page takes. | Add the function that takes `{class}` to the `actions` of an `AdminPage.of`. |
+| <a id="wphx7392"></a>`WPHX7392` | Two form classes have one name in different packages, which gives their actions one name. | Rename the class `{class}`, such as to `{name}`. |
 | <a id="wphx7401"></a>`WPHX7401` | A dynamic block's render function returns something other than one element. | Wrap what this `return` gives in one element, such as `<section>...</section>`, or return `Markup.empty()` to render nothing. |
 | <a id="wphx7402"></a>`WPHX7402` | `Blocks.deprecated` is called outside the `deprecations` of a `Blocks.staticBlock`. | Move this `Blocks.deprecated` call into the `deprecations` array of the `Blocks.staticBlock` whose earlier saved form it describes. |
 | <a id="wphx7403"></a>`WPHX7403` | A static block sets `render`, `load` or `context`, or a dynamic block sets `save` or `deprecations`, which only the other kind of block takes. | Remove `{option}`. |
@@ -5547,21 +5548,26 @@ add_action( 'admin_post_task-board-reschedule', function () {
   the class. Server HXX writes `method="post"`, the URL of WordPress's
   `admin-post.php`, the action's name and its nonce. The compiler also
   checks the form: one control for each field, on every branch of an `<if>`,
-  and no name that is not a field.
+  and no name that is not a field. It does not see a control or a form in
+  markup that another function returns.
 
   | Field | Control |
   | --- | --- |
   | `String` | `<input>` of the type `text`, `search`, `url`, `tel`, `email`, `password`, `date`, `time`, `month`, `week`, `datetime-local`, `color`, `number` or `hidden` |
-  | `Int` | `<input type="hidden">`, or `<input type="number" required>` |
+  | `Int` | `<input type="hidden">` with an `Int` value, or `<input type="number" required>` |
   | `Bool` | `<input type="checkbox" value="1">` |
 
 - **When a form is sent**, the generated PHP checks, in this order, the
-  nonce (else 403), the page's capability (else 403), and that every value
-  was sent and is of its field's type (else 400): text in valid UTF-8, a
-  whole number from -2147483648 to 2147483647 written the usual way, and `1`
-  or nothing for a box. Your function runs only after all three. A `date` or
-  `email` input is a help to the user, not a check: the text can still be
-  anything.
+  nonce (else 403), the page's capability (else 403), and that the form was
+  sent with POST and every value is of its field's type (else 400): text in
+  valid UTF-8, a whole number from -2147483648 to 2147483647 without leading
+  zeros or an exponent, and `1` or nothing for a box. A number input lets a
+  user type `05` or `1e3`, which this check refuses; `min` and `max` limit
+  its range in the browser. Your function runs only after all three. A `date` or
+  `email` input is a help to the user, not a check: your function gets the
+  text exactly as it was sent, also with markup or line breaks. Nothing does
+  what `sanitize_text_field()` does in the PHP above. Server HXX escapes the
+  text when it prints it.
 - **The result** is a notice: `{type: Success, message: "..."}`, with the
   types of [`AdminNotice.of`](#admin-notices). The generated PHP keeps it for
   that user for a minute and redirects to the page, which shows it once.
@@ -5583,6 +5589,9 @@ edit that post (`current_user_can( 'edit_post', $id )`). A generated check is
   `textarea` or `radio`, and `checked` cannot take a value, so a box that
   starts ticked needs an `<if>` with two inputs (`wordpresshx-uvfk`). File
   uploads are not supported.
+- A form class needs a field, so a button that sends nothing, such as "Sync
+  now", needs one too, such as a hidden input for a `String`
+  (`wordpresshx-uvfk`).
 - Pages are below Tools only, without a typed link to a page, and
   `AdminNotice.of` cannot name one in `screens` (`wordpresshx-l8h1`).
 - A loader takes no query values, so a page cannot be paged or filtered
@@ -5594,12 +5603,12 @@ edit that post (`current_user_can( 'edit_post', $id )`). A generated check is
 
 ### What is checked
 
-`packages/cli/scripts/test-admin-pages.py` compiles 21 mistakes, one change
+`packages/cli/scripts/test-admin-pages.py` compiles 25 mistakes, one change
 each in a correct plugin, checks the message and its position, and compiles
 again with the fix that the message names. It compares the generated methods
 with a reviewed copy and runs them against stand-ins for the WordPress
 functions on PHP 7.4 and 8.4. `packages/hxx/scripts/test-server.sh` compiles
-the 14 mistakes in a form.
+the 19 mistakes in a form.
 
 `scripts/scaffold/test-plugin-admin-page.py` builds a plugin like the one
 above, refuses eight rewritten plans, and uses it in WordPress 7.0 over HTTP.

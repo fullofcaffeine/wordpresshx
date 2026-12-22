@@ -75,7 +75,7 @@ class PrivateBridge {
 		$field_task = $submitted['task'] ?? null;
 		$field_dueDate = $submitted['dueDate'] ?? null;
 		$field_notify = $submitted['notify'] ?? null;
-		if ( ! ( ( \is_int( $field_task ) || ( \is_string( $field_task ) && (string) (int) $field_task === $field_task ) ) && (int) $field_task >= -2147483648 && (int) $field_task <= 2147483647 && ( \is_string( $field_dueDate ) && 1 === \preg_match( '//u', $field_dueDate ) ) && ( null === $field_notify || '1' === $field_notify ) ) ) {
+		if ( ! ( 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? null ) && ( ( \is_int( $field_task ) || ( \is_string( $field_task ) && (string) (int) $field_task === $field_task ) ) && (int) $field_task >= -2147483648 && (int) $field_task <= 2147483647 ) && ( \is_string( $field_dueDate ) && 1 === \preg_match( '//u', $field_dueDate ) ) && ( null === $field_notify || '1' === $field_notify ) ) ) {
 			\wp_die( \esc_html__( 'The form was not saved, because a value is missing or is not of the kind that the page expects.', 'probe-plugin' ), '', array(
 				'response'  => 400,
 				'back_link' => true,

@@ -379,7 +379,7 @@ ATTACKS = (
     # The capability of the menu entry, of the page method and of the action.
     (wrong_user_acts, BRIDGE, CAPABILITY, "'read'", 3),
     (wrong_user_opens, BRIDGE, CAPABILITY, "'read'", 3),
-    (mistyped_value, BRIDGE, "if ( ! ( ( \\is_int( $field_task )", "if ( false && ! ( ( \\is_int( $field_task )", 1),
+    (mistyped_value, BRIDGE, "if ( ! ( 'POST' === ", "if ( false && ! ( 'POST' === ", 1),
     (hostile_title, TASK_PAGE, "\\esc_html( $task['title'] )", "$task['title']", 1),
     (hostile_notice, BRIDGE, "\\esc_html( $result['message'] )", "$result['message']", 1),
 )

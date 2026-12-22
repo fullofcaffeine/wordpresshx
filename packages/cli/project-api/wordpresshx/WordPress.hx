@@ -1998,8 +1998,8 @@ typedef RecordClassRole = {
 	/** Whether it must be the only type of its module. */
 	final ownModule:Bool;
 
-	/** Whether it must have a field. */
-	final needsFields:Bool;
+	/** A field to show in a fix when it must have one, else null. */
+	final exampleField:Null<String>;
 }
 
 /** One segment of a route path made only of literal text and values with the pattern of their type. */
@@ -6444,7 +6444,7 @@ final class WordPress {
 		builds: "the taxonomy",
 		holds: "a taxonomy class has no members yet",
 		ownModule: false,
-		needsFields: false
+		exampleField: null
 	};
 
 	/** Type each listed taxonomy in source order; that order is the order of registration. */
@@ -7906,7 +7906,7 @@ final class WordPress {
 		builds: "the settings",
 		holds: "a settings class holds only its settings",
 		ownModule: true,
-		needsFields: true
+		exampleField: "public final greeting = \"\";"
 	};
 
 	/** How the class checks of `recordClass` name a post type class. */
@@ -7917,7 +7917,7 @@ final class WordPress {
 		builds: "the post meta",
 		holds: "a post type class holds only its post meta",
 		ownModule: false,
-		needsFields: false
+		exampleField: null
 	};
 
 	/**
@@ -8009,8 +8009,9 @@ final class WordPress {
 		for (field in owner.statics.get()) {
 			PluginErrors.RecordClassMember.fail(subject + " has the static member `" + field.name + "`, and " + role.holds, field.name, field.pos);
 		}
-		if (role.needsFields && owner.fields.get().length == 0) {
-			PluginErrors.RecordClassEmpty.fail(subject + " has no fields", className, "public final greeting = \"\";", owner.pos);
+		final exampleField = role.exampleField;
+		if (exampleField != null && owner.fields.get().length == 0) {
+			PluginErrors.RecordClassEmpty.fail(subject + " has no fields", className, exampleField, owner.pos);
 		}
 		return owner;
 	}

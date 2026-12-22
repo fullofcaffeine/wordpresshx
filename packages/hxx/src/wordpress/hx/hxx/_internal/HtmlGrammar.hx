@@ -125,8 +125,8 @@ class HtmlGrammar {
 				AdmittedAttribute(UrlValue);
 			case ["a", "rel"] | ["a", "target"] | ["img", "alt"] | ["img", "width"] | ["img", "height"] | ["img", "loading"] | ["form", "method"] |
 				["button", "type"] | ["button", "name"] | ["button", "value"] | ["input", "type"] | ["input", "name"] | ["input", "value"] |
-				["input", "placeholder"] | ["label", "for"] | ["ol", "start"] | ["th", "scope"] | ["th", "abbr"] | ["th" | "td", "colspan"] |
-				["th" | "td", "rowspan"] | ["th" | "td", "headers"]:
+				["input", "placeholder"] | ["input", "min"] | ["input", "max"] | ["label", "for"] | ["ol", "start"] | ["th", "scope"] | ["th", "abbr"] |
+				["th" | "td", "colspan"] | ["th" | "td", "rowspan"] | ["th" | "td", "headers"]:
 				AdmittedAttribute(TextValue);
 			case ["button", "disabled"] | ["input", "disabled"] | ["input", "checked"] | ["input", "readonly"] | ["input", "required"]:
 				AdmittedAttribute(BooleanValue);

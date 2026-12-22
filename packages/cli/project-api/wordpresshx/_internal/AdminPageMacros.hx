@@ -47,7 +47,7 @@ final class AdminPageMacros {
 		builds: "the submitted values",
 		holds: "a form class holds only the values that its form sends",
 		ownModule: false,
-		needsFields: true
+		exampleField: "public final task:Int;"
 	};
 
 	/** Non-null only while `WordPress.plugin` types its `adminPages` entries. */
@@ -98,6 +98,18 @@ final class AdminPageMacros {
 		final pluginSlug = WordPress.requiredDefine("wordpress-hx-project-id", position);
 		final slug = PluginPlanRules.classSlug(pluginSlug, method.className);
 		final simple = WordPress.simpleName(method.className);
+		final settings = Lambda.find(WordPress.declaredPages, page -> page.slug == slug);
+		if (settings != null) {
+			PluginErrors.AdminPageSlugTwice.fail("The body function `"
+				+ method.display
+				+ "` and the settings class `"
+				+ settings.className
+				+ "` both give their page the slug `"
+				+ slug
+				+ "`, which comes from the class name",
+				method.display, "Other"
+				+ simple, bodyExpr.pos);
+		}
 		for (existing in pages) {
 			if (existing.value.slug == slug) {
 				PluginErrors.AdminPageSlugTwice.fail("The body functions `"
@@ -305,6 +317,14 @@ final class AdminPageMacros {
 				+ "`, and a form runs one action",
 				method.display, expression.pos);
 		}
+		final name = PluginPlanRules.classSlug(pluginSlug, form);
+		for (sent in forms.keys()) {
+			if (PluginPlanRules.classSlug(pluginSlug, sent) == name) {
+				PluginErrors.FormClassNameTwice.fail("The form classes `" + sent + "` and `" + form + "` both give their action the name `" + name
+					+ "`, which comes from the class name",
+					form, "Other" + owner.name, expression.pos);
+			}
+		}
 		forms.set(form, method.display);
 		final result = switch Context.follow(method.result) {
 			case TAnonymous(_) if (WordPress.exactly(method.result, _ -> true)):
@@ -318,7 +338,7 @@ final class AdminPageMacros {
 				method.display, expression.pos);
 		}
 		return {
-			name: PluginPlanRules.classSlug(pluginSlug, form),
+			name: name,
 			form: form,
 			fields: formFields(owner),
 			handler: {
@@ -339,6 +359,10 @@ final class AdminPageMacros {
 		fields.sort((left, right) -> Context.getPosInfos(left.pos).min - Context.getPosInfos(right.pos).min);
 		return [
 			for (field in fields) {
+				if (field.kind.match(FMethod(_))) {
+					PluginErrors.RecordClassMember.fail("Form class `" + owner.name + "` has the method `" + field.name + "`, and " + FORM_CLASS.holds,
+						field.name, field.pos);
+				}
 				final subject = "Form field `" + owner.name + "." + field.name + "`";
 				final type = WordPress.exactly(field.type, _ -> true) ? WordPress.markupParameterType(field.type) : null;
 				final plain = switch field.kind {

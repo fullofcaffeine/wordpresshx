@@ -217,14 +217,14 @@ that the form has exactly one control for each field of the class:
 
 | Code | Mistake |
 | --- | --- |
-| `WPXHXX2060` | the form has a `method`, holds another form, or a control has a `formaction` |
-| `WPXHXX2061` | a control's `name` is not written in the markup, or is not a field of the class |
-| `WPXHXX2062` | the control cannot send a value of the field's type, or is disabled |
+| `WPXHXX2060` | the form has a `method`, a control has a `formaction`, or any form holds another form |
+| `WPXHXX2061` | a control's `name` is not written in the markup, or is not a field of the class; or the target's type names no class, as in a helper with a type parameter |
+| `WPXHXX2062` | the control cannot send a value of the field's type, such as a hidden input for an `Int` without an `Int` value, or is disabled |
 | `WPXHXX2063` | a field has two controls, or one inside a `<for>` |
 | `WPXHXX2064` | a field has no control, or only on one branch of an `<if>` |
 
 The check reads the markup of the form itself. It does not see a control
-inside a `ServerMarkup` value that another function returns, so keep the
+or a form inside a `ServerMarkup` value that another function returns, so keep the
 controls in the function that writes the form. Tables have `table`,
 `caption`, `thead`, `tbody`, `tfoot`, `tr`, `th` and `td`, with `scope`,
 `abbr`, `headers`, `colspan` and `rowspan`.

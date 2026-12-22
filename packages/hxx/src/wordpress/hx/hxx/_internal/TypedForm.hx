@@ -56,6 +56,10 @@ class TypedForm {
 	function new(form:Type, position:Position) {
 		formName = OutputBrand.describe(form);
 		final fields = switch Context.follow(form) {
+			// A type parameter is a class without fields here, which would leave nothing to check.
+			case TInst(_.get() => {kind: KTypeParameter(_)}, _):
+				fail('WPXHXX2061 a typed form needs the form class itself, found the type parameter $formName; write the class in the FormAction type',
+					position);
 			case TInst(reference, _): reference.get().fields.get().copy();
 			case _: fail('WPXHXX2061 a typed form needs a form class, found $formName', position);
 		};
@@ -126,12 +130,9 @@ class TypedForm {
 
 	function element(node:HxxSyntaxNode, repeated:Bool):FormControls {
 		final tag = node.name.value;
-		if (tag == "form") {
-			fail("WPXHXX2060 HTML has no form inside a form; close the outer form first", node.name.pos);
-		}
 		var named:Null<{name:HxxSyntaxName, value:Expr}> = null;
 		var type:Null<{literal:Null<String>, pos:Position}> = null;
-		var value:Null<String> = null;
+		var value:Null<Expr> = null;
 		var required = false;
 		for (attribute in node.attributes) {
 			switch attribute {
@@ -144,7 +145,7 @@ class TypedForm {
 						case "type":
 							type = {literal: literal(written), pos: written.pos};
 						case "value":
-							value = literal(written);
+							value = written;
 						case "required":
 							required = !isFalse(written);
 						case "disabled" if (!isFalse(written)):
@@ -177,14 +178,62 @@ class TypedForm {
 		}
 		final written = type == null ? "text" : type.literal;
 		final fits = tag == "input" && written != null && switch types.get(field) {
-			case "Bool": written == "checkbox" && value == "1";
+			case "Bool": written == "checkbox" && value != null && literal(value) == "1";
 			case "Int": written == "hidden" || (written == "number" && required);
 			case _: TEXT_TYPES.contains(written);
 		};
 		if (!fits) {
 			fail('WPXHXX2062 the field $field of $formName is ${types.get(field)}, which this <$tag> cannot send; write ${example(field)}', node.name.pos);
 		}
+		if (written == "hidden" && types.get(field) == "Int") {
+			hiddenInt(field, value, node);
+		}
 		return {always: [field => true], maybe: [field => true]};
+	}
+
+	/** Nobody can correct a hidden input, so the value of an `Int` field must be a number when it is written. **/
+	function hiddenInt(field:String, value:Null<Expr>, node:HxxSyntaxNode):Void {
+		final text = value == null ? null : literal(value);
+		final found = if (value == null) {
+			"no value";
+		} else if (text != null) {
+			final number = Std.parseInt(text);
+			number != null
+			&& Std.string(number) == text ? null : 'the text "$text"';
+		} else {
+			final type = Context.typeExpr(value).t;
+			OutputBrand.identity(type) == "Int" ? null : OutputBrand.describe(type);
+		};
+		if (found != null) {
+			fail('WPXHXX2062 the field $field of $formName is Int, and this hidden input sends $found; give it an Int, such as value={task.id}',
+				value == null ? node.name.pos : value.pos);
+		}
+	}
+
+	/**
+		HTML has no form inside a form: a browser drops the inner form's tag,
+		and its button sends the inner fields, also a nonce, to the outer URL.
+		Markup that a function returns is not read.
+	**/
+	public static function refuseInnerForm(children:Null<HxxSyntaxChildren>):Void {
+		if (children == null) {
+			return;
+		}
+		for (child in children.items) {
+			switch child.kind {
+				case Node(node):
+					if (node.name.value == "form") {
+						fail("WPXHXX2060 HTML has no form inside a form; close the outer form first", node.name.pos);
+					}
+					refuseInnerForm(node.children);
+				case If(_, consequent, alternative):
+					refuseInnerForm(consequent);
+					refuseInnerForm(alternative);
+				case For(_, body):
+					refuseInnerForm(body);
+				case Text(_) | Expression(_) | Switch(_, _) | Let(_, _) | ChildSpread(_):
+			}
+		}
 	}
 
 	/** A control for the field `name`, to show in a fix. **/

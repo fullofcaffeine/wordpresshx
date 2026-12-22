@@ -224,9 +224,10 @@ final class PluginErrors {
 		"Remove `{clause}` from `{class}`");
 
 	public static final RecordClassMember = entry1("WPHX7053",
-		"A settings class, a block's attributes or context class, or a post type class has a method or a static member", "Move `{member}` to another class");
+		"A settings class, a block's attributes or context class, a post type class or a form class has a method or a static member",
+		"Move `{member}` to another class");
 
-	public static final RecordClassEmpty = entry2("WPHX7054", "A settings class or a block's attributes or context class has no fields",
+	public static final RecordClassEmpty = entry2("WPHX7054", "A settings class, a block's attributes or context class or a form class has no fields",
 		"Add a field to `{class}`, such as `{example}`");
 
 	public static final RecordFieldNotPublicFinal = entry1("WPHX7055",
@@ -630,7 +631,8 @@ final class PluginErrors {
 		"An admin page's `capability` is one that every user has, that no user has, or one that is about one post, user or other object",
 		"Name a capability that some users have and that is not about one object, such as `capability: EditOthersPosts`");
 
-	public static final AdminPageSlugTwice = entry2("WPHX7383", "Two admin pages have body functions in classes of one name, which gives the pages one slug",
+	public static final AdminPageSlugTwice = entry2("WPHX7383",
+		"The class of an admin page's body function gives the page the slug of another admin page or of a settings page",
 		"Move `{function}` into a class of another name, such as `{name}`");
 
 	public static final AdminPageBodyTakesNothing = entry1("WPHX7384", "An admin page's body takes no parameter and the page has no `load`",
@@ -655,6 +657,9 @@ final class PluginErrors {
 
 	public static final UnknownFormAction = entry1("WPHX7391", "`AdminPage.action` names a class that no action of an admin page takes",
 		"Add the function that takes `{class}` to the `actions` of an `AdminPage.of`");
+
+	public static final FormClassNameTwice = entry2("WPHX7392", "Two form classes have one name in different packages, which gives their actions one name",
+		"Rename the class `{class}`, such as to `{name}`");
 
 	// WPHX74nn: blocks, and the root element of a dynamic block's markup.
 	public static final BlockRootNotOneElement = entry0("WPHX7401", "A dynamic block's render function returns something other than one element",

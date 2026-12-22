@@ -190,6 +190,11 @@ expect_compile_failure float_attribute "WPXHXX2030 attribute data-count accepts 
 # one control that can send it, and always with post and its own nonce.
 expect_compile_failure form_method "WPXHXX2060 a form with a typed action always uses method=\"post\"" "${server_hxx_enable[@]}"
 expect_compile_failure form_nested "WPXHXX2060 HTML has no form inside a form" "${server_hxx_enable[@]}"
+expect_compile_failure form_inside_plain_form "Main.hx:18: characters 6-10 : WPXHXX2060 HTML has no form inside a form" "${server_hxx_enable[@]}"
+expect_compile_failure form_hidden_int_text "WPXHXX2062 the field todo of server_hxx.Due is Int, and this hidden input sends String; give it an Int" "${server_hxx_enable[@]}"
+expect_compile_failure form_hidden_int_literal "WPXHXX2062 the field todo of server_hxx.Due is Int, and this hidden input sends the text \"abc\"; give it an Int" "${server_hxx_enable[@]}"
+expect_compile_failure form_hidden_int_missing "WPXHXX2062 the field todo of server_hxx.Due is Int, and this hidden input sends no value; give it an Int" "${server_hxx_enable[@]}"
+expect_compile_failure form_type_parameter "WPXHXX2061 a typed form needs the form class itself, found the type parameter" "${server_hxx_enable[@]}"
 expect_compile_failure form_formaction "WPXHXX2060 formaction would send the form and its nonce to another URL" "${server_hxx_enable[@]}"
 expect_compile_failure form_unknown_field "Main.hx:18: characters 29-32 : WPXHXX2061 server_hxx.Due has no field deu; its fields are todo, due, notify" "${server_hxx_enable[@]}"
 expect_compile_failure form_dynamic_name "WPXHXX2061 the name of a control in a form that sends server_hxx.Due is a quoted field name" "${server_hxx_enable[@]}"

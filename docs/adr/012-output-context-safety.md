@@ -814,12 +814,13 @@ otherwise forget or misspell: `method="post"`, the run-time checked
 name and its nonce. The nonce is for the action, not for a record. The
 compiler compares the controls between the form's tags with the fields of
 `T`. A `formaction` in the form is refused, because it would send the nonce
-to another address.
+to another address. So is a form inside any other form: a browser drops the
+inner form's tag, and its button then sends the nonce to the outer URL.
 
 Evidence: `packages/hxx/scripts/test-server.sh` compares the PHP of a typed
-form with a reviewed golden and compiles 14 wrong forms.
+form with a reviewed golden and compiles 19 wrong forms.
 `scripts/scaffold/test-plugin-admin-page.py` sends the form in WordPress 7.0,
 with and without a right nonce, and takes the nonce check, and the escaping
 of a title and of the notice, out of a copy to show that each attack then
-succeeds. Limits: the check does not read a control in markup that another
-function returns.
+succeeds. Limits: the check does not read a control, or see a form, in markup that
+another function returns.

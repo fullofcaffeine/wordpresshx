@@ -333,6 +333,9 @@ class ServerHxxLowerer {
 		}
 		switch HtmlGrammar.element(name) {
 			case ContainerElement:
+				if (name == "form") {
+					TypedForm.refuseInnerForm(source.children);
+				}
 				emit(StaticMarkup("<" + name));
 				final action = attributes(name, source.attributes);
 				emit(StaticMarkup(">"));

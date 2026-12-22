@@ -530,7 +530,8 @@ class PluginPlanReader {
 			checkSettingsParameters([], page.body.settings, classes, label + " body");
 			if (page.slug != PluginPlanRules.classSlug(plan.slug, page.body.className)
 				|| !PluginPlanRules.validSlug(page.slug)
-				|| slugs.exists(page.slug)) {
+				|| slugs.exists(page.slug)
+				|| Lambda.exists(plan.settingsPages, settings -> settings.slug == page.slug)) {
 				invalid(label + " does not have the one slug that its body's class name gives");
 			}
 			slugs.set(page.slug, true);

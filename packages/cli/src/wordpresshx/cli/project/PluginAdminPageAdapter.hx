@@ -30,8 +30,8 @@ using wordpresshx.cli.project.PluginPlanTools;
 
 	WordPress fires `admin_post_<name>` when a logged-in user sends a form to
 	`admin-post.php`. The action method checks, in this order, the form's
-	nonce (`check_admin_referer()`), the page's capability, and that every
-	field of the form class was sent with a value of its type; only then does
+	nonce (`check_admin_referer()`), the page's capability, and that the form
+	was sent with POST and has a value of its type for every field; only then does
 	it call the Haxe function. It keeps the function's answer for this user
 	and redirects to the page, so reloading the page does not send the form
 	again. Nobody who is not logged in reaches the method: the plugin adds
@@ -203,7 +203,10 @@ class PluginAdminPageAdapter {
 		for (field in action.fields) {
 			body.push(PhpLocal(FIELD_PREFIX + field.name, PhpNullCoalesce(PhpArrayRead(PhpVar(SUBMITTED), PhpString(field.name)), PhpNull)));
 		}
-		body.push(PhpIf(PhpNot(PhpParenthesized(all([for (field in action.fields) accepted(field)]))), [
+		// check_admin_referer() also takes a nonce from the URL, so a link could otherwise run an action whose boxes are all unticked.
+		final posted = PhpBinop("===", PhpString("POST"),
+			PhpParenthesized(PhpNullCoalesce(PhpArrayRead(PhpVar("_SERVER"), PhpString("REQUEST_METHOD")), PhpNull)));
+		body.push(PhpIf(PhpNot(PhpParenthesized(all([posted].concat([for (field in action.fields) accepted(field)])))), [
 			refuse(plan, "The form was not saved, because a value is missing or is not of the kind that the page expects.", 400)
 		]));
 		body.push(PhpLocal(RESULT, PhpStaticCall("self", PhpTargetRules.adminActionRunMethod(action.name), [
