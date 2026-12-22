@@ -171,12 +171,13 @@ assert_compile_negative "foreign-static-call" "reflaxe.php supports only source-
 assert_compile_negative "do-while" "reflaxe.php does not yet support do-while loops"
 # Each of these messages gives code to write instead, which
 # test/differential/helper-code compiles.
-assert_compile_negative "compound-assignment" "Main.hx:6: characters 3-15 : reflaxe.php does not yet support compound assignment; write the assignment out, such as total = total + step"
-assert_compile_negative "increment" "Main.hx:10: characters 3-9 : reflaxe.php does not yet support ++ and --; write the assignment out, such as count = count + 1"
-assert_compile_negative "range-loop" "Main.hx:10: characters 17-21 : reflaxe.php does not yet support code that needs a local Haxe makes itself, such as a for loop over a range; write a while loop with a counter"
+assert_compile_negative "compound-assignment" "Main.hx:6: characters 3-15 : reflaxe.php does not yet support compound assignment; write the assignment out as a statement of its own, such as total = total + step"
+assert_compile_negative "increment" "Main.hx:10: characters 3-9 : reflaxe.php does not yet support ++ and --; write the assignment out as a statement of its own, such as count = count + 1"
+assert_compile_negative "increment-value" "Main.hx:10: characters 21-27 : reflaxe.php does not yet support ++ and --; write the assignment out as a statement of its own"
+assert_compile_negative "range-loop" "Main.hx:10: characters 17-21 : reflaxe.php does not yet support code that needs a local Haxe makes itself, such as a for loop; over a range, write a while loop with a counter"
 assert_compile_negative "if-without-else" "Main.hx:9: lines 9-11 : reflaxe.php does not yet support an if without else; write the code that follows it in an else branch"
 assert_compile_negative "comparison-value" "Main.hx:13: characters 10-19 : reflaxe.php does not yet support this comparison as a Bool value, only as a whole condition"
-assert_compile_negative "conditional-int" "Main.hx:9: characters 10-37 : reflaxe.php does not yet support a conditional Int value; write it in a function of its own"
+assert_compile_negative "conditional-int" "Main.hx:9: characters 10-37 : reflaxe.php does not yet support a conditional Int value; assign a local in each branch"
 assert_compile_negative "reserved-method-name" "Main.hx:8: lines 8-10 : reflaxe.php cannot emit a method whose name starts with two underscores, which PHP reserves for its own methods; rename __label"
 assert_compile_negative "dynamic-array-index" "reflaxe.php Array<Int> index must be a compiler-proven in-bounds constant"
 assert_compile_negative "out-of-bounds-array-index" "reflaxe.php Array<Int> index must be a compiler-proven in-bounds constant"

@@ -777,12 +777,8 @@ class PhpTypedAstLowerer {
 							lowerIntAssignment(expression, target, value, intArrayLengths, allowDirectArrayMutation)
 						];
 				}
-			case TBinop(OpAssignOp(_), target, _):
-				final fix = PhpHaxeTypes.classify(target.t) == HaxeInt ? "write the assignment out, such as total = total + step" : "join the text in one expression, such as first + second";
-				Context.error("reflaxe.php does not yet support compound assignment; " + fix, expression.pos);
-				[];
-			case TUnop(OpIncrement | OpDecrement, _, _):
-				Context.error("reflaxe.php does not yet support ++ and --; write the assignment out, such as count = count + 1", expression.pos);
+			case TBinop(OpAssignOp(_), _, _) | TUnop(OpIncrement | OpDecrement, _, _):
+				rejectChangeInPlace(expression);
 				[];
 			case TReturn(null): [mapped(PhpReturnVoid, expression, "return")];
 			// Null<String> is the only admitted type whose values can be null.
@@ -930,11 +926,31 @@ class PhpTypedAstLowerer {
 		}
 	}
 
+	/** Refuses `+=`, `++` and the like, with the code to write instead. **/
+	static function rejectChangeInPlace(expression:TypedExpr):Void {
+		final message = switch (expression.expr) {
+			case TUnop(_, _, _): "++ and --; write the assignment out as a statement of its own, such as count = count + 1";
+			case TBinop(_, target, _) if (PhpHaxeTypes.classify(target.t) == HaxeString):
+				"compound assignment; join the text in one expression, such as first + second";
+			case _: "compound assignment; write the assignment out as a statement of its own, such as total = total + step";
+		};
+		Context.error("reflaxe.php does not yet support " + message, expression.pos);
+	}
+
+	/** An Int value that lowerIntValue refuses with the code to write instead. **/
+	static function isRefusedIntValue(expression:TypedExpr):Bool {
+		return switch (expression.expr) {
+			case TIf(_, _, _) | TBinop(OpAssignOp(_), _, _) | TUnop(OpIncrement | OpDecrement, _, _): PhpHaxeTypes.classify(expression.t) == HaxeInt;
+			case TParenthesis(inner) | TMeta(_, inner): isRefusedIntValue(inner);
+			case _: false;
+		}
+	}
+
 	function reserveMethodLocalName(name:String, expression:TypedExpr):Void {
 		requirePhpVariableName(name, expression.pos);
 		// The name Haxe's typer gives each local it makes itself, as for the ends of `0...count`.
 		if (name == "`") {
-			Context.error("reflaxe.php does not yet support code that needs a local Haxe makes itself, such as a for loop over a range; write a while loop with a counter, such as while (index < count) { index = index + 1; }",
+			Context.error("reflaxe.php does not yet support code that needs a local Haxe makes itself, such as a for loop; over a range, write a while loop with a counter, such as while (index < count) { index = index + 1; }, and over a list of strings, join a comprehension, such as [for (name in names) \"- \" + name].join(\", \")",
 				expression.pos);
 		}
 		if (methodLocalNames.exists(name)) {
@@ -1301,7 +1317,7 @@ class PhpTypedAstLowerer {
 		Float, Bool, and null differently.
 	**/
 	function lowerIntText(call:TypedExpr, arguments:Array<TypedExpr>):PhpExpr {
-		if (arguments.length != 1 || !isExactIntValue(arguments[0])) {
+		if (arguments.length != 1 || !(isExactIntValue(arguments[0]) || isRefusedIntValue(arguments[0]))) {
 			Context.error("reflaxe.php converts only an exact Int value to String with Std.string", call.pos);
 			return PhpString("");
 		}
@@ -1666,8 +1682,11 @@ class PhpTypedAstLowerer {
 				}
 			case TMeta(_, inner): lowerIntValue(inner, intArrayLengths);
 			case TIf(_, _, _):
-				Context.error("reflaxe.php does not yet support a conditional Int value; write it in a function of its own, such as if (left < right) { return left; } else { return right; }",
+				Context.error("reflaxe.php does not yet support a conditional Int value; assign a local in each branch, such as var size = 0; if (wide) { size = 2; } else { size = 1; }",
 					expression.pos);
+				PhpInt(0);
+			case TBinop(OpAssignOp(_), _, _) | TUnop(OpIncrement | OpDecrement, _, _):
+				rejectChangeInPlace(expression);
 				PhpInt(0);
 			case TParenthesis(inner):
 				PhpSemanticCapabilities.requireAdmitted(IntParenthesizedGrouping);

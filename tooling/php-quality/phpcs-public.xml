@@ -65,6 +65,9 @@
   <rule ref="Squiz.PHP.DisallowSizeFunctionsInLoops">
     <exclude-pattern>*/includes/markup/*.php</exclude-pattern>
   </rule>
+  <rule ref="Squiz.PHP.NonExecutableCode.Unreachable">
+    <exclude-pattern>*/includes/markup/*.php</exclude-pattern>
+  </rule>
   <rule ref="Universal.NamingConventions.NoReservedKeywordParameterNames">
     <exclude-pattern>*/includes/markup/*.php</exclude-pattern>
   </rule>

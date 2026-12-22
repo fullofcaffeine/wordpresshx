@@ -7,6 +7,17 @@ class Hx_12_differential_7_Helpers {
 		return (string) self::total( $limit );
 	}
 
+	/**
+	 * Takes each list of strings as an array.
+	 *
+	 * @param array<int, string> $names Read-only list of strings.
+	 */
+	public static function dashed(array $names): string {
+		return \implode( ', ', \array_map( static function (string $name): string {
+			return '- ' . $name;
+		}, $names ) );
+	}
+
 	public static function ends(int $first, int $last): string {
 		return (string) self::outer( $first, $last );
 	}
@@ -55,6 +66,22 @@ class Hx_12_differential_7_Helpers {
 		$rest = ( $count % 4 ) === self::twice( 1 ) ? 'two left' : 'not two left';
 		$calls = self::twice( $count ) === self::plus( $count, $count ) ? 'equal' : 'unequal';
 		return $whole . ', ' . $rest . ', ' . $calls;
+	}
+
+	public static function sized(bool $wide, string $name): string {
+		$size = 0;
+		if ( $wide ) {
+			$size = 2;
+		} else {
+			$size = 1;
+		}
+		$rank = 0;
+		if ( 'a' === $name ) {
+			$rank = 10;
+		} else {
+			$rank = 20;
+		}
+		return (string) \ReflaxePhpInt32Runtime::add( $size, $rank );
 	}
 
 	public static function sizes(int $count): string {

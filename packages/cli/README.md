@@ -4773,7 +4773,7 @@ string to a hook. The generated classes pass the same PHP quality gate as the
 other public files, with two exceptions (`tooling/php-quality/toolchain.json`):
 their compiler-derived `Hx_<length>_<segment>` class names, and findings about
 what the author wrote in Haxe, such as an unused parameter, a parameter named
-`list`, or a condition that is always true. Those are valid Haxe that PHP runs
+`list`, a condition that is always true, or code after a `return`. Those are valid Haxe that PHP runs
 the same way, so they do not stop the build.
 
 The markup compile runs the SDK exposed next to the CLI as `browser-sdk`,

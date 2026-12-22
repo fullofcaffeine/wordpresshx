@@ -107,7 +107,41 @@ path.write_text(changed)
 
 target = clone("duplicate-symbol")
 shutil.copyfile(target / "includes/Bootstrap.php", target / "includes/BootstrapCopy.php")
+
+# What an author may choose in Haxe (toolchain.json#reflaxe-php-author-choices) passes in includes/markup only, and a
+# comparison of two types, which would be the compiler's mistake, fails there too.
+namespace = next(line for line in source.joinpath("includes/Bootstrap.php").read_text().splitlines() if line.startswith("namespace "))
+CHOICES = f"""<?php
+
+declare(strict_types=1);
+
+{namespace}
+
+class Hx_5_Notes {{
+	public static function note(int $count, string $list): string {{
+		if ( 1 === 1 ) {{
+			return (string) $count;
+		}}
+		return 'none';
+	}}
+
+	public static function kind(string $name): string {{
+		return $name;
+		return 'none';
+	}}
+}}
+"""
+for name, folder, content in (
+    ("author-choices", "includes/markup", CHOICES),
+    ("author-choices-elsewhere", "includes", CHOICES),
+    ("markup-type-mismatch", "includes/markup", CHOICES.replace("1 === 1", "'1' === $count")),
+):
+    path = clone(name) / folder / "Hx_5_Notes.php"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(content)
 PY
+
+php "${tool_root}/run.php" "${test_root}/mutations/author-choices" >/dev/null
 
 expect_failure() {
   local mutation="$1"
@@ -142,5 +176,7 @@ expect_failure formatter "not formatter-stable"
 expect_failure wpcs-security "WordPress Coding Standards"
 expect_failure phpstan "PHPStan public level 6"
 expect_failure duplicate-symbol "duplicate PHP symbol"
+expect_failure author-choices-elsewhere "WordPress Coding Standards"
+expect_failure markup-type-mismatch "Strict comparison using === between '1' and int will always evaluate to false."
 
 echo "SDK-026 pinned generated-PHP quality gate passed"

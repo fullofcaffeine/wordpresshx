@@ -145,7 +145,7 @@ SIGNATURE_MISMATCH = "but the markup package declares `typed.news.markup.TitleBa
 HELPERS_FIXTURE = ROOT / "compiler/reflaxe.php/test/differential/helper-code/src/differential/Main.hx"
 # Valid Haxe about which PHP's linters have findings that are the author's choice (reflaxe-php-author-choices in
 # tooling/php-quality/toolchain.json): an unused parameter, parameters named `list` and `string`, a method name with an
-# underscore, an empty branch, a count in a loop's condition, conditions that are always true, and "Wordpress".
+# underscore, an empty branch, a count in a loop's condition, conditions that are always true, code after a return, and "Wordpress".
 NOTES_SOURCE = """package typed.news.markup;
 
 import typed.news.Helpers;
@@ -173,6 +173,7 @@ final class Notes {
 \t\t\tstep = step + 1;
 \t\t} else {}
 \t\treturn step;
+\t\treturn count;
 \t}
 }
 """

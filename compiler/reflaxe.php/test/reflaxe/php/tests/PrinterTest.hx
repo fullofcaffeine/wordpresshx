@@ -238,6 +238,32 @@ class PrinterTest {
 		assertEquals("source-fixture:closure:return", renderedClosure.mappingAt(1).id, "closure body mapping identity");
 		assertEquals("1", Std.string(renderedClosure.mappingAt(1).structuralDepth), "closure body mapping depth");
 
+		// The elseif's mapping starts at its `if`, after `} else`, and the same return text in both branches maps to its own place.
+		final same = (name:String) -> PhpMapped(PhpReturn(PhpInt(1)), throwSource, name, false);
+		final elseIfChain = PhpMapped(PhpIfElse(PhpVar("a"), [same("elseif:first")], [
+			PhpMapped(PhpIfElse(PhpVar("b"), [same("elseif:second")], [same("elseif:third")]), methodSource, "elseif:inner", false)
+		]), methodSource, "elseif:outer", false);
+		final renderedElseIf = printer.printFile(new PhpFile("build/elseif-correlation-fixture.php", null, true, [], [elseIfChain]));
+		final chainText = "if ( $a ) {\n\treturn 1;\n} elseif ( $b ) {\n\treturn 1;\n} else {\n\treturn 1;\n}";
+		final chainStart = renderedElseIf.source.indexOf(chainText);
+		final spans = [
+			{id: "elseif:outer", start: 0, end: chainText.length},
+			{id: "elseif:first", start: chainText.indexOf("return"), end: chainText.indexOf("} elseif") - 1},
+			{id: "elseif:inner", start: chainText.indexOf("if ( $b )"), end: chainText.length},
+			{id: "elseif:second", start: chainText.indexOf("return", chainText.indexOf("$b")), end: chainText.indexOf("} else {") - 1},
+			{id: "elseif:third", start: chainText.lastIndexOf("return"), end: chainText.length - 2}
+		];
+		assertEquals(Std.string(spans.length), Std.string(renderedElseIf.mappingCount), "elseif mapping count");
+		for (index in 0...spans.length) {
+			final mapping = renderedElseIf.mappingAt(index);
+			assertEquals(spans[index].id + " " + (chainStart + spans[index].start) + "-" + (chainStart + spans[index].end),
+				mapping.id
+				+ " "
+				+ mapping.generatedStartByte
+				+ "-"
+				+ mapping.generatedEndByte, "elseif mapping span");
+		}
+
 		final hash = Sha256.encode("neutral-range-map-fixture").toLowerCase();
 		final writer = new PhpRangeMapWriter(new PhpRangeMapConfig("reflaxe.php-range-map.v1", "reflaxe.php.fixture", "0.0.0", hash,
 			Sha256.encode(content).toLowerCase()));

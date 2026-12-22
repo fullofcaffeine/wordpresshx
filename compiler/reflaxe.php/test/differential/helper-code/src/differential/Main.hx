@@ -29,6 +29,9 @@ final class Main {
 		Sys.println(Helpers.ends(4, 9));
 		Sys.println(Helpers.counted(4));
 		Sys.println(Helpers.counted(0));
+		Sys.println(Helpers.sized(true, "b"));
+		Sys.println(Helpers.sized(false, "a"));
+		Sys.println(Helpers.dashed(["one", "two"]));
 	}
 }
 
@@ -109,6 +112,28 @@ final class Helpers {
 	/** What the refusals of `+=`, `++` and `for` tell an author to write. */
 	public static function counted(limit:Int):String {
 		return Std.string(total(limit));
+	}
+
+	/** What the refusal of a conditional Int tells an author to write, with a Bool and a String condition. */
+	public static function sized(wide:Bool, name:String):String {
+		var size = 0;
+		if (wide) {
+			size = 2;
+		} else {
+			size = 1;
+		}
+		var rank = 0;
+		if (name == "a") {
+			rank = 10;
+		} else {
+			rank = 20;
+		}
+		return Std.string(size + rank);
+	}
+
+	/** What the refusal of a `for` loop tells an author to write for a list. */
+	public static function dashed(names:Array<String>):String {
+		return [for (name in names) "- " + name].join(", ");
 	}
 
 	static function total(limit:Int):Int {
