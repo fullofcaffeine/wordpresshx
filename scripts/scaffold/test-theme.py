@@ -71,7 +71,8 @@ argument builds it. The script then checks:
    - the URL of each PHP file in the ZIP, requested as a visitor, answers
      status 200 and an empty page, with PHP set to print every message; in a
      copy of the theme without its ABSPATH lines, exactly the files written
-     below (GUARDED_FILES) answer something else;
+     below (GUARDED_FILES) answer something else, and a file that causes only
+     a deprecation shows its message;
    - `wp i18n make-pot` (the pinned WP-CLI image, as the plugin checks run it)
      finds exactly the messages and translators: comments written below
      (THEME_MESSAGES) in the theme's text domain;
@@ -675,7 +676,8 @@ def show_php_messages(site: Site, scratch: Path) -> None:
 
 def check_direct_requests(site: Site, archive: Path, scratch: Path) -> dict[str, int]:
     """Each PHP file of Quiet Press ends quietly when a visitor requests its URL; without its ABSPATH line, each file of
-    GUARDED_FILES does not."""
+    GUARDED_FILES does not, and a file that only causes a deprecation shows it. This runs before any page of the theme:
+    opcache keeps a file that it compiled before show_php_messages(), without the messages of that compilation."""
     show_php_messages(site, scratch)
     loud = direct_php_requests(site, archive, SLUG)
     require(loud == [], f"PHP files of the theme did not answer their URL with an empty page: {loud!r}")
@@ -686,10 +688,14 @@ def check_direct_requests(site: Site, archive: Path, scratch: Path) -> dict[str,
             target = copy / name.partition("/")[2]
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(opened.read(name).replace(GUARD, b""))
+    # A deprecation leaves the status at 200, so only its text in the page shows it.
+    (copy / "deprecation.php").write_text("<?php trigger_error( 'visible to the check', E_USER_DEPRECATED );\n", encoding="ascii")
     installed = f"/var/www/html/wp-content/themes/{unguarded}"
     site.inner.copy(copy, installed)
     loud = direct_php_requests(site, archive, unguarded)
     require(loud == GUARDED_FILES, f"without their ABSPATH lines, the files that did not answer an empty page are {loud!r}, not {GUARDED_FILES!r}")
+    status, _, body = site.get(f"/wp-content/themes/{unguarded}/deprecation.php")
+    require(status == 200 and "visible to the check" in body, f"PHP's messages are not in the answers: a deprecation gave {status} {body!r}")
     run([*site.inner.compose, "exec", "--no-TTY", "wordpress-mysql", "rm", "-rf", installed])
     return {"files": len([name for name in THEME_FILES if name.endswith(".php")]), "unguardedReported": len(loud)}
 

@@ -7140,6 +7140,9 @@ the file's path. Start the file with this line, as the generated templates do:
 <?php defined( 'ABSPATH' ) || exit; ?>
 ```
 
+PHP requires `declare(strict_types=1)` and `namespace` to come first: in a
+file that has them, write `defined( 'ABSPATH' ) || exit;` after them.
+
 Compile errors at the call: a path that is outside the project (`WPHX8030`,
 whose fix is to copy the file into an asset root), not a `.php` file,
 outside the asset roots or written with `\` (`WPHX8028`), a file that is
