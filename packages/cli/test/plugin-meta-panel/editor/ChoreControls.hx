@@ -1,7 +1,6 @@
 package task.panel.editor;
 
 import wordpress.hx.gutenberg.components.ButtonProps.ButtonVariant;
-import wordpress.hx.gutenberg.editor.MetaControl;
 
 /**
 	The chore panel's controls of the room and the effort. Each is a component
@@ -9,11 +8,21 @@ import wordpress.hx.gutenberg.editor.MetaControl;
 	edits it, and the field's label.
 **/
 final class ChoreControls {
-	/** The room: a text field with help text, and a button that sets the kitchen. */
+	/**
+		The room: a text field with help text, and a button that sets the
+		kitchen, with a note of its own state (a hook), which stays while the
+		panel renders again and goes when the editor loads again.
+	**/
 	public static function room(control:MetaControl<String>):BrowserNode {
+		final picked = useState(false);
+		final note = picked.value ? tr("Set to the kitchen.") : "";
 		return <div className="task-panel-room">
 			<TextControl __next40pxDefaultSize={true} help={tr("Where the chore is done.")} label={control.label} onChange={control.set} value={control.value} />
-			<Button onClick={_ -> control.set("Kitchen")} variant={ButtonVariant.Secondary}>{tr("Kitchen")}</Button>
+			<Button onClick={_ -> {
+				picked.set(true);
+				control.set("Kitchen");
+			}} variant={ButtonVariant.Secondary}>{tr("Kitchen")}</Button>
+			<p ariaLive="polite" className="task-panel-room__note">{note}</p>
 		</div>;
 	}
 

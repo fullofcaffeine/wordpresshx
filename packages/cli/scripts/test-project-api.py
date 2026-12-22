@@ -4028,6 +4028,13 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7620: `Editor.metaPanel` `controls` is `[Hidden]`, not an object literal. Fix: Write `controls` as an "
         "object literal, such as `controls: {due: Hidden}`.",
     ),
+    # The example of a class with one field is a control: hiding the field would be WPHX7619.
+    "MetaPanelControlsNotObjectOneField": (
+        10,
+        "Hidden",
+        "WPHX7620: `Editor.metaPanel` `controls` is `Hidden`, not an object literal. Fix: Write `controls` as an "
+        "object literal, such as `controls: {text: MemoControls.text}`.",
+    ),
     # A misspelt `controls`: renamed, although `title` is set.
     "MetaPanelControlsOption": (
         10,

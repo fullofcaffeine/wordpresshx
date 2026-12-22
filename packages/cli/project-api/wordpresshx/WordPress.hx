@@ -341,7 +341,10 @@ final class Editor {
 /**
 	A value of `Editor.metaPanel`'s `controls` that is no component:
 	`controls: {done: Hidden}` leaves the field `done` out of the panel.
-	The field keeps its value, which each save of the post still sends.
+	`Hidden` removes the control, not the write: a save of the post sends
+	the value that the editor loaded, and the REST API still lets every user
+	who may edit the post write the field. To keep users from writing it,
+	give it an `auth` capability in `PostTypes.of`.
 **/
 enum abstract PanelControl(String) {
 	/** No control: the field is left out of the panel. */
@@ -4431,9 +4434,15 @@ final class WordPress {
 			// Haxe reads `{}` as an empty block: no field has a control of its own.
 			case EBlock([]): [];
 			case _:
+				// Hiding the only field would leave the panel empty, so the example of a class with one field is a control.
+				final example = switch names {
+					case []: "controls: {}";
+					case [only]: "controls: {" + only + ": " + className + "Controls." + only + "}";
+					case _: "controls: {" + names[0] + ": Hidden}";
+				};
 				PluginErrors.ControlsNotObject.fail("`" + label + "` `controls` is `" + PluginError.quote(ExprTools.toString(expression))
-					+ "`, not an object literal",
-					"controls: {" + names[0] + ": Hidden}", expression.pos);
+					+ "`, not an object literal", example,
+					expression.pos);
 		};
 		final choices = new Map<String, MetaPanelChoice>();
 		for (field in entries) {
@@ -4651,7 +4660,7 @@ final class WordPress {
 			}
 		]);
 		final readSettings:Expr = {expr: EField(macro settings, settingsKey), pos: position};
-		return macro(settings:$settingsType) -> $readSettings;
+		return macro @:pos(position) (settings:$settingsType) -> $readSettings;
 	}
 
 	/**

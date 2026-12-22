@@ -14,7 +14,9 @@ package wordpress.hx.gutenberg.editor;
 
 	The panel renders the component as its own React component, so it may
 	call hooks, and only for a user who may write the field, as it does its
-	own controls.
+	own controls. Each public static member whose type Haxe accepts as
+	`MetaControl<T> -> ReactNode` is accepted as a control: also a `final`
+	that holds such a function, and one that returns a `String`.
 **/
 typedef MetaControl<T> = {
 	/** The post's value of the field, or the field's default while the post stores none of the field's type. */

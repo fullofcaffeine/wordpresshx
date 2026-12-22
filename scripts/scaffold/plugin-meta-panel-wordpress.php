@@ -12,7 +12,8 @@ declare(strict_types=1);
 //                            row holds 3000000000, outside the Int range, as a
 //                            key adopted with @:key may hold from before
 //   chore                    a draft chore of the administrator whose effort is
-//                            2147483647, the largest Int
+//                            2147483647, the largest Int, and which is archived
+//                            (the field that its panel hides)
 //   registered               the plugin's filters of the editor settings and of
 //                            its post types' REST updates
 //   settings <login> <post>  the plugin's key of the block editor settings that
@@ -117,9 +118,17 @@ if ($mode === 'chore') {
         fwrite(STDERR, $postId->get_error_message() . "\n");
         exit(1);
     }
-    // Through the plugin's sanitize callback, which keeps a value in the Int range.
+    // Through the plugin's sanitize callbacks, which keep a value in the Int range and store a Bool as '1' or '0'.
     update_post_meta($postId, '_task_panel_effort', 2147483647);
-    echo wp_json_encode(array('post' => $postId, 'rows' => get_metadata_raw('post', $postId, '_task_panel_effort')), JSON_UNESCAPED_SLASHES), "\n";
+    update_post_meta($postId, '_task_panel_archived', true);
+    echo wp_json_encode(
+        array(
+            'post' => $postId,
+            'rows' => get_metadata_raw('post', $postId, '_task_panel_effort'),
+            'archived' => get_metadata_raw('post', $postId, '_task_panel_archived'),
+        ),
+        JSON_UNESCAPED_SLASHES
+    ), "\n";
     exit(0);
 }
 

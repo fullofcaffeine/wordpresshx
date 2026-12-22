@@ -39,10 +39,12 @@ with expected values written by hand:
   when the estimate is set, a meta edit of one key leaves every key in the
   post's edits, an editor sees no estimate and saves without one, and gets
   no review panel at all; in the chore panel, the hidden field has no
-  control, the plugin's own controls show, edit and save the room and the
-  effort as undo levels, the effort's control cannot write one hour more
-  than 2147483647, and an editor sees no effort control; and axe finds no
-  serious or critical violation;
+  control, and an archived chore stays archived through a save; the plugin's
+  own controls show, edit and save the room and the effort as undo levels,
+  the room's control keeps state of its own (a hook) while the panel renders
+  again, the effort's control cannot write one hour more than 2147483647,
+  and an editor sees no effort control; and axe finds no serious or critical
+  violation;
 - what WordPress stored after the editor run: through get_post_meta, the
   stored rows and the REST API; and that each save answered 200 and sent
   every meta value of the task that the REST API read;
@@ -196,9 +198,9 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
         # A task whose estimate row holds a value outside the Int range, written past the plugin's sanitize callback.
         adopted = site.php(HELPER, "adopt")
         require(adopted["rows"] == ["3000000000"], f"unexpected adopted task: {adopted!r}")
-        # A chore whose effort is the largest Int, so that one hour more is outside the range.
+        # A chore whose effort is the largest Int, so that one hour more is outside the range, and which is archived.
         largest = site.php(HELPER, "chore")
-        require(largest["rows"] == ["2147483647"], f"unexpected chore: {largest!r}")
+        require(largest["rows"] == ["2147483647"] and largest["archived"] == ["1"], f"unexpected chore: {largest!r}")
         registered = site.php(HELPER, "registered")
         require(
             registered
@@ -290,7 +292,8 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
                     },
                 },
                 # One hour more than 2147483647 wrote nothing; one hour less then wrote 2147483646. The save also
-                # stored the untouched defaults that it sent, as the CLI README's limits say.
+                # stored the untouched defaults that it sent, as the CLI README's limits say, and kept the hidden
+                # field's stored true: the panel has no control of it, and sent the value it loaded.
                 "largest": {
                     "status": 200,
                     "author": "wordpresshx_admin",
@@ -298,7 +301,7 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
                         ROOM: value([""], "", ""),
                         EFFORT: value(["2147483646"], "2147483646", 2147483646),
                         URGENT: value(["0"], "0", False),
-                        ARCHIVED: value(["0"], "0", False),
+                        ARCHIVED: value(["1"], "1", True),
                     },
                 },
             },

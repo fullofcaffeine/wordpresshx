@@ -9,7 +9,7 @@
 // manage_options, the plugin's own control: one hour less, the hours, one hour
 // more), Urgent (Bool, false, the panel's toggle) and Archived (Bool, false,
 // hidden). Arguments: the site, the evidence file, the adopted task and the
-// chore whose effort is 2147483647.
+// archived chore whose effort is 2147483647.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import process from "node:process";
@@ -21,7 +21,7 @@ import { chromium } from "playwright";
 const [baseUrl, evidencePath, adoptedArgument, largestArgument] = process.argv.slice(2);
 // A draft task of the administrator whose estimate row holds 3000000000 (plugin-meta-panel-wordpress.php adopt).
 const adopted = Number(adoptedArgument);
-// A draft chore of the administrator whose effort is 2147483647 (plugin-meta-panel-wordpress.php chore).
+// A draft chore of the administrator whose effort is 2147483647 and which is archived (plugin-meta-panel-wordpress.php chore).
 const largest = Number(largestArgument);
 assert.match(baseUrl, /^http:\/\/[a-z0-9-]+(?::[0-9]+)?$/);
 assert.ok(evidencePath, "the evidence path is required");
@@ -166,6 +166,8 @@ function choreFields(page) {
   return {
     room: page.getByRole("textbox", { name: "Room", exact: true }),
     kitchen: page.getByRole("button", { name: "Kitchen", exact: true }),
+    // The room control's own state: a note after its Kitchen button was pressed.
+    note: page.locator(".task-panel-room__note"),
     effort,
     less: effort.getByRole("button", { name: "One hour less", exact: true }),
     more: effort.getByRole("button", { name: "One hour more", exact: true }),
@@ -175,8 +177,9 @@ function choreFields(page) {
   };
 }
 
-/** The chore's edited meta is `want`, and its controls show it. */
-async function choreShows(page, want) {
+/** The chore's edited meta is `want` (`archived` false unless it says otherwise), and its controls show it. */
+async function choreShows(page, shown) {
+  const want = { archived: false, ...shown };
   await page
     .waitForFunction(
       (expected) => {
@@ -187,7 +190,7 @@ async function choreShows(page, want) {
       { timeout: 15_000 },
     )
     .catch(() => undefined);
-  assert.deepEqual(await choreMeta(page), { ...want, archived: false });
+  assert.deepEqual(await choreMeta(page), want);
   const controls = choreFields(page);
   await expect(controls.room).toHaveValue(want.room);
   await expect(controls.hours).toHaveText(String(want.effort));
@@ -417,12 +420,17 @@ await admin.evaluate(() => window.wp.data.dispatch("core/editor").editPost({ tit
 // Each change through a control of the plugin's own is an undo level, as through the panel's own controls.
 await choreControls.room.fill("Garage");
 await choreShows(admin, { room: "Garage", effort: 1, urgent: false });
+// The room control has state of its own (useState): its note shows after the Kitchen button, and stays while the
+// panel renders again for the other edits, as a component's state does.
+await expect(choreControls.note).toHaveText("");
 await choreControls.kitchen.click();
 await choreShows(admin, { room: "Kitchen", effort: 1, urgent: false });
+await expect(choreControls.note).toHaveText("Set to the kitchen.");
 await choreControls.more.click();
 await choreShows(admin, { room: "Kitchen", effort: 2, urgent: false });
 await choreControls.more.click();
 await choreShows(admin, { room: "Kitchen", effort: 3, urgent: false });
+await expect(choreControls.note).toHaveText("Set to the kitchen.");
 await choreControls.urgent.check();
 await choreShows(admin, { room: "Kitchen", effort: 3, urgent: true });
 await undo.click();
@@ -443,25 +451,29 @@ await save(admin);
 await openEditor(admin, `/wp-admin/post.php?post=${chore.id}&action=edit`, "Chore");
 await expect(panelButton(admin, "Chore details")).toHaveAttribute("aria-expanded", "true");
 await choreShows(admin, { room: "Kitchen", effort: 3, urgent: true });
+// A new editor has a new control: its state starts again.
+await expect(choreControls.note).toHaveText("");
 const choreViolations = await accessibility(admin);
 assert.deepEqual(choreViolations, [], "the editor with the chore panel's own controls has serious or critical accessibility violations");
 
 // The effort's `set` writes only an Int in 32 bits: one hour more than 2147483647 writes nothing, so one hour less then
-// gives 2147483646, one undo level.
+// gives 2147483646, one undo level. The chore is archived, the field that the panel hides: it has no control, and the
+// save sends the value that the editor loaded.
 const largestChore = await openEditor(admin, `/wp-admin/post.php?post=${largest}&action=edit`, "Chore");
 assert.deepEqual(largestChore, { id: largest, type: CHORE });
-await choreShows(admin, { room: "", effort: 2147483647, urgent: false });
+await choreShows(admin, { room: "", effort: 2147483647, urgent: false, archived: true });
+await expect(choreControls.archived).toHaveCount(0);
 await choreControls.more.click();
 await expect(choreControls.hours).toHaveText("2147483647");
 assert.deepEqual(await history(admin), { undo: false, redo: false }, "one hour more than 2147483647 made an edit");
 assert.equal(await admin.evaluate(() => window.wp.data.select("core/editor").isEditedPostDirty()), false);
 await choreControls.less.click();
-await choreShows(admin, { room: "", effort: 2147483646, urgent: false });
+await choreShows(admin, { room: "", effort: 2147483646, urgent: false, archived: true });
 await undo.click();
-await choreShows(admin, { room: "", effort: 2147483647, urgent: false });
+await choreShows(admin, { room: "", effort: 2147483647, urgent: false, archived: true });
 assert.deepEqual(await history(admin), { undo: false, redo: true }, "one hour more than 2147483647 left an undo level");
 await redo.click();
-await choreShows(admin, { room: "", effort: 2147483646, urgent: false });
+await choreShows(admin, { room: "", effort: 2147483646, urgent: false, archived: true });
 await save(admin);
 
 // --- An editor, who may edit every task but not write its estimate.

@@ -1162,12 +1162,15 @@ import wordpresshx.api.*;
 import wordpress.hx.gutenberg.block.*;
 import wordpress.hx.gutenberg.browser.*;
 import wordpress.hx.gutenberg.components.*;
+import wordpress.hx.gutenberg.editor.MetaControl;
 import wordpress.hx.gutenberg.react.DomTypes;
 import wordpress.hx.gutenberg.react.Hooks;
 import wordpress.hx.gutenberg.react.ReactTypes;
 import wordpresshx.I18n.*;
 ```
 
+`MetaControl` is what a meta panel's control of the plugin's own takes
+([Editor entries](#editor-entries-sidebars-stores-and-code-that-runs-when-the-editor-loads)).
 The React lines import modules, not a package: `ReactNode` and `useState`
 are declared inside `ReactTypes` and `Hooks`, and a package wildcard such as
 `import wordpress.hx.gutenberg.react.*;` finds only a type named like its
@@ -3144,8 +3147,11 @@ final class Site {
   edits nothing.
 
   `controls` changes the control of some fields, by the class's field
-  name. `Hidden` leaves a field out of the panel; the field keeps its value,
-  which each save still sends. A public static function of the editor
+  name. `Hidden` leaves a field out of the panel. It removes the control, not
+  the write: a save sends the value that the editor loaded, and the REST API
+  still lets every user who may edit the post write the field, so give the
+  field an `auth` capability to keep users from writing it. A public static
+  function of the editor
   package replaces a field's control: a component that takes the field's
   `MetaControl<T>` (`wordpress.hx.gutenberg.editor.MetaControl`), where `T`
   is the field's type, and returns `BrowserNode`. It receives the field's
@@ -3156,6 +3162,15 @@ final class Site {
   nothing. The panel renders the component as its own React component, so it
   may call hooks, and only for a user who may write the field. A field that
   `controls` does not name keeps the panel's control.
+
+  Exactly, a control is a public static member of the editor package whose
+  type Haxe accepts as `MetaControl<T> -> ReactNode`, for `T` the field's
+  type. So besides the usual `public static function` that takes
+  `control:MetaControl<T>` and returns `BrowserNode`, a `public static final`
+  that holds such a function, a function with a type parameter in place of
+  `T`, one whose parameter type has only some of `MetaControl`'s fields, and
+  one that returns a `ReactNode` such as a `String` are accepted: React
+  renders each of them as it renders the usual one.
 
   ```js
   // Before: one control of your own means the whole panel by hand.
@@ -3173,8 +3188,7 @@ final class Site {
   // After: the panel stays generated, and `controls` replaces one control and hides one field.
   Editor.metaPanel(Task, {title: "Task details", controls: {estimate: TaskControls.estimate, done: Hidden}})
 
-  // In a class of the editor package, which imports wordpress.hx.gutenberg.editor.MetaControl (the package's
-  // import.hx does not). The estimate is an `Int`, so a control of another type is a compile error.
+  // In a class of the editor package. The estimate is an `Int`, so a control of another type is a compile error.
   public static function estimate(control:MetaControl<Int>):BrowserNode {
       return <div ariaLabel={control.label} role="group">
           <Button ariaLabel={tr("One hour less")} onClick={_ -> control.set(control.value - 1)}>-</Button>
@@ -3225,10 +3239,11 @@ final class Site {
   `registerWithControls` for a panel with `controls`. Checked in
   WordPress 7.0 by `scripts/scaffold/test-plugin-meta-panel.py`, also a panel
   with controls of the plugin's own and a hidden field: the hidden field has
-  no control; the plugin's controls show, edit and save their fields, with
-  Undo and Redo; one hour more than 2147483647 writes nothing; a user who
-  may not write the effort gets no control of it; and axe finds no serious
-  or critical violation.
+  no control, and a save keeps its stored value; the plugin's controls show,
+  edit and save their fields, with Undo and Redo, and one keeps state of its
+  own (`useState`) while the panel renders again; one hour more than
+  2147483647 writes nothing; a user who may not write the effort gets no
+  control of it; and axe finds no serious or critical violation.
 
   Limits:
   - The panel starts closed for each user, and no option opens it.
@@ -3252,6 +3267,10 @@ final class Site {
     Fields box, whose save can replace a panel edit (`wordpresshx-g4.13`).
   - A control of your own gets its own field only. `set` returns nothing,
     so a control that must say why a value is not written checks it first.
+  - `set` applies its value to the post's meta as the render that gave it
+    read it. Call the `set` of the current render, as from an event
+    handler: one kept for later, such as in a timer, can undo an edit made
+    in between (`wordpresshx-g4.18`).
 - **`Editor.store(field)`** registers a typed store with WordPress's
   `@wordpress/data` registry: a public static field of type
   `TypedDataStore<State, Action>`, made with `DataStore.define`.
