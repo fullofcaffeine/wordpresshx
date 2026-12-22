@@ -9,7 +9,8 @@ import wordpress.hx.output.Url;
 	`Url.literal` admits it and `rejected` otherwise, in the order of the
 	file. packages/cli/scripts/test-project-api.py and
 	scripts/scaffold/test-theme-url-rule.py run it as an initialization
-	macro and require it to admit every URL that the run-time rule keeps.
+	macro and require the verdicts that they wrote by hand for the run-time
+	rule: `Url.literal` has the same rule.
 **/
 class UrlRuleProbe {
 	#if macro

@@ -275,13 +275,14 @@ final class TemplateLocals {
 	/**
 	 * A URL that WordPress made, or what a filter returned in its place, kept for a link only when it
 	 * passes the run-time rule of ValidatedUrl, which typed admin links use too: it starts with
-	 * https://, http://, a single / or #, holds only bytes that esc_url() keeps and no %0a, %0d or &#,
-	 * and is at most 4,096 bytes long. Anything else, such as a javascript: URL, a protocol-relative
-	 * //host URL or null, is the empty string. esc_url() still runs where the markup writes it.
+	 * https://, http://, a single / or #, holds only bytes that esc_url() keeps and no %0a, %0d, &#
+	 * or &amp;#, and is at most 4,096 bytes long. Anything else, such as a javascript: URL, a
+	 * protocol-relative //host URL or null, is the empty string. esc_url() still runs where the
+	 * markup writes it.
 	 *
 	 * @param mixed $value The URL, or what a filter returned in its place.
 	 */
 	private static function url( $value ): string {
-		return preg_replace( '~^(?!(?=.{0,4096}\\z)(?:https?://|/(?!/)|#)(?:[-a-z0-9\\x7e+_.?#=!;,/:@$|*\'()\\[\\]\\x80-\\xff]|&(?!#)|%(?!0[ad]))*+\\z).*\\z~is', '', strval( $value ) ) ?? '';
+		return preg_replace( '~^(?!(?=.{0,4096}\\z)(?:https?://|/(?!/)|#)(?:[-a-z0-9\\x7e+_.?#=!;,/:@$|*\'()\\[\\]\\x80-\\xff]|&(?!#|amp;#)|%(?!0[ad]))*+\\z).*\\z~is', '', strval( $value ) ) ?? '';
 	}
 }

@@ -412,7 +412,7 @@ class ServerHxxLowerer {
 		if (literal != null) {
 			final rejection = Url.literalRejection(literal);
 			if (rejection != null) {
-				fail('WPXHXX2021 URL literal "$literal" for ${name.value} on <$element> $rejection', value.pos);
+				fail('WPXHXX2021 URL literal "${Url.printable(literal)}" for ${name.value} on <$element> $rejection', value.pos);
 			}
 			emit(StaticMarkup(' ${name.value}="${escapeAttribute(literal)}"'));
 			return;

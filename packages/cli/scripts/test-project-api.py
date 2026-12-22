@@ -4880,8 +4880,8 @@ ADMIN_URL_NEGATIVE = {
 }
 # (URL, kept), each what an `admin_url` filter returns, written from the run-time rule of UrlRule.PATTERN: a URL
 # is kept when it starts with https://, http:// (in any letter case), a single / (not //) or #, holds only the bytes
-# that esc_url keeps (letters, digits, -~+_.?#=!&;,/:%@$|*'()[] and bytes from 0x80) and no %0a, %0d or &#, and
-# is at most 4,096 bytes long. A refused one must reach esc_url as "".
+# that esc_url keeps (letters, digits, -~+_.?#=!&;,/:%@$|*'()[] and bytes from 0x80) and no %0a, %0d, &# or
+# &amp;#, and is at most 4,096 bytes long. A refused one must reach esc_url as "".
 URL_RULE_CASES = [
     ("http://example.test/wp-admin/options-general.php?page=link-board", True),
     ("https://example.test/blog/wp-admin/edit.php?post_type=link_board_task", True),
@@ -4896,6 +4896,7 @@ URL_RULE_CASES = [
     ("#", True),
     ("#section", True),
     ("/&sol;other.test/x", True),  # a named reference: esc_url writes its & as &#038;, so it stays text
+    ("/&amp;amp;#47;other.test/x", True),  # esc_url decodes one &amp; at most, which leaves &amp;#47;: text
     ("", False),
     ("//other.test/x", False),
     ("/\\other.test", False),
@@ -4918,7 +4919,7 @@ URL_RULE_CASES = [
     ("/x\x00", False),
     ("/x\x1f", False),
     ("/x\x7f", False),
-    # Bytes that Url.literal admits but esc_url deletes or a browser decodes, so that the link would become //host.
+    # Bytes that esc_url deletes or a browser decodes, so that the link would become //host.
     ('/"/other.test/x', False),
     ("/</other.test/x", False),
     ("/{/other.test/x", False),
@@ -4930,6 +4931,9 @@ URL_RULE_CASES = [
     ("/&#x2f;other.test/x", False),
     ("/&#9;/other.test/x", False),
     ("/&#92;other.test/x", False),
+    # The esc_url of WordPress 6.8 and earlier decodes &amp; before a numeric reference, so &amp;#47; became &#047;.
+    ("/&amp;#47;other.test/x", False),
+    ("/&AMP;#x2f;other.test/x", False),
     ("/" + "a" * 4095, True),
     ("/" + "a" * 4096, False),
 ]
@@ -5075,8 +5079,8 @@ def check_admin_urls(scratch: Path) -> int:
     expected_php = (ADMIN_URLS / "expected/Links.php").read_text(encoding="utf-8")
     if generated.read_text(encoding="utf-8") != expected_php:
         raise SystemExit(f"generated admin URL PHP differs from the reviewed golden:\n{generated.read_text(encoding='utf-8')}")
-    # The run-time rule is stricter than Url.literal's: Url.literal, in the Haxe macro interpreter, admits every URL
-    # that it keeps.
+    # Url.literal checks a URL literal with the same rule at compile time: in the Haxe macro interpreter, it gives
+    # the written verdict for each URL.
     cases = scratch / "admin-url-cases"
     cases.mkdir()
     (cases / "haxe.hex").write_text("".join("u" + url.encode("utf-8").hex() + "\n" for url, _ in URL_RULE_CASES), encoding="ascii")
@@ -5089,8 +5093,8 @@ def check_admin_urls(scratch: Path) -> int:
     if probe.returncode != 0 or len(literal) != len(URL_RULE_CASES):
         raise SystemExit(f"the Url.literal probe failed:\n{probe.stdout}{probe.stderr}")
     for (url, kept), verdict in zip(URL_RULE_CASES, literal):
-        if kept and verdict != "kept":
-            raise SystemExit(f"{url!r}: the run-time rule keeps it, but Url.literal does not")
+        if verdict != ("kept" if kept else "rejected"):
+            raise SystemExit(f"{url[:40]!r}: written {'kept' if kept else 'rejected'}, Url.literal {verdict}")
     php_cases = [url.encode("utf-8") for url, _ in URL_RULE_CASES] + [url for url, _ in URL_RULE_BYTE_CASES]
     (cases / "urls.hex").write_text("".join("u" + url.hex() + "\n" for url in php_cases), encoding="ascii")
     (cases / "Links.php").write_bytes(generated.read_bytes())

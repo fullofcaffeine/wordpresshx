@@ -200,7 +200,7 @@ public static function render(array $card): string {
 You do not choose the escaper, and there is no way to leave it out:
 
 - text goes through `esc_html` and an attribute through `esc_attr`;
-- a URL attribute accepts only a `ValidatedUrl`, which goes through `esc_url`. Today a `ValidatedUrl` comes only from a URL written as a literal (`Url.literal`); URLs known only at run time, such as permalinks, are future work;
+- a URL attribute accepts only a `ValidatedUrl`, which goes through `esc_url`. A `ValidatedUrl` comes from a URL literal (`Url.literal`), checked at compile time, or from a URL that WordPress makes, such as a theme's permalinks or the link to one of the plugin's admin screens, checked at run time. Both pass one rule, so `esc_url` and the browser cannot turn the URL into another kind of link, such as `//other.test/x`;
 - a plain `String` in `href` does not compile: "WPXHXX2020 href on <a> is a URL position and accepts ValidatedUrl, found String";
 - `<script>`, `onclick`, inline `style` and raw HTML attributes are compile errors;
 - a function that hands markup to WordPress must return `ServerMarkup`, and a `String` cannot be turned into one.

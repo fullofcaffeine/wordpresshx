@@ -5441,21 +5441,22 @@ The generated PHP writes the link as:
   only when it passes a run-time rule: it starts with `https://`, `http://`,
   a single `/` or `#`; it holds only bytes that `esc_url` keeps (letters,
   digits, `-~+_.?#=!&;,/:%@$|*'()[]` and bytes from 0x80); it holds no
-  `%0a`, `%0d` or `&#`; and it is at most 4,096 bytes long. Anything else
-  gives `href=""`: a `javascript:`, `mailto:` or `?page=` URL, a
-  protocol-relative `//host` URL, and a value such as `/"/host` or
+  `%0a`, `%0d`, `&#` or `&amp;#`; and it is at most 4,096 bytes long.
+  Anything else gives `href=""`: a `javascript:`, `mailto:` or `?page=`
+  URL, a protocol-relative `//host` URL, and a value such as `/"/host` or
   `/&#47;host` that `esc_url` or the browser would turn into `//host`.
   `strval` makes a filter result that is not a string, such as `null`, an
   empty link instead of a `TypeError`.
-- The rule is stricter than `Url.literal`'s, which a literal written in the
-  source meets: every URL that it admits, `Url.literal` admits too. The
-  pattern is `UrlRule.PATTERN` (`wordpress.hx.output._internal`), which a
-  theme's template reader uses too; it matches the whole of a refused value, so the result is the empty string,
-  and nothing in an admitted one.
+- It is the rule of `Url.literal` too, which checks a literal written in the
+  source at compile time. The pattern is `UrlRule.PATTERN`
+  (`wordpress.hx.output._internal`), which a theme's template reader uses
+  too; it matches the whole of a refused value, so the result is the empty
+  string, and nothing in an admitted one.
 - `esc_url` still escapes the result where markup writes it.
 
 ADR-012's amendment of 2026-12-18 records this run-time producer of
-`ValidatedUrl` and why its rule is stricter.
+`ValidatedUrl` and why it needs this rule; the amendment of 2026-12-21
+gives `Url.literal` the same rule.
 
 The checks:
 
@@ -5499,11 +5500,11 @@ for project code outside the package that markup calls, and a compile
 without the plan's names), and compiles a fixture through reflaxe.php, whose
 PHP must equal the reviewed `test/admin-urls/expected/Links.php`. It runs
 that PHP with stand-ins for `admin_url`, `esc_url` and `esc_html` on the
-host's PHP and in the pinned PHP 7.4 and 8.4 images. For 48 `admin_url`
+host's PHP and in the pinned PHP 7.4 and 8.4 images. For 51 `admin_url`
 results, 4 byte strings (2 that are not UTF-8, 2 of 2 MB) and 4 values that
 are not strings, each link must be the result or `""`, as verdicts written
-by hand say, and `Url.literalRejection` must admit every URL that the rule
-keeps. `scripts/scaffold/test-plugin-settings.py` checks in WordPress 7.0
+by hand say, and `Url.literalRejection` must give the same verdicts for
+the 51 URLs. `scripts/scaffold/test-plugin-settings.py` checks in WordPress 7.0
 an admin notice's link and a settings page intro's link; `admin_url`
 filters that return `javascript:`, `mailto:`, `?page=`, `//host`, `/\host`,
 `/"/host`, `/%0a/host`, `/&#47;host` and `/&#9;/host` URLs, a URL with a
@@ -6952,10 +6953,10 @@ record declares, inside WordPress's own Loop. A template whose record has no
   goes through `wp_kses_post`.
 - **Links are checked at run time.** WordPress makes the URL, but a filter
   such as `post_link` can return anything. The reader keeps a URL only when
-  it passes the run-time rule of typed admin links (`UrlRule.PATTERN`): it
-  starts with `https://`, `http://`, a single `/` or `#`; it holds only the
-  bytes that `esc_url` keeps, and no `%0a`, `%0d` or `&#`; and it is at most
-  4,096 bytes long. Anything else is `""`: `javascript:alert(1)`,
+  it passes the rule of typed admin links and `Url.literal`
+  (`UrlRule.PATTERN`): it starts with `https://`, `http://`, a single `/` or
+  `#`; it holds only the bytes that `esc_url` keeps, and no `%0a`, `%0d`,
+  `&#` or `&amp;#`; and it is at most 4,096 bytes long. Anything else is `""`: `javascript:alert(1)`,
   `//other.test/x`, a value such as `/"/other.test/x` or
   `/&#47;other.test/x` that `esc_url` or the browser would turn into
   `//other.test/x`, and a filter result that is not a string, such as
@@ -7126,9 +7127,10 @@ markup and requires `WPHX7327` and `WPHX7980`: a theme has no settings pages
 or post types of its own. The
 reflaxe.php compile's check of a rewritten plan is a compile-negative case of
 `test-project-api.py` (`WPHX7005`). `scripts/scaffold/test-theme-url-rule.py`
-runs the generated reader's URL check in PHP over 50 URLs and 4 values that
+runs the generated reader's URL check in PHP over 53 URLs and 4 values that
 are not strings, and requires the verdicts written by hand;
-`Url.literalRejection`, in Haxe, must admit every URL that the check keeps.
+`Url.literalRejection`, in Haxe, must give them for the 50 URLs that a Haxe
+string can hold.
 In WordPress 7.0 `test-theme.py`:
 
 - installs the ZIP with `Theme_Upgrader`, with ZipArchive and with PclZip;
