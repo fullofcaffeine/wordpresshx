@@ -430,7 +430,8 @@ from one, takes the attribute's type, as the parameter does in
 enum attribute takes a constructor of its enum
 ([Enum attributes](#enum-attributes)). One call can set several
 fields. Each value is emitted with its field's type, and the literal becomes
-the native `props.setAttributes({message: next})` call Gutenberg expects. The
+the native `props.setAttributes({message: next})` call Gutenberg expects; an
+update with an enum attribute makes that call in a small helper. The
 selector form, `EditAttributes.set(props, selected -> selected.message, next)`,
 sets one field with the same checks and emits the same call.
 
@@ -475,8 +476,20 @@ while the save view writes the markup of the default.
 
 The value written must be a constructor of the attribute's own enum. The stored
 string, another enum's constructor, `null` and a value that the compiler cannot
-check are `WPX6103`. Where the attribute gives the type, as in
-`EditAttributes.set`, a constructor's name is enough, without an import.
+check are `WPX6103`. A misspelt constructor, and a value of another type beside
+a right one in an array or a conditional, are Haxe's own type errors, at that
+value. Where the attribute gives the type, as in `EditAttributes.set`, a
+constructor's name is enough, without an import.
+
+An enum value has no text of its own, so markup that depends on it, such as a
+class name, says what each constructor gives:
+
+```haxe
+final className = switch props.attributes.tone {
+  case Info: "is-info";
+  case Warning: "is-warning";
+};
+```
 
 For the views of a block with an enum attribute, `props.attributes` is a copy
 that WordPress did not make. In an edit view the copy, and each array in it, is
@@ -711,7 +724,8 @@ Format.hx:9: characters 17-21 : WPX6122: The save view `Main.save` calls `Format
 | catches an exception, whose message and moment differ between browsers | Check the value before using it, instead of catching the error. |
 | calls a function held in a value that it did not make, such as a callback prop | Call a named function instead. |
 | loops over an iterator type, such as `Iterator<T>`, a type parameter or a `Map` | Loop over an `Array`. |
-| turns into text, also with `Array.join`, a structure, an enum, a type parameter or an object without `toString` | Build the text from its fields. |
+| turns into text, also with `Array.join`, a structure, a type parameter or an object without `toString` | Build the text from its fields. |
+| turns an enum value into text | Write a `switch` that gives the text of each constructor. |
 | renders an editor component, such as `<PlainText>` | Use HTML elements and your own components in a save view. |
 | is not a static function or a function written in place | Pass a static function by name, as `save: Views.save`. |
 

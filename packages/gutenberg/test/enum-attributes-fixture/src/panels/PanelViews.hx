@@ -16,8 +16,8 @@ final class PanelViews {
 		final attributes = props.attributes;
 		return <section {...BlockProps.edit({className: "panel"})}>
 			<p class="panel__state">{describe(attributes)}</p>
-			<button type="button" className="panel__next" onClick={_ -> EditAttributes.set(props, {tone: next(attributes.tone)})}>Next tone</button>
-			<button type="button" className="panel__star" onClick={_ -> EditAttributes.set(props, selected -> selected.marks, attributes.marks.concat([Star]))}>Add star</button>
+			<button type="button" className="panel__next" onClick={_ -> advance(props)}>Next tone</button>
+			<button type="button" className="panel__star" onClick={_ -> star(props)}>Add star</button>
 		</section>;
 	}
 
@@ -63,6 +63,15 @@ final class PanelViews {
 		}
 		final dotted = panel.marks.indexOf(Mark.Dot) >= 0 ? "dotted" : "undotted";
 		return '${panel.title}: $word, $urgent, $marked, $stars of ${panel.marks.length} stars, $dotted';
+	}
+
+	/** Writes in a function's own statements, where TypeScript checks the emitted object against the attributes. */
+	static function advance(props:EditProps<Panel>):Void {
+		EditAttributes.set(props, {tone: next(props.attributes.tone), title: props.attributes.title});
+	}
+
+	static function star(props:EditProps<Panel>):Void {
+		EditAttributes.set(props, selected -> selected.marks, props.attributes.marks.concat([Star]));
 	}
 
 	static function next(tone:Tone):Tone {

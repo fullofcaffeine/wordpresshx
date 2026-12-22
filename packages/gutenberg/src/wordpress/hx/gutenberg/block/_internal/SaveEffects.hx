@@ -61,6 +61,7 @@ private enum Effect {
 	FunctionFromValue(name:String);
 	OpaqueIterator(type:String);
 	TextConversion(type:String);
+	EnumText(type:String);
 	EditorComponent(name:String);
 	ClassValue(name:String);
 	UncheckedConversion(from:String, to:String);
@@ -550,6 +551,11 @@ class SaveEffects {
 				{what: 'loops over `${type}`, whose `next` the compiler cannot see', fix: "Loop over an `Array`."};
 			case TextConversion(type):
 				{what: 'turns a `${type}` into text, which runs code the compiler cannot follow', fix: "Build the text from its fields."};
+			case EnumText(type):
+				{
+					what: 'turns a `${type}` into text, which runs code the compiler cannot follow',
+					fix: "Write a `switch` that gives the text of each constructor."
+				};
 			case EditorComponent(name):
 				{what: 'renders the editor component `<${name}>`', fix: "Use HTML elements and your own components in a save view."};
 			case ClassValue(name):
@@ -1128,6 +1134,9 @@ class SaveEffects {
 					instanceMethod(found.owner, found.field, fresh, scope, position, []);
 					return;
 				}
+			case TEnum(_, _):
+				report(EnumText(TypeTools.toString(type)), scope, position);
+				return;
 			case _:
 		}
 		report(TextConversion(TypeTools.toString(type)), scope, position);

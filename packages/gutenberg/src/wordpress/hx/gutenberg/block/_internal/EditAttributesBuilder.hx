@@ -51,8 +51,7 @@ class EditAttributesBuilder {
 					quotes: entry.quotes
 				}
 		];
-		final object:Expr = {expr: EObjectDecl(checked), pos: update.pos};
-		return macro @:pos(update.pos) wordpress.hx.gutenberg.block._internal.EditAttributesRuntime.apply($props, $object);
+		return apply(props, attributesType, checked, update.pos);
 	}
 
 	/** `attributes -> attributes.message` and one value. */
@@ -63,11 +62,15 @@ class EditAttributesBuilder {
 			Context.error('WPX6102: a selector update takes one value, as in EditAttributes.set(props, attributes -> attributes.${selected.name}, value), or use an object literal: EditAttributes.set(props, {${selected.name}: value}).',
 				values.length == 0 ? selector.pos : values[1].pos);
 		}
-		final update:Expr = {
-			expr: EObjectDecl([{field: selected.name, expr: checkValue(attributesType, field, values[0])}]),
-			pos: selector.pos
-		};
-		return macro @:pos(selector.pos) wordpress.hx.gutenberg.block._internal.EditAttributesRuntime.apply($props, $update);
+		return apply(props, attributesType, [{field: selected.name, expr: checkValue(attributesType, field, values[0])}], selector.pos);
+	}
+
+	/** The native call with the checked `fields`. */
+	static function apply(props:Expr, attributesType:ClassType, fields:Array<ObjectField>, position:Position):Expr {
+		final update:Expr = {expr: EObjectDecl(fields), pos: position};
+		final stored = Lambda.exists(fields, entry -> containsEnum(classField(attributesType, entry.field, position).type));
+		return stored ? macro @:pos(position) wordpress.hx.gutenberg.block._internal.EditAttributesRuntime.applyStored($props,
+			$update) : macro @:pos(position) wordpress.hx.gutenberg.block._internal.EditAttributesRuntime.apply($props, $update);
 	}
 
 	/**
@@ -120,7 +123,8 @@ class EditAttributesBuilder {
 			if (alone != null) {
 				return alone;
 			}
-			throw error;
+			// Without Haxe's second line, which names a parameter of the emitted call.
+			Context.error(error.message.split("\n")[0], error.pos);
 		};
 		return switch expected.expr {
 			case TCall(_, [_, _, argument]): argument;
