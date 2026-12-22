@@ -140,9 +140,8 @@ public static function list(heading:String, titles:Array<String>, remaining:Int,
 
 `<if {condition}>` takes a `Bool` and may have `<elseif {...}>` and
 `<else>` branches; without `<else>` it writes nothing when the condition is
-false. `<for {name in list}>` takes an `Array<String>` parameter, or a
-list of records (not an array literal, which Haxe unrolls, and reflaxe.php
-admits no array local), and binds `name` to each item in its body; loops
+false. `<for {name in list}>` takes an `Array<String>`, an
+`Array<Int>`, or a list of records, and binds `name` to each item in its body; loops
 may nest. The
 expression forms `{if (c) a else b}` and `{for (x in list) x}` cover the
 simple cases, with each branch or body value escaped by its own type; they are
@@ -236,7 +235,8 @@ documents, and other namespaces, each with a positioned compile error. The
 SDK-080 parser adapter reads its element and void-element lists too.
 
 Not lowered yet, each a compile error: `switch` and `let` blocks, `<for>`
-over anything but an `Array<String>` or a list of records, spreads,
+over anything but an `Array<String>`, an `Array<Int>` or a list of records, such
+as a range or an array literal of records, spreads,
 components, `{import "file"}`, `$` in a quoted attribute value (HXX does
 not interpolate it; use `{...}`), dynamic boolean attributes, and values
 other than those in the table, such as `Float` in an attribute or as

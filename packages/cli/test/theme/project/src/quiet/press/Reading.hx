@@ -2,13 +2,15 @@ package quiet.press;
 
 /** How long a list takes to read. Ordinary Haxe outside the markup package, which the markup calls. */
 final class Reading {
-	public static function note(posts:Int):String {
-		var note = posts + " " + unit() + "s";
-		if (posts == 1) {
-			note = "One " + unit();
+	public static function note(posts:Array<Summary>):String {
+		var counted:String;
+		if (posts.length == 1) {
+			counted = "One " + unit();
+		} else {
+			counted = posts.length + " " + unit() + "s";
 		}
-		note += ', ${minutes(posts, true)} minutes to read';
-		return note;
+		final minutes = minutes(posts, true);
+		return '$counted, $minutes minutes to read ' + [for (_ in 0...minutes) "*"].join("");
 	}
 
 	/** Whether a list has a note: one of this kind that is not empty. */
@@ -20,11 +22,11 @@ final class Reading {
 		return "post";
 	}
 
-	/** Some minutes for each post, and one to choose. */
-	static function minutes(posts:Int, choosing:Bool, each:Int = 3):Int {
+	/** Some minutes for each post, fewer for one without a title, and one to choose. */
+	static function minutes(posts:Array<Summary>, choosing:Bool, each:Int = 3):Int {
 		var total = choosing ? 1 : 0;
-		for (_ in 0...posts) {
-			total += each;
+		for (post in posts) {
+			total += post.title == "" ? 1 : each;
 		}
 		return total;
 	}

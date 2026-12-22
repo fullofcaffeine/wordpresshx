@@ -167,17 +167,25 @@ assert_staged_compile_negative() {
 
 assert_compile_negative "non-int-signature" "reflaxe.php supports only Void, Int, Bool, String, and Null<String> method returns"
 assert_compile_negative "foreign-static-call" "reflaxe.php supports only source-owned Int calls"
-assert_compile_negative "do-while" "reflaxe.php does not yet support do-while loops"
-# test/differential/everyday-code runs the forms of ++, +=, for, switch and
+# test/differential/everyday-code runs the forms of ++, +=, loops, switch and
 # default arguments that reflaxe.php accepts. These are the ones it refuses,
 # each at the author's code and with what to write instead.
 assert_compile_negative "increment-read-twice" "Main.hx:9: characters 16-23 : reflaxe.php supports ++ and -- inside a larger expression only where they always run, once, on a local that the rest of the statement does not use; write the change as a statement of its own, such as count++;"
 assert_compile_negative "increment-sometimes" "Main.hx:9: characters 29-36 : reflaxe.php supports ++ and -- inside a larger expression only where they always run, once, on a local that the rest of the statement does not use; write the change as a statement of its own, such as count++;"
-assert_compile_negative "increment-in-loop-condition" "Main.hx:10: characters 10-17 : reflaxe.php does not support ++ and -- in the head of a loop; write the change as a statement of its own"
+assert_compile_negative "increment-in-loop-head" "Main.hx:10: characters 21-28 : reflaxe.php does not support ++ and -- in the head of a for loop; give the value to a local before the loop, such as final last = count++; for (index in 0...last)"
+assert_compile_negative "increment-in-while-sometimes" "Main.hx:10: characters 18-25 : reflaxe.php supports ++ and -- inside a larger expression only where they always run, once, on a local that the rest of the statement does not use"
+assert_compile_negative "do-while-continue" "Main.hx:16: characters 12-23 : reflaxe.php supports ++ and -- in the condition of a do-while loop only when its body has no continue; put the code that continue skips into an if instead"
 assert_compile_negative "assignment-value" "Main.hx:10: characters 17-31 : reflaxe.php does not support an assignment as a value; write it as a statement of its own"
 assert_compile_negative "compound-shift" "Main.hx:9: characters 3-14 : reflaxe.php supports compound assignment only as +=, -=, *= and %= on an Int local or a proven Array<Int> index, and as += on a String local"
 assert_compile_negative "compound-changed-target" "Main.hx:10: lines 10-13 : reflaxe.php cannot lower a compound assignment whose value changes its target; compute the value into a local first"
-assert_compile_negative "list-loop" "Main.hx:10: lines 10-12 : reflaxe.php supports a for loop only over a range of Int, such as for (index in 0...count); over a list of strings, join a comprehension"
+assert_compile_negative "key-value-loop" "Main.hx:10: lines 10-12 : reflaxe.php supports a for loop only over a range of Int, such as for (index in 0...count), or over the elements of a list, such as for (name in names); to number the elements, count in a local of its own"
+# foreach goes over the list as it was at the start; Haxe's loop reads it on each pass.
+assert_compile_negative "list-loop-push" "Main.hx:14: characters 5-18 : reflaxe.php Array<Int>.push is admitted only as a direct straight-line statement, not in a branch or a loop"
+assert_compile_negative "literal-loop-changed" "Main.hx:11: characters 17-22 : reflaxe.php cannot loop over an array literal that reads count, because the loop changes it; give the value to a final local of its own before the loop"
+assert_compile_negative "record-literal-loop" "Main.hx:14: characters 16-64 : reflaxe.php supports a loop over a list only when it is a list of String, Int or records with final fields, or an array literal of Bool; it cannot loop over a literal of records that is written in the loop, so take the list as a parameter"
+assert_compile_negative "comprehension-range-call" "Main.hx:9: characters 29-40 : reflaxe.php supports a call in the range of a comprehension only through a local; give its value to one first"
+assert_compile_negative "later-local-capture" "Main.hx:12: characters 18-50 : reflaxe.php closures read only locals that never change; give the value of mark to a final local of its own and read that"
+assert_compile_negative "later-nullable-local" "Main.hx:9: characters 3-25 : reflaxe.php supports a local without a value only as an Int, String or Bool; give note its value where it is declared"
 assert_compile_negative "bool-concatenation" "Main.hx:9: characters 21-32 : reflaxe.php converts only an exact Int value to String with Std.string; write a Bool as text yourself"
 assert_compile_negative "switch-called-in-text" "Main.hx:9: lines 9-13 : reflaxe.php supports a block or a switch inside a larger expression only when it switches over a local and each case is one expression; give the value to a local of its own first"
 assert_compile_negative "shadowed-local" "Main.hx:11: characters 4-20 : reflaxe.php requires unique method-local PHP names across Haxe lexical scopes: another size is still in use here, so rename one of them"

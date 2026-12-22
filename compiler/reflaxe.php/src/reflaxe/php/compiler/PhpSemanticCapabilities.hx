@@ -39,8 +39,11 @@ enum abstract PhpSemanticCapabilityId(String) to String {
 	var IntGreaterOrEqual = "control.int-greater-or-equal";
 	var WhileLoop = "control.while";
 	var RangeLoop = "control.for-int-range";
+	var ListLoop = "control.for-list";
+	var DoWhileLoop = "control.do-while";
 	var SwitchStatement = "control.switch";
 	var LocalAssignment = "control.string-and-bool-assignment";
+	var LocalAssignedLater = "control.local-assigned-later";
 	var IntChangeAsValue = "numeric.int-increment-value";
 	var InstanceLayout = "module.instance-layout";
 	var PrivateInstanceStringField = "module.private-instance-string-field";
@@ -210,8 +213,11 @@ class PhpSemanticCapabilities {
 			record(IntGreaterOrEqual, ControlFlow, Admitted, semantic, owner),
 			record(WhileLoop, ControlFlow, Admitted, semantic, owner),
 			record(RangeLoop, ControlFlow, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
+			record(ListLoop, ControlFlow, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
+			record(DoWhileLoop, ControlFlow, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
 			record(SwitchStatement, ControlFlow, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
 			record(LocalAssignment, ControlFlow, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
+			record(LocalAssignedLater, ControlFlow, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
 			record(IntChangeAsValue, Numeric, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
 			record(IntArrayLiteral, ValuesCollections, Admitted, semantic, owner),
 			record(IntArrayLength, ValuesCollections, Admitted, semantic, owner),

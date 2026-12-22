@@ -3,16 +3,18 @@ package reflaxe.php.compiler;
 #if macro
 import haxe.macro.Type;
 import haxe.macro.TypedExprTools;
+import reflaxe.php.compiler.PhpForLoopShape.PhpForLoop;
+import reflaxe.php.compiler.PhpForLoopShape.PhpForLoopSource;
 import reflaxe.php.compiler.PhpHaxeTypes.PhpRecordType;
 
 typedef PhpStringComprehensionPlan = {
-	/** The comprehension's variable, bound to each element in turn. **/
+	/** The comprehension's variable, bound to each number or element in turn. **/
 	final variable:TVar;
 
-	/** The Array<String> value, or the list of records, the comprehension reads. **/
-	final source:TypedExpr;
+	/** The range of Int or the array the comprehension goes over. **/
+	final source:PhpForLoopSource;
 
-	/** The String written for each element. **/
+	/** The String written for each of them. **/
 	final body:TypedExpr;
 
 	/** Locals of the enclosing code that the body reads, ordered by name. **/
@@ -21,152 +23,70 @@ typedef PhpStringComprehensionPlan = {
 #end
 
 /**
-	Recognizes an array comprehension `[for (name in values) text]` that
-	reads an Array<String> value, or a list of records (an `Array<Record>`,
-	see PhpHaxeTypes.record), and writes a String for each element.
+	Recognizes an array comprehension `[for (name in values) text]` that goes
+	over a range of Int or an array, and writes a String for each step.
 
-	The Haxe 4.3 typer has already turned the comprehension into a loop:
+	The Haxe 4.3 typer has already turned the comprehension into this block,
+	whose result it names with a backtick, which source code cannot write:
 
 	```
 	{
 		var result = [];
-		{
-			var index = 0;
-			var copy = values; // only when values is not a local
-			while (index < copy.length) {
-				var name = copy[index];
-				++index;
-				result.push(text);
-			}
-		}
+		for (name in values) // itself a block, see PhpForLoopShape
+			result.push(text);
 		result;
 	}
 	```
 
-	The typer names `result`, `index`, and `copy` with a backtick, which
-	source code cannot write. This class accepts exactly that tree, so a
-	hand-written loop or a guard (`[for (x in xs) if (c) x]`) is not
-	mistaken for one.
+	This class accepts exactly that tree, so a hand-written loop or a guard
+	(`[for (x in xs) if (c) x]`) is not mistaken for one.
 
 	The body is an expression, and no admitted expression in a loop assigns a
-	local (PhpTypedAstLowerer refuses `++` there) or changes an array. Each local the body reads therefore keeps one value for
-	the whole loop, so a PHP closure may copy it, and reading `copy.length`
-	and `copy[index]` on each step sees the same elements as one pass over
-	the array. Only String, Bool, Int, Array<String>, record, and
-	list-of-records locals may be read (an Array<String> or a list by a
-	comprehension inside the text, a record by reading its fields); `this`
-	and function expressions are rejected. A record and a list of records,
-	like an Array<String>, are PHP arrays that admitted code never changes,
-	so the closure's copy is exact.
+	local (PhpTypedAstLowerer refuses `++` there) or changes an array. Each
+	local the body reads therefore keeps one value for the whole loop, so a
+	PHP closure may copy it, and Haxe's loop, which reads the array on each
+	step, sees the same elements as one pass over it. Only String, Bool, Int,
+	Array<String>, Array<Int>, record, and list-of-records locals may be read;
+	`this` and function expressions are rejected. The arrays and records among
+	them are PHP arrays, which no expression changes, so the closure's copy is
+	exact.
 **/
 class PhpStringComprehensionShape {
 	#if macro
-	static inline final GENERATED = "`";
-
 	public static function analyze(expression:TypedExpr):Null<PhpStringComprehensionPlan> {
 		return switch (unwrap(expression).expr) {
 			case TBlock([
 				{expr: TVar(result, {expr: TArrayDecl([])})},
-				{expr: TBlock(loop)},
+				{expr: TBlock(statements)},
 				{expr: TLocal(returned)}
-			]) if (result.name == GENERATED && returned.id == result.id):
-				analyzeLoop(loop, result);
+			]) if (result.name == PhpForLoopShape.HAXE_LOCAL && returned.id == result.id):
+				final loop = PhpForLoopShape.analyze(statements);
+				loop == null ? null : analyzeLoop(loop, result);
 			case _: null;
 		}
 	}
 
-	static function analyzeLoop(loop:Array<TypedExpr>, result:TVar):Null<PhpStringComprehensionPlan> {
-		if (loop.length == 0) {
-			return null;
-		}
-		final index = switch (loop[0].expr) {
-			case TVar(variable, {expr: TConst(TInt(0))}) if (variable.name == GENERATED): variable;
-			case _: return null;
-		}
-		var copy:Null<TVar> = null;
-		var source:Null<TypedExpr> = null;
-		var whileLoop:Null<TypedExpr> = null;
-		switch (loop) {
-			case [_, {expr: TVar(variable, initialValue)}, last] if (variable.name == GENERATED && initialValue != null):
-				copy = variable;
-				source = initialValue;
-				whileLoop = last;
-			case [_, last]:
-				whileLoop = last;
-			case _:
-				return null;
-		}
-		final array = switch (whileLoop.expr) {
-			case TWhile(condition, body, true):
-				final array = lengthBound(condition, index);
-				if (array == null) {
-					return null;
-				}
-				array;
-			case _: return null;
-		}
-		if (copy == null) {
-			// Without a copy, the loop reads the source local itself.
-			source = array.expression;
-		} else if (array.variable.id != copy.id) {
-			return null;
-		}
-		final step = switch (whileLoop.expr) {
-			case TWhile(_, body, true): unwrap(body);
-			case _: return null;
-		}
-		final generatedIds = [result.id, index.id].concat(copy == null ? [] : [copy.id]);
-		final statements = switch (step.expr) {
-			case TBlock(statements) if (statements.length == 3): statements;
+	static function analyzeLoop(loop:PhpForLoop, result:TVar):Null<PhpStringComprehensionPlan> {
+		final step = switch (loop.body.expr) {
+			case TBlock([only]): unwrap(only);
 			case _: return null;
 		}
 		// Haxe keeps the parentheses of `[for (x in xs) (text)]` around the push.
-		return switch [statements[0].expr, statements[1].expr, unwrap(statements[2]).expr] {
-			case [
-				TVar(variable, {expr: TArray({expr: TLocal(read)}, {expr: TLocal(readIndex)})}),
-				TUnop(OpIncrement, false, {expr: TLocal(incremented)}),
-				TCall({expr: TField({expr: TLocal(target)}, FInstance(_.get() => arrayClass, _, _.get() => push))}, [text])
-			]
-				if (read.id == array.variable.id
-					&& readIndex.id == index.id
-					&& incremented.id == index.id
-					&& target.id == result.id
-					&& isArrayClass(arrayClass)
-					&& push.name == "push"
-					&& (isStringLoop(variable, source) || isRecordLoop(variable, source))
+		return switch (step.expr) {
+			case TCall({expr: TField({expr: TLocal(target)}, FInstance(classRef, _, fieldRef))}, [text])
+				if (target.id == result.id
+					&& PhpForLoopShape.isArrayClass(classRef.get())
+					&& fieldRef.get().name == "push"
 					&& PhpHaxeTypes.classify(text.t) == HaxeString):
-				final captures = bodyCaptures(text, variable, generatedIds);
+				final captures = bodyCaptures(text, loop.variable);
 				captures == null ? null : {
-					variable: variable,
-					source: source,
+					variable: loop.variable,
+					source: loop.source,
 					body: text,
 					captures: captures
 				};
 			case _: null;
 		}
-	}
-
-	static function isStringLoop(variable:TVar, source:TypedExpr):Bool {
-		return PhpHaxeTypes.classify(variable.t) == HaxeString && PhpHaxeTypes.classify(source.t) == HaxeStringArray;
-	}
-
-	/** A loop over a list of records whose variable is a record with exactly the list's fields. **/
-	static function isRecordLoop(variable:TVar, source:TypedExpr):Bool {
-		final element = PhpHaxeTypes.listElement(source.t);
-		return switch [
-			PhpHaxeTypes.record(variable.t),
-			element == null ? NotRecord : PhpHaxeTypes.record(element)
-		] {
-			case [Record(variableFields), Record(elementFields)]: PhpHaxeTypes.sameRecordFields(variableFields,
-					elementFields) && recordClassName(variable.t) == recordClassName(element);
-			case _: false;
-		}
-	}
-
-	/** The module and name of a record class, or null for a structure. **/
-	static function recordClassName(type:Type):Null<String> {
-		final recordClass = PhpHaxeTypes.recordClassOf(type);
-		return recordClass == null ? null : recordClass.module + "." + recordClass.name;
 	}
 
 	/** An `Array<Record>`: a list of records. **/
@@ -175,23 +95,11 @@ class PhpStringComprehensionShape {
 		return element != null && PhpHaxeTypes.record(element).match(Record(_));
 	}
 
-	/** The array local and its expression in `index < array.length`, or null for any other condition. **/
-	static function lengthBound(condition:TypedExpr, index:TVar):Null<{variable:TVar, expression:TypedExpr}> {
-		return switch (unwrap(condition).expr) {
-			case TBinop(OpLt, {expr: TLocal(compared)},
-				{
-					expr: TField(arrayExpression = {expr: TLocal(array)}, FInstance(_.get() => arrayClass, _, _.get() => length))
-				}) if (compared.id == index.id && isArrayClass(arrayClass) && length.name == "length"):
-					{variable: array, expression: arrayExpression};
-			case _: null;
-		}
-	}
-
 	/** The locals of the enclosing code that `body` reads, or null when it reads one this slice cannot copy. **/
-	static function bodyCaptures(body:TypedExpr, variable:TVar, generatedIds:Array<Int>):Null<Array<TVar>> {
+	static function bodyCaptures(body:TypedExpr, variable:TVar):Null<Array<TVar>> {
 		final declared:Map<Int, Bool> = [variable.id => true];
 		final captures:Map<Int, TVar> = [];
-		if (!visit(body, declared, captures, generatedIds)) {
+		if (!visit(body, declared, captures)) {
 			return null;
 		}
 		final ordered = [for (capture in captures) capture];
@@ -199,21 +107,22 @@ class PhpStringComprehensionShape {
 		return ordered;
 	}
 
-	static function visit(expression:TypedExpr, declared:Map<Int, Bool>, captures:Map<Int, TVar>, generatedIds:Array<Int>):Bool {
+	static function visit(expression:TypedExpr, declared:Map<Int, Bool>, captures:Map<Int, TVar>):Bool {
 		return switch (expression.expr) {
 			case TFunction(_) | TConst(TThis): false;
 			case TVar(variable, initialValue):
-				final initialValid = initialValue == null || visit(initialValue, declared, captures, generatedIds);
+				final initialValid = initialValue == null || visit(initialValue, declared, captures);
 				declared.set(variable.id, true);
 				initialValid;
 			case TLocal(local):
-				if (generatedIds.contains(local.id)) {
-					false;
-				} else if (declared.exists(local.id)) {
+				if (declared.exists(local.id)) {
 					true;
+				} else if (local.name == PhpForLoopShape.HAXE_LOCAL) {
+					// A local of the typer's own is not a PHP variable to copy.
+					false;
 				} else {
 					switch (PhpHaxeTypes.classify(local.t)) {
-						case HaxeString | HaxeBool | HaxeInt | HaxeStringArray:
+						case HaxeString | HaxeBool | HaxeInt | HaxeStringArray | HaxeIntArray:
 							captures.set(local.id, local);
 							true;
 						case HaxeOtherType if (PhpHaxeTypes.record(local.t).match(Record(_)) || isRecordList(local.t)):
@@ -225,7 +134,7 @@ class PhpStringComprehensionShape {
 			case _:
 				var valid = true;
 				TypedExprTools.iter(expression, child -> {
-					if (valid && !visit(child, declared, captures, generatedIds)) {
+					if (valid && !visit(child, declared, captures)) {
 						valid = false;
 					}
 				});
@@ -238,10 +147,6 @@ class PhpStringComprehensionShape {
 			case TMeta(_, inner) | TParenthesis(inner): unwrap(inner);
 			case _: expression;
 		}
-	}
-
-	static function isArrayClass(classType:ClassType):Bool {
-		return classType.pack.length == 0 && classType.name == "Array";
 	}
 
 	static function compareVariables(left:TVar, right:TVar):Int {

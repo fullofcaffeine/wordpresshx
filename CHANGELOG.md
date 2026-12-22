@@ -35,6 +35,9 @@ All notable project changes will be recorded here once versioning policy is acce
   ordering for numeric-looking and multi-byte UTF-8 values. Null operands,
   coercion, locale rules, and normalization remain outside this
   claim.
+- Loops in the helper code of markup: `for` over a list, a range in an array
+  comprehension, a loop over an array literal, `++` and `--` in the condition of
+  a `while`, `do`-`while`, and a local that gets its value in a later branch.
 
 ### Release status
 

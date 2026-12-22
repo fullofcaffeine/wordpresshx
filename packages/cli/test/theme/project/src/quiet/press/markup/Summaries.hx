@@ -14,7 +14,7 @@ final class Summaries {
 					</article>
 				</for>
 				<if {Reading.hasNote(posts.length, "post")}>
-					<p class="posts__reading">{Reading.note(posts.length)}</p>
+					<p class="posts__reading">{Reading.note(posts)}</p>
 				</if>
 			</if>
 		</div>;

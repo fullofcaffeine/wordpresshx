@@ -3,11 +3,12 @@ package differential;
 /**
 	The statements and values that ordinary helper code is made of: `++` and
 	`+=`, an `if` without `else`, comparisons kept as a Bool, a conditional
-	Int, an Int joined to text, `for` over a range, `switch`, default
+	Int, an Int joined to text, `for` over a range or a list, `while`,
+	`do`-`while`, a local that gets its value later, `switch`, default
 	arguments, methods with parameters of any types whatever they return, and
 	calls whose result is not used. `Steps.say` prints when it runs, so the output also shows the
 	order in which each side is evaluated, and how often. `expected` holds the PHP
-	of the counting, loop, switch, default, signature, call and object classes, reviewed by hand, and
+	of the counting, loop, list, repeating, switch, default, signature, call and object classes, reviewed by hand, and
 	bootstrap.php, which loads the 32-bit helper before each class that uses it,
 	also one that uses it only for `++` or `+=`.
 **/
@@ -64,6 +65,68 @@ final class Main {
 		Sys.println("until " + Looping.until(3, true) + ", " + Looping.until(3, false));
 		Sys.println("names " + Looping.names(["x", "y", "z"]));
 		Sys.println("literal " + Looping.literal("c"));
+
+		Sys.println("joined " + Listing.joined(["a", "b", "c"]) + ", " + Listing.joined([]) + ", " + Listing.joined(["only"]));
+		Sys.println("menu " + Listing.menu([
+			{title: "Soup", minutes: 40, open: true},
+			{title: "Tea", minutes: 5, open: false}
+		]) + Listing.menu([]));
+		Sys.println("rooms " + Listing.rooms([{name: "hall"}, {name: "attic", seats: 3}]));
+		Sys.println("sizes " + Listing.sizes(7));
+		Sys.println("written "
+			+ Listing.written("z", 5, true)
+			+ ", "
+			+ Listing.pair({title: "x", minutes: 1, open: true}, {title: "y", minutes: 2, open: true}));
+		Sys.println("computed " + Listing.computed(3));
+		Sys.println("some " + Listing.some(["a", "skip", "b", "stop", "c"]));
+		Sys.println("found "
+			+ Listing.position(["a", "b", "b"], "b")
+			+ ", "
+			+ Listing.position(["a"], "b")
+			+ ", "
+			+ Listing.position([], "b"));
+		Sys.println("grid " + Listing.grid(["a", "b"], ["1", "2", "3"]));
+		Sys.println("again " + Listing.again(["a", "b"]));
+		Sys.println("changed " + Listing.changed(["a", "b"]));
+		Sys.println("captured " + Listing.captured(["a", "b"], "-"));
+		Sys.println("in a closure " + Listing.inClosure("q"));
+		Sys.println("numbered "
+			+ Listing.numbered(3)
+			+ ", "
+			+ Listing.numbered(0)
+			+ ", "
+			+ Listing.numbered(-4)
+			+ ", "
+			+ Listing.numbered(1));
+		Sys.println("between " + Listing.between(-2, 2) + ", " + Listing.between(2, -2) + ", " + Listing.between(2, 2) + ", "
+			+ Listing.between(2147483645, 2147483647) + ", " + Listing.between(-2147483648, -2147483646));
+		Sys.println("constant ends " + Listing.constantEnds());
+		Sys.println("measured " + Listing.measured("four", [{title: "x", minutes: 1, open: true}], {title: "y", minutes: 2, open: true}));
+		Sys.println("only when asked " + Listing.onlyWhenAsked(2, false) + ", " + Listing.onlyWhenAsked(2, true));
+		Sys.println("triangle " + Listing.triangle(3));
+		Sys.println("mapped " + Listing.mapped(4, true));
+		Sys.println("unread " + Listing.unread(["a", "b"], 2));
+		Sys.println("passed " + Listing.passed(3));
+
+		Sys.println("countdown " + Repeating.countdown(3) + ", " + Repeating.countdown(0) + ", " + Repeating.countdown(-2));
+		Sys.println("wrapped " + Repeating.wrapped(-2147483648) + ", " + Repeating.wrappedUp(2147483646));
+		Sys.println("before " + Repeating.before(3) + ", " + Repeating.before(1));
+		Sys.println("odd " + Repeating.odd(9));
+		Sys.println("both ends " + Repeating.bothEnds(0, 5));
+		Sys.println("asked " + Repeating.asked(3));
+		Sys.println("nested " + Repeating.nested(2));
+		Sys.println("while true " + Repeating.whileOpen(3, true) + ", " + Repeating.whileOpen(3, false));
+		Sys.println("at least once " + Repeating.atLeastOnce(3) + ", " + Repeating.atLeastOnce(-3));
+		Sys.println("do and leave " + Repeating.leaving(9) + ", " + Repeating.leaving(6));
+		Sys.println("do and count " + Repeating.counting(3) + ", " + Repeating.counting(0) + ", " + Repeating.countingFirst(3) + ", "
+			+ Repeating.countingFirst(1));
+		Sys.println("do and wrap " + Repeating.countingWrapped(-2147483647));
+		Sys.println("do inside " + Repeating.inside(2));
+		Sys.println("do and ask " + Repeating.askingAfter(2));
+		Sys.println("padded " + Repeating.padded("a", 4) + ", " + Repeating.padded("abcde", 4));
+		Sys.println("later " + Repeating.later(1) + ", " + Repeating.later(2) + ", " + Repeating.later(3));
+		Sys.println("later in a loop " + Repeating.laterInLoop(3));
+		Sys.println("later or never " + Repeating.laterOrNever(4) + ", " + Repeating.laterOrNever(0));
 
 		Sys.println(Switching.size(0) + Switching.size(1) + Switching.size(2) + Switching.size(-7) + Switching.size(100));
 		Sys.println(Switching.kind("1e1") + Switching.kind("10") + Switching.kind("post") + Switching.kind("page") + Switching.kind(""));
@@ -565,6 +628,431 @@ final class Looping {
 
 	public static function names(names:Array<String>):String {
 		return [for (name in names) name == "y" ? name + 1 : name + 2].join(",");
+	}
+}
+
+@:structInit
+final class Room {
+	public final name:String;
+	public final seats:Int = 12;
+}
+
+/** `for` over a list as a statement, and a comprehension over a range or over any list. **/
+final class Listing {
+	public static function joined(names:Array<String>):String {
+		var text = "<";
+		for (name in names) {
+			text += name + ";";
+		}
+		return text + ">";
+	}
+
+	public static function menu(dishes:Array<Dish>):String {
+		var text = "";
+		for (dish in dishes) {
+			if (dish.open)
+				text += dish.title + " " + dish.minutes + ". ";
+		}
+		return text;
+	}
+
+	public static function rooms(rooms:Array<Room>):String {
+		var seats = 0;
+		for (room in rooms)
+			seats += room.seats;
+		return seats + " in " + [for (room in rooms) room.name].join(", ");
+	}
+
+	/** An Array<Int> is changed before and after the loop, never in it. */
+	public static function sizes(last:Int):String {
+		final sizes = [1, 2, last];
+		sizes.push(9);
+		sizes[0] = 8;
+		var sum = 0;
+		for (size in sizes) {
+			sum += size;
+		}
+		sizes.push(sum);
+		return sizes[4] + ": " + [for (size in sizes) size + 1 + ""].join("+");
+	}
+
+	/** Lists that are written in the loop. */
+	public static function written(name:String, size:Int, open:Bool):String {
+		var text = "";
+		for (part in ["a", name, Signatures.name()])
+			text += part;
+		for (part in [1, size, size * 2])
+			text += part + ",";
+		for (part in [false, open])
+			text += part ? "y" : "n";
+		return text + [for (part in [size, 0]) "#" + part].join("") + [for (part in [open, false]) part ? "Y" : "N"].join("");
+	}
+
+	public static function pair(first:Dish, second:Dish):String {
+		var text = "";
+		for (dish in [first, second])
+			text += dish.title + dish.minutes;
+		return text;
+	}
+
+	/** The whole list has its values before the first pass. */
+	public static function computed(count:Int):String {
+		var text = "";
+		for (size in [Steps.say(30), Steps.say(count)])
+			text += Steps.say(size + 1) + ";";
+		return text;
+	}
+
+	public static function some(names:Array<String>):String {
+		var text = "";
+		for (name in names) {
+			switch (name) {
+				case "skip":
+					continue;
+				case "stop":
+					break;
+				case _:
+					text += name;
+			}
+			text += ".";
+		}
+		return text;
+	}
+
+	public static function position(names:Array<String>, wanted:String):Int {
+		var index = 0;
+		for (name in names) {
+			if (name == wanted)
+				return index;
+			index++;
+		}
+		return -1;
+	}
+
+	public static function grid(rows:Array<String>, columns:Array<String>):String {
+		var text = "";
+		for (row in rows) {
+			for (column in columns) {
+				if (column == "2" && row == "a")
+					break;
+				for (other in rows)
+					text += row + column + other + " ";
+			}
+			text += "|";
+		}
+		return text;
+	}
+
+	/** After a loop, the name of its variable is free, also for another type. */
+	public static function again(names:Array<String>):String {
+		var text = "";
+		for (item in names)
+			text += item;
+		for (item in 0...2)
+			text += item;
+		for (item in [true])
+			text += item ? "!" : "?";
+		final item = names.join("/");
+		return text + item;
+	}
+
+	/** The loop's variable is a copy, so its change does not reach the list. */
+	public static function changed(names:Array<String>):String {
+		var text = "";
+		for (name in names) {
+			name += "x";
+			text += name;
+		}
+		return text + names.join("");
+	}
+
+	/** Each closure has the value of its own pass. */
+	public static function captured(names:Array<String>, mark:String):String {
+		var text = "";
+		for (name in names) {
+			final marked = (before:String) -> before + name + mark;
+			text += marked("<") + marked(">");
+		}
+		return text;
+	}
+
+	public static function inClosure(mark:String):String {
+		final repeated = (before:String) -> {
+			var text = before;
+			for (name in ["a", "b"])
+				text += name + mark;
+			var left = 2;
+			while (left-- > 0)
+				text += left;
+			do
+				text += mark while (text.length < 9);
+			return text;
+		};
+		return repeated("-") + repeated("+");
+	}
+
+	public static function numbered(count:Int):String {
+		return "(" + [for (index in 0...count) "no. " + index].join(", ") + ")";
+	}
+
+	public static function between(first:Int, last:Int):String {
+		return "(" + [for (index in first...last) index + ""].join(" ") + ")" + [for (_ in first...last - 1) "."].join("");
+	}
+
+	public static function constantEnds():String {
+		return [for (index in 1...4) index + "" + index].join(" ") + [for (index in -1...1) "/" + index].join("");
+	}
+
+	public static function measured(text:String, dishes:Array<Dish>, dish:Dish):String {
+		return [for (_ in 0...text.length) "t"].join("") + [for (_ in 0...dishes.length) "d"].join("") + [for (_ in 0...dish.minutes) "m"].join("");
+	}
+
+	/** Its steps run in their place in the text, and only if the branch is chosen. */
+	public static function onlyWhenAsked(count:Int, asked:Bool):String {
+		return Steps.say(1) + (asked ? [for (index in 0...count) "=" + Steps.say(index + 40)].join("") : "no") + Steps.say(2);
+	}
+
+	public static function triangle(rows:Int):String {
+		return [for (row in 0...rows) row + [for (_ in 0...row + 1) "*"].join("")].join(";");
+	}
+
+	/** The text reads locals of each kind, a list of Int among them. */
+	public static function mapped(count:Int, open:Bool):String {
+		final sizes = [count, 1];
+		return [
+			for (index in 0...count - 1)
+				(open ? index : count) + "=" + sizes[0] + [for (size in sizes) size * index + ""].join("+")
+		].join(",");
+	}
+
+	/** Loops inside each other may all use `_`, which nothing reads. */
+	public static function unread(names:Array<String>, count:Int):String {
+		var text = "";
+		for (_ in names) {
+			for (_ in 0...count) {
+				for (_ in names)
+					text += "*";
+				text += [for (_ in 0...count) "."].join("");
+			}
+			for (_ in 0...text.length - 10)
+				text += "-";
+			text += "|";
+		}
+		return text;
+	}
+
+	public static function passed(count:Int):String {
+		return joined([for (index in 0...count) "p" + index]) + between(0, count);
+	}
+}
+
+/** `while` with a change in its condition, `do`-`while`, and a local that gets its value later. **/
+final class Repeating {
+	public static function countdown(count:Int):String {
+		var text = "";
+		while (count-- > 0) {
+			text += count;
+		}
+		return text + "/" + count;
+	}
+
+	/** The last change is past the smallest Int. */
+	public static function wrapped(count:Int):Int {
+		var passes = 0;
+		while (count-- > 0)
+			passes++;
+		return passes + count;
+	}
+
+	public static function wrappedUp(count:Int):String {
+		var passes = 0;
+		while (++count > 0)
+			passes++;
+		return passes + "/" + count;
+	}
+
+	public static function before(count:Int):String {
+		var text = "";
+		while (--count != 0) {
+			text += count;
+		}
+		return text + "/" + count;
+	}
+
+	/** `continue` runs the condition, and its change, again. */
+	public static function odd(count:Int):String {
+		var text = "";
+		while (count-- > 0) {
+			if (count % 2 == 0)
+				continue;
+			if (count == 3)
+				break;
+			text += count;
+		}
+		return text + "/" + count;
+	}
+
+	public static function bothEnds(low:Int, high:Int):String {
+		var text = "";
+		while (low++ < high--) {
+			text += low + "-" + high + " ";
+		}
+		return text + low + "/" + high;
+	}
+
+	public static function asked(count:Int):String {
+		var text = "";
+		while (Steps.say(count--) > Steps.say(1) && text != "stop") {
+			text += count;
+		}
+		return text + "/" + count;
+	}
+
+	public static function nested(count:Int):String {
+		var text = "";
+		while (count-- > 0) {
+			var inner = 2;
+			while (inner-- > 0)
+				text += count + "" + inner + " ";
+		}
+		return text;
+	}
+
+	public static function whileOpen(count:Int, open:Bool):String {
+		while (!(count-- <= 0 || !open)) {
+			open = count != 1;
+		}
+		return "=" + count;
+	}
+
+	public static function atLeastOnce(count:Int):String {
+		var text = "";
+		do {
+			final shown = count * 2;
+			text += shown + " ";
+			count--;
+		} while (count > 0);
+		final shown = "end";
+		return text + shown;
+	}
+
+	/** `continue` goes to the condition, not to the start of the body. */
+	public static function leaving(count:Int):String {
+		var text = "";
+		do {
+			count--;
+			if (count % 2 == 0)
+				continue;
+			if (count == 3)
+				break;
+			text += count;
+		} while (count > 0);
+		return text + "/" + count;
+	}
+
+	public static function counting(count:Int):String {
+		var text = "";
+		do {
+			text += count;
+			if (count == 2)
+				break;
+		} while (count-- > 0);
+		return text + "/" + count;
+	}
+
+	public static function countingFirst(count:Int):String {
+		var text = "";
+		do {
+			for (index in 0...3) {
+				if (index == 1)
+					continue;
+				text += index;
+			}
+		} while (--count > 0);
+		return text + "/" + count;
+	}
+
+	public static function countingWrapped(count:Int):String {
+		var passes = 0;
+		do {
+			passes++;
+		} while (count-- < 0);
+		return passes + "/" + count;
+	}
+
+	public static function inside(count:Int):String {
+		var text = "";
+		do {
+			var inner = count;
+			do {
+				text += inner;
+			} while (--inner > 0);
+			text += ";";
+			count--;
+		} while (count > 0);
+		return text;
+	}
+
+	public static function askingAfter(count:Int):Int {
+		do {
+			Steps.say(count * 10);
+		} while (Steps.say(--count) > 0);
+		return count;
+	}
+
+	public static function padded(text:String, length:Int):String {
+		do
+			text += "-" while (text.length < length);
+		return text;
+	}
+
+	public static function later(count:Int):String {
+		var size:Int;
+		var name:String;
+		var open:Bool;
+		if (count == 1) {
+			size = 10;
+		} else {
+			size = count;
+		}
+		switch (count) {
+			case 1:
+				name = "one";
+				open = true;
+			case 2:
+				name = "two";
+				open = false;
+			case _:
+				name = "more";
+				open = size > 2;
+		}
+		size++;
+		return name + size + (open ? "!" : "?");
+	}
+
+	public static function laterInLoop(count:Int):String {
+		var text = "";
+		for (index in 0...count) {
+			var shown:Int;
+			if (index == 1)
+				shown = 5;
+			else
+				shown = index;
+			text += shown;
+		}
+		return text;
+	}
+
+	public static function laterOrNever(count:Int):String {
+		var last:Int;
+		if (count > 0)
+			last = count - 1;
+		else
+			return "none";
+		do {
+			count = last--;
+		} while (count > 2);
+		return last + "";
 	}
 }
 

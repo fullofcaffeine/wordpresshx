@@ -135,6 +135,15 @@ class PhpPrinter {
 				+ "\n"
 				+ prefix
 				+ "}";
+			case PhpDoWhile(body, condition):
+				prefix
+				+ "do {\n"
+				+ printStatements(body, depth + 1)
+				+ "\n"
+				+ prefix
+				+ "} while ( "
+				+ printExpr(condition, depth)
+				+ " );";
 			case PhpForeach(iterable, valueVar, body):
 				prefix
 				+ "foreach ( "
@@ -291,7 +300,7 @@ class PhpPrinter {
 			structuralDepth:Int):Void {
 		var cursor = 0;
 		switch (statement) {
-			case PhpIf(_, body) | PhpFor(_, _, _, body) | PhpWhile(_, body) | PhpForeach(_, _, body) | PhpForeachKeyValue(_, _, _, body):
+			case PhpIf(_, body) | PhpFor(_, _, _, body) | PhpWhile(_, body) | PhpDoWhile(body, _) | PhpForeach(_, _, body) | PhpForeachKeyValue(_, _, _, body):
 				collectStatementMappings(body, depth + 1, container, containerStartByte, cursor, mappings, structuralDepth);
 			case PhpIfElse(_, body, elseBody):
 				cursor = collectStatementMappings(body, depth + 1, container, containerStartByte, cursor, mappings, structuralDepth);

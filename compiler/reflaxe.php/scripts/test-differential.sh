@@ -4,7 +4,10 @@
 # Both runs must print the same output and agree on success or failure.
 #
 # The Haxe interpreter is the oracle. It is an independent implementation of
-# Haxe semantics, so a difference is a reflaxe.php bug. To add a case, add a
+# Haxe semantics, so a difference is a reflaxe.php bug. Both builds keep Haxe
+# from writing a short loop out pass by pass (loop_unroll_max_cost=0): for a
+# loop over an array literal, that optimization evaluates the second element
+# after the first pass, where the loop evaluates the whole literal first. To add a case, add a
 # folder; keep each program inside the subset reflaxe.php admits today.
 #
 # A fixture may list source files (paths relative to src, one per line) in a
@@ -106,7 +109,7 @@ for fixture in test/differential/*/; do
   fi
 
   set +e
-  haxe "${interp_support[@]+"${interp_support[@]}"}" "${library[@]+"${library[@]}"}" -cp "${source_root}" --run differential.Main \
+  haxe "${interp_support[@]+"${interp_support[@]}"}" "${library[@]+"${library[@]}"}" -cp "${source_root}" -D loop_unroll_max_cost=0 --run differential.Main \
     >"${output}.haxe.out" 2>"${output}.haxe.err"
   haxe_status=$?
   php -d error_reporting=-1 -d display_errors=stderr "${output}/bootstrap.php" \

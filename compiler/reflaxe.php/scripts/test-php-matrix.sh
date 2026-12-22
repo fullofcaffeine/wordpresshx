@@ -44,7 +44,7 @@ rm -rf -- "${package_root}/${semantic_fixture}" "${package_root}/${native_int_fi
     --macro 'reflaxe.php.compiler.CompilerInit.Start()'
 )
 record_lists_expected="$(cd "${package_root}" && haxe -cp "${record_lists_root}/lib" -cp "${record_lists_root}/src" --run differential.Main)"
-everyday_expected="$(cd "${package_root}" && haxe -cp "${everyday_root}/src" --run differential.Main)"
+everyday_expected="$(cd "${package_root}" && haxe -cp "${everyday_root}/src" -D loop_unroll_max_cost=0 --run differential.Main)"
 native_int_expected="$(cd "${package_root}" && haxe -cp "${native_int_root}/interp-support" -cp "${native_int_root}/src" --run differential.Main)"
 
 if ! command -v docker >/dev/null 2>&1; then

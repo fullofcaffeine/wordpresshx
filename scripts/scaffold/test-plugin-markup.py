@@ -147,7 +147,7 @@ HELPERS_FIXTURE = ROOT / "compiler/reflaxe.php/test/differential/helper-code/src
 # `++`, `+=`, an if without else, `for` over a range, switch, default arguments, methods with parameters of mixed types,
 # calls whose result is not used and the like, in several classes.
 EVERYDAY_FIXTURE = ROOT / "compiler/reflaxe.php/test/differential/everyday-code/src/differential/Main.hx"
-EVERYDAY_CLASSES = ("Counting", "Choosing", "Comparing", "Text", "Looping", "States", "Switching", "Defaults", "Signatures", "Calling", "Ticket", "Seat")
+EVERYDAY_CLASSES = ("Counting", "Choosing", "Comparing", "Text", "Looping", "Listing", "Repeating", "States", "Switching", "Defaults", "Signatures", "Calling", "Ticket", "Seat")
 # Valid Haxe about which PHP's linters have findings that are the author's choice (reflaxe-php-author-choices in
 # tooling/php-quality/toolchain.json): an unused parameter, parameters named `list` and `string`, a method name with an
 # underscore, an empty branch, a count in a loop's condition, conditions that are always true, code after a return, and "Wordpress".

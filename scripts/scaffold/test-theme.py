@@ -721,8 +721,9 @@ def check_pages(site: Site, ids: dict[str, int], links: dict[str, str]) -> dict[
         f'<article class="post-summary post-{two} post type-post status-publish format-standard hentry category-uncategorized">',
         f'<a href="http://{HOST}/?p={two}">Two pages</a>',
         "&lt;script&gt;alert(1)&lt;/script&gt; loud</a>",
-        # Reading.note, a project class outside the markup package: 3 minutes for each of the two posts, and one more.
-        '<p class="posts__reading">2 posts, 7 minutes to read</p>',
+        # Reading.note, a project class outside the markup package: it loops over the posts, 3 minutes for
+        # each of the two and one more, and writes a star for each minute.
+        '<p class="posts__reading">2 posts, 7 minutes to read *******</p>',
         '<nav class="navigation pagination"',
         f'href="http://{HOST}/?paged=2"',
         "</section></main><footer class=\"site-footer\">",
@@ -770,7 +771,7 @@ def check_pages(site: Site, ids: dict[str, int], links: dict[str, str]) -> dict[
         '<div class="page-entry__content"><p class="wp-block-paragraph">A page, which this theme shows with page.php.</p></div></article>',
     ), "the page")
     search = html["/?s=welcome"]
-    contains(search, ('<h1 id="posts-title" class="posts__title">Results for welcome</h1>', f'<a href="http://{HOST}/?p={hello}">Hello &#038; welcome</a>', '<p class="posts__reading">One post, 4 minutes to read</p>'), "the search")
+    contains(search, ('<h1 id="posts-title" class="posts__title">Results for welcome</h1>', f'<a href="http://{HOST}/?p={hello}">Hello &#038; welcome</a>', '<p class="posts__reading">One post, 4 minutes to read ****</p>'), "the search")
     require("loud</a>" not in search and "navigation pagination" not in search, "the search did not list only its one match")
     contains(html["/?s=%3Cb%3Ewelcome"], (
         '<h1 id="posts-title" class="posts__title">Results for &lt;b&gt;welcome</h1><div class="posts__items"><p class="posts__empty">Nothing here yet.</p></div></section>',

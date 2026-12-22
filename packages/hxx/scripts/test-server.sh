@@ -220,13 +220,11 @@ expect_compile_failure for_body_url_from_string "WPXHXX2020 href on <a> is a URL
 expect_compile_failure for_body_unknown_element "WPXHXX2000 unknown element <blink>" "${server_hxx_enable[@]}"
 expect_compile_failure for_body_type_error "String has no field missing" "${server_hxx_enable[@]}"
 expect_compile_failure for_head_shape "WPXHXX2044 <for> needs {name in list}" "${server_hxx_enable[@]}"
-expect_compile_failure for_int_array "WPXHXX2045 server HXX <for> iterates an Array<String> or an Array of records, found Array<Int>" "${server_hxx_enable[@]}"
+expect_compile_failure for_float_array "WPXHXX2045 server HXX <for> iterates an Array<String>, an Array<Int> or an Array of records, found Array<Float>" "${server_hxx_enable[@]}"
 # A record's enum field is not text, and reflaxe.php decides which records a loop
 # can read: a field that can be null is refused at its declaration.
 expect_compile_failure for_enum_text "WPXHXX2040 element text accepts String, Int, ServerMarkup, BlockContent, PostContent, TemplateTagHtml, or KsesHtml<PostContentPolicy>, found server_hxx.State" "${server_hxx_enable[@]}"
 expect_compile_failure for_rejected_record "reflaxe.php cannot take rows as a list of records: field note is Null<String>" "${server_hxx_enable[@]}"
-# Haxe unrolls a loop over an array literal instead of looping.
-expect_compile_failure for_array_literal "WPXHXX2045 server HXX <for> does not iterate an array literal" "${server_hxx_enable[@]}"
 # The lowered code names the SDK package and Haxe's Std; a local with either
 # name would hide it, so that is a clear error instead of a confusing one.
 expect_compile_failure for_variable_hides_sdk "WPXHXX2046 a <for> variable cannot be named wordpress" "${server_hxx_enable[@]}"
@@ -238,6 +236,20 @@ std_shadow_output="${temporary_root}/positive-std_shadow"
 server_hxx_compile "${fixture_root}/positive/std_shadow" "${std_shadow_output}" "${server_hxx_enable[@]}"
 if grep -rq "Std::string" "${std_shadow_output}" --include='*.php' || ! grep -rq "(string)" "${std_shadow_output}" --include='*.php'; then
 	echo "server HXX Int text used a project class named Std instead of Haxe's Std" >&2
+	exit 1
+fi
+# A loop over an array literal, an Array<Int> and a range prints one item for each value, each escaped.
+literal_loop_output="${temporary_root}/positive-for_array_literal"
+server_hxx_compile "${fixture_root}/positive/for_array_literal" "${literal_loop_output}" "${server_hxx_enable[@]}"
+literal_loop_html="$(php -d error_reporting=-1 -d display_errors=1 -r '
+	function esc_html( $text ) { return htmlspecialchars( $text ); }
+	function esc_attr( $text ) { return htmlspecialchars( $text ); }
+	require $argv[1] . "/bootstrap.php";
+	echo Hx_10_server_hxx_4_Main::render( "b" );
+' "${literal_loop_output}")"
+if [[ "${literal_loop_html}" != '<ul><li class="&lt;a&gt;">&lt;a&gt;</li><li class="b">b</li><li>1*</li><li>2**</li></ul>' ]]; then
+	printf '%s\n' "${literal_loop_html}" >&2
+	echo "server HXX did not write one item for each value of a loop over a literal" >&2
 	exit 1
 fi
 # URLs that the URL rule admits still compile, and reach esc_url as written.
