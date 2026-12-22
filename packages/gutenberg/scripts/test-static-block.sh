@@ -286,6 +286,17 @@ expect_compile_failure save_effect_type_parameter_loop "test-negative-static-blo
 expect_compile_failure save_effect_join_to_string "test-negative-static-block/save_effect_join_to_string/Stamp.hx:7: characters 3-12 : WPX6122: The save view \`Main.save\` calls \`Stamp.toString\`, which writes the static field \`Stamp.printed\`. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Keep the value in a block attribute that the edit view sets."
 expect_compile_failure save_effect_subclass_state "test-negative-static-block/save_effect_subclass_state/Main.hx:12: characters 24-28 : WPX6122: The save view \`Main.save\` reads \`Main.TONE\`, whose type \`Tone\` lets other code change it. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Give it a type that cannot change, such as \`haxe.ds.ReadOnlyArray<String>\` for an array."
 expect_compile_failure save_effect_direct_register "test-negative-static-block/save_effect_direct_register/Main.hx:15: characters 61-69 : Cannot access private field register"
+# A translation in a helper: reported when the compile generates its output,
+# after the project API's own check of a save view's body (WPHX7864).
+expect_compile_failure save_effect_translation_helper "test-negative-static-block/save_effect_translation_helper/Main.hx:12: characters 10-41 : WPX6122: The save view \`Main.save\` calls \`Main.heading\`, which translates its text. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Make the text the default of a block attribute, and print that attribute in the save view."
+# Found by the second review: an override that JavaScript reaches by its
+# @:native name, a class used as a value, a value whose type the compiler
+# does not know (haxe.DynamicAccess), and a caught exception, whose message
+# the browser words.
+expect_compile_failure save_effect_native_override "test-negative-static-block/save_effect_native_override/CountedLabel.hx:6: characters 3-10 : WPX6122: The save view \`Main.save\` calls \`CountedLabel.text\`, which writes the static field \`CountedLabel.saves\`. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Keep the value in a block attribute that the edit view sets."
+expect_compile_failure save_effect_class_value "test-negative-static-block/save_effect_class_value/Main.hx:15: characters 31-38 : WPX6122: The save view \`Main.save\` uses the class \`Counter\` as a value, through which code can reach its fields by name. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Call the class's functions by name."
+expect_compile_failure save_effect_dynamic_access "test-negative-static-block/save_effect_dynamic_access/Main.hx:11: characters 3-40 : WPX6122: The save view \`Main.save\` uses the field \`[]\` of a value whose type the compiler does not know. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Give the value a type."
+expect_compile_failure save_effect_catch "test-negative-static-block/save_effect_catch/Main.hx:11: lines 11-16 : WPX6122: The save view \`Main.save\` catches an exception, whose message and moment can differ between browsers. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Check the value before using it, instead of catching the error."
 
 # A deprecation's migrate and isEligible may only read the old attributes
 # (WPX6123), by the same rules as a save view: each fixture writes, reads or
@@ -320,6 +331,62 @@ expect_compile_failure update_dynamic_value "test-negative-static-block/update_d
 expect_compile_failure update_abstract_conversion "test-negative-static-block/update_abstract_conversion/Main.hx:25: characters 89-101 : WPX6103: attribute message expects String, found Label."
 # The editor would store a Haxe enum value instead of its @:wpValue string.
 expect_compile_failure update_enum_attribute "test-negative-static-block/update_enum_attribute/Main.hx:22: characters 83-90 : WPX6106: EditAttributes.set cannot write the enum attribute tone yet: the editor would store the Haxe enum value, not its @:wpValue string."
+
+# Save views written with an unchecked conversion, reflection and the
+# dynamic type, which the repository's committed Haxe may not contain
+# (scripts/lint/haxe-weak-type-guard.py), so they are written here. The
+# check must refuse each: the static type would lie about what runs, or the
+# code reaches fields by name.
+weak_root="${negative_root}/weak"
+weak_header='import sdk061.fixture.CalloutAttributes;
+import sdk061.fixture.CalloutBlock;
+import wordpress.hx.gutenberg.block.BlockCategory;
+import wordpress.hx.gutenberg.block.SaveProps;
+import wordpress.hx.gutenberg.block.StaticBlock;
+import wordpress.hx.gutenberg.browser.BrowserNode;
+'
+weak_main() {
+  printf '\tstatic function main():Void {\n\t\tStaticBlock.register(CalloutAttributes, {name: "wordpresshx/weak-%s", title: "Negative fixture", category: BlockCategory.Text, edit: CalloutBlock.edit, save: save});\n\t}\n}\n' "$1"
+}
+# usage: expect_weak_failure <name> <diagnostic>, with the fixture's Main.hx on stdin
+expect_weak_failure() {
+  local name="$1"
+  local diagnostic="$2"
+  local root="${weak_root}/${name}"
+  mkdir -p "${root}"
+  cat >"${root}/Main.hx"
+  if (
+    cd "${package_root}"
+    "${lix_haxe}" profiles/hxx-common.hxml -cp ../build/src -D wordpress_hx_browser_hxx_catalog=static-block \
+      -cp "${root}" -cp test/static-block-fixture/src -main Main \
+      -D "wordpress_hx_static_block_plan=${root}/plan.json" -js "${root}/out/editor.tsx"
+  ) >"${root}.txt" 2>&1; then
+    echo "weak save effect fixture unexpectedly compiled: ${name}" >&2
+    exit 1
+  fi
+  if ! grep -F -- "${root}/${diagnostic}" "${root}.txt" >/dev/null; then
+    echo "weak save effect fixture failed for the wrong reason: ${name}" >&2
+    sed -n '1,40p' "${root}.txt" >&2
+    exit 1
+  fi
+}
+{
+  printf '%s\n' "${weak_header}"
+  printf 'class Price {\n\tpublic function toLocaleString():String {\n\t\treturn "fixed";\n\t}\n}\n\n'
+  printf 'class Main {\n\tstatic function save(props:SaveProps<CalloutAttributes>):BrowserNode {\n\t\tfinal price:Price = cast 1234.5;\n\t\treturn <p>{price.toLocaleString()}</p>;\n\t}\n\n'
+  weak_main conversion
+} | expect_weak_failure unchecked_conversion "Main.hx:16: characters 23-34 : WPX6122: The save view \`Main.save\` converts a \`Float\` to \`Price\` without a check, so the methods that run are not the ones the compiler reads."
+{
+  printf '%s\n' "${weak_header}"
+  printf 'class Counter {\n\tpublic static var count = 0;\n}\n\n'
+  printf 'class Main {\n\tstatic function save(props:SaveProps<CalloutAttributes>):BrowserNode {\n\t\treturn <p className={Std.string(Reflect.field(Counter, "count"))}>{props.attributes.message}</p>;\n\t}\n\n'
+  weak_main reflection
+} | expect_weak_failure reflection "Main.hx:14: characters 49-56 : WPX6122: The save view \`Main.save\` uses the class \`Counter\` as a value, through which code can reach its fields by name."
+{
+  printf '%s\n' "${weak_header}"
+  printf 'class Main {\n\tstatic function save(props:SaveProps<CalloutAttributes>):BrowserNode {\n\t\tfinal shout:Dynamic = props.attributes;\n\t\treturn <p>{shout.message.toUpperCase()}</p>;\n\t}\n\n'
+  weak_main unknown-call
+} | expect_weak_failure unknown_call "Main.hx:11: characters 14-27 : WPX6122: The save view \`Main.save\` uses the field \`message\` of a value whose type the compiler does not know."
 
 # Save views that the effect check admits, each beside a refused case: an
 # override of an abstract method, a list type that names itself, a helper

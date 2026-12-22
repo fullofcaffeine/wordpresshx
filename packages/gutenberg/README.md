@@ -542,8 +542,9 @@ The check reads the current save view, the save view, `migrate` and
   initializers of those objects' fields, which Haxe moves into the
   constructor;
 - the initializers of the `static final` fields they read;
-- the overrides of the methods they call on an instance, and, for a value
-  seen through a structure type, the method of the class that made it;
+- the overrides of the methods they call on an instance, also an override
+  that JavaScript reaches by its `@:native` name, and, for a value seen
+  through a structure type, the method of the class that made it;
 - `hasNext` and `next` of a `for` loop over a class;
 - `toString` of an object that they join to a string or pass to
   `Std.string`.
@@ -603,13 +604,17 @@ Format.hx:9: characters 17-21 : WPX6122: The save view `Main.save` calls `Format
 | calls a React hook | Call hooks in the edit view; a save view only reads `props.attributes`. |
 | calls `BlockProps.edit` or `InnerBlocksProps.edit` | Use `BlockProps.save` or `InnerBlocksProps.save`. |
 | uses a data store | Read the store in the edit view and keep the value in a block attribute. |
-| translates its text | Make the text the default of a block attribute, and print that attribute in the save view. |
+| translates its text (in a `WordPress.plugin` build, a translation in the save view itself, or in a static field it reads, is `WPHX7864`) | Make the text the default of a block attribute, and print that attribute in the save view. |
 | calls `trace` | Remove the `trace` call. |
 | calls an extern, also one with `@:native` | Call it in the edit view and keep the result in a block attribute. |
 | is itself an extern function | Write the save view as a Haxe function. |
 | uses `js.Browser` or `js.Syntax`, also through a function that Haxe writes as JavaScript text, such as `Math.isNaN`, `Math.isFinite`, `Std.parseFloat` and `Std.isOfType` | Do it in the edit view, and keep the result in a block attribute. |
 | calls a `dynamic` function | Remove `dynamic` from the function. |
 | calls a method through an interface | Call the method on a class type. |
+| uses a class as a value, as reflection (`Type`, `Reflect`) does | Call the class's functions by name. |
+| uses a value whose type the compiler does not know (`Dynamic`, `haxe.DynamicAccess`) | Give the value a type. |
+| converts a value without a check (`cast`) to a class that it is not | Remove the conversion, and use a value of the type. |
+| catches an exception, whose message and moment differ between browsers | Check the value before using it, instead of catching the error. |
 | calls a function held in a value that it did not make, such as a callback prop | Call a named function instead. |
 | loops over an iterator type, such as `Iterator<T>`, a type parameter or a `Map` | Loop over an `Array`. |
 | turns into text, also with `Array.join`, a structure, an enum, a type parameter or an object without `toString` | Build the text from its fields. |
@@ -637,7 +642,10 @@ What this proves, and what it does not:
   or reflection, which this repository's rules forbid, or replace a module of
   the Haxe standard library on its class path. A block that other code
   registers, such as with an extern of `registerBlockType`, is not checked;
-  the registration that `StaticBlock.register` writes is private to it. Nor
+  the registration that `StaticBlock.register` writes is private, so other
+  code needs `@:privateAccess` to call it, which skips the check. Nor what
+  `Std.string` writes for an object whose `toString` returns
+  `"[object Object]"`: Haxe's JavaScript runtime then writes its fields. Nor
   that `isEligible` gets the type it declares: WordPress passes it the
   attributes of the block comment as stored, unchecked and without the
   attributes read from the HTML, not the old attributes (`wordpresshx-g5.7`).
