@@ -5665,7 +5665,7 @@ It checks the exact HTML of the page; a change by an editor, with quotes, a
 backslash and markup in the value; the success and the error notice, each
 shown once and only to that user; a change by a user who may edit only that
 one task; the same 403 page for a task that the user may not edit, a post of
-another type, and a task that is in the trash, deleted or missing; and twelve
+another type, and a task that is in the trash, of an unknown status, deleted or missing; and twelve
 attacks: a missing nonce, another user's nonce, an author who opens the page
 or sends the form with a nonce of their own, a mistyped value, those posts,
 an action without its own capability, and markup in a title and in the

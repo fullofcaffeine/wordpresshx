@@ -56,6 +56,11 @@ if ('setup' === $command) {
         'hostile' => array('A <script>alert(1)</script> & "roof"', 1),
         'own' => array('Paint the fence', $users['author']),
         'draft' => array('Mow the lawn', $users['reviewer'], 'draft'),
+        // The other statuses that a PostOf field takes, and one that another plugin added.
+        'pending' => array('Pending', 1, 'pending'),
+        'private' => array('Private', 1, 'private'),
+        'scheduled' => array('Scheduled', 1, 'future'),
+        'archived' => array('Archived', 1, 'archived'),
         // A post of WordPress's own type with the task's meta, and two tasks that are gone.
         'post' => array('Not a task', $users['author'], 'publish', 'post'),
         'trashed' => array('Thrown away', $users['author']),
@@ -64,6 +69,7 @@ if ('setup' === $command) {
         $tasks[$name] = wphx_id(wp_insert_post(array(
             'post_type' => $task[3] ?? 'task_board_task',
             'post_status' => $task[2] ?? 'publish',
+            'post_date' => 'future' === ($task[2] ?? '') ? '2099-01-01 00:00:00' : '',
             'post_title' => $task[0],
             'post_author' => $task[1],
             'meta_input' => array('_task_board_due' => '2026-01-01'),

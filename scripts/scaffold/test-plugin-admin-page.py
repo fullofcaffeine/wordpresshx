@@ -342,6 +342,8 @@ class Lane:
         self.hostile: int = tasks["hostile"]
         self.own: int = tasks["own"]
         self.draft: int = tasks["draft"]
+        self.unpublished: list[int] = [tasks["pending"], tasks["private"], tasks["scheduled"]]
+        self.archived: int = tasks["archived"]
         self.post: int = tasks["post"]
         self.trashed: int = tasks["trashed"]
         self.deleted: int = tasks["deleted"]
@@ -547,6 +549,11 @@ def check_action(lane: Lane) -> None:
     status, location, _content = lane.send(lane.reviewer, lane.nonce(lane.reviewer), due_fields(lane.draft, CHANGED))
     require((status, location) == (302, PAGE_URL), f"the reviewer's form answered {status} {location!r}")
     require(lane.task(lane.draft)["due"] == CHANGED, "the reviewer's own draft did not change")
+    for task in lane.unpublished:
+        status, location, _content = lane.send(lane.editor, nonce, due_fields(task, CHANGED))
+        require((status, location) == (302, PAGE_URL), f"the form for the unpublished task {task} answered {status} {location!r}")
+        require(lane.task(task)["due"] == CHANGED, f"the unpublished task {task} did not change")
+    lane.editor.request("GET", PAGE)
     # The action's function gets the post with its meta, as it was before the change.
     status, location, _content = lane.send(lane.admin, lane.nonce(lane.admin, CLEAR), [("task", str(lane.own))], CLEAR)
     require((status, location) == (302, PAGE_URL), f"the administrator's Clear answered {status} {location!r}")
@@ -590,12 +597,13 @@ def check_refusals(lane: Lane) -> None:
 
 def check_refused_posts(lane: Lane) -> None:
     """One answer for every post that the form must not name, so it does not tell which of them exist."""
-    kept = {post: lane.task(post) for post in (lane.own, lane.post, lane.trashed)}
+    kept = {post: lane.task(post) for post in (lane.own, lane.post, lane.trashed, lane.archived)}
     answers = {}
     for name, browser, task in (
         ("not editable", lane.reviewer, lane.own),
         ("of another type", lane.editor, lane.post),
         ("in the trash", lane.editor, lane.trashed),
+        ("of another plugin's status", lane.editor, lane.archived),
         ("deleted", lane.editor, lane.deleted),
         ("missing", lane.editor, 999999),
         ("missing, for the reviewer", lane.reviewer, 999999),
