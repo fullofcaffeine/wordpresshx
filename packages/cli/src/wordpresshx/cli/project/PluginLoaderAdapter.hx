@@ -11,7 +11,6 @@ import reflaxe.php.ir.PhpQualifiedName;
 import reflaxe.php.ir.PhpStmt;
 import reflaxe.php.ir.PhpType;
 import reflaxe.php.ir.PhpVisibility;
-import wordpresshx.cli.project.PluginBlockRender.PluginBlockAttribute;
 import wordpresshx.plan.PluginPlan;
 import wordpresshx.plan.PluginPlanRules.RestRules;
 
@@ -46,13 +45,13 @@ class PluginLoaderAdapter {
 
 	/**
 		The method `name`. When the loader takes the block's attributes
-		record, `attributes` gives the private runtime's PHP class of the
-		attributes class and the attributes in constructor order; the method
-		takes their checked values, natively typed, and builds the object
-		itself, so no private class appears in a public signature.
+		record, or an action its form object, `attributes` gives the private
+		runtime's PHP class of that class and its fields in constructor
+		order, each with its PHP type; the method takes their checked values,
+		natively typed, and builds the object itself, so no private class appears in a public signature.
 		`settingsObject` builds each settings object the loader takes.
 	**/
-	public static function method(loader:PluginLoader, name:String, attributes:Null<{className:String, fields:Array<PluginBlockAttribute>}>,
+	public static function method(loader:PluginLoader, name:String, attributes:Null<{className:String, fields:Array<{name:String, type:PhpType}>}>,
 			privateClass:String->String, settingsObject:PluginSettingsParameter->PhpExpr):PhpMethod {
 		final source = PluginPhpTarget.source(loader.location);
 		final arguments:Array<PhpExpr> = attributes == null ? [] : [
@@ -75,11 +74,7 @@ class PluginLoaderAdapter {
 			});
 		final parameters = attributes == null ? [] : [
 			for (field in attributes.fields)
-				PhpParameter.named(PhpIdentifier.named(ATTRIBUTE_PREFIX + field.name), switch field.value {
-					case BlockString(_): PhpStringType;
-					case BlockInt(_): PhpIntType;
-					case BlockBool(_): PhpBoolType;
-				})
+				PhpParameter.named(PhpIdentifier.named(ATTRIBUTE_PREFIX + field.name), field.type)
 		];
 		final documentation = new PhpMethodDoc("Calls "
 			+ loader.identity()

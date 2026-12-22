@@ -513,10 +513,12 @@ class PluginPlanReader {
 		takes no WordPress value and settings classes of the plugin; the slug
 		and action names that its class and each form class give, each once; a
 		capability that some users have and that needs no object; display
-		text; a loader; and for each action a form class outside the markup
-		package with uniquely named String, Int or Bool fields, and a function
-		that takes it first and returns an `ActionResult`. The capability and
-		the nonce name reach the generated checks from here.
+		text; a loader; and for each action such a capability or none, a form
+		class outside the markup package with uniquely named fields, each a
+		String, Int, Bool or a post of a post type of the plugin, and a
+		function that takes it first and returns an `ActionResult`. The
+		capabilities, the post types and the nonce name reach the generated
+		checks from here.
 	**/
 	static function checkAdminPages(plan:PluginPlan, context:ProjectContext, signatures:Map<String, PluginHookCallback>, classes:Map<String, Bool>):Void {
 		final slugs = new Map<String, Bool>();
@@ -536,12 +538,7 @@ class PluginPlanReader {
 			}
 			slugs.set(page.slug, true);
 			displayText(page.title, "admin page title");
-			if (!RestRules.validCapability(page.capability) || RestRules.capabilityRefusal(page.capability) != null) {
-				invalid(label
-					+ " capability "
-					+ page.capability
-					+ " is not one that some users have and that WordPress checks without an object");
-			}
+			checkAdminCapability(page.capability, label);
 			final loader = page.loader;
 			if (loader != null) {
 				if (loader.attributesName != null) {
@@ -562,12 +559,20 @@ class PluginPlanReader {
 					|| StringTools.startsWith(action.form, PluginMarkupCompiler.packageName(context) + ".")) {
 					invalid(actionLabel + " form class is not a Haxe type path outside the markup package");
 				}
+				if (action.capability != null) {
+					checkAdminCapability(action.capability, actionLabel);
+				}
 				final fields = new Map<String, Bool>();
 				for (field in action.fields) {
 					if (!PluginPlanRules.validFormField(field.name) || fields.exists(field.name)) {
 						invalid(actionLabel + " field " + field.name + " is not a unique form field name");
 					}
 					fields.set(field.name, true);
+					switch field.type {
+						case FormPost(className) if (!Lambda.exists(plan.postTypes, postType -> postType.className == className)):
+							invalid(actionLabel + " field " + field.name + " names " + className + ", which is not a post type class of the plugin");
+						case FormPost(_) | FormValue(_):
+					}
 				}
 				if (action.handler.attributesName == null
 					|| RestRules.responseSignature(action.handler.result, false) != RestRules.responseSignature(PluginPlanRules.ACTION_RESULT, false)) {
@@ -577,6 +582,12 @@ class PluginPlanReader {
 				checkSettingsParameters([], action.handler.settings, classes, actionLabel);
 			}
 			sourceRange(page.location, context, "plugin admin page");
+		}
+	}
+
+	static function checkAdminCapability(capability:String, label:String):Void {
+		if (!RestRules.validCapability(capability) || RestRules.capabilityRefusal(capability) != null) {
+			invalid(label + " capability " + capability + " is not one that some users have and that WordPress checks without an object");
 		}
 	}
 
@@ -831,7 +842,7 @@ class PluginPlanReader {
 		for (method in PhpTargetRules.adminPageMethods([
 			for (page in plan.adminPages)
 				{slug: page.slug, loads: page.loader != null, actions: [for (action in page.actions) action.name]}
-		])) {
+		], [for (postType in plan.postTypes) postType.name])) {
 			final owner = taken.get(method);
 			if (owner != null) {
 				invalid(owner + " has the name of a generated admin page adapter method");

@@ -421,9 +421,29 @@ final class PhpTargetRules {
 		return "run_" + adminActionMethod(name);
 	}
 
-	/** The adapter methods generated for a plugin's admin pages, given each page's slug, whether it has a loader, and its actions' names. */
-	public static function adminPageMethods(pages:Array<{slug:String, loads:Bool, actions:Array<String>}>):Array<String> {
-		final names = pages.length == 0 ? [] : [ADMIN_PAGES_METHOD];
+	/** The generated class of the private runtime that reads the posts that the forms of admin pages name. */
+	public static inline final FORM_POSTS_CLASS = "wordpresshx.privateentry.FormPosts";
+
+	/** The function of `FORM_POSTS_CLASS` that reads a post of the post type `name`. */
+	public static function formPostFunction(name:String):String {
+		return "post_" + name;
+	}
+
+	/** The private adapter method that gives a post of the post type `name` when the current user may edit it. */
+	public static function formPostMethod(name:String):String {
+		return "form_post_" + name;
+	}
+
+	/**
+		The adapter methods generated for a plugin's admin pages, given each
+		page's slug, whether it has a loader, and its actions' names, and the
+		names of the plugin's post types, which its forms can name.
+	**/
+	public static function adminPageMethods(pages:Array<{slug:String, loads:Bool, actions:Array<String>}>, postTypes:Array<String>):Array<String> {
+		if (pages.length == 0) {
+			return [];
+		}
+		final names = [ADMIN_PAGES_METHOD].concat([for (postType in postTypes) formPostMethod(postType)]);
 		for (page in pages) {
 			names.push(adminPageMethod(page.slug));
 			if (page.loads) {

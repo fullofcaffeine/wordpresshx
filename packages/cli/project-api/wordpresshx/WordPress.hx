@@ -1407,19 +1407,32 @@ final class AdminPage {
 		  settings classes after it.
 		- `actions`: the functions that the page's forms run. Each takes a
 		  form class, a `final` `@:structInit` class with one `public final`
-		  `String`, `Int` or `Bool` field for each value the form sends, then
-		  optionally settings classes, and returns an `ActionResult`, the
-		  notice that the page then shows. The markup writes the form with
-		  `AdminPage.action`.
+		  field for each value the form sends, then optionally settings
+		  classes, and returns an `ActionResult`, the notice that the page then
+		  shows. The markup writes the form with `AdminPage.action`. A field is
+		  a `String`, an `Int`, a `Bool`, or the post that the form is about.
+		  For an action that needs a capability besides the page's, write
+		  `{run: Tasks.archive, capability: ManageOptions}`.
 		- `title`: the heading, browser title and menu entry; the words of
 		  the body's class name by default, so `TaskPage` is titled "Task page".
 
 		The page's slug is the plugin slug and the class name in lowercase
 		words: `TaskPage` of `task-board` is `tools.php?page=task-board-task-page`.
 
-		The page's capability does not say which posts a user may change. When
-		a form sends the ID of a post, check in the action that the user may
-		edit that post.
+		The page's capability does not say which posts a user may change, so
+		give a form that names a post a field of the type `PostOf`:
+
+		```haxe
+		@:structInit final class Reschedule {
+			public final task:PostOf<Task>;
+			public final due:String;
+		}
+		```
+
+		The form sends the post's ID. The action runs only when that post
+		exists, is a `Task`, and may be edited by the user (`edit_post`), and
+		gets the post as `Posts.find` reads it. An `Int` field is only a
+		number: nothing checks what it stands for.
 
 		The body is required: a call without it is the error `WPHX7062`. It is
 		optional in the signature only, so that an editor can complete an
@@ -1443,8 +1456,8 @@ final class AdminPage {
 		Server HXX writes the URL, `method="post"`, the action's name and its
 		nonce, and checks that the form has one control for each field of the
 		class. When the form is sent, the generated PHP checks the nonce, the
-		page's capability and the type of every value, calls the action, and
-		redirects to the page.
+		capabilities, the type of every value and each post of a `PostOf`
+		field, calls the action, and redirects to the page.
 	**/
 	public static macro function action(?form:Expr):Expr {
 		return wordpresshx._internal.AdminPageMacros.target(form);
@@ -2247,6 +2260,7 @@ final class WordPress {
 				+ declared.settingsPages.length,
 				position);
 		}
+		AdminPageMacros.checkCapabilities([for (page in declared.adminPages) page.value], position);
 		validate(values, position);
 		checkAdapterNames(declared);
 		collected = {
@@ -5602,7 +5616,7 @@ final class WordPress {
 		final pageMethods = PhpTargetRules.adminPageMethods([
 			for (page in options.adminPages)
 				{slug: page.value.slug, loads: page.value.loader != null, actions: [for (action in page.value.actions) action.name]}
-		]);
+		], [for (postType in options.postTypes) postType.value.name]);
 		for (method in pageMethods) {
 			final owner = owners.get(method);
 			final position = positions.get(method);

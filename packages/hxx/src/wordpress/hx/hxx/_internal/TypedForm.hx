@@ -23,6 +23,8 @@ private typedef FormControls = {
 	- a `String` field takes an `<input>` whose `type` sends text;
 	- an `Int` field takes a `hidden` input, or a `number` input with
 	  `required`, because an empty one sends no number;
+	- a field whose type is an abstract over `Int`, such as the ID of a post,
+	  takes the same inputs;
 	- a `Bool` field takes a checkbox with `value="1"`, which sends nothing
 	  when it is not ticked.
 
@@ -53,6 +55,9 @@ class TypedForm {
 	final names:Array<String> = [];
 	final types:Map<String, String> = [];
 
+	/** The fields whose type is an abstract over `Int`, which stands for a record's ID. **/
+	final ids:Map<String, Bool> = [];
+
 	function new(form:Type, position:Position) {
 		formName = OutputBrand.describe(form);
 		final fields = switch Context.follow(form) {
@@ -66,8 +71,19 @@ class TypedForm {
 		fields.sort((left, right) -> Context.getPosInfos(left.pos).min - Context.getPosInfos(right.pos).min);
 		for (field in fields) {
 			names.push(field.name);
-			types.set(field.name, OutputBrand.identity(field.type));
+			final type = OutputBrand.identity(field.type);
+			if (type != "Int" && OutputBrand.identity(Context.followWithAbstracts(field.type)) == "Int") {
+				ids.set(field.name, true);
+				types.set(field.name, OutputBrand.describe(field.type));
+			} else {
+				types.set(field.name, type);
+			}
 		}
+	}
+
+	/** Whether a control for the field sends a whole number. **/
+	function sendsNumber(field:String):Bool {
+		return types.get(field) == "Int" || ids.exists(field);
 	}
 
 	/** Checks the form `node`, whose action takes the form class `form`; throws a positioned `Error` at the first problem. **/
@@ -177,15 +193,20 @@ class TypedForm {
 			twice(field, named.value.pos);
 		}
 		final written = type == null ? "text" : type.literal;
-		final fits = tag == "input" && written != null && switch types.get(field) {
-			case "Bool": written == "checkbox" && value != null && literal(value) == "1";
-			case "Int": written == "hidden" || (written == "number" && required);
-			case _: TEXT_TYPES.contains(written);
+		final fits = tag == "input" && written != null && if (sendsNumber(field)) {
+			written == "hidden"
+			|| (written == "number" && required);
+		} else if (types.get(field) == "Bool") {
+			written == "checkbox"
+			&& value != null
+			&& literal(value) == "1";
+		} else {
+			TEXT_TYPES.contains(written);
 		};
 		if (!fits) {
 			fail('WPXHXX2062 the field $field of $formName is ${types.get(field)}, which this <$tag> cannot send; write ${example(field)}', node.name.pos);
 		}
-		if (written == "hidden" && types.get(field) == "Int") {
+		if (written == "hidden" && sendsNumber(field)) {
 			hiddenInt(field, value, node);
 		}
 		return {always: [field => true], maybe: [field => true]};
@@ -205,7 +226,9 @@ class TypedForm {
 			OutputBrand.identity(type) == "Int" ? null : OutputBrand.describe(type);
 		};
 		if (found != null) {
-			fail('WPXHXX2062 the field $field of $formName is Int, and this hidden input sends $found; give it an Int, such as value={task.id}',
+			fail('WPXHXX2062 the field $field of $formName is ${types.get(field)}, and this hidden input sends $found; give it '
+				+ (ids.exists(field) ? "the record's ID" : "an Int")
+				+ ", such as value={task.id}",
 				value == null ? node.name.pos : value.pos);
 		}
 	}
@@ -238,6 +261,9 @@ class TypedForm {
 
 	/** A control for the field `name`, to show in a fix. **/
 	function example(name:String):String {
+		if (ids.exists(name)) {
+			return '<input type="hidden" name="$name" value={$name.id}/>, whose value is the record\'s ID';
+		}
 		return switch types.get(name) {
 			case "Bool": '<input type="checkbox" name="$name" value="1"/>';
 			case "Int": '<input type="number" name="$name" required/> or <input type="hidden" name="$name" value={...}/>';

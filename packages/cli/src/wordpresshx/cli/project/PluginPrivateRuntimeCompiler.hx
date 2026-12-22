@@ -17,6 +17,7 @@ import wordpresshx.cli.MachinePaths;
 import wordpresshx.cli.Content;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.scaffold.ScaffoldJson;
+import wordpresshx.plan.PhpTargetRules;
 import wordpresshx.plan.PluginPlan;
 import wordpresshx.plan.PluginPlanCodec;
 import wordpresshx.plan.PluginPlanRules;
@@ -62,6 +63,7 @@ class PluginPrivateRuntimeCompiler {
 
 	static inline final ENTRY_CLASS = "wordpresshx.privateentry.Entry";
 	static inline final ENTRY_PATH = "wordpresshx/privateentry/Entry.hx";
+	static inline final POSTS_PATH = "wordpresshx/privateentry/FormPosts.hx";
 	static inline final POLYFILL_SHA256 = "80f6c2172d93b501328e2c4fa131b81a186ff850e6a437e9068f9e842a6b3237";
 	static inline final POLYFILL_CONSTANT = "WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256";
 	static inline final PRIVATE_REVIEW_MAX_BYTES = 163840;
@@ -103,6 +105,17 @@ class PluginPrivateRuntimeCompiler {
 				result: null
 			});
 		}
+		for (postType in plan.formPostTypes()) {
+			callbacks.push({
+				className: PhpTargetRules.FORM_POSTS_CLASS,
+				methodName: PhpTargetRules.formPostFunction(postType.name),
+				parameters: [{name: "id", type: HookInt}],
+				query: false,
+				body: false,
+				settings: [],
+				result: null
+			});
+		}
 		// A plugin whose only Haxe-owned behavior is a settings page, a post type or a taxonomy still
 		// compiles: the adapter's settings and content methods ship with the private runtime.
 		if (callbacks.length == 0 && plan.settingsPages.length == 0 && plan.postTypes.length == 0 && plan.taxonomies.length == 0 && plan.adminPages.length == 0) {
@@ -127,7 +140,8 @@ class PluginPrivateRuntimeCompiler {
 		try {
 			final sourceRoot = Path.join(root, "source");
 			PluginMacroRuntime.syncProjectApi(sourceRoot);
-			CompileServerSession.writeIfChanged(Path.join(sourceRoot, ENTRY_PATH), Buffer.from(entrySource(callbacks, plan.adminActions()), "utf8"));
+			CompileServerSession.writeIfChanged(Path.join(sourceRoot, ENTRY_PATH), Buffer.from(entrySource(callbacks, plan), "utf8"));
+			CompileServerSession.writeIfChanged(Path.join(sourceRoot, POSTS_PATH), Buffer.from(formPostsSource(plan), "utf8"));
 			compileStock(context, session, plan, identity, sourceRoot, outputRoot, root, planOutput, callbacks);
 			final runtime = packageOutput(context, plan, callbacks, identity, outputRoot);
 			release();
@@ -736,11 +750,39 @@ class PluginPrivateRuntimeCompiler {
 		return {source: source, sha256: wordpresshx.cli.ownership.OwnershipJson.digest(bytes), sizeBytes: bytes.length};
 	}
 
-	static function entrySource(callbacks:Array<PrivateEntryMethod>, actions:Array<PluginAdminAction>):String {
+	/**
+		`Posts.find` for each post type that a form names, so a form's post is
+		read with the checks and the post meta of every other typed read.
+	**/
+	static function formPostsSource(plan:PluginPlan):String {
+		return "package wordpresshx.privateentry;\n\n"
+			+ "/** Reads the posts that the forms of the plugin's admin pages name. */\n"
+			+ "final class FormPosts {\n"
+			+ [
+				for (postType in plan.formPostTypes())
+					"\tpublic static function "
+					+ PhpTargetRules.formPostFunction(postType.name)
+					+ "(id:Int):Null<wordpresshx.api.PostOf<"
+					+ postType.className
+					+ ">> {\n\t\treturn wordpresshx.api.Posts.find("
+					+ postType.className
+					+ ", id);\n\t}\n"].join("\n") + "}\n";
+	}
+
+	static function entrySource(callbacks:Array<PrivateEntryMethod>, plan:PluginPlan):String {
 		// A form class has no defaults, so its object names each field.
 		final forms = [
-			for (action in actions)
-				action.form => "{" + [for (field in action.fields) field.name + ": " + placeholder(field.type)].join(", ") + "}"
+			for (action in plan.adminActions())
+				action.form => "{" + [
+					for (field in action.fields)
+						field.name + ": " + switch field.type {
+							case FormValue(type): placeholder(type);
+							case FormPost(className): PhpTargetRules.FORM_POSTS_CLASS
+								+ "."
+								+ PhpTargetRules.formPostFunction(plan.postTypeOf(className).name)
+								+ "(0)";
+						}
+				].join(", ") + "}"
 		];
 		final calls = [
 			for (callback in callbacks)
@@ -804,7 +846,8 @@ class PluginPrivateRuntimeCompiler {
 				"wordpress-hx-source-roots=" + sourceRoots.join(","),
 				"wordpress-hx-plan-output=" + planOutput,
 				"wordpress-hx-entry-point=" + PluginMacroRuntime.entryPoint(context),
-				"wordpress-hx-planned-settings=" + plannedSettings
+				"wordpress-hx-planned-settings=" + plannedSettings,
+				"wordpress-hx-planned-admin-capabilities=" + PluginPlanRules.adminCapabilities(plan.adminPages)
 			]) {
 				arguments.push("-D");
 				arguments.push(define);
@@ -930,9 +973,11 @@ class PluginPrivateRuntimeCompiler {
 
 	static function assertNoEntryShadow(context:ProjectContext):Void {
 		for (root in context.bootstrap.sourceRoots) {
-			final relative = root + "/" + ENTRY_PATH;
-			if (Fs.existsSync(Path.resolve(context.bootstrap.root, relative))) {
-				invalid("project source collides with the compiler-owned private entry: " + relative);
+			for (path in [ENTRY_PATH, POSTS_PATH]) {
+				final relative = root + "/" + path;
+				if (Fs.existsSync(Path.resolve(context.bootstrap.root, relative))) {
+					invalid("project source collides with the compiler-owned private entry: " + relative);
+				}
 			}
 		}
 	}

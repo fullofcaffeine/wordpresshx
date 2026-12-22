@@ -61,7 +61,7 @@ class PrivateBridge {
 	}
 
 	/**
-	 * Runs probe.Tasks.reschedule for the form probe.Reschedule of the admin page probe-plugin-task-page after checking its nonce, the capability edit_others_posts and the type of every value.
+	 * Runs probe.Tasks.reschedule for the form probe.Reschedule of the admin page probe-plugin-task-page after checking its nonce, the capability edit_others_posts, the type of every value, and that the user may edit each post that the form names.
 	 */
 	public static function admin_action_probe_plugin_reschedule(): void {
 		\check_admin_referer( 'probe-plugin-reschedule' );
@@ -74,14 +74,22 @@ class PrivateBridge {
 		$submitted = \wp_unslash( $_POST );
 		$field_task = $submitted['task'] ?? null;
 		$field_dueDate = $submitted['dueDate'] ?? null;
+		$field_hours = $submitted['hours'] ?? null;
 		$field_notify = $submitted['notify'] ?? null;
-		if ( ! ( 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? null ) && ( ( \is_int( $field_task ) || ( \is_string( $field_task ) && (string) (int) $field_task === $field_task ) ) && (int) $field_task >= -2147483648 && (int) $field_task <= 2147483647 ) && ( \is_string( $field_dueDate ) && 1 === \preg_match( '//u', $field_dueDate ) ) && ( null === $field_notify || '1' === $field_notify ) ) ) {
+		if ( ! ( 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? null ) && ( ( \is_int( $field_task ) || ( \is_string( $field_task ) && (string) (int) $field_task === $field_task ) ) && (int) $field_task >= -2147483648 && (int) $field_task <= 2147483647 ) && ( \is_string( $field_dueDate ) && 1 === \preg_match( '//u', $field_dueDate ) ) && ( ( \is_int( $field_hours ) || ( \is_string( $field_hours ) && (string) (int) $field_hours === $field_hours ) ) && (int) $field_hours >= -2147483648 && (int) $field_hours <= 2147483647 ) && ( null === $field_notify || '1' === $field_notify ) ) ) {
 			\wp_die( \esc_html__( 'The form was not saved, because a value is missing or is not of the kind that the page expects.', 'probe-plugin' ), '', array(
 				'response'  => 400,
 				'back_link' => true,
 			) );
 		}
-		$result = self::run_admin_action_probe_plugin_reschedule( (int) $field_task, $field_dueDate, '1' === $field_notify );
+		$post_task = self::form_post_probe_plugin_task( (int) $field_task );
+		if ( null === $post_task ) {
+			\wp_die( \esc_html__( 'Nothing was changed, because the item does not exist or you are not allowed to edit it.', 'probe-plugin' ), '', array(
+				'response'  => 403,
+				'back_link' => true,
+			) );
+		}
+		$result = self::run_admin_action_probe_plugin_reschedule( $post_task, $field_dueDate, (int) $field_hours, '1' === $field_notify );
 		if ( null === $result ) {
 			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::admin_action_probe_plugin_reschedule', 'Probe Plugin (probe-plugin): probe.Tasks.reschedule returned a value that does not match {message:String,type:String in ["success","info","warning","error"]}; the page shows no notice.', '0.0.0' );
 		}
@@ -96,8 +104,61 @@ class PrivateBridge {
 	 *
 	 * @return array{message: string, type: string}|null The rebuilt result, or null.
 	 */
-	private static function run_admin_action_probe_plugin_reschedule(int $attribute_task, string $attribute_dueDate, bool $attribute_notify): ?array {
-		$record = (array) \Hidden\probe\Tasks::reschedule( new \Hidden\probe\Reschedule( $attribute_task, $attribute_dueDate, $attribute_notify ), new \Hidden\probe\SyncSettings( self::setting_probe_plugin_account() ) );
+	private static function run_admin_action_probe_plugin_reschedule(object $attribute_task, string $attribute_dueDate, int $attribute_hours, bool $attribute_notify): ?array {
+		$record = (array) \Hidden\probe\Tasks::reschedule( new \Hidden\probe\Reschedule( $attribute_task, $attribute_dueDate, $attribute_hours, $attribute_notify ), new \Hidden\probe\SyncSettings( self::setting_probe_plugin_account() ) );
+		$record = array(
+			'type'    => $record['type'] ?? null,
+			'message' => $record['message'] ?? null,
+		);
+		if ( ( 'success' === $record['type'] || 'info' === $record['type'] || 'warning' === $record['type'] || 'error' === $record['type'] ) && \is_string( $record['message'] ) ) {
+			return $record;
+		}
+		return null;
+	}
+
+	/**
+	 * Runs probe.Tasks.archive for the form probe.ArchiveTask of the admin page probe-plugin-task-page after checking its nonce, the capabilities edit_others_posts and delete_others_posts, the type of every value, and that the user may edit each post that the form names.
+	 */
+	public static function admin_action_probe_plugin_archive_task(): void {
+		\check_admin_referer( 'probe-plugin-archive-task' );
+		if ( ! \current_user_can( 'edit_others_posts' ) || ! \current_user_can( 'delete_others_posts' ) ) {
+			\wp_die( \esc_html__( 'Sorry, you are not allowed to do this.', 'probe-plugin' ), '', array(
+				'response'  => 403,
+				'back_link' => true,
+			) );
+		}
+		$submitted = \wp_unslash( $_POST );
+		$field_task = $submitted['task'] ?? null;
+		if ( ! ( 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? null ) && ( ( \is_int( $field_task ) || ( \is_string( $field_task ) && (string) (int) $field_task === $field_task ) ) && (int) $field_task >= -2147483648 && (int) $field_task <= 2147483647 ) ) ) {
+			\wp_die( \esc_html__( 'The form was not saved, because a value is missing or is not of the kind that the page expects.', 'probe-plugin' ), '', array(
+				'response'  => 400,
+				'back_link' => true,
+			) );
+		}
+		$post_task = self::form_post_probe_plugin_task( (int) $field_task );
+		if ( null === $post_task ) {
+			\wp_die( \esc_html__( 'Nothing was changed, because the item does not exist or you are not allowed to edit it.', 'probe-plugin' ), '', array(
+				'response'  => 403,
+				'back_link' => true,
+			) );
+		}
+		$result = self::run_admin_action_probe_plugin_archive_task( $post_task );
+		if ( null === $result ) {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::admin_action_probe_plugin_archive_task', 'Probe Plugin (probe-plugin): probe.Tasks.archive returned a value that does not match {message:String,type:String in ["success","info","warning","error"]}; the page shows no notice.', '0.0.0' );
+		}
+		if ( null !== $result && '' !== $result['message'] ) {
+			\set_transient( 'wphx_result_4af2c53f8ab9e7dd2af272358c7cf041_' . \get_current_user_id(), $result, 60 );
+		}
+		\wp_safe_redirect( \admin_url( 'tools.php?page=probe-plugin-task-page' ) );
+	}
+
+	/**
+	 * Calls probe.Tasks.archive and rebuilds its result, {message:String,type:String in ["success","info","warning","error"]}, as plain PHP; null when a value does not match its declared type.
+	 *
+	 * @return array{message: string, type: string}|null The rebuilt result, or null.
+	 */
+	private static function run_admin_action_probe_plugin_archive_task(object $attribute_task): ?array {
+		$record = (array) \Hidden\probe\Tasks::archive( new \Hidden\probe\ArchiveTask( $attribute_task ) );
 		$record = array(
 			'type'    => $record['type'] ?? null,
 			'message' => $record['message'] ?? null,
@@ -119,6 +180,13 @@ class PrivateBridge {
 		/* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- server HXX escaped every value in this markup */
 		echo \Acme\Probe\Markup\SyncState::render( $settings_1 );
 		echo '</div>';
+	}
+
+	/**
+	 * The probe_plugin_task post with this ID, or null when it does not exist or the current user may not edit it.
+	 */
+	private static function form_post_probe_plugin_task(int $id): ?object {
+		return \current_user_can( 'edit_post', $id ) ? \Hidden\wordpresshx\privateentry\FormPosts::post_probe_plugin_task( $id ) : null;
 	}
 
 	/**
@@ -145,3 +213,4 @@ declare(strict_types=1);
 
 \add_action( 'admin_menu', array( \Acme\Probe\PrivateBridge::class, 'register_admin_pages' ), 10, 0 );
 \add_action( 'admin_post_probe-plugin-reschedule', array( \Acme\Probe\PrivateBridge::class, 'admin_action_probe_plugin_reschedule' ), 10, 0 );
+\add_action( 'admin_post_probe-plugin-archive-task', array( \Acme\Probe\PrivateBridge::class, 'admin_action_probe_plugin_archive_task' ), 10, 0 );

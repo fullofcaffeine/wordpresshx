@@ -2,7 +2,7 @@
 // editor: axe-core finds no serious or critical violation of WCAG 2 A and AA
 // in the page's own markup (core's menu and toolbar are not the plugin's), and
 // the second task gets a new due date and its box ticked with the keyboard
-// alone. The page's order is the DOM's: due date, box, Save. After the save the
+// alone. The page's order is the DOM's: due date, box, Save, Clear. After the save the
 // page shows the answer and the new values, again without a violation.
 // Arguments: the page's URL and the evidence file.
 import assert from "node:assert/strict";
@@ -51,8 +51,8 @@ try {
   moderateOrMinor = await violations(page);
 
   const form = page.getByRole("form", { name: "Paint the fence" });
-  // From the first row's Save, the Tab key reaches each control of the second row in order.
-  await page.getByRole("form").first().getByRole("button", { name: "Save" }).focus();
+  // From the first row's last button, the Tab key reaches each control of the second row in order.
+  await page.getByRole("button", { name: "Clear" }).first().focus();
   await page.keyboard.press("Tab");
   await expect(form.getByRole("textbox", { name: "Due date" })).toBeFocused();
   await page.keyboard.press("ControlOrMeta+a");

@@ -358,6 +358,7 @@ class PluginEmitter {
 					ScaffoldJson.object([
 						ScaffoldJson.field("name", ScaffoldJson.text(action.name)),
 						ScaffoldJson.field("form", ScaffoldJson.text(action.form)),
+						ScaffoldJson.field("capability", ScaffoldJson.text(action.capability ?? page.capability)),
 						ScaffoldJson.field("function", ScaffoldJson.text(action.handler.identity()))
 					])
 			])),

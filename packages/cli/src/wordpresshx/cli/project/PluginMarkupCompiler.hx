@@ -224,6 +224,8 @@ class PluginMarkupCompiler {
 			"--macro",
 			"wordpress.hx.hxx.ServerHxx.enable()",
 			"--macro",
+			"wordpresshx._internal.AdminPageMacros.formsInMarkup()",
+			"--macro",
 			"wordpresshx.WordPress.checkMarkupCallbacks()"
 		]);
 	}
