@@ -282,7 +282,7 @@ def record_types(site: object, contracts: dict[str, dict[str, object]], scratch:
     assert driven["duplicate"] == "comment_duplicate", driven
     ids = {name: driven[name] for name in ("post", "page", "category", "comment")}
     port = site.port()
-    visitor, admin = first_vertical.Session(port), first_vertical.Session(port)
+    visitor, admin = first_vertical.Session(port, site.php_version), first_vertical.Session(port, site.php_version)
     admin.log_in(first_vertical.ADMIN)
     statuses = {}
     for session, paths in ((visitor, VISITOR_PAGES), (admin, ADMIN_SCREENS)):
@@ -413,7 +413,7 @@ def exercise_plugin(site: object, package: Path, files: dict[str, str]) -> dict[
         site.copy(ROOT / helper, "/opt/wordpresshx/" + Path(helper).name)
     site.copy(package, f"/opt/wordpresshx/{SLUG}.zip")
     html, installed = site.php(
-        "/opt/wordpresshx/plugin-zip-wordpress.php", "install", f"/opt/wordpresshx/{SLUG}.zip", "ziparchive", user="www-data"
+        "/opt/wordpresshx/plugin-zip-wordpress.php", "install", f"/opt/wordpresshx/{SLUG}.zip", "ziparchive", user="www-data", prints_html=True
     )
     # Plugin_Upgrader::install_strings: the message after a successful upload.
     assert "<p>Plugin installed successfully.</p>" in html, html

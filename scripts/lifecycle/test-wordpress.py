@@ -182,7 +182,7 @@ class LifecycleSite(first_vertical.Site):
     def install(self, package: Path) -> None:
         self.copy(package, f"/tmp/{SLUG}.zip")
         self.run("exec", "--no-TTY", "--user", "root", first_vertical.SERVICE, "chown", "www-data", f"/tmp/{SLUG}.zip")
-        _, installed = self.php("/opt/wordpresshx/plugin-zip-wordpress.php", "install", f"/tmp/{SLUG}.zip", "ziparchive", user="www-data")
+        _, installed = self.php("/opt/wordpresshx/plugin-zip-wordpress.php", "install", f"/tmp/{SLUG}.zip", "ziparchive", user="www-data", prints_html=True)
         require(installed["result"] is True and installed["plugin"] == PLUGIN, f"the probe did not install: {installed!r}")
 
     def state(self) -> object:
