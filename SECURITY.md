@@ -64,6 +64,7 @@ Each row names a check that sends the hostile case to generated code in WordPres
 | Server HXX and block attributes | Markup in text, attributes and URLs; mistyped attributes, also through the editor's preview route as an author | `scripts/scaffold/test-plugin-markup-wordpress.sh`, `scripts/scaffold/test-plugin-blocks-wordpress.sh`, `scripts/examples/test-first-vertical.py` |
 | Theme templates | Markup in titles and searches, unsafe URLs | `scripts/scaffold/test-theme.py` |
 | Plugin files requested by URL | Every PHP file of the Recipe Cards ZIP answers an empty page; on PHP 7.4 the PHP log also stays empty | `scripts/examples/test-first-vertical.py` |
+| Theme files requested by URL | Every PHP file that `wphx` generates for two themes answers an empty page, with no PHP message (PHP 8.4). A hand-written template (`Templates.external`) is copied as it is and needs its own `ABSPATH` line | `scripts/scaffold/test-theme.py` |
 | ZIP and `wphx` file writes | Files that `wphx` does not own, symbolic links, files changed by hand (outside WordPress) | `scripts/scaffold/test-plugin-rest.py`, `scripts/ownership/test-production.py` |
 
 The generated adapters check types, not lengths: a plugin that must limit a text's length does so in its own callback, as Recipe Cards does for its footer.
