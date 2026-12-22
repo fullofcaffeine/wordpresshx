@@ -99,6 +99,12 @@ MARKUP_CASES: dict[str, tuple[int, str]] = {
         "`acme.site.Reader`, but code in the markup package only renders the values it is given. Fix: Call "
         "`acme.site.Reader` in a loader instead, and take what it returns as a parameter of the render function or intro.",
     ),
+    "ViaFinisher": (
+        10,
+        "WPHX7704: `acme.site.markup.ViaFinisher` uses `acme.site.Finisher`, which writes to WordPress with `Posts.update` at "
+        "line 9 of `acme.site.Finisher`, but code in the markup package only renders the values it is given. Fix: Move the "
+        "write out of the code that markup calls, to the action of a form, a write route or a hook callback.",
+    ),
     "SaveTask": (
         10,
         "WPHX7704: `acme.site.markup.SaveTask` writes to WordPress with `Posts.update`, but code in the markup package only "

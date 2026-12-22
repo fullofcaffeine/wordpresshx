@@ -27,9 +27,6 @@ import wordpresshx.api._php.Native;
 @:allow(wordpresshx.api._internal.TypedWrites)
 @:access(wordpresshx.api._php.PhpTypedReads)
 final class PhpTypedWrites {
-	/** The priority of a filter that runs after those of other plugins. */
-	static inline final LAST = 2147483647;
-
 	static function update<T>(postId:Int, postType:String, values:Array<MetaValue>, meta:Int->T, checked:Bool):PostUpdate<T> {
 		if (!Native.post_type_exists(postType) || PhpTypedReads.known(Native.get_post(postId), [postType]) == null) {
 			return Refused;
@@ -86,10 +83,10 @@ final class PhpTypedWrites {
 			}
 			return check;
 		};
-		Native.add_filter(hook, observe, LAST, 4);
+		Native.add_filter(hook, observe, php.Const.PHP_INT_MAX, 4);
 		final slashed = Native.wp_slash(text);
 		final answer = exists ? Native.update_post_meta(postId, key, slashed) : Native.add_post_meta(postId, key, slashed, true);
-		Native.remove_filter(hook, observe, LAST);
+		Native.remove_filter(hook, observe, php.Const.PHP_INT_MAX);
 		if (!intercepted) {
 			if (!Native.is_bool(answer) || Native.boolValue(answer)) {
 				return true;

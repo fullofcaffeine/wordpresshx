@@ -183,7 +183,7 @@ $GLOBALS['wordpresshx_filters'] = array();
 
 function add_filter($hook_name, $callback, $priority = 10, $accepted_args = 1)
 {
-    if (PHP_INT_MAX !== $priority && 2147483647 !== $priority) {
+    if (PHP_INT_MAX !== $priority) {
         fwrite(STDERR, "add_filter is not after the filters of other plugins\n");
         exit(3);
     }
