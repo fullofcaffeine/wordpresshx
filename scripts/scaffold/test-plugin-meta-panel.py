@@ -2,11 +2,14 @@
 """Build a plugin with block editor panels for its typed post meta, and use them in WordPress 7.0.
 
 The project packages/cli/test/plugin-meta-panel declares, in `task.panel.Site`,
-two post types: tasks, whose class has a due date (String), a done flag (Bool)
-and an estimate (Int) that needs manage_options, and reviews, whose one field,
-a score (Int), needs it too; and an `Editor.metaPanel` for each. One
-`wphx build` must compile them, and the test checks, with expected values
-written by hand:
+three post types: tasks, whose class has a due date (String), a done flag (Bool)
+and an estimate (Int) that needs manage_options; reviews, whose one field, a
+score (Int), needs it too; and chores, with a room (String), an effort (Int)
+that needs manage_options, an urgent flag and an archived flag (Bool); and an
+`Editor.metaPanel` for each. The chore panel has `controls`: the room and the
+effort in the plugin's own components (editor/ChoreControls.hx), and
+`archived` hidden. One `wphx build` must compile them, and the test checks,
+with expected values written by hand:
 
 - that the shared CLI runtime, which has no browser SDK, builds the same task
   type without a panel (packages/cli/test/plugin-meta-panel/without-panel),
@@ -35,7 +38,13 @@ written by hand:
   hold) saves a change of its due date and keeps the row, then replaces it
   when the estimate is set, a meta edit of one key leaves every key in the
   post's edits, an editor sees no estimate and saves without one, and gets
-  no review panel at all, and axe finds no serious or critical violation;
+  no review panel at all; in the chore panel, the hidden field has no
+  control, and an archived chore stays archived through a save; the plugin's
+  own controls show, edit and save the room and the effort as undo levels,
+  the room's control keeps state of its own (a hook) while the panel renders
+  again, the effort's control cannot write one hour more than 2147483647,
+  and an editor sees no effort control; and axe finds no serious or critical
+  violation;
 - what WordPress stored after the editor run: through get_post_meta, the
   stored rows and the REST API; and that each save answered 200 and sent
   every meta value of the task that the REST API read;
@@ -75,7 +84,11 @@ SERVICE = inner_blocks.SERVICE
 SLUG = "task-panel"
 HELPER = "/opt/wordpresshx/plugin-meta-panel-wordpress.php"
 DUE, DONE, ESTIMATE, SCORE = "_task_panel_due", "_task_panel_done", "_task_panel_estimate", "_task_panel_score"
+ROOM, EFFORT, URGENT, ARCHIVED = "_task_panel_room", "_task_panel_effort", "_task_panel_urgent", "_task_panel_archived"
 TASK_KEYS = sorted([DUE, DONE, ESTIMATE])
+CHORE_KEYS = sorted([ROOM, EFFORT, URGENT, ARCHIVED])
+# The plugin's sources below src/task/panel: the entry point, the post type classes, and the chore panel's controls.
+SOURCES = ("Site.hx", "Task.hx", "Review.hx", "Chore.hx", "editor/ChoreControls.hx")
 # The dependency file that @wordpress/scripts writes for the extensions script, which WordPress reads to enqueue it.
 EXTENSIONS_ASSET = re.compile(r"<\?php return array\('dependencies' => array\((?P<deps>'[a-z0-9-]+'(?:, '[a-z0-9-]+')*)\), 'version' => '[0-9a-f]{20}'\);\n")
 
@@ -86,7 +99,7 @@ def build(runtime: Runtime, evidence: Path) -> Path:
     runtime.scaffold(["new", "plugin", SLUG, "--project", str(parent)])
     project = parent / SLUG
     package = project / "src/task/panel"
-    for name in ("Site.hx", "Task.hx", "Review.hx"):
+    for name in SOURCES:
         shutil.copyfile(FIXTURE / name, package / name)
     documents = runtime.command(project, "build")
     require(any(value.get("event") == "build-published" for value in documents), "the build published nothing")
@@ -120,7 +133,7 @@ def without_sdk(shared_runtime: Path, evidence: Path) -> dict[str, object]:
     require(not (plain / "build/wordpress/task-plain/editor").exists(), "the plugin without a panel has an editor script")
     runtime.scaffold(["new", "plugin", SLUG, "--project", str(parent)])
     panel = parent / SLUG
-    for name in ("Site.hx", "Task.hx", "Review.hx"):
+    for name in SOURCES:
         shutil.copyfile(FIXTURE / name, panel / "src/task/panel" / name)
     refused = runtime.command(panel, "build", expected=7)
     codes = [value["payload"]["diagnostic"]["code"] for value in refused if value.get("event") == "diagnostic"]
@@ -128,7 +141,7 @@ def without_sdk(shared_runtime: Path, evidence: Path) -> dict[str, object]:
     return {"withoutPanel": "built", "withPanel": codes[0]}
 
 
-def run_editor(site: Site, scratch: Path, adopted: int) -> dict[str, object]:
+def run_editor(site: Site, scratch: Path, adopted: int, largest: int) -> dict[str, object]:
     tooling = scratch / "tooling"
     tooling.mkdir()
     script = "plugin-meta-panel-playwright.mjs"
@@ -140,7 +153,7 @@ def run_editor(site: Site, scratch: Path, adopted: int) -> dict[str, object]:
             "--mount", f"type=bind,src={tooling},dst=/work/tooling",
             "--mount", f"type=bind,src={NODE_MODULES},dst=/work/node_modules,readonly",
             "-w", "/work/tooling", PLAYWRIGHT_IMAGE,
-            "node", script, f"http://{SERVICE}", "/work/tooling/evidence.json", str(adopted),
+            "node", script, f"http://{SERVICE}", "/work/tooling/evidence.json", str(adopted), str(largest),
         ],
         stdout=sys.stderr,
         stderr=sys.stderr,
@@ -185,26 +198,32 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
         # A task whose estimate row holds a value outside the Int range, written past the plugin's sanitize callback.
         adopted = site.php(HELPER, "adopt")
         require(adopted["rows"] == ["3000000000"], f"unexpected adopted task: {adopted!r}")
+        # A chore whose effort is the largest Int, so that one hour more is outside the range, and which is archived.
+        largest = site.php(HELPER, "chore")
+        require(largest["rows"] == ["2147483647"] and largest["archived"] == ["1"], f"unexpected chore: {largest!r}")
         registered = site.php(HELPER, "registered")
         require(
-            registered == {"editorSettings": 10, "restUnchanged": {"task_panel_task": 10, "task_panel_review": 10}},
+            registered
+            == {"editorSettings": 10, "restUnchanged": {"task_panel_task": 10, "task_panel_review": 10, "task_panel_chore": 10}},
             f"unexpected filters: {registered!r}",
         )
 
         on = site.php("/opt/wordpresshx/plugin-inner-blocks-wordpress.php", "script-debug", "on")
         require(on == {"scriptDebug": True}, f"unexpected SCRIPT_DEBUG change: {on!r}")
         try:
-            editor = run_editor(site, scratch, adopted["post"])
+            editor = run_editor(site, scratch, adopted["post"], largest["post"])
         finally:
             site.php("/opt/wordpresshx/plugin-inner-blocks-wordpress.php", "script-debug", "off")
         task, editor_task = editor["task"], editor["editorTask"]
         review, editor_review = editor["adminReview"], editor["editorReview"]
+        chore = editor["chore"]
 
-        # Five saves: the administrator's task, twice (the second after an edit and its undo), the administrator's
-        # adopted task, twice, and the editor's. Each answered 200 and sent every meta value of the task that the REST
-        # API read: the administrator's edits, and the editor's changed due date with the done flag and the estimate
-        # it read, the default 1 of a task without a stored estimate. The adopted task's estimate, which the REST API
-        # reads as null, is not sent with the due date, and is sent once it is set.
+        # Seven saves: the administrator's task, twice (the second after an edit and its undo), the administrator's
+        # adopted task, twice, the administrator's two chores, and the editor's task. Each answered 200 and sent every
+        # meta value of the post that the REST API read: the administrator's edits, also the hidden archived flag of a
+        # chore, and the editor's changed due date with the done flag and the estimate it read, the default 1 of a
+        # task without a stored estimate. The adopted task's estimate, which the REST API reads as null, is not sent
+        # with the due date, and is sent once it is set.
         require(
             editor["saves"]
             == [
@@ -212,6 +231,8 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
                 {"user": "wordpresshx_admin", "postType": "task_panel_task", "post": task, "status": 200, "metaKeys": TASK_KEYS},
                 {"user": "wordpresshx_admin", "postType": "task_panel_task", "post": adopted["post"], "status": 200, "metaKeys": [DONE, DUE]},
                 {"user": "wordpresshx_admin", "postType": "task_panel_task", "post": adopted["post"], "status": 200, "metaKeys": TASK_KEYS},
+                {"user": "wordpresshx_admin", "postType": "task_panel_chore", "post": chore, "status": 200, "metaKeys": CHORE_KEYS},
+                {"user": "wordpresshx_admin", "postType": "task_panel_chore", "post": largest["post"], "status": 200, "metaKeys": CHORE_KEYS},
                 {"user": "wordpresshx_editor", "postType": "task_panel_task", "post": editor_task, "status": 200, "metaKeys": TASK_KEYS},
             ],
             f"unexpected saves: {editor['saves']!r}",
@@ -223,6 +244,8 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
             "task": site.php(HELPER, "read", str(task)),
             "editorTask": site.php(HELPER, "read", str(editor_task)),
             "adopted": site.php(HELPER, "read", str(adopted["post"])),
+            "chore": site.php(HELPER, "read", str(chore)),
+            "largest": site.php(HELPER, "read", str(largest["post"])),
         }
         require(
             stored
@@ -256,6 +279,31 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
                         ESTIMATE: value(["7"], "7", 7),
                     },
                 },
+                # The plugin's own controls wrote the room and the effort; the panel's toggle wrote the urgent flag; the
+                # hidden archived flag has no control, and the save stored its default, which the editor sent.
+                "chore": {
+                    "status": 200,
+                    "author": "wordpresshx_admin",
+                    "meta": {
+                        ROOM: value(["Kitchen"], "Kitchen", "Kitchen"),
+                        EFFORT: value(["3"], "3", 3),
+                        URGENT: value(["1"], "1", True),
+                        ARCHIVED: value(["0"], "0", False),
+                    },
+                },
+                # One hour more than 2147483647 wrote nothing; one hour less then wrote 2147483646. The save also
+                # stored the untouched defaults that it sent, as the CLI README's limits say, and kept the hidden
+                # field's stored true: the panel has no control of it, and sent the value it loaded.
+                "largest": {
+                    "status": 200,
+                    "author": "wordpresshx_admin",
+                    "meta": {
+                        ROOM: value([""], "", ""),
+                        EFFORT: value(["2147483646"], "2147483646", 2147483646),
+                        URGENT: value(["0"], "0", False),
+                        ARCHIVED: value(["1"], "1", True),
+                    },
+                },
             },
             "unexpected stored meta:\n" + json.dumps(stored, indent=2),
         )
@@ -265,6 +313,8 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
             "editorTask": site.php(HELPER, "settings", "wordpresshx_editor", str(task)),
             "adminReview": site.php(HELPER, "settings", "wordpresshx_admin", str(review)),
             "editorReview": site.php(HELPER, "settings", "wordpresshx_editor", str(editor_review)),
+            "adminChore": site.php(HELPER, "settings", "wordpresshx_admin", str(chore)),
+            "editorChore": site.php(HELPER, "settings", "wordpresshx_editor", str(chore)),
             "siteEditor": site.php(HELPER, "settings", "wordpresshx_admin", "0"),
             # WordPress's sample post, a core post, whose type has no panel.
             "corePost": site.php(HELPER, "settings", "wordpresshx_admin", "1"),
@@ -276,6 +326,9 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
                 "editorTask": {"panel": {"postId": task, "writable": [DUE, DONE]}, "otherKept": True},
                 "adminReview": {"panel": {"postId": review, "writable": [SCORE]}, "otherKept": True},
                 "editorReview": {"panel": {"postId": editor_review, "writable": []}, "otherKept": True},
+                # The hidden field is writable too: `Hidden` leaves out its control, not the capability.
+                "adminChore": {"panel": {"postId": chore, "writable": [ROOM, EFFORT, URGENT, ARCHIVED]}, "otherKept": True},
+                "editorChore": {"panel": {"postId": chore, "writable": [ROOM, URGENT, ARCHIVED]}, "otherKept": True},
                 "siteEditor": {"panel": None, "otherKept": True},
                 "corePost": {"panel": None, "otherKept": True},
             },

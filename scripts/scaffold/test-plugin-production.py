@@ -1281,6 +1281,131 @@ def build_init_only(runtime: Runtime, parent: Path) -> None:
     assert "$reporting" not in bridge, bridge
 
 
+# A markup filter for the plugin echo-press, whose slug starts with a PHP keyword.
+RESERVED_SLUG_BADGE = """package echo.press.markup;
+
+final class TitleBadge {
+\tpublic static function decorate(title:String, postId:Int):ServerMarkup {
+\t\treturn <span class="echo-title">{title} #{postId}</span>;
+\t}
+}
+"""
+
+# Loads the plugin's PHP with stand-ins for the two WordPress functions it calls, then runs its the_title filter.
+RESERVED_SLUG_CALLER = (
+    'function add_filter(string $hook, callable $callback): void { $GLOBALS["filters"][$hook] = $callback; }'
+    " function esc_html(string $text): string { return htmlspecialchars($text, ENT_QUOTES); }"
+    ' require "/plugin/includes/autoload.php";'
+    ' echo ($GLOBALS["filters"]["the_title"])("<b>", 7);'
+)
+
+
+def build_reserved_slug(runtime: Runtime, parent: Path) -> None:
+    """A plugin whose slug has a word that PHP reserves builds, with a markup package (wordpresshx-not).
+
+    PHP 7.4 does not accept the keyword `Echo` in a namespace name, so the
+    plugin echo-press gets the namespace `Echo_\\Press`, and its markup classes
+    `Echo_\\Press\\Markup`. Without the `_`, reflaxe.php's check of the markup
+    namespace stops the build, and so does the build's PHP 7.4 compatibility
+    check of the plugin's own namespace. PHP 7.4 and 8.4 then load the
+    plugin's PHP and run its markup filter.
+    """
+    runtime.scaffold(["new", "plugin", "echo-press", "--project", str(parent)])
+    project = parent / "echo-press"
+    (project / "src/echo/press/markup/TitleBadge.hx").write_text(RESERVED_SLUG_BADGE)
+    site = project / "src/echo/press/Site.hx"
+    source = site.read_text()
+    hooked = source.replace(
+        "import wordpresshx.WordPress;",
+        "import echo.press.markup.TitleBadge;\nimport wordpresshx.WordPress;",
+    ).replace("WordPress.plugin();", "WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, TitleBadge.decorate)]});")
+    assert hooked.count("TitleBadge") == 2, hooked
+    site.write_text(hooked)
+    runtime.command(project, "build")
+    plugin = project / "build/wordpress/echo-press"
+    assert "\nnamespace Echo_\\Press;\n" in (plugin / "includes/PrivateBridge.php").read_text()
+    badges = sorted((plugin / "includes/markup/modules").rglob("*TitleBadge.php"))
+    assert len(badges) == 1 and "\nnamespace Echo_\\Press\\Markup;\n" in badges[0].read_text(), badges
+    for image in PHP_IMAGES:
+        result = subprocess.run(
+            [
+                "docker",
+                "run",
+                "--rm",
+                "--network",
+                "none",
+                "--mount",
+                f"type=bind,src={plugin},dst=/plugin,readonly",
+                image,
+                "php",
+                "-r",
+                RESERVED_SLUG_CALLER,
+            ],
+            check=False,
+            text=True,
+            capture_output=True,
+        )
+        assert result.returncode == 0 and result.stdout == '<span class="echo-title">&lt;b&gt; #7</span>', (
+            image,
+            result.returncode,
+            result.stdout,
+            result.stderr,
+        )
+
+
+# Parses every PHP file of the theme; prints the refused file and PHP's message.
+RESERVED_THEME_LINT = 'for f in $(find /theme -name "*.php"); do php -l "$f" >/dev/null 2>&1 || { php -l "$f"; exit 1; }; done'
+
+
+def build_reserved_theme_slug(runtime: Runtime, parent: Path) -> None:
+    """A theme whose slug ends with a word that PHP reserves builds (wordpresshx-not).
+
+    `wphx new theme quiet-list` writes templates in server HXX, so the build
+    compiles a markup package. `List` is a PHP keyword, so the theme's
+    namespace is `Quiet\\List_` and its markup classes `Quiet\\List_\\Markup`;
+    without the `_`, reflaxe.php's check of the markup namespace stops the
+    build. PHP 7.4 and 8.4 then parse every PHP file of the theme.
+    """
+    runtime.scaffold(["new", "theme", "quiet-list", "--project", str(parent)])
+    project = parent / "quiet-list"
+    runtime.command(project, "build")
+    theme = project / "build/wordpress/quiet-list"
+    namespaces = sorted(
+        {line for path in theme.rglob("*.php") for line in path.read_text().splitlines() if line.startswith("namespace ")}
+    )
+    assert namespaces == ["namespace Quiet\\List_;", "namespace Quiet\\List_\\Markup;"], namespaces
+    for image in PHP_IMAGES:
+        result = subprocess.run(
+            [
+                "docker",
+                "run",
+                "--rm",
+                "--network",
+                "none",
+                "--mount",
+                f"type=bind,src={theme},dst=/theme,readonly",
+                image,
+                "sh",
+                "-c",
+                RESERVED_THEME_LINT,
+            ],
+            check=False,
+            text=True,
+            capture_output=True,
+        )
+        assert result.returncode == 0, (image, result.returncode, result.stdout, result.stderr)
+
+
+def markup_runtime(runtime: Runtime, evidence: Path) -> Runtime:
+    """A copy of the CLI with the browser SDK next to it, which a markup package's compile needs.
+
+    test-plugin-blocks.py makes the copy (`private_runtime`); it imports this
+    module, so it is imported here, when the copy is needed.
+    """
+    blocks_lane = importlib.import_module("test-plugin-blocks")
+    return Runtime(blocks_lane.private_runtime(runtime.entry.parent, evidence), runtime.environment, runtime.entry.name)
+
+
 def exercise_private_runtime(
     runtime: Runtime,
     first: Path,
@@ -1289,6 +1414,12 @@ def exercise_private_runtime(
     third_parent: Path,
 ) -> dict[str, object]:
     build_init_only(runtime, third_parent)
+    # A plugin's markup package and a theme's templates compile with server HXX from the browser SDK.
+    reserved_parent = third_parent / "reserved"
+    reserved_parent.mkdir()
+    markup = markup_runtime(runtime, reserved_parent)
+    build_reserved_slug(markup, reserved_parent)
+    build_reserved_theme_slug(markup, reserved_parent)
     first_source = first / "src/typed/news/Site.hx"
     second_source = second / "src/typed/news/Site.hx"
     private_site = ordered_site_source(source, "news", *DECLARED_ORDER)

@@ -46,12 +46,14 @@ EVERY_LANE = "every lane"
 Lanes = Union[tuple[str, ...], str]
 NONE: tuple[str, ...] = ()
 
-# The haxe lanes that run scripts/scaffold/test-production.sh.
+# The haxe lanes that run scripts/scaffold/test-production.sh. The compiler
+# lane runs its markup and content lanes after the compiler checks.
 SCAFFOLD = (
+    "compiler",
     "scaffold",
     "scaffold-core",
     "plugins-rest-settings",
-    "plugins-blocks-markup",
+    "plugins-blocks",
     "plugins-nested",
     "plugins-supports",
     "scaffold-theme",
@@ -95,25 +97,20 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     # lane runs its own scripts.
     (("scripts/scaffold/test-production.sh",), SCAFFOLD),
     (("scripts/scaffold/test-production.py", "scripts/generated-output-vcs/**"), ("scaffold-core",)),
-    (
-        (
-            "scripts/scaffold/test-plugin-rest.py",
-            "scripts/scaffold/plugin-rest-*",
-            "scripts/scaffold/test-plugin-content.py",
-            "scripts/scaffold/plugin-content-*",
-        ),
-        ("plugins-rest-settings",),
-    ),
+    (("scripts/scaffold/test-plugin-rest.py", "scripts/scaffold/plugin-rest-*"), ("plugins-rest-settings",)),
+    # The compiler lane runs the markup and content lanes, the scaffold lane
+    # the queries lane (wordpresshx-b6l).
     (
         (
             "scripts/scaffold/test-plugin-markup.py",
             "scripts/scaffold/test-plugin-markup-*",
             "scripts/scaffold/plugin-markup-*",
-            "scripts/scaffold/test-plugin-queries.py",
-            "scripts/scaffold/plugin-queries-*",
+            "scripts/scaffold/test-plugin-content.py",
+            "scripts/scaffold/plugin-content-*",
         ),
-        ("plugins-blocks-markup",),
+        ("compiler",),
     ),
+    (("scripts/scaffold/test-plugin-queries.py", "scripts/scaffold/plugin-queries-*"), ("scaffold",)),
     (
         (
             "scripts/scaffold/test-plugin-inner-blocks.py",
@@ -171,7 +168,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
         ("scaffold-theme",),
     ),
     (("packages/cli/test/plugin-blocks/**", "packages/cli/test/plugin-dynamic-block/**"), PLUGIN_HELPER_USERS),
-    (("packages/cli/test/plugin-markup/**",), ("scaffold", "plugins-blocks-markup")),
+    (("packages/cli/test/plugin-markup/**",), ("scaffold", "compiler")),
     (("packages/cli/test/plugin-inner-blocks/**",), ("scaffold", "plugins-nested", "plugins-supports")),
     (("packages/cli/test/plugin-block-supports/**",), ("scaffold", "plugins-supports")),
     (("packages/cli/test/plugin-meta-panel/**",), ("scaffold", "plugins-supports")),
@@ -183,6 +180,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
             "packages/cli/test/digests/**",
             "packages/cli/test/haxe-report/**",
             "packages/cli/test/line-comments/**",
+            "packages/cli/test/php-namespace/**",
             "packages/cli/test/plugin-generations/**",
             "packages/cli/test/supported-toolchain/**",
         ),
@@ -271,7 +269,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
         ("packages/gutenberg/scripts/*block-metadata*", "packages/gutenberg/scripts/*static-block*"),
         ("gutenberg", "wordpress-runtime"),
     ),
-    (("packages/gutenberg/scripts/*i18n*",), ("plugins-rest-settings", "wordpress-runtime")),
+    (("packages/gutenberg/scripts/*i18n*",), ("gutenberg", "wordpress-runtime")),
     (
         (
             "packages/gutenberg/scripts/*assets*",

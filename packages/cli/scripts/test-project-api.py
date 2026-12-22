@@ -598,6 +598,11 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX8010: `stylesheet` is `assets/theme.scss`, which is not a relative path of a `.css` file. Fix: Set `stylesheet` to the path of a `.css` file in an asset root, such as `assets/theme.css`.",
     ),
     # These two run with the project's asset roots; test/project-api/assets/theme.css exists.
+    "ThemeNamespaceReserved": (
+        8,
+        'WordPress.theme({namespace: "Quiet\\\\List", templates: [Templates.of(Index, ThemeIndex.render)]})',
+        "WPHX7019: `namespace` `Quiet\\List` has the part `List`, a word that PHP reserves. Fix: Set `namespace` to `Quiet\\List_`.",
+    ),
     "ThemeStylesheetMissing": (
         8,
         "\"assets/missing.css\"",
@@ -1514,6 +1519,19 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         'Rest.get("/todos/{id}", Public, NegativeTodos.show)',
         "WPHX7025: `Rest.get` is called outside the `routes` of `WordPress.plugin`, so it registers no route. Fix: Move "
         "this `Rest.get` call into the `routes` array of `WordPress.plugin`.",
+    ),
+    # PHP 7.4 does not accept a keyword as a part of a namespace name, nor `Self` or `Parent` as a whole one.
+    "NamespaceReserved": (
+        6,
+        'WordPress.plugin({namespace: "Acme\\\\Echo\\\\Press"})',
+        "WPHX7019: `namespace` `Acme\\Echo\\Press` has the part `Echo`, a word that PHP reserves. Fix: Set `namespace` to "
+        "`Acme\\Echo_\\Press`.",
+    ),
+    "NamespaceWholeName": (
+        6,
+        'WordPress.plugin({namespace: "Parent"})',
+        "WPHX7019: `namespace` `Parent` is a name that PHP does not accept for a whole namespace. Fix: Set `namespace` to "
+        "`Parent_`.",
     ),
     "RouteInvalidNamespace": (
         7,
@@ -3962,7 +3980,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         10,
         "[Task]",
         "WPHX7617: `Editor.metaPanel` sets `postTypes`, which only a sidebar takes. Fix: Remove `postTypes`: a meta panel "
-        "shows only in its own post type's editor, and `title` is its only option.",
+        "shows only in its own post type's editor.",
     ),
     # A misspelt title: the panel has no title, so the fix renames the option.
     "MetaPanelUnknownOption": (
@@ -3973,8 +3991,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "MetaPanelOtherOption": (
         10,
         '"Task"',
-        "WPHX7617: `Editor.metaPanel` has no option `label`. Fix: Remove `label`: `title` is a meta panel's only option, "
-        "and it is set.",
+        "WPHX7617: `Editor.metaPanel` has no option `label`. Fix: Remove `label`: a meta panel's options are `title` and "
+        "`controls`.",
     ),
     "MetaPanelNoTitle": (
         9,
@@ -4001,6 +4019,52 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7616: The sidebar `hook-tracer-task-meta` has the editor plugin name of the meta panel of "
         "`negative.content.Task`. Fix: "
         'Give the sidebar another name, such as `name: "hook-tracer-task-meta-sidebar"`.',
+    ),
+    # Editor.metaPanel controls: each key a field of the class, once, each value `Hidden` or a member of the editor
+    # package, and at least one field shown. The server compile sees fixture.editor as stubs, so the type of a control
+    # is the editor compile's check (test-editor-entry.py).
+    "MetaPanelControlsUnknownField": (
+        12,
+        "TaskControls.due",
+        "WPHX7967: `Editor.metaPanel` `controls` names `dew`, which is not a field of `Task`. Fix: Rename `dew` to "
+        "`due`, or remove it.",
+    ),
+    "MetaPanelControlsTwice": (
+        12,
+        "TaskControls.due",
+        "WPHX7006: `Editor.metaPanel` `controls` sets `due` twice. Fix: Remove one of the two `due` fields.",
+    ),
+    "MetaPanelControlsAllHidden": (
+        11,
+        "{due: Hidden, estimate: Hidden}",
+        "WPHX7619: `Editor.metaPanel` `controls` hides every field of `Task`, so the panel would show nothing. Fix: "
+        "Remove this `Editor.metaPanel(Task)` entry.",
+    ),
+    "MetaPanelControlsNotObject": (
+        10,
+        "[Hidden]",
+        "WPHX7620: `Editor.metaPanel` `controls` is `[Hidden]`, not an object literal. Fix: Write `controls` as an "
+        "object literal, such as `controls: {due: Hidden}`.",
+    ),
+    # The example of a class with one field is a control: hiding the field would be WPHX7619.
+    "MetaPanelControlsNotObjectOneField": (
+        10,
+        "Hidden",
+        "WPHX7620: `Editor.metaPanel` `controls` is `Hidden`, not an object literal. Fix: Write `controls` as an "
+        "object literal, such as `controls: {text: MemoControls.text}`.",
+    ),
+    # A misspelt `controls`: renamed, although `title` is set.
+    "MetaPanelControlsOption": (
+        10,
+        "{due: Hidden}",
+        "WPHX7007: `Editor.metaPanel` has no option `control`. Fix: Rename `control` to `controls`, or remove it.",
+    ),
+    "MetaPanelControlOutside": (
+        11,
+        "NegativeTitles.decorate",
+        "WPHX7602: `Editor.metaPanel` control `negative.NegativeTitles.decorate` is outside the editor package "
+        "`fixture.editor`, which holds the plugin's browser code. Fix: Move `negative.NegativeTitles.decorate` into "
+        "`fixture.editor`.",
     ),
     "EditorSidebarUnknownPostType": (
         10,
@@ -4816,8 +4880,8 @@ ADMIN_URL_NEGATIVE = {
 }
 # (URL, kept), each what an `admin_url` filter returns, written from the run-time rule of UrlRule.PATTERN: a URL
 # is kept when it starts with https://, http:// (in any letter case), a single / (not //) or #, holds only the bytes
-# that esc_url keeps (letters, digits, -~+_.?#=!&;,/:%@$|*'()[] and bytes from 0x80) and no %0a, %0d or &#, and
-# is at most 4,096 bytes long. A refused one must reach esc_url as "".
+# that esc_url keeps (letters, digits, -~+_.?#=!&;,/:%@$|*'()[] and bytes from 0x80) and no %0a, %0d, &# or
+# &amp;#, and is at most 4,096 bytes long. A refused one must reach esc_url as "".
 URL_RULE_CASES = [
     ("http://example.test/wp-admin/options-general.php?page=link-board", True),
     ("https://example.test/blog/wp-admin/edit.php?post_type=link_board_task", True),
@@ -4832,6 +4896,7 @@ URL_RULE_CASES = [
     ("#", True),
     ("#section", True),
     ("/&sol;other.test/x", True),  # a named reference: esc_url writes its & as &#038;, so it stays text
+    ("/&amp;amp;#47;other.test/x", True),  # esc_url decodes one &amp; at most, which leaves &amp;#47;: text
     ("", False),
     ("//other.test/x", False),
     ("/\\other.test", False),
@@ -4854,7 +4919,7 @@ URL_RULE_CASES = [
     ("/x\x00", False),
     ("/x\x1f", False),
     ("/x\x7f", False),
-    # Bytes that Url.literal admits but esc_url deletes or a browser decodes, so that the link would become //host.
+    # Bytes that esc_url deletes or a browser decodes, so that the link would become //host.
     ('/"/other.test/x', False),
     ("/</other.test/x", False),
     ("/{/other.test/x", False),
@@ -4866,6 +4931,9 @@ URL_RULE_CASES = [
     ("/&#x2f;other.test/x", False),
     ("/&#9;/other.test/x", False),
     ("/&#92;other.test/x", False),
+    # The esc_url of WordPress 6.8 and earlier decodes &amp; before a numeric reference, so &amp;#47; became &#047;.
+    ("/&amp;#47;other.test/x", False),
+    ("/&AMP;#x2f;other.test/x", False),
     ("/" + "a" * 4095, True),
     ("/" + "a" * 4096, False),
 ]
@@ -5011,8 +5079,8 @@ def check_admin_urls(scratch: Path) -> int:
     expected_php = (ADMIN_URLS / "expected/Links.php").read_text(encoding="utf-8")
     if generated.read_text(encoding="utf-8") != expected_php:
         raise SystemExit(f"generated admin URL PHP differs from the reviewed golden:\n{generated.read_text(encoding='utf-8')}")
-    # The run-time rule is stricter than Url.literal's: Url.literal, in the Haxe macro interpreter, admits every URL
-    # that it keeps.
+    # Url.literal checks a URL literal with the same rule at compile time: in the Haxe macro interpreter, it gives
+    # the written verdict for each URL.
     cases = scratch / "admin-url-cases"
     cases.mkdir()
     (cases / "haxe.hex").write_text("".join("u" + url.encode("utf-8").hex() + "\n" for url, _ in URL_RULE_CASES), encoding="ascii")
@@ -5025,8 +5093,8 @@ def check_admin_urls(scratch: Path) -> int:
     if probe.returncode != 0 or len(literal) != len(URL_RULE_CASES):
         raise SystemExit(f"the Url.literal probe failed:\n{probe.stdout}{probe.stderr}")
     for (url, kept), verdict in zip(URL_RULE_CASES, literal):
-        if kept and verdict != "kept":
-            raise SystemExit(f"{url!r}: the run-time rule keeps it, but Url.literal does not")
+        if verdict != ("kept" if kept else "rejected"):
+            raise SystemExit(f"{url[:40]!r}: written {'kept' if kept else 'rejected'}, Url.literal {verdict}")
     php_cases = [url.encode("utf-8") for url, _ in URL_RULE_CASES] + [url for url, _ in URL_RULE_BYTE_CASES]
     (cases / "urls.hex").write_text("".join("u" + url.hex() + "\n" for url in php_cases), encoding="ascii")
     (cases / "Links.php").write_bytes(generated.read_bytes())

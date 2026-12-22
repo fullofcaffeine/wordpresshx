@@ -1137,7 +1137,15 @@ the user may write none. Each edit passes the whole meta record, which Redo
 replays as it is, and leaves out a key that the record holds as null: the
 REST API reads a stored value that the schema refuses as null and answers a
 save of null with 500. `wphx build` replays `Editor.metaPanel(Task, {title})`
-as a call to it, with a record type of the class's meta keys. The
+as a call to it, with a record type of the class's meta keys. A panel with
+`controls` is `PostMetaPanel.registerWithControls` instead, with a
+`PostMetaControl` per field: `Generated` (the panel's own control),
+`Omitted` (`Hidden`: no control, while the field still counts for the
+null rule above) or `OwnText`, `OwnInt` or `OwnBool` with the plugin's
+component, which receives the field's `MetaControl<T>` (`value`, `set` and
+`label`) and is rendered as its own component; its `set` writes only a value
+of the field's type, so for an `Int` only a whole number in 32 bits. A panel
+without `controls` keeps the first call. The
 editor-plugin catalog admits these from the exact WordPress 7.0 sources, with
 their npm provenance: `PluginDocumentSettingPanel` (`@wordpress/editor`
 14.40.0), `TextControl` (`@wordpress/components` 32.2.0, which requires
