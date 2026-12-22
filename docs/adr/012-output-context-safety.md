@@ -741,10 +741,10 @@ theme reader: `&(?!#)` becomes `&(?!#|amp;#)`. `esc_url` decodes one
 The review also showed that the earlier statement, that `esc_url` changes an
 admitted URL only by writing `&`, `'`, `[` and `]`, was too strong. On
 WordPress 7.0 `esc_url` also gives `""` for a `#` URL with a `:`, such as
-`#a:b`, writes `;//` as `://`, writes a scheme such as `HTTP://` in lower
-case, and keeps a named reference in WordPress's list of entity names, such
-as `&quot;`, which a browser decodes. None of these makes a link to another
-site or scheme. `UrlRule`'s documentation now lists them. Two dependencies
+`#a:b` (unless `/?` comes before the `:`), writes `;//` as `://`, writes a
+scheme such as `HTTP://` in lower case, and keeps a named reference in
+WordPress's list of entity names, such as `&quot;`, which a browser decodes.
+None of these makes a link to another site or scheme. `UrlRule`'s documentation now lists them. Two dependencies
 stay outside the guarantee, like the `clean_url` filter: the list of entity
 names is the global `$allowedentitynames`, and a plugin that adds `sol` to
 it would make `/&sol;host` reach the browser as `//host`. An admitted
@@ -772,8 +772,8 @@ Evidence:
 
 - `packages/hxx/scripts/test-server.sh` has compile-negative fixtures for
   `Url.literal` values with `"`, `<`, a backquote, a backslash, `%0a`, `%0D`,
-  `&#47;`, `&amp;#47;`, a line feed, a `javascript:` URL with a quote, and
-  4,097 bytes (2,049 characters), and for literal `href` values with a
+  `&#47;`, `&amp;#47;`, a line feed, a `javascript:` URL with a quote, a
+  URL that starts with `&#47;`, and 4,097 bytes (2,049 characters), and for literal `href` values with a
   leading space and a backslash. Each must give one error, with the message
   and position written by hand. A positive fixture compiles
   `https://example.test/a?b=c#d`, `/path`, `#top`, an upper-case `HTTP://`
@@ -786,5 +786,9 @@ Evidence:
   `/&amp;#47;other.test/x` and `/&AMP;#x2f;other.test/x` (refused) and
   `/&amp;amp;#47;other.test/x` (admitted).
 - The reviewer ran WordPress's own `esc_url` (wordpress-develop 7.0.0 and
-  6.8.5) and Chromium over the admitted values; no repository test does
-  that yet (bead `wordpresshx-g4.20`).
+  6.8.5) and Chromium over the admitted values. In a second round, after
+  the `&amp;#` change, about 25,600 admitted strings of a generated corpus
+  reached the page as a same-site path, a fragment or an http(s) URL on
+  both versions, and the compile-time and PHP verdicts agreed on about
+  60,000 strings. No repository test does that yet (bead
+  `wordpresshx-g4.20`).

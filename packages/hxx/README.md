@@ -95,8 +95,8 @@ protocol-relative `//other.test/x`. Two things are outside the rule, as for
 any plugin's escaped URL: a `clean_url` filter, which can return any URL,
 and a plugin that adds names to WordPress's list of entity names
 (`$allowedentitynames`), which can make a browser decode a reference such
-as `&sol;`. `esc_url` can still empty an admitted URL: it gives `""` for a
-`#` URL with a `:`, such as `#a:b`.
+as `&sol;`. `esc_url` can still empty an admitted URL: it gives `""` for most
+`#` URLs with a `:`, such as `#a:b`.
 
 A URL literal, in `Url.literal` or in a URL attribute, is checked at
 compile time. A refused literal is error `WPXHXX2021` at the literal, which

@@ -65,23 +65,29 @@ class Url {
 		if (!refused.match(url)) {
 			return null;
 		}
-		if (bytes.length > UrlRule.MAX_BYTES) {
-			return 'is ${bytes.length} bytes long, more than the ${UrlRule.MAX_BYTES} that the URL rule admits; shorten it';
-		}
 		// The first byte that is not one of the rule's units, if there is one.
 		units.match(url);
 		final at = units.matchedPos().len;
-		// A refused first byte is named; no URL that the rule admits starts
-		// with one, so it can only be removed.
-		if (at < url.length && (at == 0 || start.match(url))) {
+		final refusedByte = at < url.length ? url.fastCodeAt(at) : -1;
+		// A wrong start is named first, unless the first byte is a refused
+		// byte, which can only be removed: no URL that the rule admits starts
+		// with one.
+		if (!start.match(url) && (at > 0 || refusedByte == -1 || refusedByte == "%".code || refusedByte == "&".code)) {
+			return "must start with https://, http://, a single /, or #";
+		}
+		if (bytes.length > UrlRule.MAX_BYTES) {
+			return 'is ${bytes.length} bytes long, more than the ${UrlRule.MAX_BYTES} that the URL rule admits; shorten it';
+		}
+		if (refusedByte != -1) {
 			final position = 'at byte ${at + 1}';
-			return switch url.fastCodeAt(at) {
+			return switch refusedByte {
 				case "%".code:
 					'contains ${url.substr(at, 3)} $position, an encoded line break, which the URL rule refuses; remove it';
+				case "&".code if (url.charAt(at + 1) == "#"):
+					'contains &# $position, the start of a character reference, which the URL rule refuses; write the character percent-encoded instead';
 				case "&".code:
-					final reference = url.charAt(at + 1) == "#" ? "&#" : url.substr(at, 6);
-					'contains $reference $position, the start of a character reference, which the URL rule refuses; ' +
-					(at == 0 ? "remove it" : "write the character percent-encoded instead");
+					'contains ${url.substr(at, 6)} $position, an escaped character reference, which the URL rule refuses; ' +
+					"write the character percent-encoded instead";
 				case byte:
 					final name = if (byte == " ".code) {
 						"a space";
@@ -101,17 +107,20 @@ class Url {
 
 	/**
 		`value` as it would be written in a Haxe string literal between
-		double quotes: `"` and `\` escaped, and a control character or a
-		Unicode line break as `\xNN` or `\u{NNNN}`. So a message that quotes
-		a refused literal stays on one line, and says what the literal holds.
+		double quotes: `"` and `\` escaped, and a control character, a
+		Unicode line break, or an invisible or text-direction formatting
+		character (U+200B to U+200F, U+202A to U+202E, U+2066 to U+2069,
+		U+FEFF) as `\xNN` or `\u{NNNN}`. So a message that quotes a refused
+		literal stays on one line, and shows what the literal holds.
 	**/
 	public static function printable(value:String):String {
-		return ~/[\x00-\x1f\x7f"\\\x{85}\x{2028}\x{2029}]/g.map(value, special -> switch special.matched(0).fastCodeAt(0) {
-			case '"'.code: '\\"';
-			case '\\'.code: '\\\\';
-			case code if (code < 0x80): "\\x" + code.hex(2);
-			case code: "\\u{" + code.hex(4) + "}";
-		});
+		return ~/[\x00-\x1f\x7f"\\\x{85}\x{200b}-\x{200f}\x{2028}-\x{202e}\x{2066}-\x{2069}\x{feff}]/g.map(value,
+			special -> switch special.matched(0).fastCodeAt(0) {
+				case '"'.code: '\\"';
+				case '\\'.code: '\\\\';
+				case code if (code < 0x80): "\\x" + code.hex(2);
+				case code: "\\u{" + code.hex(4) + "}";
+			});
 	}
 	#end
 }

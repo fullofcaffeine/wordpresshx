@@ -55,7 +55,8 @@ class UrlRule {
 		another site or another scheme. It writes `&` as `&#038;` and `'` as
 		`&#039;`, which a browser reads back, can write `[`, `]` as `%5B`,
 		`%5D`, and writes a scheme such as `HTTP://` in lower case. It gives `""` for a `#` URL with a `:`, such as
-		`#a:b`, whose start it reads as a scheme. It writes `;//` as `://`,
+		`#a:b`, whose start it reads as a scheme (unless `/?` comes before
+		the `:`). It writes `;//` as `://`,
 		so `/;//host` becomes the path `/://host`. A named reference, such as
 		`&quot;`, stays one, and a browser decodes it to its character; a
 		name that is not in WordPress's list of entity names, such as

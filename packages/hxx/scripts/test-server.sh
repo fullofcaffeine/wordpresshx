@@ -138,13 +138,15 @@ expect_compile_failure url_literal_backquote 'Main.hx:10: characters 31-48 : WPX
 expect_compile_failure url_literal_encoded_line_feed 'Main.hx:10: characters 31-50 : WPXHXX2021 URL literal "/%0a/other.test/x" contains %0a at byte 2, an encoded line break, which the URL rule refuses; remove it' "${server_hxx_enable[@]}"
 expect_compile_failure url_literal_encoded_carriage_return 'Main.hx:10: characters 31-39 : WPXHXX2021 URL literal "/%0D/x" contains %0D at byte 2, an encoded line break, which the URL rule refuses; remove it' "${server_hxx_enable[@]}"
 expect_compile_failure url_literal_character_reference 'Main.hx:10: characters 31-51 : WPXHXX2021 URL literal "/&#47;other.test/x" contains &# at byte 2, the start of a character reference, which the URL rule refuses; write the character percent-encoded instead' "${server_hxx_enable[@]}"
-expect_compile_failure url_literal_encoded_reference 'Main.hx:10: characters 31-55 : WPXHXX2021 URL literal "/&amp;#47;other.test/x" contains &amp;# at byte 2, the start of a character reference, which the URL rule refuses; write the character percent-encoded instead' "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_encoded_reference 'Main.hx:10: characters 31-55 : WPXHXX2021 URL literal "/&amp;#47;other.test/x" contains &amp;# at byte 2, an escaped character reference, which the URL rule refuses; write the character percent-encoded instead' "${server_hxx_enable[@]}"
 # A line feed written as %0A is refused too, so the fix is to remove it. The
 # message writes the line feed as \x0A, so that it stays on one line.
 expect_compile_failure url_literal_line_feed 'Main.hx:10: characters 31-38 : WPXHXX2021 URL literal "/x\x0Ay" contains the control character U+000A at byte 3, which the URL rule refuses; remove it' "${server_hxx_enable[@]}"
 # A wrong start is named before a refused byte after it: writing the quote as
 # %22 would not make this URL one that the rule admits.
 expect_compile_failure url_literal_scheme_and_quote 'Main.hx:10: characters 31-56 : WPXHXX2021 URL literal "javascript:alert(\"x\")" must start with https://, http://, a single /, or #' "${server_hxx_enable[@]}"
+# A reference at byte 1 is a wrong start too: removing it would not help.
+expect_compile_failure url_literal_leading_reference 'Main.hx:10: characters 31-50 : WPXHXX2021 URL literal "&#47;other.test/x" must start with https://, http://, a single /, or #' "${server_hxx_enable[@]}"
 # "/" and 2,048 times "é" (2 bytes each in UTF-8): 4,097 bytes, but 2,049
 # characters, which is what Haxe counts in a position.
 url_literal_too_long="/$(printf 'é%.0s' $(seq 2048))"
