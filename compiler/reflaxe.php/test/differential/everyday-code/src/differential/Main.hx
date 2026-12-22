@@ -127,6 +127,7 @@ final class Main {
 		Sys.println("later " + Repeating.later(1) + ", " + Repeating.later(2) + ", " + Repeating.later(3));
 		Sys.println("later in a loop " + Repeating.laterInLoop(3));
 		Sys.println("later or never " + Repeating.laterOrNever(4) + ", " + Repeating.laterOrNever(0));
+		Sys.println("later and leaving " + Repeating.laterAndLeaving(5));
 
 		Sys.println(Switching.size(0) + Switching.size(1) + Switching.size(2) + Switching.size(-7) + Switching.size(100));
 		Sys.println(Switching.kind("1e1") + Switching.kind("10") + Switching.kind("post") + Switching.kind("page") + Switching.kind(""));
@@ -1041,6 +1042,30 @@ final class Repeating {
 			text += shown;
 		}
 		return text;
+	}
+
+	/** A do-while that is left only after the outer local has a value; the inner one ends with each pass. */
+	public static function laterAndLeaving(count:Int):String {
+		var text = "";
+		var last:Int;
+		do {
+			var shown:String;
+			last = count;
+			if (count == 1) {
+				break;
+			}
+			count--;
+			if (count == 3) {
+				continue;
+			}
+			if (count > 2) {
+				shown = "many";
+			} else {
+				shown = "few";
+			}
+			text += shown + " ";
+		} while (last > 0);
+		return text + last;
 	}
 
 	public static function laterOrNever(count:Int):String {

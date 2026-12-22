@@ -1091,7 +1091,12 @@ class PhpTypedAstLowerer {
 				block.pos);
 		}
 		final statements:Array<PhpStmt> = [];
-		for (child in expressions) {
+		for (index => child in expressions) {
+			switch (child.expr) {
+				case TVar(variable, null):
+					requireValueBeforeLeaving(variable, expressions.slice(index + 1));
+				case _:
+			}
 			for (statement in lowerStatementList(child, allowDirectArrayMutation)) {
 				statements.push(statement);
 			}
@@ -1217,7 +1222,7 @@ class PhpTypedAstLowerer {
 		return name;
 	}
 
-	static inline final LOOP_LIST = "reflaxe.php supports a loop over a list only when it is a list of String, Int or records with final fields, or an array literal of Bool; it cannot loop over a literal of records that is written in the loop, so take the list as a parameter and give the literal to the call";
+	static inline final LOOP_LIST = "reflaxe.php supports a loop over a list only when it is a list of String, Int or records with final fields, or an array literal of Bool; it cannot loop over a literal of records, or one with a type of its own such as ([1] : Array<Int>), that is written in the loop, so take the list as a parameter and give the literal to the call";
 
 	/** The PHP array a loop goes over: the elements of an Array<String>, a list of records, an Array<Int> or an array literal of Bool. **/
 	function lowerList(list:TypedExpr):PhpExpr {
@@ -1249,7 +1254,8 @@ class PhpTypedAstLowerer {
 				listLiteral(values, lowerIntValue);
 			case TLocal(variable) if (intArrayLengths.exists(variable.id)): PhpVar(variable.name);
 			case _:
-				Context.error("reflaxe.php supports a loop over an Array<Int> only when it is an array literal or a local whose value is one", list.pos);
+				Context.error("reflaxe.php supports a loop over an Array<Int> only when it is an array literal without a type of its own, or a local whose value is one",
+					list.pos);
 				PhpLongArray([]);
 		}
 	}
@@ -1667,7 +1673,9 @@ class PhpTypedAstLowerer {
 	/**
 		`var size:Int;`, which gets its value later. PHP has no declaration to
 		write. Haxe refuses code that may read the local before it has a value,
-		so the PHP variable is always assigned first.
+		except after a do-while loop that is left early, which
+		`requireValueBeforeLeaving` refuses. So the PHP variable is always
+		assigned first.
 	**/
 	function lowerLocalWithoutValue(expression:TypedExpr, variable:TVar):Array<PhpStmt> {
 		PhpSemanticCapabilities.requireAdmitted(LocalAssignedLater);
@@ -1681,6 +1689,65 @@ class PhpTypedAstLowerer {
 				expression.pos);
 		}
 		return [];
+	}
+
+	/**
+		Refuses a `break` or `continue` of a do-while loop that is reached
+		before `variable` surely has a value. Haxe takes every local for
+		assigned from there on, so code after the loop, or its condition, could
+		read null in Haxe and, in PHP, no value or that of an earlier pass.
+		`code` is the rest of the block that declares the local.
+	**/
+	static function requireValueBeforeLeaving(variable:TVar, code:Array<TypedExpr>):Void {
+		var assigned = false;
+		for (statement in code) {
+			assigned = assigns(statement, variable, assigned, false);
+		}
+	}
+
+	/** Whether `variable` surely has a value after `code`. `inDoWhile` is true when a `break` here leaves a do-while loop in the local's scope. **/
+	static function assigns(code:TypedExpr, variable:TVar, assigned:Bool, inDoWhile:Bool):Bool {
+		if (assigned) {
+			return true;
+		}
+		final next = (child:TypedExpr) -> assigns(child, variable, assigned, inDoWhile);
+		return switch (code.expr) {
+			case TBreak | TContinue:
+				if (inDoWhile) {
+					Context.error("reflaxe.php cannot leave a pass of a do-while loop here, because "
+						+ variable.name
+						+ " may have no value yet; give it one where it is declared",
+						code.pos);
+				}
+				true;
+			case TIf(condition, whenTrue, whenFalse): assigned = next(condition); final first = next(whenTrue); final second = whenFalse == null ? assigned : next(whenFalse); first && second;
+			case TSwitch(subject, cases, fallback):
+				assigned = next(subject);
+				var all = fallback == null ? assigned : next(fallback);
+				for (branch in cases) {
+					all = next(branch.expr) && all;
+				}
+				all;
+			case TTry(body, catches):
+				var all = next(body);
+				for (handler in catches) {
+					all = next(handler.expr) && all;
+				}
+				all;
+			case TWhile(condition, body, true):
+				assigned = next(condition);
+				assigns(body, variable, assigned, false);
+				assigned;
+			case TWhile(condition, body, false):
+				assigned = assigns(body, variable, assigned, true);
+				next(condition);
+			case TFunction(declared):
+				assigns(declared.expr, variable, assigned, false);
+				assigned;
+			case _: TypedExprTools.iter(code,
+					child ->
+						assigned = next(child)); final changed = changedLocal(code); assigned || (changed != null && changed.id == variable.id) || code.expr.match(TReturn(_) | TThrow(_));
+		}
 	}
 
 	function lowerLocal(expression:TypedExpr, variable:TVar, initialValue:TypedExpr):Array<PhpStmt> {
@@ -2380,7 +2447,7 @@ class PhpTypedAstLowerer {
 		final plan = PhpStringComprehensionShape.analyze(expression);
 		final parameterType = plan == null ? null : comprehensionVariableType(plan.variable.t);
 		if (plan == null || parameterType == null) {
-			Context.error("reflaxe.php supports only an array comprehension [for (name in values) text] over a range of Int or a list of String, Int, Bool or records, whose String text reads only String, Bool, Int, Array<String>, Array<Int>, record, and list-of-records locals",
+			Context.error("reflaxe.php supports only an array comprehension [for (name in values) text] over a range of Int or a list of String, Int, Bool or records, whose String text reads only String, Bool, Int, Array<String>, Array<Int>, record, and list-of-records locals; it cannot go over a literal of records, so take that list as a parameter, or over a range that is always empty",
 				expression.pos);
 			return PhpLongArray([]);
 		}

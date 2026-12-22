@@ -146,6 +146,27 @@ class Hx_12_differential_9_Repeating {
 		return $name . $size . ( $open ? '!' : '?' );
 	}
 
+	public static function laterAndLeaving(int $count): string {
+		$text = '';
+		do {
+			$last = $count;
+			if ( 1 === $count ) {
+				break;
+			}
+			$count = \ReflaxePhpInt32Runtime::subtract( $count, 1 );
+			if ( 3 === $count ) {
+				continue;
+			}
+			if ( $count > 2 ) {
+				$shown = 'many';
+			} else {
+				$shown = 'few';
+			}
+			$text .= $shown . ' ';
+		} while ( $last > 0 );
+		return $text . $last;
+	}
+
 	public static function laterInLoop(int $count): string {
 		$text = '';
 		for ( $index = 0; $index < $count; ++$index ) {

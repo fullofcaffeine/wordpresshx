@@ -182,9 +182,12 @@ assert_compile_negative "key-value-loop" "Main.hx:10: lines 10-12 : reflaxe.php 
 # foreach goes over the list as it was at the start; Haxe's loop reads it on each pass.
 assert_compile_negative "list-loop-push" "Main.hx:14: characters 5-18 : reflaxe.php Array<Int>.push is admitted only as a direct straight-line statement, not in a branch or a loop"
 assert_compile_negative "literal-loop-changed" "Main.hx:11: characters 17-22 : reflaxe.php cannot loop over an array literal that reads count, because the loop changes it; give the value to a final local of its own before the loop"
-assert_compile_negative "record-literal-loop" "Main.hx:14: characters 16-64 : reflaxe.php supports a loop over a list only when it is a list of String, Int or records with final fields, or an array literal of Bool; it cannot loop over a literal of records that is written in the loop, so take the list as a parameter"
+assert_compile_negative "record-literal-loop" "Main.hx:14: characters 16-64 : reflaxe.php supports a loop over a list only when it is a list of String, Int or records with final fields, or an array literal of Bool; it cannot loop over a literal of records"
 assert_compile_negative "comprehension-range-call" "Main.hx:9: characters 29-40 : reflaxe.php supports a call in the range of a comprehension only through a local; give its value to one first"
 assert_compile_negative "later-local-capture" "Main.hx:12: characters 18-50 : reflaxe.php closures read only locals that never change; give the value of mark to a final local of its own and read that"
+# Haxe takes every local for assigned after a break or continue of a do-while.
+assert_compile_negative "later-local-break" "Main.hx:15: characters 6-11 : reflaxe.php cannot leave a pass of a do-while loop here, because size may have no value yet; give it one where it is declared"
+assert_compile_negative "later-local-continue" "Main.hx:13: characters 5-13 : reflaxe.php cannot leave a pass of a do-while loop here, because size may have no value yet; give it one where it is declared"
 assert_compile_negative "later-nullable-local" "Main.hx:9: characters 3-25 : reflaxe.php supports a local without a value only as an Int, String or Bool; give note its value where it is declared"
 assert_compile_negative "bool-concatenation" "Main.hx:9: characters 21-32 : reflaxe.php converts only an exact Int value to String with Std.string; write a Bool as text yourself"
 assert_compile_negative "switch-called-in-text" "Main.hx:9: lines 9-13 : reflaxe.php supports a block or a switch inside a larger expression only when it switches over a local and each case is one expression; give the value to a local of its own first"

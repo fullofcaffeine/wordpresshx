@@ -154,7 +154,9 @@ The current admitted surface is deliberately bounded:
     a literal whose elements call methods with side effects can run in another
     order than in a default Haxe build.
   - `do`-`while`. `var size:Int;`, also of `String` or `Bool`, which each branch
-    assigns later; Haxe refuses a read before that. A closure cannot read such
+    assigns later. Haxe refuses a read before that, except after a `break` or
+    `continue` of a `do`-`while`, where the read gives null; reflaxe.php refuses
+    to leave such a loop before the local has a value. A closure cannot read such
     a local.
   - `switch` over an `Int`, a `String`, or a closed enum abstract's value
     becomes `if`, `elseif` and `else` with `===`, not PHP's `switch`, whose
