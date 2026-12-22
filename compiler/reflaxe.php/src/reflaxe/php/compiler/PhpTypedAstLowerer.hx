@@ -1710,8 +1710,8 @@ class PhpTypedAstLowerer {
 	/**
 		Whether `variable` surely has a value after `code`. `inDoWhile` is true
 		when a `break` here leaves a do-while loop in the local's scope. The
-		right side of `&&` and `||` needs no case of its own: lowerBoolValue
-		refuses every assignment in it.
+		right side of `&&` and `||` needs no case of its own, because no
+		assignment to a local of the author compiles there.
 	**/
 	static function assigns(code:TypedExpr, variable:TVar, assigned:Bool, inDoWhile:Bool):Bool {
 		if (assigned) {
@@ -2367,14 +2367,21 @@ class PhpTypedAstLowerer {
 		if (isNullLiteral(value)) {
 			return "; write the text you want in place of null, such as \"\"";
 		}
+		switch (PhpHaxeTypes.enumAbstract(value.t)) {
+			case ClosedEnumAbstract(RecordIntEnum(_, _)):
+				return "; convert the enum abstract value first, such as (size : Int) on an enum abstract declared with to Int";
+			case ClosedEnumAbstract(_):
+				return "; convert the enum abstract value first, such as (kind : String) on an enum abstract declared with to String";
+			case _:
+		}
 		return switch (PhpHaxeTypes.classify(value.t)) {
 			case HaxeBool: "; write a Bool as text yourself, such as (ready ? \"yes\" : \"no\")";
 			case HaxeNullableString: "; a Null<String> can be null, so declare the value String";
-			case _ if (PhpHaxeTypes.enumAbstract(value.t).match(ClosedEnumAbstract(_))):
-				"; convert the enum abstract value to its underlying type first, such as (size : Int)";
 			case _:
 				switch (TypeTools.follow(value.t)) {
-					case TDynamic(_): "; Haxe checks no type here, so write it with Int or String values only";
+					case TDynamic(_) if (withoutParentheses(value).expr.match(TBinop(_, _, _))):
+						"; Haxe checks no type here, so give the result to an Int local first, such as final total:Int = first + second;";
+					case TDynamic(_): "; this value has no one type, so make each branch a String, such as (ready ? \"none\" : Std.string(count))";
 					case TAbstract(_.get() => {module: "StdTypes", name: "Float"},
 						_): "; Float is not supported, so compute with Int, such as Std.int(total / 2)";
 					case _: "";
