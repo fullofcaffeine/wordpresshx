@@ -362,7 +362,11 @@ minute). When one of these jobs nears its timeout, pair the lanes again from
 the printed times before raising the timeout. `haxe (examples)` builds the
 example plugins with `wphx` and checks them in WordPress. `haxe (editor-dev)`,
 `haxe (dev-warm)`, `haxe (dev-saves)` and `haxe (dev-php)` build `wphx` once
-each and run the checks of `wphx dev` that need no Docker.
+each and run the checks of `wphx dev` that need no Docker. `haxe (gutenberg)`
+runs the HXX, browser profile and React checks. The `block.json`, static block
+and i18n scripts of `packages/gutenberg` run once, in the `wordpress-runtime`
+job: their compile checks first, then WordPress 7.0. `--skip-wordpress` leaves
+out only the WordPress part, for a local run (wordpresshx-k7g1).
 
 Every job runs Node 22.17.0, the floor of the supported Node range. The
 `node-range` job runs `node (24.24.0)` and `node (26.1.0)` in parallel: each
