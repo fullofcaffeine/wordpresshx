@@ -16,22 +16,25 @@ enum PostUpdate<T> {
 	/**
 		Every value given is stored, also when it was stored before. `post` is
 		the post read again after the write, so `post.meta` has each value as
-		the field's sanitize method left it, which can differ from the value
-		given.
+		it is stored, which can differ from the value given: the field's
+		sanitize method can change it, and an `Int` that arithmetic took
+		outside 32 bits is stored as the field's default, which WordPress
+		reports with `_doing_it_wrong()`.
 	**/
 	Updated(post:PostOf<T>);
 
 	/**
 		Nothing was changed: the user may not edit the post or may not write
-		one of the fields given, or the post is gone, in the trash, or of
-		another type, or its post type is not registered (before `init`, or
+		one of the fields given, or the post is gone, of another type, or has a
+		status that is not in `PostStatus`, such as the trash or an auto-draft, or its post type is not registered (before `init`, or
 		while the plugin is uninstalled).
 	**/
 	Refused;
 
 	/**
-		WordPress did not store a value: the database refused it, or another
-		plugin's filter stopped the write. The fields are written in the order
+		WordPress did not store a value: the database refused it, another
+		plugin's filter stopped the write, or other code removed the post
+		during it. The fields are written in the order
 		they are given, so those before it are stored and those after it are
 		not.
 	**/

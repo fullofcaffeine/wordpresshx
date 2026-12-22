@@ -42,9 +42,9 @@ final class ReturnSwitchMacros {
 				case FFun(definition):
 					final type = definition.ret;
 					final body = definition.expr;
-					if (type != null && body != null && !type.match(TPath({name: "Void"}))) {
+					if (type != null && body != null) {
 						final rewritten = returnLocal(body, type);
-						if (rewritten != null) {
+						if (rewritten != null && !isVoid(type, field.pos)) {
 							definition.expr = rewritten;
 							changed = true;
 						}
@@ -83,8 +83,18 @@ final class ReturnSwitchMacros {
 					isDefault)) || Lambda.exists(cases, item -> item.expr != null && openSwitch(item.expr));
 			case EBlock(statements) if (statements.length > 0): openSwitch(statements[statements.length - 1]);
 			case EIf(_, then, otherwise): openSwitch(then) || (otherwise != null && openSwitch(otherwise));
-			case EParenthesis(inner) | EMeta(_, inner): openSwitch(inner);
+			case EParenthesis(inner) | EMeta(_, inner) | ECheckType(inner, _): openSwitch(inner);
 			case _: false;
+		}
+	}
+
+	/** Whether a declared result is `Void`, also through a `typedef`: no variable can hold it. */
+	static function isVoid(type:ComplexType, position:Position):Bool {
+		return switch type {
+			case TPath({name: "Void"}): true;
+			// A type parameter of the function does not resolve here, and is no `Void`.
+			case _: try Context.follow(Context.resolveType(type, position))
+					.match(TAbstract(_.get() => {pack: [], name: "Void"}, [])) catch (error:haxe.macro.Expr.Error) false;
 		}
 	}
 

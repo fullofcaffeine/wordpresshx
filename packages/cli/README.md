@@ -1879,6 +1879,7 @@ own names; the error message fills it in.
 | <a id="wphx7701"></a>`WPHX7701` | Code outside the markup package uses a module of it, other than in a registration of `WordPress.plugin`. | Use `{module}` only in a `WordPress.plugin` registration, or move what this code needs out of `{markup}`. |
 | <a id="wphx7702"></a>`WPHX7702` | Code in the markup package uses `wordpresshx.api`, directly or through other project code, but markup only renders the values it is given. | Call `{api}` in a loader instead, and take what it returns as a parameter of the render function or intro. |
 | <a id="wphx7703"></a>`WPHX7703` | `SettingsPage.url`, `PostTypes.listUrl` or `PostTypes.newUrl` is called outside the markup package, the only code that writes the link it gives into HTML. | Move this `{call}` call into a function of `{markup}`. |
+| <a id="wphx7704"></a>`WPHX7704` | Code in the markup package writes with `Posts.update`, directly or through other project code, but markup only renders the values it is given. | Move the write out of the code that markup calls, to the action of a form, a write route or a hook callback. |
 | <a id="wphx7801"></a>`WPHX7801` | `keepDataOnUninstall` is not the literal `true` or `false`. | Write `keepDataOnUninstall: true` or `keepDataOnUninstall: false`. |
 | <a id="wphx7802"></a>`WPHX7802` | `keepDataOnUninstall` is set, but the plugin has no settings to keep. | Remove `keepDataOnUninstall`. |
 | <a id="wphx7803"></a>`WPHX7803` | The `onUninstall` callback takes parameters. | Remove the parameters of `{callback}`. |
@@ -7191,24 +7192,28 @@ $stored = update_post_meta( $post->ID, '_task_board_due', wp_slash( $due ) );
   optional field that a request left out, leaves its field as it is.
 - **Values are stored as given**, with quotes, backslashes and any other
   text, apart from what the field's `sanitize` method changes. A `Bool` is
-  stored as `1` or `0`. The method runs once for each value.
+  stored as `1` or `0`. The method runs once for each value (twice when
+  another request adds the first value of the same field at that moment).
 - **`Updated(post)`** says that every value given is stored, also when it was
   stored before. `post` is read again after the write, so `post.meta` has
   what the `sanitize` method made of the values. Show `post.meta.due`, not
   the text that the user sent. The post passed in keeps its old values.
 - **`Refused`** says that nothing was changed. The current user must be able
   to edit the post (`edit_post`) and to write each field given, which is the
-  field's own [`auth`](#post-types-and-post-meta) capability. These are the
-  checks of WordPress's REST API. All of them come before the first write,
+  field's own [`auth`](#post-types-and-post-meta) capability. WordPress's REST
+  API asks the same, but not for a value that did not change; `Posts.update`
+  asks for every field given, so give only the fields to change. All of them come before the first write,
   so one refused field stops the others too. The answer is also `Refused`
-  when the post is null, gone, in the trash or of another type by now, and
-  before `init` registers the post type.
+  when the post is null, gone, of another type or in the trash by now, for
+  an auto-draft and any other status outside `PostStatus`, and before `init` registers the post type.
 - **`Failed`** says that WordPress did not store a value: the database
-  refused it, or a filter of another plugin stopped it. Fields are written in
+  refused it, a filter of another plugin stopped it, or other code removed
+  the post meanwhile. Fields are written in
   the order given, so those before that value are stored and those after it
   are not. WordPress has no transaction for post meta.
 - **A result that nothing uses is a compile error**, so a refusal cannot go
-  unseen. A result that is only assigned to a variable is not found.
+  unseen. It finds a call written as a statement. It does not find a result
+  that a variable, a comparison or a list holds and nothing reads.
 
 **Code without a user.** In a cron job, a WP-CLI command without `--user`, or
 an activation that WP-CLI runs, there is no user, so `Posts.update` answers
@@ -7232,7 +7237,10 @@ it fires none of `save_post`, `wp_after_insert_post` and
 `restSaved` can therefore write to the same post without running again. A
 callback of WordPress's own `update_post_meta` or `updated_post_meta` action
 that writes the same field runs again for its own write, as in PHP, so it
-must stop by itself.
+must stop by itself. When cron publishes a scheduled post, `afterSave` runs
+without a user, so `Posts.update` answers `Refused` there. `saved` runs
+before a REST request's meta is written, so the request can replace what the
+callback wrote; use `afterSave`.
 
 These are compile errors at the text that causes them: a post that is not a
 `PostOf<T>`, such as an ID or a `Post` (`WPHX7993`), a field that the class

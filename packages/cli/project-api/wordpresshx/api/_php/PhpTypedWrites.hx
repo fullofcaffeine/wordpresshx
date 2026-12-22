@@ -18,8 +18,8 @@ import wordpresshx.api._php.Native;
 	before the first write, so a refusal changes nothing.
 
 	WordPress runs the field's sanitize callback in the write. Its functions
-	take slashed text (`wp_slash`), and answer false both for a value that is
-	stored already and for a failure (`store` tells them apart).
+	take slashed text (`wp_slash`), and their answer does not say enough
+	(`store`).
 
 	Only `TypedWrites`, which the checked expansions call, reaches these
 	functions.
@@ -27,6 +27,9 @@ import wordpresshx.api._php.Native;
 @:allow(wordpresshx.api._internal.TypedWrites)
 @:access(wordpresshx.api._php.PhpTypedReads)
 final class PhpTypedWrites {
+	/** The priority of a filter that runs after those of other plugins. */
+	static inline final LAST = 2147483647;
+
 	static function update<T>(postId:Int, postType:String, values:Array<MetaValue>, meta:Int->T, checked:Bool):PostUpdate<T> {
 		if (!Native.post_type_exists(postType) || PhpTypedReads.known(Native.get_post(postId), [postType]) == null) {
 			return Refused;
@@ -63,28 +66,39 @@ final class PhpTypedWrites {
 
 		`update_post_meta` runs the sanitize callback a second time when the
 		post has no row for the key, so a new row is added with
-		`add_post_meta`. Both answer false for a failure, and
-		`update_post_meta` also for a value that is stored already. After
-		false, the stored value is compared with the sanitized one, which the
-		filter before the write passes: sanitizing the value again here would
-		run the author's method twice.
+		`add_post_meta`. `update_post_meta` answers false for a failure and
+		also for a value that is stored already, and a filter of another
+		plugin can answer anything in place of the write. In both cases the
+		stored value decides: it is compared with the sanitized one, which the
+		filter before the write passes, since sanitizing the value again here
+		would run the author's method twice.
 	**/
 	static function store(postId:Int, key:String, text:String):Bool {
-		final exists = Native.get_metadata_raw("post", postId, key, true) != null;
+		final exists = Native.metadata_exists("post", postId, key);
 		final hook = exists ? "update_post_metadata" : "add_post_metadata";
 		var sanitized:Null<String> = null;
+		var intercepted = false;
+		// The last filter to run sees the answer of the others; a write that one of them makes itself comes before.
 		final observe = (check:Null<NativeValue>, objectId:NativeValue, metaKey:NativeValue, value:NativeValue) -> {
-			if (sanitized == null && scalar(objectId) == Std.string(postId) && scalar(metaKey) == key) {
+			if (scalar(objectId) == Std.string(postId) && scalar(metaKey) == key) {
 				sanitized = scalar(value);
+				intercepted = check != null;
 			}
 			return check;
 		};
-		Native.add_filter(hook, observe, 10, 4);
+		Native.add_filter(hook, observe, LAST, 4);
 		final slashed = Native.wp_slash(text);
 		final answer = exists ? Native.update_post_meta(postId, key, slashed) : Native.add_post_meta(postId, key, slashed, true);
-		Native.remove_filter(hook, observe, 10);
-		if (!Native.is_bool(answer) || Native.boolValue(answer)) {
-			return true;
+		Native.remove_filter(hook, observe, LAST);
+		if (!intercepted) {
+			if (!Native.is_bool(answer) || Native.boolValue(answer)) {
+				return true;
+			}
+			if (!exists) {
+				// Another request can have added the row since this one filled its cache: then this one updates it.
+				Native.wp_cache_delete(postId, "post_meta");
+				return Native.metadata_exists("post", postId, key) && store(postId, key, text);
+			}
 		}
 		return sanitized != null && scalar(Native.get_metadata_raw("post", postId, key, true)) == sanitized;
 	}

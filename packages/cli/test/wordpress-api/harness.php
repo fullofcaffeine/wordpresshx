@@ -160,7 +160,8 @@ $GLOBALS['wordpresshx_meta'] = array(
     '57/_api_test_done' => 1,
     '57/_api_test_estimate' => 2147483648,
     '57/api_pinned' => false,
-    '58/_api_test_due' => 'Friday',
+    // A row whose value is SQL NULL, as an import can leave it.
+    '58/_api_test_due' => null,
     '58/_api_test_done' => '0',
     '58/_api_test_estimate' => '2147483647',
     '58/api_pinned' => '',
@@ -182,6 +183,10 @@ $GLOBALS['wordpresshx_filters'] = array();
 
 function add_filter($hook_name, $callback, $priority = 10, $accepted_args = 1)
 {
+    if (PHP_INT_MAX !== $priority && 2147483647 !== $priority) {
+        fwrite(STDERR, "add_filter is not after the filters of other plugins\n");
+        exit(3);
+    }
     $GLOBALS['wordpresshx_filters'][$hook_name][] = $callback;
     return true;
 }
@@ -218,12 +223,13 @@ function wordpresshx_sanitize_meta($key, $value)
 
 function wordpresshx_filter_meta($hook, $post_id, $key, $value)
 {
-    $check = null;
+    // The answers of another plugin's filter, which stores nothing. The API's own filter runs after it.
+    $answers = array('58/_api_test_estimate' => false, '54/api_pinned' => true, '52/_api_test_estimate' => 0);
+    $check = $answers[$post_id . '/' . $key] ?? null;
     foreach ($GLOBALS['wordpresshx_filters'][$hook] as $callback) {
         $check = $callback($check, $post_id, $key, $value);
     }
-    // Another plugin's filter, which stops every write of this value.
-    return array(58, '_api_test_estimate') === array($post_id, $key) ? false : $check;
+    return $check;
 }
 
 function update_post_meta($post_id, $meta_key, $meta_value)
@@ -235,8 +241,12 @@ function update_post_meta($post_id, $meta_key, $meta_value)
         return (bool) $check;
     }
     $row = $post_id . '/' . $meta_key;
-    if (!isset($GLOBALS['wordpresshx_meta'][$row])) {
+    if (!array_key_exists($row, $GLOBALS['wordpresshx_meta'])) {
         return add_post_meta($post_id, $meta_key, $meta_value);
+    }
+    if ('58/_api_test_done' === $row) {
+        // The database refuses this one.
+        return false;
     }
     $changed = $GLOBALS['wordpresshx_meta'][$row] !== (string) $value;
     $GLOBALS['wordpresshx_meta'][$row] = (string) $value;
@@ -251,8 +261,27 @@ function add_post_meta($post_id, $meta_key, $meta_value, $unique = false)
     if (null !== $check) {
         return $check;
     }
+    if ('52/api_pinned' === $post_id . '/' . $meta_key) {
+        // Another request added the row after this one read the post's meta into its cache.
+        $GLOBALS['wordpresshx_meta']['52/api_pinned'] = '1';
+        $GLOBALS['wordpresshx_stale'] = true;
+        return false;
+    }
     $GLOBALS['wordpresshx_meta'][$post_id . '/' . $meta_key] = (string) $value;
     return 901;
+}
+
+function metadata_exists($meta_type, $object_id, $meta_key)
+{
+    wordpresshx_record('metadata_exists', array($meta_type, $object_id, $meta_key));
+    return array_key_exists($object_id . '/' . $meta_key, $GLOBALS['wordpresshx_meta']) && !isset($GLOBALS['wordpresshx_stale']);
+}
+
+function wp_cache_delete($key, $group = '')
+{
+    wordpresshx_record('wp_cache_delete', array($key, $group));
+    unset($GLOBALS['wordpresshx_stale']);
+    return true;
 }
 
 function get_permalink($post = 0)

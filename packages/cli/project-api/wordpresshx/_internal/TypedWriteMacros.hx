@@ -41,7 +41,8 @@ final class TypedWriteMacros {
 				+ PluginError.typeText(typedPost.t) + "`, not `PostOf<T>`",
 				post.pos);
 		}
-		final values = switch TypedReadMacros.pluginType(owner, PluginError.quote(ExprTools.toString(post)), "`" + name + "` post", post.pos) {
+		final values = switch TypedReadMacros.pluginType(owner, PluginError.quote(ExprTools.toString(post)), "`" + name + "` post", post.pos,
+			"a post type class that it declares") {
 			case PluginType(_, className, postType, meta):
 				{
 					postType: postType,
@@ -110,11 +111,11 @@ final class TypedWriteMacros {
 				}
 				switch field.kind {
 					case StringMeta(_):
-						macro wordpresshx.api._internal.TypedWrites.text($v{field.key}, @:pos(value.pos) ($value : Null<String>));
+						macro @:pos(value.pos) wordpresshx.api._internal.TypedWrites.text($v{field.key}, ($value : Null<String>));
 					case IntMeta(_):
-						macro wordpresshx.api._internal.TypedWrites.number($v{field.key}, @:pos(value.pos) ($value : Null<Int>));
+						macro @:pos(value.pos) wordpresshx.api._internal.TypedWrites.number($v{field.key}, ($value : Null<Int>));
 					case BoolMeta(_):
-						macro wordpresshx.api._internal.TypedWrites.flag($v{field.key}, @:pos(value.pos) ($value : Null<Bool>));
+						macro @:pos(value.pos) wordpresshx.api._internal.TypedWrites.flag($v{field.key}, ($value : Null<Bool>));
 				}
 			}
 		];

@@ -116,6 +116,12 @@ extern class Native {
 	/** `get_object_vars` of a term: its public properties that are set, by name. */
 	@:native("get_object_vars") static function termFields(term:WpTerm):NativeAssocArray<NativeValue>;
 
+	/** `metadata_exists`: whether an object has a row for the key, also one whose value reads as null. */
+	static function metadata_exists(metaType:String, objectId:Int, key:String):Bool;
+
+	/** `wp_cache_delete` for one object, such as the group `post_meta`, which holds a post's stored meta. */
+	static function wp_cache_delete(objectId:Int, group:String):Bool;
+
 	/** `get_metadata_raw`: the stored value of one key of an object, without the registered default; null when there is none. */
 	static function get_metadata_raw(metaType:String, objectId:Int, key:String, single:Bool):NativeValue;
 

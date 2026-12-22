@@ -31,9 +31,10 @@ without the capability who has a right nonce, a value of another type, each
 post that the form must not name, an action without its own capability, and
 hostile text in the table and in the notice. Each attack fails on the
 generated plugin, and succeeds on a copy in which the one check that stops
-it is taken out, which shows that the lane would see that check missing. A
-deleted post cannot change, so without its check that request ends in a PHP
-error instead of the refusal.
+it is taken out, which shows that the lane would see that check missing. For a
+post that the form must not name, the function of the action then runs with
+it. For a deleted post there is nothing to run it with, so that request ends
+in a PHP error instead of the refusal.
 
 In Chromium (plugin-admin-page-playwright.mjs): axe finds no serious or
 critical violation in the page's own markup, and the form works from the
@@ -406,7 +407,7 @@ def reaches_action(lane: Lane, browser: Browser, post: int) -> bool:
     # the action's function runs with it. What the function then writes, Posts.update checks once more
     # (test-plugin-content.py), so the task's due date alone would not show this check missing.
     status, _location, _content = lane.send(browser, lane.nonce(browser), due_fields(post, CHANGED))
-    return status != 403
+    return status == 302
 
 
 def post_not_editable(lane: Lane) -> bool:
@@ -423,7 +424,8 @@ def post_in_the_trash(lane: Lane) -> bool:
 
 def deleted_post(lane: Lane) -> bool:
     # Without the check the request ends in a PHP error instead of the refusal.
-    return reaches_action(lane, lane.editor, lane.deleted)
+    _status, _location, content = lane.send(lane.editor, lane.nonce(lane.editor), due_fields(lane.deleted, CHANGED))
+    return "must be of type object, null given" in content
 
 
 def action_without_its_capability(lane: Lane) -> bool:

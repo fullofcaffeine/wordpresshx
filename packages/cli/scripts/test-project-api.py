@@ -5509,6 +5509,14 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         '`public final due = "";`, or remove this call.',
         'return Posts.update(task, {due: ""}) == Refused;',
     ),
+    # `Post` and `Page` have no fields to write, so the fix does not offer them.
+    "a class that the plugin does not declare": (
+        "final tasks:Null<PostOf<Tasks>> = null; return Posts.update(tasks, {due: 1}) == Refused;",
+        "tasks",
+        "WPHX7980: `Posts.update` post `tasks` names the class `negative.content.Tasks`, which `postTypes` of `WordPress.plugin` "
+        "does not declare as a post type. Fix: Add `PostTypes.of(Tasks)` to `postTypes`, or name a post type class that it declares.",
+        "final tasks:Null<PostOf<Task>> = null; return Posts.update(tasks, {estimate: 1}) == Refused;",
+    ),
     "a variable": (
         "return Posts.update(task, fields) == Refused;",
         "fields",

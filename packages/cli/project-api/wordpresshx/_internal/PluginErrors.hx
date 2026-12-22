@@ -808,6 +808,10 @@ final class PluginErrors {
 		"`SettingsPage.url`, `PostTypes.listUrl` or `PostTypes.newUrl` is called outside the markup package, the only code that writes the link it gives into HTML",
 		"Move this `{call}` call into a function of `{markup}`");
 
+	public static final ApiWriteInMarkup = entry0("WPHX7704",
+		"Code in the markup package writes with `Posts.update`, directly or through other project code, but markup only renders the values it is given",
+		"Move the write out of the code that markup calls, to the action of a form, a write route or a hook callback");
+
 	// WPHX7800-7849: activation, deactivation and uninstall.
 	public static final KeepDataNotLiteral = entry0("WPHX7801", "`keepDataOnUninstall` is not the literal `true` or `false`",
 		"Write `keepDataOnUninstall: true` or `keepDataOnUninstall: false`");

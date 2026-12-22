@@ -32,6 +32,10 @@ final class Writes {
 		}
 		// A draft that the user may not read, as in a cron job.
 		show("post 52", Posts.updateWithoutPermissionCheck(task(52), {done: true}));
+		show("stopped, answering true", Posts.update(task(54), {pinned: true}));
+		show("stopped, answering 0", Posts.updateWithoutPermissionCheck(task(52), {estimate: 3}));
+		show("database", Posts.update(task(58), {done: true}));
+		show("two requests", Posts.updateWithoutPermissionCheck(task(52), {pinned: false}));
 		final missing:Null<PostOf<Task>> = null;
 		show("no post", Posts.updateWithoutPermissionCheck(missing, {due: "Monday"}));
 		final linked:PostOf<Linked> = {

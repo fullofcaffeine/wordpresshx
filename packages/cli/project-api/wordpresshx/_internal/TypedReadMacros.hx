@@ -74,6 +74,9 @@ private typedef ReadTaxonomy = {
 **/
 @:access(wordpresshx.WordPress)
 final class TypedReadMacros {
+	/** What a read can name where the plugin has no such post type class. */
+	static inline final CORE_CLASSES = "`Post` or `Page`";
+
 	/** The checks of reads typed before `WordPress.plugin` in this compile, run after typing. */
 	static var deferred:Array<ContentView->Void> = [];
 
@@ -354,9 +357,10 @@ final class TypedReadMacros {
 	/**
 		A post type class, with its post meta as `PostTypes.of` derives it and
 		its post type name when the compile knows the declarations, which are
-		checked now or after typing.
+		checked now or after typing. `otherwise` is what the error for an
+		undeclared class offers to name instead.
 	**/
-	static function pluginType(reference:Ref<ClassType>, written:String, subject:String, position:Position):ReadType {
+	static function pluginType(reference:Ref<ClassType>, written:String, subject:String, position:Position, otherwise = CORE_CLASSES):ReadType {
 		final owner = reference.get();
 		final className = owner.pack.concat([owner.name]).join(".");
 		final known = view(position);
@@ -364,11 +368,11 @@ final class TypedReadMacros {
 			// The declaration is checked after typing; until then the class is read only for its fields'
 			// types, so that a class that no declaration could name is refused as one that is not declared.
 			defer(later -> {
-				requirePostType(later, className, written, subject, position);
+				requirePostType(later, className, written, subject, position, otherwise);
 			});
 			return PluginType(reference, className, "", fieldTypes(owner));
 		}
-		final declared = requirePostType(known, className, written, subject, position);
+		final declared = requirePostType(known, className, written, subject, position, otherwise);
 		final slug = WordPress.requiredDefine("wordpress-hx-project-id", position);
 		final meta = [for (field in WordPress.postMetaFields(owner, className, slug)) field.value];
 		if (known.planned) {
@@ -417,7 +421,7 @@ final class TypedReadMacros {
 		return meta;
 	}
 
-	static function requirePostType(known:ContentView, className:String, written:String, subject:String, position:Position):PostTypeLine {
+	static function requirePostType(known:ContentView, className:String, written:String, subject:String, position:Position, otherwise:String):PostTypeLine {
 		final declared = Lambda.find(known.postTypes, postType -> postType.className == className);
 		if (declared != null) {
 			return declared;
@@ -425,17 +429,17 @@ final class TypedReadMacros {
 		if (known.planned) {
 			PluginErrors.PlanDiffers.fail("The plugin plan has no post type `" + className + "`, which " + subject + " `" + written + "` reads", position);
 		}
-		return unknownPostType(className, written, subject, position);
+		return unknownPostType(className, written, subject, position, otherwise);
 	}
 
-	static function unknownPostType<T>(className:String, written:String, subject:String, position:Position):T {
+	static function unknownPostType<T>(className:String, written:String, subject:String, position:Position, otherwise = CORE_CLASSES):T {
 		return PluginErrors.UnknownPostTypeReference.fail(subject
 			+ " `"
 			+ written
 			+ "` names the class `"
 			+ className
 			+ "`, which `postTypes` of `WordPress.plugin` does not declare as a post type",
-			WordPress.simpleName(className), "`Post` or `Page`", position);
+			WordPress.simpleName(className), otherwise, position);
 	}
 
 	/**

@@ -176,8 +176,8 @@ final class Posts {
 		visitor, and code without a user, such as a cron job, is always
 		refused: `updateWithoutPermissionCheck` is for those.
 
-		WordPress runs the field's `sanitize` method once and stores its
-		result, which `Updated` returns.
+		WordPress runs the field's `sanitize` method and stores its result,
+		which `Updated` returns.
 
 		Writing meta does not save the post, so no `PostTypes.afterSave`,
 		`saved` or `restSaved` callback runs, and such a callback may call

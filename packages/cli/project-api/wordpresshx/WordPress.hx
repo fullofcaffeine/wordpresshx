@@ -11537,6 +11537,9 @@ final class WordPress {
 		return bodies == null ? [] : bodies;
 	}
 
+	/** The class that `Posts.update` expands to a call of. */
+	static inline final API_WRITES = "wordpresshx.api._internal.TypedWrites";
+
 	static function isApiPath(path:String):Bool {
 		return StringTools.startsWith(path, "wordpresshx.api.");
 	}
@@ -11548,6 +11551,12 @@ final class WordPress {
 		if (used != null) {
 			final usedPath = used.pack.concat([used.name]).join(".");
 			if (isApiPath(usedPath)) {
+				if (usedPath == API_WRITES) {
+					PluginErrors.ApiWriteInMarkup.fatal("`"
+						+ ownerPath
+						+ "` writes to WordPress with `Posts.update`, but code in the markup package only renders the values it is given",
+						expression.pos);
+				}
 				PluginErrors.ApiInMarkup.fatal("`"
 					+ ownerPath
 					+ "` uses `"
@@ -11559,6 +11568,18 @@ final class WordPress {
 				final use = apiUse(usedPath, project, reached);
 				if (use != null) {
 					final location = PositionTools.toLocation(use.position);
+					if (use.api == API_WRITES) {
+						PluginErrors.ApiWriteInMarkup.fatal("`"
+							+ ownerPath
+							+ "` uses `"
+							+ usedPath
+							+ "`, which writes to WordPress with `Posts.update` at line "
+							+ location.range.start.line
+							+ " of `"
+							+ use.owner
+							+ "`, but code in the markup package only renders the values it is given",
+							expression.pos);
+					}
 					PluginErrors.ApiInMarkup.fatal("`"
 						+ ownerPath
 						+ "` uses `"
