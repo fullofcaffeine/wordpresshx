@@ -151,7 +151,7 @@ echo wp_json_encode(
         ),
         'sharedHelpers' => class_exists($plugins['news']['html'], false) && class_exists($plugins['shop']['html'], false),
         'newsOnly' => only($plugins, 'news', $hostile_text, 42),
-        'shopOnly' => only($plugins, 'shop', $hostile_attribute, 7),
+        'shopOnly' => only($plugins, 'shop', $hostile_attribute, 2147483647),
         'storedTitle' => $stored_title,
         'postId' => $post_id,
         'cards' => $cards,

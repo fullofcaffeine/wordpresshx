@@ -13,7 +13,7 @@ class Hx_12_differential_5_Pages {
 	 * @param array{link: string, title: string} $card Read-only record.
 	 */
 	public static function card(array $card): string {
-		return '<p>' . $card['title'] . ' ' . Hx_12_differential_5_Pages::anchor( $card['link'], 'open' ) . '</p>';
+		return '<p>' . $card['title'] . ' ' . self::anchor( $card['link'], 'open' ) . '</p>';
 	}
 
 	/**
@@ -33,7 +33,7 @@ class Hx_12_differential_5_Pages {
 	 */
 	public static function list(array $entries): string {
 		return \count( $entries ) === 0 ? '<p>No posts</p>' : '<ul>' . \implode( '', \array_map( static function (array $entry): string {
-			return '<li>' . Hx_12_differential_5_Pages::anchor( $entry['link'], $entry['title'] ) . ( $entry['content'] === '' ? '(empty)' : '' . $entry['content'] ) . '</li>';
+			return '<li>' . self::anchor( $entry['link'], $entry['title'] ) . ( '' === $entry['content'] ? '(empty)' : '' . $entry['content'] ) . '</li>';
 		}, $entries ) ) . '</ul>';
 	}
 

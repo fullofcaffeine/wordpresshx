@@ -62,6 +62,8 @@ class PrinterTest {
 
 	static function testExpressions():Void {
 		assertEquals("$value['key']", printer.printExpr(PhpArrayRead(PhpVar("value"), PhpString("key"))), "array read");
+		assertEquals("$value[0]", printer.printExpr(PhpArrayRead(PhpVar("value"), PhpInt(0))), "array read by a constant index");
+		assertEquals("$value[ $index ]", printer.printExpr(PhpArrayRead(PhpVar("value"), PhpVar("index"))), "array read by a variable index");
 		assertEquals("$factory->$className", printer.printExpr(PhpDynamicObjectProperty(PhpVar("factory"), PhpVar("className"))), "dynamic property");
 		assertEquals("new Vendor\\Package\\Value( 'item' )", printer.printExpr(PhpNew("Vendor\\Package\\Value", [PhpString("item")])), "qualified constructor");
 		assertEquals("static function ($value) {\n\treturn (string) $value;\n}",
@@ -118,6 +120,12 @@ class PrinterTest {
 	static function testStatements():Void {
 		assertEquals("if ( $ready ) {\n\treturn true;\n} else {\n\treturn false;\n}",
 			printer.printStatement(PhpIfElse(PhpVar("ready"), [PhpReturn(PhpBool(true))], [PhpReturn(PhpBool(false))])), "if/else");
+		assertEquals("\tif ( $a ) {\n\t\treturn 1;\n\t} elseif ( $b ) {\n\t\treturn 2;\n\t} else {\n\t\treturn 3;\n\t}",
+			printer.printStatement(PhpIfElse(PhpVar("a"), [PhpReturn(PhpInt(1))], [PhpIfElse(PhpVar("b"), [PhpReturn(PhpInt(2))], [PhpReturn(PhpInt(3))])]), 1),
+			"an else branch that is only an if");
+		assertEquals("if ( $a ) {\n\treturn 1;\n} else {\n\tif ( $b ) {\n\t\treturn 2;\n\t}\n\treturn 3;\n}",
+			printer.printStatement(PhpIfElse(PhpVar("a"), [PhpReturn(PhpInt(1))], [PhpIf(PhpVar("b"), [PhpReturn(PhpInt(2))]), PhpReturn(PhpInt(3))])),
+			"an else branch that starts with an if");
 		assertEquals("try {\n\tthrow new RuntimeException( 'nope' );\n} catch ( RuntimeException $error ) {\n\treturn null;\n}",
 			printer.printStatement(PhpTryCatch([PhpThrow(PhpNew("RuntimeException", [PhpString("nope")]))], "RuntimeException", "error", [PhpReturn(PhpNull)])),
 			"try/catch");

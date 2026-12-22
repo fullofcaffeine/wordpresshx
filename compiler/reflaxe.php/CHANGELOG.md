@@ -8,6 +8,17 @@ has been authorized.
 
 ## Unreleased
 
+- Changed the form of generated PHP so that it passes the WordPress Coding
+  Standards for ordinary helper code; what it does is the same. A static call
+  inside its own class is `self::method()`, a comparison writes a constant
+  first (`'a' === $name`), `else if` is `elseif`, literal texts next to each
+  other are one literal, an array key that is a constant Int has no spaces,
+  and an `Array<String>` parameter has the PHPDoc type `array<int, string>`.
+- The errors for compound assignment, `++`, `--`, an `if` without `else`, a
+  `for` loop over a range, a conditional `Int`, and a comparison as a `Bool`
+  value say what to write instead.
+- A method whose name starts with two underscores, which PHP reserves for its
+  own methods, is a compile error at the method.
 - Added lists of records: an `Array` of records or record classes as a
   parameter of a static `String`-returning method, lowered to a PHP list of
   the records' arrays with a PHPDoc `array<int, array{...}>` type. An

@@ -5,3 +5,11 @@ parameters:
     reportUnmatchedIgnoredErrors: true
     scanFiles:
         - vendor/php-stubs/wordpress-stubs/wordpress-stubs.php
+    ignoreErrors:
+        # A condition that is always true or false is the logic that the
+        # project's author wrote in Haxe, and PHP runs it the same way. See
+        # toolchain.json#reflaxe-php-author-choices.
+        -
+            message: '#(is always|will always evaluate to) (true|false)\.$#'
+            path: '*/includes/markup/*'
+            reportUnmatched: false
