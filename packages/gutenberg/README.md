@@ -394,10 +394,20 @@ untyped block in it are refused, because WordPress would store them as they
 are. A conversion takes whatever type the call expects, so without this
 check `EditAttributes.set(props, {message: cast 5})` would store the number
 five. The check reads the value as written, so it does not see a conversion
-in a local, a constant or a function that the value only names. A type check
-written in the value, such as `(haxe.Json.parse(text) : String)` or
-`(null : String)`, is still taken as the type that it names
-(`wordpresshx-sdk-065.21`). An `Int` is accepted for a `Float` attribute. An
+in a local, a constant or a function that the value only names. It checks
+the whole value and each value that the value can end with as written:
+inside parentheses, metadata and type checks, in both branches of a
+conditional, in each case of a switch, as the last value of a block, in the
+body and the catches of a `try`, and in each item of an array literal or
+of an array comprehension, `[for (tag in tags) tag]`. A type check such as
+`(haxe.Json.parse(text) : String)` or `(null : String)` therefore does not
+hide the value that it checks, and a branch does not hide a value either:
+Haxe types `ready ? haxe.Json.parse(text) : text` as a `String`. The check
+does not follow a value into a call, an operator, a local variable or the
+body of an `inline` function: in `tags.concat([null])` it sees only the
+`Array<String>` that `concat` returns, and in
+`{final parsed:String = haxe.Json.parse(text); parsed;}` only the type
+written on `parsed`. An `Int` is accepted for a `Float` attribute. An
 enum attribute cannot be written yet (`WPX6106`): the editor would store the
 Haxe enum value rather than its `@:wpValue` string. One call can set several
 fields. Each value is emitted with its field's type, and the literal becomes

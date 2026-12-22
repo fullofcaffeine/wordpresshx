@@ -70,7 +70,8 @@ or is the `parent` of blocks but shows none, a block that shows inner blocks
 and does not save them, template entries that `allowedBlocks` or `parent` keep
 out (also an empty `allowedBlocks`, whose fix is the entry's `parent`), a
 dynamic block with inner blocks, `Template.block` outside a template or
-with attributes for a WordPress block or of the wrong type, inner blocks for
+with attributes for a WordPress block or of the wrong type (also behind a
+type check), inner blocks for
 props of no particular block, of a class that is no block or that two blocks
 share, a reference to such a shared class, a `CoreBlock` read from a variable, a
 name that is neither a block class nor a WordPress block, a list, options or a
@@ -123,9 +124,11 @@ object literal, an empty list, and styles on a block whose
 shop.EditValuesSite compiles: edit views that write ordinary attribute values
 with `EditAttributes.set` (literals, a typed local, a local function's
 parameter that the call types, a function's result, a nested record's field,
-a conditional, arithmetic, a type check and arrays), and a template that
-gives notes their text. The entry points of GENERATED_VIEW_NEGATIVES, whose
-views this script writes at run time, each fail with `WPX6103` at the value:
+a conditional, arithmetic, a type check and arrays, and typed values at the
+end of a type check, a branch, a switch case, a block and an array item),
+and a template that gives notes their text. The entry points of
+GENERATED_VIEW_NEGATIVES, whose views this script writes at run time, each
+fail with `WPX6103` at the value:
 a type conversion or an untyped block in `EditAttributes.set` (in both forms,
 and inside a conditional), and a conversion in a view template's
 `Template.block`.
@@ -343,6 +346,13 @@ NEGATIVE_CASES.update(
             "does not type yet. Fix: Remove the attributes, as in `Template.block(Paragraph)`.",
         ),
         "shop.NestedAttributeType": ("shop/editor/AttributeTypeViews.hx", 14, "WPX6103: attribute title expects String, found Int."),
+        # A type check types as the type it names, whatever the value is: without the check a new book would start with
+        # the number 5 as its String title.
+        "shop.NestedTemplateTypeCheck": (
+            "shop/editor/TemplateTypeCheckViews.hx",
+            14,
+            "WPX6103: attribute title expects String, found Dynamic.",
+        ),
         "shop.NestedGeneric": (
             "shop/editor/GenericViews.hx",
             17,

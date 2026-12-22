@@ -6,6 +6,7 @@ import haxe.macro.Expr;
 import haxe.macro.ExprTools;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
+import haxe.macro.TypedExprTools;
 
 /**
 	Checks an attribute update, an object literal or a field selector with a
@@ -80,16 +81,126 @@ class EditAttributesBuilder {
 			Context.error('WPX6103: `${label}` sets `${field.name}` of `${typePath(owner)}` to `${written(value)}`, where `${written(unsafe)}` skips the type check, so the block could store a value that is not ${article(expected)} `${expected}`. Fix: Write ${article(expected)} `${expected}` value.',
 				unsafe.pos);
 		}
-		final valueType = Context.typeof(value);
-		final found = switch value.expr {
-			case EConst(CIdent("null")): "null";
-			case _: TypeTools.toString(valueType);
-		};
-		final nullValue = isNullable(valueType) && !isNullable(field.type);
-		if (nullValue || !Context.unify(valueType, field.type) || !sameAttributeType(valueType, field.type)) {
-			Context.error('WPX6103: attribute ${field.name} expects ${TypeTools.toString(field.type)}, found ${found}.', value.pos);
-		}
+		checkStored(field, field.type, Context.typeExpr(value), value.pos, Context.getPosInfos(value.pos), false);
 		return {expr: ECheckType(value, TypeTools.toComplexType(field.type)), pos: value.pos};
+	}
+
+	/**
+		Rejects `stored`, a value of the attribute `field` typed from the value
+		written at `written`, unless it has the type `expected`, and then each
+		value written in it that it ends with: inside parentheses, metadata and
+		type checks, in both branches of a conditional, in each case of a
+		switch, as the last value of a block, in the body and the catches of a
+		`try`, and, for an array attribute, in each item of an array literal or
+		an array comprehension. A type check, `(x : T)`, types as `T` whatever
+		`x` is, and a conditional takes the type of one of its branches, so a
+		`null` or dynamically typed value there would pass the check of the
+		whole value. Code that Haxe inlines into the value is checked by its
+		type only, at `reported`, the position of the nearest written value
+		around it.
+	**/
+	static function checkStored(field:ClassField, expected:Type, stored:TypedExpr, reported:Position, written:{min:Int, max:Int, file:String}, item:Bool):Void {
+		final writtenHere = isWrittenIn(stored.pos, written);
+		final position = writtenHere ? stored.pos : reported;
+		final found:Null<String> = switch stored.expr {
+			// `(null : String)` types the null as a String.
+			case TConst(TNull): isNullable(expected) ? null : "null";
+			case _ if ((isNullable(stored.t) && !isNullable(expected))
+				|| !Context.unify(stored.t, expected)
+				|| !sameAttributeType(stored.t, expected)): TypeTools.toString(stored.t);
+			case _: null;
+		};
+		if (found != null) {
+			final subject = item ? 'an item of attribute ${field.name}' : 'attribute ${field.name}';
+			Context.error('WPX6103: ${subject} expects ${TypeTools.toString(expected)}, found ${found}.', position);
+		}
+		if (!writtenHere) {
+			return;
+		}
+		final checkEnd = (end:TypedExpr) -> switch end.expr {
+			// No value: the branch leaves the function, the loop or the code around it.
+			case TThrow(_) | TReturn(_) | TBreak | TContinue:
+			case _: checkStored(field, expected, end, position, written, item);
+		};
+		switch stored.expr {
+			// A type check applies an abstract's `@:to` conversion as a call, whose result has the attribute's type.
+			case TMeta({name: ":implicitCast"}, {expr: TCall(_, [converted])}):
+				checkEnd(converted);
+			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, null):
+				checkEnd(inner);
+			case TBlock(values) if (values.length > 0):
+				checkEnd(values[values.length - 1]);
+				final itemType = arrayItemType(expected);
+				if (itemType != null) {
+					for (entry in comprehensionItems(values)) {
+						checkStored(field, itemType, entry, position, written, true);
+					}
+				}
+			case TIf(_, then, otherwise):
+				checkEnd(then);
+				if (otherwise != null) {
+					checkEnd(otherwise);
+				}
+			case TSwitch(_, cases, otherwise):
+				for (entry in cases) {
+					checkEnd(entry.expr);
+				}
+				if (otherwise != null) {
+					checkEnd(otherwise);
+				}
+			case TTry(body, catches):
+				checkEnd(body);
+				for (entry in catches) {
+					checkEnd(entry.expr);
+				}
+			case TArrayDecl(items):
+				final itemType = arrayItemType(expected);
+				if (itemType != null) {
+					for (entry in items) {
+						checkStored(field, itemType, entry, position, written, true);
+					}
+				}
+			case _:
+		}
+	}
+
+	/**
+		The values that an array comprehension, `[for (...) value]`, adds:
+		Haxe types it as a block that declares an empty array, pushes each
+		value to it, and ends with it. None for another block.
+	**/
+	static function comprehensionItems(values:Array<TypedExpr>):Array<TypedExpr> {
+		final array = switch [values[0].expr, values[values.length - 1].expr] {
+			case [TVar(declared, {expr: TArrayDecl([])}), TLocal(result)] if (values.length > 1 && declared.id == result.id): declared;
+			case _: return [];
+		};
+		final items:Array<TypedExpr> = [];
+		function collect(expression:TypedExpr):Void {
+			switch expression.expr {
+				case TCall({expr: TField({expr: TLocal(target)}, FInstance(_, _, method))}, [item]) if (target.id == array.id && method.get().name == "push"):
+					items.push(item);
+				case _:
+					TypedExprTools.iter(expression, collect);
+			}
+		}
+		for (index in 1...values.length - 1) {
+			collect(values[index]);
+		}
+		return items;
+	}
+
+	/** Whether `position` lies in the written value `written`, rather than in code that Haxe inlined from elsewhere. */
+	static function isWrittenIn(position:Position, written:{min:Int, max:Int, file:String}):Bool {
+		final infos = Context.getPosInfos(position);
+		return infos.file == written.file && infos.min >= written.min && infos.max <= written.max;
+	}
+
+	/** `T` of `Array<T>`, seen through typedefs; null for another type. */
+	static function arrayItemType(type:Type):Null<Type> {
+		return switch Context.follow(type) {
+			case TInst(reference, [itemType]) if (reference.toString() == "Array"): itemType;
+			case _: null;
+		};
 	}
 
 	/** `Null<T>`, seen through typedefs, monomorphs, and lazy types but not through other abstracts. */

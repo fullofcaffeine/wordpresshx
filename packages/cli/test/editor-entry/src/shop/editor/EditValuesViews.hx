@@ -14,7 +14,10 @@ import wordpress.hx.gutenberg.components.Button;
 	`EditAttributes.set` and in a template: literals, a typed local, a local
 	function whose parameter takes the attribute's type from the call, the
 	result of a function given an enum constructor, a field of a nested
-	record, a conditional, arithmetic, a type check, and arrays.
+	record, a conditional, arithmetic, a type check, and arrays. The check
+	also reads the values that a value ends with: type checks of typed
+	values, the branches of a conditional, the cases of a switch, the last
+	value of a block, and each item of an array literal or comprehension.
 **/
 final class EditValuesViews {
 	static final LAYOUT = {grid: {columns: 3}};
@@ -31,8 +34,22 @@ final class EditValuesViews {
 				tone: ("plain" : String)
 			})}>Wider</Button>
 			<Button onClick={_ -> EditAttributes.set(props, attributes -> attributes.framed, !props.attributes.framed)}>Frame</Button>
+			<Button onClick={_ -> EditAttributes.set(props, {
+				tone: props.attributes.framed ? ("framed" : String) : switch props.attributes.columns {
+					case 1: "solo";
+					case _: quiet;
+				},
+				columns: {
+					final wider = props.attributes.columns + 1;
+					(wider : Int);
+				}
+			})}>Retone</Button>
 			<div {...InnerBlocksProps.edit(props, {className: "deck__notes"}, {
-				template: [Template.block(Note, {text: toneOf(Plain)}), Template.block(Note, {text: quiet})]
+				template: [
+					Template.block(Note, {text: toneOf(Plain)}),
+					Template.block(Note, {text: quiet}),
+					Template.block(Note, {text: ("first" : String)})
+				]
 			})} />
 		</div>;
 	}
@@ -50,6 +67,11 @@ final class EditValuesViews {
 				marks: props.attributes.marks.concat([props.attributes.offset]),
 				offset: -props.attributes.offset
 			})}>Mark</Button>
+			<Button onClick={_ -> EditAttributes.set(props, {
+				marks: [1, (props.attributes.offset : Int), props.attributes.open ? 2 : 3],
+				ratio: (props.attributes.offset : Float)
+			})}>Reset</Button>
+			<Button onClick={_ -> EditAttributes.set(props, {marks: [for (mark in props.attributes.marks) mark + props.attributes.offset]})}>Shift</Button>
 		</div>;
 	}
 
