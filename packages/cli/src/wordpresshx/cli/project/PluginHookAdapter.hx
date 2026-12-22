@@ -24,10 +24,11 @@ class PluginHookAdapter {
 
 	/**
 		`private static bool $reporting = false;`, which the adapter class
-		declares when one of its hook adapters can report a mismatch: when a
-		callback takes at least one hook argument, or the plugin has post
-		meta, whose sanitize callbacks report too. `_doing_it_wrong()` fires
-		hooks of its own (`doing_it_wrong_run`, and with `WP_DEBUG` translation,
+		declares when one of its hook adapters can report a mismatch: when an
+		adapter receives at least one hook argument (a callback that takes
+		one, or one of `PostTypes.afterSave`, whose adapter checks the
+		`WP_Post`), or the plugin has post meta, whose sanitize callbacks
+		report too. `_doing_it_wrong()` fires hooks of its own (`doing_it_wrong_run`, and with `WP_DEBUG` translation,
 		error and KSES filters), and other plugins listen to them. When one of
 		those calls a hook adapter of this class with mismatched arguments
 		again, the nested adapter skips its callback without a second report,
@@ -36,7 +37,7 @@ class PluginHookAdapter {
 		that is never read.
 	**/
 	public static function reportingProperties(plan:PluginPlan):Array<PhpProperty> {
-		final reports = Lambda.exists(plan.callbacks(), callback -> callback.parameters.length > 0)
+		final reports = Lambda.exists(plan.callbacks(), callback -> plan.adapterArguments(callback).length > 0)
 			|| Lambda.exists(plan.postTypes, postType -> postType.meta.length > 0);
 		return reports ? [new PhpProperty(PhpPrivate, true, id(REPORTING), PhpBool(false), PhpBoolType)] : [];
 	}
@@ -71,6 +72,12 @@ class PluginHookAdapter {
 		`settingsObject` builds from the stored settings, and WordPress passes
 		only the hook's arguments (accepted_args counts only those).
 
+		The adapter of a `PostTypes.afterSave` callback, on
+		`wp_after_insert_post`, which WordPress fires after a save of any post
+		type, receives the `WP_Post` and returns at once, without a report, for
+		a post whose `post_type` is not the registration's; any other value in
+		its place is a mismatch.
+
 		An activation or deactivation callback that is not also a hook
 		callback treats a missing argument as `false`, the default of
 		`activate_plugin()` and `deactivate_plugins()`; `do_action()` passes a
@@ -85,9 +92,11 @@ class PluginHookAdapter {
 		final missingIsFalse = lifecycleOnly(plan, callback);
 		final source = PluginPhpTarget.source(callback.location);
 		// What WordPress passes, in order: the callback's parameters, and on the
-		// hooks of PostTypes.saved and PostTypes.restSaved also an argument that
-		// no callback takes, and a WP_Post that the callback takes as its ID.
+		// hooks of PostTypes.saved, PostTypes.restSaved and PostTypes.afterSave
+		// also an argument that no callback takes, a WP_Post that the callback
+		// takes as its ID, and a WP_Post whose type the adapter checks.
 		final hookParameters = plan.adapterArguments(callback);
+		final postType = plan.afterSavePostType(callback);
 		final taken = [for (argument in hookParameters) if (argument.parameter != null) argument];
 		// callArguments lists the hook arguments first, in the order of
 		// callback.parameters, then the settings objects. An Int hook argument
@@ -134,10 +143,16 @@ class PluginHookAdapter {
 				case ContractString: typeCheck(matches, HookString, PhpVar(parameter.name));
 				case ContractBool: typeCheck(matches, HookBool, PhpVar(parameter.name));
 				case ContractPostId: postIdCheck(matches, PhpVar(parameter.name));
+				case ContractPostOfType: matches == null ? isPost(parameter.name) : PhpBinop("&&", matches, isPost(parameter.name));
 				// WordPress passes it so that it can pass the arguments after it; no callback reads it.
 				case ContractSkipped: matches;
 			};
 		}
+		// wp_after_insert_post runs for every post type: a post of another type is not this callback's, and no mismatch.
+		final otherType:Array<PhpStmt> = [
+			for (parameter in hookParameters)
+				if (parameter.type == ContractPostOfType && postType != null) returnForOtherType(parameter.name, postType)
+		];
 		final adapterName = plan.php.namespace + "\\PrivateBridge::" + callback.methodName;
 		final arguments = "(" + [
 			for (parameter in hookParameters)
@@ -160,7 +175,7 @@ class PluginHookAdapter {
 		final reporting = PhpStaticProperty("self", REPORTING);
 		final skip:PhpStmt = isFilter ? PhpReturn(PhpVar(hookParameters[0].name)) : PhpReturnVoid;
 		// PHP's finally, written as a catch that clears the flag and rethrows.
-		final body:Array<PhpStmt> = missing.concat(postIds).concat([
+		final body:Array<PhpStmt> = missing.concat(postIds).concat(otherType).concat([
 			PhpIf(matches, matched),
 			PhpIf(reporting, [skip]),
 			PhpAssign(reporting, PhpBool(true)),
@@ -174,6 +189,7 @@ class PluginHookAdapter {
 			+ callback.methodName
 			+ " when the hook passes "
 			+ arguments
+			+ (postType == null ? "" : " and the post's type is " + postType)
 			+ (isFilter ? "; otherwise returns the first argument unchanged." : "; otherwise does nothing."),
 			[
 				for (parameter in hookParameters)
@@ -222,9 +238,23 @@ class PluginHookAdapter {
 			case ContractString: "string";
 			case ContractInt: "int";
 			case ContractBool: "bool";
-			case ContractPostId: "WP_Post";
+			case ContractPostId | ContractPostOfType: "WP_Post";
 			case ContractSkipped: "mixed";
 		};
+	}
+
+	/**
+		`if ( $<name> instanceof \WP_Post && '<postType>' !== $<name>->post_type ) { return; }`:
+		the adapter of `PostTypes.afterSave` leaves a post of another type alone.
+	**/
+	static function returnForOtherType(name:String, postType:String):PhpStmt {
+		final otherType = PhpBinop("!==", PhpString(postType), PhpObjectProperty(PhpVar(name), "post_type"));
+		return PhpIf(PhpBinop("&&", isPost(name), otherType), [PhpReturnVoid]);
+	}
+
+	/** `$<name> instanceof \WP_Post`. */
+	static function isPost(name:String):PhpExpr {
+		return PhpInstanceOf(PhpVar(name), "\\WP_Post");
 	}
 
 	/**

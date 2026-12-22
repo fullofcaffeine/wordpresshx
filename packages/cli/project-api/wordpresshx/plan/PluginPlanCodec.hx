@@ -4,7 +4,7 @@ import haxe.Exception;
 import wordpresshx.plan.PluginPlan;
 
 /**
-	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v23`, defined once
+	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v24`, defined once
 	for both directions. The `WordPress.plugin` macro writes a plan with
 	`write` (in the Haxe macro interpreter), and `wphx` reads it back with
 	`read` (in Node).
@@ -23,7 +23,7 @@ import wordpresshx.plan.PluginPlan;
 	`r.field(...)` line to its record here.
 **/
 class PluginPlanCodec {
-	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v23";
+	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v24";
 
 	/** The plan as one line of JSON, without the final line feed. */
 	public static function write(plan:PluginPlan):String {
@@ -205,7 +205,7 @@ class PluginPlanCodec {
 		"plugin hook callback type is outside the native adapter types");
 
 	static final CONTRACT_VALUE:PlanCodec<PluginContractValue> = PlanCodec.closed(PluginContractValue.ALL, value -> value,
-		"plugin hook contract parameter type must be String, Int, Bool, Skipped, or PostId");
+		"plugin hook contract parameter type must be String, Int, Bool, Skipped, PostId, or PostOfType");
 
 	static final HOOK_KIND:PlanCodec<PluginHookKind> = PlanCodec.closed([Action, Filter], kind -> kind, "plugin hook kind must be action or filter");
 
@@ -265,6 +265,7 @@ class PluginPlanCodec {
 		callback: r.field("callback", CALLBACK.codec, hook -> hook.callback),
 		hookName: r.field("hook", PlanCodec.text, hook -> hook.hookName),
 		kind: r.field("kind", HOOK_KIND, hook -> hook.kind),
+		postType: r.field("postType", PlanCodec.nullable(PlanCodec.text), hook -> hook.postType),
 		priority: r.field("priority", PlanCodec.integer, hook -> hook.priority)
 	});
 

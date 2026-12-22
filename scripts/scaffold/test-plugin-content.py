@@ -8,9 +8,13 @@ String, and a capability that writing the Int needs; two taxonomies from
 empty classes, the hierarchical Topic on tasks and core's posts and the flat
 Label on tasks, each naming its post types by class or as `Post`; a
 callback on `PostTypes.saved(Task)` that counts the saves of a request, a
-second that takes the update flag, and one on `PostTypes.restSaved(Task)`
-that takes the creating flag, the last two reading the task's due date and
-topics, all of which a `the_title` filter shows. An `admin_footer_text` filter in
+second that takes the update flag, one on `PostTypes.restSaved(Task)`
+that takes the creating flag, and two on `PostTypes.afterSave(Task)`, one
+that takes nothing and counts the saves of a request and one that takes the
+update flag, the last three reading the task's due date and topics, one on
+`PostTypes.afterSave(Post)` for core's posts, and one on
+`CoreHooks.wpAfterInsertPost`, the same action for every post type, all of
+which a `the_title` filter shows. An `admin_footer_text` filter in
 the markup package links to the post type's admin screens. The compiled wphx CLI given as the first
 argument builds it; this script checks the generated registration, installs
 the plugin on a fresh checksum-pinned WordPress 7.0/MySQL site with pretty
@@ -40,7 +44,12 @@ permalinks, activates it, and then:
 - saves a task through the REST API and from PHP, and reads what the save
   callbacks saw: `save_post_<type>` before a REST save's meta, with the
   update flag, also from PHP; `rest_after_insert_<type>` after it, with the
-  creating flag, only through REST;
+  creating flag, only through REST; `wp_after_insert_post` once per save,
+  from PHP and REST, after the terms and meta, with the update flag; the
+  task's callbacks never for a core post, and the core post's callback once
+  per save, not again for the revision that WordPress saves during an
+  update on the same action, for which the callback of every post type runs
+  twice;
 - opens the task's URL, the archive and the term archives on the public site;
 - as an administrator, finds the admin footer's links, server HXX with
   PostTypes.listUrl and PostTypes.newUrl of Task, Post and Page, at
@@ -138,6 +147,10 @@ final class Site {
 \t\t\tHook.action(PostTypes.saved(Task), Tasks.countSave),
 \t\t\tHook.action(PostTypes.saved(Task), Tasks.noteSave),
 \t\t\tHook.action(PostTypes.restSaved(Task), Tasks.noteRestSave),
+\t\t\tHook.action(PostTypes.afterSave(Task), Tasks.countAfterSave, 9),
+\t\t\tHook.action(PostTypes.afterSave(Task), Tasks.noteAfterSave),
+\t\t\tHook.action(PostTypes.afterSave(Post), Tasks.notePostSave),
+\t\t\tHook.action(CoreHooks.wpAfterInsertPost, Tasks.countAnySave, 9),
 \t\t\tHook.filter(CoreHooks.adminFooterText, TaskLinks.footer),
 \t\t\tHook.filter(Hooks.theTitle, Tasks.showSaves)
 \t\t]
@@ -166,6 +179,11 @@ final class Tasks {
 \tstatic var savedTask = 0;
 \tstatic var saveNote = "";
 \tstatic var restNote = "";
+\tstatic var afterSaves = 0;
+\tstatic var afterNote = "";
+\tstatic var savedPost = 0;
+\tstatic var postNote = "";
+\tstatic var anySaves = 0;
 
 \t/** The due date without spaces at either end; applied to its own result it changes nothing. */
 \tpublic static function cleanDue(value:String):String {
@@ -190,9 +208,31 @@ final class Tasks {
 \t\trestNote = "; rest create " + creating + ", due " + due(postId) + ", topics " + (topics == null ? -1 : topics.length);
 \t}
 
-\t/** The title of the task saved in this request, with the number of its saves and what the save callbacks saw. */
+\t/** After every save of a task, from PHP or REST, before noteAfterSave (priority 9): one more save in this request. */
+\tpublic static function countAfterSave():Void {
+\t\tafterSaves++;
+\t}
+
+\t/** After every save of a task, from PHP or REST, with its terms and meta written: the saves so far in this request, whether it updated one, its due date and its topics. */
+\tpublic static function noteAfterSave(postId:Int, update:Bool):Void {
+\t\tfinal topics = Terms.forPost(Topic, Posts.find(Task, postId));
+\t\tafterNote = "; after " + afterSaves + ", update " + update + ", due " + due(postId) + ", topics " + (topics == null ? -1 : topics.length);
+\t}
+
+\t/** After every save of a core post: whether it updated one, and how often the task callback above has run in this request. */
+\tpublic static function notePostSave(postId:Int, update:Bool):Void {
+\t\tsavedPost = postId;
+\t\tpostNote = postNote == "" ? " (post update " + update + ", task after-saves " + afterSaves + ", any saves " + anySaves + ")" : " (post saved twice)";
+\t}
+
+\t/** After every save of any post type, revisions too, before notePostSave (priority 9): one more in this request. */
+\tpublic static function countAnySave(postId:Int):Void {
+\t\tanySaves++;
+\t}
+
+\t/** The title of the task or post saved in this request, with the number of its saves and what the save callbacks saw. */
 \tpublic static function showSaves(title:String, postId:Int):String {
-\t\treturn postId == savedTask ? title + " (saved " + saves + ", " + saveNote + restNote + ")" : title;
+\t\treturn postId == savedTask ? title + " (saved " + saves + ", " + saveNote + restNote + afterNote + ")" : postId == savedPost ? title + postNote : title;
 \t}
 
 \t/** The due date as digits, so that the title shows it as it is; `none` for the default. */
@@ -312,6 +352,15 @@ EXPECTED_REGISTERED = {
     # and the WP_REST_Request).
     "noteSave": [10, 3],
     "noteRestSave": [10, 3],
+    # PostTypes.afterSave is wp_after_insert_post, which WordPress fires for every post type: the adapter
+    # takes the post ID, the WP_Post, whose type it checks, and the update flag.
+    "noteAfterSave": [10, 3],
+    "notePostSave": [10, 3],
+    # A callback that takes nothing: its adapter still takes the WP_Post, the second argument.
+    "countAfterSave": [9, 2],
+    # CoreHooks.wpAfterInsertPost passes its callback the post ID of every post type.
+    "countAnySave": [9, 1],
+    "afterSaveOnTypeHooks": False,
     # The filter that leaves an unchanged value of estimate, the one field with an auth capability, out of a
     # REST update takes rest_pre_insert_<type>'s two arguments.
     "restUnchanged": [10, 2],
@@ -573,12 +622,59 @@ PLAN_TAMPERING = (
     ),
     # countSave also on rest_after_insert_<type>, where the post ID is the WP_Post's: its one adapter cannot serve both.
     (
-        '"hook":"the_title","kind":"filter","priority":10}]',
-        '"hook":"the_title","kind":"filter","priority":10},{"callback":{"className":"task.board.Tasks","endColumn":3,"endLine":22,'
-        '"methodName":"countSave","parameters":[{"name":"postId","type":"Int"}],"returnType":"Void","settings":[],'
-        '"sourcePath":"src/task/board/Tasks.hx","startColumn":2,"startLine":19},"hook":"rest_after_insert_task_board_task",'
-        '"kind":"action","priority":10}]',
+        '"hook":"the_title","kind":"filter","postType":null,"priority":10}]',
+        '"hook":"the_title","kind":"filter","postType":null,"priority":10},{"callback":{"className":"task.board.Tasks","endColumn":3,'
+        '"endLine":27,"methodName":"countSave","parameters":[{"name":"postId","type":"Int"}],"returnType":"Void","settings":[],'
+        '"sourcePath":"src/task/board/Tasks.hx","startColumn":2,"startLine":24},"hook":"rest_after_insert_task_board_task",'
+        '"kind":"action","postType":null,"priority":10}]',
         "plugin hook callback task.board.Tasks.countSave is registered on hooks that pass its parameters from different places",
+    ),
+    # A registration of PostTypes.afterSave runs its callback only for posts of the post type it records, on
+    # wp_after_insert_post, which WordPress fires for every post type: a post type that is not the plugin's, post
+    # or page, a post type on another hook, and none all fail.
+    (
+        '"postType":"task_board_task"',
+        '"postType":"shop_order"',
+        "plugin hook wp_after_insert_post runs task.board.Tasks.countAfterSave for posts of shop_order, which is not a post type "
+        "of the plugin, post or page",
+    ),
+    (
+        '"hook":"wp_after_insert_post","kind":"action","postType":"post"',
+        '"hook":"save_post_post","kind":"action","postType":"post"',
+        "plugin hook save_post_post names a post type, which only a registration of PostTypes.afterSave on wp_after_insert_post does",
+    ),
+    # Without its post type, the callback is checked against CoreHooks.wpAfterInsertPost's contract, which passes the
+    # post ID alone.
+    (
+        '"postType":"post"',
+        '"postType":null',
+        "plugin hook callback task.board.Tasks.notePostSave does not accept a valid argument prefix of wp_after_insert_post",
+    ),
+    # A registration of a post type is an action; its callback runs for one post type only, and is no lifecycle
+    # callback, whose adapter would wait for the post that activation does not pass; and no contract may hold the
+    # WP_Post whose type the adapter checks.
+    (
+        '"kind":"action","postType":"post"',
+        '"kind":"filter","postType":"post"',
+        "plugin hook wp_after_insert_post of a post type is a filter, not an action",
+    ),
+    (
+        '"methodName":"notePostSave"',
+        '"methodName":"noteAfterSave"',
+        "plugin hook callback task.board.Tasks.noteAfterSave is registered on hooks that pass its parameters from different places",
+    ),
+    (
+        '"activate":null',
+        '"activate":{"className":"task.board.Tasks","endColumn":3,"endLine":44,"methodName":"countAfterSave","parameters":[],'
+        '"returnType":"Void","settings":[],"sourcePath":"src/task/board/Tasks.hx","startColumn":2,"startLine":42}',
+        "plugin activation callback task.board.Tasks.countAfterSave is also a callback of PostTypes.afterSave, whose generated PHP "
+        "runs it only with the post that wp_after_insert_post passes",
+    ),
+    (
+        '{"name":"request","type":"Skipped"}',
+        '{"name":"request","type":"PostOfType"}',
+        "plugin hook contract rest_after_insert_task_board_task passes an argument that no callback takes, but is not the contract "
+        "of a saved post",
     ),
     # PHP method names ignore case: dUe would share the generated methods of due.
     (
@@ -662,6 +758,23 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
     quality = next(event for event in events if event.get("stage") == "format-and-static-check" and event.get("event") == "stage-completed")
     require(quality["status"] == "passed", f"generated PHP quality gate did not pass: {quality!r}")
     plugin = project / "build/wordpress" / SLUG
+    summary = json.loads((plugin.parent / ".wphx/plugin-plan.json").read_text(encoding="utf-8"))
+    after_insert = [
+        (hook["callback"]["methodName"], hook["postType"], hook["priority"], hook["acceptedArgs"])
+        for hook in summary["hooks"]
+        if hook["hook"] == "wp_after_insert_post"
+    ]
+    require(
+        after_insert
+        == [
+            ("countAfterSave", POST_TYPE, 9, 2),
+            ("noteAfterSave", POST_TYPE, 10, 3),
+            ("notePostSave", "post", 10, 3),
+            ("countAnySave", None, 9, 1),
+        ]
+        and all(hook["postType"] is None for hook in summary["hooks"] if hook["hook"] != "wp_after_insert_post"),
+        f"the published plan summary shows the wp_after_insert_post registrations as {after_insert!r}",
+    )
     # The generated PHP itself is checked by its reviewed copy and against
     # stand-ins in test-project-api.py; this lane checks what WordPress does with it.
     reject_tampered_plans(cli, project)
@@ -816,8 +929,10 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
         and created["meta"] == meta("2026-12-31", True, 1)
         and (created[TOPIC], created[LABEL]) == ([quarterly["id"]], [urgent["id"]])
         # save_post_<type> runs before the REST API writes the meta, rest_after_insert_<type> after it,
-        # and after the terms.
-        and created["title"]["rendered"] == "Write the report (saved 1, update false, due none; rest create true, due 20261231, topics 1)",
+        # and after the terms, and wp_after_insert_post once, after both.
+        and created["title"]["rendered"]
+        == "Write the report (saved 1, update false, due none; rest create true, due 20261231, topics 1; after 1, update false, due "
+        "20261231, topics 1)",
         f"create answered {status}: {created!r}",
     )
     task = f"{collection}/{created['id']}"
@@ -826,11 +941,27 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
         status == 200 and (read[TOPIC], read[LABEL], read["title"]["rendered"]) == ([quarterly["id"]], [urgent["id"]], "Write the report"),
         f"the task's terms read back as {read!r}",
     )
-    # Core's posts have the topics, not the labels, and no save callback.
+    # Core's posts have the topics, not the labels, and no callback of the task's save actions: wp_after_insert_post
+    # runs the post's callback, and not the task's.
     status, post = rest(base_url, "POST", "/wp/v2/posts", users["editor"], {"title": "Quarterly numbers", "status": "publish", TOPIC: [reports["id"]]})
     require(
-        status == 201 and post[TOPIC] == [reports["id"]] and LABEL not in post and post["title"]["rendered"] == "Quarterly numbers",
+        status == 201
+        and post[TOPIC] == [reports["id"]]
+        and LABEL not in post
+        and post["title"]["rendered"] == "Quarterly numbers (post update false, task after-saves 0, any saves 1)",
         f"the post with a topic answered {status}: {post!r}",
+    )
+    # An update of a post saves a revision first, on wp_after_insert_post itself (wp_save_post_revision_on_insert at
+    # priority 9), which fires the action again for the revision: the callback of every post type runs twice, and the
+    # post's callback once.
+    status, revised = rest(base_url, "POST", f"/wp/v2/posts/{post['id']}", users["editor"], {"title": "Quarterly numbers, revised"})
+    revisions_status, revisions = rest(base_url, "GET", f"/wp/v2/posts/{post['id']}/revisions", users["editor"])
+    require(
+        status == 200
+        and revised["title"]["rendered"] == "Quarterly numbers, revised (post update true, task after-saves 0, any saves 2)"
+        and revisions_status == 200
+        and [revision["title"]["rendered"] for revision in revisions] == ["Quarterly numbers, revised"],
+        f"the post's update answered {status}: {revised!r}, revisions {revisions_status}: {revisions!r}",
     )
     observed.update({"created": 201, "post": 201})
     # A value needs edit_post on the post and, for estimate, manage_options.
@@ -898,9 +1029,12 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     )
     status, edited = rest(base_url, "POST", task, users["editor"], {"meta": {"_task_board_done": False, "_task_board_due": "2027-01-02"}})
     require(status == 200 and edited["meta"] == meta("2027-01-02", False, 1), f"the editor's write answered {status}: {edited!r}")
-    # An update: save_post_<type> sees the stored due date, rest_after_insert_<type> the one the request wrote.
+    # An update: save_post_<type> sees the stored due date, rest_after_insert_<type> and wp_after_insert_post the one
+    # the request wrote.
     require(
-        edited["title"]["rendered"] == "Write the report (saved 1, update true, due 20261231; rest create false, due 20270102, topics 1)",
+        edited["title"]["rendered"]
+        == "Write the report (saved 1, update true, due 20261231; rest create false, due 20270102, topics 1; after 1, update true, due "
+        "20270102, topics 1)",
         f"the editor's write showed the save callbacks as {edited['title']['rendered']!r}",
     )
     # What the block editor sends for a change of done: every meta value of the
@@ -988,15 +1122,22 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
             f"the footer's {new_path} link answered {status} without the screen that adds one: {html[title : title + 200]!r}",
         )
 
-    # A save from PHP: save_post_<type> runs, with the meta that wp_insert_post wrote before it, and
-    # rest_after_insert_<type> does not. Add New's auto-draft is a create, which Posts.find does not read.
+    # A save from PHP: save_post_<type> and wp_after_insert_post run, with the meta that wp_insert_post wrote
+    # before them, and rest_after_insert_<type> does not. Add New's auto-draft is a create, which Posts.find does not
+    # read. A core post saved from PHP runs the post's callback and not the task's.
     saved = site.php(PROBE, "phpsave", str(users["administrator"]["id"]))
     require(
         saved
         == {
-            "created": "Imported (saved 1, update false, due 20270301)",
-            "updated": "Imported again (saved 2, update true, due 20270301)",
-            "autoDraft": ["auto-draft", "Auto Draft (saved 3, update false, due unreadable)"],
+            "created": "Imported (saved 1, update false, due 20270301; after 1, update false, due 20270301, topics 0)",
+            "updated": "Imported again (saved 2, update true, due 20270301; after 2, update true, due 20270301, topics 0)",
+            "autoDraft": [
+                "auto-draft",
+                "Auto Draft (saved 3, update false, due unreadable; after 3, update false, due unreadable, topics -1)",
+            ],
+            # Four saves in this request: the task's create and update, the auto-draft and the post. The task type does
+            # not support revisions, so its update saves no revision on the same action.
+            "post": "Imported post (post update false, task after-saves 3, any saves 4)",
         },
         f"a save from PHP showed the save callbacks as {saved!r}",
     )

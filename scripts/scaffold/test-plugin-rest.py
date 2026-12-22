@@ -773,7 +773,7 @@ HOOK_TAMPERING = (
     (
         '"parameters":[{"name":"todoId","type":"Int"},{"name":"done","type":"Bool"}]',
         '"parameters":[{"name":"todoId","type":"Int"},{"name":"done","type":"ServerMarkup"}]',
-        "plugin hook contract parameter type must be String, Int, Bool, Skipped, or PostId",
+        "plugin hook contract parameter type must be String, Int, Bool, Skipped, PostId, or PostOfType",
     ),
     (
         '"kind":"filter","parameters":[{"name":"title","type":"String"},{"name":"todoId","type":"Int"}]',
