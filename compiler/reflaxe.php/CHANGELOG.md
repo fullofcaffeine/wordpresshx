@@ -43,6 +43,12 @@ has been authorized.
   the object that reads no unset field: make that method static, or call it
   after all the fields have their values.
 - Two parameters with one name are an error at the parameter, not a crash.
+- Fixed wrong output: `Sys.println(1 + count)` joined the two numbers as text,
+  so it printed `12` for `count` 2 where Haxe prints `3`. The type of a `+` now
+  decides whether it adds or joins, and `Sys.println` prints any accepted `Int`
+  value, such as `Sys.println(count)`. An `Int` in one branch of a printed
+  conditional or switch whose other branch is text, and a `+` that Haxe types as
+  `Dynamic`, are refused; both could be joined as text before.
 - A method with an empty body has no blank line in the PHP.
 - A `String` closure that captures a local that changes is refused at the
   closure. PHP copies a captured value, and Haxe shares it.
