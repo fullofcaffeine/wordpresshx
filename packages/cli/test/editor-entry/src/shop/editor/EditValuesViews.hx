@@ -14,7 +14,13 @@ import wordpress.hx.gutenberg.components.Button;
 	`EditAttributes.set` and in a template: literals, a typed local, a local
 	function whose parameter takes the attribute's type from the call, the
 	result of a function given an enum constructor, a field of a nested
-	record, a conditional, arithmetic, a type check, and arrays.
+	record, a conditional, arithmetic, a type check, and arrays. The check
+	also reads the values that a value ends with: type checks of typed
+	values, the branches of a conditional, the cases of a switch, the last
+	value of a block, both sides of `??`, and each item of an array literal
+	or comprehension; a local that the condition compares with null is not
+	null in its branch; a field of a local function's parameter takes its
+	type from the call; and `Std.parseFloat`, which Haxe inlines, is a Float.
 **/
 final class EditValuesViews {
 	static final LAYOUT = {grid: {columns: 3}};
@@ -22,6 +28,8 @@ final class EditValuesViews {
 	public static function deck(props:EditProps<Deck>):BrowserNode {
 		final quiet = "quiet";
 		final retone = tone -> EditAttributes.set(props, {tone: tone});
+		final picked:Null<String> = props.attributes.framed ? null : quiet;
+		final pick = choice -> EditAttributes.set(props, {tone: choice.label});
 		return <div {...BlockProps.edit({className: "deck"})}>
 			<Button onClick={_ -> EditAttributes.set(props, {tone: "loud", columns: 2, framed: true})}>Loud</Button>
 			<Button onClick={_ -> EditAttributes.set(props, {tone: quiet, columns: LAYOUT.grid.columns})}>Quiet</Button>
@@ -31,8 +39,26 @@ final class EditValuesViews {
 				tone: ("plain" : String)
 			})}>Wider</Button>
 			<Button onClick={_ -> EditAttributes.set(props, attributes -> attributes.framed, !props.attributes.framed)}>Frame</Button>
+			<Button onClick={_ -> EditAttributes.set(props, {
+				tone: props.attributes.framed ? ("framed" : String) : switch props.attributes.columns {
+					case 1: "solo";
+					case _: quiet;
+				},
+				columns: {
+					final wider = props.attributes.columns + 1;
+					(wider : Int);
+				}
+			})}>Retone</Button>
+			<Button onClick={_ -> EditAttributes.set(props, {tone: picked ?? "plain"})}>Pick</Button>
+			<Button onClick={_ -> EditAttributes.set(props, attributes -> attributes.tone, picked != null ? picked : quiet)}>Keep</Button>
+			<Button onClick={_ -> pick({label: "chosen"})}>Choose</Button>
 			<div {...InnerBlocksProps.edit(props, {className: "deck__notes"}, {
-				template: [Template.block(Note, {text: toneOf(Plain)}), Template.block(Note, {text: quiet})]
+				template: [
+					Template.block(Note, {text: toneOf(Plain)}),
+					Template.block(Note, {text: quiet}),
+					Template.block(Note, {text: ("first" : String)}),
+					Template.block(Note, {text: picked ?? "last"})
+				]
 			})} />
 		</div>;
 	}
@@ -50,6 +76,12 @@ final class EditValuesViews {
 				marks: props.attributes.marks.concat([props.attributes.offset]),
 				offset: -props.attributes.offset
 			})}>Mark</Button>
+			<Button onClick={_ -> EditAttributes.set(props, {
+				marks: [1, (props.attributes.offset : Int), props.attributes.open ? 2 : 3],
+				ratio: (props.attributes.offset : Float)
+			})}>Reset</Button>
+			<Button onClick={_ -> EditAttributes.set(props, {marks: [for (mark in props.attributes.marks) mark + props.attributes.offset]})}>Shift</Button>
+			<Button onClick={_ -> EditAttributes.set(props, {ratio: Std.parseFloat(Std.string(props.attributes.offset))})}>Parse</Button>
 		</div>;
 	}
 

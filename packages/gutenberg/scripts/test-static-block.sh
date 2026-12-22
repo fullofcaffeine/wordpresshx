@@ -311,6 +311,33 @@ expect_compile_failure update_not_literal "test-negative-static-block/update_not
 expect_compile_failure update_null "test-negative-static-block/update_null/Main.hx:14: characters 104-108 : WPX6103: attribute message expects String, found null."
 expect_compile_failure update_dynamic_value "test-negative-static-block/update_dynamic_value/Main.hx:14: characters 89-110 : WPX6103: attribute message expects String, found Dynamic."
 expect_compile_failure update_abstract_conversion "test-negative-static-block/update_abstract_conversion/Main.hx:25: characters 89-101 : WPX6103: attribute message expects String, found Label."
+# The same values where the value ends with them: a type check, (x : T),
+# types as T, and a conditional, a switch or a block takes the type of one
+# value, so each value it can end with is checked, and each item of an array
+# literal or an array comprehension.
+expect_compile_failure update_checked_null "test-negative-static-block/update_checked_null/Main.hx:14: characters 105-109 : WPX6103: attribute message expects String, found null."
+expect_compile_failure update_checked_dynamic_value "test-negative-static-block/update_checked_dynamic_value/Main.hx:14: characters 90-111 : WPX6103: attribute message expects String, found Dynamic."
+expect_compile_failure update_checked_meta "test-negative-static-block/update_checked_meta/Main.hx:14: characters 98-119 : WPX6103: attribute message expects String, found Dynamic."
+expect_compile_failure update_checked_selector "test-negative-static-block/update_checked_selector/Main.hx:14: characters 115-119 : WPX6103: attribute message expects String, found null."
+expect_compile_failure update_checked_abstract "test-negative-static-block/update_checked_abstract/Main.hx:25: characters 90-102 : WPX6103: attribute message expects String, found Label."
+expect_compile_failure update_checked_branch "test-negative-static-block/update_checked_branch/Main.hx:14: characters 108-129 : WPX6103: attribute message expects String, found Dynamic."
+expect_compile_failure update_checked_case "test-negative-static-block/update_checked_case/Main.hx:14: characters 128-149 : WPX6103: attribute message expects String, found Dynamic."
+expect_compile_failure update_checked_block "test-negative-static-block/update_checked_block/Main.hx:14: characters 129-150 : WPX6103: attribute message expects String, found Dynamic."
+expect_compile_failure update_branch_dynamic_value "test-negative-static-block/update_branch_dynamic_value/Main.hx:14: characters 102-123 : WPX6103: attribute message expects String, found Dynamic."
+expect_compile_failure update_array_item_null "test-negative-static-block/update_array_item_null/Main.hx:22: characters 102-106 : WPX6103: an item of attribute tags expects String, found null."
+expect_compile_failure update_comprehension_item "test-negative-static-block/update_comprehension_item/Main.hx:22: characters 120-140 : WPX6103: an item of attribute tags expects String, found Dynamic."
+# `??` takes its right side where the left is null, so only a null on the
+# right is refused; a value of unknown type takes the type the call expects;
+# an inline @:to conversion is refused like a call; Array<Null<String>> may
+# hold null items (the fixture's [1, 2] for an Array<Float> is accepted).
+expect_compile_failure update_null_coalescing "test-negative-static-block/update_null_coalescing/Main.hx:14: characters 120-124 : WPX6103: attribute message expects String, found null."
+expect_compile_failure update_unknown_type "test-negative-static-block/update_unknown_type/Main.hx:14: characters 89-94 : WPX6103: attribute message expects String, found a value of unknown type."
+expect_compile_failure update_checked_inline_conversion "test-negative-static-block/update_checked_inline_conversion/Main.hx:25: characters 90-102 : WPX6103: attribute message expects String, found Label."
+expect_compile_failure update_nullable_items "test-negative-static-block/update_nullable_items/Main.hx:27: characters 99-104 : WPX6103: attribute tags expects Array<String>, found Array<Null<String>>."
+# A local that the value declares with a value of unknown type, and an array
+# that a block fills without an array comprehension, are checked by type.
+expect_compile_failure update_unknown_local "test-negative-static-block/update_unknown_local/Main.hx:14: characters 111-116 : WPX6103: attribute message expects String, found a value of unknown type."
+expect_compile_failure update_block_array "test-negative-static-block/update_block_array/Main.hx:22: characters 130-139 : WPX6103: attribute tags expects Array<String>, found Array<Null<String>>."
 # The editor would store a Haxe enum value instead of its @:wpValue string.
 expect_compile_failure update_enum_attribute "test-negative-static-block/update_enum_attribute/Main.hx:22: characters 83-90 : WPX6106: EditAttributes.set cannot write the enum attribute tone yet: the editor would store the Haxe enum value, not its @:wpValue string."
 
