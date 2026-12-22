@@ -69,12 +69,12 @@ Each row names a check that sends the hostile case to generated code in WordPres
 
 The generated adapters check types, not lengths: a plugin that must limit a text's length does so in its own callback, as Recipe Cards does for its footer.
 
-CI scans the full Git history for secrets. It also checks dependencies against known advisories:
+CI scans the full Git history for secrets, and the ZIPs of the three example plugins and the Quiet Press theme as `wphx build` writes them (`scripts/security/scan-built-zips.py`). It does not scan the ZIPs of the other test projects, and `wphx build` does not scan a project's own ZIP: [what a ZIP takes from a project](packages/cli/README.md#what-a-zip-takes-from-your-project) says where a secret could come from. CI also checks dependencies against known advisories:
 
 - npm: `scripts/ci/check-advisories.py` runs `npm audit` on every committed `package-lock.json` and fails on a high or critical advisory that [the reviewed list](docs/security/wp70-build-tool-advisories.md) does not accept for that lock file and package. A pull request audits the lock files it changes, or all of them when it changes that list or the script; a run on `main` audits all of them. There is no scheduled run, so a new advisory goes unnoticed while `main` is quiet.
 - Composer: `scripts/php-quality/install.sh`, which CI runs on `main` and in every pull request that changes a lock file, runs `composer audit` on the one lock file, `tooling/php-quality/composer.lock`, and fails when it reports a vulnerable or abandoned package.
 
-Moderate and low npm advisories do not fail CI. CI does not scan container images or Haxe libraries for known vulnerabilities, and it does not scan built ZIPs for secrets.
+Moderate and low npm advisories do not fail CI. CI does not scan container images or Haxe libraries for known vulnerabilities.
 
 A change to one of these boundaries, to `compiler/`, to the private PHP runtime, or to a pinned dependency, action or image gets a security review separate from its implementation. [ADR-019](docs/adr/019-security-and-unsafe-boundary-governance.md) adds the triggers for code that leaves the typed Haxe surface.
 

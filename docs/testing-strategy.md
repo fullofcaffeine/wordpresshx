@@ -477,6 +477,11 @@ and a changed settings form. On PHP 7.4 a copy of the ZIP without the
 protections shows that each of these checks fails. `SECURITY.md` lists which
 test covers each trust boundary. `python3 scripts/examples/test-first-vertical.py
 --php-floor <recipe-cards.zip>` runs only that part.
+Both checks, and the theme's `scripts/scaffold/test-theme.py`, first scan the
+ZIPs they install for secrets with `scripts/security/scan-built-zips.py`, so
+they need the pinned gitleaks. `scripts/security/test-scan-built-zips.py`, in
+the security job, plants made-up keys in small ZIPs and checks that each is
+reported.
 `bash scripts/examples/test-quick-start.sh` runs the root README's quick start
 on the same example: the documented CLI build and `npm link`, `wphx build`,
 and `wphx dev` until its ready line, one public route over HTTP, and a clean
