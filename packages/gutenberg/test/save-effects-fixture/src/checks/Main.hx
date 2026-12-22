@@ -2,6 +2,7 @@ package checks;
 
 import sdk061.fixture.CalloutAttributes;
 import sdk061.fixture.CalloutBlock;
+import sdk061.fixture.LegacyCalloutAttributes;
 import wordpress.hx.gutenberg.block.BlockCategory;
 import wordpress.hx.gutenberg.block.SaveProps;
 import wordpress.hx.gutenberg.block.StaticBlock;
@@ -11,8 +12,8 @@ import wordpress.hx.gutenberg.browser.BrowserNode;
 	Save views that the effect check must admit, each beside a case that it
 	refuses: an override of an abstract method, a list type that names itself,
 	a helper that fills an array its caller made, an `@:arrayAccess` write on
-	an array the call made, and a save view written in place that calls a
-	macro, which the builder expands once.
+	an array the call made, and a save view and a migration written in place
+	that call a macro, which the builder expands once.
 **/
 final class Main {
 	static final CHAIN:Link = {label: "first", next: {label: "second", next: null}};
@@ -39,7 +40,14 @@ final class Main {
 			title: "Save effect checks",
 			category: BlockCategory.Text,
 			edit: CalloutBlock.edit,
-			save: (props:SaveProps<CalloutAttributes>) -> view(props, Once.label())
+			save: (props:SaveProps<CalloutAttributes>) -> view(props, Once.label()),
+			deprecations: [
+				StaticBlock.deprecated(LegacyCalloutAttributes, {
+					version: "0.9.0",
+					save: CalloutBlock.legacySave,
+					migrate: (old:LegacyCalloutAttributes) -> CalloutAttributes.migrated(OnceMigration.label(), old.text)
+				})
+			]
 		});
 	}
 }

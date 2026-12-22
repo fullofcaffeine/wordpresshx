@@ -1,0 +1,32 @@
+import sdk061.fixture.CalloutAttributes;
+import sdk061.fixture.CalloutBlock;
+import sdk061.fixture.LegacyCalloutAttributes;
+import wordpress.hx.gutenberg.block.BlockCategory;
+import wordpress.hx.gutenberg.block.StaticBlock;
+
+class Main {
+	static var checks = 0;
+
+	static function eligible(old:LegacyCalloutAttributes):Bool {
+		checks++;
+		return old.text != "";
+	}
+
+	static function main():Void {
+		StaticBlock.register(CalloutAttributes, {
+			name: "wordpresshx/eligible-effect-static-write",
+			title: "Negative fixture",
+			category: BlockCategory.Text,
+			edit: CalloutBlock.edit,
+			save: CalloutBlock.save,
+			deprecations: [
+				StaticBlock.deprecated(LegacyCalloutAttributes, {
+					version: "0.9.0",
+					save: CalloutBlock.legacySave,
+					migrate: CalloutBlock.migrate,
+					isEligible: eligible
+				})
+			]
+		});
+	}
+}

@@ -17,9 +17,22 @@ private enum SaveCode {
 	Literal(code:TypedExpr);
 }
 
-/** One save view of a block: the current one or a deprecation's. */
+/** The callbacks of a static block that the check reads. */
+private enum Role {
+	/** A save view, current or deprecated (`WPX6122`). */
+	Save;
+
+	/** A deprecation's `migrate` (`WPX6123`). */
+	Migrate;
+
+	/** A deprecation's `isEligible` (`WPX6123`). */
+	Eligible;
+}
+
+/** One callback of a block: a save view, or a deprecation's `migrate` or `isEligible`. */
 private typedef SaveRoot = {
 	final label:String;
+	final role:Role;
 	final code:SaveCode;
 }
 
@@ -86,14 +99,18 @@ private typedef Scope = {
 
 /**
 	Refuses a save view that does more than read its props and build markup
-	(`WPX6122`).
+	(`WPX6122`), and a deprecation's `migrate` or `isEligible` that does more
+	than read the old attributes (`WPX6123`).
 
 	Why: WordPress stores the markup a static block's `save` returns, and
 	checks each stored block by running `save` again and comparing. A save
 	view that writes state, or reads anything but its props and values that
 	cannot change, can return other markup the next time, and WordPress then
-	reports the block as invalid. Gutenberg documents `save` as a pure
-	function of its attributes; Haxe has no effect system to say so.
+	reports the block as invalid. WordPress runs `migrate` and `isEligible`
+	each time it loads a block stored in a deprecated form, so their results
+	must depend only on the old attributes too. Gutenberg documents these
+	callbacks as pure functions of their attributes; Haxe has no effect
+	system to say so. One check covers the three.
 
 	What: after typing, every function the save view can run is checked:
 	the functions it calls, the components it renders, the functions it
@@ -129,8 +146,6 @@ private typedef Scope = {
 	`save` reads through an unchecked conversion or reflection.
 **/
 class SaveEffects {
-	static inline final CODE = "WPX6122";
-
 	/** Functions of a class that change nothing and return the same result for the same arguments, by class path. */
 	static final PURE_STATIC = [
 		"Std.string",
@@ -282,35 +297,88 @@ class SaveEffects {
 		state between saves.
 	**/
 	public static function record(view:TypedExpr, position:Position, block:String, deprecation:Null<String>):Expr {
+		return add(view, position, Save, block, deprecation == null ? "" : ' of deprecation ${deprecation}');
+	}
+
+	/** Records the `migrate` of deprecation `version`, as `record` does a save view. */
+	public static function recordMigration(view:TypedExpr, position:Position, block:String, version:String):Expr {
+		return add(view, position, Migrate, block, ' of deprecation ${version}');
+	}
+
+	/** Records the `isEligible` of deprecation `version`, as `record` does a save view. */
+	public static function recordEligibility(view:TypedExpr, position:Position, block:String, version:String):Expr {
+		return add(view, position, Eligible, block, ' of deprecation ${version}');
+	}
+
+	static function add(view:TypedExpr, position:Position, role:Role, block:String, of:String):Expr {
 		final typed = unwrap(view);
-		final of = deprecation == null ? "" : ' of deprecation ${deprecation}';
 		final expression = {pos: position};
+		final noun = callback(role);
+		final example = switch role {
+			case Save: "save: Views.save";
+			case Migrate: "migrate: Views.migrate";
+			case Eligible: "isEligible: Views.isEligible";
+		};
 		switch typed.expr {
 			case TField(_, FStatic(owner, field)) if (owner.get().isExtern || field.get().isExtern):
-				fail(CODE,
-					'The save view `${path(owner.get())}.${field.get().name}`${of} is an extern function, whose code the compiler cannot see. Fix: Write the save view as a Haxe function.',
+				fail(code(role),
+					'The ${noun} `${path(owner.get())}.${field.get().name}`${of} is an extern function, whose code the compiler cannot see. Fix: Write the ${noun} as a Haxe function.',
 					expression.pos);
 			case TField(_, FStatic(owner, field)):
+				final name = '${path(owner.get())}.${field.get().name}';
 				switch field.get().kind {
 					case FMethod(MethDynamic):
-						fail(CODE,
-							'The save view `${path(owner.get())}.${field.get().name}`${of} is a `dynamic` function, which other code can replace. Fix: Remove `dynamic` from the function.',
+						fail(code(role),
+							'The ${noun} `${name}`${of} is a `dynamic` function, which other code can replace. Fix: Remove `dynamic` from the function.',
 							expression.pos);
 					case FMethod(_):
-						roots.push({label: 'The save view `${path(owner.get())}.${field.get().name}`${of}', code: StaticFunction(owner, field)});
+						roots.push({label: 'The ${noun} `${name}`${of}', role: role, code: StaticFunction(owner, field)});
 					case FVar(_, _):
-						fail(CODE,
-							'The save view${of} of `${block}` is the static field `${path(owner.get())}.${field.get().name}`, whose function may keep state between saves. Fix: Pass a static function by name, as `save: Views.save`.',
+						fail(code(role),
+							'The ${noun}${of} of `${block}` is the static field `${name}`, whose function may keep state between ${calls(role)}. Fix: Pass a static function by name, as `${example}`.',
 							expression.pos);
 				}
 			case TFunction(_):
-				roots.push({label: 'The save view${of} of `${block}`', code: Literal(typed)});
+				roots.push({label: 'The ${noun}${of} of `${block}`', role: role, code: Literal(typed)});
 			case _:
-				fail(CODE,
-					'The save view${of} of `${block}` is not a static function or a function written in place, so the compiler cannot see the code that runs. Fix: Pass a static function by name, as `save: Views.save`.',
+				fail(code(role),
+					'The ${noun}${of} of `${block}` is not a static function or a function written in place, so the compiler cannot see the code that runs. Fix: Pass a static function by name, as `${example}`.',
 					expression.pos);
 		}
 		return Context.storeTypedExpr(view);
+	}
+
+	static function code(role:Role):String {
+		return switch role {
+			case Save: "WPX6122";
+			case Migrate | Eligible: "WPX6123";
+		};
+	}
+
+	/** The callback as the errors name it. */
+	static function callback(role:Role):String {
+		return switch role {
+			case Save: "save view";
+			case Migrate: "migration";
+			case Eligible: "`isEligible` function";
+		};
+	}
+
+	/** How often WordPress runs the callback, for state kept between runs. */
+	static function calls(role:Role):String {
+		return switch role {
+			case Save: "saves";
+			case Migrate | Eligible: "calls";
+		};
+	}
+
+	/** Why the callback may only read its input. */
+	static function reason(role:Role):String {
+		return switch role {
+			case Save: "WordPress runs a save view again to check each stored block, so it may only read its props and build markup.";
+			case Migrate: "WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes.";
+			case Eligible: "WordPress runs it each time it loads the block, so its answer may depend only on the old attributes.";
+		};
 	}
 
 	/** After typing: checks every recorded save view, in registration order. */
@@ -329,8 +397,8 @@ class SaveEffects {
 				case StaticFunction(owner, field):
 					final body = field.get().expr();
 					if (body == null) {
-						fail(CODE,
-							'${root.label} has no code that the compiler can see. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Write the save view as a Haxe function.',
+						fail(code(root.role),
+							'${root.label} has no code that the compiler can see. ${reason(root.role)} Fix: Write the ${callback(root.role)} as a Haxe function.',
 							field.get().pos);
 					} else {
 						walkFunction(body, false, owner.get(), [], []);
@@ -351,7 +419,7 @@ class SaveEffects {
 	}
 
 	static function report(effect:Effect, scope:Scope, position:Position):Void {
-		fail(CODE, message(effect, scope), position);
+		fail(code(current == null ? Save : current.role), message(effect, scope), position);
 	}
 
 	/**
@@ -364,19 +432,28 @@ class SaveEffects {
 		compile, before any output is written.
 	**/
 	static function defer(effect:Effect, scope:Scope, position:Position):Void {
-		deferred.push({message: CODE + ": " + message(effect, scope), position: position});
+		deferred.push({message: code(current == null ? Save : current.role) + ": " + message(effect, scope), position: position});
 	}
 
 	static function message(effect:Effect, scope:Scope):String {
 		final root = current;
+		final role = root == null ? Save : root.role;
 		final label = root == null ? "A save view" : root.label;
 		final chain = scope.hops.join("");
-		final found = describe(effect);
-		return
-			'${label} ${chain}${found.what}. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: ${found.fix}';
+		final found = describe(effect, role);
+		// What a save view keeps in an attribute that the edit view sets, a migration or isEligible derives from the old attributes.
+		final fix = switch [role, effect] {
+			case [
+				Migrate | Eligible,
+				WritesStatic(_) | Random | Clock | Approximate(_) | Hook(_) | Store(_) | Hidden(_) | JavaScript
+			]:
+				"Compute the result from the old attributes only.";
+			case _: found.fix;
+		};
+		return '${label} ${chain}${found.what}. ${reason(role)} Fix: ${fix}';
 	}
 
-	static function describe(effect:Effect):{final what:String; final fix:String;} {
+	static function describe(effect:Effect, role:Role):{final what:String; final fix:String;} {
 		return switch effect {
 			case WritesStatic(name):
 				{what: 'writes the static field `${name}`', fix: "Keep the value in a block attribute that the edit view sets."};
@@ -385,7 +462,7 @@ class SaveEffects {
 			case ReadsOuterVariable(name):
 				{
 					what: 'reads the variable `${name}`, which code outside the function can change',
-					fix: "Write the save view as a static function, and read the value from `props.attributes`."
+					fix: role == Save ? "Write the save view as a static function, and read the value from `props.attributes`." : "Write it as a static function, and read the value from the old attributes."
 				};
 			case ChangesShared(action):
 				{what: '${action} that it did not make', fix: "Change a copy made in the function, such as `values.copy()`."};
@@ -400,7 +477,10 @@ class SaveEffects {
 					fix: "Give it a type that cannot change, such as `haxe.ds.ReadOnlyArray<String>` for an array."
 				};
 			case ReadsStaticFunction(name):
-				{what: 'calls the function that the static field `${name}` holds, which may keep state between saves', fix: "Call a static function by name."};
+				{
+					what: 'calls the function that the static field `${name}` holds, which may keep state between ${calls(role)}',
+					fix: "Call a static function by name."
+				};
 			case Random:
 				{what: "calls `Math.random`", fix: "Choose the value in the edit view and keep it in a block attribute."};
 			case Clock:

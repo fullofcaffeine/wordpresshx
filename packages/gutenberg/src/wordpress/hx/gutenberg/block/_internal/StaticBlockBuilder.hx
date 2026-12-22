@@ -234,14 +234,20 @@ class StaticBlockBuilder {
 			}
 			versions.set(version, true);
 			final written = fields.get("save");
-			final migrate = fields.get("migrate");
-			final isEligible = fields.get("isEligible");
+			final writtenMigrate = fields.get("migrate");
+			final writtenEligibility = fields.get("isEligible");
+			// Each callback is typed once: the effect check reads this code, and the registration runs it.
 			final typedSave = Context.typeExpr(written);
 			validateViewType(typedSave.t, written.pos, "wordpress.hx.gutenberg.block.SaveProps", oldOwner, "deprecated save", "WPX6115");
 			final save = SaveEffects.record(typedSave, written.pos, block, version);
-			validateMigration(migrate, oldOwner, currentOwner);
-			if (isEligible != null) {
-				validateEligibility(isEligible, oldOwner);
+			final typedMigrate = Context.typeExpr(writtenMigrate);
+			validateMigration(typedMigrate.t, writtenMigrate.pos, oldOwner, currentOwner);
+			final migrate = SaveEffects.recordMigration(typedMigrate, writtenMigrate.pos, block, version);
+			var isEligible:Null<Expr> = null;
+			if (writtenEligibility != null) {
+				final typedEligibility = Context.typeExpr(writtenEligibility);
+				validateEligibility(typedEligibility.t, writtenEligibility.pos, oldOwner);
+				isEligible = SaveEffects.recordEligibility(typedEligibility, writtenEligibility.pos, block, version);
 			}
 			result.push({
 				version: version,
@@ -294,8 +300,9 @@ class StaticBlockBuilder {
 		}
 	}
 
-	static function validateMigration(expression:Expr, oldOwner:ClassType, currentOwner:ClassType):Void {
-		final type = Context.follow(Context.typeof(expression));
+	static function validateMigration(migrateType:Type, position:Position, oldOwner:ClassType, currentOwner:ClassType):Void {
+		final expression = {pos: position};
+		final type = Context.follow(migrateType);
 		switch type {
 			case TFun(arguments, result) if (arguments.length == 1):
 				if (!sameOwner(arguments[0].t, oldOwner) || !sameOwner(result, currentOwner)) {
@@ -307,8 +314,9 @@ class StaticBlockBuilder {
 		}
 	}
 
-	static function validateEligibility(expression:Expr, oldOwner:ClassType):Void {
-		final type = Context.follow(Context.typeof(expression));
+	static function validateEligibility(eligibilityType:Type, position:Position, oldOwner:ClassType):Void {
+		final expression = {pos: position};
+		final type = Context.follow(eligibilityType);
 		switch type {
 			case TFun(arguments, result) if (arguments.length == 1):
 				if (!sameOwner(arguments[0].t, oldOwner) || !exactBool(result)) {
@@ -343,7 +351,7 @@ class StaticBlockBuilder {
 					{name: plan.name, attributesClass: plan.attributesClass, transforms: plan.transforms}
 			]);
 			checkInnerBlocks();
-			// The save views' code, with every function they reach (WPX6122).
+			// The code of the save views, migrations and isEligible functions, with every function they reach (WPX6122, WPX6123).
 			SaveEffects.check(types);
 		});
 		Context.onAfterGenerate(emitPlan);

@@ -10,7 +10,14 @@ final class Main {
 			title: "Recipe card",
 			category: BlockCategory.Text,
 			edit: RecipeViews.edit,
-			save: RecipeViews.save
+			save: RecipeViews.save,
+			deprecations: [
+				StaticBlock.deprecated(OldRecipeCard, {
+					version: "1.0.0",
+					save: Migrations.save,
+					migrate: Migrations.migrate
+				})
+			]
 		});
 	}
 }

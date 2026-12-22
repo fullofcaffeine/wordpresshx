@@ -298,6 +298,24 @@ expect_compile_failure save_effect_class_value "test-negative-static-block/save_
 expect_compile_failure save_effect_dynamic_access "test-negative-static-block/save_effect_dynamic_access/Main.hx:11: characters 3-40 : WPX6122: The save view \`Main.save\` uses the field \`[]\` of a value whose type the compiler does not know. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Give the value a type."
 expect_compile_failure save_effect_catch "test-negative-static-block/save_effect_catch/Main.hx:11: lines 11-16 : WPX6122: The save view \`Main.save\` catches an exception, whose message and moment can differ between browsers. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Check the value before using it, instead of catching the error."
 
+# A deprecation's migrate and isEligible may only read the old attributes
+# (WPX6123), by the same rules as a save view: each fixture writes, reads or
+# calls something else, also through a helper or a constructor, or changes
+# the old attributes' array.
+expect_compile_failure eligible_effect_mutable_static "test-negative-static-block/eligible_effect_mutable_static/Main.hx:11: characters 10-20 : WPX6123: The \`isEligible\` function \`Main.eligible\` of deprecation 0.9.0 reads the static variable \`Main.migrateAll\`, which other code can change. WordPress runs it each time it loads the block, so its answer may depend only on the old attributes. Fix: Make it a \`static final\` of a type that cannot change, or a block attribute."
+expect_compile_failure eligible_effect_random "test-negative-static-block/eligible_effect_random/Main.hx:9: characters 10-23 : WPX6123: The \`isEligible\` function \`Main.eligible\` of deprecation 0.9.0 calls \`Math.random\`. WordPress runs it each time it loads the block, so its answer may depend only on the old attributes. Fix: Compute the result from the old attributes only."
+expect_compile_failure eligible_effect_static_write "test-negative-static-block/eligible_effect_static_write/Main.hx:11: characters 3-11 : WPX6123: The \`isEligible\` function \`Main.eligible\` of deprecation 0.9.0 writes the static field \`Main.checks\`. WordPress runs it each time it loads the block, so its answer may depend only on the old attributes. Fix: Compute the result from the old attributes only."
+expect_compile_failure migrate_effect_browser "test-negative-static-block/migrate_effect_browser/Main.hx:9: characters 17-34 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 runs JavaScript that the compiler cannot see, such as \`js.Browser\` or \`js.Syntax\`. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Compute the result from the old attributes only."
+expect_compile_failure migrate_effect_captured_write "test-negative-static-block/migrate_effect_captured_write/Main.hx:21: characters 7-13 : WPX6123: The migration of deprecation 0.9.0 of \`wordpresshx/migrate-effect-captured-write\` writes the variable \`seen\`, which lives outside the function. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Declare the variable inside the function."
+expect_compile_failure migrate_effect_changes_old "test-negative-static-block/migrate_effect_changes_old/Main.hx:22: characters 3-77 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 calls \`Array.sort\` on an array that it did not make. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Change a copy made in the function, such as \`values.copy()\`."
+expect_compile_failure migrate_effect_clock "test-negative-static-block/migrate_effect_clock/Main.hx:9: characters 37-47 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 reads the clock or the time zone (\`Date\`). WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Compute the result from the old attributes only."
+expect_compile_failure migrate_effect_constructor "test-negative-static-block/migrate_effect_constructor/Counted.hx:7: characters 3-9 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 makes a \`Counted\`, whose constructor writes the static field \`Counted.made\`. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Compute the result from the old attributes only."
+expect_compile_failure migrate_effect_helper "test-negative-static-block/migrate_effect_helper/Labels.hx:5: characters 3-11 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 calls \`Labels.next\`, which writes the static field \`Labels.issued\`. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Compute the result from the old attributes only."
+expect_compile_failure migrate_effect_not_function "test-negative-static-block/migrate_effect_not_function/Main.hx:24: characters 15-28 : WPX6123: The migration of deprecation 0.9.0 of \`wordpresshx/migrate-effect-not-function\` is not a static function or a function written in place, so the compiler cannot see the code that runs. Fix: Pass a static function by name, as \`migrate: Views.migrate\`."
+expect_compile_failure migrate_effect_random "test-negative-static-block/migrate_effect_random/Main.hx:9: characters 37-50 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 calls \`Math.random\`. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Compute the result from the old attributes only."
+expect_compile_failure migrate_effect_static_write "test-negative-static-block/migrate_effect_static_write/Main.hx:11: characters 3-15 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 writes the static field \`Main.migrations\`. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Compute the result from the old attributes only."
+expect_compile_failure migrate_effect_trace "test-negative-static-block/migrate_effect_trace/Main.hx:9: characters 3-8 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 calls \`trace\`. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Remove the \`trace\` call."
+
 # EditAttributes.set with an object literal checks each field like the
 # selector form; each diagnostic is pinned to the line and columns it names.
 expect_compile_failure update_unknown_field "test-negative-static-block/update_unknown_field/Main.hx:14: characters 103-107 : WPX6102: sdk061.fixture.CalloutAttributes has no public attribute field mesage."
@@ -400,10 +418,10 @@ expect_weak_failure() {
 # Save views that the effect check admits, each beside a refused case: an
 # override of an abstract method, a list type that names itself, a helper
 # that fills an array its caller made, an @:arrayAccess write on an array the
-# call made, and a save view written in place that calls a macro. The
-# builder types a save view once, so the macro's first expansion is the code
-# that the check reads and the registration runs; its later expansions read
-# the clock.
+# call made, and a save view and a migration written in place that call a
+# macro. The builder types each callback once, so the macro's first
+# expansion is the code that the check reads and the registration runs; its
+# later expansions read the clock.
 checks_root="${negative_root}/save-effect-checks"
 mkdir -p "${checks_root}"
 (
@@ -423,6 +441,7 @@ mkdir -p "${checks_root}"
   exit 1
 }
 if ! grep -F 'Main.view(props, "first expansion")' "${checks_root}/checks/Main.tsx" >/dev/null \
+  || ! grep -F 'CalloutAttributes.migrated("first migration", old.text)' "${checks_root}/checks/Main.tsx" >/dev/null \
   || grep -F 'Date' "${checks_root}/checks/Main.tsx" >/dev/null; then
   echo "the registered save view is not the code that the effect check read" >&2
   exit 1
