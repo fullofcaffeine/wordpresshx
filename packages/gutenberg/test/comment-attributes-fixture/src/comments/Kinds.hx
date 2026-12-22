@@ -14,6 +14,8 @@ import comments.Tone;
 	public final ratio = 0.5;
 	public final open = false;
 	public final tone = Tone.Info;
+	public final mood = Mood.Calm;
+	public final tones:Array<Tone> = [];
 	public final tags = ["none"];
 	public final sizes = [1];
 	public final weights = [0.5];
@@ -22,4 +24,10 @@ import comments.Tone;
 	@:wpSource(wordpress.hx.gutenberg.block.AttributeSource.Text)
 	@:wpSelector(".kinds__note")
 	public final note = "";
+}
+
+/** An enum that other modules cannot name, but whose attribute they can read. */
+private enum Mood {
+	@:wpValue("calm") Calm;
+	@:wpValue("loud") Loud;
 }

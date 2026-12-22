@@ -198,11 +198,15 @@ for (const file of ownedGeneratedFiles) {
     true,
     ts.ScriptKind.TSX,
   );
+  // CommentValues checks what WordPress parsed from a block comment, so its
+  // code may hold values as `unknown`, which TypeScript lets nobody use
+  // unchecked. Its functions return concrete types; `any` is refused there too.
+  const checksUnknown = file.endsWith("/_internal/CommentValues.tsx");
   const weak = [];
   const visit = (node) => {
     if (
       node.kind === ts.SyntaxKind.AnyKeyword ||
-      node.kind === ts.SyntaxKind.UnknownKeyword
+      (node.kind === ts.SyntaxKind.UnknownKeyword && !checksUnknown)
     ) {
       weak.push(source.getLineAndCharacterOfPosition(node.getStart(source)));
     }

@@ -90,9 +90,9 @@ class CommentAttributeReads {
 					case _: [];
 				};
 				switch Context.follow(item) {
-					case TEnum(_, _):
-						// Unreachable while an array of enum values cannot have a default (WPX6019, WPX6105), which requireExplicitDefaults checks first.
-						fail("WPX6124", 'cannot read `${attribute.name}`, an array of enum values, from the block comment.', position);
+					case TEnum(reference, _):
+						final defaults = [for (value in items) defaultConstructor(attribute, value, position)];
+						call("choices", choice(comment, reference, attribute, position).concat([constructors(reference, defaults, position)]), position);
 					case other:
 						final kind = scalar(other);
 						call(kind + "s", [
@@ -102,13 +102,8 @@ class CommentAttributeReads {
 						], position);
 				}
 			case TEnum(reference, _):
-				call("choice", [
-					comment,
-					name,
-					wires(attribute, position),
-					constructors(reference.get(), attribute, position),
-					constructor(reference.get(), attribute, fallback, position)
-				], position);
+				final fallbackName = defaultConstructor(attribute, fallback, position);
+				call("choice", choice(comment, reference, attribute, position).concat([enumValue(reference, fallbackName, position)]), position);
 			case other:
 				final kind = scalar(other);
 				call(kind, [comment, name, literal(kind, fallback, position)], position);
@@ -134,37 +129,46 @@ class CommentAttributeReads {
 		return {expr: EArrayDecl(values), pos: position};
 	}
 
-	/** The `@:wpValue` strings of the enum, in the order of `constructors`. */
-	static function wires(attribute:BlockAttribute, position:Position):Expr {
-		return array([for (value in attribute.enumValues) macro @:pos(position) $v{value}], position);
-	}
-
-	static function constructors(owner:EnumType, attribute:BlockAttribute, position:Position):Expr {
-		final names = [
-			for (wire in attribute.enumValues)
-				for (constructorName => value in attribute.enumNames)
-					if (value == wire)
-						constructorName
+	/** The arguments of `choice` and `choices` before the fallback: the comment, the attribute's name, the enum's `@:wpValue` strings and their constructors. */
+	static function choice(comment:Expr, reference:Ref<EnumType>, attribute:BlockAttribute, position:Position):Array<Expr> {
+		final names = reference.get().names.filter(name -> attribute.enumNames.exists(name));
+		final wires = array([for (name in names) macro @:pos(position) $v{attribute.enumNames.get(name)}], position);
+		return [
+			comment,
+			macro @:pos(position) $v{attribute.name},
+			wires,
+			constructors(reference, names, position)
 		];
-		return array([for (constructorName in names) enumValue(owner, constructorName, position)], position);
 	}
 
-	/** The enum constructor whose `@:wpValue` string is the default `value`. */
-	static function constructor(owner:EnumType, attribute:BlockAttribute, value:JsonValue, position:Position):Expr {
-		switch value {
-			case StringValue(wire):
-				for (constructorName => candidate in attribute.enumNames) {
-					if (candidate == wire) {
-						return enumValue(owner, constructorName, position);
-					}
-				}
-			case _:
+	/** The name of the enum constructor whose `@:wpValue` string is the default `value`. */
+	static function defaultConstructor(attribute:BlockAttribute, value:JsonValue, position:Position):String {
+		for (name => wire in attribute.enumNames) {
+			if (value.match(StringValue(_ == wire => true))) {
+				return name;
+			}
 		}
 		return fail("WPX6124", 'the default of attribute `${attribute.name}` is not one of its enum values.', position);
 	}
 
-	static function enumValue(owner:EnumType, constructorName:String, position:Position):Expr {
-		return macro @:pos(position) $p{owner.module.split(".").concat([owner.name, constructorName])};
+	static function constructors(reference:Ref<EnumType>, names:Array<String>, position:Position):Expr {
+		return array([for (name in names) enumValue(reference, name, position)], position);
+	}
+
+	/**
+		The enum constructor `name`, as typed code: a path would be resolved where the
+		author reads the comment, where the enum may be private to another module or a
+		local may have the name of its package.
+	**/
+	static function enumValue(reference:Ref<EnumType>, name:String, position:Position):Expr {
+		final constructor = reference.get().constructs.get(name);
+		// Haxe types the enum itself as an AEnumStatics structure, which a macro cannot make; the constructor carries the type that is used.
+		final owner:TypedExpr = {expr: TTypeExpr(TEnumDecl(reference)), pos: position, t: TEnum(reference, [])};
+		return Context.storeTypedExpr({
+			expr: TField(owner, FEnum(reference, constructor)),
+			pos: position,
+			t: constructor.type
+		});
 	}
 
 	/** The default `value` as a Haxe literal of the attribute's type. */

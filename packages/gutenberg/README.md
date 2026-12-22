@@ -727,7 +727,7 @@ public static function isEligible(comment:CommentAttributes<OldRecipeNote>):Bool
 value when that value has the type, and the attribute's default otherwise, so
 a read does not throw. An `Int` must be a whole number within 32 bits, an enum
 value one of its `@:wpValue` strings, and every item of an array of the item
-type; an array is a copy. The compiler refuses:
+type. An array is a copy, so `isEligible` may sort it. The compiler refuses:
 
 - an `isEligible` that does not take `CommentAttributes` of the deprecation's
   own class or does not return `Bool` (`WPX6117`);

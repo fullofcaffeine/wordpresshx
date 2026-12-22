@@ -47,9 +47,13 @@ class CommentValues {
 
 	/** An enum attribute: the constructor in `values` whose `@:wpValue` string is at the same index of `wires`. */
 	public static function choice<Old, E>(comment:CommentAttributes<Old>, name:String, wires:Array<String>, values:Array<E>, fallback:E):E {
-		final wire = UnknownNarrow.string(field(comment, name));
-		final index = wire == null ? -1 : wires.indexOf(wire);
-		return index < 0 ? fallback : values[index];
+		final value = choose(field(comment, name), wires, values);
+		return value == null ? fallback : value;
+	}
+
+	/** An array of enum values, each item read as `choice` reads one. */
+	public static function choices<Old, E>(comment:CommentAttributes<Old>, name:String, wires:Array<String>, values:Array<E>, fallback:Array<E>):Array<E> {
+		return items(field(comment, name), item -> choose(item, wires, values), fallback);
 	}
 
 	public static function strings<Old>(comment:CommentAttributes<Old>, name:String, fallback:Array<String>):Array<String> {
@@ -77,6 +81,13 @@ class CommentValues {
 	static inline function field<Old>(comment:CommentAttributes<Old>, name:String):Unknown {
 		final record = UnknownNarrow.record(comment._value());
 		return record == null ? Unknown.fromBoundary(null) : record.get(name);
+	}
+
+	/** The constructor in `values` for the string `value`; nothing when it is not a string of `wires`. */
+	static inline function choose<E>(value:Unknown, wires:Array<String>, values:Array<E>):Null<E> {
+		final wire = UnknownNarrow.string(value);
+		final index = wire == null ? -1 : wires.indexOf(wire);
+		return index < 0 ? null : values[index];
 	}
 
 	/** Every item of the array `value`, checked by `item`; `fallback` when it is not an array or an item is of another type. */

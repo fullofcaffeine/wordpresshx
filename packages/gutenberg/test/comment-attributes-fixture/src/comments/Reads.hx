@@ -16,6 +16,8 @@ typedef Decoded = {
 	final ratio:Float;
 	final open:Bool;
 	final tone:String;
+	final mood:String;
+	final tones:Array<String>;
 	final tags:Array<String>;
 	final sizes:Array<Int>;
 	final weights:Array<Float>;
@@ -30,24 +32,33 @@ typedef Decoded = {
 	each kind of read.
 **/
 final class Reads {
+	/** The parameter has the name of this package, which the reads must not mistake for it. */
 	@:keep
-	public static function decode(comment:CommentAttributes<Kinds>):Decoded {
+	public static function decode(comments:CommentAttributes<Kinds>):Decoded {
 		return {
-			title: comment.title,
-			count: comment.count,
-			offset: comment.offset,
-			ratio: comment.ratio,
-			open: comment.open,
-			tone: wire(comment.tone),
-			tags: comment.tags,
-			sizes: comment.sizes,
-			weights: comment.weights,
-			flags: comment.flags
+			title: comments.title,
+			count: comments.count,
+			offset: comments.offset,
+			ratio: comments.ratio,
+			open: comments.open,
+			tone: wire(comments.tone),
+			mood: switch comments.mood {
+				case Calm: "calm";
+				case Loud: "loud";
+			},
+			tones: comments.tones.map(wire),
+			tags: comments.tags,
+			sizes: comments.sizes,
+			weights: comments.weights,
+			flags: comments.flags
 		};
 	}
 
+	/** An array that a read returns is a copy, so the effect check admits sorting it. */
 	public static function isEligible(comment:CommentAttributes<Kinds>):Bool {
-		return decode(comment).title != "untitled";
+		final tags = comment.tags;
+		tags.sort((left, right) -> left < right ? -1 : 1);
+		return tags[0] == "archived" || decode(comment).title != "untitled";
 	}
 
 	static function wire(tone:Tone):String {

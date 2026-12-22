@@ -200,6 +200,7 @@ class SaveEffects {
 		"wordpress.hx.gutenberg.block._internal.CommentValues.float",
 		"wordpress.hx.gutenberg.block._internal.CommentValues.bool",
 		"wordpress.hx.gutenberg.block._internal.CommentValues.choice",
+		"wordpress.hx.gutenberg.block._internal.CommentValues.choices",
 		"wordpress.hx.gutenberg.block._internal.CommentValues.strings",
 		"wordpress.hx.gutenberg.block._internal.CommentValues.ints",
 		"wordpress.hx.gutenberg.block._internal.CommentValues.floats",
@@ -277,7 +278,7 @@ class SaveEffects {
 		"EReg.map"
 	];
 
-	/** Methods whose result is a new array or string list. */
+	/** Functions whose result is a new array or string list. */
 	static final FRESH_RESULTS = [
 		"Array.concat",
 		"Array.copy",
@@ -285,7 +286,12 @@ class SaveEffects {
 		"Array.map",
 		"Array.slice",
 		"String.split",
-		"EReg.split"
+		"EReg.split",
+		"wordpress.hx.gutenberg.block._internal.CommentValues.choices",
+		"wordpress.hx.gutenberg.block._internal.CommentValues.strings",
+		"wordpress.hx.gutenberg.block._internal.CommentValues.ints",
+		"wordpress.hx.gutenberg.block._internal.CommentValues.floats",
+		"wordpress.hx.gutenberg.block._internal.CommentValues.bools"
 	];
 
 	/*
@@ -1263,7 +1269,8 @@ class SaveEffects {
 						case _: false;
 					};
 				} else {
-					returnsFresh(owner.get(), field.get());
+					FRESH_RESULTS.indexOf(name) >= 0 || returnsFresh(owner.get(), field.get())
+					;
 				}
 			case TCall({expr: TField(_, FInstance(owner, _, field))}, _):
 				FRESH_RESULTS.indexOf('${path(owner.get())}.${field.get().name}') >= 0;
