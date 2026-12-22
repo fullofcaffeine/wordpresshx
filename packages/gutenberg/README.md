@@ -627,14 +627,15 @@ migration or the `isEligible` function and its deprecation, as in
 where the table says to keep a value in a block attribute from the edit view,
 the fix is to compute the result from the old attributes only.
 
-What this proves, and what it does not:
+What the check covers, and what it does not:
 
-- **Proved, at compile time:** for the same props, every save view returns
-  the same markup, and for the same old attributes every `migrate` returns
-  the same attributes and every `isEligible` the same answer; none of them
-  changes anything that outlives the call. This holds provided that the
-  functions in the list above do what their specification says.
-- **Not proved:** that a save view ends (a loop that never stops is not
+- **Checked at compile time:** the compiler refuses a save view, `migrate`
+  or `isEligible` that, through any function it runs, writes state that
+  outlives the call or reads a value that can differ between runs, except
+  through the functions listed above.
+- **A gap is a bug:** a save view, `migrate` or `isEligible` that the check
+  admits but that has an effect is a bug in the check; report it.
+- **Not checked:** that a save view ends (a loop that never stops is not
   refused); that it does not throw, which WordPress reports as an invalid
   block; what the listed functions, React and `useBlockProps.save` do beyond
   their specification; and that code elsewhere does not change a value that

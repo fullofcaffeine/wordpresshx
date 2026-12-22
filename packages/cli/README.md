@@ -2944,7 +2944,7 @@ final class Site {
   compiler cannot see (`WPX6122` for a save view, `WPX6123` for `migrate` and
   `isEligible`, reported as `WPHX2002`). The Gutenberg README lists
   [what a save view may do](../gutenberg/README.md#what-a-save-view-may-do),
-  the fix for each refusal, and what the check does not prove.
+  the fix for each refusal, and what the check does not cover.
 - **The metadata.** `title`, `category` (a `BlockCategory` value, which may
   be written without its type, as `Text`), `description`, `icon`, `keywords`,
   `version`, `supports`, `styles` ([Block styles](#block-styles)),
