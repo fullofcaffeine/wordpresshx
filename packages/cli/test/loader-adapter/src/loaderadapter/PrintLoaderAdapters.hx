@@ -129,7 +129,8 @@ final class PrintLoaderAdapters {
 				uninstall: null,
 				keepDataOnUninstall: false
 			},
-			notices: []
+			notices: [],
+			adminPages: []
 		};
 		final source = PhpSourceRange.at("src/probe/Site.hx", 1, 1, 1, 2);
 		// The private runtime's classes under one prefix, as in the REST adapter test.

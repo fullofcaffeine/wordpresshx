@@ -194,6 +194,8 @@ ENTRY_5 = "Hook.action(orderPaid, Titles.notePaid, Priority.Late)"
 ROUTE = 'Rest.get("/titles/{id}", UserCan(EditPosts), Titles.show)'
 SETTINGS = "sanitize: {suffix: Titles.cleanSuffix}"
 ACTIVATE = "onActivate: Titles.activate"
+# An admin page still being written: the plugin has no markup package, and a display request checks no function.
+ADMIN_PAGE = "AdminPage.of(Titles.bracket, {capability: EditOthersPosts, load: Titles.show, actions: [Titles.cleanSuffix]})"
 NOTICE = "AdminNotice.of(Titles.missingSuffix, {type: Warning, capability: ManageOptions, screens: [Dashboard, TitleSettings]})"
 
 # `Hook.filter`'s declaration in WordPress.hx, as Haxe shows a macro's signature: the type parameter of each
@@ -241,6 +243,7 @@ OTHER_OPTIONS = {
     "taxonomies",
     "blocks",
     "editor",
+    "adminPages",
 }
 
 # A filter callback that takes no parameters in place of filterTitle: PluginErrors.FilteredValueMissing.
@@ -620,6 +623,7 @@ def check_hooks(requests: Requests, probe: Compile, plan: Path, prefix: str = ""
     the_content = ("<api>/wordpresshx/CoreHooks.hx", line_of(CORE_HOOKS, "public static final theContent:"), "theContent")
     broken = SOURCE.replace(ENTRY_2, MISTAKE)
     empty = SOURCE.replace(ENTRY_2, EMPTY_ENTRY)
+    admin = SOURCE.replace("\t\tnotices: [", f"\t\tadminPages: [{ADMIN_PAGE}],\n\t\tnotices: [")
 
     for name, offset, expected, contents in (
         (
@@ -645,6 +649,10 @@ def check_hooks(requests: Requests, probe: Compile, plan: Path, prefix: str = ""
         ("the type of the admin notice", at(NOTICE, "Warning", 3), ("Warning", "wordpresshx.NoticeType"), None),
         ("the capability of the admin notice", at(NOTICE, "ManageOptions", 3), ("ManageOptions", "wordpresshx.Capability"), None),
         ("a screen of WordPress in the admin notice", at(NOTICE, "Dashboard", 3), ("Dashboard", "wordpresshx.AdminScreen"), None),
+        ("the body of an admin page", at(ADMIN_PAGE, "bracket", 3, admin), ("bracket", "(title:String) -> String"), admin),
+        ("the capability of an admin page", at(ADMIN_PAGE, "EditOthersPosts", 3, admin), ("EditOthersPosts", "wordpresshx.Capability"), admin),
+        ("the loader of an admin page", at(ADMIN_PAGE, "show", 2, admin), ("show", "(id:Int) -> display.probe.Shown"), admin),
+        ("an action of an admin page", at(ADMIN_PAGE, "cleanSuffix", 3, admin), ("cleanSuffix", "(value:String) -> String"), admin),
         (
             "the 3rd entry after a callback that does not fit in the 2nd",
             at(ENTRY_3, "bracket", 3, broken),

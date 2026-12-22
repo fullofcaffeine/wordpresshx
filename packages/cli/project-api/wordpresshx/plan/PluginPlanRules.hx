@@ -1109,6 +1109,43 @@ final class PluginPlanRules {
 		return pluginSlug + "-" + noticeName(methodName);
 	}
 
+	/**
+		The plugin's own name for an admin page or an admin action: the plugin
+		slug, `-`, and `noticeName` of its class, such as
+		`task-board-task-page` for `TaskPage` of the plugin `task-board`.
+	**/
+	public static function classSlug(pluginSlug:String, className:String):String {
+		return pluginSlug + "-" + noticeName(className.substr(className.lastIndexOf(".") + 1));
+	}
+
+	/**
+		The path below the site's admin of the admin page with the menu slug
+		`slug`: `add_management_page` adds the page under `tools.php`.
+	**/
+	public static function adminPagePath(slug:String):String {
+		return "tools.php?page=" + slug;
+	}
+
+	/** What an admin action returns: `wordpresshx.ActionResult`, as a loader's result is recorded. */
+	public static final ACTION_RESULT:PluginResponse = ResponseRecord([
+		{name: "type", type: ResponseStringEnum([for (type in PluginNoticeType.ALL) (type : String)])},
+		{name: "message", type: ResponseValue(HookString)}
+	]);
+
+	/**
+		Whether a form class may have a field of this name: a lowercase letter,
+		then letters and digits, and not `action`, which names the action in
+		the request (the nonce is `_wpnonce`).
+	**/
+	public static function validFormField(name:String):Bool {
+		return name != "action" && whole(~/[a-z][A-Za-z0-9]{0,63}/, name);
+	}
+
+	/** The fields of a form class as `<name>:<type>,...`, which the private compile derives again and compares. */
+	public static function formSignature(fields:Array<PluginHookParameter>):String {
+		return [for (field in fields) field.name + ":" + field.type].join(",");
+	}
+
 	/** Whether `value` is an HTML id that WordPress may print as it is: lowercase words of letters and digits joined by single hyphens. */
 	public static function validNoticeId(value:String):Bool {
 		return validSlug(value);

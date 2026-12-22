@@ -131,6 +131,12 @@ expect("hxx README", lanes("packages/hxx/README.md"), EVERYTHING)
 # One lane's own scripts. The README quick start runs in the cli lane and in
 # node-range; the plugin lanes' shared helpers run in every scaffold lane and
 # in examples, which imports them.
+expect(
+    "admin page lane",
+    lanes("scripts/scaffold/test-plugin-admin-page.py", "scripts/scaffold/plugin-admin-page-playwright.mjs"),
+    {"plugins-rest-settings"},
+)
+expect("admin page compile errors", lanes("packages/cli/scripts/test-admin-pages.py"), {"scaffold"})
 expect("REST lane", lanes("scripts/scaffold/test-plugin-rest.py", "docs/README.md"), {"plugins-rest-settings"})
 # haxe (compiler) runs test-production.sh markup content, haxe (scaffold)
 # runs checks queries.

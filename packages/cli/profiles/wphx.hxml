@@ -11,10 +11,12 @@
 -resource project-api/wordpresshx/PostTypeSupport.hx@wordpresshx-project-api/wordpresshx/PostTypeSupport.hx
 -resource project-api/wordpresshx/CorePostType.hx@wordpresshx-project-api/wordpresshx/CorePostType.hx
 -resource project-api/wordpresshx/NoticeType.hx@wordpresshx-project-api/wordpresshx/NoticeType.hx
+-resource project-api/wordpresshx/ActionResult.hx@wordpresshx-project-api/wordpresshx/ActionResult.hx
 -resource project-api/wordpresshx/AdminScreen.hx@wordpresshx-project-api/wordpresshx/AdminScreen.hx
 -resource project-api/wordpresshx/TemplateSlot.hx@wordpresshx-project-api/wordpresshx/TemplateSlot.hx
 -resource project-api/wordpresshx/ThemeSupport.hx@wordpresshx-project-api/wordpresshx/ThemeSupport.hx
 -resource project-api/wordpresshx/MenuFallback.hx@wordpresshx-project-api/wordpresshx/MenuFallback.hx
+-resource project-api/wordpresshx/_internal/AdminPageMacros.hx@wordpresshx-project-api/wordpresshx/_internal/AdminPageMacros.hx
 -resource project-api/wordpresshx/_internal/AdminUrl.hx@wordpresshx-project-api/wordpresshx/_internal/AdminUrl.hx
 -resource project-api/wordpresshx/_internal/AdminUrlMacros.hx@wordpresshx-project-api/wordpresshx/_internal/AdminUrlMacros.hx
 -resource project-api/wordpresshx/_internal/BlockWrapperRoot.hx@wordpresshx-project-api/wordpresshx/_internal/BlockWrapperRoot.hx

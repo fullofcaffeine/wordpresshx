@@ -76,17 +76,11 @@ final class AdminUrlMacros {
 			return macro $b{statements};
 		}
 		WordPress.refuseEmptyCall(call, [argument], call + "(" + example + ")");
-		if (!Context.defined("reflaxe_php_profile")) {
-			return outsideMarkupBody(call, position);
+		if (!inMarkup(call, position)) {
+			return standIn(position);
 		}
-		final lane = Context.definedValue("wordpress-hx-markup-lane");
-		final local = Context.getLocalClass();
-		final caller = local == null ? null : local.get().pack.concat([local.get().name]).join(".");
-		if (lane != null && (caller == null || !StringTools.startsWith(caller, lane + "."))) {
-			// Project code outside the package that markup calls, which only this compile types in full.
-			refuseOutsideMarkup(call, caller, lane, position);
-		}
-		final planned = plannedNames(screen, position);
+		final planned = screen == SettingsPageScreen ? plannedNames("wordpress-hx-settings-pages", PluginPlanRules.validSlug,
+			position) : plannedNames("wordpress-hx-post-types", PluginPlanRules.validPostType, position);
 		final name = switch screen {
 			case SettingsPageScreen: settingsPageSlug(argument, planned, call, example);
 			case PostListScreen | NewPostScreen: postTypeName(argument, planned, call);
@@ -105,6 +99,29 @@ final class AdminUrlMacros {
 			case NewPostScreen: PluginPlanRules.postTypeNewPath(name);
 		};
 		return macro @:pos(position) wordpress.hx.output._internal.CheckedUrl.of(wordpresshx._internal.AdminUrl.of($v{path}));
+	}
+
+	/**
+		Whether this compile is the markup package's own, so that `call` is in
+		a class of the package. False for a field initializer of the package
+		in a stock compile, which takes a stand-in; a call anywhere else is
+		refused, because no server HXX can write what it gives.
+	**/
+	static function inMarkup(call:String, position:Position):Bool {
+		final local = Context.getLocalClass();
+		final caller = local == null ? null : local.get().pack.concat([local.get().name]).join(".");
+		if (!Context.defined("reflaxe_php_profile")) {
+			if (caller == null || !WordPress.inMarkupPackage(caller)) {
+				refuseOutsideMarkup(call, caller, WordPress.markupPackage() ?? WordPress.defaultMarkupPackage(), position);
+			}
+			return false;
+		}
+		final lane = Context.definedValue("wordpress-hx-markup-lane");
+		if (lane != null && (caller == null || !StringTools.startsWith(caller, lane + "."))) {
+			// Project code outside the package that markup calls, which only this compile types in full.
+			refuseOutsideMarkup(call, caller, lane, position);
+		}
+		return true;
 	}
 
 	/**
@@ -149,20 +166,6 @@ final class AdminUrlMacros {
 		};
 	}
 
-	/**
-		A call in a stock compile: a stand-in in a field initializer of the
-		markup package, which reflaxe.php compiles, and an error anywhere
-		else, where no server HXX can write the link.
-	**/
-	static function outsideMarkupBody(call:String, position:Position):Expr {
-		final local = Context.getLocalClass();
-		final className = local == null ? null : local.get().pack.concat([local.get().name]).join(".");
-		if (className != null && WordPress.inMarkupPackage(className)) {
-			return standIn(position);
-		}
-		return refuseOutsideMarkup(call, className, WordPress.markupPackage() ?? WordPress.defaultMarkupPackage(), position);
-	}
-
 	static function refuseOutsideMarkup<T>(call:String, className:Null<String>, markup:String, position:Position):T {
 		final where = className == null ? "" : " in `" + className + "`";
 		return PluginErrors.AdminUrlOutsideMarkup.fail("`"
@@ -188,7 +191,7 @@ final class AdminUrlMacros {
 		class at run time (`WPHX7050`, as for `SettingsPage.of`). A name that
 		Haxe cannot resolve is Haxe's own error.
 	**/
-	static function settingsClass(argument:Expr, call:String, example:String):String {
+	static function settingsClass(argument:Expr, call:String, example:String, unknown:String = "so the page"):String {
 		final castAt = WordPress.castPosition(argument);
 		final typed = castAt == null ? Context.typeExpr(argument) : null;
 		switch typed == null ? null : WordPress.unwrap(typed).expr {
@@ -206,24 +209,18 @@ final class AdminUrlMacros {
 			case EConst(CString(name, _)) if (PluginPlanRules.whole(~/[A-Za-z_][A-Za-z0-9_.]*/, name)): name;
 			case _: held ?? example;
 		};
-		return PluginErrors.NotAClass.fail("`"
-			+ call
-			+ "` is given `"
-			+ PluginError.quote(ExprTools.toString(argument))
-			+ "`, not the name of a class, so the page is not known when the plugin is built",
-			call
-			+ "("
-			+ named
-			+ ")", castAt ?? argument.pos);
+		return PluginErrors.NotAClass.fail("`" + call + "` is given `" + PluginError.quote(ExprTools.toString(argument)) + "`, not the name of a class, "
+			+ unknown + " is not known when the plugin is built",
+			call + "(" + named + ")", castAt ?? argument.pos);
 	}
 
 	/**
-		The page slugs or post type names of the plan by class, from the define
-		that wphx passes to the markup compile, or null where it passes none:
-		the editor's compile of the markup package, which has no plan.
+		The page slugs, post type names or action names of the plan by class,
+		each accepted by `rule`, from `define`, which wphx passes to the markup
+		compile, or null where it passes none: the editor's compile of the
+		markup package, which has no plan.
 	**/
-	static function plannedNames(screen:AdminUrlScreen, position:Position):Null<Map<String, String>> {
-		final define = screen == SettingsPageScreen ? "wordpress-hx-settings-pages" : "wordpress-hx-post-types";
+	static function plannedNames(define:String, rule:String->Bool, position:Position):Null<Map<String, String>> {
 		final value = Context.definedValue(define);
 		if (value == null) {
 			return null;
@@ -233,10 +230,7 @@ final class AdminUrlMacros {
 		final entries = value.length == 0 ? [] : value.split(";");
 		for (entry in entries) {
 			final parts = entry.split("=");
-			final valid = parts.length == 2
-				&& classPath.match(parts[0])
-				&& !names.exists(parts[0])
-				&& (screen == SettingsPageScreen ? PluginPlanRules.validSlug(parts[1]) : PluginPlanRules.validPostType(parts[1]));
+			final valid = parts.length == 2 && classPath.match(parts[0]) && !names.exists(parts[0]) && rule(parts[1]);
 			if (!valid) {
 				PluginErrors.WordPressHxDefect.fatal("wphx gave Haxe the entry `" + PluginError.quote(entry) + "` of `" + define + "`, which it cannot read",
 					position);

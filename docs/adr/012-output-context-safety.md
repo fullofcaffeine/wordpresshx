@@ -798,3 +798,29 @@ Evidence:
   origin of an http(s) URL, or no link for `https://`, which has no host. `//other.test/x`, `/"/other.test/x` and
   `/&#47;other.test/x`, given to the same check as if they were admitted,
   must be reported. It does not run WordPress 6.8 or a generated corpus.
+
+## Amendment 2026-12-22: `Int` attributes and the typed form target
+
+An ordinary attribute now also takes an `Int`: its decimal text goes through
+`esc_attr`, as an `Int` in element text goes through `esc_html`. A
+`{task.id}` in a hidden input no longer needs a conversion to `String`.
+
+The `action` of a `<form>` has a second type, `FormAction<T>`. Like
+`ValidatedUrl`, it has no constructor and no conversion from `String`. Only
+`AdminPage.action(T)` makes one, for a form class that an action of the
+plugin takes. Server HXX then writes three things that an author could
+otherwise forget or misspell: `method="post"`, the run-time checked
+`admin_url( 'admin-post.php' )`, and two hidden inputs with the action's
+name and its nonce. The nonce is for the action, not for a record. The
+compiler compares the controls between the form's tags with the fields of
+`T`. A `formaction` in the form is refused, because it would send the nonce
+to another address. So is a form inside any other form: a browser drops the
+inner form's tag, and its button then sends the nonce to the outer URL.
+
+Evidence: `packages/hxx/scripts/test-server.sh` compares the PHP of a typed
+form with a reviewed golden and compiles 19 wrong forms.
+`scripts/scaffold/test-plugin-admin-page.py` sends the form in WordPress 7.0,
+with and without a right nonce, and takes the nonce check, and the escaping
+of a title and of the notice, out of a copy to show that each attack then
+succeeds. Limits: the check does not read a control, or see a form, in markup that
+another function returns.

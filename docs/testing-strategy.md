@@ -335,14 +335,16 @@ a 15-minute timeout; on a slow runner each should still finish in about 11
 minutes. Each check runs once, in one lane. Nine lanes share
 `scripts/scaffold/test-production.sh`, which takes lane names (`checks`,
 `api-content`, `editor`, `core`, `rest`, `blocks`, `nested`, `supports`,
-`panel`, `settings`, `markup`, `content`, `queries`, `theme`; no name runs
+`panel`, `settings`, `admin`, `markup`, `content`, `queries`, `theme`; no name runs
 all of them) and prints the setup time and each lane's time. `haxe
 (scaffold)` runs `checks queries`: the checks include the `hooks` part of
 `packages/cli/scripts/test-project-api.py` (hooks, REST routes, settings,
-notices, lifecycle, admin URLs, the error codes and the plugin plans).
+notices, lifecycle, admin URLs, the error codes and the plugin plans) and
+`packages/cli/scripts/test-admin-pages.py` (the compile errors and generated
+PHP of admin pages).
 `haxe (scaffold-editor)` runs `editor`, the editor entry test, which takes
 about six minutes on its own, `haxe (scaffold-core)` runs `core`, `haxe
-(plugins-rest-settings)` runs `rest settings`, `haxe (plugins-blocks)` runs
+(plugins-rest-settings)` runs `rest settings admin`, `haxe (plugins-blocks)` runs
 `blocks`, which takes five to seven minutes on its own, `haxe (compiler)`
 runs `markup content` after its compiler checks, `haxe (plugins-nested)` runs
 `nested`, the blocks that hold blocks, which take about seven minutes on

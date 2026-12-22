@@ -13,6 +13,7 @@ import haxe.macro.TypedExprTools;
 import sys.FileSystem;
 import sys.io.File;
 import sys.io.Process;
+import wordpresshx._internal.AdminPageMacros;
 import wordpresshx._internal.PluginError;
 import wordpresshx._internal.PluginErrors;
 import wordpresshx.plan.PhpTargetRules;
@@ -100,6 +101,13 @@ typedef PluginOptions = {
 		`admin_notices` action with `wp_admin_notice()`, in this order.
 	**/
 	@:optional final notices:Array<AdminNoticeRegistration>;
+
+	/**
+		Admin pages under the WordPress Tools menu, each with a body of
+		server HXX and the actions that its forms run. Each entry is one
+		`AdminPage.of` call.
+	**/
+	@:optional final adminPages:Array<AdminPageRegistration>;
 
 	/**
 		The public static method that WordPress calls when a site owner
@@ -1359,6 +1367,90 @@ final class AdminNotice {
 	}
 }
 
+/** Compile-time marker for one collected admin page. */
+final class AdminPageRegistration {
+	/** The value every `AdminPage.of` call expands to; never emitted. */
+	@:noCompletion public static final collected:AdminPageRegistration = null;
+
+	function new() {}
+}
+
+/**
+	A page of the WordPress admin whose body is server HXX, with forms that
+	run typed Haxe functions. List it in `WordPress.plugin({adminPages: [...]})`.
+	For a page of options that WordPress stores, use `SettingsPage`.
+
+	The generated plugin adds the page to the Tools menu with
+	`add_management_page()` and prints WordPress's own markup around the
+	body: `<div class="wrap"><h1>...</h1>`.
+**/
+final class AdminPage {
+	/**
+		Declare one admin page from its body, a function of the markup package:
+
+		```haxe
+		AdminPage.of(TaskPage.render, {capability: EditOthersPosts, load: Tasks.open, actions: [Tasks.reschedule]})
+
+		// markup/TaskPage.hx
+		public static function render(tasks:Array<TaskRow>):ServerMarkup
+
+		// Tasks.hx
+		public static function open():Array<TaskRow>
+		public static function reschedule(form:Reschedule):ActionResult
+		```
+
+		- `capability` (required): who may open the page and run its actions.
+		  The generated PHP checks it for both.
+		- `load`: the function that reads what the page shows. It takes
+		  nothing, or settings classes of the plugin, and returns a record or
+		  an `Array` of records, which the body takes first. The body may take
+		  settings classes after it.
+		- `actions`: the functions that the page's forms run. Each takes a
+		  form class, a `final` `@:structInit` class with one `public final`
+		  `String`, `Int` or `Bool` field for each value the form sends, then
+		  optionally settings classes, and returns an `ActionResult`, the
+		  notice that the page then shows. The markup writes the form with
+		  `AdminPage.action`.
+		- `title`: the heading, browser title and menu entry; the words of
+		  the body's class name by default, so `TaskPage` is titled "Task page".
+
+		The page's slug is the plugin slug and the class name in lowercase
+		words: `TaskPage` of `task-board` is `tools.php?page=task-board-task-page`.
+
+		The page's capability does not say which posts a user may change. When
+		a form sends the ID of a post, check in the action that the user may
+		edit that post.
+
+		The body is required: a call without it is the error `WPHX7062`. It is
+		optional in the signature only, so that an editor can complete an
+		entry that is still being typed.
+	**/
+	public static macro function of(?body:ExprOf<haxe.Constraints.Function>, ?options:Expr):ExprOf<AdminPageRegistration> {
+		return wordpresshx._internal.AdminPageMacros.of(body, options);
+	}
+
+	/**
+		The target of the form that sends a form class, in the markup package:
+
+		```haxe
+		return <form action={AdminPage.action(Reschedule)}>
+			<input type="hidden" name="task" value={task.id}/>
+			<input type="text" name="due" value={task.due} aria-label="Due date"/>
+			<button class="button">Save</button>
+		</form>;
+		```
+
+		Server HXX writes the URL, `method="post"`, the action's name and its
+		nonce, and checks that the form has one control for each field of the
+		class. When the form is sent, the generated PHP checks the nonce, the
+		page's capability and the type of every value, calls the action, and
+		redirects to the page.
+	**/
+	public static macro function action(?form:Expr):Expr {
+		return wordpresshx._internal.AdminPageMacros.target(form);
+	}
+}
+
 /** Compile-time marker for one collected post type. */
 final class PostTypeRegistration {
 	/** The value every `PostTypes.of` call expands to; never emitted. */
@@ -1728,6 +1820,9 @@ private enum MarkupCaller {
 
 	/** The notice method of an admin notice, which shows the function's result as the notice's message. */
 	NoticeCaller;
+
+	/** The page method of the admin page with this slug, which prints the function's result as its body. */
+	AdminPageCaller(slug:String);
 }
 
 /** A markup-package function that generated PHP calls. */
@@ -1814,7 +1909,7 @@ private typedef DeclaredContract = {
 }
 
 /** A loader as `WordPress.loaderCall` read it, before the markup function names the parameter that takes its result. */
-private typedef LoadedCall = {
+typedef LoadedCall = {
 	final display:String;
 
 	/** Its return type as written. */
@@ -1825,7 +1920,7 @@ private typedef LoadedCall = {
 }
 
 /** A resolved public static project method, before hook- or route-specific checks. */
-private typedef StaticMethod = {
+typedef StaticMethod = {
 	final className:String;
 	final methodName:String;
 	final display:String;
@@ -1855,6 +1950,9 @@ private typedef CollectedOptions = {
 	/** The admin notices with the position of their message function reference. */
 	final notices:Array<Collected<PluginAdminNotice>>;
 
+	/** The admin pages with the position of their body reference. */
+	final adminPages:Array<Collected<PluginAdminPage>>;
+
 	/** The lifecycle callbacks with the position of their method reference, for the adapter name checks. */
 	final lifecycleCallbacks:Array<Collected<PluginHookCallback>>;
 }
@@ -1881,7 +1979,7 @@ private typedef RouteShape = {
 }
 
 /** How the class checks of `WordPress.recordClass` name the class that a declaration takes. */
-private typedef RecordClassRole = {
+typedef RecordClassRole = {
 	/** The declaration, such as `SettingsPage.of`. */
 	final call:String;
 
@@ -1900,8 +1998,8 @@ private typedef RecordClassRole = {
 	/** Whether it must be the only type of its module. */
 	final ownModule:Bool;
 
-	/** Whether it must have a field. */
-	final needsFields:Bool;
+	/** A field to show in a fix when it must have one, else null. */
+	final exampleField:Null<String>;
 }
 
 /** One segment of a route path made only of literal text and values with the pattern of their type. */
@@ -1931,6 +2029,7 @@ private enum MetaPanelChoice {
 
 /** Haxe-first WordPress declarations collected at compile time. */
 @:allow(wordpresshx._internal.ThemeDeclaration)
+@:allow(wordpresshx._internal.AdminPageMacros)
 final class WordPress {
 	#if macro
 	/*
@@ -2172,7 +2271,8 @@ final class WordPress {
 			blocks: [for (block in declared.blocks) block.value],
 			editor: [for (entry in declared.editor) entry.value],
 			lifecycle: declared.lifecycle,
-			notices: [for (notice in declared.notices) notice.value]
+			notices: [for (notice in declared.notices) notice.value],
+			adminPages: [for (page in declared.adminPages) page.value]
 		};
 		collectedIn = declaredIn;
 		registerWriter(position);
@@ -3838,25 +3938,7 @@ final class WordPress {
 				{name: argument.name, className: pageClass};
 			}
 		] : settingsParameters(rest, loaderRole, method.display, "the block's attributes", expression.pos);
-		final example = "Array<{title:String}>";
-		if (isVoid(method.result)) {
-			PluginErrors.LoaderResultShape.fail(role + " returns `Void`, but markup takes what its loader returns", method.display, example, expression.pos);
-		}
-		final result = loaderValue(method.result, role, method.display, null, expression.pos, false);
-		if (PluginPlanRules.markupValue(result) != null) {
-			final returned = role + " returns `" + PluginError.quote(PluginError.typeText(method.result)) + "`";
-			switch result {
-				case ResponseRecord(fields) | ResponseList(ResponseRecord(fields)):
-					final nested = Lambda.find(fields, field -> PluginPlanRules.markupValue(ResponseRecord([field])) != null) ?? fields[0];
-					PluginErrors.NestedLoaderField.fail(returned + ", whose field `" + nested.name + "` holds a record or an `Array`", nested.name,
-						expression.pos);
-				case ResponseList(_):
-					PluginErrors.LoaderResultShape.fail(returned + ", an `Array` whose items are not records", method.display, example, expression.pos);
-				case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_):
-					PluginErrors.LoaderResultShape.fail(returned + ", one value rather than a record or an `Array` of records", method.display, example,
-						expression.pos);
-			}
-		}
+		final result = loaderResult(method, role, expression.pos);
 		return {
 			display: method.display,
 			shown: PluginError.typeText(method.result),
@@ -3871,6 +3953,29 @@ final class WordPress {
 				location: method.location
 			}
 		};
+	}
+
+	/** What a loader returns, as markup can take it (`loaderValue`, `PluginPlanRules.markupValue`). `role` names the loader in a report. */
+	static function loaderResult(method:StaticMethod, role:String, position:Position):PluginResponse {
+		final example = "Array<{title:String}>";
+		if (isVoid(method.result)) {
+			PluginErrors.LoaderResultShape.fail(role + " returns `Void`, but markup takes what its loader returns", method.display, example, position);
+		}
+		final result = loaderValue(method.result, role, method.display, null, position, false);
+		if (PluginPlanRules.markupValue(result) != null) {
+			final returned = role + " returns `" + PluginError.quote(PluginError.typeText(method.result)) + "`";
+			switch result {
+				case ResponseRecord(fields) | ResponseList(ResponseRecord(fields)):
+					final nested = Lambda.find(fields, field -> PluginPlanRules.markupValue(ResponseRecord([field])) != null) ?? fields[0];
+					PluginErrors.NestedLoaderField.fail(returned + ", whose field `" + nested.name + "` holds a record or an `Array`", nested.name, position);
+				case ResponseList(_):
+					PluginErrors.LoaderResultShape.fail(returned + ", an `Array` whose items are not records", method.display, example, position);
+				case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_):
+					PluginErrors.LoaderResultShape.fail(returned + ", one value rather than a record or an `Array` of records", method.display, example,
+						position);
+			}
+		}
+		return result;
 	}
 
 	/**
@@ -5123,6 +5228,7 @@ final class WordPress {
 						|| field.field == "postTypes"
 						|| field.field == "taxonomies"
 						|| field.field == "notices"
+						|| field.field == "adminPages"
 						|| field.field == "hooks"
 						|| field.field == "routes"
 						|| field.field == "blocks"
@@ -5218,6 +5324,15 @@ final class WordPress {
 						notices = collectNotices(field.expr);
 					}
 				}
+				var adminPages:Null<Array<Collected<PluginAdminPage>>> = null;
+				for (field in fields) {
+					if (field.field == "adminPages") {
+						if (adminPages != null) {
+							PluginErrors.OptionTwice.fail("`WordPress.plugin` sets `adminPages` twice", "adminPages", field.expr.pos);
+						}
+						adminPages = AdminPageMacros.collect(field.expr);
+					}
+				}
 				var blocks:Null<Array<Collected<PluginBlock>>> = null;
 				for (field in fields) {
 					if (field.field == "blocks") {
@@ -5251,7 +5366,8 @@ final class WordPress {
 					editor: editor == null ? [] : editor,
 					lifecycle: lifecycle.value,
 					lifecycleCallbacks: lifecycle.callbacks,
-					notices: notices == null ? [] : notices
+					notices: notices == null ? [] : notices,
+					adminPages: adminPages == null ? [] : adminPages
 				};
 			case EConst(CIdent("null")):
 				noOptions();
@@ -5282,7 +5398,8 @@ final class WordPress {
 				keepDataOnUninstall: false
 			},
 			lifecycleCallbacks: [],
-			notices: []
+			notices: [],
+			adminPages: []
 		};
 	}
 
@@ -5480,6 +5597,17 @@ final class WordPress {
 				refuseGeneratedMethodName(owner, method,
 					"the method that the generated PHP declares to show the admin notice of `" + qualified(notice.value.message) + "`",
 					positions.get(PhpTargetRules.adapterMethodKey(method)) ?? notice.position);
+			}
+		}
+		final pageMethods = PhpTargetRules.adminPageMethods([
+			for (page in options.adminPages)
+				{slug: page.value.slug, loads: page.value.loader != null, actions: [for (action in page.value.actions) action.name]}
+		]);
+		for (method in pageMethods) {
+			final owner = owners.get(method);
+			final position = positions.get(method);
+			if (owner != null && position != null) {
+				refuseGeneratedMethodName(owner, method, "a method that the generated PHP declares for the plugin's admin pages", position);
 			}
 		}
 		for (block in options.blocks) {
@@ -6316,7 +6444,7 @@ final class WordPress {
 		builds: "the taxonomy",
 		holds: "a taxonomy class has no members yet",
 		ownModule: false,
-		needsFields: false
+		exampleField: null
 	};
 
 	/** Type each listed taxonomy in source order; that order is the order of registration. */
@@ -7778,7 +7906,7 @@ final class WordPress {
 		builds: "the settings",
 		holds: "a settings class holds only its settings",
 		ownModule: true,
-		needsFields: true
+		exampleField: "public final greeting = \"\";"
 	};
 
 	/** How the class checks of `recordClass` name a post type class. */
@@ -7789,7 +7917,7 @@ final class WordPress {
 		builds: "the post meta",
 		holds: "a post type class holds only its post meta",
 		ownModule: false,
-		needsFields: false
+		exampleField: null
 	};
 
 	/**
@@ -7881,8 +8009,9 @@ final class WordPress {
 		for (field in owner.statics.get()) {
 			PluginErrors.RecordClassMember.fail(subject + " has the static member `" + field.name + "`, and " + role.holds, field.name, field.pos);
 		}
-		if (role.needsFields && owner.fields.get().length == 0) {
-			PluginErrors.RecordClassEmpty.fail(subject + " has no fields", className, "public final greeting = \"\";", owner.pos);
+		final exampleField = role.exampleField;
+		if (exampleField != null && owner.fields.get().length == 0) {
+			PluginErrors.RecordClassEmpty.fail(subject + " has no fields", className, exampleField, owner.pos);
 		}
 		return owner;
 	}
@@ -11144,7 +11273,9 @@ final class WordPress {
 		`wordpress-hx-settings-intros` lists
 		intros as `<page slug>=<class>.<method>(<name>:<settings class>)`; and
 		`wordpress-hx-notice-messages` lists notice message functions as
-		`<class>.<method>(<name>:<settings class>,...)`.
+		`<class>.<method>(<name>:<settings class>,...)`; and
+		`wordpress-hx-admin-bodies` lists the bodies of admin pages as
+		`<page slug>=<class>.<method>(<name>:<settings class>,...)`.
 		Entries are separated by `;`.
 
 		Each render function also gets the block wrapper rule
@@ -11171,13 +11302,14 @@ final class WordPress {
 					// The block name and the method are checked identifiers, so they need no escaping in the metadata.
 					Compiler.addMetadata("@:build(wordpresshx._internal.BlockWrapperRoot.check(\"" + render.methodName + "\", \"" + block + "\"))",
 						render.className);
-				case HookCaller | SettingsPageCaller(_) | NoticeCaller:
+				case HookCaller | SettingsPageCaller(_) | NoticeCaller | AdminPageCaller(_):
 			}
 		}
 		final intros = plannedMarkupFunctions("wordpress-hx-settings-intros", PluginPlanRules.validSlug, slug -> SettingsPageCaller(slug), false);
 		final notices = plannedMarkupFunctions("wordpress-hx-notice-messages", null, _ -> NoticeCaller, false);
+		final bodies = plannedMarkupFunctions("wordpress-hx-admin-bodies", PluginPlanRules.validSlug, slug -> AdminPageCaller(slug), false);
 		final loaded = plannedLoaded();
-		final planned = hooks.concat(notices).concat([for (entry in renders.concat(intros)) withLoaded(entry, loaded)]);
+		final planned = hooks.concat(notices).concat([for (entry in renders.concat(intros).concat(bodies)) withLoaded(entry, loaded)]);
 		for (key in loaded.keys()) {
 			if (!Lambda.exists(planned, entry -> entry.loaded != null && loadedKey(entry.caller) == key)) {
 				PluginErrors.WordPressHxDefect.fatal("wphx gave Haxe the result of a loader for `" + PluginError.quote(key)
@@ -11251,8 +11383,9 @@ final class WordPress {
 
 	/**
 		The entries of `wordpress-hx-markup-loaded`, each
-		`block:<block name>=<parameter>:<signature>` or
-		`intro:<page slug>=<parameter>:<signature>`, separated by `;`: the
+		`block:<block name>=<parameter>:<signature>`,
+		`intro:<page slug>=<parameter>:<signature>` or
+		`page:<page slug>=0:<parameter>:<signature>`, separated by `;`: the
 		markup function's parameter that takes a loader's result, and that
 		result as `RestRules.responseSignature` writes it (which writes `;`
 		in a string as `\u003b`). The parameter is the second one, or, written
@@ -11265,7 +11398,7 @@ final class WordPress {
 		if (value == null || value.length == 0) {
 			return result;
 		}
-		final indexed = ~/^([1-9][0-9]?):/;
+		final indexed = ~/^(0|[1-9][0-9]?):/;
 		for (entry in value.split(";")) {
 			final equals = entry.indexOf("=");
 			final key = equals < 0 ? "" : entry.substring(0, equals);
@@ -11275,7 +11408,8 @@ final class WordPress {
 			final colon = rest.indexOf(":");
 			final name = colon < 0 ? "" : rest.substring(0, colon);
 			final valid = (StringTools.startsWith(key, "block:") && PluginPlanRules.validBlockName(key.substr("block:".length)))
-				|| (StringTools.startsWith(key, "intro:") && PluginPlanRules.validSlug(key.substr("intro:".length)));
+				|| (StringTools.startsWith(key, "intro:") && PluginPlanRules.validSlug(key.substr("intro:".length)))
+				|| (StringTools.startsWith(key, "page:") && PluginPlanRules.validSlug(key.substr("page:".length)));
 			if (!valid || !PluginPlanRules.haxeIdentifier(name) || colon == rest.length - 1 || result.exists(key)) {
 				PluginErrors.WordPressHxDefect.fatal("wphx gave Haxe the loader result entry `" + PluginError.quote(entry) + "`, which it cannot read",
 					Context.currentPos());
@@ -11290,6 +11424,7 @@ final class WordPress {
 			case HookCaller | NoticeCaller: "";
 			case BlockCaller(block): "block:" + block;
 			case SettingsPageCaller(slug): "intro:" + slug;
+			case AdminPageCaller(slug): "page:" + slug;
 		};
 	}
 
@@ -11636,6 +11771,7 @@ final class WordPress {
 			case BlockCaller(block): "The plugin plan renders the block `" + block + "` with " + signature;
 			case SettingsPageCaller(slug): "The plugin plan prints the intro of the settings page `" + slug + "` with " + signature;
 			case NoticeCaller: "The plugin plan shows the admin notice whose message is " + signature;
+			case AdminPageCaller(slug): "The plugin plan prints the admin page `" + slug + "` with " + signature;
 		};
 		final display = className + "." + methodName;
 		var owner:Null<ClassType> = null;
@@ -11754,6 +11890,7 @@ final class WordPress {
 		a hook or sanitize callback, separated by `;`.
 	**/
 	public static function checkPrivateCallbacks():Void {
+		AdminPageMacros.checkForms();
 		final queries = [
 			for (entry in plannedResponses("wordpress-hx-private-queries"))
 				entry.handler => entry.answer
@@ -12725,6 +12862,7 @@ final class WordPress {
 			"postTypes",
 			"taxonomies",
 			"notices",
+			"adminPages",
 			"hooks",
 			"routes",
 			"blocks",

@@ -285,7 +285,8 @@ class PluginMarkupCompiler {
 		final root = sourceRoot(context);
 		final renders = plan.dynamicBlocks();
 		if (root == null) {
-			if (plan.markupCallbacks().length > 0 || plan.introPages().length > 0 || plan.markupNotices().length > 0 || renders.length > 0) {
+			if (plan.markupCallbacks().length > 0 || plan.introPages().length > 0 || plan.markupNotices().length > 0 || plan.adminPages.length > 0
+				|| renders.length > 0) {
 				throw invalid("the plugin plan or a dynamic block names markup functions, but the project has no markup package");
 			}
 			return null;
@@ -312,6 +313,9 @@ class PluginMarkupCompiler {
 				what: "the message function of the admin notice " + notice.message.identity()
 			});
 		}
+		for (page in plan.adminPages) {
+			required.push({className: page.body.className, methodName: page.body.methodName, what: "the body of the admin page " + page.slug});
+		}
 		return compileLane(context, root, plan.php.namespace + "\\Markup", temporaryRoot -> {
 			final arguments:Array<String> = [];
 			final callbacks = plan.markupCallbacks();
@@ -331,6 +335,13 @@ class PluginMarkupCompiler {
 				arguments.push("-D");
 				arguments.push("wordpress-hx-notice-messages=" + [for (notice in notices) callbackEntry(notice.message)].join(";"));
 			}
+			if (plan.adminPages.length > 0) {
+				arguments.push("-D");
+				arguments.push("wordpress-hx-admin-bodies=" + [for (page in plan.adminPages) page.slug + "=" + callbackEntry(page.body)].join(";"));
+			}
+			// The action of each form class, for AdminPage.action; always given, as the page slugs below.
+			arguments.push("-D");
+			arguments.push("wordpress-hx-admin-actions=" + [for (action in plan.adminActions()) action.form + "=" + action.name].join(";"));
 			// SettingsPage.url, PostTypes.listUrl and PostTypes.newUrl link to the page slugs and post type
 			// names that the registration uses (AdminUrlMacros). Always given, also empty: only the editor's
 			// compile of the package, which has no plan, goes without them.
@@ -417,6 +428,8 @@ class PluginMarkupCompiler {
 				"wordpress-hx-settings-pages=",
 				"-D",
 				"wordpress-hx-post-types=",
+				"-D",
+				"wordpress-hx-admin-actions=",
 				"--macro",
 				"wordpresshx._internal.ThemeDeclaration.checkTemplates()"
 			];
@@ -568,9 +581,10 @@ class PluginMarkupCompiler {
 	}
 
 	/**
-		`block:<block name>=<parameter>:<result>` and
-		`intro:<page slug>=<parameter>:<result>`: the parameter of a render
-		function or intro that takes its loader's result, and that result as
+		`block:<block name>=<parameter>:<result>`,
+		`intro:<page slug>=<parameter>:<result>` and
+		`page:<page slug>=0:<parameter>:<result>`: the parameter of a render
+		function, intro or admin page body that takes its loader's result, and that result as
 		`RestRules.responseSignature` writes it, which
 		WordPress.checkMarkupCallbacks verifies against the function.
 	**/
@@ -589,6 +603,12 @@ class PluginMarkupCompiler {
 			final loader = page.introLoader;
 			if (loader != null) {
 				entries.push("intro:" + page.slug + "=" + loader.parameter + ":" + RestRules.responseSignature(loader.result, false));
+			}
+		}
+		for (page in plan.adminPages) {
+			final loader = page.loader;
+			if (loader != null) {
+				entries.push("page:" + page.slug + "=0:" + loader.parameter + ":" + RestRules.responseSignature(loader.result, false));
 			}
 		}
 		return entries;

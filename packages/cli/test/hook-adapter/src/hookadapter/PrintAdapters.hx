@@ -234,7 +234,8 @@ final class PrintAdapters {
 				uninstall: null,
 				keepDataOnUninstall: false
 			},
-			notices: []
+			notices: [],
+			adminPages: []
 		};
 		// The settings object a callback gets, as PluginSettingsAdapter would build it.
 		final settingsObject = (settings:PluginSettingsParameter) -> PhpNew("\\Acme\\Probe\\Runtime\\" + settings.className.split(".").pop(), []);
