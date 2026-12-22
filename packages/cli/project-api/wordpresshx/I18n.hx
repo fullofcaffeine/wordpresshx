@@ -10,7 +10,8 @@ import wordpresshx._internal.PluginErrors;
 #end
 
 /**
-	Translatable text, with the plugin's slug as the text domain.
+	Translatable text, with the project's slug, a plugin's or a theme's, as the
+	text domain.
 
 	```haxe
 	import wordpresshx.I18n.tr;
@@ -25,7 +26,7 @@ import wordpresshx._internal.PluginErrors;
 
 	`tr` writes a call of WordPress's `__` (or `_x` with a `context`), and
 	`trn` one of `_n` (or `_nx`), with the literal English text and the
-	plugin's slug, so `wp i18n make-pot` and WordPress.org's translation
+	slug, so `wp i18n make-pot` and WordPress.org's translation
 	import find every string in the generated PHP. The result is a `String`,
 	escaped where it is printed only if that place escapes: server HXX
 	escapes every value, but WordPress prints what a filter such as
@@ -76,7 +77,9 @@ import wordpresshx._internal.PluginErrors;
 	as `%s`, `%1$d` or `%.2f` written by hand (write a value instead); a `${...}` that
 	is not a name or a chain of field reads; a value that is not a `String`
 	or an `Int`, such as a `Float` (format it as a `String` first, choosing
-	its digits), or that may be null (`Null<T>`); more than four values; an
+	its digits), or that may be null (`Null<T>`); a value that is HTML or a
+	URL, such as a theme template's `content`, `pagination` or `link`, which
+	goes in the markup outside the text; more than four values; an
 	option that is not a literal, or a `comment` that would end the PHP comment; a `trn`
 	count that is not an `Int`, or may be null; and, in PHP, a call in a
 	static or instance field initializer or in `__init__`, which can run when
@@ -118,6 +121,15 @@ final class I18n {
 	static final CONVERSION = ~/%([0-9]+\$)?([-+0]|'.)*[0-9]*(\.[0-9]+)?[bcdeEfFgGosuxX]/;
 
 	static final FIELD_CHAIN = ~/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/;
+
+	/** The types of HTML that server HXX prints as HTML, not as text (`markupKind`). */
+	static final MARKUP_TYPES = [
+		"wordpress.hx.hxx.ServerMarkup",
+		"wordpress.hx.hxx.BlockContent",
+		"wordpress.hx.hxx.PostContent",
+		"wordpress.hx.hxx.TemplateTagHtml",
+		"wordpress.hx.output.KsesHtml"
+	];
 
 	static function translate(count:Null<Expr>, texts:Array<Expr>, options:Null<Expr>):Expr {
 		final label = count == null ? "tr" : "trn";
@@ -395,6 +407,13 @@ final class I18n {
 				+ "`, so it may be null",
 				"final " + local + " = " + key + " ?? " + (isExactly(type, "Int") ? "0" : "\"\"") + ";", position);
 		}
+		final markup = markupKind(type);
+		if (markup != null) {
+			final example = markup.url ? "<a href={" + key + "}>{" + label + "(\"...\")}</a>" : "{" + label + "(\"...\")} {" + key + "}";
+			PluginErrors.TranslatedMarkupValue.fail("`" + label + "` value `$" + key + "` is a `" + markup.name + "`, "
+				+ (markup.url ? "a URL for a link" : "which is HTML") + ", and a translated text is plain text",
+				"{" + key + "}", example, position);
+		}
 		final kind = if (isExactly(type, "String")) {
 			"s";
 		} else if (isExactly(type, "Int")) {
@@ -408,6 +427,28 @@ final class I18n {
 		};
 		values.push({key: key, expr: expr, kind: kind});
 		return values.length;
+	}
+
+	/**
+		The HTML and the URL that server HXX prints as they are or in a link,
+		such as a theme template's `content`, `pagination` or `link`: the
+		name of the type, and whether it is the URL; null for any other type.
+		A translated text is plain text, which server HXX escapes, so such a
+		value goes next to the text in the markup, not inside it.
+	**/
+	static function markupKind(type:Type):Null<{name:String, url:Bool}> {
+		return switch Context.follow(type) {
+			case TAbstract(reference, _):
+				final path = reference.get().pack.concat([reference.get().name]).join(".");
+				if (path == "wordpress.hx.output.ValidatedUrl") {
+					{name: reference.get().name, url: true};
+				} else if (MARKUP_TYPES.indexOf(path) >= 0) {
+					{name: reference.get().name, url: false};
+				} else {
+					null;
+				}
+			case _: null;
+		};
 	}
 
 	/** The gettext message of one text: `%` doubled when the text goes through `sprintf`, and each value as its numbered placeholder. */
