@@ -351,7 +351,9 @@ supports and block styles and the block editor's panels for typed post meta,
 and `haxe (scaffold-theme)` runs `api-content theme`: the `content` part of
 `test-project-api.py` (blocks, the editor, markup, themes, templates, post
 types, reads and translations), then the classic theme written in Haxe, in
-WordPress 7.0 and Chromium, with a 13-minute step timeout. The `queries`,
+WordPress 7.0 and Chromium, with a 13-minute step timeout. The theme lane also
+requests each PHP file of the built themes by its own URL, and shows that a
+copy without the `ABSPATH` lines fails that check. The `queries`,
 `markup` and `content` lanes ran with `blocks` and with `rest settings` until
 those two jobs took 12 minutes on slow runners (wordpresshx-b6l); they moved
 to the two jobs whose own steps left the most room. `test-project-api.py` takes its part

@@ -7129,6 +7129,17 @@ too when no other template does), so a theme with one also gets the
 generated `comments.php` and the `comment-reply` script, as for a template
 that reads `comments`.
 
+**Requested by URL.** Every file of a theme has a URL, where PHP runs it
+without WordPress. The files that wphx generates answer an empty page there.
+wphx does not add that protection to a hand-written file, or report that it is
+missing: a template that starts with `get_header()` ends in a PHP error, which
+adds a line to the server's log and, on a server that displays errors, shows
+the file's path. Start the file with this line, as the generated templates do:
+
+```php
+<?php defined( 'ABSPATH' ) || exit; ?>
+```
+
 Compile errors at the call: a path that is outside the project (`WPHX8030`,
 whose fix is to copy the file into an asset root), not a `.php` file,
 outside the asset roots or written with `\` (`WPHX8028`), a file that is
