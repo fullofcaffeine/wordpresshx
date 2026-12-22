@@ -19,8 +19,8 @@ The current admitted surface is deliberately bounded:
 - signed 32-bit wrap behavior for runtime `Int` addition, subtraction,
   multiplication, and unary negation,
   implemented by one mapped compiler runtime helper;
-- exact Haxe `String` locals, String-only concatenation without implicit
-  coercion, value equality, inequality, `<` and `<=` ordering, and UTF-8
+- exact Haxe `String` locals, concatenation of `String` and `Int` operands
+  without other coercion, value equality, inequality, `<` and `<=` ordering, and UTF-8
   literal/`Sys.println` byte preservation;
 - required non-null `String` parameters/returns and source-owned static String
   calls lowered to native PHP `string` signatures when every Haxe argument is
@@ -82,11 +82,10 @@ The current admitted surface is deliberately bounded:
   a String literal or local separator. The comprehension lowers to
   `implode(separator, array_map(static function (string $name) use (...):
   string { return text; }, values))`. Only the exact loop the Haxe 4.3
-  typer makes of a comprehension is accepted (not a guarded one, and not
-  one Haxe unrolled over an array literal), and its text may read only
+  typer makes of a comprehension is accepted (not a guarded one), and its text may read only
   String, Bool, Int, Array<String>, and record locals, which the closure
   copies.
-  No admitted code assigns a local inside an expression or changes an
+  No generated PHP assigns a local inside an expression or changes an
   `Array<String>` (no locals, push, pop, index read or write, or return of
   one), so the copies and PHP's by-value arrays behave like Haxe's shared
   values. The differential fixture `test/differential/string-building`
@@ -94,6 +93,46 @@ The current admitted surface is deliberately bounded:
   negatives `string-array-*`, `comprehension-*`, `std-string-bool`,
   `join-call-separator`, `int-array-join`, `nullable-conditional-branch`,
   and `float-string-parameter` keep the nearby shapes rejected;
+- the everyday statements and values of helper code, each compared on the Haxe
+  interpreter and on PHP by the differential fixture
+  `test/differential/everyday-code`:
+  - `count++`, `--count` and `total += step` (also `-=`, `*=`, and `%=` with a
+    constant divisor) on an `Int` local or a proven `Array<Int>` index become
+    an assignment with the 32-bit helper, `$total =
+    \ReflaxePhpInt32Runtime::add( $total, $step );`; `text += value` becomes
+    `$text .= $value;`, and `String` and `Bool` locals can be assigned.
+    `++` and `--` inside a larger expression are written as a statement of
+    their own before or after it. They are refused where that could change the
+    meaning: where the statement uses the local again, where only some runs
+    reach them (the right side of `&&`, a branch of `?:`), and in the head of a
+    loop. An assignment as a value is refused.
+  - An `if` without `else`, also with an early `return`; `break` and
+    `continue`.
+  - A comparison of two `Int`s or two `String`s as a `Bool` value, returned,
+    stored, or joined with `&&` and `||`; `condition ? a : b` for `Int` and
+    `Bool` as for `String`.
+  - An `Int` joined to text, also by interpolation: `"Page " + page` becomes
+    `'Page ' . $page`. `Bool`, `Float` and `null` are refused, because Haxe and
+    PHP write them differently.
+  - `for (index in start...end)` becomes `for ( $index = 0; $index < $count;
+    ++$index )`. The index stops at an `Int`, so it needs no overflow check. An
+    end that is not a constant, a record's field, or a local the body leaves
+    alone is computed once, before the loop. A loop over a list is refused;
+    a comprehension covers the common case. The compiler sets Haxe's
+    `loop-unroll-max-cost` define to 0, so that a short loop stays a loop.
+  - `switch` over an `Int`, a `String`, or a closed enum abstract's value
+    becomes `if`, `elseif` and `else` with `===`, not PHP's `switch`, whose
+    `==` takes `"10"` and `"1e1"` for one value. A `switch` that a statement
+    returns or stores moves the statement into its branches; inside a larger
+    expression it becomes conditional expressions, if it reads a local and
+    each case is one expression.
+  - A constant default for an `Int`, `String` or `Bool` parameter of a static
+    method, `size:Int = 2`, becomes PHP's own. A default before a required
+    parameter, which PHP does not have, is written at the call. An optional
+    parameter without a default is refused.
+  - Blocks that follow each other may use one name for their locals. A local
+    that hides another one that is still in use is refused, because PHP has
+    one scope for a function;
 - read-only records as parameters of those static String-returning
   methods. A record is an anonymous structure type, written as a `typedef`
   or in place, whose fields are all `final`, required, named without
@@ -319,7 +358,7 @@ subset includes fixed `Array<Int>` literals and
 exact length. It includes direct result-discarded push and non-empty pop.
 It also includes compiler-proven constant in-bounds reads and writes.
 The matrix admits exact UTF-8 String literals, initialized String locals, and
-concatenation only when both operands are Strings. It also admits String value
+concatenation of Strings and Ints. It also admits String value
 equality, inequality, `<`, `<=`, and `>` ordering, and printing. Required non-null
 String parameters and returns are admitted for source-owned static calls and
 predicates. Ordinary Haxe without strict null safety permits `null` where a
@@ -337,7 +376,7 @@ values. Runtime unary negation uses the same helper and wraps the Haxe minimum
 multiplication and negation fail before output. The remainder slice uses
 native PHP `%` for exact `Int` expressions when the divisor is a
 compiler-proven nonzero constant. The dividend can be a runtime value. Runtime
-divisors, floating-point remainder, compound assignment, coercion, and general
+divisors, floating-point remainder, coercion, and general
 numeric behavior remain unproved. The division slice accepts
 `Std.int(left / right)` when both operands are exact `Int` expressions and the
 divisor is a compiler-proven nonzero constant. Safe constant expressions emit
@@ -382,7 +421,7 @@ both operands pass the admitted Bool validator. Bool binary expressions use a
 typed parenthesized PHP IR node, so mixed `(a || b) && c` grouping is retained
 instead of delegated to target precedence. Stock-Haxe-valid Bool/null equality,
 a null Bool argument, and foreign Bool calls are rejected before emission. PHP
-truthy coercion, bitwise Bool operations, Bool mutation, object identity, and
+truthy coercion, bitwise Bool operations, object identity, and
 weak-PHP callers remain separate capabilities.
 The same fixture now includes a third source-owned class. It proves a narrow
 modern object path: Haxe `new Greeter(...)` becomes a dedicated PHP class with a
@@ -400,15 +439,15 @@ The exception slice proves only one immediate Haxe `Exception` throw and one
 matching catch in the same method, including a typed caught-message read.
 Multiple or nested try blocks, arbitrary thrown values, other exception types,
 finally, rethrow, exception inheritance, foreign exceptions, and broad
-exception/runtime behavior remain rejected or unclaimed. Haxe lexical local
-names must also remain unique within an admitted method because PHP catch and
+exception/runtime behavior remain rejected or unclaimed. A Haxe local may not
+hide another one that is still in scope, because PHP catch and
 ordinary locals share function scope; a stock-Haxe-valid collision fails before
 publication instead of silently changing behavior.
 Its three-module fixture runs under stock Haxe and generated PHP; their stdout
 must be byte-identical, and any PHP warning, error, or fatal fails the lane.
-Optional/default and signature types outside the admitted `Int`/`Bool`/`String` subset, foreign static calls, compound
-assignment, `do-while`, dynamic array indices, out-of-bounds reads, and implicit
-String coercion, null String/Bool arguments, foreign String/Bool calls, mutable
+Signature types outside the admitted `Int`/`Bool`/`String` subset, optional parameters without a constant default, foreign static calls,
+`do-while`, dynamic array indices, out-of-bounds reads, implicit
+String coercion of anything but an `Int`, null String/Bool arguments, foreign String/Bool calls, mutable
 instance fields, inherited instance layouts, unsupported closure shapes, and
 mutable captured Strings fail without
 partial output. Arbitrary array access stays rejected because native PHP would

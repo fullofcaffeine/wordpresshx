@@ -14,6 +14,7 @@ class Hx_6_shared_4_Html {
 	}
 
 	public static function successor(int $value): int {
-		return \Typed\News\Markup\ReflaxePhpInt32Runtime::add( $value, 1 );
+		$value = \Typed\News\Markup\ReflaxePhpInt32Runtime::add( $value, 1 );
+		return $value;
 	}
 }

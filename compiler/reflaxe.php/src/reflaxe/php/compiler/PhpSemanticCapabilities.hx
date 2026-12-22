@@ -38,6 +38,10 @@ enum abstract PhpSemanticCapabilityId(String) to String {
 	var IntGreaterThan = "control.int-greater-than";
 	var IntGreaterOrEqual = "control.int-greater-or-equal";
 	var WhileLoop = "control.while";
+	var RangeLoop = "control.for-int-range";
+	var SwitchStatement = "control.switch";
+	var LocalAssignment = "control.string-and-bool-assignment";
+	var IntChangeAsValue = "numeric.int-increment-value";
 	var InstanceLayout = "module.instance-layout";
 	var PrivateInstanceStringField = "module.private-instance-string-field";
 	var RequiredStringConstructor = "declaration.required-string-constructor";
@@ -94,6 +98,7 @@ enum abstract PhpSemanticCapabilityId(String) to String {
 	var Int32RuntimeHelper = "runtime.int32-arithmetic-helper";
 	var NumericEdgeSemantics = "numeric.overflow-division-modulo";
 	var StringConcatenation = "string.concat-exact-operands";
+	var IntTextConcatenation = "string.concat-int";
 	var StringEquality = "string.equality";
 	var StringInequality = "string.inequality";
 	var StringLessThan = "ordering.string-less-than";
@@ -206,6 +211,10 @@ class PhpSemanticCapabilities {
 			record(IntGreaterThan, ControlFlow, Admitted, semantic, owner),
 			record(IntGreaterOrEqual, ControlFlow, Admitted, semantic, owner),
 			record(WhileLoop, ControlFlow, Admitted, semantic, owner),
+			record(RangeLoop, ControlFlow, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
+			record(SwitchStatement, ControlFlow, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
+			record(LocalAssignment, ControlFlow, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
+			record(IntChangeAsValue, Numeric, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
 			record(IntArrayLiteral, ValuesCollections, Admitted, semantic, owner),
 			record(IntArrayLength, ValuesCollections, Admitted, semantic, owner),
 			record(IntArrayPushDiscarded, ValuesCollections, Admitted, semantic, owner),
@@ -242,6 +251,7 @@ class PhpSemanticCapabilities {
 			record(NullableStringNullEquality, NullBehavior, Admitted, semantic, owner),
 			record(NullableStringNullInequality, NullBehavior, Admitted, semantic, owner),
 			record(StringConcatenation, StringUnicode, Admitted, semantic, owner),
+			record(IntTextConcatenation, StringUnicode, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
 			record(StringEquality, StringUnicode, Admitted, semantic, owner),
 			record(StringInequality, StringUnicode, Admitted, semantic, owner),
 			record(StringLessThan, Ordering, Admitted, semantic, owner),

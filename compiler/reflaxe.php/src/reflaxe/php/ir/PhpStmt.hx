@@ -16,6 +16,10 @@ enum PhpStmt {
 	PhpForeachKeyValue(iterable:PhpExpr, keyVar:String, valueVar:String, body:Array<PhpStmt>);
 	PhpTryCatch(tryBody:Array<PhpStmt>, catchType:String, catchVar:String, catchBody:Array<PhpStmt>);
 	PhpAssign(target:PhpExpr, value:PhpExpr);
+
+	/** `$text .= value;` **/
+	PhpAppendText(target:PhpExpr, value:PhpExpr);
+
 	PhpListAssign(names:Array<String>, value:PhpExpr);
 	PhpGlobal(names:Array<String>);
 	PhpLocal(name:String, value:PhpExpr);
