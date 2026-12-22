@@ -11,8 +11,8 @@ the table. The cases:
 - the project API test runs in the two lanes that run its two parts, the
   editor entry test in its own lane and in the lanes that import it, and
   test-production.sh in every lane that calls it;
-- each plugin lane's own script, and the i18n check, run in the lane that
-  runs them;
+- each plugin lane's own script runs in the lane that runs it, and the i18n,
+  block.json and static block scripts in the wordpress-runtime job;
 - a path that no rule names runs every lane, so the table fails safe;
 - Markdown that a test reads, and Markdown in test data, are not docs;
 - a renamed file counts at its old path and at its new one;
@@ -128,14 +128,26 @@ expect("hxx README", lanes("packages/hxx/README.md"), EVERYTHING)
 # in examples, which imports them.
 expect("REST lane", lanes("scripts/scaffold/test-plugin-rest.py", "docs/README.md"), {"plugins-rest-settings"})
 # haxe (compiler) runs test-production.sh markup content, haxe (scaffold)
-# runs checks queries, and the gutenberg lane runs test-i18n.sh --skip-wordpress;
-# the wordpress-runtime job runs test-i18n.sh with WordPress.
+# runs checks queries.
 expect("markup lane", lanes("scripts/scaffold/test-plugin-markup.py"), {"compiler"})
 expect("markup WordPress script", lanes("scripts/scaffold/test-plugin-markup-wordpress.sh"), {"compiler"})
 expect("markup fixture", lanes("packages/cli/test/plugin-markup/src/Main.hx"), {"scaffold", "compiler"})
 expect("content lane", lanes("scripts/scaffold/test-plugin-content.py"), {"compiler"})
 expect("queries lane", lanes("scripts/scaffold/test-plugin-queries.py"), {"scaffold"})
-expect("i18n check", lanes("packages/gutenberg/scripts/test-i18n.sh"), {"gutenberg", "wordpress-runtime"})
+# The wordpress-runtime job alone runs the i18n, block.json and static block
+# scripts, in full; haxe (gutenberg) runs the HXX and differential scripts.
+for path in (
+    "packages/gutenberg/scripts/test-i18n.sh",
+    "packages/gutenberg/scripts/verify-i18n.py",
+    "packages/gutenberg/scripts/test-block-metadata.sh",
+    "packages/gutenberg/scripts/test-static-block.sh",
+    "packages/gutenberg/scripts/verify-static-block-runtime.mjs",
+):
+    expect(path, lanes(path), {"wordpress-runtime"})
+for path in ("packages/gutenberg/scripts/test-hxx.sh", "packages/gutenberg/scripts/test-differential.sh"):
+    expect(path, lanes(path), {"gutenberg"})
+# Their fixtures, and the sources they compile, run every lane.
+expect("static block fixture", lanes("packages/gutenberg/test-negative-static-block/save_effect_browser/Main.hx"), EVERYTHING)
 expect("quick start", lanes("scripts/examples/test-quick-start.sh"), {"cli", "node-range"})
 expect(
     "plugin helpers",

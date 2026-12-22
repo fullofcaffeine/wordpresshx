@@ -269,12 +269,10 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
         ("gutenberg",),
     ),
     (
-        ("packages/gutenberg/scripts/*block-metadata*", "packages/gutenberg/scripts/*static-block*"),
-        ("gutenberg", "wordpress-runtime"),
-    ),
-    (("packages/gutenberg/scripts/*i18n*",), ("gutenberg", "wordpress-runtime")),
-    (
         (
+            "packages/gutenberg/scripts/*block-metadata*",
+            "packages/gutenberg/scripts/*static-block*",
+            "packages/gutenberg/scripts/*i18n*",
             "packages/gutenberg/scripts/*assets*",
             "packages/gutenberg/scripts/*data-store*",
             "packages/gutenberg/scripts/*editor*",
