@@ -3,10 +3,11 @@ package differential;
 /**
 	The statements and values that ordinary helper code is made of: `++` and
 	`+=`, an `if` without `else`, comparisons kept as a Bool, a conditional
-	Int, an Int joined to text, `for` over a range, `switch`, and default
-	arguments. `Steps.say` prints when it runs, so the output also shows the
+	Int, an Int joined to text, `for` over a range, `switch`, default
+	arguments, methods with parameters of any types whatever they return, and
+	calls whose result is not used. `Steps.say` prints when it runs, so the output also shows the
 	order in which each side is evaluated, and how often. `expected` holds the PHP
-	of the counting, loop, switch and default classes, reviewed by hand, and
+	of the counting, loop, switch, default, signature, call and object classes, reviewed by hand, and
 	bootstrap.php, which loads the 32-bit helper before each class that uses it,
 	also one that uses it only for `++` or `+=`.
 **/
@@ -98,6 +99,61 @@ final class Main {
 		Sys.println(Defaults.first("a") + " " + Defaults.first(2, "a"));
 		Sys.println(Defaults.isLong(4) ? "long" : "short");
 		Sys.println(Defaults.isLong(4, 3) ? "long" : "short");
+
+		Sys.println("widths " + Signatures.width(2147483647, true) + ", " + Signatures.width(3, false));
+		Sys.println("lengths " + Signatures.longest("title", 3, false) + ", " + Signatures.longest("", 3, true));
+		Sys.println(Signatures.word(Signatures.fits(5, "title")) + Signatures.word(Signatures.fits(4, "title"))
+			+ Signatures.word(Signatures.isPage("page", true, 0)));
+		Sys.println(Signatures.name() + Signatures.count() + (Signatures.isOpen() ? "!" : "?"));
+		Sys.println("defaults " + Signatures.padded("a") + ", " + Signatures.padded("a", 4) + ", " + Signatures.padded("a", true) + ", "
+			+ Signatures.padded("a", 4, false));
+		Sys.println("skipped " + Signatures.word(Signatures.limited("abc")) + Signatures.word(Signatures.limited(5, "abc")));
+		Sys.println("record "
+			+ Signatures.weight({title: "Soup", minutes: 40, open: true}, 2)
+			+ ", "
+			+ (Signatures.isQuick({title: "Tea", minutes: 5, open: false}, 5) ? "quick" : "slow"));
+		Sys.println("lists "
+			+ Signatures.places([{title: "a", minutes: 1, open: true}, {title: "b", minutes: 2, open: false}], 10)
+			+ ", "
+			+ (Signatures.isList(["x", "y"], "-", "x-y") ? "same" : "other"));
+		Sys.println("nullable " + Signatures.orElse(null, "none") + ", " + Signatures.orElse("some", "none") + ", " + Signatures.known(2, null) + ", "
+			+ Signatures.known(2, "a" + 1));
+		Sys.println(Signatures.chosen(null, "right") == null ? "nothing" : "something");
+		Sys.println(Signatures.chosen("left", null) == null ? "nothing" : "something");
+		Sys.println(Signatures.found(3, "three") == null ? "nothing" : "something");
+		Sys.println(Signatures.found(0, "zero") == null ? "nothing" : "something");
+		Sys.println("factorial " + Signatures.factorial(5, "") + ", " + Signatures.factorial(20, "x"));
+
+		Calling.ordered(1, "a", true);
+		Calling.nothing();
+		Calling.early(0, "zero");
+		Calling.early(7, "seven");
+		Calling.branches(1, false);
+		Calling.branches(2, true);
+		Calling.repeated(3);
+		Signatures.width(Steps.say(50), Signatures.fits(Steps.say(51), "x"));
+		Sys.println("counted " + Calling.counted(2147483647));
+		Sys.println(Calling.passed(4));
+		Sys.println(Calling.shouted("quiet"));
+		Sys.println("asked " + Calling.asked(2) + ", " + Calling.asked(3));
+
+		Sys.println(Signatures.word(null == Signatures.found(0, "zero")) + Signatures.word(null != Signatures.inferred(1))
+			+ Signatures.word(Signatures.inferred(0) == null));
+
+		final ticket = new Ticket("Show");
+		ticket.announce(2, true);
+		ticket.priced(Steps.say(60), "EUR");
+		Sys.println(ticket.name() + " " + ticket.priced(3, "USD") + " " + ticket.seats(2, true) + " " + ticket.seats(2, false));
+		Sys.println(Signatures.word(ticket.isFor("Show", 1)) + Signatures.word(ticket.isFor("Play", 1)));
+		Sys.println(ticket.kind(3, "x") == null ? "nothing" : "something");
+		Sys.println(ticket.kind(0, null) == null ? "nothing" : "something");
+		Sys.println(ticket.listed(["a", "b"], {title: "Soup", minutes: 4, open: true}, [{title: "b", minutes: 2, open: false}])
+			+ " "
+			+ ticket.first("z")
+			+ " "
+			+ ticket.first(5, "z"));
+		final seat = new Seat("", "Row");
+		new Seat("A", "Row").show(seat.label());
 	}
 }
 
@@ -701,5 +757,241 @@ final class Defaults {
 
 	public static function isLong(length:Int, limit:Int = 10):Bool {
 		return length > limit;
+	}
+}
+
+typedef Dish = {
+	final title:String;
+	final minutes:Int;
+	final open:Bool;
+}
+
+/** Each method takes the types it needs, whatever it returns. **/
+final class Signatures {
+	public static function width(columns:Int, wide:Bool):Int {
+		return wide ? columns + 1 : columns;
+	}
+
+	public static function longest(title:String, least:Int, wide:Bool):Int {
+		final length = title.length > least ? title.length : least;
+		return width(length, wide);
+	}
+
+	public static function fits(columns:Int, title:String):Bool {
+		return title.length <= columns;
+	}
+
+	public static function isPage(kind:String, open:Bool, parent:Int):Bool {
+		return kind == "page" && open && parent == 0;
+	}
+
+	public static function word(flag:Bool):String {
+		return flag ? "yes " : "no ";
+	}
+
+	public static function name():String {
+		return "Quiet";
+	}
+
+	public static function count():Int {
+		return 3;
+	}
+
+	public static function isOpen():Bool {
+		return count() > 2;
+	}
+
+	public static function padded(text:String, columns:Int = 2, wide:Bool = false):Int {
+		return width(text.length + columns, wide);
+	}
+
+	/** PHP has no default before a required parameter, so a call gives it. */
+	public static function limited(most:Int = 2, text:String):Bool {
+		return text.length > most;
+	}
+
+	public static function weight(dish:Dish, factor:Int):Int {
+		return dish.minutes * factor + dish.title.length;
+	}
+
+	public static function isQuick(dish:Dish, most:Int):Bool {
+		return !dish.open && dish.minutes <= most;
+	}
+
+	public static function places(dishes:Array<Dish>, each:Int):Int {
+		return dishes.length * each;
+	}
+
+	public static function isList(names:Array<String>, separator:String, expected:String):Bool {
+		return names.join(separator) == expected;
+	}
+
+	public static function orElse(text:Null<String>, other:String):String {
+		return text == null ? other : "text";
+	}
+
+	public static function known(count:Int, text:Null<String>):Int {
+		return text != null ? count : -count;
+	}
+
+	public static function chosen(left:Null<String>, right:Null<String>):Null<String> {
+		return left == null ? right : left;
+	}
+
+	public static function found(count:Int, text:String):Null<String> {
+		if (count == 0) {
+			return null;
+		}
+		return text;
+	}
+
+	/** Haxe infers the return type. */
+	public static function inferred(count:Int) {
+		final text = count > 0 ? "text" : null;
+		return text;
+	}
+
+	/** Wraps at 32 bits, and calls itself. */
+	public static function factorial(count:Int, mark:String):Int {
+		return count < 2 ? 1 : count * factorial(count - 1, mark);
+	}
+}
+
+/** Calls as statements: of Void methods, and of methods whose result is not used. **/
+final class Calling {
+	/** The arguments run from left to right, once, before the method. */
+	public static function ordered(count:Int, name:String, open:Bool):Void {
+		both(Steps.say(count), Signatures.fits(Steps.say(count + 1), name), Steps.say(count + 2));
+		Steps.say(count + 3);
+	}
+
+	static function both(first:Int, fits:Bool, last:Int):Void {
+		Steps.say(fits ? first * 10 : last * 10);
+	}
+
+	public static function nothing():Void {}
+
+	public static function early(count:Int, name:String):Void {
+		if (count == 0) {
+			return;
+		}
+		Steps.say(count + name.length);
+	}
+
+	public static function branches(count:Int, open:Bool):Void {
+		if (open) {
+			nothing();
+			Steps.say(20);
+		} else
+			Steps.say(21);
+		switch (count) {
+			case 1:
+				Steps.say(22);
+			case _:
+				early(23, "");
+		}
+		open ? Steps.say(24) : unchanged(25);
+	}
+
+	static function unchanged(count:Int):Int {
+		return count;
+	}
+
+	public static function repeated(count:Int):Void {
+		for (index in 0...count) {
+			early(index, "ab");
+		}
+	}
+
+	/** The call gets the old value, and the next line reads the new one. */
+	public static function counted(count:Int):Int {
+		Steps.say(count++);
+		Steps.say(count);
+		return count;
+	}
+
+	public static function passed(count:Int):String {
+		final wide = Signatures.fits(count, "four");
+		return Defaults.label(Signatures.name(), Signatures.width(count, wide), Signatures.isOpen(), Signatures.word(wide));
+	}
+
+	/** Ends with a call of a Void method, as a method in one expression does. */
+	public static function shouted(text:String):String {
+		say(text, 1);
+		return text + "!";
+	}
+
+	static function say(text:String, times:Int):Void
+		repeated(text.length > 3 ? times + 1 : times);
+
+	/** The right side runs only when it decides the result. */
+	public static function asked(count:Int):String {
+		return Signatures.fits(count, "abc") && Signatures.isPage("page", Steps.say(count) == 3, 0) ? "yes" : "no";
+	}
+}
+
+final class Ticket {
+	final title:String;
+
+	public function new(title:String) {
+		this.title = title;
+	}
+
+	public function name():String {
+		return title;
+	}
+
+	public function priced(price:Int, currency:String, tax:Int = 1):String {
+		return title + ": " + (price + tax) + " " + currency;
+	}
+
+	public function seats(rows:Int, wide:Bool):Int {
+		return Signatures.width(rows * title.length, wide);
+	}
+
+	public function isFor(other:String, least:Int):Bool {
+		return title == other && seats(1, false) > least;
+	}
+
+	public function kind(count:Int, text:Null<String>):Null<String> {
+		return count > 0 ? text : null;
+	}
+
+	public function listed(names:Array<String>, dish:Dish, dishes:Array<Dish>):String {
+		return title + names.join("+") + dish.minutes + dishes.length;
+	}
+
+	public function first(size:Int = 7, name:String):String {
+		return name + size;
+	}
+
+	public function announce(times:Int, open:Bool):Void {
+		for (_ in 0...times) {
+			Steps.say(seats(times, open));
+		}
+	}
+}
+
+/** Each way through the constructor sets every field before it uses the object. **/
+final class Seat {
+	final name:String;
+	final row:String;
+
+	public function new(name:String, row:String) {
+		if (name == "") {
+			this.name = "free";
+		} else {
+			this.name = name;
+		}
+		this.row = this.name + row;
+		show("made");
+	}
+
+	public function label():String {
+		return name + "/" + row;
+	}
+
+	public function show(text:String):Void {
+		Steps.say((text + label()).length);
 	}
 }

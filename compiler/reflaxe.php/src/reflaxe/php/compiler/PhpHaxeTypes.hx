@@ -113,8 +113,8 @@ class PhpHaxeTypes {
 			HaxeString;
 		} else {
 			switch (followed) {
-				case TAbstract(_.get() => abstractType, [inner]) if (isTopLevel(abstractType, "StdTypes", "Null")
-					&& isString(underlying(inner))):
+				case TAbstract(_.get() => abstractType, [inner])
+					if (isTopLevel(abstractType, "StdTypes", "Null") && (isString(underlying(inner)) || isNullString(underlying(inner)))):
 					HaxeNullableString;
 				case TInst(_.get() => classType, [element]) if (isTopLevel(classType, "Array", "Array")
 					&& isStdType(underlying(element), "Int")):
@@ -184,7 +184,7 @@ class PhpHaxeTypes {
 		class that breaks these rules. Only a record class gets this lowering;
 		any other class, `@:structInit` or not, keeps the rules of ordinary
 		classes, and is refused with the reason only where a method takes it
-		as a parameter (PhpCompiler.rejectRecordParameterClasses).
+		as a parameter (PhpTypedAstLowerer.requireRecordParameter).
 	**/
 	public static function recordClass(classType:ClassType):PhpRecordType {
 		if (!classType.meta.has(":structInit")) {
@@ -725,24 +725,18 @@ class PhpHaxeTypes {
 		}
 	}
 
-	static function isString(type:Type):Bool {
+	/** `Null<String>` itself. Haxe infers `Null<Null<String>>`, the same values, for `ready ? text : null`. **/
+	static function isNullString(type:Type):Bool {
 		return switch (type) {
-			case TInst(_.get() => classType, []): isTopLevel(classType, "String", "String");
+			case TAbstract(_.get() => abstractType, [inner]): isTopLevel(abstractType, "StdTypes", "Null") && isString(underlying(inner));
 			case _: false;
 		}
 	}
 
-	/** The Haxe spelling of an admitted type, for diagnostics. **/
-	public static function describe(type:PhpHaxeType):String {
+	static function isString(type:Type):Bool {
 		return switch (type) {
-			case HaxeVoid: "Void";
-			case HaxeInt: "Int";
-			case HaxeBool: "Bool";
-			case HaxeString: "String";
-			case HaxeNullableString: "Null<String>";
-			case HaxeIntArray: "Array<Int>";
-			case HaxeStringArray: "Array<String>";
-			case HaxeOtherType: "unsupported type";
+			case TInst(_.get() => classType, []): isTopLevel(classType, "String", "String");
+			case _: false;
 		}
 	}
 

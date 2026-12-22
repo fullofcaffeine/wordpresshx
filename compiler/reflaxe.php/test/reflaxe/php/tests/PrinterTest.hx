@@ -182,7 +182,7 @@ class PrinterTest {
 				PhpDocType.named(PhpQualifiedName.parse("\\RuntimeException")),
 				PhpDocType.string()
 				]), "The resolved value or failure."));
-		assertEquals("/**\n * Resolve typed values.\n *\n * @param array<string, mixed> $values Values keyed by stable name.\n * @return \\RuntimeException|string The resolved value or failure.\n */\npublic static function resolve(array $values) {\n\n}",
+		assertEquals("/**\n * Resolve typed values.\n *\n * @param array<string, mixed> $values Values keyed by stable name.\n * @return \\RuntimeException|string The resolved value or failure.\n */\npublic static function resolve(array $values) {\n}",
 			printer.printDeclaration(PhpClassDeclaration(new PhpClass(PhpClassKindClass, id("Documented"), source, null, [], [], [documented])))
 				.split("\n")
 				.slice(1, -1)

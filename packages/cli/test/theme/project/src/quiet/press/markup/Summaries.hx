@@ -13,7 +13,9 @@ final class Summaries {
 						<p class="post-summary__meta">{tr('No. ${post.id}, ${post.date}')}</p>
 					</article>
 				</for>
-				<p class="posts__reading">{Reading.note(posts.length)}</p>
+				<if {Reading.hasNote(posts.length, "post")}>
+					<p class="posts__reading">{Reading.note(posts.length)}</p>
+				</if>
 			</if>
 		</div>;
 	}

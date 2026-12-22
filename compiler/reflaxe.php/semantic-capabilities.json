@@ -2,6 +2,13 @@
   "capabilities": [
     {
       "category": "calls-closures",
+      "evidence": "bash compiler/reflaxe.php/scripts/test-differential.sh",
+      "id": "call.application-call-statement",
+      "owner": "reflaxe.php-runtime-semantics",
+      "state": "admitted"
+    },
+    {
+      "category": "calls-closures",
       "evidence": "validator rejects closure expressions",
       "id": "call.closure",
       "owner": "reflaxe.php-runtime-semantics",
@@ -101,7 +108,7 @@
     {
       "category": "calls-closures",
       "evidence": "bash compiler/reflaxe.php/scripts/test-semantic-matrix.sh",
-      "id": "call.source-owned-string-instance-call",
+      "id": "call.source-owned-instance-call",
       "owner": "reflaxe.php-runtime-semantics",
       "state": "admitted"
     },
@@ -122,20 +129,6 @@
     {
       "category": "calls-closures",
       "evidence": "bash compiler/reflaxe.php/scripts/test-semantic-matrix.sh",
-      "id": "call.static-application-int-predicate-call",
-      "owner": "reflaxe.php-runtime-semantics",
-      "state": "admitted"
-    },
-    {
-      "category": "calls-closures",
-      "evidence": "bash compiler/reflaxe.php/scripts/test-semantic-matrix.sh",
-      "id": "call.static-application-nullable-string-call",
-      "owner": "reflaxe.php-runtime-semantics",
-      "state": "admitted"
-    },
-    {
-      "category": "calls-closures",
-      "evidence": "bash compiler/reflaxe.php/scripts/test-semantic-matrix.sh",
       "id": "call.static-application-nullable-string-return-call",
       "owner": "reflaxe.php-runtime-semantics",
       "state": "admitted"
@@ -144,13 +137,6 @@
       "category": "calls-closures",
       "evidence": "bash compiler/reflaxe.php/scripts/test-semantic-matrix.sh",
       "id": "call.static-application-string-call",
-      "owner": "reflaxe.php-runtime-semantics",
-      "state": "admitted"
-    },
-    {
-      "category": "calls-closures",
-      "evidence": "bash compiler/reflaxe.php/scripts/test-semantic-matrix.sh",
-      "id": "call.static-application-string-predicate-call",
       "owner": "reflaxe.php-runtime-semantics",
       "state": "admitted"
     },
@@ -360,14 +346,14 @@
     {
       "category": "module-type-layout",
       "evidence": "bash compiler/reflaxe.php/scripts/test-semantic-matrix.sh",
-      "id": "declaration.required-string-instance-method",
+      "id": "declaration.source-owned-instance-method",
       "owner": "reflaxe.php-runtime-semantics",
       "state": "admitted"
     },
     {
       "category": "module-type-layout",
       "evidence": "bash compiler/reflaxe.php/scripts/test-compiler-tracer.sh",
-      "id": "declaration.static-void-no-arg-method",
+      "id": "declaration.void-method",
       "owner": "reflaxe.php-runtime-semantics",
       "state": "admitted"
     },
@@ -443,7 +429,7 @@
     },
     {
       "category": "module-type-layout",
-      "evidence": "only a non-inherited private-String-field constructor and String instance-method slice is admitted",
+      "evidence": "only a non-inherited private-String-field constructor and instance-method slice is admitted",
       "id": "module.instance-layout",
       "owner": "reflaxe.php-runtime-semantics",
       "state": "unsupported-owned"
@@ -695,7 +681,7 @@
     },
     {
       "category": "values-collections",
-      "evidence": "only read-only record parameters of static String-returning methods (final, required String, Int, and Bool fields, and in a structure closed enum abstracts over String or Int), lists of them, their field reads, enum comparisons with constants, object-literal and array-literal arguments, comprehensions over lists, and forwarding to a record with the same fields are admitted; record locals, returns, nested or optional fields, record equality, wider records, and other structures are rejected",
+      "evidence": "only read-only record parameters of methods (final, required String, Int, and Bool fields, and in a structure closed enum abstracts over String or Int), lists of them, their field reads, enum comparisons with constants, object-literal and array-literal arguments, comprehensions over lists, and forwarding to a record with the same fields are admitted; record locals, returns, nested or optional fields, record equality, wider records, and other structures are rejected",
       "id": "value.anonymous-structure",
       "owner": "reflaxe.php-runtime-semantics",
       "state": "unsupported-owned"
@@ -806,10 +792,10 @@
   },
   "status": "incremental-runtime-semantics-hosted-pending",
   "summary": {
-    "capabilityCount": 112,
+    "capabilityCount": 110,
     "categoryCount": 13,
     "stateCounts": {
-      "admitted": 98,
+      "admitted": 96,
       "unsupported-owned": 7,
       "unverified-owned": 7
     }
