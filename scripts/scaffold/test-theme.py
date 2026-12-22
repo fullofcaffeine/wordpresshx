@@ -68,6 +68,19 @@ argument builds it. The script then checks:
      logo and a featured image set, the front page, a post and the 404 page
      show them, the same as the twin;
    - WP_DEBUG reports no notice, warning, deprecation or _doing_it_wrong;
+   - `wp i18n make-pot` (the pinned WP-CLI image, as the plugin checks run it)
+     finds exactly the messages and translators: comments written below
+     (THEME_MESSAGES) in the theme's text domain;
+   - with a hand-written Slovenian translation of the theme in
+     wp-content/languages/themes/ and an empty Slovenian core translation
+     (packages/cli/test/theme/languages, .l10n.php files), and the site
+     language set to Slovenian, the theme's name and description, the skip
+     link, the menu labels, the template texts written with `tr` and the
+     comment count are Slovenian on the front page, a post, a search and the
+     404 page; the count of three comments takes Slovenian's third plural
+     form; a translation's <b> and & are text; each page equals the twin's;
+     and no page reports a translation loaded too early, which the observer
+     records when the test causes one on purpose;
    - in Chromium (the pinned Playwright image), axe-core finds no serious or
      critical WCAG 2 A/AA violation on the home page and a post, at 1280 and
      390 pixels, the skip link takes the first Tab, nothing overflows
@@ -124,6 +137,9 @@ sys.path.insert(0, str(SCRIPT_DIRECTORY))
 plugin_blocks = import_module("test-plugin-blocks")
 settings_lane = import_module("test-plugin-settings")
 url_rule = import_module("test-theme-url-rule")
+# WP-CLI's i18n commands, as the plugin translation checks run them.
+sys.path.append(str(SCRIPT_DIRECTORY.parent / "examples"))
+wp_i18n = import_module("wp_i18n")
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "packages/cli/test/theme"
@@ -256,6 +272,44 @@ WRONGLY_ADMITTED = {
     b'/"/other.test/x': "http://other.test",
     b"/&#47;other.test/x": "http://other.test",
 }
+# Translations (check_messages and check_translations). Every message of the theme's text domain that `wp i18n make-pot`
+# must find in the built theme, as (msgctxt, msgid, msgid_plural), written by hand: the skip link of header.php, the
+# menu descriptions of functions.php and TemplateLocals.php, the comment count and "Comments are closed." of
+# comments.php, and each `tr` text of the markup package (FrontView, Listing, SearchView, Summaries, MissingView and
+# SiteFooter). The theme's name and description, which make-pot reads from style.css's header, have no line in code.
+THEME_MESSAGES = {
+    (None, "Skip to content", None),
+    (None, "Primary menu", None),
+    (None, "Footer menu", None),
+    (None, "%s comment", "%s comments"),
+    (None, "Comments are closed.", None),
+    (None, "Latest writing", None),
+    (None, "All writing", None),
+    (None, "Results for %1$s", None),
+    (None, "Nothing here yet.", None),
+    (None, "No. %1$d, %2$s", None),
+    (None, "Nothing here", None),
+    (None, "There is nothing at this address on %1$s.", None),
+    (None, "Go to the front page", None),
+    (None, "%1$s is written in Haxe with WordPressHx.", None),
+}
+# The translators: comments make-pot finds, by msgid; every other message has none. comments.php writes the first; for
+# a text with values, `tr` writes each placeholder and the last field name of its value.
+TRANSLATORS_COMMENTS = {
+    "%s comment": ["translators: %s: the number of comments."],
+    "Results for %1$s": ["translators: %1$s: searchQuery"],
+    "No. %1$d, %2$s": ["translators: 1: id, 2: date"],
+    "There is nothing at this address on %1$s.": ["translators: %1$s: name"],
+    "%1$s is written in Haxe with WordPressHx.": ["translators: %1$s: name"],
+}
+# The theme's Slovenian translation and an empty Slovenian core translation, written by hand in WordPress's PHP
+# translation format (.l10n.php), which WordPress 7.0 prefers to a .mo file of the same name. Slovenian has four plural
+# forms and chooses the third for 3, where the English rule chooses the second.
+LANGUAGES = FIXTURE / "languages"
+LOCALE = "sl_SI"
+LANGUAGE_DIRECTORY = "/var/www/html/wp-content/languages"
+HEADER = {"name": "Quiet Press", "description": "A quiet reading theme, written in Haxe."}
+TRANSLATED_HEADER = {"name": "Tihi tisk", "description": "Tiha tema za branje, napisana v Haxe."}
 
 # The seeded title whose quotes wptexturize turns into curly ones.
 QUOTED = "It's \"quoted\""
@@ -425,7 +479,7 @@ def reject_admin_links(cli: list[str], project: Path) -> int:
     try:
         for imported, link, code, problem in ADMIN_LINKS:
             linked = good.replace("package quiet.press.markup;\n", f"package quiet.press.markup;\n\nimport {imported};\n")
-            linked = linked.replace("<p>{site.name} is written", f"<p><a href={{{link}}}>{{site.name}}</a> is written")
+            linked = linked.replace("{site.footerMenu}<p>", f"{{site.footerMenu}}<a href={{{link}}}>{{site.name}}</a><p>")
             require(linked.count(link) == 1, f"the footer fixture no longer has the text that {link} replaces")
             footer.write_text(linked, encoding="utf-8")
             result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
@@ -812,6 +866,87 @@ def run_playwright(site: Site, scratch: Path, post: int, name: str = "playwright
     return evidence
 
 
+def check_messages(archive: Path, scratch: Path) -> dict[str, object]:
+    """WP-CLI's `wp i18n make-pot`, run on the built theme as the plugin checks run it, finds exactly the hand-written
+    messages in the theme's text domain, with the hand-written translators: comments and no warning about a missing
+    one, and the Slovenian translation has a translation for each of them and for the theme's name and description."""
+    work = scratch / "messages"
+    with zipfile.ZipFile(archive) as opened:
+        opened.extractall(work)
+    entries, warnings_text, _ = wp_i18n.make_pot(work, SLUG)
+    found = set(entries)
+    require(
+        found == THEME_MESSAGES,
+        f"make-pot found other messages:\n  missing {sorted(THEME_MESSAGES - found, key=str)}\n  extra {sorted(found - THEME_MESSAGES, key=str)}",
+    )
+    comments = {message[1]: comment for message, comment in entries.items() if comment}
+    require(comments == TRANSLATORS_COMMENTS, f"make-pot found the translators: comments {comments!r}")
+    warnings = [line for line in warnings_text.splitlines() if "translators:" in line]
+    require(warnings == [], f"make-pot warned about translators: comments:\n{warnings_text}")
+    keys = run(["php", "-r", "echo json_encode(array_keys((include $argv[1])['messages']));", str(LANGUAGES / f"{SLUG}-{LOCALE}.l10n.php")])
+    translated = set(json.loads(keys.stdout))
+    expected = {message[1] for message in THEME_MESSAGES} | set(HEADER.values())
+    require(translated == expected, f"the Slovenian translation translates {sorted(translated)}, not {sorted(expected)}")
+    return {"messages": len(found), "translatorsComments": len(comments)}
+
+
+def check_translations(site: Site, ids: dict[str, int]) -> dict[str, object]:
+    """Quiet Press in Slovenian. With the theme's translation where WordPress.org language packs put a theme's
+    (wp-content/languages/themes/) and the site language set to Slovenian, WordPress loads it just in time, with no
+    load_theme_textdomain() in the theme: the theme's name and description, the generated skip link, menu labels and
+    comment count, and the `tr` texts of the markup are Slovenian, a translation's <b> and & are text, and each page
+    equals the hand-written twin's, which uses the same text domain. No page reports a translation loaded too early,
+    and the observer does record one that it causes on purpose."""
+    hello = ids["Hello & welcome"]
+    english = site.php("header", SLUG)
+    require(english == {"locale": "en_US", **HEADER}, f"the English header is {english!r}")
+    run([*site.inner.compose, "exec", "--no-TTY", "wordpress-mysql", "mkdir", "-p", f"{LANGUAGE_DIRECTORY}/themes"])
+    core = f"{LANGUAGE_DIRECTORY}/{LOCALE}.l10n.php"
+    theme_file = f"{LANGUAGE_DIRECTORY}/themes/{SLUG}-{LOCALE}.l10n.php"
+    site.inner.copy(LANGUAGES / f"{LOCALE}.l10n.php", core)
+    site.inner.copy(LANGUAGES / f"{SLUG}-{LOCALE}.l10n.php", theme_file)
+    try:
+        language = site.php("language", LOCALE)
+        require(language == {"WPLANG": LOCALE}, f"setting the site language gave {language!r}")
+        header = site.php("header", SLUG)
+        require(header == {"locale": LOCALE, **TRANSLATED_HEADER}, f"the Slovenian header is {header!r}")
+        requests = [("/", "front-page.php", 200), (f"/?p={hello}", "single.php", 200), ("/?s=%3Cb%3Ewelcome", "search.php", 200), ("/?p=999999", "404.php", 404)]
+        # page() requires that no page reports a notice, among them _load_textdomain_just_in_time's "triggered too early".
+        theme = {path: page(site, path, template, status) for path, template, status in requests}
+        html = {path: value[0] for path, value in theme.items()}
+        contains(html["/"], (
+            '<a class="skip-link screen-reader-text" href="#content">Preskoči na vsebino</a>',
+            '<nav class="menu-main-container" aria-label="Glavni meni">',
+            # The translation's <b> and & are text: server HXX escapes what tr gives.
+            '<h1 id="posts-title" class="posts__title">Najnovejši &lt;b&gt;zapisi&lt;/b&gt; &amp; beležke</h1>',
+            f'<p class="post-summary__meta">Št. {ids["Two pages"]}, ',
+            '<footer class="site-footer"><nav aria-label="Meni v nogi">',
+            " je napisana v Haxe z WordPressHx.</p></footer>",
+        ), "the Slovenian front page")
+        require("<b>zapisi" not in html["/"], "a translation's <b> reached the front page as markup")
+        # 3 takes Slovenian's third form; the English rule would give the second, "3 komentarja".
+        contains(html[f"/?p={hello}"], ('<h2 class="comments-title">3 komentarji</h2>',), "the Slovenian post page")
+        contains(html["/?s=%3Cb%3Ewelcome"], (
+            '<h1 id="posts-title" class="posts__title">Zadetki za &lt;b&gt;welcome</h1><div class="posts__items"><p class="posts__empty">Tu še ni ničesar.</p></div>',
+        ), "the Slovenian search page")
+        contains(html["/?p=999999"], (
+            '<h1 id="missing-title" class="missing__title">Tu ni ničesar</h1>',
+            f' ni ničesar. <a href="http://{HOST}/">Na prvo stran</a></p>',
+        ), "the Slovenian 404 page")
+        compare_with_twin(site, requests, theme)
+        # The observer's own too-early __() call for the theme's domain shows that it records the report.
+        answered, _, body = site.get("/?wphx_translate_early=1")
+        _, record = observed(body)
+        require(
+            answered == 200 and any(notice.startswith("doing_it_wrong_run: _load_textdomain_just_in_time") for notice in record["notices"]),
+            f"the observer did not record a translation loaded too early: {answered} {record['notices']!r}",
+        )
+    finally:
+        site.php("language", "default")
+        run([*site.inner.compose, "exec", "--no-TTY", "wordpress-mysql", "rm", "-f", core, theme_file])
+    return {"locale": LOCALE, "pages": len(requests), "header": True, "tooEarlyControl": True}
+
+
 def theme_check_plugin(scratch: Path) -> Path:
     """The pinned Theme Check plugin, downloaded through scripts/ci/fetch.sh, checked against its SHA-256 and unpacked
     into a folder of its own."""
@@ -1158,6 +1293,8 @@ def exercise(site: Site, archive: Path, scratch: Path, cli: list[str], project: 
     ids = {str(title): int(value) for title, value in seeded["ids"].items()}
     links = {str(title): str(value) for title, value in seeded["links"].items()}
     pages = check_pages(site, ids, links)
+    messages = check_messages(archive, scratch)
+    translations = check_translations(site, ids)
     accessibility = run_playwright(site, scratch, ids["Hello & welcome"])
     links_of_rule = check_url_rule(site, scratch)
     external_build = build_external(cli, project)
@@ -1173,6 +1310,8 @@ def exercise(site: Site, archive: Path, scratch: Path, cli: list[str], project: 
         "themeCheck": theme_check,
         "registered": registered,
         "pages": pages,
+        "messages": messages,
+        "translations": translations,
         "accessibility": accessibility["accessibility"],
         "urlRule": links_of_rule,
         "external": {**external_build, **external, **external_source},

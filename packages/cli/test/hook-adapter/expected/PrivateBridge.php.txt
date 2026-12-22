@@ -203,4 +203,86 @@ class PrivateBridge {
 		}
 		self::$reporting = false;
 	}
+
+	/**
+	 * Calls afterSave when the hook passes (int $postId, WP_Post $post, bool $update) and the post's type is probe_task; otherwise does nothing.
+	 *
+	 * @param mixed $postId Value passed by the hook caller.
+	 * @param mixed $post Value passed by the hook caller.
+	 * @param mixed $update Value passed by the hook caller.
+	 */
+	public static function afterSave($postId = null, $post = null, $update = null): void {
+		if ( $post instanceof \WP_Post && 'probe_task' !== $post->post_type ) {
+			return;
+		}
+		if ( ( \is_int( $postId ) || ( \is_string( $postId ) && (string) (int) $postId === $postId ) ) && (int) $postId >= -2147483648 && (int) $postId <= 2147483647 && $post instanceof \WP_Post && \is_bool( $update ) ) {
+			\Acme\Probe\Runtime\Site::afterSave( (int) $postId, $update );
+			return;
+		}
+		if ( self::$reporting ) {
+			return;
+		}
+		self::$reporting = true;
+		try {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::afterSave', 'Probe Plugin (probe-plugin): wp_after_insert_post passed arguments that do not match (int $postId, WP_Post $post, bool $update); afterSave was skipped.', '1.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
+		self::$reporting = false;
+	}
+
+	/**
+	 * Calls countAfterSave when the hook passes (mixed $unused1, WP_Post $post) and the post's type is post; otherwise does nothing.
+	 *
+	 * @param mixed $unused1 Value passed by the hook caller.
+	 * @param mixed $post Value passed by the hook caller.
+	 */
+	public static function countAfterSave($unused1 = null, $post = null): void {
+		if ( $post instanceof \WP_Post && 'post' !== $post->post_type ) {
+			return;
+		}
+		if ( $post instanceof \WP_Post ) {
+			\Acme\Probe\Runtime\Site::countAfterSave();
+			return;
+		}
+		if ( self::$reporting ) {
+			return;
+		}
+		self::$reporting = true;
+		try {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::countAfterSave', 'Probe Plugin (probe-plugin): wp_after_insert_post passed arguments that do not match (mixed $unused1, WP_Post $post); countAfterSave was skipped.', '1.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
+		self::$reporting = false;
+	}
+
+	/**
+	 * Calls keepPost when the hook passes (int $post, WP_Post $post_) and the post's type is probe_task; otherwise does nothing.
+	 *
+	 * @param mixed $post Value passed by the hook caller.
+	 * @param mixed $post_ Value passed by the hook caller.
+	 */
+	public static function keepPost($post = null, $post_ = null): void {
+		if ( $post_ instanceof \WP_Post && 'probe_task' !== $post_->post_type ) {
+			return;
+		}
+		if ( ( \is_int( $post ) || ( \is_string( $post ) && (string) (int) $post === $post ) ) && (int) $post >= -2147483648 && (int) $post <= 2147483647 && $post_ instanceof \WP_Post ) {
+			\Acme\Probe\Runtime\Site::keepPost( (int) $post );
+			return;
+		}
+		if ( self::$reporting ) {
+			return;
+		}
+		self::$reporting = true;
+		try {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::keepPost', 'Probe Plugin (probe-plugin): wp_after_insert_post passed arguments that do not match (int $post, WP_Post $post_); keepPost was skipped.', '1.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
+		self::$reporting = false;
+	}
 }

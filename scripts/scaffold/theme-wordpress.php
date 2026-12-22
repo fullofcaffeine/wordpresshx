@@ -32,12 +32,18 @@
  *   escurl <file>              what esc_url() writes for each URL of the file,
  *                              one per line as "u" and its hex, and the results
  *                              as hex, since a URL may not be valid UTF-8
+ *   language <locale>|default  set the site language (the WPLANG option), as
+ *                              Settings > General does; "default" sets English
+ *                              (United States), the empty value
+ *   header <stylesheet>        the theme's name and description as
+ *                              Appearance > Themes shows them, translated into
+ *                              the site language
  */
 
 declare(strict_types=1);
 
 if ($argc < 2) {
-	fwrite(STDERR, "usage: theme-wordpress.php serve|install|activate|seed|front|decorate|registered|delete|themecheck|escurl ...\n");
+	fwrite(STDERR, "usage: theme-wordpress.php serve|install|activate|seed|front|decorate|registered|delete|themecheck|language|header|escurl ...\n");
 	exit(2);
 }
 
@@ -342,6 +348,26 @@ if ($mode === 'delete') {
 			'result' => $result === true,
 			'exists' => is_dir(get_theme_root() . '/' . $argv[2]),
 			'active' => get_stylesheet(),
+		)
+	);
+	exit(0);
+}
+
+if ($mode === 'language') {
+	// sanitize_option() keeps the old value unless WP_LANG_DIR holds the locale's core translation.
+	update_option('WPLANG', $argv[2] === 'default' ? '' : $argv[2]);
+	wphx_print(array('WPLANG' => get_option('WPLANG')));
+	exit(0);
+}
+
+if ($mode === 'header') {
+	// WP_Theme::display() translates the header with the theme's text domain, as Appearance > Themes does.
+	$theme = wp_get_theme($argv[2]);
+	wphx_print(
+		array(
+			'locale' => determine_locale(),
+			'name' => $theme->display('Name', false),
+			'description' => $theme->display('Description', false),
 		)
 	);
 	exit(0);

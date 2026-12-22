@@ -986,8 +986,8 @@ PLAN_TAMPERING = (
     ),
     ('"hook":"init"', '"hook":"save_post"', "plugin hook save_post has neither a reviewed WordPress contract nor a declared one"),
     (
-        '"hook":"the_title","kind":"filter","priority":5',
-        '"hook":"init","kind":"filter","priority":5',
+        '"hook":"the_title","kind":"filter","postType":null,"priority":5',
+        '"hook":"init","kind":"filter","postType":null,"priority":5',
         "plugin hook init is a WordPress action, not a filter",
     ),
     (
@@ -999,7 +999,7 @@ PLAN_TAMPERING = (
         '"hooks":[',
         '"hooks":[{"callback":{"className":"typed.news.Site","endColumn":3,"endLine":2,"methodName":"bracketTitle",'
         '"parameters":[{"name":"title","type":"String"}],"returnType":"String","settings":[],"sourcePath":"src/typed/news/Site.hx",'
-        '"startColumn":1,"startLine":1},"hook":"wp_insert_post_data","kind":"filter","priority":10},',
+        '"startColumn":1,"startLine":1},"hook":"wp_insert_post_data","kind":"filter","postType":null,"priority":10},',
         "plugin hook wp_insert_post_data has neither a reviewed WordPress contract nor a declared one",
     ),
     (

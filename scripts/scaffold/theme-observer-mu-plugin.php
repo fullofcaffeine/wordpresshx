@@ -16,9 +16,12 @@
  * own cases: ?wphx_link=js|relative|quote|entity makes post_link return a
  * javascript: URL, a protocol-relative //host URL, /"/host (esc_url deletes
  * the quote) or /&#47;host (the browser decodes the reference to /),
- * ?wphx_home=js makes home_url('/') return a javascript: URL, and
+ * ?wphx_home=js makes home_url('/') return a javascript: URL,
  * ?wphx_loop_start=1 makes loop_start, loop_end and loop_no_results print
- * marker comments.
+ * marker comments, and ?wphx_translate_early=1 translates a text of the
+ * theme's domain at once, before after_setup_theme, so that the test sees
+ * this observer record WordPress 7.0's report of a translation loaded too
+ * early.
  *
  * @package wordpresshx
  */
@@ -76,6 +79,11 @@ foreach ( array( 'doing_it_wrong_run', 'deprecated_function_run', 'deprecated_fi
 			$GLOBALS['wphx_observed']['notices'][] = $wphx_hook . ': ' . ( is_string( $subject ) ? $subject : '' );
 		}
 	);
+}
+
+// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a test switch, read only
+if ( isset( $_GET['wphx_translate_early'] ) ) {
+	__( 'Skip to content', 'quiet-press' );
 }
 
 set_error_handler(

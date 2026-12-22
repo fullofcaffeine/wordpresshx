@@ -182,8 +182,9 @@ class ThemeDeclaration {
 										+ "`, not a string literal",
 										name
 										+ ": \""
-										+ (name == "updateUri" ? WordPress.exampleUpdateUri() : values.get(name))
-										+ "\"", field.expr.pos);
+										+ (name == "updateUri" ? WordPress.exampleUpdateUri() : translatedText(field.expr) ?? values.get(name))
+										+ "\"",
+										field.expr.pos);
 							};
 							if (name == "updateUri" && !PluginPlanRules.validUpdateUri(value)) {
 								final secure = StringTools.startsWith(value, "http://") ? "https://" + value.substr("http://".length) : "";
@@ -439,6 +440,7 @@ class ThemeDeclaration {
 		return switch expression == null ? null : expression.expr {
 			case EConst(CString(text, _)): text;
 			case _:
+				final translated = expression == null ? null : translatedText(expression);
 				PluginErrors.NotStringLiteral.fail("`MenuLocations.of` `"
 					+ name
 					+ "` is `"
@@ -446,7 +448,22 @@ class ThemeDeclaration {
 					+ "`, not a string literal",
 					name
 					+ ": "
-					+ example, expression == null ? position : expression.pos);
+					+ (translated == null ? example : "\"" + translated + "\""), expression == null ? position : expression.pos);
+		};
+	}
+
+	/**
+		The text of `tr("...")` written where a plain literal belongs, such as
+		the theme's `name` or a menu description, which WordPress or the
+		generated PHP translates itself: the literal to suggest; null for any
+		other expression.
+	**/
+	static function translatedText(expression:Expr):Null<String> {
+		return switch expression.expr {
+			case ECall({expr: EConst(CIdent("tr")) | EField(_, "tr")}, [{expr: EConst(CString(text, _))}]) |
+				ECall({expr: EConst(CIdent("tr")) | EField(_, "tr")}, [{expr: EConst(CString(text, _))}, _]):
+				text;
+			case _: null;
 		};
 	}
 

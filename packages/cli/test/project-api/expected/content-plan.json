@@ -5,16 +5,16 @@
   "editor": [
     {
       "endColumn": 25,
-      "endLine": 40,
+      "endLine": 43,
       "kind": "metaPanel",
       "name": "hook_tracer_task",
       "sourcePath": "src/fixture/content/Site.hx",
       "startColumn": 21,
-      "startLine": 40
+      "startLine": 43
     }
   ],
   "endColumn": 4,
-  "endLine": 45,
+  "endLine": 48,
   "hookContracts": [
     {
       "hook": "save_post_hook_tracer_task",
@@ -69,6 +69,16 @@
           "type": "Bool"
         }
       ]
+    },
+    {
+      "hook": "wp_after_insert_post",
+      "kind": "action",
+      "parameters": [
+        {
+          "name": "postId",
+          "type": "Int"
+        }
+      ]
     }
   ],
   "hooks": [
@@ -92,6 +102,7 @@
       },
       "hook": "save_post_hook_tracer_task",
       "kind": "action",
+      "postType": null,
       "priority": 10
     },
     {
@@ -114,6 +125,7 @@
       },
       "hook": "save_post_page",
       "kind": "action",
+      "postType": null,
       "priority": 10
     },
     {
@@ -140,6 +152,7 @@
       },
       "hook": "save_post_hook_tracer_task",
       "kind": "action",
+      "postType": null,
       "priority": 10
     },
     {
@@ -166,6 +179,75 @@
       },
       "hook": "rest_after_insert_hook_tracer_task",
       "kind": "action",
+      "postType": null,
+      "priority": 10
+    },
+    {
+      "callback": {
+        "className": "fixture.content.Tasks",
+        "endColumn": 69,
+        "endLine": 19,
+        "methodName": "onAfterSave",
+        "parameters": [
+          {
+            "name": "postId",
+            "type": "Int"
+          },
+          {
+            "name": "update",
+            "type": "Bool"
+          }
+        ],
+        "returnType": "Void",
+        "settings": [],
+        "sourcePath": "src/fixture/content/Tasks.hx",
+        "startColumn": 2,
+        "startLine": 19
+      },
+      "hook": "wp_after_insert_post",
+      "kind": "action",
+      "postType": "hook_tracer_task",
+      "priority": 10
+    },
+    {
+      "callback": {
+        "className": "fixture.content.Tasks",
+        "endColumn": 48,
+        "endLine": 21,
+        "methodName": "countPostSave",
+        "parameters": [],
+        "returnType": "Void",
+        "settings": [],
+        "sourcePath": "src/fixture/content/Tasks.hx",
+        "startColumn": 2,
+        "startLine": 21
+      },
+      "hook": "wp_after_insert_post",
+      "kind": "action",
+      "postType": "post",
+      "priority": 10
+    },
+    {
+      "callback": {
+        "className": "fixture.content.Tasks",
+        "endColumn": 54,
+        "endLine": 23,
+        "methodName": "onAnySave",
+        "parameters": [
+          {
+            "name": "postId",
+            "type": "Int"
+          }
+        ],
+        "returnType": "Void",
+        "settings": [],
+        "sourcePath": "src/fixture/content/Tasks.hx",
+        "startColumn": 2,
+        "startLine": 23
+      },
+      "hook": "wp_after_insert_post",
+      "kind": "action",
+      "postType": null,
       "priority": 10
     }
   ],
@@ -329,7 +411,7 @@
   ],
   "profile": "wp70-release",
   "routes": [],
-  "schema": "wordpress-hx.plugin-plan.v23",
+  "schema": "wordpress-hx.plugin-plan.v24",
   "settingsPages": [],
   "slug": "hook-tracer",
   "sourcePath": "src/fixture/content/Site.hx",

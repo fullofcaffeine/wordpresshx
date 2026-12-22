@@ -14,10 +14,10 @@
 			?>
 		<article <?php post_class( 'post-summary' ); ?>>
 			<h2 class="post-summary__title"><a href="<?php echo esc_url( get_permalink() ); ?>"><?php echo esc_html( get_the_title() ); ?></a></h2>
-			<p class="post-summary__meta">No. <?php echo esc_html( (string) get_the_ID() ); ?>, <?php echo esc_html( get_the_date() ); ?></p>
+			<p class="post-summary__meta"><?php /* translators: 1: the post's ID, 2: its date. */ echo esc_html( sprintf( __( 'No. %1$d, %2$s', 'quiet-press' ), get_the_ID(), get_the_date() ) ); ?></p>
 		</article>
 		<?php endwhile; ?>
 	<?php else : ?>
-		<p class="posts__empty">Nothing here yet.</p>
+		<p class="posts__empty"><?php esc_html_e( 'Nothing here yet.', 'quiet-press' ); ?></p>
 	<?php endif; ?>
 </div>

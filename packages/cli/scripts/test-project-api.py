@@ -11,10 +11,12 @@ plan reader uses must expand to the hand-written rows in CONTRACT_ROWS.
 The generated adapter methods are checked at their own level: the CLI's
 adapter generator, run on the Haxe interpreter, must print the hand-written
 test/hook-adapter/expected/PrivateBridge.php.txt for a test-only action with
-parameters, a String filter, an Int filter, and a filter whose Int
-argument comes before a settings object, and that PHP must call the
-typed method on matching arguments and report _doing_it_wrong only on
-mismatched ones. An Int argument may be an int or the canonical decimal
+parameters, a String filter, an Int filter, a filter whose Int
+argument comes before a settings object, and the save actions of a post
+type, and that PHP must call the typed method on matching arguments and
+report _doing_it_wrong only on mismatched ones; the adapter of
+PostTypes.afterSave also skips, without a report, a WP_Post of another
+post type. An Int argument may be an int or the canonical decimal
 string of one; the Int filter gets every edge value from a hand-written
 table, which must give the hand-written outcome on the host's PHP and in the
 pinned PHP 7.4 and 8.4 images (docker/images.lock.json). The core hook type
@@ -496,6 +498,20 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         10,
         '" Footer menu"',
         "WPHX8025: The description of the menu location `footer` has spaces at its start or end. Fix: Change the description to `Footer menu`.",
+    ),
+    # WordPress translates the theme's name, and the generated PHP a menu description, with the theme's text domain:
+    # each is written as plain text, and the fix suggests the text that tr was given.
+    "ThemeMenuDescriptionTranslated": (
+        11,
+        'tr("Footer menu")',
+        "WPHX7008: `MenuLocations.of` `description` is `tr(\"Footer menu\")`, not a string literal. Fix: Write it as a string "
+        'literal in quotes, such as `description: "Footer menu"`.',
+    ),
+    "ThemeNameTranslated": (
+        10,
+        'tr("Quiet Press")',
+        "WPHX7008: `WordPress.theme` `name` is `tr(\"Quiet Press\")`, not a string literal. Fix: Write it as a string "
+        'literal in quotes, such as `name: "Quiet Press"`.',
     ),
     "ThemeMenuUndeclared": (
         8,
@@ -3764,16 +3780,120 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SavedCreatingName": (
         10,
         "Tasks.onSaveCreating",
-        "WPHX7123: `Hook.action` callback `negative.content.Tasks.onSaveCreating` parameter `creating` has the name of the other "
-        "save action's flag, but `PostTypes.saved(Task)` passes `update`, true for an update. Fix: Rename `creating` to `update`: "
+        "WPHX7123: `Hook.action` callback `negative.content.Tasks.onSaveCreating` parameter `creating` has the name of the flag of "
+        "`PostTypes.restSaved`, but `PostTypes.saved(Task)` passes `update`, true for an update. Fix: Rename `creating` to `update`: "
         "`PostTypes.saved` passes true for an update.",
     ),
     "RestSavedUpdateName": (
         10,
         "Tasks.onRestSaveUpdate",
-        "WPHX7123: `Hook.action` callback `negative.content.Tasks.onRestSaveUpdate` parameter `update` has the name of the other "
-        "save action's flag, but `PostTypes.restSaved(Task)` passes `creating`, true for a create. Fix: Rename `update` to "
-        "`creating`: `PostTypes.restSaved` passes true for a create.",
+        "WPHX7123: `Hook.action` callback `negative.content.Tasks.onRestSaveUpdate` parameter `update` has the name of the flag of "
+        "`PostTypes.saved` and `PostTypes.afterSave`, but `PostTypes.restSaved(Task)` passes `creating`, true for a create. Fix: "
+        "Rename `update` to `creating`: `PostTypes.restSaved` passes true for a create.",
+    ),
+    # PostTypes.afterSave is wp_after_insert_post (wp_after_insert_post(): do_action( 'wp_after_insert_post', $post_id,
+    # $post, $update, $post_before )), which WordPress fires for every post type: an action of the plugin's post
+    # types, `Post` or `Page`, whose callback takes the post ID and the update flag, the WP_Post between them
+    # going to the adapter alone.
+    "AfterSaveUnknownType": (
+        10,
+        "Job",
+        "WPHX7980: `PostTypes.afterSave` post type `Job` names the class `negative.content.Job`, which `postTypes` of "
+        "`WordPress.plugin` does not declare as a post type. Fix: Add `PostTypes.of(Job)` to `postTypes`, or name `Post` or `Page`.",
+    ),
+    "AfterSaveCreatingName": (
+        10,
+        "Tasks.onSaveCreating",
+        "WPHX7123: `Hook.action` callback `negative.content.Tasks.onSaveCreating` parameter `creating` has the name of the flag of "
+        "`PostTypes.restSaved`, but `PostTypes.afterSave(Task)` passes `update`, true for an update. Fix: Rename `creating` to "
+        "`update`: `PostTypes.afterSave` passes true for an update.",
+    ),
+    "AfterSaveUpdateType": (
+        10,
+        "Tasks.onSaveText",
+        "WPHX7036: `Hook.action` callback `negative.content.Tasks.onSaveText` parameter `update` has type `String`, but "
+        "`wp_after_insert_post` passes `update:Bool` at position 3. Fix: Change the type of `update` to `Bool`.",
+    ),
+    "AfterSaveTooMany": (
+        10,
+        "Tasks.onSaveMore",
+        "WPHX7033: `Hook.action` callback `negative.content.Tasks.onSaveMore` takes 3 parameters, but a callback of "
+        "`PostTypes.afterSave(Task)` takes at most 2 parameters: `(postId:Int, update:Bool)`. "
+        "Fix: Remove `extra` from `negative.content.Tasks.onSaveMore`.",
+    ),
+    "AfterSaveAsFilter": (
+        10,
+        "PostTypes.afterSave(Task)",
+        "WPHX7101: `Hook.filter` registers `wp_after_insert_post`, which is an action. Fix: Replace `Hook.filter` with `Hook.action`.",
+    ),
+    "AfterSaveOutsideHook": (
+        10,
+        "PostTypes.afterSave(Post)",
+        "WPHX7025: `PostTypes.afterSave` names a hook only as the hook of a `Hook.action` call. Fix: Move this "
+        "`PostTypes.afterSave` call into the `hooks` array of `WordPress.plugin`.",
+    ),
+    # One adapter serves each callback, and the one of PostTypes.afterSave checks the post's type: a method on
+    # PostTypes.saved, on PostTypes.restSaved or on a second post type's afterSave needs a second method.
+    # The flags of saved and afterSave mean the same; the fix inverts only restSaved's.
+    "AfterSaveArgumentsDiffer": (
+        12,
+        "Tasks.onSaveFlag",
+        "WPHX7122: `negative.content.Tasks.onSaveFlag` is registered on `PostTypes.saved(Task)` and `PostTypes.afterSave(Task)`; "
+        "the generated plugin calls each method in one way, and on `PostTypes.afterSave` it runs the method only for "
+        "posts of one type. Fix: Register a second method on `PostTypes.afterSave(Task)`, such as "
+        "`Tasks.onSaveFlagAfterSave(postId:Int, update:Bool)`, that calls `Tasks.onSaveFlag(postId, update)`.",
+    ),
+    "AfterSaveRestArgumentsDiffer": (
+        12,
+        "Tasks.onSaveFlag",
+        "WPHX7122: `negative.content.Tasks.onSaveFlag` is registered on `PostTypes.restSaved(Task)` and "
+        "`PostTypes.afterSave(Task)`, which pass the post in different forms (a `WP_Post`, an ID). Fix: Register a second "
+        "method on `PostTypes.afterSave(Task)`, such as `Tasks.onSaveFlagAfterSave(postId:Int, update:Bool)`, that calls "
+        "`Tasks.onSaveFlag(postId, !update)`.",
+    ),
+    # Both registrations name wp_after_insert_post at one priority, where WordPress keeps one entry per callback; the
+    # report is the one for two post types, with a second method named after the second type.
+    "AfterSaveTwoTypes": (
+        12,
+        "Tasks.onAfterSave",
+        "WPHX7122: `negative.content.Tasks.onAfterSave` is registered on `PostTypes.afterSave(Task)` and "
+        "`PostTypes.afterSave(Post)`; the generated plugin calls each method in one way, and on `PostTypes.afterSave` it "
+        "runs the method only for posts of one type. Fix: Register a second method on `PostTypes.afterSave(Post)`, such "
+        "as `Tasks.onAfterSaveForPost(postId:Int, update:Bool)`, that calls `Tasks.onAfterSave(postId, update)`.",
+    ),
+    # The same post type twice at one priority is the one entry WordPress keeps.
+    "AfterSaveTwice": (
+        12,
+        "Hook.action(PostTypes.afterSave(Task), Tasks.onAfterSave)",
+        "WPHX7102: `negative.content.Tasks.onAfterSave` is already registered on `wp_after_insert_post` at priority `10`; WordPress "
+        "keeps one entry per callback and priority. Fix: Remove this registration of `negative.content.Tasks.onAfterSave`.",
+    ),
+    # wp_after_insert_post for every post type (CoreHooks) and for one: the second needs its own method.
+    "AfterSaveCoreHooks": (
+        13,
+        "Tasks.onSave",
+        "WPHX7122: `negative.content.Tasks.onSave` is registered on `CoreHooks.wpAfterInsertPost` and `PostTypes.afterSave(Task)`; "
+        "the generated plugin calls each method in one way, and on `PostTypes.afterSave` it runs the method only for "
+        "posts of one type. Fix: Register a second method on `PostTypes.afterSave(Task)`, such as "
+        "`Tasks.onSaveAfterSave(postId:Int)`, that calls `Tasks.onSave(postId)`.",
+    ),
+    # Activation passes only the network-wide flag, and uninstall.php nothing: the adapter that waits for the post
+    # would never run the method.
+    "AfterSaveLifecycle": (
+        11,
+        "Tasks.rebuild",
+        "WPHX7122: `negative.content.Tasks.rebuild` is the `onActivate` callback and registered on `PostTypes.afterSave(Task)`; the "
+        "generated plugin calls each method in one way, and on `PostTypes.afterSave` it runs the method only with the "
+        "post that `wp_after_insert_post` passes. Fix: Register a second method on `PostTypes.afterSave(Task)`, such as "
+        "`Tasks.rebuildAfterSave()`, that calls `Tasks.rebuild()`.",
+    ),
+    # A method on the saved action after the REST saved action gets a second method named after `saved`.
+    "RestSavedThenSaved": (
+        12,
+        "Tasks.onSave",
+        "WPHX7122: `negative.content.Tasks.onSave` is registered on `PostTypes.restSaved(Task)` and `PostTypes.saved(Task)`, which "
+        "pass the post in different forms (a `WP_Post`, an ID). Fix: Register a second method on `PostTypes.saved(Task)`, such as "
+        "`Tasks.onSaveSaved(postId:Int)`, that calls `Tasks.onSave(postId)`.",
     ),
     # Posts.find, Posts.list and Terms.forPost (TypedReadMacros) name a post type and a taxonomy by class.
     # A read typed before WordPress.plugin is checked after typing, one typed after it at once; both
@@ -5012,10 +5132,11 @@ namespace {
 """
 
 
-def admin_url_haxe(arguments: list[str]) -> subprocess.CompletedProcess[str]:
+def admin_url_haxe(arguments: list[str], sources: Path = ADMIN_URLS / "src") -> subprocess.CompletedProcess[str]:
+    """Haxe with the HXX parser, as the compile of a markup package runs it, with `sources` on the class path."""
     lix = subprocess.run(["bash", "-c", "command -v lix"], text=True, capture_output=True, check=True).stdout.strip()
     return subprocess.run(
-        [str(Path(lix).parent / "haxe"), "-lib", "tink_hxx", "-cp", "src", "-cp", str(API), "-cp", str(ADMIN_URLS / "src"), *arguments],
+        [str(Path(lix).parent / "haxe"), "-lib", "tink_hxx", "-cp", "src", "-cp", str(API), "-cp", str(sources), *arguments],
         cwd=REPOSITORY / "packages/hxx",
         text=True,
         capture_output=True,
@@ -5132,6 +5253,94 @@ def check_admin_urls(scratch: Path) -> int:
         "the admin URL markup",
     )
     return len(ADMIN_URL_NEGATIVE) + 1
+
+
+# What a theme template may translate (wordpresshx.I18n in a theme's markup package, test/theme/translations): its
+# own text, with the String and Int values of its records, but no HTML or URL value, which belongs in the markup next
+# to the text. The modules are compiled as the compile of a theme's markup package types them, for the theme
+# quiet-press. Each negative must fail with (line, the text its range covers, the message), written by hand.
+THEME_TRANSLATIONS = PACKAGE / "test/theme/translations"
+THEME_TRANSLATION_NEGATIVE = {
+    "PaginationInText": (
+        10,
+        "'More results: ${request.pagination}'",
+        "WPHX7865: `tr` value `$request.pagination` is a `TemplateTagHtml`, which is HTML, and a translated text is plain "
+        "text. Fix: Print `{request.pagination}` in the markup outside the translated text, such as "
+        '`{tr("...")} {request.pagination}`.',
+    ),
+    "ContentInText": (
+        10,
+        "'${post.title}: ${post.content}'",
+        "WPHX7865: `tr` value `$post.content` is a `PostContent`, which is HTML, and a translated text is plain text. "
+        'Fix: Print `{post.content}` in the markup outside the translated text, such as `{tr("...")} {post.content}`.',
+    ),
+    "LinkInText": (
+        10,
+        "'Read it at ${post.link}'",
+        "WPHX7865: `tr` value `$post.link` is a `ValidatedUrl`, a URL for a link, and a translated text is plain text. "
+        'Fix: Print `{post.link}` in the markup outside the translated text, such as `<a href={post.link}>{tr("...")}</a>`.',
+    ),
+    # A link that may be null gets this error, not WPHX7861, whose default "" would not be a ValidatedUrl.
+    "NullableLinkInText": (
+        10,
+        "'Read more at $target'",
+        "WPHX7865: `tr` value `$target` is a `ValidatedUrl`, a URL for a link, and a translated text is plain text. "
+        'Fix: Print `{target}` in the markup outside the translated text, such as `<a href={target}>{tr("...")}</a>`.',
+    ),
+}
+# The positive module, Translated, through reflaxe.php: each gettext call that tr and trn must write, written by hand
+# from their rules (README "Translations"), with the theme's slug as the text domain, each value numbered in the text and
+# passed to sprintf, the translators: comment before the call, and the result escaped where the markup prints it. The
+# generated PHP is compared with whitespace runs read as one space.
+THEME_TRANSLATION_CALLS = (
+    "\\esc_html( \\sprintf( /* translators: %1$s: searchQuery */ \\__( 'Results for %1$s', 'quiet-press' ), $request['searchQuery'] ) )",
+    "\\esc_html( \\sprintf( /* translators: %1$d: length */ \\_n( 'One post on this page', '%1$d posts on this page', \\count( $posts ), 'quiet-press' ), (string) \\count( $posts ) ) )",
+    "\\esc_html( \\sprintf( /* translators: 1: id, 2: date */ \\__( 'No. %1$d, %2$s', 'quiet-press' ), (string) $post['id'], $post['date'] ) )",
+    "\\esc_html( \\sprintf( /* translators: %1$s: date */ \\__( 'Posted on %1$s', 'quiet-press' ), $post['date'] ) )",
+    "\\esc_html( \\_x( 'Permalink', 'noun', 'quiet-press' ) )",
+    "\\esc_html( \\sprintf( /* translators: The name of the site */ \\__( '%1$s is written in Haxe.', 'quiet-press' ), $site['name'] ) )",
+)
+
+
+def check_theme_translations(scratch: Path) -> int:
+    """A theme template's tr and trn: the refusals of an HTML or URL value at the text, and the gettext calls that
+    reflaxe.php writes for the positive module, against THEME_TRANSLATION_CALLS."""
+    sources = THEME_TRANSLATIONS / "src"
+    markup = ["-D", "reflaxe_php_profile=php74-modern-v1", "-D", "wordpress-hx-project-id=quiet-press", "--macro", "wordpress.hx.hxx.ServerHxx.enable()"]
+    fixtures = sorted(path.stem for path in (sources / "themetr/markup").glob("*.hx"))
+    if fixtures != sorted(["Translated", *THEME_TRANSLATION_NEGATIVE]):
+        raise SystemExit(f"theme translation fixtures and expectations differ: {fixtures}")
+    for name, (line, token, message) in THEME_TRANSLATION_NEGATIVE.items():
+        result = admin_url_haxe([f"themetr.markup.{name}", *markup, "--no-output"], sources)
+        first = first_error(result)
+        if result.returncode == 0 or first is None:
+            raise SystemExit(f"theme translation fixture {name}: a positioned error was expected:\n{result.stderr}")
+        path = sources / "themetr/markup" / f"{name}.hx"
+        covered = path.read_text(encoding="utf-8").splitlines()[line - 1][int(first["start"] or 1) - 1 : int(first["end"] or 1) - 1]
+        if (Path(first["path"]).resolve(), int(first["line"]), covered, first["message"]) != (path.resolve(), line, token, message):
+            raise SystemExit(f"theme translation fixture {name}: unexpected error:\n{first.group(0)}")
+    reflaxe = subprocess.run(["haxelib", "libpath", "reflaxe:4.0.0-beta"], text=True, capture_output=True, check=True).stdout.strip()
+    graph = scratch / "theme-translations-graph"
+    compiled = admin_url_haxe(
+        [
+            "-cp", str(REPOSITORY / "compiler/reflaxe.php/src"), "-cp", str(Path(reflaxe) / "src"),
+            "-D", "reflaxe=4.0.0-beta", "--macro", 'nullSafety("reflaxe")', "--macro", "reflaxe.ReflectCompiler.Start()",
+            "-D", f"reflaxe_php_source_root={sources}", "-D", f"reflaxe_php_output={graph}",
+            "-D", "reflaxe_php_library", "-D", "reflaxe_php_namespace=Quiet\\Press\\Markup",
+            *markup, "themetr.markup.Translated", "--macro", "reflaxe.php.compiler.CompilerInit.Start()",
+        ],
+        sources,
+    )  # fmt: skip
+    generated = graph / "modules/7_themetr/6_markup/10_Translated/10_Translated.php"
+    if compiled.returncode != 0 or not generated.is_file():
+        raise SystemExit(f"the theme translation fixture did not compile through reflaxe.php:\n{compiled.stderr}")
+    text = re.sub(r"\s+", " ", generated.read_text(encoding="utf-8"))
+    for call in THEME_TRANSLATION_CALLS:
+        if call not in text:
+            raise SystemExit(f"the theme translation PHP lacks the hand-written call:\n  {call}\n{generated.read_text(encoding='utf-8')}")
+    if text.count("'quiet-press'") != len(THEME_TRANSLATION_CALLS):
+        raise SystemExit(f"the theme translation PHP has another gettext call than the hand-written ones:\n{generated.read_text(encoding='utf-8')}")
+    return len(THEME_TRANSLATION_NEGATIVE)
 
 
 def check_markup_loaded_control(scratch: Path) -> None:
@@ -5430,18 +5639,36 @@ namespace Acme\Probe\Runtime {
         {
             self::$calls[] = 'keepSave(' . $postId . ',' . ($update ? 'true' : 'false') . ')';
         }
+
+        public static function afterSave(int $postId, bool $update): void
+        {
+            self::$calls[] = 'afterSave(' . $postId . ',' . ($update ? 'true' : 'false') . ')';
+        }
+
+        public static function countAfterSave(): void
+        {
+            self::$calls[] = 'countAfterSave()';
+        }
+
+        public static function keepPost(int $post): void
+        {
+            self::$calls[] = 'keepPost(' . $post . ')';
+        }
     }
 }
 
 namespace {
-    // WordPress's post object, with the public ID that other code can set to anything.
+    // WordPress's post object, with the public ID and post type that other code can set to anything.
     final class WP_Post
     {
         public $ID;
 
-        public function __construct($id)
+        public $post_type;
+
+        public function __construct($id, $post_type = 'post')
         {
             $this->ID = $id;
+            $this->post_type = $post_type;
         }
     }
 
@@ -5502,6 +5729,22 @@ namespace {
         'restSavedIdForPost' => \Acme\Probe\PrivateBridge::firstRestSave(11),
         // The skipped argument's name moves aside for the callback's own unused2.
         'savedFlagNamedAsSkipped' => \Acme\Probe\PrivateBridge::keepSave(5, new \WP_Post(5), true),
+        // wp_after_insert_post passes the post ID, the WP_Post and the update flag for a save of any
+        // post type: the adapter runs the callback for a post of its type, skips one of another type
+        // without a report (a revision too), and reports values of other types.
+        'afterSave' => \Acme\Probe\PrivateBridge::afterSave(7, new \WP_Post(7, 'probe_task'), true),
+        'afterSaveNumericString' => \Acme\Probe\PrivateBridge::afterSave('7', new \WP_Post(7, 'probe_task'), false),
+        'afterSaveOtherType' => \Acme\Probe\PrivateBridge::afterSave(8, new \WP_Post(8, 'post'), true),
+        'afterSaveRevision' => \Acme\Probe\PrivateBridge::afterSave(9, new \WP_Post(9, 'revision'), false),
+        'afterSavePlainObject' => \Acme\Probe\PrivateBridge::afterSave(7, (object) array('ID' => 7, 'post_type' => 'probe_task'), true),
+        'afterSaveTextFlag' => \Acme\Probe\PrivateBridge::afterSave(7, new \WP_Post(7, 'probe_task'), 'yes'),
+        'afterSaveIdOnly' => \Acme\Probe\PrivateBridge::afterSave(7),
+        // A callback that takes nothing still gets its adapter the WP_Post, to check its type.
+        'countAfterSave' => \Acme\Probe\PrivateBridge::countAfterSave(3, new \WP_Post(3, 'post')),
+        'countAfterSaveOtherType' => \Acme\Probe\PrivateBridge::countAfterSave(4, new \WP_Post(4, 'probe_task')),
+        'countAfterSaveWithoutPost' => \Acme\Probe\PrivateBridge::countAfterSave(3),
+        // The adapter's WP_Post moves aside for the callback's own post.
+        'afterSaveParameterNamedPost' => \Acme\Probe\PrivateBridge::keepPost(5, new \WP_Post(5, 'probe_task')),
     );
     $reenter = true;
     $results['filterReportedInsideReport'] = \Acme\Probe\PrivateBridge::shout(null);
@@ -5590,6 +5833,10 @@ ADAPTER_BEHAVIOR = {
         "restSaved(9,true)",
         "firstRestSave(11)",
         "keepSave(5,true)",
+        "afterSave(7,true)",
+        "afterSave(7,false)",
+        "countAfterSave()",
+        "keepPost(5)",
     ],
     "results": {
         "actionMatch": None,
@@ -5614,6 +5861,17 @@ ADAPTER_BEHAVIOR = {
         "restSavedPostIdOnly": None,
         "restSavedIdForPost": None,
         "savedFlagNamedAsSkipped": None,
+        "afterSave": None,
+        "afterSaveNumericString": None,
+        "afterSaveOtherType": None,
+        "afterSaveRevision": None,
+        "afterSavePlainObject": None,
+        "afterSaveTextFlag": None,
+        "afterSaveIdOnly": None,
+        "countAfterSave": None,
+        "countAfterSaveOtherType": None,
+        "countAfterSaveWithoutPost": None,
+        "afterSaveParameterNamedPost": None,
         "filterReportedInsideReport": None,
         "actionAfterNestedReport": None,
         "filterReportThrew": "RuntimeException",
@@ -5634,6 +5892,12 @@ ADAPTER_BEHAVIOR = {
         "Acme\\Probe\\PrivateBridge::restSaved",
         "Acme\\Probe\\PrivateBridge::restSaved",
         "Acme\\Probe\\PrivateBridge::firstRestSave",
+        # A plain object for the WP_Post, a text flag, a missing WP_Post and flag, and a missing WP_Post; a
+        # WP_Post of another type is no mismatch.
+        "Acme\\Probe\\PrivateBridge::afterSave",
+        "Acme\\Probe\\PrivateBridge::afterSave",
+        "Acme\\Probe\\PrivateBridge::afterSave",
+        "Acme\\Probe\\PrivateBridge::countAfterSave",
         "Acme\\Probe\\PrivateBridge::shout",
         "Acme\\Probe\\PrivateBridge::onSave",
         "Acme\\Probe\\PrivateBridge::shout",
@@ -8825,6 +9089,7 @@ def check_error_codes() -> None:
     expected += [message for _, _, message, _ in GENERATED_NEGATIVES.values()]
     expected += [BLOCK_ROOT_MESSAGE.format(name=name, returned=returned) for name, returned in BLOCK_ROOT_RETURNED.items()]
     expected += [message for _, _, _, message in ADMIN_URL_NEGATIVE.values()]
+    expected += [message for _, _, message in THEME_TRANSLATION_NEGATIVE.values()]
     for message in expected:
         text = message.pattern if isinstance(message, re.Pattern) else message
         coded = codes.CODED.match(text)
@@ -8862,6 +9127,7 @@ def check_negative(
 # The negative cases of the content part, by the start of their names; every
 # other case is in the hooks part.
 CONTENT_CASES = (
+    "AfterSave",
     "Block",
     "Content",
     "Editor",
@@ -8931,6 +9197,7 @@ def check_content(scratch: Path) -> str:
     check_markup_inline_control(scratch)
     check_theme_renders_control(scratch)
     block_root_errors = check_block_wrapper_roots(scratch)
+    theme_translation_errors = check_theme_translations(scratch)
     check_i18n_fallback()
     check_positive(scratch, "fixture.theme.Theme", "theme-plan.json", "quiet-press")
     check_positive(scratch, "fixture.theme.ExternalTheme", "theme-external-plan.json", "quiet-press")
@@ -8941,7 +9208,8 @@ def check_content(scratch: Path) -> str:
         "loader and post type adapter shapes, two theme plans, "
         f"{len(STUB_SCAN_CASES) + len(STUB_ORDER_CASES)} stub scan cases, "
         f"positioned warnings of a sidebar post type in quotes: {len(SIDEBAR_HINT_WARNINGS)}, "
-        f"{len(BLOCK_ROOT_POSITIVE)} render functions with a block wrapper root and {block_root_errors} without"
+        f"{len(BLOCK_ROOT_POSITIVE)} render functions with a block wrapper root and {block_root_errors} without, "
+        f"{len(THEME_TRANSLATION_CALLS)} gettext calls of a theme template and {theme_translation_errors} refused values"
     )
 
 

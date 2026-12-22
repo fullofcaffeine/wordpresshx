@@ -132,7 +132,9 @@ enum abstract PluginHookKind(String) to String {
 	(`ContractSkipped`), and a `WP_Post` that a callback takes as its ID
 	(`ContractPostId`), so that the adapter knows each argument's place: a
 	callback takes the arguments that are not `ContractSkipped`, in order,
-	the first of them or more.
+	the first of them or more. A registration of `PostTypes.afterSave` has
+	no contract here: its arguments are `PluginPlanRules.AFTER_SAVE_HOOK_ARGUMENTS`
+	(`PluginHook.postType`).
 **/
 typedef PluginHookContract = {
 	final kind:PluginHookKind;
@@ -148,11 +150,13 @@ typedef PluginContractParameter = {
 
 /**
 	What a hook passes at one place of its contract: a value that a callback
-	takes with the Haxe type of the same name, or, only in the contracts of
-	`PostTypes.saved` and `PostTypes.restSaved`
+	takes with the Haxe type of the same name, or, only in the arguments of
+	`PostTypes.saved`, `PostTypes.restSaved` and `PostTypes.afterSave`
 	(`PluginPlanRules.SAVED_HOOK_ARGUMENTS`,
-	`PluginPlanRules.REST_SAVED_HOOK_ARGUMENTS`), an argument that no
-	callback takes, or a `WP_Post` that a callback takes as its post ID.
+	`PluginPlanRules.REST_SAVED_HOOK_ARGUMENTS`,
+	`PluginPlanRules.AFTER_SAVE_HOOK_ARGUMENTS`), an argument that no
+	callback takes, a `WP_Post` that a callback takes as its post ID, or a
+	`WP_Post` whose post type the adapter checks.
 **/
 enum abstract PluginContractValue(String) to String {
 	final ContractString = "String";
@@ -174,8 +178,25 @@ enum abstract PluginContractValue(String) to String {
 	**/
 	final ContractPostId = "PostId";
 
+	/**
+		A `WP_Post` that no callback takes, which the adapter receives on
+		every call to compare its `post_type` with the registration's
+		`PluginHook.postType`: for a post of another type it skips the
+		callback without a report. Only in
+		`PluginPlanRules.AFTER_SAVE_HOOK_ARGUMENTS`, which no contract of a
+		plan holds.
+	**/
+	final ContractPostOfType = "PostOfType";
+
 	/** Every value, in declaration order. */
-	public static final ALL:Array<PluginContractValue> = [ContractString, ContractInt, ContractBool, ContractSkipped, ContractPostId];
+	public static final ALL:Array<PluginContractValue> = [
+		ContractString,
+		ContractInt,
+		ContractBool,
+		ContractSkipped,
+		ContractPostId,
+		ContractPostOfType
+	];
 }
 
 /** One native add_action/add_filter registration. */
@@ -184,6 +205,17 @@ typedef PluginHook = {
 	final hookName:String;
 	final priority:Int;
 	final callback:PluginHookCallback;
+
+	/**
+		The post type whose saves alone run the callback, for a registration
+		of `PostTypes.afterSave` on `wp_after_insert_post`
+		(`PluginPlanRules.AFTER_SAVE_HOOK`), which WordPress fires after it
+		saves a post of any type: a post type of the plugin, `post` or `page`.
+		The hook passes the callback's adapter
+		`PluginPlanRules.AFTER_SAVE_HOOK_ARGUMENTS`. Null for every other
+		registration.
+	**/
+	final postType:Null<String>;
 }
 
 /** A compiler-resolved public static Haxe method that a generated adapter calls. */

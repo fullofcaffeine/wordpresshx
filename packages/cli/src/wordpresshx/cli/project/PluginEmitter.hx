@@ -202,9 +202,12 @@ class PluginEmitter {
 
 	static function hookValue(plan:PluginPlan, hook:PluginHook):JsonValue {
 		final callback = hook.callback;
+		// PostTypes.afterSave: wp_after_insert_post runs the callback only for posts of this type.
+		final postType = hook.postType;
 		return ScaffoldJson.object([
 			ScaffoldJson.field("kind", ScaffoldJson.text(hook.kind)),
 			ScaffoldJson.field("hook", ScaffoldJson.text(hook.hookName)),
+			ScaffoldJson.field("postType", postType == null ? NullValue : ScaffoldJson.text(postType)),
 			ScaffoldJson.field("priority", ScaffoldJson.number(hook.priority)),
 			ScaffoldJson.field("acceptedArgs", ScaffoldJson.number(plan.acceptedArgs(hook))),
 			ScaffoldJson.field("callback", ScaffoldJson.object([
