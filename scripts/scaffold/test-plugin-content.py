@@ -57,8 +57,17 @@ permalinks, activates it, and then:
   without post_type and with ?post_type=page, and opens each list and each
   screen that adds a post through them; each list's own Add New button
   links where the footer does;
+- as a contributor through the REST API, and with update_post_meta as other
+  PHP code would, writes hostile text to each type of meta value: markup,
+  control characters with NUL, serialized PHP and a million characters, and
+  to the text value also character references and backslashes.
+  It checks the stored value, the REST answers, and the settings page, whose
+  intro, server HXX with a loader, shows an administrator the due date of
+  each draft;
 - deactivates the plugin and checks that the type, the taxonomies and their
-  URLs are gone.
+  URLs are gone;
+- activates a copy of the plugin without its protections, on which every one
+  of the hostile text checks must fail.
 
 Every expected value below is written by hand from the declaration and
 WordPress 7.0 behavior: register_post_type and get_post_type_labels fill
@@ -97,6 +106,8 @@ from __future__ import annotations
 import base64
 import http.client
 import json
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -123,6 +134,7 @@ PROBE = "/opt/wordpresshx/plugin-content-wordpress.php"
 
 SITE_SOURCE = """package task.board;
 
+import task.board.markup.DueList;
 import task.board.markup.TaskLinks;
 import wordpresshx.CoreHooks;
 import wordpresshx.WordPress;
@@ -142,6 +154,9 @@ final class Site {
 \t\ttaxonomies: [
 \t\t\tTaxonomies.of(Topic, {postTypes: [Task, Post], hierarchical: true}),
 \t\t\tTaxonomies.of(Label, {postTypes: [Task]})
+\t\t],
+\t\tsettings: [
+\t\t\tSettingsPage.of(BoardSettings, {intro: DueList.intro, load: Drafts.due})
 \t\t],
 \t\thooks: [
 \t\t\tHook.action(PostTypes.saved(Task), Tasks.countSave),
@@ -185,9 +200,9 @@ final class Tasks {
 \tstatic var postNote = "";
 \tstatic var anySaves = 0;
 
-\t/** The due date without spaces at either end; applied to its own result it changes nothing. */
+\t/** The first 200 characters of the due date, without spaces at either end; applied to its own result it changes nothing. */
 \tpublic static function cleanDue(value:String):String {
-\t\treturn StringTools.trim(value);
+\t\treturn StringTools.trim(StringTools.trim(value).substr(0, 200));
 \t}
 
 \t/** After WordPress saves a task: one more save in this request. */
@@ -239,6 +254,51 @@ final class Tasks {
 \tstatic function due(postId:Int):String {
 \t\tfinal task = Posts.find(Task, postId);
 \t\treturn task == null ? "unreadable" : task.meta.due == "" ? "none" : StringTools.replace(task.meta.due, "-", "");
+\t}
+}
+"""
+
+# A settings page, whose intro shows the administrator the due date of every draft, as the contributors wrote it: the
+# loader reads the post meta, and server HXX prints it as text and in an attribute.
+BOARD_SETTINGS_SOURCE = """package task.board;
+
+/** The plugin's settings page. */
+@:structInit final class BoardSettings {
+\tpublic final heading = "Drafts";
+}
+"""
+
+DRAFT_DUE_SOURCE = """package task.board;
+
+/** What the settings page's intro takes of one draft. */
+typedef DraftDue = {
+\tfinal due:String;
+}
+"""
+
+DRAFTS_SOURCE = """package task.board;
+
+import wordpresshx.api.Posts;
+
+/** The draft tasks. */
+final class Drafts {
+\t/** The due date of each draft task, the oldest first. */
+\tpublic static function due():Array<DraftDue> {
+\t\treturn [for (task in Posts.list(Task, {status: Draft, perPage: 100, order: Asc}).posts) {due: task.meta.due}];
+\t}
+}
+"""
+
+DUE_LIST_SOURCE = """package task.board.markup;
+
+import task.board.BoardSettings;
+import task.board.DraftDue;
+import wordpress.hx.hxx.ServerMarkup;
+
+/** The settings page's intro: the due date of each draft task. */
+final class DueList {
+\tpublic static function intro(settings:BoardSettings, drafts:Array<DraftDue>):ServerMarkup {
+\t\treturn <ul id="task-board-due"><for {draft in drafts}><li title={draft.due}>{draft.due}</li></for></ul>;
 \t}
 }
 """
@@ -343,8 +403,8 @@ EXPECTED_REGISTERED = {
     "wordpressVersion": "7.0",
     "registration": 10,
     "taxonomyRegistration": 10,
-    # Callbacks of one priority run in the order they were added: the taxonomies first.
-    "initOrder": ["register_taxonomies", "register_post_types"],
+    # Callbacks of one priority run in the order they were added: the settings, then the taxonomies.
+    "initOrder": ["register_settings", "register_taxonomies", "register_post_types"],
     "saveHook": 10,
     "postSaveHook": False,
     # PostTypes.saved with the update flag takes save_post_<type>'s three arguments, and PostTypes.restSaved
@@ -523,8 +583,8 @@ PLAN_TAMPERING = (
         "out of its REST API",
     ),
     (
-        '"capability":"manage_options"',
-        '"capability":"exist"',
+        '{"capability":"manage_options","endColumn"',
+        '{"capability":"exist","endColumn"',
         "plugin post type task.board.Task meta estimate capability exist is not one that some users have without an object",
     ),
     (
@@ -750,7 +810,11 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
     (source_root / "Tasks.hx").write_text(TASKS_SOURCE, encoding="utf-8")
     (source_root / "Topic.hx").write_text(TOPIC_SOURCE, encoding="utf-8")
     (source_root / "Label.hx").write_text(LABEL_SOURCE, encoding="utf-8")
+    (source_root / "BoardSettings.hx").write_text(BOARD_SETTINGS_SOURCE, encoding="utf-8")
+    (source_root / "DraftDue.hx").write_text(DRAFT_DUE_SOURCE, encoding="utf-8")
+    (source_root / "Drafts.hx").write_text(DRAFTS_SOURCE, encoding="utf-8")
     # wphx new plugin already wrote markup/import.hx.
+    (source_root / "markup/DueList.hx").write_text(DUE_LIST_SOURCE, encoding="utf-8")
     (source_root / "markup/TaskLinks.hx").write_text(TASK_LINKS_SOURCE, encoding="utf-8")
     result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
     require(result.returncode == 0, f"wphx build failed ({result.returncode}):\n{result.stdout}\n{result.stderr}")
@@ -814,6 +878,140 @@ def page(port: int, path: str) -> tuple[int, str]:
     return response.status, content
 
 
+# Text that a contributor sends for the due date, and what may come of it. The REST API and update_post_meta pass a
+# string to the generated sanitize callback, which gives it to Tasks.cleanDue: the first 200 characters, trimmed.
+# WordPress stores the result as it is (text that looks serialized is serialized once more, so it reads back as the same
+# text), and the REST API returns it as it is, as JSON. Only the page writes it as HTML: esc_attr and esc_html turn < >
+# and both quotes into references, and each & that does not start a reference already (_wp_specialchars does not encode
+# twice); they keep control characters. (name, text, stored, HTML)
+HOSTILE_TEXT = (
+    (
+        "markup",
+        "\"><script>alert(1)</script><img src=x onerror='alert(2)'>",
+        "\"><script>alert(1)</script><img src=x onerror='alert(2)'>",
+        "&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;img src=x onerror=&#039;alert(2)&#039;&gt;",
+    ),
+    ("control", "a\0<scr\0ipt>\x07\x1b[31m\x7f.", "a\0<scr\0ipt>\x07\x1b[31m\x7f.", "a\0&lt;scr\0ipt&gt;\x07\x1b[31m\x7f."),
+    (
+        "serialized",
+        'O:8:"stdClass":1:{s:3:"due";s:1:"x";}',
+        'O:8:"stdClass":1:{s:3:"due";s:1:"x";}',
+        "O:8:&quot;stdClass&quot;:1:{s:3:&quot;due&quot;;s:1:&quot;x&quot;;}",
+    ),
+    # A reference that the user typed stays one, so the page shows it as a character, never as markup. No backslash is lost.
+    ("reference", "&lt;b&gt; & a\\b\\\\c", "&lt;b&gt; & a\\b\\\\c", "&lt;b&gt; &amp; a\\b\\\\c"),
+    # Characters of two bytes: the limit counts characters.
+    ("long", "\u00e9" * 1_000_000, "\u00e9" * 200, "\u00e9" * 200),
+)
+
+# Text that other PHP code writes to a Bool and an Int. None is a form that WordPress stores for the type, so the default
+# is stored: false as '0', and 1. PHP's own casts would read each as true, and as a number that is not 1. (The REST API
+# refuses such text by the registered type before the plugin's code runs.)
+HOSTILE_VALUES = tuple(
+    (f"{field}-{name}", key, text, default)
+    for field, key, default, texts in (
+        ("done", "_task_board_done", "0", ("1<script>alert(1)</script>", "1\0", "b:1;", "1" * 1_000_000)),
+        ("estimate", "_task_board_estimate", "1", ("5<script>alert(1)</script>", "5\0", "i:5;", "5" * 1_000_000)),
+    )
+    for name, text in zip(("markup", "control", "serialized", "long"), texts)
+)
+
+HOSTILE_CHECKS = sorted(
+    [f"{path}-due-{name}" for path in ("rest", "php") for name, *_ in HOSTILE_TEXT] + [f"php-{name}" for name, *_ in HOSTILE_VALUES]
+)
+
+
+def brief(value: object) -> str:
+    text = repr(value)
+    return text if len(text) <= 600 else f"{text[:300]}... ({len(text)} characters)"
+
+
+def hostile_failures(site, users: dict[str, dict[str, object]], scratch: Path) -> dict[str, str]:
+    """Write each hostile text to the meta of a new draft; return what came of each one that was not handled as expected."""
+    base_url = f"http://127.0.0.1:{site.port()}"
+    collection = f"/wp/v2/{POST_TYPE}"
+    writer = users["writer"]
+    failures: dict[str, str] = {}
+    drafts = []
+    for name, text, kept, _html in HOSTILE_TEXT:
+        status, created = rest(base_url, "POST", collection, writer, {"title": name, "status": "draft", "meta": {"_task_board_due": text}})
+        require(status == 201, f"creating the draft {name} answered {status}: {brief(created)}")
+        drafts.append(created["id"])
+        # The block editor saves to this route, and sends back every meta value that it read.
+        status, saved = rest(base_url, "POST", f"{collection}/{created['id']}", writer, {"title": f"{name} again", "meta": created["meta"]})
+        if (created["meta"], status, saved.get("meta")) != (meta(kept, False, 1), 200, meta(kept, False, 1)):
+            failures[f"rest-due-{name}"] = f"{brief(created['meta'])}, then {status} {brief(saved.get('meta'))}"
+    # The probe writes each text to a draft of its own, after those above.
+    writes = [("_task_board_due", text) for _name, text, _kept, _html in HOSTILE_TEXT] + [(key, text) for _name, key, text, _kept in HOSTILE_VALUES]
+    cases = scratch / "hostile-meta.json"
+    cases.write_text(json.dumps({"drafts": drafts, "writes": writes}), encoding="utf-8")
+    site.copy(cases, "/opt/wordpresshx/hostile-meta.json")
+    rows = site.php(PROBE, "hostile", str(writer["id"]), "/opt/wordpresshx/hostile-meta.json")
+    due_checks = [(f"{path}-due-{name}", kept, html) for path in ("rest", "php") for name, _text, kept, html in HOSTILE_TEXT]
+    expected_rows = [(name, kept) for name, kept, _html in due_checks] + [(f"php-{name}", kept) for name, _key, _text, kept in HOSTILE_VALUES]
+    for (name, kept), row in zip(expected_rows, rows, strict=True):
+        if row != kept:
+            failures[name] = failures.get(name, "") + f" stored {brief(row)}"
+    # The administrator's settings page lists the due date of every draft, the newest last.
+    admin = settings_lane.Browser(site.port())
+    admin.log_in(settings_lane.ADMIN)
+    status, _location, html = admin.request("GET", f"/wp-admin/options-general.php?page={SLUG}")
+    shown = re.search('<ul id="task-board-due">(.*?)</ul>', html, re.DOTALL)
+    require(status == 200 and shown is not None, f"the settings page answered {status} without the due dates")
+    items = re.findall("<li .*?</li>", shown.group(1), re.DOTALL)
+    require(len(items) >= len(expected_rows), f"the settings page shows {len(items)} due dates")
+    for (name, _kept, text), item in zip(due_checks, items[-len(expected_rows) :]):
+        if item != f'<li title="{text}">{text}</li>':
+            failures[name] = failures.get(name, "") + f" shown {brief(item)}"
+    return failures
+
+
+# (the end of the file's path, what the generated file has, what the weakened copy has there). Each text must be in the
+# file once, so a changed generator cannot turn a weakening into nothing.
+WEAKENINGS = (
+    # The page prints the due date as it is.
+    ("/7_DueList.php", re.escape("\\esc_attr( $draft['due'] )"), "$draft['due']"),
+    ("/7_DueList.php", re.escape("\\esc_html( $draft['due'] )"), "$draft['due']"),
+    # Posts.list unserializes the text it read.
+    (
+        "/_php/PhpTypedReads.php",
+        r"(function text .*?\$value = )(\\get_metadata_raw\([^;]*\));",
+        r"\1\\maybe_unserialize(\2);",
+    ),
+    # The due date is stored without its sanitize method, and the other two values with PHP's casts.
+    ("/includes/PrivateBridge.php", r"\\wphx_internal\\[a-z0-9]+\\task\\board\\Tasks::cleanDue\( \$value \)", "$value"),
+    ("/includes/PrivateBridge.php", re.escape("if ( true === $value || '1' === $value || 1 === $value ) {"), "if ( (bool) $value ) {"),
+    (
+        "/includes/PrivateBridge.php",
+        r"if \( [^\n]*\) \{(?=\n\t\t\treturn \(int\) \$value;)",
+        "if ( true ) {",
+    ),
+)
+
+
+def weakened_copy(plugin: Path, scratch: Path) -> Path:
+    """The plugin without the protections that hostile_failures asks for."""
+    copy = scratch / f"{SLUG}-weakened"
+    shutil.copytree(plugin, copy)
+    for name, original, weak in WEAKENINGS:
+        files = [path for path in copy.rglob("*.php") if path.as_posix().endswith(name)]
+        require(len(files) == 1, f"{len(files)} files end with {name}")
+        content = files[0].read_text(encoding="utf-8")
+        matches = len(re.findall(original, content, re.DOTALL))
+        require(matches == 1, f"{name} holds {matches} of {original}")
+        files[0].write_text(re.sub(original, weak, content, flags=re.DOTALL), encoding="utf-8")
+    return copy
+
+
+def activate(site, plugin: str) -> None:
+    activation = site.php("/opt/wordpresshx/activate-plugin.php", plugin, BOOTSTRAP)
+    require(
+        activation.get("active") is True and activation.get("booted") is True and activation.get("error") is None
+        and activation.get("outputBytes") == 0,
+        f"{plugin} did not activate cleanly: {activation!r}",
+    )
+
+
 def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     install = site.php("/opt/wordpresshx/install.php")
     require(install == {"freshInstall": True, "installed": True, "seed": "sdk-090"}, f"unexpected install: {install!r}")
@@ -841,12 +1039,7 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
         before == {"permalinkStructure": "/%postname%/", "stored": True, "task": [], "topic": [], "label": []},
         f"unexpected rules before activation: {before!r}",
     )
-    activation = site.php("/opt/wordpresshx/activate-plugin.php", PLUGIN, BOOTSTRAP)
-    require(
-        activation.get("active") is True and activation.get("booted") is True and activation.get("error") is None
-        and activation.get("outputBytes") == 0,
-        f"plugin did not activate cleanly: {activation!r}",
-    )
+    activate(site, PLUGIN)
     registered = site.php(PROBE, "registered", BRIDGE)
     require(registered == EXPECTED_REGISTERED, "unexpected registration:\n" + json.dumps(registered, indent=2))
     # The activation flush wrote the URLs of the post type and of the terms into the stored rules.
@@ -1148,6 +1341,9 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     # answer, whatever WordPress allowed so far.
     require(direct["filters"] == EXPECTED_FILTERS, "unexpected auth callback answers:\n" + json.dumps(direct["filters"], indent=2))
 
+    failures = hostile_failures(site, users, scratch)
+    require(failures == {}, "hostile post meta was not handled as expected:\n" + json.dumps(failures, indent=2))
+
     deactivated = site.php(PROBE, "deactivate", PLUGIN)
     require(
         deactivated
@@ -1163,12 +1359,26 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     require(status == 404, f"the task's URL answered {status} after deactivation")
     status, _html = page(site.port(), "/topic/reports/")
     require(status == 404, f"the topic's URL answered {status} after deactivation")
+
+    # The hostile text checks can fail: the same plugin without its protections, in a folder of its own.
+    site.copy(weakened_copy(plugin, scratch), f"/var/www/html/wp-content/plugins/{SLUG}-weakened")
+    activate(site, f"{SLUG}-weakened/{SLUG}.php")
+    failures = hostile_failures(site, users, scratch)
+    require(
+        sorted(failures) == HOSTILE_CHECKS,
+        f"the weakened copy passed {sorted(set(HOSTILE_CHECKS) - set(failures))}:\n" + json.dumps(failures, indent=2),
+    )
+    # The page would show the quotes of the serialized text unescaped too; it shows nothing because the copy unserialized it.
+    for path in ("rest", "php"):
+        shown = failures[f"{path}-due-serialized"]
+        require(shown.endswith(brief('<li title=""></li>')), f"the weakened copy did not unserialize the text: {shown}")
     return {
         "wordpress": registered["wordpressVersion"],
         "postType": POST_TYPE,
         "taxonomies": [TOPIC, LABEL],
         "rest": observed,
         "directWrites": len(EXPECTED_WRITES),
+        "hostileMeta": HOSTILE_CHECKS,
         "rejectedTamperedPlans": len(PLAN_TAMPERING),
         "deactivated": "types-taxonomies-and-urls-gone",
     }

@@ -69,6 +69,11 @@ argument builds it. The script then checks:
      logo and a featured image set, the front page, a post and the 404 page
      show them, the same as the twin;
    - WP_DEBUG reports no notice, warning, deprecation or _doing_it_wrong;
+   - the URL of each PHP file in the ZIP, requested as a visitor, answers
+     status 200 and an empty page, with PHP set to print every message; in a
+     copy of the theme without its ABSPATH lines, exactly the files written
+     below (GUARDED_FILES) answer something else, and a file that causes only
+     a deprecation shows its message;
    - `wp i18n make-pot` (the pinned WP-CLI image, as the plugin checks run it)
      finds exactly the messages and translators: comments written below
      (THEME_MESSAGES) in the theme's text domain;
@@ -100,7 +105,8 @@ argument builds it. The script then checks:
    - the ZIP replaces the installed theme as the upload screen's "Replace
      installed with uploaded" does; the hierarchy picks the copied
      single.php for every post request, whose HTML is the twin's with the
-     marker, and every other page still equals the twin's;
+     marker, and every other page still equals the twin's; of the PHP files'
+     URLs, only that of the author's single.php does not answer an empty page;
    - an edit of the file builds into the copy and is not touched by the
      build, a syntax error in it stops the build with WPHX3400 and writes
      nothing, and `wphx clean` removes the copy and keeps the file;
@@ -111,8 +117,9 @@ argument builds it. The script then checks:
    with this wphx as `wphx` (`wphx new theme`, `wphx build`, `npm test`):
    the new theme installs, activates with the header values written below,
    and the hierarchy picks its index.php, single.php and page.php with
-   hand-written fragments and no notice; Theme Check finds the REQUIRED and
-   WARNING items written above, and axe-core the same as for Quiet Press.
+   hand-written fragments and no notice; the URL of each PHP file answers
+   an empty page; Theme Check finds the REQUIRED and WARNING items written
+   above, and axe-core the same as for Quiet Press.
 
 Every expected value is written by hand from the theme's source, WordPress
 7.0 behavior, and the twin.
@@ -234,6 +241,22 @@ GOLDENS = [
     "includes/TemplateLocals.php",
     "includes/autoload.php",
 ]
+# The files that call WordPress as soon as PHP runs them, so each needs the line below to end quietly when a visitor
+# requests its URL. The others in THEME_FILES only declare a class, or load the files that do.
+GUARDED_FILES = [
+    "404.php",
+    "archive.php",
+    "comments.php",
+    "footer.php",
+    "front-page.php",
+    "functions.php",
+    "header.php",
+    "index.php",
+    "page.php",
+    "search.php",
+    "single.php",
+]
+GUARD = b"defined( 'ABSPATH' ) || exit;\n"
 DISPATCH = re.compile(
     r"template_include|template_redirect|locate_template|load_template|tink[._/]hxx|hxx[._/]_internal|coconut|virtual.?dom|component.?registry|template.?resolver",
     re.IGNORECASE,
@@ -630,6 +653,55 @@ def compare_with_twin(site: Site, requests: list[tuple[str, str, int]], theme: d
 def contains(html: str, fragments: tuple[str, ...], what: str) -> None:
     for fragment in fragments:
         require(fragment in normalized(html), f"{what} lacks {fragment!r}:\n{body_of(html)}")
+
+
+def direct_php_requests(site: Site, archive: Path, folder: str) -> list[str]:
+    """The theme's PHP files whose URL answers a visitor anything but status 200 and an empty page.
+
+    Every file below wp-content/themes has a URL, and PHP runs it there without WordPress. A file that calls a WordPress
+    function then ends in a fatal error: an error page, a line in PHP's log and, on a server that displays errors, the
+    file's path. `archive` is the theme's ZIP, which names the files; `folder` is the theme's folder on the site, where
+    show_php_messages() makes a message part of the page.
+    """
+    with zipfile.ZipFile(archive) as opened:
+        names = [name.partition("/")[2] for name in opened.namelist() if name.endswith(".php")]
+    require("functions.php" in names and "includes/TemplateLocals.php" in names, f"the ZIP holds the PHP files {names!r}")
+    answers = {name: site.get(f"/wp-content/themes/{folder}/{name}") for name in names}
+    return [name for name, (status, _, body) in answers.items() if (status, body) != (200, "")]
+
+
+def show_php_messages(site: Site, scratch: Path) -> None:
+    """PHP prints every message, down to a deprecation, into the answer of a theme file requested by its URL. WordPress's
+    own pages run from the site's root, which this .htaccess does not cover."""
+    settings = scratch / "themes.htaccess"
+    settings.write_text("php_flag display_errors on\nphp_value error_reporting -1\n", encoding="ascii")
+    site.inner.copy(settings, "/var/www/html/wp-content/themes/.htaccess")
+
+
+def check_direct_requests(site: Site, archive: Path, scratch: Path) -> dict[str, int]:
+    """Each PHP file of Quiet Press ends quietly when a visitor requests its URL; without its ABSPATH line, each file of
+    GUARDED_FILES does not, and a file that only causes a deprecation shows it. This runs before any page of the theme:
+    opcache keeps a file that it compiled before show_php_messages(), without the messages of that compilation."""
+    show_php_messages(site, scratch)
+    loud = direct_php_requests(site, archive, SLUG)
+    require(loud == [], f"PHP files of the theme did not answer their URL with an empty page: {loud!r}")
+    unguarded = f"{SLUG}-unguarded"
+    copy = scratch / unguarded
+    with zipfile.ZipFile(archive) as opened:
+        for name in opened.namelist():
+            target = copy / name.partition("/")[2]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(opened.read(name).replace(GUARD, b""))
+    # A deprecation leaves the status at 200, so only its text in the page shows it.
+    (copy / "deprecation.php").write_text("<?php trigger_error( 'visible to the check', E_USER_DEPRECATED );\n", encoding="ascii")
+    installed = f"/var/www/html/wp-content/themes/{unguarded}"
+    site.inner.copy(copy, installed)
+    loud = direct_php_requests(site, archive, unguarded)
+    require(loud == GUARDED_FILES, f"without their ABSPATH lines, the files that did not answer an empty page are {loud!r}, not {GUARDED_FILES!r}")
+    status, _, body = site.get(f"/wp-content/themes/{unguarded}/deprecation.php")
+    require(status == 200 and "visible to the check" in body, f"PHP's messages are not in the answers: a deprecation gave {status} {body!r}")
+    run([*site.inner.compose, "exec", "--no-TTY", "wordpress-mysql", "rm", "-rf", installed])
+    return {"files": len([name for name in THEME_FILES if name.endswith(".php")]), "unguardedReported": len(loud)}
 
 
 def check_pages(site: Site, ids: dict[str, int], links: dict[str, str]) -> dict[str, object]:
@@ -1164,6 +1236,9 @@ def check_external(site: Site, project: Path, ids: dict[str, int], links: dict[s
             require(EXTERNAL_MARKER not in html, f"{path} ({template}) holds the marker of the hand-written single.php")
         theme[path] = (html, record)
     compare_with_twin(site, requests, theme)
+    # wphx does not add the ABSPATH line to the author's file, whose first line calls get_header().
+    loud = direct_php_requests(site, project / "dist" / f"{SLUG}.zip", SLUG)
+    require(loud == ["single.php"], f"with an external single.php, the files that did not answer an empty page are {loud!r}")
     return {"pages": len(requests), "handWritten": singles}
 
 
@@ -1229,6 +1304,8 @@ def check_readme_theme(site: Site, cli: list[str], scratch: Path, ids: dict[str,
         installed == {"result": True, "error": None, "stylesheet": README_SLUG, "files": README_THEME_FILES, "outputBytes": 0},
         f"installing the README's theme gave {installed!r}",
     )
+    loud = direct_php_requests(site, archive, README_SLUG)
+    require(loud == [], f"PHP files of the README's theme did not answer their URL with an empty page: {loud!r}")
     activated = site.php("activate", README_SLUG)
     require(
         activated
@@ -1293,6 +1370,7 @@ def exercise(site: Site, archive: Path, scratch: Path, cli: list[str], project: 
     require(site.php("serve") == {"home": f"http://{HOST}"}, "the site did not move to its container name")
     extractors = install(site, archive)
     activate(site)
+    direct = check_direct_requests(site, archive, scratch)
     theme_check = check_theme_check(site, scratch)
     registered = check_registered(site)
     seeded = site.php("seed")
@@ -1313,6 +1391,7 @@ def exercise(site: Site, archive: Path, scratch: Path, cli: list[str], project: 
     return {
         "wordpress": "7.0",
         "install": extractors,
+        "directRequests": direct,
         "themeCheck": theme_check,
         "registered": registered,
         "pages": pages,
