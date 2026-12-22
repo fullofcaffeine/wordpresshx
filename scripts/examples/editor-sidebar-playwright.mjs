@@ -50,8 +50,10 @@ async function login(user = "wordpresshx_admin", password = "wordpresshx-test-on
   await page.goto(`${baseUrl}/wp-login.php`, { waitUntil: "domcontentloaded" });
   await page.locator("#user_login").fill(user);
   await page.locator("#user_pass").fill(password);
+  // Wait for the redirect to wp-admin, not for the dashboard's load event, which can take longer
+  // than the timeout in a new site; the next step opens another page (wordpresshx-g8.1.8).
   await Promise.all([
-    page.waitForURL(/\/wp-admin\//),
+    page.waitForURL(/\/wp-admin\//, { waitUntil: "commit" }),
     page.locator("#wp-submit").click(),
   ]);
 }
