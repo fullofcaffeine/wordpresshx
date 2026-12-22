@@ -29,6 +29,7 @@ final class Driver {
 		Sys.println("description: " + SiteInfo.description());
 		Sys.println("heading: " + Site.heading());
 		Reads.run();
+		Writes.run();
 	}
 
 	static function print(label:String, posts:Array<Post>):Void {

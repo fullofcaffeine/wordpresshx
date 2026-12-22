@@ -156,6 +156,7 @@ import html
 import importlib.util
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -5405,7 +5406,7 @@ POSITIVE_PLANS = (
 
 
 def check_reads_fixture(scratch: Path) -> None:
-    """Every form of Posts.find, Posts.list and Terms.forPost types with the result its annotation names, whether
+    """Every form of Posts.find, Posts.list, Posts.update and Terms.forPost types with the result its annotation names, whether
     Haxe types the reads before WordPress.plugin (checked after typing) or after it (checked at once)."""
     for order in (["fixture.reads.Board", "fixture.reads.Site"], ["fixture.reads.Site", "fixture.reads.Board"]):
         plan = scratch / ("reads-" + order[0].rsplit(".", 1)[1] + ".json")
@@ -5444,6 +5445,135 @@ def check_reads_fixture(scratch: Path) -> None:
     )
     if hover.returncode != 0 or hover.stderr.strip().splitlines()[1:2] != ["String"]:
         raise SystemExit(f"a display request does not type `task.meta.due` as String:\n{hover.stderr}")
+
+
+UPDATE_SOURCE = """package negative;
+
+import negative.content.*;
+import wordpresshx.WordPress;
+import wordpresshx.api.Post;
+import wordpresshx.api.PostOf;
+import wordpresshx.api.Posts;
+
+/** One mistake in a write of post meta. */
+final class Update {
+\tpublic static final definition = WordPress.plugin({postTypes: [PostTypes.of(Task), PostTypes.of(Job)]});
+
+\tpublic static function write(task:PostOf<Task>, job:PostOf<Job>, post:Post, tasks:Array<PostOf<Task>>):Bool {
+\t\tfinal fields = {due: ""};
+CODE
+\t}
+}
+"""
+# The mistakes of Posts.update: (the statement, the text under the error, the message, the statement as the message's fix
+# or Haxe's own expected type says, which must compile).
+UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
+    "unknown field": (
+        'return Posts.update(task, {dew: "Friday"}) == Refused;',
+        '"Friday"',
+        "WPHX7994: `Posts.update` names `dew`, which the post type class `negative.content.Task` does not have. Fix: Rename `dew` to "
+        "`due`, or remove it.",
+        'return Posts.update(task, {due: "Friday"}) == Refused;',
+    ),
+    "wrong type": (
+        'return Posts.update(task, {estimate: "2"}) == Refused;',
+        '"2"',
+        "String should be Null<Int>",
+        "return Posts.update(task, {estimate: 2}) == Refused;",
+    ),
+    "field twice": (
+        'return Posts.update(task, {due: "a", estimate: 1, due: "b"}) == Refused;',
+        "due",
+        "Duplicate field in object declaration : due",
+        'return Posts.update(task, {due: "a", estimate: 1}) == Refused;',
+    ),
+    "a post of WordPress": (
+        'return Posts.update(post, {due: ""}) == Refused;',
+        "post",
+        "WPHX7993: `Posts.update` post `post` has the type `Post`, not `PostOf<T>`. Fix: Pass a `PostOf<T>`, such as the post that "
+        "`Posts.find` returned for a post type class of the plugin.",
+        'return Posts.update(Posts.find(Task, post.id), {due: ""}) == Refused;',
+    ),
+    "an ID": (
+        'return Posts.updateWithoutPermissionCheck(7, {due: ""}) == Refused;',
+        "7",
+        "WPHX7993: `Posts.updateWithoutPermissionCheck` post `7` has the type `Int`, not `PostOf<T>`. Fix: Pass a `PostOf<T>`, such as "
+        "the post that `Posts.find` returned for a post type class of the plugin.",
+        'return Posts.updateWithoutPermissionCheck(Posts.find(Task, 7), {due: ""}) == Refused;',
+    ),
+    # A post of another type of the plugin, which has other fields: here none.
+    "another post type": (
+        'return Posts.update(job, {due: ""}) == Refused;',
+        '{due: ""}',
+        "WPHX7996: `Posts.update` is given a post of `negative.content.Job`, which has no fields. Fix: Add a field to `Job`, such as "
+        '`public final due = "";`, or remove this call.',
+        'return Posts.update(task, {due: ""}) == Refused;',
+    ),
+    "a variable": (
+        "return Posts.update(task, fields) == Refused;",
+        "fields",
+        "WPHX7995: `Posts.update` fields are `fields`, not an object literal. Fix: Write the fields to change as an object literal, "
+        'such as `{due: ""}`.',
+        'return Posts.update(task, {due: ""}) == Refused;',
+    ),
+    "no field": (
+        "return Posts.update(task, {}) == Refused;",
+        "{}",
+        'WPHX7995: `Posts.update` names no field to change. Fix: Write the fields to change as an object literal, such as `{due: ""}`.',
+        'return Posts.update(task, {due: ""}) == Refused;',
+    ),
+    "no fields": (
+        "return Posts.update(task) == Refused;",
+        "Posts.update(task)",
+        'WPHX7062: `Posts.update` is called without fields. Fix: Complete the call, such as `Posts.update(task, {due: ""})`.',
+        'return Posts.update(task, {due: ""}) == Refused;',
+    ),
+    "a success that is not one": (
+        'Posts.update(task, {due: ""}); return true;',
+        'Posts.update(task, {due: ""})',
+        "WPHX7997: The result of `Posts.update` is not used, so nothing would tell that the write was refused. Fix: Switch on the "
+        "result, with the cases `Updated(post)`, `Refused` and `Failed`.",
+        'return switch Posts.update(task, {due: ""}) { case Updated(_): true; case Refused | Failed: false; }',
+    ),
+    "a result not used in a loop": (
+        "for (item in tasks) if (item.id > 1) Posts.updateWithoutPermissionCheck(item, {estimate: 1}); return true;",
+        "Posts.updateWithoutPermissionCheck(item, {estimate: 1})",
+        "WPHX7997: The result of `Posts.update` is not used, so nothing would tell that the write was refused. Fix: Switch on the "
+        "result, with the cases `Updated(post)`, `Refused` and `Failed`.",
+        "for (item in tasks) if (item.id > 1) switch Posts.updateWithoutPermissionCheck(item, {estimate: 1}) "
+        "{ case Updated(_): case Refused | Failed: return false; } return true;",
+    ),
+    "a case left out": (
+        'return switch Posts.update(task, {due: ""}) { case Updated(_): true; case Refused: false; }',
+        'Posts.update(task, {due: ""})',
+        "Unmatched patterns: Failed",
+        'return switch Posts.update(task, {due: ""}) { case Updated(_): true; case Refused | Failed: false; }',
+    ),
+}
+
+
+def check_updates(scratch: Path) -> int:
+    """Each mistake of Posts.update stops at its text, and the statement that its message leads to compiles."""
+    root = scratch / "updates"
+    (root / "src/negative").mkdir(parents=True)
+    path = root / "src/negative/Update.hx"
+    line = UPDATE_SOURCE.split("CODE")[0].count("\n") + 1
+    # The post type classes that the source names.
+    shutil.copytree(FIXTURES / "src/negative/content", root / "src/negative/content")
+    for name, (code, token, message, fixed) in UPDATE_CASES.items():
+        path.write_text(UPDATE_SOURCE.replace("CODE", "\t\t" + code), encoding="utf-8")
+        result = compile_fixture("negative.Update", scratch / "update.json", root=root)
+        match = ERROR.match(result.stderr.splitlines()[0]) if result.returncode != 0 and result.stderr else None
+        if match is None or int(match["line"]) != line or match["message"] != message:
+            raise SystemExit(f"Posts.update, {name}: expected line {line}: {message}\n{result.stderr}")
+        covered = ("\t\t" + code)[int(match["start"]) - 1 : int(match["end"]) - 1]
+        if covered != token:
+            raise SystemExit(f"Posts.update, {name}: the error covers {covered!r}, expected {token!r}")
+        path.write_text(UPDATE_SOURCE.replace("CODE", "\t\t" + fixed), encoding="utf-8")
+        result = compile_fixture("negative.Update", scratch / "update.json", root=root)
+        if result.returncode != 0:
+            raise SystemExit(f"Posts.update, {name}: the fix does not compile:\n{result.stderr}")
+    return len(UPDATE_CASES)
 
 
 def check_codec_round_trip(scratch: Path) -> None:
@@ -9204,11 +9334,13 @@ def check_content(scratch: Path) -> str:
     check_positive(scratch, "fixture.theme.Theme", "theme-plan.json", "quiet-press")
     check_positive(scratch, "fixture.theme.ExternalTheme", "theme-external-plan.json", "quiet-press")
     check_reads_fixture(scratch)
+    updates = check_updates(scratch)
     check_sidebar_hint(scratch)
     check_stub_scan(scratch)
     return (
         "loader and post type adapter shapes, two theme plans, "
         f"{len(STUB_SCAN_CASES) + len(STUB_ORDER_CASES)} stub scan cases, "
+        f"{updates} mistakes in a write of post meta, each with a fix that compiles, "
         f"positioned warnings of a sidebar post type in quotes: {len(SIDEBAR_HINT_WARNINGS)}, "
         f"{len(BLOCK_ROOT_POSITIVE)} render functions with a block wrapper root and {block_root_errors} without, "
         f"{len(THEME_TRANSLATION_CALLS)} gettext calls of a theme template and {theme_translation_errors} refused values"

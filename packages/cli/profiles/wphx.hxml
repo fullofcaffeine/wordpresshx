@@ -24,7 +24,9 @@
 -resource project-api/wordpresshx/_internal/PluginError.hx@wordpresshx-project-api/wordpresshx/_internal/PluginError.hx
 -resource project-api/wordpresshx/_internal/PluginErrors.hx@wordpresshx-project-api/wordpresshx/_internal/PluginErrors.hx
 -resource project-api/wordpresshx/_internal/TextFormat.hx@wordpresshx-project-api/wordpresshx/_internal/TextFormat.hx
+-resource project-api/wordpresshx/_internal/ReturnSwitchMacros.hx@wordpresshx-project-api/wordpresshx/_internal/ReturnSwitchMacros.hx
 -resource project-api/wordpresshx/_internal/TypedReadMacros.hx@wordpresshx-project-api/wordpresshx/_internal/TypedReadMacros.hx
+-resource project-api/wordpresshx/_internal/TypedWriteMacros.hx@wordpresshx-project-api/wordpresshx/_internal/TypedWriteMacros.hx
 -resource project-api/wordpresshx/_internal/ThemeDeclaration.hx@wordpresshx-project-api/wordpresshx/_internal/ThemeDeclaration.hx
 -resource project-api/wordpresshx/plan/PluginPlan.hx@wordpresshx-project-api/wordpresshx/plan/PluginPlan.hx
 -resource project-api/wordpresshx/plan/PluginPlanCodec.hx@wordpresshx-project-api/wordpresshx/plan/PluginPlanCodec.hx
@@ -44,14 +46,17 @@
 -resource project-api/wordpresshx/api/PostList.hx@wordpresshx-project-api/wordpresshx/api/PostList.hx
 -resource project-api/wordpresshx/api/PostListOptions.hx@wordpresshx-project-api/wordpresshx/api/PostListOptions.hx
 -resource project-api/wordpresshx/api/PostOrderBy.hx@wordpresshx-project-api/wordpresshx/api/PostOrderBy.hx
+-resource project-api/wordpresshx/api/PostUpdate.hx@wordpresshx-project-api/wordpresshx/api/PostUpdate.hx
 -resource project-api/wordpresshx/api/SortOrder.hx@wordpresshx-project-api/wordpresshx/api/SortOrder.hx
 -resource project-api/wordpresshx/api/Term.hx@wordpresshx-project-api/wordpresshx/api/Term.hx
 -resource project-api/wordpresshx/api/Terms.hx@wordpresshx-project-api/wordpresshx/api/Terms.hx
 -resource project-api/wordpresshx/api/_internal/TypedReads.hx@wordpresshx-project-api/wordpresshx/api/_internal/TypedReads.hx
+-resource project-api/wordpresshx/api/_internal/TypedWrites.hx@wordpresshx-project-api/wordpresshx/api/_internal/TypedWrites.hx
 -resource project-api/wordpresshx/api/_php/Native.hx@wordpresshx-project-api/wordpresshx/api/_php/Native.hx
 -resource project-api/wordpresshx/api/_php/PhpPosts.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpPosts.hx
 -resource project-api/wordpresshx/api/_php/PhpSiteInfo.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpSiteInfo.hx
 -resource project-api/wordpresshx/api/_php/PhpTypedReads.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpTypedReads.hx
+-resource project-api/wordpresshx/api/_php/PhpTypedWrites.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpTypedWrites.hx
 -resource project-api/wordpresshx/TestRunner.hx@wordpresshx-test-runner
 -resource project-api/wordpresshx/EditorEntry.hx@wordpresshx-editor-entry
 -resource ../../tooling/php-quality/composer.json@wordpresshx-php-quality-composer-json

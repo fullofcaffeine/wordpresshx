@@ -1940,6 +1940,11 @@ own names; the error message fills it in.
 | <a id="wphx7990"></a>`WPHX7990` | A taxonomy reference is a string, a constant or a conversion, not a taxonomy class name. | Replace it with {choice}. |
 | <a id="wphx7991"></a>`WPHX7991` | The post of `Terms.forPost` is not a post record that `Posts.find` or `Posts.list` returns. | Pass a post that `Posts.find` or `Posts.list` returned, a `PostOf<T>` or a `Post`. |
 | <a id="wphx7992"></a>`WPHX7992` | A post query's `term` names a taxonomy but no `slug`. | Add `slug` to `term`, such as `{example}`. |
+| <a id="wphx7993"></a>`WPHX7993` | The post of `Posts.update` is not a post of one of the plugin's own post types. | Pass a `PostOf<T>`, such as the post that `Posts.find` returned for a post type class of the plugin. |
+| <a id="wphx7994"></a>`WPHX7994` | `Posts.update` names a field that the post type class does not have. | Rename `{field}` to {choice}, or remove it. |
+| <a id="wphx7995"></a>`WPHX7995` | The fields of `Posts.update` are not an object literal with at least one field. | Write the fields to change as an object literal, such as `{example}`. |
+| <a id="wphx7996"></a>`WPHX7996` | `Posts.update` is given a post of a post type class without fields. | Add a field to `{class}`, such as `public final due = "";`, or remove this call. |
+| <a id="wphx7997"></a>`WPHX7997` | The result of `Posts.update` is not used, so a refused write would pass unnoticed. | Switch on the result, with the cases `Updated(post)`, `Refused` and `Failed`. |
 | <a id="wphx8001"></a>`WPHX8001` | A project declares both `WordPress.plugin` and `WordPress.theme`. | Remove `WordPress.plugin` or `WordPress.theme`, and build the other in its own project. |
 | <a id="wphx8002"></a>`WPHX8002` | A project declares `WordPress.theme` twice. | Remove this `WordPress.theme` call. |
 | <a id="wphx8003"></a>`WPHX8003` | A theme has no `Index` template, which WordPress needs as `index.php` in every theme. | Add `Templates.of(Index, {render})` to `templates`. |
@@ -5477,8 +5482,11 @@ public static function open():Array<TaskRow> {
 }
 
 public static function reschedule(form:Reschedule):ActionResult {
-    // ... store the date in the post meta of form.task.id
-    return {type: Success, message: '${form.task.title} is due ${form.due}.'};
+    return switch Posts.update(form.task, {due: form.due, notify: form.notify}) {
+        case Updated(task): {type: Success, message: '${task.title} is due ${task.meta.due}.'};
+        case Refused: {type: Error, message: 'You may not change ${form.task.title}.'};
+        case Failed: {type: Error, message: '${form.task.title} could not be saved.'};
+    };
 }
 
 // src/task/board/markup/TaskPage.hx
@@ -5660,10 +5668,10 @@ error. An action that restores a post from the trash cannot use `PostOf`.
 
 ### Limits
 
-- Post meta and other data are written through WordPress functions that you
-  declare as Haxe externs: the SDK has typed reads, but no typed writes yet
-  (`wordpresshx-z0wb`). `update_post_meta()` removes a level of slashes, so
-  pass text through `wp_slash()`.
+- An action changes post meta with
+  [`Posts.update`](#writing-post-meta-postsupdate). Other data, such as a
+  post's title or status, is written through WordPress functions that you
+  declare as Haxe externs (`wordpresshx-csw2`).
 - The controls are the `<input>` types above. There is no `select`,
   `textarea` or `radio`, and `checked` cannot take a value, so a box that
   starts ticked needs an `<if>` with two inputs (`wordpresshx-uvfk`). File
@@ -5947,8 +5955,10 @@ as for any plugin, a later filter on the same hook, WordPress's
 `map_meta_cap` and `user_has_cap` filters, and a network's super admins can
 change it. An `auth` capability that every user has (`exist`), that no user
 has (`do_not_allow`), or that WordPress checks for one object (`edit_post`)
-is a compile error. `update_post_meta` and the other meta functions write
-without asking any auth callback, as in any WordPress plugin.
+is a compile error. [`Posts.update`](#writing-post-meta-postsupdate) asks it
+for each field it writes. WordPress's own `update_post_meta` and the other
+meta functions write without asking any auth callback, as in any WordPress
+plugin.
 
 **A value that did not change.** WordPress's REST API skips the check for a
 value that would store what the post's stored row holds: the value
@@ -6047,7 +6057,8 @@ or `page`), single values of `String`, `Int` or `Bool` only, all in the REST
 API; no rewrite slug of your own;
 a meta panel in the block editor only, with one control per field, chosen by
 its type or given in `controls`; plugin code reads the posts and their meta with
-`Posts.find` and `Posts.list` ([The plugin's post types](#the-plugins-post-types-postsfind-postslist-and-termsforpost));
+`Posts.find` and `Posts.list` ([The plugin's post types](#the-plugins-post-types-postsfind-postslist-and-termsforpost))
+and writes the meta with `Posts.update` ([Writing post meta](#writing-post-meta-postsupdate));
 uninstalling keeps the posts and their meta; a
 network-wide activation flushes the rewrite rules of the main site only.
 
@@ -7138,7 +7149,7 @@ block whose loader reads the tasks with `Posts.list` and `Terms.forPost` and
 whose server HXX prints them as text and in attributes. It also checks that
 the text a browser shows from that markup is what the users typed.
 
-Limits: reading only; one term filter by slug, one `meta` filter by
+Limits: one term filter by slug, one `meta` filter by
 equality; no ordering by meta, no author, date, id list, parent, offset or
 other WP_Query argument, and no way to pass one: any raw argument could
 change what the typed result reads, so each waits for a typed option or a
@@ -7147,6 +7158,114 @@ content, excerpt or author of a post; a post type class is not a REST answer
 or a loader result yet (`wordpresshx-khj.1.88`), so a route or a loader
 copies the fields it needs into a record of its own, as the examples do;
 and `wphx dev` with these reads is untested.
+
+### Writing post meta: `Posts.update`
+
+`Posts.update` takes a `PostOf<Task>`, from `Posts.find`, `Posts.list` or an
+[admin form](#the-post-that-a-form-names), and the fields to change:
+
+```haxe
+return switch Posts.update(form.task, {due: form.due}) {
+    case Updated(task): {type: Success, message: '${task.title} is due ${task.meta.due}.'};
+    case Refused: {type: Error, message: "You may not change the due date."};
+    case Failed: {type: Error, message: "WordPress did not store the due date."};
+};
+```
+
+The same write in PHP. If the key is misspelt, a check is forgotten or the
+slashes are, PHP and WordPress report nothing:
+
+```php
+$post = get_post( $task_id );
+if ( ! $post || 'task_board_task' !== $post->post_type || 'trash' === $post->post_status
+	|| ! current_user_can( 'edit_post', $post->ID )
+	|| ! current_user_can( 'edit_post_meta', $post->ID, '_task_board_due' ) ) {
+	return 'You may not change the due date.';
+}
+// false means "failed", and also "that value was stored already"
+$stored = update_post_meta( $post->ID, '_task_board_due', wp_slash( $due ) );
+```
+
+- **Only the fields given are written.** The meta key comes from the post
+  type class, and a value has the field's type. A null value, such as an
+  optional field that a request left out, leaves its field as it is.
+- **Values are stored as given**, with quotes, backslashes and any other
+  text, apart from what the field's `sanitize` method changes. A `Bool` is
+  stored as `1` or `0`. The method runs once for each value.
+- **`Updated(post)`** says that every value given is stored, also when it was
+  stored before. `post` is read again after the write, so `post.meta` has
+  what the `sanitize` method made of the values. Show `post.meta.due`, not
+  the text that the user sent. The post passed in keeps its old values.
+- **`Refused`** says that nothing was changed. The current user must be able
+  to edit the post (`edit_post`) and to write each field given, which is the
+  field's own [`auth`](#post-types-and-post-meta) capability. These are the
+  checks of WordPress's REST API. All of them come before the first write,
+  so one refused field stops the others too. The answer is also `Refused`
+  when the post is null, gone, in the trash or of another type by now, and
+  before `init` registers the post type.
+- **`Failed`** says that WordPress did not store a value: the database
+  refused it, or a filter of another plugin stopped it. Fields are written in
+  the order given, so those before that value are stored and those after it
+  are not. WordPress has no transaction for post meta.
+- **A result that nothing uses is a compile error**, so a refusal cannot go
+  unseen. A result that is only assigned to a variable is not found.
+
+**Code without a user.** In a cron job, a WP-CLI command without `--user`, or
+an activation that WP-CLI runs, there is no user, so `Posts.update` answers
+`Refused`. Code that decides by itself says so in its name:
+
+```haxe
+// A cron job that closes the tasks that are past their date
+switch Posts.updateWithoutPermissionCheck(task, {done: true}) {
+    case Updated(_):
+    case Refused | Failed: missed++;
+}
+```
+
+It asks no permission at all, so never call it with a post or values that a
+visitor chose. It still checks the post's type and status. `Posts.find` and
+`Posts.list` give code without a user only published posts.
+
+**A write in a save callback.** A write of meta is not a save of the post, so
+it fires none of `save_post`, `wp_after_insert_post` and
+`rest_after_insert_<type>`. A callback of `PostTypes.afterSave`, `saved` or
+`restSaved` can therefore write to the same post without running again. A
+callback of WordPress's own `update_post_meta` or `updated_post_meta` action
+that writes the same field runs again for its own write, as in PHP, so it
+must stop by itself.
+
+These are compile errors at the text that causes them: a post that is not a
+`PostOf<T>`, such as an ID or a `Post` (`WPHX7993`), a field that the class
+does not have (`WPHX7994`), fields that are not written in place as
+`{field: value}`, or none (`WPHX7995`), a class without fields (`WPHX7996`),
+a result that nothing uses (`WPHX7997`), a post type class that `postTypes`
+does not declare (`WPHX7980`), and Haxe's own errors for a value of another
+type, a field given twice and a `switch` without one of the three cases.
+
+Checked by `packages/cli/scripts/test-project-api.py` (each compile error and
+that its fix compiles), by `packages/cli/scripts/test-wordpress-api.py` (the
+order of the WordPress calls, against stand-ins on PHP 7.4 and 8.4), and in
+WordPress 7.0 by `scripts/scaffold/test-plugin-content.py`: values read back
+through core's REST API, among them markup, quotes, backslashes, an emoji, a
+million characters (which the `sanitize` method cuts), both `Bool` values and both limits of an `Int`; that
+the `sanitize` method ran once; writes refused to a contributor, a
+subscriber and a visitor, to an editor without the capability of one of three
+fields, and for a post of another type and one in the trash, each of which
+goes through on a copy of the plugin without its check; and a write in an
+`afterSave` callback. `scripts/scaffold/test-plugin-admin-page.py` uses it in
+an admin form's action.
+
+Limits: the meta of the plugin's own post types only; no title, content,
+status or terms, and no creating or deleting of posts (`wordpresshx-csw2`);
+no write that puts a field back to having no stored value; the last write
+wins when two requests change one field; a field whose key has several
+stored rows gets the value in all of them, as with `update_post_meta`; and
+an `Int` that arithmetic took outside 32 bits is stored as the field's
+default, which `_doing_it_wrong()` reports. Write
+`return switch Posts.update(...) { ... }` in a function with a declared
+result type, or use the `switch` as a statement that does not return: `wphx
+build` still refuses a function that ends in a `switch` statement whose
+cases each `return` (`wordpresshx-7x6j`).
 
 ## Classic themes: `WordPress.theme`
 

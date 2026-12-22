@@ -291,6 +291,9 @@ class PluginPrivateRuntimeCompiler {
 		arguments.push("wordpress-hx-planned-content=" + plannedContent);
 		arguments.push("--macro");
 		arguments.push("wordpresshx.WordPress.checkPrivateCallbacks()");
+		// PHPStan checks the PHP of the plugin's own functions, and stock Haxe leaves the end of a complete `return switch` open.
+		arguments.push("--macro");
+		arguments.push("wordpresshx._internal.ReturnSwitchMacros.nameResults()");
 		final workingDirectory = emptyWorkingDirectory(context, root);
 		final result = CompilerRunner.compileHaxe(session, arguments, workingDirectory, 120000);
 		if (result.error != null) {

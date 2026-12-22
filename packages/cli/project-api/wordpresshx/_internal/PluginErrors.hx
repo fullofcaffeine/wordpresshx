@@ -1000,6 +1000,21 @@ final class PluginErrors {
 	public static final TermFilterWithoutSlug = entry1("WPHX7992", "A post query's `term` names a taxonomy but no `slug`",
 		"Add `slug` to `term`, such as `{example}`");
 
+	public static final UpdatePostNotTyped = entry0("WPHX7993", "The post of `Posts.update` is not a post of one of the plugin's own post types",
+		"Pass a `PostOf<T>`, such as the post that `Posts.find` returned for a post type class of the plugin");
+
+	public static final UpdateUnknownField = entry2("WPHX7994", "`Posts.update` names a field that the post type class does not have",
+		"Rename `{field}` to {choice}, or remove it");
+
+	public static final UpdateFieldsForm = entry1("WPHX7995", "The fields of `Posts.update` are not an object literal with at least one field",
+		"Write the fields to change as an object literal, such as `{example}`");
+
+	public static final UpdateWithoutMeta = entry1("WPHX7996", "`Posts.update` is given a post of a post type class without fields",
+		"Add a field to `{class}`, such as `public final due = \"\";`, or remove this call");
+
+	public static final UpdateResultUnused = entry0("WPHX7997", "The result of `Posts.update` is not used, so a refused write would pass unnoticed",
+		"Switch on the result, with the cases `Updated(post)`, `Refused` and `Failed`");
+
 	// WPHX80nn: WordPress.theme, its templates and their records.
 	public static final PluginAndTheme = entry0("WPHX8001", "A project declares both `WordPress.plugin` and `WordPress.theme`",
 		"Remove `WordPress.plugin` or `WordPress.theme`, and build the other in its own project");

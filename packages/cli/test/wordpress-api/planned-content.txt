@@ -1,4 +1,5 @@
 postType apitest.Task api_test_task due=_api_test_due=string:736F6F6E done=_api_test_done=boolean:false estimate=_api_test_estimate=integer:1 pinned=api_pinned=boolean:true
 postType apitest.Note api_test_note
+postType apitest.Linked api_test_linked url=_api_test_url=string:
 taxonomy apitest.Topic api_test_topic api_test_task post
 taxonomy apitest.Label api_test_label api_test_task

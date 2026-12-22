@@ -3,8 +3,8 @@
 
 The API lives in project-api/wordpresshx/api/. Its public modules (Posts,
 Post, PostQuery, PostType, PostStatus, SiteInfo, and for the plugin's own
-post types PostOf, PostList, PostListOptions, PostOrderBy, SortOrder, Term
-and Terms) use only Haxe types; the PHP backend is in wordpresshx.api._php,
+post types PostOf, PostList, PostListOptions, PostOrderBy, PostUpdate,
+SortOrder, Term and Terms) use only Haxe types; the PHP backend is in wordpresshx.api._php,
 compiled only for the PHP target. This script checks, with fixtures in
 test/wordpress-api/:
 
@@ -40,6 +40,9 @@ test/wordpress-api/:
    Posts.find, Posts.list and Terms.forPost, compiled with the plan's post
    types and taxonomies of planned-content.txt, as wphx compiles the private
    runtime; the WP_Query arguments of each option are written by hand below.
+   apitest.Writes writes meta with Posts.update: every check comes before the
+   first write, the sanitize callback runs once for each value, and a value
+   that WordPress did not store is told from one that was stored already.
 6. Plans that differ from the source. apitest.PlannedRead is compiled for
    PHP with each plan of test/wordpress-api/planned, and with none; each
    fails at the read, by line, source text and message.
@@ -189,6 +192,28 @@ EXPECTED_OUTPUT = [
     "terms 53: null",
     "terms 52: null",
     "terms post 7: []",
+] + [
+    # apitest.Writes: Posts.update against the same stand-ins, derived by hand from harness.php and the rules in PostUpdate and
+    # PhpTypedWrites. A task prints as updated|id|status|due|done|estimate|pinned.
+    # - The stand-in for the sanitize callback of due trims, so the answer has the stored text, not the one given.
+    "every field: updated|50|publish|O'Brien \\ \"24\"|false|-2147483648|true",
+    "first row: updated|54|publish|Monday|true|5|false",
+    # - WordPress answers false for a value that is stored already, which is no failure.
+    "the same: updated|50|publish|O'Brien \\ \"24\"|false|-2147483648|true",
+    "null: updated|50|publish|O'Brien \\ \"24\"|false|-2147483648|true",
+    # - 53 is not the user's to edit; for 57 the user may not write estimate, so done stays true (the next line).
+    "not the post: refused",
+    "not one field: refused",
+    "without the check: updated|57|publish||true|9|false",
+    # - Another plugin's filter answers false for the estimate of 58: the write stops there.
+    "stopped: failed",
+    # - A post of another type, one in the trash, and no ID.
+    "post 51: refused",
+    "post 55: refused",
+    "post 0: refused",
+    "post 52: updated|52|draft|soon|true|1|true",
+    "no post: refused",
+    "not registered: refused",
 ]
 
 
@@ -342,6 +367,81 @@ EXPECTED_READ_CALLS = [
     ["get_the_terms", [7, "api_test_topic"]],
 ]
 
+
+
+def written(post_id: int, key: str, slashed: str, given: str, first: bool = False, stored_already: bool = False) -> list[list[object]]:
+    """One write: whether the post has a row, the write with slashed text, the one run of the sanitize callback on the text
+    itself and, when WordPress answers false, the stored value again."""
+    row = ["get_metadata_raw", ["post", post_id, key, True]]
+    write = ["add_post_meta", [post_id, key, slashed, True]] if first else ["update_post_meta", [post_id, key, slashed]]
+    return [row, write, ["sanitize", [key, given]], *([row] if stored_already else [])]
+
+
+def may(post_id: int, *keys: str) -> list[list[object]]:
+    """The checks before the first write: the post, then each key given."""
+    return [["current_user_can", ["edit_post", post_id]], *(["current_user_can", ["edit_post_meta", post_id, key]] for key in keys)]
+
+
+def answered(post_id: int) -> list[list[object]]:
+    """The post read again after the writes. These posts have no date but 50."""
+    date = [["mysql_to_rfc3339", ["2026-12-18 09:30:00"]]] if post_id == 50 else []
+    return [["get_post", [post_id]], ["get_permalink", [post_id]], *date, *meta_reads(post_id)]
+
+
+DUE, DONE, ESTIMATE, PINNED = "_api_test_due", "_api_test_done", "_api_test_estimate", "api_pinned"
+# The calls of apitest.Writes, in order, after those of the reads.
+EXPECTED_WRITE_CALLS = [
+    TASK_TYPE,
+    ["get_post", [50]],
+    *may(50, DUE, DONE, ESTIMATE, PINNED),
+    *written(50, DUE, "  O\\'Brien \\\\ \\\"24\\\" ", "  O'Brien \\ \"24\" "),
+    *written(50, DONE, "0", "0"),
+    *written(50, ESTIMATE, "-2147483648", "-2147483648"),
+    *written(50, PINNED, "1", "1"),
+    *answered(50),
+    TASK_TYPE,
+    ["get_post", [54]],
+    *may(54, DUE),
+    *written(54, DUE, "Monday", "Monday", first=True),
+    *answered(54),
+    TASK_TYPE,
+    ["get_post", [50]],
+    *may(50, DUE, ESTIMATE),
+    *written(50, DUE, "O\\'Brien \\\\ \\\"24\\\"", "O'Brien \\ \"24\"", stored_already=True),
+    *written(50, ESTIMATE, "-2147483648", "-2147483648", stored_already=True),
+    *answered(50),
+    # A null value is neither asked about nor written.
+    TASK_TYPE,
+    ["get_post", [50]],
+    *may(50),
+    *answered(50),
+    TASK_TYPE,
+    ["get_post", [53]],
+    *may(53),
+    # done is allowed and estimate is not: no write at all.
+    TASK_TYPE,
+    ["get_post", [57]],
+    *may(57, DONE, ESTIMATE),
+    TASK_TYPE,
+    ["get_post", [57]],
+    *written(57, ESTIMATE, "9", "9"),
+    *answered(57),
+    TASK_TYPE,
+    ["get_post", [58]],
+    *may(58, DUE, ESTIMATE, DONE),
+    *written(58, DUE, "Tuesday", "Tuesday"),
+    *written(58, ESTIMATE, "3", "3", stored_already=True),
+    TASK_TYPE,
+    ["get_post", [51]],
+    TASK_TYPE,
+    ["get_post", [55]],
+    TASK_TYPE,
+    ["get_post", [52]],
+    *written(52, DONE, "1", "1", first=True),
+    *answered(52),
+    ["post_type_exists", ["api_test_linked"]],
+]
+
 # The WordPress calls, in order. current_user_can runs only for a post whose
 # type and status are allowed and whose status is not publish.
 EXPECTED_CALLS = [
@@ -371,6 +471,7 @@ EXPECTED_CALLS = [
     ["get_option", ["blogname", ""]],
     ["get_option", ["blogdescription", ""]],
     *EXPECTED_READ_CALLS,
+    *EXPECTED_WRITE_CALLS,
 ]
 
 
