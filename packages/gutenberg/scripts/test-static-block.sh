@@ -114,6 +114,7 @@ haxelib run formatter --check \
   -s "${package_root}/test/attribute-initializer-fixture/src" \
   -s "${package_root}/test/toggle-control-fixture/src" \
   -s "${package_root}/test/save-effects-fixture/src" \
+  -s "${package_root}/test/comment-attributes-fixture/src" \
   -s "${package_root}/test-negative-static-block"
 
 weak_type_guard="${repository_root}/scripts/lint/haxe-weak-type-guard.py"
@@ -127,6 +128,7 @@ python3 "${weak_type_guard}" \
   "${package_root}/test/attribute-initializer-fixture/src" \
   "${package_root}/test/toggle-control-fixture/src" \
   "${package_root}/test/save-effects-fixture/src" \
+  "${package_root}/test/comment-attributes-fixture/src" \
   "${package_root}/test-negative-static-block"
 
 temporary_parent="${package_root}/.sdk061-tmp"
@@ -173,6 +175,20 @@ generate_browser() {
       -main recipes.Main \
       -D "wordpress_hx_static_block_plan=${output_root}/save-effects/static-block-plan.json" \
       -js "${output_root}/save-effects/editor.tsx"
+  )
+  # Every kind of read that a deprecation's isEligible can make from the
+  # block comment (CommentAttributes): verify-static-block-runtime.mjs calls
+  # it with the comments of test/expected/comment-attributes.json.
+  mkdir -p "${output_root}/comment-reads"
+  (
+    cd "${package_root}"
+    "${lix_haxe}" profiles/hxx-common.hxml \
+      -cp ../build/src \
+      -D wordpress_hx_browser_hxx_catalog=static-block \
+      -cp test/comment-attributes-fixture/src \
+      -main comments.Reads \
+      -D "wordpress_hx_static_block_plan=${output_root}/comment-reads/static-block-plan.json" \
+      -js "${output_root}/comment-reads/editor.tsx"
   )
 }
 
@@ -298,13 +314,14 @@ expect_compile_failure save_effect_class_value "test-negative-static-block/save_
 expect_compile_failure save_effect_dynamic_access "test-negative-static-block/save_effect_dynamic_access/Main.hx:11: characters 3-40 : WPX6122: The save view \`Main.save\` uses the field \`[]\` of a value whose type the compiler does not know. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Give the value a type."
 expect_compile_failure save_effect_catch "test-negative-static-block/save_effect_catch/Main.hx:11: lines 11-16 : WPX6122: The save view \`Main.save\` catches an exception, whose message and moment can differ between browsers. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Check the value before using it, instead of catching the error."
 
-# A deprecation's migrate and isEligible may only read the old attributes
-# (WPX6123), by the same rules as a save view: each fixture writes, reads or
+# A deprecation's migrate may only read the old attributes, and its
+# isEligible the attributes of the block comment (WPX6123), by the same rules
+# as a save view: each fixture writes, reads or
 # calls something else, also through a helper or a constructor, or changes
 # the old attributes' array.
-expect_compile_failure eligible_effect_mutable_static "test-negative-static-block/eligible_effect_mutable_static/Main.hx:11: characters 10-20 : WPX6123: The \`isEligible\` function \`Main.eligible\` of deprecation 0.9.0 reads the static variable \`Main.migrateAll\`, which other code can change. WordPress runs it each time it loads the block, so its answer may depend only on the old attributes. Fix: Make it a \`static final\` of a type that cannot change, or a block attribute."
-expect_compile_failure eligible_effect_random "test-negative-static-block/eligible_effect_random/Main.hx:9: characters 10-23 : WPX6123: The \`isEligible\` function \`Main.eligible\` of deprecation 0.9.0 calls \`Math.random\`. WordPress runs it each time it loads the block, so its answer may depend only on the old attributes. Fix: Compute the result from the old attributes only."
-expect_compile_failure eligible_effect_static_write "test-negative-static-block/eligible_effect_static_write/Main.hx:11: characters 3-11 : WPX6123: The \`isEligible\` function \`Main.eligible\` of deprecation 0.9.0 writes the static field \`Main.checks\`. WordPress runs it each time it loads the block, so its answer may depend only on the old attributes. Fix: Compute the result from the old attributes only."
+expect_compile_failure eligible_effect_mutable_static "test-negative-static-block/eligible_effect_mutable_static/Main.hx:12: characters 10-20 : WPX6123: The \`isEligible\` function \`Main.eligible\` of deprecation 0.9.0 reads the static variable \`Main.migrateAll\`, which other code can change. WordPress runs it each time it loads the block, so its answer may depend only on the attributes of the block comment. Fix: Make it a \`static final\` of a type that cannot change, or a block attribute."
+expect_compile_failure eligible_effect_random "test-negative-static-block/eligible_effect_random/Main.hx:10: characters 10-23 : WPX6123: The \`isEligible\` function \`Main.eligible\` of deprecation 0.9.0 calls \`Math.random\`. WordPress runs it each time it loads the block, so its answer may depend only on the attributes of the block comment. Fix: Decide from the attributes of the block comment only."
+expect_compile_failure eligible_effect_static_write "test-negative-static-block/eligible_effect_static_write/Main.hx:12: characters 3-11 : WPX6123: The \`isEligible\` function \`Main.eligible\` of deprecation 0.9.0 writes the static field \`Main.checks\`. WordPress runs it each time it loads the block, so its answer may depend only on the attributes of the block comment. Fix: Decide from the attributes of the block comment only."
 expect_compile_failure migrate_effect_browser "test-negative-static-block/migrate_effect_browser/Main.hx:9: characters 17-34 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 runs JavaScript that the compiler cannot see, such as \`js.Browser\` or \`js.Syntax\`. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Compute the result from the old attributes only."
 expect_compile_failure migrate_effect_captured_write "test-negative-static-block/migrate_effect_captured_write/Main.hx:21: characters 7-13 : WPX6123: The migration of deprecation 0.9.0 of \`wordpresshx/migrate-effect-captured-write\` writes the variable \`seen\`, which lives outside the function. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Declare the variable inside the function."
 expect_compile_failure migrate_effect_changes_old "test-negative-static-block/migrate_effect_changes_old/Main.hx:22: characters 3-77 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 calls \`Array.sort\` on an array that it did not make. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Change a copy made in the function, such as \`values.copy()\`."
@@ -315,6 +332,20 @@ expect_compile_failure migrate_effect_not_function "test-negative-static-block/m
 expect_compile_failure migrate_effect_random "test-negative-static-block/migrate_effect_random/Main.hx:9: characters 37-50 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 calls \`Math.random\`. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Compute the result from the old attributes only."
 expect_compile_failure migrate_effect_static_write "test-negative-static-block/migrate_effect_static_write/Main.hx:11: characters 3-15 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 writes the static field \`Main.migrations\`. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Compute the result from the old attributes only."
 expect_compile_failure migrate_effect_trace "test-negative-static-block/migrate_effect_trace/Main.hx:9: characters 3-8 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 calls \`trace\`. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Remove the \`trace\` call."
+
+# WordPress passes isEligible the attributes of the block comment as they are
+# stored, not the old attributes: its type must say so (WPX6117), and a read
+# of an attribute that WordPress does not save in the comment is refused
+# (WPX6124).
+expect_compile_failure eligible_old_attributes "test-negative-static-block/eligible_old_attributes/Main.hx:34: characters 18-26 : WPX6117: \`isEligible\` takes \`OldCallout\`, but WordPress passes it the attributes of the block comment as they are stored, which hold none of the attributes read from the HTML and may hold values of another type. Fix: Declare it as \`isEligible(comment:CommentAttributes<OldCallout>):Bool\`, with \`CommentAttributes\` from \`wordpress.hx.gutenberg.block\`."
+expect_compile_failure eligible_old_html_only "test-negative-static-block/eligible_old_html_only/Main.hx:24: characters 18-26 : WPX6117: \`isEligible\` takes \`LegacyCalloutAttributes\`, but WordPress passes it the attributes of the block comment as they are stored, which hold none of the attributes read from the HTML and may hold values of another type. Fix: Leave \`isEligible\` out: no attribute of \`LegacyCalloutAttributes\` is in the block comment, and WordPress already tries this deprecation when the stored HTML is not what the current save view writes."
+expect_compile_failure eligible_other_class "test-negative-static-block/eligible_other_class/Main.hx:35: characters 18-26 : WPX6117: \`isEligible\` must be a function from \`CommentAttributes<OldCallout>\` to \`Bool\`, found \`(comment : wordpress.hx.gutenberg.block.CommentAttributes<sdk061.fixture.CalloutAttributes>) -> Bool\`. Fix: Declare it as \`isEligible(comment:CommentAttributes<OldCallout>):Bool\`, with \`CommentAttributes\` from \`wordpress.hx.gutenberg.block\`."
+expect_compile_failure eligible_not_bool "test-negative-static-block/eligible_not_bool/Main.hx:35: characters 18-26 : WPX6117: \`isEligible\` must be a function from \`CommentAttributes<OldCallout>\` to \`Bool\`, found \`(comment : wordpress.hx.gutenberg.block.CommentAttributes<OldCallout>) -> String\`. Fix: Declare it as \`isEligible(comment:CommentAttributes<OldCallout>):Bool\`, with \`CommentAttributes\` from \`wordpress.hx.gutenberg.block\`."
+expect_compile_failure eligible_html_attribute "test-negative-static-block/eligible_html_attribute/Main.hx:12: characters 10-22 : WPX6124: \`text\` is read from the block's HTML (\`@:wpSource\`), so WordPress does not save it in the block comment, which \`isEligible\` gets. Fix: Read an attribute that the block comment holds: \`tone\`."
+expect_compile_failure eligible_only_html_attributes "test-negative-static-block/eligible_only_html_attributes/Main.hx:10: characters 10-22 : WPX6124: \`text\` is read from the block's HTML (\`@:wpSource\`), so WordPress does not save it in the block comment, which \`isEligible\` gets. Fix: Leave \`isEligible\` out: no attribute of \`LegacyCalloutAttributes\` is in the block comment, and WordPress already tries this deprecation when the stored HTML is not what the current save view writes."
+expect_compile_failure eligible_local_attribute "test-negative-static-block/eligible_local_attribute/Main.hx:12: characters 10-23 : WPX6124: \`draft\` is a local attribute (\`@:wpRole\`), so WordPress does not save it in the block comment, which \`isEligible\` gets. Fix: Read an attribute that the block comment holds: \`tone\`."
+expect_compile_failure eligible_unknown_attribute "test-negative-static-block/eligible_unknown_attribute/Main.hx:12: characters 10-24 : WPX6124: \`OldCallout\` has no attribute \`colour\`. Fix: Read an attribute that the block comment holds: \`tone\`."
+expect_compile_failure eligible_generic_helper "test-negative-static-block/eligible_generic_helper/Main.hx:12: characters 10-22 : WPX6124: cannot tell which attributes \`CommentAttributes<toned.Old>\` has. Fix: Name the attribute class of the deprecation, as in \`CommentAttributes<OldNote>\`."
 
 # EditAttributes.set with an object literal checks each field like the
 # selector form; each diagnostic is pinned to the line and columns it names.
@@ -634,7 +665,8 @@ if [[ "${docker_ready}" == "true" ]]; then
           "${root}/wordpress-plugin/blocks/callout/block.json" \
           "${root}/static-block-plan.json" \
           "${root}/serialization-evidence.json" \
-          /repo/packages/gutenberg/test/expected/save-effects.json
+          /repo/packages/gutenberg/test/expected/save-effects.json \
+          /repo/packages/gutenberg/test/expected/comment-attributes.json
       done
       node /repo/packages/gutenberg/scripts/verify-static-block.mjs \
         /repo/packages/gutenberg \
@@ -652,7 +684,8 @@ else
         "${output_root}/wordpress-plugin/blocks/callout/block.json" \
         "${output_root}/static-block-plan.json" \
         "${output_root}/serialization-evidence.json" \
-        "${package_root}/test/expected/save-effects.json"
+        "${package_root}/test/expected/save-effects.json" \
+        "${package_root}/test/expected/comment-attributes.json"
     done
     node "${package_root}/scripts/verify-static-block.mjs" \
       "${package_root}" \

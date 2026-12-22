@@ -19,5 +19,20 @@ final class Main {
 				})
 			]
 		});
+		StaticBlock.register(RecipeNote, {
+			name: "wordpresshx/recipe-note",
+			title: "Recipe note",
+			category: BlockCategory.Text,
+			edit: NoteViews.edit,
+			save: NoteViews.save,
+			deprecations: [
+				StaticBlock.deprecated(OldRecipeNote, {
+					version: "1.0.0",
+					save: NoteViews.legacySave,
+					migrate: NoteViews.migrate,
+					isEligible: NoteViews.isEligible
+				})
+			]
+		});
 	}
 }

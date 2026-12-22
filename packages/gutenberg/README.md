@@ -556,10 +556,11 @@ attributes only. Haxe has no effect system, so the compiler reads the code
 after typing and refuses a save view that does more than read its props and
 build markup (`WPX6122`).
 
-A deprecation's `migrate` and `isEligible` follow the same rules, with the
-old attributes as their input (`WPX6123`): WordPress runs them each time it
-loads a block stored in that form, so `migrate` must return the same
-attributes for the same old attributes, and `isEligible` the same answer.
+A deprecation's `migrate` and `isEligible` follow the same rules (`WPX6123`).
+The input of `migrate` is the old attributes, and that of `isEligible` the
+attributes of the block comment ([below](#when-a-deprecation-is-eligible)).
+WordPress runs them again when it loads the stored block again, so each must
+return the same result for the same input.
 
 The check reads the current save view, the save view, `migrate` and
 `isEligible` of each deprecation, and every function that they can run:
@@ -586,8 +587,8 @@ check and another way for the browser.
 
 That code may:
 
-- read its props (for `migrate` and `isEligible`, the old attributes), its
-  arguments and its locals;
+- read its props (for `migrate`, the old attributes; for `isEligible`, the
+  attributes of the block comment), its arguments and its locals;
 - read `static final` fields and inline constants whose type cannot change:
   `String`, `Int`, `Float`, `Bool`, enums, `haxe.ds.ReadOnlyArray`, and
   structures and classes whose fields are all `final` and of such types;
@@ -653,7 +654,7 @@ For `migrate` and `isEligible`, the error is `WPX6123` and names the
 migration or the `isEligible` function and its deprecation, as in
 ``The migration `Notes.migrate` of deprecation 0.9.0 calls `Math.random`.``;
 where the table says to keep a value in a block attribute from the edit view,
-the fix is to compute the result from the old attributes only.
+the fix is to compute the result from the input only.
 
 What the check covers, and what it does not:
 
@@ -674,10 +675,7 @@ What the check covers, and what it does not:
   the registration that `StaticBlock.register` writes is private, so other
   code needs `@:privateAccess` to call it, which skips the check. Nor what
   `Std.string` writes for an object whose `toString` returns
-  `"[object Object]"`: Haxe's JavaScript runtime then writes its fields. Nor
-  that `isEligible` gets the type it declares: WordPress passes it the
-  attributes of the block comment as stored, unchecked and without the
-  attributes read from the HTML, not the old attributes (`wordpresshx-g5.7`).
+  `"[object Object]"`: Haxe's JavaScript runtime then writes its fields.
 - **Separate claims.** `EditProps` and `SaveProps` keep the editor setter out
   of save code. The SDK-061 gate replays the native bytes of its fixture. The
   effect check covers the code of every save view, `migrate` and
@@ -698,9 +696,62 @@ WordPress's validation to accept the result, migrates the 1.0.0 bytes, and
 compares the bytes with
 [`test/expected/save-effects.json`](test/expected/save-effects.json), written
 by hand from the source. Without `--skip-wordpress`, the gate also opens the
-callout's 0.9.0 bytes in the WordPress 7.0 editor, whose `migrate` and
-`isEligible` the check reads: the editor must migrate them with no
-invalid-block warning, and save the current bytes.
+callout's 0.9.0 bytes in the WordPress 7.0 editor, whose `migrate` the check
+reads: the editor must migrate them with no invalid-block warning, and save
+the current bytes.
+
+### When a deprecation is eligible
+
+WordPress tries a block's deprecations when the stored markup is not what the
+current save view writes. When the markup did not change, only the block's
+attributes did, WordPress finds the old block valid and does not migrate it,
+unless the deprecation's `isEligible` returns true. Most deprecations
+therefore need no `isEligible`.
+
+WordPress calls `isEligible` with the attributes of the block comment as they
+are stored, not with the old attributes that `migrate` gets: unchecked,
+without defaults, and without the attributes read from the block's HTML. It
+asks about current blocks too. In JavaScript, or typed as the old attributes,
+`old.pinned.toLowerCase()` throws on a current block that stores `pinned` as
+`true`, and a test of an attribute read from the HTML gives every block the
+same answer. The parameter's type is therefore `CommentAttributes<Old>`:
+
+```haxe
+// 1.0.0 stored `pinned` as the text "yes"; the current form stores a Bool.
+public static function isEligible(comment:CommentAttributes<OldRecipeNote>):Bool {
+	return comment.pinned.toLowerCase() == "yes";
+}
+```
+
+`comment.pinned` has the type of `OldRecipeNote.pinned`. It is the stored
+value when that value has the type, and the attribute's default otherwise, so
+a read does not throw. An `Int` must be a whole number within 32 bits, an enum
+value one of its `@:wpValue` strings, and every item of an array of the item
+type. An array is a copy, so `isEligible` may sort it. The compiler refuses:
+
+- an `isEligible` that does not take `CommentAttributes` of the deprecation's
+  own class or does not return `Bool` (`WPX6117`);
+- a read of an attribute that WordPress does not save in the block comment,
+  because it is read from the HTML (`@:wpSource`) or local (`@:wpRole`), and a
+  read of a name that the class does not declare (`WPX6124`).
+
+Three things are not covered. An `isEligible` that answers true for a current
+block compiles; WordPress then runs `migrate` on that block if the old save
+view also writes its markup. A read does not tell an attribute that is missing
+from one that holds its default or a value of another type, and it cannot read
+an attribute that only the current class declares. WordPress's further
+arguments, the inner blocks and the parsed block, are not available.
+
+`test-static-block.sh` pins each refusal
+(`test-negative-static-block/eligible_*`). It parses two current recipe notes
+and one 1.0.0 note
+([`NoteViews.hx`](test/save-effects-fixture/src/recipes/NoteViews.hx)) with
+`@wordpress/blocks` 15.13.0, and requires that WordPress passes `isEligible`
+the stored comments, that the answers are false, false and true, and that only
+the 1.0.0 note is migrated. It also reads one attribute of each type from
+comments with stored, missing and wrong values, against the hand-written
+[`comment-attributes.json`](test/expected/comment-attributes.json). No
+`isEligible` runs in the WordPress editor test.
 
 ### Inner blocks and block references
 

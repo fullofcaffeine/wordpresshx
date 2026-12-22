@@ -44,8 +44,9 @@ type or silently changing the current save function.
 From the repository root, run the compiler, deterministic replay, strict
 TypeScript, the compile-negative cases in `test-negative-static-block`
 (static blocks, `DynamicBlock.register`, save views that do more than read
-their props, `WPX6122`, and migrations and `isEligible` functions that do more
-than read the old attributes, `WPX6123`), native Gutenberg parser/serializer,
+their props, `WPX6122`, migrations and `isEligible` functions that do more
+than read their input, `WPX6123`, and `isEligible` functions that expect what
+WordPress does not pass, `WPX6117` and `WPX6124`), native Gutenberg parser/serializer,
 and real WordPress 7.0 editor/frontend proof:
 
 ```sh

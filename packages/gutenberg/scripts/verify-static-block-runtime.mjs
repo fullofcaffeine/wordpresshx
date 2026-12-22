@@ -5,14 +5,21 @@ import path from "node:path";
 import process from "node:process";
 import { createRequire } from "node:module";
 
-const [generatedRoot, metadataPath, planPath, outputPath, saveEffectsPath] =
-  process.argv.slice(2);
+const [
+  generatedRoot,
+  metadataPath,
+  planPath,
+  outputPath,
+  saveEffectsPath,
+  commentAttributesPath,
+] = process.argv.slice(2);
 for (const [label, value] of Object.entries({
   generatedRoot,
   metadataPath,
   planPath,
   outputPath,
   saveEffectsPath,
+  commentAttributesPath,
 })) {
   assert.ok(value, `${label} is required`);
 }
@@ -68,6 +75,8 @@ import {
 import { CalloutBlock } from "./sdk061/fixture/CalloutBlock";
 import { RecipeViews } from "./save-effects/recipes/RecipeViews";
 import { Migrations } from "./save-effects/recipes/Migrations";
+import { NoteViews } from "./save-effects/recipes/NoteViews";
+import { Reads } from "./comment-reads/comments/Reads";
 
 const metadata = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 const plan = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
@@ -76,7 +85,6 @@ const deprecated = [{
   attributes: oldSchema,
   save: CalloutBlock.legacySave,
   migrate: CalloutBlock.migrate,
-  isEligible: CalloutBlock.legacyIsEligible,
 }];
 const registered = registerBlockType(metadata, {
   edit: CalloutBlock.edit,
@@ -146,6 +154,61 @@ const recipeMigrated = {
 };
 unregisterBlockType(recipeCases.block);
 
+// The recipe note: its 1.0.0 form saved the same markup as the current one,
+// so WordPress finds a 1.0.0 note valid and migrates it only when the
+// deprecation's isEligible says so. WordPress passes isEligible the
+// attributes of the block comment as stored; each call is recorded, with
+// a copy of what WordPress passed and the answer.
+const noteCases = recipeCases.note;
+const notePlan = recipePlan.blocks.find((block) => block.name === noteCases.block);
+const eligibility = [];
+const note = registerBlockType(noteCases.block, {
+  title: "Recipe note",
+  category: "text",
+  attributes: notePlan.attributes,
+  edit: NoteViews.edit,
+  save: NoteViews.save,
+  deprecated: [{
+    attributes: notePlan.deprecations[0].attributes,
+    save: NoteViews.legacySave,
+    migrate: NoteViews.migrate,
+    isEligible: (comment) => {
+      const passed = JSON.parse(JSON.stringify(comment));
+      const answer = NoteViews.isEligible(comment);
+      eligibility.push({ comment: passed, answer });
+      return answer;
+    },
+  }],
+});
+if (note === undefined) throw new Error("recipe note registration failed");
+const parseNote = (input) => {
+  eligibility.length = 0;
+  const block = parse(input)[0];
+  return {
+    attributes: { ...block.attributes },
+    isValid: block.isValid,
+    eligibility: [...eligibility],
+    serialized: serialize([block]),
+  };
+};
+const notes = {
+  current: noteCases.current.map((entry) => ({ name: entry.name, ...parseNote(entry.input) })),
+  legacy: parseNote(noteCases.legacy.input),
+};
+unregisterBlockType(noteCases.block);
+
+// Every kind of read that isEligible can make from a block comment, on
+// comments that hold each value, values of other types, and no object.
+const commentCases = JSON.parse(fs.readFileSync(process.argv[6], "utf8"));
+const commentReads = commentCases.cases.map((entry) => {
+  const read = Reads.decode(entry.comment);
+  return {
+    name: entry.name,
+    read,
+    sharesTags: Array.isArray(entry.comment?.tags) && read.tags === entry.comment.tags,
+  };
+});
+
 process.stdout.write("\\nSDK061_RESULT=" + JSON.stringify({
   current: {
     attributes: parsedCurrent.attributes,
@@ -165,6 +228,8 @@ process.stdout.write("\\nSDK061_RESULT=" + JSON.stringify({
   },
   recipes,
   recipeMigrated,
+  notes,
+  commentReads,
 }, null, 2));
 `,
   "utf8",
@@ -231,6 +296,7 @@ const run = spawnSync(
     planPath,
     path.join(generatedRoot, "save-effects/static-block-plan.json"),
     saveEffectsPath,
+    commentAttributesPath,
   ],
   {
     encoding: "utf8",
@@ -283,6 +349,32 @@ for (const [index, entry] of recipeCases.cases.entries()) {
 assert.equal(result.recipeMigrated.isValid, true, "legacy recipe: WordPress validation");
 assert.equal(result.recipeMigrated.first, recipeCases.legacy.migrated, "legacy recipe: migrated bytes");
 assert.equal(result.recipeMigrated.second, result.recipeMigrated.first, "legacy recipe: second save");
+const noteCases = recipeCases.note;
+assert.deepEqual(
+  result.notes.current.map((entry) => entry.name),
+  noteCases.current.map((entry) => entry.name),
+);
+for (const [index, entry] of noteCases.current.entries()) {
+  const actual = result.notes.current[index];
+  assert.deepEqual(actual.attributes, entry.attributes, `${entry.name} note: attributes`);
+  assert.equal(actual.isValid, true, `${entry.name} note: WordPress validation`);
+  assert.deepEqual(actual.eligibility, entry.eligibility, `${entry.name} note: isEligible calls`);
+  assert.equal(actual.serialized, entry.input, `${entry.name} note: replay`);
+}
+assert.deepEqual(result.notes.legacy.attributes, noteCases.legacy.attributes, "legacy note: migrated attributes");
+assert.equal(result.notes.legacy.isValid, true, "legacy note: WordPress validation");
+assert.deepEqual(result.notes.legacy.eligibility, noteCases.legacy.eligibility, "legacy note: isEligible calls");
+assert.equal(result.notes.legacy.serialized, noteCases.legacy.migrated, "legacy note: migrated bytes");
+const commentCases = JSON.parse(fs.readFileSync(commentAttributesPath, "utf8"));
+assert.deepEqual(
+  result.commentReads.map((entry) => entry.name),
+  commentCases.cases.map((entry) => entry.name),
+);
+for (const [index, entry] of commentCases.cases.entries()) {
+  const actual = result.commentReads[index];
+  assert.deepEqual(actual.read, entry.read, `${entry.name} comment: reads`);
+  assert.equal(actual.sharesTags, false, `${entry.name} comment: the tags read are a copy`);
+}
 
 fs.writeFileSync(
   outputPath,
@@ -297,6 +389,7 @@ fs.writeFileSync(
       parser: "@wordpress/blocks 15.13.0",
       recipeBytes: result.recipes.map((entry) => entry.first),
       recipeMigratedBytes: result.recipeMigrated.first,
+      noteMigratedBytes: result.notes.legacy.serialized,
       replayByteExact: true,
     },
     null,

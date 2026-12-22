@@ -2967,9 +2967,12 @@ final class Site {
   and its `transforms` turn it into other blocks of the plugin, or them into
   it ([Block transforms](#block-transforms)). WordPress runs a save view
   again to check each stored block, so a save view, and each deprecation's,
-  may only read its props and build markup, and a deprecation's `migrate`
-  and `isEligible` may only read the old attributes: the editor compile reads
-  every function that they can run, and refuses one that writes state, reads
+  may only read its props and build markup, a deprecation's `migrate` may
+  only read the old attributes, and its optional `isEligible` only the
+  attributes of the block comment, which WordPress passes to it as
+  `CommentAttributes<OldNote>`
+  ([when a deprecation is eligible](../gutenberg/README.md#when-a-deprecation-is-eligible)):
+  the editor compile reads every function that they can run, and refuses one that writes state, reads
   the clock, the browser or a value that can change, or calls code the
   compiler cannot see (`WPX6122` for a save view, `WPX6123` for `migrate` and
   `isEligible`, reported as `WPHX2002`). The Gutenberg README lists

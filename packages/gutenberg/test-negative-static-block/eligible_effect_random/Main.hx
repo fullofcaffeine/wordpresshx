@@ -2,10 +2,11 @@ import sdk061.fixture.CalloutAttributes;
 import sdk061.fixture.CalloutBlock;
 import sdk061.fixture.LegacyCalloutAttributes;
 import wordpress.hx.gutenberg.block.BlockCategory;
+import wordpress.hx.gutenberg.block.CommentAttributes;
 import wordpress.hx.gutenberg.block.StaticBlock;
 
 class Main {
-	static function eligible(old:LegacyCalloutAttributes):Bool {
+	static function eligible(comment:CommentAttributes<LegacyCalloutAttributes>):Bool {
 		return Math.random() > 0.5;
 	}
 
