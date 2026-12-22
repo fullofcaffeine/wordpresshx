@@ -405,11 +405,8 @@ the native `props.setAttributes({message: next})` call Gutenberg expects. The
 selector form, `EditAttributes.set(props, selected -> selected.message, next)`,
 sets one field with the same checks and emits the same call.
 
-This boundary prevents an edit setter from leaking into save code; it is not a
-general Haxe effect system. Application `save` and migration callbacks must
-still follow Gutenberg's side-effect-free contract. The SDK-061 fixture proves
-that property for its reviewed callbacks and replays their exact native bytes,
-but does not claim to prove arbitrary user callback purity.
+This boundary keeps the edit setter out of save code. What else a save view
+may do is checked after typing ([What a save view may do](#what-a-save-view-may-do)).
 
 ```haxe
 public static function edit(props:EditProps<CalloutAttributes>):BrowserNode {
@@ -520,6 +517,120 @@ bash packages/gutenberg/scripts/test-static-block.sh
 
 Use `--skip-wordpress` for the compiler and native package proof without the
 containerized WordPress editor.
+
+### What a save view may do
+
+WordPress stores the markup that a static block's `save` returns. When it
+loads a post, it runs `save` again with the stored attributes and compares
+the result with the stored markup; if they differ, the editor reports the
+block as invalid. Gutenberg therefore documents `save` as a function of its
+attributes only. Haxe has no effect system, so the compiler reads the code
+after typing and refuses a save view that does more than read its props and
+build markup (`WPX6122`).
+
+The check reads the current save view, the save view of each deprecation,
+and every function that they can run:
+
+- the functions they call and the components they render;
+- the functions they pass as values, such as a `sort` comparator;
+- the constructors of the objects they make with `new`;
+- the initializers of the `static final` fields they read;
+- the overrides of the methods they call on an instance;
+- `hasNext` and `next` of a `for` loop over a class;
+- `toString` of an object that they join to a string or pass to
+  `Std.string`.
+
+Property accessors (`get_` and `set_`), `@:op` operators, `@:from` and `@:to`
+conversions and `using` extensions are calls in the typed code, and inline
+functions and macros are already expanded there, so the check reads them as
+they run.
+
+That code may:
+
+- read its props, its arguments and its locals;
+- read `static final` fields and inline constants whose type cannot change:
+  `String`, `Int`, `Float`, `Bool`, enums, `haxe.ds.ReadOnlyArray`, and
+  structures and classes whose fields are all `final` and of such types;
+- write its locals, and the objects that it made during the call: array and
+  object literals, `new`, the copies that `copy`, `slice`, `map`, `filter`,
+  `concat` and `split` return, and what a project function returns when it
+  always returns one of these;
+- call the project's Haxe functions that keep to the same rules;
+- call these functions of Haxe 4.3.7: the methods of `String`; the methods of
+  `Array`, where the ones that change the array (`push`, `pop`, `shift`,
+  `unshift`, `sort`, `reverse`, `splice`, `insert`, `remove`, `resize`) only
+  on an array that the call made; `Math.abs`, `ceil`, `floor`, `round`, `min`,
+  `max`, `sqrt`, `fceil`, `ffloor`, `fround` and the constants `PI`, `NaN`,
+  `POSITIVE_INFINITY` and `NEGATIVE_INFINITY`; `Std.string`, `int` and
+  `parseInt`; the functions of `StringTools`, except `urlEncode` and
+  `urlDecode`; and `match`, `matched`, `matchedLeft`, `matchedRight`,
+  `matchedPos`, `matchSub`, `split` and `replace` of an `EReg` that the call
+  made, such as `~/[^a-z]+/g.replace(text, "-")`;
+- use HTML elements, its own function components, `BlockProps.save` and
+  `InnerBlocksProps.save`.
+
+The error names the expression that does something else, in whichever file
+it is, and the calls that lead to it:
+
+```
+Format.hx:9: characters 17-21 : WPX6122: The save view `Main.save` calls `Format.label`, which calls `Format.count`, which reads `Format.seen`, whose type `haxe.ds.Map<String, Int>` lets other code change it. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Give it a type that cannot change, such as `haxe.ds.ReadOnlyArray<String>` for an array.
+```
+
+| The save view, or a function that it runs | Fix |
+| --- | --- |
+| writes a static field | Keep the value in a block attribute that the edit view sets. |
+| writes a variable of the code around a function literal | Declare the variable inside the function. |
+| reads a variable of the code around a function literal | Write the save view as a static function, and read the value from `props.attributes`. |
+| changes an array or an object that it did not make, such as `props.attributes.tags.sort(...)` | Change a copy made in the function, such as `values.copy()`. |
+| reads a static `var` | Make it a `static final` of a type that cannot change, or a block attribute. |
+| reads a `static final` whose type lets other code change it (`Array`, `Map`, a class with a `var` field) | Give it a type that cannot change, such as `haxe.ds.ReadOnlyArray<String>`. |
+| calls a function that a static field holds, which may keep state between saves | Call a static function by name. |
+| calls `Math.random` | Choose the value in the edit view and keep it in a block attribute. |
+| reads `Date`: the clock or the time zone | Store the date in a block attribute from the edit view. |
+| calls `Math.pow`, `exp`, `log` or a trigonometric function, whose results browsers may round differently | Compute the value in the edit view and keep it in a block attribute. |
+| calls a React hook | Call hooks in the edit view; a save view only reads `props.attributes`. |
+| calls `BlockProps.edit` or `InnerBlocksProps.edit` | Use `BlockProps.save` or `InnerBlocksProps.save`. |
+| uses a data store | Read the store in the edit view and keep the value in a block attribute. |
+| translates its text | Make the text the default of a block attribute, and print that attribute in the save view. |
+| calls `trace` | Remove the `trace` call. |
+| calls an extern, also one with `@:native` | Call it in the edit view and keep the result in a block attribute. |
+| uses `js.Browser` or `js.Syntax`, also through a function that Haxe writes as JavaScript text, such as `Math.isNaN`, `Math.isFinite`, `Std.parseFloat` and `Std.isOfType` | Do it in the edit view, and keep the result in a block attribute. |
+| calls a `dynamic` function | Remove `dynamic` from the function. |
+| calls a method through an interface | Call the method on a class type. |
+| calls a function held in a value that it did not make, such as a callback prop | Call a named function instead. |
+| loops over an iterator type, such as `Iterator<T>` or a `Map` | Loop over an `Array`. |
+| turns into text a structure, an enum, an array or an object without `toString` | Build the text from its fields. |
+| renders an editor component, such as `<PlainText>` | Use HTML elements and your own components in a save view. |
+| is not a static function or a function written in place | Pass a static function by name, as `save: Views.save`. |
+
+What this proves, and what it does not:
+
+- **Proved, at compile time:** for the same props, every save view returns
+  the same markup and changes nothing that outlives the call, provided that
+  the functions in the list above do what their specification says.
+- **Not proved:** that a save view ends (a loop that never stops is not
+  refused); that it does not throw, which WordPress reports as an invalid
+  block; what the listed functions, React and `useBlockProps.save` do beyond
+  their specification; and that code elsewhere does not change a value that
+  a save view reads through an unchecked conversion (`cast`), `untyped` code
+  or reflection, which this repository's rules forbid, or replace a module of
+  the Haxe standard library on its class path.
+- **Separate claims.** `EditProps` and `SaveProps` keep the editor setter out
+  of save code. The SDK-061 gate replays the native bytes of its fixture. The
+  effect check covers the code of every save view in the compile. `migrate`
+  and `isEligible` are not checked yet (`wordpresshx-g5.1`).
+
+`test-negative-static-block/save_effect_*` holds one refused save view for
+each row, pinned to its position and message by `test-static-block.sh`. The
+recipe card of [`test/save-effects-fixture`](test/save-effects-fixture/src/recipes/RecipeViews.hx)
+is a save view in ordinary typed Haxe that the check admits: components,
+helpers, an abstract with an operator and a conversion, an enum, a class with
+a getter and `toString`, a custom iterator, `using`, a regular expression,
+and array and string code on copies. The same gate serializes it with
+WordPress's own `@wordpress/blocks`, twice in each of two separate builds,
+requires WordPress's validation to accept the result, and compares the bytes
+with [`test/expected/save-effects.json`](test/expected/save-effects.json),
+written by hand from the source.
 
 ### Inner blocks and block references
 

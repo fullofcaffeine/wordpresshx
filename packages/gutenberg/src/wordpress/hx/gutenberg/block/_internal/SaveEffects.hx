@@ -1,0 +1,1134 @@
+package wordpress.hx.gutenberg.block._internal;
+
+#if macro
+import haxe.macro.Context;
+import haxe.macro.Expr;
+import haxe.macro.Type;
+import haxe.macro.TypeTools;
+import haxe.macro.TypedExprTools;
+import wordpress.hx.gutenberg.block._internal.BlockInputs.fail;
+
+/** The code of a save view that the check reads after typing. */
+private enum SaveCode {
+	/** A static function named in the registration: its body after typing, inlined calls included. */
+	StaticFunction(owner:Ref<ClassType>, field:Ref<ClassField>);
+
+	/** A function written in the registration, typed where it is written. */
+	Literal(code:TypedExpr);
+}
+
+/** One save view of a block: the current one or a deprecation's. */
+private typedef SaveRoot = {
+	final label:String;
+	final code:SaveCode;
+}
+
+/** What a save view does besides reading its props and building markup. */
+private enum Effect {
+	WritesStatic(name:String);
+	WritesOuterVariable(name:String);
+	ReadsOuterVariable(name:String);
+	ChangesShared(action:String);
+	ReadsMutableStatic(name:String);
+	ReadsChangeableStatic(name:String, type:String);
+	ReadsStaticFunction(name:String);
+	Random;
+	Clock;
+	Approximate(name:String);
+	Hook(name:String);
+	EditBlockProps(name:String);
+	Store(name:String);
+	Translation;
+	Trace;
+	Hidden(name:String);
+	JavaScript;
+	UnknownField(name:String);
+	DynamicFunction(name:String);
+	Interface(name:String);
+	FunctionFromValue(name:String);
+	OpaqueIterator(type:String);
+	TextConversion(type:String);
+	EditorComponent(name:String);
+}
+
+/** The state of one function being checked. */
+private typedef Scope = {
+	/** Locals declared in the function, in the functions written inside it included. */
+	final declared:Map<Int, Bool>;
+
+	/** Locals that only ever hold a value made during the call. */
+	final fresh:Map<Int, Bool>;
+
+	/** Whether `this` was made during the call: in a constructor run by `new`, or a method called on such a value. */
+	final thisFresh:Bool;
+
+	/** The class whose method this is, for `super`. */
+	final owner:Null<ClassType>;
+
+	/** How the save view reaches this function, as `calls \`Format.label\``. */
+	final hops:Array<String>;
+}
+
+/**
+	Refuses a save view that does more than read its props and build markup
+	(`WPX6122`).
+
+	Why: WordPress stores the markup a static block's `save` returns, and
+	checks each stored block by running `save` again and comparing. A save
+	view that writes state, or reads anything but its props and values that
+	cannot change, can return other markup the next time, and WordPress then
+	reports the block as invalid. Gutenberg documents `save` as a pure
+	function of its attributes; Haxe has no effect system to say so.
+
+	What: after typing, every function the save view can run is checked:
+	the functions it calls, the components it renders, the functions it
+	passes as values, the constructors of what it makes with `new`, the
+	initializers of the static fields it reads, the overrides of the methods
+	it calls, the `hasNext` and `next` of the loops it runs, and the
+	`toString` of the objects it turns into text. Property accessors,
+	operator overloads, implicit conversions and `using` extensions are
+	calls in the typed tree, and inline functions and macros are already
+	expanded there, so they are checked as written. A function may write its
+	own locals and the objects it made during the call (array and object
+	literals, `new`, and the copies Array and String methods return), read
+	its arguments, its locals and `static final` fields whose type cannot
+	change, and call the project's Haxe functions that do the same, plus a
+	fixed list of String, Array, Math, Std, StringTools and EReg functions
+	of Haxe 4.3.7 and the save-side props of `@wordpress/block-editor`. Every
+	other extern, JavaScript written as text, `trace`, a `dynamic`
+	function, a call through an interface, a function held in a value the
+	call did not make, and a loop over an iterator type is refused.
+
+	How: one walk of the typed tree per function, memoized by function. A
+	local is fresh when every value assigned to it is fresh (a greatest
+	fixed point over the function's assignments). The first finding stops
+	the compile, at the expression that has the effect, with the calls that
+	lead there.
+
+	Not covered: termination, exceptions, what the listed functions do
+	beyond their specification, and code elsewhere that changes a value
+	`save` reads through an unchecked conversion or reflection.
+**/
+class SaveEffects {
+	static inline final CODE = "WPX6122";
+
+	/** Functions of a class that change nothing and return the same result for the same arguments, by class path. */
+	static final PURE_STATIC = [
+		"Std.string",
+		"Std.int",
+		"Std.parseInt",
+		"String.fromCharCode",
+		"StringTools.htmlEscape",
+		"StringTools.htmlUnescape",
+		"StringTools.trim",
+		"StringTools.ltrim",
+		"StringTools.rtrim",
+		"StringTools.startsWith",
+		"StringTools.endsWith",
+		"StringTools.replace",
+		"StringTools.lpad",
+		"StringTools.rpad",
+		"StringTools.isSpace",
+		"StringTools.hex",
+		"StringTools.fastCodeAt",
+		"StringTools.unsafeCodeAt",
+		"StringTools.isEof",
+		"HxOverrides.substr",
+		"HxOverrides.cca",
+		"HxOverrides.indexOf",
+		"HxOverrides.lastIndexOf",
+		"HxOverrides.iter",
+		"HxOverrides.keyValueIter",
+		"Math.abs",
+		"Math.ceil",
+		"Math.floor",
+		"Math.round",
+		"Math.min",
+		"Math.max",
+		"Math.sqrt",
+		"Math.fceil",
+		"Math.ffloor",
+		"Math.fround",
+		"genes.react.internal.Jsx.__jsx",
+		"genes.react.internal.Jsx.__frag",
+		"genes.react.internal.Jsx.__hxxJsx",
+		"genes.react.internal.Jsx.__hxxFrag",
+		"genes.react.internal.Jsx.__hxxChildJsx",
+		"genes.react.internal.Jsx.__hxxChildFrag",
+		"wordpress.hx.gutenberg.block._internal.NativeUseBlockProps.save",
+		"wordpress.hx.gutenberg.block._internal.NativeUseInnerBlocksProps.save"
+	];
+
+	/** Constants of an extern class that a save view may read. */
+	static final CONSTANTS = ["Math.PI", "Math.NaN", "Math.POSITIVE_INFINITY", "Math.NEGATIVE_INFINITY"];
+
+	/** Math functions whose results ECMAScript lets browsers approximate differently. */
+	static final APPROXIMATE = [
+		"Math.pow",
+		"Math.exp",
+		"Math.log",
+		"Math.sin",
+		"Math.cos",
+		"Math.tan",
+		"Math.asin",
+		"Math.acos",
+		"Math.atan",
+		"Math.atan2"
+	];
+
+	/** Methods of the String and Array externs that change nothing, by class path and name. */
+	static final PURE_METHODS = [
+		"String.charAt",
+		"String.charCodeAt",
+		"String.indexOf",
+		"String.lastIndexOf",
+		"String.split",
+		"String.substr",
+		"String.substring",
+		"String.toLowerCase",
+		"String.toUpperCase",
+		"String.toString",
+		"String.startsWith",
+		"String.endsWith",
+		"String.includes",
+		"String.replace",
+		"Array.concat",
+		"Array.copy",
+		"Array.filter",
+		"Array.indexOf",
+		"Array.lastIndexOf",
+		"Array.contains",
+		"Array.includes",
+		"Array.join",
+		"Array.map",
+		"Array.slice",
+		"Array.toString",
+		"Array.iterator",
+		"Array.keyValueIterator"
+	];
+
+	/** Methods that change the array or regular expression they are called on: only one the call made. */
+	static final CHANGING_METHODS = [
+		"Array.push",
+		"Array.pop",
+		"Array.shift",
+		"Array.unshift",
+		"Array.sort",
+		"Array.reverse",
+		"Array.splice",
+		"Array.insert",
+		"Array.remove",
+		"Array.resize",
+		"EReg.match",
+		"EReg.matched",
+		"EReg.matchedLeft",
+		"EReg.matchedRight",
+		"EReg.matchedPos",
+		"EReg.matchSub",
+		"EReg.split",
+		"EReg.replace",
+		"EReg.map"
+	];
+
+	/** Methods whose result is a new array or string list. */
+	static final FRESH_RESULTS = [
+		"Array.concat",
+		"Array.copy",
+		"Array.filter",
+		"Array.map",
+		"Array.slice",
+		"String.split",
+		"EReg.split"
+	];
+
+	/*
+		One compile's state. A compile server resets only the statics that
+		have an initializer, so each has one.
+	 */
+	static var roots:Array<SaveRoot> = [];
+	static var classes:Array<ClassType> = [];
+	static var checked:Map<String, Bool> = [];
+	static var freshReturns:Map<String, Bool> = [];
+	static var current:Null<SaveRoot> = null;
+
+	/**
+		Records the save view `expression` for the check after typing. It must
+		name a static function or be a function written in place: other
+		expressions run once, when the block is registered, and may return a
+		function that keeps state between saves.
+	**/
+	public static function record(expression:Expr, block:String, deprecation:Null<String>):Void {
+		final typed = unwrap(Context.typeExpr(expression));
+		final of = deprecation == null ? "" : ' of deprecation ${deprecation}';
+		switch typed.expr {
+			case TField(_, FStatic(owner, field)):
+				switch field.get().kind {
+					case FMethod(MethDynamic):
+						fail(CODE,
+							'The save view `${path(owner.get())}.${field.get().name}`${of} is a `dynamic` function, which other code can replace. Fix: Remove `dynamic` from the function.',
+							expression.pos);
+					case FMethod(_):
+						roots.push({label: 'The save view `${path(owner.get())}.${field.get().name}`${of}', code: StaticFunction(owner, field)});
+					case FVar(_, _):
+						fail(CODE,
+							'The save view${of} of `${block}` is the static field `${path(owner.get())}.${field.get().name}`, whose function may keep state between saves. Fix: Pass a static function by name, as `save: Views.save`.',
+							expression.pos);
+				}
+			case TFunction(_):
+				roots.push({label: 'The save view${of} of `${block}`', code: Literal(typed)});
+			case _:
+				fail(CODE,
+					'The save view${of} of `${block}` is not a static function or a function written in place, so the compiler cannot see the code that runs. Fix: Pass a static function by name, as `save: Views.save`.',
+					expression.pos);
+		}
+	}
+
+	/** After typing: checks every recorded save view, in registration order. */
+	public static function check(types:Array<ModuleType>):Void {
+		classes = [];
+		for (type in types) {
+			switch type {
+				case TClassDecl(reference):
+					classes.push(reference.get());
+				case _:
+			}
+		}
+		for (root in roots) {
+			current = root;
+			switch root.code {
+				case StaticFunction(owner, field):
+					final body = field.get().expr();
+					if (body != null) {
+						walkFunction(body, false, owner.get(), []);
+					}
+				case Literal(code):
+					walkFunction(code, false, null, []);
+			}
+		}
+		current = null;
+	}
+
+	static function walkFunction(body:TypedExpr, thisFresh:Bool, owner:Null<ClassType>, hops:Array<String>):Void {
+		walk(body, scopeOf(body, thisFresh, owner, hops));
+	}
+
+	static function report(effect:Effect, scope:Scope, position:Position):Void {
+		final root = current;
+		final label = root == null ? "A save view" : root.label;
+		final chain = scope.hops.join("");
+		final found = describe(effect);
+		fail(CODE,
+			'${label} ${chain}${found.what}. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: ${found.fix}',
+			position);
+	}
+
+	static function describe(effect:Effect):{final what:String; final fix:String;} {
+		return switch effect {
+			case WritesStatic(name):
+				{what: 'writes the static field `${name}`', fix: "Keep the value in a block attribute that the edit view sets."};
+			case WritesOuterVariable(name):
+				{what: 'writes the variable `${name}`, which lives outside the function', fix: "Declare the variable inside the function."};
+			case ReadsOuterVariable(name):
+				{
+					what: 'reads the variable `${name}`, which code outside the function can change',
+					fix: "Write the save view as a static function, and read the value from `props.attributes`."
+				};
+			case ChangesShared(action):
+				{what: '${action} that it did not make', fix: "Change a copy made in the function, such as `values.copy()`."};
+			case ReadsMutableStatic(name):
+				{
+					what: 'reads the static variable `${name}`, which other code can change',
+					fix: "Make it a `static final` of a type that cannot change, or a block attribute."
+				};
+			case ReadsChangeableStatic(name, type):
+				{
+					what: 'reads `${name}`, whose type `${type}` lets other code change it',
+					fix: "Give it a type that cannot change, such as `haxe.ds.ReadOnlyArray<String>` for an array."
+				};
+			case ReadsStaticFunction(name):
+				{what: 'calls the function that the static field `${name}` holds, which may keep state between saves', fix: "Call a static function by name."};
+			case Random:
+				{what: "calls `Math.random`", fix: "Choose the value in the edit view and keep it in a block attribute."};
+			case Clock:
+				{what: "reads the clock or the time zone (`Date`)", fix: "Store the date in a block attribute from the edit view."};
+			case Approximate(name):
+				{
+					what: 'calls `${name}`, whose result can differ between browsers',
+					fix: "Compute the value in the edit view and keep it in a block attribute."
+				};
+			case Hook(name):
+				{what: 'calls the React hook `${name}`', fix: "Call hooks in the edit view; a save view only reads `props.attributes`."};
+			case EditBlockProps(name):
+				{what: 'calls `${name}`, a hook of the edit view', fix: "Use `BlockProps.save` or `InnerBlocksProps.save` in a save view."};
+			case Store(name):
+				{what: 'uses the data store function `${name}`', fix: "Read the store in the edit view and keep the value in a block attribute."};
+			case Translation:
+				{what: "translates its text", fix: "Make the text the default of a block attribute, and print that attribute in the save view."};
+			case Trace:
+				{what: "calls `trace`", fix: "Remove the `trace` call."};
+			case Hidden(name):
+				{what: 'calls `${name}`, whose code the compiler cannot see', fix: "Call it in the edit view and keep the result in a block attribute."};
+			case JavaScript:
+				{
+					what: "runs JavaScript that the compiler cannot see, such as `js.Browser` or `js.Syntax`",
+					fix: "Do it in the edit view, and keep the result in a block attribute."
+				};
+			case UnknownField(name):
+				{what: 'uses the field `${name}` of a value whose type the compiler does not know', fix: "Give the value a type."};
+			case DynamicFunction(name):
+				{what: 'calls `${name}`, a `dynamic` function that other code can replace', fix: "Remove `dynamic` from the function."};
+			case Interface(name):
+				{what: 'calls `${name}` through an interface, so the compiler cannot tell which method runs', fix: "Call the method on a class type."};
+			case FunctionFromValue(name):
+				{
+					what: 'uses the function `${name}` of a value that it did not make, so the compiler cannot tell which code runs',
+					fix: "Call a named function instead."
+				};
+			case OpaqueIterator(type):
+				{what: 'loops over `${type}`, whose `next` the compiler cannot see', fix: "Loop over an `Array`."};
+			case TextConversion(type):
+				{what: 'turns a `${type}` into text, which runs code the compiler cannot follow', fix: "Build the text from its fields."};
+			case EditorComponent(name):
+				{what: 'renders the editor component `<${name}>`', fix: "Use HTML elements and your own components in a save view."};
+		};
+	}
+
+	static function walk(expression:TypedExpr, scope:Scope):Void {
+		switch expression.expr {
+			case TIdent(name):
+				report(name == "`trace" ? Trace : JavaScript, scope, expression.pos);
+			case TLocal(v):
+				if (!scope.declared.exists(v.id)) {
+					report(ReadsOuterVariable(v.name), scope, expression.pos);
+				}
+			case TBinop(OpAssign, target, value):
+				write(target, scope, expression.pos);
+				walk(value, scope);
+			case TBinop(OpAssignOp(assigned), target, value):
+				write(target, scope, expression.pos);
+				walk(value, scope);
+				if (assigned == OpAdd && isString(expression.t)) {
+					text(value, scope);
+				}
+			case TUnop(OpIncrement | OpDecrement, _, target):
+				write(target, scope, expression.pos);
+			case TBinop(OpAdd, left, right) if (isString(expression.t)):
+				walk(left, scope);
+				walk(right, scope);
+				text(left, scope);
+				text(right, scope);
+			case TField(receiver, access):
+				walk(receiver, scope);
+				read(expression, receiver, access, scope);
+			case TCall(callee, arguments):
+				call(expression, callee, arguments, scope);
+			case TNew(owner, _, arguments):
+				for (argument in arguments) {
+					walk(argument, scope);
+				}
+				construct(owner.get(), scope, expression.pos);
+			case TFor(_, iterator, body):
+				walk(iterator, scope);
+				walk(body, scope);
+				loop(iterator, scope);
+			case TFunction(code):
+				// A function written here runs with the locals of the function around it.
+				walk(code.expr, scope);
+			case _:
+				TypedExprTools.iter(expression, child -> walk(child, scope));
+		}
+	}
+
+	/** A write: allowed to the function's own locals and to what the call made. */
+	static function write(target:TypedExpr, scope:Scope, position:Position):Void {
+		switch target.expr {
+			case TLocal(v):
+				if (!scope.declared.exists(v.id)) {
+					report(WritesOuterVariable(v.name), scope, position);
+				}
+			case TField(_, FStatic(owner, field)):
+				report(WritesStatic('${display(owner.get())}.${field.get().name}'), scope, position);
+			case TField(receiver, FInstance(_, _, field) | FAnon(field)):
+				walk(receiver, scope);
+				if (!madeHere(receiver, scope)) {
+					report(ChangesShared('writes the field `${field.get().name}` of an object'), scope, position);
+				}
+			case TArray(receiver, index):
+				walk(receiver, scope);
+				walk(index, scope);
+				if (!madeHere(receiver, scope)) {
+					report(ChangesShared("writes an element of an array"), scope, position);
+				}
+			case TField(receiver, FDynamic(name)):
+				walk(receiver, scope);
+				report(UnknownField(name), scope, position);
+			case TMeta(_, inner) | TParenthesis(inner):
+				write(inner, scope, position);
+			case _:
+				report(UnknownField("written"), scope, position);
+		}
+	}
+
+	static function read(expression:TypedExpr, receiver:TypedExpr, access:FieldAccess, scope:Scope):Void {
+		switch access {
+			case FStatic(owner, field):
+				final c = owner.get();
+				final f = field.get();
+				final name = '${path(c)}.${f.name}';
+				final shown = '${display(c)}.${f.name}';
+				switch f.kind {
+					case FMethod(_):
+						// A function passed as a value, such as a callback: it may run.
+						method(c, f, false, scope, 'passes `${display(c)}.${f.name}`', expression.pos);
+					case FVar(readAccess, writeAccess):
+						if (c.isExtern) {
+							if (CONSTANTS.indexOf(name) < 0) {
+								report(Hidden(shown), scope, expression.pos);
+							}
+						} else if (!f.isFinal && readAccess != AccInline && writeAccess != AccNever) {
+							report(ReadsMutableStatic(shown), scope, expression.pos);
+						} else {
+							if (isFunction(f.type)) {
+								report(ReadsStaticFunction(shown), scope, expression.pos);
+							}
+							if (!immutable(f.type, [])) {
+								report(ReadsChangeableStatic(shown, TypeTools.toString(f.type)), scope, expression.pos);
+							}
+							final key = "init " + name;
+							if (!checked.exists(key)) {
+								checked.set(key, true);
+								final initializer = f.expr();
+								if (initializer != null) {
+									walk(initializer, scopeOf(initializer, false, c, scope.hops.concat(['reads `${shown}`, whose initializer '])));
+								}
+							}
+						}
+				}
+			case FInstance(_, _, field) | FAnon(field):
+				if (isFunction(field.get().type) && !madeHere(receiver, scope)) {
+					switch field.get().kind {
+						case FVar(_, _):
+							report(FunctionFromValue(field.get().name), scope, expression.pos);
+						case FMethod(_):
+					}
+				}
+			case FClosure(owner, field):
+				// A bound method passed as a value: it may run.
+				if (owner != null) {
+					instanceMethod(owner.c.get(), field.get(), madeHere(receiver, scope), scope, expression.pos);
+				} else if (!madeHere(receiver, scope)) {
+					// The method of a structure: of whichever value the structure is.
+					report(FunctionFromValue(field.get().name), scope, expression.pos);
+				}
+			case FDynamic(name):
+				report(UnknownField(name), scope, expression.pos);
+			case FEnum(_, _):
+		}
+	}
+
+	static function call(expression:TypedExpr, callee:TypedExpr, arguments:Array<TypedExpr>, scope:Scope):Void {
+		switch callee.expr {
+			case TField(_, FStatic(owner, field)):
+				final c = owner.get();
+				final f = field.get();
+				final name = '${path(c)}.${f.name}';
+				if (StringTools.startsWith(name, "genes.react.internal.Jsx.") && arguments.length > 0) {
+					markup(arguments, scope);
+					return;
+				}
+				for (argument in arguments) {
+					walk(argument, scope);
+				}
+				switch f.kind {
+					case FVar(_, _):
+						// A function held in a static field: the field is read, then its function runs.
+						read(callee, callee, FStatic(owner, field), scope);
+						report(ReadsStaticFunction('${display(c)}.${f.name}'), scope, expression.pos);
+					case FMethod(_):
+						staticCall(c, f, name, arguments, scope, expression.pos);
+				}
+			case TField(receiver, FInstance(owner, _, field)) | TField(receiver, FClosure({c: owner}, field)):
+				walk(receiver, scope);
+				for (argument in arguments) {
+					walk(argument, scope);
+				}
+				final f = field.get();
+				switch f.kind {
+					case FVar(_, _):
+						if (!madeHere(receiver, scope)) {
+							report(FunctionFromValue(f.name), scope, expression.pos);
+						}
+					case FMethod(_):
+						instanceCall(owner.get(), f, receiver, scope, expression.pos);
+				}
+			case TField(receiver, FAnon(field)):
+				walk(receiver, scope);
+				for (argument in arguments) {
+					walk(argument, scope);
+				}
+				viaStructure(receiver, field.get().name, scope, expression.pos);
+			case TField(receiver, FDynamic(name)):
+				walk(receiver, scope);
+				for (argument in arguments) {
+					walk(argument, scope);
+				}
+				viaStructure(receiver, name, scope, expression.pos);
+			case TConst(TSuper):
+				for (argument in arguments) {
+					walk(argument, scope);
+				}
+				final owner = scope.owner;
+				final parent = owner == null || owner.superClass == null ? null : owner.superClass.t.get();
+				if (parent != null) {
+					construct(parent, scope, expression.pos);
+				}
+			case TIdent(name):
+				report(name == "`trace" ? Trace : JavaScript, scope, callee.pos);
+			case _:
+				// A function in a local or an element: every function value is checked where it is written.
+				walk(callee, scope);
+				for (argument in arguments) {
+					walk(argument, scope);
+				}
+		}
+	}
+
+	/** A JSX element: the tag runs as a component when it is a function; an extern class is an editor component. */
+	static function markup(arguments:Array<TypedExpr>, scope:Scope):Void {
+		final tag = unwrap(arguments[0]);
+		switch tag.expr {
+			case TTypeExpr(TClassDecl(component)):
+				report(EditorComponent(component.get().name), scope, tag.pos);
+			case TField(_, FStatic(owner, field)):
+				method(owner.get(), field.get(), false, scope, 'renders `<${field.get().name}>`', tag.pos);
+			case _:
+				walk(arguments[0], scope);
+		}
+		for (index in 1...arguments.length) {
+			walk(arguments[index], scope);
+		}
+	}
+
+	static function staticCall(c:ClassType, f:ClassField, name:String, arguments:Array<TypedExpr>, scope:Scope, position:Position):Void {
+		if (name == "js.Syntax.construct") {
+			switch arguments.length == 0 ? null : unwrap(arguments[0]).expr {
+				case TTypeExpr(TClassDecl(made)) if (path(made.get()) == "Array"):
+					return;
+				case TTypeExpr(TClassDecl(made)) if (path(made.get()) == "Date"):
+					report(Clock, scope, position);
+				case _:
+					report(JavaScript, scope, position);
+			}
+		}
+		if (name == "Math.random") {
+			report(Random, scope, position);
+		}
+		if (APPROXIMATE.indexOf(name) >= 0) {
+			report(Approximate(name), scope, position);
+		}
+		if (c.module == "wordpress.hx.gutenberg.react.Hooks") {
+			report(Hook(f.name), scope, position);
+		}
+		if (name == "wordpress.hx.gutenberg.block._internal.NativeUseBlockProps.edit") {
+			report(EditBlockProps("BlockProps.edit"), scope, position);
+		}
+		if (name == "wordpress.hx.gutenberg.block._internal.NativeUseInnerBlocksProps.edit") {
+			report(EditBlockProps("InnerBlocksProps.edit"), scope, position);
+		}
+		if (StringTools.startsWith(c.module, "wordpress.hx.gutenberg.data.")) {
+			report(Store(f.name), scope, position);
+		}
+		if (c.module == "wordpress.hx.gutenberg.i18n.I18n" && ["__", "_x", "_n", "_nx"].indexOf(f.name) >= 0) {
+			report(Translation, scope, position);
+		}
+		if (path(c) == "Date"
+			|| StringTools.startsWith(name, "HxOverrides.date")
+			|| name == "HxOverrides.strDate"
+			|| name == "HxOverrides.now") {
+			report(Clock, scope, position);
+		}
+		if (name == "haxe.Log.trace") {
+			report(Trace, scope, position);
+		}
+		if (c.module == "js.Syntax") {
+			report(JavaScript, scope, position);
+		}
+		if (name == "HxOverrides.remove") {
+			if (arguments.length == 0 || !madeHere(arguments[0], scope)) {
+				report(ChangesShared("removes an element from an array"), scope, position);
+			}
+			return;
+		}
+		if (PURE_STATIC.indexOf(name) >= 0 && c.module == path(c)) {
+			if (name == "Std.string" && arguments.length == 1) {
+				text(arguments[0], scope);
+			}
+			return;
+		}
+		switch f.kind {
+			case FMethod(MethDynamic):
+				report(DynamicFunction('${display(c)}.${f.name}'), scope, position);
+			case _:
+				method(c, f, false, scope, 'calls `${display(c)}.${f.name}`', position);
+		}
+	}
+
+	static function instanceCall(c:ClassType, f:ClassField, receiver:TypedExpr, scope:Scope, position:Position):Void {
+		final name = '${path(c)}.${f.name}';
+		if (c.isInterface) {
+			report(Interface('${display(c)}.${f.name}'), scope, position);
+		}
+		if (path(c) == "Date") {
+			report(Clock, scope, position);
+		}
+		if (CHANGING_METHODS.indexOf(name) >= 0) {
+			if (!madeHere(receiver, scope)) {
+				report(ChangesShared('calls `${name}` on ${path(c) == "EReg" ? "a regular expression" : "an array"}'), scope, position);
+			}
+			return;
+		}
+		if (PURE_METHODS.indexOf(name) >= 0) {
+			return;
+		}
+		switch f.kind {
+			case FMethod(MethDynamic):
+				report(DynamicFunction(name), scope, position);
+			case _:
+		}
+		instanceMethod(c, f, madeHere(receiver, scope), scope, position);
+	}
+
+	/** A method run on an instance: its own code, and that of every override in the program, since the instance may be of a subclass. */
+	static function instanceMethod(c:ClassType, f:ClassField, receiverFresh:Bool, scope:Scope, position:Position):Void {
+		final name = '${path(c)}.${f.name}';
+		if (c.isInterface) {
+			report(Interface('${display(c)}.${f.name}'), scope, position);
+		}
+		method(c, f, receiverFresh, scope, 'calls `${display(c)}.${f.name}`', position);
+		if (c.isFinal || f.isFinal) {
+			return;
+		}
+		for (candidate in classes) {
+			if (inherits(candidate, c)) {
+				for (overriding in candidate.fields.get()) {
+					if (overriding.name == f.name) {
+						method(candidate, overriding, receiverFresh, scope, 'calls `${display(candidate)}.${f.name}`', position);
+					}
+				}
+			}
+		}
+	}
+
+	/** A call through a structure: a method of the value's own class after an unchecked conversion, or a function of an object the call made. */
+	static function viaStructure(receiver:TypedExpr, name:String, scope:Scope, position:Position):Void {
+		final underlying = convertedFrom(receiver);
+		if (underlying != null) {
+			final id = '${path(underlying.owner)}.${name}';
+			if (CHANGING_METHODS.indexOf(id) >= 0) {
+				if (!madeHere(underlying.value, scope)) {
+					report(ChangesShared('calls `${id}` on an array'), scope, position);
+				}
+				return;
+			}
+			if (PURE_METHODS.indexOf(id) >= 0) {
+				return;
+			}
+			report(Hidden(id), scope, position);
+		}
+		if (!madeHere(receiver, scope)) {
+			report(FunctionFromValue(name), scope, position);
+		}
+	}
+
+	/** `new C(...)`: the constructor runs with a `this` the call made. */
+	static function construct(c:ClassType, scope:Scope, position:Position):Void {
+		final name = path(c);
+		if (name == "Array" || name == "EReg") {
+			return;
+		}
+		if (name == "Date") {
+			report(Clock, scope, position);
+		}
+		if (c.isExtern) {
+			report(Hidden('new ${name}'), scope, position);
+		}
+		var owner:Null<ClassType> = c;
+		while (owner != null) {
+			final constructor = owner.constructor;
+			if (constructor != null) {
+				method(owner, constructor.get(), true, scope, 'makes a `${name}`, whose constructor', position);
+				return;
+			}
+			owner = owner.superClass == null ? null : owner.superClass.t.get();
+		}
+	}
+
+	/** `for (x in iterator)` calls `iterator.hasNext()` and `iterator.next()`, which the typed tree does not show. */
+	static function loop(iterator:TypedExpr, scope:Scope):Void {
+		switch Context.follow(iterator.t) {
+			case TInst(reference, _) if (!reference.get().isExtern && !reference.get().isInterface):
+				final c = reference.get();
+				for (name in ["hasNext", "next"]) {
+					final f = findField(c, name);
+					if (f != null) {
+						instanceMethod(f.owner, f.field, madeHere(iterator, scope), scope, iterator.pos);
+					}
+				}
+			case _:
+				report(OpaqueIterator(TypeTools.toString(iterator.t)), scope, iterator.pos);
+		}
+	}
+
+	/** A value joined to a string, or passed to `Std.string`: an object's conversion runs its `toString`. */
+	static function text(value:TypedExpr, scope:Scope):Void {
+		final type = Context.followWithAbstracts(value.t);
+		if (basic(type)) {
+			return;
+		}
+		switch type {
+			case TInst(reference, _) if (!reference.get().isExtern && !reference.get().isInterface):
+				final found = findField(reference.get(), "toString");
+				if (found != null) {
+					instanceMethod(found.owner, found.field, madeHere(value, scope), scope, value.pos);
+					return;
+				}
+			case _:
+		}
+		report(TextConversion(TypeTools.toString(value.t)), scope, value.pos);
+	}
+
+	/** Checks one function, once per function and kind of `this`. */
+	static function method(c:ClassType, f:ClassField, thisFresh:Bool, scope:Scope, hop:String, position:Position):Void {
+		final name = '${path(c)}.${f.name}';
+		final shown = '${display(c)}.${f.name}';
+		if ((PURE_STATIC.indexOf(name) >= 0 || PURE_METHODS.indexOf(name) >= 0) && c.module == path(c)) {
+			return;
+		}
+		if (c.isExtern) {
+			report(Hidden(shown), scope, position);
+		}
+		switch f.kind {
+			case FMethod(MethDynamic):
+				report(DynamicFunction(shown), scope, position);
+			case _:
+		}
+		final key = name + (thisFresh ? " new" : "");
+		if (checked.exists(key)) {
+			return;
+		}
+		checked.set(key, true);
+		final body = f.expr();
+		if (body == null) {
+			report(Hidden(shown), scope, position);
+			return;
+		}
+		walkFunction(body, thisFresh, c, scope.hops.concat([StringTools.endsWith(hop, "constructor") ? hop + " " : hop + ", which "]));
+	}
+
+	static function scopeOf(body:TypedExpr, thisFresh:Bool, owner:Null<ClassType>, hops:Array<String>):Scope {
+		final declared:Map<Int, Bool> = [];
+		final values:Map<Int, Array<TypedExpr>> = [];
+		function assign(v:TVar, value:Null<TypedExpr>):Void {
+			if (!values.exists(v.id)) {
+				values.set(v.id, []);
+			}
+			if (value != null) {
+				values.get(v.id).push(value);
+			}
+		}
+		function collect(expression:TypedExpr):Void {
+			switch expression.expr {
+				case TVar(v, value):
+					declared.set(v.id, true);
+					assign(v, value);
+				case TFunction(code):
+					for (argument in code.args) {
+						declared.set(argument.v.id, true);
+						// A parameter holds what the caller passes: never fresh.
+						assign(argument.v, expression);
+					}
+				case TFor(v, _, _):
+					declared.set(v.id, true);
+					assign(v, expression);
+				case TTry(_, catches):
+					for (entry in catches) {
+						declared.set(entry.v.id, true);
+						assign(entry.v, expression);
+					}
+				case TBinop(OpAssign, {expr: TLocal(v)}, value):
+					assign(v, value);
+				case TBinop(OpAssignOp(_), {expr: TLocal(v)}, _) | TUnop(_, _, {expr: TLocal(v)}):
+					assign(v, expression);
+				case _:
+			}
+			TypedExprTools.iter(expression, collect);
+		}
+		collect(body);
+		final fresh:Map<Int, Bool> = [];
+		for (id => assigned in values) {
+			fresh.set(id, assigned.length > 0);
+		}
+		// Greatest fixed point: a local stops being fresh while one of its values is not.
+		var changed = true;
+		while (changed) {
+			changed = false;
+			for (id => assigned in values) {
+				if (fresh.get(id)) {
+					for (value in assigned) {
+						if (!isFresh(value, fresh)) {
+							fresh.set(id, false);
+							changed = true;
+							break;
+						}
+					}
+				}
+			}
+		}
+		return {
+			declared: declared,
+			fresh: fresh,
+			thisFresh: thisFresh,
+			owner: owner,
+			hops: hops
+		};
+	}
+
+	/** Whether `value` is always made during the call. */
+	static function isFresh(value:TypedExpr, fresh:Map<Int, Bool>):Bool {
+		return switch value.expr {
+			case TArrayDecl(_) | TObjectDecl(_) | TNew(_, _, _): true;
+			case TLocal(v): fresh.get(v.id) == true;
+			case TMeta(_, inner) | TParenthesis(inner) | TCast(inner, null): isFresh(inner, fresh);
+			case TBlock(values): values.length > 0 && isFresh(values[values.length - 1], fresh);
+			case TIf(_, yes, no): no != null && isFresh(yes, fresh) && isFresh(no, fresh);
+			case TCall({expr: TField(_, FStatic(owner, field))}, arguments):
+				final name = '${path(owner.get())}.${field.get().name}';
+				if (name == "js.Syntax.construct") {
+					arguments.length > 0
+					&& switch unwrap(arguments[0]).expr {
+						case TTypeExpr(TClassDecl(made)): path(made.get()) == "Array";
+						case _: false;
+					};
+				} else {
+					returnsFresh(owner.get(), field.get());
+				}
+			case TCall({expr: TField(_, FInstance(owner, _, field))}, _):
+				FRESH_RESULTS.indexOf('${path(owner.get())}.${field.get().name}') >= 0;
+			case TCall({expr: TField(receiver, FAnon(field))}, _): final underlying = convertedFrom(receiver); underlying != null && FRESH_RESULTS.indexOf('${path(underlying.owner)}.${field.get().name}') >= 0;
+			case _: false;
+		};
+	}
+
+	/** Whether every value a project function returns is made during the call. */
+	static function returnsFresh(c:ClassType, f:ClassField):Bool {
+		final key = '${path(c)}.${f.name}';
+		final known = freshReturns.get(key);
+		if (known != null) {
+			return known;
+		}
+		// While the function is being read, as for a recursive call: not fresh.
+		freshReturns.set(key, false);
+		final body = c.isExtern ? null : f.expr();
+		if (body == null) {
+			return false;
+		}
+		final scope = scopeOf(body, false, c, []);
+		var all = true;
+		var any = false;
+		function returns(expression:TypedExpr):Void {
+			switch expression.expr {
+				case TReturn(value):
+					any = true;
+					if (value == null || !isFresh(value, scope.fresh)) {
+						all = false;
+					}
+				case TFunction(_):
+					// A function written inside returns its own values.
+				case _:
+					TypedExprTools.iter(expression, returns);
+			}
+		}
+		switch body.expr {
+			case TFunction(code):
+				returns(code.expr);
+			case _:
+				all = false;
+		}
+		final result = all && any;
+		freshReturns.set(key, result);
+		return result;
+	}
+
+	/** Whether `value`, as the object a write or a changing method applies to, was made during the call. */
+	static function madeHere(value:TypedExpr, scope:Scope):Bool {
+		return switch value.expr {
+			case TConst(TThis | TSuper): scope.thisFresh;
+			case TMeta(_, inner) | TParenthesis(inner) | TCast(inner, null): madeHere(inner, scope);
+			case _: isFresh(value, scope.fresh);
+		};
+	}
+
+	/** The extern class of a value that an unchecked conversion presents as a structure, as Haxe's inline Array and String code does. */
+	static function convertedFrom(value:TypedExpr):Null<{final owner:ClassType; final value:TypedExpr;}> {
+		return switch value.expr {
+			case TCast(inner, null) | TParenthesis(inner) | TMeta(_, inner):
+				switch Context.follow(inner.t) {
+					case TInst(reference, _) if (reference.get().isExtern): {owner: reference.get(), value: inner};
+					case _: convertedFrom(inner);
+				}
+			case _: null;
+		};
+	}
+
+	/** Types whose values no code can change: text, numbers, booleans, enums and final structures and classes of them. */
+	static function immutable(type:Type, seen:Array<String>):Bool {
+		return switch Context.follow(type) {
+			case TInst(reference, parameters):
+				final c = reference.get();
+				final name = path(c);
+				if (name == "String") {
+					true;
+				} else if (c.isExtern || c.isInterface || seen.indexOf(name) >= 0) {
+					!c.isExtern
+					&& !c.isInterface;
+				} else {
+					switch c.kind {
+						case KTypeParameter(_): false;
+						case _:
+							final inner = seen.concat([name]);
+							var all = true;
+							var owner:Null<ClassType> = c;
+							while (owner != null && all) {
+								for (field in owner.fields.get()) {
+									switch field.kind {
+										case FVar(_, _):
+											if (!field.isFinal
+												|| !immutable(TypeTools.applyTypeParameters(field.type, c.params, parameters), inner)) {
+												all = false;
+											}
+										case FMethod(_):
+									}
+								}
+								owner = owner.superClass == null ? null : owner.superClass.t.get();
+							}
+							all;
+					}
+				}
+			case TAbstract(reference, parameters):
+				final a = reference.get();
+				switch path(a) {
+					case "Int" | "Float" | "Bool": true;
+					case "Null": immutable(parameters[0], seen);
+					case "haxe.ds.ReadOnlyArray": immutable(parameters[0], seen);
+					case _ if (a.meta.has(":coreType")): false;
+					case _: immutable(TypeTools.applyTypeParameters(a.type, a.params, parameters), seen);
+				}
+			case TEnum(reference, parameters):
+				final e = reference.get();
+				final name = path(e);
+				if (seen.indexOf(name) >= 0) {
+					true;
+				} else {
+					final inner = seen.concat([name]);
+					var all = true;
+					for (constructor in e.constructs) {
+						switch constructor.type {
+							case TFun(arguments, _):
+								for (argument in arguments) {
+									if (!immutable(TypeTools.applyTypeParameters(argument.t, e.params, parameters), inner)) {
+										all = false;
+									}
+								}
+							case _:
+						}
+					}
+					all;
+				}
+			case TAnonymous(fields):
+				var all = true;
+				for (field in fields.get().fields) {
+					if (!field.isFinal || !immutable(field.type, seen)) {
+						all = false;
+					}
+				}
+				all;
+			case _: false;
+		};
+	}
+
+	/** Values whose text JavaScript writes without calling code: strings, numbers and booleans. */
+	static function basic(type:Type):Bool {
+		return switch type {
+			case TInst(reference, _): path(reference.get()) == "String";
+			case TAbstract(reference, parameters):
+				switch path(reference.get()) {
+					case "Int" | "Float" | "Bool": true;
+					case "Null": basic(Context.followWithAbstracts(parameters[0]));
+					case _: false;
+				}
+			case _: false;
+		};
+	}
+
+	static function isString(type:Type):Bool {
+		return switch Context.follow(type) {
+			case TInst(reference, _): path(reference.get()) == "String";
+			case _: false;
+		};
+	}
+
+	static function isFunction(type:Type):Bool {
+		return switch Context.follow(type) {
+			case TFun(_, _): true;
+			case _: false;
+		};
+	}
+
+	/** The field `name` of `c` or of the nearest class it extends that declares it. */
+	static function findField(c:ClassType, name:String):Null<{final owner:ClassType; final field:ClassField;}> {
+		var owner:Null<ClassType> = c;
+		while (owner != null) {
+			for (field in owner.fields.get()) {
+				if (field.name == name) {
+					return {owner: owner, field: field};
+				}
+			}
+			owner = owner.superClass == null ? null : owner.superClass.t.get();
+		}
+		return null;
+	}
+
+	static function inherits(c:ClassType, ancestor:ClassType):Bool {
+		final target = path(ancestor);
+		var parent = c.superClass;
+		while (parent != null) {
+			final p = parent.t.get();
+			if (path(p) == target) {
+				return true;
+			}
+			parent = p.superClass;
+		}
+		return false;
+	}
+
+	static function unwrap(expression:TypedExpr):TypedExpr {
+		return switch expression.expr {
+			case TMeta(_, inner) | TParenthesis(inner) | TCast(inner, null): unwrap(inner);
+			case _: expression;
+		};
+	}
+
+	/** A class as its author knows it: an abstract or a module's fields by their own name, not the class Haxe makes for them. */
+	static function display(c:ClassType):String {
+		return switch c.kind {
+			case KAbstractImpl(a): path(a.get());
+			case KModuleFields(module): module;
+			case _: path(c);
+		};
+	}
+
+	static function path(type:BaseType):String {
+		return type.pack.concat([type.name]).join(".");
+	}
+}
+#end

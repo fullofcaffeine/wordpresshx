@@ -98,8 +98,9 @@ class StaticBlockBuilder {
 		final save = fields.get("save");
 		validateView(edit, "wordpress.hx.gutenberg.block.EditProps", currentOwner, "edit", "WPX6112");
 		validateView(save, "wordpress.hx.gutenberg.block.SaveProps", currentOwner, "save", "WPX6113");
+		SaveEffects.record(save, name, null);
 		final deprecationsExpression = fields.exists("deprecations") ? fields.get("deprecations") : macro @:pos(options.pos) [];
-		final deprecations = parseDeprecations(deprecationsExpression, currentOwner);
+		final deprecations = parseDeprecations(deprecationsExpression, currentOwner, name);
 		final transformsExpression = fields.get("transforms");
 		final transforms = transformsExpression == null ? [] : BlockTransforms.parse(transformsExpression, currentOwner);
 		addPlan(name, metadata, currentAttributes, deprecations, transforms, false, currentOwner, staticFunctionPath(save), options.pos);
@@ -210,7 +211,7 @@ class StaticBlockBuilder {
 		return owner.pos;
 	}
 
-	static function parseDeprecations(expression:Expr, currentOwner:ClassType):Array<StaticDeprecation> {
+	static function parseDeprecations(expression:Expr, currentOwner:ClassType, block:String):Array<StaticDeprecation> {
 		final entries = switch expression.expr {
 			case EArrayDecl(values): values;
 			case _: Context.error("WPX6114: deprecations must be an ordered literal array.", expression.pos);
@@ -233,6 +234,7 @@ class StaticBlockBuilder {
 			final migrate = fields.get("migrate");
 			final isEligible = fields.get("isEligible");
 			validateView(save, "wordpress.hx.gutenberg.block.SaveProps", oldOwner, "deprecated save", "WPX6115");
+			SaveEffects.record(save, block, version);
 			validateMigration(migrate, oldOwner, currentOwner);
 			if (isEligible != null) {
 				validateEligibility(isEligible, oldOwner);
@@ -291,7 +293,8 @@ class StaticBlockBuilder {
 					Context.error('WPX6116: migrate must map ${identity(oldOwner)} to ${identity(currentOwner)} exactly.', expression.pos);
 				}
 			case _:
-				Context.error('WPX6116: migrate must be a pure one-argument attribute function, found ${TypeTools.toString(type)}.', expression.pos);
+				Context.error('WPX6116: migrate must be a one-argument function from the old attributes to the current ones, found ${TypeTools.toString(type)}.',
+					expression.pos);
 		}
 	}
 
@@ -325,12 +328,14 @@ class StaticBlockBuilder {
 		}
 		callbackInstalled = true;
 		// After typing, every edit and save view has run its InnerBlocksProps calls, and every block has its transforms.
-		Context.onAfterTyping(_ -> {
+		Context.onAfterTyping(types -> {
 			BlockTransforms.checkUse([
 				for (plan in plans)
 					{name: plan.name, attributesClass: plan.attributesClass, transforms: plan.transforms}
 			]);
 			checkInnerBlocks();
+			// The save views' code, with every function they reach (WPX6122).
+			SaveEffects.check(types);
 		});
 		Context.onAfterGenerate(emitPlan);
 	}

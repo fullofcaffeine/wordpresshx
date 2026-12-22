@@ -2935,7 +2935,14 @@ final class Site {
   block's `deprecations` lists earlier saved forms as
   `Blocks.deprecated(OldNote, {version: "1.0.0", save: ..., migrate: ...})`,
   and its `transforms` turn it into other blocks of the plugin, or them into
-  it ([Block transforms](#block-transforms)).
+  it ([Block transforms](#block-transforms)). WordPress runs a save view
+  again to check each stored block, so a save view, and each deprecation's,
+  may only read its props and build markup: the editor compile reads every
+  function that it can run, and refuses one that writes state, reads the
+  clock, the browser or a value that can change, or calls code the compiler
+  cannot see (`WPX6122`, reported as `WPHX2002`). The Gutenberg README lists
+  [what a save view may do](../gutenberg/README.md#what-a-save-view-may-do),
+  the fix for each refusal, and what the check does not prove.
 - **The metadata.** `title`, `category` (a `BlockCategory` value, which may
   be written without its type, as `Text`), `description`, `icon`, `keywords`,
   `version`, `supports`, `styles` ([Block styles](#block-styles)),
@@ -6127,10 +6134,11 @@ the built editor script keeps them, as webpack writes an imported function:
   `__`): the editor stores the saved HTML in the post, and WordPress checks a
   block by saving it again, so another language, or a later language pack,
   would make the block invalid; store the text in an attribute, or use a
-  dynamic block, which translates on the server. The check covers the save
-  function's own body, the functions written inside it and the initializers
-  of the static fields it reads (`static final LABEL = tr("…")`), not the
-  functions it calls.
+  dynamic block, which translates on the server. This check (`WPHX7864`)
+  covers the save function's own body, the functions written inside it and
+  the initializers of the static fields it reads
+  (`static final LABEL = tr("…")`); a translation in a function that the save
+  view calls is refused by the save view check (`WPX6122`).
 - **Escaping depends on where the text is printed.** The result is a
   `String`. Server HXX escapes every value it prints, so a translation that
   holds `<b>` or `&` shows them as text there, and so does the generated
