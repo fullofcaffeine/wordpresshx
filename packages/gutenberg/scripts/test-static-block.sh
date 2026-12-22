@@ -230,6 +230,14 @@ expect_compile_failure update_checked_block "test-negative-static-block/update_c
 expect_compile_failure update_branch_dynamic_value "test-negative-static-block/update_branch_dynamic_value/Main.hx:14: characters 102-123 : WPX6103: attribute message expects String, found Dynamic."
 expect_compile_failure update_array_item_null "test-negative-static-block/update_array_item_null/Main.hx:22: characters 102-106 : WPX6103: an item of attribute tags expects String, found null."
 expect_compile_failure update_comprehension_item "test-negative-static-block/update_comprehension_item/Main.hx:22: characters 120-140 : WPX6103: an item of attribute tags expects String, found Dynamic."
+# `??` takes its right side where the left is null, so only a null on the
+# right is refused; a value of unknown type takes the type the call expects;
+# an inline @:to conversion is refused like a call; Array<Null<String>> may
+# hold null items (the fixture's [1, 2] for an Array<Float> is accepted).
+expect_compile_failure update_null_coalescing "test-negative-static-block/update_null_coalescing/Main.hx:14: characters 120-124 : WPX6103: attribute message expects String, found null."
+expect_compile_failure update_unknown_type "test-negative-static-block/update_unknown_type/Main.hx:14: characters 89-94 : WPX6103: attribute message expects String, found a value of unknown type."
+expect_compile_failure update_checked_inline_conversion "test-negative-static-block/update_checked_inline_conversion/Main.hx:25: characters 90-102 : WPX6103: attribute message expects String, found Label."
+expect_compile_failure update_nullable_items "test-negative-static-block/update_nullable_items/Main.hx:27: characters 99-104 : WPX6103: attribute tags expects Array<String>, found Array<Null<String>>."
 # The editor would store a Haxe enum value instead of its @:wpValue string.
 expect_compile_failure update_enum_attribute "test-negative-static-block/update_enum_attribute/Main.hx:22: characters 83-90 : WPX6106: EditAttributes.set cannot write the enum attribute tone yet: the editor would store the Haxe enum value, not its @:wpValue string."
 

@@ -388,26 +388,37 @@ read-only serialization input. `EditAttributes.set(props, {message: next})`
 takes an object literal and checks it field by field at compile time: each
 field must be a public field of the attribute class (`WPX6102`), and each value
 must already have that field's type (`WPX6103`): `null`, a dynamically typed
-value such as the result of `haxe.Json.parse`, an abstract that converts
-only through `@:to`, and a value with a type conversion (`cast`) or an
-untyped block in it are refused, because WordPress would store them as they
-are. A conversion takes whatever type the call expects, so without this
+value such as the result of `haxe.Json.parse`, a value whose type is not
+known yet (`[][0]`), an array whose items may be null (`Array<Null<String>>`),
+a value of another abstract type (also an enum abstract over `String`, or one
+that converts through `@:to`), and a value with a type conversion (`cast`) or
+an untyped block in it are refused, because WordPress would store them as
+they are. A conversion takes whatever type the call expects, so without this
 check `EditAttributes.set(props, {message: cast 5})` would store the number
 five. The check reads the value as written, so it does not see a conversion
-in a local, a constant or a function that the value only names. It checks
-the whole value and each value that the value can end with as written:
-inside parentheses, metadata and type checks, in both branches of a
+in a local, a constant or a function that the value only names.
+
+When the value is always one of the values written in it, the check reads
+those values: inside parentheses and metadata, in both branches of a
 conditional, in each case of a switch, as the last value of a block, in the
-body and the catches of a `try`, and in each item of an array literal or
-of an array comprehension, `[for (tag in tags) tag]`. A type check such as
-`(haxe.Json.parse(text) : String)` or `(null : String)` therefore does not
-hide the value that it checks, and a branch does not hide a value either:
-Haxe types `ready ? haxe.Json.parse(text) : text` as a `String`. The check
-does not follow a value into a call, an operator, a local variable or the
-body of an `inline` function: in `tags.concat([null])` it sees only the
-`Array<String>` that `concat` returns, and in
+body and the catches of a `try`, on both sides of `??`, and in each item of
+an array literal or of an array comprehension, `[for (tag in tags) tag]`. It
+reads a type check and also the value inside it. So a type check such as
+`(haxe.Json.parse(text) : String)` or `(null : String)` in these places does
+not hide the value that it checks, and a branch does not hide a value either:
+Haxe types `ready ? haxe.Json.parse(text) : text` as a `String`. A `null` is
+accepted where it cannot be the value: on the left of `??`, and for a local
+that the condition compares with `null`, as in
+`name != null ? name : "untitled"`. Any other value is checked by its type
+only: a call, an operator, an index or field access, a local variable, or the
+body of an `inline` function. So in `tags.concat([null])` the check sees only
+the `Array<String>` that `concat` returns, in `[(null : String)][0]` only the
+`String` of the index, and in
 `{final parsed:String = haxe.Json.parse(text); parsed;}` only the type
-written on `parsed`. An `Int` is accepted for a `Float` attribute. An
+written on `parsed`. A local whose type is not known yet takes the
+attribute's type, as the parameter does in
+`tone -> EditAttributes.set(props, {tone: tone})`. An `Int` is accepted for a
+`Float` attribute, also as an array item. An
 enum attribute cannot be written yet (`WPX6106`): the editor would store the
 Haxe enum value rather than its `@:wpValue` string. One call can set several
 fields. Each value is emitted with its field's type, and the literal becomes

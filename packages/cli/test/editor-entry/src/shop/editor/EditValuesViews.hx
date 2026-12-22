@@ -17,7 +17,9 @@ import wordpress.hx.gutenberg.components.Button;
 	record, a conditional, arithmetic, a type check, and arrays. The check
 	also reads the values that a value ends with: type checks of typed
 	values, the branches of a conditional, the cases of a switch, the last
-	value of a block, and each item of an array literal or comprehension.
+	value of a block, both sides of `??`, and each item of an array literal
+	or comprehension; a local that the condition compares with null is not
+	null in its branch.
 **/
 final class EditValuesViews {
 	static final LAYOUT = {grid: {columns: 3}};
@@ -25,6 +27,7 @@ final class EditValuesViews {
 	public static function deck(props:EditProps<Deck>):BrowserNode {
 		final quiet = "quiet";
 		final retone = tone -> EditAttributes.set(props, {tone: tone});
+		final picked:Null<String> = props.attributes.framed ? null : quiet;
 		return <div {...BlockProps.edit({className: "deck"})}>
 			<Button onClick={_ -> EditAttributes.set(props, {tone: "loud", columns: 2, framed: true})}>Loud</Button>
 			<Button onClick={_ -> EditAttributes.set(props, {tone: quiet, columns: LAYOUT.grid.columns})}>Quiet</Button>
@@ -44,11 +47,14 @@ final class EditValuesViews {
 					(wider : Int);
 				}
 			})}>Retone</Button>
+			<Button onClick={_ -> EditAttributes.set(props, {tone: picked ?? "plain"})}>Pick</Button>
+			<Button onClick={_ -> EditAttributes.set(props, attributes -> attributes.tone, picked != null ? picked : quiet)}>Keep</Button>
 			<div {...InnerBlocksProps.edit(props, {className: "deck__notes"}, {
 				template: [
 					Template.block(Note, {text: toneOf(Plain)}),
 					Template.block(Note, {text: quiet}),
-					Template.block(Note, {text: ("first" : String)})
+					Template.block(Note, {text: ("first" : String)}),
+					Template.block(Note, {text: picked ?? "last"})
 				]
 			})} />
 		</div>;

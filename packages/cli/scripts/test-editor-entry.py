@@ -125,7 +125,8 @@ shop.EditValuesSite compiles: edit views that write ordinary attribute values
 with `EditAttributes.set` (literals, a typed local, a local function's
 parameter that the call types, a function's result, a nested record's field,
 a conditional, arithmetic, a type check and arrays, and typed values at the
-end of a type check, a branch, a switch case, a block and an array item),
+end of a type check, a branch, a switch case, a block, `??` and an array
+item),
 and a template that gives notes their text. The entry points of
 GENERATED_VIEW_NEGATIVES, whose views this script writes at run time, each
 fail with `WPX6103` at the value:

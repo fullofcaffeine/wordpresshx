@@ -81,98 +81,168 @@ class EditAttributesBuilder {
 			Context.error('WPX6103: `${label}` sets `${field.name}` of `${typePath(owner)}` to `${written(value)}`, where `${written(unsafe)}` skips the type check, so the block could store a value that is not ${article(expected)} `${expected}`. Fix: Write ${article(expected)} `${expected}` value.',
 				unsafe.pos);
 		}
-		checkStored(field, field.type, Context.typeExpr(value), value.pos, Context.getPosInfos(value.pos), false);
+		checkStored(field, field.type, Context.typeExpr(value), value.pos, Context.getPosInfos(value.pos), false, false);
 		return {expr: ECheckType(value, TypeTools.toComplexType(field.type)), pos: value.pos};
 	}
 
 	/**
 		Rejects `stored`, a value of the attribute `field` typed from the value
-		written at `written`, unless it has the type `expected`, and then each
-		value written in it that it ends with: inside parentheses, metadata and
-		type checks, in both branches of a conditional, in each case of a
-		switch, as the last value of a block, in the body and the catches of a
-		`try`, and, for an array attribute, in each item of an array literal or
-		an array comprehension. A type check, `(x : T)`, types as `T` whatever
-		`x` is, and a conditional takes the type of one of its branches, so a
-		`null` or dynamically typed value there would pass the check of the
-		whole value. Code that Haxe inlines into the value is checked by its
-		type only, at `reported`, the position of the nearest written value
-		around it.
+		written at `written`, unless it has the type `expected`. When the value
+		is always one of the values written in it, those are checked instead:
+		the value inside parentheses and metadata, both branches of a
+		conditional, each case of a switch with a default, the last value of a
+		block, the body and the catches of a `try`, both sides of `??`, and,
+		for an array attribute, each item of an array literal or an array
+		comprehension. A type check is checked and so is the value it checks.
+		A type check, `(x : T)`, types as `T` whatever `x` is, and a
+		conditional takes the type of one of its branches, so a `null` or
+		dynamically typed value there would pass the check of the whole value.
+		Every other value, and code that Haxe inlines into the value, is checked
+		by its type only, at `reported`, the position of the nearest written
+		value around it. `nonNull` is set where a `null` cannot be the value,
+		such as the left side of `??`.
 	**/
-	static function checkStored(field:ClassField, expected:Type, stored:TypedExpr, reported:Position, written:{min:Int, max:Int, file:String}, item:Bool):Void {
+	static function checkStored(field:ClassField, expected:Type, stored:TypedExpr, reported:Position, written:{min:Int, max:Int, file:String}, item:Bool,
+			nonNull:Bool):Void {
 		final writtenHere = isWrittenIn(stored.pos, written);
 		final position = writtenHere ? stored.pos : reported;
+		if (writtenHere) {
+			final check = (value:TypedExpr, valueNonNull:Bool) -> switch value.expr {
+				// No value: the branch leaves the function, the loop or the code around it.
+				case TThrow(_) | TReturn(_) | TBreak | TContinue:
+				case _: checkStored(field, expected, value, position, written, item, valueNonNull);
+			};
+			final checkItems = (items:Array<TypedExpr>, itemType:Type) -> for (entry in items) {
+				checkStored(field, itemType, entry, position, written, true, false);
+			};
+			final itemType = arrayItemType(expected);
+			// Whether the value is always one of the values checked here, so that its own type tells nothing more.
+			final complete = switch stored.expr {
+				case TMeta({name: ":implicitCast"}, conversion):
+					// A type check applies an abstract's `@:to` conversion: a call, or the inlined body that reads the value as `this`.
+					final converted = switch conversion.expr {
+						case TCall(_, [source]): source;
+						case TBlock(values) if (values.length > 0): switch values[0].expr {
+								case TVar(_, source) if (source != null): source;
+								case _: null;
+							}
+						case _: null;
+					};
+					if (converted != null) {
+						check(converted, nonNull);
+					}
+					false;
+				case TParenthesis(inner) | TMeta(_, inner):
+					check(inner, nonNull);
+					true;
+				case TCast(inner, null):
+					check(inner, nonNull);
+					false;
+				case TArrayDecl(items) if (itemType != null):
+					checkItems(items, itemType);
+					true;
+				case TBlock(values) if (values.length > 0):
+					final comprehension = comprehensionItems(values);
+					if (comprehension != null && itemType != null) {
+						checkItems(comprehension, itemType);
+					} else {
+						switch values {
+							// `left ?? right`: Haxe keeps `left` in a local and takes `right` where the local is null.
+							case [{expr: TVar(local, left)}, {expr: TIf(condition, then, right)}]
+								if (left != null && right != null && readsTested(condition, then, false) && readsLocal(then, local.id)):
+								check(left, true);
+								check(right, nonNull);
+							case _:
+								check(values[values.length - 1], nonNull);
+						}
+					}
+					true;
+				case TIf(condition, then, otherwise):
+					check(then, nonNull || readsTested(condition, then, false));
+					if (otherwise != null) {
+						check(otherwise, nonNull || readsTested(condition, otherwise, true));
+					}
+					otherwise != null;
+				case TSwitch(_, cases, otherwise):
+					for (entry in cases) {
+						check(entry.expr, nonNull);
+					}
+					if (otherwise != null) {
+						check(otherwise, nonNull);
+					}
+					otherwise != null;
+				case TTry(body, catches):
+					check(body, nonNull);
+					for (entry in catches) {
+						check(entry.expr, nonNull);
+					}
+					true;
+				case _: false;
+			};
+			if (complete) {
+				return;
+			}
+		}
 		final found:Null<String> = switch stored.expr {
 			// `(null : String)` types the null as a String.
-			case TConst(TNull): isNullable(expected) ? null : "null";
-			case _ if ((isNullable(stored.t) && !isNullable(expected))
-				|| !Context.unify(stored.t, expected)
-				|| !sameAttributeType(stored.t, expected)): TypeTools.toString(stored.t);
+			case TConst(TNull): nonNull || isNullable(expected) ? null : "null";
+			case TMeta({name: ":implicitCast"}, _) if (writtenHere): "a conversion through `@:to`";
+			// A value whose type is not known yet takes whatever type the call expects. A local is the exception, as the
+			// parameter of a local function, `tone -> EditAttributes.set(props, {tone: tone})`, gets its type from this call.
+			case _ if (!stored.expr.match(TLocal(_)) && isUnknown(stored.t)): "a value of unknown type";
+			case _
+				if ((isNullable(stored.t) && !nonNull && !isNullable(expected))
+					|| !Context.unify(stored.t, expected)
+					|| !sameAttributeType(stored.t, expected)): TypeTools.toString(stored.t);
 			case _: null;
 		};
 		if (found != null) {
 			final subject = item ? 'an item of attribute ${field.name}' : 'attribute ${field.name}';
 			Context.error('WPX6103: ${subject} expects ${TypeTools.toString(expected)}, found ${found}.', position);
 		}
-		if (!writtenHere) {
-			return;
-		}
-		final checkEnd = (end:TypedExpr) -> switch end.expr {
-			// No value: the branch leaves the function, the loop or the code around it.
-			case TThrow(_) | TReturn(_) | TBreak | TContinue:
-			case _: checkStored(field, expected, end, position, written, item);
+	}
+
+	/**
+		Whether `condition` compares a local with `null` and `branch` reads
+		that local where it is not null: `value != null ? value : other`, or,
+		with `whenNull`, `value == null ? other : value`.
+	**/
+	static function readsTested(condition:TypedExpr, branch:TypedExpr, whenNull:Bool):Bool {
+		return switch condition.expr {
+			case TParenthesis(inner): readsTested(inner, branch, whenNull);
+			case TBinop(comparison = OpEq | OpNotEq, {expr: TLocal(local)}, {expr: TConst(TNull)}) |
+				TBinop(comparison = OpEq | OpNotEq, {expr: TConst(TNull)}, {expr: TLocal(local)}):
+				(comparison == OpEq) == whenNull && readsLocal(branch, local.id);
+			case _: false;
 		};
-		switch stored.expr {
-			// A type check applies an abstract's `@:to` conversion as a call, whose result has the attribute's type.
-			case TMeta({name: ":implicitCast"}, {expr: TCall(_, [converted])}):
-				checkEnd(converted);
-			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, null):
-				checkEnd(inner);
-			case TBlock(values) if (values.length > 0):
-				checkEnd(values[values.length - 1]);
-				final itemType = arrayItemType(expected);
-				if (itemType != null) {
-					for (entry in comprehensionItems(values)) {
-						checkStored(field, itemType, entry, position, written, true);
-					}
-				}
-			case TIf(_, then, otherwise):
-				checkEnd(then);
-				if (otherwise != null) {
-					checkEnd(otherwise);
-				}
-			case TSwitch(_, cases, otherwise):
-				for (entry in cases) {
-					checkEnd(entry.expr);
-				}
-				if (otherwise != null) {
-					checkEnd(otherwise);
-				}
-			case TTry(body, catches):
-				checkEnd(body);
-				for (entry in catches) {
-					checkEnd(entry.expr);
-				}
-			case TArrayDecl(items):
-				final itemType = arrayItemType(expected);
-				if (itemType != null) {
-					for (entry in items) {
-						checkStored(field, itemType, entry, position, written, true);
-					}
-				}
-			case _:
-		}
+	}
+
+	/** Whether `value` is the local `id`, also inside parentheses or a block of one value. */
+	static function readsLocal(value:TypedExpr, id:Int):Bool {
+		return switch value.expr {
+			case TLocal(local): local.id == id;
+			case TParenthesis(inner) | TBlock([inner]): readsLocal(inner, id);
+			case _: false;
+		};
+	}
+
+	/** A monomorph that nothing has bound yet. */
+	static function isUnknown(type:Type):Bool {
+		return switch Context.follow(type) {
+			case TMono(reference): reference.get() == null;
+			case _: false;
+		};
 	}
 
 	/**
 		The values that an array comprehension, `[for (...) value]`, adds:
 		Haxe types it as a block that declares an empty array, pushes each
-		value to it, and ends with it. None for another block.
+		value to it, and ends with it. Null for another block.
 	**/
-	static function comprehensionItems(values:Array<TypedExpr>):Array<TypedExpr> {
+	static function comprehensionItems(values:Array<TypedExpr>):Null<Array<TypedExpr>> {
 		final array = switch [values[0].expr, values[values.length - 1].expr] {
 			case [TVar(declared, {expr: TArrayDecl([])}), TLocal(result)] if (values.length > 1 && declared.id == result.id): declared;
-			case _: return [];
+			case _: return null;
 		};
 		final items:Array<TypedExpr> = [];
 		function collect(expression:TypedExpr):Void {
@@ -216,9 +286,9 @@ class EditAttributesBuilder {
 
 	/**
 		The value's type is the attribute's type, apart from typedefs: no
-		dynamically typed value (also as an array item), and no abstract that
-		converts with `@:to`. An `Int` is accepted for a `Float` attribute;
-		both are JSON numbers.
+		dynamically typed value and no `Null<T>` item type (also as an array
+		item), and no abstract that converts with `@:to`. An `Int` is accepted
+		for a `Float` attribute; both are JSON numbers.
 	**/
 	static function sameAttributeType(value:Type, expected:Type):Bool {
 		return switch [Context.follow(value), Context.follow(expected)] {
@@ -233,7 +303,7 @@ class EditAttributesBuilder {
 				&& [
 					for (index in 0...actualParameters.length)
 						sameAttributeType(actualParameters[index], wantedParameters[index])
-				].indexOf(false) < 0;
+				&& (isNullable(wantedParameters[index]) || !isNullable(actualParameters[index]))].indexOf(false) < 0;
 			case _: false;
 		};
 	}
