@@ -197,6 +197,39 @@ class PluginPlanTools {
 		return [for (page in plan.adminPages) for (action in page.actions) action];
 	}
 
+	/** The capabilities that a user needs to run an action of `page`: the page's, and the action's own when it differs. */
+	public static function requiredCapabilities(action:PluginAdminAction, page:PluginAdminPage):Array<String> {
+		return action.capability == null
+			|| action.capability == page.capability ? [page.capability] : [page.capability, action.capability];
+	}
+
+	/** The post type of the class `className`, which the plan reader checked. */
+	public static function postTypeOf(plan:PluginPlan, className:String):PluginPostType {
+		final found = Lambda.find(plan.postTypes, postType -> postType.className == className);
+		if (found == null) {
+			throw new wordpresshx.cli.CliFailure("WPHX5200", "the plugin plan has no post type of the class " + className, 6, "private-php-emission");
+		}
+		return found;
+	}
+
+	/** The post types that the forms of admin pages name, each once, in the plan's order. */
+	public static function formPostTypes(plan:PluginPlan):Array<PluginPostType> {
+		final named = [
+			for (action in adminActions(plan))
+				for (field in action.fields)
+					switch field.type {
+						case FormPost(className):
+							className;
+						case FormValue(_):
+							continue;
+					}
+		];
+		return [
+			for (postType in plan.postTypes)
+				if (named.indexOf(postType.className) >= 0) postType
+		];
+	}
+
 	/**
 		Every distinct hook callback outside the markup package and every
 		sanitize callback of a setting, then of a post meta value, then the

@@ -39,6 +39,9 @@ final class AdminPageMacros {
 	static inline final EXAMPLE = "AdminPage.of(TaskPage.render, {capability: ManageOptions, load: Tasks.open})";
 	static final OPTIONS = ["title", "capability", "load", "actions"];
 
+	/** The fields of an entry of `actions` that names a capability of its own. */
+	static final ACTION_OPTIONS = ["run", "capability"];
+
 	/** How the class checks of `WordPress.recordClass` name a form class. */
 	static final FORM_CLASS:RecordClassRole = {
 		call: "AdminPage.of",
@@ -47,7 +50,7 @@ final class AdminPageMacros {
 		builds: "the submitted values",
 		holds: "a form class holds only the values that its form sends",
 		ownModule: false,
-		exampleField: "public final task:Int;"
+		exampleField: "public final due:String;"
 	};
 
 	/** Non-null only while `WordPress.plugin` types its `adminPages` entries. */
@@ -130,7 +133,7 @@ final class AdminPageMacros {
 			PluginErrors.AdminPageWithoutCapability.fail("`AdminPage.of` names no `capability`, which decides who opens the page and runs its actions",
 				position);
 		}
-		final pageCapability = capability(capabilityExpr);
+		final pageCapability = capability(capabilityExpr, "`AdminPage.of` `capability`", "and a page names none");
 		final loadExpr = values.get("load");
 		final loaded = loadExpr == null ? null : loader(loadExpr);
 		final body = pageBody(bodyExpr, method, loaded);
@@ -152,23 +155,29 @@ final class AdminPageMacros {
 		return marker;
 	}
 
-	static function readOptions(bodyExpr:Expr, options:Null<Expr>):Map<String, Expr> {
+	/** The fields of an object literal, each one of `allowed` and written once; `subject` names the literal, and `call` its declaration. */
+	static function readFields(fields:Array<ObjectField>, allowed:Array<String>, subject:String, call:String):Map<String, Expr> {
 		final values = new Map<String, Expr>();
-		if (options == null || WordPress.isNullLiteral(options)) {
-			return values;
+		for (field in fields) {
+			if (allowed.indexOf(field.field) < 0) {
+				PluginErrors.UnknownOption.fail(subject + " has no option `" + field.field + "`", field.field,
+					PluginError.optionChoice(field.field, allowed, call), field.expr.pos);
+			}
+			if (values.exists(field.field)) {
+				PluginErrors.OptionTwice.fail(subject + " sets `" + field.field + "` twice", field.field, field.expr.pos);
+			}
+			values.set(field.field, field.expr);
 		}
-		switch options.expr {
+		return values;
+	}
+
+	static function readOptions(bodyExpr:Expr, options:Null<Expr>):Map<String, Expr> {
+		if (options == null || WordPress.isNullLiteral(options)) {
+			return [];
+		}
+		return switch options.expr {
 			case EObjectDecl(fields):
-				for (field in fields) {
-					if (OPTIONS.indexOf(field.field) < 0) {
-						PluginErrors.UnknownOption.fail("`AdminPage.of` has no option `" + field.field + "`", field.field,
-							PluginError.optionChoice(field.field, OPTIONS, "AdminPage.of"), field.expr.pos);
-					}
-					if (values.exists(field.field)) {
-						PluginErrors.OptionTwice.fail("`AdminPage.of` sets `" + field.field + "` twice", field.field, field.expr.pos);
-					}
-					values.set(field.field, field.expr);
-				}
+				readFields(fields, OPTIONS, "`AdminPage.of`", "AdminPage.of");
 			case _:
 				PluginErrors.OptionsNotObject.fail("`AdminPage.of` options are `"
 					+ shown(options)
@@ -177,15 +186,19 @@ final class AdminPageMacros {
 					+ shown(bodyExpr)
 					+ ", {capability: ManageOptions})", options.pos);
 		}
-		return values;
 	}
 
-	/** A `Capability` written in place, that some users have and that WordPress checks without an object. */
-	static function capability(expression:Expr):String {
+	/**
+		A `Capability` written in place, that some users have and that
+		WordPress checks without an object. `subject` names the option, and
+		`object` says why the check has no object.
+	**/
+	static function capability(expression:Expr, subject:String, object:String):String {
 		final castAt = WordPress.castPosition(expression);
-		final name = castAt != null ? null : WordPress.capabilityInPlace(expression, "The `Capability.custom` name of `AdminPage.of` `capability`");
+		final name = castAt != null ? null : WordPress.capabilityInPlace(expression, "The `Capability.custom` name of " + subject);
 		if (name == null) {
-			PluginErrors.AdminCapabilityNotInPlace.fail("`AdminPage.of` `capability` is `"
+			PluginErrors.AdminCapabilityNotInPlace.fail(subject
+				+ " is `"
 				+ shown(expression)
 				+ "`, not a `Capability` constant or a `Capability.custom` call written in the call",
 				castAt ?? expression.pos);
@@ -194,10 +207,10 @@ final class AdminPageMacros {
 			case null: null;
 			case EveryUser: "which every user has";
 			case NoUser: "which no user has";
-			case ObjectCapability | PrimitiveWithoutObject(_): "which is about one post, user or other object, and a page names none";
+			case ObjectCapability | PrimitiveWithoutObject(_): "which is about one post, user or other object, " + object;
 		};
 		if (reason != null) {
-			PluginErrors.AdminCapabilityRefused.fail("`AdminPage.of` `capability` is `" + name + "`, " + reason, expression.pos);
+			PluginErrors.AdminCapabilityRefused.fail(subject + " is `" + name + "`, " + reason, expression.pos);
 		}
 		return name;
 	}
@@ -279,15 +292,39 @@ final class AdminPageMacros {
 			return [];
 		}
 		return switch expression.expr {
-			case EArrayDecl(entries): [for (entry in entries) action(entry, pluginSlug)];
+			case EArrayDecl(entries): [
+					for (entry in entries)
+						switch entry.expr {
+							case EObjectDecl(fields):
+								actionWithCapability(entry, fields, pluginSlug);
+							case _:
+								action(entry, null, pluginSlug);
+						}
+				];
 			case _:
 				PluginErrors.ListNotArrayLiteral.fail("`AdminPage.of` `actions` is `" + shown(expression) + "`, not an array literal", "actions",
 					"actions: [Tasks.reschedule]", expression.pos);
 		};
 	}
 
+	/** `{run: <function>, capability: <capability>}`: an action that needs a capability besides the page's. */
+	static function actionWithCapability(entry:Expr, fields:Array<ObjectField>, pluginSlug:String):PluginAdminAction {
+		final subject = "An action of `AdminPage.of`";
+		final values = readFields(fields, ACTION_OPTIONS, subject, "actions");
+		final run = values.get("run");
+		final required = values.get("capability");
+		if (run == null || required == null) {
+			PluginErrors.ActionEntryIncomplete.fail("The `actions` entry `" + shown(entry) + "` has no `" + (run == null ? "run" : "capability") + "`",
+				run == null ? "{run: Tasks.archive, capability: " + (required == null ? "ManageOptions" : shown(required)) + "}" : shown(run), entry.pos);
+		}
+		return action(run,
+			capability(required, "The `capability` of an action of `AdminPage.of`",
+				"and this check names none; a form field of the type `PostOf` has its post checked with `edit_post`"),
+			pluginSlug);
+	}
+
 	/** One action: a private-runtime function that takes its form class, then settings classes, and returns an `ActionResult`. */
-	static function action(expression:Expr, pluginSlug:String):PluginAdminAction {
+	static function action(expression:Expr, required:Null<String>, pluginSlug:String):PluginAdminAction {
 		final role = "`AdminPage.of` action";
 		final method = WordPress.staticMethod(expression, role);
 		final subject = role + " `" + method.display + "`";
@@ -340,7 +377,8 @@ final class AdminPageMacros {
 		return {
 			name: name,
 			form: form,
-			fields: formFields(owner),
+			capability: required,
+			fields: checkedFields(owner),
 			handler: {
 				className: method.className,
 				methodName: method.methodName,
@@ -353,8 +391,80 @@ final class AdminPageMacros {
 		};
 	}
 
-	/** The fields of a form class, in declaration order: each `public final`, `String`, `Int` or `Bool`, without a default. */
-	static function formFields(owner:ClassType):Array<PluginHookParameter> {
+	/** `formFields`, whose posts must be of post types that `postTypes` declares. The private compile, which types no declaration, gets those from the plan. */
+	static function checkedFields(owner:ClassType):Array<PluginFormField> {
+		final fields = formFields(owner);
+		for (field in fields) {
+			switch field.type {
+				case FormPost(className) if (!isPostType(className)):
+					final position = Lambda.find(owner.fields.get(), candidate -> candidate.name == field.name).pos;
+					PluginErrors.FormPostNotDeclared.fail("Form field `"
+						+ owner.name
+						+ "."
+						+ field.name
+						+ "` is a post of the class `"
+						+ className
+						+ "`, which `postTypes` of `WordPress.plugin` does not declare as a post type",
+						className, position);
+				case FormPost(_) | FormValue(_):
+			}
+		}
+		return fields;
+	}
+
+	static function isPostType(className:String):Bool {
+		return Lambda.exists(WordPress.declaredPostTypes, postType -> postType.className == className);
+	}
+
+	/** The type `C` of a type `PostOf<C>`, through other typedefs but not through `Null`; null for any other type. */
+	static function postRecord(type:Type):Null<Type> {
+		return switch type {
+			case TType(_.get() => {module: "wordpresshx.api.PostOf", name: "PostOf"}, [record]): record;
+			case TType(_, _) | TLazy(_): postRecord(Context.follow(type, true));
+			case _: null;
+		};
+	}
+
+	/** The class `C` of a type `PostOf<C>`; null for any other type. */
+	static function postClass(type:Type):Null<String> {
+		final record = postRecord(type);
+		return switch record == null ? null : Context.follow(record) {
+			case TInst(_.get() => {kind: KNormal, pack: pack, name: name}, []): pack.concat([name]).join(".");
+			case _: null;
+		};
+	}
+
+	/** Whether a type is `Post`, one of WordPress's own posts or pages, or a `PostOf` it. */
+	static function isCorePost(type:Type):Bool {
+		return switch type {
+			case TType(_.get() => {module: "wordpresshx.api.Post", name: "Post"}, []): true;
+			case _: final record = postRecord(type); record != null && isCorePost(record);
+		};
+	}
+
+	/** The `PostOf` to show in a fix: a post of the plugin's first post type. */
+	static function declaredPost():String {
+		final declared = WordPress.declaredPostTypes;
+		return declared.length == 0 ? "PostOf<Task>" : "wordpresshx.api.PostOf<" + declared[0].className + ">";
+	}
+
+	/** The type to show in a fix for a field whose type a form cannot send. */
+	static function suggestedType(type:Type):String {
+		final value = WordPress.markupParameterType(type);
+		if (value != null) {
+			return value;
+		}
+		// Null<PostOf<Task>>, or the post type class itself.
+		final inner = switch type {
+			case TAbstract(_.get() => {pack: [], name: "Null"}, [inner]): inner;
+			case _: type;
+		};
+		final className = postClass(inner) ?? WordPress.classPath(inner);
+		return className != null && isPostType(className) ? "wordpresshx.api.PostOf<" + className + ">" : HookString;
+	}
+
+	/** The fields of a form class, in declaration order: each `public final`, `String`, `Int`, `Bool` or `PostOf` a class, without a default. */
+	static function formFields(owner:ClassType):Array<PluginFormField> {
 		final fields = owner.fields.get().copy();
 		fields.sort((left, right) -> Context.getPosInfos(left.pos).min - Context.getPosInfos(right.pos).min);
 		return [
@@ -364,22 +474,36 @@ final class AdminPageMacros {
 						field.name, field.pos);
 				}
 				final subject = "Form field `" + owner.name + "." + field.name + "`";
-				final type = WordPress.exactly(field.type, _ -> true) ? WordPress.markupParameterType(field.type) : null;
+				final value = WordPress.exactly(field.type, _ -> true) ? WordPress.markupParameterType(field.type) : null;
+				final post = postClass(field.type);
+				final type:Null<PluginFormType> = value != null ? FormValue(value) : post != null ? FormPost(post) : null;
 				final plain = switch field.kind {
 					case FVar(AccNormal, AccCtor | AccNever): field.isFinal && field.isPublic;
 					case _: false;
 				};
+				final core = isCorePost(field.type);
+				// A `PostOf` something that is no class.
+				final noClass = type == null && !core && postRecord(field.type) != null;
+				final reason = if (core) {
+					": a form names only posts of the plugin's own post types. It sends the ID of a WordPress post as a number, and the action itself must check that the user may edit that post";
+				} else if (noClass) {
+					": `PostOf` takes a class that `postTypes` of `WordPress.plugin` declares";
+				} else {
+					"";
+				};
 				final problem = if (!plain) {
 					" is not a `public final` field";
 				} else if (type == null) {
-					" has type `" + PluginError.typeText(field.type) + "`, which a form cannot send";
+					" has type `" + PluginError.typeText(field.type) + "`, which a form cannot send" + reason;
 				} else if (field.expr() != null) {
 					" has a default, but the form always sends the field";
 				} else {
 					null;
 				};
 				if (problem != null) {
-					PluginErrors.FormFieldShape.fail(subject + problem, "public final " + field.name + ":" + (type ?? HookString) + ";", field.pos);
+					final suggested = post != null ? "wordpresshx.api.PostOf<" + post +
+						">" : core ? HookInt : noClass ? declaredPost() : suggestedType(field.type);
+					PluginErrors.FormFieldShape.fail(subject + problem, "public final " + field.name + ":" + suggested + ";", field.pos);
 				}
 				if (!PluginPlanRules.validFormField(field.name)) {
 					final reason = field.name == "action" ? ", the name under which the form sends its action" : ", which is not a lowercase letter and then letters and digits";
@@ -427,6 +551,29 @@ final class AdminPageMacros {
 		});
 	}
 
+	/**
+		In the plan check, the capability of each page and action and the post
+		type of each class in the plan (`wordpress-hx-planned-admin-checks`)
+		against those of the declaration: the generated checks use the plan's,
+		and nothing else shows that a rewritten plan changed one.
+	**/
+	public static function checkPlan(pages:Array<PluginAdminPage>, postTypes:Array<PluginPostType>, position:Position):Void {
+		final planned = Context.definedValue("wordpress-hx-planned-admin-checks");
+		if (planned == null) {
+			return;
+		}
+		final found = planned.split(",");
+		final expected = PluginPlanRules.adminChecks(pages, postTypes).split(",");
+		// The first entry that differs.
+		for (index in 0...(found.length > expected.length ? found.length : expected.length)) {
+			if (found[index] != expected[index]) {
+				PluginErrors.PlanDiffers.fail("The plugin plan checks admin pages with `" + PluginError.quote(found[index] ?? "")
+					+ "`, but `WordPress.plugin` declares `" + (expected[index] ?? "") + "`",
+					position);
+			}
+		}
+	}
+
 	/** `AdminPage.action`: the target of the form that sends the class `form` names. */
 	public static function target(form:Null<Expr>):Expr {
 		final position = Context.currentPos();
@@ -455,6 +602,39 @@ final class AdminPageMacros {
 		return macro @:pos(position) wordpress.hx.hxx._internal.FormTarget.of($v{name}, $form);
 	}
 
+	/**
+		For the compile of the markup package: a form class there has the ID
+		of a post, `PostIdOf<Task>`, where it declares a `PostOf<Task>`. The
+		markup of its form writes only the ID, and reflaxe.php, which types
+		the class with the markup, has no value for the post itself.
+	**/
+	public static function formsInMarkup():Void {
+		haxe.macro.Compiler.addGlobalMetadata("", "@:build(wordpresshx._internal.AdminPageMacros.postIds())", true, true, false);
+	}
+
+	/** The build macro of `formsInMarkup`; it changes only `@:structInit` classes with a `PostOf` field. */
+	public static function postIds():Null<Array<Field>> {
+		final owner = Context.getLocalClass();
+		if (owner == null || !owner.get().meta.has(":structInit")) {
+			return null;
+		}
+		var changed = false;
+		final fields = Context.getBuildFields();
+		for (field in fields) {
+			switch field.kind {
+				case FVar(type, value) if (type != null):
+					final record = postRecord(Context.resolveType(type, field.pos));
+					if (record != null) {
+						final post = Context.toComplexType(record);
+						field.kind = FVar(macro :wordpresshx.api.PostIdOf<$post>, value);
+						changed = true;
+					}
+				case _:
+			}
+		}
+		return changed ? fields : null;
+	}
+
 	/** The option values of an `AdminPage.of` call in a display request, each with its type; `actions` entry by entry. */
 	static function displayedOptions(options:Null<Expr>):Array<Null<Expr>> {
 		final fields = switch options == null ? null : options.expr {
@@ -470,7 +650,11 @@ final class AdminPageMacros {
 					values.push(macro @:pos(value.pos) ($value : wordpresshx.WordPress.Capability));
 				case ["actions", EArrayDecl(entries)]:
 					for (entry in entries) {
-						values.push(entry);
+						switch entry.expr {
+							case EObjectDecl(_): for (inner in displayedOptions(entry))
+									values.push(inner);
+							case _: values.push(entry);
+						}
 					}
 				case _:
 					values.push(value);

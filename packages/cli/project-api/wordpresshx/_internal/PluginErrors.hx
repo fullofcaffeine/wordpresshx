@@ -624,11 +624,11 @@ final class PluginErrors {
 		"Name the capability that a user needs, such as `capability: EditOthersPosts`");
 
 	public static final AdminCapabilityNotInPlace = entry0("WPHX7381",
-		"An admin page's `capability` is not a `Capability` constant or a `Capability.custom` call written in the call",
+		"The `capability` of an admin page or an action is not a `Capability` constant or a `Capability.custom` call written in the call",
 		"Write the capability in the call, such as `capability: ManageOptions`");
 
 	public static final AdminCapabilityRefused = entry0("WPHX7382",
-		"An admin page's `capability` is one that every user has, that no user has, or one that is about one post, user or other object",
+		"The `capability` of an admin page or an action is one that every user has, that no user has, or one that is about one post, user or other object",
 		"Name a capability that some users have and that is not about one object, such as `capability: EditOthersPosts`");
 
 	public static final AdminPageSlugTwice = entry2("WPHX7383",
@@ -650,7 +650,8 @@ final class PluginErrors {
 	public static final FormClassTwice = entry1("WPHX7388", "Two actions take one form class", "Give `{function}` a form class of its own");
 
 	public static final FormFieldShape = entry1("WPHX7389",
-		"A field of a form class is not `public final`, has a default, or has a type other than `String`, `Int` or `Bool`", "Declare the field as `{field}`");
+		"A field of a form class is not `public final`, has a default, or has a type other than `String`, `Int`, `Bool` or `PostOf` a post type class",
+		"Declare the field as `{field}`");
 
 	public static final FormFieldName = entry2("WPHX7390",
 		"A field of a form class is named `action`, or is not a lowercase letter and then letters and digits", "Rename `{field}`, such as to `{name}`");
@@ -660,6 +661,12 @@ final class PluginErrors {
 
 	public static final FormClassNameTwice = entry2("WPHX7392", "Two form classes give their actions one name, which comes from the class name",
 		"Rename the class `{class}`, such as to `{name}`");
+
+	public static final FormPostNotDeclared = entry1("WPHX7393",
+		"A field of a form class is a `PostOf` a class that `postTypes` of `WordPress.plugin` does not declare", "Add `PostTypes.of({class})` to `postTypes`");
+
+	public static final ActionEntryIncomplete = entry1("WPHX7394", "An entry of `actions` in braces has no `run` or no `capability`",
+		"Write the entry as `{entry}`");
 
 	// WPHX74nn: blocks, and the root element of a dynamic block's markup.
 	public static final BlockRootNotOneElement = entry0("WPHX7401", "A dynamic block's render function returns something other than one element",

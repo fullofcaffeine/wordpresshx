@@ -23,7 +23,7 @@ import wordpresshx.plan.PluginPlan;
 	`r.field(...)` line to its record here.
 **/
 class PluginPlanCodec {
-	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v25";
+	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v26";
 
 	/** The plan as one line of JSON, without the final line feed. */
 	public static function write(plan:PluginPlan):String {
@@ -648,15 +648,24 @@ class PluginPlanCodec {
 		type: r.field("type", NOTICE_TYPE, notice -> notice.type)
 	});
 
-	static final FORM_FIELD_TYPE:PlanCodec<PluginHookValue> = PlanCodec.closed([HookString, HookInt, HookBool], type -> type,
-		"plugin admin action field type must be String, Int or Bool");
+	/** A form field's type as Haxe writes it: `String`, `Int`, `Bool` or `PostOf<task.board.Task>`. */
+	static final FORM_FIELD_TYPE:PlanCodec<PluginFormType> = new PlanCodec((type:PluginFormType) -> PlanString(PluginPlanRules.formTypeName(type)),
+		(json:PlanJson, field:String) -> switch json {
+			case PlanString("String"): FormValue(HookString);
+			case PlanString("Int"): FormValue(HookInt);
+			case PlanString("Bool"): FormValue(HookBool);
+			case PlanString(text) if (StringTools.startsWith(text, "PostOf<") && StringTools.endsWith(text, ">")):
+				FormPost(text.substring("PostOf<".length, text.length - 1));
+			case _: throw new PlanCodecError("plugin admin action field type must be String, Int, Bool or PostOf<class>");
+		});
 
-	static final FORM_FIELD:PlanRecord<PluginHookParameter> = PlanRecord.sorted("plugin admin action field", (r:PlanFields<PluginHookParameter>) -> {
+	static final FORM_FIELD:PlanRecord<PluginFormField> = PlanRecord.sorted("plugin admin action field", (r:PlanFields<PluginFormField>) -> {
 		name: r.field("name", PlanCodec.text, field -> field.name),
 		type: r.field("type", FORM_FIELD_TYPE, field -> field.type)
 	});
 
 	static final ADMIN_ACTION:PlanRecord<PluginAdminAction> = PlanRecord.sorted("plugin admin action", (r:PlanFields<PluginAdminAction>) -> {
+		capability: r.field("capability", PlanCodec.nullable(PlanCodec.text), action -> action.capability),
 		fields: r.field("fields", PlanCodec.list(FORM_FIELD.codec, "plugin admin action fields must be a non-empty array"), action -> action.fields),
 		form: r.field("form", PlanCodec.text, action -> action.form),
 		handler: r.field("handler", LOADER.codec, action -> action.handler),

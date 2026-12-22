@@ -5,8 +5,8 @@ declare(strict_types=1);
 // Test-only helper for the admin page lane, run with PHP inside the WordPress
 // container:
 //
-//   setup       create an editor and an author, and one task of the author
-//               and one of the administrator; print the two IDs
+//   setup       create an editor, an author and a reviewer, and the tasks
+//               and other posts below; print their IDs
 //   task <id>   print the task's stored due date and notify value
 //   reset <id>  give the task the due date 2026-01-01 and no notify value
 
@@ -40,17 +40,44 @@ if ('setup' === $command) {
             'role' => $role,
         )));
     }
+    // Someone who may open the task review, because of edit_others_posts, but who
+    // has neither edit_published_posts nor manage_options: only drafts are theirs to edit.
+    $users['reviewer'] = wphx_id(wp_insert_user(array(
+        'user_login' => 'wordpresshx_reviewer',
+        'user_pass' => 'wordpresshx-test-only',
+        'user_email' => 'reviewer@example.invalid',
+        'role' => 'contributor',
+    )));
+    get_user_by('id', $users['reviewer'])->add_cap('edit_others_posts');
     // A title with markup, as an administrator with unfiltered_html can store it.
     kses_remove_filters();
     $tasks = array();
-    foreach (array('hostile' => array('A <script>alert(1)</script> & "roof"', 1), 'own' => array('Paint the fence', $users['author'])) as $name => $task) {
+    foreach (array(
+        'hostile' => array('A <script>alert(1)</script> & "roof"', 1),
+        'own' => array('Paint the fence', $users['author']),
+        'draft' => array('Mow the lawn', $users['reviewer'], 'draft'),
+        // The other statuses that a PostOf field takes, and one that another plugin added.
+        'pending' => array('Pending', 1, 'pending'),
+        'private' => array('Private', 1, 'private'),
+        'scheduled' => array('Scheduled', 1, 'future'),
+        'archived' => array('Archived', 1, 'archived'),
+        // A post of WordPress's own type with the task's meta, and two tasks that are gone.
+        'post' => array('Not a task', $users['author'], 'publish', 'post'),
+        'trashed' => array('Thrown away', $users['author']),
+        'deleted' => array('Deleted', $users['author']),
+    ) as $name => $task) {
         $tasks[$name] = wphx_id(wp_insert_post(array(
-            'post_type' => 'task_board_task',
-            'post_status' => 'publish',
+            'post_type' => $task[3] ?? 'task_board_task',
+            'post_status' => $task[2] ?? 'publish',
+            'post_date' => 'future' === ($task[2] ?? '') ? '2099-01-01 00:00:00' : '',
             'post_title' => $task[0],
             'post_author' => $task[1],
             'meta_input' => array('_task_board_due' => '2026-01-01'),
         ), true));
+    }
+    if (!wp_trash_post($tasks['trashed']) || !wp_delete_post($tasks['deleted'], true)) {
+        fwrite(STDERR, "a task was not removed\n");
+        exit(1);
     }
     echo wp_json_encode($tasks), "\n";
     exit(0);
