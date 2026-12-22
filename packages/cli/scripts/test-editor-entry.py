@@ -126,8 +126,8 @@ with `EditAttributes.set` (literals, a typed local, a local function's
 parameter that the call types, a function's result, a nested record's field,
 a conditional, arithmetic, a type check and arrays, and typed values at the
 end of a type check, a branch, a switch case, a block, `??` and an array
-item),
-and a template that gives notes their text. The entry points of
+item, and enum constructors),
+and templates that give notes their text and gauges an enum. The entry points of
 GENERATED_VIEW_NEGATIVES, whose views this script writes at run time, each
 fail with `WPX6103` at the value:
 a type conversion or an untyped block in `EditAttributes.set` (in both forms,
@@ -1229,24 +1229,6 @@ NEGATIVE_CASES.update(
             "WPX6037: `Banner`'s `to` transform into `Tag` is not typed yet, as `Banner` is a dynamic block. Fix: Declare "
             "it on `Tag` as `from: [{block: Banner, transform: ...}]`.",
         ),
-        "shop.TransformsEnum": (
-            "shop/TransformsEnum.hx",
-            21,
-            "WPX6037: `Tag`'s `from` transform from `Gauge` cannot take the enum attribute `accent`: the editor holds it as"
-            " its `@:wpValue` string, not as the `shop.editor.GaugeAccent` value that `Gauge` declares, so the transform's "
-            "function would read another type, and WordPressHx does not convert enum attributes in a transform yet "
-            "(wordpresshx-sdk-065.20). Fix: Remove the transform. This covers every enum attribute of `Gauge`, even ones "
-            "the function does not read, as `EditAttributes.set` refuses them (WPX6106).",
-        ),
-        "shop.TransformsEnumWrite": (
-            "shop/TransformsEnumWrite.hx",
-            21,
-            "WPX6037: `Tag`'s `to` transform into `Gauge` cannot take the enum attribute `accent`: the editor holds it as "
-            "its `@:wpValue` string, not as the `shop.editor.GaugeAccent` value that `Gauge` declares, so the transform's "
-            "function would write another type, and WordPressHx does not convert enum attributes in a transform yet "
-            "(wordpresshx-sdk-065.20). Fix: Remove the transform. This covers every enum attribute of `Gauge`, even ones "
-            "the function does not write, as `EditAttributes.set` refuses them (WPX6106).",
-        ),
         "shop.TransformsLockedTarget": (
             "shop/TransformsLockedTarget.hx",
             35,
@@ -1761,6 +1743,8 @@ COMPILING_CASES: dict[str, dict[str, dict[str, object]]] = {
     # Block transforms live in the editor script's registerBlockType settings, not in block.json (the pinned block.json
     # schema has no transforms): each block.json of the site holds none of these keys.
     "shop.TransformsSite": {"tag": {}, "tag-list": {}, "deck": {}, "tray": {}, "banner": {}},
+    # Transforms from and to a block with enum attributes: verify-static-block-runtime.mjs runs such transforms.
+    "shop.TransformsEnum": {},
     # A deck and a tray that lock the same template: the tray's template keeps the deck's blocks, so the transform compiles.
     "shop.TransformsLockedSame": {"deck": {}, "tray": {}},
     # Typed supports as block.json writes them, hand-written from the pinned schema (schemas/json/block.json): the layout's

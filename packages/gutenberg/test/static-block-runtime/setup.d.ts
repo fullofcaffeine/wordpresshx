@@ -18,6 +18,19 @@ declare module "@wordpress/block-editor" {
     save(props: StaticBlockElementProps): StaticBlockElementProps;
   }
 
+  export type StaticInnerBlocksProps = StaticBlockElementProps & {
+    readonly children: JSX.Element;
+  };
+
+  export interface StaticUseInnerBlocksProps {
+    (
+      props: StaticBlockElementProps,
+      options: { readonly template?: ReadonlyArray<ReadonlyArray<unknown>> },
+    ): StaticInnerBlocksProps;
+    save(props: StaticBlockElementProps): StaticInnerBlocksProps;
+  }
+
+  export const useInnerBlocksProps: StaticUseInnerBlocksProps;
   export const PlainText: ComponentType<StaticPlainTextProps>;
   export const useBlockProps: StaticUseBlockProps;
 }

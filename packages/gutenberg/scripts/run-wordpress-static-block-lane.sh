@@ -70,7 +70,7 @@ if payload != {"freshInstall": True, "installed": True, "seed": "sdk-090"}:
   "${package_root}/test/static-block-runtime/setup.php" \
   "${wordpress_service}:/opt/wordpresshx/setup-static-block.php" >&2
 setup_json="$("${compose[@]}" exec --no-TTY "${wordpress_service}" php /opt/wordpresshx/setup-static-block.php "${plugin_slug}")"
-IFS='|' read -r current_post_id legacy_post_id < <(
+IFS='|' read -r current_post_id legacy_post_id enum_post_id enum_legacy_post_id < <(
   python3 - "${setup_json}" <<'PY'
 import json
 import sys
@@ -80,7 +80,7 @@ if payload.get("check") != "wordpresshx-sdk061-static-block-setup-v1":
     raise SystemExit(f"unexpected setup identity: {payload!r}")
 if payload.get("pluginActive") is not True or payload.get("wordpressVersion") != "7.0":
     raise SystemExit(f"unexpected static block runtime setup: {payload!r}")
-print(f"{payload['currentPostId']}|{payload['legacyPostId']}")
+print("|".join(str(payload[key]) for key in ("currentPostId", "legacyPostId", "enumPostId", "enumLegacyPostId")))
 PY
 )
 
@@ -91,6 +91,7 @@ docker run --rm --network "${network_name}" --ipc=host \
   -w /tooling "${playwright_image}" \
   node run-static-block-playwright.mjs \
     http://wordpress-mysql "${current_post_id}" "${legacy_post_id}" \
+    "${enum_post_id}" "${enum_legacy_post_id}" \
     /evidence/static-block-editor.png /evidence/wordpress-static-block.json
 
 test -s "${evidence_root}/static-block-editor.png"

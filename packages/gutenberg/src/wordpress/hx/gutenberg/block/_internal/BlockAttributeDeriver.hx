@@ -13,6 +13,8 @@ import wordpress.hx.gutenberg.block._internal.BlockModel.BlockAttribute;
 private typedef AttributeType = {
 	final typeName:String;
 	final enumValues:Array<String>;
+
+	/** For an enum, or an array of enum values, the `@:wpValue` string of each constructor, by name. */
 	final enumNames:Map<String, String>;
 }
 
@@ -83,7 +85,7 @@ class BlockAttributeDeriver {
 				role: role,
 				defaultValue: deriveDefault(field, initializer, attributeType),
 				fieldType: field.type,
-				enumNames: valueNames(field.type, attributeType, field.pos)
+				enumNames: attributeType.enumNames
 			});
 		}
 		if (attributes.length == 0) {
@@ -107,8 +109,7 @@ class BlockAttributeDeriver {
 				switch instance.name {
 					case "String" if (parameters.length == 0): basic("string");
 					case "Array" if (parameters.length == 1):
-						validateArrayItem(parameters[0], position);
-						basic("array");
+						{typeName: "array", enumValues: [], enumNames: arrayItemNames(parameters[0], position)};
 					case other: fail("WPX6015", "unsupported class block attribute type " + other, position);
 				};
 			case TEnum(reference, _): enumType(reference.get(), position);
@@ -116,31 +117,14 @@ class BlockAttributeDeriver {
 		};
 	}
 
-	/**
-		The `@:wpValue` string of each enum constructor that a value of the
-		attribute may hold, by name: the attribute's own enum, or the enum of
-		its array's items.
-	**/
-	static function valueNames(type:Type, attributeType:AttributeType, position:Position):Map<String, String> {
+	/** Checks the type of an array attribute's items; for enum items, gives the `@:wpValue` string of each constructor, by name. */
+	static function arrayItemNames(type:Type, position:Position):Map<String, String> {
 		return switch Context.follow(type) {
-			case TInst(_.get().name => "Array", [item]):
-				switch Context.follow(item) {
-					case TEnum(reference, _): enumType(reference.get(), position).enumNames;
-					case _: [];
-				}
-			case _: attributeType.enumNames;
+			case TAbstract(reference, _) if (["Bool", "Int", "Float"].contains(reference.get().name)): [];
+			case TInst(reference, _) if (reference.get().name == "String"): [];
+			case TEnum(reference, _): enumType(reference.get(), position).enumNames;
+			case other: fail("WPX6015", "block array attributes require scalar or enum items, found " + TypeTools.toString(other), position);
 		};
-	}
-
-	static function validateArrayItem(type:Type, position:Position):Void {
-		switch Context.follow(type) {
-			case TAbstract(reference, _) if (["Bool", "Int", "Float"].contains(reference.get().name)):
-			case TInst(reference, _) if (reference.get().name == "String"):
-			case TEnum(reference, _):
-				enumType(reference.get(), position);
-			case other:
-				fail("WPX6015", "block array attributes require scalar or enum items, found " + TypeTools.toString(other), position);
-		}
 	}
 
 	static function enumType(type:EnumType, position:Position):AttributeType {
@@ -168,6 +152,11 @@ class BlockAttributeDeriver {
 			names.set(name, value);
 		}
 		return {typeName: "string", enumValues: values, enumNames: names};
+	}
+
+	/** The `@:wpValue` string of each constructor of the enum attribute `field`, by name. */
+	public static function enumNames(field:ClassField):Map<String, String> {
+		return deriveType(field.type, field.pos).enumNames;
 	}
 
 	static function basic(typeName:String):AttributeType {
@@ -223,7 +212,7 @@ class BlockAttributeDeriver {
 			case _:
 				fail("WPX6019",
 					"the initializer of block attribute " + name +
-					" must be a literal or an inline constant: a string, number, Bool, enum constructor, or array of strings, numbers or Bools",
+					" must be a literal or an inline constant: a string, number, Bool, enum constructor, or an array of these",
 					expression.pos);
 		};
 	}

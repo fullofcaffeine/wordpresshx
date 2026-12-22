@@ -310,8 +310,8 @@ is an attribute, and its initializer gives the attribute's type and default:
 `public final count = 6;` is an `integer` attribute whose default is `6`. No
 constructor is needed, the fields stay read-only, and user code cannot
 construct the class. The initializer must be a literal or an inline constant: a
-string, finite number, `Bool`, enum constructor, or array of strings, numbers,
-or `Bool`s (`WPX6019`, reported at the initializer).
+string, finite number, `Bool`, enum constructor, or an array of these
+(`WPX6019`, reported at the initializer).
 Where Haxe allows no initializer, in an extern class or for a final field that a
 hand-written constructor sets, `@:wpDefault(...)` gives the default instead; a
 field with both is `WPX6017`. Field metadata adds only the WordPress facts Haxe
@@ -335,7 +335,8 @@ final class CalloutAttributes {
 
 `CalloutTone` is a normal Haxe enum whose constructors have explicit
 `@:wpValue` strings. The compiler checks its default, derives the allowed JSON
-values, and gives later edit/save code the same closed Haxe type. A block then
+values, and gives edit and save code the same closed Haxe type
+([Enum attributes](#enum-attributes)). A block then
 declares user-facing metadata, stable supports, and logical asset IDs:
 
 ```haxe
@@ -426,12 +427,76 @@ that the value declares. A local declared outside the value, or a field read
 from one, takes the attribute's type, as the parameter does in
 `tone -> EditAttributes.set(props, {tone: tone})`. An `Int` is accepted for a
 `Float` attribute, also as an array item. An
-enum attribute cannot be written yet (`WPX6106`): the editor would store the
-Haxe enum value rather than its `@:wpValue` string. One call can set several
+enum attribute takes a constructor of its enum
+([Enum attributes](#enum-attributes)). One call can set several
 fields. Each value is emitted with its field's type, and the literal becomes
 the native `props.setAttributes({message: next})` call Gutenberg expects. The
 selector form, `EditAttributes.set(props, selected -> selected.message, next)`,
 sets one field with the same checks and emits the same call.
+
+### Enum attributes
+
+WordPress stores an enum attribute as its `@:wpValue` string, in the editor and
+in the block comment. Haxe code never sees that string: it reads and writes
+constructors, with `==`, `!=`, `switch` and `match`, and the compiler converts
+between the two from the one mapping that the enum declares.
+
+```haxe
+enum CalloutTone {
+  @:wpValue("info") Info;
+  @:wpValue("warning") Warning;
+}
+
+// edit: stores "warning"
+EditAttributes.set(props, {tone: Warning});
+
+// save: compares constructors, though WordPress passes "warning"
+final urgent = props.attributes.tone == CalloutTone.Warning;
+```
+
+| Where | What the compiler converts |
+| --- | --- |
+| `edit`, `save`, a deprecation's `save` | `props.attributes`, before the view runs |
+| `migrate`, a transform's function | the attributes it takes, and the ones it returns |
+| `isEligible` | each read of `CommentAttributes` |
+| `EditAttributes.set`, `Template.block` | each value written |
+| defaults, a variation's `attributes` | the literal, into `block.json` |
+
+An attribute that is an array of enum values is converted item by item.
+
+A stored value that is none of the enum's strings, such as one from another
+version or edited by hand, reads as the attribute's default. For an array, one
+such item gives the default of the whole array. For a single enum value,
+WordPress does the same itself: its parser when the editor loads the post, and
+`WP_Block_Type::prepare_attributes_for_render` in PHP. Neither checks the items
+of an array, as `block.json` does not list them. Reading does not write: an
+array with an unknown item stays stored until something writes the attribute,
+while the save view writes the markup of the default.
+
+The value written must be a constructor of the attribute's own enum. The stored
+string, another enum's constructor, `null` and a value that the compiler cannot
+check are `WPX6103`. Where the attribute gives the type, as in
+`EditAttributes.set`, a constructor's name is enough, without an import.
+
+For the views of a block with an enum attribute, `props.attributes` is a copy
+that WordPress did not make. In an edit view the copy, and each array in it, is
+the same object as long as WordPress's own is, so a hook that depends on it
+does not run again without a change.
+
+Limits: a dynamic block takes no enum attribute (`WPX6121`), and an enum
+abstract over `String` is not an attribute type (`WPX6015`). An enum attribute
+read from the HTML (`@:wpSource`) is converted when it is read, but the save
+view must write the `@:wpValue` string into the markup itself.
+
+`test-static-block.sh` runs a registration with enum attributes
+([`enum-attributes-fixture`](test/enum-attributes-fixture/src/panels)) on
+`@wordpress/blocks` 15.13.0, against the hand-written
+[`enum-attributes.json`](test/expected/enum-attributes.json): saved views,
+unknown values, a migration, edit writes and transforms. The WordPress 7.0 lane
+sets an enum attribute and a list of them in the editor, saves, reloads and
+reads them back, and migrates a panel stored with an old enum value.
+
+### The edit and save boundary
 
 This boundary keeps the edit setter out of save code. What else a save view
 may do is checked after typing ([What a save view may do](#what-a-save-view-may-do)).
@@ -1106,9 +1171,7 @@ several the first that merges several.
 - a function whose type is not the source's attributes class, or an array
   of it, to the target's;
 - a transform from a block with a rich-text attribute (the editor holds it
-  as a `RichTextData` value, not the declared `String`), or from or to a
-  block with an enum attribute (the editor holds it as its `@:wpValue`
-  string, not the declared enum value);
+  as a `RichTextData` value, not the declared `String`);
 - a function that returns `Null<Target>`;
 - a transform from a block that holds inner blocks into one whose edit view
   shows none or locks its template with `All` or `ContentOnly`, unless the
@@ -1131,8 +1194,7 @@ several the first that merges several.
 Limits: only `block` transforms between the plugin's blocks (no `raw`,
 `shortcode`, `prefix`, `enter`, `files` or `ungroup`, no `isMatch`,
 `priority` or wildcard `*`); no WordPress or other plugins' blocks; no
-transforms declared on a dynamic block; no rich-text source and no enum
-attribute on either side, even one the function does not read
+transforms declared on a dynamic block; no rich-text source
 (`wordpresshx-sdk-065.20`); the function makes the target's attributes
 only, and the target gets the source's inner blocks as they are, without a
 check of its `allowedBlocks`.

@@ -115,6 +115,7 @@ haxelib run formatter --check \
   -s "${package_root}/test/toggle-control-fixture/src" \
   -s "${package_root}/test/save-effects-fixture/src" \
   -s "${package_root}/test/comment-attributes-fixture/src" \
+  -s "${package_root}/test/enum-attributes-fixture/src" \
   -s "${package_root}/test-negative-static-block"
 
 weak_type_guard="${repository_root}/scripts/lint/haxe-weak-type-guard.py"
@@ -129,6 +130,7 @@ python3 "${weak_type_guard}" \
   "${package_root}/test/toggle-control-fixture/src" \
   "${package_root}/test/save-effects-fixture/src" \
   "${package_root}/test/comment-attributes-fixture/src" \
+  "${package_root}/test/enum-attributes-fixture/src" \
   "${package_root}/test-negative-static-block"
 
 temporary_parent="${package_root}/.sdk061-tmp"
@@ -189,6 +191,22 @@ generate_browser() {
       -main comments.Reads \
       -D "wordpress_hx_static_block_plan=${output_root}/comment-reads/static-block-plan.json" \
       -js "${output_root}/comment-reads/editor.tsx"
+  )
+  # Blocks with enum attributes: every function that WordPress calls with
+  # them, and every place that writes them. verify-static-block-runtime.mjs
+  # runs this registration on WordPress's packages, against
+  # test/expected/enum-attributes.json, and the WordPress lane loads it.
+  mkdir -p "${output_root}/enum-attributes"
+  (
+    cd "${package_root}"
+    "${lix_haxe}" profiles/hxx-common.hxml \
+      -cp ../build/src \
+      -D wordpress_hx_browser_hxx_catalog=static-block \
+      -cp test/enum-attributes-fixture/src \
+      -main panels.Main \
+      -D "wordpress_hx_static_block_plan=${output_root}/enum-attributes/static-block-plan.json" \
+      -D "wordpress_hx_static_block_output=${output_root}/enum-attributes" \
+      -js "${output_root}/enum-attributes/editor.tsx"
   )
 }
 
@@ -387,8 +405,15 @@ expect_compile_failure update_nullable_items "test-negative-static-block/update_
 # that a block fills without an array comprehension, are checked by type.
 expect_compile_failure update_unknown_local "test-negative-static-block/update_unknown_local/Main.hx:14: characters 111-116 : WPX6103: attribute message expects String, found a value of unknown type."
 expect_compile_failure update_block_array "test-negative-static-block/update_block_array/Main.hx:22: characters 130-139 : WPX6103: attribute tags expects Array<String>, found Array<Null<String>>."
-# The editor would store a Haxe enum value instead of its @:wpValue string.
-expect_compile_failure update_enum_attribute "test-negative-static-block/update_enum_attribute/Main.hx:22: characters 83-90 : WPX6106: EditAttributes.set cannot write the enum attribute tone yet: the editor would store the Haxe enum value, not its @:wpValue string."
+# An enum attribute takes a constructor of its own enum: neither the stored
+# string, which would skip the mapping, nor another enum's constructor, nor
+# a value that the compiler cannot check.
+expect_compile_failure update_enum_string "test-negative-static-block/update_enum_string/Main.hx:22: characters 83-92 : WPX6103: attribute tone expects Tone, found String. Fix: Write one of its constructors, \`Info\` or \`Warning\`."
+expect_compile_failure update_enum_other "test-negative-static-block/update_enum_other/Main.hx:26: characters 83-92 : WPX6103: attribute tone expects Tone, found Mood. Fix: Write one of its constructors, \`Info\` or \`Warning\`."
+expect_compile_failure update_enum_dynamic_value "test-negative-static-block/update_enum_dynamic_value/Main.hx:22: characters 83-104 : WPX6103: attribute tone expects Tone, found Dynamic. Fix: Write one of its constructors, \`Info\` or \`Warning\`."
+expect_compile_failure update_enum_branch "test-negative-static-block/update_enum_branch/Main.hx:22: characters 103-124 : WPX6103: attribute tone expects Tone, found Dynamic. Fix: Write one of its constructors, \`Info\` or \`Warning\`."
+expect_compile_failure update_enum_unknown_type "test-negative-static-block/update_enum_unknown_type/Main.hx:22: characters 83-88 : WPX6103: attribute tone expects Tone, found a value of unknown type. Fix: Write one of its constructors, \`Info\` or \`Warning\`."
+expect_compile_failure update_enum_item_null "test-negative-static-block/update_enum_item_null/Main.hx:23: characters 91-95 : WPX6103: an item of attribute tones expects Tone, found null. Fix: Write one of its constructors, \`Info\` or \`Warning\`."
 
 # Save views written with an unchecked conversion, reflection and the
 # dynamic type, which the repository's committed Haxe may not contain
@@ -488,7 +513,7 @@ expect_compile_failure dynamic_with_save "WPX6120: unknown field save." "${dynam
 
 # A field initializer gives an attribute's type and default; it must be a
 # literal of a supported type, and @:wpDefault on the same field is an error.
-expect_compile_failure initializer_not_literal "test-negative-static-block/initializer_not_literal/Main.hx:8: characters 25-31 : WPX6019: the initializer of block attribute minutes must be a literal or an inline constant: a string, number, Bool, enum constructor, or array of strings, numbers or Bools" "${dynamic_arguments[@]}"
+expect_compile_failure initializer_not_literal "test-negative-static-block/initializer_not_literal/Main.hx:8: characters 25-31 : WPX6019: the initializer of block attribute minutes must be a literal or an inline constant: a string, number, Bool, enum constructor, or an array of these" "${dynamic_arguments[@]}"
 expect_compile_failure initializer_infinite "test-negative-static-block/initializer_infinite/Main.hx:8: characters 24-29 : WPX6019: the initializer of block attribute factor is 1e309, which is not a finite number" "${dynamic_arguments[@]}"
 expect_compile_failure initializer_unsupported_type "test-negative-static-block/initializer_unsupported_type/Main.hx:8: characters 2-37 : WPX6015: unsupported class block attribute type EReg" "${dynamic_arguments[@]}"
 expect_compile_failure initializer_and_default "test-negative-static-block/initializer_and_default/Main.hx:8: characters 2-13 : WPX6017: attribute title has an initializer and @:wpDefault; remove @:wpDefault, the initializer is the default" "${dynamic_arguments[@]}"
@@ -580,6 +605,7 @@ if [[ "${docker_ready}" == "true" ]]; then
     -v "${build_root}:/work" \
     -v "${replay_root}:/replay" \
     -v "${tooling_root}:/tooling" \
+    -e "SKIP_WORDPRESS=${skip_wordpress}" \
     -w /tooling \
     "${node_image}" \
     sh -eu -c '
@@ -600,6 +626,14 @@ if [[ "${docker_ready}" == "true" ]]; then
             --output-path build/production
         )
       done
+      # The WordPress lane also loads the blocks with enum attributes.
+      if [ "${SKIP_WORDPRESS}" != "true" ]; then
+        cd /work
+        node /tooling/node_modules/@wordpress/scripts/bin/wp-scripts.js \
+          build enum-attributes/editor.tsx \
+          --config /repo/packages/gutenberg/build-tooling/webpack.config.cjs \
+          --output-path enum-attributes/build
+      fi
     '
 else
   for output_root in "${build_root}" "${replay_root}"; do
@@ -666,7 +700,8 @@ if [[ "${docker_ready}" == "true" ]]; then
           "${root}/static-block-plan.json" \
           "${root}/serialization-evidence.json" \
           /repo/packages/gutenberg/test/expected/save-effects.json \
-          /repo/packages/gutenberg/test/expected/comment-attributes.json
+          /repo/packages/gutenberg/test/expected/comment-attributes.json \
+          /repo/packages/gutenberg/test/expected/enum-attributes.json
       done
       node /repo/packages/gutenberg/scripts/verify-static-block.mjs \
         /repo/packages/gutenberg \
@@ -685,7 +720,8 @@ else
         "${output_root}/static-block-plan.json" \
         "${output_root}/serialization-evidence.json" \
         "${package_root}/test/expected/save-effects.json" \
-        "${package_root}/test/expected/comment-attributes.json"
+        "${package_root}/test/expected/comment-attributes.json" \
+        "${package_root}/test/expected/enum-attributes.json"
     done
     node "${package_root}/scripts/verify-static-block.mjs" \
       "${package_root}" \
@@ -696,6 +732,8 @@ else
 fi
 
 if [[ "${skip_wordpress}" != "true" ]]; then
+  mkdir -p "${build_root}/wordpress-plugin/enum-attributes"
+  cp -Rf "${build_root}/enum-attributes/blocks" "${build_root}/enum-attributes/build" "${build_root}/wordpress-plugin/enum-attributes/"
   "${package_root}/scripts/run-wordpress-static-block-lane.sh" \
     "${build_root}/wordpress-plugin" \
     "${tooling_root}" \
