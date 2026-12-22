@@ -17,10 +17,14 @@ declare(strict_types=1);
 //                            a core post created with wp_insert_post, and its title
 //   stored <post>            each meta value's stored rows, or null for none, and
 //                            the value that get_post_meta reads
+//   hostile <user> <file>    writes each [key, text] of the JSON file with
+//                            update_post_meta, each to a new draft; then the due
+//                            date of each draft the file names, and each value
+//                            written, as WordPress reads the stored rows
 //   deactivate <plugin>      deactivate the plugin as the Plugins screen does
 
-if ($argc < 2 || !in_array($argv[1], array('prepare', 'registered', 'rules', 'direct', 'phpsave', 'stored', 'deactivate'), true)) {
-    fwrite(STDERR, "usage: plugin-content-wordpress.php prepare|registered|rules|direct|phpsave|stored|deactivate ...\n");
+if ($argc < 2 || !in_array($argv[1], array('prepare', 'registered', 'rules', 'direct', 'phpsave', 'stored', 'hostile', 'deactivate'), true)) {
+    fwrite(STDERR, "usage: plugin-content-wordpress.php prepare|registered|rules|direct|phpsave|stored|hostile|deactivate ...\n");
     exit(2);
 }
 
@@ -261,6 +265,28 @@ if ($mode === 'stored') {
         $values[$key] = array('rows' => get_metadata_raw('post', $post_id, $key), 'reads' => get_post_meta($post_id, $key, true));
     }
     echo wp_json_encode($values, JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+if ($mode === 'hostile') {
+    // The reports of the values that are not of the meta's type; the direct mode checks their text.
+    add_filter('doing_it_wrong_trigger_error', '__return_false');
+    $cases = json_decode((string) file_get_contents($argv[3]), true, 512, JSON_THROW_ON_ERROR);
+    $rows = array();
+    foreach ($cases['drafts'] as $draft_id) {
+        $rows[] = get_metadata_raw('post', $draft_id, '_task_board_due', true);
+    }
+    foreach ($cases['writes'] as $write) {
+        $draft_id = wp_insert_post(array('post_type' => $post_type, 'post_status' => 'draft', 'post_title' => 'Hostile', 'post_author' => (int) $argv[2]), true);
+        if (is_wp_error($draft_id)) {
+            fwrite(STDERR, $draft_id->get_error_message() . "\n");
+            exit(1);
+        }
+        // update_post_meta() removes one level of slashes, so its documentation asks callers to add one.
+        update_post_meta($draft_id, $write[0], wp_slash($write[1]));
+        $rows[] = get_metadata_raw('post', $draft_id, $write[0], true);
+    }
+    echo wp_json_encode($rows, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), "\n";
     exit(0);
 }
 
