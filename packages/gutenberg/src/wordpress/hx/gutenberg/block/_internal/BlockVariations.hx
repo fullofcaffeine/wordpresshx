@@ -734,7 +734,7 @@ class BlockVariations {
 	}
 
 	/** `names` quoted, as "`a`, `b` or `c`", or with `conjunction` in place of "or". */
-	static function listed(names:Array<String>, conjunction = "or"):String {
+	public static function listed(names:Array<String>, conjunction = "or"):String {
 		final quoted = [for (name in names) "`" + name + "`"];
 		return quoted.length <= 1 ? quoted.join("") : quoted.slice(0, quoted.length - 1).join(", ")
 			+ " "

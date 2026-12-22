@@ -59,14 +59,19 @@ final class TagTransforms {
 		return {labels: [first.label, second.label]};
 	}
 
-	/** A gauge becomes a tag, which a transform may not do yet: the gauge's accent is an enum. */
+	/** A gauge becomes a tag that names its accent. */
 	public static function tagOfGauge(gauge:Gauge):Tag {
-		return {label: "gauge"};
+		return {
+			label: switch gauge.accent {
+				case Plain: "plain";
+				case Alert: "alert";
+			}
+		};
 	}
 
-	/** A tag becomes a gauge, which a transform may not do yet: the gauge's accent is an enum. */
-	public static function gaugeOf(tag:Tag):Gauge {
-		return {accent: GaugeAccent.Alert};
+	/** Several tags merge into one gauge, with an accent for each tag. */
+	public static function gaugesOf(tags:Array<Tag>):Gauge {
+		return {accent: tags.length > 1 ? Alert : Plain, accents: [for (tag in tags) tag.label == "alert" ? Alert : Plain]};
 	}
 
 	/** A tray becomes a deck of its label's tone. */

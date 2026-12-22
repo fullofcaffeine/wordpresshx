@@ -107,7 +107,14 @@ class StaticBlockBuilder {
 		final transforms = transformsExpression == null ? [] : BlockTransforms.parse(transformsExpression, currentOwner);
 		addPlan(name, metadata, currentAttributes, deprecations, transforms, false, currentOwner, typedStaticFunctionPath(typedSave), options.pos);
 
-		final nativeDeprecations:Array<Expr> = [for (deprecation in deprecations) nativeDeprecation(deprecation)];
+		// WordPress holds an enum attribute as its string: each function that reads or returns the attributes gets a conversion.
+		final hasEnums = EnumAttributeValues.has(currentAttributes);
+		final nativeEdit = hasEnums ? readingView(edit, currentAttributes, true, edit.pos) : edit;
+		final nativeSave = hasEnums ? readingView(save, currentAttributes, false, written.pos) : save;
+		final nativeDeprecations:Array<Expr> = [
+			for (deprecation in deprecations)
+				nativeDeprecation(deprecation, currentAttributes)
+		];
 		final nativeArray:Expr = {expr: EArrayDecl(nativeDeprecations), pos: deprecationsExpression.pos};
 		if (transformsExpression != null) {
 			// A block without transforms keeps its registration as it was: `transforms` only where the block declares some.
@@ -125,10 +132,10 @@ class StaticBlockBuilder {
 				]),
 				pos: transformsExpression.pos
 			};
-			return macro @:pos(options.pos) @:privateAccess wordpress.hx.gutenberg.block._internal.StaticBlockRuntime.registerTransforming($v{name}, $edit,
-				$save, $nativeArray, $from, $to);
+			return macro @:pos(options.pos) @:privateAccess wordpress.hx.gutenberg.block._internal.StaticBlockRuntime.registerTransforming($v{name},
+				$nativeEdit, $nativeSave, $nativeArray, $from, $to);
 		}
-		return macro @:pos(options.pos) @:privateAccess wordpress.hx.gutenberg.block._internal.StaticBlockRuntime.register($v{name}, $edit, $save,
+		return macro @:pos(options.pos) @:privateAccess wordpress.hx.gutenberg.block._internal.StaticBlockRuntime.register($v{name}, $nativeEdit, $nativeSave,
 			$nativeArray);
 	}
 
@@ -338,11 +345,22 @@ class StaticBlockBuilder {
 		};
 	}
 
-	static function nativeDeprecation(deprecation:StaticDeprecation):Expr {
+	/** `view`, called with its enum attributes as constructors; `remembered` for an edit view (`EnumAttributeValues.reader`). */
+	static function readingView(view:Expr, attributes:Array<BlockAttribute>, remembered:Bool, position:Position):Expr {
+		final read = EnumAttributeValues.reader(attributes, remembered, position);
+		return macro @:pos(position) wordpress.hx.gutenberg.block._internal.StoredAttributes.view($view, $read);
+	}
+
+	static function nativeDeprecation(deprecation:StaticDeprecation, currentAttributes:Array<BlockAttribute>):Expr {
+		final position = deprecation.position;
+		final oldEnums = EnumAttributeValues.has(deprecation.attributes);
 		final fields:Array<ObjectField> = [
 			{field: "attributes", expr: BlockSchema.expression(deprecation.attributes, deprecation.position)},
-			{field: "save", expr: deprecation.save},
-			{field: "migrate", expr: deprecation.migrate}
+			{field: "save", expr: oldEnums ? readingView(deprecation.save, deprecation.attributes, false, position) : deprecation.save},
+			{
+				field: "migrate",
+				expr: EnumAttributeValues.mapped(deprecation.migrate, deprecation.attributes, currentAttributes, false, position)
+			}
 		];
 		if (deprecation.isEligible != null) {
 			fields.push({field: "isEligible", expr: deprecation.isEligible});

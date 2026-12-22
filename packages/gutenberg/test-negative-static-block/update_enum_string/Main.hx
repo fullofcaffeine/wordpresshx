@@ -19,7 +19,7 @@ class ToneAttributes {
 class Main {
 	static function edit(props:EditProps<ToneAttributes>):BrowserNode {
 		return <div {...BlockProps.edit({})}>
-			<PlainText ariaLabel="Tone" onChange={next -> EditAttributes.set(props, {tone: Warning})} value="tone"/>
+			<PlainText ariaLabel="Tone" onChange={next -> EditAttributes.set(props, {tone: "warning"})} value="tone"/>
 		</div>;
 	}
 
@@ -29,7 +29,7 @@ class Main {
 
 	static function main():Void {
 		StaticBlock.register(ToneAttributes, {
-			name: "wordpresshx/update-enum-attribute",
+			name: "wordpresshx/update-enum-string",
 			title: "Negative fixture",
 			category: BlockCategory.Text,
 			edit: edit,

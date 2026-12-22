@@ -14,7 +14,8 @@ import wordpress.hx.gutenberg.components.Button;
 	`EditAttributes.set` and in a template: literals, a typed local, a local
 	function whose parameter takes the attribute's type from the call, the
 	result of a function given an enum constructor, a field of a nested
-	record, a conditional, arithmetic, a type check, and arrays. The check
+	record, a conditional, arithmetic, a type check, arrays, and enum
+	constructors, also where only the attribute's type names their enum. The check
 	also reads the values that a value ends with: type checks of typed
 	values, the branches of a conditional, the cases of a switch, the last
 	value of a block, both sides of `??`, and each item of an array literal
@@ -76,6 +77,9 @@ final class EditValuesViews {
 				marks: props.attributes.marks.concat([props.attributes.offset]),
 				offset: -props.attributes.offset
 			})}>Mark</Button>
+			<Button onClick={_ -> EditAttributes.set(props, {accent: props.attributes.accent == Plain ? Alert : Plain, accents: [Alert]})}>Accent</Button>
+			<Button onClick={_ -> EditAttributes.set(props, attributes -> attributes.accents, props.attributes.accents.concat([props.attributes.accent]))}>Accents</Button>
+			<div {...InnerBlocksProps.edit(props, {className: "gauge__gauges"}, {template: [Template.block(Gauge, {accent: Alert, ratio: 1})]})} />
 			<Button onClick={_ -> EditAttributes.set(props, {
 				marks: [1, (props.attributes.offset : Int), props.attributes.open ? 2 : 3],
 				ratio: (props.attributes.offset : Float)
@@ -86,7 +90,9 @@ final class EditValuesViews {
 	}
 
 	public static function gaugeSave(props:SaveProps<Gauge>):BrowserNode {
-		return <div {...BlockProps.save({className: "gauge"})} />;
+		return <div {...BlockProps.save({className: "gauge"})}>
+			<div {...InnerBlocksProps.save(props, {className: "gauge__gauges"})} />
+		</div>;
 	}
 
 	static function toneOf(accent:GaugeAccent):String {

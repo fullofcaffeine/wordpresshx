@@ -12,6 +12,7 @@ const [
   outputPath,
   saveEffectsPath,
   commentAttributesPath,
+  enumAttributesPath,
 ] = process.argv.slice(2);
 for (const [label, value] of Object.entries({
   generatedRoot,
@@ -20,6 +21,7 @@ for (const [label, value] of Object.entries({
   outputPath,
   saveEffectsPath,
   commentAttributesPath,
+  enumAttributesPath,
 })) {
   assert.ok(value, `${label} is required`);
 }
@@ -67,16 +69,22 @@ fs.writeFileSync(
   `import fs from "node:fs";
 import {
   createBlock,
+  getBlockType,
+  getSaveContent,
   parse,
   registerBlockType,
   serialize,
+  switchToBlockType,
   unregisterBlockType,
+  unstable__bootstrapServerSideBlockDefinitions as bootstrapBlocks,
 } from "@wordpress/blocks";
 import { CalloutBlock } from "./sdk061/fixture/CalloutBlock";
 import { RecipeViews } from "./save-effects/recipes/RecipeViews";
 import { Migrations } from "./save-effects/recipes/Migrations";
 import { NoteViews } from "./save-effects/recipes/NoteViews";
 import { Reads } from "./comment-reads/comments/Reads";
+import { BadgeViews } from "./enum-attributes/panels/BadgeViews";
+import { Main as EnumMain } from "./enum-attributes/panels/Main";
 
 const metadata = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 const plan = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
@@ -209,6 +217,65 @@ const commentReads = commentCases.cases.map((entry) => {
   };
 });
 
+// Enum attributes: the registration that StaticBlock.register writes runs
+// as it is, on the attributes of the block.json that it emits. WordPress
+// holds the enums' @:wpValue strings; every result is what it holds.
+const enumPlan = JSON.parse(fs.readFileSync(process.argv[7], "utf8"));
+const enumCases = JSON.parse(fs.readFileSync(process.argv[8], "utf8"));
+bootstrapBlocks(Object.fromEntries(enumPlan.blocks.map((block) => [
+  block.name,
+  { apiVersion: 3, title: block.name, category: "text", attributes: block.attributes },
+])));
+EnumMain.main();
+const plain = (value) => JSON.parse(JSON.stringify(value));
+const badge = getBlockType("wordpresshx/badge");
+const writes = [];
+const editBadge = (attributes) => badge.edit({
+  name: "wordpresshx/badge",
+  attributes,
+  clientId: "badge",
+  isSelected: true,
+  setAttributes: (next) => writes.push(plain(next)),
+});
+const held = enumCases.edit.attributes;
+const edited = editBadge(held);
+const [state, ...buttons] = edited.props.children;
+for (const button of buttons) button.props.onClick();
+editBadge(held);
+editBadge({ ...held, label: "Changed" });
+const [first, again, changed] = BadgeViews.seen;
+const missing = { tone: "tone-info" };
+editBadge(missing);
+editBadge({ ...missing });
+const [noMarks, noMarksAgain] = BadgeViews.seen.slice(3);
+const enums = {
+  panelAttributes: enumPlan.blocks[0].attributes,
+  saved: enumCases.saved.map((entry) => {
+    const serialized = serialize([createBlock("wordpresshx/panel", entry.attributes)]);
+    const parsed = parse(serialized)[0];
+    return { serialized, isValid: parsed.isValid, replay: serialize([parsed]) };
+  }),
+  unknownValues: enumCases.unknownValues.map((entry) =>
+    getSaveContent("wordpresshx/panel", createBlock("wordpresshx/panel", entry.attributes).attributes)),
+  parsedUnknown: (({ isValid, attributes }) => ({ isValid, tone: attributes.tone }))(parse(enumCases.parsedUnknown.input)[0]),
+  migrated: enumCases.migrated.map((entry) => {
+    const block = parse(entry.input)[0];
+    return { isValid: block.isValid, attributes: plain(block.attributes), serialized: serialize([block]) };
+  }),
+  edit: {
+    text: state.props.children,
+    writes: Object.fromEntries(buttons.map((button, index) => [button.props.className, writes[index]])),
+    sameObject: first === again,
+    sameList: first.marks === changed.marks,
+    sameDefaultList: noMarks.marks === noMarksAgain.marks,
+    heldUnchanged: plain(held),
+  },
+  transforms: enumCases.transforms.map((entry) => {
+    const sources = entry.sources.map((attributes) => createBlock(entry.from, attributes));
+    return switchToBlockType(sources, entry.to).map((block) => ({ name: block.name, attributes: plain(block.attributes) }));
+  }),
+};
+
 process.stdout.write("\\nSDK061_RESULT=" + JSON.stringify({
   current: {
     attributes: parsedCurrent.attributes,
@@ -230,6 +297,7 @@ process.stdout.write("\\nSDK061_RESULT=" + JSON.stringify({
   recipeMigrated,
   notes,
   commentReads,
+  enums,
 }, null, 2));
 `,
   "utf8",
@@ -297,6 +365,8 @@ const run = spawnSync(
     path.join(generatedRoot, "save-effects/static-block-plan.json"),
     saveEffectsPath,
     commentAttributesPath,
+    path.join(generatedRoot, "enum-attributes/static-block-plan.json"),
+    enumAttributesPath,
   ],
   {
     encoding: "utf8",
@@ -374,6 +444,45 @@ for (const [index, entry] of commentCases.cases.entries()) {
   const actual = result.commentReads[index];
   assert.deepEqual(actual.read, entry.read, `${entry.name} comment: reads`);
   assert.equal(actual.sharesTags, false, `${entry.name} comment: the tags read are a copy`);
+}
+const enumCases = JSON.parse(fs.readFileSync(enumAttributesPath, "utf8"));
+assert.deepEqual(result.enums.panelAttributes, enumCases.panelAttributes);
+for (const [index, entry] of enumCases.saved.entries()) {
+  assert.deepEqual(
+    result.enums.saved[index],
+    { serialized: entry.serialized, isValid: true, replay: entry.serialized },
+    `enum panel saved: ${entry.name}`,
+  );
+}
+for (const [index, entry] of enumCases.unknownValues.entries()) {
+  assert.equal(
+    result.enums.unknownValues[index],
+    `<section class="wp-block-wordpresshx-panel panel"><p class="panel__state">${entry.html}</p></section>`,
+    `enum panel with an unknown value: ${entry.name}`,
+  );
+}
+assert.deepEqual(result.enums.parsedUnknown, { isValid: true, tone: enumCases.parsedUnknown.tone });
+for (const [index, entry] of enumCases.migrated.entries()) {
+  assert.deepEqual(
+    result.enums.migrated[index],
+    { isValid: true, attributes: entry.attributes, serialized: entry.serialized },
+    `enum panel migrated: ${entry.name}`,
+  );
+}
+assert.deepEqual(result.enums.edit, {
+  text: enumCases.edit.text,
+  writes: enumCases.edit.writes,
+  sameObject: true,
+  sameList: true,
+  sameDefaultList: true,
+  heldUnchanged: enumCases.edit.attributes,
+});
+for (const [index, entry] of enumCases.transforms.entries()) {
+  assert.deepEqual(
+    result.enums.transforms[index],
+    [{ name: entry.to, attributes: entry.attributes }],
+    `enum transform: ${entry.name}`,
+  );
 }
 
 fs.writeFileSync(

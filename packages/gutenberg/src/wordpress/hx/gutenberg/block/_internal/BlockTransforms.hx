@@ -24,6 +24,9 @@ typedef BlockTransform = {
 	/** The function from the source's attributes to the target's, as written. */
 	final transform:Expr;
 
+	/** That function as WordPress calls it, with enum attributes as their stored strings on both sides. */
+	final native:Expr;
+
 	/** Whether the function takes an array: the transform then merges several selected blocks (`isMultiBlock`). */
 	final multi:Bool;
 
@@ -307,8 +310,11 @@ class BlockTransforms {
 		final theTransform = BlockTransforms.subject(owner.name, direction, otherClass.name);
 		// The editor holds a rich-text attribute as a RichTextData value (getBlockAttributes in @wordpress/blocks 15.13.0),
 		// which the attributes class types as a String: the function would read another type than its own.
-		final sourcePath = source.pack.concat([source.name]).join(".");
-		final richText = Lambda.find(BlockAttributeDeriver.derive(Context.parse(sourcePath, entry.pos)), attribute -> attribute.typeName == "rich-text");
+		final sourceAttributes = BlockAttributeDeriver.deriveClass(source, entry.pos);
+		final targetAttributes = BlockAttributeDeriver.deriveClass(target, entry.pos);
+		StaticBlockBuilder.requireExplicitDefaults(source, sourceAttributes, "block");
+		StaticBlockBuilder.requireExplicitDefaults(target, targetAttributes, "block");
+		final richText = Lambda.find(sourceAttributes, attribute -> attribute.typeName == "rich-text");
 		if (richText != null) {
 			fail("WPX6037",
 				theTransform
@@ -319,33 +325,6 @@ class BlockTransforms {
 				+
 				"` declares, so the transform's function would read another type. Fix: Remove the transform; WordPressHx does not convert rich text in a transform yet (wordpresshx-sdk-065.20).",
 				entry.pos);
-		}
-		// The editor holds an enum attribute as its @:wpValue string, and createBlock stores what the function returns as it
-		// is: the function would read a string as an enum value, and write an enum value that the parser drops after a reload
-		// (EditAttributes.set refuses an enum value for the same reason, WPX6106).
-		for (side in [source, target]) {
-			final path = side.pack.concat([side.name]).join(".");
-			final enumAttribute = Lambda.find(BlockAttributeDeriver.derive(Context.parse(path, entry.pos)), attribute -> attribute.enumNames.keys().hasNext());
-			if (enumAttribute != null) {
-				final use = side == source ? "read" : "write";
-				fail("WPX6037",
-					theTransform
-					+ " cannot take the enum attribute `"
-					+ enumAttribute.name
-					+ "`: the editor holds it as its `@:wpValue` string, not as the `"
-					+ TypeTools.toString(enumAttribute.fieldType)
-					+ "` value that `"
-					+ side.name
-					+ "` declares, so the transform's function would "
-					+ use
-					+
-					" another type, and WordPressHx does not convert enum attributes in a transform yet (wordpresshx-sdk-065.20). Fix: Remove the transform. This covers every enum attribute of `"
-					+ side.name
-					+ "`, even ones the function does not "
-					+ use
-					+ ", as `EditAttributes.set` refuses them (WPX6106).",
-					entry.pos);
-			}
 		}
 		final type = Context.follow(Context.typeof(transformExpr));
 		// WordPress makes the block from what the function returns (createBlock), which must be attributes.
@@ -385,6 +364,7 @@ class BlockTransforms {
 			otherClass: classPath,
 			block: written,
 			transform: transformExpr,
+			native: EnumAttributeValues.mapped(transformExpr, sourceAttributes, targetAttributes, multi, transformExpr.pos),
 			multi: multi,
 			position: entry.pos
 		};
@@ -456,7 +436,7 @@ class BlockTransforms {
 	public static function native(transform:BlockTransform, name:String):Expr {
 		final named = transform.other;
 		final target = transform.direction == "from" ? name : transform.other;
-		final map = transform.transform;
+		final map = transform.native;
 		return transform.multi ? macro @:pos(transform.position) wordpress.hx.gutenberg.block._internal.StaticBlockRuntime.multiBlockTransform($v{named},
 			$v{target},
 			$map) : macro @:pos(transform.position) wordpress.hx.gutenberg.block._internal.StaticBlockRuntime.blockTransform($v{named}, $v{target}, $map);

@@ -4488,10 +4488,6 @@ Here these are compile errors (`WPX6037`), at the transform or the value:
 - a transform from a block whose attributes include rich text: the editor
   holds rich text as a `RichTextData` value, not the `String` that the class
   declares;
-- a transform from or to a block with an enum attribute: the editor holds it
-  as its `@:wpValue` string, not the enum value that the class declares, so
-  the function would read a string as an enum and write an enum value that
-  WordPress drops after a reload;
 - a function that returns `Null<Target>`: WordPress makes the block from the
   result;
 - a transform from a block that holds inner blocks into one whose edit view
@@ -4527,9 +4523,8 @@ blocks. A block without `transforms` keeps the registration it had.
 
 Limits:
 
-- no transform from a block with a rich-text attribute, or from or to a
-  block with an enum attribute, even one the function does not read
-  (`wordpresshx-sdk-065.20`);
+- no transform from a block with a rich-text attribute, even one the function
+  does not read (`wordpresshx-sdk-065.20`);
 - only `block` transforms between blocks of this plugin: no `raw`,
   `shortcode`, `prefix`, `enter`, `files` or `ungroup` transforms, no
   `isMatch` or `priority`, and no wildcard `*` source;
@@ -4551,7 +4546,7 @@ What checks it: `packages/cli/scripts/test-editor-entry.py` (the
 `registerBlockType` calls of a plugin with `to`, `from` and merging
 transforms against hand-written calls, a block without transforms unchanged,
 no `transforms` in any `block.json`, a dynamic block named by another's
-transforms, a pair whose locked templates fit, and 30 compile errors at
+transforms, a pair whose locked templates fit, and 28 compile errors at
 their positions for the mistakes above) and, in WordPress 7.0, the `supports` lane
 (`scripts/scaffold/test-plugin-block-supports.py`) on static blocks, with
 React's development build and a clean console: a panel with a `to`

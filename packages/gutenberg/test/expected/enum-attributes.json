@@ -1,0 +1,218 @@
+{
+  "note": "Written by hand from test/enum-attributes-fixture and the stored strings of its enums. WordPress stores the strings; a word such as 'warning' in a saved view comes from Haxe code that compared or matched the constructor.",
+  "panelAttributes": {
+    "marks": {
+      "type": "array",
+      "default": [
+        "mark-dot"
+      ]
+    },
+    "title": {
+      "type": "string",
+      "default": "Panel"
+    },
+    "tone": {
+      "type": "string",
+      "enum": [
+        "tone-info",
+        "tone-warning",
+        "tone-danger"
+      ],
+      "default": "tone-info"
+    }
+  },
+  "saved": [
+    {
+      "name": "defaults",
+      "attributes": {},
+      "serialized": "<!-- wp:wordpresshx/panel -->\n<section class=\"wp-block-wordpresshx-panel panel\"><p class=\"panel__state\">Panel: info, ordinary, plain, 0 of 1 stars, dotted</p></section>\n<!-- /wp:wordpresshx/panel -->"
+    },
+    {
+      "name": "each kind of read",
+      "attributes": {
+        "tone": "tone-danger",
+        "marks": [
+          "mark-star",
+          "mark-dot"
+        ],
+        "title": "Fire"
+      },
+      "serialized": "<!-- wp:wordpresshx/panel {\"marks\":[\"mark-star\",\"mark-dot\"],\"title\":\"Fire\",\"tone\":\"tone-danger\"} -->\n<section class=\"wp-block-wordpresshx-panel panel\"><p class=\"panel__state\">Fire: danger, urgent, marked, 1 of 2 stars, dotted</p></section>\n<!-- /wp:wordpresshx/panel -->"
+    },
+    {
+      "name": "second constructor",
+      "attributes": {
+        "tone": "tone-warning",
+        "marks": []
+      },
+      "serialized": "<!-- wp:wordpresshx/panel {\"marks\":[],\"tone\":\"tone-warning\"} -->\n<section class=\"wp-block-wordpresshx-panel panel\"><p class=\"panel__state\">Panel: warning, ordinary, marked, 0 of 0 stars, undotted</p></section>\n<!-- /wp:wordpresshx/panel -->"
+    }
+  ],
+  "unknownValues": [
+    {
+      "name": "a constructor's name is not its string",
+      "attributes": {
+        "tone": "Danger"
+      },
+      "html": "Panel: info, ordinary, plain, 0 of 1 stars, dotted"
+    },
+    {
+      "name": "a value of another version",
+      "attributes": {
+        "tone": "tone-critical",
+        "title": "Later"
+      },
+      "html": "Later: info, ordinary, plain, 0 of 1 stars, dotted"
+    },
+    {
+      "name": "one unknown item gives the whole default",
+      "attributes": {
+        "marks": [
+          "mark-star",
+          "mark-heart"
+        ]
+      },
+      "html": "Panel: info, ordinary, plain, 0 of 1 stars, dotted"
+    },
+    {
+      "name": "another type",
+      "attributes": {
+        "tone": 3,
+        "marks": "mark-star"
+      },
+      "html": "Panel: info, ordinary, plain, 0 of 1 stars, dotted"
+    }
+  ],
+  "parsedUnknown": {
+    "input": "<!-- wp:wordpresshx/panel {\"tone\":\"tone-critical\"} -->\n<section class=\"wp-block-wordpresshx-panel panel\"><p class=\"panel__state\">Panel: info, ordinary, plain, 0 of 1 stars, dotted</p></section>\n<!-- /wp:wordpresshx/panel -->",
+    "tone": "tone-info"
+  },
+  "migrated": [
+    {
+      "name": "loud",
+      "input": "<!-- wp:wordpresshx/panel {\"mood\":\"loud\",\"moods\":[\"loud\",\"calm\"],\"title\":\"Old\"} -->\n<p class=\"wp-block-wordpresshx-panel loud\">Old</p>\n<!-- /wp:wordpresshx/panel -->",
+      "attributes": {
+        "tone": "tone-danger",
+        "marks": [
+          "mark-star",
+          "mark-dot"
+        ],
+        "title": "Old"
+      },
+      "serialized": "<!-- wp:wordpresshx/panel {\"marks\":[\"mark-star\",\"mark-dot\"],\"title\":\"Old\",\"tone\":\"tone-danger\"} -->\n<section class=\"wp-block-wordpresshx-panel panel\"><p class=\"panel__state\">Old: danger, urgent, marked, 1 of 2 stars, dotted</p></section>\n<!-- /wp:wordpresshx/panel -->"
+    },
+    {
+      "name": "old defaults",
+      "input": "<!-- wp:wordpresshx/panel -->\n<p class=\"wp-block-wordpresshx-panel quiet\">Panel</p>\n<!-- /wp:wordpresshx/panel -->",
+      "attributes": {
+        "tone": "tone-info",
+        "marks": [],
+        "title": "Panel"
+      },
+      "serialized": "<!-- wp:wordpresshx/panel {\"marks\":[]} -->\n<section class=\"wp-block-wordpresshx-panel panel\"><p class=\"panel__state\">Panel: info, ordinary, plain, 0 of 0 stars, undotted</p></section>\n<!-- /wp:wordpresshx/panel -->"
+    }
+  ],
+  "edit": {
+    "attributes": {
+      "tone": "tone-danger",
+      "marks": [
+        "mark-dot",
+        "mark-star"
+      ],
+      "label": "Bell"
+    },
+    "text": "Bell alarms",
+    "writes": {
+      "literal": {
+        "tone": "tone-warning",
+        "label": "Literal"
+      },
+      "selector": {
+        "tone": "tone-danger"
+      },
+      "local": {
+        "tone": "tone-info"
+      },
+      "same": {
+        "tone": "tone-danger",
+        "marks": [
+          "mark-dot",
+          "mark-star"
+        ]
+      },
+      "items": {
+        "marks": [
+          "mark-star",
+          "mark-dot"
+        ]
+      },
+      "none": {
+        "marks": []
+      }
+    }
+  },
+  "transforms": [
+    {
+      "name": "one panel to a badge",
+      "from": "wordpresshx/panel",
+      "to": "wordpresshx/badge",
+      "sources": [
+        {
+          "tone": "tone-info",
+          "marks": [
+            "mark-star"
+          ],
+          "title": "Calm"
+        }
+      ],
+      "attributes": {
+        "tone": "tone-warning",
+        "marks": [
+          "mark-star"
+        ],
+        "label": "Calm"
+      }
+    },
+    {
+      "name": "the source's constructor",
+      "from": "wordpresshx/panel",
+      "to": "wordpresshx/badge",
+      "sources": [
+        {
+          "tone": "tone-danger",
+          "title": "Fire"
+        }
+      ],
+      "attributes": {
+        "tone": "tone-danger",
+        "marks": [
+          "mark-dot"
+        ],
+        "label": "Fire"
+      }
+    },
+    {
+      "name": "several badges to a panel",
+      "from": "wordpresshx/badge",
+      "to": "wordpresshx/panel",
+      "sources": [
+        {
+          "tone": "tone-info",
+          "label": "A"
+        },
+        {
+          "tone": "tone-danger",
+          "label": "B"
+        }
+      ],
+      "attributes": {
+        "tone": "tone-danger",
+        "marks": [
+          "mark-dot",
+          "mark-star"
+        ],
+        "title": "A and B"
+      }
+    }
+  ]
+}
