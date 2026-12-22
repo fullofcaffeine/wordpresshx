@@ -126,7 +126,23 @@ expect_compile_failure raw_html_string_return "String should be wordpress.hx.hxx
 expect_compile_failure script_element "WPXHXX2001 <script> is not admitted" "${server_hxx_enable[@]}"
 expect_compile_failure url_from_string "WPXHXX2020 href on <a> is a URL position and accepts ValidatedUrl, found String" "${server_hxx_enable[@]}"
 expect_compile_failure url_literal_scheme 'WPXHXX2021 URL literal "javascript:alert(1)"' "${server_hxx_enable[@]}"
-expect_compile_failure url_literal_backslash "contains whitespace, a control character, or a backslash" "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_backslash 'Main.hx:10: characters 31-46 : WPXHXX2021 URL literal "/\evil.test/" contains \ at byte 2, which esc_url does not keep; write it as %5C' "${server_hxx_enable[@]}"
+# Url.literal applies the run-time rule (UrlRule.PATTERN): esc_url would delete
+# the quote, < or backquote and the %0a or %0D, and a browser decodes &#47;, so
+# each of these would reach the page as //other.test/x or another link.
+expect_compile_failure url_literal_quote 'Main.hx:10: characters 31-49 : WPXHXX2021 URL literal "/"/other.test/x" contains " at byte 2, which esc_url does not keep; write it as %22' "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_less_than 'Main.hx:10: characters 31-48 : WPXHXX2021 URL literal "/</other.test/x" contains < at byte 2, which esc_url does not keep; write it as %3C' "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_backquote 'Main.hx:10: characters 31-48 : WPXHXX2021 URL literal "/`/other.test/x" contains ` at byte 2, which esc_url does not keep; write it as %60' "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_encoded_line_feed 'Main.hx:10: characters 31-50 : WPXHXX2021 URL literal "/%0a/other.test/x" contains %0a at byte 2, an encoded line break that esc_url deletes; remove it' "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_encoded_carriage_return 'Main.hx:10: characters 31-39 : WPXHXX2021 URL literal "/%0D/x" contains %0D at byte 2, an encoded line break that esc_url deletes; remove it' "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_character_reference 'Main.hx:10: characters 31-51 : WPXHXX2021 URL literal "/&#47;other.test/x" contains &# at byte 2, the start of a character reference, which a browser decodes; write the character itself' "${server_hxx_enable[@]}"
+# A line feed written as %0A is refused too, so the fix is to remove it. The
+# message writes the line feed as \x0A, so that it stays on one line.
+expect_compile_failure url_literal_line_feed 'Main.hx:10: characters 31-38 : WPXHXX2021 URL literal "/x\x0Ay" contains the control character U+000A at byte 3, which esc_url does not keep; remove it' "${server_hxx_enable[@]}"
+# "/" and 2,048 times "é" (2 bytes each in UTF-8): 4,097 bytes, but 2,049
+# characters, which is what Haxe counts in a position.
+url_literal_too_long="/$(printf 'é%.0s' $(seq 2048))"
+expect_compile_failure url_literal_too_long "Main.hx:11: characters 25-2076 : WPXHXX2021 URL literal \"${url_literal_too_long}\" is 4097 bytes long, more than the 4096 that the URL rule admits; shorten it" "${server_hxx_enable[@]}"
 expect_compile_failure text_child_type "WPXHXX2040 element text accepts String, Int, ServerMarkup, BlockContent, PostContent, TemplateTagHtml, or KsesHtml<PostContentPolicy>, found wordpress.hx.output.ValidatedUrl" "${server_hxx_enable[@]}"
 expect_compile_failure markup_in_attribute "WPXHXX2030 attribute title accepts String, found wordpress.hx.hxx.ServerMarkup" "${server_hxx_enable[@]}"
 # A block's inner content is written as it is in element text only, and it is
@@ -151,8 +167,11 @@ expect_compile_failure template_tag_html_untyped "reflaxe.php cannot lower trust
 expect_compile_failure template_tag_html_extern_forge "reflaxe.php native global calls used as a value must be declared to return String or a typedef of String, not wordpress.hx.hxx.TemplateTagHtml" "${server_hxx_enable[@]}"
 expect_compile_failure dynamic_boolean_attribute "WPXHXX2031 boolean attribute disabled on <button> accepts only true or false literals" "${server_hxx_enable[@]}"
 expect_compile_failure url_protocol_relative 'WPXHXX2021 URL literal "//evil.test/" for href on <a> must start with' "${server_hxx_enable[@]}"
-expect_compile_failure url_attribute_whitespace 'WPXHXX2021 URL literal " /todos" for href on <a> contains whitespace' "${server_hxx_enable[@]}"
-expect_compile_failure url_attribute_backslash 'for href on <a> contains whitespace, a control character, or a backslash' "${server_hxx_enable[@]}"
+# A literal URL attribute has the rule of Url.literal, and the error is at the
+# value between its quotes. A refused first byte can only be removed: no URL
+# that the rule admits starts with it.
+expect_compile_failure url_attribute_whitespace 'Main.hx:9: characters 19-26 : WPXHXX2021 URL literal " /todos" for href on <a> contains a space at byte 1, which esc_url does not keep; remove it' "${server_hxx_enable[@]}"
+expect_compile_failure url_attribute_backslash 'Main.hx:9: characters 19-31 : WPXHXX2021 URL literal "/\evil.test/" for href on <a> contains \ at byte 2, which esc_url does not keep; write it as %5C' "${server_hxx_enable[@]}"
 expect_compile_failure url_literal_not_literal "WPXHXX2022 Url.literal requires a string literal" "${server_hxx_enable[@]}"
 expect_compile_failure url_literal_interpolated "WPXHXX2022 Url.literal requires a string literal without interpolation" "${server_hxx_enable[@]}"
 expect_compile_failure duplicate_attribute "WPXHXX2012 duplicate attribute class on <div>" "${server_hxx_enable[@]}"
@@ -187,6 +206,19 @@ std_shadow_output="${temporary_root}/positive-std_shadow"
 server_hxx_compile "${fixture_root}/positive/std_shadow" "${std_shadow_output}" "${server_hxx_enable[@]}"
 if grep -rq "Std::string" "${std_shadow_output}" --include='*.php' || ! grep -rq "(string)" "${std_shadow_output}" --include='*.php'; then
 	echo "server HXX Int text used a project class named Std instead of Haxe's Std" >&2
+	exit 1
+fi
+# URLs that the URL rule admits still compile, and reach esc_url as written.
+url_admitted_output="${temporary_root}/positive-url_literal_admitted"
+server_hxx_compile "${fixture_root}/positive/url_literal_admitted" "${url_admitted_output}" "${server_hxx_enable[@]}"
+for admitted_url in "https://example.test/a?b=c#d" "/path" "#top" "HTTP://EXAMPLE.TEST/A" "/a?b=1&c=2&amp;d=%20%0b" "/café/ünïcödé"; do
+	if ! grep -rqF "\\esc_url( '${admitted_url}' )" "${url_admitted_output}" --include='*.php'; then
+		echo "server HXX did not write the admitted URL literal ${admitted_url} through esc_url" >&2
+		exit 1
+	fi
+done
+if ! grep -rqF 'href="/todos?view=all&amp;sort=new#done"' "${url_admitted_output}" --include='*.php'; then
+	echo "server HXX did not write the admitted literal URL attribute" >&2
 	exit 1
 fi
 # A conditional cannot make a String into markup: each branch must be ServerMarkup.

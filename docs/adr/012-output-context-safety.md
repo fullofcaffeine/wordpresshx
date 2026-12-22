@@ -676,7 +676,7 @@ The theme template reader of the amendment above first checked a permalink
 with `Url.literal`'s rule alone, so the same `esc_url` and decoding gap
 applied to a `post_link` filter's result there. It now uses this rule, from
 the same constant. A `Url.literal` value written through `{...}`, which the
-author controls, still has the gap; bead `wordpresshx-g4.10` tracks it.
+author controls, still had the gap; the amendment of 2026-12-21 closes it.
 
 Evidence:
 
@@ -686,8 +686,9 @@ Evidence:
   the host's PHP and in the pinned PHP 7.4 and 8.4 images. For 48 `admin_url`
   results, 4 byte strings (2 that are not UTF-8, and 2 of 2 MB) and 4 values
   that are not strings, the link that reaches `esc_url` must be the result or
-  `""`, as verdicts written by hand say. `Url.literalRejection` must admit
-  every URL that the rule keeps.
+  `""`, as verdicts written by hand say. `Url.literalRejection` must give
+  the same verdicts (since the amendment of 2026-12-21; before it, it had to
+  admit every URL that the rule keeps).
 - `scripts/scaffold/test-plugin-settings.py` checks in WordPress 7.0 that an
   admin notice and a settings page intro link to the plugin's settings pages.
   An `admin_url` filter that returns `javascript:`, `mailto:`, `?page=`,
@@ -704,3 +705,54 @@ Evidence:
   admin footer in server HXX links to the post type's list and to its Add New
   screen, that both links open those screens, and that the Add New link is
   the one WordPress's own list screen writes.
+
+## Amendment 2026-12-21: one URL rule for `Url.literal` and run-time URLs
+
+Bead `wordpresshx-g4.10`. Until now `Url.literal` and a literal URL attribute
+of server HXX had a looser rule than the run-time rule above: a start of
+`https://`, `http://`, a single `/` or `#`, and no ASCII space, control
+character or backslash. So `Url.literal("/\"/other.test/x")` and
+`Url.literal("/%0a/other.test/x")` compiled, and `esc_url` wrote both as
+`href="//other.test/x"`. `/&#47;other.test/x` compiled too, and the browser
+decodes its reference to `/`. The author writes such a literal, so the risk
+was low, but it was a second URL rule, and a weaker one.
+
+Decision: a URL literal must pass the run-time rule. `Url.literalRejection`,
+which `Url.literal` and a literal URL attribute call, matches
+`UrlRule.PATTERN` itself, the pattern that generated PHP gives
+`preg_replace`. PHP's PCRE matches that pattern without the `u` flag, so it
+reads bytes; Haxe's macro interpreter reads characters. So the macro matches
+the UTF-8 bytes of the literal, one character from U+0000 to U+00FF for each
+byte, and the length bound counts bytes, as in PHP. `UrlRule` now builds
+`PATTERN` from two named parts, `MAX_BYTES` and `UNIT` (one admitted byte).
+The generated pattern is the same string as before, so no generated PHP
+changes. The compile error uses those parts to name the first refused byte or
+sequence and one fix, with the existing code `WPXHXX2021`, for example:
+
+```text
+WPXHXX2021 URL literal "/"/other.test/x" contains " at byte 2, which esc_url does not keep; write it as %22
+WPXHXX2021 URL literal "/%0a/other.test/x" contains %0a at byte 2, an encoded line break that esc_url deletes; remove it
+```
+
+A message writes a control character of the literal as `\xNN`, so that it
+stays on one line.
+
+The literal attribute is written with HTML escaping and not through
+`esc_url`, so some bytes that the rule now refuses there, such as `"`, were
+not a risk in it. It has the same rule anyway, so that one rule describes
+every `ValidatedUrl` and every URL that server HXX writes.
+
+Evidence:
+
+- `packages/hxx/scripts/test-server.sh` has compile-negative fixtures for
+  `Url.literal` values with `"`, `<`, a backquote, a backslash, `%0a`, `%0D`,
+  `&#47;`, a line feed, and 4,097 bytes (2,049 characters), and for literal
+  `href` values with a leading space and a backslash. Each must give one
+  error, with the message and position written by hand. A positive fixture
+  compiles `https://example.test/a?b=c#d`, `/path`, `#top`, an upper-case
+  `HTTP://` URL, `&`, `%20` and `%0b`, and characters outside ASCII, and
+  requires each in the PHP, given to `esc_url` as written.
+- `scripts/scaffold/test-theme-url-rule.py` (47 URLs) and
+  `packages/cli/scripts/test-project-api.py` (48 URLs) require
+  `Url.literalRejection` to give the verdicts written by hand for the
+  run-time rule, which the generated PHP must give too.

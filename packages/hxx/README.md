@@ -61,7 +61,7 @@ conversion from `String`; only the compile-time macros create them.
 `BlockContent`, `PostContent` and `TemplateTagHtml` have none either: generated WordPress PHP
 passes them in: a block's render adapter, and a theme's template reader,
 which also makes a `ValidatedUrl` at run time for a post's permalink and the
-home URL, with the run-time rule below.
+home URL, with the URL rule below.
 `Markup.empty()` is markup that renders nothing (an empty
 `ServerMarkup`), for a function that has nothing to show, such as a dynamic
 block's render function. That
@@ -69,20 +69,43 @@ holds for programs reflaxe.php compiles, because reflaxe.php rejects every
 member Haxe marks `:has_untyped`, does not lower unchecked conversions, and
 rejects native extern calls used as values unless they are declared to
 return `String`. Untrusted macros and libraries that replace SDK modules
-are outside the claim (ADR-012). A URL
-literal in a URL attribute or in `Url.literal` must start with `https://`,
-`http://`, a single `/`, or `#`, and must not contain an ASCII space or
-control character (U+0000 to U+0020, U+007F) or a backslash.
+are outside the claim (ADR-012).
+
+Every `ValidatedUrl` passes one URL rule
+(`wordpress.hx.output._internal.UrlRule`; ADR-012, amendments of 2026-12-18
+and 2026-12-21). The URL:
+
+- starts with `https://` or `http://` (in any letter case), a single `/`
+  (not `//`), or `#`;
+- holds only the bytes that WordPress's `esc_url` keeps: letters, digits,
+  `-~+_.?#=!&;,/:%@$|*'()[]`, and every byte from 0x80. So a space, a
+  control character, a backslash, `"`, `<`, `>`, `{`, `}`, `^` and a
+  backquote are refused;
+- holds no `%0a` or `%0d` (in any letter case), which `esc_url` deletes,
+  and no `&#`, which starts a character reference that a browser decodes;
+- is at most 4,096 bytes long.
+
+`esc_url` and the browser cannot turn such a URL into another kind of link.
+Without the rule, `esc_url` deletes the `"` of `/"/other.test/x` and the
+`%0a` of `/%0a/other.test/x`, and the browser decodes the `&#47;` of
+`/&#47;other.test/x`, so each becomes the protocol-relative
+`//other.test/x`.
+
+A URL literal, in `Url.literal` or in a URL attribute, is checked at
+compile time. A refused literal is error `WPXHXX2021` at the literal, which
+names the first refused byte or sequence and one fix:
+
+```text
+WPXHXX2021 URL literal "/"/other.test/x" contains " at byte 2, which esc_url does not keep; write it as %22
+```
 
 Two kinds of `ValidatedUrl` are made at run time, and checked there: the
 URL of one of a plugin's own admin screens, from WordPress's `admin_url()`
 (`SettingsPage.url`, `PostTypes.listUrl` and `PostTypes.newUrl` in the
 WordPressHx project API), and a theme template's permalink and home URL
 (`WordPress.theme`). The generated PHP keeps such a URL only when it passes
-one rule, stricter than `Url.literal`'s, and gives `""` otherwise
-(`wordpress.hx.output._internal.UrlRule`, which `CheckedUrl.of` writes into
-markup and wphx into the theme's reader; ADR-012, amendments of
-2026-12-18).
+the same rule, and gives `""` otherwise (`CheckedUrl.of` writes the rule's
+pattern into markup, and wphx into the theme's reader).
 
 Markup can choose between branches and repeat a body for each item of a
 list:

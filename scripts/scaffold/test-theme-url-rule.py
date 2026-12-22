@@ -8,11 +8,11 @@ rule of `UrlRule.PATTERN`, the rule of the SDK's typed admin URLs too
 (ADR-012, amendments of 2026-12-18). This check runs that PHP, from the
 reviewed golden that scripts/scaffold/test-theme.py requires the build to
 equal, over the URLs and other values below, and requires the verdicts
-written by hand there. The rule is stricter than `Url.literal`'s, so it also
-runs `Url.literalRejection` in the Haxe macro interpreter
-(packages/cli/test/admin-urls/probe/UrlRuleProbe.hx) and requires it to
-admit every URL that the reader keeps. It needs PHP and Haxe, and no
-WordPress.
+written by hand there. `Url.literal` checks a URL literal with the same rule
+at compile time, so it also runs `Url.literalRejection` in the Haxe macro
+interpreter (packages/cli/test/admin-urls/probe/UrlRuleProbe.hx) and
+requires the same verdicts for the URLs that a Haxe string can hold. It
+needs PHP and Haxe, and no WordPress.
 """
 
 from __future__ import annotations
@@ -66,8 +66,8 @@ CASES = [
     ("/x\x00", False),
     ("/x\x1f", False),
     ("/x\x7f", False),
-    # Url.literal admits these, but esc_url deletes a byte such as the quote or the %0a, or the browser decodes the
-    # reference, so that the link would go to //other.test/x. The last is longer than 4,096 bytes.
+    # esc_url deletes a byte such as the quote or the %0a, or the browser decodes the reference, so that the link
+    # would go to //other.test/x. The last is longer than 4,096 bytes.
     ('/"/other.test/x', False),
     ("/%0a/other.test/x", False),
     ("/&#47;other.test/x", False),
@@ -138,11 +138,11 @@ def main() -> None:
         if verdict != written:
             raise SystemExit(f"{name}: written {written}, the reader's PHP {verdict}")
     for (url, kept), verdict in zip(CASES, literal_verdicts):
-        if kept and verdict != "kept":
-            raise SystemExit(f"{url!r}: the reader keeps it, but Url.literal does not")
+        if verdict != ("kept" if kept else "rejected"):
+            raise SystemExit(f"{url[:40]!r}: written {'kept' if kept else 'rejected'}, Url.literal {verdict}")
     print(
         f"theme URL rule: the reader's PHP gives the written verdicts for {len(CASES) + len(BYTE_CASES)} URLs and "
-        f"{len(NOT_STRINGS)} values that are not strings, and Url.literal admits each URL it keeps"
+        f"{len(NOT_STRINGS)} values that are not strings, and Url.literal gives them for the {len(CASES)} URLs"
     )
 
 
