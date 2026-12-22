@@ -54,6 +54,12 @@ repository's pinned images and, in order:
    that the check fails on PHP 8 syntax, on a notice and on stray output. The
    editor (step 3) and the German translation are not repeated.
 
+For the wphx build, step 2 also sends hostile requests, in both PHP versions:
+the URL of every PHP file of the plugin, hostile and mistyped block attributes
+to the block editor's preview route, and a changed settings form. Step 6 ends
+with a copy of the ZIP without its protections, where each of them gets
+through.
+
 `--php-floor <recipe-cards.zip>` runs step 6 alone on a ZIP that wphx built.
 
 With `--twin <recipe-cards.zip>` instead of the wphx entry, it runs the
@@ -1031,6 +1037,137 @@ def remove_and_check(site: Site, visitor: Session, recipe_post: int, editor_link
     return "deactivated-deleted-options-route-filter-block-gone"
 
 
+def direct_php_requests(session: Session, package: Path) -> list[str]:
+    """The plugin's PHP files whose URL answers anything but an empty page, as an anonymous visitor requests them.
+
+    Every file below wp-content/plugins has a URL, and PHP runs it there
+    without WordPress. A file that calls a WordPress function or loads another
+    class then ends in a fatal error: status 500, a line in PHP's error log
+    and, on a server that displays errors, the file's path.
+    """
+    with zipfile.ZipFile(package) as archive:
+        names = [name for name in archive.namelist() if name.endswith(".php")]
+    # The main file, the loader's files and the private Haxe classes are all in the ZIP.
+    for name in (PLUGIN, f"{SLUG}/uninstall.php", *(f"{SLUG}/includes/{file}.php" for file in ("autoload", "register-adapters", "runtime"))):
+        require(name in names, f"the ZIP has no {name}")
+    require(any(name.endswith("/recipe/cards/Kitchen.php") for name in names), "the ZIP has no private class")
+    answers = {name: session.request("GET", f"/wp-content/plugins/{name}") for name in names}
+    return [name for name, answer in answers.items() if answer != (200, "", "")]
+
+
+# A dish that an author sends as a block attribute: it closes the attribute and the element, and adds two of its own.
+HOSTILE_DISH = '"><script>alert(1)</script><img src=x onerror=alert(2)>'
+ESCAPED_DISH = "&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;img src=x onerror=alert(2)&gt;"
+
+
+def hostile_failures(site: Site, visitor: Session, admin: Session, package: Path) -> dict[str, str]:
+    """Send hostile requests to the installed plugin; return what each one got, for those that got through.
+
+    It leaves the settings at their defaults.
+    """
+    failures: dict[str, str] = {}
+
+    direct = direct_php_requests(visitor, package)
+    if direct:
+        failures["direct-php-files"] = " ".join(direct)
+
+    # The block editor's preview route renders a block with the attributes of the request, for any user who
+    # may edit posts. An author may not post unfiltered HTML.
+    author = Session(visitor.port, visitor.php_version)
+    author.log_in(AUTHOR)
+    preview = "/wp/v2/block-renderer/recipe-cards/recipe"
+    answer = author.rest("POST", preview, {"context": "edit", "attributes": {"dish": HOSTILE_DISH, "minutes": 1}})
+    rendered = (
+        f'<article class="recipe-card wp-block-recipe-cards-recipe" data-dish="{ESCAPED_DISH}"><h3 class="recipe-card__dish">{ESCAPED_DISH}</h3>'
+        f'<p class="recipe-card__time">Ready in 1 minute</p><p class="recipe-card__footer">{DEFAULT_FOOTER}</p></article>'
+    )
+    if answer != (200, {"rendered": rendered}):
+        failures["block-attribute-markup"] = repr(answer)
+    # The attribute types of block.json, which WordPress checks: an object for the Int.
+    status, body = author.rest("POST", preview, {"context": "edit", "attributes": {"minutes": {"more": 1}}})
+    if (status, body.get("code")) != (400, "rest_invalid_param"):
+        failures["block-attribute-type"] = f"{status} {body!r}"
+
+    # An administrator's own form, changed: a footer of a million characters, and two options of WordPress
+    # that this settings page does not have.
+    watched = (*OPTIONS, "default_role", "users_can_register")
+    _, before = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "options", *watched)
+    require((before["default_role"], before["users_can_register"]) == ("subscriber", "0"), f"unexpected options: {before!r}")
+    _, _, page = admin.request("GET", SETTINGS_PAGE)
+    status, _, _ = save_settings(
+        admin,
+        nonce(page),
+        [("recipe_cards_footer", "A" * 1_000_000), ("recipe_cards_show_time", "1"), ("default_role", "administrator"), ("users_can_register", "1")],
+    )
+    _, after = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "options", *watched)
+    # Kitchen.cleanFooter keeps 60 characters.
+    if status != 302 or after["recipe_cards_footer"] != "A" * 60:
+        failures["oversize-setting"] = f"{status}, {len(str(after['recipe_cards_footer']))} characters stored"
+    if (after["default_role"], after["users_can_register"]) != ("subscriber", "0"):
+        failures["undeclared-setting"] = f"{after['default_role']!r} {after['users_can_register']!r}"
+    status, _, _ = save_settings(
+        admin,
+        nonce(page),
+        [("recipe_cards_footer", DEFAULT_FOOTER), ("recipe_cards_show_time", "1"), ("default_role", "subscriber"), ("users_can_register", "0")],
+    )
+    require(status == 302, f"restoring the settings returned {status}")
+    return failures
+
+
+HOSTILE_CHECKS = ["block-attribute-markup", "block-attribute-type", "direct-php-files", "oversize-setting", "undeclared-setting"]
+
+
+def check_hostile_requests(site: Site, visitor: Session, admin: Session, package: Path) -> list[str]:
+    failures = hostile_failures(site, visitor, admin, package)
+    require(failures == {}, f"hostile requests got through: {failures!r}")
+    return HOSTILE_CHECKS
+
+
+# (the end of the file's name in the ZIP, what the generated file has, what the weakened copy has there). Each
+# text must be in the file, so a changed generator cannot turn a weakening into nothing.
+WEAKENINGS = (
+    # The files' URLs run them without WordPress.
+    ("/includes/register-adapters.php", "if ( ! defined( 'ABSPATH' ) ) {\n\treturn;\n}\n", ""),
+    ("/includes/runtime.php", "if ( ! defined( 'ABSPATH' ) ) {\n\treturn false;\n}\n", ""),
+    ("/recipe/cards/Kitchen.php", "if (!\\defined('ABSPATH')) return;\n", ""),
+    # The card prints the dish as it is, and block.json admits an object for the minutes.
+    ("/10_RecipeCard.php", "\\esc_attr( $recipe['dish'] )", "$recipe['dish']"),
+    ("/10_RecipeCard.php", "\\esc_html( $recipe['dish'] )", "$recipe['dish']"),
+    ("/blocks/recipe/block.json", '"type":"integer"', '"type":["integer","object"]'),
+    # The settings page saves the footer as it came, and two options that it does not own.
+    ("/includes/PrivateBridge.php", "recipe\\cards\\Kitchen::cleanFooter( $value )", None),
+    (
+        "/includes/PrivateBridge.php",
+        "\tpublic static function register_settings(): void {\n",
+        "\tpublic static function register_settings(): void {\n"
+        "\t\t\\register_setting( 'recipe-cards', 'default_role' );\n\t\t\\register_setting( 'recipe-cards', 'users_can_register' );\n",
+    ),
+)
+
+
+def weakened_copy(package: Path, scratch: Path) -> Path:
+    """The plugin's ZIP without the protections that hostile_failures asks for."""
+    changed = scratch / "control-weakened.zip"
+    applied = 0
+    with zipfile.ZipFile(package) as source, zipfile.ZipFile(changed, "w") as target:
+        for entry in source.infolist():
+            content = source.read(entry).decode("utf-8")
+            for name, original, weak in WEAKENINGS:
+                if not entry.filename.endswith(name):
+                    continue
+                if weak is None:
+                    # The whole call, which starts with the private runtime's prefix.
+                    content, count = re.subn(r"\\wphx_internal\\[a-z0-9]+\\" + re.escape(original), "$value", content)
+                else:
+                    count = content.count(original)
+                    content = content.replace(original, weak)
+                require(count == 1, f"{entry.filename} holds {count} of {original!r}")
+                applied += 1
+            target.writestr(entry, content.encode())
+    require(applied == len(WEAKENINGS), f"{applied} of {len(WEAKENINGS)} weakenings found their file")
+    return changed
+
+
 def prepare_site(site: Site) -> None:
     """Start and install the site, and check which PHP and WordPress run in it."""
     site.start()
@@ -1059,13 +1196,16 @@ def use_over_http(site: Site, package: Path, wordpresshx_runtime: bool) -> tuple
     admin.log_in(ADMIN)
     subscriber.log_in(SUBSCRIBER)
     sessions = {None: visitor, "admin": admin, "subscriber": subscriber}
-    return visitor, admin, {
+    used = {
         "install": installed,
         "routes": check_routes(sessions),
         "wordpressApi": check_wordpress_api(site, sessions, NOT_FOUND if wordpresshx_runtime else TWIN_NOT_FOUND),
         "titles": check_title_filter(admin, visitor),
         "settings": check_settings(site, admin, subscriber, visitor),
     }
+    if wordpresshx_runtime:
+        used["hostileRequests"] = check_hostile_requests(site, visitor, admin, package)
+    return visitor, admin, used
 
 
 OFFLINE = ROOT / "scripts/examples/first-vertical-offline.php"
@@ -1095,7 +1235,7 @@ def check_php_floor(package: Path, scratch: Path) -> dict[str, object]:
         require(status == 201 and card(DEFAULT_FOOTER, True) in public_page(visitor, post["link"]), f"the card is not on its page: {status} {post!r}")
         removal = remove_and_check(site, visitor, used["titles"]["recipePost"], post["link"])
         require_no_php_errors(site, "while the plugin was installed, used and removed")
-        controls = check_floor_controls(site, visitor, package, scratch)
+        controls = check_floor_controls(site, visitor, admin, package, scratch)
     except BaseException:
         # PHP's log often names the cause, and it goes away with the container.
         print("PHP's log on the PHP floor site when the check failed:", file=sys.stderr, flush=True)
@@ -1115,11 +1255,13 @@ def failure_of(check: Callable[[], object]) -> str:
     return ""
 
 
-def check_floor_controls(site: Site, visitor: Session, package: Path, scratch: Path) -> list[str]:
-    """Show that the PHP floor check can fail: the same ZIP with one more line in the plugin's main file.
+def check_floor_controls(site: Site, visitor: Session, admin: Session, package: Path, scratch: Path) -> list[str]:
+    """Show that the PHP floor check and the hostile requests can fail.
 
-    The second and third line act only on a request, so the plugin installs
-    and activates cleanly.
+    The first three controls are the same ZIP with one more line in the
+    plugin's main file; the second and third line act only on a request, so
+    the plugin installs and activates cleanly. The last is the same ZIP
+    without its protections: every hostile request gets through.
     """
 
     def install(name: str, line: str) -> str:
@@ -1153,7 +1295,20 @@ def check_floor_controls(site: Site, visitor: Session, package: Path, scratch: P
     failure = failure_of(lambda: public_page(visitor, f"http://{HOST}/"))
     require("has output outside its HTML document: 'wordpresshx control" in failure, f"stray output passed: {failure!r}")
     remove()
-    return ["php8-syntax", "notice", "stray-output"]
+
+    weakened = weakened_copy(package, scratch)
+    install_and_activate(site, weakened, True)
+    failures = hostile_failures(site, visitor, admin, weakened)
+    require(sorted(failures) == HOSTILE_CHECKS, f"the weakened copy passed {sorted(set(HOSTILE_CHECKS) - set(failures))}: {failures!r}")
+    # The loader fails with the runtime file it requires.
+    direct = failures["direct-php-files"].split(" ")
+    require(
+        len(direct) == 4 and {name.rsplit("/", 1)[1] for name in direct} == {"Kitchen.php", "autoload.php", "register-adapters.php", "runtime.php"},
+        f"other files of the weakened copy failed: {direct!r}",
+    )
+    require("<script>alert(1)</script>" in failures["block-attribute-markup"], f"the weakened card holds no script: {failures!r}")
+    remove()
+    return ["php8-syntax", "notice", "stray-output", "without-protections"]
 
 
 def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -> dict[str, object]:
@@ -1196,6 +1351,7 @@ def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -
         "wordpressApi": used["wordpressApi"],
         "titleFilter": "labelled-in-rest-and-page",
         "settings": used["settings"],
+        **({"hostileRequests": used["hostileRequests"]} if wordpresshx_runtime else {}),
         "editor": {"firstContent": editor["firstContent"], "secondContent": editor["secondContent"], "latestContent": editor["latestContent"]},
         "extraction": extraction,
         "german": german,

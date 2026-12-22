@@ -342,7 +342,7 @@ class PluginPrivateRuntimeCompiler {
 			}
 			validateDeclaration(file, className);
 			classmap.set(className, file.relativePath);
-			packaged.push(file);
+			packaged.push(stopWithoutWordPress(file, className));
 		}
 		var callbacksObserved = true;
 		for (relative in callbackFiles.keys()) {
@@ -608,6 +608,32 @@ class PluginPrivateRuntimeCompiler {
 			|| !new EReg("\\b(?:class|interface|trait)\\s+" + name + "\\b", "").match(file.source)) {
 			invalid("stock Haxe file does not declare its path-derived private class: " + file.relativePath);
 		}
+	}
+
+	/**
+		The class file with a line that ends it when WordPress is not loaded.
+		Every file of a plugin has a URL. A stock Haxe class file calls
+		`Boot::registerClass` when it loads, so a request for its URL ended in
+		a fatal error, whose message names the file's path on the server and
+		which adds a line to the PHP error log. The line takes the place of
+		the empty one after the namespace, so the file's other lines keep
+		their numbers. The polyfill file only defines functions, and its
+		bytes must be the same in every plugin, so it stays as it is.
+	**/
+	static function stopWithoutWordPress(file:PluginStockPhpFile, className:String):PluginStockPhpFile {
+		final declaration = "namespace " + className.substr(0, className.lastIndexOf("\\")) + ";\n";
+		final parts = file.source.split(declaration + "\n");
+		if (parts.length != 2) {
+			invalid("stock Haxe file has no empty line after its namespace: " + file.relativePath);
+		}
+		final source = parts.join(declaration + "if (!\\defined('ABSPATH')) return;\n");
+		final bytes = Buffer.from(source, "utf8");
+		return {
+			relativePath: file.relativePath,
+			source: source,
+			sha256: wordpresshx.cli.ownership.OwnershipJson.digest(bytes),
+			sizeBytes: bytes.length
+		};
 	}
 
 	static function validateReferences(file:PluginStockPhpFile, identity:PluginPrivateRuntimeIdentity, classmap:Map<String, String>):Void {

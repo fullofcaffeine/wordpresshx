@@ -275,6 +275,7 @@ def check_goldens(plugin: Path) -> None:
     registrations = (plugin / "includes/register-adapters.php").read_text()
     assert registrations == (
         "<?php\n\ndeclare(strict_types=1);\n\n"
+        "if ( ! defined( 'ABSPATH' ) ) {\n\treturn;\n}\n"
         "\\add_filter( 'the_title', array( \\Typed\\News\\PrivateBridge::class, 'decorate' ), 10, 2 );\n"
     ), registrations
 

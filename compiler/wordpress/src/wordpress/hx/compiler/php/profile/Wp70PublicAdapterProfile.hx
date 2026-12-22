@@ -163,8 +163,11 @@ class Wp70PublicAdapterProfile {
 		return body;
 	}
 
+	/** The hook registrations. A request for the file's own URL loads no WordPress, so it ends before the first one. **/
 	static function registrationStatements(plan:WordPressPublicAdapterPlan):Array<PhpStmt> {
-		final statements:Array<PhpStmt> = [];
+		final statements:Array<PhpStmt> = [
+			PhpIf(PhpNot(PhpFunctionCall("defined", [PhpString("ABSPATH")])), [PhpReturnVoid])
+		];
 		for (hook in plan.hooks) {
 			final registration = hook.kind == Action ? "\\add_action" : "\\add_filter";
 			statements.push(PhpExprStmt(PhpFunctionCall(registration, [

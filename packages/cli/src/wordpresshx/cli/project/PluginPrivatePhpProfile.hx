@@ -238,7 +238,8 @@ class PluginPrivatePhpProfile {
 		require: it checks that the private runtime can run on this site,
 		then defines the polyfills, keeps WordPress's error handling, and
 		registers the class map, and returns true. It defines and registers
-		nothing, and returns false, when the runtime cannot start. It
+		nothing, and returns false, when the runtime cannot start, and when a
+		visitor requests its URL, or the loader's, without WordPress. It
 		registers no hook of the plugin, so `uninstall.php` can call the
 		plugin's uninstall callback without loading the rest of the plugin.
 	**/
@@ -259,7 +260,9 @@ class PluginPrivatePhpProfile {
 			])),
 			PhpReturn(PhpBool(false))
 		];
-		final statements:Array<PhpStmt> = requireRuntimeEnvironment(plan).concat([
+		final statements:Array<PhpStmt> = [
+			PhpIf(PhpNot(PhpFunctionCall("defined", [PhpString("ABSPATH")])), [PhpReturn(PhpBool(false))])
+		].concat(requireRuntimeEnvironment(plan)).concat([
 			PhpLocal("polyfill_sha256", PhpString(runtime.polyfillSha256)),
 			PhpLocal("owned_polyfill", PhpBinop(".", PhpMagicConst("__DIR__"), PhpString("/../private/wordpresshx/runtime/" + requiredPolyfillPath(runtime)))),
 			PhpLocal("owned_polyfill_sha256",

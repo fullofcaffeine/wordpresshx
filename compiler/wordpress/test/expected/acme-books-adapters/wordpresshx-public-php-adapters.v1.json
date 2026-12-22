@@ -156,8 +156,8 @@
       "declarations": [],
       "classification": "public-native",
       "path": "includes/register-adapters.php",
-      "sha256": "facdef81121c9f8d27b9ea079131778268addc2a49e53691f3605636804fd307",
-      "bytes": 439
+      "sha256": "175a6fdf93c104956ae48150267225a059d533dc2e9957a7efe65cd954703e71",
+      "bytes": 482
     }
   ],
   "restRoutes": [

@@ -439,6 +439,7 @@ EXPECTED_RENDER_METHOD = (
 EXPECTED_REGISTRATIONS = (
     "<?php\n\n"
     "declare(strict_types=1);\n\n"
+    "if ( ! defined( 'ABSPATH' ) ) {\n\treturn;\n}\n"
     "\\add_filter( 'the_title', array( \\Greeting\\Settings\\PrivateBridge::class, 'shoutTitle' ), 10, 1 );\n"
     "\\add_action( 'admin_menu', array( \\Greeting\\Settings\\PrivateBridge::class, 'noteMenu' ), 10, 1 );\n"
     "\\add_action( 'init', array( \\Greeting\\Settings\\PrivateBridge::class, 'noteSettings' ), 10, 0 );\n"

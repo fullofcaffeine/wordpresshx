@@ -461,7 +461,11 @@ installs the same ZIP in WordPress 7.0 on PHP 7.4.33, the PHP floor of the
 generated header, repeats the checks over HTTP and the removal there, and
 fails on any message in PHP's log or output outside a page; three changed
 copies of the ZIP show that it does fail. The editor and the translation are
-not repeated on PHP 7.4. `python3 scripts/examples/test-first-vertical.py
+not repeated on PHP 7.4. On both PHP versions it also sends hostile requests:
+the URL of each PHP file of the plugin, hostile and mistyped block attributes,
+and a changed settings form. On PHP 7.4 a copy of the ZIP without the
+protections shows that each of these checks fails. `SECURITY.md` lists which
+test covers each trust boundary. `python3 scripts/examples/test-first-vertical.py
 --php-floor <recipe-cards.zip>` runs only that part.
 `bash scripts/examples/test-quick-start.sh` runs the root README's quick start
 on the same example: the documented CLI build and `npm link`, `wphx build`,
