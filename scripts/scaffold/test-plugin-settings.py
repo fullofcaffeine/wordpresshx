@@ -75,6 +75,7 @@ from __future__ import annotations
 import http.client
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -89,6 +90,8 @@ error_probe = import_module("error_probe")
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_FILE = ROOT / "docker/wordpress/compose.yml"
+PLAYWRIGHT_IMAGE = "mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d"
+NODE_MODULES = ROOT / "packages/gutenberg/build-tooling/node_modules"
 SLUG = "greeting-settings"
 PAGE = f"/wp-admin/options-general.php?page={SLUG}"
 ADMIN = ("wordpresshx_admin", "wordpresshx-test-only")
@@ -1291,6 +1294,28 @@ class Browser:
             raise SystemExit(f"{user[0]} could not log in: {status}")
 
 
+def run_playwright(site: WordPressSite, scratch: Path, script: str, *arguments: str) -> None:
+    """Run scripts/scaffold/<script> in the pinned Playwright image, on the site's network."""
+    tooling = scratch / "tooling"
+    tooling.mkdir()
+    for source in (SCRIPT_DIRECTORY / script, ROOT / "scripts/testing/accessibility.mjs"):
+        shutil.copyfile(source, tooling / source.name)
+    network = f"{site.compose[site.compose.index('--project-name') + 1]}_default"
+    result = subprocess.run(
+        [
+            "docker", "run", "--rm", "--network", network, "--ipc=host",
+            "--mount", f"type=bind,src={tooling},dst=/work/tooling,readonly",
+            "--mount", f"type=bind,src={NODE_MODULES},dst=/work/node_modules,readonly",
+            "-w", "/work/tooling", PLAYWRIGHT_IMAGE,
+            "node", script, *arguments,
+        ],
+        stdout=sys.stderr,
+        stderr=sys.stderr,
+        check=False,
+    )  # fmt: skip
+    require(result.returncode == 0, f"{script} exited {result.returncode} (137 means the container was killed)")
+
+
 def nonce(page: str) -> str:
     match = re.search(r'name="_wpnonce" value="([0-9a-f]+)"', page)
     if match is None:
@@ -1734,6 +1759,13 @@ def exercise(site: WordPressSite, plugin: Path, scratch: Path) -> dict[str, obje
         f"text update outside the admin: {outside!r}",
     )
 
+    # The same page in Chromium, with the keyboard alone.
+    run_playwright(site, scratch, "plugin-settings-playwright.mjs", "http://wordpresshx.test" + PAGE)
+    require(
+        stored() == {"greeting_settings_text": "Good morning", "greeting_settings_shout": ""},
+        f"the keyboard stored {stored()!r}",
+    )
+
     # Values of another PHP type, stored without the sanitize callbacks: an
     # array for the text and "yes" for the checkbox. Each reader gets the
     # declared default, "Hello" and a checked box, and no strictly typed Haxe
@@ -1785,6 +1817,7 @@ def exercise(site: WordPressSite, plugin: Path, scratch: Path) -> dict[str, obje
             "admin-notices-show-saved-settings",
             "admin-notices-escape-hostile-value",
             "admin-notice-capability-refuses-subscriber",
+            "keyboard-and-axe-in-chromium",
             "typed-admin-links-in-notice-and-intro",
             "admin-url-filter-result-checked",
             "typed-admin-links-below-blog-subdirectory-resolve",

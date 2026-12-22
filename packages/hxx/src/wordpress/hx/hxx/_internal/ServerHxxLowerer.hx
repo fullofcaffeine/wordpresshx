@@ -343,11 +343,17 @@ class ServerHxxLowerer {
 					TypedForm.check(source, OutputBrand.parameters(action.t)[0]);
 					actionFields(action);
 				}
+				if (name == "form") {
+					AccessibleNames.requireLabels(source.children);
+				}
 				children(source.children);
 				emit(StaticMarkup("</" + name + ">"));
 			case VoidElement:
 				if (hasContent(source.children)) {
 					fail('WPXHXX2002 <$name> is a void element and cannot have children', source.name.pos);
+				}
+				if (name == "img") {
+					AccessibleNames.requireAlt(source);
 				}
 				emit(StaticMarkup("<" + name));
 				attributes(name, source.attributes);

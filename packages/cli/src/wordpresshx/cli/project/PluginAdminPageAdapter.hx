@@ -176,9 +176,16 @@ class PluginAdminPageAdapter {
 		return new PhpMethod(PhpPublic, true, false, id(name), [], PluginPhpTarget.source(page.location), PhpVoidType, body);
 	}
 
-	/** Show the answer that this user's last action left for the page, once. The message is text, escaped here. */
+	/**
+		Show the answer that this user's last action left for the page, once.
+		The message is text, escaped here. `wp_admin_notice()` gives a notice
+		no role, so a screen reader would say nothing about the answer; `alert`
+		interrupts what it reads, and `status` waits for a pause.
+	**/
 	static function notice(page:PluginAdminPage):Array<PhpStmt> {
 		final part = (key:String) -> PhpArrayRead(PhpVar(RESULT), PhpString(key));
+		final interrupts = PhpBinop("||", PhpBinop("===", PhpString("error"), part("type")), PhpBinop("===", PhpString("warning"), part("type")));
+		final role = PhpParenthesized(PhpTernary(interrupts, PhpString("alert"), PhpString("status")));
 		return [
 			PhpLocal(RESULT, PhpFunctionCall("\\get_transient", [resultKey(page)])),
 			PhpIf(all([
@@ -189,7 +196,11 @@ class PluginAdminPageAdapter {
 				PhpExprStmt(PhpFunctionCall("\\delete_transient", [resultKey(page)])),
 				PhpExprStmt(PhpFunctionCall("\\wp_admin_notice", [
 					PhpFunctionCall("\\esc_html", [part("message")]),
-					PhpLongArray([entry("type", part("type")), entry("dismissible", PhpBool(true))])
+					PhpLongArray([
+						entry("type", part("type")),
+						entry("dismissible", PhpBool(true)),
+						entry("attributes", PhpLongArray([entry("role", role)]))
+					])
 				]))
 			])
 		];
