@@ -176,6 +176,8 @@ class PhpPrinter {
 				+ "}";
 			case PhpAssign(target, value):
 				prefix + printExpr(target, depth) + " = " + printExpr(value, depth) + ";";
+			case PhpAppendText(target, value):
+				prefix + printExpr(target, depth) + " .= " + printExpr(value, depth) + ";";
 			case PhpListAssign(names, value):
 				prefix
 				+ "list( "
@@ -484,6 +486,7 @@ class PhpPrinter {
 			case PhpAssignExpr(target, value):
 				printExpr(target, depth) + " = " + printExpr(value, depth);
 			case PhpPostDecrement(target): printExpr(target, depth) + "--";
+			case PhpPreIncrement(target): "++" + printExpr(target, depth);
 			case PhpStaticClosure(parameters, body): printStaticClosure(parameters, body, depth);
 			case PhpClosure(parameters, captures, body, isStatic, returnType):
 				printClosure(parameters, captures, body, isStatic, returnType, depth);
@@ -536,7 +539,7 @@ class PhpPrinter {
 	static function bindingPower(expr:PhpExpr):Int {
 		return switch (expr) {
 			case PhpBinop(op, _, _): binaryPower(op);
-			case PhpNegate(_), PhpCastArray(_), PhpCastBool(_), PhpCastInt(_), PhpCastString(_), PhpPostDecrement(_): PREFIX_POWER;
+			case PhpNegate(_), PhpCastArray(_), PhpCastBool(_), PhpCastInt(_), PhpCastString(_), PhpPostDecrement(_), PhpPreIncrement(_): PREFIX_POWER;
 			case PhpInstanceOf(_, _): INSTANCEOF_POWER;
 			case PhpNot(_): NOT_POWER;
 			case PhpNullCoalesce(_, _): NULL_COALESCE_POWER;
@@ -945,8 +948,8 @@ class PhpPrinter {
 					hasCommented);
 			case PhpObjectProperty(target, _) | PhpCallableArray(target, _): hasCommented(target);
 			case PhpDynamicObjectProperty(target, property): hasCommented(target) || hasCommented(property);
-			case PhpRequire(inner, _) | PhpParenthesized(inner) | PhpInstanceOf(inner, _) | PhpPostDecrement(inner) | PhpReference(inner) | PhpNot(inner) |
-				PhpNegate(inner) | PhpCastArray(inner) | PhpCastBool(inner) | PhpCastInt(inner) | PhpCastString(inner):
+			case PhpRequire(inner, _) | PhpParenthesized(inner) | PhpInstanceOf(inner, _) | PhpPostDecrement(inner) | PhpPreIncrement(inner) |
+				PhpReference(inner) | PhpNot(inner) | PhpNegate(inner) | PhpCastArray(inner) | PhpCastBool(inner) | PhpCastInt(inner) | PhpCastString(inner):
 				hasCommented(inner);
 			case PhpBinop(_, left, right) | PhpNullCoalesce(left, right) | PhpAssignExpr(left, right): hasCommented(left) || hasCommented(right);
 			case PhpTernary(condition, ifTrue, ifFalse): hasCommented(condition) || hasCommented(ifTrue) || hasCommented(ifFalse);

@@ -131,6 +131,10 @@ class PrinterTest {
 			"try/catch");
 		assertEquals("list( $left, $right ) = $pair;", printer.printStatement(PhpListAssign(["left", "right"], PhpVar("pair"))), "list assignment");
 		assertEquals("while ( $ready ) {\n\tbreak;\n}", printer.printStatement(PhpWhile(PhpVar("ready"), [PhpBreak])), "while loop");
+		assertEquals("for ( $index = 0; $index < $count; ++$index ) {\n\t$text .= $index;\n}",
+			printer.printStatement(PhpFor(PhpAssignExpr(PhpVar("index"), PhpInt(0)), PhpBinop("<", PhpVar("index"), PhpVar("count")),
+				PhpPreIncrement(PhpVar("index")), [PhpAppendText(PhpVar("text"), PhpVar("index"))])),
+			"for loop that appends text");
 		assertEquals("\t/* translators: %1$s is a book title. */", printer.printStatement(PhpComment("translators: %1$s is a book title."), 1),
 			"extractor-visible comment");
 	}

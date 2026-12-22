@@ -261,6 +261,13 @@
     },
     {
       "category": "control-flow",
+      "evidence": "bash compiler/reflaxe.php/scripts/test-differential.sh",
+      "id": "control.for-int-range",
+      "owner": "reflaxe.php-runtime-semantics",
+      "state": "admitted"
+    },
+    {
+      "category": "control-flow",
       "evidence": "bash compiler/reflaxe.php/scripts/test-semantic-matrix.sh",
       "id": "control.if-else",
       "owner": "reflaxe.php-runtime-semantics",
@@ -319,6 +326,20 @@
       "category": "control-flow",
       "evidence": "bash compiler/reflaxe.php/scripts/test-semantic-matrix.sh",
       "id": "control.int-less-than",
+      "owner": "reflaxe.php-runtime-semantics",
+      "state": "admitted"
+    },
+    {
+      "category": "control-flow",
+      "evidence": "bash compiler/reflaxe.php/scripts/test-differential.sh",
+      "id": "control.string-and-bool-assignment",
+      "owner": "reflaxe.php-runtime-semantics",
+      "state": "admitted"
+    },
+    {
+      "category": "control-flow",
+      "evidence": "bash compiler/reflaxe.php/scripts/test-differential.sh",
+      "id": "control.switch",
       "owner": "reflaxe.php-runtime-semantics",
       "state": "admitted"
     },
@@ -499,6 +520,13 @@
     },
     {
       "category": "numeric",
+      "evidence": "bash compiler/reflaxe.php/scripts/test-differential.sh",
+      "id": "numeric.int-increment-value",
+      "owner": "reflaxe.php-runtime-semantics",
+      "state": "admitted"
+    },
+    {
+      "category": "numeric",
       "evidence": "bash compiler/reflaxe.php/scripts/test-semantic-matrix.sh",
       "id": "numeric.int-literal",
       "owner": "reflaxe.php-runtime-semantics",
@@ -620,6 +648,13 @@
       "category": "string-unicode",
       "evidence": "bash compiler/reflaxe.php/scripts/test-semantic-matrix.sh",
       "id": "string.concat-exact-operands",
+      "owner": "reflaxe.php-runtime-semantics",
+      "state": "admitted"
+    },
+    {
+      "category": "string-unicode",
+      "evidence": "bash compiler/reflaxe.php/scripts/test-differential.sh",
+      "id": "string.concat-int",
       "owner": "reflaxe.php-runtime-semantics",
       "state": "admitted"
     },
@@ -771,10 +806,10 @@
   },
   "status": "incremental-runtime-semantics-hosted-pending",
   "summary": {
-    "capabilityCount": 107,
+    "capabilityCount": 112,
     "categoryCount": 13,
     "stateCounts": {
-      "admitted": 93,
+      "admitted": 98,
       "unsupported-owned": 7,
       "unverified-owned": 7
     }

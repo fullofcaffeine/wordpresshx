@@ -47,6 +47,7 @@ enum PhpExpr {
 	PhpTernary(condition:PhpExpr, ifTrue:PhpExpr, ifFalse:PhpExpr);
 	PhpAssignExpr(target:PhpExpr, value:PhpExpr);
 	PhpPostDecrement(target:PhpExpr);
+	PhpPreIncrement(target:PhpExpr);
 	PhpStaticClosure(parameters:Array<String>, body:Array<PhpStmt>);
 	PhpClosure(parameters:Array<PhpParameter>, captures:Array<PhpClosureCapture>, body:Array<PhpStmt>, isStatic:Bool, returnType:Null<PhpType>);
 	PhpReference(expr:PhpExpr);

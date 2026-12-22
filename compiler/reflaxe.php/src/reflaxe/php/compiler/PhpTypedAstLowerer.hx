@@ -2,7 +2,9 @@ package reflaxe.php.compiler;
 
 #if macro
 import haxe.macro.Context;
+import haxe.macro.Expr.Binop;
 import haxe.macro.Expr.Position;
+import haxe.macro.Expr.Unop;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
@@ -12,6 +14,7 @@ import reflaxe.php.compiler.PhpHaxeTypes.PhpHaxeType;
 import reflaxe.php.compiler.PhpHaxeTypes.PhpRecordField;
 import reflaxe.php.compiler.PhpHaxeTypes.PhpRecordFieldType;
 import reflaxe.php.compiler.PhpHaxeTypes.PhpRecordType;
+import reflaxe.php.compiler.PhpRangeLoopShape.PhpRangeLoop;
 import reflaxe.php.compiler.PhpSemanticCapabilities.PhpSemanticCapabilityId;
 import reflaxe.php.ir.PhpArrayEntry;
 import reflaxe.php.ir.PhpClass;
@@ -31,6 +34,7 @@ import reflaxe.php.ir.PhpStmt;
 import reflaxe.php.ir.PhpType;
 import reflaxe.php.ir.PhpVisibility;
 
+using Lambda;
 using reflaxe.helpers.ClassFieldHelper;
 
 private enum ConstantIntOperation {
@@ -102,6 +106,29 @@ class PhpTypedAstLowerer {
 	var methodLocalNames:Map<String, Bool>;
 	var methodTryCount:Int;
 
+	// Every name the method's code uses, in any scope, and the names already
+	// given to locals the compiler adds, so that none of them clash.
+	var methodNames:Map<String, Bool>;
+
+	// The locals (by id) that code anywhere in the method assigns again.
+	var changedLocals:Map<Int, Bool>;
+
+	// The PHP value of each local Haxe's typer makes itself, all of them named
+	// "`" (see HAXE_LOCAL), such as the subject of a switch.
+	var haxeLocals:Map<Int, PhpExpr>;
+
+	// The value of each `count++` in the expression being lowered, by local id.
+	// orderChanges fills it and writes the change as a statement of its own.
+	var changeValues:Map<Int, PhpExpr>;
+
+	// The number of elements of each Array<Int> local, by local id.
+	var intArrayLengths:Map<Int, Int>;
+
+	// How often each statement ID occurs in the class: Haxe copies the default
+	// of a switch over two values into several branches, and the body of an
+	// inline method into each caller.
+	var statementIds:Map<String, Int>;
+
 	// The declared return type of the method or closure whose body is being
 	// lowered. A return statement checks its value against it (see TReturn).
 	var functionReturnType:PhpHaxeType;
@@ -124,6 +151,12 @@ class PhpTypedAstLowerer {
 		this.memberInt32RuntimeUse = null;
 		this.methodLocalNames = [];
 		this.methodTryCount = 0;
+		this.methodNames = [];
+		this.changedLocals = [];
+		this.haxeLocals = [];
+		this.changeValues = [];
+		this.intArrayLengths = [];
+		this.statementIds = [];
 		this.functionReturnType = HaxeVoid;
 		this.loweredClassKey = "";
 	}
@@ -148,6 +181,7 @@ class PhpTypedAstLowerer {
 	public function lowerClass(classType:ClassType, emitted:Bool):Void {
 		mapSources = emitted;
 		loweredClassKey = classKey(classType);
+		statementIds = [];
 		PhpSemanticCapabilities.requireAdmitted(StaticClass);
 		if (classType.superClass != null || classType.interfaces.length != 0) {
 			Context.error("reflaxe.php instance layout does not yet support inheritance or interfaces", classType.pos);
@@ -212,6 +246,22 @@ class PhpTypedAstLowerer {
 			+ classType.module
 			+ ":"
 			+ path[path.length - 1]);
+	}
+
+	/** The runtime classes that the PHP of the members named calls. **/
+	public function usedRuntimes(classType:ClassType, emittedFieldNames:Array<String>):Array<String> {
+		final identities:Array<String> = [];
+		final members = loweredMembers.get(classKey(classType));
+		if (members != null) {
+			final emitted = members.filter(member -> emittedFieldNames.contains(member.name));
+			if (emitted.exists(member -> member.stringRuntimeUse != null)) {
+				identities.push(PhpRuntimeLibrary.STRING_IDENTITY);
+			}
+			if (emitted.exists(member -> member.int32RuntimeUse != null)) {
+				identities.push(PhpRuntimeLibrary.INT32_IDENTITY);
+			}
+		}
+		return identities;
 	}
 
 	function lowerFields(classType:ClassType, fields:Array<ClassField>, isStatic:Bool, members:Array<PhpLoweredMember>):Void {
@@ -450,12 +500,19 @@ class PhpTypedAstLowerer {
 		rejectEnumImplementationUse(functionData.expr);
 		methodLocalNames = [];
 		methodTryCount = 0;
+		methodNames = [];
+		changedLocals = [];
+		haxeLocals = [];
+		changeValues = [];
+		intArrayLengths = [];
+		collectLocals(functionData.expr);
 		functionReturnType = PhpHaxeTypes.classify(functionData.ret);
 		for (argument in functionData.args) {
 			requirePhpVariableName(argument.getName(), functionData.field.pos);
 			methodLocalNames.set(argument.getName(), true);
+			methodNames.set(argument.getName(), true);
 		}
-		final body = lowerStatementList(functionData.expr, new Map<Int, Int>(), true);
+		final body = lowerStatementList(functionData.expr, true);
 		return new PhpMethod(memberVisibility, functionData.isStatic, false,
 			PhpIdentifier.named(isConstructor ? "__construct" : memberName(functionData.field)), signature.parameters, range(functionData.field.pos),
 			signature.returnType, body, "method:"
@@ -585,10 +642,8 @@ class PhpTypedAstLowerer {
 		final parameterDocs:Array<PhpDocParameter> = [];
 		var takesRecord = false;
 		var takesList = false;
+		final defaults = lowerDefaults(functionData);
 		final parameters = functionData.args.map(argument -> {
-			if (argument.opt || argument.expr != null) {
-				Context.error("reflaxe.php supports only required parameters without defaults", functionData.field.pos);
-			}
 			final phpType = switch (PhpHaxeTypes.classify(argument.type)) {
 				case HaxeString:
 					PhpSemanticCapabilities.requireAdmitted(RequiredStringParameters);
@@ -618,7 +673,7 @@ class PhpTypedAstLowerer {
 					Context.error(STATIC_STRING_PARAMETERS, functionData.field.pos);
 					PhpStringType;
 			};
-			return PhpParameter.named(PhpIdentifier.named(argument.getName()), phpType);
+			return PhpParameter.named(PhpIdentifier.named(argument.getName()), phpType, false, false, defaults[argument.index]);
 		});
 		return {
 			parameters: parameters,
@@ -693,10 +748,8 @@ class PhpTypedAstLowerer {
 		if (functionData.args.length == 0) {
 			Context.error("reflaxe.php " + typeName + "-returning methods currently require at least one " + typeName + " parameter", functionData.field.pos);
 		}
+		final defaults = lowerDefaults(functionData);
 		return functionData.args.map(argument -> {
-			if (argument.opt || argument.expr != null) {
-				Context.error("reflaxe.php supports only required parameters without defaults", functionData.field.pos);
-			}
 			if (PhpHaxeTypes.classify(argument.type) != haxeType) {
 				Context.error("reflaxe.php supports only "
 					+ typeName
@@ -705,65 +758,126 @@ class PhpTypedAstLowerer {
 					+ "-returning methods in the admitted semantic slice",
 					functionData.field.pos);
 			}
-			return PhpParameter.named(PhpIdentifier.named(argument.getName()), phpType);
+			return PhpParameter.named(PhpIdentifier.named(argument.getName()), phpType, false, false, defaults[argument.index]);
 		});
 	}
 
-	function lowerStatementList(expression:TypedExpr, intArrayLengths:Map<Int, Int>, allowDirectArrayMutation:Bool):Array<PhpStmt> {
+	/**
+		The PHP default of each parameter, or null for a parameter that has
+		none. PHP allows a default only where every later parameter has one
+		too; a call gives the value of any other (see suppliedArguments).
+	**/
+	static function lowerDefaults(functionData:ClassFuncData):Array<Null<PhpExpr>> {
+		var laterHaveDefaults = true;
+		final defaults:Array<Null<PhpExpr>> = [];
+		final arguments = functionData.args.copy();
+		arguments.reverse();
+		for (argument in arguments) {
+			final value = argument.expr;
+			if (value == null && !argument.opt) {
+				laterHaveDefaults = false;
+				defaults.unshift(null);
+				continue;
+			}
+			final lowered = value == null || !functionData.isStatic ? null : lowerDefault(argument.type, value);
+			if (lowered == null) {
+				Context.error("reflaxe.php supports an optional parameter only in a static method, and only as an Int, String or Bool with a constant default, such as size:Int = 2",
+					functionData.field.pos);
+			}
+			defaults.unshift(laterHaveDefaults ? lowered : null);
+		}
+		return defaults;
+	}
+
+	static function lowerDefault(type:Type, value:TypedExpr):Null<PhpExpr> {
+		return switch [PhpHaxeTypes.classify(type), value.expr] {
+			case [HaxeInt, _]:
+				final number = constantIntValue(value);
+				number == null ? null : PhpInt(number);
+			case [HaxeString, TConst(TString(text))]: PhpString(text);
+			case [HaxeBool, TConst(TBool(flag))]: PhpBool(flag);
+			case _: null;
+		}
+	}
+
+	/**
+		The arguments of a call to a source-owned static method. Haxe marks an
+		argument that the call leaves out with null, and null given for a
+		parameter with a default means the default as well. Trailing ones are
+		left out in PHP, too; one before a given argument is written as its
+		default, a constant.
+	**/
+	static function suppliedArguments(classType:ClassType, field:ClassField, arguments:Array<TypedExpr>):Array<TypedExpr> {
+		final functionData = field.findFuncData(classType, true);
+		if (functionData == null || !functionData.args.exists(argument -> argument.expr != null)) {
+			return arguments;
+		}
+		final supplied:Array<TypedExpr> = [];
+		var given = 0;
+		for (index => parameter in functionData.args) {
+			final argument = index < arguments.length ? arguments[index] : null;
+			final usesDefault = parameter.expr != null && (argument == null || isNullLiteral(argument));
+			if (usesDefault) {
+				supplied.push(parameter.expr);
+			} else if (argument != null) {
+				supplied.push(argument);
+				given = index + 1;
+			}
+		}
+		return supplied.slice(0, given);
+	}
+
+	function lowerStatementList(expression:TypedExpr, allowDirectArrayMutation:Bool):Array<PhpStmt> {
 		return switch (expression.expr) {
-			case TBlock(expressions):
-				final statements = new Array<PhpStmt>();
-				for (child in expressions) {
-					for (statement in lowerStatementList(child, intArrayLengths, allowDirectArrayMutation)) {
-						statements.push(statement);
-					}
-				}
-				statements;
+			case TBlock(expressions): inScope(() -> lowerBlock(expression, expressions, allowDirectArrayMutation));
 			case TCall(target, arguments):
-				if (isRecordListMethod(target)) {
-					Context.error(RECORD_LIST_READ_ONLY, expression.pos);
-					[];
-				} else if (isIntArrayPushTarget(target)) {
-					[
-						lowerIntArrayPush(expression, target, arguments, intArrayLengths, allowDirectArrayMutation)
-					];
-				} else if (isIntArrayPopTarget(target)) {
-					[
-						lowerIntArrayPop(expression, target, arguments, intArrayLengths, allowDirectArrayMutation)
-					];
-				} else {
-					[lowerCall(expression, target, arguments)];
-				}
+				inHaxeOrder(expression, () -> {
+					if (isRecordListMethod(target)) {
+						Context.error(RECORD_LIST_READ_ONLY, expression.pos);
+						[];
+					} else if (isIntArrayPushTarget(target)) {
+						[lowerIntArrayPush(expression, target, arguments, allowDirectArrayMutation)];
+					} else if (isIntArrayPopTarget(target)) {
+						[lowerIntArrayPop(expression, target, arguments, allowDirectArrayMutation)];
+					} else {
+						[lowerCall(expression, target, arguments)];
+					}
+				});
 			case TVar(variable, initialValue):
-				reserveMethodLocalName(variable.name, expression);
 				if (initialValue == null) {
+					reserveMethodLocalName(variable.name, expression);
 					Context.error("reflaxe.php local bindings require an initial value", expression.pos);
 					[];
-				} else {
-					lowerLocal(expression, variable, initialValue, intArrayLengths);
-				}
-			case TIf(condition, thenBranch, elseBranch):
-				PhpSemanticCapabilities.requireAdmitted(IfElse);
-				final loweredCondition = lowerCondition(condition, intArrayLengths);
-				final thenStatements = lowerStatementList(thenBranch, intArrayLengths, false);
-				if (elseBranch == null) {
-					Context.error("reflaxe.php does not yet support an if without else; write the code that follows it in an else branch, such as if (ready) { return first; } else { return second; }",
+				} else if (variable.name == HAXE_LOCAL) {
+					lowerSwitchSubject(variable, initialValue);
+				} else if (PhpHaxeTypes.classify(variable.t) == HaxeIntArray && needsStatements(initialValue)) {
+					// The bounds checks know one length for each array, and each branch could give another.
+					Context.error("reflaxe.php supports an Array<Int> local only with one array literal as its value; choose each element instead, such as final sizes = [wide ? 3 : 2, 1]",
 						expression.pos);
 					[];
 				} else {
-					[
-						mapped(PhpIfElse(loweredCondition.expression, thenStatements, lowerStatementList(elseBranch, intArrayLengths, false)), expression,
-							loweredCondition.mappingKind)
-					];
+					reserveMethodLocalName(variable.name, expression);
+					lowerChosenValue(initialValue, expression, (value, source) -> inHaxeOrder(value, () -> lowerLocal(source, variable, value)));
 				}
+			case TIf(condition, thenBranch, elseBranch):
+				lowerIf(expression, condition, () -> lowerBody(thenBranch), elseBranch == null ? null : () -> lowerBody(elseBranch));
+			case TSwitch(subject, cases, defaultBody):
+				lowerSwitch(expression, subject, cases, defaultBody, lowerBody);
 			case TWhile(condition, body, true):
 				PhpSemanticCapabilities.requireAdmitted(WhileLoop);
+				rejectChangedValues(condition);
+				final loweredCondition = lowerCondition(condition);
 				[
-					mapped(PhpWhile(lowerIntCondition(condition, intArrayLengths), lowerStatementList(body, intArrayLengths, false)), expression, "while-int")
+					mapped(PhpWhile(loweredCondition.expression, lowerBody(body)), expression,
+						StringTools.startsWith(loweredCondition.mappingKind, "if-int") ? "while-int" : "while-bool")
 				];
 			case TWhile(_, _, false):
 				Context.error("reflaxe.php does not yet support do-while loops", expression.pos);
 				[];
+			// A switch becomes if and elseif, so PHP's break and continue always
+			// belong to the loop, as Haxe's do.
+			case TBreak: [mapped(PhpBreak, expression, "break")];
+			case TContinue: [mapped(PhpContinue, expression, "continue")];
 			case TBinop(OpAssign, target, value):
 				switch (target.expr) {
 					case TField(receiver, FInstance(classRef, _, fieldRef))
@@ -773,13 +887,23 @@ class PhpTypedAstLowerer {
 							mapped(PhpAssign(PhpObjectProperty(lowerObjectValue(receiver), memberName(fieldRef.get())), lowerStringValue(value)), expression,
 								"assign-instance-string")
 						];
-					case _: [
-							lowerIntAssignment(expression, target, value, intArrayLengths, allowDirectArrayMutation)
-						];
+					case _:
+						lowerChosenValue(value, expression,
+							(chosen, source) -> inHaxeOrder(chosen, () -> [lowerAssignment(source, target, chosen, allowDirectArrayMutation)], target));
 				}
-			case TBinop(OpAssignOp(_), _, _) | TUnop(OpIncrement | OpDecrement, _, _):
-				rejectChangeInPlace(expression);
-				[];
+			case TBinop(OpAssignOp(operation), target, value):
+				final assigned = changedLocal(expression);
+				if (assigned != null && needsStatements(value) && changes(value, assigned)) {
+					Context.error("reflaxe.php cannot lower a compound assignment whose value changes its target; compute the value into a local first, such as final step = ...; total += step;",
+						value.pos);
+				}
+				lowerChosenValue(value, expression, (chosen, source) -> inHaxeOrder(chosen, () -> [
+					lowerCompoundAssignment(expression, source, operation, target, chosen, allowDirectArrayMutation)
+				], target));
+			case TUnop(operation = OpIncrement | OpDecrement, _, target):
+				[
+					lowerAssignment(expression, target, changedByOne(expression, operation, target), allowDirectArrayMutation)
+				];
 			case TReturn(null): [mapped(PhpReturnVoid, expression, "return")];
 			// Null<String> is the only admitted type whose values can be null.
 			// A Haxe String is declared `string` in PHP, which rejects null, so
@@ -796,47 +920,459 @@ class PhpTypedAstLowerer {
 			// for every String instead would match Haxe, where any String may
 			// be null, but would drop the PHP check that keeps String values
 			// non-null throughout the generated code.
-			case TReturn(value):
-				switch (PhpHaxeTypes.classify(value.t)) {
-					case HaxeInt:
-						PhpSemanticCapabilities.requireAdmitted(IntReturn);
-						[
-							mapped(PhpReturn(lowerIntValue(value, intArrayLengths)), expression, "return-int")
-						];
-					case HaxeBool:
-						PhpSemanticCapabilities.requireAdmitted(BoolReturn);
-						[mapped(PhpReturn(lowerBoolValue(value)), expression, "return-bool")];
-					case HaxeString:
-						PhpSemanticCapabilities.requireAdmitted(StringReturn);
-						[mapped(PhpReturn(lowerStringValue(value)), expression, "return-string")];
-					case HaxeNullableString:
-						if (functionReturnType != HaxeNullableString) {
-							Context.error("reflaxe.php cannot return a Null<String> value from a function declared String, because PHP rejects null there; a null check does not change the value's type, so declare the function Null<String> or return a String value",
-								value.pos);
-						}
-						PhpSemanticCapabilities.requireAdmitted(NullableStringReturn);
-						[
-							mapped(PhpReturn(lowerNullableStringValue(value)), expression, "return-nullable-string")
-						];
-					case HaxeVoid | HaxeIntArray | HaxeStringArray | HaxeOtherType:
-						Context.error("reflaxe.php supports only Int, Bool, String, and Null<String> return expressions in the admitted semantic slice",
-							value.pos);
-						[];
-				}
-			case TTry(tryExpression, catches): lowerHaxeExceptionTry(expression, tryExpression, catches, intArrayLengths);
-			case TMeta(_, inner) | TParenthesis(inner): lowerStatementList(inner, intArrayLengths, allowDirectArrayMutation);
+			case TReturn(value): lowerChosenValue(value, expression, lowerReturn);
+			case TTry(tryExpression, catches): lowerHaxeExceptionTry(expression, tryExpression, catches);
+			case TMeta(_, inner) | TParenthesis(inner): lowerStatementList(inner, allowDirectArrayMutation);
 			case _:
 				Context.error("reflaxe.php tracer does not support statement " + expression.expr.getName(), expression.pos);
 				[];
 		}
 	}
 
-	function lowerLocal(expression:TypedExpr, variable:TVar, initialValue:TypedExpr, intArrayLengths:Map<Int, Int>):Array<PhpStmt> {
+	function lowerReturn(value:TypedExpr, source:TypedExpr):Array<PhpStmt> {
+		// The local ends here, so `return count++` returns the old value and
+		// nothing can read the new one.
+		return inHaxeOrder(value, () -> switch (PhpHaxeTypes.classify(value.t)) {
+			case HaxeInt:
+				PhpSemanticCapabilities.requireAdmitted(IntReturn);
+				[mapped(PhpReturn(lowerIntValue(value)), source, "return-int")];
+			case HaxeBool:
+				PhpSemanticCapabilities.requireAdmitted(BoolReturn);
+				[mapped(PhpReturn(lowerBoolValue(value)), source, "return-bool")];
+			case HaxeString:
+				PhpSemanticCapabilities.requireAdmitted(StringReturn);
+				[mapped(PhpReturn(lowerStringValue(value)), source, "return-string")];
+			case HaxeNullableString:
+				if (functionReturnType != HaxeNullableString) {
+					Context.error("reflaxe.php cannot return a Null<String> value from a function declared String, because PHP rejects null there; a null check does not change the value's type, so declare the function Null<String> or return a String value",
+						value.pos);
+				}
+				PhpSemanticCapabilities.requireAdmitted(NullableStringReturn);
+				[
+					mapped(PhpReturn(lowerNullableStringValue(value)), source, "return-nullable-string")
+				];
+			case HaxeVoid | HaxeIntArray | HaxeStringArray | HaxeOtherType:
+				Context.error("reflaxe.php supports only Int, Bool, String, and Null<String> return expressions in the admitted semantic slice", value.pos);
+				[];
+		}, null, true);
+	}
+
+	/** The name Haxe's typer gives each local it makes itself, which source code cannot write. **/
+	static inline final HAXE_LOCAL = "`";
+
+	/** The statements of a block. A `for` loop is one, too: Haxe's typer has already made it a while loop with a counter. **/
+	function lowerBlock(block:TypedExpr, expressions:Array<TypedExpr>, allowDirectArrayMutation:Bool):Array<PhpStmt> {
+		final range = PhpRangeLoopShape.analyze(expressions, HAXE_LOCAL);
+		if (range != null) {
+			return lowerRangeLoop(block, range);
+		}
+		if (PhpRangeLoopShape.isLoop(expressions, HAXE_LOCAL)) {
+			Context.error("reflaxe.php supports a for loop only over a range of Int, such as for (index in 0...count); over a list of strings, join a comprehension, such as [for (name in names) \"- \" + name].join(\", \")",
+				block.pos);
+		}
+		final statements:Array<PhpStmt> = [];
+		for (child in expressions) {
+			for (statement in lowerStatementList(child, allowDirectArrayMutation)) {
+				statements.push(statement);
+			}
+		}
+		return statements;
+	}
+
+	/** A branch or a loop body: its locals end with it, and it may not change an array. **/
+	function lowerBody(body:TypedExpr):Array<PhpStmt> {
+		return inScope(() -> lowerStatementList(body, false));
+	}
+
+	/**
+		Lowers a scope and then frees the names of its locals. PHP has one
+		scope for the whole function, so the next block with such a name uses
+		the same PHP variable. It cannot read the old value: every admitted
+		local is assigned where it is declared.
+	**/
+	function inScope<T>(lower:Void->T):T {
+		final outer = methodLocalNames.copy();
+		final result = lower();
+		methodLocalNames = outer;
+		return result;
+	}
+
+	function lowerIf(expression:TypedExpr, condition:TypedExpr, thenBranch:Void->Array<PhpStmt>, elseBranch:Null<Void->Array<PhpStmt>>):Array<PhpStmt> {
+		PhpSemanticCapabilities.requireAdmitted(IfElse);
+		final ordered = orderChanges(condition, () -> lowerCondition(condition), true);
+		final thenStatements = thenBranch();
+		final test = ordered.value.expression;
+		final lowered = elseBranch == null ? PhpIf(test, thenStatements) : PhpIfElse(test, thenStatements, elseBranch());
+		return ordered.before.concat([mapped(lowered, expression, ordered.value.mappingKind)]);
+	}
+
+	/**
+		`for (index in start...end) body` as a PHP `for`. Haxe evaluates the
+		start and then the end once, before the first pass, and refuses code
+		that changes the index.
+
+		PHP evaluates the condition on each pass, so an end that a pass could
+		change, or that costs a call, is computed into a local first. The
+		index stops at the end, which is an Int, so `++` never passes the
+		largest Int and needs no overflow check.
+	**/
+	function lowerRangeLoop(expression:TypedExpr, loop:PhpRangeLoop):Array<PhpStmt> {
+		PhpSemanticCapabilities.requireAdmitted(RangeLoop);
+		rejectChangedValues(loop.start);
+		rejectChangedValues(loop.end);
+		final before:Array<PhpStmt> = [];
+		final hoisted = (value:TypedExpr, suffix:String) -> {
+			final name = compilerLocalName(loop.index.name == "_" ? suffix : loop.index.name + "_" + suffix);
+			before.push(mapped(PhpLocal(name, lowerIntValue(withoutParentheses(value))), value, "range-" + suffix));
+			PhpVar(name);
+		};
+		final endStays = isUnchangedDuring(loop.end, loop.body);
+		final start = !endStays
+			&& PhpRangeLoopShape.callsCode(loop.start)
+			&& PhpRangeLoopShape.callsCode(loop.end) ? hoisted(loop.start, "start") : lowerIntValue(withoutParentheses(loop.start));
+		final end = endStays ? lowerIntValue(withoutParentheses(loop.end)) : hoisted(loop.end, "end");
+		reserveMethodLocalName(loop.index.name, expression);
+		final index = PhpVar(loop.index.name);
+		final body = lowerBody(loop.body);
+		before.push(mapped(PhpFor(PhpAssignExpr(index, start), PhpBinop("<", index, end), PhpPreIncrement(index), body), expression, "for-range"));
+		return before;
+	}
+
+	/** Whether the end of a range may stay in the loop's condition: a constant, a local the body does not change, or a record's field. **/
+	function isUnchangedDuring(end:TypedExpr, body:TypedExpr):Bool {
+		return constantIntValue(end) != null || isRecordField(end) || switch (withoutParentheses(end).expr) {
+			case TLocal(variable): !changes(body, variable);
+			case _: false;
+		}}
+
+	/** A read of a record's field. A record is a parameter whose fields are final, so the read gives the same value each time. **/
+	static function isRecordField(value:TypedExpr):Bool {
+		return switch (withoutParentheses(value).expr) {
+			case TField({expr: TLocal(variable)}, _): PhpHaxeTypes.record(variable.t).match(Record(_));
+			case _: false;
+		}
+	}
+
+	/**
+		A local that Haxe's typer makes for the subject of a switch that is
+		not a local already, so that it is evaluated once. A record's field
+		never changes, so the cases read the field itself.
+	**/
+	function lowerSwitchSubject(variable:TVar, subject:TypedExpr):Array<PhpStmt> {
+		final ordered = orderChanges(subject, () -> lowerSwitchedValue(subject), true);
+		if (isRecordField(subject)) {
+			haxeLocals.set(variable.id, ordered.value);
+			return [];
+		}
+		final name = compilerLocalName("subject");
+		haxeLocals.set(variable.id, PhpVar(name));
+		return ordered.before.concat([mapped(PhpLocal(name, ordered.value), subject, "switch-subject")]);
+	}
+
+	/** A value a switch can compare: an Int, a String, or a closed enum abstract's value. **/
+	function lowerSwitchedValue(value:TypedExpr):PhpExpr {
+		return switch (PhpHaxeTypes.classify(value.t)) {
+			case HaxeInt: lowerIntValue(withoutParentheses(value));
+			case HaxeString: lowerStringValue(value);
+			case _ if (PhpHaxeTypes.enumAbstract(value.t).match(ClosedEnumAbstract(_))): lowerEnumValue(value);
+			case _:
+				Context.error("reflaxe.php supports a switch, and other code that needs a local Haxe makes itself, only over Int, String, and closed enum abstract values",
+					value.pos);
+				PhpNull;
+		}
+	}
+
+	/**
+		A switch as if and elseif with `===`. PHP's own switch compares with
+		`==`, which takes "10" and "1e1" for one value. The subject is a local
+		or a constant, so comparing it again evaluates nothing twice.
+
+		Haxe marks the subject of a switch without a default whose cases
+		cover every value; the last case then needs no comparison.
+	**/
+	function lowerSwitch(expression:TypedExpr, subject:TypedExpr, cases:Array<{values:Array<TypedExpr>, expr:TypedExpr}>, defaultBody:Null<TypedExpr>,
+			lowerBranch:TypedExpr->Array<PhpStmt>):Array<PhpStmt> {
+		PhpSemanticCapabilities.requireAdmitted(SwitchStatement);
+		final compared = lowerSwitchedValue(subject);
+		final last = defaultBody == null && isExhaustive(subject) ? cases[cases.length - 1] : null;
+		final tested = last == null ? cases : cases.slice(0, cases.length - 1);
+		final branches = tested.map(branch -> {test: lowerCaseTest(compared, branch.values), body: inScope(() -> lowerBranch(branch.expr))});
+		final otherwise = last == null ? defaultBody : last.expr;
+		var chain = otherwise == null ? [] : inScope(() -> lowerBranch(otherwise));
+		branches.reverse();
+		for (branch in branches) {
+			chain = [
+				chain.length == 0 ? PhpIf(branch.test, branch.body) : PhpIfElse(branch.test, branch.body, chain)
+			];
+		}
+		return branches.length == 0 ? chain : [mapped(chain[0], expression, "switch")];
+	}
+
+	static function lowerCaseTest(subject:PhpExpr, values:Array<TypedExpr>):PhpExpr {
+		var test:Null<PhpExpr> = null;
+		for (value in values) {
+			final comparison = equality("===", subject, lowerCaseConstant(value));
+			test = test == null ? comparison : PhpBinop("||", test, comparison);
+		}
+		return test == null ? PhpBool(false) : test;
+	}
+
+	static function lowerCaseConstant(value:TypedExpr):PhpExpr {
+		final number = constantIntValue(value);
+		return number != null ? PhpInt(number) : switch (value.expr) {
+			case TConst(TString(text)): PhpString(text);
+			case TMeta(_, inner) | TParenthesis(inner) | TCast(inner, null): lowerCaseConstant(inner);
+			case _:
+				Context.error("reflaxe.php supports only Int and String constants as the values of a case", value.pos);
+				PhpNull;
+		}
+	}
+
+	static function isExhaustive(subject:TypedExpr):Bool {
+		return switch (subject.expr) {
+			case TMeta(entry, inner): entry.name == ":exhaustive" || isExhaustive(inner);
+			case TParenthesis(inner): isExhaustive(inner);
+			case _: false;
+		}
+	}
+
+	/**
+		Lowers a value that a statement returns or stores. A switch, or an if
+		whose branches hold more than one expression, has no readable form as
+		one PHP expression, so the statement moves into the branches:
+		`return switch (size) { case 1: "one"; case _: "many"; }` becomes an if
+		and an else that each return. Every other value is lowered in place.
+		`lower` takes a value and the code its statement comes from.
+	**/
+	function lowerChosenValue(value:TypedExpr, source:TypedExpr, lower:(TypedExpr, TypedExpr) -> Array<PhpStmt>):Array<PhpStmt> {
+		if (!needsStatements(value)) {
+			return lower(value, source);
+		}
+		final lowerBranch = (branch:TypedExpr) -> lowerChosenValue(singleExpression(branch), singleExpression(branch), lower);
+		return switch (value.expr) {
+			case TMeta(_, inner) | TParenthesis(inner): lowerChosenValue(inner, inner, lower);
+			case TBlock(expressions):
+				inScope(() -> {
+					final statements:Array<PhpStmt> = [];
+					for (child in expressions.slice(0, expressions.length - 1)) {
+						for (statement in lowerStatementList(child, false)) {
+							statements.push(statement);
+						}
+					}
+					statements.concat(lowerBranch(expressions[expressions.length - 1]));
+				});
+			case TIf(condition, thenBranch, elseBranch) if (elseBranch != null):
+				lowerIf(value, condition, () -> inScope(() -> lowerBranch(thenBranch)), () -> inScope(() -> lowerBranch(elseBranch)));
+			case TSwitch(subject, cases, defaultBody): lowerSwitch(value, subject, cases, defaultBody, lowerBranch);
+			case _: lowerStatementList(value, false);
+		}
+	}
+
+	/** Whether lowerChosenValue must move a statement into the branches of its value. **/
+	static function needsStatements(value:TypedExpr):Bool {
+		return switch (value.expr) {
+			case TMeta(_, inner) | TParenthesis(inner) | TBlock([inner]): needsStatements(inner);
+			case TSwitch(_, _, _) | TReturn(_) | TBreak | TContinue | TThrow(_): true;
+			case TIf(_, thenBranch, elseBranch) if (elseBranch != null): needsStatements(thenBranch) || needsStatements(elseBranch);
+			// A comprehension or a record literal is a block as well, but an array or an object.
+			case TBlock(_): PhpHaxeTypes.classify(value.t).match(HaxeInt | HaxeString | HaxeBool | HaxeNullableString);
+			case _: false;
+		}
+	}
+
+	/** Records every name in the method and the locals it assigns again (see methodNames and changedLocals). **/
+	function collectLocals(expression:TypedExpr):Void {
+		switch (expression.expr) {
+			case TVar(variable, _) | TLocal(variable):
+				methodNames.set(variable.name, true);
+			case TFunction(functionData):
+				for (argument in functionData.args) {
+					methodNames.set(argument.v.name, true);
+				}
+			case TTry(_, catches):
+				for (handler in catches) {
+					methodNames.set(handler.v.name, true);
+				}
+			case _:
+		}
+		final changed = changedLocal(expression);
+		if (changed != null) {
+			changedLocals.set(changed.id, true);
+		}
+		TypedExprTools.iter(expression, collectLocals);
+	}
+
+	/** A name for a local the compiler adds, which no other local of the method has. **/
+	function compilerLocalName(wanted:String):String {
+		var name = wanted;
+		var suffix = 2;
+		while (methodNames.exists(name) || phpSuperglobalNames.contains(name) || name == "this") {
+			name = wanted + "_" + suffix++;
+		}
+		methodNames.set(name, true);
+		return name;
+	}
+
+	/** The local that an assignment, `+=` or `++` changes, or null for any other expression. **/
+	static function changedLocal(expression:TypedExpr):Null<TVar> {
+		return switch (expression.expr) {
+			case TBinop(OpAssign | OpAssignOp(_), target, _) | TUnop(OpIncrement | OpDecrement, _, target):
+				switch (withoutParentheses(target).expr) {
+					case TLocal(variable): variable;
+					case _: null;
+				}
+			case _: null;
+		}
+	}
+
+	static function changes(code:TypedExpr, variable:TVar):Bool {
+		final changed = changedLocal(code);
+		var found = changed != null && changed.id == variable.id;
+		TypedExprTools.iter(code, child -> found = found || changes(child, variable));
+		return found;
+	}
+
+	static function countReads(code:TypedExpr, variable:TVar):Int {
+		var count = switch (code.expr) {
+			case TLocal(read) if (read.id == variable.id): 1;
+			case _: 0;
+		};
+		TypedExprTools.iter(code, child -> count += countReads(child, variable));
+		return count;
+	}
+
+	static function withoutParentheses(expression:TypedExpr):TypedExpr {
+		return switch (expression.expr) {
+			case TMeta(_, inner) | TParenthesis(inner): withoutParentheses(inner);
+			case _: expression;
+		}
+	}
+
+	static inline final CHANGE_AS_VALUE = "reflaxe.php supports ++ and -- inside a larger expression only where they always run, once, on a local that the rest of the statement does not use; write the change as a statement of its own, such as count++;";
+
+	/**
+		Lowers the statement of `value`, writing each `count++` inside the
+		value as a statement of its own: before it for `++count`, after it for
+		`count++`. `target` is the local the statement assigns, if any, and
+		`last` says that no code of the method runs after the statement.
+
+		PHP does have `$count++`, but it turns an Int past the largest one
+		into a float, and PHP reads a plain variable on the left of an
+		operator after it has evaluated the right side. As a statement of its
+		own the change has neither problem. Moving it is invisible because it
+		always runs, exactly once, and nothing else in the statement can read
+		the local: not the rest of the expression (checked here), and not a
+		function it calls, which cannot see the locals of its caller.
+	**/
+	function inHaxeOrder(value:TypedExpr, lower:Void->Array<PhpStmt>, ?target:TypedExpr, last:Bool = false):Array<PhpStmt> {
+		final ordered = orderChanges(value, lower, false, target);
+		return ordered.before.concat(ordered.value).concat(last ? [] : ordered.after);
+	}
+
+	/**
+		The changes inside `value` as statements, and what `lower` makes of it
+		(see inHaxeOrder). With `allBefore`, for a condition, code follows that
+		may read the local, so `count++` also changes it before, and its old
+		value is kept in a local of its own.
+	**/
+	function orderChanges<T>(value:TypedExpr, lower:Void->T, allBefore:Bool, ?target:TypedExpr):{before:Array<PhpStmt>, value:T, after:Array<PhpStmt>} {
+		final before:Array<PhpStmt> = [];
+		final after:Array<PhpStmt> = [];
+		final values:Map<Int, PhpExpr> = [];
+		visitChanges(value, true, (change, variable, operation, postfix, always) -> {
+			if (!always || countReads(value, variable) + (target == null ? 0 : countReads(target, variable)) != 1) {
+				Context.error(CHANGE_AS_VALUE, change.pos);
+			}
+			final local:TypedExpr = {expr: TLocal(variable), pos: change.pos, t: variable.t};
+			final statement = lowerAssignment(change, local, changedByOne(change, operation, local), false);
+			if (postfix && allBefore) {
+				final name = compilerLocalName("previous_" + variable.name);
+				before.push(mapped(PhpLocal(name, PhpVar(variable.name)), change, "previous-value"));
+				values.set(variable.id, PhpVar(name));
+			} else {
+				values.set(variable.id, PhpVar(variable.name));
+			}
+			(postfix && !allBefore ? after : before).push(statement);
+		});
+		final enclosing = changeValues;
+		changeValues = values;
+		final lowered = lower();
+		changeValues = enclosing;
+		return {before: before, value: lowered, after: after};
+	}
+
+	/** Refuses `++` and `--` in the condition of a while loop, which runs before each pass, and in the ends of a range. **/
+	static function rejectChangedValues(value:TypedExpr):Void {
+		visitChanges(value, true,
+			(change, _, _, _,
+					_) ->
+					Context.error("reflaxe.php does not support ++ and -- in the head of a loop; write the change as a statement of its own, inside the loop's body or before the loop, such as while (count > 0) { count--; }",
+					change.pos));
+	}
+
+	/** Visits each `++` and `--` of a local in a value. `always` is false where only some runs of the value reach it, or where it runs more than once. **/
+	static function visitChanges(value:TypedExpr, always:Bool, visit:(TypedExpr, TVar, Unop, Bool, Bool) -> Void):Void {
+		final sometimes = (child:TypedExpr) -> visitChanges(child, false, visit);
+		switch (value.expr) {
+			case TUnop(operation = OpIncrement | OpDecrement, postfix, target):
+				final variable = changedLocal(value);
+				if (variable == null) {
+					visitChanges(target, always, visit);
+				} else if (variable.name != HAXE_LOCAL) {
+					visit(value, variable, operation, postfix, always);
+				}
+			case TBinop(OpBoolAnd | OpBoolOr, left, right):
+				visitChanges(left, always, visit);
+				sometimes(right);
+			case TIf(condition, thenBranch, elseBranch):
+				visitChanges(condition, always, visit);
+				sometimes(thenBranch);
+				if (elseBranch != null) {
+					sometimes(elseBranch);
+				}
+			case TSwitch(_, _, _) | TWhile(_, _, _):
+				TypedExprTools.iter(value, sometimes);
+			// A closure's body holds statements of its own, and lowerStringClosure
+			// refuses one that captures a local that changes.
+			case TFunction(_):
+			case _:
+				TypedExprTools.iter(value, child -> visitChanges(child, always, visit));
+		}
+	}
+
+	/** `target + 1` or `target - 1`, the new value of `target++` or `target--`. **/
+	static function changedByOne(change:TypedExpr, operation:Unop, target:TypedExpr):TypedExpr {
+		final one:TypedExpr = {expr: TConst(TInt(1)), pos: change.pos, t: target.t};
+		return {expr: TBinop(operation == OpIncrement ? OpAdd : OpSub, target, one), pos: change.pos, t: target.t};
+	}
+
+	/**
+		`total += step` as `total = total + step`, with Haxe's 32-bit result.
+		The target is a local or an array element with a constant index, so
+		naming it twice evaluates nothing twice. Text is joined with PHP's `.=`.
+	**/
+	function lowerCompoundAssignment(expression:TypedExpr, source:TypedExpr, operation:Binop, target:TypedExpr, value:TypedExpr,
+			allowDirectArrayMutation:Bool):PhpStmt {
+		final targetType = PhpHaxeTypes.classify(target.t);
+		return switch [withoutParentheses(target).expr, operation] {
+			case [TLocal(variable), OpAdd] if (targetType == HaxeString):
+				PhpSemanticCapabilities.requireAdmitted(LocalAssignment);
+				mapped(PhpAppendText(PhpVar(variable.name), lowerTextOperand(source, value)), source, "append-string");
+			case [TLocal(_) | TArray(_, _), OpAdd | OpSub | OpMult | OpMod] if (targetType == HaxeInt):
+				lowerAssignment(source, target, {expr: TBinop(operation, target, value), pos: expression.pos, t: target.t}, allowDirectArrayMutation);
+			case _:
+				Context.error("reflaxe.php supports compound assignment only as +=, -=, *= and %= on an Int local or a proven Array<Int> index, and as += on a String local",
+					expression.pos);
+				PhpReturnVoid;
+		}
+	}
+
+	function lowerLocal(expression:TypedExpr, variable:TVar, initialValue:TypedExpr):Array<PhpStmt> {
 		return switch (PhpHaxeTypes.classify(variable.t)) {
 			case HaxeInt:
 				PhpSemanticCapabilities.requireAdmitted(InitializedIntLocal);
 				[
-					mapped(PhpLocal(variable.name, lowerIntValue(initialValue, intArrayLengths)), expression, "local-int")
+					mapped(PhpLocal(variable.name, lowerIntValue(initialValue)), expression, "local-int")
 				];
 			case HaxeBool:
 				PhpSemanticCapabilities.requireAdmitted(InitializedBoolLocal);
@@ -854,7 +1390,7 @@ class PhpTypedAstLowerer {
 					mapped(PhpLocal(variable.name, lowerNullableStringValue(initialValue)), expression, "local-nullable-string")
 				];
 			case HaxeIntArray:
-				lowerIntArrayLocal(expression, variable, initialValue, intArrayLengths);
+				lowerIntArrayLocal(expression, variable, initialValue);
 			case HaxeStringArray:
 				Context.error("reflaxe.php does not yet admit Array<String> locals; take the array as a parameter, or write the literal where it is used",
 					expression.pos);
@@ -926,45 +1462,32 @@ class PhpTypedAstLowerer {
 		}
 	}
 
-	/** Refuses `+=`, `++` and the like, with the code to write instead. **/
-	static function rejectChangeInPlace(expression:TypedExpr):Void {
-		final message = switch (expression.expr) {
-			case TUnop(_, _, _): "++ and --; write the assignment out as a statement of its own, such as count = count + 1";
-			case TBinop(_, target, _) if (PhpHaxeTypes.classify(target.t) == HaxeString):
-				"compound assignment; join the text in one expression, such as first + second";
-			case _: "compound assignment; write the assignment out as a statement of its own, such as total = total + step";
-		};
-		Context.error("reflaxe.php does not yet support " + message, expression.pos);
-	}
-
-	/** An Int value that lowerIntValue refuses with the code to write instead. **/
-	static function isRefusedIntValue(expression:TypedExpr):Bool {
-		return switch (expression.expr) {
-			// As an argument of Std.string, the conditional itself is not typed Int; its branches are.
-			case TIf(_, thenValue, elseValue) if (elseValue != null):
-				[thenValue, elseValue].filter(value -> isExactIntValue(value) || isRefusedIntValue(value)).length == 2;
-			case TBinop(OpAssignOp(_), _, _) | TUnop(OpIncrement | OpDecrement, _, _): PhpHaxeTypes.classify(expression.t) == HaxeInt;
-			case TParenthesis(inner) | TMeta(_, inner): isRefusedIntValue(inner);
+	/**
+		An Int value, or an if or switch that gives one in each branch. As an
+		argument of Std.string such a conditional is not itself typed Int.
+	**/
+	static function isIntValue(expression:TypedExpr):Bool {
+		return isExactIntValue(expression) || switch (expression.expr) {
+			case TIf(_, thenBranch, elseBranch) if (elseBranch != null): isIntValue(thenBranch) && isIntValue(elseBranch);
+			case TSwitch(_, cases, defaultBody): cases.foreach(branch -> isIntValue(branch.expr)) && (defaultBody == null || isIntValue(defaultBody));
+			case TBlock(expressions) if (expressions.length > 0): isIntValue(expressions[expressions.length - 1]);
+			case TParenthesis(inner) | TMeta(_, inner): isIntValue(inner);
 			case _: false;
-		}
-	}
+		}}
 
 	function reserveMethodLocalName(name:String, expression:TypedExpr):Void {
 		requirePhpVariableName(name, expression.pos);
-		// The name Haxe's typer gives each local it makes itself, as for the ends of `0...count`.
-		if (name == "`") {
-			Context.error("reflaxe.php does not yet support code that needs a local Haxe makes itself, such as a for loop; over a range, write a while loop with a counter, such as while (index < count) { index = index + 1; }, and over a list of strings, join a comprehension, such as [for (name in names) \"- \" + name].join(\", \")",
-				expression.pos);
-		}
 		if (methodLocalNames.exists(name)) {
-			Context.error("reflaxe.php requires unique method-local PHP names across Haxe lexical scopes", expression.pos);
+			Context.error("reflaxe.php requires unique method-local PHP names across Haxe lexical scopes: another "
+				+ name
+				+ " is still in use here, so rename one of them",
+				expression.pos);
 		}
 		methodLocalNames.set(name, true);
 	}
 
 	/** Emits one straight-line pop and reduces the exact local array length used by later bounds checks. */
-	function lowerIntArrayPop(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>, intArrayLengths:Map<Int, Int>,
-			allowDirectArrayMutation:Bool):PhpStmt {
+	function lowerIntArrayPop(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>, allowDirectArrayMutation:Bool):PhpStmt {
 		if (!allowDirectArrayMutation) {
 			Context.error("reflaxe.php Array<Int>.pop is admitted only as a direct straight-line statement", call.pos);
 		}
@@ -993,8 +1516,7 @@ class PhpTypedAstLowerer {
 	}
 
 	/** Emits one straight-line append and advances the exact local array length used by later bounds checks. */
-	function lowerIntArrayPush(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>, intArrayLengths:Map<Int, Int>,
-			allowDirectArrayMutation:Bool):PhpStmt {
+	function lowerIntArrayPush(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>, allowDirectArrayMutation:Bool):PhpStmt {
 		if (!allowDirectArrayMutation) {
 			Context.error("reflaxe.php Array<Int>.push is admitted only as a direct straight-line statement", call.pos);
 		}
@@ -1009,7 +1531,7 @@ class PhpTypedAstLowerer {
 		}
 		return switch (receiver.expr) {
 			case TLocal(variable) if (intArrayLengths.exists(variable.id)):
-				final value = lowerIntValue(arguments[0], intArrayLengths);
+				final value = lowerIntValue(arguments[0]);
 				final length = intArrayLengths.get(variable.id);
 				if (length == null) {
 					Context.error("reflaxe.php Array<Int>.push requires a compiler-owned non-null Array<Int> local", call.pos);
@@ -1023,8 +1545,7 @@ class PhpTypedAstLowerer {
 		}
 	}
 
-	function lowerHaxeExceptionTry(expression:TypedExpr, tryExpression:TypedExpr, catches:Array<{v:TVar, expr:TypedExpr}>,
-			intArrayLengths:Map<Int, Int>):Array<PhpStmt> {
+	function lowerHaxeExceptionTry(expression:TypedExpr, tryExpression:TypedExpr, catches:Array<{v:TVar, expr:TypedExpr}>):Array<PhpStmt> {
 		if (methodTryCount != 0) {
 			Context.error("reflaxe.php supports only one non-nested haxe.Exception try/catch per method", expression.pos);
 		}
@@ -1048,8 +1569,8 @@ class PhpTypedAstLowerer {
 		}
 		PhpSemanticCapabilities.requireAdmitted(CatchHaxeException);
 		return [
-			mapped(PhpTryCatch([throwStatement], "\\RuntimeException", catches[0].v.name, lowerStatementList(catches[0].expr, intArrayLengths, false)),
-				expression, "try-haxe-exception")
+			mapped(PhpTryCatch([throwStatement], "\\RuntimeException", catches[0].v.name, lowerStatementList(catches[0].expr, false)), expression,
+				"try-haxe-exception")
 		];
 	}
 
@@ -1064,13 +1585,13 @@ class PhpTypedAstLowerer {
 		}
 	}
 
-	function lowerIntArrayLocal(expression:TypedExpr, variable:TVar, initialValue:TypedExpr, intArrayLengths:Map<Int, Int>):Array<PhpStmt> {
+	function lowerIntArrayLocal(expression:TypedExpr, variable:TVar, initialValue:TypedExpr):Array<PhpStmt> {
 		return switch (initialValue.expr) {
 			case TArrayDecl(values):
 				PhpSemanticCapabilities.requireAdmitted(IntArrayLiteral);
 				final entries:Array<PhpArrayEntry> = values.map(value -> {
 					key: null,
-					value: lowerIntValue(value, intArrayLengths)
+					value: lowerIntValue(value)
 				});
 				intArrayLengths.set(variable.id, values.length);
 				[
@@ -1083,20 +1604,25 @@ class PhpTypedAstLowerer {
 	}
 
 	/** Emits one direct scalar or indexed assignment without widening the tracked Array ownership boundary. */
-	function lowerIntAssignment(assignment:TypedExpr, target:TypedExpr, value:TypedExpr, intArrayLengths:Map<Int, Int>, allowDirectArrayMutation:Bool):PhpStmt {
-		return switch (target.expr) {
+	function lowerAssignment(assignment:TypedExpr, target:TypedExpr, value:TypedExpr, allowDirectArrayMutation:Bool):PhpStmt {
+		return switch (withoutParentheses(target).expr) {
 			case TLocal(variable) if (PhpHaxeTypes.classify(variable.t) == HaxeInt):
 				PhpSemanticCapabilities.requireAdmitted(IntAssignment);
-				mapped(PhpAssign(PhpVar(variable.name), lowerIntValue(value, intArrayLengths)), assignment, "assign-int");
+				mapped(PhpAssign(PhpVar(variable.name), lowerIntValue(value)), assignment, "assign-int");
+			case TLocal(variable) if (PhpHaxeTypes.classify(variable.t) == HaxeString):
+				PhpSemanticCapabilities.requireAdmitted(LocalAssignment);
+				mapped(PhpAssign(PhpVar(variable.name), lowerStringValue(value)), assignment, "assign-string");
+			case TLocal(variable) if (PhpHaxeTypes.classify(variable.t) == HaxeBool):
+				PhpSemanticCapabilities.requireAdmitted(LocalAssignment);
+				mapped(PhpAssign(PhpVar(variable.name), lowerBoolValue(value)), assignment, "assign-bool");
 			case TArray(base, index):
 				if (!allowDirectArrayMutation) {
 					Context.error("reflaxe.php Array<Int> indexed assignment is admitted only as a direct straight-line statement", assignment.pos);
 				}
-				mapped(PhpAssign(lowerProvenIntArrayIndex(assignment, base, index, intArrayLengths, ProvenIntArrayWrite),
-					lowerIntValue(value, intArrayLengths)),
-					assignment, "assign-int-array-index");
+				mapped(PhpAssign(lowerProvenIntArrayIndex(assignment, base, index, ProvenIntArrayWrite), lowerIntValue(value)), assignment,
+					"assign-int-array-index");
 			case _:
-				Context.error("reflaxe.php supports assignment only to Int variables or proven Array<Int> indices in the admitted semantic slice",
+				Context.error("reflaxe.php supports assignment only to Int, String, and Bool locals or proven Array<Int> indices in the admitted semantic slice",
 					assignment.pos);
 				PhpReturnVoid;
 		}
@@ -1155,7 +1681,7 @@ class PhpTypedAstLowerer {
 						lowerStringValue(argument);
 					case HaxeInt:
 						PhpSemanticCapabilities.requireAdmitted(NativeGlobalIntArgument);
-						lowerIntValue(argument, []);
+						lowerIntValue(argument);
 					case _:
 						Context.error("reflaxe.php native global arguments must be declared String or Int, not " + TypeTools.toString(declared), argument.pos);
 						PhpString("");
@@ -1246,14 +1772,11 @@ class PhpTypedAstLowerer {
 				PhpString(value);
 			case TLocal(variable) if (PhpHaxeTypes.classify(variable.t) == HaxeString):
 				PhpSemanticCapabilities.requireAdmitted(InitializedStringLocal);
-				PhpVar(variable.name);
+				localValue(variable);
 			case TBinop(OpAdd, left, right):
-				if (PhpHaxeTypes.classify(left.t) != HaxeString || PhpHaxeTypes.classify(right.t) != HaxeString) {
-					Context.error("reflaxe.php String concatenation accepts only String operands; implicit coercion is not admitted, so write an Int with Std.string, such as \"Page \" + Std.string(page)",
-						expression.pos);
-				}
 				PhpSemanticCapabilities.requireAdmitted(StringConcatenation);
-				concatenation(lowerStringValue(left), lowerStringValue(right));
+				concatenation(lowerTextOperand(expression, left), lowerTextOperand(expression, right), isIntValue(right));
+			case TSwitch(_, _, _) | TBlock(_): lowerSwitchValue(expression, lowerStringValue);
 			case TCall(target, arguments):
 				switch (target.expr) {
 					case TField(receiver, FInstance(classRef, _, fieldRef))
@@ -1273,9 +1796,7 @@ class PhpTypedAstLowerer {
 			// reads it the same way as PHP 7.4. Haxe types each branch as a
 			// block; a block of one expression is that expression's value.
 			case TIf(condition, thenBranch, elseBranch) if (elseBranch != null):
-				PhpSemanticCapabilities.requireAdmitted(IfElse);
-				final loweredCondition = lowerCondition(condition, new Map<Int, Int>()).expression;
-				PhpTernary(loweredCondition, lowerStringValue(singleExpression(thenBranch)), lowerStringValue(singleExpression(elseBranch)));
+				lowerConditional(condition, thenBranch, elseBranch, lowerStringValue);
 			case TField(receiver, FInstance(classRef, _, fieldRef)) if (isHaxeExceptionClass(classRef.get())
 				&& fieldRef.get().name == "message"):
 				lowerCaughtExceptionMessage(receiver);
@@ -1298,15 +1819,78 @@ class PhpTypedAstLowerer {
 		}
 	}
 
+	/** `condition ? value : other` as a PHP conditional expression. **/
+	function lowerConditional(condition:TypedExpr, thenBranch:TypedExpr, elseBranch:TypedExpr, lower:TypedExpr->PhpExpr):PhpExpr {
+		PhpSemanticCapabilities.requireAdmitted(IfElse);
+		final test = lowerCondition(condition).expression;
+		return PhpTernary(test, lower(singleExpression(thenBranch)), lower(singleExpression(elseBranch)));
+	}
+
+	/**
+		A switch inside a larger expression, such as an argument, as PHP
+		conditional expressions. Its subject must be a local, a constant or a
+		record's field, which each comparison may read again, and each case one
+		expression. (A switch that a statement returns or stores has no such
+		limits, see lowerChosenValue.)
+	**/
+	function lowerSwitchValue(expression:TypedExpr, lower:TypedExpr->PhpExpr):PhpExpr {
+		return switch (expression.expr) {
+			case TBlock([inner]): lower(inner);
+			case TBlock([{expr: TVar(variable, subject)}, inner]) if (variable.name == HAXE_LOCAL && subject != null && isRecordField(subject)):
+				lowerSwitchSubject(variable, subject);
+				lower(inner);
+			case TSwitch(subject, cases, defaultBody):
+				PhpSemanticCapabilities.requireAdmitted(SwitchStatement);
+				final compared = lowerSwitchedValue(subject);
+				final branches = cases.map(branch -> {test: lowerCaseTest(compared, branch.values), value: lower(singleExpression(branch.expr))});
+				var chain = defaultBody == null ? null : lower(singleExpression(defaultBody));
+				branches.reverse();
+				for (branch in branches) {
+					chain = chain == null ? branch.value : PhpTernary(branch.test, branch.value, chain);
+				}
+				chain == null ? PhpNull : chain;
+			case _:
+				Context.error("reflaxe.php supports a block or a switch inside a larger expression only when it switches over a local and each case is one expression; give the value to a local of its own first, such as final label = switch (size) { case 1: \"one\"; case _: \"many\"; };",
+					expression.pos);
+				PhpNull;
+		}
+	}
+
+	/** The PHP variable of a local, or the value of one that Haxe's typer made (see haxeLocals). **/
+	function localValue(variable:TVar):PhpExpr {
+		final value = haxeLocals.get(variable.id);
+		return value == null ? PhpVar(variable.name) : value;
+	}
+
+	/**
+		One side of a String `+`: a String, or an Int. PHP's `.` writes an Int
+		as Haxe does, in decimal with a leading `-` for a negative one (see
+		lowerIntText). Haxe and PHP write Float, Bool, and null differently.
+	**/
+	function lowerTextOperand(concatenation:TypedExpr, operand:TypedExpr):PhpExpr {
+		if (PhpHaxeTypes.classify(operand.t) == HaxeString) {
+			return lowerStringValue(operand);
+		}
+		if (!isIntValue(operand)) {
+			Context.error("reflaxe.php String concatenation accepts only String and Int operands; write a Bool as text yourself, such as (ready ? \"yes\" : \"no\")",
+				concatenation.pos);
+		}
+		PhpSemanticCapabilities.requireAdmitted(IntTextConcatenation);
+		final constant = constantIntValue(operand);
+		return constant == null ? lowerIntValue(withoutParentheses(operand)) : PhpString(Std.string(constant));
+	}
+
 	/**
 		`left . right`, with two literals next to each other written as one:
 		PHP coding standards refuse `'a' . 'b'`. Joining them first gives the
 		same text.
 	**/
-	static function concatenation(left:PhpExpr, right:PhpExpr):PhpExpr {
+	static function concatenation(left:PhpExpr, right:PhpExpr, rightIsInt:Bool):PhpExpr {
 		return switch [left, right] {
 			case [PhpString(first), PhpString(second)]: PhpString(first + second);
 			case [PhpBinop(".", start, PhpString(first)), PhpString(second)]: PhpBinop(".", start, PhpString(first + second));
+			// "" + count and '$count' only write the Int as text.
+			case [PhpString(""), _] if (rightIsInt): PhpCastString(right);
 			case _: PhpBinop(".", left, right);
 		}
 	}
@@ -1320,11 +1904,12 @@ class PhpTypedAstLowerer {
 		Float, Bool, and null differently.
 	**/
 	function lowerIntText(call:TypedExpr, arguments:Array<TypedExpr>):PhpExpr {
-		if (arguments.length != 1 || !(isExactIntValue(arguments[0]) || isRefusedIntValue(arguments[0]))) {
-			Context.error("reflaxe.php converts only an exact Int value to String with Std.string", call.pos);
+		if (arguments.length != 1 || !isIntValue(arguments[0])) {
+			Context.error("reflaxe.php converts only an exact Int value to String with Std.string; write a Bool as text yourself, such as (ready ? \"yes\" : \"no\")",
+				call.pos);
 			return PhpString("");
 		}
-		return PhpCastString(lowerIntValue(arguments[0], new Map<Int, Int>()));
+		return PhpCastString(lowerIntValue(arguments[0]));
 	}
 
 	/**
@@ -1441,6 +2026,15 @@ class PhpTypedAstLowerer {
 		for (argument in plan.functionData.args) {
 			requirePhpVariableName(argument.v.name, expression.pos);
 		}
+		// A PHP closure copies the value it captures, and Haxe shares the local.
+		for (capture in plan.captures) {
+			if (changedLocals.exists(capture.id)) {
+				Context.error("reflaxe.php closures read only locals that never change; give the value of "
+					+ capture.name
+					+ " to a final local of its own and read that",
+					expression.pos);
+			}
+		}
 		PhpSemanticCapabilities.requireAdmitted(RequiredStringClosureParameter);
 		PhpSemanticCapabilities.requireAdmitted(StringClosureReturn);
 		PhpSemanticCapabilities.requireAdmitted(ReadOnlyStringClosureCapture);
@@ -1450,7 +2044,15 @@ class PhpTypedAstLowerer {
 		// (String, as the plan requires); the enclosing method's resume after.
 		final enclosingReturnType = functionReturnType;
 		functionReturnType = PhpHaxeTypes.classify(plan.functionData.t);
-		final body = lowerStatementList(plan.functionData.expr, new Map<Int, Int>(), false);
+		// In PHP a local of the body with the parameter's name would replace the
+		// parameter, so it is refused. The parameter itself may have the name of
+		// a local outside the closure.
+		final body = inScope(() -> {
+			for (argument in plan.functionData.args) {
+				methodLocalNames.set(argument.v.name, true);
+			}
+			lowerStatementList(plan.functionData.expr, false);
+		});
 		functionReturnType = enclosingReturnType;
 		return PhpClosure(parameters, captures, body, true, PhpStringType);
 	}
@@ -1462,7 +2064,7 @@ class PhpTypedAstLowerer {
 				PhpBool(value);
 			case TLocal(variable) if (PhpHaxeTypes.classify(variable.t) == HaxeBool):
 				PhpSemanticCapabilities.requireAdmitted(InitializedBoolLocal);
-				PhpVar(variable.name);
+				localValue(variable);
 			case TUnop(OpNot, _, value):
 				PhpSemanticCapabilities.requireAdmitted(BoolNot);
 				PhpNot(lowerBoolValue(value));
@@ -1474,12 +2076,17 @@ class PhpTypedAstLowerer {
 				PhpSemanticCapabilities.requireAdmitted(BoolShortCircuitOr);
 				PhpSemanticCapabilities.requireAdmitted(BoolParenthesizedGrouping);
 				PhpParenthesized(PhpBinop("||", lowerBoolValue(left), lowerBoolValue(right)));
-			case TBinop(OpNotEq, left, right) if (isExactIntValue(left) && isExactIntValue(right)):
-				PhpSemanticCapabilities.requireAdmitted(IntInequality);
-				equality("!==", lowerIntValue(left, new Map<Int, Int>()), lowerIntValue(right, new Map<Int, Int>()));
+			case TBinop(OpEq | OpNotEq | OpLt | OpLte | OpGt | OpGte, left, right) if (isExactIntValue(left) && isExactIntValue(right)):
+				lowerIntCondition(expression);
+			case TBinop(OpEq, left, right) if (isExactStringValue(left) && isExactStringValue(right)):
+				PhpSemanticCapabilities.requireAdmitted(StringEquality);
+				equality("===", lowerStringValue(left), lowerStringValue(right));
 			case TBinop(OpNotEq, left, right) if (isExactStringValue(left) && isExactStringValue(right)):
 				PhpSemanticCapabilities.requireAdmitted(StringInequality);
 				equality("!==", lowerStringValue(left), lowerStringValue(right));
+			case TIf(condition, thenBranch, elseBranch) if (elseBranch != null):
+				lowerConditional(condition, thenBranch, elseBranch, lowerBoolValue);
+			case TSwitch(_, _, _) | TBlock(_): lowerSwitchValue(expression, lowerBoolValue);
 			case TBinop(OpLt, left, right) if (isExactStringValue(left) && isExactStringValue(right)):
 				PhpSemanticCapabilities.requireAdmitted(StringLessThan);
 				PhpBinop("<", PhpFunctionCall("\\strcmp", [lowerStringValue(left), lowerStringValue(right)]), PhpInt(0));
@@ -1492,11 +2099,6 @@ class PhpTypedAstLowerer {
 			case TBinop(OpGte, left, right) if (isExactStringValue(left) && isExactStringValue(right)):
 				PhpSemanticCapabilities.requireAdmitted(StringGreaterOrEqual);
 				PhpBinop(">=", PhpFunctionCall("\\strcmp", [lowerStringValue(left), lowerStringValue(right)]), PhpInt(0));
-			case TBinop(OpLt | OpLte | OpGt | OpGte, left, right) if (isExactIntValue(left) && isExactIntValue(right)):
-				rejectComparisonValue(expression);
-			case TBinop(OpEq, left, right) if ((isExactIntValue(left) && isExactIntValue(right))
-				|| (isExactStringValue(left) && isExactStringValue(right))):
-				rejectComparisonValue(expression);
 			case TBinop(OpEq, left, right): lowerBoolEquality(expression, left, right, true);
 			case TBinop(OpNotEq, left, right): lowerBoolEquality(expression, left, right, false);
 			case TCall(target, arguments): lowerStaticApplicationBoolCall(expression, target, arguments);
@@ -1507,16 +2109,10 @@ class PhpTypedAstLowerer {
 				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, RecordBool);
 			case TMeta(_, inner) | TParenthesis(inner): lowerBoolValue(inner);
 			case _:
-				Context.error("reflaxe.php supports only Bool literals, Bool locals, logical negation, lazy Bool conjunction/disjunction, and source-owned static Bool calls",
+				Context.error("reflaxe.php supports only Bool literals, Bool locals, comparisons, logical negation, lazy Bool conjunction/disjunction, conditionals, and source-owned static Bool calls",
 					expression.pos);
 				PhpBool(false);
 		}
-	}
-
-	static function rejectComparisonValue(expression:TypedExpr):PhpExpr {
-		Context.error("reflaxe.php does not yet support this comparison as a Bool value, only as a whole condition; write it in a function of its own, such as if (count > limit) { return true; } else { return false; }",
-			expression.pos);
-		return PhpBool(false);
 	}
 
 	function lowerBoolEquality(expression:TypedExpr, left:TypedExpr, right:TypedExpr, equal:Bool):PhpExpr {
@@ -1617,36 +2213,36 @@ class PhpTypedAstLowerer {
 		}
 	}
 
-	function lowerIntValue(expression:TypedExpr, intArrayLengths:Map<Int, Int>):PhpExpr {
+	function lowerIntValue(expression:TypedExpr):PhpExpr {
 		return switch (expression.expr) {
 			case TConst(TInt(value)):
 				PhpSemanticCapabilities.requireAdmitted(IntLiteral);
 				PhpInt(value);
 			case TLocal(variable) if (PhpHaxeTypes.classify(variable.t) == HaxeInt):
 				PhpSemanticCapabilities.requireAdmitted(InitializedIntLocal);
-				PhpVar(variable.name);
+				localValue(variable);
 			case TBinop(OpAdd, left, right):
 				PhpSemanticCapabilities.requireAdmitted(IntAddition);
-				lowerIntBinary(expression, left, right, "+", "add", intArrayLengths);
+				lowerIntBinary(expression, left, right, "+", "add");
 			case TBinop(OpSub, left, right):
 				PhpSemanticCapabilities.requireAdmitted(IntSubtraction);
-				lowerIntBinary(expression, left, right, "-", "subtract", intArrayLengths);
+				lowerIntBinary(expression, left, right, "-", "subtract");
 			case TBinop(OpMult, left, right):
 				PhpSemanticCapabilities.requireAdmitted(IntMultiplication);
-				lowerIntBinary(expression, left, right, "*", "multiply", intArrayLengths);
+				lowerIntBinary(expression, left, right, "*", "multiply");
 			case TBinop(OpMod, left, right):
 				final divisor = constantIntValue(right);
 				if (!isIntType(expression.t) || !isIntType(left.t) || !isIntType(right.t) || divisor == null || divisor == 0) {
 					Context.error("reflaxe.php Int remainder requires exact Int operands and a compiler-proven nonzero divisor", expression.pos);
 				}
 				PhpSemanticCapabilities.requireAdmitted(IntModulo);
-				PhpBinop("%", lowerIntValue(left, intArrayLengths), lowerIntValue(right, intArrayLengths));
+				PhpBinop("%", lowerIntValue(left), lowerIntValue(right));
 			case TUnop(OpNeg, false, inner):
 				if (!isIntType(expression.t) || !isIntType(inner.t)) {
 					Context.error("reflaxe.php Int negation requires an exact Int operand and result", expression.pos);
 				}
 				PhpSemanticCapabilities.requireAdmitted(IntUnaryNegation);
-				final loweredInner = lowerIntValue(inner, intArrayLengths);
+				final loweredInner = lowerIntValue(inner);
 				if (isCompilerProvenInt32(expression)) {
 					PhpNegate(loweredInner);
 				} else {
@@ -1654,7 +2250,7 @@ class PhpTypedAstLowerer {
 					useInt32Runtime(expression.pos);
 					PhpStaticCall(runtimeClass(PhpRuntimeLibrary.INT32_CLASS), "negate", [loweredInner]);
 				}
-			case TArray(base, index): lowerProvenIntArrayIndex(expression, base, index, intArrayLengths, ProvenIntArrayRead);
+			case TArray(base, index): lowerProvenIntArrayIndex(expression, base, index, ProvenIntArrayRead);
 			case TField(receiver, FInstance(classRef, _, fieldRef)) if (isStringClass(classRef.get()) && fieldRef.get().name == "length"):
 				PhpSemanticCapabilities.requireAdmitted(StringRuntimeHelper);
 				PhpSemanticCapabilities.requireAdmitted(UnicodeScalarLength);
@@ -1663,7 +2259,7 @@ class PhpTypedAstLowerer {
 				}
 				PhpStaticCall(runtimeClass(PhpRuntimeLibrary.STRING_CLASS), "length", [lowerStringValue(receiver)]);
 			case TField(receiver, FInstance(classRef, _, fieldRef)) if (isArrayClass(classRef.get()) && fieldRef.get().name == "length"):
-				lowerProvenIntArrayLength(expression, receiver, intArrayLengths);
+				lowerProvenIntArrayLength(expression, receiver);
 			case TField(receiver, FAnon(fieldRef)) if (isIntType(expression.t)):
 				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, RecordInt);
 			case TField(receiver, FInstance(classRef, _, fieldRef)) if (PhpHaxeTypes.isRecordClass(classRef.get())
@@ -1679,32 +2275,38 @@ class PhpTypedAstLowerer {
 					Context.error("reflaxe.php Array<Int>.push return values are not yet admitted", expression.pos);
 					PhpInt(0);
 				} else if (isStdIntDivisionCall(target, arguments)) {
-					lowerTruncatedIntDivision(expression, arguments, intArrayLengths);
+					lowerTruncatedIntDivision(expression, arguments);
 				} else {
-					lowerStaticApplicationIntCall(expression, target, arguments, intArrayLengths);
+					lowerStaticApplicationIntCall(expression, target, arguments);
 				}
-			case TMeta(_, inner): lowerIntValue(inner, intArrayLengths);
-			case TIf(_, _, _):
-				Context.error("reflaxe.php does not yet support a conditional Int value; assign a local in each branch, such as var size = 0; if (wide) { size = 2; } else { size = 1; }",
-					expression.pos);
-				PhpInt(0);
-			case TBinop(OpAssignOp(_), _, _) | TUnop(OpIncrement | OpDecrement, _, _):
-				rejectChangeInPlace(expression);
+			case TMeta(_, inner): lowerIntValue(inner);
+			case TIf(condition, thenBranch, elseBranch) if (elseBranch != null):
+				lowerConditional(condition, thenBranch, elseBranch, lowerIntValue);
+			case TSwitch(_, _, _) | TBlock(_): lowerSwitchValue(expression, lowerIntValue);
+			case TUnop(OpIncrement | OpDecrement, _, _):
+				PhpSemanticCapabilities.requireAdmitted(IntChangeAsValue);
+				final changed = changedLocal(expression);
+				final value = changed == null ? null : changeValues.get(changed.id);
+				if (value == null) {
+					Context.error(CHANGE_AS_VALUE, expression.pos);
+				}
+				value == null ? PhpInt(0) : value;
+			case TBinop(OpAssign | OpAssignOp(_), _, _):
+				Context.error("reflaxe.php does not support an assignment as a value; write it as a statement of its own", expression.pos);
 				PhpInt(0);
 			case TParenthesis(inner):
 				PhpSemanticCapabilities.requireAdmitted(IntParenthesizedGrouping);
-				PhpParenthesized(lowerIntValue(inner, intArrayLengths));
+				PhpParenthesized(lowerIntValue(inner));
 			case _:
-				Context.error("reflaxe.php supports only admitted Int literals, locals, addition, subtraction, multiplication, division, remainder, negation, grouping, proven array reads, and source-owned calls",
+				Context.error("reflaxe.php supports only admitted Int literals, locals, addition, subtraction, multiplication, division, remainder, negation, grouping, conditionals, proven array reads, and source-owned calls",
 					expression.pos);
 				PhpInt(0);
 		}
 	}
 
-	function lowerIntBinary(expression:TypedExpr, left:TypedExpr, right:TypedExpr, nativeOperator:String, runtimeMethod:String,
-			intArrayLengths:Map<Int, Int>):PhpExpr {
-		final loweredLeft = lowerIntValue(left, intArrayLengths);
-		final loweredRight = lowerIntValue(right, intArrayLengths);
+	function lowerIntBinary(expression:TypedExpr, left:TypedExpr, right:TypedExpr, nativeOperator:String, runtimeMethod:String):PhpExpr {
+		final loweredLeft = lowerIntValue(left);
+		final loweredRight = lowerIntValue(right);
 		if (isCompilerProvenInt32(expression)) {
 			return PhpBinop(nativeOperator, loweredLeft, loweredRight);
 		}
@@ -1748,7 +2350,7 @@ class PhpTypedAstLowerer {
 		}
 	}
 
-	function lowerProvenIntArrayLength(read:TypedExpr, receiver:TypedExpr, intArrayLengths:Map<Int, Int>):PhpExpr {
+	function lowerProvenIntArrayLength(read:TypedExpr, receiver:TypedExpr):PhpExpr {
 		return switch (receiver.expr) {
 			case TLocal(variable) if (intArrayLengths.exists(variable.id)):
 				PhpSemanticCapabilities.requireAdmitted(IntArrayLength);
@@ -1764,8 +2366,7 @@ class PhpTypedAstLowerer {
 		}
 	}
 
-	function lowerProvenIntArrayIndex(access:TypedExpr, base:TypedExpr, index:TypedExpr, intArrayLengths:Map<Int, Int>,
-			capability:PhpSemanticCapabilityId):PhpExpr {
+	function lowerProvenIntArrayIndex(access:TypedExpr, base:TypedExpr, index:TypedExpr, capability:PhpSemanticCapabilityId):PhpExpr {
 		return switch [base.expr, index.expr] {
 			case [TLocal(variable), TConst(TInt(value))] if (intArrayLengths.exists(variable.id)):
 				final length = intArrayLengths.get(variable.id);
@@ -1784,11 +2385,12 @@ class PhpTypedAstLowerer {
 		}
 	}
 
-	function lowerStaticApplicationIntCall(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>, intArrayLengths:Map<Int, Int>):PhpExpr {
+	function lowerStaticApplicationIntCall(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>):PhpExpr {
 		return switch (target.expr) {
 			case TField(_, FStatic(classRef, fieldRef)) if (sources.owns(classRef.get().pos) && isIntType(call.t)):
 				PhpSemanticCapabilities.requireAdmitted(StaticApplicationCall);
-				PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()), arguments.map(argument -> lowerIntValue(argument, intArrayLengths)));
+				PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()),
+					suppliedArguments(classRef.get(), fieldRef.get(), arguments).map(lowerIntValue));
 			case _:
 				Context.error("reflaxe.php supports only source-owned static Int calls in the admitted semantic slice", call.pos);
 				PhpInt(0);
@@ -1799,7 +2401,7 @@ class PhpTypedAstLowerer {
 		Lowers `Std.int(left / right)`. The divisor must be a nonzero constant, so
 		PHP never divides by zero; a constant quotient must fit in 32 bits.
 	**/
-	function lowerTruncatedIntDivision(call:TypedExpr, arguments:Array<TypedExpr>, intArrayLengths:Map<Int, Int>):PhpExpr {
+	function lowerTruncatedIntDivision(call:TypedExpr, arguments:Array<TypedExpr>):PhpExpr {
 		final operands = arguments.length == 1 ? intDivisionOperands(arguments[0]) : null;
 		final divisor = operands == null ? null : constantIntValue(operands.right);
 		if (operands == null || !isIntType(operands.left.t) || !isIntType(operands.right.t) || divisor == null || divisor == 0) {
@@ -1811,8 +2413,8 @@ class PhpTypedAstLowerer {
 			Context.error("reflaxe.php constant Int division must produce a signed 32-bit result", call.pos);
 		}
 		PhpSemanticCapabilities.requireAdmitted(IntTruncatingDivision);
-		final loweredLeft = lowerIntValue(operands.left, intArrayLengths);
-		final loweredRight = lowerIntValue(operands.right, intArrayLengths);
+		final loweredLeft = lowerIntValue(operands.left);
+		final loweredRight = lowerIntValue(operands.right);
 		if (proven) {
 			return PhpFunctionCall("\\intdiv", [loweredLeft, loweredRight]);
 		}
@@ -1931,7 +2533,8 @@ class PhpTypedAstLowerer {
 			case TField(_, FStatic(classRef, fieldRef)) if (sources.owns(classRef.get().pos)
 				&& PhpHaxeTypes.classify(call.t) == HaxeString):
 				PhpSemanticCapabilities.requireAdmitted(StaticApplicationStringCall);
-				PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()), lowerStaticStringCallArguments(call, fieldRef.get(), arguments));
+				PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()),
+					lowerStaticStringCallArguments(call, classRef.get(), fieldRef.get(), arguments));
 			case TField(receiver, FInstance(classRef, _, fieldRef)) if (sources.owns(classRef.get().pos)
 				&& PhpHaxeTypes.classify(call.t) == HaxeString):
 				PhpSemanticCapabilities.requireAdmitted(SourceOwnedStringInstanceCall);
@@ -1948,12 +2551,13 @@ class PhpTypedAstLowerer {
 		lowerStaticStringMethodParameters), so a null or coerced value is
 		rejected as in any other position of that type.
 	**/
-	function lowerStaticStringCallArguments(call:TypedExpr, field:ClassField, arguments:Array<TypedExpr>):Array<PhpExpr> {
+	function lowerStaticStringCallArguments(call:TypedExpr, classType:ClassType, field:ClassField, given:Array<TypedExpr>):Array<PhpExpr> {
+		final arguments = suppliedArguments(classType, field, given);
 		final parameters = switch (TypeTools.follow(field.type)) {
 			case TFun(declared, _): declared;
 			case _: [];
 		};
-		if (parameters.length != arguments.length) {
+		if (parameters.length < arguments.length) {
 			Context.error("reflaxe.php static String calls require one argument for each declared parameter", call.pos);
 			return [];
 		}
@@ -1963,7 +2567,7 @@ class PhpTypedAstLowerer {
 					case HaxeString:
 						lowerStringValue(arguments[index]);
 					case HaxeInt:
-						lowerIntValue(arguments[index], new Map<Int, Int>());
+						lowerIntValue(arguments[index]);
 					case HaxeBool:
 						lowerBoolValue(arguments[index]);
 					case HaxeStringArray:
@@ -2268,7 +2872,7 @@ class PhpTypedAstLowerer {
 	function lowerRecordFieldValue(expression:TypedExpr, type:PhpRecordFieldType):PhpExpr {
 		return switch (type) {
 			case RecordString: lowerStringValue(expression);
-			case RecordInt: lowerIntValue(expression, new Map<Int, Int>());
+			case RecordInt: lowerIntValue(expression);
 			case RecordBool: lowerBoolValue(expression);
 			case RecordStringEnum(_, _) | RecordIntEnum(_, _):
 				if (!sameRecordFieldType(expression.t, type)) {
@@ -2295,6 +2899,7 @@ class PhpTypedAstLowerer {
 				return PhpNull;
 		};
 		return switch (expression.expr) {
+			case TLocal(variable) if (haxeLocals.exists(variable.id)): localValue(variable);
 			case TField(receiver, FAnon(fieldRef)):
 				PhpSemanticCapabilities.requireAdmitted(ClosedEnumRecordField);
 				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, type);
@@ -2421,6 +3026,7 @@ class PhpTypedAstLowerer {
 	function lowerStaticApplicationBoolCall(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>):PhpExpr {
 		return switch (target.expr) {
 			case TField(_, FStatic(classRef, fieldRef)) if (sources.owns(classRef.get().pos) && PhpHaxeTypes.classify(call.t) == HaxeBool):
+				final supplied = suppliedArguments(classRef.get(), fieldRef.get(), arguments);
 				if (isRequiredNullableStringBoolField(classRef.get(), fieldRef.get())) {
 					if (arguments.length != 1) {
 						Context.error("reflaxe.php nullable String Bool calls require exactly one argument", call.pos);
@@ -2429,14 +3035,13 @@ class PhpTypedAstLowerer {
 					PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()), arguments.map(lowerNullableStringValue));
 				} else if (isRequiredBoolField(classRef.get(), fieldRef.get(), HaxeInt)) {
 					PhpSemanticCapabilities.requireAdmitted(StaticApplicationIntPredicateCall);
-					PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()),
-						arguments.map(argument -> lowerIntValue(argument, new Map<Int, Int>())));
+					PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()), supplied.map(lowerIntValue));
 				} else if (isRequiredBoolField(classRef.get(), fieldRef.get(), HaxeString)) {
 					PhpSemanticCapabilities.requireAdmitted(StaticApplicationStringPredicateCall);
-					PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()), arguments.map(lowerStringValue));
+					PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()), supplied.map(lowerStringValue));
 				} else {
 					PhpSemanticCapabilities.requireAdmitted(StaticApplicationBoolCall);
-					PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()), arguments.map(lowerBoolValue));
+					PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()), supplied.map(lowerBoolValue));
 				}
 			case _:
 				Context.error("reflaxe.php supports only source-owned static Bool calls in the admitted semantic slice", call.pos);
@@ -2514,27 +3119,27 @@ class PhpTypedAstLowerer {
 		return PhpHaxeTypes.classify(expression.t) == HaxeString && !isNullLiteral(expression);
 	}
 
-	function lowerIntCondition(expression:TypedExpr, intArrayLengths:Map<Int, Int>):PhpExpr {
+	function lowerIntCondition(expression:TypedExpr):PhpExpr {
 		return switch (expression.expr) {
 			case TBinop(OpEq, left, right):
 				PhpSemanticCapabilities.requireAdmitted(IntEquality);
-				equality("===", lowerIntValue(left, intArrayLengths), lowerIntValue(right, intArrayLengths));
+				equality("===", lowerIntValue(left), lowerIntValue(right));
 			case TBinop(OpNotEq, left, right):
 				PhpSemanticCapabilities.requireAdmitted(IntInequality);
-				equality("!==", lowerIntValue(left, intArrayLengths), lowerIntValue(right, intArrayLengths));
+				equality("!==", lowerIntValue(left), lowerIntValue(right));
 			case TBinop(OpLte, left, right):
 				PhpSemanticCapabilities.requireAdmitted(IntLessOrEqual);
-				PhpBinop("<=", lowerIntValue(left, intArrayLengths), lowerIntValue(right, intArrayLengths));
+				PhpBinop("<=", lowerIntValue(left), lowerIntValue(right));
 			case TBinop(OpLt, left, right):
 				PhpSemanticCapabilities.requireAdmitted(IntLessThan);
-				PhpBinop("<", lowerIntValue(left, intArrayLengths), lowerIntValue(right, intArrayLengths));
+				PhpBinop("<", lowerIntValue(left), lowerIntValue(right));
 			case TBinop(OpGt, left, right):
 				PhpSemanticCapabilities.requireAdmitted(IntGreaterThan);
-				PhpBinop(">", lowerIntValue(left, intArrayLengths), lowerIntValue(right, intArrayLengths));
+				PhpBinop(">", lowerIntValue(left), lowerIntValue(right));
 			case TBinop(OpGte, left, right):
 				PhpSemanticCapabilities.requireAdmitted(IntGreaterOrEqual);
-				PhpBinop(">=", lowerIntValue(left, intArrayLengths), lowerIntValue(right, intArrayLengths));
-			case TMeta(_, inner) | TParenthesis(inner): lowerIntCondition(inner, intArrayLengths);
+				PhpBinop(">=", lowerIntValue(left), lowerIntValue(right));
+			case TMeta(_, inner) | TParenthesis(inner): lowerIntCondition(inner);
 			case _:
 				Context.error("reflaxe.php supports only exact Int equality, inequality, and ordering conditions in the admitted semantic slice",
 					expression.pos);
@@ -2542,13 +3147,13 @@ class PhpTypedAstLowerer {
 		}
 	}
 
-	function lowerCondition(expression:TypedExpr, intArrayLengths:Map<Int, Int>):{expression:PhpExpr, mappingKind:String} {
+	function lowerCondition(expression:TypedExpr):{expression:PhpExpr, mappingKind:String} {
 		return switch (expression.expr) {
 			// Unwrap first. On a warm `haxe --wait` server, Haxe can hand back the
 			// cached tree of an unchanged module, which has already been through
 			// its filters and gains TParenthesis around `if` conditions. The Bool
 			// catch-all below must not see the wrapper.
-			case TMeta(_, inner) | TParenthesis(inner): lowerCondition(inner, intArrayLengths);
+			case TMeta(_, inner) | TParenthesis(inner): lowerCondition(inner);
 			case TBinop(OpEq | OpNotEq, left, right) if (isExactStringValue(left) && isExactStringValue(right)):
 				final equal = switch (expression.expr) {
 					case TBinop(OpEq, _, _): true;
@@ -2570,7 +3175,7 @@ class PhpTypedAstLowerer {
 				};
 			case TBinop(OpEq | OpNotEq | OpLt | OpLte | OpGt | OpGte, left, right) if (isIntType(left.t) && isIntType(right.t)):
 				{
-					expression: lowerIntCondition(expression, intArrayLengths),
+					expression: lowerIntCondition(expression),
 					mappingKind: switch (expression.expr) {
 						case TBinop(OpEq, _, _): "if-int-equality";
 						case TBinop(OpNotEq, _, _): "if-int-inequality";
@@ -2591,7 +3196,11 @@ class PhpTypedAstLowerer {
 
 	function mapped(statement:PhpStmt, expression:TypedExpr, kind:String):PhpStmt {
 		final info = Context.getPosInfos(expression.pos);
-		return PhpMapped(statement, range(expression.pos), "stmt:" + kind + ":" + info.min + ":" + info.max, true);
+		final place = ":" + info.min + ":" + info.max;
+		final earlier = statementIds.get(kind + place);
+		final count = earlier == null ? 1 : earlier + 1;
+		statementIds.set(kind + place, count);
+		return PhpMapped(statement, range(expression.pos), "stmt:" + kind + (count == 1 ? "" : "-" + count) + place, true);
 	}
 
 	function mappedSpan(statement:PhpStmt, startExpression:TypedExpr, endExpression:TypedExpr, kind:String):PhpStmt {
