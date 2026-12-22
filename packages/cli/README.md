@@ -5701,7 +5701,8 @@ stored value saved again passes through it again, so it must give the same
 result for the same value and for its own result.
 
 A `String` field stores any text, also markup, as it was sent: server HXX
-escapes it where a page prints it. Neither WordPress nor wphx limits its
+escapes it where a page prints it, and keeps a character reference that the
+text already holds, so a stored `&lt;` shows as `<`. Neither WordPress nor wphx limits its
 length, so a contributor can store a million characters. Limit it in the
 field's sanitize method, such as
 `StringTools.trim(StringTools.trim(value).substr(0, 200))`, which counts

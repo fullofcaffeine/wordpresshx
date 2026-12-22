@@ -59,7 +59,8 @@ permalinks, activates it, and then:
   links where the footer does;
 - as a contributor through the REST API, and with update_post_meta as other
   PHP code would, writes hostile text to each type of meta value: markup,
-  control characters with NUL, serialized PHP and a million characters.
+  control characters with NUL, serialized PHP and a million characters, and
+  to the text value also character references and backslashes.
   It checks the stored value, the REST answers, and the settings page, whose
   intro, server HXX with a loader, shows an administrator the due date of
   each draft;
@@ -880,8 +881,9 @@ def page(port: int, path: str) -> tuple[int, str]:
 # Text that a contributor sends for the due date, and what may come of it. The REST API and update_post_meta pass a
 # string to the generated sanitize callback, which gives it to Tasks.cleanDue: the first 200 characters, trimmed.
 # WordPress stores the result as it is (text that looks serialized is serialized once more, so it reads back as the same
-# text), and the REST API returns it as it is, as JSON. Only the page writes it as HTML: esc_attr and esc_html turn & < >
-# and both quotes into references, and keep control characters. (name, text, stored, HTML)
+# text), and the REST API returns it as it is, as JSON. Only the page writes it as HTML: esc_attr and esc_html turn < >
+# and both quotes into references, and each & that does not start a reference already (_wp_specialchars does not encode
+# twice); they keep control characters. (name, text, stored, HTML)
 HOSTILE_TEXT = (
     (
         "markup",
@@ -896,6 +898,8 @@ HOSTILE_TEXT = (
         'O:8:"stdClass":1:{s:3:"due";s:1:"x";}',
         "O:8:&quot;stdClass&quot;:1:{s:3:&quot;due&quot;;s:1:&quot;x&quot;;}",
     ),
+    # A reference that the user typed stays one, so the page shows it as a character, never as markup. No backslash is lost.
+    ("reference", "&lt;b&gt; & a\\b\\\\c", "&lt;b&gt; & a\\b\\\\c", "&lt;b&gt; &amp; a\\b\\\\c"),
     # Characters of two bytes: the limit counts characters.
     ("long", "\u00e9" * 1_000_000, "\u00e9" * 200, "\u00e9" * 200),
 )
@@ -947,7 +951,7 @@ def hostile_failures(site, users: dict[str, dict[str, object]], scratch: Path) -
     expected_rows = [(name, kept) for name, kept, _html in due_checks] + [(f"php-{name}", kept) for name, _key, _text, kept in HOSTILE_VALUES]
     for (name, kept), row in zip(expected_rows, rows, strict=True):
         if row != kept:
-            failures[name] = f"stored {brief(row)}"
+            failures[name] = failures.get(name, "") + f" stored {brief(row)}"
     # The administrator's settings page lists the due date of every draft, the newest last.
     admin = settings_lane.Browser(site.port())
     admin.log_in(settings_lane.ADMIN)
@@ -1364,6 +1368,10 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
         sorted(failures) == HOSTILE_CHECKS,
         f"the weakened copy passed {sorted(set(HOSTILE_CHECKS) - set(failures))}:\n" + json.dumps(failures, indent=2),
     )
+    # The page would show the quotes of the serialized text unescaped too; it shows nothing because the copy unserialized it.
+    for path in ("rest", "php"):
+        shown = failures[f"{path}-due-serialized"]
+        require(shown.endswith(brief('<li title=""></li>')), f"the weakened copy did not unserialize the text: {shown}")
     return {
         "wordpress": registered["wordpressVersion"],
         "postType": POST_TYPE,
