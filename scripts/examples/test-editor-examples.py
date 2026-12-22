@@ -262,6 +262,8 @@ def build(cli: Path, scratch: Path) -> dict[str, dict[str, object]]:
         require(Path(first["package"]).read_bytes() == Path(second["package"]).read_bytes(), f"two builds of {slug} differ")
         first["phpFiles"] = lint_php(Path(first["plugin"]))
         built[slug] = first
+    # The ZIPs that the site installs hold no secret.
+    subprocess.run([sys.executable, str(ROOT / "scripts/security/scan-built-zips.py"), *(str(example["package"]) for example in built.values())], check=True)
     built["todo-readiness"]["translation"] = translate_sidebar(Path(built["todo-readiness"]["plugin"]), scratch)
     adapter = (built["todo-readiness"]["plugin"] / "includes/PrivateBridge.php").read_text()
     expected = (ROOT / "scripts/examples/expected/todo-readiness-PrivateBridge.php").read_text()

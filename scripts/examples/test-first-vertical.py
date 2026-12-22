@@ -1321,6 +1321,9 @@ def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -
     with tempfile.TemporaryDirectory(prefix="wordpresshx-first-vertical-wp-") as raw:
         scratch = Path(raw)
         built = build(scratch)
+        if wordpresshx_runtime:
+            # The ZIP that the site below installs holds no secret.
+            subprocess.run([sys.executable, str(ROOT / "scripts/security/scan-built-zips.py"), str(built["package"])], check=True)
         lap("build")
         extraction = check_extraction(built["package"], scratch, wordpresshx_runtime)
         mo = make_german(scratch, extraction.pop("pot"), wordpresshx_runtime)

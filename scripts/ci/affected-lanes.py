@@ -329,6 +329,8 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
         ("cli",),
     ),
     (("scripts/determinism/**",), ("scaffold",)),
+    # The checks of these lanes scan the ZIPs they build for secrets.
+    (("scripts/security/scan-built-zips.py", ".gitleaks.toml"), ("examples", "scaffold-theme")),
     # Only the jobs that every pull request runs read these. The
     # output-context workflow runs scripts/output-context on its own.
     (
@@ -346,7 +348,6 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
             "packages/gutenberg/scripts/test-install-build-tooling.sh",
             "scripts/output-context/**",
             "benchmarks/**",
-            ".gitleaks.toml",
             ".beads/**",
             ".beads-toolchain",
         ),

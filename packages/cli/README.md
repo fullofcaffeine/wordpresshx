@@ -7750,6 +7750,27 @@ not by reading the build folder, so a `.DS_Store` or a hand-copied file in
 `build/wordpress/<slug>/` never gets into it. There is no separate package
 step, so the ZIP cannot be built from a missing or stale build.
 
+### What a ZIP takes from your project
+
+A ZIP is public. These parts of a plugin or theme project reach it as text
+that anyone can read:
+
+- strings in the Haxe code that the build keeps, on the server and in the
+  editor, and a value that a macro of yours reads from the environment or from
+  a file and puts in the code;
+- the doc comments (`/** */`) of server classes, their methods and fields. `//`
+  and `/* */` comments, and all comments in editor and markup classes, stay
+  out, except the `translators:` comments of `tr` and `trn`;
+- the stylesheets that `style` and `stylesheet` name, and the templates that
+  `Templates.external` names, whole, with their comments.
+
+Nothing else in an asset root or source folder is copied: an `.env`, a key file
+or a stylesheet that no declaration names stays out. `wphx build` does not look
+for secrets in what it copies or compiles. Keep them out of the code, and read
+them on the site at run time, for example from a setting.
+
+### How the ZIP is written
+
 Two builds of the same project give the same bytes. Entries are sorted by
 their paths' code units (not by locale), stored without compression, dated
 1980-01-01, marked as regular Unix files with mode `0644`, and have no extra
