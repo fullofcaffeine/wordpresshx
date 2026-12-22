@@ -9,9 +9,11 @@ before they install them. It names the file, line and rule of each finding and
 never prints the secret.
 
 Every file is scanned twice: under its own name, because some rules read only
-files of one type (the Freemius key rule, only .php), and as files/<number>,
+files of one type (the Freemius key rule, only .php), and under a neutral one,
 because gitleaks skips some names, such as *.svg and bootstrap*.js. A
-`gitleaks:allow` comment in a built file does not count.
+`gitleaks:allow` comment in a built file does not count. gitleaks reads a file
+in parts of 100 kB or more and misses a secret that lies across two parts, so
+each file is cut into smaller slices that overlap.
 
 It also fails when gitleaks is missing or another version, and when a ZIP is
 unreadable, holds no bytes, or holds a file that is not text: gitleaks skips
@@ -27,10 +29,13 @@ import subprocess
 import sys
 import tempfile
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 CONFIG = Path(__file__).resolve().parents[2] / ".gitleaks.toml"
 LEAKS_FOUND = 3
+# In bytes. A secret of up to OVERLAP bytes is whole in at least one slice.
+SLICE = 90_000
+OVERLAP = 10_000
 
 
 def fail(message: str) -> None:
@@ -50,11 +55,9 @@ def pinned_gitleaks() -> str:
     return command
 
 
-def unpack(package: Path, scratch: Path) -> dict[str, str]:
-    """Write each file of the ZIP to scratch twice; return the ZIP's name for each written path."""
-    names: dict[str, str] = {}
-    size = 0
-    (scratch / "files").mkdir()
+def unpack(package: Path, scratch: Path) -> dict[str, tuple[str, int]]:
+    """Write the slices of the ZIP's files to scratch; return each written path's file in the ZIP and lines before it."""
+    origins: dict[str, tuple[str, int]] = {}
     try:
         with zipfile.ZipFile(package) as archive:
             for number, entry in enumerate(entry for entry in archive.infolist() if not entry.is_dir()):
@@ -65,17 +68,19 @@ def unpack(package: Path, scratch: Path) -> dict[str, str]:
                     text = "\0"
                 if "\0" in text:
                     fail(f"{package.name}: {entry.filename} is not UTF-8 text, and gitleaks does not scan binary files")
-                size += len(data)
-                numbered = scratch / "files" / str(number)
-                numbered.write_bytes(data)
-                named = Path(archive.extract(entry, scratch / "named"))
-                for path in (numbered, named):
-                    names[path.relative_to(scratch).as_posix()] = entry.filename
+                for start in range(0, len(data), SLICE - OVERLAP):
+                    folder = scratch / f"{number}-{start}"
+                    folder.mkdir()
+                    for path in (folder / "content", folder / "named" / PurePosixPath(entry.filename).name):
+                        path.parent.mkdir(exist_ok=True)
+                        # gitleaks skips a file whose first bytes look binary, such as MZ or %PDF-; a space prevents that.
+                        path.write_bytes(b" " + data[start : start + SLICE])
+                        origins[path.relative_to(scratch).as_posix()] = (entry.filename, data.count(b"\n", 0, start))
     except (OSError, RuntimeError, NotImplementedError, zipfile.BadZipFile) as error:
         fail(f"cannot read {package.name}: {error}")
-    if size == 0:
+    if not origins:
         fail(f"{package.name} holds no bytes to scan")
-    return names
+    return origins
 
 
 def findings(gitleaks: str, package: Path) -> list[str]:
@@ -83,7 +88,7 @@ def findings(gitleaks: str, package: Path) -> list[str]:
         root = Path(raw).resolve()
         scratch = root / "zip"
         scratch.mkdir()
-        names = unpack(package, scratch)
+        origins = unpack(package, scratch)
         report = root / "report.json"
         # Run inside the folder, so that no rule or allowlist sees the path that leads to it.
         command = [gitleaks, "dir", ".", "--config", str(CONFIG), "--gitleaks-ignore-path", str(root), "--ignore-gitleaks-allow"]
@@ -94,7 +99,11 @@ def findings(gitleaks: str, package: Path) -> list[str]:
         leaks = json.loads(report.read_text(encoding="utf-8"))
         if bool(leaks) != (result.returncode == LEAKS_FOUND):
             fail(f"gitleaks' report on {package.name} does not match its exit status {result.returncode}")
-        return sorted({f"{names[leak['File']]}:{leak['StartLine']}: {leak['RuleID']}" for leak in leaks})
+        found = set()
+        for leak in leaks:
+            name, lines_before = origins[leak["File"]]
+            found.add(f"{name}:{lines_before + leak['StartLine']}: {leak['RuleID']}")
+        return sorted(found)
 
 
 def main() -> None:

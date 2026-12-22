@@ -38,6 +38,14 @@ PLANTED = (
     ("demo/freemius.php", f"<?php\n$options = array( 'secret_key' => '{FREEMIUS}' );\n", "demo/freemius.php:2: freemius-secret-key"),
 )
 
+# One long line after a short one, as in a minified bundle, with the key across each place where gitleaks (125,000 bytes)
+# or the scanner (90,000 and 80,000) ends or starts a part of the file.
+for edge in (80_000, 90_000, 125_000, 160_000, 170_000, 250_000):
+    head = "//\n" + "a();" * ((edge - 23) // 4)
+    PLANTED += (("demo/editor/editor.js", f'{head}k={{apiKey:"{VALUE}"}};{"a();" * 20_000}\n', "demo/editor/editor.js:2: generic-api-key"),)
+# Text that starts as a binary format does, which gitleaks skips.
+PLANTED += (("demo/css/theme.css", f"MZ {{}}\n/* api_key = {VALUE} */\n", "demo/css/theme.css:2: generic-api-key"),)
+
 
 def write_zip(path: Path, files: dict[str, str | bytes]) -> Path:
     with zipfile.ZipFile(path, "w") as archive:
@@ -82,6 +90,8 @@ def main() -> None:
         damaged.write_bytes(clean.read_bytes().replace(b"Plugin Name", b"Plugin Nome"))
         expect("a ZIP with a wrong checksum", scan(damaged), 1, "cannot read damaged.zip")
         expect("a binary file", scan(write_zip(scratch / "binary.zip", {**CLEAN, "demo/key.p12": b"\x30\x82\xff"})), 1, "demo/key.p12 is not UTF-8 text")
+
+        expect("a NUL byte", scan(write_zip(scratch / "nul.zip", {**CLEAN, "demo/a.css": "a\0b"})), 1, "demo/a.css is not UTF-8 text")
 
         tools = scratch / "bin"
         tools.mkdir()
