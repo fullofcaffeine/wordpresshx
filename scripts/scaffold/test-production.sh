@@ -18,9 +18,9 @@ set -euo pipefail
 #             and panel is the block editor's panels for typed post meta,
 #             each in its own WordPress 7.0 site
 #   theme     the classic theme written in Haxe, in WordPress 7.0 and Chromium
-# With no argument every lane runs. CI runs "checks", "editor", "core", "rest
-# settings content", "blocks markup queries", "nested", "supports panel" and
-# "api-content theme" in eight parallel jobs, so each check runs exactly once
+# With no argument every lane runs. CI runs "checks queries", "editor", "core",
+# "rest settings", "blocks", "markup content", "nested", "supports panel" and
+# "api-content theme" in nine parallel jobs, so each check runs exactly once
 # and no job nears its timeout. Each lane prints its start and its time.
 usage="usage: test-production.sh [all|checks|api-content|editor|core|plugins|rest|blocks|nested|supports|panel|settings|markup|content|queries|theme]..."
 selected=" "

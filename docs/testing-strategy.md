@@ -332,24 +332,29 @@ request runs](#which-jobs-a-pull-request-runs) states the rule and its cost.
 
 The `haxe` job in `repository.yml` runs sixteen lanes in parallel, each with
 a 15-minute timeout; on a slow runner each should still finish in about 11
-minutes. Each check runs once, in one lane. Eight lanes share
+minutes. Each check runs once, in one lane. Nine lanes share
 `scripts/scaffold/test-production.sh`, which takes lane names (`checks`,
 `api-content`, `editor`, `core`, `rest`, `blocks`, `nested`, `supports`,
-`settings`, `markup`, `content`, `queries`, `theme`; no name runs all of
-them) and prints the setup time and each lane's time. `haxe (scaffold)` runs
-`checks`, with the `hooks` part of `packages/cli/scripts/test-project-api.py`
-(hooks, REST routes, settings, notices, lifecycle, admin URLs, the error
-codes and the plugin plans), `haxe (scaffold-editor)` runs `editor`, the
-editor entry test, which takes about six minutes on its own, `haxe
-(scaffold-core)` runs `core`, `haxe (plugins-rest-settings)` runs `rest
-settings content`, `haxe (plugins-blocks-markup)` runs `blocks markup
-queries`, `haxe (plugins-nested)` runs `nested`, the blocks that hold blocks,
-which take about seven minutes on their own, `haxe (plugins-supports)` runs
-`supports`, typed block supports and block styles, and `haxe (scaffold-theme)`
-runs `api-content theme`: the `content` part of `test-project-api.py`
-(blocks, the editor, markup, themes, templates, post types, reads and
-translations), then the classic theme written in Haxe, in WordPress 7.0 and
-Chromium, with a 10-minute step timeout. `test-project-api.py` takes its part
+`panel`, `settings`, `markup`, `content`, `queries`, `theme`; no name runs
+all of them) and prints the setup time and each lane's time. `haxe
+(scaffold)` runs `checks queries`: the checks include the `hooks` part of
+`packages/cli/scripts/test-project-api.py` (hooks, REST routes, settings,
+notices, lifecycle, admin URLs, the error codes and the plugin plans).
+`haxe (scaffold-editor)` runs `editor`, the editor entry test, which takes
+about six minutes on its own, `haxe (scaffold-core)` runs `core`, `haxe
+(plugins-rest-settings)` runs `rest settings`, `haxe (plugins-blocks)` runs
+`blocks`, which takes five to seven minutes on its own, `haxe (compiler)`
+runs `markup content` after its compiler checks, `haxe (plugins-nested)` runs
+`nested`, the blocks that hold blocks, which take about seven minutes on
+their own, `haxe (plugins-supports)` runs `supports panel`, typed block
+supports and block styles and the block editor's panels for typed post meta,
+and `haxe (scaffold-theme)` runs `api-content theme`: the `content` part of
+`test-project-api.py` (blocks, the editor, markup, themes, templates, post
+types, reads and translations), then the classic theme written in Haxe, in
+WordPress 7.0 and Chromium, with a 13-minute step timeout. The `queries`,
+`markup` and `content` lanes ran with `blocks` and with `rest settings` until
+those two jobs took 12 minutes on slow runners (wordpresshx-b6l); they moved
+to the two jobs whose own steps left the most room. `test-project-api.py` takes its part
 as an argument and runs both with none; it was split in two when the whole
 test, at about seven minutes, pushed `haxe (scaffold)` past its timeout. Each job
 repeats the shared setup (tools, downloads and one `wphx` build, about one
