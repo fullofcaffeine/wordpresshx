@@ -27,6 +27,8 @@ foreach (array($firstBridge, $secondBridge, $firstPrivate, $secondPrivate) as $c
 }
 
 define('ABSPATH', __DIR__ . '/fixture-wordpress/');
+// WordPress loads this file, which declares str_starts_with() before PHP 8, before any plugin.
+require ABSPATH . 'wp-includes/compat.php';
 $registeredFilters = array();
 $registeredActions = array();
 

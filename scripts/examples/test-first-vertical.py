@@ -45,7 +45,16 @@ repository's pinned images and, in order:
    acme-kitchen/recipe (test-first-vertical-build.build_namespace_variant,
    which checks that its block.json still names the slug recipe-cards as its
    textdomain) and reads its edit view in German in Playwright: WordPress
-   gives the block's editor script the translations of that textdomain.
+   gives the block's editor script the translations of that textdomain;
+6. for the wphx build only: starts a second fresh site, WordPress 7.0 on PHP
+   7.4 (docker/wordpress/php-floor.Dockerfile), the lowest PHP that the
+   plugin's header accepts, and runs steps 1, 2 and 4 there on the same ZIP.
+   Every HTTP answer must come from PHP 7.4.33, and PHP must log no error,
+   warning, notice or deprecation. Three changed copies of the ZIP then show
+   that the check fails on PHP 8 syntax, on a notice and on stray output. The
+   editor (step 3) and the German translation are not repeated.
+
+`--php-floor <recipe-cards.zip>` runs step 6 alone on a ZIP that wphx built.
 
 With `--twin <recipe-cards.zip>` instead of the wphx entry, it runs the
 WordPress checks (steps 0 to 4) on that ZIP: the hand-written PHP and
@@ -86,6 +95,10 @@ sys.path.insert(0, str(ROOT / "scripts/examples"))
 first_vertical_build = import_module("test-first-vertical-build")
 
 COMPOSE_FILE = ROOT / "docker/wordpress/compose.yml"
+PHP_FLOOR_COMPOSE_FILE = ROOT / "docker/wordpress/compose.php-floor.yml"
+# Where php-floor.Dockerfile makes PHP log every message.
+PHP_ERROR_LOG = "/var/log/wordpresshx-php-errors.log"
+IMAGES = json.loads((ROOT / "docker/images.lock.json").read_text(encoding="utf-8"))["images"]
 SERVICE = "wordpress-mariadb"
 HOST = "wordpress-mariadb"
 PLAYWRIGHT_IMAGE = "mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d"
@@ -201,11 +214,14 @@ def require(condition: bool, message: str) -> None:
 
 
 class Site:
-    """A fresh WordPress 7.0/MariaDB site from the repository's pinned images."""
+    """A fresh WordPress 7.0/MariaDB site from the repository's pinned images, on PHP 8.4 or on the PHP floor, 7.4."""
 
-    def __init__(self) -> None:
+    def __init__(self, php_floor: bool = False) -> None:
+        self.php_floor = php_floor
+        self.php_version = IMAGES["wordpressPhp74Apache" if php_floor else "wordpress70Php84"]["observedPhpVersion"]
         self.project = f"wordpresshx-first-vertical-{os.getpid()}"
-        self.compose = ["docker", "compose", "--project-name", self.project, "--file", str(COMPOSE_FILE), "--profile", "mariadb"]
+        files = [COMPOSE_FILE, PHP_FLOOR_COMPOSE_FILE] if php_floor else [COMPOSE_FILE]
+        self.compose = ["docker", "compose", "--project-name", self.project, *(part for file in files for part in ("--file", str(file))), "--profile", "mariadb"]
 
     def run(self, *arguments: str) -> str:
         result = subprocess.run([*self.compose, *arguments], text=True, stdout=subprocess.PIPE, stderr=sys.stderr, check=False)
@@ -213,17 +229,26 @@ class Site:
             raise SystemExit(f"docker compose {' '.join(arguments)} exited {result.returncode}:\n{result.stdout}")
         return result.stdout
 
-    def php(self, *arguments: str, user: str | None = None) -> tuple[str, object]:
-        """Run PHP in the WordPress container; return what it printed before its last line, and the last line as JSON."""
+    def php(self, *arguments: str, user: str | None = None, prints_html: bool = False) -> tuple[str, object]:
+        """Run PHP in the WordPress container; return what it printed before its last line, and the last line as JSON.
+
+        Only the plugin installer prints anything before that line (prints_html).
+        """
         as_user = ["--user", user] if user else []
         output = self.run("exec", "--no-TTY", *as_user, SERVICE, "php", *arguments).rstrip("\n")
         before, _, last = output.rpartition("\n")
+        require(prints_html or before == "", f"php {' '.join(arguments)} printed stray output:\n{before}")
         return before, json.loads(last)
+
+    def php_errors(self) -> str:
+        """What PHP logged on the PHP floor site since the last call: every error, warning, notice and deprecation."""
+        return self.run("exec", "--no-TTY", SERVICE, "sh", "-c", f"cat {PHP_ERROR_LOG} && : > {PHP_ERROR_LOG}")
 
     def start(self) -> None:
         subprocess.run([sys.executable, str(ROOT / "scripts/docker/check-image-lock.py")], check=True, stdout=sys.stderr)
         self.down()
-        subprocess.run(["bash", str(ROOT / "scripts/ci/fetch.sh"), *self.compose, "pull", "mariadb", SERVICE], check=True, stdout=sys.stderr)
+        for image in ("mariadb", "wordpress70Php84", *(["wordpressPhp74Apache"] if self.php_floor else [])):
+            subprocess.run(["bash", str(ROOT / "scripts/ci/fetch.sh"), "docker", "pull", IMAGES[image]["reference"]], check=True, stdout=sys.stderr)
         subprocess.run([sys.executable, str(ROOT / "scripts/wordpress/verify-distribution.py")], check=True, stdout=sys.stderr)
         self.run("up", "--detach", "--wait", "--wait-timeout", "180", "mariadb", SERVICE)
         exec_prefix = " ".join(f"'{part}'" for part in [*self.compose, "exec", "--no-TTY", SERVICE])
@@ -240,18 +265,24 @@ class Site:
         return int(address.rsplit(":", 1)[1])
 
     def down(self) -> None:
-        subprocess.run([*self.compose, "down", "--volumes", "--remove-orphans"], capture_output=True, check=False)
+        # --rmi local removes the image built for the PHP floor; the pulled images stay.
+        subprocess.run([*self.compose, "down", "--volumes", "--remove-orphans", "--rmi", "local"], capture_output=True, check=False)
 
 
 class Session:
-    """One HTTP client of the site: anonymous, or logged in with WordPress cookies. Redirects are not followed."""
+    """One HTTP client of the site: anonymous, or logged in with WordPress cookies. Redirects are not followed.
 
-    def __init__(self, port: int) -> None:
+    Every answer must come from the site's PHP version, which PHP names in
+    X-Powered-By, and carry no output outside its HTML document.
+    """
+
+    def __init__(self, port: int, php_version: str) -> None:
         self.port = port
+        self.php_version = php_version
         self.cookies: dict[str, str] = {}
         self.rest_nonce: str | None = None
 
-    def request(self, method: str, target: str, form: list[tuple[str, str]] | None = None, body: object = None) -> tuple[int, str, str]:
+    def request(self, method: str, target: str, form: list[tuple[str, str]] | None = None, body: object = None, prints_notice: bool = False) -> tuple[int, str, str]:
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
         headers = {"Host": HOST}
         if self.cookies:
@@ -277,6 +308,14 @@ class Session:
         content = response.read().decode("utf-8")
         location = response.getheader("Location") or ""
         connection.close()
+        powered_by = response.getheader("X-Powered-By")
+        require(powered_by == f"PHP/{self.php_version}", f"{method} {target} was answered by {powered_by}, not PHP {self.php_version}")
+        if "<html" in content and not prints_notice:
+            require(
+                content.startswith("<!DOCTYPE html") and content.rstrip().endswith("</html>"),
+                f"{method} {target} has output outside its HTML document: {content[:200]!r} ... {content[-200:]!r}",
+            )
+        require(response.status not in (301, 302) or content == "", f"{method} {target} redirects with stray output: {content[:200]!r}")
         return response.status, location, content
 
     def log_in(self, user: tuple[str, str]) -> None:
@@ -294,14 +333,20 @@ class Session:
 
     def rest(self, method: str, route: str, body: object = None) -> tuple[int, object]:
         status, _, content = self.request(method, "/?rest_route=" + urllib.parse.quote(route, safe="/"), body=body)
-        return status, json.loads(content)
+        try:
+            # json.loads would accept stray white space around the answer.
+            if content != content.strip():
+                raise ValueError
+            return status, json.loads(content)
+        except ValueError:
+            raise SystemExit(f"{method} {route} answered {status} with something other than JSON alone:\n{content[:2000]!r}") from None
 
 
 def install_and_activate(site: Site, package: Path, wordpresshx_runtime: bool) -> dict[str, object]:
     with zipfile.ZipFile(package) as archive:
         files = {name.removeprefix(f"{SLUG}/"): hashlib.sha256(archive.read(name)).hexdigest() for name in archive.namelist()}
     site.copy(package, f"/opt/wordpresshx/{SLUG}.zip")
-    html, installed = site.php("/opt/wordpresshx/plugin-zip-wordpress.php", "install", f"/opt/wordpresshx/{SLUG}.zip", "ziparchive", user="www-data")
+    html, installed = site.php("/opt/wordpresshx/plugin-zip-wordpress.php", "install", f"/opt/wordpresshx/{SLUG}.zip", "ziparchive", user="www-data", prints_html=True)
     # Plugin_Upgrader::install_strings: the message the upload screen shows after a successful install.
     require("<p>Plugin installed successfully.</p>" in html, html)
     require(
@@ -331,7 +376,7 @@ def install_and_activate(site: Site, package: Path, wordpresshx_runtime: bool) -
         and activation.get("header", {}).get("Name") == "Recipe Cards",
         f"plugin did not activate cleanly: {activation!r}",
     )
-    return {"files": len(files), "activated": True}
+    return {"files": len(files), "activated": True, "requiresPhp": activation["header"]["RequiresPHP"]}
 
 
 def check_routes(sessions: dict[str | None, Session]) -> list[dict[str, object]]:
@@ -409,9 +454,9 @@ def check_wordpress_api(site: Site, sessions: dict[str | None, Session], not_fou
         f"the helper stored other posts: {ids['stored']!r}",
     )
     require(ids["protectedPassword"] == "lemon", f"the helper stored no password: {ids['protectedPassword']!r}")
-    author = Session(sessions[None].port)
+    author = Session(sessions[None].port, sessions[None].php_version)
     author.log_in(AUTHOR)
-    no_nonce = Session(sessions[None].port)
+    no_nonce = Session(sessions[None].port, sessions[None].php_version)
     no_nonce.cookies = dict(sessions["admin"].cookies)
     users = {**sessions, "author": author, "admin-no-nonce": no_nonce}
 
@@ -806,8 +851,8 @@ def check_german(site: Site, scratch: Path, admin: Session, visitor: Session, mo
     site.run("exec", "--no-TTY", SERVICE, "mkdir", "-p", "/var/www/html/wp-content/mu-plugins")
     site.copy(OBSERVER, OBSERVER_PLUGIN)
     try:
-        # The observer's own too-early __() call shows that it records the report.
-        status, _, _ = visitor.request("GET", "/?wordpresshx_translate_early=1")
+        # The observer's own too-early __() call shows that it records the report. WordPress also prints it as a notice.
+        status, _, _ = visitor.request("GET", "/?wordpresshx_translate_early=1", prints_notice=True)
         control = doing_it_wrong(site)
         require(
             status == 200 and any(line.startswith("_load_textdomain_just_in_time: ") and "recipe-cards" in line for line in control),
@@ -986,6 +1031,131 @@ def remove_and_check(site: Site, visitor: Session, recipe_post: int, editor_link
     return "deactivated-deleted-options-route-filter-block-gone"
 
 
+def prepare_site(site: Site) -> None:
+    """Start and install the site, and check which PHP and WordPress run in it."""
+    site.start()
+    _, install = site.php("/opt/wordpresshx/install.php")
+    require(install == {"freshInstall": True, "installed": True, "seed": "sdk-090"}, f"unexpected install: {install!r}")
+    # health.php loads WordPress and reads PHP_VERSION and $wp_version.
+    _, health = site.php("/opt/wordpresshx/health.php")
+    require(
+        (health["phpVersion"], health["wordpressVersion"]) == (site.php_version, "7.0"),
+        f"the site is not WordPress 7.0 on PHP {site.php_version}: {health!r}",
+    )
+    for helper in ("scripts/scaffold/plugin-zip-wordpress.php", "compiler/wordpress/runtime/activate-plugin.php", "scripts/examples/first-vertical-wordpress.php"):
+        site.copy(ROOT / helper, "/opt/wordpresshx/" + Path(helper).name)
+    _, prepared = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "prepare", *SUBSCRIBER)
+    require(
+        prepared == {"home": f"http://{HOST}", "subscriber": {"roles": ["subscriber"], "editPosts": False, "manageOptions": False}},
+        f"unexpected site preparation: {prepared!r}",
+    )
+
+
+def use_over_http(site: Site, package: Path, wordpresshx_runtime: bool) -> tuple[Session, Session, dict[str, object]]:
+    """Steps 1 and 2: install and activate the ZIP, then use the plugin over HTTP; return the visitor, the administrator and the results."""
+    installed = install_and_activate(site, package, wordpresshx_runtime)
+    port = site.port()
+    visitor, admin, subscriber = (Session(port, site.php_version) for _ in range(3))
+    admin.log_in(ADMIN)
+    subscriber.log_in(SUBSCRIBER)
+    sessions = {None: visitor, "admin": admin, "subscriber": subscriber}
+    return visitor, admin, {
+        "install": installed,
+        "routes": check_routes(sessions),
+        "wordpressApi": check_wordpress_api(site, sessions, NOT_FOUND if wordpresshx_runtime else TWIN_NOT_FOUND),
+        "titles": check_title_filter(admin, visitor),
+        "settings": check_settings(site, admin, subscriber, visitor),
+    }
+
+
+OFFLINE = ROOT / "scripts/examples/first-vertical-offline.php"
+
+
+def require_no_php_errors(site: Site, when: str) -> None:
+    errors = site.php_errors()
+    require(errors == "", f"PHP {site.php_version} logged errors {when}:\n{errors}")
+
+
+def check_php_floor(package: Path, scratch: Path) -> dict[str, object]:
+    """Step 6: the same ZIP on the lowest PHP that its header accepts, with no PHP message or stray output."""
+    site = Site(php_floor=True)
+    try:
+        prepare_site(site)
+        site.run("exec", "--no-TTY", SERVICE, "mkdir", "-p", "/var/www/html/wp-content/mu-plugins")
+        site.copy(OFFLINE, "/var/www/html/wp-content/mu-plugins/wordpresshx-offline.php")
+        require_no_php_errors(site, "before the plugin was installed")
+        visitor, admin, used = use_over_http(site, package, True)
+        requires_php = used["install"]["requiresPhp"]
+        require(
+            site.php_version.startswith(f"{requires_php}."),
+            f"the plugin's header says Requires PHP: {requires_php}, but this site runs {site.php_version}",
+        )
+        # The page whose card must be gone after removal; on PHP 8.4 the editor check publishes it.
+        status, post = admin.rest("POST", "/wp/v2/posts", {"title": "Card", "status": "publish", "content": CARD_CONTENT})
+        require(status == 201 and card(DEFAULT_FOOTER, True) in public_page(visitor, post["link"]), f"the card is not on its page: {status} {post!r}")
+        removal = remove_and_check(site, visitor, used["titles"]["recipePost"], post["link"])
+        require_no_php_errors(site, "while the plugin was installed, used and removed")
+        controls = check_floor_controls(site, visitor, package, scratch)
+    except BaseException:
+        # PHP's log often names the cause, and it goes away with the container.
+        print("PHP's log on the PHP floor site when the check failed:", file=sys.stderr, flush=True)
+        subprocess.run([*site.compose, "exec", "--no-TTY", SERVICE, "cat", PHP_ERROR_LOG], stdout=sys.stderr, check=False)
+        raise
+    finally:
+        site.down()
+    return {"phpVersion": site.php_version, "requiresPhp": requires_php, "routes": len(used["routes"]), "removal": removal, "failsOn": controls}
+
+
+def failure_of(check: Callable[[], object]) -> str:
+    """The message with which a check fails, or "" when it passes."""
+    try:
+        check()
+    except SystemExit as failure:
+        return str(failure)
+    return ""
+
+
+def check_floor_controls(site: Site, visitor: Session, package: Path, scratch: Path) -> list[str]:
+    """Show that the PHP floor check can fail: the same ZIP with one more line in the plugin's main file.
+
+    The second and third line act only on a request, so the plugin installs
+    and activates cleanly.
+    """
+
+    def install(name: str, line: str) -> str:
+        changed = scratch / f"control-{name}.zip"
+        with zipfile.ZipFile(package) as source, zipfile.ZipFile(changed, "w") as target:
+            for entry in source.infolist():
+                content = source.read(entry)
+                target.writestr(entry, content + f"\n{line}\n".encode() if entry.filename == PLUGIN else content)
+        return failure_of(lambda: install_and_activate(site, changed, True))
+
+    def remove() -> None:
+        site.php("/opt/wordpresshx/plugin-zip-wordpress.php", "remove", PLUGIN, user="www-data")
+        site.php_errors()
+
+    # A union type is PHP 8 syntax: PHP 7.4 cannot parse the file, so activation ends with a fatal error.
+    failure = install("php8-syntax", "function wordpresshx_control( int|string $value ) {}")
+    errors = site.php_errors()
+    require("activate-plugin.php" in failure and "PHP Parse error" in errors, f"PHP 8 syntax passed: {failure!r} {errors!r}")
+    remove()
+
+    # A notice in the page's footer is inside the HTML document, so only PHP's log tells that it is there.
+    failure = install("notice", "add_action( 'wp_footer', static function () { $none = array(); $none['missing']; } );")
+    require(failure == "", f"the control with a notice did not activate: {failure}")
+    public_page(visitor, f"http://{HOST}/")
+    failure = failure_of(lambda: require_no_php_errors(site, "in the control"))
+    require("PHP Notice:  Undefined index: missing" in failure, f"a notice passed: {failure!r}")
+    remove()
+
+    failure = install("output", "if ( 'cli' !== \\PHP_SAPI ) { echo 'wordpresshx control'; }")
+    require(failure == "", f"the control with stray output did not activate: {failure}")
+    failure = failure_of(lambda: public_page(visitor, f"http://{HOST}/"))
+    require("has output outside its HTML document: 'wordpresshx control" in failure, f"stray output passed: {failure!r}")
+    remove()
+    return ["php8-syntax", "notice", "stray-output"]
+
+
 def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -> dict[str, object]:
     started = time.monotonic()
     seconds: dict[str, int] = {}
@@ -1002,52 +1172,36 @@ def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -
         lap("extraction")
         site = Site()
         try:
-            site.start()
-            _, install = site.php("/opt/wordpresshx/install.php")
-            require(install == {"freshInstall": True, "installed": True, "seed": "sdk-090"}, f"unexpected install: {install!r}")
-            for helper in ("scripts/scaffold/plugin-zip-wordpress.php", "compiler/wordpress/runtime/activate-plugin.php", "scripts/examples/first-vertical-wordpress.php"):
-                site.copy(ROOT / helper, "/opt/wordpresshx/" + Path(helper).name)
-            _, prepared = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "prepare", *SUBSCRIBER)
-            require(
-                prepared == {"home": f"http://{HOST}", "subscriber": {"roles": ["subscriber"], "editPosts": False, "manageOptions": False}},
-                f"unexpected site preparation: {prepared!r}",
-            )
+            prepare_site(site)
             lap("wordpressStart")
-            installed = install_and_activate(site, built["package"], wordpresshx_runtime)
-            port = site.port()
-            visitor, admin, subscriber = Session(port), Session(port), Session(port)
-            admin.log_in(ADMIN)
-            subscriber.log_in(SUBSCRIBER)
-            routes = check_routes({None: visitor, "admin": admin, "subscriber": subscriber})
-            wordpress_api = check_wordpress_api(
-                site, {None: visitor, "admin": admin, "subscriber": subscriber}, NOT_FOUND if wordpresshx_runtime else TWIN_NOT_FOUND
-            )
-            titles = check_title_filter(admin, visitor)
-            settings = check_settings(site, admin, subscriber, visitor)
+            visitor, admin, used = use_over_http(site, built["package"], wordpresshx_runtime)
             lap("installAndHttp")
             editor = run_editor(site, scratch)
             lap("editor")
-            german = check_german(site, scratch, admin, visitor, mo, wordpress_api["latestRecipes"]["link"])
+            german = check_german(site, scratch, admin, visitor, mo, used["wordpressApi"]["latestRecipes"]["link"])
             lap("german")
-            removal = remove_and_check(site, visitor, titles["recipePost"], editor["link"])
+            removal = remove_and_check(site, visitor, used["titles"]["recipePost"], editor["link"])
             lap("removal")
             namespace = check_namespace_variant(site, scratch, admin, built["namespaceVariant"], mo) if "namespaceVariant" in built else None
             lap("namespace")
         finally:
             site.down()
+        php_floor = check_php_floor(built["package"], scratch) if wordpresshx_runtime else None
+        lap("phpFloor")
     return {
         "check": "wordpresshx-first-vertical-wordpress-v1",
         "build": built["summary"],
-        "install": installed,
-        "routes": routes,
-        "wordpressApi": wordpress_api,
+        "install": used["install"],
+        "routes": used["routes"],
+        "wordpressApi": used["wordpressApi"],
         "titleFilter": "labelled-in-rest-and-page",
-        "settings": settings,
+        "settings": used["settings"],
         "editor": {"firstContent": editor["firstContent"], "secondContent": editor["secondContent"], "latestContent": editor["latestContent"]},
         "extraction": extraction,
         "german": german,
         "removal": removal,
         **({"namespaceVariant": namespace} if namespace else {}),
+        **({"phpFloor": php_floor} if php_floor else {}),
         "seconds": {**seconds, "total": round(time.monotonic() - started)},
         "outcome": "passed",
     }
@@ -1073,8 +1227,11 @@ def main() -> None:
     elif len(sys.argv) == 3 and sys.argv[1] == "--twin":
         package = Path(sys.argv[2]).resolve()
         result = run(lambda scratch: twin_package(package), wordpresshx_runtime=False)
+    elif len(sys.argv) == 3 and sys.argv[1] == "--php-floor":
+        with tempfile.TemporaryDirectory(prefix="wordpresshx-first-vertical-floor-") as raw:
+            result = check_php_floor(Path(sys.argv[2]).resolve(), Path(raw))
     else:
-        raise SystemExit("usage: test-first-vertical.py <packages/cli/build/wphx.js> | --twin <recipe-cards.zip>")
+        raise SystemExit("usage: test-first-vertical.py <packages/cli/build/wphx.js> | --twin <recipe-cards.zip> | --php-floor <recipe-cards.zip>")
     print(json.dumps(result, sort_keys=True, separators=(",", ":")))
 
 

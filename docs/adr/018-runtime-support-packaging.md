@@ -122,7 +122,11 @@ exact `_polyfills.php` hash through the fixed
 `WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256` compatibility marker. A pre-existing
 polyfill function is accepted only when PHP reports it as native/internal or
 when reflection identifies a real declaring file with that exact admitted
-hash. A different marker, a user-defined function from a different or missing
+hash. In WordPress it is also accepted when that file is WordPress's own
+`wp-includes/compat.php`: before PHP 8 WordPress declares `str_starts_with()`
+there, with PHP 8's behavior, before any plugin loads. (Until
+`wordpresshx-sdk-091` that function was rejected, so no plugin with a private
+runtime started on PHP 7.4.) A different marker, a user-defined function from a different or missing
 file, or a newly emitted global function rejects private boot with diagnostic
 `WPHX5201`. The marker is compatibility metadata, not a shared runtime: every
 deployable still contains and owns its complete dependency closure.

@@ -3,7 +3,7 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "WordPressHx lock-derived build inputs",
-  "documentNamespace": "https://wordpress-hx.dev/spdx/build-inputs/bf49c6fb64658b6891954c5e9aa2e5d1545c70e6dfed042058b2675ea585a670",
+  "documentNamespace": "https://wordpress-hx.dev/spdx/build-inputs/c0aed2105a46ccc5988219d6ac24eb977c828254ac01969ac419c57aa6ef89bc",
   "creationInfo": {
     "created": "1970-01-01T00:00:00Z",
     "creators": [
@@ -37401,6 +37401,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-Package-c33bed4b74a96aa1d7f6",
+      "name": "wordpressPhp74Apache",
+      "versionInfo": "6.1.1-php7.4-apache",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: oci:wordpressPhp74Apache@6.1.1-php7.4-apache#4f9b51dbe2913ee0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/wordpressPhp74Apache@6.1.1-php7.4-apache?ecosystem=oci"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-Package-51d9ae8fa573ddb40737",
       "name": "wpCli212Php84",
       "versionInfo": "cli-2.12.0-php8.4",
@@ -47966,6 +47984,11 @@
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
       "relatedSpdxElement": "SPDXRef-Package-2f1ae42b15039dca91f3"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-c33bed4b74a96aa1d7f6"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",

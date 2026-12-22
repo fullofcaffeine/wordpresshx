@@ -456,7 +456,13 @@ in-memory data-store lab cannot borrow that claim.
 The first-vertical plugin (`examples/first-vertical`) is a Tier B capability
 showcase: `bash scripts/examples/test-first-vertical.sh` builds it with
 `wphx build`, installs its ZIP in exact WordPress 7.0, and checks its hooks,
-routes, settings page, and block in the editor and on the front end.
+routes, settings page, and block in the editor and on the front end. It then
+installs the same ZIP in WordPress 7.0 on PHP 7.4.33, the PHP floor of the
+generated header, repeats the checks over HTTP and the removal there, and
+fails on any message in PHP's log or output outside a page; three changed
+copies of the ZIP show that it does fail. The editor and the translation are
+not repeated on PHP 7.4. `python3 scripts/examples/test-first-vertical.py
+--php-floor <recipe-cards.zip>` runs only that part.
 `bash scripts/examples/test-quick-start.sh` runs the root README's quick start
 on the same example: the documented CLI build and `npm link`, `wphx build`,
 and `wphx dev` until its ready line, one public route over HTTP, and a clean

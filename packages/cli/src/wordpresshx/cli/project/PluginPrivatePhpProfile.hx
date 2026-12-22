@@ -276,6 +276,13 @@ class PluginPrivatePhpProfile {
 				PhpLocal("reflection", PhpNew("\\ReflectionFunction", [PhpVar("polyfill_function")])),
 				PhpIf(PhpMethodCall(PhpVar("reflection"), "isInternal", []), [PhpContinue]),
 				PhpLocal("declaring_file", PhpMethodCall(PhpVar("reflection"), "getFileName", [])),
+				PhpIf(PhpBinop("===", PhpFunctionCall("realpath", [
+					PhpBinop(".", PhpFunctionCall("constant", [PhpString("ABSPATH")]), PhpString("wp-includes/compat.php"))
+				]), PhpVar("declaring_file")),
+					[
+						PhpComment("Before PHP 8, WordPress declares str_starts_with() itself, with PHP 8's behavior, before any plugin loads."),
+						PhpContinue
+					]),
 				PhpLocal("declaring_sha256",
 					PhpTernary(PhpBinop("&&", PhpFunctionCall("is_string", [PhpVar("declaring_file")]), PhpFunctionCall("is_file", [PhpVar("declaring_file")])),
 						PhpFunctionCall("hash_file", [PhpString("sha256"), PhpVar("declaring_file")]), PhpBool(false))),

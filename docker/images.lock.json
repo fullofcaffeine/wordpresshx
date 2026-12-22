@@ -95,6 +95,18 @@
         ]
       }
     },
+    "wordpressPhp74Apache": {
+      "tag": "docker.io/library/wordpress:6.1.1-php7.4-apache",
+      "reference": "docker.io/library/wordpress@sha256:7e46cf3373751b6d62b7a0fc3a7d6686f641a34a2a0eb18947da5375c55fd009",
+      "indexDigest": "sha256:7e46cf3373751b6d62b7a0fc3a7d6686f641a34a2a0eb18947da5375c55fd009",
+      "requiredPlatforms": [
+        "linux/amd64",
+        "linux/arm64/v8"
+      ],
+      "purpose": "PHP 7.4 and Apache for WordPress 7.0 on its PHP floor; docker/wordpress/php-floor.Dockerfile replaces the image's WordPress 6.1.1 files",
+      "evidenceStatus": "runtime-tested",
+      "observedPhpVersion": "7.4.33"
+    },
     "wpCli212Php84": {
       "tag": "docker.io/library/wordpress:cli-2.12.0-php8.4",
       "reference": "docker.io/library/wordpress@sha256:df224f633697444bbd1d2ca54b357b4f86834f82a74881b3e1acfbcc761025bb",
