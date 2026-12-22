@@ -95,6 +95,23 @@
         "reason": "reflaxe.php derives collision-safe Hx_<length>_<segment> class names from Haxe class paths and declares them in the plugin's own namespace; every WordPress correctness, escaping, and security sniff stays enabled."
       },
       {
+        "id": "reflaxe-php-author-choices",
+        "scope": "includes/markup/**/*.php classes that reflaxe.php compiles from a project's markup package and the project code it calls",
+        "excludes": [
+          "Generic.CodeAnalysis.EmptyStatement",
+          "Generic.CodeAnalysis.UnconditionalIfStatement",
+          "Generic.CodeAnalysis.UnusedFunctionParameter",
+          "PSR2.Methods.MethodDeclaration.Underscore",
+          "Squiz.PHP.DisallowSizeFunctionsInLoops",
+          "Squiz.PHP.NonExecutableCode.Unreachable",
+          "Universal.NamingConventions.NoReservedKeywordParameterNames",
+          "WordPress.WP.CapitalPDangit",
+          "PHPStan: a condition that is always true or always false, except a strict comparison of values of different types",
+          "PHPStan: deadCode.unreachable"
+        ],
+        "reason": "These findings judge names, wording, and logic that the author wrote in Haxe, where they are valid, and that PHP runs the same way, such as an unused parameter. They would stop the build at generated PHP that the author cannot edit. Every escaping, security, and compatibility check stays enabled, and so does PHPStan's report of a comparison between different types."
+      },
+      {
         "id": "server-hxx-settings-intro",
         "scope": "includes/PrivateBridge.php: in a settings page method, the one statement that prints the page's server HXX intro",
         "excludes": [

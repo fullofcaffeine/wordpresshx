@@ -72,7 +72,8 @@ The current admitted surface is deliberately bounded:
   PHP syntax;
 - a text-building slice for static methods that return String: their
   required parameters may mix `String`, `Int`, `Bool`, and `Array<String>`
-  (native `string`, `int`, `bool`, and `array`); `condition ? a : b` (or
+  (native `string`, `int`, `bool`, and `array`, with the PHPDoc type
+  `array<int, string>` for the last); `condition ? a : b` (or
   `if`/`else` used as a value) between two Strings lowers to a parenthesized
   PHP conditional that evaluates only the chosen branch; `Std.string` of an
   exact `Int` lowers to `(string)`, which writes the same decimal text; and

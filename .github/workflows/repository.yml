@@ -702,10 +702,13 @@ jobs:
     # scripts/examples/test-cross-platform-build.py records the SHA-256 of
     # every file under build/ and dist/, the plugin ZIP among them. The
     # cross-platform (compare) job requires the two records to name the same
-    # source and the same bytes. The legs differ in operating system, CPU
-    # (x86_64 and arm64), file system (ext4 and APFS), time zone and locale,
-    # and the Haxe, Neko and PHP binaries of each. ubuntu-24.04 comes with PHP
-    # 8.3, and the macOS leg installs the same minor version from Homebrew.
+    # source and the same bytes. The legs differ in operating system,
+    # file system (ext4 and APFS), time zone and locale, and the Haxe, Neko
+    # and PHP binaries of each. Both CPUs are x86_64: GitHub had no arm64 Mac
+    # for most runs of 2026-12-22, which stopped merges (wordpresshx-v9q0).
+    # Each leg uses the PHP of its image: 8.3 on ubuntu-24.04, 8.5 on
+    # macos-15-intel. Homebrew has no ready-made PHP 8.3 for Intel Macs, and
+    # compiling it does not fit in the job.
     # Windows is not compared.
     name: cross-platform (${{ matrix.os }})
     needs: affected
@@ -719,7 +722,7 @@ jobs:
           - os: ubuntu-24.04
             timezone: UTC
             locale: C.UTF-8
-          - os: macos-15
+          - os: macos-15-intel
             timezone: Pacific/Chatham
             locale: de_DE.UTF-8
     steps:
@@ -732,17 +735,6 @@ jobs:
         with:
           node-version: 22.17.0
           package-manager-cache: false
-      # brew install is not retried: a stopped install can leave a half-poured
-      # formula. The timeout fails a stall by this step's name.
-      - name: Install PHP 8.3 from Homebrew
-        if: runner.os == 'macOS'
-        timeout-minutes: 8
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_INSTALL_CLEANUP: "1"
-        run: |
-          brew install php@8.3
-          echo "$(brew --prefix php@8.3)/bin" >> "$GITHUB_PATH"
       # Only the README's prerequisites: no setup-haxe, and no Neko before the
       # build, which downloads it through Lix (wordpresshx-sdk-plan.6.71).
       - name: Install Lix and Haxe 4.3.7 as the README's prerequisites say

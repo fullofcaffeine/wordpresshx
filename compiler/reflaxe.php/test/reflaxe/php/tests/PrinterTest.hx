@@ -62,6 +62,8 @@ class PrinterTest {
 
 	static function testExpressions():Void {
 		assertEquals("$value['key']", printer.printExpr(PhpArrayRead(PhpVar("value"), PhpString("key"))), "array read");
+		assertEquals("$value[0]", printer.printExpr(PhpArrayRead(PhpVar("value"), PhpInt(0))), "array read by a constant index");
+		assertEquals("$value[ $index ]", printer.printExpr(PhpArrayRead(PhpVar("value"), PhpVar("index"))), "array read by a variable index");
 		assertEquals("$factory->$className", printer.printExpr(PhpDynamicObjectProperty(PhpVar("factory"), PhpVar("className"))), "dynamic property");
 		assertEquals("new Vendor\\Package\\Value( 'item' )", printer.printExpr(PhpNew("Vendor\\Package\\Value", [PhpString("item")])), "qualified constructor");
 		assertEquals("static function ($value) {\n\treturn (string) $value;\n}",
@@ -118,6 +120,12 @@ class PrinterTest {
 	static function testStatements():Void {
 		assertEquals("if ( $ready ) {\n\treturn true;\n} else {\n\treturn false;\n}",
 			printer.printStatement(PhpIfElse(PhpVar("ready"), [PhpReturn(PhpBool(true))], [PhpReturn(PhpBool(false))])), "if/else");
+		assertEquals("\tif ( $a ) {\n\t\treturn 1;\n\t} elseif ( $b ) {\n\t\treturn 2;\n\t} else {\n\t\treturn 3;\n\t}",
+			printer.printStatement(PhpIfElse(PhpVar("a"), [PhpReturn(PhpInt(1))], [PhpIfElse(PhpVar("b"), [PhpReturn(PhpInt(2))], [PhpReturn(PhpInt(3))])]), 1),
+			"an else branch that is only an if");
+		assertEquals("if ( $a ) {\n\treturn 1;\n} else {\n\tif ( $b ) {\n\t\treturn 2;\n\t}\n\treturn 3;\n}",
+			printer.printStatement(PhpIfElse(PhpVar("a"), [PhpReturn(PhpInt(1))], [PhpIf(PhpVar("b"), [PhpReturn(PhpInt(2))]), PhpReturn(PhpInt(3))])),
+			"an else branch that starts with an if");
 		assertEquals("try {\n\tthrow new RuntimeException( 'nope' );\n} catch ( RuntimeException $error ) {\n\treturn null;\n}",
 			printer.printStatement(PhpTryCatch([PhpThrow(PhpNew("RuntimeException", [PhpString("nope")]))], "RuntimeException", "error", [PhpReturn(PhpNull)])),
 			"try/catch");
@@ -229,6 +237,32 @@ class PrinterTest {
 		assertEquals("2", Std.string(renderedClosure.mappingCount), "closure statement mapping count");
 		assertEquals("source-fixture:closure:return", renderedClosure.mappingAt(1).id, "closure body mapping identity");
 		assertEquals("1", Std.string(renderedClosure.mappingAt(1).structuralDepth), "closure body mapping depth");
+
+		// The elseif's mapping starts at its `if`, after `} else`, and the same return text in both branches maps to its own place.
+		final same = (name:String) -> PhpMapped(PhpReturn(PhpInt(1)), throwSource, name, false);
+		final elseIfChain = PhpMapped(PhpIfElse(PhpVar("a"), [same("elseif:first")], [
+			PhpMapped(PhpIfElse(PhpVar("b"), [same("elseif:second")], [same("elseif:third")]), methodSource, "elseif:inner", false)
+		]), methodSource, "elseif:outer", false);
+		final renderedElseIf = printer.printFile(new PhpFile("build/elseif-correlation-fixture.php", null, true, [], [elseIfChain]));
+		final chainText = "if ( $a ) {\n\treturn 1;\n} elseif ( $b ) {\n\treturn 1;\n} else {\n\treturn 1;\n}";
+		final chainStart = renderedElseIf.source.indexOf(chainText);
+		final spans = [
+			{id: "elseif:outer", start: 0, end: chainText.length},
+			{id: "elseif:first", start: chainText.indexOf("return"), end: chainText.indexOf("} elseif") - 1},
+			{id: "elseif:inner", start: chainText.indexOf("if ( $b )"), end: chainText.length},
+			{id: "elseif:second", start: chainText.indexOf("return", chainText.indexOf("$b")), end: chainText.indexOf("} else {") - 1},
+			{id: "elseif:third", start: chainText.lastIndexOf("return"), end: chainText.length - 2}
+		];
+		assertEquals(Std.string(spans.length), Std.string(renderedElseIf.mappingCount), "elseif mapping count");
+		for (index in 0...spans.length) {
+			final mapping = renderedElseIf.mappingAt(index);
+			assertEquals(spans[index].id + " " + (chainStart + spans[index].start) + "-" + (chainStart + spans[index].end),
+				mapping.id
+				+ " "
+				+ mapping.generatedStartByte
+				+ "-"
+				+ mapping.generatedEndByte, "elseif mapping span");
+		}
 
 		final hash = Sha256.encode("neutral-range-map-fixture").toLowerCase();
 		final writer = new PhpRangeMapWriter(new PhpRangeMapConfig("reflaxe.php-range-map.v1", "reflaxe.php.fixture", "0.0.0", hash,

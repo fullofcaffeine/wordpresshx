@@ -5,3 +5,22 @@ parameters:
     reportUnmatchedIgnoredErrors: true
     scanFiles:
         - vendor/php-stubs/wordpress-stubs/wordpress-stubs.php
+    ignoreErrors:
+        # A condition that is always true or false is the logic that the
+        # project's author wrote in Haxe, and PHP runs it the same way. See
+        # toolchain.json#reflaxe-php-author-choices. A strict comparison counts
+        # only between two Int, two String (or null) or two Bool types: one
+        # between different types would be the compiler's mistake.
+        -
+            message: '#^(?!Call to )(?!Strict comparison ).* is always (true|false)\.$#'
+            path: '*/includes/markup/*'
+            reportUnmatched: false
+        -
+            message: '#^Strict comparison using [!=]== between (?:(?:-?\d+|int(?:<[^>]+>)?)(?:\|(?:-?\d+|int(?:<[^>]+>)?))* and (?:-?\d+|int(?:<[^>]+>)?)(?:\|(?:-?\d+|int(?:<[^>]+>)?))*|(?:null|''(?:[^''\\]|\\.)*''|"(?:[^"\\]|\\.)*"|(?:[a-z-]+-)?string)(?:[|&](?:null|''(?:[^''\\]|\\.)*''|"(?:[^"\\]|\\.)*"|(?:[a-z-]+-)?string))* and (?:null|''(?:[^''\\]|\\.)*''|"(?:[^"\\]|\\.)*"|(?:[a-z-]+-)?string)(?:[|&](?:null|''(?:[^''\\]|\\.)*''|"(?:[^"\\]|\\.)*"|(?:[a-z-]+-)?string))*|(?:true|false|bool) and (?:true|false|bool)) will always evaluate to (true|false)\.$#'
+            path: '*/includes/markup/*'
+            reportUnmatched: false
+        # Code after a return is the author's too.
+        -
+            identifier: deadCode.unreachable
+            path: '*/includes/markup/*'
+            reportUnmatched: false

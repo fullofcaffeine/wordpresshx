@@ -10,6 +10,6 @@ class Hx_5_typed_4_news_6_markup_10_TitleBadge {
 	}
 
 	public static function decorate(string $title, int $postId): string {
-		return '<span class="typed-title" data-title="' . \esc_attr( $title ) . '" data-length="' . \esc_attr( \Typed\News\Markup\Hx_6_shared_4_Html::characters( $title ) ) . '">' . \esc_html( $title ) . ' <small>#' . \esc_html( (string) $postId ) . '</small></span>';
+		return '<span class="typed-title" data-title="' . \esc_attr( $title ) . '" data-length="' . \esc_attr( \Typed\News\Markup\Hx_6_shared_4_Html::characters( $title ) ) . '">' . \esc_html( $title ) . ' <small>#' . \esc_html( (string) $postId ) . ' ' . \esc_html( \Typed\News\Markup\Hx_6_shared_4_Html::next( $postId ) ) . '</small></span>';
 	}
 }

@@ -40,11 +40,11 @@ class Hx_9_semantics_10_Calculator {
 	}
 
 	public static function isMissing(?string $value): bool {
-		return $value === null;
+		return null === $value;
 	}
 
 	public static function isPresent(?string $value): bool {
-		return $value !== null;
+		return null !== $value;
 	}
 
 	public static function lessOrEqualString(string $left, string $right): bool {

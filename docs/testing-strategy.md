@@ -385,7 +385,7 @@ processes and signals. Only what that proof needs runs there; every other
 check runs once, on 22.17.0.
 
 The `cross-platform` jobs build `wphx` and Recipe Cards on ubuntu-24.04
-(x86_64) and on macos-15 (arm64), the macOS one in another time zone and
+and on macos-15-intel (both x86_64), the macOS one in another time zone and
 locale, and `cross-platform (compare)` requires every file of `build/` and
 `dist/` to have the same bytes (`scripts/examples/test-cross-platform-build.py`).
 

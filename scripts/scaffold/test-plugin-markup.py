@@ -24,6 +24,9 @@ generated adapter returns to WordPress. The test checks:
   stock runtime (not even a `@:keep @:native` one), and the CLI refuses a plan
   that a project macro rewrote to break the markup-lane rules or to wire the
   adapter to a String helper of the markup package;
+- ordinary helper code that markup calls passes the PHP quality gate of the
+  build: calls of a class's own methods, comparisons, Int arithmetic, arrays,
+  and names and logic about which PHP's linters have opinions;
 - WordPress 7.0 runs two such plugins, typed-news and typed-shop, side by
   side, each with its own copy of the same shared helper class, and renders
   their markup with hostile input escaped (test-plugin-markup-wordpress.sh).
@@ -55,6 +58,7 @@ FIXTURE = ROOT / "packages/cli/test/plugin-markup"
 BADGE_PATH = "includes/markup/modules/5_typed/4_news/6_markup/10_TitleBadge/10_TitleBadge.php"
 HTML_PATH = "includes/markup/modules/6_shared/4_Html/4_Html.php"
 RUNTIME_PATH = "includes/markup/runtime/ReflaxePhpStringRuntime.php"
+INT_RUNTIME_PATH = "includes/markup/runtime/ReflaxePhpInt32Runtime.php"
 
 SITE_SOURCE = """package {package};
 
@@ -128,7 +132,7 @@ CROSS_LANE_LINE = 11
 # compile checks every planned callback (WordPress.checkMarkupCallbacks).
 IFDEF_FROM = (
     "\tpublic static function decorate(title:String, postId:Int):ServerMarkup {\n"
-    "\t\treturn <span class=\"typed-title\" data-title={title} data-length={Html.characters(title)}>{title} <small>#{postId}</small></span>;\n\t}"
+    "\t\treturn <span class=\"typed-title\" data-title={title} data-length={Html.characters(title)}>{title} <small>#{postId} {Html.next(postId)}</small></span>;\n\t}"
 )
 IFDEF_TO = (
     "\tpublic static function decorate(title:String, postId:Int):#if reflaxe_php_library String #else ServerMarkup #end {\n"
@@ -136,6 +140,43 @@ IFDEF_TO = (
 )
 IFDEF_LINE = 14
 SIGNATURE_MISMATCH = "but the markup package declares `typed.news.markup.TitleBadge.{method}` as"
+
+# Ordinary helper code, compiled into the plugin through NOTES_SOURCE. The PHP quality gate of the build refused its PHP.
+HELPERS_FIXTURE = ROOT / "compiler/reflaxe.php/test/differential/helper-code/src/differential/Main.hx"
+# Valid Haxe about which PHP's linters have findings that are the author's choice (reflaxe-php-author-choices in
+# tooling/php-quality/toolchain.json): an unused parameter, parameters named `list` and `string`, a method name with an
+# underscore, an empty branch, a count in a loop's condition, conditions that are always true, code after a return, and "Wordpress".
+NOTES_SOURCE = """package typed.news.markup;
+
+import typed.news.Helpers;
+
+final class Notes {
+\tpublic static function note(count:Int, unused:String):String {
+\t\treturn Helpers.sizes(count) + _joined(["Wordpress", Helpers.sum(count, 1)], "; ") + Std.string(steps(count));
+\t}
+
+\tstatic function _joined(list:Array<String>, string:String):String {
+\t\tif (true) {
+\t\t\treturn list.join(string);
+\t\t} else {
+\t\t\treturn "";
+\t\t}
+\t}
+
+\tstatic function steps(count:Int):Int {
+\t\tfinal sizes = [count, 1];
+\t\tvar step = 0;
+\t\twhile (step < sizes.length) {
+\t\t\tstep = step + 1;
+\t\t}
+\t\tif (1 < 2) {
+\t\t\tstep = step + 1;
+\t\t} else {}
+\t\treturn step;
+\t\treturn count;
+\t}
+}
+"""
 
 # A String helper in the markup package that a rewritten plan could point the adapter at.
 RAW_HELPER = '\tpublic static function raw(title:String, postId:Int):String {\n\t\treturn title + "#" + Std.string(postId);\n\t}\n\n'
@@ -280,6 +321,12 @@ def check_goldens(plugin: Path) -> None:
     ), registrations
 
 
+def helper_source() -> str:
+    """The class of ordinary helpers whose PHP the compiler's differential fixture compares with Haxe, in the plugin."""
+    source = HELPERS_FIXTURE.read_text()
+    return "package typed.news;\n\n" + source[source.index("final class Helpers {") :]
+
+
 def check_mixed(runtime: Runtime, project: Path) -> list[str]:
     """Stock callbacks keep the private runtime; the loader requires the markup classes before the adapter."""
     site = project / "src/typed/news/Site.hx"
@@ -303,12 +350,16 @@ def check_mixed(runtime: Runtime, project: Path) -> list[str]:
     assert f"return (string) \\{prefix}\\typed\\news\\Site::bracketTitle( $title );" in bridge, bridge
     emission = json.loads((project / "build/wordpress/.wphx/plugin-emission.json").read_text())
     assert emission["privateRuntime"]["privateClasses"] == [f"{prefix}\\typed\\news\\Site"], emission["privateRuntime"]
-    assert emission["markup"]["classFileCount"] == 3, emission["markup"]
+    assert emission["markup"]["classFileCount"] == 4, emission["markup"]
     assert not any("/markup/" in entry["path"] for entry in emission["files"] if entry["lane"] == "private-stock-haxe-runtime"), emission
     reject_tampered_plans(runtime, project)
     reject_rewired_callback(runtime, project)
     hidden = project / "src/typed/news/markup/Hidden.hx"
     hidden.write_text(HIDDEN_SOURCE)
+    helpers = project / "src/typed/news/Helpers.hx"
+    helpers.write_text(helper_source())
+    notes = project / "src/typed/news/markup/Notes.hx"
+    notes.write_text(NOTES_SOURCE)
     # Importing a module types it in the stock compile; @:keep would then keep the class.
     site.write_text(MIXED_SITE_SOURCE.replace("import typed.news.markup.TitleBadge;", "import typed.news.markup.Hidden;\nimport typed.news.markup.TitleBadge;"))
     runtime.command(project, "build")
@@ -317,7 +368,12 @@ def check_mixed(runtime: Runtime, project: Path) -> list[str]:
     # The markup lane still compiles it, under its @:native class name.
     markup_classes = [path.read_text() for path in (plugin / "includes/markup").rglob("*.php")]
     assert sum("\nclass Hx_6_hidden_5_Thing {\n" in source for source in markup_classes) == 1, markup_classes
+    # The build accepted the PHP of every helper, and compiled both classes.
+    for name in ("Hx_5_typed_4_news_7_Helpers", "Hx_5_typed_4_news_6_markup_5_Notes"):
+        assert sum(f"\nclass {name} {{\n" in source for source in markup_classes) == 1, markup_classes
     hidden.unlink()
+    helpers.unlink()
+    notes.unlink()
     site.write_text(original)
     runtime.command(project, "build")
     return emission["privateRuntime"]["privateClasses"]
@@ -397,6 +453,7 @@ def run(shared_runtime: Path) -> dict[str, object]:
             BADGE_PATH,
             HTML_PATH,
             RUNTIME_PATH,
+            INT_RUNTIME_PATH,
         ]
         assert sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file()) == sorted(plugin_files)
         assert_public_plugin_permissions(plugin)
@@ -407,17 +464,17 @@ def run(shared_runtime: Path) -> dict[str, object]:
         assert emission["schema"] == "wordpress-hx.plugin-emission.v4", emission["schema"]
         assert emission["privateRuntime"] is None and emission["runtimeHxxDependency"] is False
         assert emission["markup"] == {
-            "classFileCount": 3,
+            "classFileCount": 4,
             "compiler": "reflaxe.php",
             "namespace": "Typed\\News\\Markup",
             "package": "typed.news.markup",
         }, emission["markup"]
         lanes = {entry["path"]: entry["lane"] for entry in emission["files"]}
-        assert all(lanes[path] == "public-markup" for path in (BADGE_PATH, HTML_PATH, RUNTIME_PATH)), lanes
+        assert all(lanes[path] == "public-markup" for path in (BADGE_PATH, HTML_PATH, RUNTIME_PATH, INT_RUNTIME_PATH)), lanes
         plan = json.loads((first / "build/wordpress/.wphx/plugin-plan.json").read_text())
         assert [hook["callback"]["className"] for hook in plan["hooks"]] == ["typed.news.markup.TitleBadge"], plan["hooks"]
         quality = json.loads((first / "build/wordpress/.wphx/php-quality.json").read_text())
-        assert quality["checks"]["publicPhpFileCount"] == 8 and quality["checks"]["privatePhpFileCount"] == 0, quality["checks"]
+        assert quality["checks"]["publicPhpFileCount"] == 9 and quality["checks"]["privatePhpFileCount"] == 0, quality["checks"]
 
         before_replay = output_snapshot(first)
         replay = runtime.command(first, "build")

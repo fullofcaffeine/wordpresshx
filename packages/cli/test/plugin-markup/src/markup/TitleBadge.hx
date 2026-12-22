@@ -12,7 +12,7 @@ import wordpress.hx.output.ValidatedUrl;
 final class TitleBadge {
 	/** The post title as element text and as an attribute, next to values from a shared helper. */
 	public static function decorate(title:String, postId:Int):ServerMarkup {
-		return <span class="typed-title" data-title={title} data-length={Html.characters(title)}>{title} <small>#{postId}</small></span>;
+		return <span class="typed-title" data-title={title} data-length={Html.characters(title)}>{title} <small>#{postId} {Html.next(postId)}</small></span>;
 	}
 
 	/** Text, an ordinary attribute, and a URL attribute, each from a parameter. */
