@@ -248,6 +248,22 @@ class PhpTypedAstLowerer {
 			+ path[path.length - 1]);
 	}
 
+	/** The runtime classes that the PHP of the members named calls. **/
+	public function usedRuntimes(classType:ClassType, emittedFieldNames:Array<String>):Array<String> {
+		final identities:Array<String> = [];
+		final members = loweredMembers.get(classKey(classType));
+		if (members != null) {
+			final emitted = members.filter(member -> emittedFieldNames.contains(member.name));
+			if (emitted.exists(member -> member.stringRuntimeUse != null)) {
+				identities.push(PhpRuntimeLibrary.STRING_IDENTITY);
+			}
+			if (emitted.exists(member -> member.int32RuntimeUse != null)) {
+				identities.push(PhpRuntimeLibrary.INT32_IDENTITY);
+			}
+		}
+		return identities;
+	}
+
 	function lowerFields(classType:ClassType, fields:Array<ClassField>, isStatic:Bool, members:Array<PhpLoweredMember>):Void {
 		for (field in fields) {
 			rejectUntypedCode(field);

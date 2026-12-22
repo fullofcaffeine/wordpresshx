@@ -187,7 +187,7 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 			identity: PhpArtifactLayout.typeIdentity(classType.module, classType.name),
 			path: PhpArtifactLayout.typePath(classType.module, classType.name),
 			declaration: lowerer.emitClass(classType, emittedFieldNames),
-			dependencies: collectDependencies(classType, funcFields),
+			dependencies: collectDependencies(classType, funcFields, emittedFieldNames),
 			position: classType.pos
 		});
 		return null;
@@ -311,9 +311,12 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 		return empty.iterator();
 	}
 
-	function collectDependencies(classType:ClassType, funcFields:Array<ClassFuncData>):Array<String> {
+	function collectDependencies(classType:ClassType, funcFields:Array<ClassFuncData>, emittedFieldNames:Array<String>):Array<String> {
 		final dependencies = new Map<String, Bool>();
 		final self = PhpArtifactLayout.typeIdentity(classType.module, classType.name);
+		for (identity in lowerer.usedRuntimes(classType, emittedFieldNames)) {
+			dependencies.set(identity, true);
+		}
 		function visit(expression:TypedExpr):Void {
 			switch (expression.expr) {
 				case TField(_, FStatic(classRef, _)):
@@ -324,12 +327,6 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 							dependencies.set(identity, true);
 						}
 					}
-				case TField(_, FInstance(classRef, _, fieldRef))
-					if (classRef.get().pack.length == 0 && classRef.get().name == "String" && fieldRef.get().name == "length"):
-					dependencies.set(PhpRuntimeLibrary.STRING_IDENTITY, true);
-				case TBinop(OpAdd | OpSub, _, _) if (PhpHaxeTypes.classify(expression.t) == HaxeInt
-					&& !PhpTypedAstLowerer.isCompilerProvenInt32(expression)):
-					dependencies.set(PhpRuntimeLibrary.INT32_IDENTITY, true);
 				case TField(_, FInstance(classRef, _, _)) | TNew(classRef, _, _):
 					final dependencyClass = classRef.get();
 					if (sources.owns(dependencyClass.pos) && !PhpHaxeTypes.isRecordClass(dependencyClass)) {

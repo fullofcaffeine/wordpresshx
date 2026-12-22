@@ -6,7 +6,9 @@ package differential;
 	Int, an Int joined to text, `for` over a range, `switch`, and default
 	arguments. `Steps.say` prints when it runs, so the output also shows the
 	order in which each side is evaluated, and how often. `expected` holds the PHP
-	of the counting, loop, switch and default classes, reviewed by hand.
+	of the counting, loop, switch and default classes, reviewed by hand, and
+	bootstrap.php, which loads the 32-bit helper before each class that uses it,
+	also one that uses it only for `++` or `+=`.
 **/
 final class Main {
 	public static function main():Void {
