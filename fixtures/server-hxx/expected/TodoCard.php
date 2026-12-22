@@ -63,7 +63,7 @@ class Hx_10_server_hxx_8_TodoCard {
 	}
 
 	public static function withNote(string $title, string $note): string {
-		return '<section class="todo-note">' . Hx_10_server_hxx_8_TodoCard::card( $title, $title ) . '<div class="note">' . \wp_kses_post( $note ) . '</div><a href="' . \esc_url( 'https://example.test/help' ) . '">Help</a></section>';
+		return '<section class="todo-note">' . self::card( $title, $title ) . '<div class="note">' . \wp_kses_post( $note ) . '</div><a href="' . \esc_url( 'https://example.test/help' ) . '">Help</a></section>';
 	}
 
 	public static function wrapper(string $title, string $content): string {

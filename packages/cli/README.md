@@ -4627,9 +4627,8 @@ is broken:
   `Int`, or an `Array` of such records. `wordpresshx.api.Post` and
   `Array<Post>` are such types. A nested record, an `Array` inside a record,
   `Null<T>`, a scalar on its own and `Float` are refused, as reflaxe.php
-  refuses them as parameters. An `Array<String>` is refused too for now:
-  reflaxe.php declares that parameter without the PHPDoc value type that
-  the plugin's PHPStan gate requires, so return records, such as
+  refuses them as parameters. An `Array<String>` is refused too for now, so
+  return records, such as
   `Array<{final title:String;}>`.
 - It returns no abstract other than an enum abstract: not `ServerMarkup`,
   `ValidatedUrl`, `KsesHtml`, `BlockContent`, a typedef of one, or an
@@ -4771,8 +4770,11 @@ to contain none (`WPHX5200`). A callback in the package must return `ServerMarku
 it may not, a REST handler may not live in it, and no hook callback may take a
 `ServerMarkup` parameter, because WordPress and other plugins can pass any
 string to a hook. The generated classes pass the same PHP quality gate as the
-other public files; their compiler-derived `Hx_<length>_<segment>` class names
-are the one naming exception (`tooling/php-quality/toolchain.json`).
+other public files, with two exceptions (`tooling/php-quality/toolchain.json`):
+their compiler-derived `Hx_<length>_<segment>` class names, and findings about
+what the author wrote in Haxe, such as an unused parameter, a parameter named
+`list`, a condition that is always true, or code after a `return`. Those are valid Haxe that PHP runs
+the same way, so they do not stop the build.
 
 The markup compile runs the SDK exposed next to the CLI as `browser-sdk`,
 from its `packages/hxx` directory with the Lix Haxe shim, so `lix download`
@@ -4787,10 +4789,7 @@ admin markup is a settings page intro (see
 [Settings page intro](#settings-page-intro)) and an admin notice's message (see
 [Admin notices](#admin-notices)), and a dynamic block's render
 function also returns `ServerMarkup` (see [Dynamic blocks](#dynamic-blocks));
-a markup function
-with an `Array<String>` parameter (what `<for>` iterates) fails the PHPStan
-level 6 gate as `WPHX3400`, because reflaxe.php declares it as a plain
-`array` with no element type; reflaxe.php admits a read-only record (a
+reflaxe.php admits a read-only record (a
 `typedef` of `final` `String`, `Int`, and `Bool` fields, or a `final`
 `@:structInit` class of `public final` ones) as a markup
 function parameter, with a PHPDoc array shape that passes that gate. A

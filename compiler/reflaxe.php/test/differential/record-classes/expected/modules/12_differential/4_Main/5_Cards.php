@@ -18,15 +18,15 @@ class Hx_12_differential_5_Cards {
 	 * @param array{dish: string, minutes: int, offset: int, servings: int, vegetarian: bool} $card Read-only record.
 	 */
 	public static function card(array $card): string {
-		return '<article><h2>' . ( $card['dish'] === '' ? 'Untitled' : $card['dish'] ) . '</h2><p>' . (string) $card['minutes'] . ' min, offset ' . (string) $card['offset'] . ', next ' . (string) \ReflaxePhpInt32Runtime::add( $card['minutes'], 1 ) . ( $card['vegetarian'] ? ', vegetarian' : '' ) . ', serves ' . (string) $card['servings'] . ', ' . Hx_12_differential_5_Cards::speed( $card ) . ', ' . (string) \ReflaxePhpStringRuntime::length( $card['dish'] ) . ' letters' . ( \strcmp( $card['dish'], 'M' ) < 0 ? ', early' : ', late' ) . '</p></article>';
+		return '<article><h2>' . ( '' === $card['dish'] ? 'Untitled' : $card['dish'] ) . '</h2><p>' . (string) $card['minutes'] . ' min, offset ' . (string) $card['offset'] . ', next ' . (string) \ReflaxePhpInt32Runtime::add( $card['minutes'], 1 ) . ( $card['vegetarian'] ? ', vegetarian' : '' ) . ', serves ' . (string) $card['servings'] . ', ' . self::speed( $card ) . ', ' . (string) \ReflaxePhpStringRuntime::length( $card['dish'] ) . ' letters' . ( \strcmp( $card['dish'], 'M' ) < 0 ? ', early' : ', late' ) . '</p></article>';
 	}
 
 	public static function computed(string $dish, int $servings): string {
-		return Hx_12_differential_5_Cards::card( array(
+		return self::card( array(
 			'dish'       => $dish . '!',
 			'minutes'    => 15,
 			'offset'     => -3,
-			'vegetarian' => $servings !== 3,
+			'vegetarian' => 3 !== $servings,
 			'servings'   => \ReflaxePhpInt32Runtime::add( \ReflaxePhpInt32Runtime::multiply( $servings, 2 ), 1 ),
 		) );
 	}
@@ -37,7 +37,7 @@ class Hx_12_differential_5_Cards {
 	 * @param array{dish: string, minutes: int, offset: int, servings: int, vegetarian: bool} $card Read-only record.
 	 */
 	public static function forwarded(array $card): string {
-		return 'forwarded ' . Hx_12_differential_5_Cards::card( $card ) . ' / ' . Hx_12_differential_5_Cards::speed( $card );
+		return 'forwarded ' . self::card( $card ) . ' / ' . self::speed( $card );
 	}
 
 	public static function label(string $name): string {
@@ -48,11 +48,12 @@ class Hx_12_differential_5_Cards {
 	 * Takes each record parameter as an array of its fields.
 	 *
 	 * @param array{dish: string, minutes: int, offset: int, servings: int, vegetarian: bool} $card Read-only record.
+	 * @param array<int, string> $tags Read-only list of strings.
 	 * @param array{text: string} $note Read-only record.
 	 * @param array{label: string, rank: int} $badge Read-only record.
 	 */
 	public static function mixed(string $heading, array $card, int $rank, array $tags, array $note, array $badge): string {
-		return $heading . ' #' . (string) $rank . ': ' . $card['dish'] . ' [' . \implode( ', ', $tags ) . '] ' . $note['text'] . ' ' . Hx_12_differential_5_Cards::badge( $badge );
+		return $heading . ' #' . (string) $rank . ': ' . $card['dish'] . ' [' . \implode( ', ', $tags ) . '] ' . $note['text'] . ' ' . self::badge( $badge );
 	}
 
 	/**
@@ -71,12 +72,13 @@ class Hx_12_differential_5_Cards {
 	 * @param array{dish: string, minutes: int, offset: int, servings: int, vegetarian: bool} $card Read-only record.
 	 */
 	public static function speed(array $card): string {
-		return $card['minutes'] > 60 ? 'slow' : ( $card['minutes'] < 0 ? 'unknown' : ( $card['vegetarian'] === true ? 'quick and green' : 'quick' ) );
+		return $card['minutes'] > 60 ? 'slow' : ( $card['minutes'] < 0 ? 'unknown' : ( true === $card['vegetarian'] ? 'quick and green' : 'quick' ) );
 	}
 
 	/**
 	 * Takes each record parameter as an array of its fields.
 	 *
+	 * @param array<int, string> $tags Read-only list of strings.
 	 * @param array{dish: string, minutes: int, offset: int, servings: int, vegetarian: bool} $card Read-only record.
 	 */
 	public static function tagged(array $tags, array $card): string {

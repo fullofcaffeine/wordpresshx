@@ -112,17 +112,18 @@ ESCAPED_TEXT = "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &#039;q&
 ESCAPED_ATTRIBUTE = "x&quot; onmouseover=&quot;alert(1)"
 
 
-def badge(escaped: str, characters: int, post: int) -> str:
+def badge(escaped: str, characters: int, post: int, following: int) -> str:
     """TitleBadge.decorate, as written in the fixture, with already-escaped parts.
 
     The title is element text (esc_html) and the data-title attribute
     (esc_attr); data-length is shared.Html.characters, the title's length in
     Unicode characters (Python's len counts the same code points, so the
-    multibyte é and 🚀 count once each); the post ID is Int text.
+    multibyte é and 🚀 count once each); the post ID is Int text, and
+    following is shared.Html.next, the Int after it.
     """
     return (
         f'<span class="typed-title" data-title="{escaped}" data-length="{characters}">'
-        f"{escaped} <small>#{post}</small></span>"
+        f"{escaped} <small>#{post} {following}</small></span>"
     )
 
 
@@ -148,8 +149,9 @@ expected = {
     "sharedHelpers": True,
     # The probe removes WordPress's own title formatting for these two calls,
     # so each callback receives the hostile title unchanged.
-    "newsOnly": badge(ESCAPED_TEXT, len(HOSTILE_TEXT), 42),
-    "shopOnly": badge(ESCAPED_ATTRIBUTE, len(HOSTILE_ATTRIBUTE), 7),
+    "newsOnly": badge(ESCAPED_TEXT, len(HOSTILE_TEXT), 42, 43),
+    # The largest 32-bit Int: Haxe's addition wraps to the smallest.
+    "shopOnly": badge(ESCAPED_ATTRIBUTE, len(HOSTILE_ATTRIBUTE), 2147483647, -2147483648),
     # get_the_title runs WordPress's own wptexturize, convert_chars, and trim
     # first. wptexturize leaves the <script> element's text alone and writes a
     # bare & as &#038;; the callback receives that, and esc_html and esc_attr
@@ -158,6 +160,7 @@ expected = {
         "&lt;script&gt;alert(1)&lt;/script&gt; Fish &#038; Chips",
         len("<script>alert(1)</script> Fish &#038; Chips"),
         post_id,
+        post_id + 1,
     ),
     "cards": {"news": cards, "shop": cards},
 }

@@ -9,7 +9,7 @@ class Hx_12_differential_5_Lists {
 	 * @param array<int, array{id: int, pinned: bool, status: string, title: string}> $entries Read-only list of records.
 	 */
 	public static function counted(string $heading, array $entries): string {
-		return $heading . ': ' . (string) \count( $entries ) . ( \count( $entries ) === 0 ? ' (empty)' : '' ) . ' ' . Hx_12_differential_5_Lists::titles( $entries );
+		return $heading . ': ' . (string) \count( $entries ) . ( \count( $entries ) === 0 ? ' (empty)' : '' ) . ' ' . self::titles( $entries );
 	}
 
 	/**
@@ -18,13 +18,14 @@ class Hx_12_differential_5_Lists {
 	 * @param array<int, array{id: int, pinned: bool, status: string, title: string}> $entries Read-only list of records.
 	 */
 	public static function forwarded(array $entries): string {
-		return 'forwarded ' . Hx_12_differential_5_Lists::titles( $entries );
+		return 'forwarded ' . self::titles( $entries );
 	}
 
 	/**
 	 * Takes each record parameter as an array of its fields, and each list of records as a list of such arrays.
 	 *
 	 * @param array<int, array{id: int, pinned: bool, status: string, title: string}> $entries Read-only list of records.
+	 * @param array<int, string> $columns Read-only list of strings.
 	 */
 	public static function grid(array $entries, array $columns): string {
 		return \implode( '; ', \array_map( static function (array $entry) use ($columns): string {
@@ -41,7 +42,7 @@ class Hx_12_differential_5_Lists {
 	 */
 	public static function levels(array $tasks): string {
 		return \implode( ',', \array_map( static function (array $task): string {
-			return $task['name'] . '=' . (string) $task['level'] . ( $task['level'] === 2 ? '!' : '' ) . ( $task['level'] !== -1 ? '' : '?' );
+			return $task['name'] . '=' . (string) $task['level'] . ( 2 === $task['level'] ? '!' : '' ) . ( -1 !== $task['level'] ? '' : '?' );
 		}, $tasks ) );
 	}
 
@@ -52,7 +53,7 @@ class Hx_12_differential_5_Lists {
 	 */
 	public static function notices(array $notices): string {
 		return \implode( '; ', \array_map( static function (array $notice): string {
-			return $notice['text'] . ( $notice['audience'] === 'members' ? ' (members)' : '' ) . ' for ' . $notice['audience'];
+			return $notice['text'] . ( 'members' === $notice['audience'] ? ' (members)' : '' ) . ' for ' . $notice['audience'];
 		}, $notices ) );
 	}
 
@@ -76,7 +77,7 @@ class Hx_12_differential_5_Lists {
 	 */
 	public static function rebuilt(array $entries): string {
 		return \implode( ' ', \array_map( static function (array $entry): string {
-			return Hx_12_differential_5_Lists::single( array(
+			return self::single( array(
 				'id'     => \ReflaxePhpInt32Runtime::add( $entry['id'], 100 ),
 				'title'  => $entry['title'] . ' again',
 				'status' => $entry['status'],
@@ -91,7 +92,7 @@ class Hx_12_differential_5_Lists {
 	 * @param array{id: int, pinned: bool, status: string, title: string} $entry Read-only record.
 	 */
 	public static function single(array $entry): string {
-		return (string) $entry['id'] . ':' . $entry['title'] . ':' . $entry['status'] . ( $entry['pinned'] ? ':pinned' : '' ) . ( $entry['status'] === 'hidden' ? ':hidden' : '' );
+		return (string) $entry['id'] . ':' . $entry['title'] . ':' . $entry['status'] . ( $entry['pinned'] ? ':pinned' : '' ) . ( 'hidden' === $entry['status'] ? ':hidden' : '' );
 	}
 
 	/**
@@ -112,7 +113,7 @@ class Hx_12_differential_5_Lists {
 	 */
 	public static function titles(array $entries): string {
 		return '<ul>' . \implode( '', \array_map( static function (array $entry): string {
-			return '<li data-id="' . (string) $entry['id'] . '">' . $entry['title'] . ( $entry['status'] === 'draft' ? ' (draft)' : '' ) . ( 'hidden' !== $entry['status'] ? '' : ' (hidden)' ) . ( $entry['status'] !== 'publish' ? '' : ' [' . $entry['status'] . ']' ) . ( $entry['pinned'] ? ' *' : '' ) . '</li>';
+			return '<li data-id="' . (string) $entry['id'] . '">' . $entry['title'] . ( 'draft' === $entry['status'] ? ' (draft)' : '' ) . ( 'hidden' !== $entry['status'] ? '' : ' (hidden)' ) . ( 'publish' !== $entry['status'] ? '' : ' [' . $entry['status'] . ']' ) . ( $entry['pinned'] ? ' *' : '' ) . '</li>';
 		}, $entries ) ) . '</ul>';
 	}
 }

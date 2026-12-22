@@ -108,11 +108,11 @@ class PhpPrinter {
 				+ printStatements(body, depth + 1)
 				+ "\n"
 				+ prefix
-				+ "} else {\n"
-				+ printStatements(elseBody, depth + 1)
-				+ "\n"
-				+ prefix
-				+ "}";
+				+ (isElseIf(elseBody) ? "} else" + printStatement(elseBody[0], depth).substr(prefix.length) : "} else {\n"
+					+ printStatements(elseBody, depth + 1)
+					+ "\n"
+					+ prefix
+					+ "}");
 			case PhpFor(init, condition, update, body):
 				prefix
 				+ "for ( "
@@ -210,6 +210,14 @@ class PhpPrinter {
 		}
 	}
 
+	/** Whether an else branch holds only another if, which prints as `elseif`. **/
+	static function isElseIf(elseBody:Array<PhpStmt>):Bool {
+		return switch (elseBody) {
+			case [PhpIf(_, _) | PhpIfElse(_, _, _)] | [PhpMapped(PhpIf(_, _) | PhpIfElse(_, _, _), _, _, _)]: true;
+			case _: false;
+		}
+	}
+
 	function collectMappings(file:PhpFile, declarations:Array<PhpDeclaration>, renderedDeclarations:Array<PhpRenderedDeclaration>,
 			source:String):Array<PhpRenderedMapping> {
 		final mappings:Array<PhpRenderedMapping> = [];
@@ -285,7 +293,11 @@ class PhpPrinter {
 				collectStatementMappings(body, depth + 1, container, containerStartByte, cursor, mappings, structuralDepth);
 			case PhpIfElse(_, body, elseBody):
 				cursor = collectStatementMappings(body, depth + 1, container, containerStartByte, cursor, mappings, structuralDepth);
-				collectStatementMappings(elseBody, depth + 1, container, containerStartByte, cursor, mappings, structuralDepth);
+				if (isElseIf(elseBody)) {
+					collectElseIfMapping(elseBody[0], depth, container, containerStartByte, cursor, mappings, structuralDepth);
+				} else {
+					collectStatementMappings(elseBody, depth + 1, container, containerStartByte, cursor, mappings, structuralDepth);
+				}
 			case PhpTryCatch(tryBody, _, _, catchBody):
 				cursor = collectStatementMappings(tryBody, depth + 1, container, containerStartByte, cursor, mappings, structuralDepth);
 				collectStatementMappings(catchBody, depth + 1, container, containerStartByte, cursor, mappings, structuralDepth);
@@ -297,6 +309,24 @@ class PhpPrinter {
 				throw "Nested PHP mapping wrappers are not admitted";
 			case _:
 		}
+	}
+
+	/** The `if` of an `elseif`: it starts after `else` on that line, so its text has no indentation of its own there. **/
+	function collectElseIfMapping(statement:PhpStmt, depth:Int, container:String, containerStartByte:Int, cursor:Int, mappings:Array<PhpRenderedMapping>,
+			structuralDepth:Int):Void {
+		final statementText = printStatement(statement, depth).substr(tabs(depth).length);
+		final statementCharOffset = container.indexOf("} else" + statementText, cursor) + "} else".length;
+		if (statementCharOffset < "} else".length) {
+			throw "Could not locate rendered PHP elseif for exact correlation";
+		}
+		final statementStartByte = containerStartByte + byteOffsetAtCharacter(container, statementCharOffset);
+		final statementEndByte = statementStartByte + Bytes.ofString(statementText).length;
+		final unwrapped = unwrapMappedStatement(statement);
+		if (unwrapped.source != null) {
+			addExactMapping(mappings, "statement", statementStartByte, statementEndByte, unwrapped.source, unwrapped.semanticNodeId, structuralDepth,
+				unwrapped.traceAnchor);
+		}
+		collectNestedStatementMappings(unwrapped.statement, depth, statementText, statementStartByte, mappings, structuralDepth + 1);
 	}
 
 	function unwrapMappedStatement(statement:PhpStmt):{
@@ -810,7 +840,7 @@ class PhpPrinter {
 
 	function printArrayKey(key:PhpExpr, depth:Int):String {
 		return switch (key) {
-			case PhpString(_): printExpr(key, depth);
+			case PhpString(_) | PhpInt(_): printExpr(key, depth);
 			case _: " " + printExpr(key, depth) + " ";
 		}
 	}

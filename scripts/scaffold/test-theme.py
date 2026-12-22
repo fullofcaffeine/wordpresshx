@@ -40,7 +40,8 @@ argument builds it. The script then checks:
    - each page's HTML, with whitespace between tags removed, equals the
      HTML of the same request with Quiet Press Twin, the same theme written
      by hand in PHP (packages/cli/test/theme/twin);
-   - fragments written by hand: a <script> title and a search for markup
+   - fragments written by hand: the reading time that a project class outside
+     the markup package computes, a <script> title and a search for markup
      are text, texturized quotes stay single entities, the content's blocks
      are rendered, the skip link and main#content are there, lists show the
      pagination of two posts a page, posts and pages their post_class(),
@@ -191,8 +192,9 @@ REGISTERED = {
 }
 
 # The theme folder, written by hand: the native files wphx generates, one
-# template per slot and comments.php, and the reflaxe.php classes of the ten
-# markup classes (nine functions that a template names and one helper).
+# template per slot and comments.php, the reflaxe.php classes of the ten
+# markup classes (nine functions that a template names and one helper) and of
+# Reading, which markup calls, and reflaxe.php's class for Int arithmetic.
 MARKUP = "includes/markup/modules/5_quiet/5_press/6_markup"
 THEME_FILES = [
     "404.php",
@@ -215,6 +217,8 @@ THEME_FILES = [
     f"{MARKUP}/8_PageView/8_PageView.php",
     f"{MARKUP}/9_FrontView/9_FrontView.php",
     f"{MARKUP}/9_Summaries/9_Summaries.php",
+    "includes/markup/modules/5_quiet/5_press/7_Reading/7_Reading.php",
+    "includes/markup/runtime/ReflaxePhpInt32Runtime.php",
     "index.php",
     "page.php",
     "search.php",
@@ -717,6 +721,8 @@ def check_pages(site: Site, ids: dict[str, int], links: dict[str, str]) -> dict[
         f'<article class="post-summary post-{two} post type-post status-publish format-standard hentry category-uncategorized">',
         f'<a href="http://{HOST}/?p={two}">Two pages</a>',
         "&lt;script&gt;alert(1)&lt;/script&gt; loud</a>",
+        # Reading.note, a project class outside the markup package: 3 minutes for each of the two posts, and one more.
+        '<p class="posts__reading">2 posts, 7 minutes to read</p>',
         '<nav class="navigation pagination"',
         f'href="http://{HOST}/?paged=2"',
         "</section></main><footer class=\"site-footer\">",
@@ -764,7 +770,7 @@ def check_pages(site: Site, ids: dict[str, int], links: dict[str, str]) -> dict[
         '<div class="page-entry__content"><p class="wp-block-paragraph">A page, which this theme shows with page.php.</p></div></article>',
     ), "the page")
     search = html["/?s=welcome"]
-    contains(search, ('<h1 id="posts-title" class="posts__title">Results for welcome</h1>', f'<a href="http://{HOST}/?p={hello}">Hello &#038; welcome</a>'), "the search")
+    contains(search, ('<h1 id="posts-title" class="posts__title">Results for welcome</h1>', f'<a href="http://{HOST}/?p={hello}">Hello &#038; welcome</a>', '<p class="posts__reading">One post, 4 minutes to read</p>'), "the search")
     require("loud</a>" not in search and "navigation pagination" not in search, "the search did not list only its one match")
     contains(html["/?s=%3Cb%3Ewelcome"], (
         '<h1 id="posts-title" class="posts__title">Results for &lt;b&gt;welcome</h1><div class="posts__items"><p class="posts__empty">Nothing here yet.</p></div></section>',

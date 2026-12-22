@@ -50,7 +50,7 @@ private enum PhpLoweredDeclaration {
 	LoweredMethod(method:PhpMethod);
 }
 
-/** A method's PHP parameters and return type, and the PHPDoc its record parameters need. **/
+/** A method's PHP parameters and return type, and the PHPDoc its record and list parameters need. **/
 private typedef PhpLoweredSignature = {
 	final parameters:Array<PhpParameter>;
 	final returnType:Null<PhpType>;
@@ -106,6 +106,10 @@ class PhpTypedAstLowerer {
 	// lowered. A return statement checks its value against it (see TReturn).
 	var functionReturnType:PhpHaxeType;
 
+	// The class whose members are being lowered (classKey), whose own static
+	// methods its code calls through `self::` (see staticTarget).
+	var loweredClassKey:String;
+
 	// The namespace every generated class is declared in, or null for global
 	// classes (PhpCompilerConfig.namespace).
 	final namespace:Null<PhpQualifiedName>;
@@ -121,6 +125,7 @@ class PhpTypedAstLowerer {
 		this.methodLocalNames = [];
 		this.methodTryCount = 0;
 		this.functionReturnType = HaxeVoid;
+		this.loweredClassKey = "";
 	}
 
 	public function requiredStringRuntimeTrigger():Null<Position> {
@@ -142,6 +147,7 @@ class PhpTypedAstLowerer {
 	**/
 	public function lowerClass(classType:ClassType, emitted:Bool):Void {
 		mapSources = emitted;
+		loweredClassKey = classKey(classType);
 		PhpSemanticCapabilities.requireAdmitted(StaticClass);
 		if (classType.superClass != null || classType.interfaces.length != 0) {
 			Context.error("reflaxe.php instance layout does not yet support inheritance or interfaces", classType.pos);
@@ -335,6 +341,16 @@ class PhpTypedAstLowerer {
 		return qualified(declarationName(classType));
 	}
 
+	/**
+		The class a static call names: `self` inside the class that declares
+		the method, and className elsewhere. An admitted class extends nothing,
+		so `self` is always that class. PHP coding standards ask for `self`,
+		and a formatter rewrites the full name to it.
+	**/
+	function staticTarget(classType:ClassType):String {
+		return classKey(classType) == loweredClassKey ? "self" : className(classType);
+	}
+
 	/** A compiler runtime class (PhpRuntimeLibrary), root-qualified as generated code refers to it. **/
 	function runtimeClass(name:String):String {
 		return namespace == null ? "\\" + name : qualified(name);
@@ -420,6 +436,11 @@ class PhpTypedAstLowerer {
 		}
 		if (!functionData.isStatic) {
 			PhpSemanticCapabilities.requireAdmitted(isConstructor ? RequiredStringConstructor : RequiredStringInstanceMethod);
+		}
+		if (!isConstructor && StringTools.startsWith(memberName(functionData.field), "__")) {
+			Context.error("reflaxe.php cannot emit a method whose name starts with two underscores, which PHP reserves for its own methods; rename "
+				+ memberName(functionData.field),
+				functionData.field.pos);
 		}
 		final signature = isConstructor ? lowerConstructorSignature(functionData) : lowerMethodSignature(functionData);
 		if (functionData.expr == null) {
@@ -531,6 +552,8 @@ class PhpTypedAstLowerer {
 
 	static inline final RECORD_SUMMARY = "Takes each record parameter as an array of its fields.";
 	static inline final RECORD_LIST_SUMMARY = "Takes each record parameter as an array of its fields, and each list of records as a list of such arrays.";
+	static inline final STRING_LIST_SUMMARY = "Takes each list of strings as an array.";
+	static inline final STRING_LIST_PARAMETER_DESCRIPTION = "Read-only list of strings.";
 	static inline final RECORD_PARAMETER_DESCRIPTION = "Read-only record.";
 	static inline final RECORD_LIST_PARAMETER_DESCRIPTION = "Read-only list of records.";
 
@@ -551,14 +574,16 @@ class PhpTypedAstLowerer {
 		code neither assigns a field nor compares records, so PHP copying the
 		array is unobservable, as for Array<String>. PHP checks only `array`;
 		the method's PHPDoc gives each record parameter its array shape, such
-		as `array{count: int, title: string}`, so a static analyzer knows the
-		keys and their types.
+		as `array{count: int, title: string}`, and each Array<String>
+		parameter `array<int, string>`, so a static analyzer knows the keys
+		and the types of the values.
 	**/
 	function lowerStaticStringMethodSignature(functionData:ClassFuncData):PhpLoweredSignature {
 		if (functionData.args.length == 0) {
 			Context.error("reflaxe.php static String-returning methods currently require at least one parameter", functionData.field.pos);
 		}
-		final recordDocs:Array<PhpDocParameter> = [];
+		final parameterDocs:Array<PhpDocParameter> = [];
+		var takesRecord = false;
 		var takesList = false;
 		final parameters = functionData.args.map(argument -> {
 			if (argument.opt || argument.expr != null) {
@@ -575,16 +600,19 @@ class PhpTypedAstLowerer {
 					PhpSemanticCapabilities.requireAdmitted(RequiredBoolParameters);
 					PhpBoolType;
 				case HaxeStringArray:
+					parameterDocs.push(new PhpDocParameter(PhpIdentifier.named(argument.getName()),
+						PhpDocType.array(PhpDocType.integer(), PhpDocType.string()), STRING_LIST_PARAMETER_DESCRIPTION));
 					PhpArrayType;
 				case HaxeOtherType if (PhpHaxeTypes.listElement(argument.type) != null):
 					final fields = requireRecordListParameter(argument.getName(), argument.type, functionData.field.pos);
 					takesList = true;
-					recordDocs.push(new PhpDocParameter(PhpIdentifier.named(argument.getName()),
+					parameterDocs.push(new PhpDocParameter(PhpIdentifier.named(argument.getName()),
 						PhpDocType.array(PhpDocType.integer(), recordDocType(fields)), RECORD_LIST_PARAMETER_DESCRIPTION));
 					PhpArrayType;
 				case HaxeOtherType:
 					final fields = requireRecordParameter(argument.getName(), argument.type, functionData.field.pos);
-					recordDocs.push(new PhpDocParameter(PhpIdentifier.named(argument.getName()), recordDocType(fields), RECORD_PARAMETER_DESCRIPTION));
+					takesRecord = true;
+					parameterDocs.push(new PhpDocParameter(PhpIdentifier.named(argument.getName()), recordDocType(fields), RECORD_PARAMETER_DESCRIPTION));
 					PhpArrayType;
 				case HaxeVoid | HaxeNullableString | HaxeIntArray:
 					Context.error(STATIC_STRING_PARAMETERS, functionData.field.pos);
@@ -595,7 +623,8 @@ class PhpTypedAstLowerer {
 		return {
 			parameters: parameters,
 			returnType: PhpStringType,
-			documentation: recordDocs.length == 0 ? null : new PhpMethodDoc(takesList ? RECORD_LIST_SUMMARY : RECORD_SUMMARY, recordDocs)
+			documentation: parameterDocs.length == 0 ? null : new PhpMethodDoc(takesList ? RECORD_LIST_SUMMARY : takesRecord ? RECORD_SUMMARY : STRING_LIST_SUMMARY,
+				parameterDocs)
 		};
 	}
 
@@ -718,7 +747,8 @@ class PhpTypedAstLowerer {
 				final loweredCondition = lowerCondition(condition, intArrayLengths);
 				final thenStatements = lowerStatementList(thenBranch, intArrayLengths, false);
 				if (elseBranch == null) {
-					Context.error("reflaxe.php requires an else branch in the admitted semantic slice", expression.pos);
+					Context.error("reflaxe.php does not yet support an if without else; write the code that follows it in an else branch, such as if (ready) { return first; } else { return second; }",
+						expression.pos);
 					[];
 				} else {
 					[
@@ -747,8 +777,8 @@ class PhpTypedAstLowerer {
 							lowerIntAssignment(expression, target, value, intArrayLengths, allowDirectArrayMutation)
 						];
 				}
-			case TBinop(OpAssignOp(_), _, _):
-				Context.error("reflaxe.php does not yet support compound assignment", expression.pos);
+			case TBinop(OpAssignOp(_), _, _) | TUnop(OpIncrement | OpDecrement, _, _):
+				rejectChangeInPlace(expression);
 				[];
 			case TReturn(null): [mapped(PhpReturnVoid, expression, "return")];
 			// Null<String> is the only admitted type whose values can be null.
@@ -896,8 +926,36 @@ class PhpTypedAstLowerer {
 		}
 	}
 
+	/** Refuses `+=`, `++` and the like, with the code to write instead. **/
+	static function rejectChangeInPlace(expression:TypedExpr):Void {
+		final message = switch (expression.expr) {
+			case TUnop(_, _, _): "++ and --; write the assignment out as a statement of its own, such as count = count + 1";
+			case TBinop(_, target, _) if (PhpHaxeTypes.classify(target.t) == HaxeString):
+				"compound assignment; join the text in one expression, such as first + second";
+			case _: "compound assignment; write the assignment out as a statement of its own, such as total = total + step";
+		};
+		Context.error("reflaxe.php does not yet support " + message, expression.pos);
+	}
+
+	/** An Int value that lowerIntValue refuses with the code to write instead. **/
+	static function isRefusedIntValue(expression:TypedExpr):Bool {
+		return switch (expression.expr) {
+			// As an argument of Std.string, the conditional itself is not typed Int; its branches are.
+			case TIf(_, thenValue, elseValue) if (elseValue != null):
+				[thenValue, elseValue].filter(value -> isExactIntValue(value) || isRefusedIntValue(value)).length == 2;
+			case TBinop(OpAssignOp(_), _, _) | TUnop(OpIncrement | OpDecrement, _, _): PhpHaxeTypes.classify(expression.t) == HaxeInt;
+			case TParenthesis(inner) | TMeta(_, inner): isRefusedIntValue(inner);
+			case _: false;
+		}
+	}
+
 	function reserveMethodLocalName(name:String, expression:TypedExpr):Void {
 		requirePhpVariableName(name, expression.pos);
+		// The name Haxe's typer gives each local it makes itself, as for the ends of `0...count`.
+		if (name == "`") {
+			Context.error("reflaxe.php does not yet support code that needs a local Haxe makes itself, such as a for loop; over a range, write a while loop with a counter, such as while (index < count) { index = index + 1; }, and over a list of strings, join a comprehension, such as [for (name in names) \"- \" + name].join(\", \")",
+				expression.pos);
+		}
 		if (methodLocalNames.exists(name)) {
 			Context.error("reflaxe.php requires unique method-local PHP names across Haxe lexical scopes", expression.pos);
 		}
@@ -1191,10 +1249,11 @@ class PhpTypedAstLowerer {
 				PhpVar(variable.name);
 			case TBinop(OpAdd, left, right):
 				if (PhpHaxeTypes.classify(left.t) != HaxeString || PhpHaxeTypes.classify(right.t) != HaxeString) {
-					Context.error("reflaxe.php String concatenation accepts only String operands; implicit coercion is not admitted", expression.pos);
+					Context.error("reflaxe.php String concatenation accepts only String operands; implicit coercion is not admitted, so write an Int with Std.string, such as \"Page \" + Std.string(page)",
+						expression.pos);
 				}
 				PhpSemanticCapabilities.requireAdmitted(StringConcatenation);
-				PhpBinop(".", lowerStringValue(left), lowerStringValue(right));
+				concatenation(lowerStringValue(left), lowerStringValue(right));
 			case TCall(target, arguments):
 				switch (target.expr) {
 					case TField(receiver, FInstance(classRef, _, fieldRef))
@@ -1240,6 +1299,19 @@ class PhpTypedAstLowerer {
 	}
 
 	/**
+		`left . right`, with two literals next to each other written as one:
+		PHP coding standards refuse `'a' . 'b'`. Joining them first gives the
+		same text.
+	**/
+	static function concatenation(left:PhpExpr, right:PhpExpr):PhpExpr {
+		return switch [left, right] {
+			case [PhpString(first), PhpString(second)]: PhpString(first + second);
+			case [PhpBinop(".", start, PhpString(first)), PhpString(second)]: PhpBinop(".", start, PhpString(first + second));
+			case _: PhpBinop(".", left, right);
+		}
+	}
+
+	/**
 		`Std.string(value)` for an exact Int: the decimal text of the value,
 		as PHP's `(string)` conversion of an int writes it. Every admitted Int
 		holds a signed 32-bit value (arithmetic wraps through the Int32
@@ -1248,7 +1320,7 @@ class PhpTypedAstLowerer {
 		Float, Bool, and null differently.
 	**/
 	function lowerIntText(call:TypedExpr, arguments:Array<TypedExpr>):PhpExpr {
-		if (arguments.length != 1 || !isExactIntValue(arguments[0])) {
+		if (arguments.length != 1 || !(isExactIntValue(arguments[0]) || isRefusedIntValue(arguments[0]))) {
 			Context.error("reflaxe.php converts only an exact Int value to String with Std.string", call.pos);
 			return PhpString("");
 		}
@@ -1404,10 +1476,10 @@ class PhpTypedAstLowerer {
 				PhpParenthesized(PhpBinop("||", lowerBoolValue(left), lowerBoolValue(right)));
 			case TBinop(OpNotEq, left, right) if (isExactIntValue(left) && isExactIntValue(right)):
 				PhpSemanticCapabilities.requireAdmitted(IntInequality);
-				PhpBinop("!==", lowerIntValue(left, new Map<Int, Int>()), lowerIntValue(right, new Map<Int, Int>()));
+				equality("!==", lowerIntValue(left, new Map<Int, Int>()), lowerIntValue(right, new Map<Int, Int>()));
 			case TBinop(OpNotEq, left, right) if (isExactStringValue(left) && isExactStringValue(right)):
 				PhpSemanticCapabilities.requireAdmitted(StringInequality);
-				PhpBinop("!==", lowerStringValue(left), lowerStringValue(right));
+				equality("!==", lowerStringValue(left), lowerStringValue(right));
 			case TBinop(OpLt, left, right) if (isExactStringValue(left) && isExactStringValue(right)):
 				PhpSemanticCapabilities.requireAdmitted(StringLessThan);
 				PhpBinop("<", PhpFunctionCall("\\strcmp", [lowerStringValue(left), lowerStringValue(right)]), PhpInt(0));
@@ -1420,6 +1492,11 @@ class PhpTypedAstLowerer {
 			case TBinop(OpGte, left, right) if (isExactStringValue(left) && isExactStringValue(right)):
 				PhpSemanticCapabilities.requireAdmitted(StringGreaterOrEqual);
 				PhpBinop(">=", PhpFunctionCall("\\strcmp", [lowerStringValue(left), lowerStringValue(right)]), PhpInt(0));
+			case TBinop(OpLt | OpLte | OpGt | OpGte, left, right) if (isExactIntValue(left) && isExactIntValue(right)):
+				rejectComparisonValue(expression);
+			case TBinop(OpEq, left, right) if ((isExactIntValue(left) && isExactIntValue(right))
+				|| (isExactStringValue(left) && isExactStringValue(right))):
+				rejectComparisonValue(expression);
 			case TBinop(OpEq, left, right): lowerBoolEquality(expression, left, right, true);
 			case TBinop(OpNotEq, left, right): lowerBoolEquality(expression, left, right, false);
 			case TCall(target, arguments): lowerStaticApplicationBoolCall(expression, target, arguments);
@@ -1436,21 +1513,74 @@ class PhpTypedAstLowerer {
 		}
 	}
 
-	function lowerBoolEquality(expression:TypedExpr, left:TypedExpr, right:TypedExpr, equality:Bool):PhpExpr {
+	static function rejectComparisonValue(expression:TypedExpr):PhpExpr {
+		Context.error("reflaxe.php does not yet support this comparison as a Bool value, only as a whole condition; write it in a function of its own, such as if (count > limit) { return true; } else { return false; }",
+			expression.pos);
+		return PhpBool(false);
+	}
+
+	function lowerBoolEquality(expression:TypedExpr, left:TypedExpr, right:TypedExpr, equal:Bool):PhpExpr {
 		if (isEnumComparison(left, right)) {
-			return PhpBinop(equality ? "===" : "!==", lowerEnumValue(left), lowerEnumValue(right));
+			return equality(equal ? "===" : "!==", lowerEnumValue(left), lowerEnumValue(right));
 		}
 		if (isExactBoolValue(left) && isExactBoolValue(right)) {
 			PhpSemanticCapabilities.requireAdmitted(BoolEquality);
-			return PhpBinop(equality ? "===" : "!==", lowerBoolValue(left), lowerBoolValue(right));
+			return equality(equal ? "===" : "!==", lowerBoolValue(left), lowerBoolValue(right));
 		}
 		if (isNullableStringLocal(left) && isNullLiteral(right)) {
-			PhpSemanticCapabilities.requireAdmitted(equality ? NullableStringNullEquality : NullableStringNullInequality);
-			return PhpBinop(equality ? "===" : "!==", lowerNullableStringValue(left), PhpNull);
+			PhpSemanticCapabilities.requireAdmitted(equal ? NullableStringNullEquality : NullableStringNullInequality);
+			return equality(equal ? "===" : "!==", lowerNullableStringValue(left), PhpNull);
 		}
 		Context.error("reflaxe.php equality requires exact Bool operands, exact Int operands for !=, or an exact Null<String> local compared with null",
 			expression.pos);
 		return PhpBool(false);
+	}
+
+	/**
+		`left === right` or `left !== right`, written so that a variable is
+		not directly followed by the operator and a value: strict PHP coding
+		standards refuse `$name === 'a'`, where a forgotten
+		`=` would assign.
+
+		A constant goes first (`'a' === $name`); it runs no code, so the order
+		of evaluation stays. So may a local, whose value no admitted code on
+		the other side can change. Each other left operand that does not end
+		in a call stays first, in parentheses.
+	**/
+	static function equality(op:String, left:PhpExpr, right:PhpExpr):PhpExpr {
+		if (isConstant(left) || endsWithCall(left) || startsWithVariable(right)) {
+			return PhpBinop(op, left, right);
+		}
+		return switch (left) {
+			case _ if (isConstant(right)): PhpBinop(op, right, left);
+			case PhpVar(_): PhpBinop(op, right, left);
+			case _: PhpBinop(op, PhpParenthesized(left), right);
+		}
+	}
+
+	static function isConstant(value:PhpExpr):Bool {
+		return switch (value) {
+			case PhpNull | PhpBool(_) | PhpInt(_) | PhpString(_): true;
+			case PhpNegate(inner): isConstant(inner);
+			case _: false;
+		}
+	}
+
+	static function endsWithCall(value:PhpExpr):Bool {
+		return switch (value) {
+			case PhpStaticCall(_, _, _) | PhpFunctionCall(_, _) | PhpMethodCall(_, _, _) | PhpInvoke(_, _) | PhpParenthesized(_): true;
+			case PhpCastString(inner): endsWithCall(inner);
+			case _: false;
+		}
+	}
+
+	static function startsWithVariable(value:PhpExpr):Bool {
+		return switch (value) {
+			case PhpVar(_): true;
+			case PhpArrayRead(base, _) | PhpObjectProperty(base, _) | PhpMethodCall(base, _, _) | PhpInvoke(base, _): startsWithVariable(base);
+			case PhpBinop(_, left, _) | PhpCastString(left): startsWithVariable(left);
+			case _: false;
+		}
 	}
 
 	function lowerNullableStringValue(expression:TypedExpr):PhpExpr {
@@ -1480,7 +1610,7 @@ class PhpTypedAstLowerer {
 					Context.error("reflaxe.php nullable String return calls require exactly one argument", call.pos);
 				}
 				PhpSemanticCapabilities.requireAdmitted(StaticApplicationNullableStringReturnCall);
-				PhpStaticCall(className(classRef.get()), memberName(fieldRef.get()), arguments.map(lowerNullableStringValue));
+				PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()), arguments.map(lowerNullableStringValue));
 			case _:
 				Context.error("reflaxe.php supports only source-owned nullable String return calls in the admitted semantic slice", call.pos);
 				PhpNull;
@@ -1554,6 +1684,13 @@ class PhpTypedAstLowerer {
 					lowerStaticApplicationIntCall(expression, target, arguments, intArrayLengths);
 				}
 			case TMeta(_, inner): lowerIntValue(inner, intArrayLengths);
+			case TIf(_, _, _):
+				Context.error("reflaxe.php does not yet support a conditional Int value; assign a local in each branch, such as var size = 0; if (wide) { size = 2; } else { size = 1; }",
+					expression.pos);
+				PhpInt(0);
+			case TBinop(OpAssignOp(_), _, _) | TUnop(OpIncrement | OpDecrement, _, _):
+				rejectChangeInPlace(expression);
+				PhpInt(0);
 			case TParenthesis(inner):
 				PhpSemanticCapabilities.requireAdmitted(IntParenthesizedGrouping);
 				PhpParenthesized(lowerIntValue(inner, intArrayLengths));
@@ -1651,7 +1788,7 @@ class PhpTypedAstLowerer {
 		return switch (target.expr) {
 			case TField(_, FStatic(classRef, fieldRef)) if (sources.owns(classRef.get().pos) && isIntType(call.t)):
 				PhpSemanticCapabilities.requireAdmitted(StaticApplicationCall);
-				PhpStaticCall(className(classRef.get()), memberName(fieldRef.get()), arguments.map(argument -> lowerIntValue(argument, intArrayLengths)));
+				PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()), arguments.map(argument -> lowerIntValue(argument, intArrayLengths)));
 			case _:
 				Context.error("reflaxe.php supports only source-owned static Int calls in the admitted semantic slice", call.pos);
 				PhpInt(0);
@@ -1794,7 +1931,7 @@ class PhpTypedAstLowerer {
 			case TField(_, FStatic(classRef, fieldRef)) if (sources.owns(classRef.get().pos)
 				&& PhpHaxeTypes.classify(call.t) == HaxeString):
 				PhpSemanticCapabilities.requireAdmitted(StaticApplicationStringCall);
-				PhpStaticCall(className(classRef.get()), memberName(fieldRef.get()), lowerStaticStringCallArguments(call, fieldRef.get(), arguments));
+				PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()), lowerStaticStringCallArguments(call, fieldRef.get(), arguments));
 			case TField(receiver, FInstance(classRef, _, fieldRef)) if (sources.owns(classRef.get().pos)
 				&& PhpHaxeTypes.classify(call.t) == HaxeString):
 				PhpSemanticCapabilities.requireAdmitted(SourceOwnedStringInstanceCall);
@@ -2289,17 +2426,17 @@ class PhpTypedAstLowerer {
 						Context.error("reflaxe.php nullable String Bool calls require exactly one argument", call.pos);
 					}
 					PhpSemanticCapabilities.requireAdmitted(StaticApplicationNullableStringCall);
-					PhpStaticCall(className(classRef.get()), memberName(fieldRef.get()), arguments.map(lowerNullableStringValue));
+					PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()), arguments.map(lowerNullableStringValue));
 				} else if (isRequiredBoolField(classRef.get(), fieldRef.get(), HaxeInt)) {
 					PhpSemanticCapabilities.requireAdmitted(StaticApplicationIntPredicateCall);
-					PhpStaticCall(className(classRef.get()), memberName(fieldRef.get()),
+					PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()),
 						arguments.map(argument -> lowerIntValue(argument, new Map<Int, Int>())));
 				} else if (isRequiredBoolField(classRef.get(), fieldRef.get(), HaxeString)) {
 					PhpSemanticCapabilities.requireAdmitted(StaticApplicationStringPredicateCall);
-					PhpStaticCall(className(classRef.get()), memberName(fieldRef.get()), arguments.map(lowerStringValue));
+					PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()), arguments.map(lowerStringValue));
 				} else {
 					PhpSemanticCapabilities.requireAdmitted(StaticApplicationBoolCall);
-					PhpStaticCall(className(classRef.get()), memberName(fieldRef.get()), arguments.map(lowerBoolValue));
+					PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()), arguments.map(lowerBoolValue));
 				}
 			case _:
 				Context.error("reflaxe.php supports only source-owned static Bool calls in the admitted semantic slice", call.pos);
@@ -2381,10 +2518,10 @@ class PhpTypedAstLowerer {
 		return switch (expression.expr) {
 			case TBinop(OpEq, left, right):
 				PhpSemanticCapabilities.requireAdmitted(IntEquality);
-				PhpBinop("===", lowerIntValue(left, intArrayLengths), lowerIntValue(right, intArrayLengths));
+				equality("===", lowerIntValue(left, intArrayLengths), lowerIntValue(right, intArrayLengths));
 			case TBinop(OpNotEq, left, right):
 				PhpSemanticCapabilities.requireAdmitted(IntInequality);
-				PhpBinop("!==", lowerIntValue(left, intArrayLengths), lowerIntValue(right, intArrayLengths));
+				equality("!==", lowerIntValue(left, intArrayLengths), lowerIntValue(right, intArrayLengths));
 			case TBinop(OpLte, left, right):
 				PhpSemanticCapabilities.requireAdmitted(IntLessOrEqual);
 				PhpBinop("<=", lowerIntValue(left, intArrayLengths), lowerIntValue(right, intArrayLengths));
@@ -2413,23 +2550,23 @@ class PhpTypedAstLowerer {
 			// catch-all below must not see the wrapper.
 			case TMeta(_, inner) | TParenthesis(inner): lowerCondition(inner, intArrayLengths);
 			case TBinop(OpEq | OpNotEq, left, right) if (isExactStringValue(left) && isExactStringValue(right)):
-				final equality = switch (expression.expr) {
+				final equal = switch (expression.expr) {
 					case TBinop(OpEq, _, _): true;
 					case _: false;
 				};
-				PhpSemanticCapabilities.requireAdmitted(equality ? StringEquality : StringInequality);
+				PhpSemanticCapabilities.requireAdmitted(equal ? StringEquality : StringInequality);
 				{
-					expression: PhpBinop(equality ? "===" : "!==", lowerStringValue(left), lowerStringValue(right)),
-					mappingKind: equality ? "if-string-equality" : "if-string-inequality"
+					expression: equality(equal ? "===" : "!==", lowerStringValue(left), lowerStringValue(right)),
+					mappingKind: equal ? "if-string-equality" : "if-string-inequality"
 				};
 			case TBinop(OpEq | OpNotEq, left, right) if (isEnumComparison(left, right)):
-				final equality = switch (expression.expr) {
+				final equal = switch (expression.expr) {
 					case TBinop(OpEq, _, _): true;
 					case _: false;
 				};
 				{
-					expression: PhpBinop(equality ? "===" : "!==", lowerEnumValue(left), lowerEnumValue(right)),
-					mappingKind: equality ? "if-enum-equality" : "if-enum-inequality"
+					expression: equality(equal ? "===" : "!==", lowerEnumValue(left), lowerEnumValue(right)),
+					mappingKind: equal ? "if-enum-equality" : "if-enum-inequality"
 				};
 			case TBinop(OpEq | OpNotEq | OpLt | OpLte | OpGt | OpGte, left, right) if (isIntType(left.t) && isIntType(right.t)):
 				{

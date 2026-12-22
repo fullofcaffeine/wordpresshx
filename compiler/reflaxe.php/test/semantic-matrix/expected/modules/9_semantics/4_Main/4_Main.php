@@ -5,7 +5,7 @@ declare(strict_types=1);
 class Hx_9_semantics_4_Main {
 	public static function main(): void {
 		$answer = Hx_9_semantics_10_Calculator::add( 40, 2 );
-		if ( $answer === 42 ) {
+		if ( 42 === $answer ) {
 			echo 'numeric-control-flow:pass' . "\n";
 		} else {
 			echo 'numeric-control-flow:fail' . "\n";
@@ -16,7 +16,7 @@ class Hx_9_semantics_4_Main {
 			$total = \ReflaxePhpInt32Runtime::add( $total, $current );
 			$current = \ReflaxePhpInt32Runtime::add( $current, 1 );
 		}
-		if ( $total === 10 ) {
+		if ( 10 === $total ) {
 			echo 'mutable-loop:pass' . "\n";
 		} else {
 			echo 'mutable-loop:fail' . "\n";
@@ -26,15 +26,15 @@ class Hx_9_semantics_4_Main {
 			1,
 			4,
 		);
-		$selected = \ReflaxePhpInt32Runtime::add( $values[ 1 ], $values[ 2 ] );
-		if ( $selected === 5 ) {
+		$selected = \ReflaxePhpInt32Runtime::add( $values[1], $values[2] );
+		if ( 5 === $selected ) {
 			echo 'int-array-read:pass' . "\n";
 		} else {
 			echo 'int-array-read:fail' . "\n";
 		}
 		$label = Hx_9_semantics_10_Calculator::decorate( 'Haxe ', '→ PHP 🚀' );
 		echo $label . "\n";
-		if ( $label === 'Haxe → PHP 🚀' ) {
+		if ( 'Haxe → PHP 🚀' === $label ) {
 			echo 'unicode-string:pass' . "\n";
 		} else {
 			echo 'unicode-string:fail' . "\n";
@@ -65,7 +65,7 @@ class Hx_9_semantics_4_Main {
 			throw new \RuntimeException( 'expected-exception' );
 		} catch ( \RuntimeException $error ) {
 			$message = $error->getMessage();
-			if ( $message === 'expected-exception' ) {
+			if ( 'expected-exception' === $message ) {
 				echo 'exception-catch:pass' . "\n";
 			} else {
 				echo 'exception-catch:fail' . "\n";
@@ -86,40 +86,40 @@ class Hx_9_semantics_4_Main {
 			echo 'nullable-string-return:fail' . "\n";
 		}
 		$unicodeLength = \ReflaxePhpStringRuntime::length( 'A🚀' );
-		if ( $unicodeLength === 2 ) {
+		if ( 2 === $unicodeLength ) {
 			echo 'unicode-string-length:pass' . "\n";
 		} else {
 			echo 'unicode-string-length:fail' . "\n";
 		}
 		$valueCount = \count( $values );
-		if ( $valueCount === 3 ) {
+		if ( 3 === $valueCount ) {
 			echo 'int-array-length:pass' . "\n";
 		} else {
 			echo 'int-array-length:fail' . "\n";
 		}
 		$values[] = 5;
 		$pushedCount = \count( $values );
-		$pushedValue = $values[ 3 ];
+		$pushedValue = $values[3];
 		$pushedSummary = \ReflaxePhpInt32Runtime::add( $pushedCount, $pushedValue );
-		if ( $pushedSummary === 9 ) {
+		if ( 9 === $pushedSummary ) {
 			echo 'int-array-push:pass' . "\n";
 		} else {
 			echo 'int-array-push:fail' . "\n";
 		}
-		$values[ 1 ] = 5;
+		$values[1] = 5;
 		$writtenCount = \count( $values );
-		$writtenValue = $values[ 1 ];
+		$writtenValue = $values[1];
 		$writtenSummary = \ReflaxePhpInt32Runtime::add( $writtenCount, $writtenValue );
-		if ( $writtenSummary === 9 ) {
+		if ( 9 === $writtenSummary ) {
 			echo 'int-array-write:pass' . "\n";
 		} else {
 			echo 'int-array-write:fail' . "\n";
 		}
 		\array_pop( $values );
 		$poppedCount = \count( $values );
-		$poppedValue = $values[ 2 ];
+		$poppedValue = $values[2];
 		$poppedSummary = \ReflaxePhpInt32Runtime::add( $poppedCount, $poppedValue );
-		if ( $poppedSummary === 7 ) {
+		if ( 7 === $poppedSummary ) {
 			echo 'int-array-pop:pass' . "\n";
 		} else {
 			echo 'int-array-pop:fail' . "\n";
@@ -127,7 +127,7 @@ class Hx_9_semantics_4_Main {
 		$leftAssociated = 9 - 4 - 2;
 		$groupedSubtraction = 9 - ( 4 - 2 );
 		$subtractionSummary = \ReflaxePhpInt32Runtime::add( $leftAssociated, $groupedSubtraction );
-		if ( $subtractionSummary === 10 ) {
+		if ( 10 === $subtractionSummary ) {
 			echo 'int-subtraction-grouping:pass' . "\n";
 		} else {
 			echo 'int-subtraction-grouping:fail' . "\n";
@@ -135,7 +135,7 @@ class Hx_9_semantics_4_Main {
 		$multipliedByPrecedence = 2 + 3 * 4;
 		$multipliedAfterGrouping = ( 2 + 3 ) * 4;
 		$multiplicationSummary = \ReflaxePhpInt32Runtime::add( $multipliedByPrecedence, $multipliedAfterGrouping );
-		if ( $multiplicationSummary === 34 ) {
+		if ( 34 === $multiplicationSummary ) {
 			echo 'int-multiplication-grouping:pass' . "\n";
 		} else {
 			echo 'int-multiplication-grouping:fail' . "\n";
@@ -156,7 +156,7 @@ class Hx_9_semantics_4_Main {
 		$negatedGrouped = - ( 2 + 3 );
 		$nestedNegation = - ( -3 );
 		$negationSummary = \ReflaxePhpInt32Runtime::add( $negatedGrouped, $nestedNegation );
-		if ( $negationSummary === -2 ) {
+		if ( -2 === $negationSummary ) {
 			echo 'int-unary-negation:pass' . "\n";
 		} else {
 			echo 'int-unary-negation:fail' . "\n";
@@ -167,7 +167,7 @@ class Hx_9_semantics_4_Main {
 		$groupedRemainder = ( 9 + 8 ) % ( 2 + 3 );
 		$minimumRemainder = ( -2147483647 - 1 ) % -1;
 		$remainderSummary = \ReflaxePhpInt32Runtime::add( \ReflaxePhpInt32Runtime::add( \ReflaxePhpInt32Runtime::add( \ReflaxePhpInt32Runtime::add( $positiveRemainder, $negativeDividendRemainder ), $negativeDivisorRemainder ), $groupedRemainder ), $minimumRemainder );
-		if ( $remainderSummary === 4 ) {
+		if ( 4 === $remainderSummary ) {
 			echo 'int-remainder:pass' . "\n";
 		} else {
 			echo 'int-remainder:fail' . "\n";
@@ -178,8 +178,8 @@ class Hx_9_semantics_4_Main {
 		$groupedQuotient = \intdiv( ( 9 + 7 ), ( 2 + 2 ) );
 		$minimumQuotient = \intdiv( ( -2147483647 - 1 ), 1 );
 		$divisionSummary = \ReflaxePhpInt32Runtime::add( \ReflaxePhpInt32Runtime::add( \ReflaxePhpInt32Runtime::add( $positiveQuotient, $negativeDividendQuotient ), $negativeDivisorQuotient ), $groupedQuotient );
-		if ( $divisionSummary === 1 ) {
-			if ( $minimumQuotient === ( -2147483647 - 1 ) ) {
+		if ( 1 === $divisionSummary ) {
+			if ( ( -2147483647 - 1 ) === $minimumQuotient ) {
 				echo 'int-division-truncation:pass' . "\n";
 			} else {
 				echo 'int-division-truncation:fail' . "\n";
@@ -190,9 +190,9 @@ class Hx_9_semantics_4_Main {
 		$wrappedMaximum = Hx_9_semantics_10_Calculator::add( 2147483647, 1 );
 		$wrappedMinimum = Hx_9_semantics_10_Calculator::subtract( -2147483647 - 1, 1 );
 		$ordinaryDifference = Hx_9_semantics_10_Calculator::subtract( 12, 5 );
-		if ( $wrappedMaximum === ( -2147483647 - 1 ) ) {
-			if ( $wrappedMinimum === 2147483647 ) {
-				if ( $ordinaryDifference === 7 ) {
+		if ( ( -2147483647 - 1 ) === $wrappedMaximum ) {
+			if ( 2147483647 === $wrappedMinimum ) {
+				if ( 7 === $ordinaryDifference ) {
 					echo 'int-runtime-overflow:pass' . "\n";
 				} else {
 					echo 'int-runtime-overflow:fail' . "\n";
@@ -207,10 +207,10 @@ class Hx_9_semantics_4_Main {
 		$wrappedProduct = Hx_9_semantics_10_Calculator::multiply( 2147483647, 2 );
 		$minimumProduct = Hx_9_semantics_10_Calculator::multiply( -2147483647 - 1, -1 );
 		$squareProduct = Hx_9_semantics_10_Calculator::multiply( 46341, 46341 );
-		if ( $ordinaryProduct === 42 ) {
-			if ( $wrappedProduct === -2 ) {
-				if ( $minimumProduct === ( -2147483647 - 1 ) ) {
-					if ( $squareProduct === -2147479015 ) {
+		if ( 42 === $ordinaryProduct ) {
+			if ( -2 === $wrappedProduct ) {
+				if ( ( -2147483647 - 1 ) === $minimumProduct ) {
+					if ( -2147479015 === $squareProduct ) {
 						echo 'int-runtime-multiplication:pass' . "\n";
 					} else {
 						echo 'int-runtime-multiplication:fail' . "\n";
@@ -226,8 +226,8 @@ class Hx_9_semantics_4_Main {
 		}
 		$ordinaryNegation = Hx_9_semantics_10_Calculator::negateInt( 3 );
 		$minimumNegation = Hx_9_semantics_10_Calculator::negateInt( -2147483647 - 1 );
-		if ( $ordinaryNegation === -3 ) {
-			if ( $minimumNegation === ( -2147483647 - 1 ) ) {
+		if ( -3 === $ordinaryNegation ) {
+			if ( ( -2147483647 - 1 ) === $minimumNegation ) {
 				echo 'int-runtime-negation:pass' . "\n";
 			} else {
 				echo 'int-runtime-negation:fail' . "\n";
@@ -238,9 +238,9 @@ class Hx_9_semantics_4_Main {
 		$positiveRuntimeRemainder = Hx_9_semantics_10_Calculator::remainderByFive( 17 );
 		$negativeRuntimeRemainder = Hx_9_semantics_10_Calculator::remainderByFive( -17 );
 		$minimumRuntimeRemainder = Hx_9_semantics_10_Calculator::remainderByFive( -2147483647 - 1 );
-		if ( $positiveRuntimeRemainder === 2 ) {
-			if ( $negativeRuntimeRemainder === -2 ) {
-				if ( $minimumRuntimeRemainder === -3 ) {
+		if ( 2 === $positiveRuntimeRemainder ) {
+			if ( -2 === $negativeRuntimeRemainder ) {
+				if ( -3 === $minimumRuntimeRemainder ) {
 					echo 'int-runtime-remainder:pass' . "\n";
 				} else {
 					echo 'int-runtime-remainder:fail' . "\n";
@@ -254,9 +254,9 @@ class Hx_9_semantics_4_Main {
 		$positiveRuntimeQuotient = Hx_9_semantics_10_Calculator::divideByTwo( 17 );
 		$negativeRuntimeQuotient = Hx_9_semantics_10_Calculator::divideByTwo( -17 );
 		$wrappedRuntimeQuotient = Hx_9_semantics_10_Calculator::divideByNegativeOne( -2147483647 - 1 );
-		if ( $positiveRuntimeQuotient === 8 ) {
-			if ( $negativeRuntimeQuotient === -8 ) {
-				if ( $wrappedRuntimeQuotient === ( -2147483647 - 1 ) ) {
+		if ( 8 === $positiveRuntimeQuotient ) {
+			if ( -8 === $negativeRuntimeQuotient ) {
+				if ( ( -2147483647 - 1 ) === $wrappedRuntimeQuotient ) {
 					echo 'int-runtime-division:pass' . "\n";
 				} else {
 					echo 'int-runtime-division:fail' . "\n";

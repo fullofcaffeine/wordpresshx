@@ -46,6 +46,35 @@
     <exclude-pattern>*/includes/markup/*.php</exclude-pattern>
   </rule>
 
+  <!-- These judge names, wording and logic that a project's author wrote in
+       Haxe, where they are correct: an unused parameter, an empty branch, a
+       parameter named `list`. A finding would name generated PHP that the
+       author cannot edit. See toolchain.json#reflaxe-php-author-choices. -->
+  <rule ref="Generic.CodeAnalysis.EmptyStatement">
+    <exclude-pattern>*/includes/markup/*.php</exclude-pattern>
+  </rule>
+  <rule ref="Generic.CodeAnalysis.UnconditionalIfStatement">
+    <exclude-pattern>*/includes/markup/*.php</exclude-pattern>
+  </rule>
+  <rule ref="Generic.CodeAnalysis.UnusedFunctionParameter">
+    <exclude-pattern>*/includes/markup/*.php</exclude-pattern>
+  </rule>
+  <rule ref="PSR2.Methods.MethodDeclaration.Underscore">
+    <exclude-pattern>*/includes/markup/*.php</exclude-pattern>
+  </rule>
+  <rule ref="Squiz.PHP.DisallowSizeFunctionsInLoops">
+    <exclude-pattern>*/includes/markup/*.php</exclude-pattern>
+  </rule>
+  <rule ref="Squiz.PHP.NonExecutableCode.Unreachable">
+    <exclude-pattern>*/includes/markup/*.php</exclude-pattern>
+  </rule>
+  <rule ref="Universal.NamingConventions.NoReservedKeywordParameterNames">
+    <exclude-pattern>*/includes/markup/*.php</exclude-pattern>
+  </rule>
+  <rule ref="WordPress.WP.CapitalPDangit">
+    <exclude-pattern>*/includes/markup/*.php</exclude-pattern>
+  </rule>
+
   <!-- Fail-closed WPHX5201/5202/5207 diagnostics are fixed compiler-owned strings
        in the generated runtime start file and uninstall file only; every other
        public file retains the development-function diagnostic. -->
