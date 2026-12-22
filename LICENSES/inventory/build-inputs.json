@@ -46883,31 +46883,6 @@
       ]
     },
     {
-      "id": "npm:minimatch@3.0.8#43a45ce4d5e37885",
-      "ecosystem": "npm",
-      "name": "minimatch",
-      "version": "3.0.8",
-      "resolution": "integrity:sha512-6FsRAQsxQ61mw+qP1ZzbL9Bc78x2p5OqNgNpnoAFLTrX8n5Kxph0CsnhmKKNXTWjXqU5L0pGPR7hYk+XWZr60Q==",
-      "declaredLicenses": [
-        "ISC"
-      ],
-      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
-      "distributionClass": "repository-build-input",
-      "publicationDecision": "not-a-final-artifact-conclusion",
-      "reviewBindings": [],
-      "exactLicenseEvidenceIds": [],
-      "observedIn": [
-        {
-          "source": "benchmarks/recipe-cards-php/package-lock.json",
-          "locator": "/packages/node_modules/markdownlint-cli/node_modules/minimatch",
-          "scope": "development",
-          "declaredLicenses": [
-            "ISC"
-          ]
-        }
-      ]
-    },
-    {
       "id": "npm:minimatch@3.1.5#825027b960c69761",
       "ecosystem": "npm",
       "name": "minimatch",
@@ -46988,6 +46963,14 @@
         },
         {
           "source": "benchmarks/recipe-cards-php/package-lock.json",
+          "locator": "/packages/node_modules/markdownlint-cli/node_modules/minimatch",
+          "scope": "development",
+          "declaredLicenses": [
+            "ISC"
+          ]
+        },
+        {
+          "source": "benchmarks/recipe-cards-php/package-lock.json",
           "locator": "/packages/node_modules/test-exclude/node_modules/minimatch",
           "scope": "development",
           "declaredLicenses": [
@@ -46998,31 +46981,6 @@
           "source": "packages/gutenberg/build-tooling/package-lock.json",
           "locator": "/packages/node_modules/minimatch",
           "scope": "runtime",
-          "declaredLicenses": [
-            "ISC"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "npm:minimatch@9.0.3#0458fcff76805548",
-      "ecosystem": "npm",
-      "name": "minimatch",
-      "version": "9.0.3",
-      "resolution": "integrity:sha512-RHiac9mvaRw0x3AYRgDC1CxAP7HTcNrrECeA8YYJeWnpo+2Q5CegtZjaotWTWxDG3UeGA1coE05iH1mPjT/2mg==",
-      "declaredLicenses": [
-        "ISC"
-      ],
-      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
-      "distributionClass": "repository-build-input",
-      "publicationDecision": "not-a-final-artifact-conclusion",
-      "reviewBindings": [],
-      "exactLicenseEvidenceIds": [],
-      "observedIn": [
-        {
-          "source": "benchmarks/recipe-cards-php/package-lock.json",
-          "locator": "/packages/node_modules/minimatch",
-          "scope": "development",
           "declaredLicenses": [
             "ISC"
           ]
@@ -47044,6 +47002,14 @@
       "reviewBindings": [],
       "exactLicenseEvidenceIds": [],
       "observedIn": [
+        {
+          "source": "benchmarks/recipe-cards-php/package-lock.json",
+          "locator": "/packages/node_modules/minimatch",
+          "scope": "development",
+          "declaredLicenses": [
+            "ISC"
+          ]
+        },
         {
           "source": "packages/gutenberg/build-tooling/package-lock.json",
           "locator": "/packages/node_modules/@sentry/node/node_modules/minimatch",
@@ -63558,11 +63524,11 @@
       ]
     },
     {
-      "id": "npm:websocket-driver@0.7.5#cd2fd164a1885a5c",
+      "id": "npm:websocket-driver@0.8.3#b02961c72a7fdc4a",
       "ecosystem": "npm",
       "name": "websocket-driver",
-      "version": "0.7.5",
-      "resolution": "integrity:sha512-ZL2+3c7kMBdIRCMz6l8jQMHyGVxj+UL+xVk74Ombiciboca8rHa15L86B19E5oh1pL9Ii/uj54gtsIrZGMo6zA==",
+      "version": "0.8.3",
+      "resolution": "integrity:sha512-p8+UX0d2H+gKfbaHOhr201sNQ/+vmkCULSGqRJp5pOxzOG8KKGnbuzqDuhoPqnKNC/vgM1c0COdMKSTjasDNpA==",
       "declaredLicenses": [
         "Apache-2.0"
       ],
@@ -63579,24 +63545,7 @@
           "declaredLicenses": [
             "Apache-2.0"
           ]
-        }
-      ]
-    },
-    {
-      "id": "npm:websocket-driver@0.8.3#b02961c72a7fdc4a",
-      "ecosystem": "npm",
-      "name": "websocket-driver",
-      "version": "0.8.3",
-      "resolution": "integrity:sha512-p8+UX0d2H+gKfbaHOhr201sNQ/+vmkCULSGqRJp5pOxzOG8KKGnbuzqDuhoPqnKNC/vgM1c0COdMKSTjasDNpA==",
-      "declaredLicenses": [
-        "Apache-2.0"
-      ],
-      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
-      "distributionClass": "repository-build-input",
-      "publicationDecision": "not-a-final-artifact-conclusion",
-      "reviewBindings": [],
-      "exactLicenseEvidenceIds": [],
-      "observedIn": [
+        },
         {
           "source": "packages/gutenberg/build-tooling/package-lock.json",
           "locator": "/packages/node_modules/websocket-driver",
@@ -65673,7 +65622,7 @@
   "summary": {
     "sourceCount": 27,
     "componentObservationCount": 3757,
-    "uniqueComponentCount": 2088,
+    "uniqueComponentCount": 2085,
     "unresolvedLicenseEvidenceCount": 0
   }
 }
