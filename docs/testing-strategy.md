@@ -504,15 +504,17 @@ loading, other plural rules, other WordPress versions, or publication.
 
 `scripts/testing/accessibility.mjs` holds the checks that a browser lane
 makes on the part of a page that WordPressHx or its author's code wrote.
-WordPress's own menu, toolbar and notices are outside each check's scope.
+WordPress's own menu and toolbar are outside each check's scope. On an admin
+page WordPress moves the notices into that part, so its own are inside.
 
 - **axe-core** (4.10.2, in `packages/gutenberg/build-tooling/package-lock.json`)
   with the rules for WCAG 2.0, 2.1 and 2.2, levels A and AA, which WordPress's
   accessibility coding standards ask of new code. Three rules outside those
   tags are on too: that a control's name has the words on it (WCAG 2.5.3, which
   axe calls experimental), and that headings are neither empty nor skip a
-  level. A finding of any impact fails. One is left
-  out: the size of a checkbox in a `<label>`, because axe does not count the
+  level. A finding of any impact fails, and so does
+  an element that axe cannot decide about. One finding is left out: the size of
+  a checkbox or a radio button in a `<label>`, because axe does not count the
   label, which takes the click too.
 - **The keyboard**: the lane goes from WordPress's skip link through every
   control with Tab. A hand-written list says which role and name each stop has.

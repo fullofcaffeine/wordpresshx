@@ -23,7 +23,9 @@ import { axeReports, axeViolations, expect, failsWhileBroken, skipToContent, tab
 
 const [pageUrl] = process.argv.slice(2);
 const OWN = ".wrap";
-const ROW = ['textbox "Due date"', 'checkbox "Notify"', 'button "Save"', 'button "Clear"'];
+const row = (title) => ['textbox "Due date"', 'checkbox "Notify"', 'button "Save"', `button "Clear the date of ${title}"`];
+const FIRST = row('A <script>alert(1)</script> & \\"roof\\"');
+const SECOND = row("Paint the fence");
 
 const browser = await chromium.launch({
   headless: true,
@@ -47,7 +49,7 @@ try {
   await expect(page.getByRole("status")).toHaveCount(0);
   await skipToContent(page, OWN);
   // The first row and the second, "Paint the fence".
-  await tabThrough(page, [...ROW, ...ROW]);
+  await tabThrough(page, [...FIRST, ...SECOND]);
   // Back to the second row's date, then forward to its button.
   await tabThrough(page, ['button "Save"', 'checkbox "Notify"', 'textbox "Due date"'], { key: "Shift+Tab" });
   await expect(due).toBeFocused();
@@ -68,7 +70,7 @@ try {
   await tabThrough(page, ['button "Dismiss this notice."']);
   await page.keyboard.press("Enter");
   await expect(page.getByRole("status")).toHaveCount(0);
-  await tabThrough(page, [...ROW, 'textbox "Due date"']);
+  await tabThrough(page, [...FIRST, 'textbox "Due date"']);
 
   // The action refuses an empty date. Enter in the field sends the form too.
   await expect(due).toBeFocused();
@@ -84,8 +86,8 @@ try {
   // A field that is small and close to the box beside it.
   await axeReports(page, OWN, "target-size", due, "style", "min-height: 0; width: 10px; height: 10px; padding: 0");
   const secondRow = async () => {
-    await page.getByRole("button", { name: "Clear" }).first().focus();
-    await tabThrough(page, ROW);
+    await page.getByRole("button", { name: "Clear the date of A" }).focus();
+    await tabThrough(page, SECOND);
   };
   await secondRow();
   await failsWhileBroken(due, "aria-label", "Date", 'the focus is on textbox "Date"', secondRow);
@@ -93,7 +95,14 @@ try {
   await failsWhileBroken(notify, "role", "switch", 'the focus is on switch "Notify"', secondRow);
   const plain = "outline: 0 !important; box-shadow: none !important; border-color: #000 !important; background: #fff !important";
   await failsWhileBroken(save, "style", plain, 'nobody can see that button "Save" has the focus', secondRow);
+  await failsWhileBroken(save, "style", "opacity: 0", 'nobody can see that button "Save" has the focus', secondRow);
+  await failsWhileBroken(save, "style", "clip-path: inset(50%)", 'nobody can see that button "Save" has the focus', secondRow);
   assert.deepEqual(errors, []);
+
+  // The ring that the first button loses is not the focus of the second.
+  await page.setContent(`<button>One</button><button style="${plain}">Two</button>`);
+  await tabThrough(page, ['button "One"']);
+  await assert.rejects(tabThrough(page, ['button "Two"']), /nobody can see that button "Two" has the focus/);
 } finally {
   await browser.close();
 }

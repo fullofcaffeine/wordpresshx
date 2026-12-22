@@ -47,6 +47,7 @@ class TodoForm {
 			<input type="search" id="todo-words" name="words"/>
 			<label><input type="checkbox" name="late" value="1"/>Late only</label>
 			<input type="submit" value="Filter"/>
+			<input type="button" value="Preview"/>
 		</form>;
 	}
 }

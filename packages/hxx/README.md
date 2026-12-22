@@ -237,7 +237,7 @@ information are compile errors, in every form and not only a typed one:
 | Code | Mistake |
 | --- | --- |
 | `WPXHXX2070` | an `<img>` has no `alt`; write `alt=""` for an image that only decorates |
-| `WPXHXX2071` | an `<input>` inside a `<form>` is not in a `<label>` and has no `aria-label`, `aria-labelledby`, `title` or `id`; a `placeholder` does not count |
+| `WPXHXX2071` | an `<input>` inside a `<form>` is not in a `<label>` and has no `aria-label`, `aria-labelledby`, `title` or `id`; a `placeholder` does not count, and the `value` of `type="button"` does |
 
 The compiler accepts what it cannot judge: an input outside a form, whose
 label the caller may write; an input with an `id`, which a `<label for>`

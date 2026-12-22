@@ -15,8 +15,8 @@ using StringTools;
 	An input is refused only inside a `<form>` of the same markup. Outside
 	one, the function's caller may put its result into a `<label>`; around a
 	form it cannot. An input with an `id` is accepted, because a `<label for>`
-	in any other markup may name it. A placeholder is no label: HTML says that
-	it must not be used as one, and it disappears when the user types.
+	in any other markup may name it. A placeholder is no label: HTML says
+	that it should not be used as one, and it disappears when the user types.
 **/
 class AccessibleNames {
 	/** Requires `alt`, which may be empty: that says that the image only decorates. **/
@@ -36,7 +36,7 @@ class AccessibleNames {
 			switch child.kind {
 				case Node(node):
 					if (node.name.value == "input" && !inLabel && !isNamed(node)) {
-						fail("WPXHXX2071 this <input> has no label, so a screen reader cannot say what to enter; put it in a <label> with its text, or add aria-label",
+						fail("WPXHXX2071 this <input> has no label that says what to enter; put it in a <label> with its text, or add aria-label",
 							node.name.pos);
 					}
 					requireLabels(node.children, inLabel || node.name.value == "label");
@@ -61,16 +61,24 @@ class AccessibleNames {
 						// A type that is known only at run time may be one of those.
 						case null:
 							return true;
+						case "button" if (hasText(input, "value")):
+							return true;
 						case _:
 					}
 				case Regular({value: "id"}, _):
 					return true;
-				case Regular({value: "aria-label" | "aria-labelledby" | "title"}, value) if (text(value)?.trim() != ""):
-					return true;
 				case _:
 			}
 		}
-		return false;
+		return hasText(input, "aria-label") || hasText(input, "aria-labelledby") || hasText(input, "title");
+	}
+
+	/** Whether the attribute is there and is not an empty text; a computed value may be any text. **/
+	static function hasText(input:HxxSyntaxNode, name:String):Bool {
+		return Lambda.exists(input.attributes, attribute -> switch attribute {
+			case Regular(found, value): found.value == name && text(value)?.trim() != "";
+			case _: false;
+		});
 	}
 
 	/** The text of a quoted attribute value; null when Haxe computes it. **/

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 class Hx_10_server_hxx_8_TodoForm {
 	public static function filter(): string {
-		return '<form action="' . \esc_url( '/todos' ) . '"><label for="todo-words">Words</label><input type="search" id="todo-words" name="words"><label><input type="checkbox" name="late" value="1">Late only</label><input type="submit" value="Filter"></form>';
+		return '<form action="' . \esc_url( '/todos' ) . '"><label for="todo-words">Words</label><input type="search" id="todo-words" name="words"><label><input type="checkbox" name="late" value="1">Late only</label><input type="submit" value="Filter"><input type="button" value="Preview"></form>';
 	}
 
 	/**

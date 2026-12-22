@@ -204,7 +204,7 @@ final class TaskPage {
 \t\t\t\t\t\t\t</form>
 \t\t\t\t\t\t\t<form action={AdminPage.action(ClearDate)}>
 \t\t\t\t\t\t\t\t<input type="hidden" name="task" value={task.id}/>
-\t\t\t\t\t\t\t\t<button class="button">Clear</button>
+\t\t\t\t\t\t\t\t<button class="button" aria-label={'Clear the date of ${task.title}'}>Clear</button>
 \t\t\t\t\t\t\t</form>
 \t\t\t\t\t\t</td>
 \t\t\t\t\t</tr>
@@ -294,7 +294,7 @@ def row(task: int, title: str, due: str, notify: bool) -> str:
         '<form method="post" action="http://wordpresshx.test/wp-admin/admin-post.php">'
         f'<input type="hidden" name="action" value="{CLEAR}"><input type="hidden" name="_wpnonce" value="NONCE">'
         f'<input type="hidden" name="task" value="{task}">'
-        '<button class="button">Clear</button></form></td></tr>'
+        f'<button class="button" aria-label="Clear the date of {title}">Clear</button></form></td></tr>'
     )
 
 

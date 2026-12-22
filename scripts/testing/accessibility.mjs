@@ -27,7 +27,8 @@ const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const EXTRA_RULES = ["label-content-name-mismatch", "heading-order", "empty-heading"];
 
 /**
- * What axe finds inside `scope`, of any impact: ["rule: element", ...], empty when nothing is wrong.
+ * What axe finds inside `scope`, of any impact: ["rule: element", ...], empty when axe finds nothing and leaves nothing
+ * undecided.
  * `frame` is a page or, for the editor's canvas, its frame. Fails when nothing in the page matches the scope.
  */
 export async function axeViolations(frame, scope) {
@@ -43,10 +44,13 @@ export async function axeViolations(frame, scope) {
       });
       // The one exclusion: axe measures a checkbox in a <label> without that label, which takes the click too.
       // WordPress's admin styles make the box itself 16 pixels wide.
-      const labelled = (id, element) => id === "target-size" && element.matches("label input");
-      return result.violations.flatMap(({ id, nodes }) =>
-        nodes.filter(({ element }) => !labelled(id, element)).map(({ target }) => `${id}: ${target.join(" ")}`)
-      );
+      const labelled = (id, element) => id === "target-size" && element.matches("label :is([type=checkbox], [type=radio])");
+      const list = (results, mark) =>
+        results.flatMap(({ id, nodes }) =>
+          nodes.filter(({ element }) => !labelled(id, element)).map(({ target }) => `${id}${mark}: ${target.join(" ")}`)
+        );
+      // What axe cannot decide, such as the contrast of text on a picture, is no pass: a person must look.
+      return [...list(result.violations, ""), ...list(result.incomplete, " (undecided)")];
     },
     { scope, tags: TAGS, extra: EXTRA_RULES }
   );
@@ -88,37 +92,41 @@ export async function failsWhileBroken(locator, attribute, value, message, check
 
 const FOCUSABLE = "a[href], button, input, select, textarea, [tabindex]";
 
-/** Keeps how each element looks without the focus, for `focusIsVisible`. */
+/** Keeps how each element and the parts around it look without the focus, for `hiddenFocus`. */
 function rememberLooks(selector) {
-  // The parts of the look that WordPress and browsers use to show the focus. A component may draw it on a
-  // neighbour or the parent, as ToggleControl does.
-  window.wphxLook ??= (element) =>
-    JSON.stringify(
-      [element, element.parentElement, element.previousElementSibling, element.nextElementSibling].map((part) => {
-        if (part === null) return null;
-        const style = getComputedStyle(part);
-        const outline = style.outlineStyle === "none" || style.outlineWidth === "0px" ? "none" : style.outline;
-        return [outline, style.boxShadow, style.borderColor, style.backgroundColor, style.textDecorationLine];
-      })
-    );
+  // The parts of the look that WordPress and browsers use to show the focus.
+  window.wphxLook ??= (part) => {
+    const style = getComputedStyle(part);
+    const outline = style.outlineStyle === "none" || style.outlineWidth === "0px" ? "none" : style.outline;
+    return [outline, style.boxShadow, style.borderColor, style.backgroundColor, style.textDecorationLine].join();
+  };
   window.wphxLooks ??= new WeakMap();
+  const active = document.activeElement;
   for (const element of document.querySelectorAll(selector)) {
-    if (element !== document.activeElement) window.wphxLooks.set(element, window.wphxLook(element));
+    if (element === active) continue;
+    // A component may draw the focus on a neighbour or the parent, as ToggleControl does. A part that has the focus
+    // now changes when it loses it, which says nothing about `element`.
+    const parts = [element, element.parentElement, element.previousElementSibling, element.nextElementSibling];
+    const calm = parts.filter((part) => part !== null && (active === document.body || !part.contains(active)));
+    window.wphxLooks.set(element, new Map(calm.map((part) => [part, window.wphxLook(part)])));
   }
 }
 
 /** Why a person cannot see that the element has the focus, or null. Waits for a CSS transition to start. */
 async function hiddenFocus(element) {
-  const box = element.getBoundingClientRect();
+  // The first line of a link that wraps.
+  const box = element.getClientRects()[0] ?? element.getBoundingClientRect();
   const x = box.left + box.width / 2;
   const y = box.top + box.height / 2;
   if (box.width === 0 || box.height === 0 || x < 0 || y < 0 || x > innerWidth || y > innerHeight) return "it is outside the window";
   const top = document.elementFromPoint(x, y);
-  if (top !== element && !element.contains(top) && !top?.contains(element)) return `it is behind ${top?.outerHTML.slice(0, 80)}`;
+  if (!element.contains(top)) return `it is behind ${top?.outerHTML.slice(0, 80)}`;
   const before = window.wphxLooks.get(element);
   if (before === undefined) return "its look without the focus is unknown";
   for (let wait = 0; wait < 40; wait += 1) {
-    if (window.wphxLook(element) !== before) return null;
+    for (const [part, look] of before) {
+      if (part.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && window.wphxLook(part) !== look) return null;
+    }
     await new Promise((done) => setTimeout(done, 50));
   }
   return "it looks the same as without the focus";
@@ -130,7 +138,9 @@ async function hiddenFocus(element) {
  */
 async function focusIsOn(frame, expected) {
   const focused = frame.locator(":focus");
-  const found = (await focused.count()) === 1 ? (await focused.ariaSnapshot()).split("\n")[0].replace(/^- /, "") : "nothing";
+  let found = (await focused.count()) === 1 ? (await focused.ariaSnapshot()).split("\n")[0].replace(/^- /, "") : "nothing";
+  // The snapshot is YAML, which quotes a name with a special character.
+  if (found.startsWith("'")) found = found.slice(1, found.lastIndexOf("'")).replaceAll("''", "'");
   assert.ok(found === expected || found.startsWith(`${expected}:`) || found.startsWith(`${expected} [`), `the focus is on ${found}, not on ${expected}`);
   assert.equal(await focused.evaluate(hiddenFocus), null, `nobody can see that ${expected} has the focus`);
 }
@@ -155,7 +165,7 @@ export async function skipToContent(page, scope) {
     ({ scope, focusable }) => {
       const own = document.querySelector(scope);
       return [...document.querySelectorAll(`#wpbody-content :is(${focusable})`)].filter(
-        (element) => element.tabIndex >= 0 && element.checkVisibility() && element.compareDocumentPosition(own) === Node.DOCUMENT_POSITION_FOLLOWING
+        (element) => element.tabIndex >= 0 && element.checkVisibility({ visibilityProperty: true }) && element.compareDocumentPosition(own) === Node.DOCUMENT_POSITION_FOLLOWING
       ).length;
     },
     { scope, focusable: FOCUSABLE }
