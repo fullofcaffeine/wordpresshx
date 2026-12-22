@@ -408,15 +408,22 @@ reads a type check and also the value inside it. So a type check such as
 not hide the value that it checks, and a branch does not hide a value either:
 Haxe types `ready ? haxe.Json.parse(text) : text` as a `String`. A `null` is
 accepted where it cannot be the value: on the left of `??`, and for a local
-that the condition compares with `null`, as in
-`name != null ? name : "untitled"`. Any other value is checked by its type
-only: a call, an operator, an index or field access, a local variable, or the
-body of an `inline` function. So in `tags.concat([null])` the check sees only
-the `Array<String>` that `concat` returns, in `[(null : String)][0]` only the
+in the branch of a conditional whose whole condition compares that local
+with `null`, as in `name != null ? name : "untitled"` (not in a longer
+condition, a `case null` or an array item). Every other value is checked by
+its type only: a call, an operator, an index or field access, or a local
+variable. So in `tags.concat([null])` the check sees only the
+`Array<String>` that `concat` returns, in `[(null : String)][0]` only the
 `String` of the index, and in
 `{final parsed:String = haxe.Json.parse(text); parsed;}` only the type
-written on `parsed`. A local whose type is not known yet takes the
-attribute's type, as the parameter does in
+written on `parsed`. An array that a block fills in another way than an
+array comprehension, as in `{final all = []; all.unshift(text); all;}`, is
+checked as the local that the block ends with. Haxe inlines some functions
+into the value; the check reads that code as it reads written code, but takes
+the type that the function's result is converted to, so `Std.parseFloat(text)`
+is a `Float`. A value whose type is not known yet is refused, also a local
+that the value declares. A local declared outside the value, or a field read
+from one, takes the attribute's type, as the parameter does in
 `tone -> EditAttributes.set(props, {tone: tone})`. An `Int` is accepted for a
 `Float` attribute, also as an array item. An
 enum attribute cannot be written yet (`WPX6106`): the editor would store the

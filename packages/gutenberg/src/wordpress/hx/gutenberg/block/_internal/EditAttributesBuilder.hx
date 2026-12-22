@@ -15,6 +15,14 @@ import haxe.macro.TypedExprTools;
 	implicit abstract conversion, and no type conversion or unchecked block in
 	it, because WordPress stores exactly what the editor passes.
 **/
+/** Where an attribute value is written, and the locals that it declares. */
+private typedef WrittenValue = {
+	final file:String;
+	final min:Int;
+	final max:Int;
+	final declared:Array<Int>;
+}
+
 @:allow(wordpress.hx.gutenberg.block._internal.InnerBlocksBuilder)
 @:allow(wordpress.hx.gutenberg.block._internal.BlockVariations)
 @:allow(wordpress.hx.gutenberg.block._internal.BlockTransforms)
@@ -81,7 +89,14 @@ class EditAttributesBuilder {
 			Context.error('WPX6103: `${label}` sets `${field.name}` of `${typePath(owner)}` to `${written(value)}`, where `${written(unsafe)}` skips the type check, so the block could store a value that is not ${article(expected)} `${expected}`. Fix: Write ${article(expected)} `${expected}` value.',
 				unsafe.pos);
 		}
-		checkStored(field, field.type, Context.typeExpr(value), value.pos, Context.getPosInfos(value.pos), false, false);
+		final typed = Context.typeExpr(value);
+		final infos = Context.getPosInfos(value.pos);
+		checkStored(field, field.type, typed, value.pos, {
+			file: infos.file,
+			min: infos.min,
+			max: infos.max,
+			declared: declaredLocals(typed)
+		}, false, false);
 		return {expr: ECheckType(value, TypeTools.toComplexType(field.type)), pos: value.pos};
 	}
 
@@ -97,19 +112,21 @@ class EditAttributesBuilder {
 		A type check, `(x : T)`, types as `T` whatever `x` is, and a
 		conditional takes the type of one of its branches, so a `null` or
 		dynamically typed value there would pass the check of the whole value.
-		Every other value, and code that Haxe inlines into the value, is checked
-		by its type only, at `reported`, the position of the nearest written
-		value around it. `nonNull` is set where a `null` cannot be the value,
+		Every other value is checked by its type only, at `reported`, the
+		position of the nearest written value around it when it is code that
+		Haxe inlined from elsewhere. `nonNull` is set where a `null` cannot be the value,
 		such as the left side of `??`.
 	**/
-	static function checkStored(field:ClassField, expected:Type, stored:TypedExpr, reported:Position, written:{min:Int, max:Int, file:String}, item:Bool,
-			nonNull:Bool):Void {
+	static function checkStored(field:ClassField, expected:Type, stored:TypedExpr, reported:Position, written:WrittenValue, item:Bool, nonNull:Bool):Void {
 		final writtenHere = isWrittenIn(stored.pos, written);
 		final position = writtenHere ? stored.pos : reported;
 		if (writtenHere) {
+			var followed = true;
 			final check = (value:TypedExpr, valueNonNull:Bool) -> switch value.expr {
 				// No value: the branch leaves the function, the loop or the code around it.
 				case TThrow(_) | TReturn(_) | TBreak | TContinue:
+					// Code that Haxe inlined, such as the body of `Std.parseFloat`: the value around it is checked by its type.
+				case _ if (!isWrittenIn(value.pos, written)): followed = false;
 				case _: checkStored(field, expected, value, position, written, item, valueNonNull);
 			};
 			final checkItems = (items:Array<TypedExpr>, itemType:Type) -> for (entry in items) {
@@ -136,11 +153,20 @@ class EditAttributesBuilder {
 					check(inner, nonNull);
 					true;
 				case TCast(inner, null):
-					check(inner, nonNull);
+					// Where Haxe inlines a function such as `Std.parseFloat`, it converts the body's value to the result
+					// type at the same position; that value is the function's, not written in the call.
+					if (!samePosition(inner.pos, stored.pos)) {
+						check(inner, nonNull);
+					}
 					false;
 				case TArrayDecl(items) if (itemType != null):
 					checkItems(items, itemType);
 					true;
+				case TBlock(values) if (values.length > 0
+					&& TypeTools.toString(values[values.length - 1].t) != TypeTools.toString(stored.t)):
+					// A written block has the type of its last value. Where Haxe inlines a function such as `Std.parseFloat`,
+					// the block has the function's result type instead, and its last value is the function's.
+					false;
 				case TBlock(values) if (values.length > 0):
 					final comprehension = comprehensionItems(values);
 					if (comprehension != null && itemType != null) {
@@ -179,7 +205,7 @@ class EditAttributesBuilder {
 					true;
 				case _: false;
 			};
-			if (complete) {
+			if (complete && followed) {
 				return;
 			}
 		}
@@ -187,9 +213,10 @@ class EditAttributesBuilder {
 			// `(null : String)` types the null as a String.
 			case TConst(TNull): nonNull || isNullable(expected) ? null : "null";
 			case TMeta({name: ":implicitCast"}, _) if (writtenHere): "a conversion through `@:to`";
-			// A value whose type is not known yet takes whatever type the call expects. A local is the exception, as the
-			// parameter of a local function, `tone -> EditAttributes.set(props, {tone: tone})`, gets its type from this call.
-			case _ if (!stored.expr.match(TLocal(_)) && isUnknown(stored.t)): "a value of unknown type";
+			// A value whose type is not known yet takes whatever type the call expects. A local declared outside the value
+			// is the exception, as the parameter of `tone -> EditAttributes.set(props, {tone: tone})` gets its type from
+			// this call.
+			case _ if (!readsOuterLocal(stored, written.declared) && isUnknown(stored.t)): "a value of unknown type";
 			case _
 				if ((isNullable(stored.t) && !nonNull && !isNullable(expected))
 					|| !Context.unify(stored.t, expected)
@@ -226,18 +253,57 @@ class EditAttributesBuilder {
 		};
 	}
 
-	/** A monomorph that nothing has bound yet. */
+	/** Whether `value` is a local that the written value does not declare, or a field read from one. */
+	static function readsOuterLocal(value:TypedExpr, declared:Array<Int>):Bool {
+		return switch value.expr {
+			case TLocal(local): declared.indexOf(local.id) < 0;
+			case TField(owner, _) | TParenthesis(owner): readsOuterLocal(owner, declared);
+			case _: false;
+		};
+	}
+
+	/** The locals that `value` declares: its variables, loop variables, caught exceptions and function parameters. */
+	static function declaredLocals(value:TypedExpr):Array<Int> {
+		final declared:Array<Int> = [];
+		function collect(expression:TypedExpr):Void {
+			switch expression.expr {
+				case TVar(local, _) | TFor(local, _, _):
+					declared.push(local.id);
+				case TTry(_, catches):
+					for (entry in catches) {
+						declared.push(entry.v.id);
+					}
+				case TFunction(body):
+					for (argument in body.args) {
+						declared.push(argument.v.id);
+					}
+				case _:
+			}
+			TypedExprTools.iter(expression, collect);
+		}
+		collect(value);
+		return declared;
+	}
+
+	/** A monomorph that nothing has bound yet, also as the item type of an array. */
 	static function isUnknown(type:Type):Bool {
 		return switch Context.follow(type) {
 			case TMono(reference): reference.get() == null;
-			case _: false;
+			case _: final itemType = arrayItemType(type); itemType != null && isUnknown(itemType);
 		};
+	}
+
+	static function samePosition(left:Position, right:Position):Bool {
+		final first = Context.getPosInfos(left);
+		final second = Context.getPosInfos(right);
+		return first.file == second.file && first.min == second.min && first.max == second.max;
 	}
 
 	/**
 		The values that an array comprehension, `[for (...) value]`, adds:
 		Haxe types it as a block that declares an empty array, pushes each
-		value to it, and ends with it. Null for another block.
+		value to it, and ends with it. Null for another block, also for one
+		that uses the array in another way, such as `unshift` or an alias.
 	**/
 	static function comprehensionItems(values:Array<TypedExpr>):Null<Array<TypedExpr>> {
 		final array = switch [values[0].expr, values[values.length - 1].expr] {
@@ -245,10 +311,14 @@ class EditAttributesBuilder {
 			case _: return null;
 		};
 		final items:Array<TypedExpr> = [];
+		var otherUse = false;
 		function collect(expression:TypedExpr):Void {
 			switch expression.expr {
 				case TCall({expr: TField({expr: TLocal(target)}, FInstance(_, _, method))}, [item]) if (target.id == array.id && method.get().name == "push"):
 					items.push(item);
+					collect(item);
+				case TLocal(local) if (local.id == array.id):
+					otherUse = true;
 				case _:
 					TypedExprTools.iter(expression, collect);
 			}
@@ -256,11 +326,11 @@ class EditAttributesBuilder {
 		for (index in 1...values.length - 1) {
 			collect(values[index]);
 		}
-		return items;
+		return otherUse ? null : items;
 	}
 
 	/** Whether `position` lies in the written value `written`, rather than in code that Haxe inlined from elsewhere. */
-	static function isWrittenIn(position:Position, written:{min:Int, max:Int, file:String}):Bool {
+	static function isWrittenIn(position:Position, written:WrittenValue):Bool {
 		final infos = Context.getPosInfos(position);
 		return infos.file == written.file && infos.min >= written.min && infos.max <= written.max;
 	}

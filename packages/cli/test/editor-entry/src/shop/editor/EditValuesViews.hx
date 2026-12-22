@@ -19,7 +19,8 @@ import wordpress.hx.gutenberg.components.Button;
 	values, the branches of a conditional, the cases of a switch, the last
 	value of a block, both sides of `??`, and each item of an array literal
 	or comprehension; a local that the condition compares with null is not
-	null in its branch.
+	null in its branch; a field of a local function's parameter takes its
+	type from the call; and `Std.parseFloat`, which Haxe inlines, is a Float.
 **/
 final class EditValuesViews {
 	static final LAYOUT = {grid: {columns: 3}};
@@ -28,6 +29,7 @@ final class EditValuesViews {
 		final quiet = "quiet";
 		final retone = tone -> EditAttributes.set(props, {tone: tone});
 		final picked:Null<String> = props.attributes.framed ? null : quiet;
+		final pick = choice -> EditAttributes.set(props, {tone: choice.label});
 		return <div {...BlockProps.edit({className: "deck"})}>
 			<Button onClick={_ -> EditAttributes.set(props, {tone: "loud", columns: 2, framed: true})}>Loud</Button>
 			<Button onClick={_ -> EditAttributes.set(props, {tone: quiet, columns: LAYOUT.grid.columns})}>Quiet</Button>
@@ -49,6 +51,7 @@ final class EditValuesViews {
 			})}>Retone</Button>
 			<Button onClick={_ -> EditAttributes.set(props, {tone: picked ?? "plain"})}>Pick</Button>
 			<Button onClick={_ -> EditAttributes.set(props, attributes -> attributes.tone, picked != null ? picked : quiet)}>Keep</Button>
+			<Button onClick={_ -> pick({label: "chosen"})}>Choose</Button>
 			<div {...InnerBlocksProps.edit(props, {className: "deck__notes"}, {
 				template: [
 					Template.block(Note, {text: toneOf(Plain)}),
@@ -78,6 +81,7 @@ final class EditValuesViews {
 				ratio: (props.attributes.offset : Float)
 			})}>Reset</Button>
 			<Button onClick={_ -> EditAttributes.set(props, {marks: [for (mark in props.attributes.marks) mark + props.attributes.offset]})}>Shift</Button>
+			<Button onClick={_ -> EditAttributes.set(props, {ratio: Std.parseFloat(Std.string(props.attributes.offset))})}>Parse</Button>
 		</div>;
 	}
 
