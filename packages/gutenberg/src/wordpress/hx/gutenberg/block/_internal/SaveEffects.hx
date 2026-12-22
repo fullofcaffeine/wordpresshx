@@ -267,6 +267,9 @@ class SaveEffects {
 	static var freshReturns:Map<String, Bool> = [];
 	static var current:Null<SaveRoot> = null;
 
+	/** Translations found, reported when the compile generates its output (`defer`). */
+	static var deferred:Array<{final message:String; final position:Position;}> = [];
+
 	/**
 		Records the save view `view`, typed once by the builder, for the check
 		after typing, and returns the expression to register: that same typed
@@ -334,6 +337,10 @@ class SaveEffects {
 			}
 		}
 		current = null;
+		if (deferred.length > 0) {
+			final first = deferred[0];
+			Context.onGenerate(_ -> Context.error(first.message, first.position));
+		}
 	}
 
 	static function walkFunction(body:TypedExpr, thisFresh:Bool, owner:Null<ClassType>, hops:Array<String>, freshParameters:Array<Bool>):Void {
@@ -341,13 +348,29 @@ class SaveEffects {
 	}
 
 	static function report(effect:Effect, scope:Scope, position:Position):Void {
+		fail(CODE, message(effect, scope), position);
+	}
+
+	/**
+		A translation, reported after every check that runs after typing. In a
+		`WordPress.plugin` build, the project API refuses a translation written
+		in a save view itself with its own code and fix (`WPHX7864`); Haxe runs
+		the callbacks after typing in the reverse order of their registration,
+		so this check would otherwise speak first. A translation that only this
+		check finds, in a function that the save view calls, still fails the
+		compile, before any output is written.
+	**/
+	static function defer(effect:Effect, scope:Scope, position:Position):Void {
+		deferred.push({message: CODE + ": " + message(effect, scope), position: position});
+	}
+
+	static function message(effect:Effect, scope:Scope):String {
 		final root = current;
 		final label = root == null ? "A save view" : root.label;
 		final chain = scope.hops.join("");
 		final found = describe(effect);
-		fail(CODE,
-			'${label} ${chain}${found.what}. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: ${found.fix}',
-			position);
+		return
+			'${label} ${chain}${found.what}. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: ${found.fix}';
 	}
 
 	static function describe(effect:Effect):{final what:String; final fix:String;} {
@@ -678,7 +701,8 @@ class SaveEffects {
 			report(Store(f.name), scope, position);
 		}
 		if (c.module == "wordpress.hx.gutenberg.i18n.I18n" && ["__", "_x", "_n", "_nx"].indexOf(f.name) >= 0) {
-			report(Translation, scope, position);
+			defer(Translation, scope, position);
+			return;
 		}
 		if (path(c) == "Date"
 			|| StringTools.startsWith(name, "HxOverrides.date")

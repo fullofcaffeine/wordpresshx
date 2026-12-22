@@ -286,6 +286,9 @@ expect_compile_failure save_effect_type_parameter_loop "test-negative-static-blo
 expect_compile_failure save_effect_join_to_string "test-negative-static-block/save_effect_join_to_string/Stamp.hx:7: characters 3-12 : WPX6122: The save view \`Main.save\` calls \`Stamp.toString\`, which writes the static field \`Stamp.printed\`. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Keep the value in a block attribute that the edit view sets."
 expect_compile_failure save_effect_subclass_state "test-negative-static-block/save_effect_subclass_state/Main.hx:12: characters 24-28 : WPX6122: The save view \`Main.save\` reads \`Main.TONE\`, whose type \`Tone\` lets other code change it. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Give it a type that cannot change, such as \`haxe.ds.ReadOnlyArray<String>\` for an array."
 expect_compile_failure save_effect_direct_register "test-negative-static-block/save_effect_direct_register/Main.hx:15: characters 61-69 : Cannot access private field register"
+# A translation in a helper: reported when the compile generates its output,
+# after the project API's own check of a save view's body (WPHX7864).
+expect_compile_failure save_effect_translation_helper "test-negative-static-block/save_effect_translation_helper/Main.hx:12: characters 10-41 : WPX6122: The save view \`Main.save\` calls \`Main.heading\`, which translates its text. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Make the text the default of a block attribute, and print that attribute in the save view."
 
 # EditAttributes.set with an object literal checks each field like the
 # selector form; each diagnostic is pinned to the line and columns it names.

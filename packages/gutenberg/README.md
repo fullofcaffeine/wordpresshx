@@ -597,7 +597,7 @@ Format.hx:9: characters 17-21 : WPX6122: The save view `Main.save` calls `Format
 | calls a React hook | Call hooks in the edit view; a save view only reads `props.attributes`. |
 | calls `BlockProps.edit` or `InnerBlocksProps.edit` | Use `BlockProps.save` or `InnerBlocksProps.save`. |
 | uses a data store | Read the store in the edit view and keep the value in a block attribute. |
-| translates its text | Make the text the default of a block attribute, and print that attribute in the save view. |
+| translates its text (in a `WordPress.plugin` build, a translation in the save view itself, or in a static field it reads, is `WPHX7864`) | Make the text the default of a block attribute, and print that attribute in the save view. |
 | calls `trace` | Remove the `trace` call. |
 | calls an extern, also one with `@:native` | Call it in the edit view and keep the result in a block attribute. |
 | is itself an extern function | Write the save view as a Haxe function. |
