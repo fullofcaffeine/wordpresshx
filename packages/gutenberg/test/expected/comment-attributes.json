@@ -1,0 +1,152 @@
+{
+  "provenance": "Written by hand from test/comment-attributes-fixture/src/comments/Kinds.hx and the rule of CommentAttributes: a read gives the comment's own value when it has the attribute's Haxe type (an Int a whole number within 32 bits, an enum value one of its @:wpValue strings, an array one whose every item has the item type), and the attribute's default otherwise. No case stores a default, so a default in a result is a fallback. WordPress passes isEligible the parsed JSON of the block comment, an object; null and an array are cases of a value that is not one.",
+  "cases": [
+    {
+      "name": "empty",
+      "comment": {},
+      "read": {
+        "title": "untitled",
+        "count": 3,
+        "offset": -2147483648,
+        "ratio": 0.5,
+        "open": false,
+        "tone": "info",
+        "tags": ["none"],
+        "sizes": [1],
+        "weights": [0.5],
+        "flags": [false]
+      }
+    },
+    {
+      "name": "stored",
+      "comment": {
+        "title": "Dal",
+        "count": 2,
+        "offset": 0,
+        "ratio": 1.25,
+        "open": true,
+        "tone": "warning",
+        "tags": ["vegan", "quick"],
+        "sizes": [2, 4],
+        "weights": [0.25, 1],
+        "flags": [true, false],
+        "note": "The comment of a hand-edited post"
+      },
+      "read": {
+        "title": "Dal",
+        "count": 2,
+        "offset": 0,
+        "ratio": 1.25,
+        "open": true,
+        "tone": "warning",
+        "tags": ["vegan", "quick"],
+        "sizes": [2, 4],
+        "weights": [0.25, 1],
+        "flags": [true, false]
+      }
+    },
+    {
+      "name": "empty values",
+      "comment": {
+        "title": "",
+        "tags": [],
+        "sizes": [],
+        "weights": [],
+        "flags": []
+      },
+      "read": {
+        "title": "",
+        "count": 3,
+        "offset": -2147483648,
+        "ratio": 0.5,
+        "open": false,
+        "tone": "info",
+        "tags": [],
+        "sizes": [],
+        "weights": [],
+        "flags": []
+      }
+    },
+    {
+      "name": "other types",
+      "comment": {
+        "title": 7,
+        "count": "2",
+        "offset": null,
+        "ratio": "1.5",
+        "open": "yes",
+        "tone": 1,
+        "tags": "vegan, quick",
+        "sizes": [1, "2"],
+        "weights": {"0": 1},
+        "flags": [1]
+      },
+      "read": {
+        "title": "untitled",
+        "count": 3,
+        "offset": -2147483648,
+        "ratio": 0.5,
+        "open": false,
+        "tone": "info",
+        "tags": ["none"],
+        "sizes": [1],
+        "weights": [0.5],
+        "flags": [false]
+      }
+    },
+    {
+      "name": "outside the type",
+      "comment": {
+        "count": 2.5,
+        "offset": 3000000000,
+        "tone": "Warning",
+        "tags": ["vegan", null],
+        "sizes": [1.5]
+      },
+      "read": {
+        "title": "untitled",
+        "count": 3,
+        "offset": -2147483648,
+        "ratio": 0.5,
+        "open": false,
+        "tone": "info",
+        "tags": ["none"],
+        "sizes": [1],
+        "weights": [0.5],
+        "flags": [false]
+      }
+    },
+    {
+      "name": "null",
+      "comment": null,
+      "read": {
+        "title": "untitled",
+        "count": 3,
+        "offset": -2147483648,
+        "ratio": 0.5,
+        "open": false,
+        "tone": "info",
+        "tags": ["none"],
+        "sizes": [1],
+        "weights": [0.5],
+        "flags": [false]
+      }
+    },
+    {
+      "name": "array",
+      "comment": ["Dal"],
+      "read": {
+        "title": "untitled",
+        "count": 3,
+        "offset": -2147483648,
+        "ratio": 0.5,
+        "open": false,
+        "tone": "info",
+        "tags": ["none"],
+        "sizes": [1],
+        "weights": [0.5],
+        "flags": [false]
+      }
+    }
+  ]
+}

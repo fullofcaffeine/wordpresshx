@@ -44,8 +44,4 @@ final class CalloutBlock {
 	public static function migrate(attributes:LegacyCalloutAttributes):CalloutAttributes {
 		return CalloutAttributes.migrated("NOTE", attributes.text);
 	}
-
-	public static function legacyIsEligible(attributes:LegacyCalloutAttributes):Bool {
-		return attributes.text != "";
-	}
 }

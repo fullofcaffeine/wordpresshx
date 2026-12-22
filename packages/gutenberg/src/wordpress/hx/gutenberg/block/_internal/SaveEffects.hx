@@ -99,16 +99,19 @@ private typedef Scope = {
 
 /**
 	Refuses a save view that does more than read its props and build markup
-	(`WPX6122`), and a deprecation's `migrate` or `isEligible` that does more
-	than read the old attributes (`WPX6123`).
+	(`WPX6122`), and a deprecation's `migrate` that does more than read the
+	old attributes, or `isEligible` that does more than read the attributes of
+	the block comment (`WPX6123`).
 
 	Why: WordPress stores the markup a static block's `save` returns, and
 	checks each stored block by running `save` again and comparing. A save
 	view that writes state, or reads anything but its props and values that
 	cannot change, can return other markup the next time, and WordPress then
-	reports the block as invalid. WordPress runs `migrate` and `isEligible`
-	each time it loads a block stored in a deprecated form, so their results
-	must depend only on the old attributes too. Gutenberg documents these
+	reports the block as invalid. WordPress runs `migrate` each time it loads
+	a block stored in a deprecated form, and `isEligible` each time it loads
+	the block, so their results must depend only on their input too: the old
+	attributes, and the attributes of the block comment
+	(`CommentAttributes`). Gutenberg documents these
 	callbacks as pure functions of their attributes; Haxe has no effect
 	system to say so. One check covers the three.
 
@@ -190,7 +193,17 @@ class SaveEffects {
 		"genes.react.internal.Jsx.__hxxChildJsx",
 		"genes.react.internal.Jsx.__hxxChildFrag",
 		"wordpress.hx.gutenberg.block._internal.NativeUseBlockProps.save",
-		"wordpress.hx.gutenberg.block._internal.NativeUseInnerBlocksProps.save"
+		"wordpress.hx.gutenberg.block._internal.NativeUseInnerBlocksProps.save",
+		// The reads that `comment.name` of a `CommentAttributes` compiles to, in `isEligible`.
+		"wordpress.hx.gutenberg.block._internal.CommentValues.string",
+		"wordpress.hx.gutenberg.block._internal.CommentValues.int",
+		"wordpress.hx.gutenberg.block._internal.CommentValues.float",
+		"wordpress.hx.gutenberg.block._internal.CommentValues.bool",
+		"wordpress.hx.gutenberg.block._internal.CommentValues.choice",
+		"wordpress.hx.gutenberg.block._internal.CommentValues.strings",
+		"wordpress.hx.gutenberg.block._internal.CommentValues.ints",
+		"wordpress.hx.gutenberg.block._internal.CommentValues.floats",
+		"wordpress.hx.gutenberg.block._internal.CommentValues.bools"
 	];
 
 	/** Constants of an extern class that a save view may read. */
@@ -377,7 +390,7 @@ class SaveEffects {
 		return switch role {
 			case Save: "WordPress runs a save view again to check each stored block, so it may only read its props and build markup.";
 			case Migrate: "WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes.";
-			case Eligible: "WordPress runs it each time it loads the block, so its answer may depend only on the old attributes.";
+			case Eligible: "WordPress runs it each time it loads the block, so its answer may depend only on the attributes of the block comment.";
 		};
 	}
 
@@ -444,10 +457,15 @@ class SaveEffects {
 		// What a save view keeps in an attribute that the edit view sets, a migration or isEligible derives from the old attributes.
 		final fix = switch [role, effect] {
 			case [
-				Migrate | Eligible,
+				Migrate,
 				WritesStatic(_) | Random | Clock | Approximate(_) | Hook(_) | Store(_) | Hidden(_) | JavaScript
 			]:
 				"Compute the result from the old attributes only.";
+			case [
+				Eligible,
+				WritesStatic(_) | Random | Clock | Approximate(_) | Hook(_) | Store(_) | Hidden(_) | JavaScript
+			]:
+				"Decide from the attributes of the block comment only.";
 			case _: found.fix;
 		};
 		return '${label} ${chain}${found.what}. ${reason(role)} Fix: ${fix}';
@@ -462,7 +480,11 @@ class SaveEffects {
 			case ReadsOuterVariable(name):
 				{
 					what: 'reads the variable `${name}`, which code outside the function can change',
-					fix: role == Save ? "Write the save view as a static function, and read the value from `props.attributes`." : "Write it as a static function, and read the value from the old attributes."
+					fix: switch role {
+						case Save: "Write the save view as a static function, and read the value from `props.attributes`.";
+						case Migrate: "Write it as a static function, and read the value from the old attributes.";
+						case Eligible: "Write it as a static function, and read the value from the block comment.";
+					}
 				};
 			case ChangesShared(action):
 				{what: '${action} that it did not make', fix: "Change a copy made in the function, such as `values.copy()`."};

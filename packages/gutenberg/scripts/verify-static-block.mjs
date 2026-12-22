@@ -147,8 +147,7 @@ for (const required of [
   'from "@wordpress/blocks"',
   'registerBlockType("wordpresshx/callout"',
   '"deprecated": [{"attributes": {"text"',
-  '"migrate": CalloutBlock.migrate',
-  '"isEligible": CalloutBlock.legacyIsEligible',
+  '"migrate": CalloutBlock.migrate}]',
 ]) {
   assert.ok(
     generatedMain.includes(required),

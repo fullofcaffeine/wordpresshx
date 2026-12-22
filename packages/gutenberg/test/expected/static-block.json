@@ -63,7 +63,7 @@
                 "type": "string"
               }
             },
-            "hasEligibility": true,
+            "hasEligibility": false,
             "version": "0.9.0"
           }
         ],

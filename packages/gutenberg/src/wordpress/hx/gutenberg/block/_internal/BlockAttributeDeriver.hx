@@ -33,8 +33,13 @@ class BlockAttributeDeriver {
 			case TTypeExpr(TClassDecl(reference)): reference.get();
 			case _: fail("WPX6010", "Block.define expects an attribute class as its first argument", shape.pos);
 		};
+		return deriveClass(owner, shape.pos);
+	}
+
+	/** The attributes of the class `owner`; errors about the class as a whole are reported at `position`. */
+	public static function deriveClass(owner:ClassType, position:Position):Array<BlockAttribute> {
 		if (owner.isInterface || owner.params.length > 0) {
-			fail("WPX6010", "block attribute shapes must be concrete, non-generic Haxe classes", shape.pos);
+			fail("WPX6010", "block attribute shapes must be concrete, non-generic Haxe classes", position);
 		}
 
 		final attributes:Array<BlockAttribute> = [];
@@ -82,7 +87,7 @@ class BlockAttributeDeriver {
 			});
 		}
 		if (attributes.length == 0) {
-			fail("WPX6010", "block attribute shape " + owner.name + " has no public fields", shape.pos);
+			fail("WPX6010", "block attribute shape " + owner.name + " has no public fields", position);
 		}
 		attributes.sort((left, right) -> compareText(left.name, right.name));
 		return attributes;

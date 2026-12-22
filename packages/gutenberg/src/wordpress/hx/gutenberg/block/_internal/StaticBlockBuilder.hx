@@ -246,7 +246,7 @@ class StaticBlockBuilder {
 			var isEligible:Null<Expr> = null;
 			if (writtenEligibility != null) {
 				final typedEligibility = Context.typeExpr(writtenEligibility);
-				validateEligibility(typedEligibility.t, writtenEligibility.pos, oldOwner);
+				validateEligibility(typedEligibility.t, writtenEligibility.pos, oldOwner, oldAttributes);
 				isEligible = SaveEffects.recordEligibility(typedEligibility, writtenEligibility.pos, block, version);
 			}
 			result.push({
@@ -314,17 +314,28 @@ class StaticBlockBuilder {
 		}
 	}
 
-	static function validateEligibility(eligibilityType:Type, position:Position, oldOwner:ClassType):Void {
-		final expression = {pos: position};
-		final type = Context.follow(eligibilityType);
-		switch type {
-			case TFun(arguments, result) if (arguments.length == 1):
-				if (!sameOwner(arguments[0].t, oldOwner) || !exactBool(result)) {
-					Context.error('WPX6117: isEligible must map ${identity(oldOwner)} to Bool exactly.', expression.pos);
-				}
-			case _:
-				Context.error('WPX6117: isEligible must be a one-argument predicate, found ${TypeTools.toString(type)}.', expression.pos);
-		}
+	/**
+		WordPress calls `isEligible` with the attributes of the block comment as
+		stored (`rawBlock.attrs` in `@wordpress/blocks` 15.13.0), not with the old
+		attributes, so it takes them as `CommentAttributes<Old>`.
+	**/
+	static function validateEligibility(eligibilityType:Type, position:Position, oldOwner:ClassType, oldAttributes:Array<BlockAttribute>):Void {
+		final problem = switch Context.follow(eligibilityType) {
+			case TFun([argument], result) if (commentOf(argument.t, oldOwner) && exactBool(result)): return;
+			case TFun([argument], _) if (sameOwner(argument.t, oldOwner)):
+				'`isEligible` takes `${oldOwner.name}`, but WordPress passes it the attributes of the block comment as they are stored, which hold none of the attributes read from the HTML and may hold values of another type.';
+			case type: '`isEligible` must be a function from `CommentAttributes<${oldOwner.name}>` to `Bool`, found `${TypeTools.toString(type)}`.';
+		};
+		Context.error('WPX6117: ${problem} Fix: ${CommentAttributeReads.signatureFix(oldOwner, oldAttributes)}', position);
+	}
+
+	/** Whether `type` is `CommentAttributes<Old>` for the deprecation's attribute class `Old`. */
+	static function commentOf(type:Type, oldOwner:ClassType):Bool {
+		return switch Context.follow(type) {
+			case TAbstract(reference, [old]): final view = reference.get(); view.module == "wordpress.hx.gutenberg.block.CommentAttributes" && view.name == "CommentAttributes" && sameOwner(old,
+					oldOwner);
+			case _: false;
+		};
 	}
 
 	static function nativeDeprecation(deprecation:StaticDeprecation):Expr {
@@ -507,7 +518,7 @@ class StaticBlockBuilder {
 	}
 
 	/** Every attribute has a default, so a missing value has one meaning. Reported at the field. */
-	static function requireExplicitDefaults(owner:ClassType, attributes:Array<BlockAttribute>, label:String):Void {
+	public static function requireExplicitDefaults(owner:ClassType, attributes:Array<BlockAttribute>, label:String):Void {
 		for (attribute in attributes) {
 			if (attribute.defaultValue == null) {
 				final name = attribute.name;

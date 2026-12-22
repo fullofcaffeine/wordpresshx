@@ -2,14 +2,15 @@ import sdk061.fixture.CalloutAttributes;
 import sdk061.fixture.CalloutBlock;
 import sdk061.fixture.LegacyCalloutAttributes;
 import wordpress.hx.gutenberg.block.BlockCategory;
+import wordpress.hx.gutenberg.block.CommentAttributes;
 import wordpress.hx.gutenberg.block.StaticBlock;
 
 class Main {
 	static var checks = 0;
 
-	static function eligible(old:LegacyCalloutAttributes):Bool {
+	static function eligible(comment:CommentAttributes<LegacyCalloutAttributes>):Bool {
 		checks++;
-		return old.text != "";
+		return true;
 	}
 
 	static function main():Void {

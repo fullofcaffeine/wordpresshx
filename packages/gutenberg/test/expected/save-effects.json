@@ -30,5 +30,57 @@
   "legacy": {
     "input": "<!-- wp:wordpresshx/recipe-card {\"minutes\":40,\"tags\":\"vegan, quick ,lentils\",\"title\":\"Dal\"} -->\n<article class=\"wp-block-wordpresshx-recipe-card recipe-card-v1\"><h2>Dal</h2><p>vegan, quick ,lentils</p></article>\n<!-- /wp:wordpresshx/recipe-card -->",
     "migrated": "<!-- wp:wordpresshx/recipe-card {\"minutes\":40,\"tags\":[\"vegan\",\"quick\",\"lentils\"],\"title\":\"Dal\"} -->\n<article class=\"wp-block-wordpresshx-recipe-card recipe-card recipe-card--dal\"><h2 class=\"recipe-card__title\">Dal</h2><p class=\"recipe-card__meta\">55 min · serves 1</p><ul class=\"recipe-card__tags\"><li class=\"recipe-card__tag recipe-card__tag--0\">vegan</li><li class=\"recipe-card__tag recipe-card__tag--1\">quick</li><li class=\"recipe-card__tag recipe-card__tag--2\">lentils</li></ul><span class=\"recipe-card__heat\">mild</span></article>\n<!-- /wp:wordpresshx/recipe-card -->"
+  },
+  "note": {
+    "block": "wordpresshx/recipe-note",
+    "provenance": "Written by hand from test/save-effects-fixture/src/recipes/NoteViews.hx, RecipeNote.hx and OldRecipeNote.hx, and from apply-block-deprecated-versions.js of @wordpress/blocks 15.13.0, which calls isEligible with the attributes of the block comment (rawBlock.attrs) only for a block that the current save view validates. The block comment holds pinned, which differs from its default, and not text, which is read from the markup.",
+    "current": [
+      {
+        "name": "pinned",
+        "input": "<!-- wp:wordpresshx/recipe-note {\"pinned\":true} -->\n<p class=\"wp-block-wordpresshx-recipe-note recipe-note\"><span class=\"recipe-note__text\">Soak the lentils overnight.</span></p>\n<!-- /wp:wordpresshx/recipe-note -->",
+        "attributes": {
+          "pinned": true,
+          "text": "Soak the lentils overnight."
+        },
+        "eligibility": [
+          {
+            "comment": {
+              "pinned": true
+            },
+            "answer": false
+          }
+        ]
+      },
+      {
+        "name": "unpinned",
+        "input": "<!-- wp:wordpresshx/recipe-note -->\n<p class=\"wp-block-wordpresshx-recipe-note recipe-note\"><span class=\"recipe-note__text\">Salt at the end.</span></p>\n<!-- /wp:wordpresshx/recipe-note -->",
+        "attributes": {
+          "pinned": false,
+          "text": "Salt at the end."
+        },
+        "eligibility": [
+          {
+            "comment": {},
+            "answer": false
+          }
+        ]
+      }
+    ],
+    "legacy": {
+      "input": "<!-- wp:wordpresshx/recipe-note {\"pinned\":\"yes\"} -->\n<p class=\"wp-block-wordpresshx-recipe-note recipe-note\"><span class=\"recipe-note__text\">Toast the cumin first.</span></p>\n<!-- /wp:wordpresshx/recipe-note -->",
+      "attributes": {
+        "pinned": true,
+        "text": "Toast the cumin first."
+      },
+      "eligibility": [
+        {
+          "comment": {
+            "pinned": "yes"
+          },
+          "answer": true
+        }
+      ],
+      "migrated": "<!-- wp:wordpresshx/recipe-note {\"pinned\":true} -->\n<p class=\"wp-block-wordpresshx-recipe-note recipe-note\"><span class=\"recipe-note__text\">Toast the cumin first.</span></p>\n<!-- /wp:wordpresshx/recipe-note -->"
+    }
   }
 }
