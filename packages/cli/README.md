@@ -225,6 +225,18 @@ WordPress JSON, Compose, or raw target segment is required. `dev
 --services=none` is the explicit compile/watch-only opt-out. The CLI package
 is not published; [build it from this checkout](#build-wphx-from-this-checkout).
 
+The PHP namespace is the slug's words, each capitalized: `recipe-cards`
+gives `Recipe\Cards`. A word that starts with a digit gets `P` in front
+(`web-3` gives `Web\P3`). A PHP keyword, such as `echo`, `list` or `class`,
+gets `_` after it, because PHP 7.4 does not accept it in a namespace:
+`echo-press` gives `Echo_\Press` and `quiet-list` gives `Quiet\List_`. So do
+`match` and `readonly`, which reflaxe.php refuses in the markup namespace.
+The one-word slugs `self` and `parent` give `Self_` and `Parent_`, because
+PHP 7.4 refuses `Self` and `Parent` as a whole namespace. A theme gets its
+namespace by the same rule. To choose another, set `namespace` in
+`WordPress.plugin` or `WordPress.theme`; a namespace that breaks these rules
+is a compile error ([`WPHX7019`](#wphx7019)).
+
 ```bash
 wphx build
 wphx build --dry-run --json
@@ -7250,11 +7262,6 @@ Limits:
 - no typed slots for a plugin's post types and taxonomies
   (`wordpresshx-5uw`);
 - no theme hooks (`wordpresshx-c9v`);
-- a slug with a word that PHP reserves, such as `echo-press`, `quiet-list`
-  or one that starts with `print-`, `global-`, `new-`, `static-` or
-  `default-`, scaffolds with `wphx new theme` but does not build
-  (`WPHX2002`): each slug word becomes a part of the markup's default PHP
-  namespace, where PHP refuses a reserved word (`wordpresshx-not`);
 - the theme is checked on PHP 8.4 only, although its header says
   `Requires PHP: 7.4`.
 

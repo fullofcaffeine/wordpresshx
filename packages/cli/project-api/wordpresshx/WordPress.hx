@@ -12621,8 +12621,15 @@ final class WordPress {
 		return "";
 	}
 
-	/** Which rule of a PHP namespace `namespace` breaks: capitalized PHP names joined by single backslashes. */
+	/**
+		Which rule of a PHP namespace `namespace` breaks: capitalized PHP names
+		joined by single backslashes, none of them a word that PHP reserves
+		(`PhpTargetRules.validNamespace`).
+	**/
 	static function namespaceRule(namespace:String):String {
+		if (namespace.length == 0) {
+			return "is empty";
+		}
 		for (index in 0...namespace.length) {
 			final character = namespace.charAt(index);
 			if (!~/^[A-Za-z0-9_\\]$/.match(character)) {
@@ -12643,20 +12650,29 @@ final class WordPress {
 				return "has the part `" + part + "`, which does not start with a capital letter or `_`";
 			}
 		}
-		return namespace.length == 0 ? "is empty" : "is not a PHP namespace";
+		for (part in namespace.split("\\")) {
+			if (PhpTargetRules.reservedWord(part)) {
+				return "has the part `" + part + "`, a word that PHP reserves";
+			}
+		}
+		return PhpTargetRules.reservedPart(namespace) != null ? "is a name that PHP does not accept for a whole namespace" : "is not a PHP namespace";
 	}
 
-	/** `namespace` as a PHP namespace: its names, without other characters, each capitalized; the slug's namespace when nothing is left. */
+	/**
+		`namespace` as a PHP namespace: its names, without other characters,
+		as `PhpTargetRules.namespaceOf` writes them (capitalized, `_` after a
+		word that PHP reserves); the slug's namespace when nothing is left.
+	**/
 	static function suggestedNamespace(namespace:String):String {
-		final parts = [
+		final words = [
 			for (part in namespace.split("\\")) {
 				final name = ~/[^A-Za-z0-9_]/g.replace(part, "");
 				if (name.length > 0) {
-					upperFirst(name.charCodeAt(0) >= "0".code && name.charCodeAt(0) <= "9".code ? "P" + name : name);
+					name;
 				}
 			}
 		];
-		return parts.length == 0 ? PhpTargetRules.defaultNamespace(Context.definedValue("wordpress-hx-project-id")) : parts.join("\\");
+		return words.length == 0 ? PhpTargetRules.defaultNamespace(Context.definedValue("wordpress-hx-project-id")) : PhpTargetRules.namespaceOf(words);
 	}
 
 	static function required(values:Map<String, String>, name:String, position:Position):String {

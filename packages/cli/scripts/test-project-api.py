@@ -598,6 +598,11 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX8010: `stylesheet` is `assets/theme.scss`, which is not a relative path of a `.css` file. Fix: Set `stylesheet` to the path of a `.css` file in an asset root, such as `assets/theme.css`.",
     ),
     # These two run with the project's asset roots; test/project-api/assets/theme.css exists.
+    "ThemeNamespaceReserved": (
+        8,
+        'WordPress.theme({namespace: "Quiet\\\\List", templates: [Templates.of(Index, ThemeIndex.render)]})',
+        "WPHX7019: `namespace` `Quiet\\List` has the part `List`, a word that PHP reserves. Fix: Set `namespace` to `Quiet\\List_`.",
+    ),
     "ThemeStylesheetMissing": (
         8,
         "\"assets/missing.css\"",
@@ -1514,6 +1519,19 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         'Rest.get("/todos/{id}", Public, NegativeTodos.show)',
         "WPHX7025: `Rest.get` is called outside the `routes` of `WordPress.plugin`, so it registers no route. Fix: Move "
         "this `Rest.get` call into the `routes` array of `WordPress.plugin`.",
+    ),
+    # PHP 7.4 does not accept a keyword as a part of a namespace name, nor `Self` or `Parent` as a whole one.
+    "NamespaceReserved": (
+        6,
+        'WordPress.plugin({namespace: "Acme\\\\Echo\\\\Press"})',
+        "WPHX7019: `namespace` `Acme\\Echo\\Press` has the part `Echo`, a word that PHP reserves. Fix: Set `namespace` to "
+        "`Acme\\Echo_\\Press`.",
+    ),
+    "NamespaceWholeName": (
+        6,
+        'WordPress.plugin({namespace: "Parent"})',
+        "WPHX7019: `namespace` `Parent` is a name that PHP does not accept for a whole namespace. Fix: Set `namespace` to "
+        "`Parent_`.",
     ),
     "RouteInvalidNamespace": (
         7,

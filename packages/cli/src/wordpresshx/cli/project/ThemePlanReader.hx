@@ -61,7 +61,7 @@ class ThemePlanReader {
 			invalid("theme updateUri is neither false nor an https URI with a host");
 		}
 		if (!PhpTargetRules.validNamespace(plan.php.namespace)) {
-			invalid("theme namespace is not a relative PHP namespace");
+			invalid("theme namespace is not a relative PHP namespace, or has a word that PHP reserves");
 		}
 		source(plan.location, "theme");
 		final entryModule = PluginMacroRuntime.entryPoint(context).split(".").join("/") + ".hx";

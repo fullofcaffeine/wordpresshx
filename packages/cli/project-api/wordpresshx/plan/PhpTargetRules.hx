@@ -74,17 +74,168 @@ final class PhpTargetRules {
 		BLOCK_WRAPPER_METHOD
 	];
 
-	/** A relative PHP namespace, such as `Recipe\Cards`. */
+	/**
+		The words that PHP reserves, which no part of a namespace may be,
+		compared without letter case: the List of Keywords and the
+		compile-time constants of the PHP manual (php.net, as of PHP 8.5).
+
+		PHP 7.4 does not accept any of them as a part of a namespace name,
+		except three that later versions added: `match` (PHP 8.0) and
+		`readonly` (PHP 8.1), which PHP 7.4 and 8.4 accept in a namespace but
+		reflaxe.php refuses (its `-D reflaxe_php_namespace` check), and
+		`__PROPERTY__` (PHP 8.4), which no slug can give. The list must hold
+		every word that reflaxe.php refuses, or a default markup namespace
+		would not compile.
+
+		The manual's Other reserved words (`int`, `string`, `null` and the
+		other type names) are not here, although that page says they were
+		prohibited in namespaces before PHP 8.0: PHP 7.4.33 accepts each of
+		them in every part of a namespace, and so does reflaxe.php, so adding
+		them would only change working namespaces such as `String\Theory`.
+		Of that list only `self` and `parent` are refused, as a whole name
+		(`RESERVED_NAMES`).
+	**/
+	static final RESERVED_WORDS = [
+		"__halt_compiler",
+		"abstract",
+		"and",
+		"array",
+		"as",
+		"break",
+		"callable",
+		"case",
+		"catch",
+		"class",
+		"clone",
+		"const",
+		"continue",
+		"declare",
+		"default",
+		"die",
+		"do",
+		"echo",
+		"else",
+		"elseif",
+		"empty",
+		"enddeclare",
+		"endfor",
+		"endforeach",
+		"endif",
+		"endswitch",
+		"endwhile",
+		"eval",
+		"exit",
+		"extends",
+		"final",
+		"finally",
+		"fn",
+		"for",
+		"foreach",
+		"function",
+		"global",
+		"goto",
+		"if",
+		"implements",
+		"include",
+		"include_once",
+		"instanceof",
+		"insteadof",
+		"interface",
+		"isset",
+		"list",
+		"match",
+		"namespace",
+		"new",
+		"or",
+		"print",
+		"private",
+		"protected",
+		"public",
+		"readonly",
+		"require",
+		"require_once",
+		"return",
+		"static",
+		"switch",
+		"throw",
+		"trait",
+		"try",
+		"unset",
+		"use",
+		"var",
+		"while",
+		"xor",
+		"yield",
+		"__class__",
+		"__dir__",
+		"__file__",
+		"__function__",
+		"__line__",
+		"__method__",
+		"__namespace__",
+		"__property__",
+		"__trait__"
+	];
+
+	/**
+		Names that PHP 7.4 does not accept as a whole namespace name ("Cannot
+		use 'Self' as namespace name"), compared without letter case. A longer
+		namespace may have them as a part, such as `Self\Help`.
+	**/
+	static final RESERVED_NAMES = ["self", "parent"];
+
+	/** A relative PHP namespace that PHP 7.4 and later accept, such as `Recipe\Cards`. */
 	public static function validNamespace(namespace:String):Bool {
-		return PluginPlanRules.whole(NAMESPACE, namespace);
+		return PluginPlanRules.whole(NAMESPACE, namespace) && reservedPart(namespace) == null;
 	}
 
-	/** The namespace a plugin gets when its declaration names none: each slug word capitalized, a word that starts with a digit prefixed with `P`. */
+	/**
+		The first part of `namespace` that PHP does not accept there: a word
+		that PHP reserves, or the whole name when it is `Self` or `Parent`.
+		Null when there is none.
+	**/
+	public static function reservedPart(namespace:String):Null<String> {
+		final parts = namespace.split("\\");
+		for (part in parts) {
+			if (reservedWord(part)) {
+				return part;
+			}
+		}
+		return parts.length == 1 && RESERVED_NAMES.indexOf(namespace.toLowerCase()) >= 0 ? namespace : null;
+	}
+
+	/**
+		The namespace a plugin or theme gets when its declaration names none:
+		`namespaceOf` the words of its slug, so `recipe-cards` gets
+		`Recipe\Cards`, `2fa-tools` gets `P2fa\Tools` and `echo-press` gets
+		`Echo_\Press`.
+	**/
 	public static function defaultNamespace(slug:String):String {
-		return [
-			for (part in slug.split("-"))
-				upperFirst(part.charCodeAt(0) >= "0".code && part.charCodeAt(0) <= "9".code ? "P" + part : part)
+		return namespaceOf(slug.split("-"));
+	}
+
+	/**
+		A namespace with one part for each of `words` (letters, digits and
+		`_`): each word capitalized, `P` before a word that starts with a
+		digit, and `_` after a word that PHP reserves, so `class` gives
+		`Class_`; then `_` after a whole name that PHP refuses, so the one
+		word `self` gives `Self_`, but `self` and `help` give `Self\Help`. A
+		slug word has no `_`, so the `_` never makes the namespaces of two
+		slugs equal.
+	**/
+	public static function namespaceOf(words:Array<String>):String {
+		final namespace = [
+			for (word in words) {
+				final part = upperFirst(word.charCodeAt(0) >= "0".code && word.charCodeAt(0) <= "9".code ? "P" + word : word);
+				reservedWord(part) ? part + "_" : part;
+			}
 		].join("\\");
+		return reservedPart(namespace) == null ? namespace : namespace + "_";
+	}
+
+	/** Whether PHP reserves the word `part`, so that no namespace may have it as a part. */
+	public static function reservedWord(part:String):Bool {
+		return RESERVED_WORDS.indexOf(part.toLowerCase()) >= 0;
 	}
 
 	public static function isSuperglobal(name:String):Bool {

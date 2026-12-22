@@ -183,6 +183,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
             "packages/cli/test/digests/**",
             "packages/cli/test/haxe-report/**",
             "packages/cli/test/line-comments/**",
+            "packages/cli/test/php-namespace/**",
             "packages/cli/test/plugin-generations/**",
             "packages/cli/test/supported-toolchain/**",
         ),
