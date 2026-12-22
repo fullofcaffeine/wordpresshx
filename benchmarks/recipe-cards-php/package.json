@@ -14,5 +14,14 @@
 	"engines": {
 		"node": "22.17.0",
 		"npm": "10.9.2"
+	},
+	"overrides": {
+		"@typescript-eslint/typescript-estree": {
+			"minimatch": "9.0.9"
+		},
+		"markdownlint-cli": {
+			"minimatch": "3.1.5"
+		},
+		"websocket-driver": "0.8.3"
 	}
 }

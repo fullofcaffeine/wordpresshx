@@ -89,46 +89,92 @@ The fixes:
     `cmd.exe` escaping fixes; same three dependencies; no install scripts.
 - Installs use `--ignore-scripts`, so no dependency lifecycle script runs.
 
-## Remaining high advisories
+## Accepted high advisories
 
-All nine come from `@wordpress/scripts@31.5.0`, and all would be cleared by
-`@wordpress/scripts` 37.3.0 or later, which is outside the WordPress 7.0
-profile. None of the vulnerable code paths runs in how WordPressHx uses the
-tooling; serialize-javascript is the only one of these packages that
-`wp-scripts build` even loads.
+CI reads the tables below: `scripts/ci/check-advisories.py` accepts an
+advisory only for the lock file in the heading and the package in its row. Each
+reason describes that lock file's own use, so write a new one for another lock
+file. Remove a row, or an advisory from it, when CI warns that npm no longer
+reports it.
+
+The build commands were traced on 2026-12-22 (Node 22.22.0) by logging every
+module that `wp-scripts build` and `wp-scripts plugin-zip` load. Of the
+packages in the tables, `build` loads only serialize-javascript, and
+`plugin-zip` loads only adm-zip.
+
+### `packages/gutenberg/build-tooling/package-lock.json`
+
+Every package in this table is in the `--omit=dev` set, so it is installed on
+the machine of each person who builds wphx. None of them is put in a plugin or
+theme. All come from `@wordpress/scripts@31.5.0`. `wphx` runs only `wp-scripts
+build`.
 
 | Package | Path | High advisories | Why the vulnerable code is not reached |
 | --- | --- | --- | --- |
-| webpack-dev-server 4.15.2 | `@wordpress/scripts` | its own are moderate; high through webpack-dev-middleware | Starts only for `wp-scripts start --hot`. Nothing here runs it. |
-| webpack-dev-middleware 5.3.4 | `@wordpress/scripts > webpack-dev-server` | GHSA-g84c-rxfj-3j2c | Part of the development server. |
-| adm-zip 0.5.18 | `@wordpress/scripts` | GHSA-7q85-xj36-vmfc, GHSA-rcw4-f5rp-g42v, GHSA-j5f4-cc29-5x44, GHSA-8238-w5pm-2374, GHSA-xcpc-8h2w-3j85 | Used only by `wp-scripts plugin-zip`; `wphx build` writes its own ZIP. The advisories concern extracting untrusted archives. |
-| serialize-javascript 6.0.2 | `@wordpress/scripts > copy-webpack-plugin` | GHSA-5c6j-r48x-rmvq | `wp-scripts build` loads it: copy-webpack-plugin is part of the build and requires it. It only builds cache keys from our own configuration, and only when the plugin copies a `src/**/block.json`. A wphx bundle never contains such a file (wphx fails a bundle with any file beyond the script, its asset file, source map and dependency report). |
+| webpack-dev-middleware 5.3.4 | `@wordpress/scripts > webpack-dev-server` | GHSA-g84c-rxfj-3j2c | Part of the development server, which starts only for `wp-scripts start --hot`. Nothing here runs it. |
+| adm-zip 0.5.18 | `@wordpress/scripts` | GHSA-7q85-xj36-vmfc, GHSA-rcw4-f5rp-g42v, GHSA-j5f4-cc29-5x44, GHSA-8238-w5pm-2374, GHSA-xcpc-8h2w-3j85 | Used only by `wp-scripts plugin-zip`; `wphx build` writes its own ZIP. The advisories concern reading untrusted archives. |
+| serialize-javascript 6.0.2 | `@wordpress/scripts > copy-webpack-plugin` | GHSA-5c6j-r48x-rmvq | `wp-scripts build` loads it: copy-webpack-plugin requires it, and uses it only for the cache keys of a copy pattern that sets `transform.cache` or `transformAll`. The `@wordpress/scripts` configuration sets neither, so it is never called. |
 | markdown-it 12.3.2 | `@wordpress/scripts > markdownlint-cli > markdownlint` | GHSA-r7fv-28h4-cvq7 | Used only by `wp-scripts lint-md-docs`. |
 | linkify-it 3.0.3 | `… > markdownlint > markdown-it` | GHSA-22p9-wv53-3rq4, GHSA-v245-v573-v5vm | Same: Markdown linting only. |
 | zod 3.23.8, 3.25.76 | `@wordpress/scripts > puppeteer-core > chromium-bidi`, and through `@wordpress/e2e-test-utils-playwright > lighthouse` | GHSA-mrhx-c7xc-m3w5 | Puppeteer and Lighthouse run only for `wp-scripts test-e2e` and Lighthouse checks; the repository drives browsers with Playwright directly. |
 | basic-ftp 5.3.1 | `… > lighthouse > puppeteer-core > @puppeteer/browsers > proxy-agent > … > get-uri` | GHSA-c475-qrg2-pj4r | Same Puppeteer browser download path. |
 | extract-zip 2.0.1 | `… > puppeteer-core > @puppeteer/browsers` | GHSA-jmr9-qjv8-65gv, GHSA-7pqw-9j4j-h8q3 | Same; no fixed release exists. |
+| parse5 7.3.0 | `@wordpress/scripts > jest-environment-jsdom > jsdom` | GHSA-wp8c-jm64-5g84 | The flaw is an uncaught exception on HTML with two low surrogates in a row. `wphx` never loads parse5: jsdom belongs to `wp-scripts test-unit-js`. In this repository, `verify-static-block-runtime.mjs` loads jsdom to parse a fixed empty page and the blocks that its own fixtures serialize; bad input there could only fail that test. |
 
-The other eight high entries in the counts are parents flagged through these
-packages (`@wordpress/scripts`, lighthouse, puppeteer-core, chromium-bidi,
-`@puppeteer/browsers`, proxy-agent, pac-proxy-agent, get-uri).
+The other high entries that `npm audit` counts are parents flagged through
+these packages, such as `@wordpress/scripts`, webpack-dev-server, lighthouse,
+puppeteer-core and jsdom. `@wordpress/scripts` 37.3.0 cleared the advisories
+known on 2026-12-10, but it is outside the WordPress 7.0 profile. parse5 is
+fixed only in 8.1.1; jsdom 26.1.0 needs parse5 7, and the newest
+jest-environment-jsdom (30.5.2) still needs jsdom 26 (`wordpresshx-g8.16`).
 
-`benchmarks/recipe-cards-php` keeps its own lock on purpose, as a plain
-`wp-scripts` project; applying the same upgrades there is
-`wordpresshx-lst`.
+### `packages/gutenberg/hxx-tooling/package-lock.json`
+
+These packages run only in the repository's HXX and differential checks.
+`wphx` does not install them.
+
+| Package | Path | High advisories | Why the vulnerable code is not reached |
+| --- | --- | --- | --- |
+| parse5 7.3.0 | `jsdom` | GHSA-wp8c-jm64-5g84 | `verify-hxx.mjs` and `test/differential-runtime/run.mjs` give jsdom one fixed empty page each. React then builds the document with DOM calls, and any markup a library parses comes from the committed fixtures. Two low surrogates in a row could only fail the test. |
+
+### `benchmarks/recipe-cards-php/package-lock.json`
+
+The hand-written twin of Recipe Cards, a plain `wp-scripts` project that
+nobody installs from here. `benchmarks/test-recipe-cards-php.sh` runs
+`wp-scripts build` and `wp-scripts plugin-zip` on its committed files; its
+`start` script runs `wp-scripts start` without `--hot`. On 2026-12-22 it took
+the three `overrides` above, which removed its one critical advisory
+(websocket-driver) and the minimatch ones; its build output and the files in
+its ZIP stayed the same.
+
+| Package | Path | High advisories | Why the vulnerable code is not reached |
+| --- | --- | --- | --- |
+| webpack-dev-middleware 5.3.4 | `@wordpress/scripts > webpack-dev-server` | GHSA-g84c-rxfj-3j2c | The twin's `start` script only watches files. The development server needs `--hot`, which no script passes. |
+| adm-zip 0.5.18 | `@wordpress/scripts` | GHSA-7q85-xj36-vmfc, GHSA-rcw4-f5rp-g42v, GHSA-j5f4-cc29-5x44, GHSA-8238-w5pm-2374, GHSA-xcpc-8h2w-3j85 | The twin's `plugin-zip` runs it, but only to create an archive: a new `AdmZip()`, `addLocalFile` for the twin's own files, then `writeZip`. All five advisories need a crafted archive to be read or extracted. |
+| serialize-javascript 6.0.2 | `@wordpress/scripts > copy-webpack-plugin` | GHSA-5c6j-r48x-rmvq | The build copies the twin's two `block.json` files with a plain `transform` function. copy-webpack-plugin serializes only for `transform.cache` or `transformAll`, which are not set; the trace shows the package loaded and never called. |
+| markdown-it 12.3.2 | `@wordpress/scripts > markdownlint-cli > markdownlint` | GHSA-r7fv-28h4-cvq7 | Only `wp-scripts lint-md-docs` loads it, and the twin has no lint script. |
+| linkify-it 3.0.3 | `… > markdownlint > markdown-it` | GHSA-22p9-wv53-3rq4, GHSA-v245-v573-v5vm | Loaded only by markdown-it, which the twin does not run. |
+| zod 3.23.8, 3.25.76 | `@wordpress/scripts > puppeteer-core > chromium-bidi`, and through `lighthouse` | GHSA-mrhx-c7xc-m3w5 | Only browser tests load it. The twin has none of its own: the WordPress check that opens it in a browser uses the Playwright of `build-tooling`. |
+| basic-ftp 5.3.1 | `… > @puppeteer/browsers > proxy-agent > … > get-uri` | GHSA-c475-qrg2-pj4r | It would list a directory of an FTP server while Puppeteer downloads a browser through a proxy script. The twin installs with `--ignore-scripts` and never starts Puppeteer. |
+| extract-zip 2.0.1 | `… > puppeteer-core > @puppeteer/browsers` | GHSA-jmr9-qjv8-65gv, GHSA-7pqw-9j4j-h8q3 | It would unpack a browser that Puppeteer downloaded. The twin never downloads one. |
+| parse5 7.3.0 | `@wordpress/scripts > jest-environment-jsdom > jsdom` | GHSA-wp8c-jm64-5g84 | Only `wp-scripts test-unit-js` loads jsdom, and the twin has no unit tests. |
 
 ## Checking it
 
-Ask npm for today's advisories of the exact lock:
+The `security` CI job asks npm for today's advisories of every committed
+`package-lock.json` and fails on a high or critical one that the tables above
+do not accept. A pull request audits the lock files it changes, or all of them
+when it changes this document. Every run on `main` audits all of them. Nothing
+runs on a schedule, so while `main` is quiet a new advisory goes unnoticed.
+The same check on your machine:
 
 ```bash
-npm --prefix packages/gutenberg/build-tooling audit --json
-npm --prefix packages/gutenberg/build-tooling audit --omit=dev --json
+python3 scripts/ci/check-advisories.py
 ```
 
-An advisory that disappears needs no action. A new critical, a new high
-outside the table, or a severity increase needs a fresh review of this
-decision.
+For an advisory that is not accepted, upgrade the package if the fix is small
+and safe. Otherwise trace how the code is really used and add a row with that
+reason.
 
 Do not run `npm audit fix`: it also moves packages that shape the bundles,
 such as terser, and with `--force` it proposes `@wordpress/scripts` 35.0.0,

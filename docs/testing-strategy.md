@@ -395,6 +395,9 @@ runs only the jobs and `haxe` lanes that its changed files can affect:
   first rule that matches it.
 - `repository`, `security` and `license-policy` have no condition, so they run
   on every pull request.
+  The `security` job's npm advisory check audits only the lock files that the
+  pull request changes; on `main` it audits all of them. A new advisory
+  therefore fails `main`, not a pull request that has nothing to do with it.
 - Each other job has an `if:` that reads the `affected` job's `skip` output.
   The `haxe` job also removes the lanes in `haxe-exclude` from its matrix, and
   is skipped as a whole when no lane is affected.
