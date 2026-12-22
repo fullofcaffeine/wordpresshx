@@ -11,6 +11,8 @@ the table. The cases:
 - the project API test runs in the two lanes that run its two parts, the
   editor entry test in its own lane and in the lanes that import it, and
   test-production.sh in every lane that calls it;
+- each plugin lane's own script, and the i18n check, run in the lane that
+  runs them;
 - a path that no rule names runs every lane, so the table fails safe;
 - Markdown that a test reads, and Markdown in test data, are not docs;
 - a renamed file counts at its old path and at its new one;
@@ -70,14 +72,16 @@ expect("project API test", lanes("packages/cli/scripts/test-project-api.py"), {"
 # haxe (scaffold-editor) runs test-editor-entry.py; test-display-requests.py,
 # in haxe (scaffold) and imported by the examples lane's checks, imports it.
 expect("editor entry test", lanes("packages/cli/scripts/test-editor-entry.py"), {"scaffold", "scaffold-editor", "examples"})
+# The compiler lane runs its markup and content lanes after the compiler checks.
 expect(
     "scaffold gate",
     lanes("scripts/scaffold/test-production.sh"),
     {
+        "compiler",
         "scaffold",
         "scaffold-core",
         "plugins-rest-settings",
-        "plugins-blocks-markup",
+        "plugins-blocks",
         "plugins-nested",
         "plugins-supports",
         "scaffold-theme",
@@ -120,15 +124,25 @@ expect("hxx README", lanes("packages/hxx/README.md"), EVERYTHING)
 # node-range; the plugin lanes' shared helpers run in every scaffold lane and
 # in examples, which imports them.
 expect("REST lane", lanes("scripts/scaffold/test-plugin-rest.py", "docs/README.md"), {"plugins-rest-settings"})
+# haxe (compiler) runs test-production.sh markup content, haxe (scaffold)
+# runs checks queries, and the gutenberg lane runs test-i18n.sh --skip-wordpress;
+# the wordpress-runtime job runs test-i18n.sh with WordPress.
+expect("markup lane", lanes("scripts/scaffold/test-plugin-markup.py"), {"compiler"})
+expect("markup WordPress script", lanes("scripts/scaffold/test-plugin-markup-wordpress.sh"), {"compiler"})
+expect("markup fixture", lanes("packages/cli/test/plugin-markup/src/Main.hx"), {"scaffold", "compiler"})
+expect("content lane", lanes("scripts/scaffold/test-plugin-content.py"), {"compiler"})
+expect("queries lane", lanes("scripts/scaffold/test-plugin-queries.py"), {"scaffold"})
+expect("i18n check", lanes("packages/gutenberg/scripts/test-i18n.sh"), {"gutenberg", "wordpress-runtime"})
 expect("quick start", lanes("scripts/examples/test-quick-start.sh"), {"cli", "node-range"})
 expect(
     "plugin helpers",
     lanes("scripts/scaffold/test-plugin-production.py"),
     {
+        "compiler",
         "scaffold",
         "scaffold-core",
         "plugins-rest-settings",
-        "plugins-blocks-markup",
+        "plugins-blocks",
         "plugins-nested",
         "plugins-supports",
         "scaffold-theme",
