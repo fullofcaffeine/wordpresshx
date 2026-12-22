@@ -60,7 +60,7 @@ Each row names a check that sends the hostile case to generated code in WordPres
 | REST routes | Visitor, subscriber, cookies without a nonce, forged nonce, `_method` override; malformed, mistyped, missing and unknown fields | `scripts/scaffold/test-plugin-rest.py` |
 | Settings pages | Forged nonce, a subscriber's request; arrays for text, markup in a value; a text of a million characters, options the page does not declare | `scripts/scaffold/test-plugin-settings.py`, `scripts/examples/test-first-vertical.py` |
 | Admin notices | Missing capability, markup in a value | `scripts/scaffold/test-plugin-settings.py` |
-| Post meta | Visitor, subscriber and other authors; mistyped and out-of-range values | `scripts/scaffold/test-plugin-content.py` |
+| Post meta | Visitor, subscriber and other authors; mistyped and out-of-range values; markup, control characters, serialized PHP and a million characters as text, stored and then shown to an administrator | `scripts/scaffold/test-plugin-content.py` |
 | Server HXX and block attributes | Markup in text, attributes and URLs; mistyped attributes, also through the editor's preview route as an author | `scripts/scaffold/test-plugin-markup-wordpress.sh`, `scripts/scaffold/test-plugin-blocks-wordpress.sh`, `scripts/examples/test-first-vertical.py` |
 | Theme templates | Markup in titles and searches, unsafe URLs | `scripts/scaffold/test-theme.py` |
 | Plugin files requested by URL | Every PHP file of the Recipe Cards ZIP answers an empty page; on PHP 7.4 the PHP log also stays empty | `scripts/examples/test-first-vertical.py` |

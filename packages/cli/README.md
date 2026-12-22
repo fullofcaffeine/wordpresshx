@@ -4688,8 +4688,9 @@ public pages for a visitor, a subscriber, an author with drafts and an
 administrator, with a password-protected post's title as core REST lists
 it, never a draft, a pending, scheduled, private, trashed or page post, with
 a `<script>` title escaped as text, and in the editor and in German
-(`scripts/examples/test-first-vertical.py`). An intro loader is not checked
-in WordPress.
+(`scripts/examples/test-first-vertical.py`). An intro loader that lists the
+post meta of drafts is checked in WordPress 7.0 by
+`scripts/scaffold/test-plugin-content.py`.
 
 Not yet: a loader cannot read the block's context (such as the current post
 id) or inner blocks, its results are not cached, a block or intro has one
@@ -5699,6 +5700,14 @@ there. WordPress may call the method more than once for one write, and a
 stored value saved again passes through it again, so it must give the same
 result for the same value and for its own result.
 
+A `String` field stores any text, also markup, as it was sent: server HXX
+escapes it where a page prints it. Neither WordPress nor wphx limits its
+length, so a contributor can store a million characters. Limit it in the
+field's sanitize method, such as
+`StringTools.trim(StringTools.trim(value).substr(0, 200))`, which counts
+characters, not bytes. WordPress refuses invalid UTF-8 itself: a JSON request
+with it answers 400, and its database layer does not store it.
+
 **Reading.** Every meta value is in the type's REST API, so anyone who may
 read a post may read its meta: the meta of a published post is public.
 
@@ -5755,7 +5764,11 @@ task's URL and the archive, writes with `add_post_meta` and
 `update_post_meta` of each type and of wrong types, the answer of each auth
 callback when WordPress's filter asks it for five users and a visitor, with
 `$allowed` true and false, and that deactivation removes the type and its
-URLs.
+URLs. It also sends markup, control characters, serialized PHP and a million
+characters, as a contributor through the REST API and with
+`update_post_meta`, and checks what is stored and what the settings page then
+shows an administrator; a copy of the plugin without its protections fails
+each of these checks.
 
 ### Taxonomies
 
