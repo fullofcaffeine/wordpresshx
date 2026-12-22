@@ -53,6 +53,12 @@ argument builds it. The script then checks:
      esc_url() writes `//other.test/x` for the second and third, and keeps
      the character reference of the last (as `&#047;`), which the browser
      decodes to `/`;
+   - every URL that the URL rule admits in test-theme-url-rule.py goes
+     through WordPress's own esc_url() into an href, and Chromium resolves
+     each to the kind of link written there by hand (a path of the site, a
+     fragment, the origin of an http(s) URL, or no link for `https://`, which
+     has no host), while three URLs that the rule refuses, given to the same
+     check as admitted, are reported;
    - a loop_start hook that prints writes its output inside main#content
      before the template's markup on the front page, and before the article
      on a post page, and loop_no_results before a search's empty results
@@ -130,6 +136,7 @@ SCRIPT_DIRECTORY = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIRECTORY))
 plugin_blocks = import_module("test-plugin-blocks")
 settings_lane = import_module("test-plugin-settings")
+url_rule = import_module("test-theme-url-rule")
 # WP-CLI's i18n commands, as the plugin translation checks run them.
 sys.path.append(str(SCRIPT_DIRECTORY.parent / "examples"))
 wp_i18n = import_module("wp_i18n")
@@ -257,6 +264,14 @@ README_THEME_FILES = [
     "style.css",
 ]
 
+# URLs that the URL rule refuses, given to check_url_rule as if it admitted them as paths of the site, with the kind of
+# link that the check must report for each: esc_url keeps the first and the character reference of the third (which the
+# browser decodes to /), and deletes the quote of the second, so each goes to other.test.
+WRONGLY_ADMITTED = {
+    b"//other.test/x": "http://other.test",
+    b'/"/other.test/x': "http://other.test",
+    b"/&#47;other.test/x": "http://other.test",
+}
 # Translations (check_messages and check_translations). Every message of the theme's text domain that `wp i18n make-pot`
 # must find in the built theme, as (msgctxt, msgid, msgid_plural), written by hand: the skip link of header.php, the
 # menu descriptions of functions.php and TemplateLocals.php, the comment count and "Comments are closed." of
@@ -796,25 +811,52 @@ def check_loop_hooks(site: Site, post: int) -> dict[str, bool]:
     return {name: True for name in expected}
 
 
-def run_playwright(site: Site, scratch: Path, post: int, name: str = "playwright", prefix: str = "") -> dict[str, object]:
-    tooling = scratch / name
+def playwright(site: Site, tooling: Path, script: str, *arguments: str) -> dict[str, object]:
+    """Runs one of this folder's Playwright scripts in the pinned image, on the site's network, and gives its evidence."""
     tooling.mkdir()
-    shutil.copyfile(SCRIPT_DIRECTORY / "theme-playwright.mjs", tooling / "theme-playwright.mjs")
+    shutil.copyfile(SCRIPT_DIRECTORY / script, tooling / script)
     result = subprocess.run(
         [
             "docker", "run", "--rm", "--network", f"{site.project}_default", "--ipc=host",
             "--mount", f"type=bind,src={tooling},dst=/work/tooling",
             "--mount", f"type=bind,src={NODE_MODULES},dst=/work/node_modules,readonly",
             "-w", "/work/tooling", PLAYWRIGHT_IMAGE,
-            "node", "theme-playwright.mjs", f"http://{HOST}", f"/?p={post}", "/work/tooling/evidence.json",
+            "node", script, *arguments, "/work/tooling/evidence.json",
         ],
         stdout=sys.stderr,
         stderr=sys.stderr,
         check=False,
     )
-    require(result.returncode == 0, f"theme-playwright.mjs exited {result.returncode}")
+    require(result.returncode == 0, f"{script} exited {result.returncode}")
     evidence = json.loads((tooling / "evidence.json").read_text())
-    require(evidence.get("outcome") == "passed", f"theme-playwright.mjs failed: {evidence!r}")
+    require(evidence.get("outcome") == "passed", f"{script} failed: {evidence!r}")
+    return evidence
+
+
+def check_url_rule(site: Site, scratch: Path) -> dict[str, int]:
+    """Each URL that the URL rule admits, written by WordPress's own esc_url into an href and resolved by Chromium, is
+    the kind of link written by hand in test-theme-url-rule.py; the check reports the URLs of WRONGLY_ADMITTED."""
+    admitted = [(url.encode("utf-8"), kind) for url, kind in url_rule.CASES if kind] + [(url, kind) for url, kind in url_rule.BYTE_CASES if kind]
+    cases = admitted + [(url, url_rule.PATH) for url in WRONGLY_ADMITTED]
+    urls = scratch / "admitted-urls.hex"
+    urls.write_text("".join("u" + url.hex() + "\n" for url, _ in cases), encoding="ascii")
+    site.inner.copy(urls, "/tmp/admitted-urls.hex")
+    written = [bytes.fromhex(value) for value in site.php("escurl", "/tmp/admitted-urls.hex")["written"]]
+    links = scratch / "admitted-urls.html"
+    links.write_bytes(b'<!doctype html><meta charset="utf-8"><title>Links</title>\n' + b"".join(b'<a href="' + href + b'">link</a>\n' for href in written))
+    site.inner.copy(links, "/var/www/html/admitted-urls.html")
+    kinds = playwright(site, scratch / "url-rule-playwright", "theme-url-rule-playwright.mjs", f"http://{HOST}/admitted-urls.html")["kinds"]
+    require(len(written) == len(kinds) == len(cases), f"{len(cases)} URLs gave {len(written)} hrefs and {len(kinds)} links")
+    # A list, not a dict: a URL of WRONGLY_ADMITTED that the corpus admits too is reported twice.
+    reported = [(url, kind) for (url, expected), kind in zip(cases, kinds) if kind != expected]
+    wanted = list(WRONGLY_ADMITTED.items())
+    require(reported == wanted, f"links of another kind than written by hand: {reported!r}, expected only {wanted!r}")
+    return {"admitted": len(admitted), "wronglyAdmittedReported": len(reported)}
+
+
+def run_playwright(site: Site, scratch: Path, post: int, name: str = "playwright", prefix: str = "") -> dict[str, object]:
+    tooling = scratch / name
+    evidence = playwright(site, tooling, "theme-playwright.mjs", f"http://{HOST}", f"/?p={post}")
     # CI keeps the screenshots for a reviewer to look at (WORDPRESSHX_THEME_SCREENSHOTS); nothing compares them.
     keep = os.environ.get("WORDPRESSHX_THEME_SCREENSHOTS")
     if keep:
@@ -1254,6 +1296,7 @@ def exercise(site: Site, archive: Path, scratch: Path, cli: list[str], project: 
     messages = check_messages(archive, scratch)
     translations = check_translations(site, ids)
     accessibility = run_playwright(site, scratch, ids["Hello & welcome"])
+    links_of_rule = check_url_rule(site, scratch)
     external_build = build_external(cli, project)
     external = check_external(site, project, ids, links)
     external_source = check_external_source(cli, project)
@@ -1270,6 +1313,7 @@ def exercise(site: Site, archive: Path, scratch: Path, cli: list[str], project: 
         "messages": messages,
         "translations": translations,
         "accessibility": accessibility["accessibility"],
+        "urlRule": links_of_rule,
         "external": {**external_build, **external, **external_source},
         "readmeTheme": readme,
         "deleted": True,

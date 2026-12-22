@@ -29,6 +29,9 @@
  *   themecheck <stylesheet>    run the Theme Check plugin, copied unactivated
  *                              to wp-content/plugins/theme-check, against the
  *                              theme, as its own `wp theme-check run` does
+ *   escurl <file>              what esc_url() writes for each URL of the file,
+ *                              one per line as "u" and its hex, and the results
+ *                              as hex, since a URL may not be valid UTF-8
  *   language <locale>|default  set the site language (the WPLANG option), as
  *                              Settings > General does; "default" sets English
  *                              (United States), the empty value
@@ -40,7 +43,7 @@
 declare(strict_types=1);
 
 if ($argc < 2) {
-	fwrite(STDERR, "usage: theme-wordpress.php serve|install|activate|seed|front|decorate|registered|delete|themecheck|language|header ...\n");
+	fwrite(STDERR, "usage: theme-wordpress.php serve|install|activate|seed|front|decorate|registered|delete|themecheck|language|header|escurl ...\n");
 	exit(2);
 }
 
@@ -84,6 +87,15 @@ if ($mode === 'serve') {
 	update_option('home', 'http://wordpress-mysql', false);
 	update_option('siteurl', 'http://wordpress-mysql', false);
 	wphx_print(array('home' => get_option('home')));
+	exit(0);
+}
+
+if ($mode === 'escurl') {
+	$written = array();
+	foreach (file($argv[2], FILE_IGNORE_NEW_LINES) as $line) {
+		$written[] = bin2hex(esc_url((string) hex2bin(substr($line, 1))));
+	}
+	wphx_print(array('written' => $written));
 	exit(0);
 }
 

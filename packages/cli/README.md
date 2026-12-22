@@ -7303,9 +7303,9 @@ markup and requires `WPHX7327` and `WPHX7980`: a theme has no settings pages
 or post types of its own. The
 reflaxe.php compile's check of a rewritten plan is a compile-negative case of
 `test-project-api.py` (`WPHX7005`). `scripts/scaffold/test-theme-url-rule.py`
-runs the generated reader's URL check in PHP over 53 URLs and 4 values that
+runs the generated reader's URL check in PHP over 58 URLs and 4 values that
 are not strings, and requires the verdicts written by hand;
-`Url.literalRejection`, in Haxe, must give them for the 50 URLs that a Haxe
+`Url.literalRejection`, in Haxe, must give them for the 55 URLs that a Haxe
 string can hold.
 In WordPress 7.0 `test-theme.py`:
 
@@ -7335,6 +7335,11 @@ In WordPress 7.0 `test-theme.py`:
   where the twin's `esc_url` writes `//host` for the second and third and
   keeps the reference of the fourth (as `&#047;`), which the browser decodes
   to `/`;
+- gives each URL that `test-theme-url-rule.py` lists as admitted to WordPress's
+  own `esc_url`, and requires Chromium to resolve the link to the kind written
+  there by hand: a path of the site, a fragment, the origin of an http(s)
+  URL, or no link for `https://`, which has no host. Three refused URLs, such as `//other.test/x`, given to the same check
+  as admitted, must be reported;
 - checks where `loop_start`, `loop_end` and `loop_no_results` output lands;
 - checks menus, the logo and a featured image: with no menu assigned, the
   primary location writes nothing and the footer location its fallback, the

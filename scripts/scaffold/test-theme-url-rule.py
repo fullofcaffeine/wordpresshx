@@ -12,7 +12,8 @@ written by hand there. `Url.literal` checks a URL literal with the same rule
 at compile time, so it also runs `Url.literalRejection` in the Haxe macro
 interpreter (packages/cli/test/admin-urls/probe/UrlRuleProbe.hx) and
 requires the same verdicts for the URLs that a Haxe string can hold. It
-needs PHP and Haxe, and no WordPress.
+needs PHP and Haxe, and no WordPress; scripts/scaffold/test-theme.py takes the
+kept URLs through WordPress 7.0's esc_url to Chromium.
 """
 
 from __future__ import annotations
@@ -26,27 +27,41 @@ ROOT = Path(__file__).resolve().parents[2]
 READER = ROOT / "packages/cli/test/theme/expected/includes/TemplateLocals.php"
 PROBE = ROOT / "packages/cli/test/admin-urls/probe"
 
-# (URL, kept), written from the documented run-time rule: a URL is kept when it starts with https://, http://
+# The kinds of link that an admitted URL can be, as a browser follows it from a page of the site: a path of the same
+# site, a fragment of the same page, or an http(s) URL, written as the origin it goes to. "https://" alone, which
+# has no host, is "no link".
+PATH = "path"
+FRAGMENT = "fragment"
+# (URL, kind), written from the documented run-time rule: a URL is kept when it starts with https://, http://
 # (in any letter case), a single / (not //) or #, holds only the bytes that esc_url keeps (letters, digits,
 # -~+_.?#=!&;,/:%@$|*'()[] and bytes from 0x80) and no %0a, %0d, &# or &amp;#, and is at most 4,096 bytes long.
+# The kind of a kept URL is written from the URL Standard; that of a refused one is False. This file checks only which
+# URLs are kept. scripts/scaffold/test-theme.py gives the kept ones to WordPress 7.0's esc_url and compares their
+# kinds with the links that Chromium resolves.
 CASES = [
-    ("https://example.test/a?b=1&c=2", True),
-    ("http://example.test/2026/12/hello-world/", True),
-    ("https://example.test/a?b=1&amp;c='d'(e)*[f]~g|h$i@j!k;l,m+n%20o%0b", True),
-    ("HTTPS://EXAMPLE.TEST/A", True),
-    ("http://example.test", True),
-    ("HtTp://example.test", True),
-    ("https://", True),
-    ("https:///x", True),
-    ("/", True),
-    ("/relative/path?x=1", True),
-    ("/ünïcödé", True),
-    ("/x\u2028y", True),  # LINE SEPARATOR, Unicode whitespace outside ASCII: bytes from 0x80 are kept
-    ("#", True),
-    ("#section", True),
-    ("/&sol;other.test/x", True),  # a named reference: esc_url writes its & as &#038;, so it stays text
-    ("/&amp;amp;#47;other.test/x", True),  # esc_url decodes one &amp; at most, which leaves &amp;#47;: text
-    ("/" + "a" * 4095, True),
+    ("https://example.test/a?b=1&c=2", "https://example.test"),
+    ("http://example.test/2026/12/hello-world/", "http://example.test"),
+    ("https://example.test/a?b=1&amp;c='d'(e)*[f]~g|h$i@j!k;l,m+n%20o%0b", "https://example.test"),
+    ("HTTPS://EXAMPLE.TEST/A", "https://example.test"),
+    ("http://example.test", "http://example.test"),
+    ("HtTp://example.test", "http://example.test"),
+    ("https://", "no link"),  # no host: a browser cannot parse it, so it goes nowhere
+    ("https:///x", "https://x"),  # a browser skips the extra slash and reads x as the host
+    ("/", PATH),
+    ("/relative/path?x=1", PATH),
+    ("/ünïcödé", PATH),
+    ("/x\u2028y", PATH),  # LINE SEPARATOR, Unicode whitespace outside ASCII: bytes from 0x80 are kept
+    ("#", FRAGMENT),
+    ("#section", FRAGMENT),
+    ("/&sol;other.test/x", PATH),  # a named reference: esc_url writes its & as &#038;, so it stays text
+    ("/&amp;amp;#47;other.test/x", PATH),  # esc_url decodes one &amp; at most, which leaves &amp;#47;: text
+    # Other admitted ways to put something between two slashes, none of which may leave "//other.test/x".
+    ("/&Tab;/other.test/x", PATH),
+    ("/&amp;sol;other.test/x", PATH),
+    ("/&quot;/other.test/x", PATH),
+    ("/;//other.test/x", PATH),
+    ("/.//other.test/x", PATH),
+    ("/" + "a" * 4095, PATH),
     ("", False),
     ("//other.test/x", False),
     ("/\\other.test", False),
@@ -87,7 +102,7 @@ CASES = [
 # Values that Haxe strings cannot hold, run in PHP only: bytes that are not UTF-8, which the rule reads as bytes,
 # and a value of 2 MB, which the length bound refuses.
 BYTE_CASES = [
-    (b"/x\xff\xfe", True),
+    (b"/x\xff\xfe", PATH),
     (b"javascript:\xff", False),
     (b"/" + b"a" * 2_000_000, False),
 ]
