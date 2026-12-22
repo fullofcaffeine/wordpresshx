@@ -60,16 +60,21 @@ private typedef NativeMultiBlockTransform<Source> = {
 	final transform:(attributes:Array<Source>, innerBlocks:Array<Array<NativeBlock>>) -> NativeBlock;
 }
 
-/** Narrow native registration boundary fed only by `StaticBlockBuilder`. */
+/**
+	Narrow native registration boundary fed only by `StaticBlockBuilder`.
+	`register` and `registerTransforming` are private: the builder's code
+	reaches them with `@:privateAccess`, after it has checked the save views
+	(`SaveEffects`), so other code cannot register a save view unchecked.
+**/
 class StaticBlockRuntime {
-	public static inline function register<Attributes>(name:String, edit:EditProps<Attributes>->BrowserNode, save:SaveProps<Attributes>->BrowserNode,
+	static inline function register<Attributes>(name:String, edit:EditProps<Attributes>->BrowserNode, save:SaveProps<Attributes>->BrowserNode,
 			deprecations:Array<{}>):Void {
 		registerBlockType(name, {edit: edit, save: save, deprecated: deprecations});
 	}
 
 	/** A static block with transforms, whose entries `blockTransform` and `multiBlockTransform` make. */
-	public static inline function registerTransforming<Attributes>(name:String, edit:EditProps<Attributes>->BrowserNode,
-			save:SaveProps<Attributes>->BrowserNode, deprecations:Array<{}>, from:Array<{}>, to:Array<{}>):Void {
+	static inline function registerTransforming<Attributes>(name:String, edit:EditProps<Attributes>->BrowserNode, save:SaveProps<Attributes>->BrowserNode,
+			deprecations:Array<{}>, from:Array<{}>, to:Array<{}>):Void {
 		registerTransformingBlockType(name, {
 			edit: edit,
 			save: save,

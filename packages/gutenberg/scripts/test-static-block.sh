@@ -272,6 +272,20 @@ expect_compile_failure save_effect_to_conversion "test-negative-static-block/sav
 expect_compile_failure save_effect_to_string "test-negative-static-block/save_effect_to_string/Stamp.hx:7: characters 3-12 : WPX6122: The save view \`Main.save\` calls \`Stamp.toString\`, which writes the static field \`Stamp.printed\`. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Keep the value in a block attribute that the edit view sets."
 expect_compile_failure save_effect_trace "test-negative-static-block/save_effect_trace/Main.hx:10: characters 3-8 : WPX6122: The save view \`Main.save\` calls \`trace\`. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Remove the \`trace\` call."
 expect_compile_failure save_effect_using "test-negative-static-block/save_effect_using/Shout.hx:5: characters 3-11 : WPX6122: The save view \`Main.save\` calls \`Shout.shout\`, which writes the static field \`Shout.shouts\`. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Keep the value in a block attribute that the edit view sets."
+# Found by the independent review: field initializers, which Haxe moves
+# into the constructor after typing; a class instance seen through a
+# structure; a component held in a static field; an extern save view; a loop
+# over a type parameter; Array.join, which turns each element into text; a
+# static final whose class has a subclass with state; and registering
+# without StaticBlock.register, which is private to the builder.
+expect_compile_failure save_effect_field_initializer "test-negative-static-block/save_effect_field_initializer/Numbered.hx:5: characters 24-32 : WPX6122: The save view \`Main.save\` makes a \`Numbered\`, whose field \`id\` starts with code that writes the static field \`Numbered.issued\`. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Keep the value in a block attribute that the edit view sets."
+expect_compile_failure save_effect_structure_of_class "test-negative-static-block/save_effect_structure_of_class/Leaky.hx:7: characters 3-10 : WPX6122: The save view \`Main.save\` calls \`Leaky.label\`, which writes the static field \`Leaky.calls\`. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Keep the value in a block attribute that the edit view sets."
+expect_compile_failure save_effect_tag_static_function "test-negative-static-block/save_effect_tag_static_function/Main.hx:21: characters 14-21 : WPX6122: The save view \`Main.save\` calls the function that the static field \`Main.Counted\` holds, which may keep state between saves. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Call a static function by name."
+expect_compile_failure save_effect_extern_root "test-negative-static-block/save_effect_extern_root/Main.hx:15: characters 10-20 : WPX6122: The save view \`Views.save\` is an extern function, whose code the compiler cannot see. Fix: Write the save view as a Haxe function."
+expect_compile_failure save_effect_type_parameter_loop "test-negative-static-block/save_effect_type_parameter_loop/Main.hx:11: characters 16-21 : WPX6122: The save view \`Main.save\` calls \`Main.sum\`, which loops over \`sum.T\`, whose \`next\` the compiler cannot see. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Loop over an \`Array\`."
+expect_compile_failure save_effect_join_to_string "test-negative-static-block/save_effect_join_to_string/Stamp.hx:7: characters 3-12 : WPX6122: The save view \`Main.save\` calls \`Stamp.toString\`, which writes the static field \`Stamp.printed\`. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Keep the value in a block attribute that the edit view sets."
+expect_compile_failure save_effect_subclass_state "test-negative-static-block/save_effect_subclass_state/Main.hx:12: characters 24-28 : WPX6122: The save view \`Main.save\` reads \`Main.TONE\`, whose type \`Tone\` lets other code change it. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Give it a type that cannot change, such as \`haxe.ds.ReadOnlyArray<String>\` for an array."
+expect_compile_failure save_effect_direct_register "test-negative-static-block/save_effect_direct_register/Main.hx:15: characters 61-69 : Cannot access private field register"
 
 # EditAttributes.set with an object literal checks each field like the
 # selector form; each diagnostic is pinned to the line and columns it names.
@@ -288,6 +302,37 @@ expect_compile_failure update_dynamic_value "test-negative-static-block/update_d
 expect_compile_failure update_abstract_conversion "test-negative-static-block/update_abstract_conversion/Main.hx:25: characters 89-101 : WPX6103: attribute message expects String, found Label."
 # The editor would store a Haxe enum value instead of its @:wpValue string.
 expect_compile_failure update_enum_attribute "test-negative-static-block/update_enum_attribute/Main.hx:22: characters 83-90 : WPX6106: EditAttributes.set cannot write the enum attribute tone yet: the editor would store the Haxe enum value, not its @:wpValue string."
+
+# Save views that the effect check admits, each beside a refused case: an
+# override of an abstract method, a list type that names itself, a helper
+# that fills an array its caller made, an @:arrayAccess write on an array the
+# call made, and a save view written in place that calls a macro. The
+# builder types a save view once, so the macro's first expansion is the code
+# that the check reads and the registration runs; its later expansions read
+# the clock.
+checks_root="${negative_root}/save-effect-checks"
+mkdir -p "${checks_root}"
+(
+  cd "${package_root}"
+  "${lix_haxe}" \
+    profiles/hxx-common.hxml \
+    -cp ../build/src \
+    -D wordpress_hx_browser_hxx_catalog=static-block \
+    -cp test/save-effects-fixture/src \
+    -cp test/static-block-fixture/src \
+    -main checks.Main \
+    -D "wordpress_hx_static_block_plan=${checks_root}/static-block-plan.json" \
+    -js "${checks_root}/editor.tsx"
+) >"${checks_root}.txt" 2>&1 || {
+  echo "the save effect checks fixture did not compile" >&2
+  sed -n '1,140p' "${checks_root}.txt" >&2
+  exit 1
+}
+if ! grep -F 'Main.view(props, "first expansion")' "${checks_root}/checks/Main.tsx" >/dev/null \
+  || grep -F 'Date' "${checks_root}/checks/Main.tsx" >/dev/null; then
+  echo "the registered save view is not the code that the effect check read" >&2
+  exit 1
+fi
 
 # DynamicBlock.register: the browser half of a dynamic block. The server
 # render function is declared and checked by WordPress.plugin
