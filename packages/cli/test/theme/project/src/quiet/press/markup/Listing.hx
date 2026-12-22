@@ -4,7 +4,7 @@ package quiet.press.markup;
 final class Listing {
 	public static function render(posts:Array<Summary>, request:Paged):ServerMarkup {
 		return <section class="posts" aria-labelledby="posts-title">
-			<h1 id="posts-title" class="posts__title">All writing</h1>
+			<h1 id="posts-title" class="posts__title">{tr("All writing")}</h1>
 			{Summaries.items(posts)}
 			{request.pagination}
 		</section>;

@@ -293,9 +293,10 @@ class PluginPlanReader {
 				invalid("plugin hook contract " + contract.hookName + " is a filter without the filtered value");
 			}
 		}
+		// A registration of PostTypes.afterSave has no contract here: its arguments are AFTER_SAVE_HOOK_ARGUMENTS.
 		final registered:Array<String> = [];
 		for (hook in plan.hooks) {
-			if (reviewedContract(hook.hookName) == null && registered.indexOf(hook.hookName) < 0) {
+			if (hook.postType == null && reviewedContract(hook.hookName) == null && registered.indexOf(hook.hookName) < 0) {
 				registered.push(hook.hookName);
 			}
 		}
@@ -364,12 +365,13 @@ class PluginPlanReader {
 				invalid("two plugin hook callbacks share one PHP adapter method name");
 			}
 			adapterMethods.set(adapterMethod, callback.identity());
-			checkContract(plan, hook.kind, hook.hookName, callback);
-			// One adapter serves every registration of a callback, so each of its hooks must pass its parameters from the same places.
+			checkContract(plan, hook.kind, hook.hookName, hook.postType, callback);
+			// One adapter serves every registration of a callback, so each of its hooks must pass its parameters from the same
+			// places, and for the posts of the same post type on PostTypes.afterSave, whose adapter checks it.
 			final arguments = [
-				for (argument in plan.hookArguments(hook.hookName, callback))
+				for (argument in plan.hookArguments(hook.hookName, hook.postType, callback))
 					argument.name + ":" + argument.type
-			].join(",");
+			].join(",") + (hook.postType == null ? "" : " of " + hook.postType);
 			final seen = adapterArguments.get(callback.identity());
 			if (seen != null && seen != arguments) {
 				invalid("plugin hook callback " + callback.identity() + " is registered on hooks that pass its parameters from different places");
@@ -430,6 +432,13 @@ class PluginPlanReader {
 			final owner = adapterMethods.get(adapterMethod);
 			if (owner != null && owner != callback.identity()) {
 				invalid(label + " shares one PHP adapter method name with " + owner);
+			}
+			// The adapter of PostTypes.afterSave runs its method only with the WP_Post that wp_after_insert_post passes.
+			if (plan.afterSavePostType(callback) != null) {
+				invalid(label
+					+ " is also a callback of PostTypes.afterSave, whose generated PHP runs it only with the post that "
+					+ PluginPlanRules.AFTER_SAVE_HOOK
+					+ " passes");
 			}
 			adapterMethods.set(adapterMethod, callback.identity());
 		}
@@ -1002,7 +1011,7 @@ class PluginPlanReader {
 		if (plan.routes.length > 0) {
 			// The adapter registers its routes with add_action('rest_api_init', registerRestRoutes, 10, 0):
 			// a Void callback that accepts no arguments must fit the reviewed contract.
-			checkContract(plan, Action, "rest_api_init", {
+			checkContract(plan, Action, "rest_api_init", null, {
 				className: "wordpresshx.WordPress",
 				methodName: "registerRestRoutes",
 				parameters: [],
@@ -1338,7 +1347,33 @@ class PluginPlanReader {
 		return null;
 	}
 
-	static function checkContract(plan:PluginPlan, kind:PluginHookKind, hookName:String, callback:PluginHookCallback):Void {
+	/**
+		Recheck a registration against its hook's contract. A registration of
+		`PostTypes.afterSave`, which has a `postType`, is an action on
+		`wp_after_insert_post` for a post type of the plugin, `post` or
+		`page`, whose callback takes `PluginPlanRules.AFTER_SAVE_HOOK_ARGUMENTS`
+		as the adapter passes them; only it has a post type.
+	**/
+	static function checkContract(plan:PluginPlan, kind:PluginHookKind, hookName:String, postType:Null<String>, callback:PluginHookCallback):Void {
+		if (postType != null) {
+			if (hookName != PluginPlanRules.AFTER_SAVE_HOOK) {
+				invalid("plugin hook "
+					+ hookName
+					+ " names a post type, which only a registration of PostTypes.afterSave on "
+					+ PluginPlanRules.AFTER_SAVE_HOOK
+					+ " does");
+			}
+			if (PluginPlanRules.CORE_POST_TYPE_REFERENCES.indexOf(postType) < 0
+				&& !Lambda.exists(plan.postTypes, declared -> declared.name == postType)) {
+				invalid("plugin hook " + hookName + " runs " + callback.identity() + " for posts of " + postType
+					+ ", which is not a post type of the plugin, post or page");
+			}
+			if (kind != Action) {
+				invalid("plugin hook " + hookName + " of a post type is a " + kind + ", not an action");
+			}
+			checkTakenArguments(callback, hookName, PluginPlanRules.AFTER_SAVE_HOOK_ARGUMENTS);
+			return;
+		}
 		final found = contractRow(plan, hookName);
 		if (found == null) {
 			invalid("plugin hook " + hookName + " has neither a reviewed WordPress contract nor a declared one");
@@ -1350,22 +1385,7 @@ class PluginPlanReader {
 		}
 		final declared = Lambda.find(plan.hookContracts, declared -> declared.hookName == hookName);
 		if (declared != null && PluginPlanRules.laidOut(declared.parameters)) {
-			// PostTypes.saved and PostTypes.restSaved: the callback takes the arguments that are not skipped, in order.
-			final taken = PluginPlanRules.takenArguments(declared.parameters, callback.parameters.length);
-			if (taken.length != callback.parameters.length) {
-				invalid("plugin hook callback " + callback.identity() + " takes more arguments than " + hookName + " passes");
-			}
-			for (index => position in taken) {
-				if (callback.parameters[index].type != PluginPlanRules.takenValue(declared.parameters[position].type)) {
-					invalid("plugin hook callback "
-						+ callback.identity()
-						+ " parameter "
-						+ callback.parameters[index].name + " does not match " + hookName);
-				}
-			}
-			if (callback.returnType != HookVoid) {
-				invalid("plugin hook callback " + callback.identity() + " return type does not match " + hookName);
-			}
+			checkTakenArguments(callback, hookName, declared.parameters);
 			return;
 		}
 		// Settings objects, after the hook's arguments, come from the options.
@@ -1381,6 +1401,29 @@ class PluginPlanReader {
 		// A markup-package filter returns ServerMarkup where WordPress filters a String.
 		final markupForString = callback.returnType == HookMarkup && kind == Filter && contract.result == HookString;
 		if (!markupForString && callback.returnType != valueType(contract.result)) {
+			invalid("plugin hook callback " + callback.identity() + " return type does not match " + hookName);
+		}
+	}
+
+	/**
+		`PostTypes.saved`, `PostTypes.restSaved` and `PostTypes.afterSave`: the
+		callback of an action takes the arguments that are neither skipped nor
+		the `WP_Post` whose type the adapter checks, in order.
+	**/
+	static function checkTakenArguments(callback:PluginHookCallback, hookName:String, arguments:Array<PluginContractParameter>):Void {
+		final taken = PluginPlanRules.takenArguments(arguments, callback.parameters.length);
+		if (taken.length != callback.parameters.length) {
+			invalid("plugin hook callback " + callback.identity() + " takes more arguments than " + hookName + " passes");
+		}
+		for (index => position in taken) {
+			if (callback.parameters[index].type != PluginPlanRules.takenValue(arguments[position].type)) {
+				invalid("plugin hook callback "
+					+ callback.identity()
+					+ " parameter "
+					+ callback.parameters[index].name + " does not match " + hookName);
+			}
+		}
+		if (callback.returnType != HookVoid) {
 			invalid("plugin hook callback " + callback.identity() + " return type does not match " + hookName);
 		}
 	}

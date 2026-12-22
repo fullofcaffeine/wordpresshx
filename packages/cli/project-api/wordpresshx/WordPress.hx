@@ -1506,6 +1506,9 @@ final class PostTypes {
 		a callback here that names its flag `creating` is the error
 		`WPHX7123`.
 
+		For code that should run after every save, from PHP or REST, with
+		the terms and meta written, use `afterSave`.
+
 		It names a hook only as the hook of `Hook.action`: anywhere else it is
 		the error `WPHX7025`.
 	**/
@@ -1541,11 +1544,57 @@ final class PostTypes {
 		opposite of `saved`'s `update`, as in WordPress; a flag named `update`
 		here is the error `WPHX7123`.
 
+		For code that should run after every save, also from PHP, use
+		`afterSave`.
+
 		It names a hook only as the hook of `Hook.action`: anywhere else it is
 		the error `WPHX7025`.
 	**/
 	public static macro function restSaved(?postType:Expr):ExprOf<ActionHook<(postId:Int, creating:Bool) -> Void>> {
 		return WordPress.postTypeRestSavedHook(postType);
+	}
+
+	/**
+		The action that WordPress fires after it saves a post and has written
+		its terms and meta, `wp_after_insert_post`, for the posts of one post
+		type, for `Hook.action`. Use it for code that runs "on save":
+
+		```haxe
+		hooks: [Hook.action(PostTypes.afterSave(Task), Tasks.onSave)] // onSave(postId:Int, update:Bool):Void
+		```
+
+		It runs once for every save, from PHP (`wp_insert_post`,
+		`wp_update_post`, `wp_publish_post`, so also an import, the classic
+		editor, Quick Edit, a scheduled post when it is published, and moving
+		a post to the trash and back) and through the REST API and the block
+		editor, after the post's terms and meta are written: a callback reads
+		the saved post, its meta and its terms, such as with `Posts.find` and
+		`Terms.forPost`. In a REST save it runs after `restSaved`. It also runs
+		for the auto-draft that Add New creates, with `update` false, and for
+		an autosave by the author of an unlocked draft, which updates the
+		draft; every other autosave, and every revision, is a post of the type
+		`revision`, for which it does not run. A REST save that fails on its
+		terms or meta does not run it, and nor does code that calls
+		`wp_insert_post` with `$fire_after_hooks` false and does not call
+		`wp_after_insert_post` itself.
+
+		The post type is a post type class that `postTypes` of
+		`WordPress.plugin` declares, or `Post` or `Page`. WordPress fires the
+		action for every post type and passes the post ID, the `WP_Post`,
+		whether the save updated an existing post, and the post before the
+		save; the generated adapter runs the callback only for a post of this
+		type. The callback takes nothing, the post ID, or the post ID and the
+		flag: `onSave(postId:Int, update:Bool)`, false when the save created
+		the post, as for `saved`; a flag named `creating` is the error
+		`WPHX7123`. A method on it cannot also be a lifecycle callback, or be
+		registered on another hook or post type (`WPHX7122`).
+		It cannot take the post before the save yet (`wordpresshx-khj.1.31`).
+
+		It names a hook only as the hook of `Hook.action`: anywhere else it is
+		the error `WPHX7025`.
+	**/
+	public static macro function afterSave(?postType:Expr):ExprOf<ActionHook<(postId:Int, update:Bool) -> Void>> {
+		return WordPress.postTypeAfterSaveHook(postType);
 	}
 
 	/**
@@ -1734,12 +1783,21 @@ private typedef HookContract = {
 
 	/**
 		Every argument WordPress passes, as the plan records it, when not all
-		of them are `arguments`: `PostTypes.saved` and `PostTypes.restSaved`,
-		whose hooks pass a `WP_Post` and a `WP_REST_Request` among the values
-		a callback takes (`ContractSkipped`, `ContractPostId`). Null when
-		`arguments` are all the arguments.
+		of them are `arguments`: `PostTypes.saved`, `PostTypes.restSaved` and
+		`PostTypes.afterSave`, whose hooks pass a `WP_Post`, a
+		`WP_REST_Request` and the post before the save among the values a
+		callback takes (`ContractSkipped`, `ContractPostId`,
+		`ContractPostOfType`). Null when `arguments` are all the arguments.
 	**/
 	final ?layout:Array<PluginContractParameter>;
+
+	/**
+		The post type of `PostTypes.afterSave(postType)`, whose hook,
+		`wp_after_insert_post`, runs for every post type: the registration
+		records it (`PluginHook.postType`), and the plan holds no contract for
+		it. Null for every other hook.
+	**/
+	final ?postType:String;
 }
 
 /** A hook reference: a static field of type `ActionHook` or `FilterHook`, initialized with a literal hook name. */
@@ -5359,6 +5417,7 @@ final class WordPress {
 				refuseSameMethodName("`" + owner + "` and the lifecycle callback `" + qualified(callback.value) + "`", owner, qualified(callback.value),
 					callback.position);
 			}
+			refuseLifecycleAfterSave(options, callback);
 			owners.set(name, qualified(callback.value));
 			positions.set(name, callback.position);
 		}
@@ -6628,6 +6687,14 @@ final class WordPress {
 		return savedHookOutside(postType, "PostTypes.restSaved", macro(null : wordpresshx.WordPress.ActionHook<(postId:Int, creating:Bool) -> Void>));
 	}
 
+	/**
+		`PostTypes.afterSave(postType)` outside the hook of `Hook.action`: a
+		hook reference in a display request, and an error in a build.
+	**/
+	public static function postTypeAfterSaveHook(postType:Null<Expr>):Expr {
+		return savedHookOutside(postType, "PostTypes.afterSave", macro(null : wordpresshx.WordPress.ActionHook<(postId:Int, update:Bool) -> Void>));
+	}
+
 	static function savedHookOutside(postType:Null<Expr>, call:String, placeholder:Expr):Expr {
 		if (isDisplayRequest()) {
 			return displayed([
@@ -6639,9 +6706,10 @@ final class WordPress {
 	}
 
 	/**
-		The contract of `PostTypes.saved(postType)` or
-		`PostTypes.restSaved(postType)` written as the hook of `Hook.action`,
-		or null for another hook expression.
+		The contract of `PostTypes.saved(postType)`,
+		`PostTypes.restSaved(postType)` or `PostTypes.afterSave(postType)`
+		written as the hook of `Hook.action`, or null for another hook
+		expression.
 
 		`PostTypes.saved` is the action `save_post_<name>`, which WordPress
 		fires with the post ID, the `WP_Post` and whether the save updated a
@@ -6654,10 +6722,17 @@ final class WordPress {
 		has written the request's terms and meta; a callback takes the post's
 		ID, which the adapter reads from the `WP_Post`, and, optionally, that
 		flag.
+
+		`PostTypes.afterSave` is the action `wp_after_insert_post`, which
+		WordPress fires for every post type with the post ID, the `WP_Post`,
+		whether the save updated a post and the post before the save, after
+		the post's terms and meta are written; a callback takes the post ID
+		and, optionally, that flag. The registration records the post type,
+		and the adapter receives the `WP_Post` to skip a post of another type.
 	**/
 	static function savedHookContract(expression:Expr):Null<HookContract> {
 		final call = switch expression.expr {
-			case ECall({expr: EField(owner, field = "saved" | "restSaved")}, arguments): {owner: owner, field: field, arguments: arguments};
+			case ECall({expr: EField(owner, field = "saved" | "restSaved" | "afterSave")}, arguments): {owner: owner, field: field, arguments: arguments};
 			case _: return null;
 		};
 		final label = "PostTypes." + call.field;
@@ -6683,19 +6758,24 @@ final class WordPress {
 		// One declaration per post type, however its reference is written: `recordContract` refuses two that differ.
 		final declared = Lambda.find(declaredPostTypes, postType -> postType.name == name);
 		final reference = declared == null ? upperFirst(name) : simpleName(declared.className);
-		final saved = call.field == "saved";
-		return {name: (saved ? PluginPlanRules.SAVED_HOOK_PREFIX : PluginPlanRules.REST_SAVED_HOOK_PREFIX) + name,
+		final rest = call.field == "restSaved";
+		final after = call.field == "afterSave";
+		return {name: after ? PluginPlanRules.AFTER_SAVE_HOOK : (rest ? PluginPlanRules.REST_SAVED_HOOK_PREFIX : PluginPlanRules.SAVED_HOOK_PREFIX) + name,
 			isFilter: false,
 			arguments: [
-				{name: "postId", t: Context.getType("Int")},
-				{name: saved ? "update" : "creating", t: Context.getType("Bool")}
+				{
+					name: "postId",
+					t: Context.getType("Int")
+				},
+				{name: rest ? "creating" : "update", t: Context.getType("Bool")}
 			],
 			result: Context.getType("Void"),
 			declaration: label
 			+ "("
 			+ reference
 			+ ")",
-			layout: saved ? PluginPlanRules.SAVED_HOOK_ARGUMENTS : PluginPlanRules.REST_SAVED_HOOK_ARGUMENTS
+			layout: after ? PluginPlanRules.AFTER_SAVE_HOOK_ARGUMENTS : rest ? PluginPlanRules.REST_SAVED_HOOK_ARGUMENTS : PluginPlanRules.SAVED_HOOK_ARGUMENTS,
+			postType: after ? name : null
 		};
 	}
 
@@ -8473,7 +8553,8 @@ final class WordPress {
 				label, contract.isFilter ? "Hook.filter" : "Hook.action", hook.pos);
 		}
 		final declaration = contract.declaration;
-		if (declaration != null) {
+		// PostTypes.afterSave names wp_after_insert_post for one post type: the registration records it, and no contract.
+		if (declaration != null && contract.postType == null) {
 			recordContract(contract, declaration, hook.pos);
 		}
 		final resolvedPriority = priority == null || isNullLiteral(priority) ? 10 : constantPriority(priority);
@@ -8481,12 +8562,17 @@ final class WordPress {
 			kind: isFilter ? Filter : Action,
 			hookName: contract.name,
 			priority: resolvedPriority,
-			callback: staticCallback(callback, contract, label)
+			callback: staticCallback(callback, contract, label),
+			postType: contract.postType
 		};
 		for (collectedHook in hooks) {
 			final existing = collectedHook.value;
 			final sameCallback = qualified(existing.callback) == qualified(registration.callback);
-			if (sameCallback && existing.hookName == registration.hookName && existing.priority == registration.priority) {
+			// A callback on PostTypes.afterSave of two post types gets the report of its adapter below, which suggests a second method.
+			if (sameCallback
+				&& existing.hookName == registration.hookName
+				&& existing.priority == registration.priority
+				&& existing.postType == registration.postType) {
 				PluginErrors.DuplicateRegistration.fail("`" + qualified(registration.callback) + "` is already registered on `" + registration.hookName
 					+ "` at priority `" + registration.priority + "`; WordPress keeps one entry per callback and priority",
 					qualified(registration.callback), position);
@@ -8510,28 +8596,97 @@ final class WordPress {
 	}
 
 	/**
+		Refuse a lifecycle callback that is also a callback of
+		`PostTypes.afterSave` (`WPHX7122`): their one adapter runs the method
+		only with the `WP_Post` that `wp_after_insert_post` passes, and
+		WordPress passes an activation or deactivation callback only whether
+		it is network-wide, and uninstall.php nothing, so it would never run.
+	**/
+	static function refuseLifecycleAfterSave(options:CollectedOptions, callback:Collected<PluginHookCallback>):Void {
+		final hook = Lambda.find(options.hooks, hook -> qualified(hook.value.callback) == qualified(callback.value)
+			&& hook.value.postType != null);
+		final postType = hook == null ? null : hook.value.postType;
+		if (postType == null) {
+			return;
+		}
+		final declaration = afterSaveDeclaration(postType);
+		final lifecycle = options.lifecycle;
+		final option = lifecycle.activate == callback.value ? "onActivate" : lifecycle.deactivate == callback.value ? "onDeactivate" : "onUninstall";
+		final owner = simpleName(callback.value.className);
+		final parameters = callback.value.parameters;
+		final signature = [for (parameter in parameters) parameter.name + ":" + parameter.type].join(", ");
+		final passed = [for (parameter in parameters) parameter.name].join(", ");
+		final method = owner + "." + callback.value.methodName;
+		final problem = "`"
+			+ qualified(callback.value)
+			+ "` is the `"
+			+ option
+			+ "` callback and registered on `"
+			+ declaration
+			+ "`; the generated plugin calls each method in one way, and on `PostTypes.afterSave` it runs the method only with the post that `"
+			+ PluginPlanRules.AFTER_SAVE_HOOK
+			+ "` passes";
+		PluginErrors.CallbackArgumentsDiffer.fail(problem, declaration,
+			"`" + method + "AfterSave(" + signature + ")`, that calls `" + method + "(" + passed + ")`", callback.position);
+	}
+
+	/**
+		A hook as a report names it: its declaration, such as
+		`PostTypes.saved(Task)`, a generated core contract as an author writes
+		it, `CoreHooks.<field>`, or the name of a reviewed hook.
+	**/
+	static function shownHook(contract:HookContract):String {
+		final declaration = contract.declaration;
+		if (declaration == null) {
+			return contract.name;
+		}
+		return StringTools.startsWith(declaration, "wordpresshx.CoreHooks.") ? declaration.substr("wordpresshx.".length) : declaration;
+	}
+
+	/** `PostTypes.afterSave(<reference>)` for a post type name, as a report shows it: the class of a plugin post type, or `Post` or `Page`. */
+	static function afterSaveDeclaration(postType:String):String {
+		final declared = Lambda.find(declaredPostTypes, declared -> declared.name == postType);
+		return "PostTypes.afterSave(" + (declared == null ? upperFirst(postType) : simpleName(declared.className)) + ")";
+	}
+
+	/**
 		The error for a callback registered on a hook that passes its
-		parameters from other places than its first hook does (`WPHX7122`),
+		parameters from other places than its first hook does, or on
+		`PostTypes.afterSave` with another hook or post type (`WPHX7122`),
 		with a second method to register in its place: it takes the
 		parameters that the second hook passes and calls the callback, with
-		the flag inverted between `PostTypes.saved`'s `update` and
-		`PostTypes.restSaved`'s `creating`.
+		the flag inverted between `update` (`PostTypes.saved`,
+		`PostTypes.afterSave`) and `PostTypes.restSaved`'s `creating`.
 	**/
 	static function refuseArgumentsDiffer(callback:PluginHookCallback, first:HookContract, firstKey:String, second:HookContract, secondKey:String,
 			position:Position):Void {
-		final shown = (contract:HookContract) -> contract.declaration != null ? contract.declaration : contract.name;
+		final shown = shownHook;
 		final postId = (key:String) -> StringTools.contains(key, "WP_Post");
-		final forms = postId(firstKey) != postId(secondKey) ? "pass the post in different forms ("
-			+ (postId(firstKey) ? "a `WP_Post`, an ID" : "an ID, a `WP_Post`")
-			+ ")" : "pass its parameters from different places ("
-			+ firstKey
-			+ "; "
-			+ secondKey
-			+ ")";
+		final forms = if (postId(firstKey) != postId(secondKey)) {
+			", which pass the post in different forms (" + (postId(firstKey) ? "a `WP_Post`, an ID" : "an ID, a `WP_Post`") + ")";
+		} else if (first.postType != second.postType) {
+			"; the generated plugin calls each method in one way, and on `PostTypes.afterSave` it runs the method only for posts of one type";
+		} else {
+			", which pass its parameters from different places (" + firstKey + "; " + secondKey + ")";
+		};
 		final taken = callback.parameters.length;
 		final owner = simpleName(callback.className);
-		final suffix = second.layout == PluginPlanRules.REST_SAVED_HOOK_ARGUMENTS ? "AfterRest" : second.layout == PluginPlanRules.SAVED_HOOK_ARGUMENTS ? "AfterSave" : "Again";
-		final inverted = first.layout != null && second.layout != null && first.layout != second.layout;
+		final secondType = second.postType;
+		// On PostTypes.afterSave of a second post type, the method is named after the type, as `Post` in `PostTypes.afterSave(Post)`.
+		final suffix = if (second.layout == PluginPlanRules.REST_SAVED_HOOK_ARGUMENTS) {
+			"AfterRest";
+		} else if (second.layout == PluginPlanRules.SAVED_HOOK_ARGUMENTS) {
+			"Saved";
+		} else if (secondType != null && first.postType != null) {
+			final declaration = afterSaveDeclaration(secondType);
+			"For" + declaration.substring("PostTypes.afterSave(".length, declaration.length - 1);
+		} else if (secondType != null) {
+			"AfterSave";
+		} else {
+			"Again";
+		};
+		// The flags of PostTypes.saved and PostTypes.afterSave are `update`, and PostTypes.restSaved's is `creating`, its opposite.
+		final inverted = first.layout != null && second.layout != null && taken > 1 && first.arguments[1].name != second.arguments[1].name;
 		final signature = [
 			for (index in 0...taken)
 				second.arguments[index].name + ":" + PluginError.typeText(second.arguments[index].t)
@@ -8540,20 +8695,21 @@ final class WordPress {
 			for (index in 0...taken)
 				(inverted && index == 1 ? "!" : "") + second.arguments[index].name
 		].join(", ");
-		PluginErrors.CallbackArgumentsDiffer.fail("`" + qualified(callback) + "` is registered on `" + shown(first) + "` and `" + shown(second)
-			+ "`, which " + forms, shown(second),
-			"`" + owner + "." + callback.methodName + suffix + "(" + signature + ")`, that calls `" + owner + "."
-			+ callback.methodName + "(" + passed + ")`",
-			position);
+		final registered = "`" + qualified(callback) + "` is registered on `" + shown(first) + "` and `" + shown(second) + "`";
+		final method = "`" + owner + "." + callback.methodName + suffix + "(" + signature + ")`";
+		PluginErrors.CallbackArgumentsDiffer.fail(registered + forms, shown(second),
+			method + ", that calls `" + owner + "." + callback.methodName + "(" + passed + ")`", position);
 	}
 
 	/**
 		Where a hook passes a callback's parameters, as a report shows it,
 		such as `postId as argument 1, update as argument 3`: the place of
 		each, from 1, and whether the parameter is the ID of the `WP_Post`
-		there. A hook passes most callbacks their parameters as its first
-		arguments; `PostTypes.saved` and `PostTypes.restSaved` pass them
-		around arguments that no callback takes.
+		there; for `PostTypes.afterSave`, also the post type whose posts alone
+		the adapter passes on. A hook passes most callbacks their parameters
+		as its first arguments; `PostTypes.saved`, `PostTypes.restSaved` and
+		`PostTypes.afterSave` pass them around arguments that no callback
+		takes.
 	**/
 	static function adapterArguments(contract:HookContract, parameters:Array<PluginHookParameter>):String {
 		final layout = contract.layout;
@@ -8564,10 +8720,12 @@ final class WordPress {
 			].join(", ");
 		}
 		final taken = PluginPlanRules.takenArguments(layout, parameters.length);
-		return [
+		final places = [
 			for (index => position in taken)
 				parameters[index].name + (layout[position].type == ContractPostId ? " as the ID of the WP_Post in argument " : " as argument ") + (position + 1)
 		].join(", ");
+		final postType = contract.postType;
+		return postType == null ? places : places + " for posts of " + postType;
 	}
 
 	/** A route to show in a fix. */
@@ -12024,7 +12182,7 @@ final class WordPress {
 				+ "`: `"
 				+ contractSignature(contract)
 				+ "`";
-			// PostTypes.saved and PostTypes.restSaved: WordPress passes more arguments than a callback can take.
+			// PostTypes.saved, PostTypes.restSaved and PostTypes.afterSave: WordPress passes more arguments than a callback can take.
 			final most = contract.layout != null
 				&& declaration != null ? "a callback of `"
 				+ declaration
@@ -12057,13 +12215,16 @@ final class WordPress {
 					StringTools.replace(argument.name, "_", "").toLowerCase(), position);
 			}
 			final type = nativeType(argument.t, type -> parameter + " has type `" + type + "`", display, position);
-			// PostTypes.saved passes `update`, true for an update, and PostTypes.restSaved `creating`, true for a create.
+			// PostTypes.saved and PostTypes.afterSave pass `update`, true for an update, and PostTypes.restSaved `creating`, true for a create.
 			final opposite = expected.name == "update" ? "creating" : expected.name == "creating" ? "update" : null;
 			final declaration = contract.declaration;
 			if (contract.layout != null && opposite != null && argument.name == opposite && declaration != null) {
 				final call = declaration.substr(0, declaration.indexOf("("));
+				final owners = opposite == "creating" ? "`PostTypes.restSaved`" : "`PostTypes.saved` and `PostTypes.afterSave`";
 				PluginErrors.FlagNamedOpposite.fail(parameter
-					+ " has the name of the other save action's flag, but `"
+					+ " has the name of the flag of "
+					+ owners
+					+ ", but `"
 					+ declaration
 					+ "` passes `"
 					+ expected.name
@@ -12078,7 +12239,7 @@ final class WordPress {
 					position);
 			}
 			if (!Context.unify(expected.t, argument.t)) {
-				// PostTypes.saved and PostTypes.restSaved: WordPress passes an argument that no callback takes before the flag.
+				// PostTypes.saved, PostTypes.restSaved and PostTypes.afterSave: WordPress passes an argument that no callback takes before the flag.
 				final layout = contract.layout;
 				final place = layout == null ? index + 1 : PluginPlanRules.takenArguments(layout, index + 1)[index] + 1;
 				PluginErrors.ParameterTypeDiffers.fail(parameter + " has type `" + type + "`, but `" + contract.name + "` passes `" + expected.name + ":"

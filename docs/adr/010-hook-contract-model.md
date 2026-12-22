@@ -605,6 +605,73 @@ request's meta and terms already written; `saved` for `wp_insert_post` and
 `wp_update_post` from PHP and no `restSaved`; and refuses rewritten plans that
 change these contracts or their callbacks.
 
+## Amendment 2026-12-21: the action after every save of a post type
+
+Context. Most "on save" code wants the post as it is after the save, with
+its terms and meta. `save_post_<type>` (`PostTypes.saved`) runs inside
+`wp_insert_post`, before the REST posts controller writes a request's terms
+and meta, and `rest_after_insert_<type>` (`PostTypes.restSaved`) runs only
+for a REST save. WordPress 7.0 fires `wp_after_insert_post` once for each
+save, after both: `wp_insert_post` and `wp_update_post` call
+`wp_after_insert_post()` unless `$fire_after_hooks` is false, and the REST
+posts controller and `get_default_post_to_edit()` pass false and call it
+themselves after their terms, meta and post format; `wp_publish_post` calls
+it too. It passes `$post_id, WP_Post $post, bool $update, null|WP_Post
+$post_before`, for every post type: there is no per-type form.
+
+Decision:
+
+- `PostTypes.afterSave(Task)` names `wp_after_insert_post` for one post
+  type, a class of `postTypes`, `Post` or `Page`. Its callback takes `()`,
+  `(postId:Int)` or `(postId:Int, update:Bool)`; `update` keeps WordPress's
+  meaning and name, as on `saved`.
+- The registration records the post type (`PluginHook.postType`); every
+  other registration records null. The plan holds no contract for it, since
+  contracts are one per hook name and `wp_after_insert_post` may also have
+  the generated `CoreHooks` contract for a registration of every post type.
+  Its arguments are fixed: `postId:Int, post:PostOfType, update:Bool,
+  postBefore:Skipped`.
+- The adapter always receives the `WP_Post` (`accepted_args` at least 2) and
+  returns without a report when its `post_type` is not the registration's;
+  a value other than a `WP_Post` there is a mismatch, reported as for any
+  argument. So a revision, which WordPress saves on this action during an
+  update (`wp_save_post_revision_on_insert`, priority 9), and an autosave of
+  a published post, both of the type `revision`, do not run the callback.
+- `wphx` accepts a post type only on `wp_after_insert_post`, for a post type
+  of the plugin, `post` or `page`. One adapter serves each callback, so a
+  callback registered for two post types, on `afterSave` and another hook,
+  or on `afterSave` and as a lifecycle callback (which WordPress calls
+  without the post), is the compile error `WPHX7122`, which suggests a
+  second method.
+- The post before the save is not offered. It is a `WP_Post` whose fields
+  are the old ones but whose meta and terms, read through it, are the new
+  ones; a typed form waits for object arguments (`wordpresshx-khj.1.31`).
+
+The contracts and generated PHP of every other hook do not change; the plan
+schema is `wordpress-hx.plugin-plan.v24`, which adds `postType` to each hook
+registration.
+
+Evidence: `packages/cli/scripts/test-project-api.py` (the compile errors;
+the plan of a fixture with `afterSave` of a plugin type and of `Post`, with
+no contract from `afterSave`, beside a `CoreHooks.wpAfterInsertPost`
+registration that records its own; the generated adapters compared with a reviewed copy and run
+against stand-ins on PHP 7.4 and 8.4, where a post of another type and a
+revision are skipped without a report and a plain object, a text flag and a
+missing `WP_Post` are reported) and `scripts/scaffold/test-plugin-content.py`,
+which in WordPress 7.0 reads `accepted_args` 3 on `wp_after_insert_post` for
+the callbacks with the flag, 2 for one without parameters and 1 for the
+`CoreHooks` contract next to them, and nothing on the per-type actions; sees
+one run per REST create and update and
+per `wp_insert_post` and `wp_update_post` from PHP, with `update` false, then
+true, after the request's terms and meta; a run for the auto-draft of Add
+New; no run of a task callback for a core post, from REST or PHP; one run of
+a `PostTypes.afterSave(Post)` callback, and two of the `CoreHooks` one, for a
+REST update of a post that also saves a revision; and refuses rewritten plans
+that give a registration a post type that is not the plugin's, `post` or
+`page`, put a post type on another hook, drop it, turn the registration into
+a filter, register one callback for two post types or as the activation
+callback, or put `PostOfType` in a contract.
+
 ## Follow-up beads
 
 - `wordpresshx-sdk-050`: prove same-priority registration order in WordPress

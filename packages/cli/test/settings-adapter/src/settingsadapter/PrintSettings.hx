@@ -157,13 +157,15 @@ final class PrintSettings {
 					kind: Filter,
 					hookName: "the_title",
 					priority: 10,
-					callback: sign
+					callback: sign,
+					postType: null
 				},
 				{
 					kind: Action,
 					hookName: "admin_menu",
 					priority: 10,
-					callback: announce
+					callback: announce,
+					postType: null
 				}
 			],
 			routes: [],

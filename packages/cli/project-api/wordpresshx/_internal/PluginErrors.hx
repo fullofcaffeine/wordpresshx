@@ -336,11 +336,11 @@ final class PluginErrors {
 		"Pass the public static method that WordPress calls as the second argument, such as `{example}`");
 
 	public static final CallbackArgumentsDiffer = entry2("WPHX7122",
-		"A callback is registered on two hooks that pass its parameters from different places, and the generated plugin calls each method in one way",
+		"A callback is registered on two hooks that pass its parameters from different places, or on `PostTypes.afterSave` and another hook, post type or lifecycle option, and the generated plugin calls each method in one way",
 		"Register a second method on `{hook}`, such as {method}");
 
 	public static final FlagNamedOpposite = entry2("WPHX7123",
-		"A callback of `PostTypes.saved` names its flag `creating`, or one of `PostTypes.restSaved` names it `update`, the flag of the other action, which means the opposite",
+		"A callback of `PostTypes.saved` or `PostTypes.afterSave` names its flag `creating`, or one of `PostTypes.restSaved` names it `update`, the flag of the other actions, which means the opposite",
 		"Rename `{name}` to {flag}");
 
 	// WPHX72nn: REST routes.
@@ -805,6 +805,9 @@ final class PluginErrors {
 
 	public static final TranslatedSaveView = entry0("WPHX7864", "A static block's save view translates its text",
 		"Make the text the default of a block attribute, and print that attribute in the save view");
+
+	public static final TranslatedMarkupValue = entry2("WPHX7865", "A value in a translated text is HTML or a URL",
+		"Print `{value}` in the markup outside the translated text, such as `{example}`");
 
 	// WPHX79nn: the program that wphx test runs.
 	public static final TestTypeNotClass = entry1("WPHX7901", "A test module's main type is not a class",

@@ -22,6 +22,7 @@
       },
       "hook": "admin_init",
       "kind": "action",
+      "postType": null,
       "priority": 10
     },
     {
@@ -49,6 +50,7 @@
       },
       "hook": "the_title",
       "kind": "filter",
+      "postType": null,
       "priority": 10
     },
     {
@@ -71,6 +73,7 @@
       },
       "hook": "admin_menu",
       "kind": "action",
+      "postType": null,
       "priority": 10
     },
     {
@@ -98,6 +101,7 @@
       },
       "hook": "the_title",
       "kind": "filter",
+      "postType": null,
       "priority": 10
     }
   ],
@@ -158,7 +162,7 @@
       }
     }
   ],
-  "schema": "wordpress-hx.plugin-plan.v23",
+  "schema": "wordpress-hx.plugin-plan.v24",
   "settingsPages": [
     {
       "capability": "manage_options",
