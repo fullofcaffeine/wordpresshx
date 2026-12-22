@@ -191,10 +191,11 @@ class PhpTypedAstLowerer {
 			Context.error("reflaxe.php instance layout does not yet support inheritance or interfaces", classType.pos);
 		}
 		final members:Array<PhpLoweredMember> = [];
+		var constructorData:Null<ClassFuncData> = null;
 		if (classType.constructor != null) {
 			final constructor = classType.constructor.get();
 			rejectUntypedCode(constructor);
-			final constructorData = constructor.findFuncData(classType, false);
+			constructorData = constructor.findFuncData(classType, false);
 			if (constructorData == null) {
 				Context.error("reflaxe.php application constructor has no typed function data", constructor.pos);
 			} else {
@@ -202,6 +203,10 @@ class PhpTypedAstLowerer {
 			}
 		}
 		lowerFields(classType, classType.fields.get(), false, members);
+		// After the fields, so that a field no constructor can set, such as a getter, is reported itself.
+		if (constructorData != null) {
+			requireFieldsSet(constructorData);
+		}
 		lowerFields(classType, classType.statics.get(), true, members);
 		requireCaseDistinctMethodNames(classType.fields.get().concat(classType.statics.get()));
 		loweredMembers.set(classKey(classType), members);
@@ -539,9 +544,6 @@ class PhpTypedAstLowerer {
 			return unreachableMethod(functionData);
 		}
 		rejectEnumImplementationUse(functionData.expr);
-		if (isConstructor) {
-			requireFieldsSet(functionData);
-		}
 		methodLocalNames = [];
 		methodTryCount = 0;
 		methodNames = [];
@@ -572,17 +574,17 @@ class PhpTypedAstLowerer {
 		one in PHP is a fatal error.
 	**/
 	static function requireFieldsSet(functionData:ClassFuncData):Void {
-		final declared = functionData.classType.fields.get().filter(field -> field.kind.match(FVar(_, _)));
-		final fields = declared.map(field -> field.name);
-		// Haxe sets a field that has an initializer before the constructor's own code; lowerProperty refuses it.
-		final initialized = declared.filter(field -> field.hasDefaultValue()).map(field -> field.name);
-		final set = fieldsSetAfter(functionData.expr, initialized, fields);
+		final fields = [
+			for (field in functionData.classType.fields.get())
+				if (field.kind.match(FVar(_, _))) field.name
+		];
+		final set = fieldsSetAfter(functionData.expr, [], fields);
 		if (set.length < fields.length) {
 			Context.error(FIELDS_NOT_SET, functionData.field.pos);
 		}
 	}
 
-	static inline final FIELDS_NOT_SET = "reflaxe.php needs every field of an object to have its value before the constructor reads it, calls a method of the object, or returns; set all the fields first";
+	static inline final FIELDS_NOT_SET = "reflaxe.php needs every field of an object to have its value before the constructor reads it, calls a method of the object, or returns; set all the fields first, and make a method that computes a field static";
 
 	/** The fields that surely have a value after `code`, when those in `set` have one before it. **/
 	static function fieldsSetAfter(code:TypedExpr, set:Array<String>, fields:Array<String>):Array<String> {

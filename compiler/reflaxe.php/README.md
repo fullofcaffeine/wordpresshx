@@ -88,7 +88,8 @@ The current admitted surface is deliberately bounded:
   a constructor parameter that is not a required `String`, two parameters with
   one name, and a constructor that reads a field, calls a method of the object,
   or returns before every field has its value (null in Haxe, a fatal error in
-  PHP). An unused call of an `inline` method is refused when Haxe leaves a value
+  PHP). A method that computes a field's value must therefore be static. An
+  unused call of an `inline` method is refused when Haxe leaves a value
   in its place, such as `count + 1`;
 - a text-building slice: `condition ? a : b` (or
   `if`/`else` used as a value) between two Strings lowers to a parenthesized
