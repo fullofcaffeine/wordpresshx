@@ -180,8 +180,10 @@ def git_paths(*arguments: str) -> list[str]:
 
 def npm_audit(lock: str) -> tuple[int, str]:
     # --include=dev overrides an omit=dev from NODE_ENV or an .npmrc. The
-    # registry is npm's own because a mirror may not serve advisories.
-    command = ["npm", "audit", "--json", "--include=dev", "--registry=https://registry.npmjs.org/"]
+    # registry is npm's own because a mirror may not serve advisories. When npm
+    # is set to be offline it asks nobody and reports no vulnerabilities.
+    options = ["--include=dev", "--offline=false", "--registry=https://registry.npmjs.org/"]
+    command = ["npm", "audit", "--json", *options]
     try:
         result = subprocess.run(
             command, cwd=(ROOT / lock).parent, text=True, stdout=subprocess.PIPE, timeout=AUDIT_SECONDS
@@ -198,7 +200,13 @@ def main() -> None:
 
     errors: list[str] = []
     warnings: list[str] = []
-    locks = [path for path in git_paths("ls-files") if Path(path).name == "package-lock.json"]
+    committed = git_paths("ls-files")
+    locks = [path for path in committed if Path(path).name == "package-lock.json"]
+    errors += [
+        f"{path}: npm reads this file instead of package-lock.json, so its audit would check the wrong packages"
+        for path in committed
+        if Path(path).name == "npm-shrinkwrap.json"
+    ]
     try:
         accepted = accepted_entries((ROOT / REVIEWED).read_text(encoding="utf-8"))
     except AuditError as error:

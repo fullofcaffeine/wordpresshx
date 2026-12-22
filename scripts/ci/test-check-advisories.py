@@ -16,6 +16,7 @@ import copy
 import importlib.util
 import io
 import json
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -59,6 +60,12 @@ def verdict(document: str, lock: str = HXX) -> tuple[list[str], list[str]]:
 class Decision(unittest.TestCase):
     def test_reads_only_the_high_advisory(self) -> None:
         self.assertEqual(set(check.blocking_findings(HXX, DEV_LOCK, 1, RECORDED)), {PARSE5})
+
+    def test_critical_counts_too(self) -> None:
+        report = json.loads(RECORDED)
+        report["vulnerabilities"]["parse5"]["via"][0]["severity"] = "critical"
+        findings = check.blocking_findings(HXX, DEV_LOCK, 1, json.dumps(report))
+        self.assertEqual([finding.severity for finding in findings.values()], ["critical"])
 
     def test_accepted_passes(self) -> None:
         self.assertEqual(verdict(section(HXX, ROW)), ([], []))
@@ -109,6 +116,11 @@ class UnusableAnswer(unittest.TestCase):
         with self.assertRaisesRegex(check.AuditError, "ECONNREFUSED"):
             check.blocking_findings(HXX, DEV_LOCK, 1, REGISTRY_ERROR)
 
+    def test_timeout(self) -> None:
+        stalled = mock.Mock(side_effect=subprocess.TimeoutExpired("npm", 1))
+        with mock.patch.object(check.subprocess, "run", stalled), self.assertRaisesRegex(check.AuditError, "no answer"):
+            check.npm_audit(HXX)
+
     def test_unreadable_output(self) -> None:
         for output in ("", "<html>502</html>", "[]", "null", "{}", RECORDED[:500]):
             with self.subTest(output=output[:20]):
@@ -142,7 +154,14 @@ class Document(unittest.TestCase):
 class Run(unittest.TestCase):
     """main() with npm replaced: its exit status and what it prints."""
 
-    def run_main(self, output: str, *arguments: str, changed: tuple[str, ...] = ()) -> tuple[int, str, list[str]]:
+    def run_main(
+        self,
+        output: str,
+        *arguments: str,
+        changed: tuple[str, ...] = (),
+        accepted: dict[str, set[tuple[str, str]]] | None = None,
+        committed: tuple[str, ...] = (HXX, "README.md"),
+    ) -> tuple[int, str, list[str]]:
         audited: list[str] = []
 
         def npm_audit(lock: str) -> tuple[int, str]:
@@ -150,11 +169,11 @@ class Run(unittest.TestCase):
             return 1, output
 
         def git_paths(command: str, *_: str) -> list[str]:
-            return [HXX, "README.md"] if command == "ls-files" else list(changed)
+            return list(committed) if command == "ls-files" else list(changed)
 
         printed = io.StringIO()
         with mock.patch.object(check, "npm_audit", npm_audit), mock.patch.object(check, "git_paths", git_paths):
-            with mock.patch.object(check, "accepted_entries", lambda _: {}), mock.patch("sys.argv", ["check", *arguments]):
+            with mock.patch.object(check, "accepted_entries", lambda _: accepted or {}), mock.patch("sys.argv", ["check", *arguments]):
                 with contextlib.redirect_stdout(printed), self.assertRaises(SystemExit) as stopped:
                     check.main()
         return stopped.exception.code, printed.getvalue(), audited
@@ -166,6 +185,24 @@ class Run(unittest.TestCase):
         status, printed, _ = self.run_main(REGISTRY_ERROR)
         self.assertEqual(status, 1)
         self.assertIn("ECONNREFUSED", printed)
+
+    def test_acceptance_counts_for_its_lock_file(self) -> None:
+        self.assertEqual(self.run_main(RECORDED, accepted={HXX: {PARSE5}})[0], 0)
+        both = {"accepted": {BUILD: {PARSE5}}, "committed": (HXX, BUILD)}
+        with mock.patch.object(Path, "read_text", lambda *_, **__: DEV_LOCK):
+            status, printed, _ = self.run_main(RECORDED, **both)
+        self.assertEqual((status, printed.count("::error::")), (1, 1))
+
+    def test_stale_entry_does_not_fail(self) -> None:
+        stale = {HXX: {PARSE5, ("zod", "GHSA-mrhx-c7xc-m3w5")}}
+        status, printed, _ = self.run_main(RECORDED, accepted=stale)
+        self.assertEqual((status, printed.count("::warning::")), (0, 1))
+
+    def test_lock_files_npm_would_not_audit(self) -> None:
+        accepted = {HXX: {PARSE5}}
+        self.assertEqual(self.run_main(RECORDED, accepted={**accepted, "gone/package-lock.json": set()})[0], 1)
+        shrinkwrap = (HXX, HXX.replace("package-lock", "npm-shrinkwrap"))
+        self.assertEqual(self.run_main(RECORDED, accepted=accepted, committed=shrinkwrap)[0], 1)
 
     def test_pull_request_scope(self) -> None:
         since = ("--changed-since", "HEAD^1")

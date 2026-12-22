@@ -70,7 +70,7 @@ The generated adapters check types, not lengths: a plugin that must limit a text
 
 CI scans the full Git history for secrets. It also checks dependencies against known advisories:
 
-- npm: `scripts/ci/check-advisories.py` runs `npm audit` on every committed `package-lock.json` and fails on a high or critical advisory that [the reviewed list](docs/security/wp70-build-tool-advisories.md) does not accept for that lock file and package. A pull request audits the lock files it changes; a run on `main` audits all of them. There is no scheduled run, so a new advisory goes unnoticed while `main` is quiet.
+- npm: `scripts/ci/check-advisories.py` runs `npm audit` on every committed `package-lock.json` and fails on a high or critical advisory that [the reviewed list](docs/security/wp70-build-tool-advisories.md) does not accept for that lock file and package. A pull request audits the lock files it changes, or all of them when it changes that list or the script; a run on `main` audits all of them. There is no scheduled run, so a new advisory goes unnoticed while `main` is quiet.
 - Composer: `scripts/php-quality/install.sh`, which CI runs on `main` and in every pull request that changes a lock file, runs `composer audit` on the one lock file, `tooling/php-quality/composer.lock`, and fails when it reports a vulnerable or abandoned package.
 
 Moderate and low npm advisories do not fail CI. CI does not scan container images or Haxe libraries for known vulnerabilities, and it does not scan built ZIPs for secrets.

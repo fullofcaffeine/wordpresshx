@@ -259,7 +259,8 @@ jobs:
         run: bash scripts/security/run-gitleaks.sh
       - name: Reject machine-local paths
         run: bash scripts/security/run-local-path-audit.sh
-      # A pull request audits the lock files it changes; HEAD^1 is its base.
+      # A pull request audits the lock files it changes, or all of them when it
+      # changes the reviewed list or the script; HEAD^1 is its base.
       - name: Check locked npm packages against known advisories
         timeout-minutes: 5
         run: |
