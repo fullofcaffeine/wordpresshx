@@ -733,7 +733,17 @@ final class PluginErrors {
 		"Give the sidebar another name, such as `name: \"{name}\"`");
 
 	public static final MetaPanelOtherOption = entry2("WPHX7617",
-		"A meta panel sets `postTypes`, which only a sidebar takes, or another option beside its `title`", "Remove `{option}`: {reason}");
+		"A meta panel sets `postTypes`, which only a sidebar takes, or another option beside its `title` and `controls`", "Remove `{option}`: {reason}");
+
+	public static final MetaControlType = entry2("WPHX7618",
+		"A meta panel's control is not a component that takes the `MetaControl` of its field's type and returns a node",
+		"Change `{control}` to take `control:MetaControl<{type}>` and return `BrowserNode`");
+
+	public static final MetaPanelAllHidden = entry1("WPHX7619", "A meta panel's `controls` hides every field, so the panel would show nothing",
+		"Remove this `{entry}` entry");
+
+	public static final ControlsNotObject = entry1("WPHX7620", "A meta panel's `controls` is not an object literal that maps fields to `Hidden` or a control",
+		"Write `controls` as an object literal, such as `{example}`");
 
 	// WPHX77nn: the markup package.
 	public static final MarkupUsedOutside = entry2("WPHX7701",
@@ -852,7 +862,8 @@ final class PluginErrors {
 	public static final AuthNotObject = entry1("WPHX7966", "A post type's `auth` is not an object literal that maps post meta fields to capabilities",
 		"Write `auth` as an object literal, such as `{example}`");
 
-	public static final AuthUnknownField = entry2("WPHX7967", "A post type's `auth` names a field that its class does not have",
+	public static final UnknownMetaField = entry2("WPHX7967",
+		"A post type's `auth`, or a meta panel's `controls`, names a field that the post type class does not have",
 		"Rename `{field}` to {choice}, or remove it");
 
 	public static final AuthCapabilityNotInPlace = entry1("WPHX7968",

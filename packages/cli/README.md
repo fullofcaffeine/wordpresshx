@@ -1174,12 +1174,15 @@ import wordpresshx.api.*;
 import wordpress.hx.gutenberg.block.*;
 import wordpress.hx.gutenberg.browser.*;
 import wordpress.hx.gutenberg.components.*;
+import wordpress.hx.gutenberg.editor.MetaControl;
 import wordpress.hx.gutenberg.react.DomTypes;
 import wordpress.hx.gutenberg.react.Hooks;
 import wordpress.hx.gutenberg.react.ReactTypes;
 import wordpresshx.I18n.*;
 ```
 
+`MetaControl` is what a meta panel's control of the plugin's own takes
+([Editor entries](#editor-entries-sidebars-stores-and-code-that-runs-when-the-editor-loads)).
 The React lines import modules, not a package: `ReactNode` and `useState`
 are declared inside `ReactTypes` and `Hooks`, and a package wildcard such as
 `import wordpress.hx.gutenberg.react.*;` finds only a type named like its
@@ -1853,7 +1856,10 @@ own names; the error message fills it in.
 | <a id="wphx7614"></a>`WPHX7614` | A meta panel names `Post` or `Page`, whose meta the plugin does not declare. | Name {choice}. |
 | <a id="wphx7615"></a>`WPHX7615` | Two meta panels name one post type. | Remove this `{entry}` entry. |
 | <a id="wphx7616"></a>`WPHX7616` | A sidebar has the editor plugin name of a meta panel of the plugin. | Give the sidebar another name, such as `name: "{name}"`. |
-| <a id="wphx7617"></a>`WPHX7617` | A meta panel sets `postTypes`, which only a sidebar takes, or another option beside its `title`. | Remove `{option}`: {reason}. |
+| <a id="wphx7617"></a>`WPHX7617` | A meta panel sets `postTypes`, which only a sidebar takes, or another option beside its `title` and `controls`. | Remove `{option}`: {reason}. |
+| <a id="wphx7618"></a>`WPHX7618` | A meta panel's control is not a component that takes the `MetaControl` of its field's type and returns a node. | Change `{control}` to take `control:MetaControl<{type}>` and return `BrowserNode`. |
+| <a id="wphx7619"></a>`WPHX7619` | A meta panel's `controls` hides every field, so the panel would show nothing. | Remove this `{entry}` entry. |
+| <a id="wphx7620"></a>`WPHX7620` | A meta panel's `controls` is not an object literal that maps fields to `Hidden` or a control. | Write `controls` as an object literal, such as `{example}`. |
 | <a id="wphx7701"></a>`WPHX7701` | Code outside the markup package uses a module of it, other than in a registration of `WordPress.plugin`. | Use `{module}` only in a `WordPress.plugin` registration, or move what this code needs out of `{markup}`. |
 | <a id="wphx7702"></a>`WPHX7702` | Code in the markup package uses `wordpresshx.api`, directly or through other project code, but markup only renders the values it is given. | Call `{api}` in a loader instead, and take what it returns as a parameter of the render function or intro. |
 | <a id="wphx7703"></a>`WPHX7703` | `SettingsPage.url`, `PostTypes.listUrl` or `PostTypes.newUrl` is called outside the markup package, the only code that writes the link it gives into HTML. | Move this `{call}` call into a function of `{markup}`. |
@@ -1891,7 +1897,7 @@ own names; the error message fills it in.
 | <a id="wphx7964"></a>`WPHX7964` | A post meta field stores a meta key that WordPress itself uses. | Store `{field}` under another key, such as with `@:key("{key}")`. |
 | <a id="wphx7965"></a>`WPHX7965` | Two fields of a post type class store one meta key. | Store `{field}` under another key, such as with `@:key("{key}")`. |
 | <a id="wphx7966"></a>`WPHX7966` | A post type's `auth` is not an object literal that maps post meta fields to capabilities. | Write `auth` as an object literal, such as `{example}`. |
-| <a id="wphx7967"></a>`WPHX7967` | A post type's `auth` names a field that its class does not have. | Rename `{field}` to {choice}, or remove it. |
+| <a id="wphx7967"></a>`WPHX7967` | A post type's `auth`, or a meta panel's `controls`, names a field that the post type class does not have. | Rename `{field}` to {choice}, or remove it. |
 | <a id="wphx7968"></a>`WPHX7968` | A capability in `auth` is not a `Capability` constant or a `Capability.custom` call written in place. | Write the capability in `auth`, such as `{example}`. |
 | <a id="wphx7969"></a>`WPHX7969` | A capability in `auth` is one that every user has, that no user has, or that WordPress checks for one post, user or other item. | Give `{field}` a capability that some users have and that WordPress checks without naming an item, such as `ManageOptions`, or remove it from `auth`. |
 | <a id="wphx7970"></a>`WPHX7970` | A post type sets `sanitize` or `auth`, but its class has no fields. | Remove `{option}`. |
@@ -3130,7 +3136,7 @@ final class Site {
   digit). `wphx build` reports the names in the `browser-emission` stage. The
   Gutenberg SDK function that renders it is
   `wordpress.hx.gutenberg.editor.EditorSidebar.register`.
-- **`Editor.metaPanel(postType, {title})`** adds a panel of the editor's
+- **`Editor.metaPanel(postType, {title, controls})`** adds a panel of the editor's
   Document settings that edits the post meta of a post type class of the
   plugin (see [Post types and post meta](#post-types-and-post-meta)), whose
   class has fields and whose `supports` has `Editor`: WordPress opens the
@@ -3151,6 +3157,68 @@ final class Site {
   typed, marked `aria-invalid`, with the help text "Enter a whole number
   from -2147483648 to 2147483647." (translated with the plugin slug), and
   edits nothing.
+
+  `controls` changes the control of some fields, by the class's field
+  name. `Hidden` leaves a field out of the panel. It removes the control, not
+  the write: a save sends the value that the editor loaded, and the REST API
+  still lets every user who may edit the post write the field, so give the
+  field an `auth` capability to keep users from writing it. A public static
+  function of the editor
+  package replaces a field's control: a component that takes the field's
+  `MetaControl<T>` (`wordpress.hx.gutenberg.editor.MetaControl`), where `T`
+  is the field's type, and returns `BrowserNode`. It receives the field's
+  `value` (the post's value, or the default), its translated `label`, and
+  `set`, which edits the post as the panel's own controls do and writes only
+  a value of the field's type: for an `Int`, only a whole number from
+  -2147483648 to 2147483647, so `control.value + 1` at 2147483647 writes
+  nothing. The panel renders the component as its own React component, so it
+  may call hooks, and only for a user who may write the field. A field that
+  `controls` does not name keeps the panel's control.
+
+  Exactly, a control is a public static member of the editor package whose
+  type Haxe accepts as `MetaControl<T> -> ReactNode`, for `T` the field's
+  type. So besides the usual `public static function` that takes
+  `control:MetaControl<T>` and returns `BrowserNode`, a `public static final`
+  that holds such a function, a function with a type parameter in place of
+  `T`, one whose parameter type has only some of `MetaControl`'s fields, and
+  one that returns a `ReactNode` such as a `String` are accepted: React
+  renders each of them as it renders the usual one.
+
+  ```js
+  // Before: one control of your own means the whole panel by hand.
+  registerPlugin("task-board-task-meta", { render: TaskPanel });
+  function TaskPanel() {
+    const [meta, setMeta] = useEntityProp("postType", "task_board_task", "meta");
+    // ...the post type check, each other field's control, the fields the user may write, and then:
+    const setEstimate = (value) => Number.isInteger(value) && value >= -2147483648 && value <= 2147483647
+      && setMeta({ ...meta, _task_board_estimate: value });
+    return <PluginDocumentSettingPanel name="meta" title={__("Task details", "task-board")}>...</PluginDocumentSettingPanel>;
+  }
+  ```
+
+  ```haxe
+  // After: the panel stays generated, and `controls` replaces one control and hides one field.
+  Editor.metaPanel(Task, {title: "Task details", controls: {estimate: TaskControls.estimate, done: Hidden}})
+
+  // In a class of the editor package. The estimate is an `Int`, so a control of another type is a compile error.
+  public static function estimate(control:MetaControl<Int>):BrowserNode {
+      return <div ariaLabel={control.label} role="group">
+          <Button ariaLabel={tr("One hour less")} onClick={_ -> control.set(control.value - 1)}>-</Button>
+          <span>{Std.string(control.value)}</span>
+          <Button ariaLabel={tr("One hour more")} onClick={_ -> control.set(control.value + 1)}>+</Button>
+      </div>;
+  }
+  ```
+
+  A `controls` key that is no field of the class is the error `WPHX7967`, a
+  field listed twice `WPHX7006`, a `controls` that hides every field
+  `WPHX7619`, and one that is not an object literal `WPHX7620`. A control
+  outside the editor package is `WPHX7602`, as for the other entries. The
+  editor compile, which types the editor package, refuses a component whose
+  `MetaControl<T>` is not of its field's type, or that takes no
+  `MetaControl` or returns no node, with `WPHX7618`, at the entry. Inside a
+  control the checks of all browser code apply: a component that the
+  editor profile does not admit is `WPX3207`.
 
   The panel shows only the fields that the current user may write in the
   post, which the REST API asks before it saves a value too
@@ -3179,8 +3247,15 @@ final class Site {
   without fields is `WPHX7612`, one without `Editor` `WPHX7613`, `Post` or
   `Page` `WPHX7614`, and two panels for one type `WPHX7615`. The Gutenberg
   SDK function that renders it is
-  `wordpress.hx.gutenberg.editor.PostMetaPanel.register`. Checked in
-  WordPress 7.0 by `scripts/scaffold/test-plugin-meta-panel.py`.
+  `wordpress.hx.gutenberg.editor.PostMetaPanel.register`, and
+  `registerWithControls` for a panel with `controls`. Checked in
+  WordPress 7.0 by `scripts/scaffold/test-plugin-meta-panel.py`, also a panel
+  with controls of the plugin's own and a hidden field: the hidden field has
+  no control, and a save keeps its stored value; the plugin's controls show,
+  edit and save their fields, with Undo and Redo, and one keeps state of its
+  own (`useState`) while the panel renders again; one hour more than
+  2147483647 writes nothing; a user who may not write the effort gets no
+  control of it; and axe finds no serious or critical violation.
 
   Limits:
   - The panel starts closed for each user, and no option opens it.
@@ -3202,7 +3277,12 @@ final class Site {
     (the Classic Editor plugin, `use_block_editor_for_post_type`).
   - A key set with `@:key` without a leading `_` also shows in the Custom
     Fields box, whose save can replace a panel edit (`wordpresshx-g4.13`).
-  - One control per field, chosen by its type; no control of your own yet.
+  - A control of your own gets its own field only. `set` returns nothing,
+    so a control that must say why a value is not written checks it first.
+  - `set` applies its value to the post's meta as the render that gave it
+    read it. Call the `set` of the current render, as from an event
+    handler: one kept for later, such as in a timer, can undo an edit made
+    in between (`wordpresshx-g4.18`).
 - **`Editor.store(field)`** registers a typed store with WordPress's
   `@wordpress/data` registry: a public static field of type
   `TypedDataStore<State, Action>`, made with `DataStore.define`.
@@ -3843,7 +3923,7 @@ What checks it:
   hold blocks and checks each `block.json`'s relations and each view's
   `useInnerBlocksProps` call, from a helper too, against hand-written
   expectations, and 45 compile errors about blocks that hold blocks at their
-  positions (of the test's 189), among them the bare names `Quote`, `Group`,
+  positions (of the test's 192), among them the bare names `Quote`, `Group`,
   `Button`, `List` and `Image` beside plugin blocks of those names and each
   misuse of `ForeignBlock.named`;
 - `scripts/scaffold/test-plugin-inner-blocks.py` builds the six blocks of
@@ -5629,8 +5709,8 @@ Limits: one type per class, public and in the REST API, with the
 capabilities of posts; meta of the plugin's own types only (none on `post`
 or `page`), single values of `String`, `Int` or `Bool` only, all in the REST
 API; no rewrite slug of your own;
-a meta panel in the block editor only, with one control per field chosen by
-its type; plugin code reads the posts and their meta with
+a meta panel in the block editor only, with one control per field, chosen by
+its type or given in `controls`; plugin code reads the posts and their meta with
 `Posts.find` and `Posts.list` ([The plugin's post types](#the-plugins-post-types-postsfind-postslist-and-termsforpost));
 uninstalling keeps the posts and their meta; a
 network-wide activation flushes the rewrite rules of the main site only.

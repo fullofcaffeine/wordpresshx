@@ -1,21 +1,29 @@
 package task.panel;
 
+import task.panel.editor.ChoreControls;
 import wordpresshx.WordPress;
 
 /**
 	A task board declared in Haxe: tasks with typed post meta, one value of
-	which needs `manage_options`, and reviews, whose one value needs it too,
-	each with a panel of the block editor's Document settings for its meta.
+	which needs `manage_options`, reviews, whose one value needs it too, and
+	chores, whose effort needs it, each with a panel of the block editor's
+	Document settings for its meta. The chore panel has controls of the
+	plugin's own for two fields and hides one.
 **/
 final class Site {
 	public static final definition = WordPress.plugin({
 		postTypes: [
 			PostTypes.of(Task, {plural: "Tasks", auth: {estimate: ManageOptions}}),
-			PostTypes.of(Review, {auth: {score: ManageOptions}})
+			PostTypes.of(Review, {auth: {score: ManageOptions}}),
+			PostTypes.of(Chore, {auth: {effort: ManageOptions}})
 		],
 		editor: [
 			Editor.metaPanel(Task, {title: "Task details"}),
-			Editor.metaPanel(Review, {title: "Review"})
+			Editor.metaPanel(Review, {title: "Review"}),
+			Editor.metaPanel(Chore, {
+				title: "Chore details",
+				controls: {room: ChoreControls.room, effort: ChoreControls.effort, archived: Hidden}
+			})
 		]
 	});
 }

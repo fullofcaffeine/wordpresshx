@@ -17,7 +17,8 @@ import wordpresshx.cli.project.SupportedToolchain;
 class ScaffoldRenderer {
 	/**
 		The editor package's prelude: the browser half's block, component, React
-		and translation API. The React lines import modules, not packages:
+		and translation API, and `MetaControl`, which a meta panel's control of
+		the plugin's own takes. The React lines import modules, not packages:
 		`ReactNode` and `useState` are declared inside `ReactTypes` and `Hooks`.
 	**/
 	static inline final EDITOR_IMPORTS = "// Imports for every module of the editor package: browser code that Genes compiles to JavaScript.\n"
@@ -25,6 +26,7 @@ class ScaffoldRenderer {
 		+ "import wordpress.hx.gutenberg.block.*;\n"
 		+ "import wordpress.hx.gutenberg.browser.*;\n"
 		+ "import wordpress.hx.gutenberg.components.*;\n"
+		+ "import wordpress.hx.gutenberg.editor.MetaControl;\n"
 		+ "import wordpress.hx.gutenberg.react.DomTypes;\n"
 		+ "import wordpress.hx.gutenberg.react.Hooks;\n"
 		+ "import wordpress.hx.gutenberg.react.ReactTypes;\n"
