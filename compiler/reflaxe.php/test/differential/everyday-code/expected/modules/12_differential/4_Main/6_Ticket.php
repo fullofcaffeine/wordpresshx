@@ -11,8 +11,27 @@ class Hx_12_differential_6_Ticket {
 		}
 	}
 
+	public function first(int $size, string $name): string {
+		return $name . $size;
+	}
+
 	public function isFor(string $other, int $least): bool {
 		return ( $this->title === $other && $this->seats( 1, false ) > $least );
+	}
+
+	public function kind(int $count, ?string $text): ?string {
+		return $count > 0 ? $text : null;
+	}
+
+	/**
+	 * Takes each record parameter as an array of its fields, and each list of records as a list of such arrays.
+	 *
+	 * @param array<int, string> $names Read-only list of strings.
+	 * @param array{minutes: int, open: bool, title: string} $dish Read-only record.
+	 * @param array<int, array{minutes: int, open: bool, title: string}> $dishes Read-only list of records.
+	 */
+	public function listed(array $names, array $dish, array $dishes): string {
+		return $this->title . \implode( '+', $names ) . $dish['minutes'] . \count( $dishes );
 	}
 
 	public function name(): string {

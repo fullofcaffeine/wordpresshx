@@ -84,8 +84,12 @@ The current admitted surface is deliberately bounded:
   accepted is reported at the parameter or method that declares it, not at a
   call. The differential fixture `test/differential/everyday-code` (classes
   `Signatures`, `Calling`, and `Ticket`) compares them on the Haxe interpreter
-  and on PHP. A method that returns a list or a record is refused, and so is
-  any constructor parameter that is not a required `String`;
+  and on PHP. A method that returns a list or a record is refused, and so are
+  a constructor parameter that is not a required `String`, two parameters with
+  one name, and a constructor that reads a field, calls a method of the object,
+  or returns before every field has its value (null in Haxe, a fatal error in
+  PHP). An unused call of an `inline` method is refused when Haxe leaves a value
+  in its place, such as `count + 1`;
 - a text-building slice: `condition ? a : b` (or
   `if`/`else` used as a value) between two Strings lowers to a parenthesized
   PHP conditional that evaluates only the chosen branch; `Std.string` of an
@@ -425,8 +429,8 @@ callers, and general null/runtime behavior remain rejected or unclaimed. The
 same slice admits `Null<String>` as the type of any parameter and as a return
 type, emitting `?string`. A nullable value is `null`, a `String` value, a
 `Null<String>` local, a call that returns one, or a conditional between such
-values; `null` checks accept each of them on the left side. No other type may
-be nullable.
+values; `null` checks accept a local or a call on either side. No other type may be
+nullable.
 The same fail-closed rule applies to the admitted Boolean slice: exact Bool
 literals, locals, logical negation, direct conditions, required non-null
 parameters/returns, source-owned calls, strict `==`/`!=`, and lazily evaluated

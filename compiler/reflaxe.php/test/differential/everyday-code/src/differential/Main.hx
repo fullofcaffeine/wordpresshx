@@ -7,7 +7,7 @@ package differential;
 	arguments, methods with parameters of any types whatever they return, and
 	calls whose result is not used. `Steps.say` prints when it runs, so the output also shows the
 	order in which each side is evaluated, and how often. `expected` holds the PHP
-	of the counting, loop, switch, default, signature and call classes, reviewed by hand, and
+	of the counting, loop, switch, default, signature, call and object classes, reviewed by hand, and
 	bootstrap.php, which loads the 32-bit helper before each class that uses it,
 	also one that uses it only for `++` or `+=`.
 **/
@@ -137,11 +137,23 @@ final class Main {
 		Sys.println(Calling.shouted("quiet"));
 		Sys.println("asked " + Calling.asked(2) + ", " + Calling.asked(3));
 
+		Sys.println(Signatures.word(null == Signatures.found(0, "zero")) + Signatures.word(null != Signatures.inferred(1))
+			+ Signatures.word(Signatures.inferred(0) == null));
+
 		final ticket = new Ticket("Show");
 		ticket.announce(2, true);
 		ticket.priced(Steps.say(60), "EUR");
 		Sys.println(ticket.name() + " " + ticket.priced(3, "USD") + " " + ticket.seats(2, true) + " " + ticket.seats(2, false));
 		Sys.println(Signatures.word(ticket.isFor("Show", 1)) + Signatures.word(ticket.isFor("Play", 1)));
+		Sys.println(ticket.kind(3, "x") == null ? "nothing" : "something");
+		Sys.println(ticket.kind(0, null) == null ? "nothing" : "something");
+		Sys.println(ticket.listed(["a", "b"], {title: "Soup", minutes: 4, open: true}, [{title: "b", minutes: 2, open: false}])
+			+ " "
+			+ ticket.first("z")
+			+ " "
+			+ ticket.first(5, "z"));
+		final seat = new Seat("", "Row");
+		new Seat("A", "Row").show(seat.label());
 	}
 }
 
@@ -833,6 +845,12 @@ final class Signatures {
 		return text;
 	}
 
+	/** Haxe infers the return type. */
+	public static function inferred(count:Int) {
+		final text = count > 0 ? "text" : null;
+		return text;
+	}
+
 	/** Wraps at 32 bits, and calls itself. */
 	public static function factorial(count:Int, mark:String):Int {
 		return count < 2 ? 1 : count * factorial(count - 1, mark);
@@ -935,9 +953,45 @@ final class Ticket {
 		return title == other && seats(1, false) > least;
 	}
 
+	public function kind(count:Int, text:Null<String>):Null<String> {
+		return count > 0 ? text : null;
+	}
+
+	public function listed(names:Array<String>, dish:Dish, dishes:Array<Dish>):String {
+		return title + names.join("+") + dish.minutes + dishes.length;
+	}
+
+	public function first(size:Int = 7, name:String):String {
+		return name + size;
+	}
+
 	public function announce(times:Int, open:Bool):Void {
 		for (_ in 0...times) {
 			Steps.say(seats(times, open));
 		}
+	}
+}
+
+/** Each way through the constructor sets every field before it uses the object. **/
+final class Seat {
+	final name:String;
+	final row:String;
+
+	public function new(name:String, row:String) {
+		if (name == "") {
+			this.name = "free";
+		} else {
+			this.name = name;
+		}
+		this.row = this.name + row;
+		show("made");
+	}
+
+	public function label():String {
+		return name + "/" + row;
+	}
+
+	public function show(text:String):Void {
+		Steps.say((text + label()).length);
 	}
 }

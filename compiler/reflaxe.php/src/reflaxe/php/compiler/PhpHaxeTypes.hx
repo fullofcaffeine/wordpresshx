@@ -113,8 +113,8 @@ class PhpHaxeTypes {
 			HaxeString;
 		} else {
 			switch (followed) {
-				case TAbstract(_.get() => abstractType, [inner]) if (isTopLevel(abstractType, "StdTypes", "Null")
-					&& isString(underlying(inner))):
+				case TAbstract(_.get() => abstractType, [inner])
+					if (isTopLevel(abstractType, "StdTypes", "Null") && (isString(underlying(inner)) || isNullString(underlying(inner)))):
 					HaxeNullableString;
 				case TInst(_.get() => classType, [element]) if (isTopLevel(classType, "Array", "Array")
 					&& isStdType(underlying(element), "Int")):
@@ -721,6 +721,14 @@ class PhpHaxeTypes {
 	static function isStdType(type:Type, name:String):Bool {
 		return switch (type) {
 			case TAbstract(_.get() => abstractType, []): isTopLevel(abstractType, "StdTypes", name);
+			case _: false;
+		}
+	}
+
+	/** `Null<String>` itself. Haxe infers `Null<Null<String>>`, the same values, for `ready ? text : null`. **/
+	static function isNullString(type:Type):Bool {
+		return switch (type) {
+			case TAbstract(_.get() => abstractType, [inner]): isTopLevel(abstractType, "StdTypes", "Null") && isString(underlying(inner));
 			case _: false;
 		}
 	}

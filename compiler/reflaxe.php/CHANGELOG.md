@@ -37,6 +37,9 @@ has been authorized.
   a call can be compared with `null`.
 - An unsupported signature is an error at the parameter or method that
   declares it. Before, a call in a class compiled earlier could get the error.
+- A constructor that uses the object before every field has its value is refused.
+  Before, such a field was null in Haxe and a fatal error in PHP.
+- Two parameters with one name are an error at the parameter, not a crash.
 - A method with an empty body has no blank line in the PHP.
 - A `String` closure that captures a local that changes is refused at the
   closure. PHP copies a captured value, and Haxe shares it.

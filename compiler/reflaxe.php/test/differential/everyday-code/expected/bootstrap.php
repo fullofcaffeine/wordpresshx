@@ -13,6 +13,7 @@ require_once __DIR__ . '/modules/12_differential/4_Main/9_Comparing.php';
 require_once __DIR__ . '/modules/12_differential/4_Main/9_Switching.php';
 require_once __DIR__ . '/runtime/ReflaxePhpStringRuntime.php';
 require_once __DIR__ . '/modules/12_differential/4_Main/10_Signatures.php';
+require_once __DIR__ . '/modules/12_differential/4_Main/4_Seat.php';
 require_once __DIR__ . '/modules/12_differential/4_Main/6_Ticket.php';
 require_once __DIR__ . '/modules/12_differential/4_Main/7_Calling.php';
 require_once __DIR__ . '/modules/12_differential/4_Main/7_Looping.php';

@@ -26,6 +26,11 @@ class Hx_12_differential_10_Signatures {
 		return $text;
 	}
 
+	public static function inferred(int $count): ?string {
+		$text = $count > 0 ? 'text' : null;
+		return $text;
+	}
+
 	/**
 	 * Takes each list of strings as an array.
 	 *

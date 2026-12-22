@@ -511,6 +511,15 @@ class PhpTypedAstLowerer {
 			Context.error("reflaxe.php does not support member methods on abstracts, because no admitted code can hold a value of the abstract to call them on; declare the method static or move it to a class",
 				functionData.field.pos);
 		}
+		final names:Array<String> = [];
+		for (argument in functionData.args) {
+			final name = argument.getName();
+			if (names.contains(name)) {
+				Context.error("reflaxe.php needs another name for each parameter, because PHP does; rename one of the parameters " + name,
+					parameterPosition(functionData, name));
+			}
+			names.push(name);
+		}
 		if (functionData.field.name == "new") {
 			return lowerConstructorSignature(functionData);
 		}
@@ -530,6 +539,9 @@ class PhpTypedAstLowerer {
 			return unreachableMethod(functionData);
 		}
 		rejectEnumImplementationUse(functionData.expr);
+		if (isConstructor) {
+			requireFieldsSet(functionData);
+		}
 		methodLocalNames = [];
 		methodTryCount = 0;
 		methodNames = [];
@@ -552,6 +564,70 @@ class PhpTypedAstLowerer {
 			+ functionData.classType.module
 			+ ":"
 			+ memberName(functionData.field), signature.documentation);
+	}
+
+	/**
+		Refuses a constructor that may use the object before each field has
+		its value: a field that is not set yet is null in Haxe, and reading
+		one in PHP is a fatal error.
+	**/
+	static function requireFieldsSet(functionData:ClassFuncData):Void {
+		final fields = [
+			for (field in functionData.classType.fields.get())
+				if (field.kind.match(FVar(_, _))) field.name
+		];
+		final set = fieldsSetAfter(functionData.expr, [], fields);
+		if (set.length < fields.length) {
+			Context.error(FIELDS_NOT_SET, functionData.field.pos);
+		}
+	}
+
+	static inline final FIELDS_NOT_SET = "reflaxe.php needs every field of an object to have its value before the constructor reads it, calls a method of the object, or returns; set all the fields first";
+
+	/** The fields that surely have a value after `code`, when those in `set` have one before it. **/
+	static function fieldsSetAfter(code:TypedExpr, set:Array<String>, fields:Array<String>):Array<String> {
+		final after = (child:TypedExpr, before:Array<String>) -> fieldsSetAfter(child, before, fields);
+		final inBoth = (left:Array<String>, right:Array<String>) -> left.filter(name -> right.contains(name));
+		return switch (code.expr) {
+			case TBinop(OpAssign, {expr: TField({expr: TConst(TThis)}, FInstance(_, _, fieldRef))}, value):
+				after(value, set).concat([fieldRef.get().name]).filter(name -> fields.contains(name));
+			case TField({expr: TConst(TThis)}, FInstance(_, _, fieldRef)) if (set.contains(fieldRef.get().name)): set;
+			case TConst(TThis) if (!fields.foreach(name -> set.contains(name))):
+				Context.error(FIELDS_NOT_SET, code.pos);
+				set;
+			case TReturn(value):
+				final before = value == null ? set : after(value, set);
+				if (!fields.foreach(name -> before.contains(name))) {
+					Context.error(FIELDS_NOT_SET, code.pos);
+				}
+				fields;
+			case TIf(condition, thenBranch, elseBranch):
+				final before = after(condition, set);
+				inBoth(after(thenBranch, before), elseBranch == null ? before : after(elseBranch, before));
+			case TSwitch(subject, cases, defaultBody):
+				final before = after(subject, set);
+				var result = defaultBody != null ? after(defaultBody, before) : isExhaustive(subject) ? fields : before;
+				for (branch in cases) {
+					result = inBoth(result, after(branch.expr, before));
+				}
+				result;
+			case TWhile(condition, body, _):
+				final before = after(condition, set);
+				after(body, before);
+				before;
+			case TTry(body, catches):
+				after(body, set);
+				for (handler in catches) {
+					after(handler.expr, set);
+				}
+				set;
+			// Its returns are not the constructor's, and lowerStringClosure refuses one that uses `this`.
+			case TFunction(_): set;
+			case _:
+				var result = set;
+				TypedExprTools.iter(code, child -> result = after(child, result));
+				result;
+		}
 	}
 
 	/**
@@ -735,8 +811,11 @@ class PhpTypedAstLowerer {
 		if (info.min < 0 || end <= info.min || end > text.length) {
 			return method;
 		}
+		// Comments and texts become spaces, which keeps every place.
+		final signature = ~/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/g.map(text.substring(info.min, end),
+			skipped -> StringTools.rpad("", " ", skipped.matched(0).length));
 		final declared = new EReg("[(,]\\s*(?:\\?|\\.\\.\\.)?(" + name + ")\\s*[:=,)]", "");
-		if (!declared.match(text.substring(info.min, end))) {
+		if (!declared.match(signature)) {
 			return method;
 		}
 		final found = declared.matchedPos();
@@ -823,7 +902,7 @@ class PhpTypedAstLowerer {
 			}
 			final lowered = value == null ? null : lowerDefault(argument.type, value);
 			if (lowered == null) {
-				Context.error("reflaxe.php supports an optional parameter only as an Int, String or Bool with a constant default, such as size:Int = 2, and "
+				Context.error("reflaxe.php supports an optional parameter only as an Int, String or Bool with a constant default, such as size:Int = 2, written without a question mark, and "
 					+ argument.getName()
 					+ " is not one",
 					parameterPosition(functionData, argument.getName()));
@@ -2259,6 +2338,9 @@ class PhpTypedAstLowerer {
 			PhpSemanticCapabilities.requireAdmitted(BoolEquality);
 			return equality(equal ? "===" : "!==", lowerBoolValue(left), lowerBoolValue(right));
 		}
+		if (isNullLiteral(left) && !isNullLiteral(right)) {
+			return lowerBoolEquality(expression, right, left, equal);
+		}
 		if (PhpHaxeTypes.classify(left.t) == HaxeNullableString && !isNullLiteral(left) && isNullLiteral(right)) {
 			PhpSemanticCapabilities.requireAdmitted(equal ? NullableStringNullEquality : NullableStringNullInequality);
 			return equality(equal ? "===" : "!==", lowerNullableStringValue(left), PhpNull);
@@ -2523,7 +2605,7 @@ class PhpTypedAstLowerer {
 	function lowerApplicationIntCall(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>):PhpExpr {
 		final lowered = isIntType(call.t) ? lowerApplicationCall(target, arguments) : null;
 		if (lowered == null) {
-			Context.error("reflaxe.php supports only source-owned static Int calls in the admitted semantic slice", call.pos);
+			Context.error("reflaxe.php supports only source-owned Int calls in the admitted semantic slice", call.pos);
 			return PhpInt(0);
 		}
 		PhpSemanticCapabilities.requireAdmitted(StaticApplicationCall);
@@ -2666,7 +2748,8 @@ class PhpTypedAstLowerer {
 			case _:
 				final lowered = PhpHaxeTypes.classify(call.t) == HaxeString ? lowerApplicationCall(target, arguments) : null;
 				if (lowered == null) {
-					Context.error("reflaxe.php supports only source-owned static String calls in the admitted semantic slice", call.pos);
+					Context.error(PhpHaxeTypes.classify(call.t) == HaxeNullableString ? "reflaxe.php needs a String here, and this call returns Null<String>, which can be null; return a String from the method, or take Null<String> here" : "reflaxe.php supports only source-owned String calls in the admitted semantic slice",
+						call.pos);
 					PhpString("");
 				} else {
 					PhpSemanticCapabilities.requireAdmitted(StaticApplicationStringCall);
@@ -3116,7 +3199,7 @@ class PhpTypedAstLowerer {
 	function lowerApplicationBoolCall(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>):PhpExpr {
 		final lowered = PhpHaxeTypes.classify(call.t) == HaxeBool ? lowerApplicationCall(target, arguments) : null;
 		if (lowered == null) {
-			Context.error("reflaxe.php supports only source-owned static Bool calls in the admitted semantic slice", call.pos);
+			Context.error("reflaxe.php supports only source-owned Bool calls in the admitted semantic slice", call.pos);
 			return PhpBool(false);
 		}
 		PhpSemanticCapabilities.requireAdmitted(StaticApplicationBoolCall);
