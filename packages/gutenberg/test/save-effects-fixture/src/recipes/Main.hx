@@ -15,8 +15,7 @@ final class Main {
 				StaticBlock.deprecated(OldRecipeCard, {
 					version: "1.0.0",
 					save: Migrations.save,
-					migrate: Migrations.migrate,
-					isEligible: Migrations.isEligible
+					migrate: Migrations.migrate
 				})
 			]
 		});

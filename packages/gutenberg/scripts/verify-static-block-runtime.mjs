@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -105,8 +105,8 @@ const migratedBytes = serialize([parsedLegacy]);
 const removed = unregisterBlockType("wordpresshx/callout");
 if (removed === undefined) throw new Error("static block unregister failed");
 
-// The recipe card: a save view, a migration and an isEligible function in
-// ordinary typed Haxe that the effect check admits. Each case is serialized
+// The recipe card: a save view and a migration in ordinary typed Haxe that
+// the effect check admits. Each case is serialized
 // twice, then parsed, which runs save again and compares (WordPress's block
 // validation), and serialized once more. The legacy bytes are parsed, which
 // migrates them, and serialized in the current form.
@@ -122,7 +122,6 @@ const recipe = registerBlockType(recipeCases.block, {
     attributes: recipePlan.blocks[0].deprecations[0].attributes,
     save: Migrations.save,
     migrate: Migrations.migrate,
-    isEligible: Migrations.isEligible,
   }],
 });
 if (recipe === undefined) throw new Error("recipe card registration failed");
@@ -224,7 +223,7 @@ await new Promise((resolve, reject) => {
   });
 });
 
-const raw = execFileSync(
+const run = spawnSync(
   process.execPath,
   [
     bundlePath,
@@ -238,6 +237,15 @@ const raw = execFileSync(
     maxBuffer: 4 * 1024 * 1024,
   },
 );
+if (run.status !== 0) {
+  // A thrown error prints the line of the minified bundle first: keep the readable lines.
+  const readable = `${run.stderr ?? ""}`
+    .split("\n")
+    .filter((line) => line.length < 1000)
+    .join("\n");
+  throw new Error(`runtime probe failed with ${run.status}:\n${readable}`);
+}
+const raw = run.stdout;
 const resultMarker = "SDK061_RESULT=";
 const resultOffset = raw.lastIndexOf(resultMarker);
 assert.notEqual(resultOffset, -1, "runtime probe omitted its result marker");

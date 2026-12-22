@@ -628,7 +628,10 @@ What this proves, and what it does not:
   their specification; and that code elsewhere does not change a value that
   a save view reads through an unchecked conversion (`cast`), `untyped` code
   or reflection, which this repository's rules forbid, or replace a module of
-  the Haxe standard library on its class path.
+  the Haxe standard library on its class path. Nor that `isEligible` gets the
+  type it declares: WordPress passes it the attributes of the block comment as
+  stored, unchecked and without the attributes read from the HTML, not the
+  old attributes (`wordpresshx-g5.7`).
 - **Separate claims.** `EditProps` and `SaveProps` keep the editor setter out
   of save code. The SDK-061 gate replays the native bytes of its fixture. The
   effect check covers the code of every save view, `migrate` and
@@ -643,8 +646,7 @@ is a save view in ordinary typed Haxe that the check admits: components,
 helpers, an abstract with an operator and a conversion, an enum, a class with
 a getter and `toString`, a custom iterator, `using`, a regular expression,
 and array and string code on copies. Its deprecation 1.0.0 stored the tags
-as one string; its `migrate` splits them with a helper, and its `isEligible`
-reads them. The same gate serializes the card with WordPress's own
+as one string; its `migrate` splits them with a helper. The same gate serializes the card with WordPress's own
 `@wordpress/blocks`, twice in each of two separate builds, requires
 WordPress's validation to accept the result, migrates the 1.0.0 bytes, and
 compares the bytes with

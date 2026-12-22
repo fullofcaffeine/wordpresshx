@@ -1,6 +1,6 @@
 package recipes;
 
-/** The recipe card's deprecation 1.0.0: its save view, its migration and its eligibility. */
+/** The recipe card's deprecation 1.0.0: its save view and its migration. */
 final class Migrations {
 	public static function save(props:wordpress.hx.gutenberg.block.SaveProps<OldRecipeCard>):wordpress.hx.gutenberg.browser.BrowserNode {
 		return <article {...wordpress.hx.gutenberg.block.BlockProps.save({className: "recipe-card-v1"})}>
@@ -18,11 +18,6 @@ final class Migrations {
 			servings: 1,
 			heat: tags.contains("spicy") ? 1 : 0
 		};
-	}
-
-	/** A card with tags needs the new form even when it is still valid, so that its tags become a list. */
-	public static function isEligible(old:OldRecipeCard):Bool {
-		return StringTools.trim(old.tags) != "";
 	}
 
 	/** `"vegan, quick ,lentils"` as `["vegan", "quick", "lentils"]`. */
