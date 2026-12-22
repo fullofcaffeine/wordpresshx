@@ -96,6 +96,8 @@ first_vertical_build = import_module("test-first-vertical-build")
 
 COMPOSE_FILE = ROOT / "docker/wordpress/compose.yml"
 PHP_FLOOR_COMPOSE_FILE = ROOT / "docker/wordpress/compose.php-floor.yml"
+# Where php-floor.Dockerfile makes PHP log every message.
+PHP_ERROR_LOG = "/var/log/wordpresshx-php-errors.log"
 IMAGES = json.loads((ROOT / "docker/images.lock.json").read_text(encoding="utf-8"))["images"]
 SERVICE = "wordpress-mariadb"
 HOST = "wordpress-mariadb"
@@ -240,8 +242,7 @@ class Site:
 
     def php_errors(self) -> str:
         """What PHP logged on the PHP floor site since the last call: every error, warning, notice and deprecation."""
-        log = "/var/log/wordpresshx-php-errors.log"
-        return self.run("exec", "--no-TTY", SERVICE, "sh", "-c", f"cat {log} && : > {log}")
+        return self.run("exec", "--no-TTY", SERVICE, "sh", "-c", f"cat {PHP_ERROR_LOG} && : > {PHP_ERROR_LOG}")
 
     def start(self) -> None:
         subprocess.run([sys.executable, str(ROOT / "scripts/docker/check-image-lock.py")], check=True, stdout=sys.stderr)
@@ -333,9 +334,12 @@ class Session:
     def rest(self, method: str, route: str, body: object = None) -> tuple[int, object]:
         status, _, content = self.request(method, "/?rest_route=" + urllib.parse.quote(route, safe="/"), body=body)
         try:
+            # json.loads would accept stray white space around the answer.
+            if content != content.strip():
+                raise ValueError
             return status, json.loads(content)
         except ValueError:
-            raise SystemExit(f"{method} {route} answered {status} with something other than JSON:\n{content[:2000]}") from None
+            raise SystemExit(f"{method} {route} answered {status} with something other than JSON alone:\n{content[:2000]!r}") from None
 
 
 def install_and_activate(site: Site, package: Path, wordpresshx_runtime: bool) -> dict[str, object]:
@@ -1092,6 +1096,11 @@ def check_php_floor(package: Path, scratch: Path) -> dict[str, object]:
         removal = remove_and_check(site, visitor, used["titles"]["recipePost"], post["link"])
         require_no_php_errors(site, "while the plugin was installed, used and removed")
         controls = check_floor_controls(site, visitor, package, scratch)
+    except BaseException:
+        # PHP's log often names the cause, and it goes away with the container.
+        print("PHP's log on the PHP floor site when the check failed:", file=sys.stderr, flush=True)
+        subprocess.run([*site.compose, "exec", "--no-TTY", SERVICE, "cat", PHP_ERROR_LOG], stdout=sys.stderr, check=False)
+        raise
     finally:
         site.down()
     return {"phpVersion": site.php_version, "requiresPhp": requires_php, "routes": len(used["routes"]), "removal": removal, "failsOn": controls}
