@@ -572,11 +572,11 @@ class PhpTypedAstLowerer {
 		one in PHP is a fatal error.
 	**/
 	static function requireFieldsSet(functionData:ClassFuncData):Void {
-		final fields = [
-			for (field in functionData.classType.fields.get())
-				if (field.kind.match(FVar(_, _))) field.name
-		];
-		final set = fieldsSetAfter(functionData.expr, [], fields);
+		final declared = functionData.classType.fields.get().filter(field -> field.kind.match(FVar(_, _)));
+		final fields = declared.map(field -> field.name);
+		// Haxe sets a field that has an initializer before the constructor's own code; lowerProperty refuses it.
+		final initialized = declared.filter(field -> field.hasDefaultValue()).map(field -> field.name);
+		final set = fieldsSetAfter(functionData.expr, initialized, fields);
 		if (set.length < fields.length) {
 			Context.error(FIELDS_NOT_SET, functionData.field.pos);
 		}
