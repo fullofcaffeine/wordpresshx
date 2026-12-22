@@ -67,6 +67,7 @@ import {
 } from "@wordpress/blocks";
 import { CalloutBlock } from "./sdk061/fixture/CalloutBlock";
 import { RecipeViews } from "./save-effects/recipes/RecipeViews";
+import { Migrations } from "./save-effects/recipes/Migrations";
 
 const metadata = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 const plan = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
@@ -104,9 +105,11 @@ const migratedBytes = serialize([parsedLegacy]);
 const removed = unregisterBlockType("wordpresshx/callout");
 if (removed === undefined) throw new Error("static block unregister failed");
 
-// The recipe card: a save view in ordinary typed Haxe that the effect check
-// admits. Each case is serialized twice, then parsed, which runs save again
-// and compares (WordPress's block validation), and serialized once more.
+// The recipe card: a save view, a migration and an isEligible function in
+// ordinary typed Haxe that the effect check admits. Each case is serialized
+// twice, then parsed, which runs save again and compares (WordPress's block
+// validation), and serialized once more. The legacy bytes are parsed, which
+// migrates them, and serialized in the current form.
 const recipePlan = JSON.parse(fs.readFileSync(process.argv[4], "utf8"));
 const recipeCases = JSON.parse(fs.readFileSync(process.argv[5], "utf8"));
 const recipe = registerBlockType(recipeCases.block, {
@@ -115,6 +118,12 @@ const recipe = registerBlockType(recipeCases.block, {
   attributes: recipePlan.blocks[0].attributes,
   edit: RecipeViews.edit,
   save: RecipeViews.save,
+  deprecated: [{
+    attributes: recipePlan.blocks[0].deprecations[0].attributes,
+    save: Migrations.save,
+    migrate: Migrations.migrate,
+    isEligible: Migrations.isEligible,
+  }],
 });
 if (recipe === undefined) throw new Error("recipe card registration failed");
 const recipes = recipeCases.cases.map((entry) => {
@@ -130,6 +139,12 @@ const recipes = recipeCases.cases.map((entry) => {
     replay: serialize([parsed]),
   };
 });
+const recipeLegacy = parse(recipeCases.legacy.input)[0];
+const recipeMigrated = {
+  isValid: recipeLegacy.isValid,
+  first: serialize([recipeLegacy]),
+  second: serialize([recipeLegacy]),
+};
 unregisterBlockType(recipeCases.block);
 
 process.stdout.write("\\nSDK061_RESULT=" + JSON.stringify({
@@ -150,6 +165,7 @@ process.stdout.write("\\nSDK061_RESULT=" + JSON.stringify({
     migrated: migratedBytes,
   },
   recipes,
+  recipeMigrated,
 }, null, 2));
 `,
   "utf8",
@@ -256,6 +272,9 @@ for (const [index, entry] of recipeCases.cases.entries()) {
   assert.equal(actual.isValid, true, `${entry.name}: WordPress validation`);
   assert.equal(actual.replay, actual.first, `${entry.name}: replay`);
 }
+assert.equal(result.recipeMigrated.isValid, true, "legacy recipe: WordPress validation");
+assert.equal(result.recipeMigrated.first, recipeCases.legacy.migrated, "legacy recipe: migrated bytes");
+assert.equal(result.recipeMigrated.second, result.recipeMigrated.first, "legacy recipe: second save");
 
 fs.writeFileSync(
   outputPath,
@@ -269,6 +288,7 @@ fs.writeFileSync(
       outcome: "passed",
       parser: "@wordpress/blocks 15.13.0",
       recipeBytes: result.recipes.map((entry) => entry.first),
+      recipeMigratedBytes: result.recipeMigrated.first,
       replayByteExact: true,
     },
     null,

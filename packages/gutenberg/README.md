@@ -528,8 +528,13 @@ attributes only. Haxe has no effect system, so the compiler reads the code
 after typing and refuses a save view that does more than read its props and
 build markup (`WPX6122`).
 
-The check reads the current save view, the save view of each deprecation,
-and every function that they can run:
+A deprecation's `migrate` and `isEligible` follow the same rules, with the
+old attributes as their input (`WPX6123`): WordPress runs them each time it
+loads a block stored in that form, so `migrate` must return the same
+attributes for the same old attributes, and `isEligible` the same answer.
+
+The check reads the current save view, the save view, `migrate` and
+`isEligible` of each deprecation, and every function that they can run:
 
 - the functions they call and the components they render;
 - the functions they pass as values, such as a `sort` comparator;
@@ -547,7 +552,8 @@ they run.
 
 That code may:
 
-- read its props, its arguments and its locals;
+- read its props (for `migrate` and `isEligible`, the old attributes), its
+  arguments and its locals;
 - read `static final` fields and inline constants whose type cannot change:
   `String`, `Int`, `Float`, `Bool`, enums, `haxe.ds.ReadOnlyArray`, and
   structures and classes whose fields are all `final` and of such types;
@@ -603,11 +609,19 @@ Format.hx:9: characters 17-21 : WPX6122: The save view `Main.save` calls `Format
 | renders an editor component, such as `<PlainText>` | Use HTML elements and your own components in a save view. |
 | is not a static function or a function written in place | Pass a static function by name, as `save: Views.save`. |
 
+For `migrate` and `isEligible`, the error is `WPX6123` and names the
+migration or the `isEligible` function and its deprecation, as in
+``The migration `Notes.migrate` of deprecation 0.9.0 calls `Math.random`.``;
+where the table says to keep a value in a block attribute from the edit view,
+the fix is to compute the result from the old attributes only.
+
 What this proves, and what it does not:
 
 - **Proved, at compile time:** for the same props, every save view returns
-  the same markup and changes nothing that outlives the call, provided that
-  the functions in the list above do what their specification says.
+  the same markup, and for the same old attributes every `migrate` returns
+  the same attributes and every `isEligible` the same answer; none of them
+  changes anything that outlives the call. This holds provided that the
+  functions in the list above do what their specification says.
 - **Not proved:** that a save view ends (a loop that never stops is not
   refused); that it does not throw, which WordPress reports as an invalid
   block; what the listed functions, React and `useBlockProps.save` do beyond
@@ -617,20 +631,28 @@ What this proves, and what it does not:
   the Haxe standard library on its class path.
 - **Separate claims.** `EditProps` and `SaveProps` keep the editor setter out
   of save code. The SDK-061 gate replays the native bytes of its fixture. The
-  effect check covers the code of every save view in the compile. `migrate`
-  and `isEligible` are not checked yet (`wordpresshx-g5.1`).
+  effect check covers the code of every save view, `migrate` and
+  `isEligible` in the compile. Block transforms are not checked.
 
 `test-negative-static-block/save_effect_*` holds one refused save view for
-each row, pinned to its position and message by `test-static-block.sh`. The
+each row, and `migrate_effect_*` and `eligible_effect_*` refused migrations
+and `isEligible` functions, each pinned to its position and message by
+`test-static-block.sh`. The
 recipe card of [`test/save-effects-fixture`](test/save-effects-fixture/src/recipes/RecipeViews.hx)
 is a save view in ordinary typed Haxe that the check admits: components,
 helpers, an abstract with an operator and a conversion, an enum, a class with
 a getter and `toString`, a custom iterator, `using`, a regular expression,
-and array and string code on copies. The same gate serializes it with
-WordPress's own `@wordpress/blocks`, twice in each of two separate builds,
-requires WordPress's validation to accept the result, and compares the bytes
-with [`test/expected/save-effects.json`](test/expected/save-effects.json),
-written by hand from the source.
+and array and string code on copies. Its deprecation 1.0.0 stored the tags
+as one string; its `migrate` splits them with a helper, and its `isEligible`
+reads them. The same gate serializes the card with WordPress's own
+`@wordpress/blocks`, twice in each of two separate builds, requires
+WordPress's validation to accept the result, migrates the 1.0.0 bytes, and
+compares the bytes with
+[`test/expected/save-effects.json`](test/expected/save-effects.json), written
+by hand from the source. Without `--skip-wordpress`, the gate also opens the
+callout's 0.9.0 bytes in the WordPress 7.0 editor, whose `migrate` and
+`isEligible` the check reads: the editor must migrate them with no
+invalid-block warning, and save the current bytes.
 
 ### Inner blocks and block references
 

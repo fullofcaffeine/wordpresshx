@@ -1,12 +1,18 @@
 {
   "block": "wordpresshx/recipe-card",
-  "provenance": "Written by hand from test/save-effects-fixture/src/recipes/RecipeViews.hx and the code it calls, not from compiler output. The block comment lists the attributes that differ from their defaults in the order of the attribute schema, which the plan writes sorted by name.",
+  "provenance": "Written by hand from test/save-effects-fixture/src/recipes/RecipeViews.hx, Migrations.hx and the code they call, not from compiler output. The block comment lists the attributes that differ from their defaults in the order of the attribute schema, which the plan writes sorted by name.",
   "cases": [
     {
       "name": "hot",
       "attributes": {
         "title": "Chili con carne ",
-        "tags": ["spicy", "_draft", "quick", "beans", "vegan"],
+        "tags": [
+          "spicy",
+          "_draft",
+          "quick",
+          "beans",
+          "vegan"
+        ],
         "minutes": 60,
         "servings": 4,
         "heat": 2
@@ -20,5 +26,9 @@
       },
       "serialized": "<!-- wp:wordpresshx/recipe-card {\"title\":\"Toast\"} -->\n<article class=\"wp-block-wordpresshx-recipe-card recipe-card recipe-card--toast\"><h2 class=\"recipe-card__title\">Toast</h2><p class=\"recipe-card__meta\">15 min · serves 1</p><span class=\"recipe-card__heat\">mild</span></article>\n<!-- /wp:wordpresshx/recipe-card -->"
     }
-  ]
+  ],
+  "legacy": {
+    "input": "<!-- wp:wordpresshx/recipe-card {\"minutes\":40,\"tags\":\"vegan, quick ,lentils\",\"title\":\"Dal\"} -->\n<article class=\"wp-block-wordpresshx-recipe-card recipe-card-v1\"><h2>Dal</h2><p>vegan, quick ,lentils</p></article>\n<!-- /wp:wordpresshx/recipe-card -->",
+    "migrated": "<!-- wp:wordpresshx/recipe-card {\"minutes\":40,\"tags\":[\"vegan\",\"quick\",\"lentils\"],\"title\":\"Dal\"} -->\n<article class=\"wp-block-wordpresshx-recipe-card recipe-card recipe-card--dal\"><h2 class=\"recipe-card__title\">Dal</h2><p class=\"recipe-card__meta\">55 min · serves 1</p><ul class=\"recipe-card__tags\"><li class=\"recipe-card__tag recipe-card__tag--0\">vegan</li><li class=\"recipe-card__tag recipe-card__tag--1\">quick</li><li class=\"recipe-card__tag recipe-card__tag--2\">lentils</li></ul><span class=\"recipe-card__heat\">mild</span></article>\n<!-- /wp:wordpresshx/recipe-card -->"
+  }
 }

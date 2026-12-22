@@ -236,8 +236,10 @@ class StaticBlockBuilder {
 			validateView(save, "wordpress.hx.gutenberg.block.SaveProps", oldOwner, "deprecated save", "WPX6115");
 			SaveEffects.record(save, block, version);
 			validateMigration(migrate, oldOwner, currentOwner);
+			SaveEffects.recordMigration(migrate, block, version);
 			if (isEligible != null) {
 				validateEligibility(isEligible, oldOwner);
+				SaveEffects.recordEligibility(isEligible, block, version);
 			}
 			result.push({
 				version: version,
@@ -334,7 +336,7 @@ class StaticBlockBuilder {
 					{name: plan.name, attributesClass: plan.attributesClass, transforms: plan.transforms}
 			]);
 			checkInnerBlocks();
-			// The save views' code, with every function they reach (WPX6122).
+			// The code of the save views, migrations and isEligible functions, with every function they reach (WPX6122, WPX6123).
 			SaveEffects.check(types);
 		});
 		Context.onAfterGenerate(emitPlan);
