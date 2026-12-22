@@ -5,13 +5,14 @@ import path from "node:path";
 import process from "node:process";
 import { createRequire } from "node:module";
 
-const [generatedRoot, metadataPath, planPath, outputPath] =
+const [generatedRoot, metadataPath, planPath, outputPath, saveEffectsPath] =
   process.argv.slice(2);
 for (const [label, value] of Object.entries({
   generatedRoot,
   metadataPath,
   planPath,
   outputPath,
+  saveEffectsPath,
 })) {
   assert.ok(value, `${label} is required`);
 }
@@ -65,6 +66,7 @@ import {
   unregisterBlockType,
 } from "@wordpress/blocks";
 import { CalloutBlock } from "./sdk061/fixture/CalloutBlock";
+import { RecipeViews } from "./save-effects/recipes/RecipeViews";
 
 const metadata = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 const plan = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
@@ -102,6 +104,34 @@ const migratedBytes = serialize([parsedLegacy]);
 const removed = unregisterBlockType("wordpresshx/callout");
 if (removed === undefined) throw new Error("static block unregister failed");
 
+// The recipe card: a save view in ordinary typed Haxe that the effect check
+// admits. Each case is serialized twice, then parsed, which runs save again
+// and compares (WordPress's block validation), and serialized once more.
+const recipePlan = JSON.parse(fs.readFileSync(process.argv[4], "utf8"));
+const recipeCases = JSON.parse(fs.readFileSync(process.argv[5], "utf8"));
+const recipe = registerBlockType(recipeCases.block, {
+  title: "Recipe card",
+  category: "text",
+  attributes: recipePlan.blocks[0].attributes,
+  edit: RecipeViews.edit,
+  save: RecipeViews.save,
+});
+if (recipe === undefined) throw new Error("recipe card registration failed");
+const recipes = recipeCases.cases.map((entry) => {
+  const block = createBlock(recipeCases.block, entry.attributes);
+  const first = serialize([block]);
+  const second = serialize([block]);
+  const parsed = parse(first)[0];
+  return {
+    name: entry.name,
+    first,
+    second,
+    isValid: parsed.isValid,
+    replay: serialize([parsed]),
+  };
+});
+unregisterBlockType(recipeCases.block);
+
 process.stdout.write("\\nSDK061_RESULT=" + JSON.stringify({
   current: {
     attributes: parsedCurrent.attributes,
@@ -119,6 +149,7 @@ process.stdout.write("\\nSDK061_RESULT=" + JSON.stringify({
     isValid: parsedLegacy.isValid,
     migrated: migratedBytes,
   },
+  recipes,
 }, null, 2));
 `,
   "utf8",
@@ -179,7 +210,13 @@ await new Promise((resolve, reject) => {
 
 const raw = execFileSync(
   process.execPath,
-  [bundlePath, metadataPath, planPath],
+  [
+    bundlePath,
+    metadataPath,
+    planPath,
+    path.join(generatedRoot, "save-effects/static-block-plan.json"),
+    saveEffectsPath,
+  ],
   {
     encoding: "utf8",
     maxBuffer: 4 * 1024 * 1024,
@@ -207,6 +244,18 @@ assert.deepEqual(result.legacy.attributes, {
 assert.equal(result.legacy.isValid, true);
 assert.equal(result.legacy.migrated.includes("wphx-callout-legacy"), false);
 assert.equal(result.legacy.migrated.includes("<aside"), true);
+const recipeCases = JSON.parse(fs.readFileSync(saveEffectsPath, "utf8"));
+assert.deepEqual(
+  result.recipes.map((entry) => entry.name),
+  recipeCases.cases.map((entry) => entry.name),
+);
+for (const [index, entry] of recipeCases.cases.entries()) {
+  const actual = result.recipes[index];
+  assert.equal(actual.first, entry.serialized, `${entry.name}: saved bytes`);
+  assert.equal(actual.second, actual.first, `${entry.name}: second save`);
+  assert.equal(actual.isValid, true, `${entry.name}: WordPress validation`);
+  assert.equal(actual.replay, actual.first, `${entry.name}: replay`);
+}
 
 fs.writeFileSync(
   outputPath,
@@ -219,6 +268,7 @@ fs.writeFileSync(
       migratedBytes: result.legacy.migrated,
       outcome: "passed",
       parser: "@wordpress/blocks 15.13.0",
+      recipeBytes: result.recipes.map((entry) => entry.first),
       replayByteExact: true,
     },
     null,

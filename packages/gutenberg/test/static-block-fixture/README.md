@@ -42,9 +42,9 @@ type or silently changing the current save function.
 ## Run it
 
 From the repository root, run the compiler, deterministic replay, strict
-TypeScript, the compile-negative cases in `test-negative-static-block` (nine
-for static blocks, three for `DynamicBlock.register`), native Gutenberg
-parser/serializer,
+TypeScript, the compile-negative cases in `test-negative-static-block`
+(static blocks, `DynamicBlock.register`, and save views that do more than
+read their props, `WPX6122`), native Gutenberg parser/serializer,
 and real WordPress 7.0 editor/frontend proof:
 
 ```sh
@@ -87,5 +87,7 @@ The negative fixtures show the guardrails directly. Compilation fails when an
 edit callback accepts save props, a field update has the wrong Haxe type, save
 code tries to call the editor setter, a migration returns the wrong attribute
 model, a default is omitted, a lookalike deprecation marker is used, the block
-title is missing, or the category is a plain string instead of a
-`BlockCategory`.
+title is missing, the category is a plain string instead of a
+`BlockCategory`, or a save view writes state, reads the clock or the browser,
+or calls code the compiler cannot see (the `save_effect_*` cases; see
+[What a save view may do](../../README.md#what-a-save-view-may-do)).
