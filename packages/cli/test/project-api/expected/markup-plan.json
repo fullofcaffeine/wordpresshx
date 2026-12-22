@@ -25,6 +25,7 @@
       },
       "hook": "the_title",
       "kind": "filter",
+      "postType": null,
       "priority": 10
     },
     {
@@ -44,6 +45,7 @@
       },
       "hook": "the_title",
       "kind": "filter",
+      "postType": null,
       "priority": 100
     }
   ],
@@ -56,7 +58,7 @@
   "postTypes": [],
   "profile": "wp70-release",
   "routes": [],
-  "schema": "wordpress-hx.plugin-plan.v23",
+  "schema": "wordpress-hx.plugin-plan.v24",
   "settingsPages": [],
   "slug": "hook-tracer",
   "sourcePath": "src/fixture/lanes/Site.hx",

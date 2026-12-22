@@ -21,7 +21,10 @@ using wordpresshx.cli.project.PluginPlanTools;
 	a settings object, and the actions of `PostTypes.saved` with the update
 	flag (one of them named as the skipped argument would be) and of
 	`PostTypes.restSaved` with and without the creating flag, whose
-	contracts place an argument that no callback takes. `test_save` and `test_count` are not reviewed contracts; the generator does not read contracts, so the public
+	contracts place an argument that no callback takes, and of
+	`PostTypes.afterSave` with the update flag, with nothing (on core's
+	posts), and with a parameter named as the adapter's `WP_Post` would be,
+	whose adapters skip a post of another type. `test_save` and `test_count` are not reviewed contracts; the generator does not read contracts, so the public
 	`Hooks` list stays unchanged. The typed methods are in
 	`Acme\Probe\Runtime`: PHP 7.4, on which the adapters also run, reads
 	`Private` in a namespace name as the keyword.
@@ -95,6 +98,34 @@ final class PrintAdapters {
 			returnType: HookVoid,
 			location: range(31, 2, 33, 3)
 		};
+		// PostTypes.afterSave: WordPress fires wp_after_insert_post for a save of every post type, with the
+		// post ID, the WP_Post, the update flag and the post before the save; the adapter receives the
+		// WP_Post also when the callback takes nothing, to skip a post of another type.
+		final afterSave:PluginHookCallback = {
+			className: "probe.Site",
+			methodName: "afterSave",
+			parameters: [{name: "postId", type: HookInt}, {name: "update", type: HookBool}],
+			settings: [],
+			returnType: HookVoid,
+			location: range(35, 2, 37, 3)
+		};
+		final countAfterSave:PluginHookCallback = {
+			className: "probe.Site",
+			methodName: "countAfterSave",
+			parameters: [],
+			settings: [],
+			returnType: HookVoid,
+			location: range(39, 2, 41, 3)
+		};
+		// A callback whose post ID has the name that the adapter's WP_Post would get.
+		final keepPost:PluginHookCallback = {
+			className: "probe.Site",
+			methodName: "keepPost",
+			parameters: [{name: "post", type: HookInt}],
+			settings: [],
+			returnType: HookVoid,
+			location: range(43, 2, 45, 3)
+		};
 		final plan:PluginPlan = {
 			slug: "probe-plugin",
 			profile: "wp70-release",
@@ -117,49 +148,78 @@ final class PrintAdapters {
 					kind: Action,
 					hookName: "test_save",
 					priority: 10,
-					callback: onSave
+					callback: onSave,
+					postType: null
 				},
 				{
 					kind: Filter,
 					hookName: "the_title",
 					priority: 10,
-					callback: shout
+					callback: shout,
+					postType: null
 				},
 				{
 					kind: Filter,
 					hookName: "test_count",
 					priority: 10,
-					callback: keepCount
+					callback: keepCount,
+					postType: null
 				},
 				{
 					kind: Filter,
 					hookName: "test_stamp",
 					priority: 10,
-					callback: stamp
+					callback: stamp,
+					postType: null
 				},
 				{
 					kind: Action,
 					hookName: "save_post_probe_task",
 					priority: 10,
-					callback: noteSave
+					callback: noteSave,
+					postType: null
 				},
 				{
 					kind: Action,
 					hookName: "rest_after_insert_probe_task",
 					priority: 10,
-					callback: restSaved
+					callback: restSaved,
+					postType: null
 				},
 				{
 					kind: Action,
 					hookName: "rest_after_insert_probe_task",
 					priority: 10,
-					callback: firstRestSave
+					callback: firstRestSave,
+					postType: null
 				},
 				{
 					kind: Action,
 					hookName: "save_post_probe_task",
 					priority: 10,
-					callback: keepSave
+					callback: keepSave,
+					postType: null
+				},
+				{
+					kind: Action,
+					hookName: "wp_after_insert_post",
+					priority: 10,
+					callback: afterSave,
+					postType: "probe_task"
+				},
+				{
+					kind: Action,
+					hookName: "wp_after_insert_post",
+					priority: 10,
+					callback: countAfterSave,
+					postType: "post"
+				},
+				{
+					kind: Action,
+					hookName: "wp_after_insert_post",
+					priority: 10,
+					callback: keepPost,
+					postType: "probe_task"
 				}
 			],
 			routes: [],

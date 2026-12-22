@@ -13,7 +13,8 @@ declare(strict_types=1);
 //                            and who may write each meta value
 //   phpsave <user>           a task created and updated with wp_insert_post and
 //                            wp_update_post, and its title after each; then the
-//                            auto-draft that Add New creates, and its title
+//                            auto-draft that Add New creates, and its title; then
+//                            a core post created with wp_insert_post, and its title
 //   stored <post>            each meta value's stored rows, or null for none, and
 //                            the value that get_post_meta reads
 //   deactivate <plugin>      deactivate the plugin as the Plugins screen does
@@ -163,6 +164,12 @@ if ($mode === 'registered') {
         'postSaveHook' => has_action('save_post_post', array($bridge, 'countSave')),
         'noteSave' => $accepted("save_post_{$post_type}", 'noteSave'),
         'noteRestSave' => $accepted("rest_after_insert_{$post_type}", 'noteRestSave'),
+        'noteAfterSave' => $accepted('wp_after_insert_post', 'noteAfterSave'),
+        'notePostSave' => $accepted('wp_after_insert_post', 'notePostSave'),
+        // Not on the per-type save actions: WordPress has no per-type wp_after_insert_post.
+        'afterSaveOnTypeHooks' => $accepted("save_post_{$post_type}", 'noteAfterSave') !== null
+            || $accepted("rest_after_insert_{$post_type}", 'noteAfterSave') !== null
+            || $accepted('save_post_post', 'notePostSave') !== null,
         'restUnchanged' => $accepted("rest_pre_insert_{$post_type}", "meta_rest_unchanged_{$post_type}"),
         'postType' => $object === null ? null : array(
             'public' => $object->public,
@@ -230,10 +237,17 @@ if ($mode === 'phpsave') {
     // What the block editor's Add New does before the editor opens: an auto-draft, saved at once.
     require_once ABSPATH . 'wp-admin/includes/post.php';
     $draft = get_default_post_to_edit($post_type, true);
+    $auto_draft = array(get_post_status($draft->ID), get_the_title($draft->ID));
+    $post_id = wp_insert_post(array('post_type' => 'post', 'post_status' => 'publish', 'post_title' => 'Imported post'), true);
+    if (is_wp_error($post_id)) {
+        fwrite(STDERR, $post_id->get_error_message() . "\n");
+        exit(1);
+    }
     echo wp_json_encode(array(
         'created' => $created,
         'updated' => $updated,
-        'autoDraft' => array(get_post_status($draft->ID), get_the_title($draft->ID)),
+        'autoDraft' => $auto_draft,
+        'post' => get_the_title($post_id),
     ), JSON_UNESCAPED_SLASHES), "\n";
     exit(0);
 }

@@ -11,10 +11,12 @@ plan reader uses must expand to the hand-written rows in CONTRACT_ROWS.
 The generated adapter methods are checked at their own level: the CLI's
 adapter generator, run on the Haxe interpreter, must print the hand-written
 test/hook-adapter/expected/PrivateBridge.php.txt for a test-only action with
-parameters, a String filter, an Int filter, and a filter whose Int
-argument comes before a settings object, and that PHP must call the
-typed method on matching arguments and report _doing_it_wrong only on
-mismatched ones. An Int argument may be an int or the canonical decimal
+parameters, a String filter, an Int filter, a filter whose Int
+argument comes before a settings object, and the save actions of a post
+type, and that PHP must call the typed method on matching arguments and
+report _doing_it_wrong only on mismatched ones; the adapter of
+PostTypes.afterSave also skips, without a report, a WP_Post of another
+post type. An Int argument may be an int or the canonical decimal
 string of one; the Int filter gets every edge value from a hand-written
 table, which must give the hand-written outcome on the host's PHP and in the
 pinned PHP 7.4 and 8.4 images (docker/images.lock.json). The core hook type
@@ -3764,16 +3766,86 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SavedCreatingName": (
         10,
         "Tasks.onSaveCreating",
-        "WPHX7123: `Hook.action` callback `negative.content.Tasks.onSaveCreating` parameter `creating` has the name of the other "
-        "save action's flag, but `PostTypes.saved(Task)` passes `update`, true for an update. Fix: Rename `creating` to `update`: "
+        "WPHX7123: `Hook.action` callback `negative.content.Tasks.onSaveCreating` parameter `creating` has the name of the flag of "
+        "`PostTypes.restSaved`, but `PostTypes.saved(Task)` passes `update`, true for an update. Fix: Rename `creating` to `update`: "
         "`PostTypes.saved` passes true for an update.",
     ),
     "RestSavedUpdateName": (
         10,
         "Tasks.onRestSaveUpdate",
-        "WPHX7123: `Hook.action` callback `negative.content.Tasks.onRestSaveUpdate` parameter `update` has the name of the other "
-        "save action's flag, but `PostTypes.restSaved(Task)` passes `creating`, true for a create. Fix: Rename `update` to "
-        "`creating`: `PostTypes.restSaved` passes true for a create.",
+        "WPHX7123: `Hook.action` callback `negative.content.Tasks.onRestSaveUpdate` parameter `update` has the name of the flag of "
+        "`PostTypes.saved` and `PostTypes.afterSave`, but `PostTypes.restSaved(Task)` passes `creating`, true for a create. Fix: "
+        "Rename `update` to `creating`: `PostTypes.restSaved` passes true for a create.",
+    ),
+    # PostTypes.afterSave is wp_after_insert_post (wp_after_insert_post(): do_action( 'wp_after_insert_post', $post_id,
+    # $post, $update, $post_before )), which WordPress fires for every post type: an action of the plugin's post
+    # types, `Post` or `Page`, whose callback takes the post ID and the update flag, the WP_Post between them
+    # going to the adapter alone.
+    "AfterSaveUnknownType": (
+        10,
+        "Job",
+        "WPHX7980: `PostTypes.afterSave` post type `Job` names the class `negative.content.Job`, which `postTypes` of "
+        "`WordPress.plugin` does not declare as a post type. Fix: Add `PostTypes.of(Job)` to `postTypes`, or name `Post` or `Page`.",
+    ),
+    "AfterSaveCreatingName": (
+        10,
+        "Tasks.onSaveCreating",
+        "WPHX7123: `Hook.action` callback `negative.content.Tasks.onSaveCreating` parameter `creating` has the name of the flag of "
+        "`PostTypes.restSaved`, but `PostTypes.afterSave(Task)` passes `update`, true for an update. Fix: Rename `creating` to "
+        "`update`: `PostTypes.afterSave` passes true for an update.",
+    ),
+    "AfterSaveUpdateType": (
+        10,
+        "Tasks.onSaveText",
+        "WPHX7036: `Hook.action` callback `negative.content.Tasks.onSaveText` parameter `update` has type `String`, but "
+        "`wp_after_insert_post` passes `update:Bool` at position 3. Fix: Change the type of `update` to `Bool`.",
+    ),
+    "AfterSaveTooMany": (
+        10,
+        "Tasks.onSaveMore",
+        "WPHX7033: `Hook.action` callback `negative.content.Tasks.onSaveMore` takes 3 parameters, but a callback of "
+        "`PostTypes.afterSave(Task)` takes at most 2 parameters: `(postId:Int, update:Bool)`. "
+        "Fix: Remove `extra` from `negative.content.Tasks.onSaveMore`.",
+    ),
+    "AfterSaveAsFilter": (
+        10,
+        "PostTypes.afterSave(Task)",
+        "WPHX7101: `Hook.filter` registers `wp_after_insert_post`, which is an action. Fix: Replace `Hook.filter` with `Hook.action`.",
+    ),
+    "AfterSaveOutsideHook": (
+        10,
+        "PostTypes.afterSave(Post)",
+        "WPHX7025: `PostTypes.afterSave` names a hook only as the hook of a `Hook.action` call. Fix: Move this "
+        "`PostTypes.afterSave` call into the `hooks` array of `WordPress.plugin`.",
+    ),
+    # One adapter serves each callback, and the one of PostTypes.afterSave checks the post's type: a method on
+    # PostTypes.saved, on PostTypes.restSaved or on a second post type's afterSave needs a second method.
+    # The flags of saved and afterSave mean the same; the fix inverts only restSaved's.
+    "AfterSaveArgumentsDiffer": (
+        12,
+        "Tasks.onSaveFlag",
+        "WPHX7122: `negative.content.Tasks.onSaveFlag` is registered on `PostTypes.saved(Task)` and `PostTypes.afterSave(Task)`, "
+        "and the generated plugin calls each method in one way, which on `PostTypes.afterSave` checks the post's type. Fix: "
+        "Register a second method on `PostTypes.afterSave(Task)`, such as `Tasks.onSaveFlagAfterSave(postId:Int, update:Bool)`, "
+        "that calls `Tasks.onSaveFlag(postId, update)`.",
+    ),
+    "AfterSaveRestArgumentsDiffer": (
+        12,
+        "Tasks.onSaveFlag",
+        "WPHX7122: `negative.content.Tasks.onSaveFlag` is registered on `PostTypes.restSaved(Task)` and "
+        "`PostTypes.afterSave(Task)`, which pass the post in different forms (a `WP_Post`, an ID). Fix: Register a second "
+        "method on `PostTypes.afterSave(Task)`, such as `Tasks.onSaveFlagAfterSave(postId:Int, update:Bool)`, that calls "
+        "`Tasks.onSaveFlag(postId, !update)`.",
+    ),
+    # Both registrations name wp_after_insert_post at one priority, where WordPress keeps one entry per callback; the
+    # report is the one for two post types, with a second method named after the second type.
+    "AfterSaveTwoTypes": (
+        12,
+        "Tasks.onAfterSave",
+        "WPHX7122: `negative.content.Tasks.onAfterSave` is registered on `PostTypes.afterSave(Task)` and "
+        "`PostTypes.afterSave(Post)`, and the generated plugin calls each method in one way, which on `PostTypes.afterSave` "
+        "checks the post's type. Fix: Register a second method on `PostTypes.afterSave(Post)`, such as "
+        "`Tasks.onAfterSaveForPost(postId:Int, update:Bool)`, that calls `Tasks.onAfterSave(postId, update)`.",
     ),
     # Posts.find, Posts.list and Terms.forPost (TypedReadMacros) name a post type and a taxonomy by class.
     # A read typed before WordPress.plugin is checked after typing, one typed after it at once; both
@@ -5430,18 +5502,36 @@ namespace Acme\Probe\Runtime {
         {
             self::$calls[] = 'keepSave(' . $postId . ',' . ($update ? 'true' : 'false') . ')';
         }
+
+        public static function afterSave(int $postId, bool $update): void
+        {
+            self::$calls[] = 'afterSave(' . $postId . ',' . ($update ? 'true' : 'false') . ')';
+        }
+
+        public static function countAfterSave(): void
+        {
+            self::$calls[] = 'countAfterSave()';
+        }
+
+        public static function keepPost(int $post): void
+        {
+            self::$calls[] = 'keepPost(' . $post . ')';
+        }
     }
 }
 
 namespace {
-    // WordPress's post object, with the public ID that other code can set to anything.
+    // WordPress's post object, with the public ID and post type that other code can set to anything.
     final class WP_Post
     {
         public $ID;
 
-        public function __construct($id)
+        public $post_type;
+
+        public function __construct($id, $post_type = 'post')
         {
             $this->ID = $id;
+            $this->post_type = $post_type;
         }
     }
 
@@ -5502,6 +5592,22 @@ namespace {
         'restSavedIdForPost' => \Acme\Probe\PrivateBridge::firstRestSave(11),
         // The skipped argument's name moves aside for the callback's own unused2.
         'savedFlagNamedAsSkipped' => \Acme\Probe\PrivateBridge::keepSave(5, new \WP_Post(5), true),
+        // wp_after_insert_post passes the post ID, the WP_Post and the update flag for a save of any
+        // post type: the adapter runs the callback for a post of its type, skips one of another type
+        // without a report (a revision too), and reports values of other types.
+        'afterSave' => \Acme\Probe\PrivateBridge::afterSave(7, new \WP_Post(7, 'probe_task'), true),
+        'afterSaveNumericString' => \Acme\Probe\PrivateBridge::afterSave('7', new \WP_Post(7, 'probe_task'), false),
+        'afterSaveOtherType' => \Acme\Probe\PrivateBridge::afterSave(8, new \WP_Post(8, 'post'), true),
+        'afterSaveRevision' => \Acme\Probe\PrivateBridge::afterSave(9, new \WP_Post(9, 'revision'), false),
+        'afterSavePlainObject' => \Acme\Probe\PrivateBridge::afterSave(7, (object) array('ID' => 7, 'post_type' => 'probe_task'), true),
+        'afterSaveTextFlag' => \Acme\Probe\PrivateBridge::afterSave(7, new \WP_Post(7, 'probe_task'), 'yes'),
+        'afterSaveIdOnly' => \Acme\Probe\PrivateBridge::afterSave(7),
+        // A callback that takes nothing still gets its adapter the WP_Post, to check its type.
+        'countAfterSave' => \Acme\Probe\PrivateBridge::countAfterSave(3, new \WP_Post(3, 'post')),
+        'countAfterSaveOtherType' => \Acme\Probe\PrivateBridge::countAfterSave(4, new \WP_Post(4, 'probe_task')),
+        'countAfterSaveWithoutPost' => \Acme\Probe\PrivateBridge::countAfterSave(3),
+        // The adapter's WP_Post moves aside for the callback's own post.
+        'afterSaveParameterNamedPost' => \Acme\Probe\PrivateBridge::keepPost(5, new \WP_Post(5, 'probe_task')),
     );
     $reenter = true;
     $results['filterReportedInsideReport'] = \Acme\Probe\PrivateBridge::shout(null);
@@ -5590,6 +5696,10 @@ ADAPTER_BEHAVIOR = {
         "restSaved(9,true)",
         "firstRestSave(11)",
         "keepSave(5,true)",
+        "afterSave(7,true)",
+        "afterSave(7,false)",
+        "countAfterSave()",
+        "keepPost(5)",
     ],
     "results": {
         "actionMatch": None,
@@ -5614,6 +5724,17 @@ ADAPTER_BEHAVIOR = {
         "restSavedPostIdOnly": None,
         "restSavedIdForPost": None,
         "savedFlagNamedAsSkipped": None,
+        "afterSave": None,
+        "afterSaveNumericString": None,
+        "afterSaveOtherType": None,
+        "afterSaveRevision": None,
+        "afterSavePlainObject": None,
+        "afterSaveTextFlag": None,
+        "afterSaveIdOnly": None,
+        "countAfterSave": None,
+        "countAfterSaveOtherType": None,
+        "countAfterSaveWithoutPost": None,
+        "afterSaveParameterNamedPost": None,
         "filterReportedInsideReport": None,
         "actionAfterNestedReport": None,
         "filterReportThrew": "RuntimeException",
@@ -5634,6 +5755,12 @@ ADAPTER_BEHAVIOR = {
         "Acme\\Probe\\PrivateBridge::restSaved",
         "Acme\\Probe\\PrivateBridge::restSaved",
         "Acme\\Probe\\PrivateBridge::firstRestSave",
+        # A plain object for the WP_Post, a text flag, a missing WP_Post and flag, and a missing WP_Post; a
+        # WP_Post of another type is no mismatch.
+        "Acme\\Probe\\PrivateBridge::afterSave",
+        "Acme\\Probe\\PrivateBridge::afterSave",
+        "Acme\\Probe\\PrivateBridge::afterSave",
+        "Acme\\Probe\\PrivateBridge::countAfterSave",
         "Acme\\Probe\\PrivateBridge::shout",
         "Acme\\Probe\\PrivateBridge::onSave",
         "Acme\\Probe\\PrivateBridge::shout",
@@ -8862,6 +8989,7 @@ def check_negative(
 # The negative cases of the content part, by the start of their names; every
 # other case is in the hooks part.
 CONTENT_CASES = (
+    "AfterSave",
     "Block",
     "Content",
     "Editor",

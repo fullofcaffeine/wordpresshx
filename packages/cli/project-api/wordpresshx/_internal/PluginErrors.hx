@@ -336,11 +336,11 @@ final class PluginErrors {
 		"Pass the public static method that WordPress calls as the second argument, such as `{example}`");
 
 	public static final CallbackArgumentsDiffer = entry2("WPHX7122",
-		"A callback is registered on two hooks that pass its parameters from different places, and the generated plugin calls each method in one way",
+		"A callback is registered on two hooks that pass its parameters from different places or, on `PostTypes.afterSave`, for posts of another type, and the generated plugin calls each method in one way",
 		"Register a second method on `{hook}`, such as {method}");
 
 	public static final FlagNamedOpposite = entry2("WPHX7123",
-		"A callback of `PostTypes.saved` names its flag `creating`, or one of `PostTypes.restSaved` names it `update`, the flag of the other action, which means the opposite",
+		"A callback of `PostTypes.saved` or `PostTypes.afterSave` names its flag `creating`, or one of `PostTypes.restSaved` names it `update`, the flag of the other actions, which means the opposite",
 		"Rename `{name}` to {flag}");
 
 	// WPHX72nn: REST routes.

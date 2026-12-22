@@ -7,8 +7,9 @@ import wordpresshx.plan.PluginPlanRules;
 /**
 	One argument that WordPress passes a hook adapter: its PHP parameter's
 	name, what WordPress passes there (`ContractSkipped` for one that no
-	callback takes), and the index of the callback parameter that takes it,
-	or null.
+	callback takes, `ContractPostOfType` for the `WP_Post` whose type the
+	adapter of `PostTypes.afterSave` checks), and the index of the callback
+	parameter that takes it, or null.
 **/
 typedef HookArgument = {
 	final name:String;
@@ -33,7 +34,7 @@ class PluginPlanTools {
 		(`hookArguments`); its settings objects come from the options.
 	**/
 	public static function acceptedArgs(plan:PluginPlan, hook:PluginHook):Int {
-		return hookArguments(plan, hook.hookName, hook.callback).length;
+		return hookArguments(plan, hook.hookName, hook.postType, hook.callback).length;
 	}
 
 	/**
@@ -44,41 +45,59 @@ class PluginPlanTools {
 		callback its parameters as their leading arguments. The contracts of
 		`PostTypes.saved` and `PostTypes.restSaved` hold arguments that no
 		callback takes (`ContractSkipped`) and a `WP_Post` that a callback takes
-		as its ID (`ContractPostId`).
+		as its ID (`ContractPostId`). A registration of `PostTypes.afterSave`,
+		which has a `postType`, takes `PluginPlanRules.AFTER_SAVE_HOOK_ARGUMENTS`,
+		whose `WP_Post` the adapter receives also when the callback takes no
+		argument after it (`ContractPostOfType`).
 	**/
-	public static function hookArguments(plan:PluginPlan, hookName:String, callback:PluginHookCallback):Array<HookArgument> {
+	public static function hookArguments(plan:PluginPlan, hookName:String, postType:Null<String>, callback:PluginHookCallback):Array<HookArgument> {
 		final contract = Lambda.find(plan.hookContracts, contract -> contract.hookName == hookName);
-		if (contract == null || !PluginPlanRules.laidOut(contract.parameters)) {
+		final arguments = postType != null ? PluginPlanRules.AFTER_SAVE_HOOK_ARGUMENTS : contract == null ? null : contract.parameters;
+		if (arguments == null || !PluginPlanRules.laidOut(arguments)) {
 			return [
 				for (index => parameter in callback.parameters)
 					{name: parameter.name, type: contractValue(parameter.type, callback), parameter: index}
 			];
 		}
-		final taken = PluginPlanRules.takenArguments(contract.parameters, callback.parameters.length);
+		final taken = PluginPlanRules.takenArguments(arguments, callback.parameters.length);
 		if (taken.length != callback.parameters.length) {
 			throw new CliFailure("WPHX5200", "hook callback " + identity(callback) + " takes more arguments than " + hookName + " passes", 6,
 				"private-php-emission");
 		}
-		final last = taken.length == 0 ? -1 : taken[taken.length - 1];
+		var last = taken.length == 0 ? -1 : taken[taken.length - 1];
+		for (index => argument in arguments) {
+			if (argument.type == ContractPostOfType && index > last) {
+				last = index;
+			}
+		}
 		return [
 			for (index in 0...last + 1) {
 				final position = taken.indexOf(index);
-				position < 0 ? {name: unusedName(callback, index), type: ContractSkipped, parameter: null} : {
+				final checked = arguments[index].type == ContractPostOfType;
+				position < 0 ? {
+					name: freeName(callback, checked ? arguments[index].name : "unused" + (index + 1)),
+					type: checked ? ContractPostOfType : ContractSkipped,
+					parameter: null
+				} : {
 					name: callback.parameters[position].name,
-					type: contract.parameters[index].type,
+					type: arguments[index].type,
 					parameter: position
 				};
 			}
 		];
 	}
 
-	/** The adapter's name for the skipped argument at `index`: `unused<place>`, with `_` added while a parameter of the callback has it. */
-	static function unusedName(callback:PluginHookCallback, index:Int):String {
-		var name = "unused" + (index + 1);
-		while (Lambda.exists(callback.parameters, parameter -> parameter.name == name)) {
-			name += "_";
+	/**
+		The adapter's name for an argument that it passes to no callback: `name`
+		(`unused<place>`, or `post` for the `WP_Post` whose type it checks),
+		with `_` added while a parameter of the callback has it.
+	**/
+	static function freeName(callback:PluginHookCallback, name:String):String {
+		var free = name;
+		while (Lambda.exists(callback.parameters, parameter -> parameter.name == free)) {
+			free += "_";
 		}
-		return name;
+		return free;
 	}
 
 	static function contractValue(type:PluginHookValue, callback:PluginHookCallback):PluginContractValue {
@@ -96,7 +115,18 @@ class PluginPlanTools {
 	**/
 	public static function adapterArguments(plan:PluginPlan, callback:PluginHookCallback):Array<HookArgument> {
 		final hook = Lambda.find(plan.hooks, hook -> identity(hook.callback) == identity(callback));
-		return hook == null ? hookArguments(plan, "", callback) : hookArguments(plan, hook.hookName, callback);
+		return hook == null ? hookArguments(plan, "", null, callback) : hookArguments(plan, hook.hookName, hook.postType, callback);
+	}
+
+	/**
+		The post type of a callback of `PostTypes.afterSave`, whose adapter
+		skips a post of another type; null for every other callback. It is
+		the same on every registration of the callback: the macro and the
+		plan reader refuse a callback whose registrations differ in it.
+	**/
+	public static function afterSavePostType(plan:PluginPlan, callback:PluginHookCallback):Null<String> {
+		final hook = Lambda.find(plan.hooks, hook -> identity(hook.callback) == identity(callback));
+		return hook == null ? null : hook.postType;
 	}
 
 	/** Every setting of every settings page, in declaration order. */
