@@ -5,7 +5,9 @@ set -euo pipefail
 # in real WordPress 7.0: install the plugin ZIP through WordPress's upload
 # installer, activate it, check its hooks, REST routes and settings page over
 # HTTP, insert and edit its block in the editor with Playwright, and remove
-# the plugin. scripts/examples/test-first-vertical.py lists every check.
+# the plugin. The same ZIP is then installed, used over HTTP and removed in
+# WordPress 7.0 on PHP 7.4, the lowest PHP its header accepts.
+# scripts/examples/test-first-vertical.py lists every check.
 #
 # This one command does its own setup: it builds wphx with the README's build
 # command, `npm --prefix packages/cli run build` (packages/cli/scripts/build.sh),

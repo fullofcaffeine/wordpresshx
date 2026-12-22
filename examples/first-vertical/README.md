@@ -299,6 +299,14 @@ from WordPress 7.0 behavior. In order, it:
    of another plugin with the same prefix, and the site title. The example
    declares no uninstall code: a plugin with settings deletes them by default
    ([Activation, deactivation and uninstall](../../packages/cli/README.md#activation-deactivation-and-uninstall)).
+9. **Repeats steps 2 to 5 and 8 on PHP 7.4**, with the same ZIP in a second
+   fresh WordPress 7.0 site. PHP 7.4 is the lowest PHP that the plugin's
+   header accepts (`Requires PHP: 7.4`). Every HTTP answer must come from PHP
+   7.4.33, and PHP must log no error, warning, notice or deprecation. There
+   is no official WordPress 7.0 image for PHP 7.4, so
+   `docker/wordpress/php-floor.Dockerfile` puts the WordPress 7.0 files into
+   the official WordPress image for PHP 7.4. Three changed copies of the ZIP,
+   with PHP 8 syntax, a notice and stray output, must each fail the check.
 
 ## Not covered
 
@@ -312,7 +320,8 @@ from WordPress 7.0 behavior. In order, it:
   saving the settings under `wphx dev` are not checked.
 - `npm test` runs the tests on the Haxe interpreter, not as PHP in WordPress.
 - The check uses one WordPress version (7.0), one database (MariaDB), the
-  default theme, and Chromium. Installing over an older version of the plugin
+  default theme, and Chromium. The editor (step 6) and the German text
+  (step 7) are checked on PHP 8.4 only, and PHP 8.0 to 8.3 not at all. Installing over an older version of the plugin
   and PclZip extraction are not checked for this example.
 - Undo and redo are checked with the editor's toolbar buttons, not with the
   keyboard shortcuts, and only for the recipe card. Only step 6 runs with

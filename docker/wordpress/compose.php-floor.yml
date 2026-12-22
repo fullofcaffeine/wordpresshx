@@ -1,0 +1,8 @@
+# Used after compose.yml, it runs the wordpress-mariadb service on PHP 7.4:
+#   docker compose --file compose.yml --file compose.php-floor.yml --profile mariadb up
+services:
+  wordpress-mariadb:
+    image: !reset null
+    build:
+      context: .
+      dockerfile: php-floor.Dockerfile

@@ -1180,34 +1180,40 @@ def private_php_matrix(
             "secondPrivateLoaded": True,
             "secondSignature": signature,
         }
-        conflict = subprocess.run(
-            [
-                "docker",
-                "run",
-                "--rm",
-                "--network",
-                "none",
-                "--mount",
-                f"type=bind,src={ROOT},dst=/repo,readonly",
-                "--mount",
-                f"type=bind,src={first_plugin},dst=/first,readonly",
-                image,
-                "php",
-                "/repo/scripts/scaffold/plugin-private-conflict.php",
-                f"/first/{first_plugin.name}.php",
-                first_bridge,
-            ],
-            check=True,
-            text=True,
-            capture_output=True,
-        )
-        assert json.loads(conflict.stdout) == {
-            "actionCount": 0,
-            "bridgeLoaded": False,
-            "filterCount": 0,
-            "outputBytes": 0,
-        }
-        assert "WPHX5201" in conflict.stderr
+        # PHP 8 declares str_starts_with() itself, so no other code can.
+        conflicts = {"marker": "WPHX5201 WordPressHx private runtime rejected an incompatible global polyfill marker."}
+        if image == PHP_IMAGES[0]:
+            conflicts["function"] = "WPHX5201 WordPressHx private runtime rejected incompatible global function str_starts_with."
+        for conflict_kind, expected_reason in conflicts.items():
+            conflict = subprocess.run(
+                [
+                    "docker",
+                    "run",
+                    "--rm",
+                    "--network",
+                    "none",
+                    "--mount",
+                    f"type=bind,src={ROOT},dst=/repo,readonly",
+                    "--mount",
+                    f"type=bind,src={first_plugin},dst=/first,readonly",
+                    image,
+                    "php",
+                    "/repo/scripts/scaffold/plugin-private-conflict.php",
+                    f"/first/{first_plugin.name}.php",
+                    first_bridge,
+                    conflict_kind,
+                ],
+                check=True,
+                text=True,
+                capture_output=True,
+            )
+            assert json.loads(conflict.stdout) == {
+                "actionCount": 0,
+                "bridgeLoaded": False,
+                "filterCount": 0,
+                "outputBytes": 0,
+            }
+            assert expected_reason in conflict.stderr, conflict.stderr
         samples = subprocess.run(
             [
                 "docker",
