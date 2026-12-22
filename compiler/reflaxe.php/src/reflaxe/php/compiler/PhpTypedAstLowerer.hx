@@ -1091,12 +1091,7 @@ class PhpTypedAstLowerer {
 				block.pos);
 		}
 		final statements:Array<PhpStmt> = [];
-		for (index => child in expressions) {
-			switch (child.expr) {
-				case TVar(variable, null):
-					requireValueBeforeLeaving(variable, expressions.slice(index + 1));
-				case _:
-			}
+		for (child in expressions) {
 			for (statement in lowerStatementList(child, allowDirectArrayMutation)) {
 				statements.push(statement);
 			}
@@ -1483,6 +1478,13 @@ class PhpTypedAstLowerer {
 				for (handler in catches) {
 					methodNames.set(handler.v.name, true);
 				}
+			case TBlock(statements):
+				for (index => statement in statements) {
+					switch (withoutParentheses(statement).expr) {
+						case TVar(variable, null): requireValueBeforeLeaving(variable, statements.slice(index + 1));
+						case _:
+					}
+				}
 			case _:
 		}
 		final changed = changedLocal(expression);
@@ -1711,7 +1713,7 @@ class PhpTypedAstLowerer {
 			return true;
 		}
 		final next = (child:TypedExpr) -> assigns(child, variable, assigned, inDoWhile);
-		return switch (code.expr) {
+		switch (code.expr) {
 			case TBreak | TContinue:
 				if (inDoWhile) {
 					Context.error("reflaxe.php cannot leave a pass of a do-while loop here, because "
@@ -1719,34 +1721,39 @@ class PhpTypedAstLowerer {
 						+ " may have no value yet; give it one where it is declared",
 						code.pos);
 				}
-				true;
-			case TIf(condition, whenTrue, whenFalse): assigned = next(condition); final first = next(whenTrue); final second = whenFalse == null ? assigned : next(whenFalse); first && second;
+				return true;
+			case TIf(condition, whenTrue, whenFalse):
+				assigned = next(condition);
+				final first = next(whenTrue);
+				final second = whenFalse == null ? assigned : next(whenFalse);
+				return first && second;
 			case TSwitch(subject, cases, fallback):
 				assigned = next(subject);
-				var all = fallback == null ? assigned : next(fallback);
+				var all = fallback == null ? assigned || isExhaustive(subject) : next(fallback);
 				for (branch in cases) {
 					all = next(branch.expr) && all;
 				}
-				all;
+				return all;
 			case TTry(body, catches):
 				var all = next(body);
 				for (handler in catches) {
 					all = next(handler.expr) && all;
 				}
-				all;
+				return all;
 			case TWhile(condition, body, true):
 				assigned = next(condition);
 				assigns(body, variable, assigned, false);
-				assigned;
+				return assigned;
 			case TWhile(condition, body, false):
 				assigned = assigns(body, variable, assigned, true);
-				next(condition);
-			case TFunction(declared):
-				assigns(declared.expr, variable, assigned, false);
-				assigned;
-			case _: TypedExprTools.iter(code,
-					child ->
-						assigned = next(child)); final changed = changedLocal(code); assigned || (changed != null && changed.id == variable.id) || code.expr.match(TReturn(_) | TThrow(_));
+				return next(condition);
+			case TFunction(_):
+				// A closure cannot read a local that gets its value later.
+				return assigned;
+			case _:
+				TypedExprTools.iter(code, child -> assigned = next(child));
+				final changed = changedLocal(code);
+				return assigned || (changed != null && changed.id == variable.id) || code.expr.match(TReturn(_) | TThrow(_));
 		}
 	}
 

@@ -188,6 +188,8 @@ assert_compile_negative "later-local-capture" "Main.hx:12: characters 18-50 : re
 # Haxe takes every local for assigned after a break or continue of a do-while.
 assert_compile_negative "later-local-break" "Main.hx:15: characters 6-11 : reflaxe.php cannot leave a pass of a do-while loop here, because size may have no value yet; give it one where it is declared"
 assert_compile_negative "later-local-continue" "Main.hx:13: characters 5-13 : reflaxe.php cannot leave a pass of a do-while loop here, because size may have no value yet; give it one where it is declared"
+assert_compile_negative "later-local-arrow" "Main.hx:14: characters 6-11 : reflaxe.php cannot leave a pass of a do-while loop here, because text may have no value yet; give it one where it is declared"
+assert_compile_negative "later-local-value-block" "Main.hx:16: characters 7-15 : reflaxe.php cannot leave a pass of a do-while loop here, because size may have no value yet; give it one where it is declared"
 assert_compile_negative "later-nullable-local" "Main.hx:9: characters 3-25 : reflaxe.php supports a local without a value only as an Int, String or Bool; give note its value where it is declared"
 assert_compile_negative "bool-concatenation" "Main.hx:9: characters 21-32 : reflaxe.php converts only an exact Int value to String with Std.string; write a Bool as text yourself"
 assert_compile_negative "switch-called-in-text" "Main.hx:9: lines 9-13 : reflaxe.php supports a block or a switch inside a larger expression only when it switches over a local and each case is one expression; give the value to a local of its own first"
