@@ -3,8 +3,8 @@
 
 The API lives in project-api/wordpresshx/api/. Its public modules (Posts,
 Post, PostQuery, PostType, PostStatus, SiteInfo, and for the plugin's own
-post types PostOf, PostList, PostListOptions, PostOrderBy, SortOrder, Term
-and Terms) use only Haxe types; the PHP backend is in wordpresshx.api._php,
+post types PostOf, PostList, PostListOptions, PostOrderBy, PostUpdate,
+SortOrder, Term and Terms) use only Haxe types; the PHP backend is in wordpresshx.api._php,
 compiled only for the PHP target. This script checks, with fixtures in
 test/wordpress-api/:
 
@@ -40,6 +40,9 @@ test/wordpress-api/:
    Posts.find, Posts.list and Terms.forPost, compiled with the plan's post
    types and taxonomies of planned-content.txt, as wphx compiles the private
    runtime; the WP_Query arguments of each option are written by hand below.
+   apitest.Writes writes meta with Posts.update: every check comes before the
+   first write, the sanitize callback runs once for each value, and a value
+   that WordPress did not store is told from one that was stored already.
 6. Plans that differ from the source. apitest.PlannedRead is compiled for
    PHP with each plan of test/wordpress-api/planned, and with none; each
    fails at the read, by line, source text and message.
@@ -95,6 +98,18 @@ MARKUP_CASES: dict[str, tuple[int, str]] = {
         "WPHX7702: `acme.site.markup.ViaReader` uses `acme.site.Reader`, which uses `wordpresshx.api.Posts` at line 8 of "
         "`acme.site.Reader`, but code in the markup package only renders the values it is given. Fix: Call "
         "`acme.site.Reader` in a loader instead, and take what it returns as a parameter of the render function or intro.",
+    ),
+    "ViaFinisher": (
+        10,
+        "WPHX7704: `acme.site.markup.ViaFinisher` uses `acme.site.Finisher`, which writes to WordPress with `Posts.update` at "
+        "line 9 of `acme.site.Finisher`, but code in the markup package only renders the values it is given. Fix: Move the "
+        "write out of the code that markup calls, to the action of a form, a write route or a hook callback.",
+    ),
+    "SaveTask": (
+        10,
+        "WPHX7704: `acme.site.markup.SaveTask` writes to WordPress with `Posts.update`, but code in the markup package only "
+        "renders the values it is given. Fix: Move the write out of the code that markup calls, to the action of a form, a "
+        "write route or a hook callback.",
     ),
 }
 
@@ -166,7 +181,7 @@ EXPECTED_OUTPUT = [
     # - list past the end: page 3 is empty, and the count without the page finds 2 posts, 2 pages of 1.
     "list past the end: [] 2/2",
     # - list pinned: found_posts outside Haxe's Int reads as 0; '0' and '' are false, '2147483647' is the largest Int.
-    "list pinned: [58|publish|Fifty-eight|fifty-eight|https://example.test/?p=58|2026-12-02T10:00:00|Friday|false|2147483647|false] 0/0",
+    "list pinned: [58|publish|Fifty-eight|fifty-eight|https://example.test/?p=58|2026-12-02T10:00:00|soon|false|2147483647|false] 0/0",
     # - list due: a date mysql_to_rfc3339 refuses reads as ""; '+5' is not canonical; no pinned row; a
     #   page size '3' in query_vars is not an int, so 11 posts are 2 pages of the 10 asked for.
     "list due: [59|publish|Fifty-nine|fifty-nine|https://example.test/?p=59|| Friday|false|1|true] 11/2",
@@ -189,6 +204,34 @@ EXPECTED_OUTPUT = [
     "terms 53: null",
     "terms 52: null",
     "terms post 7: []",
+] + [
+    # apitest.Writes: Posts.update against the same stand-ins, derived by hand from harness.php and the rules in PostUpdate and
+    # PhpTypedWrites. A task prints as updated|id|status|due|done|estimate|pinned.
+    # - The stand-in for the sanitize callback of due trims, so the answer has the stored text, not the one given.
+    "every field: updated|50|publish|O'Brien \\ \"24\"|false|-2147483648|true",
+    "first row: updated|54|publish|Monday|true|5|false",
+    # - WordPress answers false for a value that is stored already, which is no failure.
+    "the same: updated|50|publish|O'Brien \\ \"24\"|false|-2147483648|true",
+    "null: updated|50|publish|O'Brien \\ \"24\"|false|-2147483648|true",
+    # - 53 is not the user's to edit; for 57 the user may not write estimate, so done stays true (the next line).
+    "not the post: refused",
+    "not one field: refused",
+    "without the check: updated|57|publish||true|9|false",
+    # - Another plugin's filter answers false for the estimate of 58: the write stops there.
+    "stopped: failed",
+    # - A post of another type, one in the trash, and no ID.
+    "post 51: refused",
+    "post 55: refused",
+    "post 0: refused",
+    "post 52: updated|52|draft|soon|true|1|true",
+    # - Another plugin's filter that stores nothing, whatever it answers.
+    "stopped, answering true: failed",
+    "stopped, answering 0: failed",
+    "database: failed",
+    # - Another request added the row first: this one updates it.
+    "two requests: updated|52|draft|soon|true|1|false",
+    "no post: refused",
+    "not registered: refused",
 ]
 
 
@@ -342,6 +385,100 @@ EXPECTED_READ_CALLS = [
     ["get_the_terms", [7, "api_test_topic"]],
 ]
 
+
+
+def written(post_id: int, key: str, slashed: str, given: str, first: bool = False, stored_already: bool = False) -> list[list[object]]:
+    """One write: whether the post has a row, the write with slashed text, the one run of the sanitize callback on the text
+    itself and, when WordPress answers false, the stored value again."""
+    row = ["metadata_exists", ["post", post_id, key]]
+    read = ["get_metadata_raw", ["post", post_id, key, True]]
+    write = ["add_post_meta", [post_id, key, slashed, True]] if first else ["update_post_meta", [post_id, key, slashed]]
+    return [row, write, ["sanitize", [key, given]], *([read] if stored_already else [])]
+
+
+def may(post_id: int, *keys: str) -> list[list[object]]:
+    """The checks before the first write: the post, then each key given."""
+    return [["current_user_can", ["edit_post", post_id]], *(["current_user_can", ["edit_post_meta", post_id, key]] for key in keys)]
+
+
+def answered(post_id: int) -> list[list[object]]:
+    """The post read again after the writes. These posts have no date but 50."""
+    date = [["mysql_to_rfc3339", ["2026-12-18 09:30:00"]]] if post_id == 50 else []
+    return [["get_post", [post_id]], ["get_permalink", [post_id]], *date, *meta_reads(post_id)]
+
+
+DUE, DONE, ESTIMATE, PINNED = "_api_test_due", "_api_test_done", "_api_test_estimate", "api_pinned"
+# The calls of apitest.Writes, in order, after those of the reads.
+EXPECTED_WRITE_CALLS = [
+    TASK_TYPE,
+    ["get_post", [50]],
+    *may(50, DUE, DONE, ESTIMATE, PINNED),
+    *written(50, DUE, "  O\\'Brien \\\\ \\\"24\\\" ", "  O'Brien \\ \"24\" "),
+    *written(50, DONE, "0", "0"),
+    *written(50, ESTIMATE, "-2147483648", "-2147483648"),
+    *written(50, PINNED, "1", "1"),
+    *answered(50),
+    TASK_TYPE,
+    ["get_post", [54]],
+    *may(54, DUE),
+    *written(54, DUE, "Monday", "Monday", first=True),
+    *answered(54),
+    TASK_TYPE,
+    ["get_post", [50]],
+    *may(50, DUE, ESTIMATE),
+    *written(50, DUE, "O\\'Brien \\\\ \\\"24\\\"", "O'Brien \\ \"24\"", stored_already=True),
+    *written(50, ESTIMATE, "-2147483648", "-2147483648", stored_already=True),
+    *answered(50),
+    # A null value is neither asked about nor written.
+    TASK_TYPE,
+    ["get_post", [50]],
+    *may(50),
+    *answered(50),
+    TASK_TYPE,
+    ["get_post", [53]],
+    *may(53),
+    # done is allowed and estimate is not: no write at all.
+    TASK_TYPE,
+    ["get_post", [57]],
+    *may(57, DONE, ESTIMATE),
+    TASK_TYPE,
+    ["get_post", [57]],
+    *written(57, ESTIMATE, "9", "9"),
+    *answered(57),
+    TASK_TYPE,
+    ["get_post", [58]],
+    *may(58, DUE, ESTIMATE, DONE),
+    *written(58, DUE, "Tuesday", "Tuesday"),
+    *written(58, ESTIMATE, "3", "3", stored_already=True),
+    TASK_TYPE,
+    ["get_post", [51]],
+    TASK_TYPE,
+    ["get_post", [55]],
+    TASK_TYPE,
+    ["get_post", [52]],
+    *written(52, DONE, "1", "1", first=True),
+    *answered(52),
+    TASK_TYPE,
+    ["get_post", [54]],
+    *may(54, PINNED),
+    *written(54, PINNED, "1", "1", stored_already=True),
+    TASK_TYPE,
+    ["get_post", [52]],
+    *written(52, ESTIMATE, "3", "3", first=True, stored_already=True),
+    TASK_TYPE,
+    ["get_post", [58]],
+    *may(58, DONE),
+    *written(58, DONE, "1", "1", stored_already=True),
+    TASK_TYPE,
+    ["get_post", [52]],
+    *written(52, PINNED, "0", "0", first=True),
+    ["wp_cache_delete", [52, "post_meta"]],
+    ["metadata_exists", ["post", 52, PINNED]],
+    *written(52, PINNED, "0", "0"),
+    *answered(52),
+    ["post_type_exists", ["api_test_linked"]],
+]
+
 # The WordPress calls, in order. current_user_can runs only for a post whose
 # type and status are allowed and whose status is not publish.
 EXPECTED_CALLS = [
@@ -371,6 +508,7 @@ EXPECTED_CALLS = [
     ["get_option", ["blogname", ""]],
     ["get_option", ["blogdescription", ""]],
     *EXPECTED_READ_CALLS,
+    *EXPECTED_WRITE_CALLS,
 ]
 
 
@@ -524,6 +662,22 @@ def check_markup_refusal(module: str, line: int, message: str) -> None:
     require(match["message"] == message, f"{module}: unexpected refusal:\n  actual:   {match['message']}\n  expected: {message}")
 
 
+def check_return_switches(scratch: Path) -> None:
+    """The private PHP compile gives a complete `return switch` one return at the end, which PHPStan needs, with the same result."""
+    output = scratch / "returns"
+    result = haxe(
+        "-cp", str(API), "-cp", "returns", "-main", "Returns", "-php", str(output), "-dce", "full",
+        "-D", "wordpress-hx-source-roots=returns", "--macro", "wordpresshx._internal.ReturnSwitchMacros.nameResults()",
+    )  # fmt: skip
+    require(result.returncode == 0, f"a complete return switch does not compile:\n{result.stderr}")
+    printed = subprocess.run(["php", str(output / "index.php")], text=True, capture_output=True, check=False)
+    expected = "stored 1 1\nstored\nstored\nrefused 2 null\nnothing\nnothing\nfailed 2 null\nnothing\nnothing\n"
+    require(printed.stdout == expected, f"a complete return switch gives:\n{printed.stdout}{printed.stderr}")
+    # text, chosen and typed end in a return outside the chain of ifs.
+    ends = re.findall(r"^\t\treturn .*;\n\t}$", (output / "lib/Returns.php").read_text(encoding="utf-8"), re.MULTILINE)
+    require(len(ends) == 3, f"{len(ends)} functions end in a return, expected 3")
+
+
 def check_private_case(scratch: Path, case: str, plan: str | None, line: int, token: str, message: str) -> None:
     planned = [] if plan is None else ["-D", f"wordpress-hx-planned-content={FIXTURES / 'planned' / plan}"]
     output = scratch / ("private-" + case.replace(" ", "-"))
@@ -586,6 +740,7 @@ def main() -> None:
             check_negative(case, line, token, message)
         for module, (line, message) in MARKUP_CASES.items():
             check_markup_refusal(module, line, message)
+        check_return_switches(scratch)
         for case, (plan, line, token, message) in PRIVATE_CASES.items():
             check_private_case(scratch, case, plan, line, token, message)
         php_runs = check_narrowing(scratch)

@@ -64,6 +64,16 @@ permalinks, activates it, and then:
   It checks the stored value, the REST answers, and the settings page, whose
   intro, server HXX with a loader, shows an administrator the due date of
   each draft;
+- writes meta from the plugin's own code with Posts.update, through public
+  routes, so that only the write itself checks the user: the first write and
+  later ones, the same value again, both Bool values, both limits of an Int,
+  and hostile text, read back unchanged but for what the sanitize method
+  changes, which runs once; nothing written for a user who may not edit the
+  post, nor for one without the capability of one of several fields, nor for
+  a post of another type or in the trash; the write without a permission
+  check, for code without a user; and a callback of PostTypes.afterSave that
+  writes to the same post and runs once. Each refused write goes through on
+  a copy of the plugin without the check that stops it;
 - deactivates the plugin and checks that the type, the taxonomies and their
   URLs are gone;
 - activates a copy of the plugin without its protections, on which every one
@@ -111,6 +121,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -158,6 +169,10 @@ final class Site {
 \t\tsettings: [
 \t\t\tSettingsPage.of(BoardSettings, {intro: DueList.intro, load: Drafts.due})
 \t\t],
+\t\troutes: [
+\t\t\tRest.post("/tasks/{id}", Public, TaskWrites.save),
+\t\t\tRest.post("/tasks/{id}/unchecked", Public, TaskWrites.saveUnchecked)
+\t\t],
 \t\thooks: [
 \t\t\tHook.action(PostTypes.saved(Task), Tasks.countSave),
 \t\t\tHook.action(PostTypes.saved(Task), Tasks.noteSave),
@@ -202,6 +217,7 @@ final class Tasks {
 
 \t/** The first 200 characters of the due date, without spaces at either end; applied to its own result it changes nothing. */
 \tpublic static function cleanDue(value:String):String {
+\t\tTaskWrites.cleanings++;
 \t\treturn StringTools.trim(StringTools.trim(value).substr(0, 200));
 \t}
 
@@ -230,7 +246,16 @@ final class Tasks {
 
 \t/** After every save of a task, from PHP or REST, with its terms and meta written: the saves so far in this request, whether it updated one, its due date and its topics. */
 \tpublic static function noteAfterSave(postId:Int, update:Bool):Void {
-\t\tfinal topics = Terms.forPost(Topic, Posts.find(Task, postId));
+\t\tfinal task = Posts.find(Task, postId);
+\t\tfinal topics = Terms.forPost(Topic, task);
+\t\tif (task != null && task.title == "Finish on save") {
+\t\t\tswitch Posts.update(task, {done: !task.meta.done}) {
+\t\t\t\tcase Updated(_):
+\t\t\t\tcase Refused | Failed:
+\t\t\t\t\tafterNote = "; not written";
+\t\t\t\t\treturn;
+\t\t\t}
+\t\t}
 \t\tafterNote = "; after " + afterSaves + ", update " + update + ", due " + due(postId) + ", topics " + (topics == null ? -1 : topics.length);
 \t}
 
@@ -254,6 +279,81 @@ final class Tasks {
 \tstatic function due(postId:Int):String {
 \t\tfinal task = Posts.find(Task, postId);
 \t\treturn task == null ? "unreadable" : task.meta.due == "" ? "none" : StringTools.replace(task.meta.due, "-", "");
+\t}
+}
+"""
+
+# Writes of a task's meta with Posts.update, each from a public route, so that the write itself decides who may.
+TASK_WRITES_SOURCE = """package task.board;
+
+import wordpresshx.api.PostOf;
+import wordpresshx.api.PostUpdate;
+import wordpresshx.api.Posts;
+
+/** The meta values that a request changes; the others stay as they are. */
+typedef TaskChanges = {
+\tfinal ?due:String;
+\tfinal ?done:Bool;
+\tfinal ?estimate:Int;
+}
+
+/** What a write answered: the values as they are stored, and how often the sanitize method of `due` ran in this request. */
+typedef TaskWritten = {
+\tfinal result:String;
+\tfinal due:String;
+\tfinal done:Bool;
+\tfinal estimate:Int;
+\tfinal cleanings:Int;
+}
+
+/** Writes of the task meta. */
+final class TaskWrites {
+\t/** How often Tasks.cleanDue ran. */
+\tpublic static var cleanings = 0;
+
+\t/** For the user who sends the request, as they may read the task. */
+\tpublic static function save(id:Int, body:TaskChanges):Null<TaskWritten> {
+\t\tfinal task = Posts.find(Task, id);
+\t\treturn task == null ? null : answer(Posts.update(task, {due: body.due, done: body.done, estimate: body.estimate}));
+\t}
+
+\t/** For nobody, as in a cron job that kept the task from an earlier run: any ID, whatever became of the post since. */
+\tpublic static function saveUnchecked(id:Int, body:TaskChanges):TaskWritten {
+\t\tfinal kept:PostOf<Task> = {
+\t\t\tid: id,
+\t\t\tstatus: Publish,
+\t\t\ttitle: "",
+\t\t\tslug: "",
+\t\t\tlink: "",
+\t\t\tdateGmt: "",
+\t\t\tmeta: {}
+\t\t};
+\t\treturn answer(Posts.updateWithoutPermissionCheck(kept, {due: body.due, done: body.done, estimate: body.estimate}));
+\t}
+
+\tstatic function answer(written:PostUpdate<Task>):TaskWritten {
+\t\treturn switch written {
+\t\t\tcase Updated(task):
+\t\t\t\t{
+\t\t\t\t\tresult: "updated",
+\t\t\t\t\tdue: task.meta.due,
+\t\t\t\t\tdone: task.meta.done,
+\t\t\t\t\testimate: task.meta.estimate,
+\t\t\t\t\tcleanings: cleanings
+\t\t\t\t};
+\t\t\tcase Refused: nothing("refused");
+\t\t\tcase Failed: nothing("failed");
+\t\t};
+\t}
+
+\tstatic function nothing(result:String):TaskWritten {
+\t\treturn {
+\t\t\tresult: result,
+\t\t\tdue: "",
+\t\t\tdone: false,
+\t\t\testimate: 0,
+\t\t\tcleanings: cleanings
+\t\t};
 \t}
 }
 """
@@ -684,8 +784,8 @@ PLAN_TAMPERING = (
     (
         '"hook":"the_title","kind":"filter","postType":null,"priority":10}]',
         '"hook":"the_title","kind":"filter","postType":null,"priority":10},{"callback":{"className":"task.board.Tasks","endColumn":3,'
-        '"endLine":27,"methodName":"countSave","parameters":[{"name":"postId","type":"Int"}],"returnType":"Void","settings":[],'
-        '"sourcePath":"src/task/board/Tasks.hx","startColumn":2,"startLine":24},"hook":"rest_after_insert_task_board_task",'
+        '"endLine":28,"methodName":"countSave","parameters":[{"name":"postId","type":"Int"}],"returnType":"Void","settings":[],'
+        '"sourcePath":"src/task/board/Tasks.hx","startColumn":2,"startLine":25},"hook":"rest_after_insert_task_board_task",'
         '"kind":"action","postType":null,"priority":10}]',
         "plugin hook callback task.board.Tasks.countSave is registered on hooks that pass its parameters from different places",
     ),
@@ -725,8 +825,8 @@ PLAN_TAMPERING = (
     ),
     (
         '"activate":null',
-        '"activate":{"className":"task.board.Tasks","endColumn":3,"endLine":44,"methodName":"countAfterSave","parameters":[],'
-        '"returnType":"Void","settings":[],"sourcePath":"src/task/board/Tasks.hx","startColumn":2,"startLine":42}',
+        '"activate":{"className":"task.board.Tasks","endColumn":3,"endLine":45,"methodName":"countAfterSave","parameters":[],'
+        '"returnType":"Void","settings":[],"sourcePath":"src/task/board/Tasks.hx","startColumn":2,"startLine":43}',
         "plugin activation callback task.board.Tasks.countAfterSave is also a callback of PostTypes.afterSave, whose generated PHP "
         "runs it only with the post that wp_after_insert_post passes",
     ),
@@ -808,6 +908,7 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
     (source_root / "Site.hx").write_text(SITE_SOURCE, encoding="utf-8")
     (source_root / "Task.hx").write_text(TASK_SOURCE, encoding="utf-8")
     (source_root / "Tasks.hx").write_text(TASKS_SOURCE, encoding="utf-8")
+    (source_root / "TaskWrites.hx").write_text(TASK_WRITES_SOURCE, encoding="utf-8")
     (source_root / "Topic.hx").write_text(TOPIC_SOURCE, encoding="utf-8")
     (source_root / "Label.hx").write_text(LABEL_SOURCE, encoding="utf-8")
     (source_root / "BoardSettings.hx").write_text(BOARD_SETTINGS_SOURCE, encoding="utf-8")
@@ -1001,6 +1102,144 @@ def weakened_copy(plugin: Path, scratch: Path) -> Path:
         require(matches == 1, f"{name} holds {matches} of {original}")
         files[0].write_text(re.sub(original, weak, content, flags=re.DOTALL), encoding="utf-8")
     return copy
+
+
+# The compiled Posts.update and the check of a post's type and status that it shares with the reads.
+WRITES = "PhpTypedWrites.php"
+READS = "PhpTypedReads.php"
+# What each write must not do, and the check in the generated PHP that stops it: (name, file, check, what the copy without
+# it has there). refused_writes() names the writes.
+WRITE_CHECKS = (
+    ("no edit_post", WRITES, r"if \(\$checked && !PhpTypedWrites::allowed\(\$postId, \$values\)\) \{", "if (false) {"),
+    ("no field capability", WRITES, r"!\\current_user_can\(\"edit_post_meta\", \$postId, \$value->key\)", "false"),
+    ("another post type", READS, r' \|\| \(\$postTypes->indexOf\(PhpPosts::text\(PhpPosts::field\(\$fields, "post_type"\)\)\) < 0\)', ""),
+    ("in the trash", READS, r" \|\| \(\$status === null\)", ""),
+)
+
+
+def update_path(post: int, checked: bool = True) -> str:
+    return f"/{SLUG}/v1/tasks/{post}" + ("" if checked else "/unchecked")
+
+
+def refused_writes(base_url: str, users: dict[str, dict[str, object]], posts: dict[str, int]) -> dict[str, list[object]]:
+    """Each write that must change nothing, by the check that stops it, with the answers of the ones that changed something."""
+    changed: dict[str, list[object]] = {name: [] for name, *_ in WRITE_CHECKS}
+    task, page_id, trashed = posts["task"], posts["post"], posts["trashed"]
+    for check, user, path, body in (
+        # A contributor may not edit a published task, neither their own nor another's.
+        ("no edit_post", users["writer"], update_path(task), {"due": "2030-01-01", "done": True}),
+        ("no edit_post", users["other"], update_path(task), {"done": True}),
+        ("no edit_post", users["subscriber"], update_path(task), {"due": "2030-01-01"}),
+        ("no edit_post", None, update_path(task), {"due": "2030-01-01"}),
+        # The editor may write the first two fields, and not the third: none of them is written.
+        ("no field capability", users["editor"], update_path(task), {"due": "2030-01-01", "done": True, "estimate": 9}),
+        ("no field capability", users["editor"], update_path(task), {"estimate": 9}),
+        ("another post type", users["administrator"], update_path(page_id, False), {"due": "2030-01-01"}),
+        ("in the trash", users["administrator"], update_path(trashed, False), {"due": "2030-01-01"}),
+    ):
+        status, answer = rest(base_url, "POST", path, user, body)
+        require(status == 200, f"{path} answered {status}: {answer!r}")
+        if answer["result"] != "refused":
+            changed[check].append(answer)
+    return changed
+
+
+def check_updates(site, users: dict[str, dict[str, object]], plugin: Path, scratch: Path) -> dict[str, object]:
+    """Posts.update in WordPress: what is stored, who may write, and each refusal on a copy without its check."""
+    base_url = f"http://127.0.0.1:{site.port()}"
+    collection = f"/wp/v2/{POST_TYPE}"
+    admin, editor = users["administrator"], users["editor"]
+    posts = {}
+    for name, path, status_wanted in (("task", collection, "publish"), ("trashed", collection, "publish"), ("post", "/wp/v2/posts", "publish")):
+        # The writer is the author of all three.
+        status, created = rest(base_url, "POST", path, admin, {"title": name, "status": status_wanted, "author": users["writer"]["id"]})
+        require(status == 201, f"creating {name} answered {status}: {created!r}")
+        posts[name] = created["id"]
+    status, _trashed = rest(base_url, "DELETE", f"{collection}/{posts['trashed']}", admin)
+    require(status == 200, f"the trash answered {status}")
+    task = posts["task"]
+
+    def write(user: dict[str, object] | None, body: dict[str, object], checked: bool = True) -> object:
+        status, answer = rest(base_url, "POST", update_path(task, checked), user, body)
+        require(status == 200, f"the write of {brief(body)} answered {status}: {brief(answer)}")
+        return answer
+
+    def reads(due: str, done: bool, estimate: int) -> None:
+        # Core's own REST API, as a visitor: the published task's meta.
+        status, shown = rest(base_url, "GET", f"{collection}/{task}", None)
+        require(status == 200 and shown["meta"] == meta(due, done, estimate), f"core REST gives {brief(shown.get('meta'))}")
+
+    def updated(due: str, done: bool, estimate: int, cleanings: int) -> dict[str, object]:
+        return {"result": "updated", "due": due, "done": done, "estimate": estimate, "cleanings": cleanings}
+
+    # The first write of each field adds its row; the sanitize method runs once, and the answer has what it stored.
+    answer = write(admin, {"due": "  2027-05-05 ", "done": True, "estimate": 2147483647})
+    require(answer == updated("2027-05-05", True, 2147483647, 1), f"the first write answered {answer!r}")
+    reads("2027-05-05", True, 2147483647)
+    # The same values again: WordPress's functions answer false, and it is no failure.
+    answer = write(admin, {"due": "2027-05-05", "done": True, "estimate": 2147483647})
+    require(answer == updated("2027-05-05", True, 2147483647, 1), f"the same write answered {answer!r}")
+    # One field; the others stay. An update of a stored row, down to the other limit.
+    answer = write(admin, {"estimate": -2147483648})
+    require(answer == updated("2027-05-05", True, -2147483648, 0), f"the write of the estimate answered {answer!r}")
+    answer = write(editor, {"done": False})
+    require(answer == updated("2027-05-05", False, -2147483648, 0), f"the write of done answered {answer!r}")
+    reads("2027-05-05", False, -2147483648)
+    stored = site.php(PROBE, "stored", str(task))
+    require(
+        {key: value["rows"] for key, value in stored.items()}
+        == {"_task_board_due": ["2027-05-05"], "_task_board_done": ["0"], "_task_board_estimate": ["-2147483648"]},
+        f"the task's rows are {stored!r}",
+    )
+    texts = [(text, kept) for _name, text, kept, _html in HOSTILE_TEXT]
+    for text, kept in (*texts, ("O'Brien\\'s \"24\" \\", "O'Brien\\'s \"24\" \\"), ("\u65e5\u672c \U0001f600 \u00e9", "\u65e5\u672c \U0001f600 \u00e9")):
+        answer = write(editor, {"due": text})
+        require(answer == updated(kept, False, -2147483648, 1), f"the write of {brief(text)} answered {brief(answer)}")
+        reads(kept, False, -2147483648)
+    write(editor, {"due": "2027-05-05"})
+    # Code without a user: refused, unless it says so.
+    answer = write(None, {"done": True})
+    require(answer["result"] == "refused", f"a visitor's write answered {answer!r}")
+    answer = write(None, {"done": True, "estimate": 4}, checked=False)
+    require(answer == updated("2027-05-05", True, 4, 0), f"the write without a permission check answered {answer!r}")
+    write(admin, {"done": False})
+
+    changed = refused_writes(base_url, users, posts)
+    require(not any(changed.values()), f"writes that must be refused changed something: {changed!r}")
+    reads("2027-05-05", False, 4)
+    for name in ("post", "trashed"):
+        stored = site.php(PROBE, "stored", str(posts[name]))
+        require(all(value["rows"] is None for value in stored.values()), f"a refused write changed the post {name}: {stored!r}")
+
+    # A callback of PostTypes.afterSave that writes to the same post runs once: writing meta saves no post.
+    status, finished = rest(base_url, "POST", collection, admin, {"title": "Finish on save", "status": "publish"})
+    require(
+        status == 201 and finished["meta"]["_task_board_done"] is True and "; after 1, update false" in finished["title"]["rendered"],
+        f"a write in afterSave answered {status}: {finished!r}",
+    )
+
+    # The same writes on a copy without each check: exactly those that the check stops change something.
+    for name, file, check, weaker in WRITE_CHECKS:
+        matching = [path for path in plugin.rglob(file)]
+        require(len(matching) == 1, f"the plugin has {len(matching)} files {file}")
+        generated = matching[0].read_text(encoding="utf-8")
+        require(len(re.findall(check, generated)) == 1, f"{file} does not hold {check} once")
+        copy = scratch / "weaker.php"
+        copy.write_text(re.sub(check, lambda _match: weaker, generated), encoding="utf-8")
+        target = f"/var/www/html/wp-content/plugins/{SLUG}/{matching[0].relative_to(plugin)}"
+        site.copy(copy, target)
+        # Apache's OPcache looks at a file again after two seconds.
+        time.sleep(3)
+        changed = refused_writes(base_url, users, posts)
+        # Without any permission check, the editor's estimate is written too.
+        expected = {name, "no field capability"} if name == "no edit_post" else {name}
+        require(
+            {stopped for stopped, answers in changed.items() if answers} == expected,
+            f"without the check for {name}, these writes went through: {changed!r}",
+        )
+        site.copy(matching[0], target)
+        time.sleep(3)
+    return {"written": len(HOSTILE_TEXT) + 7, "refusedWithout": [name for name, *_ in WRITE_CHECKS]}
 
 
 def activate(site, plugin: str) -> None:
@@ -1341,6 +1580,7 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     # answer, whatever WordPress allowed so far.
     require(direct["filters"] == EXPECTED_FILTERS, "unexpected auth callback answers:\n" + json.dumps(direct["filters"], indent=2))
 
+    updates = check_updates(site, users, plugin, scratch)
     failures = hostile_failures(site, users, scratch)
     require(failures == {}, "hostile post meta was not handled as expected:\n" + json.dumps(failures, indent=2))
 
@@ -1379,6 +1619,7 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
         "rest": observed,
         "directWrites": len(EXPECTED_WRITES),
         "hostileMeta": HOSTILE_CHECKS,
+        "updates": updates,
         "rejectedTamperedPlans": len(PLAN_TAMPERING),
         "deactivated": "types-taxonomies-and-urls-gone",
     }

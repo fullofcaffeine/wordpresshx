@@ -15,8 +15,9 @@ In WordPress 7.0, over HTTP, as an editor (who has edit_others_posts):
 - the page is below Tools with the declared title, and each row is the
   HTML written by hand below, with a hostile title escaped;
 - sending a row's form stores the due date, also with quotes and a
-  backslash, and the box; WordPress redirects to the page, which shows the
-  action's answer in core's notice markup once, to that user only;
+  backslash, and the box, with Posts.update, which core's REST API shows
+  too; WordPress redirects to the page, which shows the action's answer in
+  core's notice markup once, to that user only;
 - an answer of the type Error shows an error notice, and nothing changed;
 - a value that the form cannot send answers 400 and changes nothing;
 - a task that is missing, deleted or in the trash, a post of another type,
@@ -30,9 +31,10 @@ without the capability who has a right nonce, a value of another type, each
 post that the form must not name, an action without its own capability, and
 hostile text in the table and in the notice. Each attack fails on the
 generated plugin, and succeeds on a copy in which the one check that stops
-it is taken out, which shows that the lane would see that check missing. A
-deleted post cannot change, so without its check that request ends in a PHP
-error instead of the refusal.
+it is taken out, which shows that the lane would see that check missing. For a
+post that the form must not name, the function of the action then runs with
+it. For a deleted post there is nothing to run it with, so that request ends
+in a PHP error instead of the refusal.
 
 In Chromium (plugin-admin-page-playwright.mjs): axe finds no serious or
 critical violation in the page's own markup, and the form works from the
@@ -154,29 +156,22 @@ final class Tasks {
 \t}
 
 \tpublic static function reschedule(form:Reschedule):ActionResult {
-\t\tfinal task = form.task;
 \t\tif (form.due == "") {
-\t\t\treturn {type: Error, message: 'Give ${task.title} a due date.'};
+\t\t\treturn {type: Error, message: 'Give ${form.task.title} a due date.'};
 \t\t}
-\t\tPostMeta.update(task.id, "_task_board_due", PostMeta.slash(form.due));
-\t\tPostMeta.update(task.id, "_task_board_notify", form.notify ? "1" : "0");
-\t\treturn {type: Success, message: '${task.title} is due ${form.due}.'};
+\t\treturn switch Posts.update(form.task, {due: form.due, notify: form.notify}) {
+\t\t\tcase Updated(task): {type: Success, message: '${task.title} is due ${task.meta.due}.'};
+\t\t\tcase Refused: {type: Error, message: 'You may not change ${form.task.title}.'};
+\t\t\tcase Failed: {type: Error, message: '${form.task.title} could not be saved.'};
+\t\t};
 \t}
 
 \tpublic static function clear(form:ClearDate):ActionResult {
-\t\tPostMeta.update(form.task.id, "_task_board_due", "");
-\t\treturn {type: Success, message: '${form.task.title} was due ${form.task.meta.due}.'};
+\t\treturn switch Posts.update(form.task, {due: ""}) {
+\t\t\tcase Updated(_): {type: Success, message: '${form.task.title} was due ${form.task.meta.due}.'};
+\t\t\tcase Refused | Failed: {type: Error, message: '${form.task.title} was not changed.'};
+\t\t};
 \t}
-}
-""",
-    "PostMeta.hx": """package task.board;
-
-/** The WordPress functions that the task review calls itself: the SDK has no typed way to write post meta yet. */
-@:phpGlobal extern class PostMeta {
-\t@:native("update_post_meta") static function update(post:Int, key:String, value:String):Void;
-
-\t/** update_post_meta() removes one level of slashes. */
-\t@:native("wp_slash") static function slash(value:String):String;
 }
 """,
     "markup/TaskPage.hx": """package task.board.markup;
@@ -407,29 +402,30 @@ def mistyped_value(lane: Lane) -> bool:
     return lane.task(lane.own)["due"] == CHANGED
 
 
-def changes(lane: Lane, browser: Browser, post: int) -> bool:
-    # The user's nonce and values are right; the post is one that the form must not name.
-    lane.reset(post)
-    lane.send(browser, lane.nonce(browser), due_fields(post, CHANGED))
-    return lane.task(post)["due"] == CHANGED
+def reaches_action(lane: Lane, browser: Browser, post: int) -> bool:
+    # The user's nonce and values are right; the post is one that the form must not name. Without the generated check
+    # the action's function runs with it. What the function then writes, Posts.update checks once more
+    # (test-plugin-content.py), so the task's due date alone would not show this check missing.
+    status, _location, _content = lane.send(browser, lane.nonce(browser), due_fields(post, CHANGED))
+    return status == 302
 
 
 def post_not_editable(lane: Lane) -> bool:
-    return changes(lane, lane.reviewer, lane.own)
+    return reaches_action(lane, lane.reviewer, lane.own)
 
 
 def post_of_another_type(lane: Lane) -> bool:
-    return changes(lane, lane.editor, lane.post)
+    return reaches_action(lane, lane.editor, lane.post)
 
 
 def post_in_the_trash(lane: Lane) -> bool:
-    return changes(lane, lane.editor, lane.trashed)
+    return reaches_action(lane, lane.editor, lane.trashed)
 
 
 def deleted_post(lane: Lane) -> bool:
-    # There is nothing to change: without the check the request ends in a PHP error instead of the refusal.
-    status, _location, _content = lane.send(lane.editor, lane.nonce(lane.editor), due_fields(lane.deleted, CHANGED))
-    return status != 403
+    # Without the check the request ends in a PHP error instead of the refusal.
+    _status, _location, content = lane.send(lane.editor, lane.nonce(lane.editor), due_fields(lane.deleted, CHANGED))
+    return "must be of type object, null given" in content
 
 
 def action_without_its_capability(lane: Lane) -> bool:
@@ -526,6 +522,12 @@ def check_action(lane: Lane) -> None:
     require((status, location, content) == (302, PAGE_URL, ""), f"the form answered {status} {location!r}:\n{content}")
     stored = lane.task(lane.hostile)
     require(stored == {"due": due, "notify": "1"}, f"the action stored {stored!r}")
+    # The published task through core's own REST API, as a visitor.
+    status, _location, content = Browser(lane.site.port()).request("GET", f"/?rest_route=/wp/v2/task_board_task/{lane.hostile}")
+    require(
+        status == 200 and json.loads(content)["meta"] == {"_task_board_due": due, "_task_board_notify": True},
+        f"core REST answered {status}: {content[:500]}",
+    )
     # The answer waits for the editor, not for the next user who opens the page.
     _status, _location, content = lane.admin.request("GET", PAGE)
     require("Tasks by title" in content and " is due " not in content, "another user sees the action's answer")

@@ -292,9 +292,11 @@ final class PhpTypedReads {
 	/** The post of `postType` that `value` holds, with its title, slug, link, date and meta, or null. */
 	static function typed<T>(value:NativeValue, postType:String, meta:Int->T):Null<PostOf<T>> {
 		final post = row(value, [postType]);
-		if (post == null) {
-			return null;
-		}
+		return post == null ? null : record(post, meta);
+	}
+
+	/** The typed record of a post, with its title, slug, link, date and meta. */
+	static function record<T>(post:PostRow, meta:Int->T):PostOf<T> {
 		return {
 			id: post.id,
 			status: post.status,
@@ -308,6 +310,12 @@ final class PhpTypedReads {
 
 	/** The post that `value` holds when it is one of `postTypes` that the user may read, or null. */
 	static function row(value:NativeValue, postTypes:Array<String>):Null<PostRow> {
+		final post = known(value, postTypes);
+		return post == null || (post.status != PostStatus.Publish && !Native.current_user_can("read_post", post.id)) ? null : post;
+	}
+
+	/** The post that `value` holds when it is one of `postTypes`, whoever may read it, or null. */
+	static function known(value:NativeValue, postTypes:Array<String>):Null<PostRow> {
 		final post = Std.downcast(value, WpPost);
 		if (post == null) {
 			return null;
@@ -320,9 +328,6 @@ final class PhpTypedReads {
 		final id = Native.intval(rawId);
 		final status = PhpPosts.postStatus(PhpPosts.field(fields, "post_status"));
 		if (id < 1 || id > INT_MAX || status == null || postTypes.indexOf(PhpPosts.text(PhpPosts.field(fields, "post_type"))) < 0) {
-			return null;
-		}
-		if (status != PostStatus.Publish && !Native.current_user_can("read_post", id)) {
 			return null;
 		}
 		return {id: id, status: status, fields: fields};

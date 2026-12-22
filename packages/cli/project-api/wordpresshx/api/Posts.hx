@@ -5,7 +5,8 @@ import haxe.macro.Expr;
 #end
 
 /**
-	Read posts from WordPress.
+	Read posts from WordPress, and change the post meta of the plugin's own
+	post types.
 
 	`find` and `list` take the post type they read: a post type class that
 	`postTypes` of `WordPress.plugin` declares, such as `Task`, or `Post` or
@@ -150,6 +151,55 @@ final class Posts {
 	**/
 	public static macro function list(?postType:Expr, ?options:Expr):Expr {
 		return wordpresshx._internal.TypedReadMacros.list(postType, options);
+	}
+
+	/**
+		Write post meta of a post of the plugin's own post type:
+
+		```haxe
+		switch Posts.update(task, {due: form.due, done: false}) {
+			case Updated(saved): // saved.meta.due: the date as it is stored
+			case Refused: // the user may not; nothing was changed
+			case Failed: // WordPress did not store it
+		}
+		```
+
+		`task` is a `PostOf<Task>`, such as a form's `task` or what `find`
+		returned. The fields are those of the post type class, each with a
+		value of its type; the others stay as they are, and so does a field
+		whose value is null. The result must be used (`PostUpdate`).
+
+		**The current user must be allowed to**: to edit the post
+		(`edit_post`), and to write each field (`edit_post_meta`, which asks
+		for the capability that the post type's `auth` gives the field), as
+		for the core REST API. When one is refused, no field is written. A
+		visitor, and code without a user, such as a cron job, is always
+		refused: `updateWithoutPermissionCheck` is for those.
+
+		WordPress runs the field's `sanitize` method and stores its result,
+		which `Updated` returns.
+
+		Writing meta does not save the post, so no `PostTypes.afterSave`,
+		`saved` or `restSaved` callback runs, and such a callback may call
+		`update` for the same post.
+	**/
+	public static macro function update(?post:Expr, ?fields:Expr):Expr {
+		return wordpresshx._internal.TypedWriteMacros.update(post, fields, true);
+	}
+
+	/**
+		`update` without asking whether the current user may write: for code
+		that runs without a user, such as a cron job, or that changes a value
+		on the plugin's own behalf, such as a counter that every visitor
+		raises. The caller decides who may cause the write. Never use it with
+		a post or a value that a request names, unless the request was
+		checked.
+
+		`Refused` here means that the post is gone, in the trash or of
+		another type, or that its post type is not registered.
+	**/
+	public static macro function updateWithoutPermissionCheck(?post:Expr, ?fields:Expr):Expr {
+		return wordpresshx._internal.TypedWriteMacros.update(post, fields, false);
 	}
 
 	/**

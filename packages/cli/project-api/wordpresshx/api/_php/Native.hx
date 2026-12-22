@@ -67,6 +67,13 @@ extern class WpQuery {
 **/
 extern class QueryArg {}
 
+/**
+	A callback of `update_post_metadata` or `add_post_metadata`: null, or the
+	answer that another filter gave in place of the write; the post id; the
+	meta key; and the sanitized value.
+**/
+typedef MetaWriteFilter = (check:Null<NativeValue>, objectId:NativeValue, metaKey:NativeValue, value:NativeValue) -> Null<NativeValue>;
+
 /** The PHP and WordPress functions the PHP backend calls, as global PHP functions. */
 @:phpGlobal
 extern class Native {
@@ -82,6 +89,24 @@ extern class Native {
 	/** `current_user_can` with an object id, for a meta capability such as `read_post`. WordPress returns a bool. */
 	static function current_user_can(capability:String, objectId:Int):Bool;
 
+	/** `current_user_can` for one meta key of an object, such as `edit_post_meta`, which asks the key's auth callback. */
+	@:native("current_user_can") static function currentUserCanMeta(capability:String, objectId:Int, key:String):Bool;
+
+	/** `update_post_meta`: true, the new row's id, or false for a failure and for a value that is stored already. It takes slashed text. */
+	static function update_post_meta(postId:Int, key:String, value:String):NativeValue;
+
+	/** `add_post_meta`: the new row's id, or false, also when `unique` is true and the post has a row for the key. It takes slashed text. */
+	static function add_post_meta(postId:Int, key:String, value:String, unique:Bool):NativeValue;
+
+	/** `wp_slash`: the text with the slashes that the meta functions remove. */
+	static function wp_slash(value:String):String;
+
+	/** `add_filter`, for the filters before a meta write. */
+	static function add_filter(hook:String, callback:MetaWriteFilter, priority:Int, acceptedArgs:Int):Bool;
+
+	/** `remove_filter` of the same function value. */
+	static function remove_filter(hook:String, callback:MetaWriteFilter, priority:Int):Bool;
+
 	/** The object's public properties that are set, by name. */
 	static function get_object_vars(object:WpPost):NativeAssocArray<NativeValue>;
 
@@ -90,6 +115,12 @@ extern class Native {
 
 	/** `get_object_vars` of a term: its public properties that are set, by name. */
 	@:native("get_object_vars") static function termFields(term:WpTerm):NativeAssocArray<NativeValue>;
+
+	/** `metadata_exists`: whether an object has a row for the key, also one whose value reads as null. */
+	static function metadata_exists(metaType:String, objectId:Int, key:String):Bool;
+
+	/** `wp_cache_delete` for one object, such as the group `post_meta`, which holds a post's stored meta. */
+	static function wp_cache_delete(objectId:Int, group:String):Bool;
 
 	/** `get_metadata_raw`: the stored value of one key of an object, without the registered default; null when there is none. */
 	static function get_metadata_raw(metaType:String, objectId:Int, key:String, single:Bool):NativeValue;

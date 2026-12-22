@@ -119,7 +119,7 @@ final class WP_Query
 function post_type_exists($post_type)
 {
     wordpresshx_record('post_type_exists', array($post_type));
-    return 'api_test_note' !== $post_type;
+    return !in_array($post_type, array('api_test_note', 'api_test_linked'), true);
 }
 
 function taxonomy_exists($taxonomy)
@@ -160,7 +160,8 @@ $GLOBALS['wordpresshx_meta'] = array(
     '57/_api_test_done' => 1,
     '57/_api_test_estimate' => 2147483648,
     '57/api_pinned' => false,
-    '58/_api_test_due' => 'Friday',
+    // A row whose value is SQL NULL, as an import can leave it.
+    '58/_api_test_due' => null,
     '58/_api_test_done' => '0',
     '58/_api_test_estimate' => '2147483647',
     '58/api_pinned' => '',
@@ -173,6 +174,114 @@ function get_metadata_raw($meta_type, $object_id, $meta_key = '', $single = fals
 {
     wordpresshx_record('get_metadata_raw', array($meta_type, $object_id, $meta_key, $single));
     return $GLOBALS['wordpresshx_meta'][$object_id . '/' . $meta_key] ?? null;
+}
+
+// The meta functions as WordPress 7.0's wp-includes/meta.php runs them: the slashes removed, the
+// value sanitized once by each function, a filter that can answer in place of the write, false for a
+// value that is stored already, and update_post_meta's call of add_post_meta when there is no row.
+$GLOBALS['wordpresshx_filters'] = array();
+
+function add_filter($hook_name, $callback, $priority = 10, $accepted_args = 1)
+{
+    if (PHP_INT_MAX !== $priority) {
+        fwrite(STDERR, "add_filter is not after the filters of other plugins\n");
+        exit(3);
+    }
+    $GLOBALS['wordpresshx_filters'][$hook_name][] = $callback;
+    return true;
+}
+
+function remove_filter($hook_name, $callback, $priority = 10)
+{
+    $found = array_search($callback, $GLOBALS['wordpresshx_filters'][$hook_name], true);
+    if (false === $found) {
+        fwrite(STDERR, "remove_filter has another callback than add_filter\n");
+        exit(3);
+    }
+    unset($GLOBALS['wordpresshx_filters'][$hook_name][$found]);
+    return true;
+}
+
+function wp_slash($value)
+{
+    return addslashes($value);
+}
+
+function wordpresshx_sanitize_meta($key, $value)
+{
+    wordpresshx_record('sanitize', array($key, $value));
+    switch ($key) {
+        case '_api_test_due':
+            return trim($value);
+        case '_api_test_estimate':
+            // The generated callback of an Int gives an int.
+            return (int) $value;
+        default:
+            return $value;
+    }
+}
+
+function wordpresshx_filter_meta($hook, $post_id, $key, $value)
+{
+    // The answers of another plugin's filter, which stores nothing. The API's own filter runs after it.
+    $answers = array('58/_api_test_estimate' => false, '54/api_pinned' => true, '52/_api_test_estimate' => 0);
+    $check = $answers[$post_id . '/' . $key] ?? null;
+    foreach ($GLOBALS['wordpresshx_filters'][$hook] as $callback) {
+        $check = $callback($check, $post_id, $key, $value);
+    }
+    return $check;
+}
+
+function update_post_meta($post_id, $meta_key, $meta_value)
+{
+    wordpresshx_record('update_post_meta', array($post_id, $meta_key, $meta_value));
+    $value = wordpresshx_sanitize_meta($meta_key, stripslashes($meta_value));
+    $check = wordpresshx_filter_meta('update_post_metadata', $post_id, $meta_key, $value);
+    if (null !== $check) {
+        return (bool) $check;
+    }
+    $row = $post_id . '/' . $meta_key;
+    if (!array_key_exists($row, $GLOBALS['wordpresshx_meta'])) {
+        return add_post_meta($post_id, $meta_key, $meta_value);
+    }
+    if ('58/_api_test_done' === $row) {
+        // The database refuses this one.
+        return false;
+    }
+    $changed = $GLOBALS['wordpresshx_meta'][$row] !== (string) $value;
+    $GLOBALS['wordpresshx_meta'][$row] = (string) $value;
+    return $changed;
+}
+
+function add_post_meta($post_id, $meta_key, $meta_value, $unique = false)
+{
+    wordpresshx_record('add_post_meta', array($post_id, $meta_key, $meta_value, $unique));
+    $value = wordpresshx_sanitize_meta($meta_key, stripslashes($meta_value));
+    $check = wordpresshx_filter_meta('add_post_metadata', $post_id, $meta_key, $value);
+    if (null !== $check) {
+        return $check;
+    }
+    if ('52/api_pinned' === $post_id . '/' . $meta_key) {
+        // Another request added the row after this one read the post's meta into its cache.
+        $GLOBALS['wordpresshx_meta']['52/api_pinned'] = '1';
+        $GLOBALS['wordpresshx_stale'] = true;
+        return false;
+    }
+    $GLOBALS['wordpresshx_meta'][$post_id . '/' . $meta_key] = (string) $value;
+    return 901;
+}
+
+function metadata_exists($meta_type, $object_id, $meta_key)
+{
+    wordpresshx_record('metadata_exists', array($meta_type, $object_id, $meta_key));
+    return array_key_exists($object_id . '/' . $meta_key, $GLOBALS['wordpresshx_meta']) && !isset($GLOBALS['wordpresshx_stale']);
+}
+
+function wp_cache_delete($key, $group = '')
+{
+    wordpresshx_record('wp_cache_delete', array($key, $group));
+    unset($GLOBALS['wordpresshx_stale']);
+    return true;
 }
 
 function get_permalink($post = 0)
@@ -320,6 +429,10 @@ function get_post($id)
             return new WP_Post(54, 'api_test_task', 'publish', 'No link', 'no-link');
         case 55:
             return new WP_Post(55, 'api_test_task', 'trash', 'Trashed', 'trashed');
+        case 57:
+            return new WP_Post(57, 'api_test_task', 'publish', 'Fifty-seven', 'fifty-seven');
+        case 58:
+            return new WP_Post(58, 'api_test_task', 'publish', 'Fifty-eight', 'fifty-eight');
         default:
             return null;
     }
@@ -328,6 +441,12 @@ function get_post($id)
 function current_user_can($capability, ...$args)
 {
     wordpresshx_record('current_user_can', array_merge(array($capability), $args));
+    if ('edit_post' === $capability) {
+        return in_array($args[0], array(50, 54, 57, 58), true);
+    }
+    if ('edit_post_meta' === $capability) {
+        return array(57, '_api_test_estimate') !== $args;
+    }
     // 15 is trashed: the read rule allows it, but its status is not in PostStatus.
     return 'read_post' === $capability && in_array($args[0] ?? null, array(9, 14, 15, 30, 53), true);
 }

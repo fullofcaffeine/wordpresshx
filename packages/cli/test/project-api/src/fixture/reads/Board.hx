@@ -4,14 +4,15 @@ import wordpresshx.api.Post;
 import wordpresshx.api.PostList;
 import wordpresshx.api.PostOf;
 import wordpresshx.api.PostStatus;
+import wordpresshx.api.PostUpdate;
 import wordpresshx.api.Posts;
 import wordpresshx.api.Term;
 import wordpresshx.api.Terms;
 
 /**
-	Every form of `Posts.find`, `Posts.list` and `Terms.forPost`, typed before
-	the declaration in `Site` (this module comes first): each result has the
-	type that its annotation names.
+	Every form of `Posts.find`, `Posts.list`, `Posts.update` and
+	`Terms.forPost`, typed before the declaration in `Site` (this module comes
+	first): each result has the type that its annotation names.
 **/
 final class Board {
 	public static function one(id:Int):Null<PostOf<Task>> {
@@ -70,5 +71,34 @@ final class Board {
 
 	public static function labels(note:PostOf<Note>):Null<Array<Term>> {
 		return Terms.forPost(Label, note);
+	}
+
+	public static function reschedule(task:PostOf<Task>, due:String):PostUpdate<Task> {
+		return Posts.update(task, {due: due});
+	}
+
+	/** A post that may be null, every field, and values that may be null. */
+	public static function save(id:Int, due:Null<String>, done:Null<Bool>, estimate:Null<Int>):String {
+		return switch Posts.update(Posts.find(Task, id), {estimate: estimate, due: due, done: done}) {
+			case Updated(task): task.meta.due + task.meta.estimate;
+			case Refused: "refused";
+			case Failed: "failed";
+		};
+	}
+
+	/** Each write below is used: returned from a branch or a closure, collected, or a local. */
+	public static function finish(tasks:Array<PostOf<Task>>, unchecked:Bool):Array<PostUpdate<Task>> {
+		final finished = [
+			for (task in tasks)
+				unchecked ? Posts.updateWithoutPermissionCheck(task, {done: true}) : Posts.update(task, {done: true})
+		];
+		final reopen = (task:PostOf<Task>) -> Posts.update(task, {done: false});
+		final first = if (tasks.length > 0) {
+			final task = tasks[0];
+			reopen(task);
+		} else {
+			PostUpdate.Refused;
+		};
+		return finished.concat([first]);
 	}
 }
