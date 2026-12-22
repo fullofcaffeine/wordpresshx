@@ -263,6 +263,8 @@ jobs:
           bash scripts/security/test-local-path-patterns.sh
           bash scripts/security/test-beads-decoded-state.sh
           bash scripts/security/test-beads-history-failure.sh
+      - name: Test the secret scan of built ZIPs
+        run: python3 scripts/security/test-scan-built-zips.py
       - name: Scan complete Git history
         run: bash scripts/security/run-gitleaks.sh
       - name: Reject machine-local paths
@@ -371,6 +373,14 @@ jobs:
           bash scripts/ci/fetch.sh haxelib install formatter 1.18.0 --quiet
           bash scripts/ci/fetch.sh haxelib install reflaxe 4.0.0-beta --quiet
           bash scripts/ci/fetch.sh "$(dirname "$(command -v lix)")/haxelib" install reflaxe 4.0.0-beta --quiet
+
+      # The examples and theme lanes scan the ZIPs they build for secrets.
+      - name: Install checksum-pinned Gitleaks
+        if: matrix.lane == 'examples' || matrix.lane == 'scaffold-theme'
+        timeout-minutes: 3
+        run: |
+          bash scripts/ci/install-gitleaks.sh --install-dir "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       # examples lane: example plugins built with wphx and checked in
       # WordPress 7.0 and Playwright. The M1 example plugin comes first; the

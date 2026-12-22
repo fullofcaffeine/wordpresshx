@@ -91,6 +91,11 @@ expect(
         "scaffold-editor",
     },
 )
+# test-first-vertical.py, test-editor-examples.py and test-theme.py scan their ZIPs with it; its test runs in the
+# security job, on every pull request.
+for path in ("scripts/security/scan-built-zips.py", ".gitleaks.toml"):
+    expect(path, lanes(path), {"examples", "scaffold-theme"})
+expect("ZIP scan test", lanes("scripts/security/test-scan-built-zips.py"), set())
 # No rule names it, so every lane runs.
 expect("unknown path", lanes("brand-new/tool.sh"), EVERYTHING)
 expect("unknown path among docs", lanes("docs/README.md", "brand-new/tool.sh"), EVERYTHING)

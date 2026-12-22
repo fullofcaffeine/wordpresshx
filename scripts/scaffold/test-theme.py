@@ -1411,6 +1411,8 @@ def main() -> None:
         projects.mkdir()
         project = build(cli, projects)
         built = check_build(cli, project)
+        # The ZIP that the site below installs holds no secret.
+        subprocess.run([sys.executable, str(ROOT / "scripts/security/scan-built-zips.py"), str(project / "dist" / f"{SLUG}.zip")], check=True)
         built["handMade"] = check_hand_made(cli, projects)
         with settings_lane.WordPressSite(f"wordpresshx-theme-{scratch.name[-8:].lower()}") as inner:
             result = exercise(Site(inner), project / "dist" / f"{SLUG}.zip", scratch, cli, project)
