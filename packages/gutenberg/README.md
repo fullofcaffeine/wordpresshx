@@ -615,12 +615,15 @@ Format.hx:9: characters 17-21 : WPX6122: The save view `Main.save` calls `Format
 | renders an editor component, such as `<PlainText>` | Use HTML elements and your own components in a save view. |
 | is not a static function or a function written in place | Pass a static function by name, as `save: Views.save`. |
 
-What this proves, and what it does not:
+What the check covers, and what it does not:
 
-- **Proved, at compile time:** for the same props, every save view returns
-  the same markup and changes nothing that outlives the call, provided that
-  the functions in the list above do what their specification says.
-- **Not proved:** that a save view ends (a loop that never stops is not
+- **Checked at compile time:** the compiler refuses a save view that,
+  through any function it runs, writes state that outlives the call or reads
+  a value that can differ between runs, except through the functions listed
+  above.
+- **A gap is a bug:** a save view that the check admits but that has an
+  effect is a bug in the check; report it.
+- **Not checked:** that a save view ends (a loop that never stops is not
   refused); that it does not throw, which WordPress reports as an invalid
   block; what the listed functions, React and `useBlockProps.save` do beyond
   their specification; and that code elsewhere does not change a value that
