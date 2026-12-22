@@ -5,8 +5,8 @@
     python3 scripts/examples/test-cross-platform-build.py compare <directory> <directory>
 
 The default wphx.js is packages/cli/build/wphx.js. CI runs `record` in the
-jobs `cross-platform (ubuntu-24.04)` (x86_64) and `cross-platform (macos-15)`
-(arm64), each on Node 22.17.0 with the wphx that
+jobs `cross-platform (ubuntu-24.04)` and `cross-platform (macos-15-intel)`
+(both x86_64), each on Node 22.17.0 with the wphx that
 `npm --prefix packages/cli run build` built on that machine. The job
 `cross-platform (compare)` then runs `compare` on the two directories they
 upload.
