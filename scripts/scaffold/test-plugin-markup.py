@@ -26,8 +26,8 @@ generated adapter returns to WordPress. The test checks:
   adapter to a String helper of the markup package;
 - ordinary helper code that markup calls passes the PHP quality gate of the
   build: calls of a class's own methods, comparisons, Int arithmetic, arrays,
-  ++ and +=, for loops over a range, switches, default arguments, and names
-  and logic about which PHP's linters have opinions;
+  ++ and +=, for loops over a range, switches, default arguments, methods
+  with parameters of mixed types, calls as statements, and names and logic about which PHP's linters have opinions;
 - WordPress 7.0 runs two such plugins, typed-news and typed-shop, side by
   side, each with its own copy of the same shared helper class, and renders
   their markup with hostile input escaped (test-plugin-markup-wordpress.sh).
@@ -144,9 +144,10 @@ SIGNATURE_MISMATCH = "but the markup package declares `typed.news.markup.TitleBa
 
 # Ordinary helper code, compiled into the plugin through NOTES_SOURCE. The PHP quality gate of the build refused its PHP.
 HELPERS_FIXTURE = ROOT / "compiler/reflaxe.php/test/differential/helper-code/src/differential/Main.hx"
-# `++`, `+=`, an if without else, `for` over a range, switch, default arguments and the like, in several classes.
+# `++`, `+=`, an if without else, `for` over a range, switch, default arguments, methods with parameters of mixed types,
+# calls whose result is not used and the like, in several classes.
 EVERYDAY_FIXTURE = ROOT / "compiler/reflaxe.php/test/differential/everyday-code/src/differential/Main.hx"
-EVERYDAY_CLASSES = ("Counting", "Choosing", "Comparing", "Text", "Looping", "States", "Switching", "Defaults")
+EVERYDAY_CLASSES = ("Counting", "Choosing", "Comparing", "Text", "Looping", "States", "Switching", "Defaults", "Signatures", "Calling", "Ticket")
 # Valid Haxe about which PHP's linters have findings that are the author's choice (reflaxe-php-author-choices in
 # tooling/php-quality/toolchain.json): an unused parameter, parameters named `list` and `string`, a method name with an
 # underscore, an empty branch, a count in a loop's condition, conditions that are always true, code after a return, and "Wordpress".

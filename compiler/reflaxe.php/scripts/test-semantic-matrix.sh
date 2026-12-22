@@ -184,8 +184,11 @@ assert_compile_negative "shadowed-local" "Main.hx:11: characters 4-20 : reflaxe.
 assert_compile_negative "closure-parameter-shadowed" "Main.hx:16: characters 5-26 : reflaxe.php requires unique method-local PHP names across Haxe lexical scopes: another text is still in use here, so rename one of them"
 assert_compile_negative "closure-parameter-inlined" "Main.hx:19: characters 18-35 : reflaxe.php requires unique method-local PHP names across Haxe lexical scopes: another text is still in use here, so rename one of them"
 assert_compile_negative "int-array-switch" "Main.hx:9: lines 9-13 : reflaxe.php supports an Array<Int> local only with one array literal as its value; choose each element instead"
-assert_compile_negative "nullable-int-default" "Main.hx:8: lines 8-10 : reflaxe.php supports an optional parameter only in a static method, and only as an Int, String or Bool with a constant default"
-assert_compile_negative "constructor-default" "reflaxe.php supports an optional parameter only in a static method, and only as an Int, String or Bool with a constant default"
+assert_compile_negative "nullable-int-default" "Main.hx:8: characters 36-41 : reflaxe.php supports an optional parameter only as an Int, String or Bool with a constant default, such as size:Int = 2, and limit is not one"
+assert_compile_negative "constructor-default" "Main.hx:6: characters 22-30 : reflaxe.php constructors take no optional parameters; give the value of greeting where the object is made"
+assert_compile_negative "optional-string-parameter" "Main.hx:12: characters 17-21 : reflaxe.php supports an optional parameter only as an Int, String or Bool with a constant default, such as size:Int = 2, and note is not one"
+assert_compile_negative "unused-foreign-call" "Main.hx:10: characters 3-20 : reflaxe.php tracer supports a call as a statement only for a method of the program, Sys.println, or a typed @:phpGlobalFunction extern call"
+assert_compile_negative "unused-value" "Main.hx:11: characters 3-38 : reflaxe.php does not support a value that nothing uses as a statement; give it to a local, such as final result = ..., or write a condition as if (ready) show();"
 assert_compile_negative "reserved-method-name" "Main.hx:8: lines 8-10 : reflaxe.php cannot emit a method whose name starts with two underscores, which PHP reserves for its own methods; rename __label"
 assert_compile_negative "dynamic-array-index" "reflaxe.php Array<Int> index must be a compiler-proven in-bounds constant"
 assert_compile_negative "out-of-bounds-array-index" "reflaxe.php Array<Int> index must be a compiler-proven in-bounds constant"
@@ -207,7 +210,7 @@ assert_compile_negative "nullable-string-greater" "reflaxe.php supports only Boo
 assert_compile_negative "nullable-string-greater-or-equal" "reflaxe.php supports only Bool literals, Bool locals, comparisons, logical negation, lazy Bool conjunction/disjunction, conditionals, and source-owned static Bool calls"
 assert_compile_negative "foreign-string-call" "reflaxe.php supports only source-owned static String calls in the admitted semantic slice"
 assert_compile_negative "null-bool-call" "reflaxe.php supports only Bool literals, Bool locals, comparisons, logical negation, lazy Bool conjunction/disjunction, conditionals, and source-owned static Bool calls"
-assert_compile_negative "bool-null-equality" "reflaxe.php equality requires exact Bool operands, exact Int operands for !=, or an exact Null<String> local compared with null"
+assert_compile_negative "bool-null-equality" "reflaxe.php equality requires exact Bool operands, exact Int operands for !=, or a Null<String> value compared with null"
 assert_compile_negative "foreign-bool-call" "reflaxe.php supports only source-owned static Bool calls in the admitted semantic slice"
 assert_compile_negative "mutable-instance-field" "reflaxe.php instance fields must be constructor-initialized and immutable after construction"
 assert_compile_negative "inherited-instance-layout" "reflaxe.php instance layout does not yet support inheritance or interfaces"
@@ -239,15 +242,14 @@ assert_staged_compile_negative "untyped-local" "Main.hx:8: lines 8-11 : reflaxe.
 assert_compile_negative "uint-signature" "reflaxe.php supports only Void, Int, Bool, String, and Null<String> method returns in the admitted semantic slice"
 assert_compile_negative "nullable-typedef-int-local" "reflaxe.php supports only admitted scalar, Array<Int>, and source-owned object local bindings"
 assert_compile_negative "recursive-typedef-local" "Main.hx:8: characters 3-25 : reflaxe.php supports only admitted scalar, Array<Int>, and source-owned object local bindings"
-assert_compile_negative "recursive-typedef-parameter" "Main.hx:7: lines 7-9 : reflaxe.php supports only Int parameters for Int-returning methods in the admitted semantic slice"
+assert_compile_negative "recursive-typedef-parameter" "Main.hx:7: characters 23-29 : reflaxe.php supports only String, Null<String>, Int, Bool, Array<String>, record, and Array<record> parameters, and nested is semantics.Rec"
 assert_compile_negative "recursive-abstract-local" "Main.hx:8: characters 3-26 : reflaxe.php supports only admitted scalar, Array<Int>, and source-owned object local bindings"
-assert_compile_negative "multiple-nullable-string-return-parameters" "reflaxe.php nullable String returns require exactly one required Null<String> parameter"
 assert_compile_negative "nullable-string-return-from-string-method" "Main.hx:11: characters 10-17 : reflaxe.php cannot return a Null<String> value from a function declared String"
 assert_compile_negative "nullable-string-return-from-string-closure" "Main.hx:13: characters 12-19 : reflaxe.php cannot return a Null<String> value from a function declared String"
 assert_compile_negative "float-subtraction" "reflaxe.php supports only admitted scalar, Array<Int>, and source-owned object local bindings"
 assert_compile_negative "float-multiplication" "reflaxe.php supports only admitted scalar, Array<Int>, and source-owned object local bindings"
 assert_compile_negative "float-ordering" "reflaxe.php supports only Bool literals, Bool locals, comparisons, logical negation, lazy Bool conjunction/disjunction, conditionals, and source-owned static Bool calls"
-assert_compile_negative "float-inequality" "reflaxe.php equality requires exact Bool operands, exact Int operands for !=, or an exact Null<String> local compared with null"
+assert_compile_negative "float-inequality" "reflaxe.php equality requires exact Bool operands, exact Int operands for !=, or a Null<String> value compared with null"
 assert_compile_negative "float-negation" "reflaxe.php supports only admitted scalar, Array<Int>, and source-owned object local bindings"
 assert_compile_negative "zero-int-remainder" "reflaxe.php Int remainder requires exact Int operands and a compiler-proven nonzero divisor"
 assert_compile_negative "float-remainder" "reflaxe.php supports only admitted scalar, Array<Int>, and source-owned object local bindings"
@@ -279,7 +281,7 @@ assert_compile_negative "join-call-separator" "Main.hx:11: characters 10-37 : re
 assert_compile_negative "int-array-join" "Main.hx:6: characters 15-31 : reflaxe.php joins only Array<String> values"
 # A conditional's branches are checked like any String position.
 assert_compile_negative "nullable-conditional-branch" "Main.hx:7: characters 37-44 : reflaxe.php supports only String literals, String locals"
-assert_compile_negative "float-string-parameter" "reflaxe.php supports only String, Int, Bool, Array<String>, record, and Array<record> parameters for static String-returning methods"
+assert_compile_negative "float-string-parameter" "Main.hx:10: characters 44-49 : reflaxe.php supports only String, Null<String>, Int, Bool, Array<String>, record, and Array<record> parameters, and ratio is Float"
 # Records (test/differential/records) are read-only: each field is final,
 # required, plainly named, and String, Int, or Bool, also when the record
 # extends another structure. A field problem is reported at the field's
@@ -329,7 +331,7 @@ assert_compile_negative "record-class-outside-source-root" "LibCard.hx:4: lines 
 # refuse it, by that one rule. Admitting inline-only members
 # (wordpresshx-e3c.5) must change both of these together.
 assert_compile_negative "library-abstract-member-record-field" "Main.hx:5: characters 2-21 : reflaxe.php cannot take entry as a record parameter: field content has type semantics.Html, and a record field must be String, Int, or Bool"
-assert_compile_negative "library-abstract-member-parameter" "Main.hx:11: lines 11-13 : reflaxe.php supports only String, Int, Bool, Array<String>, record, and Array<record> parameters"
+assert_compile_negative "library-abstract-member-parameter" "Main.hx:11: characters 33-40 : reflaxe.php supports only String, Null<String>, Int, Bool, Array<String>, record, and Array<record> parameters, and content is semantics.Html"
 assert_compile_negative "record-class-native-class" "Main.hx:3: lines 3-5 : reflaxe.php cannot take card as a record parameter: class Card is renamed with @:native"
 assert_compile_negative "record-class-superclass" "Main.hx:5: lines 5-7 : reflaxe.php cannot take card as a record parameter: class Card extends or implements another type"
 assert_compile_negative "record-class-optional-field" "Main.hx:5: characters 13-38 : reflaxe.php cannot take card as a record parameter: field note is optional"
@@ -338,7 +340,7 @@ assert_compile_negative "record-class-no-fields" "Main.hx:3: characters 20-33 : 
 # body must only store each parameter in its field, or a literal would skip it.
 assert_compile_negative "record-class-forged-constructor" "Main.hx:4: lines 4-10 : reflaxe.php cannot take card as a record parameter: class Card declares its own constructor"
 # A record class is a parameter only: not Null<Card>, and not a return value.
-assert_compile_negative "record-class-nullable-parameter" "Main.hx:8: lines 8-10 : reflaxe.php supports only String, Int, Bool, Array<String>, record, and Array<record> parameters for static String-returning methods"
+assert_compile_negative "record-class-nullable-parameter" "Main.hx:8: characters 30-34 : reflaxe.php supports only String, Null<String>, Int, Bool, Array<String>, record, and Array<record> parameters, and card is Null<semantics.Card>"
 assert_compile_negative "record-class-return" "Main.hx:8: lines 8-10 : reflaxe.php supports only Void, Int, Bool, String, and Null<String> method returns"
 # A record class value is a literal or a parameter, and goes only where its own
 # class is expected. A literal's null leaves a field at its initializer, which
@@ -381,7 +383,7 @@ assert_staged_compile_negative "enum-untyped-constant" "Main.hx:6: lines 6-9 : r
 assert_staged_compile_negative "enum-untyped-method" "Main.hx:5: lines 5-11 : reflaxe.php compiles an enum abstract only when it is closed (over String or Int, converting from nothing, with literal constants and inline methods): enum abstract semantics.Kind has the member markup, which Haxe marked :has_untyped"
 assert_staged_compile_negative "enum-to-abstract" "Main.hx:23: characters 35-49 : reflaxe.php supports only String literals, String locals, exact String concatenation"
 assert_compile_negative "enum-concatenation" "Main.hx:20: characters 10-34 : reflaxe.php String concatenation accepts only String and Int operands"
-assert_compile_negative "enum-parameter" "Main.hx:13: characters 28-33 : reflaxe.php supports only String, Int, Bool, Array<String>, record, and Array<record> parameters"
+assert_compile_negative "enum-parameter" "Main.hx:18: characters 31-37 : reflaxe.php supports only String, Null<String>, Int, Bool, Array<String>, record, and Array<record> parameters, and status is semantics.Status"
 assert_staged_compile_negative "enum-other-value" "Main.hx:20: characters 26-38 : reflaxe.php converts a value to an enum abstract only when it is one of the abstract's constants"
 python3 "${repository_root}/scripts/lint/haxe-weak-type-guard.py" "${fixture_root}"
 

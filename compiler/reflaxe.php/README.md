@@ -31,8 +31,8 @@ The current admitted surface is deliberately bounded:
   explicit typed grouping so PHP preserves Haxe precedence and short-circuit
   evaluation without admitting truthiness;
 - one non-inherited source-owned class shape with a private constructor-set
-  `String` field, required `String` constructor and instance method, a typed
-  object local, native construction, field read, and instance call;
+  `String` field, required `String` constructor parameters, methods, a typed
+  object local, native construction, field read, and instance calls;
 - required unary `String -> String` closures with read-only lexical `String`
   captures lowered to typed static PHP closures, explicit by-value `use`
   clauses, direct invocation, and independently mapped closure bodies;
@@ -70,10 +70,23 @@ The current admitted surface is deliberately bounded:
   then create that abstract's values without the abstract's own code. The
   annotation is accepted only on methods. The function name cannot contain
   PHP syntax;
-- a text-building slice for static methods that return String: their
-  required parameters may mix `String`, `Int`, `Bool`, and `Array<String>`
-  (native `string`, `int`, `bool`, and `array`, with the PHPDoc type
-  `array<int, string>` for the last); `condition ? a : b` (or
+- methods, static or of an object, that return `Void`, `Int`, `Bool`, `String`,
+  or `Null<String>`, with any number of parameters. Each parameter is declared
+  by its own Haxe type, whatever the method returns and whatever the other
+  parameters are: `String`, `Null<String>`, `Int`, `Bool`, `Array<String>`, a
+  record, or a list of records (native `string`, `?string`, `int`, `bool`, and
+  `array`, with a PHPDoc type for the arrays). A call lowers each argument by
+  the type of its parameter. It can be a value, or a statement: of a `Void`
+  method, `self::show( 1, $name );`, or of one whose result is not used,
+  `$unused = self::add( 1, 2 );`. PHP static analysis takes a dropped result
+  for a mistake when the method does nothing else, so the PHP names it. All
+  signatures are checked before any method body, so a type that is not
+  accepted is reported at the parameter or method that declares it, not at a
+  call. The differential fixture `test/differential/everyday-code` (classes
+  `Signatures`, `Calling`, and `Ticket`) compares them on the Haxe interpreter
+  and on PHP. A method that returns a list or a record is refused, and so is
+  any constructor parameter that is not a required `String`;
+- a text-building slice: `condition ? a : b` (or
   `if`/`else` used as a value) between two Strings lowers to a parenthesized
   PHP conditional that evaluates only the chosen branch; `Std.string` of an
   exact `Int` lowers to `(string)`, which writes the same decimal text; and
@@ -126,15 +139,14 @@ The current admitted surface is deliberately bounded:
     returns or stores moves the statement into its branches; inside a larger
     expression it becomes conditional expressions, if it reads a local and
     each case is one expression.
-  - A constant default for an `Int`, `String` or `Bool` parameter of a static
+  - A constant default for an `Int`, `String` or `Bool` parameter of a
     method, `size:Int = 2`, becomes PHP's own. A default before a required
     parameter, which PHP does not have, is written at the call. An optional
     parameter without a default is refused.
   - Blocks that follow each other may use one name for their locals. A local
     that hides another one that is still in use is refused, because PHP has
     one scope for a function;
-- read-only records as parameters of those static String-returning
-  methods. A record is an anonymous structure type, written as a `typedef`
+- read-only records as parameters of those methods. A record is an anonymous structure type, written as a `typedef`
   or in place, whose fields are all `final`, required, named without
   `@:native`, and `String`, `Int`, or `Bool` (also through typedefs and
   plain abstracts), such as `typedef RecipeCard = {final dish:String;
@@ -180,8 +192,8 @@ The current admitted surface is deliberately bounded:
   `Float`, record, or `@:native` field, a record with more fields than the
   parameter, a null argument, and a record local rejected, each field
   problem reported at that field's declaration. A record is not yet a
-  local, a return value, a field of another record, or a parameter of
-  other methods, and a String written directly in an object literal for a
+  local, a return value, a field of another record, or a constructor
+  parameter, and a String written directly in an object literal for a
   field typed as a plain abstract is rejected, because Haxe types that
   conversion as a cast;
 - record classes, which those methods take like records: a `final`
@@ -410,9 +422,11 @@ compiler emits PHP 7.4-compatible `?string` signatures, native `null`, and
 strict `===`/`!==` checks. `Null<Int>`, `Null<Bool>`, nullable objects or arrays,
 mutation, optional/default parameters, dereference/flow narrowing, foreign
 callers, and general null/runtime behavior remain rejected or unclaimed. The
-same bounded slice admits a unary source-owned `Null<String> -> Null<String>`
-function and call, emitting `?string` for both parameter and return type; it
-does not generalize nullable returns to other types or expression shapes.
+same slice admits `Null<String>` as the type of any parameter and as a return
+type, emitting `?string`. A nullable value is `null`, a `String` value, a
+`Null<String>` local, a call that returns one, or a conditional between such
+values; `null` checks accept each of them on the left side. No other type may
+be nullable.
 The same fail-closed rule applies to the admitted Boolean slice: exact Bool
 literals, locals, logical negation, direct conditions, required non-null
 parameters/returns, source-owned calls, strict `==`/`!=`, and lazily evaluated
@@ -445,7 +459,7 @@ ordinary locals share function scope; a stock-Haxe-valid collision fails before
 publication instead of silently changing behavior.
 Its three-module fixture runs under stock Haxe and generated PHP; their stdout
 must be byte-identical, and any PHP warning, error, or fatal fails the lane.
-Signature types outside the admitted `Int`/`Bool`/`String` subset, optional parameters without a constant default, foreign static calls,
+Signature types outside the admitted ones, optional parameters without a constant default, foreign static calls,
 `do-while`, dynamic array indices, out-of-bounds reads, implicit
 String coercion of anything but an `Int`, null String/Bool arguments, foreign String/Bool calls, mutable
 instance fields, inherited instance layouts, unsupported closure shapes, and

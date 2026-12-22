@@ -1,0 +1,33 @@
+<?php
+
+declare(strict_types=1);
+
+class Hx_12_differential_6_Ticket {
+	public string $title;
+
+	public function announce(int $times, bool $open): void {
+		for ( $_ = 0; $_ < $times; ++$_ ) {
+			$unused = Hx_12_differential_5_Steps::say( $this->seats( $times, $open ) );
+		}
+	}
+
+	public function isFor(string $other, int $least): bool {
+		return ( $this->title === $other && $this->seats( 1, false ) > $least );
+	}
+
+	public function name(): string {
+		return $this->title;
+	}
+
+	public function __construct(string $title) {
+		$this->title = $title;
+	}
+
+	public function priced(int $price, string $currency, int $tax = 1): string {
+		return $this->title . ': ' . \ReflaxePhpInt32Runtime::add( $price, $tax ) . ' ' . $currency;
+	}
+
+	public function seats(int $rows, bool $wide): int {
+		return Hx_12_differential_10_Signatures::width( \ReflaxePhpInt32Runtime::multiply( $rows, \ReflaxePhpStringRuntime::length( $this->title ) ), $wide );
+	}
+}

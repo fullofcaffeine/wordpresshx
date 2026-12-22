@@ -25,6 +25,19 @@ has been authorized.
   and one name for the locals of blocks that follow each other. A
   comprehension over an array literal compiles as well. What stays refused has
   an error at the code that says what to write instead.
+- A method may take parameters of any accepted types in any mix, whatever it
+  returns: `String`, `Null<String>`, `Int`, `Bool`, `Array<String>`, records and
+  lists of records, or no parameter at all. Before, a method that returned `Int`
+  took only `Int` parameters, one that returned `Bool` took parameters of one
+  type, a `String` method needed a parameter, and a `Void` method could have
+  none. Methods of an object follow the same rule and may return the same types.
+- A call may be a statement, of a `Void` method or of one whose result is not
+  used, which is `$unused = self::add( 1, 2 );` in PHP.
+- `Null<String>` accepts any `String` value and a conditional, and the result of
+  a call can be compared with `null`.
+- An unsupported signature is an error at the parameter or method that
+  declares it. Before, a call in a class compiled earlier could get the error.
+- A method with an empty body has no blank line in the PHP.
 - A `String` closure that captures a local that changes is refused at the
   closure. PHP copies a captured value, and Haxe shares it.
 - A local inside a `String` closure that has the name of the closure's

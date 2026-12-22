@@ -696,7 +696,7 @@ class PhpPrinter {
 		if (methodBody == null) {
 			return signature + ";";
 		}
-		return signature + " {\n" + printStatements(methodBody, depth + 1) + "\n" + prefix + "}";
+		return signature + " {\n" + (methodBody.length == 0 ? "" : printStatements(methodBody, depth + 1) + "\n") + prefix + "}";
 	}
 
 	function printMethodDoc(documentation:PhpMethodDoc, depth:Int):String {
