@@ -102,17 +102,22 @@ function rememberLooks(selector) {
   };
   window.wphxLooks ??= new WeakMap();
   const active = document.activeElement;
+  const around = (element) => [element.parentElement, element.previousElementSibling, element.nextElementSibling];
   for (const element of document.querySelectorAll(selector)) {
     if (element === active) continue;
-    // A component may draw the focus on a neighbour or the parent, as ToggleControl does. A part that has the focus
-    // now changes when it loses it, which says nothing about `element`.
-    const parts = [element, element.parentElement, element.previousElementSibling, element.nextElementSibling];
-    const calm = parts.filter((part) => part !== null && (active === document.body || !part.contains(active)));
-    window.wphxLooks.set(element, new Map(calm.map((part) => [part, window.wphxLook(part)])));
+    // A component may draw the focus on a neighbour or the parent, as ToggleControl does. A part that has or shows
+    // the focus of the active element now changes when that loses it, which says nothing about `element`.
+    const calm = around(element).filter(
+      (part) => part !== null && (active === document.body || !(part.contains(active) || around(active).includes(part)))
+    );
+    window.wphxLooks.set(element, new Map([element, ...calm].map((part) => [part, window.wphxLook(part)])));
   }
 }
 
-/** Why a person cannot see that the element has the focus, or null. Waits for a CSS transition to start. */
+/**
+ * Why a person cannot see that the element has the focus, or null. Waits for a CSS transition to start. A control that
+ * is clipped away and leaves its focus to its label is refused too, although a person can see that focus.
+ */
 async function hiddenFocus(element) {
   // The first line of a link that wraps.
   const box = element.getClientRects()[0] ?? element.getBoundingClientRect();
@@ -140,7 +145,8 @@ async function focusIsOn(frame, expected) {
   const focused = frame.locator(":focus");
   let found = (await focused.count()) === 1 ? (await focused.ariaSnapshot()).split("\n")[0].replace(/^- /, "") : "nothing";
   // The snapshot is YAML, which quotes a name with a special character.
-  if (found.startsWith("'")) found = found.slice(1, found.lastIndexOf("'")).replaceAll("''", "'");
+  const quoted = /^'((?:[^']|'')*)'/.exec(found);
+  if (quoted !== null) found = quoted[1].replaceAll("''", "'");
   assert.ok(found === expected || found.startsWith(`${expected}:`) || found.startsWith(`${expected} [`), `the focus is on ${found}, not on ${expected}`);
   assert.equal(await focused.evaluate(hiddenFocus), null, `nobody can see that ${expected} has the focus`);
 }
