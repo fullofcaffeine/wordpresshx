@@ -598,6 +598,11 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX8010: `stylesheet` is `assets/theme.scss`, which is not a relative path of a `.css` file. Fix: Set `stylesheet` to the path of a `.css` file in an asset root, such as `assets/theme.css`.",
     ),
     # These two run with the project's asset roots; test/project-api/assets/theme.css exists.
+    "ThemeNamespaceReserved": (
+        8,
+        'WordPress.theme({namespace: "Quiet\\\\List", templates: [Templates.of(Index, ThemeIndex.render)]})',
+        "WPHX7019: `namespace` `Quiet\\List` has the part `List`, a word that PHP reserves. Fix: Set `namespace` to `Quiet\\List_`.",
+    ),
     "ThemeStylesheetMissing": (
         8,
         "\"assets/missing.css\"",

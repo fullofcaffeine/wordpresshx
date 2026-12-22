@@ -7,13 +7,18 @@ import wordpresshx.plan.PhpTargetRules;
 	when its declaration names none (`PhpTargetRules.defaultNamespace`), and
 	hand-written namespaces against `PhpTargetRules.validNamespace`.
 
-	The expectations follow PHP: PHP 7.4 does not accept a keyword of the
-	PHP manual's List of Keywords as a part of a namespace name, and does
-	not accept `self` or `parent` as a whole namespace name ("Cannot use
-	'Self' as namespace name"). `match` (PHP 8.0) and `readonly` (PHP 8.1)
-	are keywords of later versions, which reflaxe.php refuses too. A slug
-	word that PHP reserves gets `_` after it, as `Class_` in the PHP-Parser
-	library. Every other slug keeps the namespace it had before that rule.
+	The expectations follow PHP 7.4.33, checked with `php -l`: it does not
+	accept a keyword of the PHP manual's List of Keywords as a part of a
+	namespace name, nor `self` or `parent` as a whole namespace name
+	("Cannot use 'Self' as namespace name"), but accepts the type names
+	(`String\Theory`) and `Self` or `Parent` in a longer name. `match`
+	(PHP 8.0) and `readonly` (PHP 8.1) are keywords that PHP 7.4 and 8.4
+	accept in a namespace, but reflaxe.php refuses them, so they are
+	treated as reserved. A slug word that is reserved gets `_` after it,
+	as `Class_` in the PHP-Parser library. Every other slug keeps the
+	namespace it had before that rule. The check that `validNamespace`
+	accepts each derived namespace is an invariant of the code, not an
+	oracle of PHP.
 
 	packages/cli/scripts/test.sh runs it on the Haxe interpreter; it exits 1
 	and names every case that is judged wrongly. Run from packages/cli:

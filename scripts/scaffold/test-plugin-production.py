@@ -1341,11 +1341,16 @@ def build_reserved_slug(runtime: Runtime, parent: Path) -> None:
                 "-r",
                 RESERVED_SLUG_CALLER,
             ],
-            check=True,
+            check=False,
             text=True,
             capture_output=True,
         )
-        assert result.stdout == '<span class="echo-title">&lt;b&gt; #7</span>', (image, result.stdout, result.stderr)
+        assert result.returncode == 0 and result.stdout == '<span class="echo-title">&lt;b&gt; #7</span>', (
+            image,
+            result.returncode,
+            result.stdout,
+            result.stderr,
+        )
 
 
 # Parses every PHP file of the theme; prints the refused file and PHP's message.
@@ -1370,7 +1375,7 @@ def build_reserved_theme_slug(runtime: Runtime, parent: Path) -> None:
     )
     assert namespaces == ["namespace Quiet\\List_;", "namespace Quiet\\List_\\Markup;"], namespaces
     for image in PHP_IMAGES:
-        subprocess.run(
+        result = subprocess.run(
             [
                 "docker",
                 "run",
@@ -1384,10 +1389,11 @@ def build_reserved_theme_slug(runtime: Runtime, parent: Path) -> None:
                 "-c",
                 RESERVED_THEME_LINT,
             ],
-            check=True,
+            check=False,
             text=True,
             capture_output=True,
         )
+        assert result.returncode == 0, (image, result.returncode, result.stdout, result.stderr)
 
 
 def exercise_private_runtime(

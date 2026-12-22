@@ -227,13 +227,15 @@ is not published; [build it from this checkout](#build-wphx-from-this-checkout).
 
 The PHP namespace is the slug's words, each capitalized: `recipe-cards`
 gives `Recipe\Cards`. A word that starts with a digit gets `P` in front
-(`2fa-tools` gives `P2fa\Tools`). A word that PHP reserves, such as `echo`,
-`list` or `class`, gets `_` after it, because PHP 7.4 does not accept it in
-a namespace: `echo-press` gives `Echo_\Press` and `quiet-list` gives
-`Quiet\List_`. The one-word slugs `self` and `parent` give `Self_` and
-`Parent_`. A theme gets its namespace by the same rule. To choose another,
-set `namespace` in `WordPress.plugin` or `WordPress.theme`; a namespace with
-a word that PHP reserves is a compile error ([`WPHX7019`](#wphx7019)).
+(`web-3` gives `Web\P3`). A PHP keyword, such as `echo`, `list` or `class`,
+gets `_` after it, because PHP 7.4 does not accept it in a namespace:
+`echo-press` gives `Echo_\Press` and `quiet-list` gives `Quiet\List_`. So do
+`match` and `readonly`, which reflaxe.php refuses in the markup namespace.
+The one-word slugs `self` and `parent` give `Self_` and `Parent_`, because
+PHP 7.4 refuses `Self` and `Parent` as a whole namespace. A theme gets its
+namespace by the same rule. To choose another, set `namespace` in
+`WordPress.plugin` or `WordPress.theme`; a namespace that breaks these rules
+is a compile error ([`WPHX7019`](#wphx7019)).
 
 ```bash
 wphx build

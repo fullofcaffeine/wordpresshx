@@ -75,12 +75,25 @@ final class PhpTargetRules {
 	];
 
 	/**
-		The words that PHP reserves, which PHP 7.4 does not accept as a part of
-		a namespace name, compared without letter case: the List of Keywords
-		and the compile-time constants of the PHP manual (php.net, as of PHP
-		8.5). They include the keywords of later versions, `match` (PHP 8.0)
-		and `readonly` (PHP 8.1), which reflaxe.php refuses in a namespace
-		too, because its PHP 7.4 output also runs on PHP 8.
+		The words that PHP reserves, which no part of a namespace may be,
+		compared without letter case: the List of Keywords and the
+		compile-time constants of the PHP manual (php.net, as of PHP 8.5).
+
+		PHP 7.4 does not accept any of them as a part of a namespace name,
+		except three that later versions added: `match` (PHP 8.0) and
+		`readonly` (PHP 8.1), which PHP 7.4 and 8.4 accept in a namespace but
+		reflaxe.php refuses (its `-D reflaxe_php_namespace` check), and
+		`__PROPERTY__` (PHP 8.4), which no slug can give. The list must hold
+		every word that reflaxe.php refuses, or a default markup namespace
+		would not compile.
+
+		The manual's Other reserved words (`int`, `string`, `null` and the
+		other type names) are not here, although that page says they were
+		prohibited in namespaces before PHP 8.0: PHP 7.4.33 accepts each of
+		them in every part of a namespace, and so does reflaxe.php, so adding
+		them would only change working namespaces such as `String\Theory`.
+		Of that list only `self` and `parent` are refused, as a whole name
+		(`RESERVED_NAMES`).
 	**/
 	static final RESERVED_WORDS = [
 		"__halt_compiler",
