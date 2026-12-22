@@ -834,6 +834,11 @@ class PhpTypedAstLowerer {
 					[];
 				} else if (variable.name == HAXE_LOCAL) {
 					lowerSwitchSubject(variable, initialValue);
+				} else if (PhpHaxeTypes.classify(variable.t) == HaxeIntArray && needsStatements(initialValue)) {
+					// The bounds checks know one length for each array, and each branch could give another.
+					Context.error("reflaxe.php supports an Array<Int> local only with one array literal as its value; choose each element instead, such as final sizes = [wide ? 3 : 2, 1]",
+						expression.pos);
+					[];
 				} else {
 					reserveMethodLocalName(variable.name, expression);
 					lowerChosenValue(initialValue, expression, (value, source) -> inHaxeOrder(value, () -> lowerLocal(source, variable, value)));
@@ -2023,7 +2028,15 @@ class PhpTypedAstLowerer {
 		// (String, as the plan requires); the enclosing method's resume after.
 		final enclosingReturnType = functionReturnType;
 		functionReturnType = PhpHaxeTypes.classify(plan.functionData.t);
-		final body = lowerStatementList(plan.functionData.expr, false);
+		// In PHP a local of the body with the parameter's name would replace the
+		// parameter, so it is refused. The parameter itself may have the name of
+		// a local outside the closure.
+		final body = inScope(() -> {
+			for (argument in plan.functionData.args) {
+				methodLocalNames.set(argument.v.name, true);
+			}
+			lowerStatementList(plan.functionData.expr, false);
+		});
 		functionReturnType = enclosingReturnType;
 		return PhpClosure(parameters, captures, body, true, PhpStringType);
 	}

@@ -74,7 +74,12 @@ final class Main {
 		Sys.println("statement " + Switching.statement(1) + ", " + Switching.statement(2) + ", " + Switching.statement(3));
 		Sys.println("in a loop " + Switching.inLoop(8));
 		Sys.println(Switching.inText(1) + Switching.inText(2) + Switching.inText(3));
-		Sys.println("pair " + Switching.pair(0, "a") + Switching.pair(0, "b") + Switching.pair(1, "b") + Switching.pair(2, "a"));
+		Sys.println("pair "
+			+ Switching.pair(0, "a")
+			+ Switching.pair(0, "b")
+			+ Switching.pair(1, "a")
+			+ Switching.pair(1, "b")
+			+ Switching.pair(2, "a"));
 		Sys.println("raised " + Switching.raised(0) + Switching.raised(1) + Switching.raised(2));
 		Sys.println(States.list([{state: Draft, count: 2}, {state: Live, count: 1}, {state: Old, count: 0}]));
 		Sys.println(States.label({state: Draft, count: 2}) + States.label({state: Live, count: 1}) + States.label({state: Old, count: 0}));

@@ -27,6 +27,9 @@ has been authorized.
   an error at the code that says what to write instead.
 - A `String` closure that captures a local that changes is refused at the
   closure. PHP copies a captured value, and Haxe shares it.
+- A local inside a `String` closure that has the name of the closure's
+  parameter is refused. Before, it replaced the parameter in the PHP, and the
+  closure returned another text than in Haxe.
 - A method whose name starts with two underscores, which PHP reserves for its
   own methods, is a compile error at the method.
 - Added lists of records: an `Array` of records or record classes as a
