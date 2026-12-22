@@ -81,22 +81,30 @@ and 2026-12-21). The URL:
   `-~+_.?#=!&;,/:%@$|*'()[]`, and every byte from 0x80. So a space, a
   control character, a backslash, `"`, `<`, `>`, `{`, `}`, `^` and a
   backquote are refused;
-- holds no `%0a` or `%0d` (in any letter case), which `esc_url` deletes,
-  and no `&#`, which starts a character reference that a browser decodes;
+- holds no `%0a` or `%0d` (in any letter case), which `esc_url` deletes;
+- holds no `&#`, which starts a character reference that a browser
+  decodes, and no `&amp;#`, which the `esc_url` of WordPress 6.8 and
+  earlier turns into `&#`;
 - is at most 4,096 bytes long.
 
-`esc_url` and the browser cannot turn such a URL into another kind of link.
-Without the rule, `esc_url` deletes the `"` of `/"/other.test/x` and the
-`%0a` of `/%0a/other.test/x`, and the browser decodes the `&#47;` of
-`/&#47;other.test/x`, so each becomes the protocol-relative
-`//other.test/x`.
+`esc_url` and the browser cannot turn such a URL into a link to another
+site or another scheme. Without the rule, `esc_url` deletes the `"` of
+`/"/other.test/x` and the `%0a` of `/%0a/other.test/x`, and the browser
+decodes the `&#47;` of `/&#47;other.test/x`, so each becomes the
+protocol-relative `//other.test/x`. Two things are outside the rule, as for
+any plugin's escaped URL: a `clean_url` filter, which can return any URL,
+and a plugin that adds names to WordPress's list of entity names
+(`$allowedentitynames`), which can make a browser decode a reference such
+as `&sol;`. `esc_url` can still empty an admitted URL: it gives `""` for a
+`#` URL with a `:`, such as `#a:b`.
 
 A URL literal, in `Url.literal` or in a URL attribute, is checked at
 compile time. A refused literal is error `WPXHXX2021` at the literal, which
-names the first refused byte or sequence and one fix:
+names the wrong start, or else the first refused byte or sequence, and one
+fix. The message quotes the literal as a Haxe string:
 
 ```text
-WPXHXX2021 URL literal "/"/other.test/x" contains " at byte 2, which esc_url does not keep; write it as %22
+WPXHXX2021 URL literal "/\"/other.test/x" contains " at byte 2, which the URL rule refuses; write it as %22
 ```
 
 Two kinds of `ValidatedUrl` are made at run time, and checked there: the

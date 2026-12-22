@@ -5349,9 +5349,9 @@ The generated PHP writes the link as:
   only when it passes a run-time rule: it starts with `https://`, `http://`,
   a single `/` or `#`; it holds only bytes that `esc_url` keeps (letters,
   digits, `-~+_.?#=!&;,/:%@$|*'()[]` and bytes from 0x80); it holds no
-  `%0a`, `%0d` or `&#`; and it is at most 4,096 bytes long. Anything else
-  gives `href=""`: a `javascript:`, `mailto:` or `?page=` URL, a
-  protocol-relative `//host` URL, and a value such as `/"/host` or
+  `%0a`, `%0d`, `&#` or `&amp;#`; and it is at most 4,096 bytes long.
+  Anything else gives `href=""`: a `javascript:`, `mailto:` or `?page=`
+  URL, a protocol-relative `//host` URL, and a value such as `/"/host` or
   `/&#47;host` that `esc_url` or the browser would turn into `//host`.
   `strval` makes a filter result that is not a string, such as `null`, an
   empty link instead of a `TypeError`.
@@ -5408,11 +5408,11 @@ for project code outside the package that markup calls, and a compile
 without the plan's names), and compiles a fixture through reflaxe.php, whose
 PHP must equal the reviewed `test/admin-urls/expected/Links.php`. It runs
 that PHP with stand-ins for `admin_url`, `esc_url` and `esc_html` on the
-host's PHP and in the pinned PHP 7.4 and 8.4 images. For 48 `admin_url`
+host's PHP and in the pinned PHP 7.4 and 8.4 images. For 51 `admin_url`
 results, 4 byte strings (2 that are not UTF-8, 2 of 2 MB) and 4 values that
 are not strings, each link must be the result or `""`, as verdicts written
 by hand say, and `Url.literalRejection` must give the same verdicts for
-the 48 URLs. `scripts/scaffold/test-plugin-settings.py` checks in WordPress 7.0
+the 51 URLs. `scripts/scaffold/test-plugin-settings.py` checks in WordPress 7.0
 an admin notice's link and a settings page intro's link; `admin_url`
 filters that return `javascript:`, `mailto:`, `?page=`, `//host`, `/\host`,
 `/"/host`, `/%0a/host`, `/&#47;host` and `/&#9;/host` URLs, a URL with a
@@ -6863,8 +6863,8 @@ record declares, inside WordPress's own Loop. A template whose record has no
   such as `post_link` can return anything. The reader keeps a URL only when
   it passes the rule of typed admin links and `Url.literal`
   (`UrlRule.PATTERN`): it starts with `https://`, `http://`, a single `/` or
-  `#`; it holds only the bytes that `esc_url` keeps, and no `%0a`, `%0d` or
-  `&#`; and it is at most 4,096 bytes long. Anything else is `""`: `javascript:alert(1)`,
+  `#`; it holds only the bytes that `esc_url` keeps, and no `%0a`, `%0d`,
+  `&#` or `&amp;#`; and it is at most 4,096 bytes long. Anything else is `""`: `javascript:alert(1)`,
   `//other.test/x`, a value such as `/"/other.test/x` or
   `/&#47;other.test/x` that `esc_url` or the browser would turn into
   `//other.test/x`, and a filter result that is not a string, such as
@@ -7035,9 +7035,9 @@ markup and requires `WPHX7327` and `WPHX7980`: a theme has no settings pages
 or post types of its own. The
 reflaxe.php compile's check of a rewritten plan is a compile-negative case of
 `test-project-api.py` (`WPHX7005`). `scripts/scaffold/test-theme-url-rule.py`
-runs the generated reader's URL check in PHP over 50 URLs and 4 values that
+runs the generated reader's URL check in PHP over 53 URLs and 4 values that
 are not strings, and requires the verdicts written by hand;
-`Url.literalRejection`, in Haxe, must give them for the 47 URLs that a Haxe
+`Url.literalRejection`, in Haxe, must give them for the 50 URLs that a Haxe
 string can hold.
 In WordPress 7.0 `test-theme.py`:
 

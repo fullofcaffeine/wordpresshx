@@ -4816,8 +4816,8 @@ ADMIN_URL_NEGATIVE = {
 }
 # (URL, kept), each what an `admin_url` filter returns, written from the run-time rule of UrlRule.PATTERN: a URL
 # is kept when it starts with https://, http:// (in any letter case), a single / (not //) or #, holds only the bytes
-# that esc_url keeps (letters, digits, -~+_.?#=!&;,/:%@$|*'()[] and bytes from 0x80) and no %0a, %0d or &#, and
-# is at most 4,096 bytes long. A refused one must reach esc_url as "".
+# that esc_url keeps (letters, digits, -~+_.?#=!&;,/:%@$|*'()[] and bytes from 0x80) and no %0a, %0d, &# or
+# &amp;#, and is at most 4,096 bytes long. A refused one must reach esc_url as "".
 URL_RULE_CASES = [
     ("http://example.test/wp-admin/options-general.php?page=link-board", True),
     ("https://example.test/blog/wp-admin/edit.php?post_type=link_board_task", True),
@@ -4832,6 +4832,7 @@ URL_RULE_CASES = [
     ("#", True),
     ("#section", True),
     ("/&sol;other.test/x", True),  # a named reference: esc_url writes its & as &#038;, so it stays text
+    ("/&amp;amp;#47;other.test/x", True),  # esc_url decodes one &amp; at most, which leaves &amp;#47;: text
     ("", False),
     ("//other.test/x", False),
     ("/\\other.test", False),
@@ -4866,6 +4867,9 @@ URL_RULE_CASES = [
     ("/&#x2f;other.test/x", False),
     ("/&#9;/other.test/x", False),
     ("/&#92;other.test/x", False),
+    # The esc_url of WordPress 6.8 and earlier decodes &amp; before a numeric reference, so &amp;#47; became &#047;.
+    ("/&amp;#47;other.test/x", False),
+    ("/&AMP;#x2f;other.test/x", False),
     ("/" + "a" * 4095, True),
     ("/" + "a" * 4096, False),
 ]

@@ -723,36 +723,68 @@ which `Url.literal` and a literal URL attribute call, matches
 `preg_replace`. PHP's PCRE matches that pattern without the `u` flag, so it
 reads bytes; Haxe's macro interpreter reads characters. So the macro matches
 the UTF-8 bytes of the literal, one character from U+0000 to U+00FF for each
-byte, and the length bound counts bytes, as in PHP. `UrlRule` now builds
-`PATTERN` from two named parts, `MAX_BYTES` and `UNIT` (one admitted byte).
-The generated pattern is the same string as before, so no generated PHP
-changes. The compile error uses those parts to name the first refused byte or
-sequence and one fix, with the existing code `WPXHXX2021`, for example:
+byte, and the length bound counts bytes, as in PHP. `UrlRule` builds
+`PATTERN` from three named parts: `MAX_BYTES`, `START` and `UNIT` (one
+admitted byte).
+
+The independent review of this change found that WordPress 6.8 and earlier
+also defeat the run-time rule: their `esc_url` decodes `&amp;` before a
+numeric reference, so `/&amp;#47;other.test/x` was written as
+`/&#047;other.test/x`, which a browser follows as `//other.test/x`.
+WordPress 6.9 (changeset 60616) writes `&#038;#47;`, which is text. A
+generated plugin or theme requires WordPress 7.0, but the rule should not
+depend on that, so it now refuses `&amp;#` too (in any letter case). This
+changes the pattern that generated PHP holds, for typed admin links and the
+theme reader: `&(?!#)` becomes `&(?!#|amp;#)`. `esc_url` decodes one
+`&amp;` at most, so `/&amp;amp;#47;x` stays text and is admitted.
+
+The review also showed that the earlier statement, that `esc_url` changes an
+admitted URL only by writing `&`, `'`, `[` and `]`, was too strong. On
+WordPress 7.0 `esc_url` also gives `""` for a `#` URL with a `:`, such as
+`#a:b`, writes `;//` as `://`, writes a scheme such as `HTTP://` in lower
+case, and keeps a named reference in WordPress's list of entity names, such
+as `&quot;`, which a browser decodes. None of these makes a link to another
+site or scheme. `UrlRule`'s documentation now lists them. Two dependencies
+stay outside the guarantee, like the `clean_url` filter: the list of entity
+names is the global `$allowedentitynames`, and a plugin that adds `sol` to
+it would make `/&sol;host` reach the browser as `//host`. An admitted
+`Url.literal("#a:b")` is written as `href=""`; that is not a safety problem,
+and bead `wordpresshx-g4.19` tracks whether the rule should refuse it.
+
+The compile error keeps the code `WPXHXX2021`. It uses the parts of the rule
+to name a wrong start, or else the first refused byte or sequence, and one
+fix. It quotes the literal as a Haxe string, so `"` and `\` are escaped and
+a control character is written as `\xNN`, and the message stays on one line:
 
 ```text
-WPXHXX2021 URL literal "/"/other.test/x" contains " at byte 2, which esc_url does not keep; write it as %22
-WPXHXX2021 URL literal "/%0a/other.test/x" contains %0a at byte 2, an encoded line break that esc_url deletes; remove it
+WPXHXX2021 URL literal "/\"/other.test/x" contains " at byte 2, which the URL rule refuses; write it as %22
+WPXHXX2021 URL literal "/%0a/other.test/x" contains %0a at byte 2, an encoded line break, which the URL rule refuses; remove it
+WPXHXX2021 URL literal "javascript:alert(\"x\")" must start with https://, http://, a single /, or #
 ```
-
-A message writes a control character of the literal as `\xNN`, so that it
-stays on one line.
 
 The literal attribute is written with HTML escaping and not through
 `esc_url`, so some bytes that the rule now refuses there, such as `"`, were
 not a risk in it. It has the same rule anyway, so that one rule describes
-every `ValidatedUrl` and every URL that server HXX writes.
+every `ValidatedUrl` and every URL that server HXX writes. The message for
+it quotes the value after the HXX parser decoded its character references.
 
 Evidence:
 
 - `packages/hxx/scripts/test-server.sh` has compile-negative fixtures for
   `Url.literal` values with `"`, `<`, a backquote, a backslash, `%0a`, `%0D`,
-  `&#47;`, a line feed, and 4,097 bytes (2,049 characters), and for literal
-  `href` values with a leading space and a backslash. Each must give one
-  error, with the message and position written by hand. A positive fixture
-  compiles `https://example.test/a?b=c#d`, `/path`, `#top`, an upper-case
-  `HTTP://` URL, `&`, `%20` and `%0b`, and characters outside ASCII, and
-  requires each in the PHP, given to `esc_url` as written.
-- `scripts/scaffold/test-theme-url-rule.py` (47 URLs) and
-  `packages/cli/scripts/test-project-api.py` (48 URLs) require
+  `&#47;`, `&amp;#47;`, a line feed, a `javascript:` URL with a quote, and
+  4,097 bytes (2,049 characters), and for literal `href` values with a
+  leading space and a backslash. Each must give one error, with the message
+  and position written by hand. A positive fixture compiles
+  `https://example.test/a?b=c#d`, `/path`, `#top`, an upper-case `HTTP://`
+  URL, `&`, `%20` and `%0b`, and characters outside ASCII, and requires each
+  in the PHP, given to `esc_url` as written.
+- `scripts/scaffold/test-theme-url-rule.py` (50 URLs) and
+  `packages/cli/scripts/test-project-api.py` (51 URLs) require
   `Url.literalRejection` to give the verdicts written by hand for the
-  run-time rule, which the generated PHP must give too.
+  run-time rule, which the generated PHP must give too. They include
+  `/&amp;#47;other.test/x` and `/&AMP;#x2f;other.test/x` (refused) and
+  `/&amp;amp;#47;other.test/x` (admitted).
+- The reviewer ran WordPress's own `esc_url` (wordpress-develop 7.0.0 and
+  6.8.5) and Chromium over the admitted values; no repository test does
+  that yet (bead `wordpresshx-g4.20`).

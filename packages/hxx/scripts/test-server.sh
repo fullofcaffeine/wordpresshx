@@ -126,19 +126,25 @@ expect_compile_failure raw_html_string_return "String should be wordpress.hx.hxx
 expect_compile_failure script_element "WPXHXX2001 <script> is not admitted" "${server_hxx_enable[@]}"
 expect_compile_failure url_from_string "WPXHXX2020 href on <a> is a URL position and accepts ValidatedUrl, found String" "${server_hxx_enable[@]}"
 expect_compile_failure url_literal_scheme 'WPXHXX2021 URL literal "javascript:alert(1)"' "${server_hxx_enable[@]}"
-expect_compile_failure url_literal_backslash 'Main.hx:10: characters 31-46 : WPXHXX2021 URL literal "/\evil.test/" contains \ at byte 2, which esc_url does not keep; write it as %5C' "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_backslash 'Main.hx:10: characters 31-46 : WPXHXX2021 URL literal "/\\evil.test/" contains \ at byte 2, which the URL rule refuses; write it as %5C' "${server_hxx_enable[@]}"
 # Url.literal applies the run-time rule (UrlRule.PATTERN): esc_url would delete
-# the quote, < or backquote and the %0a or %0D, and a browser decodes &#47;, so
-# each of these would reach the page as //other.test/x or another link.
-expect_compile_failure url_literal_quote 'Main.hx:10: characters 31-49 : WPXHXX2021 URL literal "/"/other.test/x" contains " at byte 2, which esc_url does not keep; write it as %22' "${server_hxx_enable[@]}"
-expect_compile_failure url_literal_less_than 'Main.hx:10: characters 31-48 : WPXHXX2021 URL literal "/</other.test/x" contains < at byte 2, which esc_url does not keep; write it as %3C' "${server_hxx_enable[@]}"
-expect_compile_failure url_literal_backquote 'Main.hx:10: characters 31-48 : WPXHXX2021 URL literal "/`/other.test/x" contains ` at byte 2, which esc_url does not keep; write it as %60' "${server_hxx_enable[@]}"
-expect_compile_failure url_literal_encoded_line_feed 'Main.hx:10: characters 31-50 : WPXHXX2021 URL literal "/%0a/other.test/x" contains %0a at byte 2, an encoded line break that esc_url deletes; remove it' "${server_hxx_enable[@]}"
-expect_compile_failure url_literal_encoded_carriage_return 'Main.hx:10: characters 31-39 : WPXHXX2021 URL literal "/%0D/x" contains %0D at byte 2, an encoded line break that esc_url deletes; remove it' "${server_hxx_enable[@]}"
-expect_compile_failure url_literal_character_reference 'Main.hx:10: characters 31-51 : WPXHXX2021 URL literal "/&#47;other.test/x" contains &# at byte 2, the start of a character reference, which a browser decodes; write the character itself' "${server_hxx_enable[@]}"
+# the quote, < or backquote and the %0a or %0D, a browser decodes &#47;, and the
+# esc_url of WordPress 6.8 and earlier makes &amp;#47; into &#047;, so each of
+# these would reach the page as //other.test/x or another link. The message
+# quotes the literal as Haxe source writes it.
+expect_compile_failure url_literal_quote 'Main.hx:10: characters 31-49 : WPXHXX2021 URL literal "/\"/other.test/x" contains " at byte 2, which the URL rule refuses; write it as %22' "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_less_than 'Main.hx:10: characters 31-48 : WPXHXX2021 URL literal "/</other.test/x" contains < at byte 2, which the URL rule refuses; write it as %3C' "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_backquote 'Main.hx:10: characters 31-48 : WPXHXX2021 URL literal "/`/other.test/x" contains ` at byte 2, which the URL rule refuses; write it as %60' "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_encoded_line_feed 'Main.hx:10: characters 31-50 : WPXHXX2021 URL literal "/%0a/other.test/x" contains %0a at byte 2, an encoded line break, which the URL rule refuses; remove it' "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_encoded_carriage_return 'Main.hx:10: characters 31-39 : WPXHXX2021 URL literal "/%0D/x" contains %0D at byte 2, an encoded line break, which the URL rule refuses; remove it' "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_character_reference 'Main.hx:10: characters 31-51 : WPXHXX2021 URL literal "/&#47;other.test/x" contains &# at byte 2, the start of a character reference, which the URL rule refuses; write the character percent-encoded instead' "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_encoded_reference 'Main.hx:10: characters 31-55 : WPXHXX2021 URL literal "/&amp;#47;other.test/x" contains &amp;# at byte 2, the start of a character reference, which the URL rule refuses; write the character percent-encoded instead' "${server_hxx_enable[@]}"
 # A line feed written as %0A is refused too, so the fix is to remove it. The
 # message writes the line feed as \x0A, so that it stays on one line.
-expect_compile_failure url_literal_line_feed 'Main.hx:10: characters 31-38 : WPXHXX2021 URL literal "/x\x0Ay" contains the control character U+000A at byte 3, which esc_url does not keep; remove it' "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_line_feed 'Main.hx:10: characters 31-38 : WPXHXX2021 URL literal "/x\x0Ay" contains the control character U+000A at byte 3, which the URL rule refuses; remove it' "${server_hxx_enable[@]}"
+# A wrong start is named before a refused byte after it: writing the quote as
+# %22 would not make this URL one that the rule admits.
+expect_compile_failure url_literal_scheme_and_quote 'Main.hx:10: characters 31-56 : WPXHXX2021 URL literal "javascript:alert(\"x\")" must start with https://, http://, a single /, or #' "${server_hxx_enable[@]}"
 # "/" and 2,048 times "é" (2 bytes each in UTF-8): 4,097 bytes, but 2,049
 # characters, which is what Haxe counts in a position.
 url_literal_too_long="/$(printf 'é%.0s' $(seq 2048))"
@@ -170,8 +176,8 @@ expect_compile_failure url_protocol_relative 'WPXHXX2021 URL literal "//evil.tes
 # A literal URL attribute has the rule of Url.literal, and the error is at the
 # value between its quotes. A refused first byte can only be removed: no URL
 # that the rule admits starts with it.
-expect_compile_failure url_attribute_whitespace 'Main.hx:9: characters 19-26 : WPXHXX2021 URL literal " /todos" for href on <a> contains a space at byte 1, which esc_url does not keep; remove it' "${server_hxx_enable[@]}"
-expect_compile_failure url_attribute_backslash 'Main.hx:9: characters 19-31 : WPXHXX2021 URL literal "/\evil.test/" for href on <a> contains \ at byte 2, which esc_url does not keep; write it as %5C' "${server_hxx_enable[@]}"
+expect_compile_failure url_attribute_whitespace 'Main.hx:9: characters 19-26 : WPXHXX2021 URL literal " /todos" for href on <a> contains a space at byte 1, which the URL rule refuses; remove it' "${server_hxx_enable[@]}"
+expect_compile_failure url_attribute_backslash 'Main.hx:9: characters 19-31 : WPXHXX2021 URL literal "/\\evil.test/" for href on <a> contains \ at byte 2, which the URL rule refuses; write it as %5C' "${server_hxx_enable[@]}"
 expect_compile_failure url_literal_not_literal "WPXHXX2022 Url.literal requires a string literal" "${server_hxx_enable[@]}"
 expect_compile_failure url_literal_interpolated "WPXHXX2022 Url.literal requires a string literal without interpolation" "${server_hxx_enable[@]}"
 expect_compile_failure duplicate_attribute "WPXHXX2012 duplicate attribute class on <div>" "${server_hxx_enable[@]}"

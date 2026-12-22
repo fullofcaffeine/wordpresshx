@@ -28,7 +28,7 @@ PROBE = ROOT / "packages/cli/test/admin-urls/probe"
 
 # (URL, kept), written from the documented run-time rule: a URL is kept when it starts with https://, http://
 # (in any letter case), a single / (not //) or #, holds only the bytes that esc_url keeps (letters, digits,
-# -~+_.?#=!&;,/:%@$|*'()[] and bytes from 0x80) and no %0a, %0d or &#, and is at most 4,096 bytes long.
+# -~+_.?#=!&;,/:%@$|*'()[] and bytes from 0x80) and no %0a, %0d, &# or &amp;#, and is at most 4,096 bytes long.
 CASES = [
     ("https://example.test/a?b=1&c=2", True),
     ("http://example.test/2026/12/hello-world/", True),
@@ -45,6 +45,7 @@ CASES = [
     ("#", True),
     ("#section", True),
     ("/&sol;other.test/x", True),  # a named reference: esc_url writes its & as &#038;, so it stays text
+    ("/&amp;amp;#47;other.test/x", True),  # esc_url decodes one &amp; at most, which leaves &amp;#47;: text
     ("/" + "a" * 4095, True),
     ("", False),
     ("//other.test/x", False),
@@ -74,6 +75,9 @@ CASES = [
     ("/&#9;/other.test/x", False),
     ("/%0D/other.test/x", False),
     ("/&#x2f;other.test/x", False),
+    # The esc_url of WordPress 6.8 and earlier decodes &amp; before a numeric reference, so &amp;#47; became &#047;.
+    ("/&amp;#47;other.test/x", False),
+    ("/&AMP;#x2f;other.test/x", False),
     ("/</other.test/x", False),
     ("/{/other.test/x", False),
     ("/^/other.test/x", False),

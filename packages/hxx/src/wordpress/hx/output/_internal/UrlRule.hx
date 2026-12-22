@@ -17,12 +17,15 @@ class UrlRule {
 	/** The most bytes that an admitted URL has. **/
 	public static inline final MAX_BYTES = 4096;
 
+	/** How an admitted URL starts, for `PATTERN`'s flags (`i`, `s`). **/
+	public static inline final START = "(?:https?://|/(?!/)|#)";
+
 	/**
-		One byte of an admitted URL, for `PATTERN`'s flags (`i`, `s`): a byte
-		that WordPress's `esc_url` keeps, but not the `%` of `%0a` or `%0d`
-		and not the `&` of `&#`.
+		One byte of an admitted URL, for `PATTERN`'s flags: a byte that
+		WordPress's `esc_url` keeps, but not the `%` of `%0a` or `%0d` and
+		not the `&` of `&#` or `&amp;#`.
 	**/
-	public static inline final UNIT = "(?:[-a-z0-9\\x7e+_.?#=!;,/:@$|*'()\\[\\]\\x80-\\xff]|&(?!#)|%(?!0[ad]))";
+	public static inline final UNIT = "(?:[-a-z0-9\\x7e+_.?#=!;,/:@$|*'()\\[\\]\\x80-\\xff]|&(?!#|amp;#)|%(?!0[ad]))";
 
 	/**
 		The rule as one PCRE pattern for PHP's `preg_replace` with an
@@ -42,16 +45,27 @@ class UrlRule {
 		- holds no `%0a` or `%0d` in any letter case, which `esc_url` deletes;
 		- holds no `&#`: a browser decodes a numeric character reference in
 		  the attribute, so `/&#47;host` or `/&#9;/host` would reach the URL
-		  parser as `//host`. A named reference, such as `&sol;`, is written
-		  by `esc_url` as text (`&#038;sol;`);
+		  parser as `//host`;
+		- holds no `&amp;#` (in any letter case): `esc_url` of WordPress 6.8
+		  and earlier writes `/&amp;#47;host` as `/&#047;host`, which a
+		  browser reads as `//host` (WordPress 6.9 writes `&#038;#47;`);
 		- is at most `MAX_BYTES` (4,096) bytes long.
 
-		So `esc_url` changes an admitted URL only by writing `&` as `&#038;`
-		and `'` as `&#039;`, which a browser reads back, and `[`, `]` as
-		`%5B`, `%5D`, which is harmless.
+		`esc_url` can still change an admitted URL, but not into a link to
+		another site or another scheme. It writes `&` as `&#038;` and `'` as
+		`&#039;`, which a browser reads back, can write `[`, `]` as `%5B`,
+		`%5D`, and writes a scheme such as `HTTP://` in lower case. It gives `""` for a `#` URL with a `:`, such as
+		`#a:b`, whose start it reads as a scheme. It writes `;//` as `://`,
+		so `/;//host` becomes the path `/://host`. A named reference, such as
+		`&quot;`, stays one, and a browser decodes it to its character; a
+		name that is not in WordPress's list of entity names, such as
+		`&sol;`, is written as text (`&#038;sol;`). That list is the global
+		`$allowedentitynames`: a plugin that adds `sol` to it would make
+		`/&sol;host` reach the browser as `//host`, as a `clean_url` filter
+		can return any URL.
 		The length bound and the possessive repetition keep the match within
 		PCRE's limits; without the `u` flag PCRE reads bytes, so a URL that is
 		not valid UTF-8 does not make `preg_replace` fail either.
 	**/
-	public static inline final PATTERN = "~^(?!(?=.{0," + MAX_BYTES + "}\\z)(?:https?://|/(?!/)|#)" + UNIT + "*+\\z).*\\z~is";
+	public static inline final PATTERN = "~^(?!(?=.{0," + MAX_BYTES + "}\\z)" + START + UNIT + "*+\\z).*\\z~is";
 }

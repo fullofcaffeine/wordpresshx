@@ -1391,7 +1391,7 @@ add_filter(
 
 # Each value that the admin_url probe returns, and the notice's href it gives, written from the run-time rule
 # (UrlRule.PATTERN) and WordPress 7.0's esc_url and wp_kses_post. A value that does not start with https://,
-# http://, a single / or #, that holds a byte esc_url deletes, %0a or %0d, or &#, gives "". esc_url alone would
+# http://, a single / or #, that holds a byte esc_url deletes, %0a or %0d, &# or &amp;#, gives "". esc_url alone would
 # already empty the javascript: URL; it would keep mailto:, ?page= and //other.test, and would turn the `"`, %0a,
 # &#47; and &#9; values into links that a browser follows to //other.test. A filter that returns null gives "" too,
 # without a TypeError. An admitted URL still goes through esc_url, which writes `&` as `&#038;`, and
