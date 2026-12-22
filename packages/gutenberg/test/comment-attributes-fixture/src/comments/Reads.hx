@@ -3,6 +3,7 @@ package comments;
 import wordpress.hx.gutenberg.block.BlockCategory;
 import wordpress.hx.gutenberg.block.BlockProps;
 import wordpress.hx.gutenberg.block.CommentAttributes;
+import wordpress.hx.gutenberg.block.EditAttributes;
 import wordpress.hx.gutenberg.block.EditProps;
 import wordpress.hx.gutenberg.block.SaveProps;
 import wordpress.hx.gutenberg.block.StaticBlock;
@@ -69,7 +70,10 @@ final class Reads {
 	}
 
 	static function edit(props:EditProps<Kinds>):BrowserNode {
-		return <p {...BlockProps.edit({className: "kinds"})}>{props.attributes.note}</p>;
+		// The constructors of `Mood` are private to the module of `Kinds`, but its attribute can be read and written.
+		return <p {...BlockProps.edit({className: "kinds"})}>
+			<button type="button" onClick={_ -> EditAttributes.set(props, {mood: props.attributes.mood})}>{props.attributes.note}</button>
+		</p>;
 	}
 
 	static function save(props:SaveProps<Kinds>):BrowserNode {

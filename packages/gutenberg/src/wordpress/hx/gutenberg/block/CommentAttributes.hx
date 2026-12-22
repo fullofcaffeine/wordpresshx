@@ -31,13 +31,7 @@ import haxe.macro.Expr;
 	```
 **/
 @:ts.type("Readonly<Record<string, string | number | boolean | object | null>>")
-abstract CommentAttributes<Old>(genes.ts.Unknown) {
-	/** The value WordPress passed, which `CommentValues` checks before it reads it. */
-	@:allow(wordpress.hx.gutenberg.block._internal.CommentValues)
-	inline function _value():genes.ts.Unknown {
-		return this;
-	}
-
+abstract CommentAttributes<Old>(genes.ts.Unknown) to genes.ts.Unknown {
 	/** `comment.name`: the attribute `name` of `Old`, as the comment holds it (`CommentAttributeReads`). */
 	@:op(a.b) static macro function attribute<Old>(comment:ExprOf<CommentAttributes<Old>>, name:String):Expr {
 		return wordpress.hx.gutenberg.block._internal.CommentAttributeReads.read(comment, name);

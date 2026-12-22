@@ -19,7 +19,8 @@ class EditAttributes {
 	 * Each value must already have its field's type: `null`, a dynamically
 	 * typed value, an abstract that converts only through `@:to`, and a value
 	 * with a type conversion or an unchecked block in it are compile errors.
-	 * Enum attributes cannot be written yet.
+	 * An enum attribute takes a constructor, and WordPress stores its
+	 * `@:wpValue` string.
 	 */
 	public static macro function set(props:Expr, update:Expr, ...value:Expr):Expr {
 		return wordpress.hx.gutenberg.block._internal.EditAttributesBuilder.build(props, update, value.toArray());

@@ -4,11 +4,20 @@ import process from "node:process";
 
 import { chromium } from "playwright";
 
-const [baseUrl, currentPostId, legacyPostId, screenshotPath, evidencePath] =
-  process.argv.slice(2);
+const [
+  baseUrl,
+  currentPostId,
+  legacyPostId,
+  enumPostId,
+  enumLegacyPostId,
+  screenshotPath,
+  evidencePath,
+] = process.argv.slice(2);
 assert.match(baseUrl, /^http:\/\/[a-z0-9-]+(?::[0-9]+)?$/);
 assert.match(currentPostId, /^[1-9][0-9]*$/);
 assert.match(legacyPostId, /^[1-9][0-9]*$/);
+assert.match(enumPostId, /^[1-9][0-9]*$/);
+assert.match(enumLegacyPostId, /^[1-9][0-9]*$/);
 assert.ok(screenshotPath, "screenshot path is required");
 assert.ok(evidencePath, "evidence path is required");
 
@@ -27,6 +36,23 @@ const expectedLegacy =
   '<!-- wp:wordpresshx/callout -->\n<div class="wp-block-wordpresshx-callout wphx-callout-legacy"><p class="wphx-callout__message">Legacy bytes.</p></div>\n<!-- /wp:wordpresshx/callout -->';
 const expectedMigrated =
   '<!-- wp:wordpresshx/callout -->\n<aside class="wp-block-wordpresshx-callout wphx-callout"><span class="wphx-callout__label">NOTE</span><p class="wphx-callout__message">Legacy bytes.</p></aside>\n<!-- /wp:wordpresshx/callout -->';
+
+// Blocks with enum attributes (test/enum-attributes-fixture): the comment
+// holds the enums' @:wpValue strings, and the words in the markup come from
+// Haxe code that compared, matched and listed the constructors.
+const panelMarkup = (comment, words) =>
+  `<!-- wp:wordpresshx/panel ${comment} -->\n<section class="wp-block-wordpresshx-panel panel"><p class="panel__state">${words}</p></section>\n<!-- /wp:wordpresshx/panel -->`;
+const editedPanelWords =
+  "Panel: warning, ordinary, marked, 1 of 2 stars, dotted";
+const expectedEnums = `${panelMarkup(
+  '{"marks":["mark-dot","mark-star"],"tone":"tone-warning"}',
+  editedPanelWords,
+)}\n\n<!-- wp:wordpresshx/tray -->\n<div class="wp-block-wordpresshx-tray tray"><div class="tray__badges"><!-- wp:wordpresshx/badge {"label":"First","marks":["mark-star","mark-dot"],"tone":"tone-danger"} -->\n<div class="wp-block-wordpresshx-badge badge"><span>First alarms</span></div>\n<!-- /wp:wordpresshx/badge --></div></div>\n<!-- /wp:wordpresshx/tray -->`;
+const migratedPanelWords = "Old: danger, urgent, marked, 1 of 2 stars, dotted";
+const expectedMigratedEnums = panelMarkup(
+  '{"marks":["mark-star","mark-dot"],"title":"Old"}',
+  "Old: info, ordinary, plain, 1 of 2 stars, dotted",
+);
 
 async function login() {
   await page.goto(`${baseUrl}/wp-login.php`, { waitUntil: "domcontentloaded" });
@@ -267,6 +293,81 @@ assert.equal(
 );
 assert.equal(await page.locator(".wphx-callout-legacy").count(), 0);
 
+// Set enum attributes through the edit view's own buttons, save, reload and
+// read them back.
+const blockAttributes = (index) =>
+  page.evaluate(
+    (at) =>
+      window.wp.data.select("core/block-editor").getBlocks()[at].attributes,
+    index,
+  );
+async function panelState(words) {
+  await (await editorSurface())
+    .locator(".panel__state", { hasText: words })
+    .waitFor({ state: "visible" });
+}
+async function clickInPanel(name) {
+  await (await editorSurface()).locator(`.panel__${name}`).click();
+}
+
+await openEditor(enumPostId);
+await page.evaluate(() => {
+  const { createBlock } = window.wp.blocks;
+  window.wp.data
+    .dispatch("core/block-editor")
+    .resetBlocks([
+      createBlock("wordpresshx/panel"),
+      createBlock("wordpresshx/tray"),
+    ]);
+});
+await panelState("Panel: info, ordinary, plain, 0 of 1 stars, dotted");
+await clickInPanel("next");
+await panelState("Panel: warning, ordinary, marked, 0 of 1 stars, dotted");
+await clickInPanel("star");
+await panelState(editedPanelWords);
+assert.deepEqual(await blockAttributes(0), {
+  marks: ["mark-dot", "mark-star"],
+  title: "Panel",
+  tone: "tone-warning",
+});
+// The tray's template gives its badge enum attributes.
+await (await editorSurface())
+  .locator(".tray .badge", { hasText: "First alarms" })
+  .waitFor({ state: "visible" });
+await page.waitForFunction(
+  () =>
+    window.wp.data.select("core/block-editor").getBlocks()[1]?.innerBlocks
+      .length === 1,
+);
+assert.equal(await editedContent(), expectedEnums);
+await savePost();
+assert.equal(await persistedContent(enumPostId), expectedEnums);
+
+await openEditor(enumPostId);
+await panelState(editedPanelWords);
+await assertNoRecoveryWarning();
+assert.equal(await editedContent(), expectedEnums);
+assert.equal((await blockAttributes(0)).tone, "tone-warning");
+await page.goto(`${baseUrl}/?p=${enumPostId}`, { waitUntil: "networkidle" });
+assert.equal(
+  await page.locator("section.panel .panel__state").textContent(),
+  editedPanelWords,
+);
+
+// Migrate a panel stored with an old enum value, then edit and save it.
+await openEditor(enumLegacyPostId);
+await panelState(migratedPanelWords);
+await assertNoRecoveryWarning();
+assert.deepEqual(await blockAttributes(0), {
+  marks: ["mark-star", "mark-dot"],
+  title: "Old",
+  tone: "tone-danger",
+});
+await clickInPanel("next");
+await panelState("Old: info, ordinary, plain, 1 of 2 stars, dotted");
+await savePost();
+assert.equal(await persistedContent(enumLegacyPostId), expectedMigratedEnums);
+
 assert.deepEqual(pageErrors, [], `page errors: ${pageErrors.join("\n")}`);
 assert.deepEqual(
   consoleErrors,
@@ -283,6 +384,8 @@ fs.writeFileSync(
       check: "wordpresshx-sdk061-real-static-block-v1",
       consoleErrors: 0,
       currentBytes: expectedCurrent,
+      enumBytes: expectedEnums,
+      enumMigratedBytes: expectedMigratedEnums,
       frontendCurrent: true,
       frontendMigration: true,
       insertEditSaveReload: true,

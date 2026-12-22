@@ -51,8 +51,7 @@ class EditAttributesBuilder {
 					quotes: entry.quotes
 				}
 		];
-		final object:Expr = {expr: EObjectDecl(checked), pos: update.pos};
-		return macro @:pos(update.pos) wordpress.hx.gutenberg.block._internal.EditAttributesRuntime.apply($props, $object);
+		return apply(props, attributesType, checked, update.pos);
 	}
 
 	/** `attributes -> attributes.message` and one value. */
@@ -63,24 +62,25 @@ class EditAttributesBuilder {
 			Context.error('WPX6102: a selector update takes one value, as in EditAttributes.set(props, attributes -> attributes.${selected.name}, value), or use an object literal: EditAttributes.set(props, {${selected.name}: value}).',
 				values.length == 0 ? selector.pos : values[1].pos);
 		}
-		final update:Expr = {
-			expr: EObjectDecl([{field: selected.name, expr: checkValue(attributesType, field, values[0])}]),
-			pos: selector.pos
-		};
-		return macro @:pos(selector.pos) wordpress.hx.gutenberg.block._internal.EditAttributesRuntime.apply($props, $update);
+		return apply(props, attributesType, [{field: selected.name, expr: checkValue(attributesType, field, values[0])}], selector.pos);
+	}
+
+	/** The native call with the checked `fields`. */
+	static function apply(props:Expr, attributesType:ClassType, fields:Array<ObjectField>, position:Position):Expr {
+		final update:Expr = {expr: EObjectDecl(fields), pos: position};
+		final stored = Lambda.exists(fields, entry -> containsEnum(classField(attributesType, entry.field, position).type));
+		return stored ? macro @:pos(position) wordpress.hx.gutenberg.block._internal.EditAttributesRuntime.applyStored($props,
+			$update) : macro @:pos(position) wordpress.hx.gutenberg.block._internal.EditAttributesRuntime.apply($props, $update);
 	}
 
 	/**
 		Rejects a value of the attribute `field` of `owner` that Haxe would let
 		through only by unifying loosely, and returns it as
 		`(value : FieldType)`, so the emitted literal is typed against the
-		attribute class rather than against `{}`.
+		attribute class rather than against `{}`. An enum value is returned as
+		the code that gives its `@:wpValue` string, which WordPress stores.
 	**/
 	static function checkValue(owner:ClassType, field:ClassField, value:Expr, label:String = "EditAttributes.set"):Expr {
-		if (containsEnum(field.type)) {
-			Context.error('WPX6106: ${label} cannot write the enum attribute ${field.name} yet: the editor would store the Haxe enum value, not its @:wpValue string.',
-				value.pos);
-		}
 		// An unchecked conversion or block types as an unknown type, which the unification below would make the attribute's
 		// type, whatever the value is. A checked conversion is refused too: it defers the check to run time.
 		final unsafe = unsafeExpr(value);
@@ -89,7 +89,7 @@ class EditAttributesBuilder {
 			Context.error('WPX6103: `${label}` sets `${field.name}` of `${typePath(owner)}` to `${written(value)}`, where `${written(unsafe)}` skips the type check, so the block could store a value that is not ${article(expected)} `${expected}`. Fix: Write ${article(expected)} `${expected}` value.',
 				unsafe.pos);
 		}
-		final typed = Context.typeExpr(value);
+		final typed = containsEnum(field.type) ? typedEnumValue(field, value) : Context.typeExpr(value);
 		final infos = Context.getPosInfos(value.pos);
 		checkStored(field, field.type, typed, value.pos, {
 			file: infos.file,
@@ -97,7 +97,43 @@ class EditAttributesBuilder {
 			max: infos.max,
 			declared: declaredLocals(typed)
 		}, false, false);
-		return {expr: ECheckType(value, TypeTools.toComplexType(field.type)), pos: value.pos};
+		return containsEnum(field.type) ? storedEnumValue(field, value) : {expr: ECheckType(value, TypeTools.toComplexType(field.type)), pos: value.pos};
+	}
+
+	/**
+		`value` typed for the enum attribute `field`. Haxe finds a constructor
+		by its name alone, such as `Warning`, where the enum is expected, so a
+		value that does not type alone, or types as something else, is typed
+		again as the argument that the emitted code passes. That keeps the
+		value's own type for `checkStored`. A value of unknown type stays as
+		it is, as the argument's type would hide it.
+	**/
+	static function typedEnumValue(field:ClassField, value:Expr):TypedExpr {
+		final alone = try {
+			Context.typeExpr(value);
+		} catch (_:Error) {
+			null;
+		};
+		if (alone != null && (isUnknown(alone.t) || sameAttributeType(alone.t, field.type))) {
+			return alone;
+		}
+		final expected = try {
+			Context.typeExpr(storedEnumValue(field, value));
+		} catch (error:Error) {
+			if (alone != null) {
+				return alone;
+			}
+			// Without Haxe's second line, which names a parameter of the emitted call.
+			Context.error(error.message.split("\n")[0], error.pos);
+		};
+		return switch expected.expr {
+			case TCall(_, [_, _, argument]): argument;
+			case _: expected;
+		};
+	}
+
+	static function storedEnumValue(field:ClassField, value:Expr):Expr {
+		return EnumAttributeValues.stored(value, field.type, BlockAttributeDeriver.enumNames(field), value.pos);
 	}
 
 	/**
@@ -225,7 +261,16 @@ class EditAttributesBuilder {
 		};
 		if (found != null) {
 			final subject = item ? 'an item of attribute ${field.name}' : 'attribute ${field.name}';
-			Context.error('WPX6103: ${subject} expects ${TypeTools.toString(expected)}, found ${found}.', position);
+			final reference = EnumAttributeValues.enumOf(expected);
+			final constructors = reference == null ? null : BlockVariations.listed(reference.get().names);
+			final fix = if (constructors == null) {
+				"";
+			} else if (EnumAttributeValues.isArray(expected)) {
+				' Fix: Write an array of its constructors, ${constructors}.';
+			} else {
+				' Fix: Write one of its constructors, ${constructors}.';
+			};
+			Context.error('WPX6103: ${subject} expects ${TypeTools.toString(expected)}, found ${found}.${fix}', position);
 		}
 	}
 
@@ -374,6 +419,7 @@ class EditAttributesBuilder {
 					for (index in 0...actualParameters.length)
 						sameAttributeType(actualParameters[index], wantedParameters[index])
 				&& (isNullable(wantedParameters[index]) || !isNullable(actualParameters[index]))].indexOf(false) < 0;
+			case [TEnum(actual, _), TEnum(wanted, _)]: actual.toString() == wanted.toString();
 			case _: false;
 		};
 	}
@@ -405,13 +451,9 @@ class EditAttributesBuilder {
 		return ~/^[AEIOUaeiou]/.match(typeName) ? "an" : "a";
 	}
 
-	/** Enum attributes travel as their `@:wpValue` strings, which the editor does not map yet. */
+	/** Whether the attribute holds an enum value or an array of them, which WordPress stores as `@:wpValue` strings. */
 	static function containsEnum(type:Type):Bool {
-		return switch Context.follow(type) {
-			case TEnum(_, _): true;
-			case TInst(_, parameters): Lambda.exists(parameters, containsEnum);
-			case _: false;
-		};
+		return EnumAttributeValues.enumOf(type) != null;
 	}
 
 	static function editAttributesType(type:Type, position:Position):ClassType {
