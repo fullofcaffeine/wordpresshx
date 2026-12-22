@@ -125,6 +125,16 @@ class Hx_5_Notes {{
 		return 'none';
 	}}
 
+	public static function same(int $count): string {{
+		$quoted = 'it\\'s';
+		$line = "a\\nb";
+		$none = null;
+		if ( '' === (string) $count . 'px' || 'x' === $quoted || 'x' === $line || null === $none ) {{
+			return 'same';
+		}}
+		return 'other';
+	}}
+
 	public static function kind(string $name): string {{
 		return $name;
 		return 'none';

@@ -179,6 +179,7 @@ assert_compile_negative "if-without-else" "Main.hx:9: lines 9-11 : reflaxe.php d
 assert_compile_negative "comparison-value" "Main.hx:13: characters 10-19 : reflaxe.php does not yet support this comparison as a Bool value, only as a whole condition"
 assert_compile_negative "conditional-int" "Main.hx:9: characters 10-37 : reflaxe.php does not yet support a conditional Int value; assign a local in each branch"
 assert_compile_negative "reserved-method-name" "Main.hx:8: lines 8-10 : reflaxe.php cannot emit a method whose name starts with two underscores, which PHP reserves for its own methods; rename __label"
+assert_compile_negative "conditional-int-text" "Main.hx:9: characters 21-33 : reflaxe.php does not yet support a conditional Int value; assign a local in each branch"
 assert_compile_negative "dynamic-array-index" "reflaxe.php Array<Int> index must be a compiler-proven in-bounds constant"
 assert_compile_negative "out-of-bounds-array-index" "reflaxe.php Array<Int> index must be a compiler-proven in-bounds constant"
 assert_compile_negative "unsupported-array-length" "reflaxe.php Array<Int> length requires a compiler-owned non-null Array<Int> local"

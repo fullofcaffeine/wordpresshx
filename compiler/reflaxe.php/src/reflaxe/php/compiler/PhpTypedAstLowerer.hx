@@ -940,7 +940,10 @@ class PhpTypedAstLowerer {
 	/** An Int value that lowerIntValue refuses with the code to write instead. **/
 	static function isRefusedIntValue(expression:TypedExpr):Bool {
 		return switch (expression.expr) {
-			case TIf(_, _, _) | TBinop(OpAssignOp(_), _, _) | TUnop(OpIncrement | OpDecrement, _, _): PhpHaxeTypes.classify(expression.t) == HaxeInt;
+			// As an argument of Std.string, the conditional itself is not typed Int; its branches are.
+			case TIf(_, thenValue, elseValue) if (elseValue != null):
+				[thenValue, elseValue].filter(value -> isExactIntValue(value) || isRefusedIntValue(value)).length == 2;
+			case TBinop(OpAssignOp(_), _, _) | TUnop(OpIncrement | OpDecrement, _, _): PhpHaxeTypes.classify(expression.t) == HaxeInt;
 			case TParenthesis(inner) | TMeta(_, inner): isRefusedIntValue(inner);
 			case _: false;
 		}
@@ -1535,8 +1538,8 @@ class PhpTypedAstLowerer {
 
 	/**
 		`left === right` or `left !== right`, written so that a variable is
-		not directly followed by the operator and a value: WordPress and other
-		strict PHP coding standards refuse `$name === 'a'`, where a forgotten
+		not directly followed by the operator and a value: strict PHP coding
+		standards refuse `$name === 'a'`, where a forgotten
 		`=` would assign.
 
 		A constant goes first (`'a' === $name`); it runs no code, so the order

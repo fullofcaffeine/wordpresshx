@@ -1,8 +1,8 @@
 package differential;
 
 /**
-	Ordinary helper code whose PHP once broke WordPress coding standards, so
-	that a plugin or theme build refused it: calls of a class's own methods,
+	Ordinary helper code whose PHP once broke strict PHP coding standards, so
+	that a build which checks them refused it: calls of a class's own methods,
 	comparisons with a constant, `else if`, literal text next to literal text,
 	an array read by a constant index, and a list of strings as a parameter.
 	`expected` holds the PHP, reviewed by hand.

@@ -8,8 +8,8 @@ has been authorized.
 
 ## Unreleased
 
-- Changed the form of generated PHP so that it passes the WordPress Coding
-  Standards for ordinary helper code; what it does is the same. A static call
+- Changed the form of generated PHP so that it passes strict PHP
+  coding standards for ordinary helper code; what it does is the same. A static call
   inside its own class is `self::method()`, a comparison writes a constant
   first (`'a' === $name`), `else if` is `elseif`, literal texts next to each
   other are one literal, an array key that is a constant Int has no spaces,
