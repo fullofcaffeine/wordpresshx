@@ -702,9 +702,10 @@ jobs:
     # scripts/examples/test-cross-platform-build.py records the SHA-256 of
     # every file under build/ and dist/, the plugin ZIP among them. The
     # cross-platform (compare) job requires the two records to name the same
-    # source and the same bytes. The legs differ in operating system, CPU
-    # (x86_64 and arm64), file system (ext4 and APFS), time zone and locale,
-    # and the Haxe, Neko and PHP binaries of each. ubuntu-24.04 comes with PHP
+    # source and the same bytes. The legs differ in operating system,
+    # file system (ext4 and APFS), time zone and locale, and the Haxe, Neko
+    # and PHP binaries of each. Both CPUs are x86_64: GitHub had no arm64 Mac
+    # for most runs of 2026-12-22, which stopped merges (wordpresshx-v9q0). ubuntu-24.04 comes with PHP
     # 8.3, and the macOS leg installs the same minor version from Homebrew.
     # Windows is not compared.
     name: cross-platform (${{ matrix.os }})
@@ -719,7 +720,7 @@ jobs:
           - os: ubuntu-24.04
             timezone: UTC
             locale: C.UTF-8
-          - os: macos-15
+          - os: macos-15-intel
             timezone: Pacific/Chatham
             locale: de_DE.UTF-8
     steps:

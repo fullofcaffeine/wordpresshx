@@ -7791,7 +7791,7 @@ What the tests show:
   26.1.0 (`scripts/examples/test-node-range.py`, see
   [Node and npm versions](#node-and-npm-versions));
 - across machines, the `cross-platform` CI jobs build Recipe Cards on
-  ubuntu-24.04 (x86_64, ext4, UTC, `C.UTF-8`) and on macos-15 (arm64, APFS,
+  ubuntu-24.04 (x86_64, ext4, UTC, `C.UTF-8`) and on macos-15-intel (x86_64, APFS,
   time zone `Pacific/Chatham`, locale `de_DE.UTF-8`), both on Node 22.17.0,
   and `scripts/examples/test-cross-platform-build.py` requires every file of
   `build/` and `dist/`, the ZIP among them, to have the same bytes.
