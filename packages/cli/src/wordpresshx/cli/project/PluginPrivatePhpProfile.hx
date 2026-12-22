@@ -29,7 +29,7 @@ using wordpresshx.cli.project.PluginPlanTools;
 
 /**
 	Native public adapter for the plugin's typed hook callbacks, REST routes,
-	blocks, and admin notices. Hook callbacks and route handlers are Haxe code, so they also
+	blocks, admin notices, and admin pages. Hook callbacks and route handlers are Haxe code, so they also
 	need the fail-closed loader of the private runtime; a plugin with blocks
 	only needs no private runtime. Callbacks of the markup package call the
 	reflaxe.php classes that the loader requires first.
@@ -41,7 +41,8 @@ class PluginPrivatePhpProfile {
 	public static function emit(plan:PluginPlan, runtime:Null<PluginPrivateRuntime>, blocks:Array<WordPressBlockRegistration>,
 			markup:Null<PluginMarkupCompilation>, renderMethods:Array<PhpMethod>):Array<PluginEmittedFile> {
 		if (plan.hasPrivateRuntime() != (runtime != null)
-			|| ((plan.markupCallbacks().length > 0 || plan.introPages().length > 0 || plan.markupNotices().length > 0) && markup == null)
+			|| ((plan.markupCallbacks().length > 0 || plan.introPages().length > 0 || plan.markupNotices().length > 0 || plan.adminPages.length > 0)
+				&& markup == null)
 			|| (runtime == null && !plan.hasEditorScript() && markup == null)) {
 			throw new wordpresshx.cli.CliFailure("WPHX5200",
 				"public adapter requires compiler-resolved hook callbacks, route handlers, or sanitize callbacks with their private runtime, a markup package, or an editor script",
@@ -76,6 +77,9 @@ class PluginPrivatePhpProfile {
 			for (method in PluginContentAdapter.methods(plan, runtime.identity.phpClass)) {
 				methods.push(method);
 			}
+			for (method in PluginAdminPageAdapter.methods(plan, runtime.identity.phpClass, className -> markupClass(markup, className))) {
+				methods.push(method);
+			}
 		}
 		for (method in PluginNoticeAdapter.methods(plan, runtime == null ? null : runtime.identity.phpClass, className -> markupClass(markup, className))) {
 			methods.push(method);
@@ -105,6 +109,7 @@ class PluginPrivatePhpProfile {
 		].concat(PluginSettingsAdapter.registrations(plan))
 			.concat(PluginContentAdapter.registrations(plan))
 			.concat(PluginNoticeAdapter.registrations(plan))
+			.concat(PluginAdminPageAdapter.registrations(plan))
 			.concat(PluginEditorScriptAdapter.registrations(plan));
 		final restRoutes:Array<WordPressRestRouteRegistration> = [for (route in plan.routes) PluginRestAdapter.registration(route)];
 		final exports:Array<WordPressPublicExport> = [];

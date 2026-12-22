@@ -56,9 +56,13 @@ private class ServerHxxFailure extends haxe.Exception {
 	  theme's template tag (`TemplateTagHtml`), all of which WordPress
 	  rendered, as they are, and
 	  `KsesHtml<PostContentPolicy>` through `wp_kses_post`;
-	- an ordinary attribute: `String` through `esc_attr`;
+	- an ordinary attribute: `String` through `esc_attr`, and `Int` as its
+	  decimal text through `esc_attr`;
 	- a URL attribute: `ValidatedUrl` through `esc_url`, or a literal checked
-	  at compile time.
+	  at compile time;
+	- the `action` of a `<form>` may also be a `FormAction`: the form then
+	  posts to `admin-post.php` with the action's name and nonce, which are
+	  written here, and `TypedForm` checks its controls.
 
 	Elements and attributes come from `HtmlGrammar`. Text and quoted attribute
 	values written in the markup are escaped here at compile time. A value in
@@ -330,8 +334,12 @@ class ServerHxxLowerer {
 		switch HtmlGrammar.element(name) {
 			case ContainerElement:
 				emit(StaticMarkup("<" + name));
-				attributes(name, source.attributes);
+				final action = attributes(name, source.attributes);
 				emit(StaticMarkup(">"));
+				if (action != null) {
+					TypedForm.check(source, OutputBrand.parameters(action.t)[0]);
+					actionFields(action);
+				}
 				children(source.children);
 				emit(StaticMarkup("</" + name + ">"));
 			case VoidElement:
@@ -348,8 +356,10 @@ class ServerHxxLowerer {
 		}
 	}
 
-	function attributes(element:String, source:Array<HxxSyntaxAttribute>):Void {
+	/** Writes the attributes of `element`; returns the typed `FormAction` of a `<form>` that has one, else null. **/
+	function attributes(element:String, source:Array<HxxSyntaxAttribute>):Null<TypedExpr> {
 		final seen = new Map<String, Bool>();
+		var action:Null<TypedExpr> = null;
 		for (attribute in source) {
 			switch attribute {
 				case Spread(value):
@@ -366,12 +376,25 @@ class ServerHxxLowerer {
 						case TextValue:
 							textAttribute(name, value);
 						case UrlValue:
-							urlAttribute(element, name, value);
+							action = urlAttribute(element, name, value) ?? action;
 						case BooleanValue:
 							booleanAttribute(element, name, value);
 					}
 			}
 		}
+		return action;
+	}
+
+	/** The hidden fields of a typed form: the action's name, which picks the plugin's handler, and the nonce that the handler checks. **/
+	function actionFields(action:TypedExpr):Void {
+		final position = action.pos;
+		emit(StaticMarkup('<input type="hidden" name="action" value="'));
+		emit(EscapedValue(macro @:pos(position) wordpress.hx.hxx._internal.ServerSinks.attribute($e{OutputBrand.asString(action, position)})));
+		emit(StaticMarkup('"><input type="hidden" name="_wpnonce" value="'));
+		emit(EscapedValue(macro @:pos(position) wordpress.hx.hxx._internal.ServerSinks.attribute(wordpress.hx.hxx._internal.ServerSinks.nonce($e{
+			OutputBrand.asString(action, position)
+		}))));
+		emit(StaticMarkup('">'));
 	}
 
 	function kind(element:String, name:HxxSyntaxName, seen:Map<String, Bool>):HtmlAttributeKind {
@@ -398,16 +421,24 @@ class ServerHxxLowerer {
 			emit(StaticMarkup(' ${name.value}="${escapeAttribute(literal)}"'));
 			return;
 		}
-		final typed = Context.typeExpr(value);
-		if (OutputBrand.identity(typed.t) != "String") {
-			fail('WPXHXX2030 attribute ${name.value} accepts String, found ${OutputBrand.describe(typed.t)}', value.pos);
-		}
+		final typed = Context.typeExpr(unparenthesized(value));
+		final text = switch OutputBrand.identity(typed.t) {
+			case "String":
+				Context.storeTypedExpr(typed);
+			case "Int":
+				// As for Int text (childExpression).
+				macro @:pos(value.pos) std.Std.string($e{Context.storeTypedExpr(typed)});
+			case _:
+				fail('WPXHXX2030 attribute ${name.value} accepts String or Int, found ${OutputBrand.describe(typed.t)}', value.pos);
+				value;
+		};
 		emit(StaticMarkup(' ${name.value}="'));
-		emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.attribute($e{Context.storeTypedExpr(typed)})));
+		emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.attribute($text)));
 		emit(StaticMarkup('"'));
 	}
 
-	function urlAttribute(element:String, name:HxxSyntaxName, value:Expr):Void {
+	/** Writes a URL attribute; returns the value when it is the `FormAction` of a `<form>`, else null. **/
+	function urlAttribute(element:String, name:HxxSyntaxName, value:Expr):Null<TypedExpr> {
 		final literal = literalString(name, value);
 		if (literal != null) {
 			final rejection = Url.literalRejection(literal);
@@ -415,9 +446,15 @@ class ServerHxxLowerer {
 				fail('WPXHXX2021 URL literal "${Url.printable(literal)}" for ${name.value} on <$element> $rejection', value.pos);
 			}
 			emit(StaticMarkup(' ${name.value}="${escapeAttribute(literal)}"'));
-			return;
+			return null;
 		}
 		final typed = Context.typeExpr(value);
+		if (element == "form" && OutputBrand.identity(typed.t) == "wordpress.hx.hxx.FormAction") {
+			emit(StaticMarkup(' method="post" action="'));
+			emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.url(wordpress.hx.output._internal.CheckedUrl.of(wordpress.hx.hxx._internal.ServerSinks.adminUrl("admin-post.php")))));
+			emit(StaticMarkup('"'));
+			return typed;
+		}
 		if (OutputBrand.identity(typed.t) != "wordpress.hx.output.ValidatedUrl") {
 			fail('WPXHXX2020 ${name.value} on <$element> is a URL position and accepts ValidatedUrl, found ${OutputBrand.describe(typed.t)}; '
 				+ "use Url.literal for a fixed URL",
@@ -426,6 +463,7 @@ class ServerHxxLowerer {
 		emit(StaticMarkup(' ${name.value}="'));
 		emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.url($e{Context.storeTypedExpr(typed)})));
 		emit(StaticMarkup('"'));
+		return null;
 	}
 
 	function booleanAttribute(element:String, name:HxxSyntaxName, value:Expr):Void {

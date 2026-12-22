@@ -15,8 +15,8 @@ import wordpresshx._internal.PluginError.PluginError2;
 	  declaration shares (options, literals, callbacks, the plugin plan);
 	- `WPHX71nn`: hooks;
 	- `WPHX72nn`: REST routes;
-	- `WPHX73nn`: settings pages (`7300`-`7349`), and admin notices
-	  (`7350`-`7399`);
+	- `WPHX73nn`: settings pages (`7300`-`7349`), admin notices
+	  (`7350`-`7379`), and admin pages (`7380`-`7399`);
 	- `WPHX74nn`: blocks, and the root element of a dynamic block's markup;
 	- `WPHX75nn`: loaders;
 	- `WPHX76nn`: editor entries and browser code;
@@ -568,7 +568,7 @@ final class PluginErrors {
 		"`SettingsPage.url` names a class that `settings` of `WordPress.plugin` does not list, so no settings page has that URL",
 		"Add `SettingsPage.of({class})` to `settings`");
 
-	// WPHX7350-7399: admin notices.
+	// WPHX7350-7379: admin notices.
 	public static final NoticeListedTwice = entry1("WPHX7351", "One message function is listed twice in `notices`",
 		"Remove the second `AdminNotice.of({function})`, and add its screens to the first one's `screens`");
 
@@ -617,6 +617,44 @@ final class PluginErrors {
 	public static final ScreenNameAmbiguous = entry2("WPHX7365",
 		"A settings class named `Dashboard` or `Plugins` is written in `screens` by a name that also names WordPress's own screen",
 		"Replace `{screen}` with {choice}");
+
+	// WPHX7380-7399: admin pages and the actions that their forms run.
+	public static final AdminPageWithoutCapability = entry0("WPHX7380", "An admin page names no `capability`",
+		"Name the capability that a user needs, such as `capability: EditOthersPosts`");
+
+	public static final AdminCapabilityNotInPlace = entry0("WPHX7381",
+		"An admin page's `capability` is not a `Capability` constant or a `Capability.custom` call written in the call",
+		"Write the capability in the call, such as `capability: ManageOptions`");
+
+	public static final AdminCapabilityRefused = entry0("WPHX7382",
+		"An admin page's `capability` is one that every user has, that no user has, or one that is about one post, user or other object",
+		"Name a capability that some users have and that is not about one object, such as `capability: EditOthersPosts`");
+
+	public static final AdminPageSlugTwice = entry2("WPHX7383", "Two admin pages have body functions in classes of one name, which gives the pages one slug",
+		"Move `{function}` into a class of another name, such as `{name}`");
+
+	public static final AdminPageBodyTakesNothing = entry1("WPHX7384", "An admin page's body takes no parameter and the page has no `load`",
+		"Add `load` to the page, and take what it returns as the parameter of `{function}`");
+
+	public static final AdminPageBodyWithoutData = entry2("WPHX7385", "An admin page's body does not take what `load` returns as its first parameter",
+		"Add `{parameter}` as the first parameter of `{function}`");
+
+	public static final ActionWithoutForm = entry1("WPHX7386", "An admin page's action does not take a form class first",
+		"Give `{function}` a form class as its first parameter, such as `form:Reschedule`, a `@:structInit final class` with a field for each value the form sends");
+
+	public static final ActionResultType = entry1("WPHX7387", "An admin page's action returns something other than an `ActionResult`",
+		"Change the return type of `{function}` to `wordpresshx.ActionResult`");
+
+	public static final FormClassTwice = entry1("WPHX7388", "Two actions take one form class", "Give `{function}` a form class of its own");
+
+	public static final FormFieldShape = entry1("WPHX7389",
+		"A field of a form class is not `public final`, has a default, or has a type other than `String`, `Int` or `Bool`", "Declare the field as `{field}`");
+
+	public static final FormFieldName = entry2("WPHX7390",
+		"A field of a form class is named `action`, or is not a lowercase letter and then letters and digits", "Rename `{field}`, such as to `{name}`");
+
+	public static final UnknownFormAction = entry1("WPHX7391", "`AdminPage.action` names a class that no action of an admin page takes",
+		"Add the function that takes `{class}` to the `actions` of an `AdminPage.of`");
 
 	// WPHX74nn: blocks, and the root element of a dynamic block's markup.
 	public static final BlockRootNotOneElement = entry0("WPHX7401", "A dynamic block's render function returns something other than one element",

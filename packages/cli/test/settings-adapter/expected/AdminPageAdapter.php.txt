@@ -1,0 +1,147 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Acme\Probe;
+
+class PrivateBridge {
+	public static function register_admin_pages(): void {
+		\add_management_page( \__( 'Task review', 'probe-plugin' ), \esc_html__( 'Task review', 'probe-plugin' ), 'edit_others_posts', 'probe-plugin-task-page', array( self::class, 'admin_page_probe_plugin_task_page' ) );
+		\add_management_page( \__( 'Sync state', 'probe-plugin' ), \esc_html__( 'Sync state', 'probe-plugin' ), 'manage_options', 'probe-plugin-sync-state', array( self::class, 'admin_page_probe_plugin_sync_state' ) );
+	}
+
+	public static function admin_page_probe_plugin_task_page(): void {
+		if ( ! \current_user_can( 'edit_others_posts' ) ) {
+			return;
+		}
+		echo '<div class="wrap"><h1>' . \esc_html( \get_admin_page_title() ) . '</h1>';
+		$result = \get_transient( 'wphx_result_4af2c53f8ab9e7dd2af272358c7cf041_' . \get_current_user_id() );
+		if ( \is_array( $result ) && \is_string( $result['type'] ?? null ) && \is_string( $result['message'] ?? null ) ) {
+			\delete_transient( 'wphx_result_4af2c53f8ab9e7dd2af272358c7cf041_' . \get_current_user_id() );
+			\wp_admin_notice( \esc_html( $result['message'] ), array(
+				'type'        => $result['type'],
+				'dismissible' => true,
+			) );
+		}
+		$data = self::load_admin_page_probe_plugin_task_page();
+		if ( null !== $data ) {
+			/* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- server HXX escaped every value in this markup */
+			echo \Acme\Probe\Markup\TaskPage::render( $data );
+		} else {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::admin_page_probe_plugin_task_page', 'Probe Plugin (probe-plugin): the admin page probe-plugin-task-page received a value from its loader probe.Tasks.open that does not match a list of {id:Int,title:String}; the page shows no body.', '0.0.0' );
+		}
+		echo '</div>';
+	}
+
+	/**
+	 * Calls probe.Tasks.open and rebuilds its result, Array<{id:Int,title:String}>, as plain PHP; null when a value does not match its declared type.
+	 *
+	 * @return array<int, array{id: int, title: string}>|null The rebuilt result, or null.
+	 */
+	private static function load_admin_page_probe_plugin_task_page(): ?array {
+		$result = \Hidden\probe\Tasks::open();
+		$items = self::haxe_items( $result );
+		if ( null === $items ) {
+			return null;
+		}
+		$list = array();
+		foreach ( $items as $item ) {
+			$item = (array) $item;
+			$item = array(
+				'id'    => $item['id'] ?? null,
+				'title' => $item['title'] ?? null,
+			);
+			if ( ! ( \is_int( $item['id'] ) && $item['id'] >= -2147483648 && $item['id'] <= 2147483647 && \is_string( $item['title'] ) ) ) {
+				return null;
+			}
+			$list[] = $item;
+		}
+		$result = $list;
+		return $result;
+	}
+
+	/**
+	 * Runs probe.Tasks.reschedule for the form probe.Reschedule of the admin page probe-plugin-task-page after checking its nonce, the capability edit_others_posts and the type of every value.
+	 */
+	public static function admin_action_probe_plugin_reschedule(): void {
+		\check_admin_referer( 'probe-plugin-reschedule' );
+		if ( ! \current_user_can( 'edit_others_posts' ) ) {
+			\wp_die( \esc_html__( 'Sorry, you are not allowed to do this.', 'probe-plugin' ), '', array(
+				'response'  => 403,
+				'back_link' => true,
+			) );
+		}
+		$submitted = \wp_unslash( $_POST );
+		$field_task = $submitted['task'] ?? null;
+		$field_dueDate = $submitted['dueDate'] ?? null;
+		$field_notify = $submitted['notify'] ?? null;
+		if ( ! ( ( \is_int( $field_task ) || ( \is_string( $field_task ) && (string) (int) $field_task === $field_task ) ) && (int) $field_task >= -2147483648 && (int) $field_task <= 2147483647 && ( \is_string( $field_dueDate ) && 1 === \preg_match( '//u', $field_dueDate ) ) && ( null === $field_notify || '1' === $field_notify ) ) ) {
+			\wp_die( \esc_html__( 'The form was not saved, because a value is missing or is not of the kind that the page expects.', 'probe-plugin' ), '', array(
+				'response'  => 400,
+				'back_link' => true,
+			) );
+		}
+		$result = self::run_admin_action_probe_plugin_reschedule( (int) $field_task, $field_dueDate, '1' === $field_notify );
+		if ( null === $result ) {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::admin_action_probe_plugin_reschedule', 'Probe Plugin (probe-plugin): probe.Tasks.reschedule returned a value that does not match {message:String,type:String in ["success","info","warning","error"]}; the page shows no notice.', '0.0.0' );
+		}
+		if ( null !== $result && '' !== $result['message'] ) {
+			\set_transient( 'wphx_result_4af2c53f8ab9e7dd2af272358c7cf041_' . \get_current_user_id(), $result, 60 );
+		}
+		\wp_safe_redirect( \admin_url( 'tools.php?page=probe-plugin-task-page' ) );
+	}
+
+	/**
+	 * Calls probe.Tasks.reschedule and rebuilds its result, {message:String,type:String in ["success","info","warning","error"]}, as plain PHP; null when a value does not match its declared type.
+	 *
+	 * @return array{message: string, type: string}|null The rebuilt result, or null.
+	 */
+	private static function run_admin_action_probe_plugin_reschedule(int $attribute_task, string $attribute_dueDate, bool $attribute_notify): ?array {
+		$record = (array) \Hidden\probe\Tasks::reschedule( new \Hidden\probe\Reschedule( $attribute_task, $attribute_dueDate, $attribute_notify ), new \Hidden\probe\SyncSettings( self::setting_probe_plugin_account() ) );
+		$record = array(
+			'type'    => $record['type'] ?? null,
+			'message' => $record['message'] ?? null,
+		);
+		if ( ( 'success' === $record['type'] || 'info' === $record['type'] || 'warning' === $record['type'] || 'error' === $record['type'] ) && \is_string( $record['message'] ) ) {
+			return $record;
+		}
+		return null;
+	}
+
+	public static function admin_page_probe_plugin_sync_state(): void {
+		if ( ! \current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		echo '<div class="wrap"><h1>' . \esc_html( \get_admin_page_title() ) . '</h1>';
+		$settings_1 = array(
+			'account' => self::setting_probe_plugin_account(),
+		);
+		/* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- server HXX escaped every value in this markup */
+		echo \Acme\Probe\Markup\SyncState::render( $settings_1 );
+		echo '</div>';
+	}
+
+	/**
+	 * The stored value of probe_plugin_account as its field shows it: the stored string, or the default when it is missing or not a string.
+	 */
+	private static function setting_probe_plugin_account(): string {
+		$value = \get_option( 'probe_plugin_account', '' );
+		return \is_string( $value ) ? $value : '';
+	}
+
+	/**
+	 * The items of a Haxe Array from the private runtime, or null for any other value.
+	 *
+	 * @param mixed $value A value that a route handler or a loader returned, or a part of it.
+	 * @return array<int, mixed>|null The items, or null when the value is not a Haxe Array.
+	 */
+	private static function haxe_items($value): ?array {
+		return $value instanceof \Hidden\Array_hx ? $value->arr : null;
+	}
+}
+<?php
+
+declare(strict_types=1);
+
+\add_action( 'admin_menu', array( \Acme\Probe\PrivateBridge::class, 'register_admin_pages' ), 10, 0 );
+\add_action( 'admin_post_probe-plugin-reschedule', array( \Acme\Probe\PrivateBridge::class, 'admin_action_probe_plugin_reschedule' ), 10, 0 );

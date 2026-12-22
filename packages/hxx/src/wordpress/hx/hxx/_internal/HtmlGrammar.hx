@@ -61,7 +61,8 @@ class HtmlGrammar {
 	public static function element(name:String):HtmlElementRule {
 		return switch name {
 			case "a" | "article" | "aside" | "blockquote" | "button" | "code" | "div" | "em" | "figcaption" | "figure" | "footer" | "form" | "h1" | "h2" |
-				"h3" | "h4" | "h5" | "h6" | "header" | "label" | "li" | "main" | "nav" | "ol" | "p" | "pre" | "section" | "small" | "span" | "strong" | "ul":
+				"h3" | "h4" | "h5" | "h6" | "header" | "label" | "li" | "main" | "nav" | "ol" | "p" | "pre" | "section" | "small" | "span" | "strong" | "ul" |
+				"table" | "caption" | "thead" | "tbody" | "tfoot" | "tr" | "th" | "td":
 				ContainerElement;
 			case "br" | "hr" | "img" | "input":
 				VoidElement;
@@ -124,7 +125,8 @@ class HtmlGrammar {
 				AdmittedAttribute(UrlValue);
 			case ["a", "rel"] | ["a", "target"] | ["img", "alt"] | ["img", "width"] | ["img", "height"] | ["img", "loading"] | ["form", "method"] |
 				["button", "type"] | ["button", "name"] | ["button", "value"] | ["input", "type"] | ["input", "name"] | ["input", "value"] |
-				["input", "placeholder"] | ["label", "for"] | ["ol", "start"]:
+				["input", "placeholder"] | ["label", "for"] | ["ol", "start"] | ["th", "scope"] | ["th", "abbr"] | ["th" | "td", "colspan"] |
+				["th" | "td", "rowspan"] | ["th" | "td", "headers"]:
 				AdmittedAttribute(TextValue);
 			case ["button", "disabled"] | ["input", "disabled"] | ["input", "checked"] | ["input", "readonly"] | ["input", "required"]:
 				AdmittedAttribute(BooleanValue);

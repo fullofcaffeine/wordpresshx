@@ -29,4 +29,12 @@ extern class ServerSinks {
 	/** Rich HTML filtered by the post-content KSES policy. **/
 	@:phpGlobalFunction("wp_kses_post")
 	public static function postContent(value:KsesHtml<PostContentPolicy>):String;
+
+	/** The URL of a path below the site's admin, as WordPress gives it after its filters; `CheckedUrl.of` checks it before a sink writes it. **/
+	@:phpGlobalFunction("admin_url")
+	public static function adminUrl(path:String):String;
+
+	/** The current user's nonce for one action, which `check_admin_referer` accepts for that action only. **/
+	@:phpGlobalFunction("wp_create_nonce")
+	public static function nonce(action:String):String;
 }

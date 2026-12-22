@@ -1,0 +1,535 @@
+#!/usr/bin/env python3
+"""A Haxe-only admin page, built by wphx and used in real WordPress 7.0.
+
+The plugin declares Tools > Task review with AdminPage.of: a loader that
+lists the plugin's posts, a body of server HXX with a table and a form in
+each row, and one action that the forms run. Written in PHP it would be a
+menu registration, a capability check, escaping in each cell, a nonce field, an
+admin_post_ handler that checks nonce, capability and values, a redirect,
+and a notice. The compiled wphx CLI given as the first argument builds it,
+and refuses the rewritten plans of PLAN_TAMPERING.
+
+In WordPress 7.0, over HTTP, as an editor (who has edit_others_posts):
+
+- the page is below Tools with the declared title, and each row is the
+  HTML written by hand below, with a hostile title escaped;
+- sending a row's form stores the due date, also with quotes and a
+  backslash, and the box; WordPress redirects to the page, which shows the
+  action's answer in core's notice markup once, to that user only;
+- an answer of the type Error shows an error notice, and nothing changed;
+- a value that the form cannot send answers 400 and changes nothing.
+
+ATTACKS lists what must not work: a missing and a forged nonce, a user
+without the capability who has a right nonce, a value of another type, and
+hostile text in the table and in the notice. Each attack fails on the
+generated plugin, and succeeds on a copy in which the one check that stops
+it is taken out, which shows that the lane would see that check missing.
+
+In Chromium (plugin-admin-page-playwright.mjs): axe finds no serious or
+critical violation in the page's own markup, and the form works from the
+keyboard alone.
+
+usage: test-plugin-admin-page.py <compiled-wphx-runtime>
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from importlib import import_module
+from pathlib import Path
+
+SCRIPT_DIRECTORY = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPT_DIRECTORY))
+plugin_blocks = import_module("test-plugin-blocks")
+settings = import_module("test-plugin-settings")
+Browser = settings.Browser
+WordPressSite = settings.WordPressSite
+require = settings.require
+run = settings.run
+
+ROOT = settings.ROOT
+SLUG = "task-board"
+ACTION = "task-board-reschedule"
+PAGE = "/wp-admin/tools.php?page=task-board-task-page"
+PAGE_URL = "http://wordpresshx.test" + PAGE
+PASSWORD = "wordpresshx-test-only"
+EDITOR = ("wordpresshx_editor", PASSWORD)
+AUTHOR = ("wordpresshx_author", PASSWORD)
+PROBE = "/opt/wordpresshx/plugin-admin-page-wordpress.php"
+PLAYWRIGHT_IMAGE = "mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d"
+NODE_MODULES = ROOT / "packages/gutenberg/build-tooling/node_modules"
+HOSTILE_TITLE = 'A <script>alert(1)</script> & "roof"'
+ESCAPED_TITLE = "A &lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;roof&quot;"
+
+# The plugin, as an author writes it.
+SOURCES = {
+    "Site.hx": """package task.board;
+
+import task.board.markup.TaskPage;
+import wordpresshx.WordPress;
+
+final class Site {
+\tpublic static final definition = WordPress.plugin({
+\t\tpostTypes: [PostTypes.of(Task)],
+\t\tadminPages: [
+\t\t\tAdminPage.of(TaskPage.render, {
+\t\t\t\ttitle: "Task review",
+\t\t\t\tcapability: EditOthersPosts,
+\t\t\t\tload: Tasks.open,
+\t\t\t\tactions: [Tasks.reschedule]
+\t\t\t})
+\t\t]
+\t});
+}
+""",
+    "Task.hx": """package task.board;
+
+/** A task, with its post meta. */
+@:structInit final class Task {
+\tpublic final due = "";
+\tpublic final notify = false;
+}
+""",
+    "Reschedule.hx": """package task.board;
+
+/** What the form in each row of the task review sends. */
+@:structInit final class Reschedule {
+\tpublic final task:Int;
+\tpublic final due:String;
+\tpublic final notify:Bool;
+}
+""",
+    "TaskRow.hx": """package task.board;
+
+/** One row of the task review. */
+typedef TaskRow = {
+\tfinal id:Int;
+\tfinal title:String;
+\tfinal due:String;
+\tfinal notify:Bool;
+}
+""",
+    "Tasks.hx": """package task.board;
+
+import wordpresshx.ActionResult;
+import wordpresshx.api.Posts;
+
+/** What the task review reads and changes. */
+final class Tasks {
+\tpublic static function open():Array<TaskRow> {
+\t\tfinal found = Posts.list(Task, {perPage: 20, orderBy: Title, order: Asc});
+\t\treturn [
+\t\t\tfor (task in found.posts)
+\t\t\t\t{id: task.id, title: task.title, due: task.meta.due, notify: task.meta.notify}
+\t\t];
+\t}
+
+\tpublic static function reschedule(form:Reschedule):ActionResult {
+\t\tfinal task = Posts.find(Task, form.task);
+\t\tif (task == null || !PostMeta.currentUserCan("edit_post", form.task)) {
+\t\t\treturn {type: Error, message: "You cannot change this task."};
+\t\t}
+\t\tif (form.due == "") {
+\t\t\treturn {type: Error, message: 'Give ${task.title} a due date.'};
+\t\t}
+\t\tPostMeta.update(form.task, "_task_board_due", PostMeta.slash(form.due));
+\t\tPostMeta.update(form.task, "_task_board_notify", form.notify ? "1" : "0");
+\t\treturn {type: Success, message: '${task.title} is due ${form.due}.'};
+\t}
+}
+""",
+    "PostMeta.hx": """package task.board;
+
+/** The WordPress functions that the task review calls itself: the SDK has no typed way to write post meta yet. */
+@:phpGlobal extern class PostMeta {
+\t@:native("update_post_meta") static function update(post:Int, key:String, value:String):Void;
+
+\t/** update_post_meta() removes one level of slashes. */
+\t@:native("wp_slash") static function slash(value:String):String;
+
+\t@:native("current_user_can") static function currentUserCan(capability:String, post:Int):Bool;
+}
+""",
+    "markup/TaskPage.hx": """package task.board.markup;
+
+import task.board.Reschedule;
+import task.board.TaskRow;
+import wordpress.hx.hxx.ServerMarkup;
+import wordpresshx.WordPress.AdminPage;
+
+/** Tools > Task review: one row for each task, with a form that changes it. */
+final class TaskPage {
+\tpublic static function render(tasks:Array<TaskRow>):ServerMarkup {
+\t\treturn <table class="widefat striped">
+\t\t\t<caption>Tasks by title</caption>
+\t\t\t<thead><tr><th scope="col">Task</th><th scope="col">Due</th></tr></thead>
+\t\t\t<tbody>
+\t\t\t\t<for {task in tasks}>
+\t\t\t\t\t<tr>
+\t\t\t\t\t\t<th scope="row">{task.title}</th>
+\t\t\t\t\t\t<td>
+\t\t\t\t\t\t\t<form action={AdminPage.action(Reschedule)} aria-label={task.title}>
+\t\t\t\t\t\t\t\t<input type="hidden" name="task" value={task.id}/>
+\t\t\t\t\t\t\t\t<input type="text" name="due" value={task.due} aria-label="Due date"/>
+\t\t\t\t\t\t\t\t<label>
+\t\t\t\t\t\t\t\t\t<if {task.notify}>
+\t\t\t\t\t\t\t\t\t\t<input type="checkbox" name="notify" value="1" checked/>
+\t\t\t\t\t\t\t\t\t<else>
+\t\t\t\t\t\t\t\t\t\t<input type="checkbox" name="notify" value="1"/>
+\t\t\t\t\t\t\t\t\t</if>
+\t\t\t\t\t\t\t\t\tNotify
+\t\t\t\t\t\t\t\t</label>
+\t\t\t\t\t\t\t\t<button class="button">Save</button>
+\t\t\t\t\t\t\t</form>
+\t\t\t\t\t\t</td>
+\t\t\t\t\t</tr>
+\t\t\t\t</for>
+\t\t\t</tbody>
+\t\t</table>;
+\t}
+}
+""",
+}
+
+
+def build_plugin(runtime_root: Path, parent: Path) -> Path:
+    cli = ["node", str(runtime_root.resolve() / "index.js")]
+    run([*cli, "new", "plugin", SLUG, "--project", str(parent), "--json"])
+    project = parent / SLUG
+    for name, source in SOURCES.items():
+        path = project / "src/task/board" / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(source, encoding="utf-8")
+    built = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
+    require(built.returncode == 0, f"wphx build failed ({built.returncode}):\n{built.stdout}\n{built.stderr}")
+    events = [json.loads(line) for line in built.stdout.splitlines()]
+    quality = next(event for event in events if event.get("stage") == "format-and-static-check" and event.get("event") == "stage-completed")
+    require(quality["status"] == "passed", f"generated PHP quality gate did not pass: {quality!r}")
+    reject_tampered_plans(cli, project)
+    return project / "build/wordpress" / SLUG
+
+
+# Rewrites of the plan that a project macro could make after Haxe typed the source: (text in the plan, replacement, the
+# diagnostic's code, a part of its message). The plan reader refuses the first six, and the private compile, which
+# sees the form class and the action, the others. Without these, a rewritten plan could weaken what the PHP checks.
+PLAN_TAMPERING = (
+    ('"capability":"edit_others_posts"', '"capability":"exist"', "WPHX3301",
+     "plugin admin page task-board-task-page capability exist is not one that some users have"),
+    ('"slug":"task-board-task-page"', '"slug":"options-general"', "WPHX3301", "does not have the one slug that its body's class name gives"),
+    ('"title":"Task review"', '"title":"<b>Tasks</b>"', "WPHX3301", "admin page title is outside the plain-text alphabet"),
+    ('"name":"task-board-reschedule"', '"name":"heartbeat"', "WPHX3301", "does not have the one name that its form class gives"),
+    ('"name":"due","type":"String"', '"name":"action","type":"String"', "WPHX3301", "field action is not a unique form field name"),
+    ('"strings":["success","info","warning","error"]', '"strings":["success"]', "WPHX3301",
+     "function must take its form class and return an ActionResult"),
+    ('"name":"task","type":"Int"', '"name":"task","type":"String"', "WPHX7005",
+     "The plugin plan has the fields `task:String,due:String,notify:Bool` for the form class `task.board.Reschedule`"),
+    ('"methodName":"reschedule"', '"methodName":"open"', "WPHX7005", "The plugin plan calls `task.board.Tasks.open("),
+)
+
+
+def reject_tampered_plans(cli: list[str], project: Path) -> None:
+    source_root = project / "src/task/board"
+    published = settings.tree(project / "build")
+    (source_root / "Tamper.hx").write_text(settings.TAMPER_MACRO.replace("greeting.settings", SLUG.replace("-", ".")), encoding="utf-8")
+    for original, replacement, code, message in PLAN_TAMPERING:
+        rewrite = f"@:build(task.board.Tamper.install('{original}', '{replacement}'))\nfinal class Site {{"
+        (source_root / "Site.hx").write_text(SOURCES["Site.hx"].replace("final class Site {", rewrite), encoding="utf-8")
+        built = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
+        events = map(json.loads, built.stdout.splitlines())
+        found = [event["payload"]["diagnostic"] for event in events if event.get("event") == "diagnostic"]
+        require(
+            built.returncode == 6 and [item["code"] for item in found] == [code] and message in found[0]["message"],
+            f"the plan with {replacement} was not refused as expected:\n{built.stdout}\n{built.stderr}",
+        )
+        require(settings.tree(project / "build") == published, f"the plan with {replacement} changed the published plugin")
+
+
+def row(task: int, title: str, due: str, notify: bool) -> str:
+    """The HTML of one row, before its nonce's value; `title` and `due` are already escaped."""
+    return (
+        f'<tr><th scope="row">{title}</th><td>'
+        f'<form method="post" action="http://wordpresshx.test/wp-admin/admin-post.php" aria-label="{title}">'
+        f'<input type="hidden" name="action" value="{ACTION}"><input type="hidden" name="_wpnonce" value="NONCE">'
+        f'<input type="hidden" name="task" value="{task}">'
+        f'<input type="text" name="due" value="{due}" aria-label="Due date">'
+        f'<label><input type="checkbox" name="notify" value="1"{" checked" if notify else ""}>Notify</label>'
+        '<button class="button">Save</button></form></td></tr>'
+    )
+
+
+def notice(kind: str, text: str) -> str:
+    """Core's wp_admin_notice() markup; `text` is already escaped."""
+    return f'<div class="notice notice-{kind} is-dismissible"><p>{text}</p></div>'
+
+
+def page_nonce(content: str) -> str:
+    found = re.search(r'name="_wpnonce" value="([0-9a-f]{10})"', content)
+    require(found is not None, "the page has no nonce field")
+    return found.group(1)
+
+
+def without_nonces(content: str) -> str:
+    return re.sub(r'(name="_wpnonce" value=")[0-9a-f]{10}"', r'\1NONCE"', content)
+
+
+class Lane:
+    """The installed plugin, the two users, and the two tasks."""
+
+    def __init__(self, site: WordPressSite, plugin: Path, scratch: Path) -> None:
+        self.site = site
+        self.plugin = plugin
+        self.scratch = scratch
+        install = site.php("/opt/wordpresshx/install.php")
+        require(install["installed"] is True, f"unexpected install: {install!r}")
+        site.copy(plugin, f"/var/www/html/wp-content/plugins/{SLUG}")
+        run([*site.compose, "exec", "--no-TTY", "wordpress-mysql", "mkdir", "-p", "/var/www/html/wp-content/mu-plugins"])
+        site.copy(SCRIPT_DIRECTORY / "plugin-admin-page-nonce-mu-plugin.php", "/var/www/html/wp-content/mu-plugins/wphx-nonce.php")
+        site.copy(ROOT / "compiler/wordpress/runtime/activate-plugin.php", "/opt/wordpresshx/activate-plugin.php")
+        site.copy(SCRIPT_DIRECTORY / "plugin-admin-page-wordpress.php", PROBE)
+        activation = site.php("/opt/wordpresshx/activate-plugin.php", f"{SLUG}/{SLUG}.php", "Task\\Board\\Bootstrap")
+        require(activation.get("active") is True and activation.get("error") is None, f"plugin did not activate cleanly: {activation!r}")
+        tasks = site.php(PROBE, "setup")
+        self.hostile: int = tasks["hostile"]
+        self.own: int = tasks["own"]
+        self.editor = Browser(site.port())
+        self.editor.log_in(EDITOR)
+        self.author = Browser(site.port())
+        self.author.log_in(AUTHOR)
+
+    def task(self, post: int) -> object:
+        return self.site.php(PROBE, "task", str(post))
+
+    def reset(self, post: int) -> None:
+        self.site.php(PROBE, "reset", str(post))
+
+    def nonce(self, browser: Browser) -> str:
+        """A right nonce of the user's own, also for one who cannot open the page."""
+        _status, _location, content = browser.request("GET", f"/wp-admin/profile.php?wphx_nonce={ACTION}")
+        require(re.fullmatch(r"nonce:[0-9a-f]{10}", content) is not None, f"no nonce: {content[:200]}")
+        return content.removeprefix("nonce:")
+
+    def send(self, browser: Browser, nonce: str | None, fields: list[tuple[str, str]]) -> tuple[int, str, str]:
+        sent = [("action", ACTION), *([] if nonce is None else [("_wpnonce", nonce)]), *fields]
+        return browser.request("POST", "/wp-admin/admin-post.php", sent)
+
+
+def due_fields(task: int | str, due: str) -> list[tuple[str, str]]:
+    return [("task", str(task)), ("due", due)]
+
+
+CHANGED = "2026-12-24"
+
+
+def missing_nonce(lane: Lane) -> bool:
+    lane.send(lane.editor, None, due_fields(lane.own, CHANGED))
+    return lane.task(lane.own)["due"] == CHANGED
+
+
+def forged_nonce(lane: Lane) -> bool:
+    # A right nonce, but of another user.
+    lane.send(lane.editor, lane.nonce(lane.author), due_fields(lane.own, CHANGED))
+    return lane.task(lane.own)["due"] == CHANGED
+
+
+def wrong_user_acts(lane: Lane) -> bool:
+    # The author may edit this task, and the nonce is the author's own: only the page's capability says no.
+    lane.send(lane.author, lane.nonce(lane.author), due_fields(lane.own, CHANGED))
+    return lane.task(lane.own)["due"] == CHANGED
+
+
+def wrong_user_opens(lane: Lane) -> bool:
+    _status, _location, content = lane.author.request("GET", PAGE)
+    return "Tasks by title" in content
+
+
+def mistyped_value(lane: Lane) -> bool:
+    lane.send(lane.editor, lane.nonce(lane.editor), due_fields(f"{lane.own}abc", CHANGED))
+    return lane.task(lane.own)["due"] == CHANGED
+
+
+def hostile_title(lane: Lane) -> bool:
+    _status, _location, content = lane.editor.request("GET", PAGE)
+    return "<script>alert(1)</script>" in content
+
+
+def hostile_notice(lane: Lane) -> bool:
+    lane.send(lane.editor, lane.nonce(lane.editor), due_fields(lane.own, '<b class="hostile">now</b>'))
+    _status, _location, content = lane.editor.request("GET", PAGE)
+    require("Paint the fence is due" in content, "the page does not show the action's answer")
+    return '<b class="hostile">' in content
+
+
+BRIDGE = "includes/PrivateBridge.php"
+TASK_PAGE = "includes/markup/modules/4_task/5_board/6_markup/8_TaskPage/8_TaskPage.php"
+NONCE_CHECK = f"\t\t\\check_admin_referer( '{ACTION}' );\n"
+CAPABILITY = "'edit_others_posts'"
+
+# (attack, the file and the checks that stop it, what the weakened copy has there instead). Each text occurs in the
+# generated file exactly as often as the last number says.
+ATTACKS = (
+    (missing_nonce, BRIDGE, NONCE_CHECK, "", 1),
+    (forged_nonce, BRIDGE, NONCE_CHECK, "", 1),
+    # The capability of the menu entry, of the page method and of the action.
+    (wrong_user_acts, BRIDGE, CAPABILITY, "'read'", 3),
+    (wrong_user_opens, BRIDGE, CAPABILITY, "'read'", 3),
+    (mistyped_value, BRIDGE, "if ( ! ( ( \\is_int( $field_task )", "if ( false && ! ( ( \\is_int( $field_task )", 1),
+    (hostile_title, TASK_PAGE, "\\esc_html( $task['title'] )", "$task['title']", 1),
+    (hostile_notice, BRIDGE, "\\esc_html( $result['message'] )", "$result['message']", 1),
+)
+
+
+def check_attacks(lane: Lane) -> list[str]:
+    """Each attack fails on the generated plugin and succeeds on its weakened copy."""
+    for attack, *_ in ATTACKS:
+        lane.reset(lane.own)
+        require(not attack(lane), f"the attack {attack.__name__} succeeded")
+    for attack, name, check, weaker, count in ATTACKS:
+        generated = (lane.plugin / name).read_text(encoding="utf-8")
+        require(generated.count(check) == count, f"{name} has {generated.count(check)} times {check!r}")
+        weakened = lane.scratch / "weakened.php"
+        weakened.write_text(generated.replace(check, weaker), encoding="utf-8")
+        target = f"/var/www/html/wp-content/plugins/{SLUG}/{name}"
+        lane.site.copy(weakened, target)
+        # Apache's OPcache looks at a file again after two seconds.
+        time.sleep(3)
+        lane.reset(lane.own)
+        require(attack(lane), f"the attack {attack.__name__} still fails on the weakened copy, so the lane does not prove the check")
+        lane.site.copy(lane.plugin / name, target)
+        time.sleep(3)
+    lane.reset(lane.own)
+    return [attack.__name__ for attack, *_ in ATTACKS]
+
+
+def check_page(lane: Lane) -> None:
+    status, _location, content = lane.editor.request("GET", PAGE)
+    require(status == 200, f"the editor got {status} for the page")
+    require("<title>Task review &lsaquo; " in content, "the browser title differs")
+    require("<a href='tools.php?page=task-board-task-page'" in content and ">Task review</a>" in content, "the Tools menu entry is missing")
+    expected = (
+        '<div class="wrap"><h1>Task review</h1><table class="widefat striped"><caption>Tasks by title</caption>'
+        '<thead><tr><th scope="col">Task</th><th scope="col">Due</th></tr></thead><tbody>'
+        + row(lane.hostile, ESCAPED_TITLE, "2026-01-01", False)
+        + row(lane.own, "Paint the fence", "2026-01-01", False)
+        + "</tbody></table></div>"
+    )
+    require(expected in without_nonces(content), f"the page's body differs:\n{without_nonces(content)}")
+    status, _location, content = lane.author.request("GET", PAGE)
+    require(status == 403 and "Sorry, you are not allowed to access this page." in content, f"the author got {status} for the page")
+
+
+def check_action(lane: Lane) -> None:
+    _status, _location, content = lane.editor.request("GET", PAGE)
+    nonce = page_nonce(content)
+    due = "O'Brien's \"24\" \\ <i>"
+    status, location, content = lane.send(lane.editor, nonce, [*due_fields(lane.hostile, due), ("notify", "1")])
+    require((status, location, content) == (302, PAGE_URL, ""), f"the form answered {status} {location!r}:\n{content}")
+    stored = lane.task(lane.hostile)
+    require(stored == {"due": due, "notify": "1"}, f"the action stored {stored!r}")
+    # The answer waits for the editor, not for the next user who opens the page.
+    admin = Browser(lane.site.port())
+    admin.log_in(settings.ADMIN)
+    _status, _location, content = admin.request("GET", PAGE)
+    require("Tasks by title" in content and " is due " not in content, "another user sees the action's answer")
+    _status, _location, content = lane.editor.request("GET", PAGE)
+    escaped = html.escape(due).replace("&#x27;", "&#039;")
+    require(notice("success", f"{ESCAPED_TITLE} is due {escaped}.") in content, f"the page does not show the action's answer:\n{content}")
+    require(row(lane.hostile, ESCAPED_TITLE, escaped, True) in without_nonces(content), "the row does not show the new values")
+    _status, _location, content = lane.editor.request("GET", PAGE)
+    require(" is due " not in content, "the page shows the answer twice")
+    # An unticked box is not sent.
+    lane.send(lane.editor, nonce, due_fields(lane.hostile, "2026-01-01"))
+    stored = lane.task(lane.hostile)
+    require(stored == {"due": "2026-01-01", "notify": "0"}, f"an unticked box stored {stored!r}")
+    lane.editor.request("GET", PAGE)
+    for task, value, answer in (
+        (lane.own, "", "Give Paint the fence a due date."),
+        # Not a task: the sample page.
+        (2, CHANGED, "You cannot change this task."),
+    ):
+        status, location, _content = lane.send(lane.editor, nonce, due_fields(task, value))
+        require((status, location) == (302, PAGE_URL), f"the form answered {status} {location!r}")
+        _status, _location, content = lane.editor.request("GET", PAGE)
+        require(notice("error", answer) in content, f"the page does not show {answer!r}")
+    require(lane.task(lane.own)["due"] == "2026-01-01", "a refused change was stored")
+
+
+def check_refusals(lane: Lane) -> None:
+    """The answers to what the form cannot send, each of which changes nothing."""
+    nonce = lane.nonce(lane.editor)
+    own = str(lane.own)
+    refused = "The form was not saved, because a value is missing or is not of the kind that the page expects."
+    for fields in (
+        [("task", own)],
+        [("due", CHANGED)],
+        [("task", own), ("due[]", CHANGED)],
+        [*due_fields(own, CHANGED), ("notify", "yes")],
+        due_fields("0" + own, CHANGED),
+        due_fields("2147483648", CHANGED),
+    ):
+        status, _location, content = lane.send(lane.editor, nonce, fields)
+        require(status == 400 and refused in content, f"{fields!r} answered {status}")
+    # A link with a right nonce and right values sends no form.
+    status, _location, _content = lane.editor.request("GET", f"/wp-admin/admin-post.php?action={ACTION}&_wpnonce={nonce}&task={own}&due={CHANGED}")
+    require(status == 400, f"a link that names the action answered {status}")
+    for sent, answer in ((None, "The link you followed has expired."), (lane.nonce(lane.author), "The link you followed has expired.")):
+        status, _location, content = lane.send(lane.editor, sent, due_fields(own, CHANGED))
+        require(status == 403 and answer in content, f"the nonce {sent!r} answered {status}")
+    status, _location, content = lane.send(lane.author, lane.nonce(lane.author), due_fields(own, CHANGED))
+    require(status == 403 and "Sorry, you are not allowed to do this." in content, f"the author's form answered {status}")
+    status, _location, _content = lane.send(Browser(lane.site.port()), nonce, due_fields(own, CHANGED))
+    require(status == 400, f"a visitor's form answered {status}")
+    stored = lane.task(lane.own)
+    require(stored == {"due": "2026-01-01", "notify": False}, f"a refused form changed the task: {stored!r}")
+
+
+def run_browser(lane: Lane) -> object:
+    tooling = lane.scratch / "tooling"
+    tooling.mkdir()
+    script = "plugin-admin-page-playwright.mjs"
+    shutil.copyfile(SCRIPT_DIRECTORY / script, tooling / script)
+    network = f"{lane.site.compose[lane.site.compose.index('--project-name') + 1]}_default"
+    result = subprocess.run(
+        [
+            "docker", "run", "--rm", "--network", network, "--ipc=host",
+            "--mount", f"type=bind,src={tooling},dst=/work/tooling",
+            "--mount", f"type=bind,src={NODE_MODULES},dst=/work/node_modules,readonly",
+            "-w", "/work/tooling", PLAYWRIGHT_IMAGE,
+            "node", script, PAGE_URL, "/work/tooling/evidence.json",
+        ],
+        stdout=sys.stderr,
+        stderr=sys.stderr,
+        check=False,
+    )  # fmt: skip
+    require(result.returncode == 0, f"the Playwright check exited {result.returncode} (137 means the container was killed)")
+    require(lane.task(lane.own) == {"due": "2027-02-03", "notify": "1"}, "the keyboard did not change the task")
+    return json.loads((tooling / "evidence.json").read_text())
+
+
+def main() -> None:
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: test-plugin-admin-page.py <compiled-wphx-runtime>")
+    with tempfile.TemporaryDirectory(prefix="wordpresshx-admin-page-") as raw:
+        scratch = Path(raw)
+        runtime_root = plugin_blocks.private_runtime(Path(sys.argv[1]), scratch)
+        projects = scratch / "projects"
+        projects.mkdir()
+        plugin = build_plugin(runtime_root, projects)
+        with WordPressSite(f"wordpresshx-admin-{scratch.name[-8:].lower()}") as site:
+            lane = Lane(site, plugin, scratch)
+            check_page(lane)
+            check_action(lane)
+            check_refusals(lane)
+            attacks = check_attacks(lane)
+            browser = run_browser(lane)
+    print(json.dumps({"attacksRefused": attacks, "browser": browser, "outcome": "passed"}, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

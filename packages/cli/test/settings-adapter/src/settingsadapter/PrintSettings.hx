@@ -180,7 +180,8 @@ final class PrintSettings {
 				uninstall: null,
 				keepDataOnUninstall: false
 			},
-			notices: []
+			notices: [],
+			adminPages: []
 		};
 		final privateClass = (className:String) -> "Private\\" + className.split(".").join("\\");
 		final instance = (parameter:PluginSettingsParameter) -> PluginSettingsAdapter.instance(plan, parameter, privateClass);

@@ -161,6 +161,7 @@ class PluginEmitter {
 					ScaffoldJson.field("keepDataOnUninstall", ScaffoldJson.boolean(plan.lifecycle.keepDataOnUninstall))
 				])),
 			ScaffoldJson.field("notices", ScaffoldJson.array([for (notice in plan.notices) noticeValue(plan, notice)])),
+			ScaffoldJson.field("adminPages", ScaffoldJson.array([for (page in plan.adminPages) adminPageValue(page)])),
 			ScaffoldJson.field("source", sourceValue(plan.location))
 		]), false), "utf8");
 		final resultBytes = Buffer.from(ScaffoldJson.document(ScaffoldJson.object([
@@ -342,6 +343,25 @@ class PluginEmitter {
 				ScaffoldJson.field("markup", ScaffoldJson.boolean(notice.message.returnType == HookMarkup)),
 				ScaffoldJson.field("source", sourceValue(notice.message.location))
 			]))
+		]);
+	}
+
+	static function adminPageValue(page:PluginAdminPage):JsonValue {
+		return ScaffoldJson.object([
+			ScaffoldJson.field("slug", ScaffoldJson.text(page.slug)),
+			ScaffoldJson.field("title", ScaffoldJson.text(page.title)),
+			ScaffoldJson.field("capability", ScaffoldJson.text(page.capability)),
+			ScaffoldJson.field("body", ScaffoldJson.text(page.body.identity())),
+			ScaffoldJson.field("loader", page.loader == null ? NullValue : ScaffoldJson.text(page.loader.identity())),
+			ScaffoldJson.field("actions", ScaffoldJson.array([
+				for (action in page.actions)
+					ScaffoldJson.object([
+						ScaffoldJson.field("name", ScaffoldJson.text(action.name)),
+						ScaffoldJson.field("form", ScaffoldJson.text(action.form)),
+						ScaffoldJson.field("function", ScaffoldJson.text(action.handler.identity()))
+					])
+			])),
+			ScaffoldJson.field("source", sourceValue(page.location))
 		]);
 	}
 

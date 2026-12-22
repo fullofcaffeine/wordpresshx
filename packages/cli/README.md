@@ -1607,7 +1607,7 @@ option it is likely a misspelling of (at most two letters added, removed or
 changed), else the options themselves, or for `WordPress.plugin`, whose list
 is long, this paragraph. `WordPress.plugin` takes `name`, `description`, `version`,
 `author`, `license`, `updateUri`, `namespace`, `restNamespace`, `settings`,
-`postTypes`, `taxonomies`, `notices`, `hooks`, `routes`, `blocks`, `editor`,
+`postTypes`, `taxonomies`, `notices`, `adminPages`, `hooks`, `routes`, `blocks`, `editor`,
 `onActivate`, `onDeactivate`, `onUninstall` and `keepDataOnUninstall`; `tr` and `trn` take `context` and
 `comment`. The hundreds group the codes:
 
@@ -1617,7 +1617,8 @@ is long, this paragraph. `WordPress.plugin` takes `name`, `description`, `versio
 | `WPHX71nn` | hooks |
 | `WPHX72nn` | REST routes |
 | `WPHX7300`-`WPHX7349` | settings pages |
-| `WPHX7350`-`WPHX7399` | admin notices |
+| `WPHX7350`-`WPHX7379` | admin notices |
+| `WPHX7380`-`WPHX7399` | admin pages and their forms |
 | `WPHX74nn` | blocks, and the root element of a dynamic block's markup |
 | `WPHX75nn` | loaders |
 | `WPHX76nn` | editor entries and browser code |
@@ -1824,6 +1825,18 @@ own names; the error message fills it in.
 | <a id="wphx7363"></a>`WPHX7363` | Two message functions give their notices the same HTML id, as `greetingNotice` and `greeting_notice` do. | Rename `{function}`, such as to `{name}`. |
 | <a id="wphx7364"></a>`WPHX7364` | An admin notice's screen names a class that `settings` of `WordPress.plugin` does not list. | Add `SettingsPage.of({class})` to `settings`. |
 | <a id="wphx7365"></a>`WPHX7365` | A settings class named `Dashboard` or `Plugins` is written in `screens` by a name that also names WordPress's own screen. | Replace `{screen}` with {choice}. |
+| <a id="wphx7380"></a>`WPHX7380` | An admin page names no `capability`. | Name the capability that a user needs, such as `capability: EditOthersPosts`. |
+| <a id="wphx7381"></a>`WPHX7381` | An admin page's `capability` is not a `Capability` constant or a `Capability.custom` call written in the call. | Write the capability in the call, such as `capability: ManageOptions`. |
+| <a id="wphx7382"></a>`WPHX7382` | An admin page's `capability` is one that every user has, that no user has, or one that is about one post, user or other object. | Name a capability that some users have and that is not about one object, such as `capability: EditOthersPosts`. |
+| <a id="wphx7383"></a>`WPHX7383` | Two admin pages have body functions in classes of one name, which gives the pages one slug. | Move `{function}` into a class of another name, such as `{name}`. |
+| <a id="wphx7384"></a>`WPHX7384` | An admin page's body takes no parameter and the page has no `load`. | Add `load` to the page, and take what it returns as the parameter of `{function}`. |
+| <a id="wphx7385"></a>`WPHX7385` | An admin page's body does not take what `load` returns as its first parameter. | Add `{parameter}` as the first parameter of `{function}`. |
+| <a id="wphx7386"></a>`WPHX7386` | An admin page's action does not take a form class first. | Give `{function}` a form class as its first parameter, such as `form:Reschedule`, a `@:structInit final class` with a field for each value the form sends. |
+| <a id="wphx7387"></a>`WPHX7387` | An admin page's action returns something other than an `ActionResult`. | Change the return type of `{function}` to `wordpresshx.ActionResult`. |
+| <a id="wphx7388"></a>`WPHX7388` | Two actions take one form class. | Give `{function}` a form class of its own. |
+| <a id="wphx7389"></a>`WPHX7389` | A field of a form class is not `public final`, has a default, or has a type other than `String`, `Int` or `Bool`. | Declare the field as `{field}`. |
+| <a id="wphx7390"></a>`WPHX7390` | A field of a form class is named `action`, or is not a lowercase letter and then letters and digits. | Rename `{field}`, such as to `{name}`. |
+| <a id="wphx7391"></a>`WPHX7391` | `AdminPage.action` names a class that no action of an admin page takes. | Add the function that takes `{class}` to the `actions` of an `AdminPage.of`. |
 | <a id="wphx7401"></a>`WPHX7401` | A dynamic block's render function returns something other than one element. | Wrap what this `return` gives in one element, such as `<section>...</section>`, or return `Markup.empty()` to render nothing. |
 | <a id="wphx7402"></a>`WPHX7402` | `Blocks.deprecated` is called outside the `deprecations` of a `Blocks.staticBlock`. | Move this `Blocks.deprecated` call into the `deprecations` array of the `Blocks.staticBlock` whose earlier saved form it describes. |
 | <a id="wphx7403"></a>`WPHX7403` | A static block sets `render`, `load` or `context`, or a dynamic block sets `save` or `deprecations`, which only the other kind of block takes. | Remove `{option}`. |
@@ -4783,7 +4796,8 @@ use it. A project without a markup package needs neither. The
 [build command](#build-wphx-from-this-checkout) sets all of this up.
 
 Limits: among the reviewed hooks only `the_title` filters a `String`; the only
-admin markup is a settings page intro (see
+admin markup is the body of an admin page (see [Admin pages](#admin-pages)), a
+settings page intro (see
 [Settings page intro](#settings-page-intro)) and an admin notice's message (see
 [Admin notices](#admin-notices)), and a dynamic block's render
 function also returns `ServerMarkup` (see [Dynamic blocks](#dynamic-blocks));
@@ -5381,8 +5395,9 @@ Limits:
   ```
 
   Post type screens are not available in `screens` yet.
-- A notice cannot show once after an action, such as a save: it shows
-  whenever its function returns a message. WordPress already prints
+- A notice of `AdminNotice.of` cannot show once after an action, such as a
+  save: it shows whenever its function returns a message. The result of an
+  [admin page's action](#admin-pages) does, and WordPress already prints
   "Settings saved." on a settings page.
 - In the markup package, an `if` without `else` in the message function
   fails with an unclear compile error (`wordpresshx-e3c.4`).
@@ -5399,6 +5414,204 @@ settings, refuses rewritten plans, and checks in WordPress 7.0, over HTTP as
 an administrator and a subscriber, the exact markup core prints, the screens
 and the capability, a hostile setting escaped in both notices, and that both
 are absent when their functions return an empty message.
+
+## Admin pages
+
+A settings page stores options. `AdminPage.of` is for the other kind of
+screen: a page of the WordPress admin with a body of your own, such as a
+table of records, and forms that run your Haxe functions.
+
+```haxe
+// src/task/board/Site.hx
+WordPress.plugin({
+    postTypes: [PostTypes.of(Task)],
+    adminPages: [
+        AdminPage.of(TaskPage.render, {capability: EditOthersPosts, load: Tasks.open, actions: [Tasks.reschedule]})
+    ]
+});
+
+// src/task/board/Reschedule.hx: what the form sends
+@:structInit final class Reschedule {
+    public final task:Int;
+    public final due:String;
+    public final notify:Bool;
+}
+
+// src/task/board/Tasks.hx
+public static function open():Array<TaskRow> {
+    final found = Posts.list(Task, {perPage: 20, orderBy: Title, order: Asc});
+    return [for (task in found.posts) {id: task.id, title: task.title, due: task.meta.due}];
+}
+
+public static function reschedule(form:Reschedule):ActionResult {
+    // ... check that the user may edit the task, and store the date
+    return {type: Success, message: 'The task is due ${form.due}.'};
+}
+
+// src/task/board/markup/TaskPage.hx
+public static function render(tasks:Array<TaskRow>):ServerMarkup {
+    return <table class="widefat striped">
+        <thead><tr><th scope="col">Task</th><th scope="col">Due</th></tr></thead>
+        <tbody>
+            <for {task in tasks}>
+                <tr>
+                    <th scope="row">{task.title}</th>
+                    <td>
+                        <form action={AdminPage.action(Reschedule)} aria-label={task.title}>
+                            <input type="hidden" name="task" value={task.id}/>
+                            <input type="text" name="due" value={task.due} aria-label="Due date"/>
+                            <label><input type="checkbox" name="notify" value="1"/>Notify</label>
+                            <button class="button">Save</button>
+                        </form>
+                    </td>
+                </tr>
+            </for>
+        </tbody>
+    </table>;
+}
+```
+
+This adds Tools > Task page, at `tools.php?page=task-board-task-page`.
+
+Written in PHP, the same page is the code below, and WordPress reports none
+of its possible mistakes: a forgotten nonce or capability check, an
+unescaped title, a field name that differs between the form and the
+handler, or a missing redirect, after which a reload sends the form again.
+
+```php
+add_action( 'admin_menu', function () {
+	add_management_page( __( 'Task page', 'task-board' ), __( 'Task page', 'task-board' ), 'edit_others_posts', 'task-board-task-page', 'task_board_page' );
+} );
+function task_board_page() {
+	if ( ! current_user_can( 'edit_others_posts' ) ) {
+		return;
+	}
+	echo '<div class="wrap"><h1>' . esc_html( get_admin_page_title() ) . '</h1>';
+	// ... read the stored result of the last action, delete it, and show it with wp_admin_notice()
+	echo '<table class="widefat striped"><thead>...</thead><tbody>';
+	foreach ( get_posts( array( 'post_type' => 'task_board_task', /* ... */ ) ) as $task ) {
+		echo '<tr><th scope="row">' . esc_html( $task->post_title ) . '</th><td>';
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+		echo '<input type="hidden" name="action" value="task-board-reschedule">';
+		wp_nonce_field( 'task-board-reschedule' );
+		echo '<input type="hidden" name="task" value="' . esc_attr( $task->ID ) . '">';
+		// ... each control, with esc_attr()
+		echo '</form></td></tr>';
+	}
+	echo '</tbody></table></div>';
+}
+add_action( 'admin_post_task-board-reschedule', function () {
+	check_admin_referer( 'task-board-reschedule' );
+	if ( ! current_user_can( 'edit_others_posts' ) ) {
+		wp_die( /* ... */ );
+	}
+	$task = absint( $_POST['task'] ?? 0 );
+	$due  = sanitize_text_field( wp_unslash( $_POST['due'] ?? '' ) );
+	// ... change the task, store the result for the page
+	wp_safe_redirect( admin_url( 'tools.php?page=task-board-task-page' ) );
+	exit;
+} );
+```
+
+### The page
+
+- **The body** is a function of the [markup package](#server-hxx-in-the-markup-package)
+  that returns `ServerMarkup`, so every value is escaped where it is
+  printed. It takes what `load` returns, then settings classes of the
+  plugin, if it needs any. The generated page prints WordPress's
+  `<div class="wrap">` and the heading around it.
+- **`capability`** is required. WordPress refuses the page to a user
+  without it, and the generated page and every action check it again.
+- **`load`** reads what the page shows, as a dynamic block's
+  [loader](#data-from-wordpress-loaders) does: a function outside the markup
+  package that takes nothing or settings classes, and returns a record or an
+  `Array` of records. Put the record's `typedef` in its own file, because the
+  markup package's compile types the whole module that it is in. A result
+  that does not match its type is reported with `_doing_it_wrong()`, and the
+  page shows only its heading.
+- **`title`** is the heading, the browser title and the menu entry. Without
+  it the title is the words of the body's class name: "Task page".
+- The slug is the plugin's slug and the class name in lowercase words. Two
+  pages with bodies in classes of one name are a compile error.
+
+### Forms and actions
+
+- **The form class** is a `@:structInit final class` in its own file. It has
+  one `public final` field, `String`, `Int` or `Bool` and without a default,
+  for each value that the form sends.
+- **An action** is a function outside the markup package that takes a form
+  class first, then settings classes if it needs any, and returns a
+  `wordpresshx.ActionResult`. Listing it in `actions` is what makes it
+  reachable. A form class belongs to one action.
+- **`AdminPage.action(Reschedule)`** is the `action` of the form that sends
+  the class. Server HXX writes `method="post"`, the URL of WordPress's
+  `admin-post.php`, the action's name and its nonce. The compiler also
+  checks the form: one control for each field, on every branch of an `<if>`,
+  and no name that is not a field.
+
+  | Field | Control |
+  | --- | --- |
+  | `String` | `<input>` of the type `text`, `search`, `url`, `tel`, `email`, `password`, `date`, `time`, `month`, `week`, `datetime-local`, `color`, `number` or `hidden` |
+  | `Int` | `<input type="hidden">`, or `<input type="number" required>` |
+  | `Bool` | `<input type="checkbox" value="1">` |
+
+- **When a form is sent**, the generated PHP checks, in this order, the
+  nonce (else 403), the page's capability (else 403), and that every value
+  was sent and is of its field's type (else 400): text in valid UTF-8, a
+  whole number from -2147483648 to 2147483647 written the usual way, and `1`
+  or nothing for a box. Your function runs only after all three. A `date` or
+  `email` input is a help to the user, not a check: the text can still be
+  anything.
+- **The result** is a notice: `{type: Success, message: "..."}`, with the
+  types of [`AdminNotice.of`](#admin-notices). The generated PHP keeps it for
+  that user for a minute and redirects to the page, which shows it once.
+  The message is text and is escaped; an empty one shows no notice.
+
+**The page's capability does not say which records a user may change.** The
+nonce names the action, not the record, so a user who may open the page can
+send any ID. When a form names a post, check in the action that the user may
+edit that post (`current_user_can( 'edit_post', $id )`). A generated check is
+`wordpresshx-9xjl`.
+
+### Limits
+
+- Post meta and other data are written through WordPress functions that you
+  declare as Haxe externs: the SDK has typed reads, but no typed writes yet
+  (`wordpresshx-z0wb`). `update_post_meta()` removes a level of slashes, so
+  pass text through `wp_slash()`.
+- The controls are the `<input>` types above. There is no `select`,
+  `textarea` or `radio`, and `checked` cannot take a value, so a box that
+  starts ticked needs an `<if>` with two inputs (`wordpresshx-uvfk`). File
+  uploads are not supported.
+- Pages are below Tools only, without a typed link to a page, and
+  `AdminNotice.of` cannot name one in `screens` (`wordpresshx-l8h1`).
+- A loader takes no query values, so a page cannot be paged or filtered
+  (`wordpresshx-5rw4`), and markup has no typed edit link for one post
+  (`wordpresshx-g4.9`).
+- If a user sends two forms before a page loads, that page shows only the
+  second answer.
+- Tested on a single site, in PHP 8.4, not with `wphx dev`.
+
+### What is checked
+
+`packages/cli/scripts/test-admin-pages.py` compiles 21 mistakes, one change
+each in a correct plugin, checks the message and its position, and compiles
+again with the fix that the message names. It compares the generated methods
+with a reviewed copy and runs them against stand-ins for the WordPress
+functions on PHP 7.4 and 8.4. `packages/hxx/scripts/test-server.sh` compiles
+the 14 mistakes in a form.
+
+`scripts/scaffold/test-plugin-admin-page.py` builds a plugin like the one
+above, refuses eight rewritten plans, and uses it in WordPress 7.0 over HTTP.
+It checks the exact HTML of the page; a change by an editor, with quotes, a
+backslash and markup in the value; the success and the error notice, each
+shown once and only to that user; and seven attacks: a missing nonce,
+another user's nonce, an author who opens the page or sends the form with a
+nonce of their own, a mistyped value, and markup in a title and in the
+notice. Each attack is refused, and works on a copy of the plugin in which
+the one check that stops it is taken out. In Chromium, a task is changed
+with the keyboard alone, and axe finds no serious or critical violation in
+the page's own markup.
 
 ## Links to the plugin's admin screens
 
@@ -7484,7 +7697,7 @@ its site; this is not tested.
 ## The plugin plan
 
 `WordPress.plugin` runs in the stock Haxe typing compile and writes what it
-collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v24`).
+collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v25`).
 `wphx` reads the plan, checks it again, and emits the PHP from it. The
 packaged compile-time API holds the shared parts, so the macro and the reader
 cannot drift apart:

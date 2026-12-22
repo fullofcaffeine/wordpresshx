@@ -70,7 +70,8 @@ final class PrintUninstall {
 				uninstall: uninstall,
 				keepDataOnUninstall: keepData
 			},
-			notices: []
+			notices: [],
+			adminPages: []
 		};
 	}
 

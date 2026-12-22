@@ -98,6 +98,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     (("scripts/scaffold/test-production.sh",), SCAFFOLD),
     (("scripts/scaffold/test-production.py", "scripts/generated-output-vcs/**"), ("scaffold-core",)),
     (("scripts/scaffold/test-plugin-rest.py", "scripts/scaffold/plugin-rest-*"), ("plugins-rest-settings",)),
+    (("scripts/scaffold/test-plugin-admin-page.py", "scripts/scaffold/plugin-admin-page-*"), ("plugins-rest-settings",)),
     # The compiler lane runs the markup and content lanes, the scaffold lane
     # the queries lane (wordpresshx-b6l).
     (
@@ -191,7 +192,14 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     # (which most dev checks and test-plugin-production.py import) and the
     # other shared scripts there have no rule, so they run every lane.
     (("packages/cli/scripts/test-project-api.py",), ("scaffold", "scaffold-theme")),
-    (("packages/cli/scripts/test-wordpress-api.py", "packages/cli/scripts/plugin-error-codes.py"), ("scaffold",)),
+    (
+        (
+            "packages/cli/scripts/test-admin-pages.py",
+            "packages/cli/scripts/test-wordpress-api.py",
+            "packages/cli/scripts/plugin-error-codes.py",
+        ),
+        ("scaffold",),
+    ),
     # test-display-requests.py, in the scaffold lane, imports test-editor-entry.py.
     (("packages/cli/scripts/test-editor-entry.py",), ("scaffold", "scaffold-editor", "examples")),
     (("packages/cli/scripts/test-display-requests.py",), ("scaffold", "examples")),

@@ -102,6 +102,7 @@ class PluginPlanReader {
 		checkHooks(plan, context, signatures, classes);
 		checkLifecycle(plan, context, signatures, classes);
 		checkNotices(plan, context, signatures, classes);
+		checkAdminPages(plan, context, signatures, classes);
 		checkRoutes(plan, context, classes);
 		checkAdapterNames(plan);
 		checkBlocks(plan, context, classes);
@@ -508,6 +509,77 @@ class PluginPlanReader {
 	}
 
 	/**
+		Recheck what `AdminPage.of` checked: a body of the markup package that
+		takes no WordPress value and settings classes of the plugin; the slug
+		and action names that its class and each form class give, each once; a
+		capability that some users have and that needs no object; display
+		text; a loader; and for each action a form class outside the markup
+		package with uniquely named String, Int or Bool fields, and a function
+		that takes it first and returns an `ActionResult`. The capability and
+		the nonce name reach the generated checks from here.
+	**/
+	static function checkAdminPages(plan:PluginPlan, context:ProjectContext, signatures:Map<String, PluginHookCallback>, classes:Map<String, Bool>):Void {
+		final slugs = new Map<String, Bool>();
+		final names = new Map<String, Bool>();
+		for (page in plan.adminPages) {
+			final label = "plugin admin page " + page.slug;
+			checkCallback(page.body, context, signatures);
+			if (page.body.returnType != HookMarkup || page.body.parameters.length > 0) {
+				invalid(label + " body must return ServerMarkup and take no WordPress value");
+			}
+			checkSettingsParameters([], page.body.settings, classes, label + " body");
+			if (page.slug != PluginPlanRules.classSlug(plan.slug, page.body.className)
+				|| !PluginPlanRules.validSlug(page.slug)
+				|| slugs.exists(page.slug)) {
+				invalid(label + " does not have the one slug that its body's class name gives");
+			}
+			slugs.set(page.slug, true);
+			displayText(page.title, "admin page title");
+			if (!RestRules.validCapability(page.capability) || RestRules.capabilityRefusal(page.capability) != null) {
+				invalid(label
+					+ " capability "
+					+ page.capability
+					+ " is not one that some users have and that WordPress checks without an object");
+			}
+			final loader = page.loader;
+			if (loader != null) {
+				if (loader.attributesName != null) {
+					invalid(label + " loader " + loader.identity() + " takes something other than settings classes");
+				}
+				checkLoader(loader, context, [for (setting in page.body.settings) setting.name], label + " loader");
+				checkSettingsParameters([], loader.settings, classes, label + " loader");
+			}
+			for (action in page.actions) {
+				final actionLabel = "plugin admin action " + action.name;
+				if (action.name != PluginPlanRules.classSlug(plan.slug, action.form)
+					|| !PluginPlanRules.validSlug(action.name)
+					|| names.exists(action.name)) {
+					invalid(actionLabel + " does not have the one name that its form class gives");
+				}
+				names.set(action.name, true);
+				if (!PluginPlanRules.haxeTypePath(action.form)
+					|| StringTools.startsWith(action.form, PluginMarkupCompiler.packageName(context) + ".")) {
+					invalid(actionLabel + " form class is not a Haxe type path outside the markup package");
+				}
+				final fields = new Map<String, Bool>();
+				for (field in action.fields) {
+					if (!PluginPlanRules.validFormField(field.name) || fields.exists(field.name)) {
+						invalid(actionLabel + " field " + field.name + " is not a unique form field name");
+					}
+					fields.set(field.name, true);
+				}
+				if (action.handler.attributesName == null
+					|| RestRules.responseSignature(action.handler.result, false) != RestRules.responseSignature(PluginPlanRules.ACTION_RESULT, false)) {
+					invalid(actionLabel + " function must take its form class and return an ActionResult");
+				}
+				checkLoader(action.handler, context, [], actionLabel);
+				checkSettingsParameters([], action.handler.settings, classes, actionLabel);
+			}
+			sourceRange(page.location, context, "plugin admin page");
+		}
+	}
+
+	/**
 		Recheck what the macro checked for the settings parameters of a hook
 		callback, route handler, or render function: each names a settings
 		class of the plugin, at most once, and no parameter name repeats.
@@ -753,6 +825,15 @@ class PluginPlanReader {
 			final owner = taken.get(PhpTargetRules.adapterMethodKey(method));
 			if (owner != null) {
 				invalid(owner + " has the name of the admin notice method " + method);
+			}
+		}
+		for (method in PhpTargetRules.adminPageMethods([
+			for (page in plan.adminPages)
+				{slug: page.slug, loads: page.loader != null, actions: [for (action in page.actions) action.name]}
+		])) {
+			final owner = taken.get(method);
+			if (owner != null) {
+				invalid(owner + " has the name of a generated admin page adapter method");
 			}
 		}
 		for (block in plan.blocks) {

@@ -83,7 +83,7 @@ class PluginSettingsAdapter {
 		escaping-sniff exception in generated public PHP
 		(tooling/php-quality/toolchain.json, `server-hxx-settings-intro`).
 	**/
-	static inline final INTRO_OUTPUT_ANNOTATION = "phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- server HXX escaped every value in this markup";
+	public static inline final INTRO_OUTPUT_ANNOTATION = "phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- server HXX escaped every value in this markup";
 
 	/** The page method's local that holds the settings record its intro takes. */
 	static inline final INTRO_SETTINGS = "settings";

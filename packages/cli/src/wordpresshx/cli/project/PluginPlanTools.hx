@@ -152,17 +152,18 @@ class PluginPlanTools {
 	/**
 		Hook callbacks outside the markup package, route handlers, setting
 		and post meta sanitize callbacks, and loaders are compiled by stock
-		Haxe, so they are what require the private runtime. Settings pages and
+		Haxe, so they are what require the private runtime. Settings pages, admin pages and
 		post types require it too: their generated methods ship with it.
 	**/
 	public static function hasPrivateRuntime(plan:PluginPlan):Bool {
 		return privateCallbacks(plan).length > 0 || plan.routes.length > 0 || plan.settingsPages.length > 0 || plan.postTypes.length > 0
-			|| plan.taxonomies.length > 0 || loaders(plan).length > 0;
+			|| plan.taxonomies.length > 0 || plan.adminPages.length > 0 || loaders(plan).length > 0;
 	}
 
 	/**
 		The loaders of the dynamic blocks, in block order, then of the
-		settings page intros, in page order; one adapter method each.
+		settings page intros, in page order, then of the admin pages, each
+		followed by its actions' functions; one adapter method each.
 	**/
 	public static function loaders(plan:PluginPlan):Array<PluginLoader> {
 		final result:Array<PluginLoader> = [];
@@ -179,7 +180,21 @@ class PluginPlanTools {
 				result.push(loader);
 			}
 		}
+		for (page in plan.adminPages) {
+			final loader = page.loader;
+			if (loader != null) {
+				result.push(loader);
+			}
+			for (action in page.actions) {
+				result.push(action.handler);
+			}
+		}
 		return result;
+	}
+
+	/** Every action of every admin page, in declared order. */
+	public static function adminActions(plan:PluginPlan):Array<PluginAdminAction> {
+		return [for (page in plan.adminPages) for (action in page.actions) action];
 	}
 
 	/**

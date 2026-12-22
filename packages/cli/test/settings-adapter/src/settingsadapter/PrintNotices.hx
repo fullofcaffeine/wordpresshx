@@ -74,6 +74,7 @@ final class PrintNotices {
 				uninstall: null,
 				keepDataOnUninstall: false
 			},
+			adminPages: [],
 			notices: [
 				{
 					message: {
