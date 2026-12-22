@@ -3962,7 +3962,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         10,
         "[Task]",
         "WPHX7617: `Editor.metaPanel` sets `postTypes`, which only a sidebar takes. Fix: Remove `postTypes`: a meta panel "
-        "shows only in its own post type's editor, and `title` is its only option.",
+        "shows only in its own post type's editor.",
     ),
     # A misspelt title: the panel has no title, so the fix renames the option.
     "MetaPanelUnknownOption": (
@@ -3973,8 +3973,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "MetaPanelOtherOption": (
         10,
         '"Task"',
-        "WPHX7617: `Editor.metaPanel` has no option `label`. Fix: Remove `label`: `title` is a meta panel's only option, "
-        "and it is set.",
+        "WPHX7617: `Editor.metaPanel` has no option `label`. Fix: Remove `label`: a meta panel's options are `title` and "
+        "`controls`.",
     ),
     "MetaPanelNoTitle": (
         9,
@@ -4001,6 +4001,52 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7616: The sidebar `hook-tracer-task-meta` has the editor plugin name of the meta panel of "
         "`negative.content.Task`. Fix: "
         'Give the sidebar another name, such as `name: "hook-tracer-task-meta-sidebar"`.',
+    ),
+    # Editor.metaPanel controls: each key a field of the class, once, each value `Hidden` or a member of the editor
+    # package, and at least one field shown. The server compile sees fixture.editor as stubs, so the type of a control
+    # is the editor compile's check (test-editor-entry.py).
+    "MetaPanelControlsUnknownField": (
+        12,
+        "TaskControls.due",
+        "WPHX7967: `Editor.metaPanel` `controls` names `dew`, which is not a field of `Task`. Fix: Rename `dew` to "
+        "`due`, or remove it.",
+    ),
+    "MetaPanelControlsTwice": (
+        12,
+        "TaskControls.due",
+        "WPHX7006: `Editor.metaPanel` `controls` sets `due` twice. Fix: Remove one of the two `due` fields.",
+    ),
+    "MetaPanelControlsAllHidden": (
+        11,
+        "{due: Hidden, estimate: Hidden}",
+        "WPHX7619: `Editor.metaPanel` `controls` hides every field of `Task`, so the panel would show nothing. Fix: "
+        "Remove this `Editor.metaPanel(Task)` entry.",
+    ),
+    "MetaPanelControlsNotObject": (
+        10,
+        "[Hidden]",
+        "WPHX7620: `Editor.metaPanel` `controls` is `[Hidden]`, not an object literal. Fix: Write `controls` as an "
+        "object literal, such as `controls: {due: Hidden}`.",
+    ),
+    # The example of a class with one field is a control: hiding the field would be WPHX7619.
+    "MetaPanelControlsNotObjectOneField": (
+        10,
+        "Hidden",
+        "WPHX7620: `Editor.metaPanel` `controls` is `Hidden`, not an object literal. Fix: Write `controls` as an "
+        "object literal, such as `controls: {text: MemoControls.text}`.",
+    ),
+    # A misspelt `controls`: renamed, although `title` is set.
+    "MetaPanelControlsOption": (
+        10,
+        "{due: Hidden}",
+        "WPHX7007: `Editor.metaPanel` has no option `control`. Fix: Rename `control` to `controls`, or remove it.",
+    ),
+    "MetaPanelControlOutside": (
+        11,
+        "NegativeTitles.decorate",
+        "WPHX7602: `Editor.metaPanel` control `negative.NegativeTitles.decorate` is outside the editor package "
+        "`fixture.editor`, which holds the plugin's browser code. Fix: Move `negative.NegativeTitles.decorate` into "
+        "`fixture.editor`.",
     ),
     "EditorSidebarUnknownPostType": (
         10,

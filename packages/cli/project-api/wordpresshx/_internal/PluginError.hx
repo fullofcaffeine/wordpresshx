@@ -134,7 +134,7 @@ class PluginError {
 	}
 
 	/** The closest of `names` to `name` when it is a likely misspelling of it, else null. */
-	static function misspelled(name:String, names:Array<String>):Null<String> {
+	public static function misspelled(name:String, names:Array<String>):Null<String> {
 		var best = names[0];
 		var bestDistance = distance(name, best);
 		for (candidate in names) {
