@@ -5,7 +5,7 @@ enum abstract PhpSemanticCapabilityId(String) to String {
 	var StaticClass = "module.static-class";
 	var PhpNamespace = "module.php-namespace";
 	var LibraryBuild = "module.library-build";
-	var StaticVoidNoArgMethod = "declaration.static-void-no-arg-method";
+	var VoidMethod = "declaration.void-method";
 	var StringLiteral = "value.string-literal";
 	var InitializedStringLocal = "value.initialized-string-local";
 	var SysPrintlnString = "call.sys-println-string";
@@ -45,7 +45,7 @@ enum abstract PhpSemanticCapabilityId(String) to String {
 	var InstanceLayout = "module.instance-layout";
 	var PrivateInstanceStringField = "module.private-instance-string-field";
 	var RequiredStringConstructor = "declaration.required-string-constructor";
-	var RequiredStringInstanceMethod = "declaration.required-string-instance-method";
+	var SourceOwnedInstanceMethod = "declaration.source-owned-instance-method";
 	var InitializedObjectLocal = "value.initialized-source-owned-object-local";
 	var ReadOnlyRecordParameter = "value.read-only-record-parameter";
 	var ReadOnlyRecordClass = "value.read-only-record-class";
@@ -53,7 +53,7 @@ enum abstract PhpSemanticCapabilityId(String) to String {
 	var ClosedEnumRecordField = "value.closed-enum-record-field";
 	var AnonymousStructure = "value.anonymous-structure";
 	var SourceOwnedConstructorCall = "call.source-owned-constructor";
-	var SourceOwnedStringInstanceCall = "call.source-owned-string-instance-call";
+	var SourceOwnedInstanceCall = "call.source-owned-instance-call";
 	var RequiredStringClosureParameter = "call.required-non-null-string-closure-parameter";
 	var StringClosureReturn = "call.non-null-string-closure-return";
 	var ReadOnlyStringClosureCapture = "call.read-only-string-closure-capture";
@@ -76,9 +76,8 @@ enum abstract PhpSemanticCapabilityId(String) to String {
 	var StringReturn = "call.non-null-string-return";
 	var StaticApplicationCall = "call.static-application-int-call";
 	var StaticApplicationBoolCall = "call.static-application-bool-call";
-	var StaticApplicationIntPredicateCall = "call.static-application-int-predicate-call";
-	var StaticApplicationStringPredicateCall = "call.static-application-string-predicate-call";
 	var StaticApplicationStringCall = "call.static-application-string-call";
+	var ApplicationCallStatement = "call.application-call-statement";
 	var Closure = "call.closure";
 	var ThrowHaxeException = "exception.throw-haxe-exception";
 	var CatchHaxeException = "exception.catch-haxe-exception";
@@ -87,7 +86,6 @@ enum abstract PhpSemanticCapabilityId(String) to String {
 	var NullLiteral = "null.null-literal";
 	var InitializedNullableStringLocal = "null.initialized-nullable-string-local";
 	var RequiredNullableStringParameter = "call.required-nullable-string-parameter";
-	var StaticApplicationNullableStringCall = "call.static-application-nullable-string-call";
 	var NullableStringReturn = "call.nullable-string-return";
 	var StaticApplicationNullableStringReturnCall = "call.static-application-nullable-string-return-call";
 	var NullableStringNullEquality = "null.nullable-string-equality";
@@ -168,9 +166,9 @@ class PhpSemanticCapabilities {
 			record(StaticClass, ModuleTypeLayout, Admitted, tracer, owner),
 			record(PhpNamespace, ModuleTypeLayout, Admitted, "bash compiler/reflaxe.php/scripts/test-library.sh", owner),
 			record(LibraryBuild, ModuleTypeLayout, Admitted, "bash compiler/reflaxe.php/scripts/test-library.sh", owner),
-			record(StaticVoidNoArgMethod, ModuleTypeLayout, Admitted, tracer, owner),
+			record(VoidMethod, ModuleTypeLayout, Admitted, tracer, owner),
 			record(RequiredStringConstructor, ModuleTypeLayout, Admitted, semantic, owner),
-			record(RequiredStringInstanceMethod, ModuleTypeLayout, Admitted, semantic, owner),
+			record(SourceOwnedInstanceMethod, ModuleTypeLayout, Admitted, semantic, owner),
 			record(PrivateInstanceStringField, ModuleTypeLayout, Admitted, semantic, owner),
 			record(StringLiteral, ValuesCollections, Admitted, semantic, owner),
 			record(InitializedStringLocal, ValuesCollections, Admitted, semantic, owner),
@@ -229,11 +227,10 @@ class PhpSemanticCapabilities {
 			record(StringReturn, CallsClosures, Admitted, semantic, owner),
 			record(StaticApplicationCall, CallsClosures, Admitted, semantic, owner),
 			record(StaticApplicationBoolCall, CallsClosures, Admitted, semantic, owner),
-			record(StaticApplicationIntPredicateCall, CallsClosures, Admitted, semantic, owner),
-			record(StaticApplicationStringPredicateCall, CallsClosures, Admitted, semantic, owner),
 			record(StaticApplicationStringCall, CallsClosures, Admitted, semantic, owner),
+			record(ApplicationCallStatement, CallsClosures, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
 			record(SourceOwnedConstructorCall, CallsClosures, Admitted, semantic, owner),
-			record(SourceOwnedStringInstanceCall, CallsClosures, Admitted, semantic, owner),
+			record(SourceOwnedInstanceCall, CallsClosures, Admitted, semantic, owner),
 			record(RequiredStringClosureParameter, CallsClosures, Admitted, semantic, owner),
 			record(StringClosureReturn, CallsClosures, Admitted, semantic, owner),
 			record(ReadOnlyStringClosureCapture, CallsClosures, Admitted, semantic, owner),
@@ -245,7 +242,6 @@ class PhpSemanticCapabilities {
 			record(NullLiteral, NullBehavior, Admitted, semantic, owner),
 			record(InitializedNullableStringLocal, NullBehavior, Admitted, semantic, owner),
 			record(RequiredNullableStringParameter, CallsClosures, Admitted, semantic, owner),
-			record(StaticApplicationNullableStringCall, CallsClosures, Admitted, semantic, owner),
 			record(NullableStringReturn, CallsClosures, Admitted, semantic, owner),
 			record(StaticApplicationNullableStringReturnCall, CallsClosures, Admitted, semantic, owner),
 			record(NullableStringNullEquality, NullBehavior, Admitted, semantic, owner),
@@ -263,10 +259,10 @@ class PhpSemanticCapabilities {
 			record(Int32RuntimeHelper, RuntimeStdlib, Admitted, semantic, owner),
 			record(UnicodeScalarLength, StringUnicode, Admitted, semantic, owner),
 			record(AnonymousStructure, ValuesCollections, UnsupportedOwned,
-				"only read-only record parameters of static String-returning methods (final, required String, Int, and Bool fields, and in a structure closed enum abstracts over String or Int), lists of them, their field reads, enum comparisons with constants, object-literal and array-literal arguments, comprehensions over lists, and forwarding to a record with the same fields are admitted; record locals, returns, nested or optional fields, record equality, wider records, and other structures are rejected",
+				"only read-only record parameters of methods (final, required String, Int, and Bool fields, and in a structure closed enum abstracts over String or Int), lists of them, their field reads, enum comparisons with constants, object-literal and array-literal arguments, comprehensions over lists, and forwarding to a record with the same fields are admitted; record locals, returns, nested or optional fields, record equality, wider records, and other structures are rejected",
 				owner),
 			record(InstanceLayout, ModuleTypeLayout, UnsupportedOwned,
-				"only a non-inherited private-String-field constructor and String instance-method slice is admitted", owner),
+				"only a non-inherited private-String-field constructor and instance-method slice is admitted", owner),
 			record(ArrayCollection, ValuesCollections, UnsupportedOwned,
 				"general Array runtime behavior beyond fixed Int literals, exact length, proven reads/writes, direct result-discarded push/pop, unchanged Array<String> parameters, literals, comprehensions, and join, and unchanged list-of-records parameters, literals, comprehensions, and length is rejected",
 				owner),

@@ -4780,7 +4780,11 @@ The markup package compiles only through reflaxe.php; nothing falls back to
 stock Haxe. Ordinary helper code compiles, in the package and in the classes it
 calls: `++` and `+=`, an `if` without `else`, comparisons and conditional
 values, numbers in text, `for (index in 0...count)`, `switch`, and parameters
-with a constant default. For example, this helper
+with a constant default. A method may return `Void`, `Int`, `Bool`, `String` or
+`Null<String>`, and take any number of `String`, `Null<String>`, `Int`, `Bool`,
+`Array<String>`, record and list-of-records parameters in any order. A call may
+also be a statement, of a `Void` method or of one whose result is not used. For
+example, this helper
 
 ```haxe
 public static function stars(rating:Int, most:Int = 5):String {
@@ -4805,8 +4809,9 @@ public static function stars(int $rating, int $most = 5): string {
 ```
 
 Code that reflaxe.php does not compile yet fails as `WPHX2002` at
-its position. Among it are a `for` statement over a list (a comprehension with
-`join` compiles), `while (count-- > 0)`, a local that hides another one in the
+its position. Among it are a method that returns a list or a record, an
+optional parameter without a default (`?note:String`), a `for` statement over a
+list (a comprehension with `join` compiles), `while (count-- > 0)`, a local that hides another one in the
 same function, bit operators, and most `String`, `Array` and `Math` functions;
 the full list is in the
 [reflaxe.php README](../../compiler/reflaxe.php/README.md). Stock Haxe code (other hook callbacks, route handlers, and their

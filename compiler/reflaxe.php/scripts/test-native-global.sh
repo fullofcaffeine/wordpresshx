@@ -59,7 +59,7 @@ assert_negative() {
 }
 
 assert_negative "missing-annotation" \
-	"reflaxe.php tracer supports only Sys.println or a typed @:phpGlobalFunction extern call with String or Int arguments"
+	"reflaxe.php tracer supports a call as a statement only for a method of the program, Sys.println, or a typed @:phpGlobalFunction extern call with String or Int arguments"
 assert_negative "invalid-name" \
 	"reflaxe.php @:phpGlobalFunction contains an invalid PHP function name"
 # A native function used as a value must return String itself: returning a

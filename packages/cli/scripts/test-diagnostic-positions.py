@@ -706,7 +706,7 @@ class Checks:
             MARKUP_PROBE,
             {"path": markup, "origin": "project", "line": 6, "column": 10, "endLine": 6, "endColumn": 28},
             [
-                f"{markup}:6:10: wphx WPHX2002 [{STAGE}]: reflaxe.php supports only source-owned static String calls in "
+                f"{markup}:6:10: wphx WPHX2002 [{STAGE}]: reflaxe.php supports only source-owned String calls in "
                 "the admitted semantic slice",
                 MARKUP_FIX,
             ],

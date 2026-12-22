@@ -124,6 +124,9 @@ class PhpTypedAstLowerer {
 	// The number of elements of each Array<Int> local, by local id.
 	var intArrayLengths:Map<Int, Int>;
 
+	// The local that takes results nothing uses, once the method has one (see unusedLocalName).
+	var unusedLocal:Null<String>;
+
 	// How often each statement ID occurs in the class: Haxe copies the default
 	// of a switch over two values into several branches, and the body of an
 	// inline method into each caller.
@@ -156,6 +159,7 @@ class PhpTypedAstLowerer {
 		this.haxeLocals = [];
 		this.changeValues = [];
 		this.intArrayLengths = [];
+		this.unusedLocal = null;
 		this.statementIds = [];
 		this.functionReturnType = HaxeVoid;
 		this.loweredClassKey = "";
@@ -187,10 +191,11 @@ class PhpTypedAstLowerer {
 			Context.error("reflaxe.php instance layout does not yet support inheritance or interfaces", classType.pos);
 		}
 		final members:Array<PhpLoweredMember> = [];
+		var constructorData:Null<ClassFuncData> = null;
 		if (classType.constructor != null) {
 			final constructor = classType.constructor.get();
 			rejectUntypedCode(constructor);
-			final constructorData = constructor.findFuncData(classType, false);
+			constructorData = constructor.findFuncData(classType, false);
 			if (constructorData == null) {
 				Context.error("reflaxe.php application constructor has no typed function data", constructor.pos);
 			} else {
@@ -198,6 +203,10 @@ class PhpTypedAstLowerer {
 			}
 		}
 		lowerFields(classType, classType.fields.get(), false, members);
+		// After the fields, so that a field no constructor can set, such as a getter, is reported itself.
+		if (constructorData != null) {
+			requireFieldsSet(constructorData);
+		}
 		lowerFields(classType, classType.statics.get(), true, members);
 		requireCaseDistinctMethodNames(classType.fields.get().concat(classType.statics.get()));
 		loweredMembers.set(classKey(classType), members);
@@ -475,24 +484,61 @@ class PhpTypedAstLowerer {
 		}
 	}
 
-	function lowerMethod(functionData:ClassFuncData):PhpMethod {
+	/**
+		Checks the name and the signature of every method of one source-owned
+		class. PhpCompiler runs this for all classes before it lowers any body,
+		so a parameter that reflaxe.php does not accept is reported where it is
+		declared, and never first at a call in another class.
+	**/
+	public function checkSignatures(classType:ClassType):Void {
+		// The constructor of a `@:structInit` class is generated, so nobody
+		// can correct it: its class or a field of it is reported instead.
+		if (classType.constructor != null && !classType.meta.has(":structInit")) {
+			final constructorData = classType.constructor.get().findFuncData(classType, false);
+			if (constructorData != null) {
+				lowerSignature(constructorData);
+			}
+		}
+		for (isStatic in [false, true]) {
+			for (field in (isStatic ? classType.statics : classType.fields).get()) {
+				if (field.kind.match(FMethod(_))) {
+					final functionData = field.findFuncData(classType, isStatic);
+					if (functionData != null) {
+						lowerSignature(functionData);
+					}
+				}
+			}
+		}
+	}
+
+	function lowerSignature(functionData:ClassFuncData):PhpLoweredSignature {
 		if (isAbstractMemberMethod(functionData)) {
 			Context.error("reflaxe.php does not support member methods on abstracts, because no admitted code can hold a value of the abstract to call them on; declare the method static or move it to a class",
 				functionData.field.pos);
 		}
-		final isConstructor = functionData.field.name == "new";
-		if (!functionData.isStatic && !isConstructor && PhpHaxeTypes.classify(functionData.ret) != HaxeString) {
-			Context.error("reflaxe.php supports only String-returning instance methods in the admitted instance-layout slice", functionData.field.pos);
+		final names:Array<String> = [];
+		for (argument in functionData.args) {
+			final name = argument.getName();
+			if (names.contains(name)) {
+				Context.error("reflaxe.php needs another name for each parameter, because PHP does; rename one of the parameters " + name,
+					parameterPosition(functionData, name));
+			}
+			names.push(name);
 		}
-		if (!functionData.isStatic) {
-			PhpSemanticCapabilities.requireAdmitted(isConstructor ? RequiredStringConstructor : RequiredStringInstanceMethod);
+		if (functionData.field.name == "new") {
+			return lowerConstructorSignature(functionData);
 		}
-		if (!isConstructor && StringTools.startsWith(memberName(functionData.field), "__")) {
+		if (StringTools.startsWith(memberName(functionData.field), "__")) {
 			Context.error("reflaxe.php cannot emit a method whose name starts with two underscores, which PHP reserves for its own methods; rename "
 				+ memberName(functionData.field),
 				functionData.field.pos);
 		}
-		final signature = isConstructor ? lowerConstructorSignature(functionData) : lowerMethodSignature(functionData);
+		return lowerMethodSignature(functionData);
+	}
+
+	function lowerMethod(functionData:ClassFuncData):PhpMethod {
+		final isConstructor = functionData.field.name == "new";
+		final signature = lowerSignature(functionData);
 		if (functionData.expr == null) {
 			Context.error("reflaxe.php application methods require a typed body", functionData.field.pos);
 			return unreachableMethod(functionData);
@@ -505,6 +551,7 @@ class PhpTypedAstLowerer {
 		haxeLocals = [];
 		changeValues = [];
 		intArrayLengths = [];
+		unusedLocal = null;
 		collectLocals(functionData.expr);
 		functionReturnType = PhpHaxeTypes.classify(functionData.ret);
 		for (argument in functionData.args) {
@@ -519,6 +566,70 @@ class PhpTypedAstLowerer {
 			+ functionData.classType.module
 			+ ":"
 			+ memberName(functionData.field), signature.documentation);
+	}
+
+	/**
+		Refuses a constructor that may use the object before each field has
+		its value: a field that is not set yet is null in Haxe, and reading
+		one in PHP is a fatal error.
+	**/
+	static function requireFieldsSet(functionData:ClassFuncData):Void {
+		final fields = [
+			for (field in functionData.classType.fields.get())
+				if (field.kind.match(FVar(_, _))) field.name
+		];
+		final set = fieldsSetAfter(functionData.expr, [], fields);
+		if (set.length < fields.length) {
+			Context.error(FIELDS_NOT_SET, functionData.field.pos);
+		}
+	}
+
+	static inline final FIELDS_NOT_SET = "reflaxe.php needs every field of an object to have its value before the constructor reads it, calls a method of the object, or returns; set all the fields first, and make a method that computes a field static";
+
+	/** The fields that surely have a value after `code`, when those in `set` have one before it. **/
+	static function fieldsSetAfter(code:TypedExpr, set:Array<String>, fields:Array<String>):Array<String> {
+		final after = (child:TypedExpr, before:Array<String>) -> fieldsSetAfter(child, before, fields);
+		final inBoth = (left:Array<String>, right:Array<String>) -> left.filter(name -> right.contains(name));
+		return switch (code.expr) {
+			case TBinop(OpAssign, {expr: TField({expr: TConst(TThis)}, FInstance(_, _, fieldRef))}, value):
+				after(value, set).concat([fieldRef.get().name]).filter(name -> fields.contains(name));
+			case TField({expr: TConst(TThis)}, FInstance(_, _, fieldRef)) if (set.contains(fieldRef.get().name)): set;
+			case TConst(TThis) if (!fields.foreach(name -> set.contains(name))):
+				Context.error(FIELDS_NOT_SET, code.pos);
+				set;
+			case TReturn(value):
+				final before = value == null ? set : after(value, set);
+				if (!fields.foreach(name -> before.contains(name))) {
+					Context.error(FIELDS_NOT_SET, code.pos);
+				}
+				fields;
+			case TIf(condition, thenBranch, elseBranch):
+				final before = after(condition, set);
+				inBoth(after(thenBranch, before), elseBranch == null ? before : after(elseBranch, before));
+			case TSwitch(subject, cases, defaultBody):
+				final before = after(subject, set);
+				var result = defaultBody != null ? after(defaultBody, before) : isExhaustive(subject) ? fields : before;
+				for (branch in cases) {
+					result = inBoth(result, after(branch.expr, before));
+				}
+				result;
+			case TWhile(condition, body, _):
+				final before = after(condition, set);
+				after(body, before);
+				before;
+			case TTry(body, catches):
+				after(body, set);
+				for (handler in catches) {
+					after(handler.expr, set);
+				}
+				set;
+			// Its returns are not the constructor's, and lowerStringClosure refuses one that uses `this`.
+			case TFunction(_): set;
+			case _:
+				var result = set;
+				TypedExprTools.iter(code, child -> result = after(child, result));
+				result;
+		}
 	}
 
 	/**
@@ -552,60 +663,54 @@ class PhpTypedAstLowerer {
 			Context.error("reflaxe.php constructors require at least one required String parameter", functionData.field.pos);
 		}
 		PhpSemanticCapabilities.requireAdmitted(RequiredStringConstructor);
-		return {parameters: lowerRequiredParameters(functionData, HaxeString, PhpStringType), returnType: null, documentation: null};
+		final parameters = functionData.args.map(argument -> {
+			if (argument.opt || argument.expr != null) {
+				Context.error("reflaxe.php constructors take no optional parameters; give the value of " + argument.getName() + " where the object is made",
+					parameterPosition(functionData, argument.getName()));
+			}
+			if (PhpHaxeTypes.classify(argument.type) != HaxeString) {
+				Context.error("reflaxe.php constructors take only String parameters, and "
+					+ argument.getName()
+					+ " is "
+					+ TypeTools.toString(argument.type),
+					parameterPosition(functionData, argument.getName()));
+			}
+			return PhpParameter.named(PhpIdentifier.named(argument.getName()), PhpStringType);
+		});
+		return {parameters: parameters, returnType: null, documentation: null};
 	}
 
+	/** The signature of a method: its return type, and each parameter by its own type (see lowerParameters). **/
 	function lowerMethodSignature(functionData:ClassFuncData):PhpLoweredSignature {
-		return switch (PhpHaxeTypes.classify(functionData.ret)) {
+		if (!functionData.isStatic) {
+			PhpSemanticCapabilities.requireAdmitted(SourceOwnedInstanceMethod);
+		}
+		final returnType = switch (PhpHaxeTypes.classify(functionData.ret)) {
 			case HaxeVoid:
-				PhpSemanticCapabilities.requireAdmitted(StaticVoidNoArgMethod);
-				if (functionData.args.length != 0) {
-					Context.error("reflaxe.php Void methods do not yet support parameters", functionData.field.pos);
-				}
-				{parameters: [], returnType: PhpVoidType, documentation: null};
+				PhpSemanticCapabilities.requireAdmitted(VoidMethod);
+				PhpVoidType;
 			case HaxeInt:
-				PhpSemanticCapabilities.requireAdmitted(RequiredIntParameters);
 				PhpSemanticCapabilities.requireAdmitted(IntReturn);
-				{parameters: lowerRequiredParameters(functionData, HaxeInt, PhpIntType), returnType: PhpIntType, documentation: null};
+				PhpIntType;
 			case HaxeBool:
 				PhpSemanticCapabilities.requireAdmitted(BoolReturn);
-				final parameters = if (hasRequiredNullableStringParameter(functionData)) {
-					PhpSemanticCapabilities.requireAdmitted(RequiredNullableStringParameter);
-					lowerRequiredParameters(functionData, HaxeNullableString, PhpNullableType(PhpStringType));
-				} else if (hasRequiredParameters(functionData, HaxeInt)) {
-					PhpSemanticCapabilities.requireAdmitted(RequiredIntParameters);
-					lowerRequiredParameters(functionData, HaxeInt, PhpIntType);
-				} else if (hasRequiredParameters(functionData, HaxeString)) {
-					PhpSemanticCapabilities.requireAdmitted(RequiredStringParameters);
-					lowerRequiredParameters(functionData, HaxeString, PhpStringType);
-				} else {
-					PhpSemanticCapabilities.requireAdmitted(RequiredBoolParameters);
-					lowerRequiredParameters(functionData, HaxeBool, PhpBoolType);
-				};
-				{parameters: parameters, returnType: PhpBoolType, documentation: null};
-			case HaxeString if (functionData.isStatic):
-				PhpSemanticCapabilities.requireAdmitted(StringReturn);
-				lowerStaticStringMethodSignature(functionData);
+				PhpBoolType;
 			case HaxeString:
-				PhpSemanticCapabilities.requireAdmitted(RequiredStringParameters);
 				PhpSemanticCapabilities.requireAdmitted(StringReturn);
-				{parameters: lowerRequiredParameters(functionData, HaxeString, PhpStringType), returnType: PhpStringType, documentation: null};
+				PhpStringType;
 			case HaxeNullableString:
-				if (!hasRequiredNullableStringParameter(functionData)) {
-					Context.error("reflaxe.php nullable String returns require exactly one required Null<String> parameter", functionData.field.pos);
-				}
-				PhpSemanticCapabilities.requireAdmitted(RequiredNullableStringParameter);
 				PhpSemanticCapabilities.requireAdmitted(NullableStringReturn);
-				final parameters = lowerRequiredParameters(functionData, HaxeNullableString, PhpNullableType(PhpStringType));
-				{parameters: parameters, returnType: PhpNullableType(PhpStringType), documentation: null};
+				PhpNullableType(PhpStringType);
 			case HaxeIntArray | HaxeStringArray | HaxeOtherType:
-				Context.error("reflaxe.php supports only Void, Int, Bool, String, and Null<String> method returns in the admitted semantic slice",
+				Context.error("reflaxe.php supports only Void, Int, Bool, String, and Null<String> method returns in the admitted semantic slice, and "
+					+ memberName(functionData.field)
+					+ " returns "
+					+ TypeTools.toString(functionData.ret),
 					functionData.field.pos);
-				{parameters: [], returnType: PhpVoidType, documentation: null};
+				PhpVoidType;
 		}
+		return lowerParameters(functionData, returnType);
 	}
-
-	static inline final STATIC_STRING_PARAMETERS = "reflaxe.php supports only String, Int, Bool, Array<String>, record, and Array<record> parameters for static String-returning methods in the admitted semantic slice";
 
 	static inline final RECORD_SUMMARY = "Takes each record parameter as an array of its fields.";
 	static inline final RECORD_LIST_SUMMARY = "Takes each record parameter as an array of its fields, and each list of records as a list of such arrays.";
@@ -615,12 +720,10 @@ class PhpTypedAstLowerer {
 	static inline final RECORD_LIST_PARAMETER_DESCRIPTION = "Read-only list of records.";
 
 	/**
-		The signature of a static method that returns String. Each parameter
-		is a required String, Int, Bool, Array<String>, or record, declared
-		with the matching native PHP type, so a function that builds text can
-		take the values, flags, counts, lists, and records it writes. A call
-		lowers each argument by its parameter's type (see
-		lowerStaticStringCallArguments).
+		The parameters of a method, whatever it returns. Each one is declared
+		with the native PHP type that matches its own Haxe type, so a method can
+		take the values, flags, counts, lists, and records it needs. A call
+		lowers each argument by its parameter's type (see lowerArguments).
 
 		Admitted code never changes an Array<String>: no push, pop, index
 		write, or other mutation of one is lowered. PHP passing the array by
@@ -635,15 +738,13 @@ class PhpTypedAstLowerer {
 		parameter `array<int, string>`, so a static analyzer knows the keys
 		and the types of the values.
 	**/
-	function lowerStaticStringMethodSignature(functionData:ClassFuncData):PhpLoweredSignature {
-		if (functionData.args.length == 0) {
-			Context.error("reflaxe.php static String-returning methods currently require at least one parameter", functionData.field.pos);
-		}
+	function lowerParameters(functionData:ClassFuncData, returnType:PhpType):PhpLoweredSignature {
 		final parameterDocs:Array<PhpDocParameter> = [];
 		var takesRecord = false;
 		var takesList = false;
 		final defaults = lowerDefaults(functionData);
 		final parameters = functionData.args.map(argument -> {
+			final name = argument.getName();
 			final phpType = switch (PhpHaxeTypes.classify(argument.type)) {
 				case HaxeString:
 					PhpSemanticCapabilities.requireAdmitted(RequiredStringParameters);
@@ -654,72 +755,113 @@ class PhpTypedAstLowerer {
 				case HaxeBool:
 					PhpSemanticCapabilities.requireAdmitted(RequiredBoolParameters);
 					PhpBoolType;
+				case HaxeNullableString:
+					PhpSemanticCapabilities.requireAdmitted(RequiredNullableStringParameter);
+					PhpNullableType(PhpStringType);
 				case HaxeStringArray:
-					parameterDocs.push(new PhpDocParameter(PhpIdentifier.named(argument.getName()),
-						PhpDocType.array(PhpDocType.integer(), PhpDocType.string()), STRING_LIST_PARAMETER_DESCRIPTION));
+					parameterDocs.push(new PhpDocParameter(PhpIdentifier.named(name), PhpDocType.array(PhpDocType.integer(), PhpDocType.string()),
+						STRING_LIST_PARAMETER_DESCRIPTION));
 					PhpArrayType;
 				case HaxeOtherType if (PhpHaxeTypes.listElement(argument.type) != null):
-					final fields = requireRecordListParameter(argument.getName(), argument.type, functionData.field.pos);
+					final fields = requireRecordListParameter(functionData, name, argument.type);
 					takesList = true;
-					parameterDocs.push(new PhpDocParameter(PhpIdentifier.named(argument.getName()),
-						PhpDocType.array(PhpDocType.integer(), recordDocType(fields)), RECORD_LIST_PARAMETER_DESCRIPTION));
+					parameterDocs.push(new PhpDocParameter(PhpIdentifier.named(name), PhpDocType.array(PhpDocType.integer(), recordDocType(fields)),
+						RECORD_LIST_PARAMETER_DESCRIPTION));
 					PhpArrayType;
 				case HaxeOtherType:
-					final fields = requireRecordParameter(argument.getName(), argument.type, functionData.field.pos);
+					final fields = requireRecordParameter(functionData, name, argument.type);
 					takesRecord = true;
-					parameterDocs.push(new PhpDocParameter(PhpIdentifier.named(argument.getName()), recordDocType(fields), RECORD_PARAMETER_DESCRIPTION));
+					parameterDocs.push(new PhpDocParameter(PhpIdentifier.named(name), recordDocType(fields), RECORD_PARAMETER_DESCRIPTION));
 					PhpArrayType;
-				case HaxeVoid | HaxeNullableString | HaxeIntArray:
-					Context.error(STATIC_STRING_PARAMETERS, functionData.field.pos);
+				case HaxeVoid | HaxeIntArray:
+					rejectParameterType(functionData, name, argument.type);
 					PhpStringType;
 			};
-			return PhpParameter.named(PhpIdentifier.named(argument.getName()), phpType, false, false, defaults[argument.index]);
+			return PhpParameter.named(PhpIdentifier.named(name), phpType, false, false, defaults[argument.index]);
 		});
 		return {
 			parameters: parameters,
-			returnType: PhpStringType,
+			returnType: returnType,
 			documentation: parameterDocs.length == 0 ? null : new PhpMethodDoc(takesList ? RECORD_LIST_SUMMARY : takesRecord ? RECORD_SUMMARY : STRING_LIST_SUMMARY,
 				parameterDocs)
 		};
 	}
 
+	static function rejectParameterType(functionData:ClassFuncData, name:String, type:Type):Void {
+		Context.error("reflaxe.php supports only String, Null<String>, Int, Bool, Array<String>, record, and Array<record> parameters, and "
+			+ name
+			+ " is "
+			+ TypeTools.toString(type),
+			parameterPosition(functionData, name));
+	}
+
 	/**
-		The fields of a record parameter; any other type is a positioned
-		error. A field that a record cannot have is reported at that field's
-		declaration, whether a call or the function's own declaration is
-		checked first.
+		Where a parameter is declared. Haxe's typed tree has no position for a
+		parameter, so this looks for its name in the text of the signature, and
+		gives the whole method when it cannot tell. An error message uses it;
+		nothing that is generated depends on it.
 	**/
-	static function requireRecordParameter(name:String, type:Type, position:Position):Array<PhpRecordField> {
+	static function parameterPosition(functionData:ClassFuncData, name:String):Position {
+		final method = functionData.field.pos;
+		if (functionData.expr == null || haxe.macro.Compiler.getDisplayPos() != null) {
+			// An editor request can type a buffer that differs from the file.
+			return method;
+		}
+		final info = Context.getPosInfos(method);
+		final end = Context.getPosInfos(functionData.expr.pos).min;
+		final text = sys.io.File.getContent(info.file);
+		if (info.min < 0 || end <= info.min || end > text.length) {
+			return method;
+		}
+		// Comments and texts become spaces, which keeps every place.
+		final signature = ~/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/g.map(text.substring(info.min, end),
+			skipped -> StringTools.rpad("", " ", skipped.matched(0).length));
+		final declared = new EReg("[(,]\\s*(?:\\?|\\.\\.\\.)?(" + name + ")\\s*[:=,)]", "");
+		if (!declared.match(signature)) {
+			return method;
+		}
+		final found = declared.matchedPos();
+		final start = info.min + found.pos + declared.matched(0).indexOf(name);
+		return Context.makePosition({file: info.file, min: start, max: start + name.length});
+	}
+
+	/**
+		The fields of a record parameter; any other type is an error at the
+		parameter. A field that a record cannot have is reported at that
+		field's declaration.
+	**/
+	static function requireRecordParameter(functionData:ClassFuncData, name:String, type:Type):Array<PhpRecordField> {
 		return switch (PhpHaxeTypes.record(type)) {
 			case Record(fields):
 				PhpSemanticCapabilities.requireAdmitted(ReadOnlyRecordParameter);
 				fields;
 			case RejectedRecord(reason, field):
-				Context.error("reflaxe.php cannot take " + name + " as a record parameter: " + reason, field == null ? position : field);
+				Context.error("reflaxe.php cannot take " + name + " as a record parameter: " + reason,
+					field == null ? parameterPosition(functionData, name) : field);
 				[];
 			case NotRecord:
-				Context.error(STATIC_STRING_PARAMETERS, position);
+				rejectParameterType(functionData, name, type);
 				[];
 		}
 	}
 
 	/**
 		The fields of the records in a list-of-records parameter, an
-		`Array<Record>`; any other array is a positioned error. A list of
-		records is a PHP list of record arrays (see
-		lowerStaticStringMethodSignature).
+		`Array<Record>`; any other array is an error at the parameter. A list
+		of records is a PHP list of record arrays (see lowerParameters).
 	**/
-	static function requireRecordListParameter(name:String, type:Type, position:Position):Array<PhpRecordField> {
+	static function requireRecordListParameter(functionData:ClassFuncData, name:String, type:Type):Array<PhpRecordField> {
 		final element = PhpHaxeTypes.listElement(type);
 		return switch (element == null ? NotRecord : PhpHaxeTypes.record(element)) {
 			case Record(fields):
 				PhpSemanticCapabilities.requireAdmitted(ReadOnlyRecordList);
 				fields;
 			case RejectedRecord(reason, field):
-				Context.error("reflaxe.php cannot take " + name + " as a list of records: " + reason, field == null ? position : field);
+				Context.error("reflaxe.php cannot take " + name + " as a list of records: " + reason,
+					field == null ? parameterPosition(functionData, name) : field);
 				[];
 			case NotRecord:
-				Context.error(STATIC_STRING_PARAMETERS, position);
+				rejectParameterType(functionData, name, type);
 				[];
 		}
 	}
@@ -743,25 +885,6 @@ class PhpTypedAstLowerer {
 		]);
 	}
 
-	function lowerRequiredParameters(functionData:ClassFuncData, haxeType:PhpHaxeType, phpType:PhpType):Array<PhpParameter> {
-		final typeName = PhpHaxeTypes.describe(haxeType);
-		if (functionData.args.length == 0) {
-			Context.error("reflaxe.php " + typeName + "-returning methods currently require at least one " + typeName + " parameter", functionData.field.pos);
-		}
-		final defaults = lowerDefaults(functionData);
-		return functionData.args.map(argument -> {
-			if (PhpHaxeTypes.classify(argument.type) != haxeType) {
-				Context.error("reflaxe.php supports only "
-					+ typeName
-					+ " parameters for "
-					+ typeName
-					+ "-returning methods in the admitted semantic slice",
-					functionData.field.pos);
-			}
-			return PhpParameter.named(PhpIdentifier.named(argument.getName()), phpType, false, false, defaults[argument.index]);
-		});
-	}
-
 	/**
 		The PHP default of each parameter, or null for a parameter that has
 		none. PHP allows a default only where every later parameter has one
@@ -779,10 +902,12 @@ class PhpTypedAstLowerer {
 				defaults.unshift(null);
 				continue;
 			}
-			final lowered = value == null || !functionData.isStatic ? null : lowerDefault(argument.type, value);
+			final lowered = value == null ? null : lowerDefault(argument.type, value);
 			if (lowered == null) {
-				Context.error("reflaxe.php supports an optional parameter only in a static method, and only as an Int, String or Bool with a constant default, such as size:Int = 2",
-					functionData.field.pos);
+				Context.error("reflaxe.php supports an optional parameter only as an Int, String or Bool with a constant default, such as size:Int = 2, written without a question mark, and "
+					+ argument.getName()
+					+ " is not one",
+					parameterPosition(functionData, argument.getName()));
 			}
 			defaults.unshift(laterHaveDefaults ? lowered : null);
 		}
@@ -801,14 +926,14 @@ class PhpTypedAstLowerer {
 	}
 
 	/**
-		The arguments of a call to a source-owned static method. Haxe marks an
+		The arguments of a call to a source-owned method. Haxe marks an
 		argument that the call leaves out with null, and null given for a
 		parameter with a default means the default as well. Trailing ones are
 		left out in PHP, too; one before a given argument is written as its
 		default, a constant.
 	**/
-	static function suppliedArguments(classType:ClassType, field:ClassField, arguments:Array<TypedExpr>):Array<TypedExpr> {
-		final functionData = field.findFuncData(classType, true);
+	static function suppliedArguments(classType:ClassType, field:ClassField, isStatic:Bool, arguments:Array<TypedExpr>):Array<TypedExpr> {
+		final functionData = field.findFuncData(classType, isStatic);
 		if (functionData == null || !functionData.args.exists(argument -> argument.expr != null)) {
 			return arguments;
 		}
@@ -923,6 +1048,10 @@ class PhpTypedAstLowerer {
 			case TReturn(value): lowerChosenValue(value, expression, lowerReturn);
 			case TTry(tryExpression, catches): lowerHaxeExceptionTry(expression, tryExpression, catches);
 			case TMeta(_, inner) | TParenthesis(inner): lowerStatementList(inner, allowDirectArrayMutation);
+			case _ if (PhpHaxeTypes.classify(expression.t).match(HaxeInt | HaxeBool | HaxeString | HaxeNullableString)):
+				Context.error("reflaxe.php does not support a value that nothing uses as a statement; give it to a local, such as final result = ..., or write a condition as if (ready) show();",
+					expression.pos);
+				[];
 			case _:
 				Context.error("reflaxe.php tracer does not support statement " + expression.expr.getName(), expression.pos);
 				[];
@@ -1210,6 +1339,19 @@ class PhpTypedAstLowerer {
 			name = wanted + "_" + suffix++;
 		}
 		methodNames.set(name, true);
+		return name;
+	}
+
+	/**
+		The local that takes each result the method does not use. Static
+		analysis of PHP takes a call whose result is dropped for a mistake
+		when the method does nothing else, and nothing in the Haxe says which
+		methods those are, so the PHP says that the result is not wanted.
+	**/
+	function unusedLocalName():String {
+		final known = unusedLocal;
+		final name = known == null ? compilerLocalName("unused") : known;
+		unusedLocal = name;
 		return name;
 	}
 
@@ -1636,7 +1778,7 @@ class PhpTypedAstLowerer {
 				// Haxe's Sys.println ends every line with "\n" on every target. PHP_EOL is
 				// "\r\n" on Windows, so it would change the program's output there.
 				mapped(PhpEcho(PhpBinop(".", value, PhpString("\n"))), call, "sys-println");
-			case TField(_, FStatic(classRef, fieldRef)):
+			case TField(_, FStatic(classRef, fieldRef)) if (hasNativeGlobalAnnotation(fieldRef.get())):
 				final nativeName = nativeGlobalName(classRef.get(), fieldRef.get());
 				if (nativeName == null) {
 					unsupportedCall(call);
@@ -1644,8 +1786,83 @@ class PhpTypedAstLowerer {
 					mapped(PhpExprStmt(PhpFunctionCall(nativeName, lowerNativeGlobalArguments(fieldRef.get(), arguments))), call, "native-global-call");
 				}
 			case _:
-				unsupportedCall(call);
+				final lowered = lowerApplicationCall(target, arguments);
+				if (lowered == null) {
+					unsupportedCall(call);
+				} else {
+					PhpSemanticCapabilities.requireAdmitted(ApplicationCallStatement);
+					final statement = PhpHaxeTypes.classify(call.t) == HaxeVoid ? PhpExprStmt(lowered) : PhpLocal(unusedLocalName(), lowered);
+					mapped(statement, call, "application-call");
+				}
 		}
+	}
+
+	/**
+		A call of a source-owned method, static or on an object, or null for
+		any other target. Its result can be used as a value or not used at all.
+		Each argument is lowered by the type its parameter declares.
+	**/
+	function lowerApplicationCall(target:TypedExpr, arguments:Array<TypedExpr>):Null<PhpExpr> {
+		return switch (target.expr) {
+			case TField(_, FStatic(classRef, fieldRef)) if (sources.owns(classRef.get().pos)):
+				PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()), lowerArguments(classRef.get(), fieldRef.get(), true, arguments));
+			case TField(receiver, FInstance(classRef, _, fieldRef)) if (sources.owns(classRef.get().pos)):
+				PhpSemanticCapabilities.requireAdmitted(SourceOwnedInstanceCall);
+				PhpMethodCall(lowerObjectValue(receiver), memberName(fieldRef.get()), lowerArguments(classRef.get(), fieldRef.get(), false, arguments));
+			case _: null;
+		}
+	}
+
+	/**
+		The arguments of a call to a source-owned method, each lowered by the
+		type its parameter declares (see lowerParameters), so a null or coerced
+		value is rejected as in any other position of that type.
+	**/
+	function lowerArguments(classType:ClassType, field:ClassField, isStatic:Bool, given:Array<TypedExpr>):Array<PhpExpr> {
+		final arguments = suppliedArguments(classType, field, isStatic, given);
+		final parameters = switch (TypeTools.follow(field.type)) {
+			case TFun(declared, _): declared;
+			case _: [];
+		};
+		return [
+			for (index => argument in arguments) {
+				final type = parameters[index].t;
+				switch (PhpHaxeTypes.classify(type)) {
+					case HaxeString:
+						lowerStringValue(argument);
+					case HaxeNullableString:
+						lowerNullableStringValue(argument);
+					case HaxeInt:
+						lowerIntValue(argument);
+					case HaxeBool:
+						lowerBoolValue(argument);
+					case HaxeStringArray:
+						lowerStringArrayValue(argument);
+					case HaxeOtherType if (PhpHaxeTypes.listElement(type) != null):
+						lowerRecordListValue(argument, type);
+					case HaxeOtherType:
+						lowerRecordValue(argument, recordFields(type, argument.pos), PhpHaxeTypes.recordClassOf(type));
+					case HaxeVoid | HaxeIntArray:
+						unreachableArgument(argument.pos);
+				}
+			}
+		];
+	}
+
+	/** The fields of a record type that checkSignatures has accepted for a parameter, or for the items of a list parameter. **/
+	static function recordFields(type:Null<Type>, position:Position):Array<PhpRecordField> {
+		return switch (type == null ? NotRecord : PhpHaxeTypes.record(type)) {
+			case Record(fields): fields;
+			case RejectedRecord(_, _) | NotRecord:
+				unreachableArgument(position);
+				[];
+		}
+	}
+
+	/** checkSignatures refuses such a parameter before any call is lowered. **/
+	static function unreachableArgument(position:Position):PhpExpr {
+		Context.error("reflaxe.php internal error: a call passes a parameter whose type was not checked", position);
+		return PhpNull;
 	}
 
 	/**
@@ -1786,7 +2003,7 @@ class PhpTypedAstLowerer {
 						lowerIntText(expression, arguments);
 					case TField(receiver, FInstance(classRef, _, fieldRef)) if (isArrayClass(classRef.get()) && fieldRef.get().name == "join"):
 						lowerStringArrayJoin(expression, receiver, arguments);
-					case _: lowerStaticApplicationStringCall(expression, target, arguments);
+					case _: lowerApplicationStringCall(expression, target, arguments);
 				}
 			// `condition ? text : other`, or `if ... else ...` used as a value:
 			// a PHP conditional expression, which like Haxe evaluates the
@@ -2000,7 +2217,7 @@ class PhpTypedAstLowerer {
 		if (overRecords) {
 			PhpSemanticCapabilities.requireAdmitted(ReadOnlyRecordList);
 		}
-		final values = overRecords ? lowerRecordListValue(plan.source, plan.variable.name, plan.source.t) : lowerStringArrayValue(plan.source);
+		final values = overRecords ? lowerRecordListValue(plan.source, plan.source.t) : lowerStringArrayValue(plan.source);
 		final parameter = PhpParameter.named(PhpIdentifier.named(plan.variable.name), overRecords ? PhpArrayType : PhpStringType);
 		final captures = plan.captures.map(variable -> new PhpClosureCapture(PhpIdentifier.named(variable.name)));
 		final body = [PhpReturn(lowerStringValue(plan.body))];
@@ -2101,7 +2318,7 @@ class PhpTypedAstLowerer {
 				PhpBinop(">=", PhpFunctionCall("\\strcmp", [lowerStringValue(left), lowerStringValue(right)]), PhpInt(0));
 			case TBinop(OpEq, left, right): lowerBoolEquality(expression, left, right, true);
 			case TBinop(OpNotEq, left, right): lowerBoolEquality(expression, left, right, false);
-			case TCall(target, arguments): lowerStaticApplicationBoolCall(expression, target, arguments);
+			case TCall(target, arguments): lowerApplicationBoolCall(expression, target, arguments);
 			case TField(receiver, FAnon(fieldRef)) if (PhpHaxeTypes.classify(expression.t) == HaxeBool):
 				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, RecordBool);
 			case TField(receiver, FInstance(classRef, _, fieldRef))
@@ -2123,11 +2340,14 @@ class PhpTypedAstLowerer {
 			PhpSemanticCapabilities.requireAdmitted(BoolEquality);
 			return equality(equal ? "===" : "!==", lowerBoolValue(left), lowerBoolValue(right));
 		}
-		if (isNullableStringLocal(left) && isNullLiteral(right)) {
+		if (isNullLiteral(left) && !isNullLiteral(right)) {
+			return lowerBoolEquality(expression, right, left, equal);
+		}
+		if (PhpHaxeTypes.classify(left.t) == HaxeNullableString && !isNullLiteral(left) && isNullLiteral(right)) {
 			PhpSemanticCapabilities.requireAdmitted(equal ? NullableStringNullEquality : NullableStringNullInequality);
 			return equality(equal ? "===" : "!==", lowerNullableStringValue(left), PhpNull);
 		}
-		Context.error("reflaxe.php equality requires exact Bool operands, exact Int operands for !=, or an exact Null<String> local compared with null",
+		Context.error("reflaxe.php equality requires exact Bool operands, exact Int operands for !=, or a Null<String> value compared with null",
 			expression.pos);
 		return PhpBool(false);
 	}
@@ -2190,27 +2410,26 @@ class PhpTypedAstLowerer {
 			case TLocal(variable) if (PhpHaxeTypes.classify(variable.t) == HaxeNullableString):
 				PhpSemanticCapabilities.requireAdmitted(InitializedNullableStringLocal);
 				PhpVar(variable.name);
-			case TCall(target, arguments): lowerStaticApplicationNullableStringReturnCall(expression, target, arguments);
 			case TMeta(_, inner) | TParenthesis(inner): lowerNullableStringValue(inner);
+			case TIf(condition, thenBranch, elseBranch) if (elseBranch != null):
+				lowerConditional(condition, thenBranch, elseBranch, lowerNullableStringValue);
+			// PHP takes a string where it expects ?string, as Haxe does.
+			case _ if (isExactStringValue(expression)): lowerStringValue(expression);
+			case TCall(target, arguments): lowerApplicationNullableStringCall(expression, target, arguments);
 			case _:
 				Context.error("reflaxe.php nullable String values support only null, String literals, and exact Null<String> locals", expression.pos);
 				PhpNull;
 		}
 	}
 
-	function lowerStaticApplicationNullableStringReturnCall(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>):PhpExpr {
-		return switch (target.expr) {
-			case TField(_, FStatic(classRef, fieldRef))
-				if (sources.owns(classRef.get().pos) && isRequiredNullableStringReturnField(classRef.get(), fieldRef.get())):
-				if (arguments.length != 1) {
-					Context.error("reflaxe.php nullable String return calls require exactly one argument", call.pos);
-				}
-				PhpSemanticCapabilities.requireAdmitted(StaticApplicationNullableStringReturnCall);
-				PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()), arguments.map(lowerNullableStringValue));
-			case _:
-				Context.error("reflaxe.php supports only source-owned nullable String return calls in the admitted semantic slice", call.pos);
-				PhpNull;
+	function lowerApplicationNullableStringCall(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>):PhpExpr {
+		final lowered = PhpHaxeTypes.classify(call.t) == HaxeNullableString ? lowerApplicationCall(target, arguments) : null;
+		if (lowered == null) {
+			Context.error("reflaxe.php supports only source-owned nullable String return calls in the admitted semantic slice", call.pos);
+			return PhpNull;
 		}
+		PhpSemanticCapabilities.requireAdmitted(StaticApplicationNullableStringReturnCall);
+		return lowered;
 	}
 
 	function lowerIntValue(expression:TypedExpr):PhpExpr {
@@ -2277,7 +2496,7 @@ class PhpTypedAstLowerer {
 				} else if (isStdIntDivisionCall(target, arguments)) {
 					lowerTruncatedIntDivision(expression, arguments);
 				} else {
-					lowerStaticApplicationIntCall(expression, target, arguments);
+					lowerApplicationIntCall(expression, target, arguments);
 				}
 			case TMeta(_, inner): lowerIntValue(inner);
 			case TIf(condition, thenBranch, elseBranch) if (elseBranch != null):
@@ -2385,16 +2604,14 @@ class PhpTypedAstLowerer {
 		}
 	}
 
-	function lowerStaticApplicationIntCall(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>):PhpExpr {
-		return switch (target.expr) {
-			case TField(_, FStatic(classRef, fieldRef)) if (sources.owns(classRef.get().pos) && isIntType(call.t)):
-				PhpSemanticCapabilities.requireAdmitted(StaticApplicationCall);
-				PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()),
-					suppliedArguments(classRef.get(), fieldRef.get(), arguments).map(lowerIntValue));
-			case _:
-				Context.error("reflaxe.php supports only source-owned static Int calls in the admitted semantic slice", call.pos);
-				PhpInt(0);
+	function lowerApplicationIntCall(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>):PhpExpr {
+		final lowered = isIntType(call.t) ? lowerApplicationCall(target, arguments) : null;
+		if (lowered == null) {
+			Context.error("reflaxe.php supports only source-owned Int calls in the admitted semantic slice", call.pos);
+			return PhpInt(0);
 		}
+		PhpSemanticCapabilities.requireAdmitted(StaticApplicationCall);
+		return lowered;
 	}
 
 	/**
@@ -2502,7 +2719,7 @@ class PhpTypedAstLowerer {
 		return result >= -2147483648.0 && result <= 2147483647.0;
 	}
 
-	function lowerStaticApplicationStringCall(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>):PhpExpr {
+	function lowerApplicationStringCall(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>):PhpExpr {
 		return switch (target.expr) {
 			// A typed native function that returns String, used as a value:
 			// `"<" + Native.upper(name) + ">"`. The same annotation rules as a
@@ -2530,71 +2747,29 @@ class PhpTypedAstLowerer {
 				}
 				PhpSemanticCapabilities.requireAdmitted(StringClosureInvoke);
 				PhpInvoke(PhpVar(variable.name), arguments.map(lowerStringValue));
-			case TField(_, FStatic(classRef, fieldRef)) if (sources.owns(classRef.get().pos)
-				&& PhpHaxeTypes.classify(call.t) == HaxeString):
-				PhpSemanticCapabilities.requireAdmitted(StaticApplicationStringCall);
-				PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()),
-					lowerStaticStringCallArguments(call, classRef.get(), fieldRef.get(), arguments));
-			case TField(receiver, FInstance(classRef, _, fieldRef)) if (sources.owns(classRef.get().pos)
-				&& PhpHaxeTypes.classify(call.t) == HaxeString):
-				PhpSemanticCapabilities.requireAdmitted(SourceOwnedStringInstanceCall);
-				PhpMethodCall(lowerObjectValue(receiver), memberName(fieldRef.get()), arguments.map(lowerStringValue));
 			case _:
-				Context.error("reflaxe.php supports only source-owned static String calls in the admitted semantic slice", call.pos);
-				PhpString("");
-		}
-	}
-
-	/**
-		The arguments of a call to a source-owned static String method, each
-		lowered by the type its parameter declares (see
-		lowerStaticStringMethodParameters), so a null or coerced value is
-		rejected as in any other position of that type.
-	**/
-	function lowerStaticStringCallArguments(call:TypedExpr, classType:ClassType, field:ClassField, given:Array<TypedExpr>):Array<PhpExpr> {
-		final arguments = suppliedArguments(classType, field, given);
-		final parameters = switch (TypeTools.follow(field.type)) {
-			case TFun(declared, _): declared;
-			case _: [];
-		};
-		if (parameters.length < arguments.length) {
-			Context.error("reflaxe.php static String calls require one argument for each declared parameter", call.pos);
-			return [];
-		}
-		return [
-			for (index in 0...arguments.length)
-				switch (PhpHaxeTypes.classify(parameters[index].t)) {
-					case HaxeString:
-						lowerStringValue(arguments[index]);
-					case HaxeInt:
-						lowerIntValue(arguments[index]);
-					case HaxeBool:
-						lowerBoolValue(arguments[index]);
-					case HaxeStringArray:
-						lowerStringArrayValue(arguments[index]);
-					case HaxeOtherType if (PhpHaxeTypes.listElement(parameters[index].t) != null):
-						lowerRecordListValue(arguments[index], parameters[index].name, parameters[index].t);
-					case HaxeOtherType:
-						lowerRecordValue(arguments[index], requireRecordParameter(parameters[index].name, parameters[index].t, arguments[index].pos),
-							PhpHaxeTypes.recordClassOf(parameters[index].t));
-					case HaxeVoid | HaxeNullableString | HaxeIntArray:
-						Context.error(STATIC_STRING_PARAMETERS, arguments[index].pos);
-						PhpNull;
+				final lowered = PhpHaxeTypes.classify(call.t) == HaxeString ? lowerApplicationCall(target, arguments) : null;
+				if (lowered == null) {
+					Context.error(PhpHaxeTypes.classify(call.t) == HaxeNullableString ? "reflaxe.php needs a String here, and this call returns Null<String>, which can be null; return a String from the method, or take Null<String> here" : "reflaxe.php supports only source-owned String calls in the admitted semantic slice",
+						call.pos);
+					PhpString("");
+				} else {
+					PhpSemanticCapabilities.requireAdmitted(StaticApplicationStringCall);
+					lowered;
 				}
-		];
+		}
 	}
 
 	/**
-		A list-of-records argument for the parameter `name` of type `type`:
-		an array literal whose items are record values (each lowered as a
+		A list-of-records argument for a parameter of type `type`: an array literal whose items are record values (each lowered as a
 		record argument is, see lowerRecordValue), or a list-of-records
 		parameter whose records have exactly the same fields. The literal
 		becomes a PHP list literal in the same order, so PHP evaluates the
 		items in the order Haxe does.
 	**/
-	function lowerRecordListValue(expression:TypedExpr, name:String, type:Type):PhpExpr {
-		final fields = requireRecordListParameter(name, type, expression.pos);
+	function lowerRecordListValue(expression:TypedExpr, type:Type):PhpExpr {
 		final element = PhpHaxeTypes.listElement(type);
+		final fields = recordFields(element, expression.pos);
 		final recordClass = element == null ? null : PhpHaxeTypes.recordClassOf(element);
 		return switch (expression.expr) {
 			case TArrayDecl(values):
@@ -2615,7 +2790,7 @@ class PhpTypedAstLowerer {
 							expression.pos);
 						PhpNull;
 				}
-			case TMeta(_, inner) | TParenthesis(inner): lowerRecordListValue(inner, name, type);
+			case TMeta(_, inner) | TParenthesis(inner): lowerRecordListValue(inner, type);
 			case _:
 				Context.error("reflaxe.php supports only an array literal of records or a list-of-records parameter as a list of records", expression.pos);
 				PhpNull;
@@ -3023,76 +3198,14 @@ class PhpTypedAstLowerer {
 		return classType.pack.join(".") == "haxe" && classType.name == "Exception";
 	}
 
-	function lowerStaticApplicationBoolCall(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>):PhpExpr {
-		return switch (target.expr) {
-			case TField(_, FStatic(classRef, fieldRef)) if (sources.owns(classRef.get().pos) && PhpHaxeTypes.classify(call.t) == HaxeBool):
-				final supplied = suppliedArguments(classRef.get(), fieldRef.get(), arguments);
-				if (isRequiredNullableStringBoolField(classRef.get(), fieldRef.get())) {
-					if (arguments.length != 1) {
-						Context.error("reflaxe.php nullable String Bool calls require exactly one argument", call.pos);
-					}
-					PhpSemanticCapabilities.requireAdmitted(StaticApplicationNullableStringCall);
-					PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()), arguments.map(lowerNullableStringValue));
-				} else if (isRequiredBoolField(classRef.get(), fieldRef.get(), HaxeInt)) {
-					PhpSemanticCapabilities.requireAdmitted(StaticApplicationIntPredicateCall);
-					PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()), supplied.map(lowerIntValue));
-				} else if (isRequiredBoolField(classRef.get(), fieldRef.get(), HaxeString)) {
-					PhpSemanticCapabilities.requireAdmitted(StaticApplicationStringPredicateCall);
-					PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()), supplied.map(lowerStringValue));
-				} else {
-					PhpSemanticCapabilities.requireAdmitted(StaticApplicationBoolCall);
-					PhpStaticCall(staticTarget(classRef.get()), memberName(fieldRef.get()), supplied.map(lowerBoolValue));
-				}
-			case _:
-				Context.error("reflaxe.php supports only source-owned static Bool calls in the admitted semantic slice", call.pos);
-				PhpBool(false);
+	function lowerApplicationBoolCall(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>):PhpExpr {
+		final lowered = PhpHaxeTypes.classify(call.t) == HaxeBool ? lowerApplicationCall(target, arguments) : null;
+		if (lowered == null) {
+			Context.error("reflaxe.php supports only source-owned Bool calls in the admitted semantic slice", call.pos);
+			return PhpBool(false);
 		}
-	}
-
-	static function hasRequiredNullableStringParameter(functionData:ClassFuncData):Bool {
-		return functionData.args.length == 1 && PhpHaxeTypes.classify(functionData.args[0].type) == HaxeNullableString;
-	}
-
-	static function hasRequiredParameters(functionData:ClassFuncData, haxeType:PhpHaxeType):Bool {
-		if (functionData.args.length == 0) {
-			return false;
-		}
-		for (argument in functionData.args) {
-			if (PhpHaxeTypes.classify(argument.type) != haxeType) {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	static function isRequiredNullableStringBoolField(classType:ClassType, field:ClassField):Bool {
-		final functionData = field.findFuncData(classType, true);
-		return functionData != null
-			&& PhpHaxeTypes.classify(functionData.ret) == HaxeBool
-			&& hasRequiredNullableStringParameter(functionData);
-	}
-
-	/** True when a static Bool method takes one or more required parameters of the given type. **/
-	static function isRequiredBoolField(classType:ClassType, field:ClassField, parameterType:PhpHaxeType):Bool {
-		final functionData = field.findFuncData(classType, true);
-		return functionData != null
-			&& PhpHaxeTypes.classify(functionData.ret) == HaxeBool
-			&& hasRequiredParameters(functionData, parameterType);
-	}
-
-	static function isRequiredNullableStringReturnField(classType:ClassType, field:ClassField):Bool {
-		final functionData = field.findFuncData(classType, true);
-		return functionData != null
-			&& PhpHaxeTypes.classify(functionData.ret) == HaxeNullableString
-			&& hasRequiredNullableStringParameter(functionData);
-	}
-
-	static function isNullableStringLocal(expression:TypedExpr):Bool {
-		return switch (expression.expr) {
-			case TLocal(variable): PhpHaxeTypes.classify(variable.t) == HaxeNullableString;
-			case TMeta(_, inner) | TParenthesis(inner): isNullableStringLocal(inner);
-			case _: false;
-		}
+		PhpSemanticCapabilities.requireAdmitted(StaticApplicationBoolCall);
+		return lowered;
 	}
 
 	static function isNullLiteral(expression:TypedExpr):Bool {
@@ -3214,7 +3327,8 @@ class PhpTypedAstLowerer {
 	}
 
 	function unsupportedCall(expression:TypedExpr):PhpStmt {
-		Context.error("reflaxe.php tracer supports only Sys.println or a typed @:phpGlobalFunction extern call with String or Int arguments", expression.pos);
+		Context.error("reflaxe.php tracer supports a call as a statement only for a method of the program, Sys.println, or a typed @:phpGlobalFunction extern call with String or Int arguments",
+			expression.pos);
 		return PhpReturnVoid;
 	}
 

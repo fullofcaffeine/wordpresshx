@@ -6,7 +6,6 @@ import haxe.io.Path;
 import haxe.macro.Context;
 import haxe.macro.Expr.Position;
 import haxe.macro.Type;
-import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
 import reflaxe.GenericCompiler;
 import reflaxe.data.ClassFuncData;
@@ -18,8 +17,6 @@ import reflaxe.php.compiler.PhpArtifactManifestWriter.PhpCompilationArtifactKind
 import reflaxe.php.compiler.PhpArtifactManifestWriter.PhpCompilationArtifactRecord;
 import reflaxe.php.compiler.PhpGeneratedOutputOwner.PhpOwnedGeneratedFile;
 import reflaxe.php.compiler.PhpHaxeTypes.PhpEnumAbstract;
-import reflaxe.php.compiler.PhpHaxeTypes.PhpHaxeType;
-import reflaxe.php.compiler.PhpHaxeTypes.PhpRecordType;
 import reflaxe.php.compiler.PhpModulePlan.PhpModuleNode;
 import reflaxe.php.ir.PhpClass;
 import reflaxe.php.ir.PhpDeclaration;
@@ -104,24 +101,22 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 				case _:
 			}
 		}
-		rejectRecordParameterClasses(moduleTypes);
+		// Every signature first, so that one reflaxe.php does not accept is
+		// reported at its declaration, not at a call in a class lowered earlier.
 		for (moduleType in moduleTypes) {
 			switch (moduleType) {
-				case TClassDecl(classRef):
-					final classType = classRef.get();
-					if (sources.owns(classType.pos)) {
-						if (!PhpHaxeTypes.isRecordClass(classType) && PhpHaxeTypes.enumImplementation(classType).match(NotEnumAbstract)) {
-							// A record class has no PHP class: each use lowers its values
-							// to PHP arrays (PhpTypedAstLowerer.lowerRecordValue). Nor has a
-							// closed enum abstract, whose constants and inline methods Haxe
-							// has inlined (PhpTypedAstLowerer.lowerEnumValue); an open one
-							// was refused above. Reflaxe
-							// later compiles exactly the classes for which
-							// shouldGenerateClass is true; extern classes are checked but
-							// never emitted.
-							lowerer.lowerClass(classType, shouldGenerateClass(classType));
-						}
-					}
+				case TClassDecl(classRef) if (hasPhpClass(classRef.get())):
+					lowerer.checkSignatures(classRef.get());
+				case _:
+			}
+		}
+		for (moduleType in moduleTypes) {
+			switch (moduleType) {
+				case TClassDecl(classRef) if (hasPhpClass(classRef.get())):
+					// Reflaxe later compiles exactly the classes for which
+					// shouldGenerateClass is true; extern classes are checked but
+					// never emitted.
+					lowerer.lowerClass(classRef.get(), shouldGenerateClass(classRef.get()));
 				case TEnumDecl(enumRef):
 					final enumType = enumRef.get();
 					if (sources.owns(enumType.pos)) {
@@ -133,35 +128,15 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 	}
 
 	/**
-		Reports each `@:structInit` class that a method takes as a parameter
-		but that is not a record class, at the declaration that breaks the
-		record class rules, before any class is lowered: such a parameter can
-		only be a record, so the reason is more useful than the error an
-		ordinary class would get. Other `@:structInit` classes that break the
-		rules stay ordinary classes, lowered as before.
+		Whether a class is lowered as a class. A record class is not: each use
+		lowers its values to PHP arrays (PhpTypedAstLowerer.lowerRecordValue).
+		Nor is a closed enum abstract, whose constants and inline methods Haxe
+		has inlined (PhpTypedAstLowerer.lowerEnumValue).
 	**/
-	function rejectRecordParameterClasses(moduleTypes:Array<ModuleType>):Void {
-		for (moduleType in moduleTypes) {
-			switch (moduleType) {
-				case TClassDecl(classRef) if (sources.owns(classRef.get().pos)):
-					final owner = classRef.get();
-					for (field in owner.fields.get().concat(owner.statics.get())) {
-						switch (TypeTools.follow(field.type)) {
-							case TFun(arguments, _):
-								for (argument in arguments) {
-									switch (PhpHaxeTypes.record(argument.t)) {
-										case RejectedRecord(reason, position) if (PhpHaxeTypes.isStructInitInstance(argument.t)):
-											Context.error("reflaxe.php cannot take " + argument.name + " as a record parameter: " + reason,
-												position == null ? field.pos : position);
-										case _:
-									}
-								}
-							case _:
-						}
-					}
-				case _:
-			}
-		}
+	function hasPhpClass(classType:ClassType):Bool {
+		return sources.owns(classType.pos)
+			&& !PhpHaxeTypes.isRecordClass(classType)
+			&& PhpHaxeTypes.enumImplementation(classType).match(NotEnumAbstract);
 	}
 
 	override public function onCompileStart():Void {
