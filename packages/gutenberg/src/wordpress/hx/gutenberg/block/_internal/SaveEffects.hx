@@ -316,7 +316,7 @@ class SaveEffects {
 		switch typed.expr {
 			case TField(_, FStatic(owner, field)) if (owner.get().isExtern || field.get().isExtern):
 				fail(code(role),
-					'The ${noun} `${path(owner.get())}.${field.get().name}`${of} is an extern function, whose code the compiler cannot see. Fix: Write it as a Haxe function.',
+					'The ${noun} `${path(owner.get())}.${field.get().name}`${of} is an extern function, whose code the compiler cannot see. Fix: Write the ${noun} as a Haxe function.',
 					expression.pos);
 			case TField(_, FStatic(owner, field)):
 				final name = '${path(owner.get())}.${field.get().name}';
@@ -391,7 +391,8 @@ class SaveEffects {
 				case StaticFunction(owner, field):
 					final body = field.get().expr();
 					if (body == null) {
-						fail(code(root.role), '${root.label} has no code that the compiler can see. ${reason(root.role)} Fix: Write it as a Haxe function.',
+						fail(code(root.role),
+							'${root.label} has no code that the compiler can see. ${reason(root.role)} Fix: Write the ${callback(root.role)} as a Haxe function.',
 							field.get().pos);
 					} else {
 						walkFunction(body, false, owner.get(), [], []);
