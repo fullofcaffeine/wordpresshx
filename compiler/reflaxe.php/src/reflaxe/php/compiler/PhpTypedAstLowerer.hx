@@ -9,12 +9,12 @@ import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
 import reflaxe.data.ClassFuncData;
+import reflaxe.php.compiler.PhpForLoopShape.PhpForLoop;
 import reflaxe.php.compiler.PhpHaxeTypes.PhpEnumAbstract;
 import reflaxe.php.compiler.PhpHaxeTypes.PhpHaxeType;
 import reflaxe.php.compiler.PhpHaxeTypes.PhpRecordField;
 import reflaxe.php.compiler.PhpHaxeTypes.PhpRecordFieldType;
 import reflaxe.php.compiler.PhpHaxeTypes.PhpRecordType;
-import reflaxe.php.compiler.PhpRangeLoopShape.PhpRangeLoop;
 import reflaxe.php.compiler.PhpSemanticCapabilities.PhpSemanticCapabilityId;
 import reflaxe.php.ir.PhpArrayEntry;
 import reflaxe.php.ir.PhpClass;
@@ -114,7 +114,7 @@ class PhpTypedAstLowerer {
 	var changedLocals:Map<Int, Bool>;
 
 	// The PHP value of each local Haxe's typer makes itself, all of them named
-	// "`" (see HAXE_LOCAL), such as the subject of a switch.
+	// "`" (see PhpForLoopShape), such as the subject of a switch.
 	var haxeLocals:Map<Int, PhpExpr>;
 
 	// The value of each `count++` in the expression being lowered, by local id.
@@ -970,10 +970,8 @@ class PhpTypedAstLowerer {
 				});
 			case TVar(variable, initialValue):
 				if (initialValue == null) {
-					reserveMethodLocalName(variable.name, expression);
-					Context.error("reflaxe.php local bindings require an initial value", expression.pos);
-					[];
-				} else if (variable.name == HAXE_LOCAL) {
+					lowerLocalWithoutValue(expression, variable);
+				} else if (variable.name == PhpForLoopShape.HAXE_LOCAL) {
 					lowerSwitchSubject(variable, initialValue);
 				} else if (PhpHaxeTypes.classify(variable.t) == HaxeIntArray && needsStatements(initialValue)) {
 					// The bounds checks know one length for each array, and each branch could give another.
@@ -989,16 +987,9 @@ class PhpTypedAstLowerer {
 			case TSwitch(subject, cases, defaultBody):
 				lowerSwitch(expression, subject, cases, defaultBody, lowerBody);
 			case TWhile(condition, body, true):
-				PhpSemanticCapabilities.requireAdmitted(WhileLoop);
-				rejectChangedValues(condition);
-				final loweredCondition = lowerCondition(condition);
-				[
-					mapped(PhpWhile(loweredCondition.expression, lowerBody(body)), expression,
-						StringTools.startsWith(loweredCondition.mappingKind, "if-int") ? "while-int" : "while-bool")
-				];
-			case TWhile(_, _, false):
-				Context.error("reflaxe.php does not yet support do-while loops", expression.pos);
-				[];
+				lowerWhile(expression, condition, body);
+			case TWhile(condition, body, false):
+				lowerDoWhile(expression, condition, body);
 			// A switch becomes if and elseif, so PHP's break and continue always
 			// belong to the loop, as Haxe's do.
 			case TBreak: [mapped(PhpBreak, expression, "break")];
@@ -1086,17 +1077,17 @@ class PhpTypedAstLowerer {
 		}, null, true);
 	}
 
-	/** The name Haxe's typer gives each local it makes itself, which source code cannot write. **/
-	static inline final HAXE_LOCAL = "`";
-
 	/** The statements of a block. A `for` loop is one, too: Haxe's typer has already made it a while loop with a counter. **/
 	function lowerBlock(block:TypedExpr, expressions:Array<TypedExpr>, allowDirectArrayMutation:Bool):Array<PhpStmt> {
-		final range = PhpRangeLoopShape.analyze(expressions, HAXE_LOCAL);
-		if (range != null) {
-			return lowerRangeLoop(block, range);
+		final loop = PhpForLoopShape.analyze(expressions);
+		if (loop != null) {
+			return switch (loop.source) {
+				case OverRange(start, end): lowerRangeLoop(block, loop, start, end);
+				case OverList(list): lowerListLoop(block, loop, list);
+			}
 		}
-		if (PhpRangeLoopShape.isLoop(expressions, HAXE_LOCAL)) {
-			Context.error("reflaxe.php supports a for loop only over a range of Int, such as for (index in 0...count); over a list of strings, join a comprehension, such as [for (name in names) \"- \" + name].join(\", \")",
+		if (PhpForLoopShape.isLoop(expressions)) {
+			Context.error("reflaxe.php supports a for loop only over a range of Int, such as for (index in 0...count), or over the elements of a list, such as for (name in names); to number the elements, count in a local of its own, such as var index = 0; for (name in names) { index++; }",
 				block.pos);
 		}
 		final statements:Array<PhpStmt> = [];
@@ -1145,26 +1136,191 @@ class PhpTypedAstLowerer {
 		index stops at the end, which is an Int, so `++` never passes the
 		largest Int and needs no overflow check.
 	**/
-	function lowerRangeLoop(expression:TypedExpr, loop:PhpRangeLoop):Array<PhpStmt> {
+	function lowerRangeLoop(expression:TypedExpr, loop:PhpForLoop, rangeStart:TypedExpr, rangeEnd:TypedExpr):Array<PhpStmt> {
 		PhpSemanticCapabilities.requireAdmitted(RangeLoop);
-		rejectChangedValues(loop.start);
-		rejectChangedValues(loop.end);
+		rejectChangedValues(rangeStart);
+		rejectChangedValues(rangeEnd);
 		final before:Array<PhpStmt> = [];
 		final hoisted = (value:TypedExpr, suffix:String) -> {
-			final name = compilerLocalName(loop.index.name == "_" ? suffix : loop.index.name + "_" + suffix);
+			final name = compilerLocalName(loop.variable.name == "_" ? suffix : loop.variable.name + "_" + suffix);
 			before.push(mapped(PhpLocal(name, lowerIntValue(withoutParentheses(value))), value, "range-" + suffix));
 			PhpVar(name);
 		};
-		final endStays = isUnchangedDuring(loop.end, loop.body);
+		final endStays = isUnchangedDuring(rangeEnd, loop.body);
 		final start = !endStays
-			&& PhpRangeLoopShape.callsCode(loop.start)
-			&& PhpRangeLoopShape.callsCode(loop.end) ? hoisted(loop.start, "start") : lowerIntValue(withoutParentheses(loop.start));
-		final end = endStays ? lowerIntValue(withoutParentheses(loop.end)) : hoisted(loop.end, "end");
-		reserveMethodLocalName(loop.index.name, expression);
-		final index = PhpVar(loop.index.name);
+			&& PhpForLoopShape.callsCode(rangeStart)
+			&& PhpForLoopShape.callsCode(rangeEnd) ? hoisted(rangeStart, "start") : lowerIntValue(withoutParentheses(rangeStart));
+		final end = endStays ? lowerIntValue(withoutParentheses(rangeEnd)) : hoisted(rangeEnd, "end");
+		final name = loopVariableName(expression, loop, "index");
+		final index = PhpVar(name);
 		final body = lowerBody(loop.body);
 		before.push(mapped(PhpFor(PhpAssignExpr(index, start), PhpBinop("<", index, end), PhpPreIncrement(index), body), expression, "for-range"));
 		return before;
+	}
+
+	/**
+		`for (item in list) body` as a PHP `foreach`. Both evaluate the list
+		once. Haxe then reads the array on each pass, so it sees an element
+		that the body adds or replaces, while PHP goes over the list as it was
+		at the start. The two agree because no loop's body can change an array:
+		an Array<String> and a list of records never change, and lowerBody
+		refuses a change of an Array<Int>. Code that admits such a change must
+		give this loop a counter instead.
+	**/
+	function lowerListLoop(expression:TypedExpr, loop:PhpForLoop, list:TypedExpr):Array<PhpStmt> {
+		PhpSemanticCapabilities.requireAdmitted(ListLoop);
+		rejectChangedValues(list);
+		rejectLiteralChangedDuring(list, loop.body);
+		final items = lowerList(list);
+		final name = loopVariableName(expression, loop, "item");
+		return [mapped(PhpForeach(items, name, lowerBody(loop.body)), expression, "for-list")];
+	}
+
+	/**
+		Refuses a loop over an array literal whose body changes a local that an
+		element reads. Haxe evaluates the elements first, but its optimizer may
+		write such a loop out as `item = first; body; item = second; body;`,
+		where the second element sees the change. The same code then has two
+		results in Haxe itself.
+	**/
+	static function rejectLiteralChangedDuring(list:TypedExpr, body:TypedExpr):Void {
+		switch (withoutParentheses(list).expr) {
+			case TArrayDecl(_):
+				function visit(value:TypedExpr):Void {
+					switch (value.expr) {
+						case TLocal(variable) if (changes(body, variable)):
+							Context.error("reflaxe.php cannot loop over an array literal that reads "
+								+ variable.name
+								+ ", because the loop changes it; give the value to a final local of its own before the loop and write that in the literal",
+								value.pos);
+						case _:
+					}
+					TypedExprTools.iter(value, visit);
+				}
+				visit(list);
+			case _:
+		}
+	}
+
+	/**
+		The PHP variable of a loop's variable. By convention `_` is a variable
+		that nothing reads, and loops inside each other may all use it; the
+		inner one then gets a name of its own, so that it does not change the
+		outer loop's.
+	**/
+	function loopVariableName(expression:TypedExpr, loop:PhpForLoop, unread:String):String {
+		final name = loop.variable.name;
+		if (name == "_" && methodLocalNames.exists(name) && countReads(loop.body, loop.variable) == 0) {
+			return compilerLocalName(unread);
+		}
+		reserveMethodLocalName(name, expression);
+		return name;
+	}
+
+	static inline final LOOP_LIST = "reflaxe.php supports a loop over a list only when it is a list of String, Int or records with final fields, or an array literal of Bool; it cannot loop over a literal of records, or one with a type of its own such as ([1] : Array<Int>), that is written in the loop, so take the list as a parameter and give the literal to the call";
+
+	/** The PHP array a loop goes over: the elements of an Array<String>, a list of records, an Array<Int> or an array literal of Bool. **/
+	function lowerList(list:TypedExpr):PhpExpr {
+		final element = PhpHaxeTypes.listElement(list.t);
+		return switch (PhpHaxeTypes.classify(list.t)) {
+			case HaxeStringArray: lowerStringArrayValue(list);
+			case HaxeIntArray: lowerIntArrayValue(list);
+			// Haxe converts a literal whose type is given, `([{name: "a"}] : Array<Item>)`, and reflaxe.php reads no converted list.
+			case _ if (element != null
+				&& PhpHaxeTypes.record(element).match(Record(_))
+				&& !withoutParentheses(list).expr.match(TCast(_, _))):
+				PhpSemanticCapabilities.requireAdmitted(ReadOnlyRecordList);
+				lowerRecordListValue(list, list.t);
+			case _:
+				switch (withoutParentheses(list).expr) {
+					case TArrayDecl(values) if (element != null && PhpHaxeTypes.classify(element) == HaxeBool):
+						listLiteral(values, lowerBoolValue);
+					case _:
+						Context.error(LOOP_LIST, list.pos);
+						PhpLongArray([]);
+				}
+		}
+	}
+
+	function lowerIntArrayValue(list:TypedExpr):PhpExpr {
+		return switch (withoutParentheses(list).expr) {
+			case TArrayDecl(values):
+				PhpSemanticCapabilities.requireAdmitted(IntArrayLiteral);
+				listLiteral(values, lowerIntValue);
+			case TLocal(variable) if (intArrayLengths.exists(variable.id)): PhpVar(variable.name);
+			case _:
+				Context.error("reflaxe.php supports a loop over an Array<Int> only when it is an array literal without a type of its own, or a local whose value is one",
+					list.pos);
+				PhpLongArray([]);
+		}
+	}
+
+	static function listLiteral(values:Array<TypedExpr>, lower:TypedExpr->PhpExpr):PhpExpr {
+		return PhpLongArray(values.map(value -> {key: null, value: lower(value)}));
+	}
+
+	/**
+		A while loop. A `count--` in its condition runs before each pass, also
+		after a `continue`, so the loop becomes `while ( true )` with the
+		change and the test at its start.
+	**/
+	function lowerWhile(expression:TypedExpr, condition:TypedExpr, body:TypedExpr):Array<PhpStmt> {
+		PhpSemanticCapabilities.requireAdmitted(WhileLoop);
+		final ordered = orderChanges(condition, () -> lowerCondition(condition), true);
+		final test = ordered.value.expression;
+		final statements = lowerBody(body);
+		final kind = StringTools.startsWith(ordered.value.mappingKind, "if-int") ? "while-int" : "while-bool";
+		if (ordered.before.length == 0) {
+			return [mapped(PhpWhile(test, statements), expression, kind)];
+		}
+		final end = mapped(PhpIf(negated(test), [PhpBreak]), condition, "while-end");
+		return [
+			mapped(PhpWhile(PhpBool(true), ordered.before.concat([end]).concat(statements)), expression, kind)
+		];
+	}
+
+	/**
+		A do-while loop, as PHP's own. A `count--` in its condition becomes the
+		last statement of the body, which a `continue` would skip in PHP but
+		not in Haxe, so the two together are refused.
+	**/
+	function lowerDoWhile(expression:TypedExpr, condition:TypedExpr, body:TypedExpr):Array<PhpStmt> {
+		PhpSemanticCapabilities.requireAdmitted(DoWhileLoop);
+		final statements = lowerBody(body);
+		final ordered = orderChanges(condition, () -> lowerCondition(condition), true);
+		if (ordered.before.length > 0 && continues(body)) {
+			Context.error("reflaxe.php supports ++ and -- in the condition of a do-while loop only when its body has no continue; put the code that continue skips into an if instead",
+				condition.pos);
+		}
+		return [
+			mapped(PhpDoWhile(statements.concat(ordered.before), ordered.value.expression), expression, "do-while")
+		];
+	}
+
+	/** Whether a loop's body has a `continue` of that loop, not of a loop inside it. **/
+	static function continues(body:TypedExpr):Bool {
+		return switch (body.expr) {
+			case TContinue: true;
+			case TWhile(_, _, _) | TFor(_, _, _) | TFunction(_): false;
+			case _:
+				var found = false;
+				TypedExprTools.iter(body, child -> found = found || continues(child));
+				found;
+		}
+	}
+
+	/** The opposite of a condition. Its operands are Int, Bool, String or null, never a Float, whose NaN is neither less nor more. **/
+	static function negated(condition:PhpExpr):PhpExpr {
+		return switch (condition) {
+			case PhpBinop("<", left, right): PhpBinop(">=", left, right);
+			case PhpBinop("<=", left, right): PhpBinop(">", left, right);
+			case PhpBinop(">", left, right): PhpBinop("<=", left, right);
+			case PhpBinop(">=", left, right): PhpBinop("<", left, right);
+			case PhpBinop("===", left, right): PhpBinop("!==", left, right);
+			case PhpBinop("!==", left, right): PhpBinop("===", left, right);
+			case PhpNot(inner): inner;
+			case _: PhpNot(condition);
+		}
 	}
 
 	/** Whether the end of a range may stay in the loop's condition: a constant, a local the body does not change, or a record's field. **/
@@ -1322,6 +1478,13 @@ class PhpTypedAstLowerer {
 				for (handler in catches) {
 					methodNames.set(handler.v.name, true);
 				}
+			case TBlock(statements):
+				for (index => statement in statements) {
+					switch (withoutParentheses(statement).expr) {
+						case TVar(variable, null): requireValueBeforeLeaving(variable, statements.slice(index + 1));
+						case _:
+					}
+				}
 			case _:
 		}
 		final changed = changedLocal(expression);
@@ -1443,12 +1606,12 @@ class PhpTypedAstLowerer {
 		return {before: before, value: lowered, after: after};
 	}
 
-	/** Refuses `++` and `--` in the condition of a while loop, which runs before each pass, and in the ends of a range. **/
+	/** Refuses `++` and `--` in the head of a for loop. **/
 	static function rejectChangedValues(value:TypedExpr):Void {
 		visitChanges(value, true,
 			(change, _, _, _,
 					_) ->
-					Context.error("reflaxe.php does not support ++ and -- in the head of a loop; write the change as a statement of its own, inside the loop's body or before the loop, such as while (count > 0) { count--; }",
+					Context.error("reflaxe.php does not support ++ and -- in the head of a for loop; give the value to a local before the loop, such as final last = count++; for (index in 0...last)",
 					change.pos));
 	}
 
@@ -1460,7 +1623,7 @@ class PhpTypedAstLowerer {
 				final variable = changedLocal(value);
 				if (variable == null) {
 					visitChanges(target, always, visit);
-				} else if (variable.name != HAXE_LOCAL) {
+				} else if (variable.name != PhpForLoopShape.HAXE_LOCAL) {
 					visit(value, variable, operation, postfix, always);
 				}
 			case TBinop(OpBoolAnd | OpBoolOr, left, right):
@@ -1506,6 +1669,91 @@ class PhpTypedAstLowerer {
 				Context.error("reflaxe.php supports compound assignment only as +=, -=, *= and %= on an Int local or a proven Array<Int> index, and as += on a String local",
 					expression.pos);
 				PhpReturnVoid;
+		}
+	}
+
+	/**
+		`var size:Int;`, which gets its value later. PHP has no declaration to
+		write. Haxe refuses code that may read the local before it has a value,
+		except after a do-while loop that is left early, which
+		`requireValueBeforeLeaving` refuses. So the PHP variable is always
+		assigned first.
+	**/
+	function lowerLocalWithoutValue(expression:TypedExpr, variable:TVar):Array<PhpStmt> {
+		PhpSemanticCapabilities.requireAdmitted(LocalAssignedLater);
+		reserveMethodLocalName(variable.name, expression);
+		// For a closure, Haxe only warns that the local might have no value yet.
+		changedLocals.set(variable.id, true);
+		if (!PhpHaxeTypes.classify(variable.t).match(HaxeInt | HaxeString | HaxeBool)) {
+			Context.error("reflaxe.php supports a local without a value only as an Int, String or Bool; give "
+				+ variable.name
+				+ " its value where it is declared",
+				expression.pos);
+		}
+		return [];
+	}
+
+	/**
+		Refuses a `break` or `continue` of a do-while loop that is reached
+		before `variable` surely has a value. Haxe takes every local for
+		assigned from there on, so code after the loop, or its condition, could
+		read null in Haxe and, in PHP, no value or that of an earlier pass.
+		`code` is the rest of the block that declares the local.
+	**/
+	static function requireValueBeforeLeaving(variable:TVar, code:Array<TypedExpr>):Void {
+		var assigned = false;
+		for (statement in code) {
+			assigned = assigns(statement, variable, assigned, false);
+		}
+	}
+
+	/** Whether `variable` surely has a value after `code`. `inDoWhile` is true when a `break` here leaves a do-while loop in the local's scope. **/
+	static function assigns(code:TypedExpr, variable:TVar, assigned:Bool, inDoWhile:Bool):Bool {
+		if (assigned) {
+			return true;
+		}
+		final next = (child:TypedExpr) -> assigns(child, variable, assigned, inDoWhile);
+		switch (code.expr) {
+			case TBreak | TContinue:
+				if (inDoWhile) {
+					Context.error("reflaxe.php cannot leave a pass of a do-while loop here, because "
+						+ variable.name
+						+ " may have no value yet; give it one where it is declared",
+						code.pos);
+				}
+				return true;
+			case TIf(condition, whenTrue, whenFalse):
+				assigned = next(condition);
+				final first = next(whenTrue);
+				final second = whenFalse == null ? assigned : next(whenFalse);
+				return first && second;
+			case TSwitch(subject, cases, fallback):
+				assigned = next(subject);
+				var all = fallback == null ? assigned || isExhaustive(subject) : next(fallback);
+				for (branch in cases) {
+					all = next(branch.expr) && all;
+				}
+				return all;
+			case TTry(body, catches):
+				var all = next(body);
+				for (handler in catches) {
+					all = next(handler.expr) && all;
+				}
+				return all;
+			case TWhile(condition, body, true):
+				assigned = next(condition);
+				assigns(body, variable, assigned, false);
+				return assigned;
+			case TWhile(condition, body, false):
+				assigned = assigns(body, variable, assigned, true);
+				return next(condition);
+			case TFunction(_):
+				// A closure cannot read a local that gets its value later.
+				return assigned;
+			case _:
+				TypedExprTools.iter(code, child -> assigned = next(child));
+				final changed = changedLocal(code);
+				return assigned || (changed != null && changed.id == variable.id) || code.expr.match(TReturn(_) | TThrow(_));
 		}
 	}
 
@@ -1631,7 +1879,7 @@ class PhpTypedAstLowerer {
 	/** Emits one straight-line pop and reduces the exact local array length used by later bounds checks. */
 	function lowerIntArrayPop(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>, allowDirectArrayMutation:Bool):PhpStmt {
 		if (!allowDirectArrayMutation) {
-			Context.error("reflaxe.php Array<Int>.pop is admitted only as a direct straight-line statement", call.pos);
+			Context.error("reflaxe.php Array<Int>.pop is admitted only as a direct straight-line statement, not in a branch or a loop", call.pos);
 		}
 		if (arguments.length != 0) {
 			Context.error("reflaxe.php Array<Int>.pop does not accept arguments", call.pos);
@@ -1660,7 +1908,7 @@ class PhpTypedAstLowerer {
 	/** Emits one straight-line append and advances the exact local array length used by later bounds checks. */
 	function lowerIntArrayPush(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>, allowDirectArrayMutation:Bool):PhpStmt {
 		if (!allowDirectArrayMutation) {
-			Context.error("reflaxe.php Array<Int>.push is admitted only as a direct straight-line statement", call.pos);
+			Context.error("reflaxe.php Array<Int>.push is admitted only as a direct straight-line statement, not in a branch or a loop", call.pos);
 		}
 		if (arguments.length != 1) {
 			Context.error("reflaxe.php Array<Int>.push requires exactly one Int value", call.pos);
@@ -1759,7 +2007,8 @@ class PhpTypedAstLowerer {
 				mapped(PhpAssign(PhpVar(variable.name), lowerBoolValue(value)), assignment, "assign-bool");
 			case TArray(base, index):
 				if (!allowDirectArrayMutation) {
-					Context.error("reflaxe.php Array<Int> indexed assignment is admitted only as a direct straight-line statement", assignment.pos);
+					Context.error("reflaxe.php Array<Int> indexed assignment is admitted only as a direct straight-line statement, not in a branch or a loop",
+						assignment.pos);
 				}
 				mapped(PhpAssign(lowerProvenIntArrayIndex(assignment, base, index, ProvenIntArrayWrite), lowerIntValue(value)), assignment,
 					"assign-int-array-index");
@@ -2053,7 +2302,9 @@ class PhpTypedAstLowerer {
 	function lowerSwitchValue(expression:TypedExpr, lower:TypedExpr->PhpExpr):PhpExpr {
 		return switch (expression.expr) {
 			case TBlock([inner]): lower(inner);
-			case TBlock([{expr: TVar(variable, subject)}, inner]) if (variable.name == HAXE_LOCAL && subject != null && isRecordField(subject)):
+			case TBlock([{expr: TVar(variable, subject)}, inner]) if (variable.name == PhpForLoopShape.HAXE_LOCAL
+				&& subject != null
+				&& isRecordField(subject)):
 				lowerSwitchSubject(variable, subject);
 				lower(inner);
 			case TSwitch(subject, cases, defaultBody):
@@ -2201,8 +2452,9 @@ class PhpTypedAstLowerer {
 	**/
 	function lowerStringComprehension(expression:TypedExpr):PhpExpr {
 		final plan = PhpStringComprehensionShape.analyze(expression);
-		if (plan == null) {
-			Context.error("reflaxe.php supports only an array comprehension [for (name in values) text] over an Array<String> value or a list of records, whose String text reads only String, Bool, Int, Array<String>, record, and list-of-records locals",
+		final parameterType = plan == null ? null : comprehensionVariableType(plan.variable.t);
+		if (plan == null || parameterType == null) {
+			Context.error("reflaxe.php supports only an array comprehension [for (name in values) text] over a range of Int or a list of String, Int, Bool or records, whose String text reads only String, Bool, Int, Array<String>, Array<Int>, record, and list-of-records locals; it cannot go over a literal of records, so take that list as a parameter, or over a range that is always empty",
 				expression.pos);
 			return PhpLongArray([]);
 		}
@@ -2213,15 +2465,51 @@ class PhpTypedAstLowerer {
 					expression.pos);
 			}
 		}
-		final overRecords = PhpHaxeTypes.classify(plan.variable.t) != HaxeString;
-		if (overRecords) {
-			PhpSemanticCapabilities.requireAdmitted(ReadOnlyRecordList);
+		final values = switch (plan.source) {
+			case OverRange(start, end): lowerRangeList(start, end);
+			case OverList(list): lowerList(list);
 		}
-		final values = overRecords ? lowerRecordListValue(plan.source, plan.source.t) : lowerStringArrayValue(plan.source);
-		final parameter = PhpParameter.named(PhpIdentifier.named(plan.variable.name), overRecords ? PhpArrayType : PhpStringType);
+		final parameter = PhpParameter.named(PhpIdentifier.named(plan.variable.name), parameterType);
 		final captures = plan.captures.map(variable -> new PhpClosureCapture(PhpIdentifier.named(variable.name)));
 		final body = [PhpReturn(lowerStringValue(plan.body))];
 		return PhpFunctionCall("\\array_map", [PhpClosure([parameter], captures, body, true, PhpStringType), values]);
+	}
+
+	static function comprehensionVariableType(type:Type):Null<PhpType> {
+		return switch (PhpHaxeTypes.classify(type)) {
+			case HaxeString: PhpStringType;
+			case HaxeInt: PhpIntType;
+			case HaxeBool: PhpBoolType;
+			case HaxeOtherType if (PhpHaxeTypes.record(type).match(Record(_))): PhpArrayType;
+			case _: null;
+		}
+	}
+
+	/**
+		The numbers of `start...end` as a PHP list. PHP's `range` includes its
+		end and counts down to an end below the start, where Haxe has no
+		numbers, so the two are compared first. That evaluates each of them
+		twice, which only a call can show.
+	**/
+	function lowerRangeList(start:TypedExpr, end:TypedExpr):PhpExpr {
+		PhpSemanticCapabilities.requireAdmitted(RangeLoop);
+		rejectChangedValues(start);
+		rejectChangedValues(end);
+		for (value in [start, end]) {
+			if (PhpForLoopShape.callsCode(value)) {
+				Context.error("reflaxe.php supports a call in the range of a comprehension only through a local; give its value to one first, such as final last = lines(text); [for (index in 0...last) \"-\"]",
+					value.pos);
+			}
+		}
+		final first = lowerIntValue(withoutParentheses(start));
+		final firstNumber = constantIntValue(start);
+		final endNumber = constantIntValue(end);
+		if (firstNumber != null && endNumber != null) {
+			return firstNumber < endNumber ? PhpFunctionCall("\\range", [first, PhpInt(endNumber - 1)]) : PhpLongArray([]);
+		}
+		// The end is above the start here, so one less is still an Int.
+		final limit = lowerIntValue(withoutParentheses(end));
+		return PhpTernary(PhpBinop("<", first, limit), PhpFunctionCall("\\range", [first, PhpBinop("-", limit, PhpInt(1))]), PhpLongArray([]));
 	}
 
 	function lowerCaughtExceptionMessage(receiver:TypedExpr):PhpExpr {

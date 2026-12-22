@@ -4785,8 +4785,11 @@ the project itself adds (`--macro`, `@:build`) are outside it, as ADR-012 says.
 The markup package compiles only through reflaxe.php; nothing falls back to
 stock Haxe. Ordinary helper code compiles, in the package and in the classes it
 calls: `++` and `+=`, an `if` without `else`, comparisons and conditional
-values, numbers in text, `for (index in 0...count)`, `switch`, and parameters
-with a constant default. A method may return `Void`, `Int`, `Bool`, `String` or
+values, numbers in text, `switch`, and parameters with a constant default. So
+do loops: `for (index in 0...count)`, `for (name in names)` over a list of
+strings or records, `while` (also `while (count-- > 0)`) and `do`-`while`, and
+`[for (index in 0...count) text].join(", ")`. A local may get its value later,
+in each branch of an `if`. A method may return `Void`, `Int`, `Bool`, `String` or
 `Null<String>`, and take any number of `String`, `Null<String>`, `Int`, `Bool`,
 `Array<String>`, record and list-of-records parameters in any order. A call may
 also be a statement, of a `Void` method or of one whose result is not used. For
@@ -4814,11 +4817,39 @@ public static function stars(int $rating, int $most = 5): string {
 }
 ```
 
+and this one
+
+```haxe
+public static function menu(dishes:Array<Dish>):String {
+	var text = "";
+	for (dish in dishes) {
+		if (dish.open) {
+			text += dish.title + ". ";
+		}
+	}
+	return text;
+}
+```
+
+becomes a `foreach`:
+
+```php
+public static function menu(array $dishes): string {
+	$text = '';
+	foreach ( $dishes as $dish ) {
+		if ( $dish['open'] ) {
+			$text .= $dish['title'] . '. ';
+		}
+	}
+	return $text;
+}
+```
+
 Code that reflaxe.php does not compile yet fails as `WPHX2002` at
 its position. Among it are a method that returns a list or a record, an
-optional parameter without a default (`?note:String`), a `for` statement over a
-list (a comprehension with `join` compiles), `while (count-- > 0)`, a local that hides another one in the
-same function, bit operators, and most `String`, `Array` and `Math` functions;
+optional parameter without a default (`?note:String`), a loop that numbers its
+elements (`for (index => name in names)`), a loop that changes its own list, a
+local that hides another one in the same function, bit operators, and most `String`, `Array` and `Math` functions;
 the full list is in the
 [reflaxe.php README](../../compiler/reflaxe.php/README.md). Stock Haxe code (other hook callbacks, route handlers, and their
 helpers) may not use the markup package: a call, a reference, a subclass, or a

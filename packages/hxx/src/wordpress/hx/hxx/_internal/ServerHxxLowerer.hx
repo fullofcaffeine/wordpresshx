@@ -225,10 +225,8 @@ class ServerHxxLowerer {
 	/**
 		`<for {name in list}>` with its body:
 		`[for (name in list) body].join("")`. The list is typed here and must
-		be an `Array<String>`, or an array of records (anonymous structures or
-		`@:structInit` class instances), other than an array literal, which
-		Haxe unrolls instead of looping (so in practice a parameter:
-		reflaxe.php admits no array local). Which records it can hold is
+		be an `Array<String>`, an `Array<Int>`, or an array of records
+		(anonymous structures or `@:structInit` class instances). Which records it can hold is
 		reflaxe.php's rule, checked where it lowers the loop. The comprehension
 		is typed here too; its body is a call to `lowerLoopBody`, which lowers
 		the stored body where `name` is declared.
@@ -248,11 +246,8 @@ class ServerHxxLowerer {
 		final parameters = OutputBrand.parameters(typed.t);
 		if (OutputBrand.identity(typed.t) != "Array"
 			|| parameters.length != 1
-			|| (OutputBrand.identity(parameters[0]) != "String" && !isRecordItem(parameters[0]))) {
-			fail('WPXHXX2045 server HXX <for> iterates an Array<String> or an Array of records, found ${OutputBrand.describe(typed.t)}', iteration.list.pos);
-		}
-		if (isArrayLiteral(typed)) {
-			fail("WPXHXX2045 server HXX <for> does not iterate an array literal, which Haxe unrolls; write the markup for each item, or take the list as a parameter",
+			|| (!["String", "Int"].contains(OutputBrand.identity(parameters[0])) && !isRecordItem(parameters[0]))) {
+			fail('WPXHXX2045 server HXX <for> iterates an Array<String>, an Array<Int> or an Array of records, found ${OutputBrand.describe(typed.t)}',
 				iteration.list.pos);
 		}
 		final id = nextLoopBody++;
@@ -286,14 +281,6 @@ class ServerHxxLowerer {
 		return switch Context.follow(type) {
 			case TAnonymous(_): true;
 			case TInst(reference, _): reference.get().meta.has(":structInit");
-			default: false;
-		}
-	}
-
-	static function isArrayLiteral(typed:TypedExpr):Bool {
-		return switch typed.expr {
-			case TArrayDecl(_): true;
-			case TParenthesis(inner) | TMeta(_, inner): isArrayLiteral(inner);
 			default: false;
 		}
 	}

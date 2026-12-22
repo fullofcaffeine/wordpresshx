@@ -96,13 +96,16 @@ The current admitted surface is deliberately bounded:
   PHP conditional that evaluates only the chosen branch; `Std.string` of an
   exact `Int` lowers to `(string)`, which writes the same decimal text; and
   an `Array<String>` parameter, literal, or array comprehension
-  `[for (name in values) text]` over another such value can be joined with
+  `[for (name in values) text]` over a list or a range can be joined with
   a String literal or local separator. The comprehension lowers to
   `implode(separator, array_map(static function (string $name) use (...):
   string { return text; }, values))`. Only the exact loop the Haxe 4.3
   typer makes of a comprehension is accepted (not a guarded one), and its text may read only
   String, Bool, Int, Array<String>, and record locals, which the closure
   copies.
+  A range `0...count` in a comprehension lowers to `0 < $count ? \range( 0,
+  $count - 1 ) : array()`, because PHP's `range` counts down where Haxe's has no
+  elements. A call in the range is refused with advice to use a local.
   No generated PHP assigns a local inside an expression or changes an
   `Array<String>` (no locals, push, pop, index read or write, or return of
   one), so the copies and PHP's by-value arrays behave like Haxe's shared
@@ -120,10 +123,12 @@ The current admitted surface is deliberately bounded:
     \ReflaxePhpInt32Runtime::add( $total, $step );`; `text += value` becomes
     `$text .= $value;`, and `String` and `Bool` locals can be assigned.
     `++` and `--` inside a larger expression are written as a statement of
-    their own before or after it. They are refused where that could change the
+    their own before or after it. `while (count-- > 0)` becomes `while ( true )`
+    with the change and `if ( $previous_count <= 0 ) { break; }` at its start,
+    so `continue` still counts. They are refused where that could change the
     meaning: where the statement uses the local again, where only some runs
-    reach them (the right side of `&&`, a branch of `?:`), and in the head of a
-    loop. An assignment as a value is refused.
+    reach them (the right side of `&&`, a branch of `?:`), in the head of a `for` loop, and in the condition of a
+    `do`-`while` whose body has a `continue`. An assignment as a value is refused.
   - An `if` without `else`, also with an early `return`; `break` and
     `continue`.
   - A comparison of two `Int`s or two `String`s as a `Bool` value, returned,
@@ -135,9 +140,24 @@ The current admitted surface is deliberately bounded:
   - `for (index in start...end)` becomes `for ( $index = 0; $index < $count;
     ++$index )`. The index stops at an `Int`, so it needs no overflow check. An
     end that is not a constant, a record's field, or a local the body leaves
-    alone is computed once, before the loop. A loop over a list is refused;
-    a comprehension covers the common case. The compiler sets Haxe's
-    `loop-unroll-max-cost` define to 0, so that a short loop stays a loop.
+    alone is computed once, before the loop.
+  - `for (name in names)` becomes `foreach ( $names as $name )`, over a list of
+    `String`, `Int` or records, or an array literal of `String`, `Int` or
+    `Bool`. Haxe reads the list again on each pass and `foreach` does not, so a
+    loop that changes its list is refused. So are `for (index => name in
+    names)`, a literal of records written in the loop, and a literal that reads
+    a local the loop changes.
+  - The compiler sets Haxe's `loop-unroll-max-cost` define to 0, so that a short
+    loop stays a loop. Without it, Haxe's optimizer writes a loop over an array
+    literal out pass by pass and evaluates the second element after the first
+    pass. The PHP evaluates the whole literal first, as the loop is written, so
+    a literal whose elements call methods with side effects can run in another
+    order than in a default Haxe build.
+  - `do`-`while`. `var size:Int;`, also of `String` or `Bool`, which each branch
+    assigns later. Haxe refuses a read before that, except after a `break` or
+    `continue` of a `do`-`while`, where the read gives null; reflaxe.php refuses
+    to leave such a loop before the local has a value. A closure cannot read such
+    a local.
   - `switch` over an `Int`, a `String`, or a closed enum abstract's value
     becomes `if`, `elseif` and `else` with `===`, not PHP's `switch`, whose
     `==` takes `"10"` and `"1e1"` for one value. A `switch` that a statement
@@ -465,7 +485,7 @@ publication instead of silently changing behavior.
 Its three-module fixture runs under stock Haxe and generated PHP; their stdout
 must be byte-identical, and any PHP warning, error, or fatal fails the lane.
 Signature types outside the admitted ones, optional parameters without a constant default, foreign static calls,
-`do-while`, dynamic array indices, out-of-bounds reads, implicit
+dynamic array indices, out-of-bounds reads, implicit
 String coercion of anything but an `Int`, null String/Bool arguments, foreign String/Bool calls, mutable
 instance fields, inherited instance layouts, unsupported closure shapes, and
 mutable captured Strings fail without

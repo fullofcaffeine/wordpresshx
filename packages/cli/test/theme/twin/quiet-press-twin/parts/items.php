@@ -17,7 +17,7 @@
 			<p class="post-summary__meta"><?php /* translators: 1: the post's ID, 2: its date. */ echo esc_html( sprintf( __( 'No. %1$d, %2$s', 'quiet-press' ), get_the_ID(), get_the_date() ) ); ?></p>
 		</article>
 		<?php endwhile; ?>
-		<p class="posts__reading"><?php echo esc_html( sprintf( 1 === $GLOBALS['wp_query']->post_count ? 'One post, %2$d minutes to read' : '%1$d posts, %2$d minutes to read', $GLOBALS['wp_query']->post_count, $GLOBALS['wp_query']->post_count * 3 + 1 ) ); ?></p>
+		<p class="posts__reading"><?php echo esc_html( sprintf( 1 === $GLOBALS['wp_query']->post_count ? 'One post, %2$d minutes to read %3$s' : '%1$d posts, %2$d minutes to read %3$s', $GLOBALS['wp_query']->post_count, $GLOBALS['wp_query']->post_count * 3 + 1, str_repeat( '*', $GLOBALS['wp_query']->post_count * 3 + 1 ) ) ); ?></p>
 	<?php else : ?>
 		<p class="posts__empty"><?php esc_html_e( 'Nothing here yet.', 'quiet-press' ); ?></p>
 	<?php endif; ?>

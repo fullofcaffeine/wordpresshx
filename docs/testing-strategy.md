@@ -162,7 +162,7 @@ closure body. Unsupported arity, non-String/nested closure shapes, and mutable
 captured Strings are stock-Haxe-valid negative owners. Empty PHP stderr remains
 part of the contract, so warnings and fatals cannot be retried or normalized
 away. Signatures outside the admitted `Int`/`Bool`/`String` subset, optional parameters without a constant default, foreign calls,
-`do-while`, dynamic array indices, out-of-bounds reads, and implicit
+dynamic array indices, out-of-bounds reads, and implicit
 String coercion of anything but an `Int` are compile-negative owners and publish no partial PHP. The
 String signature slice additionally lowers required non-null String
 parameters/returns and source-owned calls to native PHP `string`; the Bool

@@ -248,7 +248,21 @@
     {
       "category": "control-flow",
       "evidence": "bash compiler/reflaxe.php/scripts/test-differential.sh",
+      "id": "control.do-while",
+      "owner": "reflaxe.php-runtime-semantics",
+      "state": "admitted"
+    },
+    {
+      "category": "control-flow",
+      "evidence": "bash compiler/reflaxe.php/scripts/test-differential.sh",
       "id": "control.for-int-range",
+      "owner": "reflaxe.php-runtime-semantics",
+      "state": "admitted"
+    },
+    {
+      "category": "control-flow",
+      "evidence": "bash compiler/reflaxe.php/scripts/test-differential.sh",
+      "id": "control.for-list",
       "owner": "reflaxe.php-runtime-semantics",
       "state": "admitted"
     },
@@ -312,6 +326,13 @@
       "category": "control-flow",
       "evidence": "bash compiler/reflaxe.php/scripts/test-semantic-matrix.sh",
       "id": "control.int-less-than",
+      "owner": "reflaxe.php-runtime-semantics",
+      "state": "admitted"
+    },
+    {
+      "category": "control-flow",
+      "evidence": "bash compiler/reflaxe.php/scripts/test-differential.sh",
+      "id": "control.local-assigned-later",
       "owner": "reflaxe.php-runtime-semantics",
       "state": "admitted"
     },
@@ -792,10 +813,10 @@
   },
   "status": "incremental-runtime-semantics-hosted-pending",
   "summary": {
-    "capabilityCount": 110,
+    "capabilityCount": 113,
     "categoryCount": 13,
     "stateCounts": {
-      "admitted": 96,
+      "admitted": 99,
       "unsupported-owned": 7,
       "unverified-owned": 7
     }
