@@ -1396,6 +1396,16 @@ def build_reserved_theme_slug(runtime: Runtime, parent: Path) -> None:
         assert result.returncode == 0, (image, result.returncode, result.stdout, result.stderr)
 
 
+def markup_runtime(runtime: Runtime, evidence: Path) -> Runtime:
+    """A copy of the CLI with the browser SDK next to it, which a markup package's compile needs.
+
+    test-plugin-blocks.py makes the copy (`private_runtime`); it imports this
+    module, so it is imported here, when the copy is needed.
+    """
+    blocks_lane = importlib.import_module("test-plugin-blocks")
+    return Runtime(blocks_lane.private_runtime(runtime.entry.parent, evidence), runtime.environment, runtime.entry.name)
+
+
 def exercise_private_runtime(
     runtime: Runtime,
     first: Path,
@@ -1404,8 +1414,12 @@ def exercise_private_runtime(
     third_parent: Path,
 ) -> dict[str, object]:
     build_init_only(runtime, third_parent)
-    build_reserved_slug(runtime, third_parent)
-    build_reserved_theme_slug(runtime, third_parent)
+    # A plugin's markup package and a theme's templates compile with server HXX from the browser SDK.
+    reserved_parent = third_parent / "reserved"
+    reserved_parent.mkdir()
+    markup = markup_runtime(runtime, reserved_parent)
+    build_reserved_slug(markup, reserved_parent)
+    build_reserved_theme_slug(markup, reserved_parent)
     first_source = first / "src/typed/news/Site.hx"
     second_source = second / "src/typed/news/Site.hx"
     private_site = ordered_site_source(source, "news", *DECLARED_ORDER)
