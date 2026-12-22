@@ -639,6 +639,8 @@ function write_phpstan_autoload(string $temporary_root, string $classmap_path): 
 function phpstan_autoload_source(string $classmap_path): string
 {
 	return "<?php\n\ndeclare(strict_types=1);\n\n"
+		// Each private class file ends before its class when WordPress is not loaded.
+		. "define( 'ABSPATH', __DIR__ );\n"
 		. '$class_map = require ' . var_export($classmap_path, true) . ";\n"
 		. "spl_autoload_register(\n"
 		. "\tstatic function ( string \$class_name ) use ( \$class_map ): void {\n"

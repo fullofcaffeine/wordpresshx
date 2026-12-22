@@ -51,4 +51,25 @@ Security review covers both maintained source and generated artifacts, including
 - Haxelib, npm, Composer, compiler, action, image, and toolchain provenance;
 - source maps, logs, secrets, and production diagnostics.
 
+### What the tests show today
+
+Each row names a check that sends the hostile case to generated code in WordPress 7.0, unless it says otherwise. A case that is not in the table has no test.
+
+| Boundary | Hostile cases with a test | Test |
+| --- | --- | --- |
+| REST routes | Visitor, subscriber, cookies without a nonce, forged nonce, `_method` override; malformed, mistyped, missing and unknown fields | `scripts/scaffold/test-plugin-rest.py` |
+| Settings pages | Forged nonce, a subscriber's request; arrays for text, markup in a value; a text of a million characters, options the page does not declare | `scripts/scaffold/test-plugin-settings.py`, `scripts/examples/test-first-vertical.py` |
+| Admin notices | Missing capability, markup in a value | `scripts/scaffold/test-plugin-settings.py` |
+| Post meta | Visitor, subscriber and other authors; mistyped and out-of-range values | `scripts/scaffold/test-plugin-content.py` |
+| Server HXX and block attributes | Markup in text, attributes and URLs; mistyped attributes, also through the editor's preview route as an author | `scripts/scaffold/test-plugin-markup-wordpress.sh`, `scripts/scaffold/test-plugin-blocks-wordpress.sh`, `scripts/examples/test-first-vertical.py` |
+| Theme templates | Markup in titles and searches, unsafe URLs | `scripts/scaffold/test-theme.py` |
+| Plugin files requested by URL | Every PHP file of the Recipe Cards ZIP answers an empty page and logs nothing | `scripts/examples/test-first-vertical.py` |
+| ZIP and `wphx` file writes | Files that `wphx` does not own, symbolic links, files changed by hand (outside WordPress) | `scripts/scaffold/test-plugin-rest.py`, `scripts/ownership/test-production.py` |
+
+The generated adapters check types, not lengths: a plugin that must limit a text's length does so in its own callback, as Recipe Cards does for its footer.
+
+CI scans the full Git history for secrets. It does not scan npm packages or container images for known vulnerabilities, and it does not scan built ZIPs for secrets.
+
+A change to one of these boundaries, to `compiler/`, to the private PHP runtime, or to a pinned dependency, action or image gets a security review separate from its implementation. [ADR-019](docs/adr/019-security-and-unsafe-boundary-governance.md) has the full list of triggers.
+
 Any reproducible overwrite/deletion of user-owned data, profile-boundary leak, authorization bypass, code execution, or unescaped user-controlled output is treated as release-blocking until triaged. Typed wrappers do not reduce the requirement to prove native WordPress/browser behavior.

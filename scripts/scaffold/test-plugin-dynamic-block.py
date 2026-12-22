@@ -654,6 +654,7 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
         assert actual == (FIXTURE / "expected" / name).read_text(), f"{relative} differs from the reviewed golden {name}:\n{actual}"
     assert (plugin / "includes/register-adapters.php").read_text() == (
         "<?php\n\ndeclare(strict_types=1);\n\n"
+        "if ( ! defined( 'ABSPATH' ) ) {\n\treturn;\n}\n"
         # The editor extensions script is enqueued in the block editor; block.json registers the block script.
         "\\add_action( 'enqueue_block_editor_assets', array( \\Typed\\Cards\\PrivateBridge::class, 'enqueueEditorExtensions' ), 10, 0 );\n"
         "\\add_action( 'init', array( \\Typed\\Cards\\PrivateBridge::class, 'registerBlocks' ), 10, 0 );\n"

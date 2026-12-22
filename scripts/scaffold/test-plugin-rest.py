@@ -318,6 +318,7 @@ final class Todos {
 EXPECTED_REGISTRATIONS = (
     "<?php\n\n"
     "declare(strict_types=1);\n\n"
+    "if ( ! defined( 'ABSPATH' ) ) {\n\treturn;\n}\n"
     "\\add_filter( 'typed_rest_todo_title', array( \\Typed\\Rest\\PrivateBridge::class, 'titleWithSaves' ), 10, 2 );\n"
     "\\add_action( 'typed_rest_todo_saved', array( \\Typed\\Rest\\PrivateBridge::class, 'countSave' ), 10, 1 );\n"
     "\\add_action( 'rest_api_init', array( \\Typed\\Rest\\PrivateBridge::class, 'registerRestRoutes' ), 10, 0 );\n"

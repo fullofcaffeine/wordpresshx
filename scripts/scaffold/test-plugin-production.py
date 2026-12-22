@@ -876,6 +876,7 @@ def expected_registrations(namespace: str) -> str:
     return (
         "<?php\n\n"
         "declare(strict_types=1);\n\n"
+        "if ( ! defined( 'ABSPATH' ) ) {\n\treturn;\n}\n"
         f"\\add_action( 'init', array( {bridge}, 'countInit' ), 10, 0 );\n"
         f"\\add_filter( 'the_title', array( {bridge}, 'filterTitle' ), 10, 2 );\n"
         f"\\add_filter( 'the_title', array( {bridge}, 'bracketTitle' ), 5, 1 );\n"
@@ -1297,9 +1298,9 @@ final class TitleBadge {
 }
 """
 
-# Loads the plugin's PHP with stand-ins for the two WordPress functions it calls, then runs its the_title filter.
+# Loads the plugin's PHP with stand-ins for what it uses of WordPress, a constant and two functions, then runs its the_title filter.
 RESERVED_SLUG_CALLER = (
-    'function add_filter(string $hook, callable $callback): void { $GLOBALS["filters"][$hook] = $callback; }'
+    'define("ABSPATH", "/"); function add_filter(string $hook, callable $callback): void { $GLOBALS["filters"][$hook] = $callback; }'
     " function esc_html(string $text): string { return htmlspecialchars($text, ENT_QUOTES); }"
     ' require "/plugin/includes/autoload.php";'
     ' echo ($GLOBALS["filters"]["the_title"])("<b>", 7);'
