@@ -653,7 +653,8 @@ registration.
 
 Evidence: `packages/cli/scripts/test-project-api.py` (the compile errors;
 the plan of a fixture with `afterSave` of a plugin type and of `Post`, with
-no new contract; the generated adapters compared with a reviewed copy and run
+no contract from `afterSave`, beside a `CoreHooks.wpAfterInsertPost`
+registration that records its own; the generated adapters compared with a reviewed copy and run
 against stand-ins on PHP 7.4 and 8.4, where a post of another type and a
 revision are skipped without a report and a plain object, a text flag and a
 missing `WP_Post` are reported) and `scripts/scaffold/test-plugin-content.py`,

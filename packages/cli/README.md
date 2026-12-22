@@ -6018,7 +6018,8 @@ another hook, drop the post type, turn the registration into a filter,
 register one `afterSave` callback for two post types or as the activation
 callback, or put the type `PostOfType` in a contract.
 `packages/cli/scripts/test-project-api.py` checks the compile errors and the
-warning by line and text, the plan of a fixture with all four forms, and
+warning by line and text, the plan of a fixture with all four forms and a
+`CoreHooks.wpAfterInsertPost` registration on the same action, and
 the generated adapters against a reviewed copy and against stand-ins on PHP
 7.4 and 8.4: the `WP_Post` that `save_post_<type>` passes is not looked at;
 `restSaved` refuses a plain object, an ID that is a string, 0 or beyond

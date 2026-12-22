@@ -436,7 +436,7 @@ class PluginPlanReader {
 			// The adapter of PostTypes.afterSave runs its method only with the WP_Post that wp_after_insert_post passes.
 			if (plan.afterSavePostType(callback) != null) {
 				invalid(label
-					+ " is also a callback of PostTypes.afterSave, whose adapter runs it only with the post that "
+					+ " is also a callback of PostTypes.afterSave, whose generated PHP runs it only with the post that "
 					+ PluginPlanRules.AFTER_SAVE_HOOK
 					+ " passes");
 			}

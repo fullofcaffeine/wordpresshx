@@ -3868,7 +3868,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "AfterSaveLifecycle": (
         11,
         "Tasks.rebuild",
-        "WPHX7122: `negative.content.Tasks.rebuild` is a lifecycle callback and registered on `PostTypes.afterSave(Task)`; the "
+        "WPHX7122: `negative.content.Tasks.rebuild` is the `onActivate` callback and registered on `PostTypes.afterSave(Task)`; the "
         "generated plugin calls each method in one way, and on `PostTypes.afterSave` it runs the method only with the "
         "post that `wp_after_insert_post` passes. Fix: Register a second method on `PostTypes.afterSave(Task)`, such as "
         "`Tasks.rebuildAfterSave()`, that calls `Tasks.rebuild()`.",

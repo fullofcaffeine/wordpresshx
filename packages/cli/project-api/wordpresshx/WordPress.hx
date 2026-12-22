@@ -8610,6 +8610,8 @@ final class WordPress {
 			return;
 		}
 		final declaration = afterSaveDeclaration(postType);
+		final lifecycle = options.lifecycle;
+		final option = lifecycle.activate == callback.value ? "onActivate" : lifecycle.deactivate == callback.value ? "onDeactivate" : "onUninstall";
 		final owner = simpleName(callback.value.className);
 		final parameters = callback.value.parameters;
 		final signature = [for (parameter in parameters) parameter.name + ":" + parameter.type].join(", ");
@@ -8617,7 +8619,9 @@ final class WordPress {
 		final method = owner + "." + callback.value.methodName;
 		final problem = "`"
 			+ qualified(callback.value)
-			+ "` is a lifecycle callback and registered on `"
+			+ "` is the `"
+			+ option
+			+ "` callback and registered on `"
 			+ declaration
 			+ "`; the generated plugin calls each method in one way, and on `PostTypes.afterSave` it runs the method only with the post that `"
 			+ PluginPlanRules.AFTER_SAVE_HOOK

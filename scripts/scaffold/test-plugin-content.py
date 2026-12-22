@@ -667,8 +667,8 @@ PLAN_TAMPERING = (
         '"activate":null',
         '"activate":{"className":"task.board.Tasks","endColumn":3,"endLine":44,"methodName":"countAfterSave","parameters":[],'
         '"returnType":"Void","settings":[],"sourcePath":"src/task/board/Tasks.hx","startColumn":2,"startLine":42}',
-        "plugin activation callback task.board.Tasks.countAfterSave is also a callback of PostTypes.afterSave, whose adapter runs it "
-        "only with the post that wp_after_insert_post passes",
+        "plugin activation callback task.board.Tasks.countAfterSave is also a callback of PostTypes.afterSave, whose generated PHP "
+        "runs it only with the post that wp_after_insert_post passes",
     ),
     (
         '{"name":"request","type":"Skipped"}',
@@ -1135,7 +1135,8 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
                 "auto-draft",
                 "Auto Draft (saved 3, update false, due unreadable; after 3, update false, due unreadable, topics -1)",
             ],
-            # Four saves in this request: the task's create and update, the auto-draft and the post.
+            # Four saves in this request: the task's create and update, the auto-draft and the post. The task type does
+            # not support revisions, so its update saves no revision on the same action.
             "post": "Imported post (post update false, task after-saves 3, any saves 4)",
         },
         f"a save from PHP showed the save callbacks as {saved!r}",
