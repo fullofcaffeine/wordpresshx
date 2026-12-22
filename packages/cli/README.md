@@ -1837,7 +1837,7 @@ own names; the error message fills it in.
 | <a id="wphx7389"></a>`WPHX7389` | A field of a form class is not `public final`, has a default, or has a type other than `String`, `Int` or `Bool`. | Declare the field as `{field}`. |
 | <a id="wphx7390"></a>`WPHX7390` | A field of a form class is named `action`, or is not a lowercase letter and then letters and digits. | Rename `{field}`, such as to `{name}`. |
 | <a id="wphx7391"></a>`WPHX7391` | `AdminPage.action` names a class that no action of an admin page takes. | Add the function that takes `{class}` to the `actions` of an `AdminPage.of`. |
-| <a id="wphx7392"></a>`WPHX7392` | Two form classes have one name in different packages, which gives their actions one name. | Rename the class `{class}`, such as to `{name}`. |
+| <a id="wphx7392"></a>`WPHX7392` | Two form classes give their actions one name, which comes from the class name. | Rename the class `{class}`, such as to `{name}`. |
 | <a id="wphx7401"></a>`WPHX7401` | A dynamic block's render function returns something other than one element. | Wrap what this `return` gives in one element, such as `<section>...</section>`, or return `Markup.empty()` to render nothing. |
 | <a id="wphx7402"></a>`WPHX7402` | `Blocks.deprecated` is called outside the `deprecations` of a `Blocks.staticBlock`. | Move this `Blocks.deprecated` call into the `deprecations` array of the `Blocks.staticBlock` whose earlier saved form it describes. |
 | <a id="wphx7403"></a>`WPHX7403` | A static block sets `render`, `load` or `context`, or a dynamic block sets `save` or `deprecations`, which only the other kind of block takes. | Remove `{option}`. |

@@ -658,7 +658,7 @@ final class PluginErrors {
 	public static final UnknownFormAction = entry1("WPHX7391", "`AdminPage.action` names a class that no action of an admin page takes",
 		"Add the function that takes `{class}` to the `actions` of an `AdminPage.of`");
 
-	public static final FormClassNameTwice = entry2("WPHX7392", "Two form classes have one name in different packages, which gives their actions one name",
+	public static final FormClassNameTwice = entry2("WPHX7392", "Two form classes give their actions one name, which comes from the class name",
 		"Rename the class `{class}`, such as to `{name}`");
 
 	// WPHX74nn: blocks, and the root element of a dynamic block's markup.
