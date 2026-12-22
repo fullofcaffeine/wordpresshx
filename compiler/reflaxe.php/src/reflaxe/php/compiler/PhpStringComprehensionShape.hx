@@ -45,11 +45,11 @@ typedef PhpStringComprehensionPlan = {
 
 	The typer names `result`, `index`, and `copy` with a backtick, which
 	source code cannot write. This class accepts exactly that tree, so a
-	hand-written loop, a guard (`[for (x in xs) if (c) x]`), or a
-	comprehension Haxe unrolled is not mistaken for one.
+	hand-written loop or a guard (`[for (x in xs) if (c) x]`) is not
+	mistaken for one.
 
-	The body is an expression, and no admitted expression assigns a local or
-	changes an array. Each local the body reads therefore keeps one value for
+	The body is an expression, and no admitted expression in a loop assigns a
+	local (PhpTypedAstLowerer refuses `++` there) or changes an array. Each local the body reads therefore keeps one value for
 	the whole loop, so a PHP closure may copy it, and reading `copy.length`
 	and `copy[index]` on each step sees the same elements as one pass over
 	the array. Only String, Bool, Int, Array<String>, record, and

@@ -21,6 +21,9 @@ class CompilerInit {
 		}
 		initialized = true;
 		MacroCompiler.define("reflaxe_php");
+		// Keep `for (index in 0...3)` a loop: Haxe's typer would write its body
+		// three times, which PhpRangeLoopShape could not read back.
+		MacroCompiler.define("loop_unroll_max_cost", "0");
 		final config = new PhpCompilerConfig();
 		retypeApplicationSources(Context.definedValue("reflaxe_php_source_root"));
 		final compiler = new PhpCompiler(config);

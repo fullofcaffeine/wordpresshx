@@ -4775,8 +4775,39 @@ compiler. The guarantee covers code reflaxe.php compiles; compiler macros that
 the project itself adds (`--macro`, `@:build`) are outside it, as ADR-012 says.
 
 The markup package compiles only through reflaxe.php; nothing falls back to
-stock Haxe. Code that reflaxe.php does not compile yet fails as `WPHX2002` at
-its position. Stock Haxe code (other hook callbacks, route handlers, and their
+stock Haxe. Ordinary helper code compiles, in the package and in the classes it
+calls: `++` and `+=`, an `if` without `else`, comparisons and conditional
+values, numbers in text, `for (index in 0...count)`, `switch`, and parameters
+with a constant default. For example, this helper
+
+```haxe
+public static function stars(rating:Int, most:Int = 5):String {
+	var text = "";
+	for (index in 0...most) {
+		text += index < rating ? "★" : "☆";
+	}
+	return 'Rated $text ($rating of $most)';
+}
+```
+
+becomes this PHP:
+
+```php
+public static function stars(int $rating, int $most = 5): string {
+	$text = '';
+	for ( $index = 0; $index < $most; ++$index ) {
+		$text .= $index < $rating ? '★' : '☆';
+	}
+	return 'Rated ' . $text . ' (' . $rating . ' of ' . $most . ')';
+}
+```
+
+Code that reflaxe.php does not compile yet fails as `WPHX2002` at
+its position. Among it are a `for` statement over a list (a comprehension with
+`join` compiles), `while (count-- > 0)`, a local that hides another one in the
+same function, bit operators, and most `String`, `Array` and `Math` functions;
+the full list is in the
+[reflaxe.php README](../../compiler/reflaxe.php/README.md). Stock Haxe code (other hook callbacks, route handlers, and their
 helpers) may not use the markup package: a call, a reference, a subclass, or a
 static initializer that uses it also fails as [`WPHX7701`](#wphx7701) at that position, and
 markup-package classes are excluded from stock output, which is also checked

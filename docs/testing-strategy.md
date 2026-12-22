@@ -161,9 +161,9 @@ PHP closure syntax, direct invocation, and separate source correlation for the
 closure body. Unsupported arity, non-String/nested closure shapes, and mutable
 captured Strings are stock-Haxe-valid negative owners. Empty PHP stderr remains
 part of the contract, so warnings and fatals cannot be retried or normalized
-away. Optional/default and signatures outside the admitted `Int`/`Bool`/`String` subset, foreign calls, compound
-assignment, `do-while`, dynamic array indices, out-of-bounds reads, and implicit
-String coercion are compile-negative owners and publish no partial PHP. The
+away. Signatures outside the admitted `Int`/`Bool`/`String` subset, optional parameters without a constant default, foreign calls,
+`do-while`, dynamic array indices, out-of-bounds reads, and implicit
+String coercion of anything but an `Int` are compile-negative owners and publish no partial PHP. The
 String signature slice additionally lowers required non-null String
 parameters/returns and source-owned calls to native PHP `string`; the Bool
 signature slice does the same with native PHP `bool`. Stock-Haxe-valid null

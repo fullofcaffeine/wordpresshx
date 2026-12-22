@@ -14,9 +14,22 @@ has been authorized.
   first (`'a' === $name`), `else if` is `elseif`, literal texts next to each
   other are one literal, an array key that is a constant Int has no spaces,
   and an `Array<String>` parameter has the PHPDoc type `array<int, string>`.
-- The errors for compound assignment, `++`, `--`, an `if` without `else`, a
-  `for` loop over a range, a conditional `Int`, and a comparison as a `Bool`
-  value say what to write instead.
+- Added the everyday statements and values of helper code:
+  `++`, `--`, `+=`, `-=`, `*=` and `%=` on `Int` locals and proven `Array<Int>`
+  indices with 32-bit results; `+=` and assignment of `String` locals, and
+  assignment of `Bool` locals; `if` without `else`; `break` and `continue`;
+  comparisons as `Bool` values; conditional `Int` and `Bool` values; an `Int`
+  joined to text; `for` over a range of `Int`; `switch` over `Int`, `String`
+  and closed enum abstract values; constant defaults for `Int`, `String` and
+  `Bool` parameters of static methods; any `Bool` condition of a `while` loop;
+  and one name for the locals of blocks that follow each other. A
+  comprehension over an array literal compiles as well. What stays refused has
+  an error at the code that says what to write instead.
+- A `String` closure that captures a local that changes is refused at the
+  closure. PHP copies a captured value, and Haxe shares it.
+- A local inside a `String` closure that has the name of the closure's
+  parameter is refused. Before, it replaced the parameter in the PHP, and the
+  closure returned another text than in Haxe.
 - A method whose name starts with two underscores, which PHP reserves for its
   own methods, is a compile error at the method.
 - Added lists of records: an `Array` of records or record classes as a
