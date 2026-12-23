@@ -39,8 +39,8 @@ private typedef FoundTerms = {
 	- `assign_terms` of the taxonomy, and `assign_term` for each term;
 	- `edit_post_meta` for the post and each key, which asks the field's
 	  generated auth callback. A new post has no ID to ask with, so the
-	  field's own capability is asked, and `edit_published_posts` for a post
-	  that is created published, which `edit_post` then needs. The same
+	  field's own capability is asked, and what `edit_post` will need for
+	  the post (`mayEditNew`), also when a change publishes one. The same
 	  question follows once the post exists, before its meta is written.
 
 	All but that last question comes before the first write, so a refusal
@@ -70,13 +70,15 @@ final class PhpTypedWrites {
 		}
 		// The status that the post has already is no change, which WordPress's REST API does not ask about either.
 		final status = values.status == before.status ? null : values.status;
-		if (status == Future || (checked && !mayUpdate(before, status, values, terms))) {
+		if (!writable(status) || (checked && !mayUpdate(before, postType, status, values, terms))) {
 			return Refused;
 		}
 		final saves = values.title != null || values.content != null || values.slug != null || status != null;
 		if (saves) {
 			final post = postFields(values, status);
 			post["ID"] = Native.intArg(postId);
+			// Else wp_update_post passes the stored template on, and a page whose template the theme no longer has fails halfway.
+			post["page_template"] = Native.textArg("");
 			if (Native.is_wp_error(Native.wp_update_post(post, true, false))) {
 				return Failed;
 			}
@@ -96,7 +98,7 @@ final class PhpTypedWrites {
 	static function create<P>(postType:String, values:PostValues, read:PostRow->P, checked:Bool):PostCreate<P> {
 		final terms = Native.post_type_exists(postType) ? findTerms(postType, values.terms) : null;
 		final status = values.status == null ? PostStatus.Draft : values.status;
-		if (terms == null || status == Future || (checked && !mayCreate(postType, status, values, terms))) {
+		if (terms == null || !writable(status) || (checked && !mayCreate(postType, status, values, terms))) {
 			return Refused;
 		}
 		final post = postFields(values, status);
@@ -152,12 +154,39 @@ final class PhpTypedWrites {
 	}
 
 	/** Whether the current user may change this post in this way; `status` is null when it stays. */
-	static function mayUpdate(post:PostRow, status:Null<PostStatus>, values:PostValues, terms:Array<FoundTerms>):Bool {
+	static function mayUpdate(post:PostRow, postType:String, status:Null<PostStatus>, values:PostValues, terms:Array<FoundTerms>):Bool {
 		return Native.current_user_can("edit_post", post.id)
 			&& (!needsPublish(status, status == null ? post.status : status, values.slug)
 				|| Native.current_user_can("publish_post", post.id))
+			&& (status != Publish || mayEditNew(postType, status, values.meta))
 			&& mayAssign(terms)
 			&& mayWriteMeta(post.id, values.meta);
+	}
+
+	/**
+		Whether a status can be written: null for none given, and not `Future`,
+		which needs a date. A value that no `PostStatus` names, which decoded
+		JSON can hold, would pass the questions about publishing and deleting.
+	**/
+	static function writable(status:Null<PostStatus>):Bool {
+		return status == null || status == Draft || status == Pending || status == Private || status == Publish;
+	}
+
+	/**
+		Whether the current user may still edit their post once it has `status`,
+		which WordPress asks before each meta value: `edit_post` for one's own
+		post needs `edit_published_posts` when it is published, a name that only
+		a post type with `map_meta_cap` has, and `edit_posts` otherwise.
+	**/
+	static function mayEditNew(postType:String, status:PostStatus, meta:Array<MetaValue>):Bool {
+		if (!Lambda.exists(meta, value -> value.text != null)) {
+			return true;
+		}
+		final type = Std.downcast(Native.get_post_type_object(postType), WpPostType);
+		final properties = type == null ? null : Native.typeFields(type);
+		return properties != null
+			&& (status == Publish ? capabilityFor(properties, "edit_published_posts") == ""
+				|| mayAll(properties, "edit_published_posts") : mayAll(properties, "edit_posts"));
 	}
 
 	/** Whether the current user may create this post of `postType`. */
@@ -170,12 +199,11 @@ final class PhpTypedWrites {
 		if (!mayAll(properties, "create_posts") || (needsPublish(status, status, values.slug) && !mayAll(properties, "publish_posts"))) {
 			return false;
 		}
-		final meta = [for (value in values.meta) if (value.text != null) value];
-		if (meta.length > 0 && status == Publish && !mayAll(properties, "edit_published_posts")) {
+		if (!mayEditNew(postType, status, values.meta)) {
 			return false;
 		}
-		for (value in meta) {
-			final capability = value.capability;
+		for (value in values.meta) {
+			final capability = value.text == null ? null : value.capability;
 			if (capability != null && !Native.currentUserCanAll(capability)) {
 				return false;
 			}
@@ -229,9 +257,14 @@ final class PhpTypedWrites {
 
 	/** Whether the current user has the capability that a post type or taxonomy names for `act` in its `cap`; without one, nobody has. */
 	static function mayAll(properties:NativeAssocArray<NativeValue>, act:String):Bool {
-		final names = Std.downcast(PhpPosts.field(properties, "cap"), WpCapabilities);
-		final capability = names == null ? "" : PhpPosts.text(PhpPosts.field(Native.capabilityFields(names), act));
+		final capability = capabilityFor(properties, act);
 		return capability != "" && Native.currentUserCanAll(capability);
+	}
+
+	/** The capability that a post type or taxonomy names for `act` in its `cap`, or `""`. */
+	static function capabilityFor(properties:NativeAssocArray<NativeValue>, act:String):String {
+		final names = Std.downcast(PhpPosts.field(properties, "cap"), WpCapabilities);
+		return names == null ? "" : PhpPosts.text(PhpPosts.field(Native.capabilityFields(names), act));
 	}
 
 	/** The terms given, by ID, or null when the post type does not have the taxonomy or one of the terms does not exist. */

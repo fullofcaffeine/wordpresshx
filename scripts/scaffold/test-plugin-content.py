@@ -613,6 +613,10 @@ switch ( $_SERVER['HTTP_X_LANE'] ?? '' ) {
 \tcase 'no-trash':
 \t\tdefine( 'EMPTY_TRASH_DAYS', 0 );
 \t\tbreak;
+\tcase 'old-template':
+\t\t// A page keeps the template of a theme that the site no longer has.
+\t\tadd_filter( 'get_post_metadata', static fn( $value, $id, $key ) => '_wp_page_template' === $key ? 'gone.php' : $value, 10, 3 );
+\t\tbreak;
 \tcase 'lost-meta':
 \t\tadd_filter( 'add_post_metadata', static fn( $check, $id, $key ) => '_task_board_due' === $key ? false : $check, 10, 3 );
 \t\tbreak;
@@ -1280,7 +1284,8 @@ TASK = f"/{SLUG}/v1/tasks"
 PAGES = f"/{SLUG}/v1/pages"
 
 # The writes that must change nothing: (what stops them, its check in the generated PHP as file, text and what a copy
-# without it has there, the writes as user, path, body and what LANE_MU_PLUGIN does). {task} is a published task,
+# without it has there, the writes as user, path, body and what LANE_MU_PLUGIN does; HALF has those that the copy does not
+# finish). {task} is a published task,
 # {draft} a draft, {gone} a task in the trash, {first} and {second} published tasks, {post} a post and {page} a page of
 # WordPress, all of them the contributor's own. Each write goes through on the copy.
 REFUSED_WRITES = (
@@ -1345,11 +1350,13 @@ REFUSED_WRITES = (
             ("writer", TASK, {"title": "Mine", "status": "pending", "slug": "mine"}, ""),
         ),
     ),
-    # Without the next two, the post is there and its meta is not: the answer is `failed`.
     (
-        "no edited published posts, for a new one with meta",
-        (WRITES, r'!PhpTypedWrites::mayAll\(\$properties, "edit_published_posts"\)', "false"),
-        (("administrator", TASK, {"title": "Half", "status": "publish", "due": "2030-01-01"}, "publish-only"),),
+        "no edit_published_posts, for one that becomes published, with meta",
+        (WRITES, r'PhpTypedWrites::mayAll\(\$properties, "edit_published_posts"\)', "true"),
+        (
+            ("administrator", TASK, {"title": "Half", "status": "publish", "due": "2030-01-01"}, "publish-only"),
+            ("administrator", TASK + "/{draft}", {"status": "publish", "due": "2030-01-01"}, "publish-only"),
+        ),
     ),
     (
         "no capability for a field of a new post",
@@ -1394,13 +1401,25 @@ REFUSED_WRITES = (
     (
         "a scheduled post without a date",
         # WordPress would publish it at once. In both functions.
-        (WRITES, r'\(\$status === "future"\) \|\| ', ""),
+        (WRITES, r"!PhpTypedWrites::writable\(\$status\) \|\| ", ""),
         (
             ("administrator", TASK, {"title": "Later", "status": "future"}, ""),
             ("administrator", TASK + "/{draft}/unchecked", {"status": "future"}, ""),
         ),
     ),
 )
+# What the copy answers for a write that it starts and does not finish, by the title or the act: the new post is there and
+# the field is not, the post is scheduled for no date, or the task is gone where the trash was asked for.
+HALF = {("no edit_published_posts, for one that becomes published, with meta", TASK), ("no capability for a field of a new post", TASK), ("no trash on the site", TASK + "/{task}")}
+
+
+def expected_without(name: str, where: str, body: dict[str, object]) -> str:
+    # WordPress leaves out the slug of a pending post by a user who may not publish.
+    if (name, where) in HALF or (body.get("status") == "pending" and "slug" in body):
+        return "failed"
+    return "removed" if "act" in body else "created" if where in (TASK, PAGES + "/0") else "updated"
+
+
 # A text whose quotes and backslashes must not change, and content that WordPress lets only some users write.
 QUOTED = "O'Brien \\ \"24\" O:8:\"stdClass\":1:{s:1:\"a\";s:1:\"b\";} \u65e5\u672c \U0001f600"
 MARKUP = "<p onclick=\"x()\">a\\b 'c'</p><iframe src=\"https://example.org\"></iframe><script>alert(1)</script>"
@@ -1493,10 +1512,18 @@ def check_writes(site, users: dict[str, dict[str, object]], plugin: Path, scratc
     # WordPress's own pages: a change of one is a revision of it.
     about = expect(ask(editor, f"{PAGES}/0", {"title": QUOTED, "content": "<p>a</p>", "status": "publish"}), result="created", note="page", title=QUOTED)
     expect(ask(editor, f"{PAGES}/{about['id']}", {"title": "About"}), result="updated", title="About", slug=about["slug"])
+    # The template of another theme stays as it is, and does not stop the save, as it does when WordPress is given it again.
+    old = (admin, f"{PAGES}/{about['id']}", {"title": "About"}, "old-template")
+    expect(ask(*old), result="updated")
     status, revisions = rest(base_url, "GET", f"/wp/v2/pages/{about['id']}/revisions", admin)
     require(status == 200 and [row["title"]["rendered"] for row in revisions] == ["About"], f"the page has the revisions {brief(revisions)}")
     expect(ask(admin, f"{PAGES}/{about['id']}", {"act": "delete"}), result="removed")
     require(stored(about["id"], "/wp/v2/pages") is None, "the page is still there")
+
+    # WordPress leaves out the slug of a post that waits for review when the user may not publish, also one that it had.
+    slugged = expect(ask(admin, TASK, {"title": "Slugged", "slug": "slugged", "status": "publish"}), result="created", slug="slugged")["id"]
+    expect(ask(None, f"{TASK}/{slugged}/unchecked", {"status": "pending"}), result="updated", status="pending", slug="")
+    expect(ask(admin, f"{TASK}/{slugged}", {"act": "delete"}), result="removed")
 
     # The trash keeps the task; a second time there is nothing to move. Deleting removes it for good.
     trashed = third["id"]
@@ -1546,8 +1573,13 @@ def check_writes(site, users: dict[str, dict[str, object]], plugin: Path, scratc
             site.copy(matching[0], target)
 
     for name, (file, check, weaker), writes in REFUSED_WRITES:
-        through = without(file, check, weaker, 2 if "future" in check else 1, lambda: answers(writes))
-        require("refused" not in through, f"without the check for {name}, the writes answered {through}")
+        through = without(file, check, weaker, 2 if "writable" in check else 1, lambda: answers(writes))
+        wanted = [expected_without(name, where, body) for _user, where, body, _lane in writes]
+        require(through == wanted, f"without the check for {name}, the writes answered {through}, not {wanted}")
+
+    status, old_page = rest(base_url, "POST", "/wp/v2/pages", admin, {"title": "Old", "status": "publish"})
+    kept = without(WRITES, r'\$post\["page_template"\] = [^;]*;', "", 1, lambda: ask(admin, f"{PAGES}/{old_page['id']}", {"title": "New"}, "old-template"))
+    require(status == 201 and kept["result"] == "failed", f"with the stored template, the write answered {kept!r}")
 
     # The text is slashed once: without that, WordPress takes the backslashes away.
     unslashed = without(WRITES, r"\\wp_slash\(\$title\)", "$title", 1, lambda: ask(admin, path, {"title": QUOTED}))

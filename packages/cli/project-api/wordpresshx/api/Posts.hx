@@ -189,6 +189,10 @@ final class Posts {
 		`updateWithoutPermissionCheck`: for an import in a cron job, or a post
 		that a visitor's message becomes. Without a user the post has no
 		author, and WordPress keeps only the HTML that a visitor may write.
+
+		`find` and `list` give code without a user only published posts, so a
+		cron job does not find the drafts that it created, and creates them
+		again. Give the status `Publish` to a post that it must find.
 	**/
 	public static macro function createWithoutPermissionCheck(?postType:Expr, ?fields:Expr):Expr {
 		return wordpresshx._internal.TypedWriteMacros.create(postType, fields, false);
@@ -212,8 +216,10 @@ final class Posts {
 
 		- `title`, `content` and `slug`, as text. WordPress trims the title,
 		  removes the HTML that a user without `unfiltered_html` may not
-		  write, and makes the slug unique. An empty slug asks for one made
-		  from the title;
+		  write, and makes the slug of a published or private post unique. An
+		  empty slug asks for one made from the title. When the post is
+		  `Pending` after the save and the user may not publish, WordPress
+		  drops its slug, also one that it had;
 		- `status`: `Draft`, `Pending`, `Private` or `Publish`. `Future` is
 		  refused, because no field sets the date;
 		- `terms`: `{taxonomy: Topic, slugs: ["news"]}`, or a list of them for
@@ -278,7 +284,8 @@ final class Posts {
 		The current user must be allowed to delete the post (`delete_post`).
 		Where the site has no trash (`EMPTY_TRASH_DAYS` is 0), WordPress's own
 		function deletes the post for good; this one refuses. The save actions
-		run, as for any change of the status.
+		run, as for any change of the status, and WordPress filters the content
+		of a user without `unfiltered_html` as in any save.
 	**/
 	public static macro function trash(?post:Expr):Expr {
 		return wordpresshx._internal.TypedWriteMacros.remove("trash", post, true);

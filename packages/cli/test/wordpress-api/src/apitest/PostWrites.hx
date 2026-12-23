@@ -63,6 +63,8 @@ final class PostWrites {
 		created("create private", Posts.create(Task, {status: Private}));
 		// The post exists when another plugin refuses the field for it, a term is not stored, or WordPress makes no post.
 		may("create_tasks");
+		created("create with meta, without edit_tasks", Posts.create(Task, {title: "Part", meta: {due: "Monday"}}));
+		may("create_tasks edit_tasks");
 		created("create, field refused for the post", Posts.create(Task, {title: "Part", meta: {due: "Monday"}}));
 		created("create, term not stored", Posts.createWithoutPermissionCheck(Task, {title: "Part", terms: {taxonomy: Topic, slugs: ["lost"]}}));
 		created("create, no post", Posts.createWithoutPermissionCheck(Task, {title: "refused by the database"}));
@@ -79,8 +81,14 @@ final class PostWrites {
 		updated("update, the same status", Posts.update(task(50), {status: Publish}));
 		updated("update to draft", Posts.update(task(50), {status: Draft}));
 		updated("update to publish", Posts.update(task(50), {status: Publish}));
-		may("edit_post:50 publish_post:50");
+		may("edit_post:50 publish_post:50 create_tasks edit_post_meta:50:_api_test_due");
+		updated("update to publish with meta, without publish_done_tasks", Posts.update(task(50), {status: Publish, meta: {due: "x"}}));
 		updated("update to publish, allowed", Posts.update(task(50), {status: Publish}));
+		// Text that no PostStatus names: WordPress would make the first one publish, and move the post to the trash for the second.
+		for (status in ["PUBLISH", "trash", ""]) {
+			updated("update to the status \"" + status + "\"", Posts.update(task(50), {status: Harness.wordpresshx_status(status)}));
+			created("create with the status \"" + status + "\"", Posts.create(Task, {title: "x", status: Harness.wordpresshx_status(status)}));
+		}
 		updated("update to scheduled", Posts.update(task(50), {title: "x", status: later()}));
 		// Another plugin keeps the status: the answer is not a success.
 		updated("update, status kept", Posts.update(task(50), {status: Pending}));
@@ -197,6 +205,8 @@ final class PostWrites {
 /** Functions of harness.php. */
 @:phpGlobal
 private extern class Harness {
+	static function wordpresshx_status(status:String):PostStatus;
+
 	static function wordpresshx_may(allowed:String):Void;
 
 	/** The writes and permission checks since the last call, one per line. */

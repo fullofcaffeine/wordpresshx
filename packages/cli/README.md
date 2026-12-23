@@ -1899,6 +1899,7 @@ own names; the error message fills it in.
 | <a id="wphx7864"></a>`WPHX7864` | A static block's save view translates its text. | Make the text the default of a block attribute, and print that attribute in the save view. |
 | <a id="wphx7865"></a>`WPHX7865` | A value in a translated text is HTML or a URL. | Print `{value}` in the markup outside the translated text, such as `{example}`. |
 | <a id="wphx7901"></a>`WPHX7901` | A test module's main type is not a class. | Declare `{module}` as a class with public static test functions. |
+| <a id="wphx7950"></a>`WPHX7950` | `Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its date. | Remove `{field}`, or write it with a WordPress function that you declare as a Haxe extern. |
 | <a id="wphx7951"></a>`WPHX7951` | A post type or taxonomy class's name has a character other than a letter, or two capitals in a row. | Rename `{class}`, such as to `{name}`. |
 | <a id="wphx7952"></a>`WPHX7952` | The post type name that a post type class gives has more than 20 characters, which WordPress refuses. | Add `name: "{name}"` to the post type, a name of at most 20 characters that starts with a prefix of your own. |
 | <a id="wphx7953"></a>`WPHX7953` | A post type's `name` is not a lowercase letter followed by at most 19 lowercase letters, digits and underscores. | Set `name` to `"{name}"`. |
@@ -1941,7 +1942,7 @@ own names; the error message fills it in.
 | <a id="wphx7990"></a>`WPHX7990` | A taxonomy reference is a string, a constant or a conversion, not a taxonomy class name. | Replace it with {choice}. |
 | <a id="wphx7991"></a>`WPHX7991` | The post of `Terms.forPost` is not a post record that `Posts.find` or `Posts.list` returns. | Pass a post that `Posts.find` or `Posts.list` returned, a `PostOf<T>` or a `Post`. |
 | <a id="wphx7992"></a>`WPHX7992` | A post query's `term` names a taxonomy but no `slug`. | Add `slug` to `term`, such as `{example}`. |
-| <a id="wphx7993"></a>`WPHX7993` | The post of a write, such as `Posts.update`, is not a post that `Posts` read. | Pass a `PostOf<T>` or a `Post`, such as the post that `Posts.find` returned. |
+| <a id="wphx7993"></a>`WPHX7993` | The post of a write, such as `Posts.update`, is not a post that `Posts` read. | Pass a `Post`, or a `PostOf` of one post type class, such as the post that `Posts.find(Task, id)` returned. |
 | <a id="wphx7994"></a>`WPHX7994` | `Posts.create` or `Posts.update` names a field that the post does not have. | Rename `{field}` to {choice}, or remove it. |
 | <a id="wphx7995"></a>`WPHX7995` | The fields of `Posts.create` or `Posts.update`, or their `terms` or `meta`, are not an object literal with at least one field. | Write the values as an object literal, such as `{example}`. |
 | <a id="wphx7996"></a>`WPHX7996` | A write sets `meta` for a post type class without fields. | Add a field to `{class}`, such as `public final due = "";`, or remove `meta`. |
@@ -7272,9 +7273,17 @@ return switch added {
 ```
 
 ```haxe
-Posts.update(task, {status: Draft, meta: {done: true}});  // PostUpdate: Updated(post), Refused, Failed
-Posts.trash(task);                                        // PostRemoval: Removed, Refused, Failed
-Posts.deletePermanently(task);                            // the same answers; there is no way back
+return switch Posts.update(task, {status: Draft, meta: {done: true}}) {
+    case Updated(saved): 'Saved ${saved.title}.';
+    case Refused | Failed: "Not saved.";
+};
+```
+
+```haxe
+return switch Posts.trash(task) {   // or Posts.deletePermanently(task), from which there is no way back
+    case Removed: "Gone.";
+    case Refused | Failed: "Still there.";
+};
 ```
 
 The first example in PHP. If a check, a slash or a misspelt key is wrong, PHP
@@ -7311,15 +7320,20 @@ if ( is_wp_error( $id ) ) {
 type class with fields, `meta`.
 
 - **Only the fields given are written**, and a null value, such as an optional
-  field that a request left out, leaves its field as it is. A new post without
-  a `status` is a `Draft`.
+  field that a request left out, leaves its field as it is. WordPress makes one
+  exception: when the post is `Pending` after a save and the user may not
+  publish, or there is no user, it drops the post's slug, also one that an
+  editor gave it. A new post without a `status` is a `Draft`.
+- WordPress refuses to save a post without a title, content and excerpt when its
+  type has all three, as `Post` does: that is `Failed`.
 - **Text is stored as given**, with its quotes and backslashes. WordPress
   filters `title` and `content` as in every save: a user without
   `unfiltered_html`, and code without a user, cannot store a script, an
   `<iframe>` or an event attribute. Such a save also filters the content that the
   post had before, when it changes only the title.
-- **`slug`** can come back different: WordPress cleans it and makes it unique.
-  An empty one lets WordPress make it from the title.
+- **`slug`** can come back different: WordPress cleans it, and makes it unique when
+  the post is published or private; for a draft or a pending post it does that
+  later, when the post is published. An empty one lets WordPress make it from the title.
 - **`status`** is a `PostStatus`. `Future` is refused, because the API has no
   date yet and WordPress would publish the post at once. A post that has a
   later date already stays scheduled when it is given `Publish`, and the answer
@@ -7334,13 +7348,15 @@ type class with fields, `meta`.
   the same field at that moment). A `Bool` is stored as `1` or `0`.
 
 **The answers.** Read the post of `Created` and `Updated`, not the values that you
-sent: it is read again after the write, with the slug and the meta that WordPress
-stored. The post that you passed in keeps its old values.
+sent: it is read again after the write, with the title, the slug and the meta that
+WordPress stored, also when WordPress's filter or another plugin changed the
+title. It has no content, so code cannot see what a filter removed from that.
+The post that you passed in keeps its old values.
 
 - **`Refused`** says that nothing was changed. All checks come before the first
   write, so one refused field stops the others too.
-- **`Failed`** says that the write is not complete: the database refused it, or
-  another plugin stopped or changed it. WordPress has no transaction: it writes
+- **`Failed`** says that the write is not complete: WordPress or the database refused
+  it, or another plugin stopped it or gave the post another status. WordPress has no transaction: it writes
   the post, then its terms, then its meta, in the order given, up to the first that fails. So
   `Posts.create` answers `Failed(post)` when the post is there in part, and
   `Failed(null)` when there is none.
@@ -7353,7 +7369,8 @@ and the taxonomy name, as in WordPress's REST API:
 
 | To | WordPress must allow |
 | --- | --- |
-| create a post | `create_posts` of the post type; with `meta` and the status `Publish` also its `edit_published_posts`, since the user must be able to edit the post that the meta belongs to |
+| create a post | `create_posts` of the post type |
+| write meta to a new post, or together with the status `Publish` | also what editing the post will need: `edit_published_posts` of the post type for a published one, `edit_posts` for another |
 | change, trash or delete one | `edit_post`, or `delete_post`, for that post |
 | give it the status `Publish` or `Private` | `publish_posts`; also for a `slug` on a `Pending` post, which WordPress otherwise drops without a word |
 | set terms | `assign_terms` of the taxonomy, and `assign_term` for each term |
@@ -7364,7 +7381,8 @@ in the trash by now, for an auto-draft and any other status outside
 `PostStatus`, and before `init` registers the post type.
 
 **Trash or delete.** `Posts.trash` moves the post to the trash, from where the user
-can restore it. On a site whose `EMPTY_TRASH_DAYS` is 0, WordPress would delete it for
+can restore it. Moving it is a save too, so for a user without `unfiltered_html`, or
+without a user, WordPress filters its content then. On a site whose `EMPTY_TRASH_DAYS` is 0, WordPress would delete it for
 good, so the answer is `Refused`. `Posts.deletePermanently` skips the trash and
 deletes the post with its meta, comments and revisions. A post that is in the
 trash already is refused by both.
@@ -7385,7 +7403,24 @@ switch Posts.updateWithoutPermissionCheck(task, {meta: {done: true}}) {
 `deletePermanentlyWithoutPermissionCheck` are the others. They ask no permission
 at all, so never call them with a post or values that a visitor chose. They
 still check the post's type and status and the terms. A post created without a user has no
-author. `Posts.find` and `Posts.list` give code without a user only published posts.
+author.
+
+**Code without a user reads only published posts.** `Posts.find` and `Posts.list` do
+not give it a draft, a pending or a private post, whatever `status` it asks for, and
+there is no read without that check yet. So an import that creates drafts, which is the
+default, does not find them in its next run and creates them again. Give the status
+`Publish` to what it must find again:
+
+```haxe
+// An import in a cron job: one item for each article number
+final found = Posts.list(Item, {perPage: 1, meta: {number: row.number}}).posts;
+final stored = if (found.length > 0) {
+    Posts.updateWithoutPermissionCheck(found[0], {title: row.title}).match(Updated(_));
+} else {
+    Posts.createWithoutPermissionCheck(Item, {title: row.title, status: Publish, meta: {number: row.number}}).match(Created(_));
+};
+if (!stored) failures++;
+```
 
 **A write in a save callback.** A change of `title`, `content`, `slug` or `status`
 is a save, so WordPress calls the callbacks of `PostTypes.saved` and
@@ -7405,7 +7440,9 @@ public static function number(postId:Int, update:Bool):Void {
 }
 ```
 
-Other callbacks do run for that save. The build does this for `PostTypes.saved` and `PostTypes.afterSave`, and
+Other callbacks do run for that save. This one also misses a save that other code
+makes in answer to it, such as another plugin's `save_post` callback that
+creates a second task. The build does this for `PostTypes.saved` and `PostTypes.afterSave`, and
 for `save_post`, `save_post_<type>`, `wp_insert_post` and `wp_after_insert_post` in
 `CoreHooks`. A callback of any other action that a write fires, such as
 `transition_post_status` or `updated_post_meta`, runs again for its own write,
@@ -7438,11 +7475,12 @@ stand-ins on PHP 7.4 and 8.4), and in WordPress 7.0 by
 REST API, with quotes, backslashes, serialized text, an emoji and markup, from
 users with and without `unfiltered_html`; a write that another plugin stops
 halfway; 15 reasons for a refusal, after which no post, term or meta has changed,
-and each of which lets the write through on a copy of the plugin without that
-check; and an `afterSave` callback that creates one task and changes another,
+and each of which, on a copy of the plugin without that check, no longer stops
+the write: it goes through, or it stops halfway and answers `Failed`; and an `afterSave` callback that creates one task and changes another,
 which runs once, and again and again on a copy without its guard.
 
-Limits: no author, date, excerpt, parent, featured image or password; no
+Limits: no reading of `content`, so no appending to it; the `Post` of a page that you
+create has no `link`; `Refused` does not say which check refused; no author, date, excerpt, parent, featured image or password; no
 scheduling; no restoring from the trash; no writing of terms themselves, users or
 options; `terms` only by slug, and only of the plugin's own taxonomies, so not
 of WordPress's categories and tags; no write that puts a meta

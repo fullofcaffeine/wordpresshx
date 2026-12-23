@@ -868,6 +868,10 @@ final class PluginErrors {
 		"Declare `{module}` as a class with public static test functions");
 
 	// WPHX7950-7999: post types and their post meta.
+	public static final PostFieldNotWritten = entry1("WPHX7950",
+		"`Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its date",
+		"Remove `{field}`, or write it with a WordPress function that you declare as a Haxe extern");
+
 	public static final PostTypeClassName = entry2("WPHX7951",
 		"A post type or taxonomy class's name has a character other than a letter, or two capitals in a row", "Rename `{class}`, such as to `{name}`");
 
@@ -1005,7 +1009,7 @@ final class PluginErrors {
 		"Add `slug` to `term`, such as `{example}`");
 
 	public static final UpdatePostNotTyped = entry0("WPHX7993", "The post of a write, such as `Posts.update`, is not a post that `Posts` read",
-		"Pass a `PostOf<T>` or a `Post`, such as the post that `Posts.find` returned");
+		"Pass a `Post`, or a `PostOf` of one post type class, such as the post that `Posts.find(Task, id)` returned");
 
 	public static final UpdateUnknownField = entry2("WPHX7994", "`Posts.create` or `Posts.update` names a field that the post does not have",
 		"Rename `{field}` to {choice}, or remove it");

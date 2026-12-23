@@ -5477,10 +5477,10 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         'return Posts.update(task, {title: "Friday"}) == Refused;',
     ),
     "unknown meta field": (
-        'return Posts.update(task, {meta: {dew: "Friday"}}) == Refused;',
+        'return Posts.update(task, {meta: {deu: "Friday"}}) == Refused;',
         '"Friday"',
-        "WPHX7994: `Posts.update` `meta` names `dew`, which the post type class `negative.content.Task` does not "
-        "have. Fix: Rename `dew` to `due`, or remove it.",
+        "WPHX7994: `Posts.update` `meta` names `deu`, which the post type class `negative.content.Task` does not "
+        "have. Fix: Rename `deu` to `due` or `estimate`, or remove it.",
         'return Posts.update(task, {meta: {due: "Friday"}}) == Refused;',
     ),
     "a meta field outside meta": (
@@ -5531,8 +5531,7 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         'return Posts.update(task, {terms: {taxonomy: Label, slugs: ["a"]}}) == Refused;',
         "Label",
         "WPHX7989: `Posts.update` `terms` taxonomy `Label` is attached to `Job`, not to `Task`, which "
-        "`Posts.update` writes. Fix: Add `Task` to "
-        "the `postTypes` of `Taxonomies.of(Label)`.",
+        "`Posts.update` writes. Fix: Add `Task` to the `postTypes` of `Taxonomies.of(Label)`.",
         'return Posts.update(job, {terms: {taxonomy: Label, slugs: ["a"]}}) == Refused;',
     ),
     "a taxonomy by name": (
@@ -5545,8 +5544,8 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
     "terms as text": (
         'return Posts.update(task, {terms: "news"}) == Refused;',
         '"news"',
-        'WPHX7995: `Posts.update` `terms` is `"news"`, not an object literal. Fix: Write the values as an object '
-        'literal, such as `terms: {taxonomy: Topic, slugs: ["news"]}`.',
+        'WPHX7995: `Posts.update` `terms` is given `"news"`, not an object literal. Fix: Write the values as an '
+        'object literal, such as `terms: {taxonomy: Topic, slugs: ["news"]}`.',
         'return Posts.update(task, {terms: {taxonomy: Topic, slugs: ["news"]}}) == Refused;',
     ),
     "terms with a slug": (
@@ -5580,14 +5579,16 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         'return Posts.updateWithoutPermissionCheck(7, {title: ""}) == Refused;',
         "7",
         "WPHX7993: `Posts.updateWithoutPermissionCheck` post `7` has the type `Int`, not `PostOf<T>` or `Post`. "
-        "Fix: Pass a `PostOf<T>` or a `Post`, such as the post that `Posts.find` returned.",
+        "Fix: Pass a `Post`, or a `PostOf` of one post type class, such as the post that `Posts.find(Task, id)` "
+        "returned.",
         'return Posts.updateWithoutPermissionCheck(Posts.find(Task, 7), {title: ""}) == Refused;',
     ),
     "an ID to delete": (
         "return Posts.deletePermanently(task.id) == Refused;",
         "task.id",
         "WPHX7993: `Posts.deletePermanently` post `task.id` has the type `Int`, not `PostOf<T>` or `Post`. Fix: "
-        "Pass a `PostOf<T>` or a `Post`, such as the post that `Posts.find` returned.",
+        "Pass a `Post`, or a `PostOf` of one post type class, such as the post that `Posts.find(Task, id)` "
+        "returned.",
         "return Posts.deletePermanently(task) == Refused;",
     ),
     "meta of a type without fields": (
@@ -5681,6 +5682,48 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         "null",
         "Unmatched patterns: Failed(_)",
         'return switch Posts.create(Task, {title: ""}) { case Created(_) | Failed(_): true; case Refused: false; }',
+    ),
+    "a field that is not written yet": (
+        'return Posts.create(Post, {title: "a", date: "2027-01-01"}) == Refused;',
+        '"2027-01-01"',
+        "WPHX7950: `Posts.create` names `date`, which `Posts` cannot write yet. Fix: Remove `date`, or write it "
+        "with a WordPress function that you declare as a Haxe extern.",
+        'return Posts.create(Post, {title: "a"}) == Refused;',
+    ),
+    "a field by its column": (
+        'return Posts.create(Post, {post_name: "a"}) == Refused;',
+        '"a"',
+        "WPHX7994: `Posts.create` names `post_name`, which is no field of a post. Fix: Rename `post_name` to "
+        "`slug`, or remove it.",
+        'return Posts.create(Post, {slug: "a"}) == Refused;',
+    ),
+    "a short name that is another word": (
+        'return Posts.create(Post, {title: "a", sku: "x"}) == Refused;',
+        '"x"',
+        "WPHX7994: `Posts.create` names `sku`, which is no field of a post. Fix: Rename `sku` to `title`, "
+        "`content`, `slug`, `status` or `terms`, or remove it.",
+        'return Posts.create(Post, {title: "a", content: "x"}) == Refused;',
+    ),
+    "no post type": (
+        'return Posts.create({title: "a"}) == Refused;',
+        'Posts.create({title: "a"})',
+        "WPHX7062: `Posts.create` is called without a post type. Fix: Complete the call, such as "
+        '`Posts.create(Task, { title : "a" })`.',
+        'return Posts.create(Task, {title: "a"}) == Refused;',
+    ),
+    "terms without slugs": (
+        "return Posts.update(task, {terms: {taxonomy: Topic}}) == Refused;",
+        "{taxonomy: Topic}",
+        "WPHX7995: `Posts.update` `terms` gives no `slugs`. Fix: Write the values as an object literal, such as "
+        '`terms: {taxonomy: Topic, slugs: ["news"]}`.',
+        "return Posts.update(task, {terms: {taxonomy: Topic, slugs: []}}) == Refused;",
+    ),
+    "no meta field": (
+        "return Posts.update(task, {meta: {}}) == Refused;",
+        "{}",
+        "WPHX7995: `Posts.update` `meta` is given no field. Fix: Write the values as an object literal, such as "
+        '`meta: {due: ""}`.',
+        'return Posts.update(task, {meta: {due: ""}}) == Refused;',
     ),
 }
 
@@ -9532,7 +9575,7 @@ def check_content(scratch: Path) -> str:
     return (
         "loader and post type adapter shapes, two theme plans, "
         f"{len(STUB_SCAN_CASES) + len(STUB_ORDER_CASES)} stub scan cases, "
-        f"{updates} mistakes in a write of post meta, each with a fix that compiles, "
+        f"{updates} mistakes in a write of a post, each with a fix that compiles, "
         f"positioned warnings of a sidebar post type in quotes: {len(SIDEBAR_HINT_WARNINGS)}, "
         f"{len(BLOCK_ROOT_POSITIVE)} render functions with a block wrapper root and {block_root_errors} without, "
         f"{len(THEME_TRANSLATION_CALLS)} gettext calls of a theme template and {theme_translation_errors} refused values"

@@ -52,6 +52,43 @@ final class TypedWriteMacros {
 			];
 	};
 
+	/** WordPress's names of the fields that `Posts` writes. */
+	static final COLUMNS = [
+		"post_title" => "title",
+		"post_content" => "content",
+		"post_name" => "slug",
+		"post_status" => "status"
+	];
+
+	/** Fields of a post in `wp_insert_post` or the REST API that `Posts` does not write. */
+	static final UNWRITTEN = [
+		"date",
+		"date_gmt",
+		"post_date",
+		"post_date_gmt",
+		"excerpt",
+		"post_excerpt",
+		"author",
+		"post_author",
+		"parent",
+		"post_parent",
+		"password",
+		"post_password",
+		"menu_order",
+		"comment_status",
+		"ping_status",
+		"featured_media",
+		"template",
+		"page_template",
+		"sticky",
+		"format",
+		"category",
+		"categories",
+		"post_category",
+		"tags",
+		"tags_input"
+	];
+
 	static inline final EXAMPLE_VALUES = "{title: \"\"}";
 
 	public static function update(post:Null<Expr>, fields:Null<Expr>, checked:Bool):Expr {
@@ -92,7 +129,12 @@ final class TypedWriteMacros {
 		}
 		final example = name + "(Task, " + EXAMPLE_VALUES + ")";
 		WordPress.refuseEmptyCall(name, [postType, fields], example);
-		TypedReadMacros.requireArgument(postType, "`" + name + "` is called without a post type", example, position);
+		final fieldsFirst = WordPress.isOmitted(fields) && postType != null && WordPress.unwrapped(postType).expr.match(EObjectDecl(_));
+		TypedReadMacros.requireArgument(fieldsFirst ? null : postType, "`" + name + "` is called without a post type",
+			fieldsFirst ? name
+			+ "(Task, "
+			+ PluginError.quote(ExprTools.toString(postType))
+			+ ")" : example, position);
 		TypedReadMacros.requireArgument(fields, "`"
 			+ name
 			+ "` is called without fields",
@@ -209,8 +251,12 @@ final class TypedWriteMacros {
 						PluginErrors.MetaFieldOutsideMeta.fail("`" + name + "` names the post meta field `" + field + "` beside the post's own fields",
 							"meta: " + exampleMeta(ownMeta), value.pos);
 					}
+					final ours = COLUMNS[field];
+					if (UNWRITTEN.indexOf(field) >= 0) {
+						PluginErrors.PostFieldNotWritten.fail("`" + name + "` names `" + field + "`, which `Posts` cannot write yet", field, value.pos);
+					}
 					PluginErrors.UpdateUnknownField.fail("`" + name + "` names `" + field + "`, which is no field of a post", field,
-						PluginError.nameChoice(field, known), value.pos);
+						ours == null ? PluginError.nameChoice(field, known) : "`" + ours + "`", value.pos);
 			};
 			values.push({field: item.field, expr: written});
 		}
@@ -245,14 +291,16 @@ final class TypedWriteMacros {
 		final seen:Array<String> = [];
 		final values = [
 			for (item in items) {
-				final given = givenFields("`" + name + "` `terms` is", item, example);
+				final given = givenFields("`" + name + "` `terms` is given", item, example);
 				final taxonomy = Lambda.find(given, field -> field.field == "taxonomy");
 				final slugs = Lambda.find(given, field -> field.field == "slugs");
 				if (given.length != 2 || taxonomy == null || slugs == null) {
 					PluginErrors.UpdateFieldsForm.fail("`"
 						+ name
-						+ "` `terms` has `"
-						+ [for (field in given) field.field].join("`, `") + "`, not `taxonomy` and `slugs`", example, item.pos);
+						+ (given.length == 1
+							&& (taxonomy != null || slugs != null) ? "` `terms` gives no `" + (slugs == null ? "slugs" : "taxonomy") +
+								"`" : "` `terms` has `" + [for (field in given) field.field].join("`, `") + "`, not `taxonomy` and `slugs`"),
+						example, item.pos);
 				}
 				final resolved = TypedReadMacros.readTaxonomy(taxonomy.expr, "`" + name + "` `terms` taxonomy", type, "`" + name + "` writes");
 				if (seen.indexOf(resolved.className) >= 0) {
@@ -292,7 +340,7 @@ final class TypedWriteMacros {
 		final view = TypedReadMacros.view(fields.pos);
 		final declared = view == null ? null : Lambda.find(view.postTypes, line -> line.className == owner.className);
 		final values = [
-			for (item in givenFields("`" + name + "` `meta` is", fields, "meta: " + exampleMeta(owner.meta[0]))) {
+			for (item in givenFields("`" + name + "` `meta` is given", fields, "meta: " + exampleMeta(owner.meta[0]))) {
 				final value = item.expr;
 				final field = Lambda.find(owner.meta, known -> known.field == item.field);
 				if (field == null) {

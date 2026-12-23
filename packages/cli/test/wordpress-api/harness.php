@@ -500,6 +500,12 @@ final class WP_Taxonomy
     }
 }
 
+/** A status as text that code outside the type system gave, as decoded JSON can. */
+function wordpresshx_status(string $status): string
+{
+    return $status;
+}
+
 function wordpresshx_may(string $allowed): void
 {
     $GLOBALS['wordpresshx_first_seen'] = $GLOBALS['wordpresshx_first_seen'] ?? count($GLOBALS['wordpresshx_calls']);
@@ -524,7 +530,7 @@ function get_post_type_object($post_type)
 {
     // A post type with capability names of its own.
     return 'api_test_task' === $post_type
-        ? new WP_Post_Type(array('create_posts' => 'create_tasks', 'publish_posts' => 'publish_tasks', 'edit_published_posts' => 'publish_done_tasks'))
+        ? new WP_Post_Type(array('create_posts' => 'create_tasks', 'edit_posts' => 'edit_tasks', 'publish_posts' => 'publish_tasks', 'edit_published_posts' => 'publish_done_tasks'))
         : null;
 }
 

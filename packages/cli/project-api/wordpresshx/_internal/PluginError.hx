@@ -144,7 +144,8 @@ class PluginError {
 				bestDistance = candidateDistance;
 			}
 		}
-		return bestDistance <= MISSPELLING ? best : null;
+		// Half of a short name is another name: `sku` is not a misspelt `slug`.
+		return bestDistance <= MISSPELLING && bestDistance * 2 <= name.length ? best : null;
 	}
 
 	/** `names` in backticks, joined as `a`, `b` or `c`. */
