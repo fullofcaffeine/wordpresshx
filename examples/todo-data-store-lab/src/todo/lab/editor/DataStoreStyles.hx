@@ -29,7 +29,9 @@ class DataStoreStyles {
 .wphx-todo-lab .components-toggle-control__help { color: var(--ink); }
 .wphx-todo-lab__priority { display: grid; gap: 10px; margin: 18px 0; padding: 15px; background: var(--ink); color: var(--paper); }
 .wphx-todo-lab__priority strong { color: var(--mint); font-family: Georgia, serif; font-size: 24px; text-transform: uppercase; }
-.wphx-todo-lab__priority .components-button { color: var(--paper); box-shadow: inset 0 0 0 1px var(--paper); }
+.wphx-todo-lab .wphx-todo-lab__priority .components-button,
+.wphx-todo-lab .wphx-todo-lab__priority .components-button:hover { background: var(--ink); color: var(--paper); box-shadow: inset 0 0 0 1px var(--paper); }
+.wphx-todo-lab .wphx-todo-lab__priority .components-button:focus { color: var(--paper); box-shadow: 0 0 0 3px var(--paper); }
 .wphx-todo-lab__sync { padding: 14px; border: 1px solid var(--ink); }
 .wphx-todo-lab__sync[data-state="error"] { border-color: var(--signal); box-shadow: inset 4px 0 0 var(--signal); }
 .wphx-todo-lab__sync[data-state="ready"] { box-shadow: inset 4px 0 0 var(--mint); }

@@ -61,8 +61,8 @@ final class TodoPanel {
 						{__("Change priority", TEXT_DOMAIN)}
 					</Button>
 				</div>
-				<div class="wphx-todo-lab__sync" data-state={state.syncStatus.toString()} aria-live="polite">
-					<p>{syncCopy}</p>
+				<div class="wphx-todo-lab__sync" data-state={state.syncStatus.toString()}>
+					<p aria-live="polite">{syncCopy}</p>
 					<Button
 						accessibleWhenDisabled
 						disabled={state.syncStatus == SyncStatus.Loading}

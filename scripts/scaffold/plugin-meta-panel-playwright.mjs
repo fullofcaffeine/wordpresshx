@@ -368,6 +368,8 @@ await expect(controls.estimate).toBeVisible();
 const adminReview = await openEditor(admin, `/wp-admin/post-new.php?post_type=${REVIEW}`, "Review");
 await openPanel(admin, "Review");
 await expect(admin.getByRole("spinbutton", { name: "Score", exact: true })).toHaveValue("0");
+assert.deepEqual(await axeViolations(admin, await own(admin, "Review")), []);
+await walk(admin, "Review", ['spinbutton "Score"']);
 // The task panel shows only in a task's editor: not in a review's, and not in a core post's, where both panels' editor
 // plugins are registered, and the post's own tab is open.
 await expect(panelButton(admin, "Task details")).toHaveCount(0);

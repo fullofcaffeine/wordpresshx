@@ -186,9 +186,11 @@ const rehearse = sidebar.getByRole("button", {
 await rehearse.focus();
 await rehearse.press("Enter");
 await waitForSyncState("loading");
-assert.equal(await rehearse.isDisabled(), true);
+// Found by its place: its name changes when the rehearsal ends.
+const sync = sidebar.locator(".wphx-todo-lab__sync button");
+assert.equal(await sync.isDisabled(), true);
 // The button keeps the focus while it is off, so the next Tab does not start at the top of the page.
-await expect(rehearse).toBeFocused();
+await expect(sync).toBeFocused();
 await waitForSyncState("error");
 await expect(sidebar.getByRole("button", { name: "Retry sync" })).toBeFocused();
 assert.equal(
@@ -223,12 +225,13 @@ const OWN = '[data-testid="wphx-todo-data-sidebar"]';
 // word that the name must have, and the ink (#132f3f) on the mint (#66d3b1) has a contrast of 7.6 to 1.
 const first = 'button[aria-label="Reopen Shape the project brief"]';
 const second = '.wphx-todo-lab__task[data-state="complete"]:nth-child(2) > .is-tertiary.components-button';
-assert.deepEqual(await axeViolations(page, OWN), [
+const undecided = [
   `color-contrast (undecided): ${first}`,
   `color-contrast (undecided): ${second}`,
   `label-content-name-mismatch (undecided): ${first}`,
   `label-content-name-mismatch (undecided): ${second}`,
-]);
+];
+assert.deepEqual(await axeViolations(page, OWN), undecided);
 const controls = async () => {
   await sidebar.getByRole("button", { name: "Reopen Shape the project brief" }).focus();
   await page.keyboard.press("Shift+Tab");
@@ -244,6 +247,12 @@ const controls = async () => {
 await controls();
 // Each check reports the fault that it is for.
 const priorityButton = sidebar.getByRole("button", { name: "Change priority" });
+// The pointer and the focus change the colors that WordPress gives the button; both must stay readable on the dark panel.
+await priorityButton.hover();
+assert.deepEqual(await axeViolations(page, OWN), undecided);
+await page.mouse.move(0, 0);
+await priorityButton.focus();
+await expect(priorityButton).toHaveCSS("box-shadow", /^rgb\(245, 240, 228\) /);
 await axeReports(page, OWN, "label-content-name-mismatch", priorityButton, "aria-label", "Cycle run priority");
 await failsWhileBroken(priorityButton, "tabindex", "-1", 'not on button "Change priority"', controls);
 

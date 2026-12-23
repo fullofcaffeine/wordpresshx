@@ -98,6 +98,8 @@ const latest = await insert("What we cooked", "Latest recipes", "recipe-cards/la
 const LATEST = ".wp-block-recipe-cards-latest-recipes";
 const count = latest.locator(`${LATEST} [aria-live="polite"]`);
 await expect(count).toHaveText("Latest recipes: 3");
+// The number is a text node of its own: without this, a screen reader may say only "4".
+await expect(count).toHaveAttribute("aria-atomic", "true");
 await latest.locator(LATEST).focus();
 await tabThrough(page, ['button "Show one more"'], { frame: latest });
 await page.keyboard.press("Enter");

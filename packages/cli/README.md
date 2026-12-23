@@ -3302,7 +3302,7 @@ final class Site {
   own (`useState`) while the panel renders again; one hour more than
   2147483647 writes nothing; a user who may not write the effort gets no
   control of it; the Tab key reaches every control in order, with a visible
-  focus; and axe finds nothing in the panels.
+  focus; and axe finds no fault in the panels.
 
   Limits:
   - The panel starts closed for each user, and no option opens it.

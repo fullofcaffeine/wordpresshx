@@ -192,6 +192,12 @@ await expect(priority).toHaveText("URGENT");
 await expect(sidebar.getByRole("button", { name: "Change pace" })).toBeFocused();
 // Each check reports the fault that it is for.
 const pace = sidebar.getByRole("button", { name: "Change pace" });
+// The pointer and the focus change the colors that WordPress gives the button; both must stay readable on the dark panel.
+await pace.hover();
+assert.deepEqual(await axeViolations(page, OWN), []);
+await page.mouse.move(0, 0);
+await pace.focus();
+await expect(pace).toHaveCSS("box-shadow", /^rgb\(244, 240, 230\) /);
 await axeReports(page, OWN, "label-content-name-mismatch", pace, "aria-label", "Cycle publishing priority");
 await failsWhileBroken(pace, "tabindex", "-1", 'not on button "Change pace"', controls);
 
