@@ -194,6 +194,12 @@ final class Nulls {
 			case given: given;
 		}
 	}
+
+	static function greeting(post:Post, name:Null<String>, count:Null<Int>):String {
+		var text = "Hello " + count;
+		text += name;
+		return '$text and ${Posts.storedContent(post)}';
+	}
 }
 """
 # What the README says to write instead, and code that needs nothing.
@@ -295,8 +301,29 @@ final class Fine {
 	@:nullSafety(Off) static function label(status:PostStatus):String {
 		return labels[status];
 	}
+
+	static function greeting(name:Null<String>, ?count:Int):String {
+		var text = "Hello " + (name ?? "");
+		if (count != null) text += count;
+		return name == null ? text : '$text, $name.';
+	}
+
+	function lastShown():Void -> String {
+		final shown = last;
+		return shown == null ? () -> name : () -> name + shown;
+	}
+
+	@:nullSafety(Off) static function unchecked(name:Null<String>):String {
+		return "Hello " + name;
+	}
 }
 """
+# Two classes of the markup package. The check of nulls in texts copies an initial value, and a copy is no code outside that package.
+NULLS_MARKUP = {
+    "src/pos/check/markup/Words.hx": "package pos.check.markup;\n\nfinal class Words {\n\tpublic static final word:Null<String> = null;\n}\n",
+    "src/pos/check/markup/Title.hx": "package pos.check.markup;\n\nfinal class Title {\n"
+    '\tpublic static final text = "On " + (Words.word ?? "");\n}\n',
+}
 PARSE_ERROR = SITE_HEADER + (
     "\tpublic static final definition = WordPress.plugin();\n"
     "\n"
@@ -524,6 +551,7 @@ class Checks:
         written = {root / relative: source} | {root / name_: text for name_, text in (extra_files or {}).items()}
         originals = {path: path.read_text(encoding="utf-8") if path.exists() else None for path in written}
         for path, text in written.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
         try:
             json_run, human_run = self.check(root)
@@ -673,7 +701,13 @@ class Checks:
             ("41", "Cannot return nullable value of String as String",
              "A part of this value can be null. After `case null` in a `switch`, Haxe does not know that the other cases have a value: test "
              "with `if (value == null) return ...;` before it. For `map[key]`, say what to use then: `map[key] ?? other`."),
+            *((at, 'Cannot pass nullable value to not-nullable argument "value" of function "addToText".',
+               "This value can be null, and the text would then hold the word `null`. Say what to write then, such as "
+               "`\"On \" + (value ?? \"\")` or `'On ${value ?? \"\"}'`, or test it first, such as `if (value == null) return ...;`.")
+              for at in ("48:25", "49:11", "50:23")),
         )  # fmt: skip
+        # A fix that several errors share is shown once.
+        forms = list(dict.fromkeys(form for _at, _message, form in found))
         self.case(
             "values that can be null",
             self.plugin,
@@ -683,9 +717,9 @@ class Checks:
             [
                 f"{nulls}:{at}: " + (f"wphx WPHX2002 [{STAGE}]: " if index == 0 else "") + "Null safety: " + message
                 for index, (at, message, _form) in enumerate(found)
-            ] + ["  fix: " + form for _at, _message, form in found],
-            expected_remediations=[form for _at, _message, form in found],
-            extra_files={"src/pos/check/Fine.hx": NULLS_HANDLED},
+            ] + ["  fix: " + form for form in forms],
+            expected_remediations=forms,
+            extra_files={"src/pos/check/Fine.hx": NULLS_HANDLED} | NULLS_MARKUP,
         )
         # `Posts.list` counts nothing, so a use of its total does not compile; line 11 is "\t\treturn Posts.list(Post).total;".
         list_form = (
