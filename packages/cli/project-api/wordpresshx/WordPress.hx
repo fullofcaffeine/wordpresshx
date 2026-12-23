@@ -12840,8 +12840,10 @@ final class WordPress {
 		password, left the whole block empty at run time, and one in a route's
 		answer gave a 500. Now that place is a compile error.
 
-		The tests are not checked: a null fails there by itself. A class with
-		its own `@:nullSafety` keeps it.
+		The tests are not checked: a null fails there by itself. The compile of
+		`wphx test` counts the test roots as source roots, so it does without
+		the check; `wphx check`, `build` and `dev` check the same source code. A
+		class with its own `@:nullSafety` keeps it.
 
 		Haxe compares the path part by part and takes in what is below it: the
 		other types of the module and, for `acme.api`, the package. The name
@@ -12850,6 +12852,9 @@ final class WordPress {
 		`import.hx`, could name a package, which can be one of a library or the tests.
 	**/
 	public static function requireNullSafety():Void {
+		if (Context.defined("wordpress-hx-test-classes")) {
+			return;
+		}
 		for (root in (Context.definedValue("wordpress-hx-source-roots") ?? "").split(",")) {
 			if (root.length == 0 || !FileSystem.exists(root) || !FileSystem.isDirectory(root)) {
 				continue;

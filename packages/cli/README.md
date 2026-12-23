@@ -4770,7 +4770,7 @@ return {
 
 The rule is the same for every type and every function of the code in the source roots, not only
 for loaders. Two places are not checked: a project's tests, since a null
-fails there by itself, and the editor package, since `wphx` compiles it apart, to JavaScript,
+fails there by itself (`wphx test` checks no code for nulls), and the editor package, since `wphx` compiles it apart, to JavaScript,
 where no adapter leaves a whole block out for one null. The compiler of the markup package has checks
 of its own.
 
