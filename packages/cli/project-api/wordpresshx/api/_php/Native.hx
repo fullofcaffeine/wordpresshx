@@ -106,9 +106,6 @@ typedef MetaWriteFilter = (check:Null<NativeValue>, objectId:NativeValue, metaKe
 /** The PHP and WordPress functions the PHP backend calls, as global PHP functions. */
 @:phpGlobal
 extern class Native {
-	/** `get_posts`: the posts a WP_Query with these arguments finds. Every argument is a string, as WP_Query accepts. */
-	static function get_posts(args:NativeAssocArray<String>):NativeValue;
-
 	/** `get_post`: the post with this id, or null. */
 	static function get_post(id:Int):NativeValue;
 
@@ -250,14 +247,17 @@ extern class Native {
 	/** `get_metadata_raw`: the stored value of one key of an object, without the registered default; null when there is none. */
 	static function get_metadata_raw(metaType:String, objectId:Int, key:String, single:Bool):NativeValue;
 
+	/** `get_post_field`: one column of a post, `""` when there is no post. */
+	static function get_post_field(field:String, id:Int, context:String):NativeValue;
+
 	/** `get_permalink`: the post's URL, or false. */
 	static function get_permalink(id:Int):NativeValue;
 
 	/** `get_gmt_from_date`: a local date and time of the site as UTC, in the same format. */
 	static function get_gmt_from_date(date:String):NativeValue;
 
-	/** `get_date_from_gmt`: a UTC date and time on the site's clock, in the same format. */
-	static function get_date_from_gmt(date:String):NativeValue;
+	/** `get_date_from_gmt`: a UTC date and time on the site's clock, in this format or `Y-m-d H:i:s`. */
+	static function get_date_from_gmt(date:String, ?format:String):NativeValue;
 
 	/** `preg_replace` of one pattern in one text: the text, or null for a text that PCRE does not take. */
 	static function preg_replace(pattern:String, replacement:String, subject:String):NativeValue;
@@ -271,8 +271,8 @@ extern class Native {
 	/** `time`: now, in seconds since 1970. */
 	static function time():Int;
 
-	/** `mysql_to_rfc3339`: a database date and time as `Y-m-d\TH:i:s`, or false. */
-	static function mysql_to_rfc3339(date:String):NativeValue;
+	/** `wp_date`: the moment in this format, in the site's time zone and language, or false. */
+	static function wp_date(format:String, seconds:Int):NativeValue;
 
 	/** `get_the_terms`: the post's terms of a taxonomy, false for none, or a `WP_Error`. */
 	static function get_the_terms(id:Int, taxonomy:String):NativeValue;

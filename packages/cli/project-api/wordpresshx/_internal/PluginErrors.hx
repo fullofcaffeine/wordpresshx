@@ -812,6 +812,10 @@ final class PluginErrors {
 		"Code in the markup package writes with `Posts`, directly or through other project code, but markup only renders the values it is given",
 		"Move the write out of the code that markup calls, to the action of a form, a write route or a hook callback");
 
+	public static final DateInMarkupText = entry0("WPHX7705",
+		"A text in the markup package has a `PostDate` in it, which would show the visitor the date in UTC",
+		"Let the loader give the markup a text of the date, such as a field `day: post.date.formatDate()` in the record that it returns");
+
 	// WPHX7800-7849: activation, deactivation and uninstall.
 	public static final KeepDataNotLiteral = entry0("WPHX7801", "`keepDataOnUninstall` is not the literal `true` or `false`",
 		"Write `keepDataOnUninstall: true` or `keepDataOnUninstall: false`");
@@ -883,6 +887,8 @@ final class PluginErrors {
 
 	public static final ImageNotSupported = entry1("WPHX7924", "A write sets the `featuredImage` of a post whose post type has none",
 		"Remove `featuredImage`, or add `Thumbnail` to the `supports` of `PostTypes.of({class})`");
+
+	public static final RemovedRead = entry1("WPHX7925", "`Posts.get` or `Posts.query` is called, which `Posts.find` and `Posts.list` replace", "Write {read}");
 
 	public static final PostFieldNotWritten = entry1("WPHX7950",
 		"`Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its password",

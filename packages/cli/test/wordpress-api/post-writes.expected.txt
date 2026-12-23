@@ -176,26 +176,39 @@ update, gone meanwhile: failed, wordpresshx_gone
   wp_update_post [{"post_title":"trashed by a plugin","ID":58,"page_template":""},true,false]
   wp_after_insert_post [58,true,"Fifty-eight"]
 ten posts that show each other: 10 - 71 72 73 74 75 76 77 78 79
-date "2027-01-05T09:00" on the site's clock: 2027-01-05 09:00:00, 2027-01-05 15:00:00 in UTC
-date "2027-01-05 09:00:30" on the site's clock: 2027-01-05 09:00:30, 2027-01-05 15:00:30 in UTC
-date "2027-01-05T09:00:30" in UTC: 2027-01-05 03:00:30, 2027-01-05 09:00:30 in UTC
-date "2027-01-05T09:00:30.125Z" in UTC: 2027-01-05 03:00:30, 2027-01-05 09:00:30 in UTC
-date "2027-01-05 09:00:30" in UTC: 2027-01-05 03:00:30, 2027-01-05 09:00:30 in UTC
-date "2027-01-05T09:00:30Z" on the site's clock: none
-date "2027-01-05T09:00:30+02:00" in UTC: none
-date "2027-1-5 9:00" in UTC: none
-date "2027-02-29 09:00" in UTC: none
-date "2027-01-05 24:00" in UTC: none
-date "2027-01-05" in UTC: none
-date "0000-00-00 00:00:00" in UTC: none
-date "0999-01-05 09:00" in UTC: none
-date "tomorrow" in UTC: none
-date "2027-01-05 09:00\n" in UTC: none
-date "" in UTC: none
+"2027-01-05T09:00" on the clock of the site: a date | 2027-01-05T15:00:00Z | "2027-01-05T09:00" | January 5, 2027 | 9:00 am | Tue 5 January, 09:00:00 | 1799161200000
+"2027-01-05 09:00:30" on the clock of the site: a date | 2027-01-05T15:00:30Z | "2027-01-05T09:00:30" | January 5, 2027 | 9:00 am | Tue 5 January, 09:00:30 | 1799161230000
+"2027-01-05T09:00:30Z" on the clock of the site: none |  | "2027-01-05T09:00:30Z" |  |  |  | null
+"9999-12-31 23:00" on the clock of the site: none |  | "9999-12-31 23:00" |  |  |  | null
+"2027-01-05T09:00:30" in UTC: a date | 2027-01-05T09:00:30Z | "2027-01-05T03:00:30" | January 5, 2027 | 3:00 am | Tue 5 January, 03:00:30 | 1799139630000
+"2027-01-05T09:00:30.125Z" in UTC: a date | 2027-01-05T09:00:30Z | "2027-01-05T03:00:30" | January 5, 2027 | 3:00 am | Tue 5 January, 03:00:30 | 1799139630000
+"2027-01-05T09:00:30+02:00" in UTC: none |  | "2027-01-05T09:00:30+02:00" |  |  |  | null
+"2027-1-5 9:00" in UTC: none |  | "2027-1-5 9:00" |  |  |  | null
+"2027-02-29 09:00" in UTC: none |  | "2027-02-29 09:00" |  |  |  | null
+"2027-01-05 24:00" in UTC: none |  | "2027-01-05 24:00" |  |  |  | null
+"2027-01-05" in UTC: none |  | "2027-01-05" |  |  |  | null
+"0000-00-00 00:00:00" in UTC: none |  | "0000-00-00 00:00:00" |  |  |  | null
+"0999-01-05 09:00" in UTC: none |  | "0999-01-05 09:00" |  |  |  | null
+"tomorrow" in UTC: none |  | "tomorrow" |  |  |  | null
+"2027-01-05 09:00\n" in UTC: none |  | "2027-01-05 09:00\n" |  |  |  | null
+"" in UTC: none |  | "" |  |  |  | null
+a moment: a date | 2027-01-05T09:00:30Z | "2027-01-05T03:00:30" | January 5, 2027 | 3:00 am | Tue 5 January, 03:00:30 | 1799139630000
+a moment in the year 10000: none |  | "" |  |  |  | null
+no date: none |  | "" |  |  |  | null
+null: none |  | "" |  |  |  | null
 -3600 seconds ahead is future: false
 30 seconds ahead is future: false
 90 seconds ahead is future: true
 no date is future: false
+null is future: PostDate.isFuture of a null date: say what a post without a date is.
+early, late: < true, <= true, > false, >= false, == false, compare -1
+late, early: < false, <= false, > true, >= true, == false, compare 1
+the same: < false, <= true, > false, >= true, == true, compare 0
+early, none: < false, <= false, > false, >= false, == false, compare -1
+none, early: < false, <= false, > false, >= false, == false, compare 1
+none, none: < false, <= false, > false, >= false, == true, compare 0
+a text that is none, early: < false, <= false, > false, >= false, == false, compare 1
+null, early: < false, <= false, > false, >= false, == false, compare 1
 create with every field: created 209|future|Soon||Monday
   current_user_can ["create_tasks"]
   current_user_can ["publish_tasks"]
@@ -305,6 +318,37 @@ published with the stored date, for another author: refused, not allowed
   current_user_can ["edit_post",54]
   current_user_can ["publish_post",54]
   current_user_can ["edit_others_tasks"]
+its own date again: updated 54|draft|Kept|no-link|Monday
+  current_user_can ["edit_post",54]
+  wp_update_post [{"post_title":"Kept","ID":54,"page_template":""},true,false]
+  wp_after_insert_post [54,true,"Same date"]
+no date for a post that has one: updated 54|draft|Kept too|no-link|Monday
+  current_user_can ["edit_post",54]
+  wp_update_post [{"post_title":"Kept too","ID":54,"page_template":""},true,false]
+  wp_after_insert_post [54,true,"Kept"]
+scheduled for no date: refused, missing date
+scheduled: updated 54|future|Kept too|no-link|Monday
+  wp_update_post [{"post_status":"future","ID":54,"page_template":""},true,false]
+  wp_after_insert_post [54,true,"Kept too"]
+scheduled again: updated 54|future|Again|no-link|Monday
+  wp_update_post [{"post_title":"Again","ID":54,"page_template":""},true,false]
+  wp_after_insert_post [54,true,"Kept too"]
+scheduled again, when its time has passed: refused, date passed
+scheduled again, when its time has passed, not allowed: refused, not allowed
+  current_user_can ["edit_post",54]
+  current_user_can ["edit_others_tasks"]
+published again, with a date to come: refused, date ahead
+scheduled again, without a date in UTC: updated 54|future|Zeros|no-link|Monday
+  wp_update_post [{"post_title":"Zeros","ID":54,"page_template":""},true,false]
+  wp_after_insert_post [54,true,"Again"]
+its own date again, without one in UTC: updated 54|future|Same zeros|no-link|Monday
+  current_user_can ["edit_post",54]
+  wp_update_post [{"post_title":"Same zeros","post_date":"2999-01-05 03:00:00","post_date_gmt":"2999-01-05 09:00:00","edit_date":true,"ID":54,"page_template":""},true,false]
+  wp_after_insert_post [54,true,"Zeros"]
+a draft again, with its date: updated 54|draft|Same zeros|no-link|Monday
+  wp_update_post [{"post_status":"draft","post_date":"2001-01-05 03:00:00","post_date_gmt":"2001-01-05 09:00:00","edit_date":true,"ID":54,"page_template":""},true,false]
+  wp_after_insert_post [54,true,"Same zeros"]
+a pending post without a date: true
 a date of an empty text: refused, invalid date
 restore: refused, not allowed
   current_user_can ["delete_post",55]

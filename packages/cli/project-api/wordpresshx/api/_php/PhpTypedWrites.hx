@@ -91,8 +91,12 @@ final class PhpTypedWrites {
 			return Refused(reason);
 		}
 		// WordPress would keep the date that the post has, and schedule it.
-		if (status == Publish && (values.more == null || !values.more.dates) && ahead(before)) {
+		if (values.status == Publish && (values.more == null || !values.more.dates) && ahead(before)) {
 			return Refused(DateAhead);
+		}
+		// WordPress would publish the post in the same save.
+		if (values.status == Future && (values.more == null || !values.more.dates) && !ahead(before)) {
+			return Refused(DatePassed);
 		}
 		final saves = values.title != null
 			|| values.content != null
@@ -118,7 +122,7 @@ final class PhpTypedWrites {
 		}
 		// Code that ran on the write can have changed or removed the post.
 		final after = PhpTypedReads.known(Native.get_post(postId), [postType]);
-		final code = after == null ? GONE : changed(after, status, values);
+		final code = after == null ? GONE : changed(after, values.status, values);
 		return after == null || code != null ? Failed({code: code}) : Updated(read(after));
 	}
 
@@ -325,7 +329,7 @@ final class PhpTypedWrites {
 
 	/* Whether the stored date of the post is a minute or more ahead, for which `wp_insert_post` turns `publish` into `future`. */
 	static function ahead(post:PostRow):Bool {
-		return PhpPosts.text(PhpPosts.field(post.fields, "post_date_gmt")) >= Native.gmdate("Y-m-d H:i:s", Native.time() + 60);
+		return PhpPosts.date(post.status, post.fields).text() >= Native.gmdate("Y-m-d\\TH:i:s\\Z", Native.time() + 60);
 	}
 
 	/* Why the post cannot be removed: it is not there or, for a checked write, the current user may not delete it; null when it can. */

@@ -119,16 +119,30 @@ UNSUPPORTED_LINE = 5
 # reports the Null<Post> local it cannot lower.
 API_USE_SOURCE = """package typed.news.markup;
 
+import wordpresshx.api.Post;
 import wordpresshx.api.Posts;
 
 final class Latest {
 \tpublic static function title(postId:Int):String {
-\t\tfinal post = Posts.get(postId);
+\t\tfinal post = Posts.find(Post, postId);
 \t\treturn post == null ? "" : post.title;
 \t}
 }
 """
-API_USE_LINE = 7
+API_USE_LINE = 8
+
+# A PostDate has its functions only in stock Haxe code: a loader formats the date for the markup.
+DATE_USE_SOURCE = """package typed.news.markup;
+
+import wordpresshx.api.Post;
+
+final class Day {
+\tpublic static function day(post:Post):String {
+\t\treturn post.date.formatDate();
+\t}
+}
+"""
+DATE_USE_LINE = 7
 
 # Stock Haxe code may not call the markup package (WordPress.markupLane).
 CROSS_LANE_SITE_SOURCE = SITE_SOURCE.format(package="typed.news").replace(
@@ -281,7 +295,7 @@ def diagnostic(documents: list[dict[str, object]]) -> dict[str, object]:
 
 
 def expect_typing_failure(
-    runtime: Runtime, project: Path, path: Path, source: str, located: str, contains: str, code: str = "WPHX2002"
+    runtime: Runtime, project: Path, path: Path, source: str, located: str, contains: str, code: str = "WPHX2002", fix: str = ""
 ) -> str:
     """A failure at the authored position (in the message, or as the diagnostic path), with no output change."""
     original = path.read_text() if path.exists() else None
@@ -296,6 +310,7 @@ def expect_typing_failure(
         located = ""
     message = str(failure["message"])
     assert located in message and contains in message, message
+    assert fix in json.dumps(failure), failure
     assert str(project) not in message and ABSOLUTE_PATH.search(message) is None, message
     assert output_snapshot(project) == before, f"a failed build changed the output: {located}"
     runtime.no_write += 1
@@ -605,8 +620,17 @@ def run(shared_runtime: Path) -> dict[str, object]:
             code="WPHX7702",
         )
         # The refusal is the first error, and reflaxe.php reports nothing after it.
-        assert api_use.splitlines()[0].startswith(f"src/typed/news/markup/Latest.hx:{API_USE_LINE}: characters 16-25 : "), api_use
+        assert api_use.splitlines()[0].startswith(f"src/typed/news/markup/Latest.hx:{API_USE_LINE}: characters 16-40 : "), api_use
         assert "reflaxe.php supports only" not in api_use, api_use
+        expect_typing_failure(
+            runtime,
+            first,
+            first / "src/typed/news/markup/Day.hx",
+            DATE_USE_SOURCE,
+            f"src/typed/news/markup/Day.hx:{DATE_USE_LINE}:",
+            "wordpresshx.api.PostDate has no field formatDate",
+            fix="a field `day: post.date.formatDate()` in the record that it returns",
+        )
         cross_lane = expect_typing_failure(
             runtime,
             first,

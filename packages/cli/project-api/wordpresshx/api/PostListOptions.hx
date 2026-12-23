@@ -10,7 +10,7 @@ typedef PostListOptions = {
 	/** The status; `PostStatus.Publish` when left out. */
 	final ?status:PostStatus;
 
-	/** How many posts a page holds, from 1 to `Posts.MAX_LIMIT` (100); 10 when left out. A smaller value reads 1 and a larger one 100. */
+	/** How many posts a page holds, from 1 to `Posts.MAX_PER_PAGE` (100); 10 when left out. A smaller value reads 1 and a larger one 100. */
 	final ?perPage:Int;
 
 	/** Which page, from 1; 1 when left out, and for a smaller value. */

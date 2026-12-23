@@ -195,7 +195,7 @@
                 "type": "String"
               },
               {
-                "name": "dateGmt",
+                "name": "date",
                 "type": "String"
               }
             ]
@@ -318,7 +318,7 @@
                 "type": "String"
               },
               {
-                "name": "dateGmt",
+                "name": "date",
                 "type": "String"
               }
             ]

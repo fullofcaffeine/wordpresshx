@@ -2,7 +2,7 @@
 """Check wordpresshx.api, the typed WordPress API for plugin code.
 
 The API lives in project-api/wordpresshx/api/. Its public modules (Posts,
-Post, PostQuery, PostType, PostStatus, SiteInfo, and for the plugin's own
+Post, PostDate, PostType, PostStatus, SiteInfo, and for the plugin's own
 post types PostOf, PostList, PostListOptions, PostOrderBy, PostCreate, PostUpdate, PostRemoval, PostRefusal,
 SortOrder, Term and Terms) use only Haxe types; the PHP backend is in wordpresshx.api._php,
 compiled only for the PHP target. This script checks, with fixtures in
@@ -18,7 +18,7 @@ test/wordpress-api/:
    target, and none names a PHP type.
 2. One signature in every compile. The fixtures type in the target-less
    compile that `wphx` and an editor run (`--no-output`, no `-php`),
-   including `type: Post` beside the imported `Post` typedef, and an entry
+   including an entry
    class named `Site`, as `wphx new` names it, that imports `SiteInfo`.
 3. Wrong argument types are compile errors at the line that causes them; the
    line, the source text under the error and the message are written below
@@ -52,7 +52,7 @@ test/wordpress-api/:
    PHP with each plan of test/wordpress-api/planned, and with none; each
    fails at the read, by line, source text and message.
 
-test-first-vertical.py checks the older reads in WordPress 7.0, through the
+test-first-vertical.py checks the reads of posts and pages in WordPress 7.0, through the
 Recipe Cards routes, and scripts/scaffold/test-plugin-queries.py the reads of
 a post type class.
 """
@@ -75,13 +75,37 @@ ERROR = re.compile(r"^(?P<path>[^:]+\.hx):(?P<line>\d+): characters (?P<start>\d
 
 # case: (line, source text under the error range, message). Haxe's own
 # messages for a value of the wrong type, an unknown field and an extra
-# argument.
+# argument, and WordPressHx's for a function that is gone.
 NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
-    "TypeAsString": (7, '"post"', "String should be Null<wordpresshx.api.PostType>"),
-    "LimitAsString": (7, '"5"', "String should be Null<Int>"),
-    # The old name of `limit`: there is no pagination yet.
-    "UnknownField": (7, "perPage", "{ perPage : Int } has extra field perPage"),
-    "IdAsString": (7, '"7"', "String should be Int"),
+    # The reads before Posts.find and Posts.list: the call shows the new form, with what was asked for.
+    "OldGet": (7, "Posts.get(id)", "WPHX7925: `Posts.get` is gone. Fix: Write `Posts.find(Post, id)`, or `Posts.find(Page, id)` for a page."),
+    "OldQuery": (
+        7,
+        "Posts.query({type: Page, status: Draft, limit: 2 * 3})",
+        "WPHX7925: `Posts.query` is gone. Fix: Write `Posts.list(Page, {status: Draft, perPage: 2 * 3})`.",
+    ),
+    "OldQueryAll": (7, "Posts.query()", "WPHX7925: `Posts.query` is gone. Fix: Write `Posts.list(Post)`."),
+    # The post type is not known here, so the message names both, and does not drop it.
+    "OldQueryKind": (
+        7,
+        "Posts.query({type: kind, limit: 5})",
+        "WPHX7925: `Posts.query` is gone. Fix: Write `Posts.list(Post, {perPage: 5})` or `Posts.list(Page, {perPage: 5})`, "
+        "whichever `kind` says, such as in a `switch`.",
+    ),
+    "OldQueryValue": (
+        8,
+        "Posts.query(query)",
+        "WPHX7925: `Posts.query` is gone. Fix: Write `Posts.list(Post, {perPage: 5})`, or `Posts.list(Page, ...)` for pages, "
+        "with the options of `query` in the call; `limit` is `perPage`.",
+    ),
+    # A list does not count the posts that match, so it has no total to read.
+    "ListTotal": (7, "total", "Array<wordpresshx.api.Post> has no field total"),
+    "DateInText": (7, "return 'On ${post.date}, at ${post.id}.'", "wordpresshx.api._PostDate.PostDateInText should be String"),
+    # A date is no text, so none is read on the wrong clock.
+    "DateAsText": (7, "post.date", "wordpresshx.api.PostDate should be Null<String>"),
+    "DateToMeta": (7, "return post.date", "wordpresshx.api.PostDate should be String"),
+    "TextAsDate": (7, 'return "2027-01-05T09:00"', "String should be wordpresshx.api.PostDate"),
+    "OldDate": (7, "dateGmt", "wordpresshx.api.Post has no field dateGmt"),
     "SiteInfoOption": (7, '"blogname"', "Too many arguments"),
     # PostStatus has no implicit conversion to String, so a misspelt status
     # name cannot silently never match.
@@ -110,6 +134,11 @@ MARKUP_CASES: dict[str, tuple[int, str]] = {
         "line 9 of `acme.site.Finisher`, but code in the markup package only renders the values it is given. Fix: Move the "
         "write out of the code that markup calls, to the action of a form, a write route or a hook callback.",
     ),
+    "DateLine": (
+        8,
+        "WPHX7705: `acme.site.markup.DateLine` has a `PostDate` in a text, which would show the date in UTC. Fix: Let the loader "
+        "give the markup a text of the date, such as a field `day: post.date.formatDate()` in the record that it returns.",
+    ),
     "SaveTask": (
         10,
         "WPHX7704: `acme.site.markup.SaveTask` writes to WordPress with `Posts`, but code in the markup package only "
@@ -120,7 +149,7 @@ MARKUP_CASES: dict[str, tuple[int, str]] = {
 
 # What apitest.Driver prints against harness.php, derived by hand from the
 # stand-ins' values and the rules in Posts, PhpPosts and SiteInfo:
-# - query typed: of the 17 items, ID 3 is kept; '4' is a string; PHP_INT_MAX,
+# - posts typed: of the 19 items, ID 3 is kept; '4' is a string; PHP_INT_MAX,
 #   2147483648 and 0 are outside 1..2147483647, while 2147483647 is kept; ID 5
 #   keeps its post with title and slug "" (an array and an int); ID 22, whose
 #   title was unset, keeps its post with title ""; the post whose ID was unset
@@ -129,10 +158,9 @@ MARKUP_CASES: dict[str, tuple[int, str]] = {
 #   outside PostType or PostStatus; the draft 17 is dropped (read_post false)
 #   and the private 9 kept (read_post true); a plain object, null, a string and
 #   an int are not WP_Post objects.
-# - limit 500 reads 100 and limit 0 reads 1; no limit reads 10.
-# - a get_posts result that is not an array is no posts.
-# - query private: the readable private 9 is kept, the draft 17 dropped.
-# - get: 7 is published; 8 has no post; 0 and -1 are not positive, so
+# - perPage 500 reads 100 and perPage 0 reads 1.
+# - posts private: the readable private 9 is kept, the draft 17 dropped.
+# - find post: 7 is published; 8 has no post; 0 and -1 are not positive, so
 #   get_post is not called; the revision 10, the attachment 11 and the custom
 #   type 12 are outside PostType; the draft 13 is not readable; the future 14
 #   is readable; the trashed 15 is outside PostStatus although read_post
@@ -141,37 +169,34 @@ MARKUP_CASES: dict[str, tuple[int, str]] = {
 # - name is the stored text; the tagline stand-in returns the int 42, read
 #   as "".
 EXPECTED_OUTPUT = [
-    'query typed: [3|post|publish|Lemon <b>pancakes</b> & "syrup"|lemon||, 2147483647|post|publish|largest|l|https://example.test/?p=2147483647|, 5|post|publish|||https://example.test/?p=5|, 22|post|publish||y|https://example.test/?p=22|, 9|post|private|mine|m|https://example.test/?p=9|]',
-    "query default: [41|post|publish|default|d|https://example.test/?p=41|]",
-    "query page draft over limit: [30|page|draft|page draft|pd|https://example.test/?p=30|]",
-    "query zero limit: [40|post|publish|one|o|https://example.test/?p=40|]",
-    "query not an array: []",
-    "query private: [9|post|private|mine|m|https://example.test/?p=9|]",
-    "get 7: 7|post|publish|Seven|seven|https://example.test/?p=7|",
-    "get 8: null",
-    "get 0: null",
-    "get -1: null",
-    "get 10: null",
-    "get 11: null",
-    "get 12: null",
-    "get 13: null",
-    "get 14: 14|post|future|soon|s|https://example.test/?p=14|2026-12-18T09:30:00",
-    "get 15: null",
+    'posts typed: [3|post|publish|Lemon <b>pancakes</b> & "syrup"|lemon||, 2147483647|post|publish|largest|l|https://example.test/?p=2147483647|, 5|post|publish|||https://example.test/?p=5|, 22|post|publish||y|https://example.test/?p=22|, 9|post|private|mine|m|https://example.test/?p=9|]',
+    "pages draft over the limit: [30|page|draft|page draft|pd|https://example.test/?p=30|]",
+    "posts private: [9|post|private|mine|m|https://example.test/?p=9|]",
+    "find post 7: 7|post|publish|Seven|seven|https://example.test/?p=7|",
+    "find post 8: null",
+    "find post 0: null",
+    "find post -1: null",
+    "find post 10: null",
+    "find post 11: null",
+    "find post 12: null",
+    "find post 13: null",
+    "find post 14: 14|post|future|soon|s|https://example.test/?p=14|2026-12-18T09:30:00Z",
+    "find post 15: null",
     "name: Harness & <Co>",
     "description: ",
     "heading: Harness & <Co>: ",
 ] + [
     # apitest.Reads: Posts.find, Posts.list and Terms.forPost against the same stand-ins, derived by
     # hand from harness.php and the rules in PostOf, PhpTypedReads and TypedReads. A task prints as
-    # id|status|title|slug|link|dateGmt|due|done|estimate|pinned; the defaults are "", false, 1, true.
-    # - find 50: every value stored in its canonical form; the date is post_date_gmt in core REST's form.
-    "find 50: 50|publish|Write <b>docs</b>|write-docs|https://example.test/?p=50|2026-12-18T09:30:00|Friday|true|42|false",
+    # id|status|title|slug|link|date|due|done|estimate|pinned; the defaults are "", false, 1, true.
+    # - find 50: every value stored in its canonical form; the date is post_date_gmt, with its zone.
+    "find 50: 50|publish|Write <b>docs</b>|write-docs|https://example.test/?p=50|2026-12-18T09:30:00Z|Friday|true|42|false",
     # - find 51: a post of another type; 52: a draft the user may not read; 55: trashed; 0: not positive.
     "find 51: null",
     "find 52: null",
-    # - find 53: a readable draft without a date of its own (get_gmt_from_date of its local date), whose
+    # - find 53: a readable draft that nobody gave a date, so it has none, whose
     #   values have other forms: an array, 'yes', '042' and 'true' read as the defaults.
-    "find 53: 53|draft|Mine|mine|https://example.test/?p=53|2026-12-18T09:30:00|soon|false|1|true",
+    "find 53: 53|draft|Mine|mine|https://example.test/?p=53||soon|false|1|true",
     # - find 54: no link (get_permalink false) and no date; no due row; true, the int 5 and the int 0.
     "find 54: 54|publish|No link|no-link|||soon|true|5|false",
     "find 55: null",
@@ -180,15 +205,15 @@ EXPECTED_OUTPUT = [
     #   no date, the int 1 for true, an int outside Haxe's Int and false. The post, the plain object and
     #   the unreadable draft 61 are left out; found_posts 5 fills 3 pages of the 2 posts that a
     #   pre_get_posts action made the page size, as core REST counts them.
-    "list default: [56|publish|Fifty-six|fifty-six||2026-12-01T08:00:00|x|false|-7|true, "
+    "list default: [56|publish|Fifty-six|fifty-six||2026-12-01T08:00:00Z|x|false|-7|true, "
     "57|publish|Fifty-seven|fifty-seven|https://example.test/?p=57|||true|1|false] 5/3",
     # - list draft: posts that are not an array read as none; page 1 is not counted again.
     "list draft: [] 0/0",
     # - list past the end: page 3 is empty, and the count without the page finds 2 posts, 2 pages of 1.
     "list past the end: [] 2/2",
     # - list pinned: found_posts outside Haxe's Int reads as 0; '0' and '' are false, '2147483647' is the largest Int.
-    "list pinned: [58|publish|Fifty-eight|fifty-eight|https://example.test/?p=58|2026-12-02T10:00:00|soon|false|2147483647|false] 0/0",
-    # - list due: a date mysql_to_rfc3339 refuses reads as ""; '+5' is not canonical; no pinned row; a
+    "list pinned: [58|publish|Fifty-eight|fifty-eight|https://example.test/?p=58|2026-12-02T10:00:00Z|soon|false|2147483647|false] 0/0",
+    # - list due: a date that is no `Y-m-d H:i:s` reads as none; '+5' is not canonical; no pinned row; a
     #   page size '3' in query_vars is not an int, so 11 posts are 2 pages of the 10 asked for.
     "list due: [59|publish|Fifty-nine|fifty-nine|https://example.test/?p=59|| Friday|false|1|true] 11/2",
     # - list empty slug: "" is no term filter, as null is: no tax_query, and the taxonomy is not looked up.
@@ -196,6 +221,9 @@ EXPECTED_OUTPUT = [
     # - Before init: the post type api_test_note and the taxonomy api_test_label are not registered, so
     #   nothing is read. A visitor's list of pending posts is empty without a query.
     "find note: null",
+    # - the lists without a total: the page as it is, and no second query for a page past the end.
+    "list, no total: 59|publish|Fifty-nine|fifty-nine|https://example.test/?p=59|| Friday|false|1|true",
+    "list pages, no total: 0",
     "list note: 0 0/0",
     "list label: [] 0/0",
     "list visitor pending: [] 0/0",
@@ -233,9 +261,9 @@ EXPECTED_OUTPUT = [
     "unchecked 55: null",
     "unchecked 51: null",
     "unchecked 0: null",
-    "drafts: 0 3/1",
+    "drafts: 0",
     # The public post that the query gives too is left out.
-    "private posts: secret https://example.test/?p=17 2/1",
+    "private posts: secret https://example.test/?p=17",
     "posts of no status: public",
     # - stored: 50 is the user's to edit; 53 only to read; 51 is of another type.
     'stored 50: text \\ of "50"',
@@ -284,20 +312,8 @@ EXPECTED_OUTPUT = [
 ]
 
 
-def query(post_type: str, status: str, number: str, perm: str | None = None) -> list[object]:
-    """The get_posts call of Posts.query: every argument a string, newest first.
-
-    A status other than publish adds WP_Query's perm: readable for private,
-    editable for the others (WP_Query::get_posts in WordPress 7.0).
-    """
-    args = {"post_type": post_type, "post_status": status, "numberposts": number, "orderby": "date", "order": "DESC"}
-    if perm is not None:
-        args["perm"] = perm
-    return ["get_posts", [args]]
-
-
 def task_query(**args: object) -> list[object]:
-    """The WP_Query of Posts.list for api_test_task: its arguments, with WordPress's own defaults written out."""
+    """The WP_Query of Posts.listWithTotal for api_test_task: its arguments, with WordPress's own defaults written out."""
     base: dict[str, object] = {
         "post_type": "api_test_task",
         "post_status": "publish",
@@ -323,17 +339,16 @@ def done_is(values: list[str], or_missing: bool) -> object:
 
 
 TASK_TYPE = ["post_type_exists", ["api_test_task"]]
+CORE_POST = ["post_type_exists", ["post"]]
 TOPIC_TAXONOMY = ["taxonomy_exists", ["api_test_topic"]]
 USER = ["get_current_user_id", []]
-FIND_50 = [TASK_TYPE, ["get_post", [50]], ["get_permalink", [50]], ["mysql_to_rfc3339", ["2026-12-18 09:30:00"]], *meta_reads(50)]
+FIND_50 = [TASK_TYPE, ["get_post", [50]], ["get_permalink", [50]], *meta_reads(50)]
 FIND_52 = [TASK_TYPE, ["get_post", [52]], ["current_user_can", ["read_post", 52]]]
 FIND_53 = [
     TASK_TYPE,
     ["get_post", [53]],
     ["current_user_can", ["read_post", 53]],
     ["get_permalink", [53]],
-    ["get_gmt_from_date", ["2026-12-18 03:30:00"]],
-    ["mysql_to_rfc3339", ["2026-12-18 09:30:00"]],
     *meta_reads(53),
 ]
 FIND_54 = [TASK_TYPE, ["get_post", [54]], ["get_permalink", [54]], *meta_reads(54)]
@@ -359,7 +374,6 @@ EXPECTED_READ_CALLS = [
     TASK_TYPE,
     task_query(),
     ["get_permalink", [56]],
-    ["mysql_to_rfc3339", ["2026-12-01 08:00:00"]],
     *meta_reads(56),
     ["get_permalink", [57]],
     *meta_reads(57),
@@ -391,17 +405,23 @@ EXPECTED_READ_CALLS = [
         }
     ),
     ["get_permalink", [58]],
-    ["mysql_to_rfc3339", ["2026-12-02 10:00:00"]],
     *meta_reads(58),
     # The value as it is written, with its space: WordPress trims a value compared with '=', not with IN.
     TASK_TYPE,
     task_query(paged=2, meta_query=[{"key": "_api_test_due", "value": [" Friday"], "compare": "IN", "type": "BINARY"}]),
     ["get_permalink", [59]],
-    ["mysql_to_rfc3339", ["garbage"]],
     *meta_reads(59),
     TASK_TYPE,
     task_query(posts_per_page=3),
     ["post_type_exists", ["api_test_note"]],
+    TASK_TYPE,
+    task_query(
+        posts_per_page=1, paged=2, no_found_rows=True, meta_query=[{"key": "_api_test_due", "value": [" Friday"], "compare": "IN", "type": "BINARY"}]
+    ),
+    ["get_permalink", [59]],
+    *meta_reads(59),
+    ["post_type_exists", ["page"]],
+    task_query(post_type="page", paged=3, no_found_rows=True),
     ["post_type_exists", ["api_test_note"]],
     TASK_TYPE,
     ["taxonomy_exists", ["api_test_label"]],
@@ -458,7 +478,7 @@ def key_query(**args: object) -> list[object]:
 
 def unchecked(**args: object) -> list[object]:
     """The WP_Query of Posts.listWithoutPermissionCheck: no `perm`, and no SQL filters."""
-    return task_query(perm="", suppress_filters=True, **args)
+    return task_query(perm="", suppress_filters=True, no_found_rows=True, **args)
 
 
 def stored(post_id: int, key: str) -> list[object]:
@@ -517,8 +537,6 @@ EXPECTED_CONTENT_CALLS = [
     ["get_post", [51]],
     TASK_TYPE,
     unchecked(**DRAFTS),
-    unchecked(**{**DRAFTS, "paged": None, "fields": "ids", "update_post_meta_cache": False, "update_post_term_cache": False,
-                 "posts_per_page": 1}),
     ["post_type_exists", ["post"]],
     unchecked(post_type="post", post_status="private"),
     ["get_permalink", [17]],
@@ -588,9 +606,8 @@ def may(post_id: int, *keys: str) -> list[list[object]]:
 
 
 def answered(post_id: int) -> list[list[object]]:
-    """The post read again after the writes. These posts have no date but 50."""
-    date = [["mysql_to_rfc3339", ["2026-12-18 09:30:00"]]] if post_id == 50 else []
-    return [["get_post", [post_id]], ["get_permalink", [post_id]], *date, *meta_reads(post_id)]
+    """The post read again after the writes."""
+    return [["get_post", [post_id]], ["get_permalink", [post_id]], *meta_reads(post_id)]
 
 
 DUE, DONE, ESTIMATE, PINNED = "_api_test_due", "_api_test_done", "_api_test_estimate", "api_pinned"
@@ -668,22 +685,22 @@ EXPECTED_WRITE_CALLS = [
 # The WordPress calls, in order. current_user_can runs only for a post whose
 # type and status are allowed and whose status is not publish.
 EXPECTED_CALLS = [
-    query("post", "publish", "5"),
+    CORE_POST,
+    task_query(post_type="post", posts_per_page=5, no_found_rows=True),
     ["get_permalink", [2147483647]],
     ["get_permalink", [5]],
     ["get_permalink", [22]],
     ["current_user_can", ["read_post", 17]],
     ["current_user_can", ["read_post", 9]],
     ["get_permalink", [9]],
-    query("post", "publish", "10"),
-    ["get_permalink", [41]],
-    query("page", "draft", "100", "editable"),
+    ["post_type_exists", ["page"]],
+    USER,
+    task_query(post_type="page", post_status="draft", posts_per_page=100, perm="editable", no_found_rows=True),
     ["current_user_can", ["read_post", 30]],
     ["get_permalink", [30]],
-    query("post", "publish", "1"),
-    ["get_permalink", [40]],
-    query("post", "future", "10", "editable"),
-    query("post", "private", "2", "readable"),
+    CORE_POST,
+    USER,
+    task_query(post_type="post", post_status="private", posts_per_page=1, perm="readable", no_found_rows=True),
     ["current_user_can", ["read_post", 9]],
     ["get_permalink", [9]],
     ["current_user_can", ["read_post", 17]],
@@ -698,7 +715,6 @@ EXPECTED_CALLS = [
     ["get_post", [14]],
     ["current_user_can", ["read_post", 14]],
     ["get_permalink", [14]],
-    ["mysql_to_rfc3339", ["2026-12-18 09:30:00"]],
     ["get_post", [15]],
     ["get_option", ["blogname", ""]],
     ["get_option", ["blogdescription", ""]],
@@ -850,7 +866,7 @@ def check_markup_refusal(module: str, line: int, message: str) -> None:
     # and reflaxe.php's own define, under which `php` is not defined.
     result = haxe(
         "-cp", str(API), "-cp", "markup", "--no-output",
-        "-D", "reflaxe_php",
+        "-D", "reflaxe_php", "-D", "reflaxe",
         "-D", f"reflaxe_php_source_root={FIXTURES / 'markup'}",
         "--macro", 'wordpresshx.WordPress.rejectApiInMarkup("acme.site.markup")',
         f"acme.site.markup.{module}",

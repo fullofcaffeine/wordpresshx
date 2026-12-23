@@ -53,10 +53,16 @@ enum PostRefusal {
 	/** The text of the `date` is no date and time in the form that `PostDate` takes, or an empty one. */
 	InvalidDate;
 
-	/** The status becomes `Future`, which needs a `date` in the same write. */
+	/** The status becomes `Future`, which needs a `date` in the same write; the `date` of a draft that has none is none. */
 	MissingDate;
 
-	/** The status is, or stays, `Future`, and the `date` given is not a minute or more ahead: WordPress would publish the post at once. */
+	/**
+		The status is, or stays, `Future`, and the date is not a minute or more
+		ahead, so WordPress would publish the post at once. It is the `date`
+		given or, when `Future` is given again without one, the date that the
+		post has already: a scheduled post whose time has passed while no
+		cron job ran.
+	**/
 	DatePassed;
 
 	/**
