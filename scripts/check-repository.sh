@@ -50,6 +50,8 @@ python3 scripts/lib/genes_pin.py check
 # count that fails when a file of either side has no place in its file table.
 python3 benchmarks/count-density.py --self-test
 python3 benchmarks/count-density.py >/dev/null
+# The limits of the cost benchmark can fail; the plugin-costs job applies them.
+python3 benchmarks/measure-costs.py --self-test
 
 forbidden_dependency_pattern='\.\./wordpresshx-port|wordpresshx-port/(src|compiler|packages)|haxelib[[:space:]]+dev[^[:cntrl:]]*wordpresshx-port'
 scan_output="$(mktemp)"

@@ -185,8 +185,15 @@ expect("dev check", lanes("packages/cli/scripts/test-dev-watch-start.py"), {"dev
 expect(
     "Recipe Cards",
     lanes("examples/first-vertical/src/recipe/cards/Site.hx"),
-    {"examples", "cli", "editor-dev", "node-range", "cross-platform"},
+    {"examples", "cli", "editor-dev", "node-range", "cross-platform", "plugin-costs"},
 )
+# The plugin-costs job builds the twin and starts the site of test-first-vertical.py; the density count and the page
+# about it need no job of their own.
+for path in ("benchmarks/measure-costs.py", "benchmarks/measure-costs-probe.php", "benchmarks/recipe-cards-php/includes/block.php"):
+    expect(path, lanes(path), {"plugin-costs"})
+expect("first-vertical check", lanes("scripts/examples/test-first-vertical.py"), {"examples", "plugin-costs"})
+expect("other example check", lanes("scripts/examples/test-editor-examples.py"), {"examples"})
+expect("density benchmark", lanes("benchmarks/README.md", "benchmarks/count-density.py"), set())
 # test-warm-server.py is imported by most dev checks and by
 # test-plugin-production.py, so it has no narrow rule.
 expect("shared dev helper", lanes("packages/cli/scripts/test-warm-server.py"), EVERYTHING)
