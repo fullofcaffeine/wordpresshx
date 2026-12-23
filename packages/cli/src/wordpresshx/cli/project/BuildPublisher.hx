@@ -215,7 +215,7 @@ class BuildPublisher {
 				OwnershipJson.object([
 					"validatorId" => "wphx.deterministic-archive",
 					"tool" => "@wordpress-hx/cli deterministic ZIP32 validator",
-					"version" => "zip32-stored-v1",
+					"version" => DeterministicZip.FORMAT,
 					"toolSha256" => ProjectContract.string(sdkComponent, "lockEntrySha256", "SDK component", "profile-resolution"),
 					"configSha256" => OwnershipJson.digestValue(bootstrap.config),
 					"scope" => "complete-staged-tree",

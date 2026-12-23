@@ -183,6 +183,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
         (
             "packages/cli/test/browser-source-correlation/**",
             "packages/cli/test/comment-blind/**",
+            "packages/cli/test/deflate/**",
             "packages/cli/test/digests/**",
             "packages/cli/test/haxe-report/**",
             "packages/cli/test/line-comments/**",

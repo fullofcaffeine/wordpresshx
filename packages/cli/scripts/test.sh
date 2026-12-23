@@ -56,8 +56,12 @@ digest_check="$(mktemp -d "$(cd "${TMPDIR:-/tmp}" && pwd -P)/wordpresshx-digest-
   # When wphx dev may skip a save that changed only line comments, against hand-written projects.
   "${lix_haxe}" -D no-deprecation-warnings -lib hxnodejs -cp src -cp test/comment-blind/src -main commentblind.CheckCommentBlindInputs \
     -js "${digest_check}/check-comment-blind.js"
+  # The compression of the plugin and theme ZIP, read back by Node's zlib and by Python.
+  "${lix_haxe}" -D no-deprecation-warnings -lib hxnodejs -cp src -cp test/deflate/src -main deflate.CheckDeflate -js "${digest_check}/check-deflate.js"
 )
 node "${digest_check}/check.js"
+node "${digest_check}/check-deflate.js" "${digest_check}/hard-cases.zip"
+python3 -m zipfile --test "${digest_check}/hard-cases.zip"
 mkdir -p "${digest_check}/comment-blind-projects"
 node "${digest_check}/check-comment-blind.js" "${digest_check}/comment-blind-projects"
 case "${digest_check}" in
