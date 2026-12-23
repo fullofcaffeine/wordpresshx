@@ -45,13 +45,24 @@ final class PhpPostContent {
 		final outer:Null<NativeValue> = Global.isset(SuperGlobal.GLOBALS["post"]) ? SuperGlobal.GLOBALS["post"] : null;
 		SuperGlobal.GLOBALS["post"] = value;
 		Native.setup_postdata(value);
-		final html = PhpPosts.text(Native.apply_filters("the_content", content(post)));
+		var html = "";
+		try {
+			html = PhpPosts.text(Native.apply_filters("the_content", content(post)));
+		} catch (error:php.Throwable) {
+			leave(outer);
+			throw error;
+		}
+		leave(outer);
+		return Native.renderedContent(html);
+	}
+
+	/** The outer post is the global one again, also after a block or a filter that throws. */
+	static function leave(outer:Null<NativeValue>):Void {
 		SuperGlobal.GLOBALS["post"] = outer;
 		if (outer != null) {
 			Native.setup_postdata(outer);
 		}
 		rendering.pop();
-		return Native.renderedContent(html);
 	}
 
 	static function content(post:PostRow):String {

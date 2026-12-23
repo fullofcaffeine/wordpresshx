@@ -7325,12 +7325,20 @@ foreach ( $rows as $row ) {
   `sanitize_title` or the field's `sanitize` method, byte for byte. The post that
   comes back always has it, also when another plugin's `pre_get_posts` action
   changed the query.
-- **A null or empty value finds nothing**, and so does a field's default for a
-  post that stores no value. So a row without a number never changes another
-  row's post. It makes a new one in each run: skip such a row.
+- **A null or empty value finds nothing**, and so does the field's default,
+  such as `0` for `number = 0`, which every post without a value reads. So a row
+  without a number changes no other row's post, but it makes a new one in each
+  run: skip such a row. Skip also what a `sanitize` method turns into a text of
+  its own, such as `"none"`: all those rows would share one post.
+- **Give the key field an `auth`**, as in
+  `PostTypes.of(Item, {auth: {number: ManageOptions}})`. Everyone who may edit a
+  post may write a field without one. A contributor could then give a draft of
+  their own the number of another item, and the import would write that
+  item's text into it. The unchecked writes ask for no `auth`.
 - **A meta field is a better key than a slug.** WordPress changes a slug that is
   taken (`soup-2`), and drops the slug of a pending post when it is saved without
-  a user.
+  a user. Two drafts, and two pages below different parents, can have the same
+  slug, and `{slug: "about"}` gives the older one.
 - **What it does not do.** Two runs at the same time can both find nothing and
   both create the post. The search looks at the first 100 posts with the value, so
   a value that many posts share is no key. WordPress has no index on meta values, so
@@ -7338,8 +7346,10 @@ foreach ( $rows as $row ) {
 - **`Posts.listWithoutPermissionCheck(Item, {status: Draft})`** is `Posts.list`
   for the same kind of code, such as a cron job that publishes what waited long
   enough. The `status` must be written, and is not a literal null (`WPHX7062`).
-  When the loop changes the status or deletes the posts, read page 1 again, not
-  page 2.
+  It leaves out a post of another status, whatever another plugin did to the query;
+  check a `meta` or `term` filter again in the loop before you delete. When the loop changes
+  the status or deletes the posts, read page 1 again, not page 2. A `search`
+  leaves out posts with a password, as WordPress does without a user.
 - **These reads give a draft, a private post and its meta to anyone.** Never
   answer, print or send what they return to somebody who did not pass a check of
   your own. For a route, a block or a page, `Posts.find` and `Posts.list` are
@@ -7347,8 +7357,11 @@ foreach ( $rows as $row ) {
   user or language do not run for the unchecked reads; `pre_get_posts` does.
 
 A cron job is not always without a user: with `ALTERNATE_WP_CRON`, WordPress runs
-it inside the request of a visitor, as that visitor. The unchecked reads and
-writes do the same there; the checked ones depend on who that is.
+it inside the request of a visitor, as that visitor, who can be an administrator;
+`wp --user=admin` is another case. The unchecked reads and writes ask no
+permission there either, but WordPress makes that user the author, and filters
+HTML by what that user may post: an administrator's scripts are stored as they are.
+So an import of text from another site must not count on that filter.
 
 ### The content of a post: `storedContent` and `renderedContent`
 
@@ -7413,6 +7426,9 @@ public static function render(block:RecipesBlock, recipes:Array<Shown>):ServerMa
   ordinary code that could turn any text into this type, so markup does not trust it.
 - **A route answers it as JSON text**, unfiltered, as core REST answers `content.rendered`. A
   request body cannot hold it.
+- **It depends on who asks**: on the user, and on the password that the visitor
+  gave. Do not keep it, or stored text, in an option or a transient that others
+  read.
 - **The blocks run each time**, so read it for the posts that you show. In a
   block that shows posts, inside a post that it shows, the inner read of the same
   post gives null, so the page ends.

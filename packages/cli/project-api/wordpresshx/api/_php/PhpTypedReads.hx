@@ -136,8 +136,8 @@ final class PhpTypedReads {
 				}
 			}
 		}
-		// A false has two stored forms, "0" and "", which is then no empty key.
-		if (slug == "" && (values.length == 0 || (values.length == 1 && values[0] == ""))) {
+		// A post without a value reads as the field's default, so a default tells no post from another: it is no key either.
+		if (slug == "" && (meta == null || meta.orMissing || values.length == 0 || (values.length == 1 && values[0] == ""))) {
 			return null;
 		}
 		final args = new NativeAssocArray<QueryArg>();
@@ -185,11 +185,13 @@ final class PhpTypedReads {
 		if (!registered(query)) {
 			return {posts: [], total: 0, pages: 0};
 		}
+		final status = query.status == null ? PostStatus.Publish : query.status;
 		final found = fetch(query, perPage, false);
 		final posts:Array<P> = [];
 		for (value in found.items) {
 			final post = known(value, [query.postType]);
-			if (post != null) {
+			// A `pre_get_posts` action can change the status, and code that deletes drafts must not get a public post.
+			if (post != null && post.status == status) {
 				posts.push(read(post));
 			}
 		}

@@ -99,7 +99,8 @@ final class Posts {
 		the user may read, whatever its status, not only a published one.
 		The value is looked up in the form in which WordPress stores it, after
 		the field's `sanitize` method. A null or empty value finds nothing,
-		and so does a field's default where a post does not store it.
+		and so does the field's default, which every post without a
+		value reads. Pages below different parents can have the same slug.
 
 		The meta of a post that the user
 		may read is returned; it is in the post type's REST API too.
@@ -133,7 +134,11 @@ final class Posts {
 
 		It returns a draft, a pending, a scheduled and a private post to
 		anyone, so never show or answer what it returns to a visitor: use
-		`find` for that. It finds no post in the trash. By `slug` or `meta`,
+		`find` for that. Everyone who may edit a post may also write a meta
+		field without an `auth`, so give the field that an import finds its
+		posts by one, such as `ManageOptions`: a contributor could otherwise
+		give a post of theirs the number of another, and the import would
+		change that one. It finds no post in the trash. By `slug` or `meta`,
 		it also ignores the SQL filters with which another plugin hides posts
 		from the current user or language.
 	**/
@@ -202,8 +207,9 @@ final class Posts {
 
 		`status` must be written here, so that nobody gets drafts by leaving
 		something out; a value that is null when the code runs reads
-		`Publish`. The other options are those of `list`. The SQL filters of
-		other plugins do not run, as for `query`. When the loop changes the
+		`Publish`. The other options are those of `list`. A post of another
+		status is left out, whatever another plugin did to the query. The SQL
+		filters of other plugins do not run, as for `query`. When the loop changes the
 		status or deletes the posts, read page 1 again instead of page 2.
 	**/
 	public static macro function listWithoutPermissionCheck(?postType:Expr, ?options:Expr):Expr {

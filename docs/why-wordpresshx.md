@@ -286,7 +286,7 @@ This page makes no general claim that a WordPressHx plugin is shorter than its P
 
 ### What does the built plugin cost a site?
 
-More than a hand-written one, in the one plugin measured. The ZIP of Recipe Cards is 146,718 bytes and its twin's 9,742: `wphx` does not compress the ZIP yet (`wordpresshx-q17m`), and the plugin carries the part of Haxe's PHP library that its code needs. A public page without the plugin's blocks loads 16 of its PHP files against 8 (`wordpresshx-ef8e`). Both make the same number of database queries on each of the four requests measured, and neither adds a script or a style to a public page. [What Recipe Cards costs](../benchmarks/costs.md) has the tables, the request and build times, the causes and the limits of the comparison: one small plugin, WordPress 7.0 and PHP 8.4.
+More than a hand-written one, in the one plugin measured. The ZIP of Recipe Cards is 147,913 bytes and its twin's 9,768: `wphx` does not compress the ZIP yet (`wordpresshx-q17m`), and the plugin carries the part of Haxe's PHP library that its code needs. A public page without the plugin's blocks loads 16 of its PHP files against 8 (`wordpresshx-ef8e`). Both make the same number of database queries on each of the four requests measured, and neither adds a script or a style to a public page. [What Recipe Cards costs](../benchmarks/costs.md) has the tables, the request and build times, the causes and the limits of the comparison: one small plugin, WordPress 7.0 and PHP 8.4.
 
 ## 3. Why Haxe
 

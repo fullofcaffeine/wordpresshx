@@ -215,8 +215,8 @@ EXPECTED_OUTPUT = [
     # PhpTypedReads.findBy and PhpPostContent. A task prints as id|status|slug.
     # - by due: 56 stores 'x' and 58 NULL, so they are not the task, whatever the query found; 50 stores 'Friday'.
     "by due: 50|private|fifty",
-    # - by done: 52 stores nothing, which reads as false but is no key; 56 stores ''.
-    "by done: 56|pending|fifty-six",
+    # - by done: false is the field's default, which every post without a value reads, so it finds nothing.
+    "by done: null",
     # - null, and text that is empty once WordPress sanitized it, find nothing, without a query.
     "by no estimate: null",
     "by an empty due: null",
@@ -232,7 +232,9 @@ EXPECTED_OUTPUT = [
     "unchecked 51: null",
     "unchecked 0: null",
     "drafts: 0 3/1",
+    # The public post that the query gives too is left out.
     "private posts: secret https://example.test/?p=17 2/1",
+    "posts of no status: public",
     # - stored: 50 is the user's to edit; 53 only to read; 51 is of another type.
     'stored 50: text \\ of "50"',
     "stored 53: null",
@@ -246,6 +248,9 @@ EXPECTED_OUTPUT = [
     "rendered 52: null",
     "rendered 53: ",
     "rendered 57: null",
+    # A filter that throws leaves nothing behind: the second time is no post inside itself.
+    "rendered 54 threw: a block failed",
+    "rendered 54 threw: a block failed",
 ] + [
     # apitest.Writes: Posts.update against the same stand-ins, derived by hand from harness.php and the rules in PostUpdate and
     # PhpTypedWrites. A task prints as updated|id|status|due|done|estimate|pinned.
@@ -480,10 +485,6 @@ EXPECTED_CONTENT_CALLS = [
     TASK_TYPE,
     ["sanitize", ["_api_test_done", "0"]],
     ["sanitize", ["_api_test_done", ""]],
-    key_query(meta_query=[{"key": "_api_test_done", "value": ["0", ""], "compare": "IN", "type": "BINARY"}]),
-    stored(52, "_api_test_done"),
-    stored(56, "_api_test_done"),
-    *record(56),
     TASK_TYPE,
     TASK_TYPE,
     ["sanitize", ["_api_test_due", "  "]],
@@ -517,6 +518,9 @@ EXPECTED_CONTENT_CALLS = [
     ["post_type_exists", ["post"]],
     unchecked(post_type="post", post_status="private"),
     ["get_permalink", [17]],
+    ["post_type_exists", ["post"]],
+    unchecked(post_type="post", post_status="publish"),
+    ["get_permalink", [16]],
     # storedContent: who may edit the post, not who may read it.
     ["get_post", [50]],
     TASK_TYPE,
@@ -555,6 +559,13 @@ EXPECTED_CONTENT_CALLS = [
     ["get_post", [57]],
     TASK_TYPE,
     ["post_password_required", [57]],
+    *[call for _ in range(2) for call in (
+        ["get_post", [54]],
+        TASK_TYPE,
+        ["post_password_required", [54]],
+        ["setup_postdata", [54]],
+        the_content(54),
+    )],
 ]
 
 

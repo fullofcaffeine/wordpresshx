@@ -40,7 +40,7 @@ import wordpresshx.WordPress;
 /** Recipes that an import keeps up to date. */
 final class Site {
 	public static final definition = WordPress.plugin({
-		postTypes: [PostTypes.of(Item, {sanitize: {number: Items.cleanNumber}})],
+		postTypes: [PostTypes.of(Item, {sanitize: {number: Items.cleanNumber}, auth: {number: ManageOptions}})],
 		settings: [SettingsPage.of(ShelfSettings, {intro: Shelf.intro, load: Items.shelf})],
 		routes: [
 			Rest.post("/import", Public, RecipeImport.run),
@@ -172,7 +172,7 @@ final class Items {
 			number: title(Posts.find(Item, {meta: {number: body.number}})),
 			numberUnchecked: title(Posts.findWithoutPermissionCheck(Item, {meta: {number: body.number}})),
 			drafts: Posts.list(Item, {status: Draft, meta: {number: body.number}}).total,
-			draftsUnchecked: Posts.listWithoutPermissionCheck(Item, {status: Draft, meta: {number: body.number}}).total,
+			draftsUnchecked: Posts.listWithoutPermissionCheck(Item, {status: Draft, meta: {number: body.number}}).posts.length,
 			stored: Posts.storedContent(kept) ?? "none",
 			storedUnchecked: Posts.storedContentWithoutPermissionCheck(kept) ?? "none",
 			rendered: Posts.renderedContent(kept) == null ? "none" : "some",
@@ -274,6 +274,15 @@ switch ( $_SERVER['HTTP_X_LANE'] ?? '' ) {
 	case 'hides-posts':
 		// A plugin that shows each user only some posts, as one for several languages does.
 		add_filter( 'posts_where', static fn( $where ) => $where . ' AND 1 = 0' );
+		break;
+	case 'any-status':
+		// A plugin that shows its own statuses in every query.
+		add_action(
+			'pre_get_posts',
+			static function ( $query ) {
+				$query->set( 'post_status', array( 'publish', 'draft', 'private' ) );
+			}
+		);
 		break;
 	case 'no-condition':
 		// A plugin that writes its own conditions into every query.
@@ -503,6 +512,10 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
     printed = '<section title="Shelf locked"></section><section title="Shelf &lt;b&gt;open&lt;/b&gt;"><p>Jam &amp; tea</p>\n<p>{}</p>\n</section>'
     same(shelf(), printed.format("alert(1)"), "the settings page")
 
+    # The list of drafts holds no private recipe, whatever another plugin made of the query.
+    got = ask(None, f"items/{posts['private']}", asked["private"], "any-status")
+    same(got["draftsUnchecked"], 0, "the drafts while a plugin changes the status of every query")
+
     # Each protection, taken out of the compiled plugin, lets its case through.
     def visitor(post: int, body: dict[str, str], *names: str, lane: str = "") -> Callable[[], object]:
         return lambda: [ask(None, f"items/{post}", body, lane)[name] for name in names]
@@ -523,6 +536,10 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
         (
             "an empty key", READS, r'if \(\(\$slug === ""\) && [^{]*\{', "if (false) {",
             visitor(0, {"slug": "", "number": ""}, "numberUnchecked"), ["No number"],
+        ),
+        (
+            "the status of an unchecked list", READS, r"\(\$post->status === \$status\)", "true",
+            visitor(posts["private"], asked["private"], "draftsUnchecked", lane="any-status"), [1],
         ),
         ("wp_kses_post", "*Shelf.php", r"\\wp_kses_post\( (\$item\['content'\]) \)", "$item['content']", shelf, printed.format(UNSAFE)),
     )  # fmt: skip

@@ -108,8 +108,6 @@ $GLOBALS['wordpresshx_queries'] = array(
         ),
         0,
     ),
-    // find by a done that is false: a post without a row, which false is the default of, then one that stores ''.
-    array(array(new WP_Post(52, 'api_test_task', 'draft', 'Hidden', 'hidden'), new WP_Post(56, 'api_test_task', 'pending', 'Fifty-six', 'fifty-six')), 0),
     // find by the slug "hidden", for the user, who may not read the draft; a post with another slug.
     array(array(new WP_Post(52, 'api_test_task', 'draft', 'Hidden', 'hidden'), new WP_Post(53, 'api_test_task', 'draft', 'Mine', 'mine')), 0),
     // The same for anyone; first a post of another type and one in the trash.
@@ -126,8 +124,10 @@ $GLOBALS['wordpresshx_queries'] = array(
     // The list of drafts for anyone: page 2 is empty, and the count finds 3 drafts, 1 page.
     array(array(), 0),
     array(array(), 3),
-    // The list of private posts.
-    array(array(new WP_Post(17, 'post', 'private', 'secret', 'd'), new WP_Post(15, 'post', 'trash', 'gone', 'g')), 2),
+    // The list of private posts, with a public one, as when a pre_get_posts action drops the status.
+    array(array(new WP_Post(16, 'post', 'publish', 'public', 'p'), new WP_Post(17, 'post', 'private', 'secret', 'd'), new WP_Post(15, 'post', 'trash', 'gone', 'g')), 2),
+    // The list with a status that is null when the code runs: published posts.
+    array(array(new WP_Post(16, 'post', 'publish', 'public', 'p'), new WP_Post(17, 'post', 'private', 'secret', 'd')), 1),
 );
 
 final class WP_Query
@@ -616,6 +616,9 @@ function apply_filters($hook_name, $value)
     wordpresshx_record('apply_filters', array($hook_name, $value, $GLOBALS['post']->ID));
     if (50 === $GLOBALS['post']->ID) {
         return $value . '[' . apitest_nested(50) . '|' . apitest_nested(7) . '|' . $GLOBALS['post']->ID . ']';
+    }
+    if (54 === $GLOBALS['post']->ID) {
+        throw new RuntimeException('a block failed');
     }
     // A filter can return anything.
     return 53 === $GLOBALS['post']->ID ? 5 : '<p>' . $value . '</p>';

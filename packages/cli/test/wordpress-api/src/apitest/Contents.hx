@@ -1,6 +1,7 @@
 package apitest;
 
 import wordpresshx.api.PostOf;
+import wordpresshx.api.PostStatus;
 import wordpresshx.api.Posts;
 
 /**
@@ -33,6 +34,9 @@ final class Contents {
 			+ posts.total
 			+ "/"
 			+ posts.pages);
+		final noStatus:Null<PostStatus> = null;
+		final published = Posts.listWithoutPermissionCheck(Post, {status: noStatus});
+		Sys.println("posts of no status: " + [for (post in published.posts) post.title].join(", "));
 
 		for (id in [50, 53, 51, 0]) {
 			text("stored " + id, Posts.storedContent(task(id)));
@@ -41,6 +45,14 @@ final class Contents {
 		text("stored 55, unchecked", Posts.storedContentWithoutPermissionCheck(task(55)));
 		for (id in [50, 52, 53, 57]) {
 			Sys.println("rendered " + id + ": " + nested(id));
+		}
+		// A filter throws for 54, each time that it is asked for.
+		for (_ in 0...2) {
+			try {
+				Sys.println("rendered 54: " + nested(54));
+			} catch (error:haxe.Exception) {
+				Sys.println("rendered 54 threw: " + error.message);
+			}
 		}
 	}
 
