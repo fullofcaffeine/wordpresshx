@@ -265,9 +265,9 @@ class TypedForm {
 			return '<input type="hidden" name="$name" value={...}/> with the ID as its value';
 		}
 		return switch types.get(name) {
-			case "Bool": '<input type="checkbox" name="$name" value="1"/>';
-			case "Int": '<input type="number" name="$name" required/> or <input type="hidden" name="$name" value={...}/>';
-			case _: '<input type="text" name="$name"/>';
+			case "Bool": '<input type="checkbox" name="$name" value="1" aria-label="..."/>';
+			case "Int": '<input type="number" name="$name" required aria-label="..."/> or <input type="hidden" name="$name" value={...}/>';
+			case _: '<input type="text" name="$name" aria-label="..."/>';
 		};
 	}
 

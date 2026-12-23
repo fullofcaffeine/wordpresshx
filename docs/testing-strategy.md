@@ -500,6 +500,56 @@ and block-editor paths. The `--skip-wordpress` form proves only the compile,
 artifact, package, and static portions. It does not prove runtime translation
 loading, other plural rules, other WordPress versions, or publication.
 
+## Accessibility
+
+`scripts/testing/accessibility.mjs` holds the checks that a browser lane
+makes on the part of a page that WordPressHx or its author's code wrote.
+WordPress's own menu and toolbar are outside each check's scope. On an admin
+page WordPress moves the notices into that part, so its own are inside.
+
+- **axe-core** (4.10.2, in `packages/gutenberg/build-tooling/package-lock.json`)
+  with the rules for WCAG 2.0, 2.1 and 2.2, levels A and AA, which WordPress's
+  accessibility coding standards ask of new code. Three rules outside those
+  tags are on too: that a control's name has the words on it (WCAG 2.5.3, which
+  axe calls experimental), and that headings are neither empty nor skip a
+  level. A finding of any impact fails, and so does
+  an element that axe cannot decide about. One finding is left out: the size of
+  a checkbox or a radio button in a `<label>`, because axe does not count the
+  label, which takes the click too.
+- **The keyboard**: the lane goes from WordPress's skip link through every
+  control with Tab. A hand-written list says which role and name each stop has.
+  At each stop the control must be in view and must look different from the
+  same control without the focus. This does not measure how clear the
+  difference is.
+- **Messages**: the notice after a form has the role `status` or `alert`. This
+  does not show that a screen reader says it.
+
+Each lane then breaks its open page, one attribute at a time (a label, a role,
+a `tabindex`, the focus style, a color, a size), and requires that the check
+for it fails.
+
+| Surface | Lane | What it checks |
+| --- | --- | --- |
+| Admin page (`AdminPage.of`) | `plugins-rest-settings`, `test-plugin-admin-page.py` | all of the above, in the page's body |
+| Settings page, with its intro and the plugin's notices | `plugins-rest-settings`, `test-plugin-settings.py` | axe and the keyboard. "Settings saved." is WordPress's notice and has no role |
+| Editor sidebars, meta panels, Haxe theme | `examples`, `plugins-supports`, `scaffold-theme` | older checks, which fail only for a serious or critical finding of axe; a theme's skip link and landmarks (`wordpresshx-sdk-094`) |
+| Blocks in the editor and on the public page | none yet | (`wordpresshx-sdk-094`) |
+
+axe finds only a part of what is wrong with a page, so a green lane does not
+mean that a page is accessible. A person must do the
+[checklist](accessibility-checklist.md), and nobody has done it yet.
+
+The compiler refuses two mistakes that the source alone shows: an `<img>`
+without `alt`, and an `<input>` in a form without a label (server HXX,
+`packages/hxx/README.md`).
+
+No lane compares screenshots with a baseline. The exact HTML is already
+compared, and the checks above report what a changed picture would show about
+the focus, the contrast and the size of a control. A baseline would also
+change with every update of WordPress, the browser or a font, and somebody
+must judge each change. Whether that is worth its upkeep is an open question
+for the owner (`wordpresshx-sdk-094.1`).
+
 ## Oracles, snapshots, and generated artifacts
 
 Every new or materially changed expectation names its authority in the Bead,

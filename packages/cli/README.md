@@ -5276,7 +5276,11 @@ text and an unticked default-on box read back as saved, a valid save, an
 invalid nonce, an array refused by a setting with and without a sanitize
 method, a hostile value escaped in the field, the intro, the block and the
 route's JSON, a subscriber refused, and values of another PHP type stored
-directly reading as the defaults.
+directly reading as the defaults. In Chromium, both fields are changed and
+saved with the keyboard alone, and axe finds nothing in the page
+([what these checks cover](../../docs/testing-strategy.md#accessibility)).
+WordPress's own "Settings saved." notice has no role, so a screen reader may
+not announce it.
 
 ## Admin notices
 
@@ -5635,7 +5639,9 @@ add_action( 'admin_post_task-board-reschedule', function () {
   the class. Server HXX writes `method="post"`, the URL of WordPress's
   `admin-post.php`, the action's name and its nonce. The compiler also
   checks the form: one control for each field, on every branch of an `<if>`,
-  and no name that is not a field. It does not see a control or a form in
+  and no name that is not a field. Every visible `<input>` of a form needs a
+  label (`WPXHXX2071`): a `<label>` around it, an `id` that a `<label for>`
+  names, or `aria-label`. The compiler does not see a control or a form in
   markup that another function returns.
 
   | Field | Control |
@@ -5661,7 +5667,10 @@ add_action( 'admin_post_task-board-reschedule', function () {
 - **The result** is a notice: `{type: Success, message: "..."}`, with the
   types of [`AdminNotice.of`](#admin-notices). The generated PHP keeps it for
   that user for a minute and redirects to the page, which shows it once.
-  The message is text and is escaped; an empty one shows no notice.
+  The message is text and is escaped; an empty one shows no notice. The
+  notice has the role `alert` for the types `Error` and `Warning` and `status`
+  for the others, the roles of a message that a screen reader announces.
+  WordPress's `wp_admin_notice()` adds none by itself.
 
 ### The post that a form names
 
@@ -5732,7 +5741,7 @@ each in a correct plugin, checks the message and its position, and compiles
 again with the fix that the message names. It compares the generated methods
 with a reviewed copy and runs them against stand-ins for the WordPress
 functions on PHP 7.4 and 8.4. `packages/hxx/scripts/test-server.sh` compiles
-the 22 mistakes in a form.
+the 24 mistakes in a form.
 
 `scripts/scaffold/test-plugin-admin-page.py` builds a plugin like the one
 above, refuses 13 rewritten plans, of which seven drop or weaken the
@@ -5748,8 +5757,10 @@ an action without its own capability, and markup in a title and in the
 notice. Each attack is refused, and works on a copy of the plugin in which
 the one check that stops it is taken out; for a deleted task, which cannot
 change, the request there ends in a PHP error instead. In Chromium, a task is changed
-with the keyboard alone, and axe finds no serious or critical violation in
-the page's own markup.
+with the keyboard alone, from the page's skip link to the notice and back to
+the form, and axe finds nothing in the page's own markup. That does not show
+that the page is accessible: see
+[what these checks cover](../../docs/testing-strategy.md#accessibility).
 
 ## Links to the plugin's admin screens
 

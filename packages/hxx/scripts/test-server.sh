@@ -198,7 +198,7 @@ expect_compile_failure form_type_parameter "WPXHXX2061 a typed form needs the fo
 expect_compile_failure form_formaction "WPXHXX2060 formaction would send the form and its nonce to another URL" "${server_hxx_enable[@]}"
 expect_compile_failure form_unknown_field "Main.hx:18: characters 29-32 : WPXHXX2061 server_hxx.Due has no field deu; its fields are todo, due, notify" "${server_hxx_enable[@]}"
 expect_compile_failure form_dynamic_name "WPXHXX2061 the name of a control in a form that sends server_hxx.Due is a quoted field name" "${server_hxx_enable[@]}"
-expect_compile_failure form_checkbox_value "WPXHXX2062 the field notify of server_hxx.Due is Bool, which this <input> cannot send; write <input type=\"checkbox\" name=\"notify\" value=\"1\"/>" "${server_hxx_enable[@]}"
+expect_compile_failure form_checkbox_value "WPXHXX2062 the field notify of server_hxx.Due is Bool, which this <input> cannot send; write <input type=\"checkbox\" name=\"notify\" value=\"1\" aria-label=\"...\"/>" "${server_hxx_enable[@]}"
 expect_compile_failure form_int_as_text "WPXHXX2062 the field todo of server_hxx.Due is Int, which this <input> cannot send" "${server_hxx_enable[@]}"
 expect_compile_failure form_number_not_required "WPXHXX2062 the field todo of server_hxx.Due is Int, which this <input> cannot send" "${server_hxx_enable[@]}"
 # A field whose type is an abstract over Int, such as a post's ID, sends an Int.
@@ -208,9 +208,13 @@ expect_compile_failure form_record_missing "WPXHXX2064 the form sends server_hxx
 expect_compile_failure form_disabled_field "WPXHXX2062 a browser does not send a disabled control" "${server_hxx_enable[@]}"
 expect_compile_failure form_field_twice "WPXHXX2063 the form has more than one control for the field due" "${server_hxx_enable[@]}"
 expect_compile_failure form_field_in_loop "WPXHXX2063 the form has more than one control for the field due" "${server_hxx_enable[@]}"
-expect_compile_failure form_field_missing "Main.hx:16: characters 11-15 : WPXHXX2064 the form sends server_hxx.Due, but has a control for its field due nowhere between its tags; add <input type=\"text\" name=\"due\"/>" "${server_hxx_enable[@]}"
+expect_compile_failure form_field_missing "Main.hx:16: characters 11-15 : WPXHXX2064 the form sends server_hxx.Due, but has a control for its field due nowhere between its tags; add <input type=\"text\" name=\"due\" aria-label=\"...\"/>" "${server_hxx_enable[@]}"
 expect_compile_failure form_field_on_one_branch "WPXHXX2064 the form sends server_hxx.Due, but has a control for its field due only on some branches of an <if>" "${server_hxx_enable[@]}"
 expect_compile_failure form_action_from_string "String should be wordpress.hx.hxx.FormAction<server_hxx.Main>" "${server_hxx_enable[@]}"
+# What a screen reader could not name (WCAG 2.2, 1.1.1 and 4.1.2), where the source alone shows it.
+expect_compile_failure img_without_alt "Main.hx:11: characters 5-8 : WPXHXX2070 this <img> has no alt" "${server_hxx_enable[@]}"
+expect_compile_failure form_input_without_label "Main.hx:14: characters 7-12 : WPXHXX2071 this <input> has no label" "${server_hxx_enable[@]}"
+expect_compile_failure form_input_only_placeholder "Main.hx:11: characters 5-10 : WPXHXX2071 this <input> has no label" "${server_hxx_enable[@]}"
 expect_compile_failure if_condition_not_bool "WPXHXX2043 <if> condition must be Bool, found String" "${server_hxx_enable[@]}"
 # Markup inside a branch or a loop body is checked like any other markup: a
 # String still cannot reach a URL position, and a loop body's own errors are
