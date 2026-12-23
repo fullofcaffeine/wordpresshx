@@ -392,6 +392,7 @@ def check_mixed(runtime: Runtime, project: Path) -> list[str]:
         "if ( true !== $runtime_status ) {\n\treturn false;\n}\n"
         "spl_autoload_register( static function (string $class_name): void {\n"
         "\t$class_files = array(\n"
+        "\t\t'Typed\\\\News\\\\Markup\\\\ReflaxePhpInt32Runtime'  => __DIR__ . '/markup/runtime/ReflaxePhpInt32Runtime.php',\n"
         "\t\t'Typed\\\\News\\\\Markup\\\\ReflaxePhpStringRuntime' => __DIR__ . '/markup/runtime/ReflaxePhpStringRuntime.php',\n"
         "\t\t'Typed\\\\News\\\\Markup\\\\Hx_6_shared_4_Html'      => __DIR__ . '/markup/modules/6_shared/4_Html/4_Html.php',\n"
         "\t\t'Typed\\\\News\\\\Markup\\\\Hx_5_typed_4_news_6_markup_10_TitleBadge' => __DIR__ . '/markup/modules/5_typed/4_news/6_markup/10_TitleBadge/10_TitleBadge.php',\n"
