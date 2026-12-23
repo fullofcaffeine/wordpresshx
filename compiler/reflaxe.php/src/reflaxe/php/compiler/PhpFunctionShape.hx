@@ -18,7 +18,9 @@ class PhpFunctionShape {
 	/**
 		The one value a function gives, or null when its body does more than
 		choose it. `if (a < b) return -1; return 1;` counts as
-		`return a < b ? -1 : 1;`.
+		`return a < b ? -1 : 1;`, and
+		`if (a < b) return -1; else if (a > b) return 1; return 0;` as
+		`return a < b ? -1 : a > b ? 1 : 0;`.
 	**/
 	public static function result(body:TypedExpr):Null<TypedExpr> {
 		return resultOf([body]);
@@ -35,12 +37,26 @@ class PhpFunctionShape {
 			case TReturn(value): value != null && hasReturn(value) ? resultOf([value]) : value;
 			case TMeta(_, inner): resultOf([inner].concat(rest));
 			case TBlock(inner): resultOf(inner.concat(rest));
-			case TIf(condition, thenBranch, elseBranch): final chosen = resultOf([thenBranch]); final other = resultOf(elseBranch == null ? rest : [elseBranch]); chosen == null || other == null ? null : {
+			// Code after the `if` runs when a branch does not return. Only one of them may
+			// reach it, so that it is never written twice.
+			case TIf(condition, thenBranch, elseBranch) if (returns(thenBranch) || (elseBranch != null && returns(elseBranch))): final chosen = resultOf([thenBranch].concat(rest)); final other = resultOf((elseBranch == null ? [] : [elseBranch])
+					.concat(rest)); chosen == null || other == null ? null : {
 					expr: TIf(condition, chosen, other),
 					pos: first.pos,
 					t: chosen.t
 				};
 			case _: null;
+		}
+	}
+
+	/** Whether every way through a statement ends in a `return`. **/
+	static function returns(statement:TypedExpr):Bool {
+		return switch (statement.expr) {
+			case TReturn(_): true;
+			case TMeta(_, inner): returns(inner);
+			case TBlock(statements): Lambda.exists(statements, returns);
+			case TIf(_, thenBranch, elseBranch): elseBranch != null && returns(thenBranch) && returns(elseBranch);
+			case _: false;
 		}
 	}
 
