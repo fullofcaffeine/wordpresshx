@@ -2349,7 +2349,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         17,
         "(card:Card) -> Posts.list(Post, {perPage: card.count})",
         "WPHX7026: `hook-tracer/card` loader is the anonymous function `(card:Card) -> Posts.list(Post, { perPage : "
-        "card.count }).po...`, which has no name that the generated PHP can call. Fix: Declare the callback as a named `public static "
+        "card.count })`, which has no name that the generated PHP can call. Fix: Declare the callback as a named `public static "
         "function` and pass its name.",
     ),
     # The parameter that takes a loader's result is described as a parameter, with a fix for it.

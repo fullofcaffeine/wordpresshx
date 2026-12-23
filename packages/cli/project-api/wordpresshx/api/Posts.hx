@@ -125,8 +125,9 @@ final class Posts {
 		});
 		```
 
-		`listWithTotal` takes the same options and also gives the number of
-		all the posts that match, for page links.
+		The `length` of the result is the number of posts on this page, at
+		most `perPage`. `listWithTotal` takes the same options and also gives
+		the number of all the posts that match, for page links.
 
 		The post type is a post type class or `Post` or `Page`, as for
 		`find`; the result is an `Array<PostOf<Task>>`, or an
@@ -168,8 +169,9 @@ final class Posts {
 		found.posts; found.total; found.pages;
 		```
 
-		WordPress counts them with one more query, so use `list` when the
-		code shows no total and no page links. A post that `list` leaves out
+		To count them, the database goes through every post that matches, and
+		WordPress runs one more query, or two for a page past the last. So use
+		`list` when the code shows no total and no page links. A post that `list` leaves out
 		still counts in `total`. A page past the last has no posts and the
 		total of all of them, as the core REST API counts it. `pages` divides
 		`total` by the page size WordPress used, which a `pre_get_posts`

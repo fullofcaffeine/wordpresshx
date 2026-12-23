@@ -18,7 +18,7 @@ import wordpresshx.cli.SourcePosition.SourceOrigin;
 	file as its `source` does.
 **/
 class CompilerOutput {
-	/** The error of a `Posts.list` that is used as a `PostList`. */
+	/** The error of an array of posts, as `Posts.list` gives it, that is used as a `PostList`. */
 	static final LIST_FIELD = ~/Array<wordpresshx\.api\.Post(Of<[^\n]*>)?> (has no field (posts|total|pages)\b|should be wordpresshx\.api\.PostList)/;
 
 	public static function paths(context:ProjectContext, roots:Array<NamedRoot>):MachinePaths {
@@ -76,7 +76,7 @@ class CompilerOutput {
 		}
 		if (LIST_FIELD.match(text)) {
 			return
-				"`Posts.list` gives the posts themselves: remove `.posts`, or call `Posts.listWithTotal`, which counts all the posts that match and has `posts`, `total` and `pages`.";
+				"An array of posts, as `Posts.list` gives it, holds the posts themselves: remove `.posts`. `Posts.listWithTotal` counts all the posts that match and has `posts`, `total` and `pages`; it lists what the current user may read, so it is no replacement for `Posts.listWithoutPermissionCheck`, which has no total.";
 		}
 		if (text.indexOf("PostDateInText") >= 0) {
 			return

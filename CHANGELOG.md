@@ -95,6 +95,9 @@ All notable project changes will be recorded here once versioning policy is acce
   | `Posts.list(Task).posts` | `Posts.list(Task)` |
   | `Posts.list(Task).total`, `.pages` | `Posts.listWithTotal(Task).total`, `.pages` |
 
+  `Posts.listWithoutPermissionCheck` returns an array too, and has no total. Do not use
+  `Posts.listWithTotal` in its place: that asks what the current user may read, and gives a
+  cron job 0 drafts.
   A type that is a value, as in `Posts.query({type: kind})`, needs a `switch` with a
   `Posts.list` for each type. `Posts.get` found a post or a page: write
   `Posts.find(Post, id) ?? Posts.find(Page, id)` for that. The SQL filters with which a

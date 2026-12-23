@@ -7215,9 +7215,10 @@ What WordPress may return, and what plugin code gets:
   give a link as a blog post's and report `_doing_it_wrong()` for the read
   check, and would match no term.
 - <a id="the-total-of-a-list"></a>**Only `listWithTotal` counts.** To know how many posts match on
-  all the pages, WordPress runs one more query, which reads every matching row
-  on a large site. So `Posts.list` is the posts alone, and `.total` on it does not
-  compile. Call `Posts.listWithTotal` where the code shows the total or links to
+  all the pages, the database goes through every matching row, and WordPress runs
+  one more query, or two for a page past the last. So `Posts.list` is the posts
+  alone, and `.total` on it does not compile. Its `length` is the number of posts on
+  this page, at most `perPage`. Call `Posts.listWithTotal` where the code shows the total or links to
   the pages.
 - **Totals as core REST counts them.** `total` is `found_posts`, and
   `pages` is `total` divided by the page size, rounded up: the
@@ -7347,7 +7348,8 @@ the time of its last save.)
 - **The other way round does not compile.** A `PostDate` is not a `String`, so
   `PostDate.site(post.date)` is an error, and so is `date: "2027-01-05T09:00"` (`WPHX7922`). `wphx`
   adds the form to write. A date inside a text, such as `'On ${post.date}'`, is an error too:
-  write `'On ${post.date.formatDate()}'`. In markup it is [`WPHX7705`](#wphx7705).
+  write `'On ${post.date.formatDate()}'`. In the markup package it is [`WPHX7705`](#wphx7705). A
+  helper outside that package which only markup calls is not checked for it.
   (`Std.string(post.date)` and `trace` take any value, and give the text in UTC.)
 - **No date is neither before nor after another.** `<`, `>`, `<=` and `>=` are false when
   one of the two is no date, `isFuture()` is false, and the formats are `""`. The operators work in
@@ -7455,7 +7457,7 @@ foreach ( $rows as $row ) {
   for the same kind of code, such as the cron job below. The `status` must be written, and is not a literal null (`WPHX7062`).
   It leaves out a post of another status, whatever another plugin did to the query;
   check a `meta` filter again in the loop before you change or delete a post. It has no form with a
-  total. When the loop changes
+  total, and `Posts.listWithTotal` is none: without a user it finds no draft, and its total is 0. When the loop changes
   the status or deletes the posts, read page 1 again, not page 2. A `search`
   leaves out posts with a password, as WordPress does without a user.
 - **The import runs from an action** that you declare with `Hook.declareAction` and

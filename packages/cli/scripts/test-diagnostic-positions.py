@@ -500,8 +500,9 @@ class Checks:
             )
         # `Posts.list` counts nothing, so a use of its total does not compile; line 11 is "\t\treturn Posts.list(Post).total;".
         list_form = (
-            "`Posts.list` gives the posts themselves: remove `.posts`, or call `Posts.listWithTotal`, which counts all the posts that match "
-            "and has `posts`, `total` and `pages`."
+            "An array of posts, as `Posts.list` gives it, holds the posts themselves: remove `.posts`. `Posts.listWithTotal` counts all "
+            "the posts that match and has `posts`, `total` and `pages`; it lists what the current user may read, so it is no replacement "
+            "for `Posts.listWithoutPermissionCheck`, which has no total."
         )
         self.case(
             "the total of a list that does not count",
