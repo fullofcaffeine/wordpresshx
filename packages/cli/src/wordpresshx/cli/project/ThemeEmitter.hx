@@ -239,31 +239,18 @@ class ThemeEmitter {
 	/**
 		The start of `functions.php` for a theme whose markup calls
 		`mb_convert_case`, which PHP has only with its mbstring extension. On a
-		site without it, the theme says so, in the words of a plugin, and none
-		of its markup runs:
-
-		- switching to the theme switches back to the theme before it, as
-		  WordPress's own themes do on a WordPress they do not support;
-		- admin screens show the reason to users who can switch themes;
-		- when the site lost the extension later, a page that needs a template
-		  shows the reason with status 503. Feeds, REST, cron and admin
-		  requests use no template and work.
+		site without it, admin screens show the reason to users who can switch
+		themes, and a page that needs a template shows it with status 503. The
+		rest of the theme loads as usual, so its menus and supports stay, and
+		`get_header()` outside a template, as in `wp-signup.php`, finds its
+		classes. The theme does not switch itself off: a switch in
+		`after_switch_theme` would lose the widgets of the theme before it.
 	**/
 	static function requireMbstring(plan:ThemePlan):String {
-		return "if ( ! function_exists( 'mb_convert_case' ) ) {\n"
+		return "if ( ! function_exists( 'mb_convert_case' ) || ! defined( 'MB_CASE_UPPER_SIMPLE' ) ) {\n"
 			+ "\t$requirement = "
 			+ phpString(PluginPrivatePhpProfile.mbstringMessage(plan.name, plan.slug))
 			+ ";\n"
-			+ "\tadd_action(\n"
-			+ "\t\t'after_switch_theme',\n"
-			+ "\t\tstatic function ( $old_name, $old_theme = null ): void {\n"
-			+ "\t\t\tif ( $old_theme instanceof \\WP_Theme && $old_theme->exists() ) {\n"
-			+ "\t\t\t\tswitch_theme( $old_theme->get_stylesheet() );\n"
-			+ "\t\t\t}\n"
-			+ "\t\t},\n"
-			+ "\t\t10,\n"
-			+ "\t\t2\n"
-			+ "\t);\n"
 			+ "\tadd_action(\n"
 			+ "\t\t'all_admin_notices',\n"
 			+ "\t\tstatic function () use ( $requirement ): void {\n"
@@ -278,7 +265,6 @@ class ThemeEmitter {
 			+ "\t\t\twp_die( esc_html( $requirement ), '', array( 'response' => 503 ) );\n"
 			+ "\t\t}\n"
 			+ "\t);\n"
-			+ "\treturn;\n"
 			+ "}\n\n";
 	}
 

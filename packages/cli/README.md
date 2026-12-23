@@ -8601,13 +8601,17 @@ does not start and gives the mbstring message in the same three places.
 A theme whose markup calls one of these two checks in `functions.php`. On a
 PHP without mbstring:
 
-- a switch to the theme goes back to the theme before it, if that is still
-  installed;
 - users who can switch themes see the message in an error notice on admin
   screens. A theme writes nothing to the error log;
-- if the site lost the extension after the switch, each page answers with
-  status 503 and the message, also to visitors, because WordPress has no other
-  template for them. Feeds, REST and admin requests work.
+- each page that uses a template answers with status 503 and the message, also
+  to visitors, until you add the extension or switch to another theme;
+- the rest of the theme loads: its menus and supports stay, and feeds, REST and
+  admin requests, which use no template, are not stopped.
+
+The theme does not switch itself back, because that would empty the widget
+areas of the theme before it. Pages that call `get_header()` without a
+template, such as `wp-signup.php` on a multisite, stop with an error only if
+the header or footer markup itself calls one of the two methods.
 
 A theme or plugin whose markup calls neither has no check and needs no
 extension. `test-plugin-markup.py` and `test-theme.py` run both cases in

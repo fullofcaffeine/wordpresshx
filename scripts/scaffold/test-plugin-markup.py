@@ -394,7 +394,7 @@ def check_mbstring(plugin: Path, quiet: Path) -> None:
     assert start.startswith(
         "<?php\n\ndeclare(strict_types=1);\n\n"
         "if ( ! defined( 'ABSPATH' ) ) {\n\treturn false;\n}\n"
-        "if ( ! function_exists( 'mb_convert_case' ) ) {\n"
+        "if ( ! function_exists( 'mb_convert_case' ) || ! defined( 'MB_CASE_UPPER_SIMPLE' ) ) {\n"
         "\t$runtime_requirement = 'Typed Shop (typed-shop) cannot run: it needs the PHP mbstring extension.';\n"
     ) and start.endswith("\treturn false;\n}\nreturn true;\n"), start
     assert "$runtime_status = require __DIR__ . '/runtime.php';" in (plugin / "includes/autoload.php").read_text()

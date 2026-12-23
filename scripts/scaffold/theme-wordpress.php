@@ -35,8 +35,8 @@
  *   language <locale>|default  set the site language (the WPLANG option), as
  *                              Settings > General does; "default" sets English
  *                              (United States), the empty value
- *   requirement                the active theme, its admin notices, and the
- *                              message and status with which the theme stops
+ *   requirement                the active theme, its menus and admin notices, and
+ *                              the message and status with which the theme stops
  *                              a page, or null
  *   header <stylesheet>        the theme's name and description as
  *                              Appearance > Themes shows them, translated into
@@ -85,6 +85,7 @@ if ($argv[1] === 'requirement') {
 	echo wp_json_encode(
 		array(
 			'stylesheet' => get_option('stylesheet'),
+			'menus' => array_keys(get_registered_nav_menus()),
 			'notices' => $notices,
 			'stopped' => $stopped === null ? null : $stopped->getMessage(),
 			'status' => $stopped === null ? null : $stopped->getCode(),

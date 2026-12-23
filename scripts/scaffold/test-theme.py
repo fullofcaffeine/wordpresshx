@@ -1364,8 +1364,8 @@ def check_readme_theme(site: Site, cli: list[str], scratch: Path, ids: dict[str,
 
 
 def check_mbstring(site: Site, cli: list[str], scratch: Path) -> dict[str, object]:
-    """A theme whose markup calls toUpperCase runs with mbstring. Without it, a switch to the theme goes back to the theme
-    before it, and a site that lost the extension later answers a page with the reason."""
+    """A theme whose markup calls toUpperCase runs with mbstring. Without it, a page answers with the reason, an
+    administrator reads it, and the theme stays active with its menus."""
     folder = scratch / "loud-theme"
     folder.mkdir()
     run([*cli, "new", "theme", LOUD, "--project", str(folder), "--json"])
@@ -1379,22 +1379,18 @@ def check_mbstring(site: Site, cli: list[str], scratch: Path) -> dict[str, objec
     require(site.php("install", f"/tmp/{LOUD}.zip", "ziparchive")["result"] is True, f"{LOUD} did not install")
     message = "Loud Press (loud-press) cannot run: it needs the PHP mbstring extension."
     without = ("-d", "disable_functions=mb_convert_case")
-    # WordPress runs after_switch_theme on the request after the switch.
-    site.php("activate", LOUD)
-    switched = site.php("requirement", options=without)
-    notices = switched.pop("notices")
-    require(isinstance(notices, str) and notices.count(message) == 1, f"the admin notices without mbstring are {notices!r}")
-    require(switched == {"stylesheet": SLUG, "stopped": message, "status": 503}, f"a switch without mbstring gave {switched!r}")
     site.php("activate", LOUD)
     status, _, body = site.get("/")
     require(status == 200 and "<p>WORDPRESSHX SDK HARNESS</p>" in body, f"{LOUD} with mbstring answered {status}:\n{body[-800:]}")
-    lost = site.php("requirement", options=without)
-    require(lost == {"stylesheet": LOUD, "notices": notices, "stopped": message, "status": 503}, f"a site that lost mbstring gave {lost!r}")
+    refused = site.php("requirement", options=without)
+    notices = refused.pop("notices")
+    require(isinstance(notices, str) and notices.count(message) == 1, f"the admin notices without mbstring are {notices!r}")
+    require(refused == {"stylesheet": LOUD, "menus": ["primary"], "stopped": message, "status": 503}, f"{LOUD} without mbstring gave {refused!r}")
     kept = site.php("requirement")
-    require(kept == {"stylesheet": LOUD, "notices": "", "stopped": None, "status": None}, f"{LOUD} with mbstring gave {kept!r}")
+    require(kept == {"stylesheet": LOUD, "menus": ["primary"], "notices": "", "stopped": None, "status": None}, f"{LOUD} with mbstring gave {kept!r}")
     site.php("activate", SLUG)
     require(site.php("delete", LOUD)["result"] is True, f"{LOUD} was not deleted")
-    return {"switchBack": True, "lostExtension": 503}
+    return {"status": 503, "menusKept": True}
 
 
 def exercise(site: Site, archive: Path, scratch: Path, cli: list[str], project: Path) -> dict[str, object]:

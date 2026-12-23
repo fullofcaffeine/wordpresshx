@@ -226,14 +226,18 @@ class PluginPrivatePhpProfile {
 		`includes/runtime.php` of a plugin without a private runtime whose
 		markup calls `mb_convert_case`: it returns true where PHP has the
 		mbstring extension, and refuses to start, as `refuseToStart` says,
-		where it does not. The loader treats it as the private runtime's.
+		where it does not. Another plugin's polyfill may define the function
+		without the constants that the markup passes to it, so it checks for
+		one of them too. The loader treats the file as the private runtime's.
 	**/
 	static function mbstringSource(plan:PluginPlan):String {
 		return new WordPressPhpPrinter().print(new PhpFile(PluginPhpTarget.RUNTIME_PATH, null, true, [], [
 			PhpIf(PhpNot(PhpFunctionCall("defined", [PhpString("ABSPATH")])), [PhpReturn(PhpBool(false))]),
-			PhpIf(PhpNot(PhpFunctionCall("function_exists", [PhpString("mb_convert_case")])), [
-				PhpLocal("runtime_requirement", PhpString(mbstringMessage(plan.name, plan.slug)))
-			].concat(refuseToStart(plan))),
+			PhpIf(PhpBinop("||", PhpNot(PhpFunctionCall("function_exists", [PhpString("mb_convert_case")])),
+				PhpNot(PhpFunctionCall("defined", [PhpString("MB_CASE_UPPER_SIMPLE")]))),
+				[
+					PhpLocal("runtime_requirement", PhpString(mbstringMessage(plan.name, plan.slug)))
+				].concat(refuseToStart(plan))),
 			PhpReturn(PhpBool(true))
 		])).source;
 	}
