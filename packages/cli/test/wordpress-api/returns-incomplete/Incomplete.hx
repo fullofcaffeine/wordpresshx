@@ -15,7 +15,7 @@ final class Incomplete {
 		}
 	}
 	#else
-	static function label(number:Int) {
+	static function label(number:Int):String {
 		switch number {
 			case FIRST:
 				return "first";

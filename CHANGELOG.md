@@ -67,10 +67,10 @@ All notable project changes will be recorded here once versioning policy is acce
 - **Breaking:** a type of markup helpers with a `static function __init__` is a compile
   error at that function. Before, it compiled and the function never ran. Call a
   static method from the code that needs it instead.
-- `wphx build` accepts a function that ends in a complete `switch` whose cases all
-  return, also inside the last `if` or `try`, and without a declared result type.
-  Before, it stopped with `WPHX3400` and named generated PHP.
-  A few forms are still refused; the CLI's README lists them.
+- `wphx build` accepts a function with a declared result type that ends in a
+  complete `switch` whose cases all return, also inside the last `if` or `try`.
+  Before, it stopped with `WPHX3400` and named generated PHP. The CLI's README
+  names the forms that are still refused.
 - After a save that leaves a plugin's editor script as it was, such as a change
   of server code, `wphx dev` uses the last editor bundle again instead of
   running webpack.

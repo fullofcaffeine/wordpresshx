@@ -176,7 +176,7 @@ final class Tasks {
 \t\t}
 \t}
 
-\tstatic function said(change:Change, form:ClearDate) {
+\tstatic function said(change:Change, form:ClearDate):String {
 \t\tif (form.task.title == "") {
 \t\t\treturn "The task has no title.";
 \t\t} else {

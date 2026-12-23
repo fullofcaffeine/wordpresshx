@@ -8,9 +8,8 @@ enum abstract Size(Int) from Int {
 
 /**
 	Functions that end in a complete `switch` without a default in other ways
-	than `return switch`. ReturnSwitchMacros adds a `return` to each but
-	`inlined`, `nothing`, `defined` and `numbered`, and all give what they give without it, also for a
-	size that is no constant.
+	than `return switch`. All give what they give without ReturnSwitchMacros,
+	also for a size that is no constant.
  */
 final class Endings {
 	static function statement(size:Size):Int {
@@ -49,19 +48,6 @@ final class Endings {
 		}
 	}
 
-	static function undeclared(size:Size) {
-		return switch size {
-			case Small: "small";
-			case Large: "large";
-		}
-	}
-
-	static function arrow(size:Size)
-		return switch size {
-			case Small: 1;
-			case Large: 2;
-		}
-
 	static function nested(size:Size, other:Size):Null<String> {
 		switch size {
 			case Small:
@@ -78,31 +64,11 @@ final class Endings {
 		}
 	}
 
-	/** Haxe knows here only that the result may be null. */
-	static function unknown(size:Size) {
+	/** Names that ReturnSwitchMacros uses or once used, in the author's own code. */
+	static function named(wphxHasCase:Bool, wphxReturned:Int, std:String, size:Size):String {
 		switch size {
 			case Small:
-				return null;
-			case Large:
-				throw new haxe.Exception("no value");
-		}
-	}
-
-	/** Haxe learns the result type from the call, which may not become a nullable one. */
-	static function either(size:Size, small, large) {
-		switch size {
-			case Small:
-				return small;
-			case Large:
-				return large;
-		}
-	}
-
-	/** The names that ReturnSwitchMacros uses, in the author's own code. */
-	static function named(wphxHasCase:Bool, wphxReturned:Int, size:Size):String {
-		switch size {
-			case Small:
-				return wordpresshx + wphxHasCase + wphxReturned;
+				return wordpresshx + wphxHasCase + wphxReturned + std;
 			case Large:
 				return "large";
 		}
@@ -115,21 +81,24 @@ final class Endings {
 		return null;
 	}
 
-	/** A number that no case has is no error here, because the result is `Void`. */
-	static function numbered(number:Int) {
-		switch number {
-			case 1:
-				return Sys.println("one");
-			case 2:
-				return Sys.println("two");
+	static inline final SAVE = "save";
+	static inline final DROP = "drop";
+
+	/** Without a declared result type a function stays as it is. This result is `Void`, so a text that no case has is no error. */
+	static function handled(action:String) {
+		switch action {
+			case SAVE:
+				return Sys.println("saved");
+			case DROP:
+				return Sys.println("dropped");
 		}
 	}
 
-	/** Its result is inferred as `Void`, so it can return no null. */
-	static function printed(size:Size)
+	/** An added `return` would stop the `inline` at its call. */
+	static function undeclared(size:Size)
 		return switch size {
-			case Small: Sys.println("printed small");
-			case Large: Sys.println("printed large");
+			case Small: "small";
+			case Large: "large";
 		}
 
 	/** Haxe inlines this only with one `return` at its end. */
@@ -161,19 +130,16 @@ final class Endings {
 				shown(lastElse(size, true)),
 				shown(lastElse(size, false)),
 				shown(insideTry(size)),
-				shown(undeclared(size)),
-				shown(arrow(size)),
-				try shown(unknown(size)) catch (error:haxe.Exception) error.message,
+				shown(inline undeclared(size)),
 				shown(inlined(size))
 			].join(" "));
-			final chosen:String = either(size, "a", "b");
-			Sys.println(shown(chosen) + " " + shown(named(false, 3, size)) + " " + shown(defined()));
+			Sys.println(shown(named(false, 3, "!", size)) + " " + shown(defined()));
 			for (other in ([Small, Large, 7] : Array<Size>)) {
 				Sys.println(try shown(nested(size, other)) catch (error:haxe.Exception) error.message);
 			}
-			printed(size);
 			nothing(size);
 		}
-		numbered(2);
+		handled("drop");
+		handled("other");
 	}
 }

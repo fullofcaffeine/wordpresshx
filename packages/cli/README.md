@@ -7983,14 +7983,18 @@ change one post; a meta key with several stored rows gets the value in all of
 them, as with `update_post_meta`; and an `Int` that arithmetic took outside 32
 bits is stored as the field's default, which `_doing_it_wrong()` reports.
 
-A function may end in a `switch` that covers every case and returns from each,
-also inside its last `if` or `try`. `wphx build` still refuses a few such
-endings with `WPHX3400`, because the PHP that Haxe writes has no `return` at the
-end: an `inline` function with `@:keep`, a `return` whose `switch` is inside a
-`try` expression or a `cast`, and a case that returns only from a
-`while (true)`. For the first two, give the value to a `final` variable and
-return that. For the last, leave the loop with `break` and return after the
-`switch`.
+A function with a declared result type may end in a `switch` that covers every
+case and returns from each, also inside its last `if` or `try`. Without a
+declared result type, `wphx build` refuses that ending with `WPHX3400`, because
+the PHP that Haxe writes has no `return` at the end: declare the result type.
+Known endings that it refuses also with a declared type:
+
+- a `return` whose `switch` is inside `c ? "x" : switch ...`, a `try`
+  expression, a `cast` or `untyped`: give the value to a `final` variable with a
+  type, and return that;
+- a case that returns only from a `while (true)`: leave the loop with `break`,
+  and return after the `switch`;
+- an enum abstract matched by its raw values, `case 1:`: name its constants.
 
 ## Classic themes: `WordPress.theme`
 
