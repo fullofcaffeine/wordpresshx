@@ -498,8 +498,22 @@ class Checks:
                 [f"{site}:11:{start}: wphx WPHX2002 [{STAGE}]: {message}", "  fix: " + form],
                 expected_remediations=[form],
             )
+        # `Posts.list` counts nothing, so a use of its total does not compile; line 11 is "\t\treturn Posts.list(Post).total;".
+        list_form = (
+            "`Posts.list` gives the posts themselves: remove `.posts`, or call `Posts.listWithTotal`, which counts all the posts that match "
+            "and has `posts`, `total` and `pages`."
+        )
+        self.case(
+            "the total of a list that does not count",
+            self.plugin,
+            site,
+            DATE_TEXT.replace("READ", "Posts.list(Post).total"),
+            {"path": site, "origin": "project", "line": 11, "column": 27, "endLine": 11, "endColumn": 32},
+            [f"{site}:11:27: wphx WPHX2002 [{STAGE}]: Array<wordpresshx.api.Post> has no field total", "  fix: " + list_form],
+            expected_remediations=[list_form],
+        )
         # Line 5 is "import wordpresshx.api.PostQuery;", a type that is gone with `Posts.query`.
-        query_form = "Remove `PostQuery`: `Posts.list(Post, {status: Draft, perPage: 5}).posts` takes the options that `Posts.query` took."
+        query_form = "Remove `PostQuery`: `Posts.list(Post, {status: Draft, perPage: 5})` takes the options that `Posts.query` took."
         self.case(
             "an import of the older query",
             self.plugin,

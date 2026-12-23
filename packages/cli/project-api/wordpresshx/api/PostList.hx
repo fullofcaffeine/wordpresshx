@@ -1,7 +1,7 @@
 package wordpresshx.api;
 
 /**
-	One page of posts that `Posts.list` found, with the number of all the
+	One page of posts that `Posts.listWithTotal` found, with the number of all the
 	posts that match and of the pages they fill. A query that matches
 	nothing gives `{posts: [], total: 0, pages: 0}`.
 **/

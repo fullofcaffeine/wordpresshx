@@ -2347,7 +2347,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     ),
     "LoaderLambda": (
         17,
-        "(card:Card) -> Posts.list(Post, {perPage: card.count}).posts",
+        "(card:Card) -> Posts.list(Post, {perPage: card.count})",
         "WPHX7026: `hook-tracer/card` loader is the anonymous function `(card:Card) -> Posts.list(Post, { perPage : "
         "card.count }).po...`, which has no name that the generated PHP can call. Fix: Declare the callback as a named `public static "
         "function` and pass its name.",
@@ -5911,18 +5911,18 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         'return Posts.find(Task, {meta: {due: ""}}) == null;',
     ),
     "an unchecked list of any status": (
-        "return Posts.listWithoutPermissionCheck(Task).total == 0;",
+        "return Posts.listWithoutPermissionCheck(Task).length == 0;",
         "Posts.listWithoutPermissionCheck(Task)",
         "WPHX7062: `Posts.listWithoutPermissionCheck` is called without a `status`. Fix: Complete the call, such as "
         "`Posts.listWithoutPermissionCheck(Task, {status: Draft})`.",
-        "return Posts.listWithoutPermissionCheck(Task, {status: Draft}).total == 0;",
+        "return Posts.listWithoutPermissionCheck(Task, {status: Draft}).length == 0;",
     ),
     "an unchecked list of the status null": (
-        "return Posts.listWithoutPermissionCheck(Task, {status: null, perPage: 5}).total == 0;",
+        "return Posts.listWithoutPermissionCheck(Task, {status: null, perPage: 5}).length == 0;",
         "Posts.listWithoutPermissionCheck(Task, {status: null, perPage: 5})",
         "WPHX7062: `Posts.listWithoutPermissionCheck` is called without a `status`. Fix: Complete the call, such as "
         "`Posts.listWithoutPermissionCheck(Task, {status: Draft})`.",
-        "return Posts.listWithoutPermissionCheck(Task, {status: Private, perPage: 5}).total == 0;",
+        "return Posts.listWithoutPermissionCheck(Task, {status: Private, perPage: 5}).length == 0;",
     ),
     "content by an id": (
         "return Posts.storedContent(task.id) == null;",

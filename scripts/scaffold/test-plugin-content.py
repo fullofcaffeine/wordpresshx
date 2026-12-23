@@ -527,7 +527,7 @@ import wordpresshx.api.Posts;
 final class Drafts {
 \t/** The due date of each draft task, the oldest first. */
 \tpublic static function due():Array<String> {
-\t\treturn [for (task in Posts.list(Task, {status: Draft, perPage: 100, order: Asc}).posts) task.meta.due];
+\t\treturn [for (task in Posts.list(Task, {status: Draft, perPage: 100, order: Asc})) task.meta.due];
 \t}
 }
 """

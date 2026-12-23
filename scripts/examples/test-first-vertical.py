@@ -475,7 +475,7 @@ def check_wordpress_api(site: Site, sessions: dict[str | None, Session], not_fou
     no_nonce.cookies = dict(sessions["admin"].cookies)
     users = {**sessions, "author": author, "admin-no-nonce": no_nonce}
 
-    # Posts.list(Post, {perPage: 5}).posts: the five newest published blog posts, newest
+    # Posts.list(Post, {perPage: 5}): the five newest published blog posts, newest
     # first. The drafts and the private post are newer but not published, and
     # the trashed post is not published either; the page is another type.
     latest = {
@@ -486,7 +486,7 @@ def check_wordpress_api(site: Site, sessions: dict[str | None, Session], not_fou
         status, body = session.rest("GET", "/recipe-cards/v1/latest")
         require((status, body) == (200, latest), f"{who or 'visitor'} GET /latest: {status} {body!r}")
 
-    # Posts.list(Post, {status: Draft, perPage: 2}).posts behind UserCan(EditPosts).
+    # Posts.list(Post, {status: Draft, perPage: 2}) behind UserCan(EditPosts).
     # WP_Query's perm=editable keeps others' drafts only for a user who can
     # edit others' posts, so the author gets a full page of their own two
     # drafts, not the two newer drafts by others that read_post would drop.
@@ -574,7 +574,7 @@ def latest_recipes(items: list[str]) -> str:
 
 
 def check_latest_recipes(users: dict[str | None, Session], protected: int) -> dict[str, object]:
-    """The latest recipes block on public pages: Kitchen.newest reads Posts.list(Post, {perPage: count}).posts.
+    """The latest recipes block on public pages: Kitchen.newest reads Posts.list(Post, {perPage: count}).
 
     Pages hold the blocks, so the block's own pages are not blog posts it
     could list. Every user gets the same list: only published blog posts,

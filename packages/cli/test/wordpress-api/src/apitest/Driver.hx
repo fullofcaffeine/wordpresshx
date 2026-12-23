@@ -2,7 +2,6 @@ package apitest;
 
 import acme.site.Site;
 import wordpresshx.api.Post;
-import wordpresshx.api.PostList;
 import wordpresshx.api.Posts;
 import wordpresshx.api.SiteInfo;
 
@@ -31,8 +30,8 @@ final class Driver {
 		PostFields.run();
 	}
 
-	static function print(label:String, found:PostList<Post>):Void {
-		Sys.println(label + ": [" + [for (post in found.posts) describe(post)].join(", ") + "]");
+	static function print(label:String, found:Array<Post>):Void {
+		Sys.println(label + ": [" + [for (post in found) describe(post)].join(", ") + "]");
 	}
 
 	static function describe(post:Post):String {

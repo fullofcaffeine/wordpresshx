@@ -22,15 +22,6 @@ typedef PostRow = {
 	final fields:NativeAssocArray<NativeValue>;
 }
 
-/** The posts a WP_Query found, and the number of all the posts that match. */
-private typedef Found = {
-	final items:NativeIndexedArray<NativeValue>;
-	final total:Int;
-
-	/** The page size WordPress used: `query_vars['posts_per_page']` after `pre_get_posts`, as core REST reads it. */
-	final perPage:Int;
-}
-
 /*
 	This is not a doc comment, which Haxe would copy into every plugin that
 	reads posts.
@@ -42,10 +33,10 @@ private typedef Found = {
 	A post is kept only when it is a `WP_Post` with an `ID` from 1 to
 	2147483647, the expected post type, a status in `PostStatus`, and, for a
 	status other than `publish`, `current_user_can('read_post', id)`. A list
-	runs one WP_Query with the arguments that `args` builds; when a page past
-	the first finds no post, WordPress counts no posts either, so a second
-	query counts the matching posts without the page, as the core REST API's
-	posts controller does.
+	runs one WP_Query with the arguments that `args` builds; when the total is
+	asked for and a page past the first finds no post, WordPress counts no
+	posts either, so a second query counts the matching posts without the
+	page, as the core REST API's posts controller does.
 
 	Nothing is read while the post type, or the taxonomy of a term filter, is
 	not registered: before `init` registers the plugin's, `get_permalink`
@@ -77,17 +68,16 @@ final class PhpTypedReads {
 		return Native.post_type_exists(postType) ? typed(Native.get_post(id), postType, meta) : null;
 	}
 
-	static function list<T>(query:ReadQuery, meta:Int->T):PostList<PostOf<T>> {
-		final perPage = TypedReads.perPage(query.perPage);
-		final found = run(query, perPage);
-		final posts:Array<PostOf<T>> = [];
-		for (value in found.items) {
-			final post = typed(value, query.postType, meta);
-			if (post != null) {
-				posts.push(post);
-			}
+	static function list<T>(query:ReadQuery, meta:Int->T):Array<PostOf<T>> {
+		return mayList(query) ? typedPosts(fetch(args(query, false, false)), query, meta) : [];
+	}
+
+	static function listWithTotal<T>(query:ReadQuery, meta:Int->T):PostList<PostOf<T>> {
+		if (!mayList(query)) {
+			return {posts: [], total: 0, pages: 0};
 		}
-		return {posts: posts, total: found.total, pages: TypedReads.pages(found.total, found.perPage)};
+		final fields = fetch(args(query, true, false));
+		return counted(query, fields, typedPosts(fields, query, meta));
 	}
 
 	static function findCore(id:Int, postType:PostType):Null<Post> {
@@ -95,17 +85,38 @@ final class PhpTypedReads {
 		return post != null && post.type == postType ? post : null;
 	}
 
-	static function listCore(query:ReadQuery):PostList<Post> {
-		final perPage = TypedReads.perPage(query.perPage);
-		final found = run(query, perPage);
+	static function listCore(query:ReadQuery):Array<Post> {
+		return mayList(query) ? corePosts(fetch(args(query, false, false)), query) : [];
+	}
+
+	static function listCoreWithTotal(query:ReadQuery):PostList<Post> {
+		if (!mayList(query)) {
+			return {posts: [], total: 0, pages: 0};
+		}
+		final fields = fetch(args(query, true, false));
+		return counted(query, fields, corePosts(fields, query));
+	}
+
+	static function typedPosts<T>(fields:NativeAssocArray<NativeValue>, query:ReadQuery, meta:Int->T):Array<PostOf<T>> {
+		final posts:Array<PostOf<T>> = [];
+		for (value in values(fields)) {
+			final post = typed(value, query.postType, meta);
+			if (post != null) {
+				posts.push(post);
+			}
+		}
+		return posts;
+	}
+
+	static function corePosts(fields:NativeAssocArray<NativeValue>, query:ReadQuery):Array<Post> {
 		final posts:Array<Post> = [];
-		for (value in found.items) {
+		for (value in values(fields)) {
 			final post = PhpPosts.read(value);
 			if (post != null && post.type.toString() == query.postType) {
 				posts.push(post);
 			}
 		}
-		return {posts: posts, total: found.total, pages: TypedReads.pages(found.total, found.perPage)};
+		return posts;
 	}
 
 	/* The post with this ID, whoever may read it. */
@@ -192,23 +203,27 @@ final class PhpTypedReads {
 		return null;
 	}
 
-	/* A list as `list` gives it, of posts of any status, whoever may read them. */
-	static function listUnchecked<P>(query:ReadQuery, read:PostRow->P):PostList<P> {
-		final perPage = TypedReads.perPage(query.perPage);
+	/*
+		A list as `list` gives it, of posts of any status, whoever may read them. Its query asks for no `perm`, and
+		suppresses the filters that a plugin uses to hide posts from the current user or language.
+	 */
+	static function listUnchecked<P>(query:ReadQuery, read:PostRow->P):Array<P> {
+		final posts:Array<P> = [];
 		if (!registered(query)) {
-			return {posts: [], total: 0, pages: 0};
+			return posts;
 		}
 		final status = query.status == null ? PostStatus.Publish : query.status;
-		final found = fetch(query, perPage, false);
-		final posts:Array<P> = [];
-		for (value in found.items) {
+		final args = args(query, false, false);
+		args["perm"] = Native.textArg("");
+		args["suppress_filters"] = Native.boolArg(true);
+		for (value in values(fetch(args))) {
 			final post = known(value, [query.postType]);
 			// A `pre_get_posts` action can change the status, and code that deletes drafts must not get a public post.
 			if (post != null && post.status == status) {
 				posts.push(read(post));
 			}
 		}
-		return {posts: posts, total: found.total, pages: TypedReads.pages(found.total, found.perPage)};
+		return posts;
 	}
 
 	/* How a post of one of the plugin's types is read, whoever may read it. */
@@ -289,12 +304,13 @@ final class PhpTypedReads {
 
 	/*
 		The arguments of the WP_Query of `query`, in the order the CLI README
-		lists them. With `counting`, the arguments that count the matching
-		posts of a page past the last one: no `paged`, only ids, one post per
-		page, and no caches to fill, as `WP_REST_Posts_Controller::get_items`
-		counts them.
+		lists them. Only a list `withTotal` makes WordPress count all the
+		matching posts, which is a query more. With `counting`, the arguments
+		that count them for a page past the last one: no `paged`, only ids,
+		one post per page, and no caches to fill, as
+		`WP_REST_Posts_Controller::get_items` counts them.
 	 */
-	static function args(query:ReadQuery, perPage:Int, counting:Bool):NativeAssocArray<QueryArg> {
+	static function args(query:ReadQuery, withTotal:Bool, counting:Bool):NativeAssocArray<QueryArg> {
 		final status = query.status == null ? PostStatus.Publish : query.status;
 		final order = (query.order == null ? SortOrder.Desc : query.order).toString();
 		final orderBy = new NativeAssocArray<QueryArg>();
@@ -304,13 +320,13 @@ final class PhpTypedReads {
 		final args = new NativeAssocArray<QueryArg>();
 		args["post_type"] = Native.textArg(query.postType);
 		args["post_status"] = Native.textArg(status.toString());
-		args["posts_per_page"] = Native.intArg(counting ? 1 : perPage);
+		args["posts_per_page"] = Native.intArg(counting ? 1 : TypedReads.perPage(query.perPage));
 		if (!counting) {
 			args["paged"] = Native.intArg(TypedReads.page(query.page));
 		}
 		args["orderby"] = Native.mapArg(orderBy);
 		args["ignore_sticky_posts"] = Native.boolArg(true);
-		args["no_found_rows"] = Native.boolArg(false);
+		args["no_found_rows"] = Native.boolArg(!withTotal);
 		args["suppress_filters"] = Native.boolArg(false);
 		// The database returns only the posts the user may read, so a page holds them.
 		if (status == Private) {
@@ -370,46 +386,38 @@ final class PhpTypedReads {
 		return Native.post_type_exists(query.postType) && (!hasTerm(query) || Native.taxonomy_exists(query.taxonomy));
 	}
 
+	/* Whether a checked list runs a query at all. */
+	static function mayList(query:ReadQuery):Bool {
+		return registered(query) && (query.status == null || query.status == PostStatus.Publish || Native.get_current_user_id() != 0);
+	}
+
+	/* The properties of the `WP_Query` with these arguments, after it ran. */
+	static function fetch(args:NativeAssocArray<QueryArg>):NativeAssocArray<NativeValue> {
+		return Native.queryFields(new WpQuery(args));
+	}
+
+	/* What the query found; any other value than an array reads as nothing. */
+	static function values(fields:NativeAssocArray<NativeValue>):NativeIndexedArray<NativeValue> {
+		final posts = PhpPosts.field(fields, "posts");
+		return posts != null && Native.is_array(posts) ? Native.array_values(posts) : new NativeIndexedArray<NativeValue>();
+	}
+
 	/*
-		Run the query of `query`. When a page past the first finds no post,
-		WordPress does not count the matching posts (`WP_Query` skips
+		The page of `posts` with its totals. When a page past the first finds
+		no post, WordPress does not count the matching posts (`WP_Query` skips
 		`FOUND_ROWS` for an empty page), so a second query counts them, as
 		the core REST API does.
 	 */
-	static function run(query:ReadQuery, perPage:Int):Found {
-		final none:Found = {items: new NativeIndexedArray<NativeValue>(), total: 0, perPage: perPage};
-		if (!registered(query)) {
-			return none;
-		}
-		if (query.status != null && query.status != PostStatus.Publish && Native.get_current_user_id() == 0) {
-			return none;
-		}
-		return fetch(query, perPage, true);
-	}
-
-	/*
-		The query itself. An unchecked one asks for no `perm`, and suppresses
-		the filters that a plugin uses to hide posts from the current user or
-		language. Inline, so that a plugin without unchecked reads has no code
-		for them.
-	 */
-	static inline function fetch(query:ReadQuery, perPage:Int, checked:Bool):Found {
-		final fields = Native.queryFields(new WpQuery(checked ? args(query, perPage, false) : open(args(query, perPage, false))));
-		final posts = PhpPosts.field(fields, "posts");
-		final items = posts != null && Native.is_array(posts) ? Native.array_values(posts) : new NativeIndexedArray<NativeValue>();
+	static function counted<P>(query:ReadQuery, fields:NativeAssocArray<NativeValue>, posts:Array<P>):PostList<P> {
 		var total = count(PhpPosts.field(fields, "found_posts"));
 		if (total < 1 && TypedReads.page(query.page) > 1) {
-			total = count(PhpPosts.field(Native.queryFields(new WpQuery(checked ? args(query, perPage, true) : open(args(query, perPage, true)))),
-				"found_posts"));
+			total = count(PhpPosts.field(fetch(args(query, true, true)), "found_posts"));
 		}
-		return {items: items, total: total, perPage: usedPerPage(PhpPosts.field(fields, "query_vars"), perPage)};
-	}
-
-	/* The arguments of a query for the posts whoever may read them. */
-	static function open(args:NativeAssocArray<QueryArg>):NativeAssocArray<QueryArg> {
-		args["perm"] = Native.textArg("");
-		args["suppress_filters"] = Native.boolArg(true);
-		return args;
+		return {
+			posts: posts,
+			total: total,
+			pages: TypedReads.pages(total, usedPerPage(PhpPosts.field(fields, "query_vars"), TypedReads.perPage(query.perPage)))
+		};
 	}
 
 	/* `posts_per_page` of the query's `query_vars`, an int from 1 to 2147483647, or `fallback`. */

@@ -143,6 +143,9 @@ $GLOBALS['wordpresshx_queries'] = array(
     array(array(new WP_Post(59, 'api_test_task', 'publish', 'Fifty-nine', 'fifty-nine', 'garbage', 'garbage')), 11, array('posts_per_page' => '3')),
     // list empty slug: no term filter.
     array(array(), 0),
+    // The lists without a total: a task, and a page past the end, which is not counted.
+    array(array(new WP_Post(59, 'api_test_task', 'publish', 'Fifty-nine', 'fifty-nine')), 0),
+    array(array(), 0),
     // list post: a post, a page, and a private post the user may read.
     array(
         array(
@@ -175,9 +178,8 @@ $GLOBALS['wordpresshx_queries'] = array(
     ),
     // find page by the slug "about".
     array(array(new WP_Post(6, 'page', 'draft', 'About', 'about')), 0),
-    // The list of drafts for anyone: page 2 is empty, and the count finds 3 drafts, 1 page.
+    // The list of drafts for anyone: page 2 is empty, and nothing counts them.
     array(array(), 0),
-    array(array(), 3),
     // The list of private posts, with a public one, as when a pre_get_posts action drops the status.
     array(array(new WP_Post(16, 'post', 'publish', 'public', 'p'), new WP_Post(17, 'post', 'private', 'secret', 'd'), new WP_Post(15, 'post', 'trash', 'gone', 'g')), 2),
     // The list with a status that is null when the code runs: published posts.

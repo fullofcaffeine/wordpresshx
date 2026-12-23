@@ -6,12 +6,12 @@ import wordpresshx.api.Posts;
 final class Orders {
 	public static function sync():Void {
 		#if php
-		php.Global.error_log("orders: " + Posts.list(Post, {perPage: 1}).total);
+		php.Global.error_log("orders: " + Posts.listWithTotal(Post, {perPage: 1}).total);
 		#end
 	}
 
 	public static function count():Int {
-		return Posts.list(Post, {perPage: 5}).posts.length;
+		return Posts.list(Post, {perPage: 5}).length;
 	}
 
 	public static function productSaved(postId:Int):Void {}

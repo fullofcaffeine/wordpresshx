@@ -90,14 +90,18 @@ All notable project changes will be recorded here once versioning policy is acce
   | Before | After |
   | --- | --- |
   | `Posts.get(id)` | `Posts.find(Post, id)`, or `Posts.find(Page, id)` for a page |
-  | `Posts.query({type: Page, status: Draft, limit: 5})` | `Posts.list(Page, {status: Draft, perPage: 5}).posts` |
+  | `Posts.query({type: Page, status: Draft, limit: 5})` | `Posts.list(Page, {status: Draft, perPage: 5})` |
   | `Posts.MAX_LIMIT` | `Posts.MAX_PER_PAGE` |
+  | `Posts.list(Task).posts` | `Posts.list(Task)` |
+  | `Posts.list(Task).total`, `.pages` | `Posts.listWithTotal(Task).total`, `.pages` |
 
   A type that is a value, as in `Posts.query({type: kind})`, needs a `switch` with a
   `Posts.list` for each type. `Posts.get` found a post or a page: write
   `Posts.find(Post, id) ?? Posts.find(Page, id)` for that. The SQL filters with which a
   multilingual or membership plugin narrows a list now run for each list, as in core REST;
-  `Posts.query` suppressed them.
+  `Posts.query` suppressed them. `Posts.list` returns the posts
+  themselves and, as `Posts.query`, runs no query to count the matching ones;
+  `Posts.listWithTotal` counts them and returns a `PostList`.
 - `Posts.update(task, {status: Future})` for a scheduled post whose time has passed, because
   no cron job ran, is `Refused(DatePassed)`. Before, WordPress published the post and the
   answer was `Updated`. In the same way, `{status: Publish}` for a published post whose date is

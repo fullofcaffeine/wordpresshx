@@ -14,7 +14,7 @@ final class LoaderLambda {
 				title: "Card",
 				category: Widgets,
 				edit: NoteViews.edit,
-				load: (card:Card) -> Posts.list(Post, {perPage: card.count}).posts,
+				load: (card:Card) -> Posts.list(Post, {perPage: card.count}),
 				render: NegativeViews.loaded
 			})
 		]

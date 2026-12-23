@@ -20,8 +20,8 @@ final class Reads {
 			final found = Posts.find(Task, id);
 			Sys.println("find " + id + ": " + (found == null ? "null" : describe(found)));
 		}
-		tasks("list default", Posts.list(Task));
-		tasks("list draft", Posts.list(Task, {
+		tasks("list default", Posts.listWithTotal(Task));
+		tasks("list draft", Posts.listWithTotal(Task, {
 			status: Draft,
 			perPage: 500,
 			page: 0,
@@ -31,7 +31,7 @@ final class Reads {
 			term: {taxonomy: Topic, slug: "kitchen"},
 			meta: {done: false}
 		}));
-		tasks("list past the end", Posts.list(Task, {
+		tasks("list past the end", Posts.listWithTotal(Task, {
 			status: Private,
 			perPage: 0,
 			page: 3,
@@ -39,15 +39,21 @@ final class Reads {
 			meta: {estimate: 7}
 		}));
 		final slug:Null<String> = null;
-		tasks("list pinned", Posts.list(Task, {meta: {pinned: true}, term: {taxonomy: Topic, slug: slug}, search: null}));
-		tasks("list due", Posts.list(Task, {meta: {due: " Friday"}, page: 2}));
-		tasks("list empty slug", Posts.list(Task, {term: {taxonomy: Topic, slug: ""}, perPage: 3}));
+		tasks("list pinned", Posts.listWithTotal(Task, {meta: {pinned: true}, term: {taxonomy: Topic, slug: slug}, search: null}));
+		tasks("list due", Posts.listWithTotal(Task, {meta: {due: " Friday"}, page: 2}));
+		tasks("list empty slug", Posts.listWithTotal(Task, {term: {taxonomy: Topic, slug: ""}, perPage: 3}));
 		Sys.println("find note: " + (Posts.find(Note, 50) == null ? "null" : "a note"));
-		final notes = Posts.list(Note);
+		// The same without the total: no count, also of a page past the end.
+		Sys.println("list, no total: " + [
+			for (task in Posts.list(Task, {meta: {due: " Friday"}, page: 2, perPage: 1}))
+				describe(task)
+		].join(", "));
+		Sys.println("list pages, no total: " + Posts.list(Page, {page: 3}).length);
+		final notes = Posts.listWithTotal(Note);
 		Sys.println("list note: " + notes.posts.length + " " + notes.total + "/" + notes.pages);
-		tasks("list label", Posts.list(Task, {term: {taxonomy: Label, slug: "x"}}));
-		tasks("list visitor pending", Posts.list(Task, {status: Pending}));
-		final core:PostList<Post> = Posts.list(Post, {search: "", perPage: 2, term: {taxonomy: Topic, slug: "news"}});
+		tasks("list label", Posts.listWithTotal(Task, {term: {taxonomy: Label, slug: "x"}}));
+		tasks("list visitor pending", Posts.listWithTotal(Task, {status: Pending}));
+		final core:PostList<Post> = Posts.listWithTotal(Post, {search: "", perPage: 2, term: {taxonomy: Topic, slug: "news"}});
 		Sys.println("list post: [" + [for (post in core.posts) post.id + "|" + post.type.toString()].join(", ")
 			+ "] "
 			+ core.total

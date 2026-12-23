@@ -82,22 +82,24 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
     "OldQuery": (
         7,
         "Posts.query({type: Page, status: Draft, limit: 2 * 3})",
-        "WPHX7925: `Posts.query` is gone. Fix: Write `Posts.list(Page, {status: Draft, perPage: 2 * 3}).posts`.",
+        "WPHX7925: `Posts.query` is gone. Fix: Write `Posts.list(Page, {status: Draft, perPage: 2 * 3})`.",
     ),
-    "OldQueryAll": (7, "Posts.query()", "WPHX7925: `Posts.query` is gone. Fix: Write `Posts.list(Post).posts`."),
+    "OldQueryAll": (7, "Posts.query()", "WPHX7925: `Posts.query` is gone. Fix: Write `Posts.list(Post)`."),
     # The post type is not known here, so the message names both, and does not drop it.
     "OldQueryKind": (
         7,
         "Posts.query({type: kind, limit: 5})",
-        "WPHX7925: `Posts.query` is gone. Fix: Write `Posts.list(Post, {perPage: 5}).posts` or `Posts.list(Page, {perPage: 5}).posts`, "
+        "WPHX7925: `Posts.query` is gone. Fix: Write `Posts.list(Post, {perPage: 5})` or `Posts.list(Page, {perPage: 5})`, "
         "whichever `kind` says, such as in a `switch`.",
     ),
     "OldQueryValue": (
         8,
         "Posts.query(query)",
-        "WPHX7925: `Posts.query` is gone. Fix: Write `Posts.list(Post, {perPage: 5}).posts`, or `Posts.list(Page, ...)` for pages, "
+        "WPHX7925: `Posts.query` is gone. Fix: Write `Posts.list(Post, {perPage: 5})`, or `Posts.list(Page, ...)` for pages, "
         "with the options of `query` in the call; `limit` is `perPage`.",
     ),
+    # A list does not count the posts that match, so it has no total to read.
+    "ListTotal": (7, "total", "Array<wordpresshx.api.Post> has no field total"),
     "DateInText": (7, "return 'On ${post.date}, at ${post.id}.'", "wordpresshx.api._PostDate.PostDateInText should be String"),
     # A date is no text, so none is read on the wrong clock.
     "DateAsText": (7, "post.date", "wordpresshx.api.PostDate should be Null<String>"),
@@ -219,6 +221,9 @@ EXPECTED_OUTPUT = [
     # - Before init: the post type api_test_note and the taxonomy api_test_label are not registered, so
     #   nothing is read. A visitor's list of pending posts is empty without a query.
     "find note: null",
+    # - the lists without a total: the page as it is, and no second query for a page past the end.
+    "list, no total: 59|publish|Fifty-nine|fifty-nine|https://example.test/?p=59|| Friday|false|1|true",
+    "list pages, no total: 0",
     "list note: 0 0/0",
     "list label: [] 0/0",
     "list visitor pending: [] 0/0",
@@ -256,9 +261,9 @@ EXPECTED_OUTPUT = [
     "unchecked 55: null",
     "unchecked 51: null",
     "unchecked 0: null",
-    "drafts: 0 3/1",
+    "drafts: 0",
     # The public post that the query gives too is left out.
-    "private posts: secret https://example.test/?p=17 2/1",
+    "private posts: secret https://example.test/?p=17",
     "posts of no status: public",
     # - stored: 50 is the user's to edit; 53 only to read; 51 is of another type.
     'stored 50: text \\ of "50"',
@@ -308,7 +313,7 @@ EXPECTED_OUTPUT = [
 
 
 def task_query(**args: object) -> list[object]:
-    """The WP_Query of Posts.list for api_test_task: its arguments, with WordPress's own defaults written out."""
+    """The WP_Query of Posts.listWithTotal for api_test_task: its arguments, with WordPress's own defaults written out."""
     base: dict[str, object] = {
         "post_type": "api_test_task",
         "post_status": "publish",
@@ -409,6 +414,14 @@ EXPECTED_READ_CALLS = [
     TASK_TYPE,
     task_query(posts_per_page=3),
     ["post_type_exists", ["api_test_note"]],
+    TASK_TYPE,
+    task_query(
+        posts_per_page=1, paged=2, no_found_rows=True, meta_query=[{"key": "_api_test_due", "value": [" Friday"], "compare": "IN", "type": "BINARY"}]
+    ),
+    ["get_permalink", [59]],
+    *meta_reads(59),
+    ["post_type_exists", ["page"]],
+    task_query(post_type="page", paged=3, no_found_rows=True),
     ["post_type_exists", ["api_test_note"]],
     TASK_TYPE,
     ["taxonomy_exists", ["api_test_label"]],
@@ -465,7 +478,7 @@ def key_query(**args: object) -> list[object]:
 
 def unchecked(**args: object) -> list[object]:
     """The WP_Query of Posts.listWithoutPermissionCheck: no `perm`, and no SQL filters."""
-    return task_query(perm="", suppress_filters=True, **args)
+    return task_query(perm="", suppress_filters=True, no_found_rows=True, **args)
 
 
 def stored(post_id: int, key: str) -> list[object]:
@@ -524,8 +537,6 @@ EXPECTED_CONTENT_CALLS = [
     ["get_post", [51]],
     TASK_TYPE,
     unchecked(**DRAFTS),
-    unchecked(**{**DRAFTS, "paged": None, "fields": "ids", "update_post_meta_cache": False, "update_post_term_cache": False,
-                 "posts_per_page": 1}),
     ["post_type_exists", ["post"]],
     unchecked(post_type="post", post_status="private"),
     ["get_permalink", [17]],
@@ -675,7 +686,7 @@ EXPECTED_WRITE_CALLS = [
 # type and status are allowed and whose status is not publish.
 EXPECTED_CALLS = [
     CORE_POST,
-    task_query(post_type="post", posts_per_page=5),
+    task_query(post_type="post", posts_per_page=5, no_found_rows=True),
     ["get_permalink", [2147483647]],
     ["get_permalink", [5]],
     ["get_permalink", [22]],
@@ -684,12 +695,12 @@ EXPECTED_CALLS = [
     ["get_permalink", [9]],
     ["post_type_exists", ["page"]],
     USER,
-    task_query(post_type="page", post_status="draft", posts_per_page=100, perm="editable"),
+    task_query(post_type="page", post_status="draft", posts_per_page=100, perm="editable", no_found_rows=True),
     ["current_user_can", ["read_post", 30]],
     ["get_permalink", [30]],
     CORE_POST,
     USER,
-    task_query(post_type="post", post_status="private", posts_per_page=1, perm="readable"),
+    task_query(post_type="post", post_status="private", posts_per_page=1, perm="readable", no_found_rows=True),
     ["current_user_can", ["read_post", 9]],
     ["get_permalink", [9]],
     ["current_user_can", ["read_post", 17]],

@@ -67,7 +67,7 @@ final class Kitchen {
 		without `labelRecipe`, because `Posts` reads the raw title.
 	**/
 	public static function latest():LatestPosts {
-		return {site: SiteInfo.name(), posts: Posts.list(Post, {perPage: LATEST_COUNT}).posts};
+		return {site: SiteInfo.name(), posts: Posts.list(Post, {perPage: LATEST_COUNT})};
 	}
 
 	/**
@@ -76,7 +76,7 @@ final class Kitchen {
 		own drafts, an editor or administrator everyone's.
 	**/
 	public static function drafts():Array<Post> {
-		return Posts.list(Post, {status: Draft, perPage: DRAFT_COUNT}).posts;
+		return Posts.list(Post, {status: Draft, perPage: DRAFT_COUNT});
 	}
 
 	/**
@@ -99,7 +99,7 @@ final class Kitchen {
 		most 100, and returns only published posts here, for every user.
 	**/
 	public static function newest(block:LatestRecipes):Array<Post> {
-		return Posts.list(Post, {perPage: block.count}).posts;
+		return Posts.list(Post, {perPage: block.count});
 	}
 
 	/** The card footer setting: at most 60 characters, without edge spaces. Applying it twice gives the same text. */

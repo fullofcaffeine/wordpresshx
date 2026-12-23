@@ -232,12 +232,12 @@ final class TypedReadMacros {
 				}
 			case _ if (arguments.length > 0):
 				return PluginErrors.RemovedRead.fail("`Posts.query` is gone",
-					"`Posts.list(Post, {perPage: 5}).posts`, or `Posts.list(Page, ...)` for pages, with the options of `" + ExprTools.toString(arguments[0]) +
+					"`Posts.list(Post, {perPage: 5})`, or `Posts.list(Page, ...)` for pages, with the options of `" + ExprTools.toString(arguments[0]) +
 					"` in the call; `limit` is `perPage`",
 					Context.currentPos());
 			case _:
 		}
-		final rest = (options.length == 0 ? "" : ", {" + options.join(", ") + "}") + ").posts`";
+		final rest = (options.length == 0 ? "" : ", {" + options.join(", ") + "}") + ")`";
 		return PluginErrors.RemovedRead.fail("`Posts.query` is gone",
 			type == null ? "`Posts.list(Post"
 			+ rest
@@ -276,11 +276,11 @@ final class TypedReadMacros {
 		};
 	}
 
-	public static function list(postType:Null<Expr>, options:Null<Expr>, checked:Bool):Expr {
+	public static function list(postType:Null<Expr>, options:Null<Expr>, checked:Bool, withTotal = false):Expr {
 		final position = Context.currentPos();
-		final name = shownName("list", checked);
+		final name = shownName(withTotal ? "listWithTotal" : "list", checked);
 		if (quiet()) {
-			return displayedList(postType, options);
+			return displayedList(postType, options, withTotal);
 		}
 		// Without a check, every status can come back, so the author names the one that they want.
 		final example = checked ? "{perPage: 20}" : "{status: Draft}";
@@ -324,15 +324,15 @@ final class TypedReadMacros {
 		}
 		fields.push({field: "taxonomy", expr: macro $v{taxonomy}});
 		final query = {expr: EObjectDecl(fields), pos: position};
+		final act = checked ? withTotal ? "WithTotal" : "" : "Unchecked";
 		final call = switch type {
 			case CoreType(_) | CoreRecord:
-				checked ? macro @:pos(position) @:privateAccess wordpresshx.api._internal.TypedReads.listCore(wphxReadQuery) : macro @:pos(position) @:privateAccess
-				wordpresshx.api._internal.TypedReads.listCoreUnchecked(wphxReadQuery);
+				final read = "listCore" + act;
+				macro @:pos(position) @:privateAccess wordpresshx.api._internal.TypedReads.$read(wphxReadQuery);
 			case PluginType(reference, _, _, meta):
 				final reader = metaReader(reference, meta, postType.pos);
-				checked ? macro @:pos(position) @:privateAccess wordpresshx.api._internal.TypedReads.list(wphxReadQuery,
-					$reader) : macro @:pos(position) @:privateAccess
-				wordpresshx.api._internal.TypedReads.listUnchecked(wphxReadQuery, $reader);
+				final read = "list" + act;
+				macro @:pos(position) @:privateAccess wordpresshx.api._internal.TypedReads.$read(wphxReadQuery, $reader);
 		};
 		return macro @:pos(position) {
 			final wphxReadQuery:wordpresshx.api._internal.TypedReads.ReadQuery = $query;
@@ -442,15 +442,15 @@ final class TypedReadMacros {
 		};
 	}
 
-	/** `Posts.list` in a display request: the options typed with their types, then null with the result's type. */
-	static function displayedList(postType:Null<Expr>, options:Null<Expr>):Expr {
+	/** `Posts.list` or `Posts.listWithTotal` in a display request: the options typed with their types, then null with the result's type. */
+	static function displayedList(postType:Null<Expr>, options:Null<Expr>, withTotal:Bool):Expr {
 		final statements:Array<Expr> = [];
 		final reference = displayedReference(postType);
 		if (reference.statement != null) {
 			statements.push(reference.statement);
 		}
 		final record = reference.record;
-		final result = macro :wordpresshx.api.PostList<$record>;
+		final result = withTotal ? macro :wordpresshx.api.PostList<$record> : macro :Array<$record>;
 		switch options == null ? null : WordPress.unwrapped(options).expr {
 			case EObjectDecl(fields):
 				final common:Array<ObjectField> = [];

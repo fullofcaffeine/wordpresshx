@@ -112,10 +112,10 @@ final class Posts {
 	}
 
 	/**
-		One page of the posts of one post type, with how many match in all:
+		The posts of one post type, or one page of them:
 
 		```haxe
-		final found = Posts.list(Task, {
+		final tasks = Posts.list(Task, {
 			status: Publish,                         // the default
 			perPage: 20, page: 2,                     // 10 and 1 by default
 			orderBy: Title, order: Asc,               // Date and Desc by default
@@ -123,12 +123,14 @@ final class Posts {
 			term: {taxonomy: Topic, slug: query.topic}, // a null slug: no topic filter
 			meta: {done: query.done}                  // one post meta field; null: no meta filter
 		});
-		found.posts; found.total; found.pages;
 		```
 
+		`listWithTotal` takes the same options and also gives the number of
+		all the posts that match, for page links.
+
 		The post type is a post type class or `Post` or `Page`, as for
-		`find`; the result is a `PostList<PostOf<Task>>`, or a
-		`PostList<Post>`. Every option is optional (`PostListOptions` lists
+		`find`; the result is an `Array<PostOf<Task>>`, or an
+		`Array<Post>`. Every option is optional (`PostListOptions` lists
 		the common ones), and a null value is the same as leaving it out.
 		`term` filters by one term of a taxonomy class that `taxonomies`
 		declares for this post type, by its slug; WordPress includes the
@@ -145,12 +147,10 @@ final class Posts {
 		the `posts_*` SQL filters, such as a multilingual plugin's. The posts that the current
 		user may not read, those of
 		another type and those with another status are left out afterwards,
-		as for `find`; they still count in `total`. A status other than
-		`Publish` passes WP_Query's `perm`, so the database counts only the
-		posts the user may read. A page past the last has no posts and the
-		total of all of them, as the core REST API counts it. `pages` divides
-		`total` by the page size WordPress used, which a `pre_get_posts`
-		action can change.
+		as for `find`, so a page can have fewer posts than `perPage` and not be
+		the last one. A status other than
+		`Publish` passes WP_Query's `perm`, so the database finds only the
+		posts the user may read.
 
 		Before `init`, and for a visitor's list of another status than
 		`Publish`, the result is empty without a query; the CLI README says
@@ -161,19 +161,37 @@ final class Posts {
 	}
 
 	/**
+		`list`, with how many posts match on all the pages together:
+
+		```haxe
+		final found = Posts.listWithTotal(Task, {perPage: 20, page: query.page});
+		found.posts; found.total; found.pages;
+		```
+
+		WordPress counts them with one more query, so use `list` when the
+		code shows no total and no page links. A post that `list` leaves out
+		still counts in `total`. A page past the last has no posts and the
+		total of all of them, as the core REST API counts it. `pages` divides
+		`total` by the page size WordPress used, which a `pre_get_posts`
+		action can change.
+	**/
+	public static macro function listWithTotal(?postType:Expr, ?options:Expr):Expr {
+		return wordpresshx._internal.TypedReadMacros.list(postType, options, true, true);
+	}
+
+	/**
 		`list` without asking whether the current user may read the posts, as
 		`findWithoutPermissionCheck`: for a cron job that publishes, trashes
 		or deletes posts that are not public.
 
 		```haxe
-		for (item in Posts.listWithoutPermissionCheck(Item, {status: Draft, perPage: 100}).posts) { ... }
+		for (item in Posts.listWithoutPermissionCheck(Item, {status: Draft, perPage: 100})) { ... }
 		```
 
 		`status` must be written here, so that nobody gets drafts by leaving
 		something out; a value that is null when the code runs reads
 		`Publish`. The other options are those of `list`. A post of another
-		status is left out, whatever another plugin did to the query, but
-		counts in `total`. A status is no owner: `Draft` gives everybody's
+		status is left out, whatever another plugin did to the query. A status is no owner: `Draft` gives everybody's
 		drafts, also the unfinished text of a contributor. The SQL
 		filters of other plugins do not run. The newest posts
 		come first; `order: Asc` gives the oldest. When the loop changes the

@@ -4622,7 +4622,7 @@ Blocks.dynamicBlock(LatestRecipes, {
 
 final class Kitchen {
     public static function newest(block:LatestRecipes):Array<Post> {
-        return Posts.list(Post, {perPage: block.count}).posts;
+        return Posts.list(Post, {perPage: block.count});
     }
 }
 ```
@@ -5618,8 +5618,8 @@ WordPress.plugin({
 
 // src/task/board/Tasks.hx
 public static function open():Array<TaskRow> {
-    final found = Posts.list(Task, {perPage: 20, orderBy: Title, order: Asc});
-    return [for (task in found.posts) {id: task.id, title: task.title, due: task.meta.due}];
+    final tasks = Posts.list(Task, {perPage: 20, orderBy: Title, order: Asc});
+    return [for (task in tasks) {id: task.id, title: task.title, due: task.meta.due}];
 }
 
 public static function reschedule(form:Reschedule):ActionResult {
@@ -6896,7 +6896,7 @@ typedef LatestPosts = {
 
 // GET /recipe-cards/v1/latest: the site title and the five newest published blog posts.
 public static function latest():LatestPosts {
-    return {site: SiteInfo.name(), posts: Posts.list(Post, {perPage: 5}).posts}; // published by default, newest first
+    return {site: SiteInfo.name(), posts: Posts.list(Post, {perPage: 5})}; // published by default, newest first
 }
 
 // GET /recipe-cards/v1/posts/<id>: the blog post or the page, or 404 when it is null.
@@ -6913,7 +6913,7 @@ their WordPress names and its `date` as text in UTC, such as
 
 | Function | Returns |
 | --- | --- |
-| `Posts.list(Post, ?options)`, `Posts.list(Page, ?options)` | `PostList<Post>`: `posts`, newest first, with `total` and `pages`. The [options](#the-plugins-post-types-postsfind-postslist-and-termsforpost) have a `status` (`Publish`, `Future`, `Draft`, `Pending` or `Private`; default `Publish`), `perPage` (1 to 100; default 10; a smaller value reads 1 and a larger one 100) and others. |
+| `Posts.list(Post, ?options)`, `Posts.list(Page, ?options)` | `Array<Post>`, newest first. The [options](#the-plugins-post-types-postsfind-postslist-and-termsforpost) have a `status` (`Publish`, `Future`, `Draft`, `Pending` or `Private`; default `Publish`), `perPage` (1 to 100; default 10; a smaller value reads 1 and a larger one 100) and others. |
 | `Posts.find(Post, id)`, `Posts.find(Page, id)` | `Null<Post>` |
 | `SiteInfo.name()`, `SiteInfo.description()` | `String`: the site title and the tagline (options `blogname` and `blogdescription`). |
 
@@ -7056,7 +7056,7 @@ reads with its own type:
 ```haxe
 // GET /task-board/v1/tasks?page=2&topic=kitchen
 public static function open(query:TaskQuery):TaskPage {
-    final found = Posts.list(Task, {
+    final found = Posts.listWithTotal(Task, {
         page: query.page, perPage: 20, orderBy: Title, order: Asc,
         term: {taxonomy: Topic, slug: query.topic},  // a null slug: no topic filter
         meta: {done: false}                          // tasks with no stored `done` too: they read false
@@ -7076,8 +7076,8 @@ which returns records of `String`, `Int` and `Bool` fields:
 typedef TaskRow = {final id:Int; final title:String; final due:String; final link:String;};
 
 public static function openTasks(block:OpenTasksBlock):Array<TaskRow> {
-    final found = Posts.list(Task, {perPage: block.count, meta: {done: false}});
-    return [for (task in found.posts) {id: task.id, title: task.title, due: task.meta.due, link: task.link}];
+    final tasks = Posts.list(Task, {perPage: block.count, meta: {done: false}});
+    return [for (task in tasks) {id: task.id, title: task.title, due: task.meta.due, link: task.link}];
 }
 ```
 
@@ -7127,8 +7127,9 @@ whatever a cast makes of it.
 | `Posts.find(Task, id)` | `Null<PostOf<Task>>` |
 | `Posts.find(Post, id)`, `Posts.find(Page, id)` | `Null<Post>` |
 | `Posts.find(Page, {slug: "about"})`, `Posts.find(Task, {meta: {due: day}})` | the same: the oldest post with this slug or this value of one meta field, of any status, that the user may read |
-| `Posts.list(Task, ?options)` | `PostList<PostOf<Task>>`: `posts`, `total`, `pages` |
-| `Posts.list(Post, ?options)`, `Posts.list(Page, ?options)` | `PostList<Post>` |
+| `Posts.list(Task, ?options)` | `Array<PostOf<Task>>` |
+| `Posts.list(Post, ?options)`, `Posts.list(Page, ?options)` | `Array<Post>` |
+| `Posts.listWithTotal(Task, ?options)`, and of `Post` or `Page` | `PostList<PostOf<Task>>` or `PostList<Post>`: `posts`, `total`, `pages`; [one query more](#the-total-of-a-list) |
 | `Posts.findWithoutPermissionCheck(...)`, `Posts.listWithoutPermissionCheck(Task, {status: Draft})` | the same, [whoever may read the post](#code-without-a-user-an-import) |
 | `Posts.storedContent(post)`, `Posts.renderedContent(post)` | `Null<String>`, `Null<RenderedContent>`: [the content](#the-content-of-a-post-storedcontent-and-renderedcontent) of a `PostOf<Task>` or a `Post` |
 | `Terms.forPost(Topic, post)` | `Null<Array<Term>>`; `post` is a `PostOf<Task>` or a `Post` |
@@ -7161,14 +7162,14 @@ author saved it, and as `Jo's Fish & Chips` when an editor saved it.
 - **A comparison sees the stored form.** `term.name == "Fish & Chips"` is
   false for that topic. Compare slugs, which hold no character references.
 
-`Posts.list` takes these options, each optional, a null value the same as
+`Posts.list` and `Posts.listWithTotal` take these options, each optional, a null value the same as
 none: a null `slug` is no term filter and a null `meta` value no meta
 filter. An empty `slug`, as `?topic=` or an "All" choice sends it, is no
 term filter either:
 
 | Option | WP_Query arguments |
 | --- | --- |
-| always | `post_type`, `orderby` with `ID` in the same direction after the order the options name, `ignore_sticky_posts => true`, `no_found_rows => false`, `suppress_filters => false` |
+| always | `post_type`, `orderby` with `ID` in the same direction after the order the options name, `ignore_sticky_posts => true`, `no_found_rows => true` (`false` for `listWithTotal`), `suppress_filters => false` |
 | `status:PostStatus` (`Publish`) | `post_status`; for `Private`, `perm => 'readable'`, and for `Draft`, `Pending` and `Future`, `perm => 'editable'` |
 | `perPage:Int` (10, from 1 to 100), `page:Int` (1, from 1) | `posts_per_page`, `paged` |
 | `orderBy:PostOrderBy` (`Date`, `Title` or `MenuOrder`), `order:SortOrder` (`Desc` or `Asc`) | `orderby => array( 'date' \| 'title' \| 'menu_order' => 'DESC' \| 'ASC', 'ID' => ... )` |
@@ -7202,8 +7203,8 @@ What WordPress may return, and what plugin code gets:
   leaves it out of a visitor's search.
 - **Empty and error stay apart.** `find` gives null for no post, a post of
   another type or with a status outside `PostStatus`, one the user may not
-  read, or an id below 1. A list that matches nothing is `{posts: [],
-  total: 0, pages: 0}`. `Terms.forPost` gives `[]` for a post without terms,
+  read, or an id below 1. A list that matches nothing is `[]`, or
+  `{posts: [], total: 0, pages: 0}` with its total. `Terms.forPost` gives `[]` for a post without terms,
   and null while the taxonomy is not registered (before `init`), when
   WordPress answers an error (`WP_Error`), or when the post is no longer one
   that `find` returns.
@@ -7213,6 +7214,11 @@ What WordPress may return, and what plugin code gets:
   with a `term` of the taxonomy, is empty without a query: WordPress would
   give a link as a blog post's and report `_doing_it_wrong()` for the read
   check, and would match no term.
+- <a id="the-total-of-a-list"></a>**Only `listWithTotal` counts.** To know how many posts match on
+  all the pages, WordPress runs one more query, which reads every matching row
+  on a large site. So `Posts.list` is the posts alone, and `.total` on it does not
+  compile. Call `Posts.listWithTotal` where the code shows the total or links to
+  the pages.
 - **Totals as core REST counts them.** `total` is `found_posts`, and
   `pages` is `total` divided by the page size, rounded up: the
   `posts_per_page` that WordPress used, which a `pre_get_posts` action can
@@ -7448,8 +7454,8 @@ foreach ( $rows as $row ) {
 - **`Posts.listWithoutPermissionCheck(Item, {status: Draft})`** is `Posts.list`
   for the same kind of code, such as the cron job below. The `status` must be written, and is not a literal null (`WPHX7062`).
   It leaves out a post of another status, whatever another plugin did to the query;
-  check a `meta` filter again in the loop before you change or delete a post. The posts left
-  out still count in `total`. When the loop changes
+  check a `meta` filter again in the loop before you change or delete a post. It has no form with a
+  total. When the loop changes
   the status or deletes the posts, read page 1 again, not page 2. A `search`
   leaves out posts with a password, as WordPress does without a user.
 - **The import runs from an action** that you declare with `Hook.declareAction` and
@@ -7472,7 +7478,7 @@ stays a draft:
 
 ```haxe
 final weekAgo = PostDate.at(DateTools.delta(Date.now(), -7 * 24 * 3600 * 1000.0));
-for (item in Posts.listWithoutPermissionCheck(Item, {status: Draft, meta: {imported: true}, perPage: 100, order: Asc}).posts) {
+for (item in Posts.listWithoutPermissionCheck(Item, {status: Draft, meta: {imported: true}, perPage: 100, order: Asc})) {
     final imported = item.meta.imported && PostDate.gmt(item.meta.importedAt) < weekAgo;   // false for a text that is no date
     if (!imported) continue;
     switch Posts.updateWithoutPermissionCheck(item, {status: Publish}) {
@@ -7535,7 +7541,7 @@ typedef Shown = {final title:String; final content:RenderedContent;};
 // Recipes.hx, with `load: Recipes.newest` in the block
 public static function newest(block:RecipesBlock):Array<Shown> {
     return [
-        for (recipe in Posts.list(Recipe, {perPage: 3}).posts)
+        for (recipe in Posts.list(Recipe, {perPage: 3}))
             {title: recipe.title, content: Posts.renderedContent(recipe) ?? Posts.noContent()}
     ];
 }

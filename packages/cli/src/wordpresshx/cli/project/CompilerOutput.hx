@@ -18,6 +18,9 @@ import wordpresshx.cli.SourcePosition.SourceOrigin;
 	file as its `source` does.
 **/
 class CompilerOutput {
+	/** The error of a `Posts.list` that is used as a `PostList`. */
+	static final LIST_FIELD = ~/Array<wordpresshx\.api\.Post(Of<[^\n]*>)?> (has no field (posts|total|pages)\b|should be wordpresshx\.api\.PostList)/;
+
 	public static function paths(context:ProjectContext, roots:Array<NamedRoot>):MachinePaths {
 		return new MachinePaths(context.bootstrap.root, context.bootstrap.stateRoot, roots);
 	}
@@ -71,12 +74,16 @@ class CompilerOutput {
 			return
 				"A `PostDate` is not a text: write it as it is, such as `date: post.date`, or take a text of it with `formatDate()`, `siteText()` or `gmtText()`.";
 		}
+		if (LIST_FIELD.match(text)) {
+			return
+				"`Posts.list` gives the posts themselves: remove `.posts`, or call `Posts.listWithTotal`, which counts all the posts that match and has `posts`, `total` and `pages`.";
+		}
 		if (text.indexOf("PostDateInText") >= 0) {
 			return
 				"Say how the text shows the date: `formatDate()` and `formatTime()` for a visitor, or `gmtText()`, such as `'On ${post.date.formatDate()}'`.";
 		}
 		if (text.indexOf("wordpresshx.api.PostQuery") >= 0) {
-			return "Remove `PostQuery`: `Posts.list(Post, {status: Draft, perPage: 5}).posts` takes the options that `Posts.query` took.";
+			return "Remove `PostQuery`: `Posts.list(Post, {status: Draft, perPage: 5})` takes the options that `Posts.query` took.";
 		}
 		final any = "Fix the reported Haxe source error and rerun the command.";
 		return text.indexOf("Not enough arguments") >= 0 ? any

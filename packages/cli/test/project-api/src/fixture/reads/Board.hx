@@ -29,7 +29,7 @@ final class Board {
 	}
 
 	public static function every(page:Int, topic:Null<String>, done:Null<Bool>, search:Null<String>):PostList<PostOf<Task>> {
-		return Posts.list(Task, {
+		return Posts.listWithTotal(Task, {
 			status: PostStatus.Draft,
 			perPage: 20,
 			page: page,
@@ -41,23 +41,23 @@ final class Board {
 		});
 	}
 
-	public static function byEstimate(estimate:Int):PostList<PostOf<Task>> {
+	public static function byEstimate(estimate:Int):Array<PostOf<Task>> {
 		return Posts.list(Task, {orderBy: MenuOrder, meta: {estimate: estimate}});
 	}
 
-	public static function byDue(due:String):PostList<PostOf<Task>> {
+	public static function byDue(due:String):Array<PostOf<Task>> {
 		return Posts.list(Task, {meta: {due: due}, status: null});
 	}
 
-	public static function notes(label:String):PostList<PostOf<Note>> {
+	public static function notes(label:String):Array<PostOf<Note>> {
 		return Posts.list(Note, {term: {taxonomy: Label, slug: label}});
 	}
 
 	public static function posts():PostList<Post> {
-		return Posts.list(Post, {orderBy: Date, term: {taxonomy: Topic, slug: "news"}});
+		return Posts.listWithTotal(Post, {orderBy: Date, term: {taxonomy: Topic, slug: "news"}});
 	}
 
-	public static function pages():PostList<Post> {
+	public static function pages():Array<Post> {
 		return Posts.list(Page);
 	}
 
@@ -86,11 +86,11 @@ final class Board {
 		return Posts.findWithoutPermissionCheck(Note, id);
 	}
 
-	public static function drafts():PostList<PostOf<Task>> {
+	public static function drafts():Array<PostOf<Task>> {
 		return Posts.listWithoutPermissionCheck(Task, {status: Draft, perPage: 100, meta: {done: false}});
 	}
 
-	public static function privatePages(status:PostStatus):PostList<Post> {
+	public static function privatePages(status:PostStatus):Array<Post> {
 		return Posts.listWithoutPermissionCheck(Page, {status: status});
 	}
 
@@ -214,7 +214,7 @@ final class Board {
 	/** WordPress's own taxonomies in the reads. */
 	public static function news(post:Post):Array<Term> {
 		final found = Posts.list(Post, {term: {taxonomy: Category, slug: "news"}});
-		return (Terms.forPost(Tag, post) ?? []).concat([for (each in found.posts) for (term in Terms.forPost(Category, each) ?? []) term]);
+		return (Terms.forPost(Tag, post) ?? []).concat([for (each in found) for (term in Terms.forPost(Category, each) ?? []) term]);
 	}
 
 	/** A type without post meta, and one term list for each taxonomy, given as a list. */

@@ -169,7 +169,7 @@ final class TypedReads {
 	}
 
 	/* One page of posts of a post type of the plugin, whoever may read them. */
-	static function listUnchecked<T>(query:ReadQuery, meta:Int->T):PostList<PostOf<T>> {
+	static function listUnchecked<T>(query:ReadQuery, meta:Int->T):Array<PostOf<T>> {
 		#if php
 		return wordpresshx.api._php.PhpTypedReads.listUnchecked(query, wordpresshx.api._php.PhpTypedReads.typedPost(meta));
 		#else
@@ -178,7 +178,7 @@ final class TypedReads {
 	}
 
 	/* One page of posts or pages, whoever may read them. */
-	static function listCoreUnchecked(query:ReadQuery):PostList<Post> {
+	static function listCoreUnchecked(query:ReadQuery):Array<Post> {
 		#if php
 		return wordpresshx.api._php.PhpTypedReads.listUnchecked(query, wordpresshx.api._php.PhpTypedReads.corePost);
 		#else
@@ -187,7 +187,7 @@ final class TypedReads {
 	}
 
 	/* One page of posts of a post type of the plugin. */
-	static function list<T>(query:ReadQuery, meta:Int->T):PostList<PostOf<T>> {
+	static function list<T>(query:ReadQuery, meta:Int->T):Array<PostOf<T>> {
 		#if php
 		return wordpresshx.api._php.PhpTypedReads.list(query, meta);
 		#else
@@ -196,9 +196,26 @@ final class TypedReads {
 	}
 
 	/* One page of posts or pages. */
-	static function listCore(query:ReadQuery):PostList<Post> {
+	static function listCore(query:ReadQuery):Array<Post> {
 		#if php
 		return wordpresshx.api._php.PhpTypedReads.listCore(query);
+		#else
+		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
+		#end
+	}
+
+	/* The same, with the number of all the posts that match. */
+	static function listWithTotal<T>(query:ReadQuery, meta:Int->T):PostList<PostOf<T>> {
+		#if php
+		return wordpresshx.api._php.PhpTypedReads.listWithTotal(query, meta);
+		#else
+		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
+		#end
+	}
+
+	static function listCoreWithTotal(query:ReadQuery):PostList<Post> {
+		#if php
+		return wordpresshx.api._php.PhpTypedReads.listCoreWithTotal(query);
 		#else
 		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
 		#end
