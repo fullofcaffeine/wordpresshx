@@ -222,7 +222,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
         ),
         ("cli",),
     ),
-    # measure-build-times.py, in the plugin-costs job, copies the example with it.
+    # measure-build-times.py, in the plugin-costs job, copies the example with it,
     # and so does test-dev-bundle-reuse.py, in the dev-saves lane.
     (("packages/cli/scripts/test-warm-editor.py",), ("editor-dev", "dev-saves", "plugin-costs")),
     # The node-range job runs six of the dev checks on newer Node lines.

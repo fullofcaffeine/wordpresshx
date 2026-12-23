@@ -422,7 +422,7 @@ were when it was made:
 | The bundler's `package-lock.json`, and npm's record of what it installed (`node_modules/.package-lock.json`) | content |
 | Each file outside that folder that webpack read, such as a JavaScript file that a view names with `@:jsRequire` and a path | size, times and inode |
 | Each file that webpack looked for there and did not find | still absent |
-| Each file of the bundler and its packages that it loaded: `webpack.config.cjs`, webpack, Babel, Terser and others, about 2,700 | size, times and inode |
+| The files of the bundler: `webpack.config.cjs`, each file of webpack, Babel and other packages that its main process loaded, Terser, and all of `@wordpress/scripts` with its `.browserslistrc`; about 2,800 | size, times and inode |
 | The Node that runs it | path, size, times and inode |
 
 The bundler itself lists the files of the third to fifth rows
@@ -430,9 +430,17 @@ The bundler itself lists the files of the third to fifth rows
 maintained by hand. An operating system changes a file's change time (ctime) on
 every write and rename, so comparing it never misses a change; it can only make
 webpack run for a file that was touched and holds the same bytes. A file that
-changed less than a second before the bundler started, or while it ran, may
-have been read before the change, so then the bundle is not kept. Neither is
-it when the list is missing or when a directory's list of names was an input.
+changed or disappeared less than a second before the bundler started, or while
+it ran, may have been read before that, so then the bundle is not kept.
+Neither is it when the list could not be complete: when webpack used the names
+in another directory, or a loader other than Babel's built a module, because
+such a loader can look for its settings beside the file and not tell webpack.
+
+Two limits. A file of an installed package that the bundler reads without
+loading it in its main process, such as a `package.json` or a worker's own
+script, counts only through npm's record: `npm install` is seen, an edit by hand
+of such a file is not. And the exchange of a directory above the bundler or
+above the compile server's folder while webpack runs is not seen.
 
 What cannot change while a session lives needs no comparison: the `wphx`
 version, the project, the bundler's arguments and environment, and the folder's

@@ -1,13 +1,13 @@
 package wordpresshx.cli.project;
 
 import haxe.Exception;
-import js.lib.Error;
 import js.node.Fs;
 import js.node.Path;
 import js.node.fs.Stats;
 import wordpresshx.cli.Content;
 import wordpresshx.cli.NodeGlobals;
 import wordpresshx.cli.closedjson.JsonParser;
+import wordpresshx.cli.closedjson.JsonReader;
 import wordpresshx.cli.project.ProjectJson as OwnershipJson;
 
 /** What one `@wordpress/scripts` build wrote: the script and its dependency file. */
@@ -33,9 +33,9 @@ typedef EditorBundle = {
 	- the content of the bundler's lock file and of npm's record of the
 	  installed packages, and the Node that runs the bundler (`key`);
 	- each file outside that folder that webpack read, or looked for and did
-	  not find, and each file of the bundler and its packages that it
-	  loaded, its configuration among them. The bundler lists them
-	  (WordPressHxBundleInputs in
+	  not find, and the files of the bundler: those that its main process
+	  loaded, its configuration, Terser and all of `@wordpress/scripts`. The
+	  bundler lists them (WordPressHxBundleInputs in
 	  packages/gutenberg/build-tooling/webpack.config.cjs), so a file that
 	  the generated code imports from elsewhere counts too. They are about
 	  2,700 files, too many to read on every save, so each is compared by its
@@ -44,12 +44,20 @@ typedef EditorBundle = {
 	  a file with other content never passes; one that was only touched
 	  makes the bundler run again.
 
+	A file of an installed package that the bundler reads without loading it
+	in its main process stands only for npm's record, which an `npm` install
+	changes and an edit by hand does not.
+
 	Which file the author saved plays no part. When one of these cannot be
-	read, or may have changed while the bundler ran, the bundler runs again.
+	read, or may have changed while the bundler ran, the bundler runs again;
+	so it does when it gives no list, because it could not be complete.
 **/
 class LastEditorBundles {
 	/** A file changed this shortly before the bundler started, or later, may have been read before the change. */
 	static inline final SETTLED_MS = 1000;
+
+	/** The state of a path where nothing is. */
+	static inline final ABSENT = "absent";
 
 	static final INSTALLED = ["package-lock.json", "node_modules/.package-lock.json"];
 
@@ -69,8 +77,6 @@ class LastEditorBundles {
 			return Content.digest(parts.join("\n"));
 		} catch (_:Exception) {
 			return null;
-		} catch (_:Error) {
-			return null;
 		}
 	}
 
@@ -84,8 +90,6 @@ class LastEditorBundles {
 			return Lambda.foreach(last.inputs, input -> state(input.path) == input.state) ? last.bundle : null;
 		} catch (_:Exception) {
 			return null;
-		} catch (_:Error) {
-			return null;
 		}
 	}
 
@@ -96,34 +100,24 @@ class LastEditorBundles {
 			return;
 		}
 		try {
+			final list = JsonReader.from(JsonParser.parse(Fs.readFileSync(listPath).toString("utf8")), "the bundler's list of inputs", "WPHX3503");
 			final inputs:Array<BundleInput> = [];
-			for (path in readList(listPath)) {
+			for (path in list.strings("read", "WPHX3503")) {
 				final stats = statsOf(path);
-				if (stats != null
-					&& !stats.isDirectory()
-					&& Math.max(stats.mtime.getTime(), stats.ctime.getTime()) >= startedAt - SETTLED_MS) {
+				// Gone, changed, or in a folder whose entries changed while the bundler ran: what it read may be another file.
+				if (stats == null || Math.max(stats.mtime.getTime(), stats.ctime.getTime()) >= startedAt - SETTLED_MS) {
 					return;
 				}
 				inputs.push({path: path, state: state(path)});
 			}
+			for (path in list.strings("missing", "WPHX3503")) {
+				if (statsOf(path) != null) {
+					return;
+				}
+				inputs.push({path: path, state: ABSENT});
+			}
 			kept.set(script, {key: key, inputs: inputs, bundle: bundle});
-		} catch (_:Exception) {} catch (_:Error) {}
-	}
-
-	static function readList(path:String):Array<String> {
-		return switch JsonParser.parse(Fs.readFileSync(path).toString("utf8")) {
-			case ArrayValue(values):
-				[
-					for (value in values)
-						switch value {
-							case StringValue(text):
-								text;
-							case _:
-								throw new Exception("the bundler's list of inputs holds a value that is not a path");
-						}
-				];
-			case _: throw new Exception("the bundler's list of inputs is not a list");
-		};
+		} catch (_:Exception) {}
 	}
 
 	/** Add the path and the digest of each file below `directory`; the link to the bundler's packages stands for its target. */
@@ -146,7 +140,7 @@ class LastEditorBundles {
 	static function state(path:String):String {
 		final stats = statsOf(path);
 		return if (stats == null) {
-			"absent";
+			ABSENT;
 		} else if (stats.isDirectory()) {
 			"directory";
 		} else {

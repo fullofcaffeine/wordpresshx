@@ -112,10 +112,19 @@ machines. The public pages took 43.0 and 42.9 ms without either plugin.
 | --- | ---: | ---: |
 | Clean build, with the ZIP | 28.8 (28.3 to 28.9) | 1.5 (1.5 to 1.5) |
 | of it checking the generated PHP | 18.3 (18.1 to 18.4) | none |
-| After an edit of server code | 5.7 (5.4 to 7.1) | no build for `includes/` |
-| After an edit of an edit view | 5.6 (5.3 to 6.9) | 0.1 (0.1 to 0.1) |
+| After an edit of server code | 4.0 (3.8 to 5.6) | no build for `includes/` |
+| After an edit of an edit view | 5.9 (5.5 to 6.9) | 0.1 (0.1 to 0.1) |
 
-That run took 7 samples; the script now takes 5 by default.
+The two Haxe times after an edit are from a later run, on 2026-12-23, on a
+runner with the same processor (AMD EPYC 9V74, 4 CPUs). It also timed the
+`wphx` before it, which bundled the editor script again after every save, edit
+by edit in turn: 5.8 (5.4 to 6.9) after an edit of server code, and 5.8 (5.4 to
+6.9) after an edit of an edit view. So the server edit became 1.8 s faster, and
+its median is below the budget of 5 s, but 2 of its 7 samples took 5.5 and 5.6 s:
+in each, one stage that compiles Haxe took about 1.5 s longer, and it did so
+before the change too (`wordpresshx-khj.3.2`).
+
+Both runs took 7 samples; the script now takes 5 by default.
 
 The two clean builds do not do the same work. `wphx build` also types all the
 code and runs PHPStan and the WordPress Coding Standards on the PHP it wrote;
@@ -144,8 +153,9 @@ when `wphx dev` has published the plugin, and the twin's when
   the settings: the Haxe build registers them on `init`, for every request,
   the twin on `admin_init`.
 - **Builds** compile Haxe to PHP and to JavaScript, then run webpack and the
-  PHP checks. `wphx dev` also bundles the editor script again when only server
-  code changed (`wordpresshx-eavc`).
+  PHP checks. After an edit of server code, `wphx dev` uses the last editor
+  bundle again; of the 4.0 s, the typing stage, with the editor's and the
+  markup's compiles, takes 3.1 s.
 
 ## Do both do the same?
 

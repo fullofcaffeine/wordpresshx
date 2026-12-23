@@ -85,38 +85,77 @@ class MissingBuildPackageReport {
 }
 
 // For wphx dev (LastEditorBundles.hx), which skips a bundle when nothing it is
-// made of changed: write to the file that WPHX_BUNDLE_INPUTS names a JSON list
-// of the files outside the bundled folder that webpack read, or looked for and
-// did not find, and of the files of the bundler and its packages that this
-// process loaded. The bundled folder is the working directory; wphx compares
-// all of it. Terser runs in worker processes, so its files are loaded here
-// too. No list, and so no reuse, when webpack listed another directory's
-// names, whose later files the list could not name.
+// made of changed: write to the file that WPHX_BUNDLE_INPUTS names, as JSON,
+// the paths outside the bundled folder that the bundle depends on:
+//
+// - read: the files that webpack read, with the folders on their way, the
+//   files of the bundler that this process loaded, Terser (which runs in
+//   worker processes, so it is loaded here), and every file of
+//   @wordpress/scripts, whose launcher and .browserslistrc no module loads;
+// - missing: the files that webpack looked for and did not find.
+//
+// The bundled folder is the working directory; wphx compares all of it. The
+// folders above it and above the bundler are left out: other programs change
+// their entries all the time.
+//
+// It writes nothing, and wphx then keeps no bundle, when the list could not be
+// complete: webpack used the names in another folder, or a loader other than
+// Babel's built a module. Such a loader (SVGR, PostCSS) can look for settings
+// beside its file without telling webpack.
 class WordPressHxBundleInputs {
   constructor(listPath) {
     this.listPath = listPath;
   }
 
   apply(compiler) {
-    compiler.hooks.done.tap("WordPressHxBundleInputs", ({ compilation }) => {
+    const name = "WordPressHxBundleInputs";
+    let otherLoader = false;
+    compiler.hooks.compilation.tap(name, (compilation) => {
+      compilation.hooks.buildModule.tap(name, (module) => {
+        if ((module.loaders || []).some(({ loader }) => !isBabelLoader(loader))) {
+          otherLoader = true;
+        }
+      });
+    });
+    compiler.hooks.done.tap(name, ({ compilation }) => {
       const source = process.cwd() + path.sep;
       const packages = path.join(source, "node_modules") + path.sep;
-      const outside = (file) => !file.startsWith(source) || file.startsWith(packages);
-      if ([...compilation.contextDependencies].some(outside)) {
+      const outside = (file) =>
+        (!file.startsWith(source) || file.startsWith(packages)) &&
+        ![source, __dirname + path.sep].some((folder) =>
+          folder.startsWith(file.endsWith(path.sep) ? file : file + path.sep)
+        );
+      if (otherLoader || [...compilation.contextDependencies].some(outside)) {
         return;
       }
       createRequire(projectRequire.resolve("terser-webpack-plugin"))("terser");
-      const files = new Set([
+      const scripts = path.dirname(projectRequire.resolve("@wordpress/scripts/package.json"));
+      const read = new Set([
         ...compilation.fileDependencies,
-        ...compilation.missingDependencies,
         ...Object.keys(require.cache),
+        ...filesBelow(scripts),
       ]);
+      const missing = new Set(compilation.missingDependencies);
       require("node:fs").writeFileSync(
         this.listPath,
-        JSON.stringify([...files].filter(outside))
+        JSON.stringify({
+          read: [...read].filter(outside),
+          missing: [...missing].filter(outside),
+        })
       );
     });
   }
+}
+
+// The files of a package, without the packages installed inside it.
+function filesBelow(folder) {
+  return require("node:fs")
+    .readdirSync(folder, { withFileTypes: true })
+    .filter((entry) => entry.name !== "node_modules")
+    .flatMap((entry) => {
+      const file = path.join(folder, entry.name);
+      return entry.isDirectory() ? filesBelow(file) : [file];
+    });
 }
 
 function isBabelLoader(loader) {

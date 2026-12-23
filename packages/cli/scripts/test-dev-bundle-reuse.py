@@ -41,14 +41,28 @@ The steps, in order; "bundles" means that webpack must run:
     13. its fix: bundles, as the file was written again. 14. a new file that webpack
     takes instead of it: bundles.
 15. to 17. another byte in the bundler's package-lock.json, in npm's record of
-    the installed packages, and in package.json: each bundles, and the bytes
-    stay the same.
+the installed packages, and in package.json: each bundles, and the bytes
+stay the same.
 18. another setting in webpack.config.cjs, 19. another line in a package that
-    the bundler loads, and 20. in Terser, which runs in worker processes: each
-    bundles, and the script changes. 21. an asset again: reuses.
-22. the file of step 14 dated tomorrow: bundles. 23. an asset: bundles too, as
-    a file with a time after the bundler's start may have changed while the
-    bundler ran, so the bundle of step 22 is not kept.
+    the bundler loads, 20. in Terser, which runs in worker processes, and
+    21. in .browserslistrc of @wordpress/scripts, which is data and no module:
+    each bundles, and the script changes. 22. an asset again: reuses.
+23. the file of step 14 removed while the bundler runs, after it read it: the
+    bundle of that build holds the old text, and no cold build is compared.
+    24. an asset: bundles, with the file of step 13.
+25. that file changed, and its folder exchanged for another one while the
+    bundler runs, whose files have old times: as step 23. 26. an asset: bundles.
+27. the file dated tomorrow: bundles. 28. an asset: bundles too, as a file with
+    a time after the bundler's start may have changed while the bundler ran.
+29. the file through a loader that also reads a note without telling webpack:
+    bundles. 30. another note: bundles, as no bundle with such a loader is kept.
+31. a sidebar, so a second script: bundles both. 32. a text in the sidebar:
+    bundles editor/extensions.js and reuses editor/editor.js.
+
+Steps 23 and 25 change the file from a hook that the test adds to the private
+webpack.config.cjs, so they do not depend on timing. Do not run two copies of
+the test on one checkout: a new hard link changes the change time of the
+packages that both use.
 
 After Ctrl-C no compile server may be left (Session.stop checks it).
 """
@@ -73,6 +87,28 @@ SCRIPT = Path("build/wordpress") / warm_editor.DEV_SLUG / "editor/editor.js"
 
 CARD_STYLE = """			Blocks.dynamicBlock(LatestRecipes, {
 				style: "assets/latest.css","""
+
+
+# For the private webpack.config.cjs: run the code of the file DURING once, after webpack has read every file.
+DURING_HOOK = """
+module.exports.plugins.push({
+  apply(compiler) {
+    compiler.hooks.afterCompile.tap("During", () => {
+      const fs = require("node:fs");
+      if (fs.existsSync(DURING)) {
+        const code = fs.readFileSync(DURING, "utf8");
+        fs.unlinkSync(DURING);
+        new Function("fs", code)(fs);
+      }
+    });
+  },
+});
+"""
+
+# A webpack loader whose result holds a file that it does not report.
+NOTE_LOADER = """module.exports = (source) =>
+  source.replace(/outside \\d/, require("node:fs").readFileSync(__dirname + "/note.txt", "utf8"));
+"""
 
 
 def link_or_copy(source: str, destination: str) -> None:
@@ -116,35 +152,38 @@ def edit(path: Path, old: str, new: str) -> None:
 
 
 class BundleChecks(warm_editor.DevChecks):
-    def save(self, session, name: str, change, bundles: bool, fails: str | None = None, same_message: bool = True, script_changes: bool | None = None) -> None:
+    def save(self, session, name: str, change, bundles: bool, fails: str | None = None, same_message: bool = True, script_changes: bool | None = None,
+             cold: bool = True, reason: str | None = None) -> None:
         """One step. `bundles`: webpack must run. `fails`: the code of the failure that wphx dev and the cold build must
         report, with the same message and position unless `same_message` is false (webpack's holds a time). `script_changes`:
-        whether the published script must change, where the step's point depends on it."""
+        whether the published script must change, where the step's point depends on it. `cold`: compare with a cold build.
+        `reason`: the start of the asset-build reason, when a plugin has more than one script."""
         script = (self.dev / SCRIPT).read_bytes()
         before = len(session.events)
         change()
         outcome = session.settle(before)
         events = session.events[before : outcome + 1]
-        cold = self.cold_build()
+        cold_build = self.cold_build() if cold else None
         problems: list[str] = []
         if fails is None:
             if session.events[outcome].get("event") != "build-published":
                 problems.append(f"wphx dev did not publish: {self.failed_messages(events)}")
-            elif cold.returncode != 0:
-                problems.append(f"the cold build exited {cold.returncode}: {(cold.stdout + cold.stderr)[-2000:]}")
-            else:
+            elif cold_build is not None and cold_build.returncode != 0:
+                problems.append(f"the cold build exited {cold_build.returncode}: {(cold_build.stdout + cold_build.stderr)[-2000:]}")
+            elif cold_build is not None:
                 problems += self.compare(session.events[outcome]["payload"].get("reason") == "unchanged")
             reasons = [str(event["payload"].get("reason")) for event in events if event.get("event") == "stage-completed" and event.get("stage") == "asset-build"]
-            expected = "@wordpress/scripts bundled editor/editor.js" if bundles else "reused the last bundle of editor/editor.js"
+            expected = reason or "@wordpress/scripts bundled editor/editor.js" if bundles else "reused the last bundle of editor/editor.js"
             if len(reasons) != 1 or not reasons[0].startswith(expected):
                 problems.append(f"expected the asset-build reason {expected!r}, got {reasons}")
         else:
-            cold_events = [json.loads(line) for line in cold.stdout.splitlines() if line.startswith("{")]
+            assert cold_build is not None
+            cold_events = [json.loads(line) for line in cold_build.stdout.splitlines() if line.startswith("{")]
             found, wanted = (
                 [event["payload"]["diagnostic"] for event in listed if event.get("event") == "diagnostic" and event.get("status") == "failed"]
                 for listed in (events, cold_events)
             )
-            if session.events[outcome].get("event") != "build-retained" or cold.returncode == 0:
+            if session.events[outcome].get("event") != "build-retained" or cold_build.returncode == 0:
                 problems.append("a source that does not build was published")
             if [item.get("code") for item in found] != [fails] or [item.get("code") for item in wanted] != [fails]:
                 problems.append(f"expected {fails}, wphx dev reported {found}, the cold build {wanted}")
@@ -165,6 +204,7 @@ class BundleChecks(warm_editor.DevChecks):
         assets = self.dev / "assets"
         outside.mkdir()
         helper = outside / "label.js"
+        during = outside.with_name("during.js")
         helper.write_text('export const label = () => "outside 1";\n', encoding="utf-8")
         session = self.warm_server.Session(self.wphx, self.dev, self.environment)
         saves = 0
@@ -227,10 +267,50 @@ class BundleChecks(warm_editor.DevChecks):
                 "\n;{ const minify = exports.minify; exports.minify = async (...given) => {"
                 " const result = await minify(...given); result.code += '/* changed */'; return result; }; }\n",
             ), True, script_changes=True)
+            self.save(session, "the browsers in @wordpress/scripts' .browserslistrc", with_save(
+                lambda: rewrite(tooling / "node_modules/@wordpress/scripts/config/.browserslistrc", "ie 11\n")), True, script_changes=True)
             self.save(session, "an asset again", with_save(lambda: None), False)
+
+            configuration = tooling / "webpack.config.cjs"
+            rewrite(configuration, configuration.read_text(encoding="utf-8") + DURING_HOOK.replace("DURING", json.dumps(str(during))))
+            self.save(session, "a file removed while the bundler runs",
+                      with_save(lambda: during.write_text(f"fs.unlinkSync({json.dumps(str(outside / 'label.jsx'))});", encoding="utf-8")), True, cold=False)
+            self.save(session, "an asset, after the file was removed", with_save(lambda: None), True, script_changes=True)
+            other = outside.with_name("other")
+            other.mkdir()
+            (other / "label.js").write_text('export const label = () => "outside 4";\n', encoding="utf-8")
+
+            def exchange_folders() -> None:
+                edit(helper, "outside 2", "outside 5")  # so that the bundler runs
+                moves = [(outside, outside.with_name("gone")), (other, outside)]
+                during.write_text("".join(f"fs.renameSync({json.dumps(str(old))}, {json.dumps(str(new))});" for old, new in moves), encoding="utf-8")
+
+            self.save(session, "a folder exchanged while the bundler runs", with_save(exchange_folders), True, cold=False)
+            self.save(session, "an asset, after the folder was exchanged", with_save(lambda: None), True, script_changes=True)
+
             later = time.time() + 86400
-            self.save(session, "a file that webpack reads, dated tomorrow", with_save(lambda: os.utime(outside / "label.jsx", (later, later))), True)
+            self.save(session, "a file that webpack reads, dated tomorrow", with_save(lambda: os.utime(helper, (later, later))), True)
             self.save(session, "an asset, while that file has its date", with_save(lambda: None), True)
+            os.utime(helper)
+
+            loader, note = outside / "loader.js", outside / "note.txt"
+            loader.write_text(NOTE_LOADER, encoding="utf-8")
+            note.write_text("note 1", encoding="utf-8")
+            time.sleep(2)  # so that the time of these files is no reason to bundle again
+            path = json.dumps(str(outside / "label"))
+            through = json.dumps(f"!!{loader}!{helper}")
+            self.save(session, "a file through another loader", lambda: edit(view, f"@:jsRequire({path})", f"@:jsRequire({through})"), True, script_changes=True)
+            self.save(session, "another note, which that loader reads without telling webpack",
+                      with_save(lambda: note.write_text("note 2", encoding="utf-8")), True, script_changes=True)
+            def add_sidebar() -> None:
+                (source / "editor/Pantry.hx").write_text(warm_editor.PANTRY, encoding="utf-8")
+                edit(view, f"@:jsRequire({through})", f"@:jsRequire({path})")
+                edit(source / "Site.hx", "\t\tblocks: [", warm_editor.SIDEBAR_ENTRY)
+
+            self.save(session, "a sidebar, so a second script", add_sidebar, True,
+                      reason="@wordpress/scripts bundled editor/editor.js and editor/extensions.js")
+            self.save(session, "a text in the sidebar", lambda: edit(source / "editor/Pantry.hx", "Flour and salt", "Flour and yeast"), True,
+                      reason="@wordpress/scripts bundled editor/extensions.js with their asset files; reused the last bundle of editor/editor.js")
         finally:
             print(f"  wphx dev exited with {session.stop()}", flush=True)
 
