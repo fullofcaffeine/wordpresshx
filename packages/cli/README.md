@@ -7407,7 +7407,7 @@ author.
 
 **Code without a user reads only published posts.** `Posts.find` and `Posts.list` do
 not give it a draft, a pending or a private post, whatever `status` it asks for, and
-there is no read without that check yet. So an import that creates drafts, which is the
+there is no read without that check yet (`wordpresshx-cxvd`). So an import that creates drafts, which is the
 default, does not find them in its next run and creates them again. Give the status
 `Publish` to what it must find again:
 
@@ -7479,11 +7479,12 @@ and each of which, on a copy of the plugin without that check, no longer stops
 the write: it goes through, or it stops halfway and answers `Failed`; and an `afterSave` callback that creates one task and changes another,
 which runs once, and again and again on a copy without its guard.
 
-Limits: no reading of `content`, so no appending to it; the `Post` of a page that you
-create has no `link`; `Refused` does not say which check refused; no author, date, excerpt, parent, featured image or password; no
+Limits: no reading of `content`, so no appending to it, and the `Post` of a page that
+you create has no `link` (`wordpresshx-b9wz`); `Refused` does not say which check
+refused (`wordpresshx-woka`); no author, date, excerpt, parent, featured image or password; no
 scheduling; no restoring from the trash; no writing of terms themselves, users or
 options; `terms` only by slug, and only of the plugin's own taxonomies, so not
-of WordPress's categories and tags; no write that puts a meta
+of WordPress's categories and tags (`wordpresshx-39j3`); no write that puts a meta
 field back to having no stored value; the last write wins when two requests
 change one post; a meta key with several stored rows gets the value in all of
 them, as with `update_post_meta`; and an `Int` that arithmetic took outside 32

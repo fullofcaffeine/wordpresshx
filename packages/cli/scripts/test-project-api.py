@@ -4146,7 +4146,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         12,
         "TaskControls.due",
         "WPHX7967: `Editor.metaPanel` `controls` names `dew`, which is not a field of `Task`. Fix: Rename `dew` to "
-        "`due`, or remove it.",
+        "`due` or `estimate`, or remove it.",
     ),
     "MetaPanelControlsTwice": (
         12,

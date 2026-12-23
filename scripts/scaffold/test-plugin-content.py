@@ -1409,13 +1409,14 @@ REFUSED_WRITES = (
     ),
 )
 # What the copy answers for a write that it starts and does not finish, by the title or the act: the new post is there and
-# the field is not, the post is scheduled for no date, or the task is gone where the trash was asked for.
+# the field is not, or the task is gone where the trash was asked for.
 HALF = {("no edit_published_posts, for one that becomes published, with meta", TASK), ("no capability for a field of a new post", TASK), ("no trash on the site", TASK + "/{task}")}
 
 
 def expected_without(name: str, where: str, body: dict[str, object]) -> str:
-    # WordPress leaves out the slug of a pending post by a user who may not publish.
-    if (name, where) in HALF or (body.get("status") == "pending" and "slug" in body):
+    # WordPress publishes a scheduled post without a date at once, and leaves out the slug of a pending post by a user who
+    # may not publish.
+    if (name, where) in HALF or body.get("status") == "future" or (body.get("status") == "pending" and "slug" in body):
         return "failed"
     return "removed" if "act" in body else "created" if where in (TASK, PAGES + "/0") else "updated"
 
