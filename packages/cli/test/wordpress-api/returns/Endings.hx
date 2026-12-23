@@ -9,7 +9,7 @@ enum abstract Size(Int) from Int {
 /**
 	Functions that end in a complete `switch` without a default in other ways
 	than `return switch`. ReturnSwitchMacros adds a `return` to each but
-	`inlined` and `nothing`, and all give what they give without it, also for a
+	`inlined`, `nothing`, `defined` and `numbered`, and all give what they give without it, also for a
 	size that is no constant.
  */
 final class Endings {
@@ -88,6 +88,43 @@ final class Endings {
 		}
 	}
 
+	/** Haxe learns the result type from the call, which may not become a nullable one. */
+	static function either(size:Size, small, large) {
+		switch size {
+			case Small:
+				return small;
+			case Large:
+				return large;
+		}
+	}
+
+	/** The names that ReturnSwitchMacros uses, in the author's own code. */
+	static function named(wphxHasCase:Bool, wphxReturned:Int, size:Size):String {
+		switch size {
+			case Small:
+				return wordpresshx + wphxHasCase + wphxReturned;
+			case Large:
+				return "large";
+		}
+	}
+
+	static final wordpresshx = "own ";
+
+	/** `DefinedOnce` stops when Haxe reads this result type twice, which only a function with such a `switch` may need. */
+	static function defined():Null<DefinedOnce<Int>> {
+		return null;
+	}
+
+	/** A number that no case has is no error here, because the result is `Void`. */
+	static function numbered(number:Int) {
+		switch number {
+			case 1:
+				return Sys.println("one");
+			case 2:
+				return Sys.println("two");
+		}
+	}
+
 	/** Its result is inferred as `Void`, so it can return no null. */
 	static function printed(size:Size)
 		return switch size {
@@ -129,11 +166,14 @@ final class Endings {
 				try shown(unknown(size)) catch (error:haxe.Exception) error.message,
 				shown(inlined(size))
 			].join(" "));
+			final chosen:String = either(size, "a", "b");
+			Sys.println(shown(chosen) + " " + shown(named(false, 3, size)) + " " + shown(defined()));
 			for (other in ([Small, Large, 7] : Array<Size>)) {
 				Sys.println(try shown(nested(size, other)) catch (error:haxe.Exception) error.message);
 			}
 			printed(size);
 			nothing(size);
 		}
+		numbered(2);
 	}
 }

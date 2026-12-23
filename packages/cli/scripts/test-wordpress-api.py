@@ -905,16 +905,27 @@ def check_return_switches(scratch: Path) -> None:
         require(printed.returncode == 0, f"the endings stop ({name}):\n{printed.stdout}{printed.stderr}")
         prints.append(printed.stdout)
     expected = (
-        "1 first small small small 1 null small\nsmall small\nsmall large\nnull\nprinted small\n"
-        "2 first large large! large 2 no value large\nlarge small\ntoo large\ntoo large\nprinted large\n"
-        "null first null null null null null null\nnull\nnull\nnull\n"
+        "1 first small small small 1 null small\na own false3 null\nsmall small\nsmall large\nnull\nprinted small\n"
+        "2 first large large! large 2 no value large\nb large null\nlarge small\ntoo large\ntoo large\nprinted large\n"
+        "null first null null null null null null\nnull null null\nnull\nnull\nnull\ntwo\n"
     )
     require(prints == [expected, expected], f"the endings give, without and with the added return:\n{prints[0]}\n{prints[1]}")
     source = (output / "lib/Endings.php").read_text(encoding="utf-8")
     ends = re.findall(r"^\tpublic static function (\w+) .*?^\t}$", source, re.MULTILINE | re.DOTALL)
     closed = re.findall(r"^\tpublic static function (\w+) (?:(?!^\t}$).)*^\t\treturn [^\n]*;\n\t}$", source, re.MULTILINE | re.DOTALL)
     open_ends = sorted(set(ends) - set(closed))
-    require(open_ends == ["main", "nothing", "printed", "shown"], f"the functions that do not end in a return are {open_ends!r}:\n{source}")
+    require(open_ends == ["main", "nothing", "numbered", "printed", "shown"], f"the functions that do not end in a return are {open_ends!r}:\n{source}")
+
+    # A switch that leaves a number out stays an error at the author's line.
+    for defines, error in (
+        (["-D", "written"], "Incomplete.hx:10: lines 10-15 : Missing return: String"),
+        ([], "Incomplete.hx:19: characters 10-16 : Unmatched patterns: _"),
+    ):
+        result = haxe(
+            "-cp", str(API), "-cp", "returns-incomplete", "-main", "Incomplete", "-php", str(scratch / "incomplete"), *defines,
+            "-D", "wordpress-hx-source-roots=returns-incomplete", "--macro", "wordpresshx._internal.ReturnSwitchMacros.nameResults()",
+        )  # fmt: skip
+        require(result.returncode != 0 and error in result.stderr, f"an incomplete switch: expected {error!r}, got:\n{result.stderr}")
 
 
 def check_private_case(scratch: Path, case: str, plan: str | None, line: int, token: str, message: str) -> None:

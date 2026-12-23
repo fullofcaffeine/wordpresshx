@@ -35,14 +35,33 @@ final class ReturnSwitchMacros {
 	**/
 	public static macro function afterLastCase():Expr {
 		// Haxe reads `{}` as an empty object here, and this as no value.
-		return isNoValue(Context.getExpectedType()) ? macro if (false) {} : macro null;
+		final type = Context.getExpectedType();
+		return isNoValue(type) ? macro if (false) {} : isUnknown(type) ? macro std.wordpresshx._internal.ReturnSwitchMacros.noValue() : macro null;
+	}
+
+	/**
+		Null as a value of any type. A plain `null` would make a result type that
+		Haxe does not know yet nullable, and an author's correct call an error.
+	**/
+	@:nullSafety(Off)
+	public static function noValue<T>():T {
+		return null;
 	}
 
 	#if macro
-	/** Whether a function has the result type `Void`, or none so far. `Null<T>` is a value, also with an unknown `T`. */
+	/** Whether Haxe does not know a function's result type yet. **/
+	static function isUnknown(type:Null<Type>):Bool {
+		return switch type {
+			case TMono(known): isUnknown(known.get());
+			case null: true;
+			case _: false;
+		}
+	}
+
+	/** Whether a function has the result type `Void`. **/
 	static function isNoValue(type:Null<Type>):Bool {
 		return switch type {
-			case null: true;
+			case null: false;
 			case TMono(known): isNoValue(known.get());
 			case TType(_, _): isNoValue(Context.follow(type, true));
 			case TAbstract(_.get() => {pack: [], name: "Void"}, []): true;
@@ -68,10 +87,11 @@ final class ReturnSwitchMacros {
 				case FFun(definition):
 					final type = definition.ret;
 					final body = definition.expr;
-					if (body != null && (type == null || !isVoid(type, field.pos))) {
+					if (body != null) {
 						final named = type == null ? null : returnLocal(body, type);
 						final rewritten = named == null && (field.access ?? []).indexOf(AInline) < 0 ? returnAfter(body) : named;
-						if (rewritten != null) {
+						// The type last: to resolve one can run an author's macro a second time.
+						if (rewritten != null && (type == null || !isVoid(type, field.pos))) {
 							definition.expr = rewritten;
 							changed = true;
 						}
@@ -108,7 +128,11 @@ final class ReturnSwitchMacros {
 		`body` with a `return` after its last statement, or null when that does
 		not end in a `switch` without a default. Haxe would leave a `return`
 		out that it knows to be never reached, so the statement goes into an
-		`if` on a local variable, which is always true.
+		`if` on a local variable, which is always true. That also hides from
+		Haxe a way without a `return`, such as a number that no case has, in
+		code under `#if php`, which only this compile reads. So the statement is
+		the value of a variable: there Haxe refuses a `switch` that leaves a
+		value out, at the author's line.
 	**/
 	static function returnAfter(body:Expr):Null<Expr> {
 		if (!returnsFromOpenSwitch(body) || !returns(body)) {
@@ -119,11 +143,18 @@ final class ReturnSwitchMacros {
 				final last = returnAfter(statements[statements.length - 1]);
 				last == null ? null : {expr: EBlock(statements.slice(0, statements.length - 1).concat([last])), pos: body.pos};
 			case _:
+				// A name that the author's code does not have, so that it hides none of theirs.
+				var name = "wphxHasCase";
+				final written = new haxe.macro.Printer().printExpr(body);
+				while (written.indexOf(name) >= 0) {
+					name += "_";
+				}
 				macro @:pos(body.pos) {
-					final wphxHasCase = true;
-					if (wphxHasCase)
-						$body;
-					@:nullSafety(Off) return wordpresshx._internal.ReturnSwitchMacros.afterLastCase();
+					final $name = true;
+					if ($i{name}) {
+						final wphxReturned = $body;
+					}
+					@:nullSafety(Off) return std.wordpresshx._internal.ReturnSwitchMacros.afterLastCase();
 				};
 		}
 	}
@@ -135,11 +166,30 @@ final class ReturnSwitchMacros {
 			case EThrow(_): true;
 			case EBlock(statements): statements.length > 0 && returns(statements[statements.length - 1]);
 			case EIf(_, then, otherwise): returns(then) && returns(otherwise);
-			case ESwitch(_, cases, fallback): (fallback == null || returns(fallback)) && !Lambda.exists(cases, item -> !returns(item.expr));
+			case ESwitch(_, cases, fallback): (fallback == null ? !leavesValuesOut(cases) : returns(fallback)) && !Lambda.exists(cases,
+					item -> !returns(item.expr));
 			case ETry(body, catches): returns(body) && !Lambda.exists(catches, item -> !returns(item.expr));
 			case EParenthesis(inner) | EMeta(_, inner): returns(inner);
 			case _: false;
 		}}
+
+	/**
+		Whether each pattern has a number or a text in it, as in `case 1:`. Such
+		cases never cover every value, so Haxe's own check keeps the function.
+	**/
+	static function leavesValuesOut(cases:Array<Case>):Bool {
+		function hasLiteral(pattern:Expr):Bool {
+			var found = false;
+			switch pattern.expr {
+				case EConst(CInt(_) | CFloat(_) | CString(_)):
+					found = true;
+				case _:
+					haxe.macro.ExprTools.iter(pattern, part -> found = found || hasLiteral(part));
+			}
+			return found;
+		}
+		return !Lambda.exists(cases, item -> Lambda.exists(item.values, value -> !hasLiteral(value)));
+	}
 
 	/** Whether one of the ways through a statement ends in a `switch` without a default. */
 	static function returnsFromOpenSwitch(statement:Null<Expr>):Bool {

@@ -7983,6 +7983,13 @@ change one post; a meta key with several stored rows gets the value in all of
 them, as with `update_post_meta`; and an `Int` that arithmetic took outside 32
 bits is stored as the field's default, which `_doing_it_wrong()` reports.
 
+A function may end in a `switch` that covers every case and returns from each,
+also inside its last `if` or `try`. `wphx build` still refuses a few such
+endings with `WPHX3400`, because the PHP that Haxe writes has no `return` at the
+end: an `inline` function with `@:keep`, a `return` whose `switch` is inside a
+`try` expression, a `cast` or after `??`, and a case that returns only from a
+`while (true)`. Put the `switch` into a `final` variable first, and return that.
+
 ## Classic themes: `WordPress.theme`
 
 A project declares a classic WordPress theme instead of a plugin with
