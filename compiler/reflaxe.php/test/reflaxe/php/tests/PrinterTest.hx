@@ -359,10 +359,18 @@ class PrinterTest {
 		assertThrows(() -> PhpModulePlan.order([
 			new PhpModuleNode("fixture.Main@Main", "modules/main.php", ["fixture.Missing@Missing"])
 		]), "missing module dependency");
-		assertThrows(() -> PhpModulePlan.order([
+		// Left and Right call each other: the files without a cycle come first, then these two by path.
+		final cyclic = [
+			new PhpModuleNode("fixture.Main@Main", "modules/a-main.php", ["fixture.Alone@Alone"]),
+			new PhpModuleNode("fixture.Right@Right", "modules/right.php", ["fixture.Left@Left", "fixture.Helper@Helper"]),
 			new PhpModuleNode("fixture.Left@Left", "modules/left.php", ["fixture.Right@Right"]),
-			new PhpModuleNode("fixture.Right@Right", "modules/right.php", ["fixture.Left@Left"])
-		]), "cyclic module dependency");
+			new PhpModuleNode("fixture.Helper@Helper", "modules/z-helper.php", []),
+			new PhpModuleNode("fixture.Alone@Alone", "modules/z-alone.php", [])
+		];
+		final cyclicOrder = "fixture.Alone@Alone,fixture.Main@Main,fixture.Helper@Helper,fixture.Left@Left,fixture.Right@Right";
+		assertEquals(cyclicOrder, PhpModulePlan.order(cyclic).map(node -> node.identity).join(","), "order with a cycle");
+		cyclic.reverse();
+		assertEquals(cyclicOrder, PhpModulePlan.order(cyclic).map(node -> node.identity).join(","), "callback-independent order with a cycle");
 		final profile = PhpTargetProfile.parse("php74-modern-v1");
 		assertEquals("php74-modern-v1", profile.value(), "exact PHP profile identity");
 		if (profile.minimumPhpVersionId() != 70400

@@ -648,8 +648,11 @@ remain named and owned in the matrix.
 The current driver emits one file per owned Haxe type. Path segments are
 length-prefixed, so distinct module/type identities cannot collapse through a
 separator or case-normalization shortcut. A source-derived dependency plan
-orders the generated bootstrap independently of Reflaxe callback order. Cyclic
-owned dependencies currently fail closed; a general autoloader, additional
+orders the generated bootstrap independently of Reflaxe callback order. Classes
+that call each other load in the order of their paths, because PHP looks a class
+up only when a call runs. Inheritance, static variables and `__init__`, which would need the
+other class while a file loads, are refused where they are declared. A general
+autoloader, additional
 PHP profiles, and broader Haxe module/runtime semantics remain future
 capabilities rather than implied support. A configured namespace changes only
 the namespace line of each file and the qualified names of references.
