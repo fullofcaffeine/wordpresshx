@@ -7987,8 +7987,9 @@ A function may end in a `switch` that covers every case and returns from each,
 also inside its last `if` or `try`. `wphx build` still refuses a few such
 endings with `WPHX3400`, because the PHP that Haxe writes has no `return` at the
 end: an `inline` function with `@:keep`, a `return` whose `switch` is inside a
-`try` expression, a `cast` or after `??`, and a case that returns only from a
-`while (true)`. Put the `switch` into a `final` variable first, and return that.
+`try` expression or a `cast`, and a case that returns only from a
+`while (true)`. For the first two, give the value to a `final` variable and
+return that; for the last, put a `return` after the `switch`.
 
 ## Classic themes: `WordPress.theme`
 
