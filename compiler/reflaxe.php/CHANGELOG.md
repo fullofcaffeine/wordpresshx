@@ -8,6 +8,14 @@ has been authorized.
 
 ## Unreleased
 
+- A method may return an `Array<String>`, an `Array<Int>`, a record or a list of
+  records, and take an `Array<Int>`; a local may hold each of them, and get
+  another one later. A method may `push` to a list it made, in a loop or a
+  branch too, and copy a list with `copy()`. The PHP has plain arrays with
+  `@param` and `@return` types. PHP copies an array where Haxe shares it, so a
+  change of a list that may have a second name is an error at that line, with
+  the advice to change a copy. `==` between lists or records is an error,
+  because Haxe compares which object it is.
 - Changed the form of generated PHP so that it passes strict PHP
   coding standards for ordinary helper code; what it does is the same. A static call
   inside its own class is `self::method()`, a comparison writes a constant

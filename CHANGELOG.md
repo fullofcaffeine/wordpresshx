@@ -35,6 +35,12 @@ All notable project changes will be recorded here once versioning policy is acce
   ordering for numeric-looking and multi-byte UTF-8 values. Null operands,
   coercion, locale rules, and normalization remain outside this
   claim.
+- Helper methods of markup can return a list or a record, a local can hold one,
+  and a method can build a list with `push` and return it, for `<for>` or for
+  another helper. A method changes only a list that it made, before another name
+  has it; any other change is a compile error with advice.
+- A loader can return an `Array<String>` to a block, a settings page intro or an
+  admin page.
 - Loops in the helper code of markup: `for` over a list, a range in an array
   comprehension, a loop over an array literal, `++` and `--` in the condition of
   a `while`, `do`-`while`, and a local that gets its value in a later branch.

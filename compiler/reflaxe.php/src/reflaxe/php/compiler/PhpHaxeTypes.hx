@@ -190,9 +190,7 @@ class PhpHaxeTypes {
 		if (!classType.meta.has(":structInit")) {
 			return NotRecord;
 		}
-		// Keyed by the declaration, which @:native does not rename.
-		final declaration = Context.getPosInfos(classType.pos);
-		final key = declaration.file + ":" + declaration.min;
+		final key = declarationKey(classType);
 		final known = recordClasses.get(key);
 		if (known != null) {
 			return known;
@@ -447,8 +445,7 @@ class PhpHaxeTypes {
 	static var enumAbstracts:Map<String, PhpEnumAbstract> = [];
 
 	static function knownEnumAbstract(abstractType:AbstractType):PhpEnumAbstract {
-		final declaration = Context.getPosInfos(abstractType.pos);
-		final key = declaration.file + ":" + declaration.min;
+		final key = declarationKey(abstractType);
 		final known = enumAbstracts.get(key);
 		if (known != null) {
 			return known;
@@ -625,6 +622,50 @@ class PhpHaxeTypes {
 			case TInst(_.get() => classType, [element]) if (isTopLevel(classType, "Array", "Array")): element;
 			case _: null;
 		}
+	}
+
+	/** An `Array<Record>`: a list of records. **/
+	public static function isRecordList(type:Type):Bool {
+		final element = listElement(type);
+		return element != null && record(element).match(Record(_));
+	}
+
+	/**
+		True when a value of one type is a PHP array with the same keys and
+		values as the other type asks for: two lists of the same elements, or
+		two records with the same fields. A record class is only the same as itself.
+	**/
+	public static function sameArrayType(left:Type, right:Type):Bool {
+		final kind = classify(left);
+		if (kind != classify(right)) {
+			return false;
+		}
+		return switch (kind) {
+			case HaxeIntArray | HaxeStringArray: true;
+			case HaxeOtherType: final leftElement = listElement(left); final rightElement = listElement(right); leftElement == null && rightElement == null ? sameRecordType(left,
+					right) : leftElement != null
+				&& rightElement != null
+				&& sameRecordType(leftElement, rightElement);
+			case _: false;
+		}
+	}
+
+	static function sameRecordType(left:Type, right:Type):Bool {
+		final leftClass = recordClassOf(left);
+		final rightClass = recordClassOf(right);
+		if (leftClass != null || rightClass != null) {
+			return leftClass != null && rightClass != null && declarationKey(leftClass) == declarationKey(rightClass);
+		}
+		return switch [record(left), record(right)] {
+			case [Record(leftFields), Record(rightFields)]: sameRecordFields(leftFields, rightFields);
+			case _: false;
+		}
+	}
+
+	/** A type by its declaration, which @:native does not rename. **/
+	static function declarationKey(type:BaseType):String {
+		final declaration = Context.getPosInfos(type.pos);
+		return declaration.file + ":" + declaration.min;
 	}
 
 	/**

@@ -2321,7 +2321,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "LoaderReturnsVoid.nothing",
         "WPHX7502: `hook-tracer/card` loader `negative.LoaderReturnsVoid.nothing` returns `Void`, but markup "
         "takes what its loader returns. Fix: Change the return type of `negative.LoaderReturnsVoid.nothing` to a "
-        "record or an `Array` of records, such as `Array<{title:String}>`.",
+        "record, an `Array` of records or `Array<String>`, such as `Array<{title:String}>`.",
     ),
     "LoaderReturnsNull": (
         17,
@@ -2333,12 +2333,10 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         16,
         "LoaderReturnsScalar.title",
         "WPHX7502: `hook-tracer/card` loader `negative.LoaderReturnsScalar.title` returns `String`, one value "
-        "rather than a record or an `Array` of records. Fix: Change the return type of "
-        "`negative.LoaderReturnsScalar.title` to a record or an `Array` of records, such as "
+        "rather than a record, an `Array` of records or an `Array<String>`. Fix: Change the return type of "
+        "`negative.LoaderReturnsScalar.title` to a record, an `Array` of records or `Array<String>`, such as "
         "`Array<{title:String}>`.",
     ),
-    # reflaxe.php declares an Array<String> parameter without a PHPDoc value type, which
-    # the plugin's PHPStan level 6 gate refuses, so a loader returns records instead.
     "LoaderLambda": (
         17,
         "(card:Card) -> Posts.query({limit: card.count})",
@@ -2361,12 +2359,12 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "`more`, after the block's attributes and the loader's result, has type `Array<Post>`, which is not a "
         "settings class. Fix: Remove `more` from `fixture.markup.NegativeViews.loadedTwice`.",
     ),
-    "LoaderReturnsStringList": (
+    "LoaderReturnsIntList": (
         16,
-        "LoaderReturnsStringList.titles",
-        "WPHX7502: `hook-tracer/card` loader `negative.LoaderReturnsStringList.titles` returns `Array<String>`, "
-        "an `Array` whose items are not records. Fix: Change the return type of "
-        "`negative.LoaderReturnsStringList.titles` to a record or an `Array` of records, such as "
+        "LoaderReturnsIntList.counts",
+        "WPHX7502: `hook-tracer/card` loader `negative.LoaderReturnsIntList.counts` returns `Array<Int>`, "
+        "an `Array` whose items are neither records nor `String` values. Fix: Change the return type of "
+        "`negative.LoaderReturnsIntList.counts` to a record, an `Array` of records or `Array<String>`, such as "
         "`Array<{title:String}>`.",
     ),
     "LoaderReturnsNested": (
@@ -2502,7 +2500,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7323: `SettingsPage.of` intro `fixture.markup.GreetingIntro.render` takes "
         "`(settings:fixture.settings.GreetingSettings)`, but the page passes it `GreetingSettings` and then what "
         "`negative.IntroLoadedMissing.titles` returns. Fix: Change the parameters of `fixture.markup.GreetingIntro.render` "
-        "to `(settings:GreetingSettings, data:Array<fixture.settings.Signature>)`.",
+        "to `(settings:GreetingSettings, data:Array<String>)`.",
     ),
     "BlocksRenderHookClash": (
         13,
@@ -7039,6 +7037,13 @@ namespace Acme\Probe\Runtime {
             self::$calls[] = 'note()';
             return self::$mode === 'ok' ? (object) array('done' => true, 'title' => '<b>Note</b>', 'extra' => 1) : (object) array('title' => 'Note', 'done' => 'yes');
         }
+
+        /** @return mixed */
+        public static function titles()
+        {
+            $lists = array('ok' => array('<b>One</b>', ''), 'empty' => array(), 'null-item' => array('One', null), 'number' => array('One', 2), 'markup-object' => array((object) array('html' => '<b>One</b>')));
+            return 'plain-array' === self::$mode ? array('One') : new Array_hx($lists[self::$mode]);
+        }
     }
 }
 
@@ -7071,6 +7076,18 @@ namespace Acme\Probe\Markup {
         {
             $text = json_encode(array('shelf' => $shelf, 'context' => $context, 'content' => $content, 'posts' => count($posts)), JSON_UNESCAPED_SLASHES);
             return '<section class="framed">' . htmlspecialchars((string) $text, ENT_QUOTES) . '</section>';
+        }
+    }
+
+    final class TitlesView
+    {
+        /**
+         * @param array<string, mixed> $noted
+         * @param array<int, mixed> $titles
+         */
+        public static function render(array $noted, array $titles): string
+        {
+            return '<p>' . htmlspecialchars((string) json_encode($titles, JSON_UNESCAPED_SLASHES), ENT_QUOTES) . '</p>';
         }
     }
 
@@ -7263,6 +7280,13 @@ namespace {
     $GLOBALS['reports'] = array();
     $result['outsideRender'] = \Acme\Probe\PrivateBridge::renderNote(array());
     $result['outsideRenderCore'] = array('extras' => $GLOBALS['wrapperExtras'], 'reports' => $GLOBALS['reports']);
+    // A loader that returns a list of strings; still outside a block render.
+    foreach (array('ok', 'empty', 'null-item', 'number', 'markup-object', 'plain-array') as $mode) {
+        \Acme\Probe\Runtime\Shelves::$mode = $mode;
+        $GLOBALS['reports'] = array();
+        $result['titles'][$mode] = array('html' => \Acme\Probe\PrivateBridge::renderTitles(array()), 'reports' => count($GLOBALS['reports']));
+    }
+    \Acme\Probe\Runtime\Shelves::$mode = 'ok';
     // A block with a context, inner content and a loader, still outside a block render: WordPress's
     // three arguments, the context's defaults without a WP_Block, and mismatches before the loader runs.
     $framed = array(
@@ -7348,6 +7372,12 @@ LOADER_ADAPTER_BEHAVIOR = {
     + html.escape('{"noted":{"shown":true},"note":{"title":"<b>Note</b>","done":true}}')
     + "</p>",
     "outsideRenderCore": {"extras": [], "reports": []},
+    # A list of strings arrives as it is; any other item refuses the whole list.
+    "titles": {
+        "ok": {"html": "<p>" + html.escape('["<b>One</b>",""]') + "</p>", "reports": 0},
+        "empty": {"html": "<p>[]</p>", "reports": 0},
+        **{mode: {"html": "", "reports": 1} for mode in ("null-item", "number", "markup-object", "plain-array")},
+    },
     # The framed shelf gets the attributes, then the context record with only its declared fields,
     # then the inner content as it is, then the loader's result; its own markup escapes them.
     "framedGiven": {
