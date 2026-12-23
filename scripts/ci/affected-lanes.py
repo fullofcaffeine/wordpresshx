@@ -47,9 +47,11 @@ Lanes = Union[tuple[str, ...], str]
 NONE: tuple[str, ...] = ()
 
 # The haxe lanes that run scripts/scaffold/test-production.sh. The compiler
-# lane runs its markup and content lanes after the compiler checks.
+# lane runs its markup lane after the compiler checks, and the gutenberg lane
+# its content lane.
 SCAFFOLD = (
     "compiler",
+    "gutenberg",
     "scaffold",
     "scaffold-core",
     "plugins-rest-settings",
@@ -99,18 +101,17 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     (("scripts/scaffold/test-production.py", "scripts/generated-output-vcs/**"), ("scaffold-core",)),
     (("scripts/scaffold/test-plugin-rest.py", "scripts/scaffold/plugin-rest-*"), ("plugins-rest-settings",)),
     (("scripts/scaffold/test-plugin-admin-page.py", "scripts/scaffold/plugin-admin-page-*"), ("plugins-rest-settings",)),
-    # The compiler lane runs the markup and content lanes, the scaffold lane
-    # the queries lane (wordpresshx-b6l).
+    # The compiler lane runs the markup lane, the gutenberg lane the content
+    # lane, the scaffold lane the queries lane (wordpresshx-b6l).
     (
         (
             "scripts/scaffold/test-plugin-markup.py",
             "scripts/scaffold/test-plugin-markup-*",
             "scripts/scaffold/plugin-markup-*",
-            "scripts/scaffold/test-plugin-content.py",
-            "scripts/scaffold/plugin-content-*",
         ),
         ("compiler",),
     ),
+    (("scripts/scaffold/test-plugin-content.py", "scripts/scaffold/plugin-content-*"), ("gutenberg",)),
     (("scripts/scaffold/test-plugin-queries.py", "scripts/scaffold/plugin-queries-*"), ("scaffold",)),
     (
         (

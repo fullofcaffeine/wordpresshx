@@ -75,12 +75,14 @@ expect("project API test", lanes("packages/cli/scripts/test-project-api.py"), {"
 # haxe (scaffold-editor) runs test-editor-entry.py; test-display-requests.py,
 # in haxe (scaffold) and imported by the examples lane's checks, imports it.
 expect("editor entry test", lanes("packages/cli/scripts/test-editor-entry.py"), {"scaffold", "scaffold-editor", "examples"})
-# The compiler lane runs its markup and content lanes after the compiler checks.
+# The compiler lane runs its markup lane after the compiler checks, the
+# gutenberg lane its content lane.
 expect(
     "scaffold gate",
     lanes("scripts/scaffold/test-production.sh"),
     {
         "compiler",
+        "gutenberg",
         "scaffold",
         "scaffold-core",
         "plugins-rest-settings",
@@ -138,12 +140,12 @@ expect(
 )
 expect("admin page compile errors", lanes("packages/cli/scripts/test-admin-pages.py"), {"scaffold"})
 expect("REST lane", lanes("scripts/scaffold/test-plugin-rest.py", "docs/README.md"), {"plugins-rest-settings"})
-# haxe (compiler) runs test-production.sh markup content, haxe (scaffold)
-# runs checks queries.
+# haxe (compiler) runs test-production.sh markup, haxe (gutenberg) content,
+# haxe (scaffold) checks queries.
 expect("markup lane", lanes("scripts/scaffold/test-plugin-markup.py"), {"compiler"})
 expect("markup WordPress script", lanes("scripts/scaffold/test-plugin-markup-wordpress.sh"), {"compiler"})
 expect("markup fixture", lanes("packages/cli/test/plugin-markup/src/Main.hx"), {"scaffold", "compiler"})
-expect("content lane", lanes("scripts/scaffold/test-plugin-content.py"), {"compiler"})
+expect("content lane", lanes("scripts/scaffold/test-plugin-content.py"), {"gutenberg"})
 expect("queries lane", lanes("scripts/scaffold/test-plugin-queries.py"), {"scaffold"})
 # The wordpress-runtime job alone runs the i18n, block.json and static block
 # scripts, in full; haxe (gutenberg) runs the HXX and differential scripts.
@@ -165,6 +167,7 @@ expect(
     lanes("scripts/scaffold/test-plugin-production.py"),
     {
         "compiler",
+        "gutenberg",
         "scaffold",
         "scaffold-core",
         "plugins-rest-settings",
