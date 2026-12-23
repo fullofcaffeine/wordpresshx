@@ -4884,11 +4884,59 @@ shared list would do something else in PHP. Such a change, also of a list that
 the method takes as a parameter, is an error at that line. Change a copy
 instead: `final own = names.copy();`.
 
+Helpers can use the everyday functions of Haxe's standard library. This one
+shortens a list for a line of text:
+
+```haxe
+static function some(names:Array<String>):String {
+	final filled = names.filter(name -> name != "");
+	final more = filled.length - 3;
+	return filled.slice(0, 3).join(", ") + (more > 0 ? ' and $more more' : "");
+}
+```
+
+```php
+public static function some(array $names): string {
+	$filled = \array_values( \array_filter( $names, static function (string $name): bool {
+		return '' !== $name;
+	} ) );
+	$more = \ReflaxePhpInt32Runtime::subtract( \count( $filled ), 3 );
+	return \implode( ', ', \array_slice( $filled, 0, 3 ) ) . ( $more > 0 ? ' and ' . $more . ' more' : '' );
+}
+```
+
+| For | These compile |
+| --- | --- |
+| Lists | `names[0]`, `contains`, `indexOf`, `concat`, `slice`, `map`, `filter`, `reverse`, `sort`, `haxe.ds.ArraySort.sort` |
+| Text | `toUpperCase`, `toLowerCase`, `charAt`, `indexOf`, `substr`, `substring`, `split`; `StringTools.contains`, `startsWith`, `endsWith`, `trim`, `ltrim`, `rtrim`, `replace`, `lpad` |
+| Numbers | `Std.parseInt(text) ?? 0`, `Std.int(a / b)`, `a % b`, `Math.floor`, `ceil` and `round` of `a / b`, `Std.int(Math.max(a, b))` and `min`, `&`, `\|`, `^`, `~`, `<<`, `>>`, `>>>` |
+
+They give the same result as Haxe, also for a text such as `"Größe"` or a
+negative position. Four rules follow from that:
+
+- **An element that may not be there needs a value for that case.** Outside a
+  list, Haxe gives null. Write `names[0] ?? "nobody"`, or check first:
+  `if (names.length == 0) return "";` lets the rest of the method read
+  `names[0]`. In `for (index in 0...names.length)`, `names[index]` compiles as
+  it is.
+- **A number that may be 0 cannot divide.** Check it first, such as
+  `total > 0 ? Math.round(part * 100 / total) : 0`.
+- **`sort` needs a function literal that compares the same value of both
+  elements**, such as `(a, b) -> a < b ? -1 : a > b ? 1 : 0`. Haxe's
+  `names.sort` leaves elements that compare as equal in no certain order. To
+  sort records, or texts by their length, write
+  `ArraySort.sort(cards, (a, b) -> a.minutes - b.minutes)`, which keeps them in
+  the order they had. Both change the list, so the rule about lists above
+  applies: sort a copy.
+- **`map` and `filter` take a function literal that gives one value**, such as
+  `names.map(name -> label(name))`, not `names.map(label)`. For more code, use
+  a `for` loop.
+
 Code that reflaxe.php does not compile yet fails as `WPHX2002` at
-its position. Among it are `names[0]` of a list of strings, `==` between two lists, an
+its position. Among it are `==` between two lists, an
 optional parameter without a default (`?note:String`), a loop that numbers its
 elements (`for (index => name in names)`), a loop that changes its own list, a
-local that hides another one in the same function, bit operators, and most `String`, `Array` and `Math` functions, such as `sort`;
+local that hides another one in the same function, `Float` values, and the functions that the table does not name, such as `insert` and `lastIndexOf`;
 the full list is in the
 [reflaxe.php README](../../compiler/reflaxe.php/README.md). Stock Haxe code (other hook callbacks, route handlers, and their
 helpers) may not use the markup package: a call, a reference, a subclass, or a
@@ -8184,10 +8232,14 @@ The generated adapters need neither check. They test values with
 byte, check REST path strings with `wp_is_valid_utf8()` (which WordPress
 provides without mbstring too), and escape output with `esc_html`,
 `esc_attr` and `esc_url`, which use `blog_charset`. A plugin's markup package
-(server HXX compiled by reflaxe.php) does not use mbstring or the internal
-encoding: its `String.length` counts UTF-8 characters with
-`preg_split('//u')`. So a plugin with only blocks and a markup package has no
-private runtime and no check.
+(server HXX compiled by reflaxe.php) does not use the internal
+encoding, because its PHP names UTF-8 in each call. Its `String.length` counts
+characters with `preg_split('//u')`, and `substr` and the like use `mb_substr`
+and `mb_strlen`, which WordPress provides without mbstring too. Only
+`toUpperCase` and `toLowerCase` need the extension: they become
+`mb_convert_case`. A plugin with only blocks and a markup package has no
+private runtime and no check, so one that calls these two stops with an error
+on a site without mbstring. A theme has no check either.
 
 `scripts/scaffold/error_probe.py` (`check_requirements`) checks this in
 WordPress 7.0, in the private runtime lane of `test-plugin-production.py`,

@@ -11,6 +11,7 @@ enum PhpExpr {
 	PhpNull;
 	PhpBool(value:Bool);
 	PhpInt(value:Int);
+	PhpFloat(value:Float);
 	PhpString(value:String);
 	PhpConst(name:String);
 	PhpMagicConst(name:String);
@@ -53,6 +54,7 @@ enum PhpExpr {
 	PhpReference(expr:PhpExpr);
 	PhpNot(expr:PhpExpr);
 	PhpNegate(expr:PhpExpr);
+	PhpBitNot(expr:PhpExpr);
 	PhpCastArray(expr:PhpExpr);
 	PhpCastBool(expr:PhpExpr);
 	PhpCastInt(expr:PhpExpr);

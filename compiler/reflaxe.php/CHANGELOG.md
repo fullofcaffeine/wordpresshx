@@ -8,6 +8,18 @@ has been authorized.
 
 ## Unreleased
 
+- Added the everyday functions of Haxe's standard library: `names[index]`,
+  `contains`, `indexOf`, `concat`, `slice`, `map`, `filter`, `reverse` and `sort`
+  of lists, and `haxe.ds.ArraySort.sort`; `toUpperCase`, `toLowerCase`, `charAt`,
+  `indexOf`, `substr`, `substring` and `split` of text, and `contains`,
+  `startsWith`, `endsWith`, `trim`, `ltrim`, `rtrim`, `replace` and `lpad` of
+  `StringTools`; `Std.parseInt`, `Math.floor`, `ceil`, `round`, `max` and `min`,
+  division by a number known at run time, and the bit operators; `??`; and an
+  `if` in a comprehension. Most become the PHP function of the same meaning. A
+  new runtime class, `ReflaxePhpLibraryRuntime`, has the others, and only those
+  that the program calls. An element that may be outside the list, a divisor
+  that may be 0 and a sort whose result Haxe leaves open are errors that say
+  what to write.
 - A method may return an `Array<String>`, an `Array<Int>`, a record or a list of
   records, and take an `Array<Int>`; a local may hold each of them, and get
   another one later. A method may `push` to a list it made, in a loop or a
