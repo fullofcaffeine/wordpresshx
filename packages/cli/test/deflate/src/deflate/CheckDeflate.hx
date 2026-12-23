@@ -36,8 +36,6 @@ class CheckDeflate {
 		deflated("utf8-text", Buffer.from([for (index in 0...500) "héllo ☃ café " + index].join("\n"), "utf8"));
 		// More literals than one block takes, and more than 64 KiB.
 		deflated("many-blocks", random(300000, 17));
-		// Symbol counts that grow like Fibonacci numbers ask for codes of more than 15 bits.
-		deflated("skewed", skewed());
 		// Copies of each length up to and over the longest, 258, and of overlapping ranges.
 		deflated("each-length", Buffer.concat([
 			for (length in 1...600)
@@ -52,6 +50,11 @@ class CheckDeflate {
 		deflated("distance-32768", reachable);
 		deflated("distance-32769", tooFar);
 		check(sizeOf(reachable) + 1500 < sizeOf(tooFar), "a copy at distance 32768 is used, and none at 32769");
+
+		// Counts that double ask for longer codes than deflate allows: 15 bits for a byte.
+		block("bytes with too long codes", [for (power in 0...18) 1 << power]);
+		// The lengths of these codes get codes of their own, of at most 7 bits; the limit is checked alone here.
+		shortCodes([for (power in 0...19) 1 << power], 7);
 
 		for (index in 0...3000) {
 			final bytes = random(next(700), 1 + next(index % 2 == 0 ? 6 : 256));
@@ -98,24 +101,33 @@ class CheckDeflate {
 		return compressed == null ? bytes.length : compressed.length;
 	}
 
-	static function skewed():Buffer {
-		final parts:Array<Buffer> = [];
-		var count = 1;
-		var following = 1;
-		for (value in 0...24) {
-			parts.push(Buffer.alloc(count, value));
-			final sum = count + following;
-			count = following;
-			following = sum;
+	/** Write one block of single bytes, without the search for copies, which would even out the counts. **/
+	@:access(wordpresshx.cli.project.Deflate)
+	static function block(name:String, counts:Array<Int>):Void {
+		final bytes = Buffer.concat([for (value => count in counts) Buffer.alloc(count, value)]);
+		// The encoder drops what does not fit in the length of its input.
+		final encoder = new Deflate(Buffer.alloc(bytes.length * 2 + 1000));
+		encoder.writeBlock([for (index in 0...bytes.length) bytes[index]], true);
+		encoder.writeBits(0, 7);
+		var same = false;
+		try {
+			same = Zlib.inflateRawSync(encoder.output.slice(0, encoder.written)).equals(bytes);
+		} catch (error:js.lib.Error) {
+			Sys.println(name + ": " + error.message);
 		}
-		final bytes = Buffer.concat(parts);
-		for (index in 1...bytes.length) {
-			final other = next(index + 1);
-			final value = bytes[index];
-			bytes[index] = bytes[other];
-			bytes[other] = value;
+		check(same, name + " came back changed");
+	}
+
+	/** No code is longer than `limit` bits, and the codes use up all the room, so each can be told from the others. **/
+	@:access(wordpresshx.cli.project.Deflate)
+	static function shortCodes(counts:Array<Int>, limit:Int):Void {
+		final lengths = Deflate.codeLengths(counts, limit);
+		var room = 1 << limit;
+		for (length in lengths) {
+			check(length > 0 && length <= limit, "a code of " + length + " bits, with a limit of " + limit);
+			room -= 1 << (limit - length);
 		}
-		return bytes;
+		check(room == 0, "the codes leave " + room + " of " + (1 << limit) + " places");
 	}
 
 	static function random(length:Int, values:Int):Buffer {

@@ -51,14 +51,14 @@ Haxe classes and the generated WordPress adapters are the rest.
 | Peak memory, KiB | 5,731 | 5,723 |
 | Peak memory without an opcode cache, KiB | 9,514 | 9,268 |
 | **Public page with both blocks** | | |
-| The plugin's PHP files loaded | 22 (96,154 bytes) | 10 (14,180 bytes) |
+| The plugin's PHP files loaded | 22 (96,130 bytes) | 10 (14,180 bytes) |
 | The plugin's classes and functions | 15 and 0 | 0 and 18 |
 | Hook callbacks, WordPress's included | 871 | 867 |
 | Database queries | 38 | 38 |
 | Peak memory, KiB | 5,731 | 5,723 |
 | Peak memory without an opcode cache, KiB | 9,514 | 9,268 |
 | **REST read (`/latest`)** | | |
-| The plugin's PHP files loaded | 22 (95,964 bytes) | 8 (12,004 bytes) |
+| The plugin's PHP files loaded | 22 (95,940 bytes) | 8 (12,004 bytes) |
 | The plugin's classes and functions | 15 and 0 | 0 and 18 |
 | Hook callbacks, WordPress's included | 886 | 882 |
 | Database queries | 13 | 13 |

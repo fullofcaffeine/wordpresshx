@@ -91,6 +91,11 @@ def main() -> None:
         damaged = scratch / "damaged.zip"
         damaged.write_bytes(clean.read_bytes().replace(zlib.crc32(CLEAN["demo/demo.php"].encode()).to_bytes(4, "little"), bytes(4)))
         expect("a ZIP with a wrong checksum", scan(damaged), 1, "cannot read damaged.zip")
+        # The first compressed byte follows the 30-byte header and the name; 0xff starts no valid block.
+        damaged_data = bytearray(clean.read_bytes())
+        damaged_data[30 + len(next(iter(CLEAN)))] = 0xFF
+        damaged.write_bytes(damaged_data)
+        expect("a ZIP with damaged compressed data", scan(damaged), 1, "cannot read damaged.zip")
         expect("a binary file", scan(write_zip(scratch / "binary.zip", {**CLEAN, "demo/key.p12": b"\x30\x82\xff"})), 1, "demo/key.p12 is not UTF-8 text")
 
         expect("a NUL byte", scan(write_zip(scratch / "nul.zip", {**CLEAN, "demo/a.css": "a\0b"})), 1, "demo/a.css is not UTF-8 text")
