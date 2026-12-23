@@ -125,6 +125,10 @@ final class TypedWrites {
 
 	/** Move the post of `postType` back from the trash, and read it with `meta`. */
 	static function restore<T>(postId:Int, postType:String, meta:Int->T, checked:Bool):PostUpdate<PostOf<T>> {
+		// WordPress takes 0 for the post of the page that it shows.
+		if (postId < 1) {
+			return Refused(missing(checked));
+		}
 		#if php
 		return wordpresshx.api._php.PhpTypedWrites.restore(postId, postType, wordpresshx.api._php.PhpTypedReads.typedPost(meta), checked);
 		#else
@@ -134,6 +138,10 @@ final class TypedWrites {
 
 	/** Move a post or page of WordPress back from the trash. */
 	static function restoreCore(postId:Int, postType:String, checked:Bool):PostUpdate<Post> {
+		// WordPress takes 0 for the post of the page that it shows.
+		if (postId < 1) {
+			return Refused(missing(checked));
+		}
 		#if php
 		return wordpresshx.api._php.PhpTypedWrites.restore(postId, postType, wordpresshx.api._php.PhpTypedReads.corePost, checked);
 		#else
@@ -151,9 +159,9 @@ final class TypedWrites {
 		return #if php value == null ? null : new wordpresshx.api._php.PhpExcerptField(value) #else null #end;
 	}
 
-	/** `date`, unless it is null. */
+	/** `date`, unless it is null or was made of a text that is. */
 	public static function date(value:Null<PostDate>):Null<MoreField> {
-		return #if php value == null ? null : new wordpresshx.api._php.PhpDateField(value) #else null #end;
+		return #if php value == null || value.text == null ? null : new wordpresshx.api._php.PhpDateField(value) #else null #end;
 	}
 
 	/** `author`, unless it is null. */

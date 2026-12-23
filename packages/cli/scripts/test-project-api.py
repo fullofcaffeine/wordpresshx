@@ -5729,7 +5729,8 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
     "categories as a field": (
         "return Posts.create(Post, {categories: [4]}).match(Refused(_));",
         "[4]",
-        "WPHX7994: `Posts.create` names `categories`, which is no field of a post. Fix: Rename `categories` to `terms`, or remove it.",
+        "WPHX7994: `Posts.create` names `categories`, which is no field of a post. Fix: Rename `categories` to `terms`, "
+        'such as `terms: {taxonomy: Category, slugs: ["news"]}`, or remove it.',
         'return Posts.create(Post, {terms: {taxonomy: Category, slugs: ["news"]}}).match(Refused(_));',
     ),
     "a date without its clock": (
@@ -5904,6 +5905,19 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         "WPHX7993: `Posts.storedContent` post `task.id` has the type `Int`, not `PostOf<T>` or `Post`. Fix: Pass a "
         "`Post`, or a `PostOf` of one post type class, such as the post that `Posts.find(Task, id)` returned.",
         "return Posts.storedContent(task) == null;",
+    ),
+    "a date without a time": (
+        'return Posts.update(task, {date: "2027-01-05"}).match(Refused(_));',
+        '"2027-01-05"',
+        'WPHX7922: `Posts.update` `date` `"2027-01-05"` is a `String`, not a `PostDate`. Fix: Write '
+        '`PostDate.site("2027-01-05T09:00")` for a date on the site\'s clock, or `PostDate.gmt("2027-01-05T09:00")` for one in UTC.',
+        'return Posts.update(task, {date: PostDate.site("2027-01-05T09:00")}).match(Refused(_));',
+    ),
+    "a restore of a post": (
+        "return Posts.restore(task).match(Refused(_));",
+        "Posts.restore(task)",
+        "WPHX7062: `Posts.restore` is called without an id. Fix: Complete the call, such as `Posts.restore(Task, id)`.",
+        "return Posts.restore(Task, task.id).match(Refused(_));",
     ),
     "a post before the taxonomy": (
         "return wordpresshx.api.Terms.forPost(post, Category) == null;",

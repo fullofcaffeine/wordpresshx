@@ -1429,7 +1429,7 @@ REASONS = {
     "another post type": "NoSuchPost",
     "in the trash": "NoSuchPost",
     "a term that does not exist": "NoSuchTerm(nowhere)",
-    "a scheduled post without a date": "WrongStatus",
+    "a scheduled post without a date": "WrongDate",
 }
 
 
@@ -1579,12 +1579,14 @@ def check_writes(site, users: dict[str, dict[str, object]], plugin: Path, scratc
         got = [(answer["result"], answer["note"]) for answer in refused]
         require(got == [("refused", REASONS.get(name, "NotAllowed"))] * len(writes), f"{name}: the writes answered {got}")
     # Which terms exist is only for a user who may set them, and the slug in the answer has none of the HTML that a request had.
-    for user, topics, reason in (
-        ("subscriber", "nowhere", "NotAllowed"),
-        (None, "reports", "NotAllowed"),
-        ("administrator", "<script>alert(1)</script>&\"'", "NoSuchTerm(alert1)"),
+    for user, topics, lane, reason in (
+        ("subscriber", "nowhere", "", "NotAllowed"),
+        (None, "reports", "", "NotAllowed"),
+        # Who may change the task, and not its topics.
+        ("administrator", "nowhere", "own-capabilities", "NotAllowed"),
+        ("administrator", "<script>alert(1)</script>&\"'", "", "NoSuchTerm(alert1)"),
     ):
-        expect(ask(user and users[user], f"{TASK}/{posts['task']}", {"topics": topics}), result="refused", note=reason)
+        expect(ask(user and users[user], f"{TASK}/{posts['task']}", {"topics": topics}, lane), result="refused", note=reason)
     require(content() == before, "a refused write changed something")
 
     def without(file: str, check: str, weaker: str, times: int, use) -> object:

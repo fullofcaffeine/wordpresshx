@@ -317,6 +317,15 @@ REFUSED = (
         ),
     ),
     (
+        "a post that is published with a stored date ahead",
+        # WordPress keeps the date, and schedules the post.
+        (WRITES, r"PhpTypedWrites::ahead\(\$before\)", "false"),
+        (
+            ("editor", "dated", {"title": "Out", "status": "publish"}, "", "WrongDate", "failed"),
+            ("editor", "waiting", {"title": "Out", "status": "publish"}, "", "WrongDate", "failed"),
+        ),
+    ),
+    (
         "a parent on a type without parents",
         (PARENT, r"!\\is_post_type_hierarchical\(\$write->postType\)", "false"),
         (("editor", "draft", {"parent": "{published}"}, "flat", "WrongParent", "updated"),),
@@ -450,6 +459,8 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
         "private": made(core, {"title": "Private", "status": "private"}),
         "news": made("/wp/v2/posts", {"title": "News", "status": "publish"}),
     }
+    posts["dated"] = made(core, {"title": "Dated", "status": "draft", "date": "2037-01-05T09:00:00"})
+    posts["waiting"] = made(core, {"title": "Waiting", "status": "future", "date": "2037-01-05T09:00:00"})
     posts["below"] = made(core, {"title": "Below", "status": "publish", "parent": posts["published"]})
     posts["lowest"] = made(core, {"title": "Lowest", "status": "draft", "parent": posts["below"]})
     posts["image"] = upload("notice.png", "image/png", PNG)

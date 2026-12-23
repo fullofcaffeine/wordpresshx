@@ -7418,7 +7418,7 @@ This cron job publishes the imported drafts that nobody changed for a week. `Dra
 alone would give everybody's drafts, also the unfinished text of a contributor who
 may not publish. So the import marks its posts with a field of `Item`,
 `imported = false`, that has an `auth` too. WordPress gives a draft a new date at each
-save, so an import that runs each day must leave a row alone that did not change.
+save, unless it was given one with `date`, so an import that runs each day must leave a row alone that did not change.
 The job asks for the oldest first, since a list has at most 100 posts, and leaves the
 rest to its next run. A loop until no draft is left would not end when one of them
 stays a draft:
@@ -7643,14 +7643,18 @@ return switch Posts.create(Post, {
 - **`slug`** can come back different: WordPress cleans it, and makes it unique when
   the post is published or private; for a draft or a pending post it does that
   later, when the post is published. An empty one lets WordPress make it from the title.
-- **`status`** is a `PostStatus`. `Future` needs a `date` in the same call. A post
-  that has a later date already stays scheduled when it is given `Publish` without a
-  date, and the answer is `Failed`; give it `date: PostDate.at(Date.now())` too.
+- **`status`** is a `PostStatus`. `Future` needs a `date` in the same call. To publish
+  a scheduled post now, or a draft whose own date is still to come, give
+  `date: PostDate.at(Date.now())` too: with `Publish` alone the answer is
+  `Refused(WrongDate)`, since WordPress would keep the date and schedule the post.
 - **`date`** is a `PostDate`, which says whose clock it is on: `PostDate.site(text)`
   is the site's time zone, `PostDate.gmt(text)` is UTC, as `post.dateGmt` is, and
   `PostDate.at(date)` is a moment of Haxe's `Date`. A text is `YYYY-MM-DDTHH:MM`,
   as a browser's `datetime-local` field sends it; any other text is
-  `Refused(WrongDate)`, and a bare `String` is a compile error. **The date and the
+  `Refused(WrongDate)`, also a date without a time, one with an offset (`+02:00`) and
+  an empty text. A null text leaves the date as it is, so for an optional form
+  field write `PostDate.site(form.when == "" ? null : form.when)`. WordPress sets
+  PHP's time zone to UTC, so `Date.fromString` reads UTC too. and a bare `String` is a compile error. **The date and the
   status must agree**, since WordPress publishes a `Future` post whose date has
   come and schedules a `Publish` one whose date has not, each without a word: both are
   `Refused(WrongDate)` here. When the date can be either, ask it:
@@ -7669,7 +7673,8 @@ return switch Posts.create(Post, {
   `[{taxonomy: Topic, slugs: [...]}, {taxonomy: Label, slugs: [...]}]`. The post
   has exactly those afterwards, and none with `slugs: []`. The taxonomy must be
   one that the plugin attaches to the post type. A slug without a term is
-  `Refused`: no term is created. `Category` and `Tag` are WordPress's own, for a
+  `Refused`: no term is created. For an optional one, write
+  `slugs: form.topic == null ? null : [form.topic]`. `Category` and `Tag` are WordPress's own, for a
   `Post`. As in WordPress, a post that is saved without a category gets the default
   one: also one that you gave `slugs: []`, at its next save.
 - **`meta`** has the fields of the post type class. Each value goes through the
@@ -7679,7 +7684,8 @@ return switch Posts.create(Post, {
 **The answers.** Read the post of `Created` and `Updated`, not the values that you
 sent: it is read again after the write, with the title, the slug and the meta that
 WordPress stored, also when WordPress's filter or another plugin changed the
-title. It has no content; `Posts.storedContent(saved)` shows what a filter left of that.
+title. It has no content or excerpt, which another plugin's filter can change
+or drop unseen; `Posts.storedContent(saved)` shows what is left of the content.
 The post that you passed in keeps its old values.
 
 - **`Refused(reason)`** says that nothing was changed, and why
@@ -7687,7 +7693,7 @@ The post that you passed in keeps its old values.
   write, so one refused field stops the others too.
 - **`Failed`** says that the write is not complete: WordPress or the database refused
   it, or another plugin stopped it or gave the post another status. WordPress has no transaction: it writes
-  the post, then its terms, then its meta, in the order given, up to the first that fails. So
+  the post, then its featured image, its terms and its meta, in the order given, up to the first that fails. So
   `Posts.create` answers `Failed(post)` when the post is there in part, and
   `Failed(null)` when there is none.
 - **A result that nothing uses is a compile error**, so a refusal cannot go
@@ -7712,12 +7718,11 @@ return switch Posts.update(task, {terms: {taxonomy: Topic, slugs: [form.topic]}}
 | `NotAllowed` | the user may not make this write, **or there is no such post**. The two are not told apart, so that a visitor cannot find out which posts exist |
 | `NoSuchPost` | only from a function that ends in `WithoutPermissionCheck`: the post is gone, in the trash or of another type |
 | `NoSuchTerm(slug)` | the taxonomy has no term with this slug, such as a misspelt one. `slug` is the one given as WordPress looked it up (`sanitize_title`), so it holds no HTML |
-| `WrongStatus` | the status is `Future` without a `date`, or a text that no `PostStatus` names, as decoded JSON can hold; from `Posts.restore`, the post is not in the trash |
-| `WrongDate` | the text is no date and time, or the date and the status do not agree |
+| `WrongStatus` | the status is a text that no `PostStatus` names, as decoded JSON can hold; from `Posts.restore`, the post is not in the trash |
+| `WrongDate` | the text is no date and time, the status is `Future` without a `date`, or the date and the status do not agree, also the date that the post has already |
 | `WrongAuthor` | there is no such user or, where the user's rights are asked, one who may not edit posts of this type |
 | `WrongParent` | not a post of the same type that the user may read, or one below the post itself |
 | `WrongImage` | not an image that the user may read, or the post type has no featured image |
-
 | `NoTrash` | `Posts.trash` on a site without a trash |
 | `NotRegistered` | the post type or the taxonomy is not registered yet, because the code runs before `init`, or not for this post type |
 
@@ -7740,7 +7745,6 @@ and the taxonomy name, as in WordPress's REST API:
 | set a `parent` or a `featuredImage` | `read_post` for the parent or the image. WordPress's REST API asks nothing here, so it tells a contributor which IDs exist |
 | restore one from the trash | `delete_post`, as WordPress's list of posts asks |
 | set terms | `assign_terms` of the taxonomy, and `assign_term` for each term; for `Category` and `Tag` that is `edit_posts` |
-
 | write a meta field | the field's own [`auth`](#post-types-and-post-meta) capability (`edit_post_meta`), for each field given, also when its value stays the same |
 
 The answer is also `Refused(NotAllowed)` when the post is null, gone, of another type or
@@ -7849,7 +7853,11 @@ in the same way, on a copy without its check.
 
 Limits: `NotAllowed` does not say which right is missing; no password, sticky post,
 comment status, menu order or page template; no read of a post's excerpt, author,
-parent or featured image, nor of the trash; no writing of terms themselves, so a tag
+parent or featured image, nor of the trash; no read of a date on the site's clock, so
+`PostDate.site(post.dateGmt)` would move the post by the site's offset (use
+`PostDate.gmt`) (`wordpresshx-ssqf`); `wphx build` stops a plugin whose
+compiled Haxe has more than 160 KiB, and one that writes every field uses 92% of it
+(`wordpresshx-k64a`); no writing of terms themselves, so a tag
 that does not exist is refused and not created, of users or of
 options; `terms` only by slug; no write that puts a meta
 field back to having no stored value; the last write wins when two requests

@@ -81,10 +81,15 @@ final class PostFields {
 			featuredImage: null
 		}));
 
+		updated("a date of a null text", Posts.update(task(54), {title: "Same date", date: PostDate.site(null)}));
+		updated("a date of an empty text", Posts.updateWithoutPermissionCheck(task(54), {title: "x", date: PostDate.site("")}));
+
 		may("");
 		updated("restore", Posts.restore(Task, 55));
 		updated("restore, no such post", Posts.restore(Task, 999));
 		updated("restore, no such post, unchecked", Posts.restoreWithoutPermissionCheck(Task, 999));
+		// Not the post of the page that WordPress shows.
+		updated("restore, no ID, unchecked", Posts.restoreWithoutPermissionCheck(Task, 0));
 		may("delete_post:55 delete_post:61");
 		updated("restore, not in the trash", Posts.restore(Task, 61));
 		updated("restore, allowed", Posts.restore(Task, 55));

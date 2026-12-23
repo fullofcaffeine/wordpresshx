@@ -81,6 +81,24 @@ final class PostWrites {
 		created("create, scheduled", Posts.createWithoutPermissionCheck(Task, {title: "x", status: later()}));
 		created("create, not on the post type", Posts.createWithoutPermissionCheck(Task, {title: "x", terms: {taxonomy: Label, slugs: []}}));
 		Sys.println("create, not registered: " + Posts.createWithoutPermissionCheck(Note, {title: "x"}).match(Refused(NotRegistered)));
+		// The same answer for a post that is there and one that is not.
+		for (id in [50, 999]) {
+			final note:PostOf<Note> = {
+				id: id,
+				status: Publish,
+				title: "",
+				slug: "",
+				link: "",
+				dateGmt: "",
+				meta: {}
+			};
+			Sys.println('$id, not registered: ' + [
+				Posts.update(note, {title: "x"}).match(Refused(NotRegistered)),
+				Posts.trash(note).match(Refused(NotRegistered)),
+				Posts.deletePermanently(note).match(Refused(NotRegistered)),
+				Posts.restore(Note, id).match(Refused(NotRegistered))
+			]);
+		}
 
 		// A change of one field, then of the status, which is a change only when it differs.
 		may("edit_post:50");

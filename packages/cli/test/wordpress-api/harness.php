@@ -442,6 +442,8 @@ function get_posts($args)
 
 function get_post($id)
 {
+    // As WordPress: 0 is the post of the page that it shows, here one in the trash.
+    $id = 0 === $id ? 55 : $id;
     wordpresshx_record('get_post', array($id));
     $post = wordpresshx_post($id);
     if (null !== $post) {

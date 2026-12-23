@@ -38,17 +38,18 @@ enum PostRefusal {
 	NoSuchTerm(slug:String);
 
 	/**
-		The status is `Future` without a `date`, or one that no `PostStatus`
-		names, as decoded JSON can hold. From `Posts.restore`: the post is not
+		The status is one that no `PostStatus` names, as decoded JSON can hold. From `Posts.restore`: the post is not
 		in the trash.
 	**/
 	WrongStatus;
 
 	/**
-		The text of the `date` is no date and time. Or the date and the status
+		The text of the `date` is no date and time, or the status is `Future`
+		without a `date`. Or the date and the status
 		do not agree: WordPress would publish a `Future` post whose date is not
 		ahead, and schedule a `Publish` one whose date is
-		(`PostDate.isFuture`).
+		(`PostDate.isFuture`), also when that is the date that the post has
+		already and the write gives none.
 	**/
 	WrongDate;
 

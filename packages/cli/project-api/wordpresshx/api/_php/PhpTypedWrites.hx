@@ -77,6 +77,10 @@ final class PhpTypedWrites {
 		if (checked && !mayUpdate(before, postType, status, values)) {
 			return Refused(NotAllowed);
 		}
+		// WordPress would keep the date that the post has, and schedule it.
+		if (status == Publish && (values.more == null || !values.more.dates) && ahead(before)) {
+			return Refused(WrongDate);
+		}
 		final terms:Array<FoundTerms> = [];
 		final reason = wrongValue(postId, postType, status, status == null ? before.status : status, values, checked, terms);
 		if (reason != null) {
@@ -196,6 +200,16 @@ final class PhpTypedWrites {
 	**/
 	static function wrongValue(postId:Int, postType:String, status:Null<PostStatus>, after:PostStatus, values:PostValues, checked:Bool,
 			found:Array<FoundTerms>):Null<PostRefusal> {
+		for (value in values.terms) {
+			if (value.slugs != null) {
+				if (!Native.is_object_in_taxonomy(postType, value.taxonomy)) {
+					return NotRegistered;
+				}
+				if (checked && !mayAssign(value.taxonomy)) {
+					return NotAllowed;
+				}
+			}
+		}
 		final more = values.more;
 		final reason = more == null ? null : more.refusal({
 			postId: postId,
@@ -208,7 +222,10 @@ final class PhpTypedWrites {
 			return reason;
 		}
 		final dated = status == Future && more != null && more.dates;
-		return dated || writable(status) ? findTerms(postType, values.terms, checked, found) : WrongStatus;
+		if (!dated && !writable(status)) {
+			return status == Future ? WrongDate : WrongStatus;
+		}
+		return findTerms(values.terms, checked, found);
 	}
 
 	/** Whether the current user may change this post in this way, but for its terms; `status` is null when it stays. */
@@ -293,14 +310,19 @@ final class PhpTypedWrites {
 		return taxonomy != null && mayAll(Native.taxonomyFields(taxonomy), "assign_terms");
 	}
 
+	/** Whether the stored date of the post is a minute or more ahead, for which `wp_insert_post` turns `publish` into `future`. */
+	static function ahead(post:PostRow):Bool {
+		return PhpPosts.text(PhpPosts.field(post.fields, "post_date_gmt")) >= Native.gmdate("Y-m-d H:i:s", Native.time() + 60);
+	}
+
 	/** Why the post cannot be removed: it is not there or, for a checked write, the current user may not delete it; null when it can. */
 	static function notRemovable(postId:Int, postTypes:Array<String>, checked:Bool):Null<PostRefusal> {
-		final post = PhpTypedReads.known(Native.get_post(postId), postTypes);
-		if (post == null) {
-			return TypedWrites.missing(checked);
-		}
-		if (!Native.post_type_exists(PhpPosts.text(PhpPosts.field(post.fields, "post_type")))) {
+		// Before the post is looked up, so that the answer does not tell that it is there.
+		if (Lambda.exists(postTypes, postType -> !Native.post_type_exists(postType))) {
 			return NotRegistered;
+		}
+		if (PhpTypedReads.known(Native.get_post(postId), postTypes) == null) {
+			return TypedWrites.missing(checked);
 		}
 		return checked && !Native.current_user_can("delete_post", postId) ? NotAllowed : null;
 	}
@@ -331,20 +353,12 @@ final class PhpTypedWrites {
 
 	/**
 		Put the terms given into `found`, by ID. The answer is a reason when
-		the post type does not have a taxonomy, the current user may not set
-		its terms or this one, or a term does not exist; which terms exist is
-		only for a user who may set them.
+		a term does not exist or the current user may not set this one.
 	**/
-	static function findTerms(postType:String, values:Array<TermsValue>, checked:Bool, found:Array<FoundTerms>):Null<PostRefusal> {
+	static function findTerms(values:Array<TermsValue>, checked:Bool, found:Array<FoundTerms>):Null<PostRefusal> {
 		for (value in values) {
 			final slugs = value.slugs;
 			if (slugs != null) {
-				if (!Native.is_object_in_taxonomy(postType, value.taxonomy)) {
-					return NotRegistered;
-				}
-				if (checked && !mayAssign(value.taxonomy)) {
-					return NotAllowed;
-				}
 				final ids:Array<Int> = [];
 				for (slug in slugs) {
 					final term = slug == null ? null : PhpTypedReads.readTerm(Native.get_term_by("slug", slug, value.taxonomy));

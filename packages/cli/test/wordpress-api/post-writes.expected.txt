@@ -74,9 +74,11 @@ create, unknown term, not the user's: refused, not allowed
 create, unknown term of a request: refused, no term "no-where"
   current_user_can ["create_tasks"]
   current_user_can ["assign_topics"]
-create, scheduled: refused, wrong status
+create, scheduled: refused, wrong date
 create, not on the post type: refused, not registered
 create, not registered: true
+50, not registered: [true,true,true,true]
+999, not registered: [true,true,true,true]
 update the title: updated 50|publish|New \ 'title'|write-docs|O'Brien \ "24"
   current_user_can ["edit_post",50]
   wp_update_post [{"post_title":"New \\\\ \\'title\\'","ID":50,"page_template":""},true,false]
@@ -111,7 +113,7 @@ update to the status "": refused, wrong status
   current_user_can ["edit_post",50]
 create with the status "": refused, wrong status
   current_user_can ["create_tasks"]
-update to scheduled: refused, wrong status
+update to scheduled: refused, wrong date
   current_user_can ["edit_post",50]
   current_user_can ["publish_post",50]
 update, status kept: failed
@@ -185,11 +187,11 @@ create with every field: created 206|future|Soon||Monday
   current_user_can ["create_tasks"]
   current_user_can ["publish_tasks"]
   current_user_can ["publish_done_tasks"]
+  current_user_can ["assign_topics"]
   current_user_can ["publish_tasks"]
   current_user_can ["edit_others_tasks"]
   user_can [8,"edit_tasks"]
   current_user_can ["read_post",80]
-  current_user_can ["assign_topics"]
   current_user_can ["assign_term",5]
   wp_insert_post [{"post_title":"Soon","post_status":"future","post_excerpt":"It\\'s \\\\ short","post_date":"2999-01-05 09:00:00","post_date_gmt":"2999-01-05 15:00:00","edit_date":true,"post_author":8,"post_parent":60,"post_type":"api_test_task"},true,false]
   set_post_thumbnail [206,80]
@@ -276,10 +278,16 @@ the image -1: refused, wrong image
   current_user_can ["edit_post",54]
 nothing given: updated 54|publish|No link|no-link|Monday
   current_user_can ["edit_post",54]
+a date of a null text: updated 54|publish|Same date|no-link|Monday
+  current_user_can ["edit_post",54]
+  wp_update_post [{"post_title":"Same date","ID":54,"page_template":""},true,false]
+  wp_after_insert_post [54,true,"No link"]
+a date of an empty text: refused, wrong date
 restore: refused, not allowed
   current_user_can ["delete_post",55]
 restore, no such post: refused, not allowed
 restore, no such post, unchecked: refused, no such post
+restore, no ID, unchecked: refused, no such post
 restore, not in the trash: refused, wrong status
   current_user_can ["delete_post",61]
 restore, allowed: updated 55|draft|Trashed|trashed|soon

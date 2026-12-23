@@ -210,7 +210,7 @@ final class TypedWriteMacros {
 		final example = name + "(Task, id)";
 		WordPress.refuseEmptyCall(name, [postType, id], example);
 		TypedReadMacros.requireArgument(postType, "`" + name + "` is called without a post type", example, position);
-		TypedReadMacros.requireArgument(id, "`" + name + "` is called without an id", name + "(" + ExprTools.toString(postType) + ", id)", position);
+		TypedReadMacros.requireArgument(id, "`" + name + "` is called without an id", example, position);
 		final type = TypedReadMacros.readType(postType, "`" + name + "` post type");
 		requireUse();
 		return switch type {
@@ -320,7 +320,11 @@ final class TypedWriteMacros {
 						PluginErrors.PostFieldNotWritten.fail("`" + name + "` names `" + field + "`, which `Posts` cannot write yet", field, value.pos);
 					}
 					PluginErrors.UpdateUnknownField.fail("`" + name + "` names `" + field + "`, which is no field of a post",
-						field, ours == null || known.indexOf(ours) < 0 ? PluginError.nameChoice(field, known) : "`" + ours + "`", value.pos);
+						field, ours == null || known.indexOf(ours) < 0 ? PluginError.nameChoice(field,
+						known) : "`" + ours + "`" + (ours == "terms" ? ", such as `"
+							+ exampleTerms(type, StringTools.startsWith(column, "tag") ? "Tag" : "Category")
+							+ "`" : ""),
+						value.pos);
 			};
 			values.push({field: item.field, expr: written});
 		}
@@ -368,9 +372,12 @@ final class TypedWriteMacros {
 		final typed = Context.typeExpr(value);
 		switch Context.follow(typed.t) {
 			case TInst(_.get() => {pack: [], name: written = "String" | "Date"}, []):
-				final text = ExprTools.toString(value);
-				PluginErrors.DateNotPostDate.fail("`" + name + "` `date` `" + PluginError.quote(text) + "` is a `" + written + "`, not a `PostDate`",
-					written == "Date" ? "`PostDate.at(" + text + ")`" : "`PostDate.site("
+				final text = ~/^("\d{4}-\d\d-\d\d|'\d{4}-\d\d-\d\d)(["'])$/.replace(ExprTools.toString(value), "$1T09:00$2");
+				PluginErrors.DateNotPostDate.fail("`" + name + "` `date` `" + PluginError.quote(ExprTools.toString(value)) + "` is a `" + written
+					+ "`, not a `PostDate`",
+					written == "Date" ? "`PostDate.at("
+					+ text
+					+ ")`" : "`PostDate.site("
 					+ text
 					+ ")` for a date on the site's clock, or `PostDate.gmt("
 					+ text
@@ -419,7 +426,7 @@ final class TypedWriteMacros {
 
 	/** `terms`: `{taxonomy: Topic, slugs: [...]}`, or a list of them for several taxonomies, as `TermsValue`s. */
 	static function termValues(name:String, terms:Expr, type:ReadType):Expr {
-		final example = "terms: {taxonomy: Topic, slugs: [\"news\"]}";
+		final example = exampleTerms(type, "Category");
 		if (WordPress.isNullLiteral(terms)) {
 			return macro [];
 		}
@@ -451,6 +458,11 @@ final class TypedWriteMacros {
 			}
 		];
 		return macro $a{values};
+	}
+
+	/** `terms` with `core`, a taxonomy of WordPress, for a post of its own, and with a class of the plugin for another. */
+	static function exampleTerms(type:ReadType, core:String):String {
+		return "terms: {taxonomy: " + (type.match(CoreRecord | CoreType("post")) ? core : "Topic") + ", slugs: [\"news\"]}";
 	}
 
 	static function exampleMeta(field:PluginPostMeta):String {
