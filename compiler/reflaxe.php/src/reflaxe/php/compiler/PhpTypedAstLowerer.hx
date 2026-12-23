@@ -1707,7 +1707,12 @@ class PhpTypedAstLowerer {
 		}
 	}
 
-	/** Whether `variable` surely has a value after `code`. `inDoWhile` is true when a `break` here leaves a do-while loop in the local's scope. **/
+	/**
+		Whether `variable` surely has a value after `code`. `inDoWhile` is true
+		when a `break` here leaves a do-while loop in the local's scope. The
+		right side of `&&` and `||` needs no case of its own, because no
+		assignment to a local of the author compiles there.
+	**/
 	static function assigns(code:TypedExpr, variable:TVar, assigned:Bool, inDoWhile:Bool):Bool {
 		if (assigned) {
 			return true;
@@ -2023,7 +2028,8 @@ class PhpTypedAstLowerer {
 		return switch (target.expr) {
 			case TField(_, FStatic(classRef, fieldRef)) if (classRef.get().module == "Sys" && fieldRef.get().name == "println" && arguments.length == 1):
 				PhpSemanticCapabilities.requireAdmitted(SysPrintlnString);
-				final value = lowerStringValue(arguments[0]);
+				// Haxe takes a value of any type here, so the argument's own type decides.
+				final value = isIntValue(arguments[0]) ? lowerTextOperand(call, arguments[0]) : lowerStringValue(arguments[0]);
 				// Haxe's Sys.println ends every line with "\n" on every target. PHP_EOL is
 				// "\r\n" on Windows, so it would change the program's output there.
 				mapped(PhpEcho(PhpBinop(".", value, PhpString("\n"))), call, "sys-println");
@@ -2228,7 +2234,15 @@ class PhpTypedAstLowerer {
 		return "\\" + name;
 	}
 
+	/**
+		A value of type String. The type is checked first: `+` adds two Ints
+		but joins texts, and where Haxe takes a value of any type, as in
+		Sys.println, one branch of a conditional may be an Int and another text.
+	**/
 	function lowerStringValue(expression:TypedExpr):PhpExpr {
+		if (isIntValue(expression)) {
+			Context.error("reflaxe.php needs a String here, and this is an Int; write it as text, such as Std.string(count)", expression.pos);
+		}
 		return switch (expression.expr) {
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, [comment, value]) if (isCommentMarker(classRef.get(), fieldRef.get())):
 				PhpCommented(commentText(comment), lowerStringValue(value));
@@ -2239,7 +2253,7 @@ class PhpTypedAstLowerer {
 			case TLocal(variable) if (PhpHaxeTypes.classify(variable.t) == HaxeString):
 				PhpSemanticCapabilities.requireAdmitted(InitializedStringLocal);
 				localValue(variable);
-			case TBinop(OpAdd, left, right):
+			case TBinop(OpAdd, left, right) if (PhpHaxeTypes.classify(expression.t).match(HaxeString | HaxeNullableString)):
 				PhpSemanticCapabilities.requireAdmitted(StringConcatenation);
 				concatenation(lowerTextOperand(expression, left), lowerTextOperand(expression, right), isIntValue(right));
 			case TSwitch(_, _, _) | TBlock(_): lowerSwitchValue(expression, lowerStringValue);
@@ -2279,7 +2293,8 @@ class PhpTypedAstLowerer {
 				lowerEnumValue(isEnumToUnderlying(expression, HaxeString));
 			case TMeta(_, inner) | TParenthesis(inner): lowerStringValue(inner);
 			case _:
-				Context.error("reflaxe.php supports only String literals, String locals, exact String concatenation, and source-owned static String calls without coercion",
+				Context.error("reflaxe.php supports only String literals, String locals, exact String concatenation, and source-owned static String calls without coercion"
+					+ textAdvice(expression),
 					expression.pos);
 				PhpString("");
 		}
@@ -2340,12 +2355,38 @@ class PhpTypedAstLowerer {
 			return lowerStringValue(operand);
 		}
 		if (!isIntValue(operand)) {
-			Context.error("reflaxe.php String concatenation accepts only String and Int operands; write a Bool as text yourself, such as (ready ? \"yes\" : \"no\")",
-				concatenation.pos);
+			Context.error("reflaxe.php String concatenation accepts only String and Int operands" + textAdvice(operand), concatenation.pos);
 		}
 		PhpSemanticCapabilities.requireAdmitted(IntTextConcatenation);
 		final constant = constantIntValue(operand);
 		return constant == null ? lowerIntValue(withoutParentheses(operand)) : PhpString(Std.string(constant));
+	}
+
+	/** What to write instead of a value that has no text form here, as the end of an error message. **/
+	static function textAdvice(value:TypedExpr):String {
+		if (isNullLiteral(value)) {
+			return "; write the text you want in place of null, such as \"\"";
+		}
+		switch (PhpHaxeTypes.enumAbstract(value.t)) {
+			case ClosedEnumAbstract(RecordIntEnum(_, _)):
+				return "; convert the enum abstract value first, such as (size : Int) on an enum abstract declared with to Int";
+			case ClosedEnumAbstract(_):
+				return "; convert the enum abstract value first, such as (kind : String) on an enum abstract declared with to String";
+			case _:
+		}
+		return switch (PhpHaxeTypes.classify(value.t)) {
+			case HaxeBool: "; write a Bool as text yourself, such as (ready ? \"yes\" : \"no\")";
+			case HaxeNullableString: "; a Null<String> can be null, so declare the value String";
+			case _:
+				switch (TypeTools.follow(value.t)) {
+					case TDynamic(_) if (withoutParentheses(value).expr.match(TBinop(_, _, _))):
+						"; Haxe checks no type here, so give the result to an Int local first, such as final total:Int = first + second;";
+					case TDynamic(_): "; this value has no one type, so make each branch a String, such as (ready ? \"none\" : Std.string(count))";
+					case TAbstract(_.get() => {module: "StdTypes", name: "Float"},
+						_): "; Float is not supported, so compute with Int, such as Std.int(total / 2)";
+					case _: "";
+				}
+		}
 	}
 
 	/**
@@ -2373,7 +2414,8 @@ class PhpTypedAstLowerer {
 	**/
 	function lowerIntText(call:TypedExpr, arguments:Array<TypedExpr>):PhpExpr {
 		if (arguments.length != 1 || !isIntValue(arguments[0])) {
-			Context.error("reflaxe.php converts only an exact Int value to String with Std.string; write a Bool as text yourself, such as (ready ? \"yes\" : \"no\")",
+			Context.error("reflaxe.php converts only an exact Int value to String with Std.string"
+				+ (arguments.length == 1 ? isExactStringValue(arguments[0]) ? "; this is a String already, so use it as it is" : textAdvice(arguments[0]) : ""),
 				call.pos);
 			return PhpString("");
 		}

@@ -1,0 +1,20 @@
+// Stored as .hx.in because the repository's weak-type guard rejects Dynamic in
+// every tracked .hx file. The test copies it to Main.hx in a temporary source
+// root.
+package semantics;
+
+/** Haxe adds the two numbers when the program runs and gives 3, so the `+` must not join them as text. **/
+class Main {
+	public static function main():Void {
+		show(sum(true, 2));
+	}
+
+	static function sum(ready:Bool, count:Int):String {
+		final total:String = ((ready ? 1 : 2) : Dynamic) + count;
+		return total;
+	}
+
+	static function show(text:String):Void {
+		Sys.println(text);
+	}
+}

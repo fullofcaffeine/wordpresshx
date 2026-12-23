@@ -137,6 +137,9 @@ The current admitted surface is deliberately bounded:
   - An `Int` joined to text, also by interpolation: `"Page " + page` becomes
     `'Page ' . $page`. `Bool`, `Float` and `null` are refused, because Haxe and
     PHP write them differently.
+  - `Sys.println` of an `Int`: `Sys.println(1 + count)` prints the sum. The type
+    of a `+` decides whether it adds or joins. A value whose branches are partly
+    `Int` and partly `String` is refused; write the `Int` with `Std.string`.
   - `for (index in start...end)` becomes `for ( $index = 0; $index < $count;
     ++$index )`. The index stops at an `Int`, so it needs no overflow check. An
     end that is not a constant, a record's field, or a local the body leaves
