@@ -1880,6 +1880,7 @@ own names; the error message fills it in.
 | <a id="wphx7702"></a>`WPHX7702` | Code in the markup package uses `wordpresshx.api`, directly or through other project code, but markup only renders the values it is given. | Call `{api}` in a loader instead, and take what it returns as a parameter of the render function or intro. |
 | <a id="wphx7703"></a>`WPHX7703` | `SettingsPage.url`, `PostTypes.listUrl` or `PostTypes.newUrl` is called outside the markup package, the only code that writes the link it gives into HTML. | Move this `{call}` call into a function of `{markup}`. |
 | <a id="wphx7704"></a>`WPHX7704` | Code in the markup package writes with `Posts`, directly or through other project code, but markup only renders the values it is given. | Move the write out of the code that markup calls, to the action of a form, a write route or a hook callback. |
+| <a id="wphx7705"></a>`WPHX7705` | A text in the markup package has a `PostDate` in it, which would show the visitor the date in UTC. | Let the loader give the markup a text of the date, such as a field `day: post.date.formatDate()` in the record that it returns. |
 | <a id="wphx7801"></a>`WPHX7801` | `keepDataOnUninstall` is not the literal `true` or `false`. | Write `keepDataOnUninstall: true` or `keepDataOnUninstall: false`. |
 | <a id="wphx7802"></a>`WPHX7802` | `keepDataOnUninstall` is set, but the plugin has no settings to keep. | Remove `keepDataOnUninstall`. |
 | <a id="wphx7803"></a>`WPHX7803` | The `onUninstall` callback takes parameters. | Remove the parameters of `{callback}`. |
@@ -7334,12 +7335,14 @@ the time of its last save.)
   same post leaves its date alone, also for a draft without a date, which stays without one. It
   needs no right to publish. The date must still agree with the status that the post has: when
   the time of a scheduled post has passed and no cron job ran, such a save is `Refused(DatePassed)`,
-  and a save without the `date` and the `status` publishes the post, as WordPress does; the answer has its new status. A `PostDate` without a date, `PostDate.none()`, leaves the
+  and a save without the `date` and the `status` publishes the post, as WordPress does; the answer has its new status. In the same way such a save takes a published post whose date is
+  still to come off the site until that date. A `PostDate` without a date, `PostDate.none()`, leaves the
   date of a post as it is, as a null does; there is no way to take a date away.
 - **The other way round does not compile.** A `PostDate` is not a `String`, so
   `PostDate.site(post.date)` is an error, and so is `date: "2027-01-05T09:00"` (`WPHX7922`). `wphx`
   adds the form to write. A date inside a text, such as `'On ${post.date}'`, is an error too:
-  write `'On ${post.date.formatDate()}'`. (`Std.string(post.date)` compiles, and gives the text in UTC.)
+  write `'On ${post.date.formatDate()}'`. In markup it is [`WPHX7705`](#wphx7705).
+  (`Std.string(post.date)` and `trace` take any value, and give the text in UTC.)
 - **No date is neither before nor after another.** `<`, `>`, `<=` and `>=` are false when
   one of the two is no date, `isFuture()` is false, and the formats are `""`. The operators work in
   plugin code, not in markup.

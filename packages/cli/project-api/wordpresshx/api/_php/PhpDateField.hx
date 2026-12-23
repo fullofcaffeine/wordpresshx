@@ -38,7 +38,8 @@ final class PhpDateField extends PhpPostField {
 	}
 
 	override public function wrong(write:PostWrite):Null<PostRefusal> {
-		kept = isKept(write);
+		// Zeros in the column would be no date again when the post becomes a draft.
+		kept = isKept(write) && PhpPosts.text(Native.get_post_field("post_date_gmt", write.postId, "raw")) == PhpPostDates.column(date);
 		return if (!date.isSet()) InvalidDate; else if (write.status == Future && !date.isFuture()) DatePassed; else if (write.status == Publish
 			&& date.isFuture()) DateAhead; else null;
 	}

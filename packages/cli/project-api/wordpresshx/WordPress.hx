@@ -11544,6 +11544,14 @@ final class WordPress {
 		});
 	}
 
+	static function isPostDate(type:Type):Bool {
+		return switch Context.follow(type) {
+			case TAbstract(_.get() => {module: POST_DATE}, _): true;
+			case TAbstract(_.get() => {pack: [], name: "Null"}, [inner]): isPostDate(inner);
+			case _: false;
+		};
+	}
+
 	static function classBodies(owner:ClassType):Array<TypedExpr> {
 		final fields = owner.fields.get().concat(owner.statics.get());
 		if (owner.constructor != null) {
@@ -11631,6 +11639,12 @@ final class WordPress {
 						usedPath, expression.pos);
 				}
 			}
+		}
+		switch expression.expr {
+			// In other code, the operators of `PostDate` refuse this; reflaxe.php compiles it without them.
+			case TBinop(OpAdd | OpAssignOp(OpAdd), left, right) if (isPostDate(left.t) || isPostDate(right.t)):
+				PluginErrors.DateInMarkupText.fatal("`" + ownerPath + "` has a `PostDate` in a text, which would show the date in UTC", expression.pos);
+			case _:
 		}
 		TypedExprTools.iter(expression, inner -> rejectApiUse(markupPackage, ownerPath, inner, project, reached));
 	}

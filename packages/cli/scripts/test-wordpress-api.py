@@ -132,6 +132,11 @@ MARKUP_CASES: dict[str, tuple[int, str]] = {
         "line 9 of `acme.site.Finisher`, but code in the markup package only renders the values it is given. Fix: Move the "
         "write out of the code that markup calls, to the action of a form, a write route or a hook callback.",
     ),
+    "DateLine": (
+        8,
+        "WPHX7705: `acme.site.markup.DateLine` has a `PostDate` in a text, which would show the date in UTC. Fix: Let the loader "
+        "give the markup a text of the date, such as a field `day: post.date.formatDate()` in the record that it returns.",
+    ),
     "SaveTask": (
         10,
         "WPHX7704: `acme.site.markup.SaveTask` writes to WordPress with `Posts`, but code in the markup package only "
@@ -850,7 +855,7 @@ def check_markup_refusal(module: str, line: int, message: str) -> None:
     # and reflaxe.php's own define, under which `php` is not defined.
     result = haxe(
         "-cp", str(API), "-cp", "markup", "--no-output",
-        "-D", "reflaxe_php",
+        "-D", "reflaxe_php", "-D", "reflaxe",
         "-D", f"reflaxe_php_source_root={FIXTURES / 'markup'}",
         "--macro", 'wordpresshx.WordPress.rejectApiInMarkup("acme.site.markup")',
         f"acme.site.markup.{module}",

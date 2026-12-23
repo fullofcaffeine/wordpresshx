@@ -109,6 +109,8 @@ final class PostFields {
 		updated("scheduled again, without a date in UTC", Posts.updateWithoutPermissionCheck(task(54), {title: "Zeros", status: later()}));
 		dated(54, "future", "2999-01-05 03:00:00", NO_DATE);
 		updated("its own date again, without one in UTC", Posts.update(task(54), {title: "Same zeros", date: PostDate.gmt("2999-01-05 09:00")}));
+		dated(54, "private", "2001-01-05 03:00:00", NO_DATE);
+		updated("a draft again, with its date", Posts.updateWithoutPermissionCheck(task(54), {status: Draft, date: PostDate.gmt("2001-01-05 09:00")}));
 		dated(54, "pending", "2001-01-05 03:00:00", NO_DATE);
 		final pending = Posts.findWithoutPermissionCheck(Task, 54);
 		Sys.println("a pending post without a date: " + (pending != null && !pending.date.isSet()));

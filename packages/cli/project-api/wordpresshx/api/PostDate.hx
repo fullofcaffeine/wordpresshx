@@ -170,13 +170,16 @@ abstract PostDate(String) {
 		return ordered(right, left, true);
 	}
 
-	/* In a text, such as `'On ${post.date}'`, it would be the UTC text. So the result is no `String`, which is a compile error. */
+	/*
+		In a text, such as `'On ${post.date}'`, it would be the UTC text. So the result is no `String`, which is a
+		compile error. `trace` and others that take any value print it.
+	 */
 	@:op(A + B) static function joinedAfter(text:String, date:PostDate):PostDateInText {
-		throw new haxe.exceptions.NotImplementedException("a PostDate in a text");
+		return new PostDateInText(text + date.gmtText());
 	}
 
 	@:op(A + B) static function joinedBefore(date:PostDate, text:String):PostDateInText {
-		throw new haxe.exceptions.NotImplementedException("a PostDate in a text");
+		return new PostDateInText(date.gmtText() + text);
 	}
 
 	static function ordered(first:PostDate, second:PostDate, orEqual:Bool):Bool {
@@ -208,13 +211,21 @@ abstract PostDate(String) {
 
 #if !reflaxe
 /** What a `PostDate` in a text gives, which nothing takes: write `formatDate()`, `siteText()` or `gmtText()` of the date in the text. */
-private abstract PostDateInText(PostDate) {
+private abstract PostDateInText(String) {
+	public function new(text:String) {
+		this = text;
+	}
+
+	function text():String {
+		return this;
+	}
+
 	@:op(A + B) static function before<T>(text:PostDateInText, other:T):PostDateInText {
-		return text;
+		return new PostDateInText(text.text() + Std.string(other));
 	}
 
 	@:op(A + B) static function after(other:String, text:PostDateInText):PostDateInText {
-		return text;
+		return new PostDateInText(other + text.text());
 	}
 }
 #end

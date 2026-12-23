@@ -404,6 +404,12 @@ function wp_date($format, $timestamp)
     return '' === $format ? false : gmdate($format, $timestamp - 6 * 3600);
 }
 
+function get_post_field($field, $post, $context)
+{
+    wordpresshx_record('get_post_field', array($field, $post, $context));
+    return (string) ($GLOBALS['wordpresshx_posts'][$post]->{$field} ?? '');
+}
+
 function get_the_terms($post, $taxonomy)
 {
     wordpresshx_record('get_the_terms', array($post, $taxonomy));

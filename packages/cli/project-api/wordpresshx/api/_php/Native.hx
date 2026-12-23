@@ -247,6 +247,9 @@ extern class Native {
 	/** `get_metadata_raw`: the stored value of one key of an object, without the registered default; null when there is none. */
 	static function get_metadata_raw(metaType:String, objectId:Int, key:String, single:Bool):NativeValue;
 
+	/** `get_post_field`: one column of a post, `""` when there is no post. */
+	static function get_post_field(field:String, id:Int, context:String):NativeValue;
+
 	/** `get_permalink`: the post's URL, or false. */
 	static function get_permalink(id:Int):NativeValue;
 
