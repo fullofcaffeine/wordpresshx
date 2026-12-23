@@ -112,6 +112,17 @@ All notable project changes will be recorded here once versioning policy is acce
   no cron job ran, is `Refused(DatePassed)`. Before, WordPress published the post and the
   answer was `Updated`. In the same way, `{status: Publish}` for a published post whose date is
   still to come is `Refused(DateAhead)`; before, WordPress took the post off the site.
+- **Breaking:** a value that can be null, in a place that takes none, is a compile error in
+  the source roots of a project: `wphx` turns on Haxe's null safety there. Before, one post with a
+  password, or one missing value of any other type, in one record of a loader left the whole
+  block empty for every visitor, without a message unless `WP_DEBUG` was on. Write what to use then:
+
+  | Before | After |
+  | --- | --- |
+  | `content: Posts.renderedContent(post)` | `content: Posts.renderedContent(post) ?? Posts.noContent()` |
+  | `Posts.find(Post, id).title` | `Posts.find(Post, id)?.title ?? ""`, or test for null first |
+
+  `@:nullSafety(Off)` before a class or a function turns the check off there.
 - `Posts.renderedContent` renders at most two posts inside each other. Ten posts
   that each show all ten took almost a million renderings before.
 - A plugin or theme loads each PHP class of its server HXX when a request first

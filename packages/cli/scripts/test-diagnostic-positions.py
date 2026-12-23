@@ -498,6 +498,32 @@ class Checks:
                 [f"{site}:11:{start}: wphx WPHX2002 [{STAGE}]: {message}", "  fix: " + form],
                 expected_remediations=[form],
             )
+        # Haxe takes a value that can be null where the type has none; the typing compile does not (`requireNullSafety`). Line 11 is
+        # "\t\treturn READ;". A null in a loader's record would print an empty block, and one in a route's answer a 500.
+        null_form = "This value can be null. Say what to use then, such as `value ?? \"\"`, or test it first: `if (value == null) return ...;`."
+        content_form = (
+            "`Posts.renderedContent` is null for a post that this visitor may not see, such as one with a password. Write "
+            "`Posts.renderedContent(post) ?? Posts.noContent()` to show the post without its content, or leave the post out."
+        )
+        nullable = (
+            ("a field of a post that is not there", "String", "Posts.find(Post, id).title", (10, 36), 'Cannot access "title" of a nullable value.', null_form),
+            ("a text that can be null", "String", "Posts.storedContent(Posts.find(Post, id))", (3, 51), "Cannot return nullable value of Null<String> as String", null_form),
+            (
+                "a record with content that can be null", "{final content:RenderedContent;}", "{content: Posts.renderedContent(Posts.find(Post, id))}", (3, 64),
+                "Cannot return nullable value of { content : Null<wordpresshx.api.RenderedContent> } as { content : wordpresshx.api.RenderedContent }",
+                content_form,
+            ),
+        )  # fmt: skip
+        for name, result, read, (start, end), message, form in nullable:
+            self.case(
+                name,
+                self.plugin,
+                site,
+                DATE_TEXT.replace("READ", read).replace(":String", f":{result}").replace("RenderedContent;}", "wordpresshx.api.RenderedContent;}"),
+                {"path": site, "origin": "project", "line": 11, "column": start, "endLine": 11, "endColumn": end},
+                [f"{site}:11:{start}: wphx WPHX2002 [{STAGE}]: Null safety: {message}", "  fix: " + form],
+                expected_remediations=[form],
+            )
         # `Posts.list` counts nothing, so a use of its total does not compile; line 11 is "\t\treturn Posts.list(Post).total;".
         list_form = (
             "An array of posts, as `Posts.list` gives it, holds the posts themselves: remove `.posts`. `Posts.listWithTotal` counts all "

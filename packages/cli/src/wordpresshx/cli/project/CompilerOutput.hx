@@ -21,6 +21,14 @@ class CompilerOutput {
 	/** The error of an array of posts, as `Posts.list` gives it, that is used as a `PostList`. */
 	static final LIST_FIELD = ~/Array<wordpresshx\.api\.Post(Of<[^\n]*>)?> (has no field (posts|total|pages)\b|should be wordpresshx\.api\.PostList)/;
 
+	/** How Haxe starts each error of its null safety check, which `WordPress.requireNullSafety` turns on. */
+	static inline final NULL_SAFETY = " : Null safety: ";
+
+	static inline final NULL_FIX = "This value can be null. Say what to use then, such as `value ?? \"\"`, or test it first: `if (value == null) return ...;`.";
+
+	static inline final NULL_CONTENT_FIX = "`Posts.renderedContent` is null for a post that this visitor may not see, such as one with a password. "
+		+ "Write `Posts.renderedContent(post) ?? Posts.noContent()` to show the post without its content, or leave the post out.";
+
 	public static function paths(context:ProjectContext, roots:Array<NamedRoot>):MachinePaths {
 		return new MachinePaths(context.bootstrap.root, context.bootstrap.stateRoot, roots);
 	}
@@ -84,6 +92,9 @@ class CompilerOutput {
 		}
 		if (text.indexOf("wordpresshx.api.PostQuery") >= 0) {
 			return "Remove `PostQuery`: `Posts.list(Post, {status: Draft, perPage: 5})` takes the options that `Posts.query` took.";
+		}
+		if (text.indexOf(NULL_SAFETY) >= 0) {
+			return text.indexOf("Null<wordpresshx.api.RenderedContent>") >= 0 ? NULL_CONTENT_FIX : NULL_FIX;
 		}
 		final any = "Fix the reported Haxe source error and rerun the command.";
 		return text.indexOf("Not enough arguments") >= 0 ? any

@@ -266,7 +266,9 @@ class PluginMacroRuntime {
 			"-D",
 			"wordpress-hx-asset-roots=" + invocation.assetRoots.join(","),
 			"--macro",
-			"wordpresshx.WordPress.retypeProjectSources()"
+			"wordpresshx.WordPress.retypeProjectSources()",
+			"--macro",
+			"wordpresshx.WordPress.requireNullSafety()"
 		].concat(testRoots);
 	}
 

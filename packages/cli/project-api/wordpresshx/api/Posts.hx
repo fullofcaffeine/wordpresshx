@@ -264,8 +264,7 @@ final class Posts {
 
 		In a loader's record, write
 		`Posts.renderedContent(recipe) ?? Posts.noContent()`, or leave such a
-		post out of the list. The compiler does not ask for it, but one null
-		makes the whole block print nothing.
+		post out of the list. Without one of them the record is a compile error.
 
 		Rendering runs every block of the post, so do it for the posts that
 		you show, not for each post of a long list.

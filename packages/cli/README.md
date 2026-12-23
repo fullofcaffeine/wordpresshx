@@ -2770,8 +2770,9 @@ that does not match its declared type at any depth, such as null from a
 handler that does not return `Null<Record>`, answers 500. Every array, the
 handler's own result included, is read through one private adapter method,
 `haxe_items`, which returns the items of an `Array_hx` and null for any other
-value. So a handler that returns null for an `Array<T>`, which Haxe allows
-without null safety, answers 500 from the adapter's own check. The private
+value. So a handler that returns null for an `Array<T>`, where
+[the compiler could not see it](#values-that-can-be-null), answers 500 from the
+adapter's own check. The private
 compile also checks that each handler returns the answer type the plan
 records, so a project macro that rewrites a planned answer fails the
 build. An enum abstract's value must be one of its constants, compared
@@ -4697,8 +4698,8 @@ rebuilds the private runtime's value as plain PHP, field by field and item
 by item, as the REST adapter rebuilds an answer: only the declared fields are
 copied, and every value must be a string, an int in Haxe's 32-bit range, a
 bool, or one of an enum abstract's constants. When a value does not match,
-for example `null` from a loader that returns an `Array` without null
-safety, the block renders nothing (the page prints no intro and still prints
+such as a `null` that [the compiler could not see](#values-that-can-be-null),
+the block renders nothing (the page prints no intro and still prints
 its form), and the adapter reports it through `_doing_it_wrong()`, which
 WordPress shows when `WP_DEBUG` is on. It prints no HTML comment. An
 exception that a loader throws is not caught, as for hook callbacks and
@@ -4741,6 +4742,44 @@ Not yet: a loader cannot read the block's context (such as the current post
 id) or inner blocks, its results are not cached, a block or intro has one
 loader, and a result cannot hold a link (`ValidatedUrl`) or other rich HTML
 than a post's content (`KsesHtml`), which would need run-time checks in the adapter.
+
+### Values that can be null
+
+Many reads give `Null<T>`: `Posts.find`, `Posts.renderedContent`, `Terms.forPost`,
+`Std.parseInt`, a `Map`. Haxe itself lets such a value stand where a `T` is asked for,
+and a null would then reach WordPress: one in one record of a loader left the
+whole block empty, for every visitor, and one in a route's answer gave a 500. So
+`wphx` compiles the code in the source roots of the project with Haxe's
+[null safety](https://haxe.org/manual/cr-null-safety.html), and the place is a compile error:
+
+```haxe
+{title: recipe.title, content: Posts.renderedContent(recipe)}                         // error
+{title: recipe.title, content: Posts.renderedContent(recipe) ?? Posts.noContent()}
+
+Posts.find(Recipe, id).title                                                          // error
+Posts.find(Recipe, id)?.title ?? ""
+
+final recipe = Posts.find(Recipe, id);
+if (recipe == null) {
+    return null; // a route then answers 404
+}
+return {title: recipe.title};
+```
+
+- The rule is the same for every type and every function of the code that runs on the server,
+  not only for loaders. The project's tests are not checked, because a null fails there by
+  itself, and neither is the editor package.
+- Haxe follows a test for null of a local variable and of a `final` field. It does not know
+  that `map.exists(key)` makes `map[key]` safe: write `map[key] ?? ""`.
+- `@:nullSafety(Off)` before a class or a function turns the check off there, for code that
+  Haxe judges wrongly.
+- Some nulls have no type that shows them: an item after the end of an array,
+  such as `posts[9]`, and a value from PHP through an extern of your own that does not
+  say `Null`. Such a null still leaves the block empty, and the adapter reports it when
+  `WP_DEBUG` is on.
+
+Checked by `scripts/test-diagnostic-positions.py`: the error and the fix for a field
+of a post that is not there, a text and a record with a post's content.
 
 ## Server HXX in the markup package
 
@@ -7589,9 +7628,11 @@ public static function render(block:RecipesBlock, recipes:Array<Shown>):ServerMa
   gets null inside itself. So a cookbook can show its recipes, but not the recipes that a
   recipe shows. Without this limit, one of ten posts that each show all ten would
   take almost a million renderings; now it takes ten.
-- **Write the `?? Posts.noContent()`.** The compiler does not ask for it, but a null in
-  one record, such as for one post with a password, makes the whole block print
-  nothing. `Posts.noContent()` is content that prints nothing.
+- **Say what to show without the content**, as for every
+  [value that can be null](#values-that-can-be-null). `Posts.renderedContent(recipe)`
+  alone in the record is a compile error, and the message shows the
+  `?? Posts.noContent()`, which is content that prints nothing. The post then shows with
+  its title only. To leave the post out instead, test for null and do not add its record.
 
 Checked in WordPress 7.0 by `scripts/scaffold/plugin-content-reads.py`, a part of
 `test-plugin-content.py`: the import above, run twice and again after an editor

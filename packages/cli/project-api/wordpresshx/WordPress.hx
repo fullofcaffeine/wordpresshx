@@ -12833,6 +12833,32 @@ final class WordPress {
 	}
 
 	/**
+		Turn on Haxe's null safety (`Loose`) for every type in the project's
+		source roots, in the typing compile. Haxe itself lets a `Null<T>` stand
+		where a `T` is asked for, so one missing value in one record that a
+		loader returns, such as `Posts.renderedContent` of a post with a
+		password, left the whole block empty at run time, and one in a route's
+		answer gave a 500. Now that place is a compile error.
+
+		The tests are not checked: a null fails there by itself. A class with
+		its own `@:nullSafety` keeps it.
+	**/
+	public static function requireNullSafety():Void {
+		for (root in (Context.definedValue("wordpress-hx-source-roots") ?? "").split(",")) {
+			if (root.length == 0 || !FileSystem.exists(root) || !FileSystem.isDirectory(root)) {
+				continue;
+			}
+			final files:Array<String> = [];
+			collectModuleFiles(root, files);
+			final start = haxe.io.Path.addTrailingSlash(root).length;
+			for (file in files) {
+				final module = haxe.io.Path.withoutExtension(file.substr(start)).split("/").join(".");
+				Compiler.addGlobalMetadata(module, "@:nullSafety(Loose)");
+			}
+		}
+	}
+
+	/**
 		Make Haxe type these files again in this compile; in a compile without
 		a server this changes nothing. Each file is named as wphx wrote its
 		root on the class path and as an absolute and a resolved path (macOS
