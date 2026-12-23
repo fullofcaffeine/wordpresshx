@@ -73,6 +73,16 @@ final class Site {{
 }}
 """
 
+# toUpperCase becomes mb_convert_case, which only the mbstring extension has.
+LOUD_SOURCE = """package typed.shop.markup;
+
+final class Loud {
+\tpublic static function heading(text:String):ServerMarkup {
+\t\treturn <h2>{text.toUpperCase()}</h2>;
+\t}
+}
+"""
+
 # Stock callbacks (private runtime) next to the markup callback.
 MIXED_SITE_SOURCE = """package typed.news;
 
@@ -378,6 +388,20 @@ def fixture_classes(source: str) -> str:
     return source[source.index("final class Steps {") :].replace(printing, "")
 
 
+def check_mbstring(plugin: Path, quiet: Path) -> None:
+    """Only a plugin whose markup calls mb_convert_case starts through a file that checks for it."""
+    start = (plugin / "includes/runtime.php").read_text()
+    assert start.startswith(
+        "<?php\n\ndeclare(strict_types=1);\n\n"
+        "if ( ! defined( 'ABSPATH' ) ) {\n\treturn false;\n}\n"
+        "if ( ! function_exists( 'mb_convert_case' ) ) {\n"
+        "\t$runtime_requirement = 'Typed Shop (typed-shop) cannot run: it needs the PHP mbstring extension.';\n"
+    ) and start.endswith("\treturn false;\n}\nreturn true;\n"), start
+    assert "$runtime_status = require __DIR__ . '/runtime.php';" in (plugin / "includes/autoload.php").read_text()
+    for path in quiet.rglob("*.php"):
+        assert "mb_convert_case" not in path.read_text(), path
+
+
 def check_mixed(runtime: Runtime, project: Path) -> list[str]:
     """Stock callbacks keep the private runtime; the loader starts it, lists the markup classes, then loads the adapter."""
     site = project / "src/typed/news/Site.hx"
@@ -628,12 +652,14 @@ def run(shared_runtime: Path) -> dict[str, object]:
         assert output_snapshot(first) == before_replay, "restoring the markup-only plugin changed its output"
 
         shop = scaffold(runtime, evidence, "shop", "typed-shop", "typed.shop")
+        (shop / "src/typed/shop/markup/Loud.hx").write_text(LOUD_SOURCE)
         runtime.command(shop, "build")
         shop_plugin = shop / "build/wordpress/typed-shop"
         shop_badge = (shop_plugin / BADGE_PATH.replace("4_news", "4_shop")).read_text()
         assert shop_badge.startswith("<?php\n\ndeclare(strict_types=1);\n\nnamespace Typed\\Shop\\Markup;\n\n"), shop_badge
         # The same Haxe helper class, in each plugin's own namespace.
         assert (shop_plugin / HTML_PATH).read_text() == (plugin / HTML_PATH).read_text().replace("Typed\\News", "Typed\\Shop")
+        check_mbstring(shop_plugin, plugin)
 
         wordpress = subprocess.run(
             ["bash", str(ROOT / "scripts/scaffold/test-plugin-markup-wordpress.sh"), str(plugin), str(shop_plugin)],

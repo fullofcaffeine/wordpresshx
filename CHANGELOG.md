@@ -55,6 +55,9 @@ All notable project changes will be recorded here once versioning policy is acce
 - A plugin or theme loads each PHP class of its server HXX when a request first
   uses it, not on every request. A public page without the blocks of the
   example plugin Recipe Cards loads 12 of its PHP files; before, 16.
+- A theme, or a plugin with only blocks and markup, that uses `toUpperCase` or
+  `toLowerCase` says so on a site without PHP's mbstring extension. Before, the
+  first such call stopped the page with an error.
 
 ### Release status
 

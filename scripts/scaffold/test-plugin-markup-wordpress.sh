@@ -51,11 +51,12 @@ cleanup() {
   "${compose[@]}" down --volumes --remove-orphans >&2
 }
 
+php_options=(-d error_reporting=-1 -d display_errors=1)
 # PHP CLI prints fatal errors to stdout, so show the output when a request fails.
 wordpress_php() {
   local output status
   output="$("${compose[@]}" exec --no-TTY "${wordpress_service}" \
-    php -d error_reporting=-1 -d display_errors=1 /opt/wordpresshx/plugin-markup-wordpress.php "$@")" && status=0 || status=$?
+    php "${php_options[@]}" /opt/wordpresshx/plugin-markup-wordpress.php "$@")" && status=0 || status=$?
   if (( status != 0 )); then
     echo "plugin-markup-wordpress.php $* exited ${status}: ${output}" >&2
     return "${status}"
@@ -84,14 +85,18 @@ for index in 0 1; do
 done
 # Render after both plugins are active, so the request loads both, as on a real site.
 render_json="$(wordpress_php render)"
+# Since PHP 8.0 a disabled function is not defined at all, as without the extension.
+php_options+=(-d disable_functions=mb_convert_case)
+refused_json="$(wordpress_php without-mbstring)"
 
-python3 - "${install_json}" "${activations[0]}" "${activations[1]}" "${render_json}" <<'PY'
+python3 - "${install_json}" "${activations[0]}" "${activations[1]}" "${render_json}" "${refused_json}" <<'PY'
 import json
 import sys
 
 install = json.loads(sys.argv[1])
 activations = [json.loads(value) for value in sys.argv[2:4]]
 render = json.loads(sys.argv[4])
+refused = json.loads(sys.argv[5])
 
 if install != {"freshInstall": True, "installed": True, "seed": "sdk-090"}:
     raise SystemExit(f"unexpected clean install: {install!r}")
@@ -171,12 +176,20 @@ if render != expected:
         + "\nexpected:\n"
         + json.dumps(expected, indent=2, sort_keys=True)
     )
+# typed-shop's markup calls toUpperCase; typed-news's does not, so it runs.
+message = "Typed Shop (typed-shop) cannot run: it needs the PHP mbstring extension."
+notices = refused.pop("notices")
+if notices.count(message) != 1 or notices.count("notice-error") != 1:
+    raise SystemExit(f"unexpected admin notices without mbstring: {notices!r}")
+if refused != {"callbacks": {"news": 10, "shop": False}, "refusal": message, "shopActive": False}:
+    raise SystemExit(f"unexpected plugins without mbstring: {refused!r}")
 print(json.dumps({
     "check": "wordpresshx-plugin-markup-wordpress-v1",
     "plugins": ["typed-news", "typed-shop"],
     "coexistence": "both-active-shared-helper-in-each-namespace",
     "theTitle": "apply_filters-and-get_the_title-escaped",
     "positions": ["text", "attribute", "url"],
+    "withoutMbstring": "typed-shop-refused-typed-news-runs",
     "wordpress": "7.0",
     "outcome": "passed",
 }, sort_keys=True, separators=(",", ":")))

@@ -271,6 +271,7 @@ GATED_PHP = len([name for name in THEME_FILES if name.endswith(".php")]) - 1
 # The theme that the README's "Write a classic theme" commands make, written by hand from the scaffold.
 README_HEADING = "## Write a classic theme"
 README_SLUG = "quiet-notes"
+LOUD = "loud-press"
 README_MARKUP = "includes/markup/modules/5_quiet/5_notes/6_markup"
 README_THEME_FILES = [
     "comments.php",
@@ -526,9 +527,9 @@ class Site:
         self.inner = inner
         self.project = inner.compose[3]
 
-    def php(self, *arguments: str) -> dict[str, object]:
+    def php(self, *arguments: str, options: tuple[str, ...] = ()) -> dict[str, object]:
         """One mode of the probe, run as www-data, the web server's user, as the Appearance screens run."""
-        result = run([*self.inner.compose, "exec", "--no-TTY", "--user", "www-data", "wordpress-mysql", "php", "-d", "display_errors=1", PROBE, *arguments])
+        result = run([*self.inner.compose, "exec", "--no-TTY", "--user", "www-data", "wordpress-mysql", "php", "-d", "display_errors=1", *options, PROBE, *arguments])
         return json.loads(result.stdout)
 
     def get(self, path: str) -> tuple[int, dict[str, str], str]:
@@ -1362,6 +1363,40 @@ def check_readme_theme(site: Site, cli: list[str], scratch: Path, ids: dict[str,
     return {"commands": len([line for line in commands.splitlines() if line.strip()]), "pages": 4, "themeCheckRequired": len(required), "browser": accessibility["pages"]}
 
 
+def check_mbstring(site: Site, cli: list[str], scratch: Path) -> dict[str, object]:
+    """A theme whose markup calls toUpperCase runs with mbstring. Without it, a switch to the theme goes back to the theme
+    before it, and a site that lost the extension later answers a page with the reason."""
+    folder = scratch / "loud-theme"
+    folder.mkdir()
+    run([*cli, "new", "theme", LOUD, "--project", str(folder), "--json"])
+    project = folder / LOUD
+    footer = project / "src/loud/press/markup/SiteFooter.hx"
+    source = footer.read_text(encoding="utf-8")
+    require(source.count("<p>{site.name}</p>") == 1, "the scaffolded footer changed")
+    footer.write_text(source.replace("<p>{site.name}</p>", "<p>{site.name.toUpperCase()}</p>"), encoding="utf-8")
+    run([*cli, "build", "--project", str(project), "--json"])
+    site.inner.copy(project / "dist" / f"{LOUD}.zip", f"/tmp/{LOUD}.zip")
+    require(site.php("install", f"/tmp/{LOUD}.zip", "ziparchive")["result"] is True, f"{LOUD} did not install")
+    message = "Loud Press (loud-press) cannot run: it needs the PHP mbstring extension."
+    without = ("-d", "disable_functions=mb_convert_case")
+    # WordPress runs after_switch_theme on the request after the switch.
+    site.php("activate", LOUD)
+    switched = site.php("requirement", options=without)
+    notices = switched.pop("notices")
+    require(isinstance(notices, str) and notices.count(message) == 1, f"the admin notices without mbstring are {notices!r}")
+    require(switched == {"stylesheet": SLUG, "stopped": message, "status": 503}, f"a switch without mbstring gave {switched!r}")
+    site.php("activate", LOUD)
+    status, _, body = site.get("/")
+    require(status == 200 and "<p>WORDPRESSHX SDK HARNESS</p>" in body, f"{LOUD} with mbstring answered {status}:\n{body[-800:]}")
+    lost = site.php("requirement", options=without)
+    require(lost == {"stylesheet": LOUD, "notices": notices, "stopped": message, "status": 503}, f"a site that lost mbstring gave {lost!r}")
+    kept = site.php("requirement")
+    require(kept == {"stylesheet": LOUD, "notices": "", "stopped": None, "status": None}, f"{LOUD} with mbstring gave {kept!r}")
+    site.php("activate", SLUG)
+    require(site.php("delete", LOUD)["result"] is True, f"{LOUD} was not deleted")
+    return {"switchBack": True, "lostExtension": 503}
+
+
 def exercise(site: Site, archive: Path, scratch: Path, cli: list[str], project: Path) -> dict[str, object]:
     installed = site.inner.php("/opt/wordpresshx/install.php")
     require(installed == {"freshInstall": True, "installed": True, "seed": "sdk-090"}, f"unexpected install: {installed!r}")
@@ -1387,6 +1422,7 @@ def exercise(site: Site, archive: Path, scratch: Path, cli: list[str], project: 
     external = check_external(site, project, ids, links)
     external_source = check_external_source(cli, project)
     readme = check_readme_theme(site, cli, scratch, ids)
+    mbstring = check_mbstring(site, cli, scratch)
     site.php("activate", TWIN)
     deleted = site.php("delete", SLUG)
     require(deleted == {"result": True, "exists": False, "active": TWIN}, f"deleting the theme gave {deleted!r}")
@@ -1403,6 +1439,7 @@ def exercise(site: Site, archive: Path, scratch: Path, cli: list[str], project: 
         "urlRule": links_of_rule,
         "external": {**external_build, **external, **external_source},
         "readmeTheme": readme,
+        "withoutMbstring": mbstring,
         "deleted": True,
     }
 

@@ -8594,8 +8594,24 @@ characters with `preg_split('//u')`, and `substr` and the like use `mb_substr`
 and `mb_strlen`, which WordPress provides without mbstring too. Only
 `toUpperCase` and `toLowerCase` need the extension: they become
 `mb_convert_case`. A plugin with only blocks and a markup package has no
-private runtime and no check, so one that calls these two stops with an error
-on a site without mbstring. A theme has no check either.
+private runtime. When its markup calls one of these two, its
+`includes/runtime.php` checks for the extension, and without it the plugin
+does not start and gives the mbstring message in the same three places.
+
+A theme whose markup calls one of these two checks in `functions.php`. On a
+PHP without mbstring:
+
+- a switch to the theme goes back to the theme before it, if that is still
+  installed;
+- users who can switch themes see the message in an error notice on admin
+  screens. A theme writes nothing to the error log;
+- if the site lost the extension after the switch, each page answers with
+  status 503 and the message, also to visitors, because WordPress has no other
+  template for them. Feeds, REST and admin requests work.
+
+A theme or plugin whose markup calls neither has no check and needs no
+extension. `test-plugin-markup.py` and `test-theme.py` run both cases in
+WordPress 7.0 with `mb_convert_case` disabled.
 
 `scripts/scaffold/error_probe.py` (`check_requirements`) checks this in
 WordPress 7.0, in the private runtime lane of `test-plugin-production.py`,
