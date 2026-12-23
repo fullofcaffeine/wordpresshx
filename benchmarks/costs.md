@@ -30,11 +30,11 @@ machine, except that peak memory can differ by about 1 KiB.
 
 | Size, bytes | Haxe | Twin |
 | --- | ---: | ---: |
-| ZIP that a site owner uploads | 146,718 | 9,742 |
-| The same files in a compressed ZIP | 49,190 | 9,743 |
-| Installed | 137,432 | 17,471 |
-| PHP | 118,857 in 35 files | 14,854 in 11 files |
-| of it support code | 83,218 in 24 files | none |
+| ZIP that a site owner uploads | 147,913 | 9,768 |
+| The same files in a compressed ZIP | 49,443 | 9,769 |
+| Installed | 138,627 | 17,531 |
+| PHP | 120,052 in 35 files | 14,914 in 11 files |
+| of it support code | 84,077 in 24 files | none |
 | Editor JavaScript | 5,254 in 1 file | 1,506 in 2 files |
 | Editor JavaScript, gzipped | 1,667 | 891 |
 | JavaScript and CSS on public pages | none | none |
@@ -46,33 +46,33 @@ Haxe classes and the generated WordPress adapters are the rest.
 | Work of one request | Haxe | Twin |
 | --- | ---: | ---: |
 | **Public page without the plugin's blocks** | | |
-| The plugin's PHP files loaded | 16 (68,187 bytes) | 8 (12,004 bytes) |
+| The plugin's PHP files loaded | 16 (68,523 bytes) | 8 (12,064 bytes) |
 | The plugin's classes and functions | 9 and 0 | 0 and 18 |
 | Hook callbacks, WordPress's included | 871 | 867 |
 | Database queries | 34 | 34 |
 | Peak memory, KiB | 5,731 | 5,723 |
-| Peak memory without an opcode cache, KiB | 9,514 | 9,268 |
+| Peak memory without an opcode cache, KiB | 9,518 | 9,268 |
 | **Public page with both blocks** | | |
-| The plugin's PHP files loaded | 22 (96,154 bytes) | 10 (14,180 bytes) |
+| The plugin's PHP files loaded | 22 (97,349 bytes) | 10 (14,240 bytes) |
 | The plugin's classes and functions | 15 and 0 | 0 and 18 |
 | Hook callbacks, WordPress's included | 871 | 867 |
 | Database queries | 38 | 38 |
 | Peak memory, KiB | 5,731 | 5,723 |
-| Peak memory without an opcode cache, KiB | 9,514 | 9,268 |
+| Peak memory without an opcode cache, KiB | 9,518 | 9,268 |
 | **REST read (`/latest`)** | | |
-| The plugin's PHP files loaded | 22 (95,964 bytes) | 8 (12,004 bytes) |
+| The plugin's PHP files loaded | 22 (97,159 bytes) | 8 (12,064 bytes) |
 | The plugin's classes and functions | 15 and 0 | 0 and 18 |
 | Hook callbacks, WordPress's included | 886 | 882 |
 | Database queries | 13 | 13 |
 | Peak memory, KiB | 4,711 | 4,704 |
-| Peak memory without an opcode cache, KiB | 8,549 | 8,237 |
+| Peak memory without an opcode cache, KiB | 8,556 | 8,237 |
 | **Settings > Recipe Cards** | | |
-| The plugin's PHP files loaded | 15 (67,208 bytes) | 8 (12,004 bytes) |
+| The plugin's PHP files loaded | 15 (67,544 bytes) | 8 (12,064 bytes) |
 | The plugin's classes and functions | 8 and 0 | 0 and 18 |
 | Hook callbacks, WordPress's included | 1,021 | 1,021 |
 | Database queries | 29 | 29 |
-| Peak memory, KiB | 6,147 | 6,140 |
-| Peak memory without an opcode cache, KiB | 11,314 | 11,133 |
+| Peak memory, KiB | 6,147 | 6,139 |
+| Peak memory without an opcode cache, KiB | 11,318 | 11,133 |
 
 WordPress itself loads 482 PHP files and uses 5,699 KiB on the two public
 pages without either plugin (9,206 KiB without an opcode cache).
@@ -195,7 +195,7 @@ and names the files that make it up:
 
 | Number | Now | Limit | Why it matters |
 | --- | ---: | ---: | --- |
-| ZIP, bytes | 146,718 | 162,000 | each install and update downloads it |
+| ZIP, bytes | 147,913 | 162,000 | each install and update downloads it |
 | Editor script, gzipped bytes | 1,667 | 1,810 | each load of the block editor needs it |
 | PHP files loaded on a page without the blocks | 16 | 18 | every page of the site pays for them |
 | PHP files loaded on a page with the blocks | 22 | 25 | the same, where the plugin is used |

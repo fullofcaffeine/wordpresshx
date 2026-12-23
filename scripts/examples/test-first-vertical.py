@@ -432,7 +432,9 @@ TWIN_NOT_FOUND = {"code": "rest_post_invalid_id", "message": "Invalid post ID.",
 
 def post(post_id: int, post_type: str, status: str, title: str, slug: str) -> dict[str, object]:
     """A wordpresshx.api.Post as a route answers it: the enum abstracts type and status are their WordPress names."""
-    return {"id": post_id, "type": post_type, "status": status, "title": title, "slug": slug}
+    # get_permalink on a site with plain permalinks; a page has its own query variable.
+    link = f"http://{HOST}/?{'page_id' if post_type == 'page' else 'p'}={post_id}"
+    return {"id": post_id, "type": post_type, "status": status, "title": title, "slug": slug, "link": link}
 
 
 def check_wordpress_api(site: Site, sessions: dict[str | None, Session], not_found: dict[str, object]) -> dict[str, object]:

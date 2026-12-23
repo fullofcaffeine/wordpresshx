@@ -1928,6 +1928,7 @@ typedef LoadedCall = {
 	/** Its return type as written. */
 	final shown:String;
 
+	final type:Type;
 	final result:PluginResponse;
 	final loader:String->PluginLoader;
 }
@@ -3885,7 +3886,9 @@ final class WordPress {
 			PluginErrors.OptionalParameter.fail(role + " is optional, but what `" + loaded.display + "` returns is always passed", parameter.name, position);
 		}
 		final actual = loaderValue(parameter.t, role, callback, null, position, true);
-		if (RestRules.responseSignature(actual, false) != RestRules.responseSignature(loaded.result, false)) {
+		// The signature of a RenderedContent is that of a String, which markup would print escaped.
+		if (RestRules.responseSignature(actual, false) != RestRules.responseSignature(loaded.result, false)
+			|| renderedPlaces(loaded.type).join(" ") != renderedPlaces(parameter.t).join(" ")) {
 			PluginErrors.ParameterTypeDiffers.fail(role + " has type `" + PluginError.typeText(parameter.t) + "`, but `" + loaded.display + "` returns `"
 				+ loaded.shown + "`", parameter.name,
 				loaded.shown, position);
@@ -3956,6 +3959,7 @@ final class WordPress {
 		return {
 			display: method.display,
 			shown: PluginError.typeText(method.result),
+			type: method.result,
 			result: result,
 			loader: parameter -> {
 				className: method.className,
@@ -10213,6 +10217,22 @@ final class WordPress {
 		};
 	}
 
+	/** The type of `Posts.renderedContent`: text in a route's answer and in a loader's result. */
+	static inline final RENDERED_CONTENT = "wordpresshx.api.RenderedContent";
+
+	/** Where a loader's result, which `loaderValue` accepted, holds a `RenderedContent`: the names of the fields that lead to each. */
+	static function renderedPlaces(type:Type, place = "."):Array<String> {
+		return switch Context.follow(type) {
+			case TAbstract(_.get() => {module: RENDERED_CONTENT}, []): [place];
+			case TInst(_, [item]): renderedPlaces(item, place);
+			case TAnonymous(anonymous):
+				final fields = anonymous.get().fields.copy();
+				sortFields(fields);
+				Lambda.flatMap(fields, field -> renderedPlaces(field.type, place + field.name + "."));
+			case _: [];
+		};
+	}
+
 	/** The value types that a route's answer holds, for a fix. */
 	static inline final ANSWER_TYPES = "`String`, `Int`, `Bool`, an enum abstract over `String` or `Int`, a record or an `Array`";
 
@@ -10299,6 +10319,8 @@ final class WordPress {
 					case _:
 						ResponseIntEnum(enumConstants(enumType, constantInt, subject, position));
 				}
+			case TAbstract(_.get() => {module: RENDERED_CONTENT}, []) if (!body):
+				ResponseValue(HookString);
 			case TInst(reference, [item]) if (reference.get().pack.length == 0 && reference.get().name == "Array"):
 				ResponseList(responseType(item, role, handler, place == null ? "response item" : place + " item", position, body, null, stack));
 			case TAnonymous(anonymous):
@@ -10356,7 +10378,8 @@ final class WordPress {
 		with messages about markup. The result comes from the private runtime,
 		which stock Haxe compiles, where an unchecked conversion can turn any
 		String into any abstract over String. So no abstract other than an
-		enum abstract may be in it: markup trusts `ServerMarkup` as escaped
+		enum abstract and `RenderedContent`, which markup filters where it
+		writes it, may be in it: markup trusts `ServerMarkup` as escaped
 		HTML and `ValidatedUrl` as a checked URL, and would trust a loader's
 		value just as much. Untrusted text, such as a post title, reaches
 		markup as String, which server HXX escapes where it is written.
@@ -10428,6 +10451,9 @@ final class WordPress {
 					case _:
 						ResponseIntEnum(enumConstants(enumType, constantInt, subject, position));
 				}
+			// Safe from any loader: server HXX writes it through wp_kses_post.
+			case TAbstract(_.get() => {module: RENDERED_CONTENT}, []):
+				ResponseValue(HookString);
 			case TAbstract(reference, _) if (!reference.get().meta.has(":coreType")):
 				final abstractType = reference.get();
 				PluginErrors.TrustedTypeInLoaderResult.fail(subject + ", " + trustedReason(abstractType), PluginError.typeText(type),

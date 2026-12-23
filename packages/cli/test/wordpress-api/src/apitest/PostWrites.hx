@@ -121,7 +121,8 @@ final class PostWrites {
 			type: Harness.wordpresshx_type("api_test_task"),
 			status: Publish,
 			title: "",
-			slug: ""
+			slug: "",
+			link: ""
 		};
 		Sys.println("update a post whose type is no PostType: " + Posts.updateWithoutPermissionCheck(other, {title: "x"}).match(Refused));
 		Sys.println("create a page: " + Posts.createWithoutPermissionCheck(Page, {title: "About"}).match(Created({type: Page, title: "About"})));
@@ -162,7 +163,8 @@ final class PostWrites {
 			type: Post,
 			status: Publish,
 			title: "",
-			slug: ""
+			slug: "",
+			link: ""
 		};
 	}
 

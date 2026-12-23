@@ -3,6 +3,7 @@ package wordpresshx.api._php;
 #if php
 import php.NativeAssocArray;
 import php.NativeIndexedArray;
+import wordpresshx.api.RenderedContent;
 
 /**
 	A PHP value of unknown type, as a WordPress function or a public
@@ -142,6 +143,27 @@ extern class Native {
 
 	/** `is_object_in_taxonomy`: whether posts of the type have the taxonomy, which then is registered. */
 	static function is_object_in_taxonomy(postType:String, taxonomy:String):Bool;
+
+	/** `sanitize_title`: the text as `wp_insert_post` makes a slug of it. */
+	static function sanitize_title(title:String):NativeValue;
+
+	/** `sanitize_meta`: the value as WordPress would store it, after the sanitize callback of the key. It takes text without slashes. */
+	static function sanitize_meta(key:String, value:String, objectType:String, objectSubtype:String):NativeValue;
+
+	/** `post_password_required`: whether the visitor still has to give the password of the post; false for a post without one. */
+	static function post_password_required(postId:Int):Bool;
+
+	/** `setup_postdata`: sets what the template tags of the Loop read, from the post. */
+	static function setup_postdata(post:NativeValue):Bool;
+
+	/** `apply_filters` of a text. */
+	static function apply_filters(hook:String, value:String):NativeValue;
+
+	/** Text that the `the_content` filters gave, the same string: the one place that makes a `RenderedContent`. */
+	@:native("strval") static function renderedContent(html:String):RenderedContent;
+
+	/** `did_action`: how often the action has run. */
+	static function did_action(hook:String):Int;
 
 	/** `get_post_type_object`: the post type, or null. */
 	static function get_post_type_object(postType:String):NativeValue;

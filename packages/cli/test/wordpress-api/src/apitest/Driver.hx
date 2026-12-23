@@ -29,6 +29,7 @@ final class Driver {
 		Sys.println("description: " + SiteInfo.description());
 		Sys.println("heading: " + Site.heading());
 		Reads.run();
+		Contents.run();
 		Writes.run();
 		PostWrites.run();
 	}
@@ -38,6 +39,16 @@ final class Driver {
 	}
 
 	static function describe(post:Post):String {
-		return post.id + "|" + post.type.toString() + "|" + post.status.toString() + "|" + post.title + "|" + post.slug;
+		return post.id
+			+ "|"
+			+ post.type.toString()
+			+ "|"
+			+ post.status.toString()
+			+ "|"
+			+ post.title
+			+ "|"
+			+ post.slug
+			+ "|"
+			+ post.link;
 	}
 }

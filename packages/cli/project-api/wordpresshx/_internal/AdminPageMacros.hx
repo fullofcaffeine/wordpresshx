@@ -226,6 +226,7 @@ final class AdminPageMacros {
 			display: method.display,
 			shown: PluginError.typeText(method.result),
 			result: result,
+			type: method.result,
 			loader: parameter -> {
 				className: method.className,
 				methodName: method.methodName,

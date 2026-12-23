@@ -2467,6 +2467,14 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "`titles` has type `Array<String>`, but `negative.RenderLoadedTypeDiffers.posts` returns `Array<Post>`. "
         "Fix: Change the type of `titles` to `Array<Post>`.",
     ),
+    "RenderLoadedContentAsText": (
+        18,
+        "NegativeViews.loadedTitles",
+        "WPHX7036: `hook-tracer/card` render function `fixture.markup.NegativeViews.loadedTitles` parameter "
+        "`titles` has type `Array<String>`, but `negative.RenderLoadedContentAsText.contents` returns "
+        "`Array<RenderedContent>`. Fix: Change the type of `titles` to "
+        "`Array<RenderedContent>`.",
+    ),
     "RenderLoadedWithoutLoad": (
         16,
         "NegativeViews.loaded",
@@ -4741,7 +4749,7 @@ FIXTURE_DEFINES = {
         "-D",
         "wordpress-hx-block-renders=hook-tracer/card=fixture.markup.NegativeViews.loaded(card:negative.blocks.Card)",
         "-D",
-        'wordpress-hx-markup-loaded=block:hook-tracer/card=posts:Array<{id:Int,slug:String,status:String in ["publish"],title:String,type:String in ["post","page"]}>',
+        'wordpress-hx-markup-loaded=block:hook-tracer/card=posts:Array<{id:Int,link:String,slug:String,status:String in ["publish"],title:String,type:String in ["post","page"]}>',
         "--macro",
         "wordpresshx.WordPress.checkMarkupCallbacks()",
     ],
@@ -5453,7 +5461,7 @@ import wordpresshx.api.Post;
 import wordpresshx.api.PostOf;
 import wordpresshx.api.Posts;
 
-/** One mistake in a write of a post. */
+/** One mistake in a write or a read of a post. */
 final class Update {
 \tpublic static final definition = WordPress.plugin({
 \t\tpostTypes: [PostTypes.of(Task), PostTypes.of(Job)],
@@ -5725,6 +5733,90 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         '`terms: {taxonomy: Topic, slugs: ["news"]}`.',
         "return Posts.update(task, {terms: {taxonomy: Topic, slugs: []}}) == Refused;",
     ),
+    # The reads of one post by a key, and those that ask no permission.
+    "a find by nothing": (
+        "return Posts.findWithoutPermissionCheck(Task, {}) == null;",
+        "{}",
+        "WPHX7920: `Posts.findWithoutPermissionCheck` is given no key to find a post by. Fix: Write an id, or one key such as "
+        '`{meta: {due: ""}}`.',
+        'return Posts.findWithoutPermissionCheck(Task, {meta: {due: ""}}) == null;',
+    ),
+    "a find by two keys": (
+        'return Posts.find(Task, {slug: "a", meta: {due: ""}}) == null;',
+        '{slug: "a", meta: {due: ""}}',
+        "WPHX7920: `Posts.find` is given `slug` and `meta`, not one key to find a post by. Fix: Write an id, or one key such as "
+        '`{meta: {due: ""}}`.',
+        'return Posts.find(Task, {slug: "a"}) == null;',
+    ),
+    "a find by another field": (
+        'return Posts.find(Page, {title: "About"}) == null;',
+        '{title: "About"}',
+        "WPHX7920: `Posts.find` is given `title`, not one key to find a post by. Fix: Write an id, or one key such as "
+        '`{slug: "about"}`.',
+        'return Posts.find(Page, {slug: "about"}) == null;',
+    ),
+    "a find by a text": (
+        'return Posts.find(Page, "about") == null;',
+        '"about"',
+        "WPHX7920: `Posts.find` is given a text, not an id. Fix: Write an id, or one key such as "
+        '`{slug: "about"}`.',
+        'return Posts.find(Page, {slug: "about"}) == null;',
+    ),
+    "a find by null": (
+        "return Posts.find(Task, {meta: null}) == null;",
+        "null",
+        "WPHX7920: `Posts.find` is given no `meta`. Fix: Write an id, or one key such as "
+        '`{meta: {due: ""}}`.',
+        'return Posts.find(Task, {meta: {due: null}}) == null;',
+    ),
+    "a find by meta of a page": (
+        'return Posts.findWithoutPermissionCheck(Page, {meta: {due: ""}}) == null;',
+        '{due: ""}',
+        "WPHX7986: `Posts.findWithoutPermissionCheck` of `Page` sets `meta`, but `Page` has no post meta. Fix: Remove "
+        "`meta`.",
+        'return Posts.findWithoutPermissionCheck(Page, {slug: ""}) == null;',
+    ),
+    "a find by an unknown field": (
+        'return Posts.find(Task, {meta: {dew: ""}}) == null;',
+        '""',
+        "WPHX7984: `Posts.find` `meta` names `dew`, which the post type class `negative.content.Task` does not have. Fix: "
+        "Rename `dew` to `due` or `estimate`, or remove it.",
+        'return Posts.find(Task, {meta: {due: ""}}) == null;',
+    ),
+    "an unchecked list of any status": (
+        "return Posts.listWithoutPermissionCheck(Task).total == 0;",
+        "Posts.listWithoutPermissionCheck(Task)",
+        "WPHX7062: `Posts.listWithoutPermissionCheck` is called without a `status`. Fix: Complete the call, such as "
+        "`Posts.listWithoutPermissionCheck(Task, {status: Draft})`.",
+        "return Posts.listWithoutPermissionCheck(Task, {status: Draft}).total == 0;",
+    ),
+    "an unchecked list of the status null": (
+        "return Posts.listWithoutPermissionCheck(Task, {status: null, perPage: 5}).total == 0;",
+        "Posts.listWithoutPermissionCheck(Task, {status: null, perPage: 5})",
+        "WPHX7062: `Posts.listWithoutPermissionCheck` is called without a `status`. Fix: Complete the call, such as "
+        "`Posts.listWithoutPermissionCheck(Task, {status: Draft})`.",
+        "return Posts.listWithoutPermissionCheck(Task, {status: Private, perPage: 5}).total == 0;",
+    ),
+    "content by an id": (
+        "return Posts.storedContent(task.id) == null;",
+        "task.id",
+        "WPHX7993: `Posts.storedContent` post `task.id` has the type `Int`, not `PostOf<T>` or `Post`. Fix: Pass a "
+        "`Post`, or a `PostOf` of one post type class, such as the post that `Posts.find(Task, id)` returned.",
+        "return Posts.storedContent(task) == null;",
+    ),
+    # Rendered content written back would replace the blocks with their HTML; stored text is not HTML to print.
+    "rendered content written back": (
+        "return Posts.update(task, {content: Posts.renderedContent(task)}) == Refused;",
+        "Posts.renderedContent(task)",
+        "Null<wordpresshx.api.RenderedContent> should be Null<String>",
+        "return Posts.update(task, {content: Posts.storedContent(task)}) == Refused;",
+    ),
+    "stored content as rendered content": (
+        "final content:Null<wordpresshx.api.RenderedContent> = Posts.storedContent(task); return content == null;",
+        "final content:Null<wordpresshx.api.RenderedContent> = Posts.storedContent(task);",
+        "Null<String> should be Null<wordpresshx.api.RenderedContent>",
+        "final content:Null<wordpresshx.api.RenderedContent> = Posts.renderedContent(task); return content == null;",
+    ),
     "no meta field": (
         "return Posts.update(task, {meta: {}}) == Refused;",
         "{}",
@@ -5736,7 +5828,7 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
 
 
 def check_updates(scratch: Path) -> int:
-    """Each mistake of a write stops at its text, and the statement that its message leads to compiles."""
+    """Each mistake of a write or a read stops at its text, and the statement that its message leads to compiles."""
     root = scratch / "updates"
     (root / "src/negative").mkdir(parents=True)
     path = root / "src/negative/Update.hx"

@@ -1,0 +1,568 @@
+"""The reads of Posts for code without a user, and of a post's content, in WordPress 7.0; a part of test-plugin-content.py.
+
+A second Haxe-only plugin, on the same site, holds an import as a plugin author writes it, one route that gives every
+read of one post to whoever asks, one that appends to a post, and a settings page that prints rendered content. A route
+that a visitor calls runs without a user, as a cron job does. Every expected value is written by hand from the rules of
+WordPress 7.0: map_meta_cap for read_post and edit_post, post_password_required, and the REST posts controller's
+content.raw, content.rendered and protected.
+
+The checks:
+
+- the import runs twice: the first run creates each post as a draft, the second changes the same posts, also while another
+  plugin hides posts from queries and when the status of a post has changed;
+- each read of a draft, a pending, a scheduled, a private, a published, a password-protected and a trashed post, for an
+  editor, the author, another contributor, a subscriber and a visitor;
+- the stored content after an append keeps quotes, backslashes, block comments and escapes in them, byte for byte;
+- the rendered content is what core's REST API gives, also inside the content of another post, and ends when a post shows
+  itself; the settings page prints it as HTML, without what a post may not hold;
+- each protection, taken out of the compiled plugin, lets through what it stops (UNPROTECTED).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Callable
+from pathlib import Path
+
+SLUG = "recipe-box"
+ITEM = "recipe_box_item"
+
+SITE = """package recipe.box;
+
+import recipe.box.markup.Shelf;
+import wordpresshx.WordPress;
+
+/** Recipes that an import keeps up to date. */
+final class Site {
+	public static final definition = WordPress.plugin({
+		postTypes: [PostTypes.of(Item, {sanitize: {number: Items.cleanNumber}, auth: {number: ManageOptions}})],
+		settings: [SettingsPage.of(ShelfSettings, {intro: Shelf.intro, load: Items.shelf})],
+		routes: [
+			Rest.post("/import", Public, RecipeImport.run),
+			Rest.post("/items/{id}", Public, Items.read),
+			Rest.get("/rendered/{id}", Public, Items.rendered),
+			Rest.post("/append/{id}", Public, Items.append)
+		]
+	});
+}
+"""
+
+ITEM_SOURCE = """package recipe.box;
+
+/** A recipe, the post type `recipe_box_item`. */
+@:structInit final class Item {
+	/** The recipe's number in the file that the import reads. */
+	public final number = "";
+}
+"""
+
+IMPORT_SOURCE = """package recipe.box;
+
+import wordpresshx.api.Posts;
+
+/** One row of the file. */
+typedef Row = {
+	final number:String;
+	final title:String;
+	final text:String;
+}
+
+typedef Rows = {
+	final rows:Array<Row>;
+}
+
+typedef Imported = {
+	final created:Int;
+	final updated:Int;
+	final failed:Int;
+}
+
+/** The import, as a plugin author writes it for a cron job. */
+final class RecipeImport {
+	/** Each row changes the recipe that an earlier run made of it, or makes one. */
+	public static function run(body:Rows):Imported {
+		var created = 0;
+		var updated = 0;
+		var failed = 0;
+		for (row in body.rows) {
+			final known = Posts.findWithoutPermissionCheck(Item, {meta: {number: row.number}});
+			if (known == null) {
+				switch Posts.createWithoutPermissionCheck(Item, {title: row.title, content: row.text, meta: {number: row.number}}) {
+					case Created(_): created++;
+					case Refused | Failed(_): failed++;
+				}
+			} else {
+				switch Posts.updateWithoutPermissionCheck(known, {title: row.title, content: row.text}) {
+					case Updated(_): updated++;
+					case Refused | Failed: failed++;
+				}
+			}
+		}
+		return {created: created, updated: updated, failed: failed};
+	}
+}
+"""
+
+ITEMS_SOURCE = """package recipe.box;
+
+import wordpresshx.api.PostOf;
+import wordpresshx.api.Posts;
+import wordpresshx.api.RenderedContent;
+
+typedef Asked = {
+	final slug:String;
+	final number:String;
+}
+
+typedef Added = {
+	final text:String;
+}
+
+/** What each read gives for one recipe: its title or its content, `none` for null, and the number of drafts. */
+typedef Given = {
+	final find:String;
+	final findUnchecked:String;
+	final slug:String;
+	final slugUnchecked:String;
+	final number:String;
+	final numberUnchecked:String;
+	final drafts:Int;
+	final draftsUnchecked:Int;
+	final stored:String;
+	final storedUnchecked:String;
+	final rendered:String;
+	final link:String;
+	final page:String;
+}
+
+typedef Shown = {
+	final content:RenderedContent;
+}
+
+/** Reads of recipes for the user who sends the request. */
+final class Items {
+	public static function cleanNumber(value:String):String {
+		return StringTools.trim(value);
+	}
+
+	/** Every read of one recipe. */
+	public static function read(id:Int, body:Asked):Given {
+		// As code that kept the recipe from before: its content is asked for also when `find` gives none.
+		final kept:PostOf<Item> = {
+			id: id,
+			status: Publish,
+			title: "",
+			slug: "",
+			link: "",
+			dateGmt: "",
+			meta: {}
+		};
+		final found = Posts.findWithoutPermissionCheck(Item, id);
+		final page = Posts.find(Page, {slug: "sample-page"});
+		return {
+			find: title(Posts.find(Item, id)),
+			findUnchecked: title(found),
+			slug: title(Posts.find(Item, {slug: body.slug})),
+			slugUnchecked: title(Posts.findWithoutPermissionCheck(Item, {slug: body.slug})),
+			number: title(Posts.find(Item, {meta: {number: body.number}})),
+			numberUnchecked: title(Posts.findWithoutPermissionCheck(Item, {meta: {number: body.number}})),
+			drafts: Posts.list(Item, {status: Draft, meta: {number: body.number}}).total,
+			draftsUnchecked: Posts.listWithoutPermissionCheck(Item, {status: Draft, meta: {number: body.number}}).posts.length,
+			stored: Posts.storedContent(kept) ?? "none",
+			storedUnchecked: Posts.storedContentWithoutPermissionCheck(kept) ?? "none",
+			rendered: Posts.renderedContent(kept) == null ? "none" : "some",
+			link: found == null ? "" : found.link,
+			page: page == null ? "" : page.link
+		};
+	}
+
+	static function title(item:Null<PostOf<Item>>):String {
+		return item == null ? "none" : item.title;
+	}
+
+	public static function rendered(id:Int):Null<Shown> {
+		final content = Posts.renderedContent(Posts.find(Item, id));
+		return content == null ? null : {content: content};
+	}
+
+	/** Whether the text was added to the stored content of the recipe. */
+	public static function append(id:Int, body:Added):{final added:Bool;} {
+		final item = Posts.find(Item, id);
+		final text = Posts.storedContent(item);
+		return {added: text != null && Posts.update(item, {content: text + body.text}).match(Updated(_))};
+	}
+
+	/** The published recipes, for the settings page. */
+	public static function shelf():Array<Shelved> {
+		return [
+			for (item in Posts.list(Item, {search: "Shelf", order: Asc}).posts)
+				{title: item.title, content: Posts.renderedContent(item) ?? Posts.noContent()}
+		];
+	}
+}
+"""
+
+SHELVED_SOURCE = """package recipe.box;
+
+import wordpresshx.api.RenderedContent;
+
+/** One recipe as the settings page shows it. */
+typedef Shelved = {
+	final title:String;
+	final content:RenderedContent;
+}
+"""
+
+SETTINGS_SOURCE = """package recipe.box;
+
+@:structInit final class ShelfSettings {
+	public final heading = "Shelf";
+}
+"""
+
+SHELF_SOURCE = """package recipe.box.markup;
+
+import recipe.box.Shelved;
+import recipe.box.ShelfSettings;
+import wordpress.hx.hxx.ServerMarkup;
+
+/** The settings page's intro: the recipes with their rendered content. */
+final class Shelf {
+	public static function intro(settings:ShelfSettings, items:Array<Shelved>):ServerMarkup {
+		return <div id="shelf"><for {item in items}><section title={item.title}>{item.content}</section></for></div>;
+	}
+}
+"""
+
+SOURCES = {
+    "Site.hx": SITE,
+    "Item.hx": ITEM_SOURCE,
+    "RecipeImport.hx": IMPORT_SOURCE,
+    "Items.hx": ITEMS_SOURCE,
+    "Shelved.hx": SHELVED_SOURCE,
+    "ShelfSettings.hx": SETTINGS_SOURCE,
+    "markup/Shelf.hx": SHELF_SOURCE,
+}
+
+# Test harness only: a shortcode that shows a recipe inside the content of another, as a block that shows posts does, and
+# what other plugins do to the queries of a request that asks for it.
+MU_PLUGIN = """<?php
+foreach ( array( 'private/wordpresshx/runtime/wphx_internal/*/wordpresshx/api/_php/Php*.php', 'includes/markup/modules/*/*/*/*/*.php' ) as $files ) {
+	foreach ( glob( WP_PLUGIN_DIR . '/recipe-box/' . $files ) as $file ) {
+		function_exists( 'opcache_invalidate' ) && opcache_invalidate( $file, true );
+	}
+}
+add_shortcode(
+	'recipe',
+	static function ( $attributes ) {
+		static $depth = 0;
+		if ( $depth > 2 ) {
+			return 'too deep';
+		}
+		++$depth;
+		$answer = rest_do_request( new WP_REST_Request( 'GET', '/recipe-box/v1/rendered/' . $attributes['id'] ) )->get_data();
+		--$depth;
+		return '[' . trim( $answer['content'] ?? 'none' ) . '] in ' . get_the_ID() . ';';
+	}
+);
+switch ( $_SERVER['HTTP_X_LANE'] ?? '' ) {
+	case 'hides-posts':
+		// A plugin that shows each user only some posts, as one for several languages does.
+		add_filter( 'posts_where', static fn( $where ) => $where . ' AND 1 = 0' );
+		break;
+	case 'any-status':
+		// A plugin that shows its own statuses in every query.
+		add_action(
+			'pre_get_posts',
+			static function ( $query ) {
+				$query->set( 'post_status', array( 'publish', 'draft', 'private' ) );
+			}
+		);
+		break;
+	case 'no-condition':
+		// A plugin that writes its own conditions into every query.
+		add_action(
+			'pre_get_posts',
+			static function ( $query ) {
+				$query->set( 'meta_query', array() );
+			}
+		);
+		break;
+}
+"""
+
+
+def run(arguments: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(arguments, text=True, capture_output=True, check=True)
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise SystemExit(message)
+
+
+def build(runtime_root: Path, parent: Path) -> Path:
+    cli = ["node", str(runtime_root.resolve() / "index.js")]
+    run([*cli, "new", "plugin", SLUG, "--project", str(parent), "--json"])
+    project = parent / SLUG
+    for name, source in SOURCES.items():
+        (project / "src/recipe/box" / name).write_text(source, encoding="utf-8")
+    result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
+    require(result.returncode == 0, f"wphx build of {SLUG} failed ({result.returncode}):\n{result.stdout}\n{result.stderr}")
+    return project / "build/wordpress" / SLUG
+
+
+def without(site, plugin: Path, scratch: Path, file: str, check: str, weaker: str, times: int, use: Callable[[], object]) -> object:
+    """What `use` gives on the plugin with a copy of `file` without `check`."""
+    matching = list(plugin.rglob(file))
+    require(len(matching) == 1, f"the plugin has {len(matching)} files {file}")
+    copy = scratch / "weaker.php"
+    text, count = re.subn(check, lambda _match: weaker, matching[0].read_text(encoding="utf-8"))
+    require(count == times, f"{file} holds {check} {count} times")
+    copy.write_text(text, encoding="utf-8")
+    target = f"/var/www/html/wp-content/plugins/{plugin.name}/{matching[0].relative_to(plugin)}"
+    site.copy(copy, target)
+    try:
+        return use()
+    finally:
+        site.copy(matching[0], target)
+
+
+# A text with what a write or a print can lose or change: quotes, backslashes, a block comment with an escape in it (as the
+# editor stores a `--` or a quote in an attribute), and markup that a post may not hold unless an administrator wrote it.
+BLOCKS = (
+    '<!-- wp:recipe/step {"note":"a \\u002d\\u002d \\u0022b\\u0022 C:\\u005cnew"} -->\n'
+    "<p class=\"step\">Stir 'gently' \\ \"slowly\"</p>\n<!-- /wp:recipe/step -->"
+)
+# WordPress writes `\\` in a block comment as `\u005c` when it filters a post, so only an administrator's text keeps this one.
+OWN = '<!-- wp:recipe/note {"path":"C:\\\\new"} /-->'
+ADDED = '\n\n<!-- wp:paragraph -->\n<p>O\'Brien\\\'s "24\\" </p>\n<!-- /wp:paragraph -->'
+UNSAFE = '<iframe src="https://example.org"></iframe><script>alert(1)</script>'
+EMBED = "<p>Jam &amp; tea</p>" + UNSAFE
+PASSWORD = "open sesame"
+
+ROLES = ("editor", "writer", "other", "subscriber", None)
+# Who may read a post of each status, and who may read its stored content, by map_meta_cap in WordPress 7.0: the author is
+# `writer`, a contributor. Everybody reads a published post. The author reads their own post of any status; for a draft, a
+# pending and a scheduled post anyone else needs the right to edit it, for a private one read_private_posts. A contributor
+# may not edit their own post once it is published or scheduled.
+MAY = {
+    "draft": (("editor", "writer"), ("editor", "writer")),
+    "pending": (("editor", "writer"), ("editor", "writer")),
+    "future": (("editor", "writer"), ("editor",)),
+    "private": (("editor", "writer"), ("editor", "writer")),
+    "publish": (ROLES, ("editor",)),
+}
+
+READS = "PhpTypedReads.php"
+CONTENT = "PhpPostContent.php"
+
+
+def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]], rest, browser) -> dict[str, object]:
+    """Every check above; `rest` asks the REST API as a user, and `browser` is an administrator's."""
+    base_url = f"http://127.0.0.1:{site.port()}"
+    core = f"/wp/v2/{ITEM}"
+    admin = users["administrator"]
+
+    def ask(user: str | None, path: str, body: object = None, lane: str = "", method: str = "POST") -> object:
+        status, answer = rest(base_url, method, f"/{SLUG}/v1/{path}", user and users[user], body, lane)
+        require(status == 200, f"{path} answered {status}: {answer!r}")
+        return answer
+
+    def create(author: str = "administrator", **fields: object) -> int:
+        """A new recipe of `author`, with the fields that an administrator then gives it."""
+        status, created = rest(base_url, "POST", core, users[author], {"title": "new"})
+        require(status == 201, f"creating a recipe answered {status}: {created!r}")
+        status, saved = rest(base_url, "POST", f"{core}/{created['id']}", admin, fields)
+        require(status == 200, f"writing {fields!r} answered {status}: {saved!r}")
+        return created["id"]
+
+    def raw(post: int) -> str:
+        status, shown = rest(base_url, "GET", f"{core}/{post}?context=edit", admin)
+        require(status == 200, f"reading {post} answered {status}: {shown!r}")
+        return shown["content"]["raw"]
+
+    def recipes() -> dict[int, tuple[str, str, str, str]]:
+        """Every recipe that is there, with its number, status, title and content, as an administrator edits it."""
+        query = "?context=edit&per_page=100&status=publish,future,draft,pending,private"
+        status, listed = rest(base_url, "GET", core + query, admin)
+        require(status == 200, f"listing the recipes answered {status}: {listed!r}")
+        return {
+            row["id"]: (row["meta"]["_recipe_box_number"], row["status"], row["title"]["raw"], row["content"]["raw"]) for row in listed
+        }  # fmt: skip
+
+    def same(got: object, wanted: object, what: str) -> None:
+        require(got == wanted, f"{what}: {got!r}, not {wanted!r}")
+
+    # The import, twice. WordPress filters what nobody writes (wp_filter_post_kses), so its rows hold allowed markup.
+    rows = [{"number": number, "title": title, "text": BLOCKS} for number, title in (("A-17", "Soup"), ("a-17", "Bread"), ("0", "Stew"))]
+    done = lambda created, updated: {"created": created, "updated": updated, "failed": 0}  # noqa: E731
+    same(ask(None, "import", {"rows": rows}), done(3, 0), "the first import")
+    first = recipes()
+    same(sorted(first.values()), sorted((row["number"], "draft", row["title"], BLOCKS) for row in rows), "the imported recipes")
+    changed = [{**row, "title": row["title"] + " again", "number": f" {row['number']} "} for row in rows]
+    same(ask(None, "import", {"rows": changed}), done(0, 3), "the second import")
+    second = recipes()
+    same(sorted(second), sorted(first), "the recipes after the second import")
+    same(sorted(row[2] for row in second.values()), ["Bread again", "Soup again", "Stew again"], "the changed titles")
+    # An editor moved them on: the import finds them whatever their status, also when another plugin hides posts.
+    for post, status in zip(sorted(first), ("publish", "private", "pending")):
+        same(rest(base_url, "POST", f"{core}/{post}", admin, {"status": status})[0], 200, f"the status {status}")
+    same(ask(None, "import", {"rows": rows}, "hides-posts"), done(0, 3), "the import while a plugin hides posts")
+    same(sorted(recipes()), sorted(first), "the recipes after the third import")
+
+    # Each read of a post of each status, for each user.
+    posts = {}
+    asked = {}
+    for name in MAY:
+        fields = {"date": "2037-01-01T00:00:00"} if name == "future" else {}
+        posts[name] = create(
+            "writer", title=name, slug=f"recipe-{name}", status=name, content=f"text of {name}",
+            meta={"_recipe_box_number": f"n-{name}"}, **fields,
+        )  # fmt: skip
+        asked[name] = {"slug": f"recipe-{name}", "number": f"n-{name}"}
+    for name, (readers, editors) in MAY.items():
+        # Core gives a post that is not published the plain link, and a private one its own only to who may read it.
+        for role in ROLES:
+            plain = name in ("draft", "pending", "future") or (name == "private" and role not in readers)
+            reads = role in readers
+            same(
+                ask(role, f"items/{posts[name]}", asked[name]),
+                {
+                    "find": name if reads else "none", "slug": name if reads else "none", "number": name if reads else "none",
+                    "findUnchecked": name, "slugUnchecked": name, "numberUnchecked": name,
+                    "drafts": 1 if name == "draft" and reads else 0, "draftsUnchecked": 1 if name == "draft" else 0,
+                    "stored": f"text of {name}" if role in editors else "none", "storedUnchecked": f"text of {name}",
+                    "rendered": "some" if reads else "none",
+                    "link": f"http://wordpresshx.test/?post_type={ITEM}&p={posts[name]}" if plain else f"http://wordpresshx.test/item/recipe-{name}/",
+                    "page": "http://wordpresshx.test/sample-page/",
+                },
+                f"the reads of a {name} recipe for {role}",
+            )  # fmt: skip
+
+    # A post with a password: its title is public, its stored text is for its editors, and its rendered content for who gave
+    # the password, as in core's answer; an editor without it is no exception.
+    locked = create(title="Shelf locked", status="publish", password=PASSWORD, content="<p>the secret</p>", meta={"_recipe_box_number": "locked"})
+    status, shown = rest(base_url, "GET", f"{core}/{locked}", None)
+    same((status, shown["content"]), (200, {"rendered": "", "protected": True}), "core's answer for the password")
+    by_locked = {"slug": "shelf-locked", "number": "locked"}
+    for role in ROLES:
+        got = ask(role, f"items/{locked}", by_locked)
+        same(
+            (got["find"], got["stored"], got["storedUnchecked"], got["rendered"]),
+            ("Shelf locked", "<p>the secret</p>" if role == "editor" else "none", "<p>the secret</p>", "none"),
+            f"the reads of a recipe with a password for {role}",
+        )
+    data = urllib.parse.urlencode({"post_password": PASSWORD, "redirect_to": "http://wordpresshx.test/"}).encode()
+    request = urllib.request.Request(base_url + "/wp-login.php?action=postpass", data=data, method="POST")
+    try:
+        with urllib.request.build_opener(NoRedirect).open(request, timeout=30) as response:
+            raise SystemExit(f"the password form answered {response.status}")
+    except urllib.error.HTTPError as answer:
+        cookies = [value.partition(";")[0] for value in answer.headers.get_all("Set-Cookie", [])]
+    cookie = next((value for value in cookies if value.startswith("wp-postpass_")), None)
+    require(cookie is not None, f"the password form set the cookies {cookies!r}")
+    request = urllib.request.Request(f"{base_url}/?rest_route=/{SLUG}/v1/rendered/{locked}", headers={"Cookie": cookie})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        same(json.loads(response.read()), {"content": "<p>the secret</p>\n"}, "the content for a visitor with the password")
+
+    # Nothing in the trash, and nothing by an empty key, although a recipe stores an empty number.
+    trashed = create(title="gone", status="publish", content="gone", meta={"_recipe_box_number": "gone"})
+    same(rest(base_url, "DELETE", f"{core}/{trashed}", admin)[0], 200, "moving a recipe to the trash")
+    empty = create(title="No number", status="draft", meta={"_recipe_box_number": ""})
+    for post, body in ((trashed, {"slug": "gone", "number": "gone"}), (0, {"slug": "", "number": "  "})):
+        got = ask("editor", f"items/{post}", body)
+        found = {name: got[name] for name in ("find", "findUnchecked", "slug", "slugUnchecked", "number", "numberUnchecked", "stored", "storedUnchecked", "rendered")}
+        same(found, dict.fromkeys(found, "none"), f"the reads of {body}")
+
+    # An append reads the stored text and writes it back: nothing in it changes. Who may not edit the post gets none.
+    text = BLOCKS + OWN + EMBED
+    long = create("writer", title="Long", status="publish", content=text)
+    same(raw(long), text, "the text as core stores it")
+    for role, added in (("administrator", True), ("writer", False), (None, False)):
+        same(ask(role, f"append/{long}", {"text": ADDED}), {"added": added}, f"an append for {role}")
+    same(raw(long), text + ADDED, "the text after the append")
+    same(ask("writer", f"append/{posts['draft']}", {"text": ADDED}), {"added": True}, "an append to the user's own draft")
+    same(raw(posts["draft"]), "text of draft" + ADDED, "the draft after the append")
+
+    # The rendered content is core's, and the content of a post that shows another and itself ends.
+    status, shown = rest(base_url, "GET", f"{core}/{long}", None)
+    same(ask(None, f"rendered/{long}", method="GET"), {"content": shown["content"]["rendered"]}, "the rendered content beside core's")
+    inner = create(title="Inner", status="publish", content="inside")
+    outer = create(title="Outer", status="publish", content="")
+    codes = f'[recipe id="{inner}"][recipe id="{outer}"][recipe id="{posts["private"]}"][recipe id="{locked}"]'
+    same(rest(base_url, "POST", f"{core}/{outer}", admin, {"content": codes})[0], 200, "writing the shortcodes")
+    nested = f"<p>[<p>inside</p>] in {outer};[none] in {outer};[none] in {outer};[none] in {outer};</p>\n"
+    same(ask(None, f"rendered/{outer}", method="GET"), {"content": nested}, "a recipe that shows others and itself")
+
+    # The settings page prints the content as HTML through wp_kses_post, whoever wrote it, and the title as text.
+    create(title="Shelf <b>open</b>", status="publish", content=EMBED)
+
+    def shelf() -> str:
+        status, _location, html = browser.request("GET", f"/wp-admin/options-general.php?page={SLUG}")
+        printed = re.search('<div id="shelf">(.*?)</div>', html, re.DOTALL)
+        require(status == 200 and printed is not None, f"the settings page answered {status} without the shelf")
+        return printed.group(1)
+
+    printed = '<section title="Shelf locked"></section><section title="Shelf &lt;b&gt;open&lt;/b&gt;"><p>Jam &amp; tea</p>\n<p>{}</p>\n</section>'
+    same(shelf(), printed.format("alert(1)"), "the settings page")
+
+    # The list of drafts holds no private recipe, whatever another plugin made of the query.
+    got = ask(None, f"items/{posts['private']}", asked["private"], "any-status")
+    same(got["draftsUnchecked"], 0, "the drafts while a plugin changes the status of every query")
+
+    # Each protection, taken out of the compiled plugin, lets its case through.
+    def visitor(post: int, body: dict[str, str], *names: str, lane: str = "") -> Callable[[], object]:
+        return lambda: [ask(None, f"items/{post}", body, lane)[name] for name in names]
+
+    may_read = r'\\current_user_can\("read_post", \$post->id\)'
+    unprotected = (
+        ("read_post", READS, may_read, "true", visitor(posts["private"], asked["private"], "find", "slug", "number", "rendered"), ["private"] * 3 + ["some"]),
+        ("edit_post", CONTENT, r'\\current_user_can\("edit_post", \$postId\)', "true", visitor(locked, by_locked, "stored"), ["<p>the secret</p>"]),
+        ("the password", CONTENT, r"\\post_password_required\(\$postId\)", "false", visitor(locked, by_locked, "rendered"), ["some"]),
+        (
+            "a post inside itself", CONTENT, r"PhpPostContent::\$rendering->indexOf\(\$postId\) !== -1", "false",
+            lambda: "too deep" in ask(None, f"rendered/{outer}", method="GET")["content"], True,
+        ),
+        (
+            "the outer post", CONTENT, r'\$GLOBALS\["post"\] = \$outer;', "",
+            lambda: f"] in {inner};" in ask(None, f"rendered/{outer}", method="GET")["content"], True,
+        ),
+        (
+            "an empty key", READS, r'if \(\(\$slug === ""\) && [^{]*\{', "if (false) {",
+            visitor(0, {"slug": "", "number": ""}, "numberUnchecked"), ["No number"],
+        ),
+        (
+            "the status of an unchecked list", READS, r"\(\$post->status === \$status\)", "true",
+            visitor(posts["private"], asked["private"], "draftsUnchecked", lane="any-status"), [1],
+        ),
+        ("wp_kses_post", "*Shelf.php", r"\\wp_kses_post\( (\$item\['content'\]) \)", "$item['content']", shelf, printed.format(UNSAFE)),
+    )  # fmt: skip
+    for name, file, pattern, weaker, use, wanted in unprotected:
+        same(without(site, plugin, scratch, file, pattern, weaker, 1, use), wanted, f"without {name}")
+
+    # The two that keep the import from changing the wrong post, or from making each post again.
+    one = lambda number: {"rows": [{"number": number, "title": "Wrong", "text": ""}]}  # noqa: E731
+    same(ask(None, "import", one("B-1"), "no-condition"), done(1, 0), "a new row while a plugin changes every query")
+    holds = r"\$values->indexOf\(PhpTypedReads::scalar\([^;]*?\)\) >= 0"
+    wrong = without(site, plugin, scratch, READS, holds, "true", 1, lambda: ask(None, "import", one("B-2"), "no-condition"))
+    same(wrong, done(0, 1), "without the check of the post's own number")
+    filters = r'\$args\["suppress_filters"\] = \\boolval\(!\$checked\);'
+    again = without(site, plugin, scratch, READS, filters, "", 1, lambda: ask(None, "import", one("A-17"), "hides-posts"))
+    same(again, done(1, 0), "without suppress_filters")
+
+    # Without the slashes that WordPress takes away again, an append loses the backslashes.
+    without(site, plugin, scratch, "PhpTypedWrites.php", r"\\wp_slash\(\$content\)", "$content", 1, lambda: ask("administrator", f"append/{long}", {"text": ""}))
+    same(raw(long), (text + ADDED).replace("\\\\", "\0").replace("\\", "").replace("\0", "\\"), "the text after an unslashed append")
+    require(empty > 0, "no recipe without a number")
+    return {"statuses": list(MAY), "withoutProtection": [name for name, *_ in unprotected] + ["the post's own number", "suppress_filters", "wp_slash"]}
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_arguments):
+        return None

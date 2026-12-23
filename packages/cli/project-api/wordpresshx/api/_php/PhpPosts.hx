@@ -89,13 +89,25 @@ final class PhpPosts {
 		if (status != PostStatus.Publish && !Native.current_user_can("read_post", id)) {
 			return null;
 		}
+		return record(id, type, status, fields);
+	}
+
+	/** The `Post` of a post whose ID, type and status are narrowed, whoever may read it. */
+	public static function record(id:Int, type:PostType, status:PostStatus, fields:NativeAssocArray<NativeValue>):Post {
 		return {
 			id: id,
 			type: type,
 			status: status,
 			title: text(field(fields, "post_title")),
-			slug: text(field(fields, "post_name"))
+			slug: text(field(fields, "post_name")),
+			// WordPress makes its rewrite rules' object, which get_permalink of a page needs, right before this action.
+			link: Native.did_action("setup_theme") > 0 ? link(id) : ""
 		};
+	}
+
+	/** The post's URL, or `""` when WordPress gives none. */
+	public static function link(id:Int):String {
+		return text(Native.get_permalink(id));
 	}
 
 	/** The property, or null when the post has no such property set. */
@@ -103,7 +115,8 @@ final class PhpPosts {
 		return Native.array_key_exists(name, fields) ? fields[name] : null;
 	}
 
-	static function postType(value:NativeValue):Null<PostType> {
+	/** The type that `value` names, or null for any other. */
+	public static function postType(value:NativeValue):Null<PostType> {
 		return switch text(value) {
 			case "post": PostType.Post;
 			case "page": PostType.Page;
