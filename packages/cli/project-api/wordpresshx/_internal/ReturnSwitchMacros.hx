@@ -16,9 +16,8 @@ import haxe.macro.Type;
 	Refused | Failed: return ...; }` covers every constructor. Its PHP returns
 	from each branch of a chain of `if` and `else if` without a last `else`,
 	so PHPStan reports that the function can end without a value, and `wphx
-	build` would refuse ordinary Haxe. The compile that checks the plugin has
-	already refused a `switch` that leaves a case out and a function that does
-	not return a value on each way.
+	build` would refuse ordinary Haxe. A `switch` that leaves a value out stays
+	an error of Haxe.
 
 	A value outside the enum, which only PHP code or an extern can give,
 	matches no case. PHP then gives null from the end of the function, and so
