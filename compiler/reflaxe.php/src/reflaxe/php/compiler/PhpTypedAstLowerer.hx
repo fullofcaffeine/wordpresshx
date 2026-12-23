@@ -121,7 +121,8 @@ class PhpTypedAstLowerer {
 	// orderChanges fills it and writes the change as a statement of its own.
 	var changeValues:Map<Int, PhpExpr>;
 
-	// The number of elements of each Array<Int> local, by local id.
+	// The number of elements each Array<Int> local surely has, by local id, for
+	// one whose value is known. A push in a branch or a loop can only add to it.
 	var intArrayLengths:Map<Int, Int>;
 
 	// The local that takes results nothing uses, once the method has one (see unusedLocalName).
@@ -134,7 +135,7 @@ class PhpTypedAstLowerer {
 
 	// The declared return type of the method or closure whose body is being
 	// lowered. A return statement checks its value against it (see TReturn).
-	var functionReturnType:PhpHaxeType;
+	var functionReturn:Null<Type>;
 
 	// The class whose members are being lowered (classKey), whose own static
 	// methods its code calls through `self::` (see staticTarget).
@@ -161,7 +162,7 @@ class PhpTypedAstLowerer {
 		this.intArrayLengths = [];
 		this.unusedLocal = null;
 		this.statementIds = [];
-		this.functionReturnType = HaxeVoid;
+		this.functionReturn = null;
 		this.loweredClassKey = "";
 	}
 
@@ -553,12 +554,13 @@ class PhpTypedAstLowerer {
 		intArrayLengths = [];
 		unusedLocal = null;
 		collectLocals(functionData.expr);
-		functionReturnType = PhpHaxeTypes.classify(functionData.ret);
+		functionReturn = functionData.ret;
 		for (argument in functionData.args) {
 			requirePhpVariableName(argument.getName(), functionData.field.pos);
 			methodLocalNames.set(argument.getName(), true);
 			methodNames.set(argument.getName(), true);
 		}
+		PhpListSharing.check(functionData.expr);
 		final body = lowerStatementList(functionData.expr, true);
 		return new PhpMethod(memberVisibility, functionData.isStatic, false,
 			PhpIdentifier.named(isConstructor ? "__construct" : memberName(functionData.field)), signature.parameters, range(functionData.field.pos),
@@ -702,19 +704,67 @@ class PhpTypedAstLowerer {
 				PhpSemanticCapabilities.requireAdmitted(NullableStringReturn);
 				PhpNullableType(PhpStringType);
 			case HaxeIntArray | HaxeStringArray | HaxeOtherType:
-				Context.error("reflaxe.php supports only Void, Int, Bool, String, and Null<String> method returns in the admitted semantic slice, and "
-					+ memberName(functionData.field)
-					+ " returns "
-					+ TypeTools.toString(functionData.ret),
-					functionData.field.pos);
-				PhpVoidType;
+				PhpArrayType;
 		}
-		return lowerParameters(functionData, returnType);
+		return lowerParameters(functionData, returnType, returnType == PhpArrayType ? returnedArrayDoc(functionData) : null);
+	}
+
+	/** The PHPDoc type of the list or record a method returns; any other type is an error at the method. **/
+	static function returnedArrayDoc(functionData:ClassFuncData):PhpDocType {
+		final type = functionData.ret;
+		switch (PhpHaxeTypes.record(type)) {
+			case RejectedRecord(reason, field):
+				Context.error("reflaxe.php cannot return a record from " + memberName(functionData.field) + ": " + recordAdvice(reason),
+					field == null ? functionData.field.pos : field);
+			case NotRecord | Record(_):
+		}
+		final documented = arrayDoc(type);
+		if (documented == null) {
+			Context.error("reflaxe.php supports only Void, Int, Bool, String, Null<String>, Array<String>, Array<Int>, record, and Array<record> method returns, and "
+				+ memberName(functionData.field)
+				+ " returns "
+				+ TypeTools.toString(type),
+				functionData.field.pos);
+			return PhpDocType.mixed();
+		}
+		PhpSemanticCapabilities.requireAdmitted(PhpHaxeTypes.listElement(type) == null ? RecordReturn : ListReturn);
+		return documented;
+	}
+
+	/** Haxe gives a literal without a declared type fields that can change. **/
+	static function recordAdvice(reason:String):String {
+		return reason.indexOf(" is not final") == -1 ? reason : reason
+			+ "; a literal needs a declared type with final fields, such as typedef Card = {final title:String;} and final card:Card = {title: \"Soup\"};";
+	}
+
+	/** The PHPDoc type of a list of strings, numbers or records, or of a record; null for any other type. **/
+	static function arrayDoc(type:Type):Null<PhpDocType> {
+		final element = PhpHaxeTypes.listElement(type);
+		return switch (PhpHaxeTypes.classify(type)) {
+			case HaxeStringArray: PhpDocType.array(PhpDocType.integer(), PhpDocType.string());
+			case HaxeIntArray: PhpDocType.array(PhpDocType.integer(), PhpDocType.integer());
+			case _ if (element != null):
+				switch (PhpHaxeTypes.record(element)) {
+					case Record(fields): PhpDocType.array(PhpDocType.integer(), recordDocType(fields));
+					case RejectedRecord(_, _) | NotRecord: null;
+				}
+			case _:
+				switch (PhpHaxeTypes.record(type)) {
+					case Record(fields): recordDocType(fields);
+					case RejectedRecord(_, _) | NotRecord: null;
+				}
+		}
 	}
 
 	static inline final RECORD_SUMMARY = "Takes each record parameter as an array of its fields.";
 	static inline final RECORD_LIST_SUMMARY = "Takes each record parameter as an array of its fields, and each list of records as a list of such arrays.";
 	static inline final STRING_LIST_SUMMARY = "Takes each list of strings as an array.";
+	static inline final LIST_SUMMARY = "Takes each list as an array.";
+	static inline final RETURNED_RECORD_SUMMARY = "Returns a record as an array of its fields.";
+	static inline final RETURNED_LIST_SUMMARY = "Returns a list as an array.";
+	static inline final RETURNED_RECORD_DESCRIPTION = "The record.";
+	static inline final RETURNED_LIST_DESCRIPTION = "The list.";
+	static inline final INT_LIST_PARAMETER_DESCRIPTION = "Read-only list of numbers.";
 	static inline final STRING_LIST_PARAMETER_DESCRIPTION = "Read-only list of strings.";
 	static inline final RECORD_PARAMETER_DESCRIPTION = "Read-only record.";
 	static inline final RECORD_LIST_PARAMETER_DESCRIPTION = "Read-only list of records.";
@@ -725,23 +775,24 @@ class PhpTypedAstLowerer {
 		take the values, flags, counts, lists, and records it needs. A call
 		lowers each argument by its parameter's type (see lowerArguments).
 
-		Admitted code never changes an Array<String>: no push, pop, index
-		write, or other mutation of one is lowered. PHP passing the array by
-		value therefore behaves like Haxe sharing it.
+		A method never changes a list it takes, and nobody changes one that
+		was passed on and may still be in use elsewhere (see PhpListSharing).
+		PHP passing the array by value therefore behaves like Haxe sharing it.
 
 		A record (PhpHaxeTypes.record) is a PHP array with one entry per
 		field, keyed by the field's name. Its fields are final, and admitted
 		code neither assigns a field nor compares records, so PHP copying the
-		array is unobservable, as for Array<String>. PHP checks only `array`;
-		the method's PHPDoc gives each record parameter its array shape, such
+		array is unobservable. PHP checks only `array`;
+		the method's PHPDoc gives each record its array shape, such
 		as `array{count: int, title: string}`, and each Array<String>
-		parameter `array<int, string>`, so a static analyzer knows the keys
+		`array<int, string>`, so a static analyzer knows the keys
 		and the types of the values.
 	**/
-	function lowerParameters(functionData:ClassFuncData, returnType:PhpType):PhpLoweredSignature {
+	function lowerParameters(functionData:ClassFuncData, returnType:PhpType, returnDoc:Null<PhpDocType>):PhpLoweredSignature {
 		final parameterDocs:Array<PhpDocParameter> = [];
 		var takesRecord = false;
 		var takesList = false;
+		var takesNumbers = false;
 		final defaults = lowerDefaults(functionData);
 		final parameters = functionData.args.map(argument -> {
 			final name = argument.getName();
@@ -762,6 +813,11 @@ class PhpTypedAstLowerer {
 					parameterDocs.push(new PhpDocParameter(PhpIdentifier.named(name), PhpDocType.array(PhpDocType.integer(), PhpDocType.string()),
 						STRING_LIST_PARAMETER_DESCRIPTION));
 					PhpArrayType;
+				case HaxeIntArray:
+					takesNumbers = true;
+					parameterDocs.push(new PhpDocParameter(PhpIdentifier.named(name), PhpDocType.array(PhpDocType.integer(), PhpDocType.integer()),
+						INT_LIST_PARAMETER_DESCRIPTION));
+					PhpArrayType;
 				case HaxeOtherType if (PhpHaxeTypes.listElement(argument.type) != null):
 					final fields = requireRecordListParameter(functionData, name, argument.type);
 					takesList = true;
@@ -773,22 +829,37 @@ class PhpTypedAstLowerer {
 					takesRecord = true;
 					parameterDocs.push(new PhpDocParameter(PhpIdentifier.named(name), recordDocType(fields), RECORD_PARAMETER_DESCRIPTION));
 					PhpArrayType;
-				case HaxeVoid | HaxeIntArray:
+				case HaxeVoid:
 					rejectParameterType(functionData, name, argument.type);
 					PhpStringType;
 			};
 			return PhpParameter.named(PhpIdentifier.named(name), phpType, false, false, defaults[argument.index]);
 		});
+		final returnsList = PhpHaxeTypes.listElement(functionData.ret) != null;
+		final summary = if (takesList) {
+			RECORD_LIST_SUMMARY;
+		} else if (takesRecord) {
+			RECORD_SUMMARY;
+		} else if (takesNumbers) {
+			LIST_SUMMARY;
+		} else if (parameterDocs.length > 0) {
+			STRING_LIST_SUMMARY;
+		} else {
+			returnsList ? RETURNED_LIST_SUMMARY : RETURNED_RECORD_SUMMARY;
+		}
 		return {
 			parameters: parameters,
 			returnType: returnType,
-			documentation: parameterDocs.length == 0 ? null : new PhpMethodDoc(takesList ? RECORD_LIST_SUMMARY : takesRecord ? RECORD_SUMMARY : STRING_LIST_SUMMARY,
-				parameterDocs)
+			documentation: if (returnDoc != null) {
+				new PhpMethodDoc(summary, parameterDocs, returnDoc, returnsList ? RETURNED_LIST_DESCRIPTION : RETURNED_RECORD_DESCRIPTION);
+			} else {
+				parameterDocs.length == 0 ? null : new PhpMethodDoc(summary, parameterDocs);
+			}
 		};
 	}
 
 	static function rejectParameterType(functionData:ClassFuncData, name:String, type:Type):Void {
-		Context.error("reflaxe.php supports only String, Null<String>, Int, Bool, Array<String>, record, and Array<record> parameters, and "
+		Context.error("reflaxe.php supports only String, Null<String>, Int, Bool, Array<String>, Array<Int>, record, and Array<record> parameters, and "
 			+ name
 			+ " is "
 			+ TypeTools.toString(type),
@@ -957,12 +1028,9 @@ class PhpTypedAstLowerer {
 			case TBlock(expressions): inScope(() -> lowerBlock(expression, expressions, allowDirectArrayMutation));
 			case TCall(target, arguments):
 				inHaxeOrder(expression, () -> {
-					if (isRecordListMethod(target)) {
-						Context.error(RECORD_LIST_READ_ONLY, expression.pos);
-						[];
-					} else if (isIntArrayPushTarget(target)) {
-						[lowerIntArrayPush(expression, target, arguments, allowDirectArrayMutation)];
-					} else if (isIntArrayPopTarget(target)) {
+					if (isArrayMethod(target, "push")) {
+						[lowerPush(expression, target, arguments, allowDirectArrayMutation)];
+					} else if (isArrayMethod(target, "pop")) {
 						[lowerIntArrayPop(expression, target, arguments, allowDirectArrayMutation)];
 					} else {
 						[lowerCall(expression, target, arguments)];
@@ -973,14 +1041,16 @@ class PhpTypedAstLowerer {
 					lowerLocalWithoutValue(expression, variable);
 				} else if (variable.name == PhpForLoopShape.HAXE_LOCAL) {
 					lowerSwitchSubject(variable, initialValue);
-				} else if (PhpHaxeTypes.classify(variable.t) == HaxeIntArray && needsStatements(initialValue)) {
-					// The bounds checks know one length for each array, and each branch could give another.
-					Context.error("reflaxe.php supports an Array<Int> local only with one array literal as its value; choose each element instead, such as final sizes = [wide ? 3 : 2, 1]",
-						expression.pos);
-					[];
 				} else {
 					reserveMethodLocalName(variable.name, expression);
-					lowerChosenValue(initialValue, expression, (value, source) -> inHaxeOrder(value, () -> lowerLocal(source, variable, value)));
+					final statements = lowerChosenValue(initialValue, expression,
+						(value, source) -> inHaxeOrder(value, () -> lowerLocal(source, variable, value)));
+					final length = PhpHaxeTypes.classify(variable.t) == HaxeIntArray ? surelyHolds(initialValue) : null;
+					// A list assigned again, perhaps in a loop, can be shorter at any place.
+					if (length != null && !changedLocals.exists(variable.id)) {
+						intArrayLengths.set(variable.id, length);
+					}
+					statements;
 				}
 			case TIf(condition, thenBranch, elseBranch):
 				lowerIf(expression, condition, () -> lowerBody(thenBranch), elseBranch == null ? null : () -> lowerBody(elseBranch));
@@ -1052,7 +1122,11 @@ class PhpTypedAstLowerer {
 	function lowerReturn(value:TypedExpr, source:TypedExpr):Array<PhpStmt> {
 		// The local ends here, so `return count++` returns the old value and
 		// nothing can read the new one.
+		final declared = functionReturn;
 		return inHaxeOrder(value, () -> switch (PhpHaxeTypes.classify(value.t)) {
+			case _ if (declared != null && arrayDoc(declared) != null):
+				final kind = PhpHaxeTypes.listElement(declared) == null ? "return-record" : "return-list";
+					[mapped(PhpReturn(lowerValueAs(value, declared)), source, kind)];
 			case HaxeInt:
 				PhpSemanticCapabilities.requireAdmitted(IntReturn);
 				[mapped(PhpReturn(lowerIntValue(value)), source, "return-int")];
@@ -1063,7 +1137,7 @@ class PhpTypedAstLowerer {
 				PhpSemanticCapabilities.requireAdmitted(StringReturn);
 				[mapped(PhpReturn(lowerStringValue(value)), source, "return-string")];
 			case HaxeNullableString:
-				if (functionReturnType != HaxeNullableString) {
+				if (declared == null || PhpHaxeTypes.classify(declared) != HaxeNullableString) {
 					Context.error("reflaxe.php cannot return a Null<String> value from a function declared String, because PHP rejects null there; a null check does not change the value's type, so declare the function Null<String> or return a String value",
 						value.pos);
 				}
@@ -1072,7 +1146,7 @@ class PhpTypedAstLowerer {
 					mapped(PhpReturn(lowerNullableStringValue(value)), source, "return-nullable-string")
 				];
 			case HaxeVoid | HaxeIntArray | HaxeStringArray | HaxeOtherType:
-				Context.error("reflaxe.php supports only Int, Bool, String, and Null<String> return expressions in the admitted semantic slice", value.pos);
+				Context.error("reflaxe.php supports only Int, Bool, String, Null<String>, list, and record return expressions", value.pos);
 				[];
 		}, null, true);
 	}
@@ -1099,7 +1173,7 @@ class PhpTypedAstLowerer {
 		return statements;
 	}
 
-	/** A branch or a loop body: its locals end with it, and it may not change an array. **/
+	/** A branch or a loop body: its locals end with it, and it may add to a list but not remove or replace an element. **/
 	function lowerBody(body:TypedExpr):Array<PhpStmt> {
 		return inScope(() -> lowerStatementList(body, false));
 	}
@@ -1161,17 +1235,27 @@ class PhpTypedAstLowerer {
 	/**
 		`for (item in list) body` as a PHP `foreach`. Both evaluate the list
 		once. Haxe then reads the array on each pass, so it sees an element
-		that the body adds or replaces, while PHP goes over the list as it was
-		at the start. The two agree because no loop's body can change an array:
-		an Array<String> and a list of records never change, and lowerBody
-		refuses a change of an Array<Int>. Code that admits such a change must
-		give this loop a counter instead.
+		that the body adds and a new value of the local, while PHP goes over
+		the list as it was at the start. So the body may change neither; it
+		has no other name for the list to change (see PhpListSharing).
 	**/
 	function lowerListLoop(expression:TypedExpr, loop:PhpForLoop, list:TypedExpr):Array<PhpStmt> {
 		PhpSemanticCapabilities.requireAdmitted(ListLoop);
 		rejectChangedValues(list);
 		rejectLiteralChangedDuring(list, loop.body);
-		final items = lowerList(list);
+		switch (withoutParentheses(list).expr) {
+			case TLocal(variable) if (changes(loop.body, variable)):
+				Context.error("reflaxe.php cannot loop over "
+					+ variable.name
+					+ " while the loop changes it, because Haxe goes on with the changed list and PHP with the list as it was; loop over a copy, such as for ("
+					+ loop.variable.name
+					+ " in "
+					+ variable.name
+					+ ".copy())",
+					list.pos);
+			case _:
+		}
+		final items = lowerLoopList(list);
 		final name = loopVariableName(expression, loop, "item");
 		return [mapped(PhpForeach(items, name, lowerBody(loop.body)), expression, "for-list")];
 	}
@@ -1217,40 +1301,19 @@ class PhpTypedAstLowerer {
 		return name;
 	}
 
-	static inline final LOOP_LIST = "reflaxe.php supports a loop over a list only when it is a list of String, Int or records with final fields, or an array literal of Bool; it cannot loop over a literal of records, or one with a type of its own such as ([1] : Array<Int>), that is written in the loop, so take the list as a parameter and give the literal to the call";
+	static inline final LOOP_LIST = "reflaxe.php supports a loop over a list only when it is a list of String, Int or records with final fields, or an array literal of Bool; it cannot loop over a literal of records, or one with a type of its own such as ([1] : Array<Int>), that is written in the loop, so give the list to a local with a type first, such as final cards:Array<Card> = [...]";
 
-	/** The PHP array a loop goes over: the elements of an Array<String>, a list of records, an Array<Int> or an array literal of Bool. **/
-	function lowerList(list:TypedExpr):PhpExpr {
+	/** The PHP array a loop goes over: a list, or an array literal of Bool. **/
+	function lowerLoopList(list:TypedExpr):PhpExpr {
 		final element = PhpHaxeTypes.listElement(list.t);
-		return switch (PhpHaxeTypes.classify(list.t)) {
-			case HaxeStringArray: lowerStringArrayValue(list);
-			case HaxeIntArray: lowerIntArrayValue(list);
-			// Haxe converts a literal whose type is given, `([{name: "a"}] : Array<Item>)`, and reflaxe.php reads no converted list.
-			case _ if (element != null
-				&& PhpHaxeTypes.record(element).match(Record(_))
-				&& !withoutParentheses(list).expr.match(TCast(_, _))):
-				PhpSemanticCapabilities.requireAdmitted(ReadOnlyRecordList);
-				lowerRecordListValue(list, list.t);
-			case _:
-				switch (withoutParentheses(list).expr) {
-					case TArrayDecl(values) if (element != null && PhpHaxeTypes.classify(element) == HaxeBool):
-						listLiteral(values, lowerBoolValue);
-					case _:
-						Context.error(LOOP_LIST, list.pos);
-						PhpLongArray([]);
-				}
-		}
-	}
-
-	function lowerIntArrayValue(list:TypedExpr):PhpExpr {
+		// Haxe converts a literal whose type is given, `([{name: "a"}] : Array<Item>)`, and reflaxe.php reads no converted list.
+		final converted = withoutParentheses(list).expr.match(TCast(_, _));
 		return switch (withoutParentheses(list).expr) {
-			case TArrayDecl(values):
-				PhpSemanticCapabilities.requireAdmitted(IntArrayLiteral);
-				listLiteral(values, lowerIntValue);
-			case TLocal(variable) if (intArrayLengths.exists(variable.id)): PhpVar(variable.name);
+			case _ if (arrayDoc(list.t) != null && !converted): lowerListValue(list, list.t);
+			case TArrayDecl(values) if (element != null && PhpHaxeTypes.classify(element) == HaxeBool):
+				listLiteral(values, lowerBoolValue);
 			case _:
-				Context.error("reflaxe.php supports a loop over an Array<Int> only when it is an array literal without a type of its own, or a local whose value is one",
-					list.pos);
+				Context.error(LOOP_LIST, list.pos);
 				PhpLongArray([]);
 		}
 	}
@@ -1323,29 +1386,35 @@ class PhpTypedAstLowerer {
 		}
 	}
 
-	/** Whether the end of a range may stay in the loop's condition: a constant, a local the body does not change, or a record's field. **/
+	/** Whether the end of a range may stay in the loop's condition: a constant, or a local or a record's field that the body does not change. **/
 	function isUnchangedDuring(end:TypedExpr, body:TypedExpr):Bool {
-		return constantIntValue(end) != null || isRecordField(end) || switch (withoutParentheses(end).expr) {
+		final record = recordRead(end);
+		return constantIntValue(end) != null || (record != null && !changes(body, record)) || switch (withoutParentheses(end).expr) {
 			case TLocal(variable): !changes(body, variable);
 			case _: false;
 		}}
 
-	/** A read of a record's field. A record is a parameter whose fields are final, so the read gives the same value each time. **/
-	static function isRecordField(value:TypedExpr):Bool {
+	/**
+		The local whose record's field a value reads, or null for any other
+		value. The fields of a record are final, so the read gives the same
+		value each time until the local gets another record.
+	**/
+	static function recordRead(value:TypedExpr):Null<TVar> {
 		return switch (withoutParentheses(value).expr) {
-			case TField({expr: TLocal(variable)}, _): PhpHaxeTypes.record(variable.t).match(Record(_));
-			case _: false;
+			case TField({expr: TLocal(variable)}, _) if (PhpHaxeTypes.record(variable.t).match(Record(_))): variable;
+			case _: null;
 		}
 	}
 
 	/**
 		A local that Haxe's typer makes for the subject of a switch that is
-		not a local already, so that it is evaluated once. A record's field
-		never changes, so the cases read the field itself.
+		not a local already, so that it is evaluated once. The cases read a
+		record's field itself, unless the method gives its local another record.
 	**/
 	function lowerSwitchSubject(variable:TVar, subject:TypedExpr):Array<PhpStmt> {
 		final ordered = orderChanges(subject, () -> lowerSwitchedValue(subject), true);
-		if (isRecordField(subject)) {
+		final record = recordRead(subject);
+		if (record != null && !changedLocals.exists(record.id)) {
 			haxeLocals.set(variable.id, ordered.value);
 			return [];
 		}
@@ -1459,8 +1528,12 @@ class PhpTypedAstLowerer {
 			case TMeta(_, inner) | TParenthesis(inner) | TBlock([inner]): needsStatements(inner);
 			case TSwitch(_, _, _) | TReturn(_) | TBreak | TContinue | TThrow(_): true;
 			case TIf(_, thenBranch, elseBranch) if (elseBranch != null): needsStatements(thenBranch) || needsStatements(elseBranch);
-			// A comprehension or a record literal is a block as well, but an array or an object.
-			case TBlock(_): PhpHaxeTypes.classify(value.t).match(HaxeInt | HaxeString | HaxeBool | HaxeNullableString);
+			// A comprehension or a record literal is a block as well, but one expression in the source.
+			case TBlock(statements): PhpHaxeTypes.classify(value.t)
+					.match(HaxeInt | HaxeString | HaxeBool | HaxeNullableString) || (arrayDoc(value.t) != null
+					&& statements.length > 0
+					&& !PhpComprehensionShape.isComprehension(value)
+					&& !isRecordClassConstruction(statements[statements.length - 1]));
 			case _: false;
 		}
 	}
@@ -1530,9 +1603,11 @@ class PhpTypedAstLowerer {
 		}
 	}
 
+	/** Whether `code` gives `variable` another value or changes its list. **/
 	static function changes(code:TypedExpr, variable:TVar):Bool {
 		final changed = changedLocal(code);
-		var found = changed != null && changed.id == variable.id;
+		final list = PhpListSharing.changedList(code);
+		var found = (changed != null && changed.id == variable.id) || (list != null && list.id == variable.id);
 		TypedExprTools.iter(code, child -> found = found || changes(child, variable));
 		return found;
 	}
@@ -1684,8 +1759,8 @@ class PhpTypedAstLowerer {
 		reserveMethodLocalName(variable.name, expression);
 		// For a closure, Haxe only warns that the local might have no value yet.
 		changedLocals.set(variable.id, true);
-		if (!PhpHaxeTypes.classify(variable.t).match(HaxeInt | HaxeString | HaxeBool)) {
-			Context.error("reflaxe.php supports a local without a value only as an Int, String or Bool; give "
+		if (!PhpHaxeTypes.classify(variable.t).match(HaxeInt | HaxeString | HaxeBool) && arrayDoc(variable.t) == null) {
+			Context.error("reflaxe.php supports a local without a value only as an Int, String, Bool, list or record; give "
 				+ variable.name
 				+ " its value where it is declared",
 				expression.pos);
@@ -1784,14 +1859,15 @@ class PhpTypedAstLowerer {
 				[
 					mapped(PhpLocal(variable.name, lowerNullableStringValue(initialValue)), expression, "local-nullable-string")
 				];
-			case HaxeIntArray:
-				lowerIntArrayLocal(expression, variable, initialValue);
-			case HaxeStringArray:
-				Context.error("reflaxe.php does not yet admit Array<String> locals; take the array as a parameter, or write the literal where it is used",
-					expression.pos);
-				[];
-			case HaxeVoid | HaxeOtherType:
-				if (isIntArrayPopCall(initialValue)) {
+			case HaxeIntArray | HaxeStringArray | HaxeOtherType if (arrayDoc(variable.t) != null):
+				final list = PhpHaxeTypes.listElement(variable.t) != null;
+				PhpSemanticCapabilities.requireAdmitted(list ? ListLocal : RecordLocal);
+				final kind = !list ? "local-record" : PhpHaxeTypes.classify(variable.t) == HaxeIntArray ? "local-int-array" : "local-list";
+					[
+						mapped(PhpLocal(variable.name, lowerValueAs(initialValue, variable.t)), expression, kind)
+					];
+			case HaxeVoid | HaxeIntArray | HaxeStringArray | HaxeOtherType:
+				if (isPopCall(initialValue)) {
 					Context.error("reflaxe.php Array<Int>.pop return values are not yet admitted", initialValue.pos);
 					[];
 				} else if (PhpStringClosureShape.isType(variable.t)) {
@@ -1803,15 +1879,15 @@ class PhpTypedAstLowerer {
 					Context.error("reflaxe.php supports only required unary String closures with read-only String captures", expression.pos);
 					[];
 				} else if (isRecordType(variable.t)) {
-					Context.error("reflaxe.php does not yet admit record locals; take the record as a parameter, or write the object literal where it is passed",
-						expression.pos);
-					[];
-				} else if (isRecordListLocal(variable)) {
-					Context.error("reflaxe.php does not yet admit list-of-records locals; take the list as a parameter, or write the array literal where it is passed",
-						expression.pos);
+					final reason = switch (PhpHaxeTypes.record(variable.t)) {
+						case RejectedRecord(why, _): why;
+						case NotRecord | Record(_): "its type is not a record";
+					}
+					Context.error("reflaxe.php cannot keep a record in " + variable.name + ": " + recordAdvice(reason), expression.pos);
 					[];
 				} else if (ownedClass(variable.t) == null) {
-					Context.error("reflaxe.php supports only admitted scalar, Array<Int>, and source-owned object local bindings", expression.pos);
+					Context.error("reflaxe.php supports only locals of type Int, Bool, String, Null<String>, Array<String>, Array<Int>, record, Array<record>, and classes of the program",
+						expression.pos);
 					[];
 				} else {
 					PhpSemanticCapabilities.requireAdmitted(InitializedObjectLocal);
@@ -1910,34 +1986,26 @@ class PhpTypedAstLowerer {
 		}
 	}
 
-	/** Emits one straight-line append and advances the exact local array length used by later bounds checks. */
-	function lowerIntArrayPush(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>, allowDirectArrayMutation:Bool):PhpStmt {
-		if (!allowDirectArrayMutation) {
-			Context.error("reflaxe.php Array<Int>.push is admitted only as a direct straight-line statement, not in a branch or a loop", call.pos);
+	/**
+		`list.push(value)` as `$list[] = value`. PhpListSharing has made sure
+		that the list has no other name. One push may run many times or not at
+		all, so only a push that surely runs, once, adds to the known length.
+	**/
+	function lowerPush(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>, runsOnce:Bool):PhpStmt {
+		final list = PhpListSharing.changedList(call);
+		final element = list == null || arrayDoc(list.t) == null ? null : PhpHaxeTypes.listElement(list.t);
+		if (list == null || element == null || arguments.length != 1) {
+			Context.error("reflaxe.php supports push only on a list of String, Int or records in a local of the method", call.pos);
+			return PhpReturnVoid;
 		}
-		if (arguments.length != 1) {
-			Context.error("reflaxe.php Array<Int>.push requires exactly one Int value", call.pos);
+		final ofInts = PhpHaxeTypes.classify(list.t) == HaxeIntArray;
+		PhpSemanticCapabilities.requireAdmitted(ofInts ? IntArrayPushDiscarded : ListLocal);
+		final value = lowerValueAs(arguments[0], element);
+		final length = intArrayLengths.get(list.id);
+		if (runsOnce && length != null) {
+			intArrayLengths.set(list.id, length + 1);
 		}
-		final receiver = switch (target.expr) {
-			case TField(value, _): value;
-			case _:
-				Context.error("reflaxe.php Array<Int>.push requires a compiler-owned non-null Array<Int> local", call.pos);
-				return PhpReturnVoid;
-		}
-		return switch (receiver.expr) {
-			case TLocal(variable) if (intArrayLengths.exists(variable.id)):
-				final value = lowerIntValue(arguments[0]);
-				final length = intArrayLengths.get(variable.id);
-				if (length == null) {
-					Context.error("reflaxe.php Array<Int>.push requires a compiler-owned non-null Array<Int> local", call.pos);
-				}
-				intArrayLengths.set(variable.id, length == null ? 0 : length + 1);
-				PhpSemanticCapabilities.requireAdmitted(IntArrayPushDiscarded);
-				mapped(PhpAssign(PhpArrayAppend(PhpVar(variable.name)), value), call, "int-array-push");
-			case _:
-				Context.error("reflaxe.php Array<Int>.push requires a compiler-owned non-null Array<Int> local", call.pos);
-				PhpReturnVoid;
-		}
+		return mapped(PhpAssign(PhpArrayAppend(PhpVar(list.name)), value), call, ofInts ? "int-array-push" : "list-push");
 	}
 
 	function lowerHaxeExceptionTry(expression:TypedExpr, tryExpression:TypedExpr, catches:Array<{v:TVar, expr:TypedExpr}>):Array<PhpStmt> {
@@ -1980,21 +2048,13 @@ class PhpTypedAstLowerer {
 		}
 	}
 
-	function lowerIntArrayLocal(expression:TypedExpr, variable:TVar, initialValue:TypedExpr):Array<PhpStmt> {
-		return switch (initialValue.expr) {
-			case TArrayDecl(values):
-				PhpSemanticCapabilities.requireAdmitted(IntArrayLiteral);
-				final entries:Array<PhpArrayEntry> = values.map(value -> {
-					key: null,
-					value: lowerIntValue(value)
-				});
-				intArrayLengths.set(variable.id, values.length);
-				[
-					mapped(PhpLocal(variable.name, PhpLongArray(entries)), expression, "local-int-array")
-				];
-			case _:
-				Context.error("reflaxe.php supports only direct Array<Int> literals in the admitted semantic slice", initialValue.pos);
-				[];
+	/** How many elements an Array<Int> value surely has, or null when that is not known. **/
+	function surelyHolds(value:TypedExpr):Null<Int> {
+		return switch (withoutParentheses(value).expr) {
+			case TArrayDecl(values): values.length;
+			case TLocal(variable): intArrayLengths.get(variable.id);
+			case TCall(target = {expr: TField(list, _)}, _) if (PhpListSharing.isCopy(target)): surelyHolds(list);
+			case _: null;
 		}
 	}
 
@@ -2010,6 +2070,9 @@ class PhpTypedAstLowerer {
 			case TLocal(variable) if (PhpHaxeTypes.classify(variable.t) == HaxeBool):
 				PhpSemanticCapabilities.requireAdmitted(LocalAssignment);
 				mapped(PhpAssign(PhpVar(variable.name), lowerBoolValue(value)), assignment, "assign-bool");
+			case TLocal(variable) if (arrayDoc(variable.t) != null):
+				PhpSemanticCapabilities.requireAdmitted(PhpHaxeTypes.listElement(variable.t) == null ? RecordLocal : ListLocal);
+				mapped(PhpAssign(PhpVar(variable.name), lowerValueAs(value, variable.t)), assignment, "assign-array");
 			case TArray(base, index):
 				if (!allowDirectArrayMutation) {
 					Context.error("reflaxe.php Array<Int> indexed assignment is admitted only as a direct straight-line statement, not in a branch or a loop",
@@ -2018,7 +2081,7 @@ class PhpTypedAstLowerer {
 				mapped(PhpAssign(lowerProvenIntArrayIndex(assignment, base, index, ProvenIntArrayWrite), lowerIntValue(value)), assignment,
 					"assign-int-array-index");
 			case _:
-				Context.error("reflaxe.php supports assignment only to Int, String, and Bool locals or proven Array<Int> indices in the admitted semantic slice",
+				Context.error("reflaxe.php supports assignment only to Int, String, Bool, list, and record locals or proven Array<Int> indices",
 					assignment.pos);
 				PhpReturnVoid;
 		}
@@ -2081,27 +2144,28 @@ class PhpTypedAstLowerer {
 		};
 		return [
 			for (index => argument in arguments) {
-				final type = parameters[index].t;
-				switch (PhpHaxeTypes.classify(type)) {
-					case HaxeString:
-						lowerStringValue(argument);
-					case HaxeNullableString:
-						lowerNullableStringValue(argument);
-					case HaxeInt:
-						lowerIntValue(argument);
-					case HaxeBool:
-						lowerBoolValue(argument);
-					case HaxeStringArray:
-						lowerStringArrayValue(argument);
-					case HaxeOtherType if (PhpHaxeTypes.listElement(type) != null):
-						lowerRecordListValue(argument, type);
-					case HaxeOtherType:
-						lowerRecordValue(argument, recordFields(type, argument.pos), PhpHaxeTypes.recordClassOf(type));
-					case HaxeVoid | HaxeIntArray:
-						unreachableArgument(argument.pos);
+				final type = index < parameters.length ? parameters[index].t : null;
+				if (type == null) {
+					unreachableArgument(argument.pos);
+				} else {
+					lowerValueAs(argument, type);
 				}
 			}
 		];
+	}
+
+	/** A value where the code asks for one of `type`: an argument, a returned value, a local's value or an element of a list. **/
+	function lowerValueAs(value:TypedExpr, type:Type):PhpExpr {
+		return switch (PhpHaxeTypes.classify(type)) {
+			case HaxeString: lowerStringValue(value);
+			case HaxeNullableString: lowerNullableStringValue(value);
+			case HaxeInt: lowerIntValue(value);
+			case HaxeBool: lowerBoolValue(value);
+			case HaxeIntArray | HaxeStringArray: lowerListValue(value, type);
+			case HaxeOtherType if (PhpHaxeTypes.listElement(type) != null): lowerListValue(value, type);
+			case HaxeOtherType: lowerRecordValue(value, type);
+			case HaxeVoid: unreachableArgument(value.pos);
+		}
 	}
 
 	/** The fields of a record type that checkSignatures has accepted for a parameter, or for the items of a list parameter. **/
@@ -2292,6 +2356,10 @@ class PhpTypedAstLowerer {
 			case TCast(_, null) if (isEnumToUnderlying(expression, HaxeString) != null):
 				lowerEnumValue(isEnumToUnderlying(expression, HaxeString));
 			case TMeta(_, inner) | TParenthesis(inner): lowerStringValue(inner);
+			case TArray(_, _):
+				Context.error("reflaxe.php reads the elements of a list only in a loop, such as for (name in names), because Haxe gives null for an index outside the list, and PHP a warning",
+					expression.pos);
+				PhpString("");
 			case _:
 				Context.error("reflaxe.php supports only String literals, String locals, exact String concatenation, and source-owned static String calls without coercion"
 					+ textAdvice(expression),
@@ -2317,10 +2385,10 @@ class PhpTypedAstLowerer {
 	function lowerSwitchValue(expression:TypedExpr, lower:TypedExpr->PhpExpr):PhpExpr {
 		return switch (expression.expr) {
 			case TBlock([inner]): lower(inner);
-			case TBlock([{expr: TVar(variable, subject)}, inner]) if (variable.name == PhpForLoopShape.HAXE_LOCAL
-				&& subject != null
-				&& isRecordField(subject)):
-				lowerSwitchSubject(variable, subject);
+			case TBlock([{expr: TVar(variable, subject)}, inner])
+				if (variable.name == PhpForLoopShape.HAXE_LOCAL && subject != null && recordRead(subject) != null):
+				// No expression gives the record's local another value.
+				haxeLocals.set(variable.id, lowerSwitchedValue(subject));
 				lower(inner);
 			case TSwitch(subject, cases, defaultBody):
 				PhpSemanticCapabilities.requireAdmitted(SwitchStatement);
@@ -2438,7 +2506,7 @@ class PhpTypedAstLowerer {
 			Context.error("reflaxe.php Array<String>.join requires a String literal or String local separator", call.pos);
 			return PhpString("");
 		}
-		final values = lowerStringArrayValue(receiver);
+		final values = lowerListValue(receiver, receiver.t);
 		return PhpFunctionCall("\\implode", [lowerStringValue(arguments[0]), values]);
 	}
 
@@ -2460,29 +2528,51 @@ class PhpTypedAstLowerer {
 	}
 
 	/**
-		An Array<String> value: a required parameter, an array literal of
-		String values, or an array comprehension over another such value (see
-		PhpStringComprehensionShape). No admitted code changes an
-		Array<String>, so each one may be a PHP array passed by value.
+		A list where the code asks for one of `type`: a local, an array
+		literal, an array comprehension (see PhpComprehensionShape), the
+		result of a method, a copy, or a choice between such values. PHP
+		copies the array wherever Haxe shares it, and PhpListSharing refuses
+		every program that could tell. So `copy()` needs no code of its own.
+
+		A literal becomes a PHP list literal in the same order, so PHP
+		evaluates the elements in the order Haxe does.
 	**/
-	function lowerStringArrayValue(expression:TypedExpr):PhpExpr {
-		return switch (expression.expr) {
-			case TLocal(variable) if (PhpHaxeTypes.classify(variable.t) == HaxeStringArray):
-				PhpVar(variable.name);
-			case TArrayDecl(values):
-				final entries:Array<PhpArrayEntry> = values.map(value -> {
-					key: null,
-					value: lowerStringValue(value)
-				});
-				PhpLongArray(entries);
-			case TBlock(_):
-				lowerStringComprehension(expression);
-			case TMeta(_, inner) | TParenthesis(inner): lowerStringArrayValue(inner);
-			case _:
-				Context.error("reflaxe.php supports only Array<String> parameters, Array<String> literals, and array comprehensions as Array<String> values",
-					expression.pos);
-				PhpLongArray([]);
+	function lowerListValue(expression:TypedExpr, type:Type):PhpExpr {
+		final element = PhpHaxeTypes.listElement(type);
+		if (element == null) {
+			return unreachableArgument(expression.pos);
 		}
+		return switch (expression.expr) {
+			case TMeta(_, inner) | TParenthesis(inner): lowerListValue(inner, type);
+			case TArrayDecl(values): listLiteral(values, value -> lowerValueAs(value, element));
+			case TBlock(_) if (PhpComprehensionShape.isComprehension(expression)): lowerComprehension(expression, element);
+			case TIf(condition, thenBranch, elseBranch) if (elseBranch != null):
+				lowerConditional(condition, thenBranch, elseBranch, value -> lowerListValue(value, type));
+			case TSwitch(_, _, _) | TBlock(_): lowerSwitchValue(expression, value -> lowerListValue(value, type));
+			case TCall(target = {expr: TField(list, _)}, []) if (PhpListSharing.isCopy(target)): lowerListValue(list, type);
+			case TLocal(_) | TCall(_, _) if (arrayDoc(expression.t) != null && !PhpHaxeTypes.sameArrayType(expression.t, type)):
+				Context.error("reflaxe.php passes a list of records only where a list of records with exactly the same fields is expected", expression.pos);
+				PhpNull;
+			case TLocal(variable) if (arrayDoc(variable.t) != null): localValue(variable);
+			case TCall(target, arguments):
+				lowerArrayCall(expression, target, arguments);
+			case _:
+				Context.error("reflaxe.php supports only a local, an array literal, a comprehension, a copy, or a method's result as a list"
+					+ (isNullLiteral(expression) ? ", never null; for no elements, write []" : ""),
+					expression.pos);
+				PhpNull;
+		}
+	}
+
+	/** A call of a method of the program that returns a list or a record. **/
+	function lowerArrayCall(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>):PhpExpr {
+		final lowered = arrayDoc(call.t) == null ? null : lowerApplicationCall(target, arguments);
+		if (lowered == null) {
+			Context.error("reflaxe.php supports only a method of the program, or copy(), as a call that gives a list or a record; build another list in a loop, such as for (name in names) if (name != \"\") kept.push(name);",
+				call.pos);
+			return PhpNull;
+		}
+		return lowered;
 	}
 
 	/**
@@ -2490,13 +2580,14 @@ class PhpTypedAstLowerer {
 		that takes `name` and returns `text`. Like the Haxe loop, array_map
 		visits the elements in order and keeps the result in that order. The
 		closure copies the locals `text` reads (`use (...)`); they cannot
-		change during the loop (see PhpStringComprehensionShape).
+		change during the loop (see PhpComprehensionShape).
 	**/
-	function lowerStringComprehension(expression:TypedExpr):PhpExpr {
-		final plan = PhpStringComprehensionShape.analyze(expression);
-		final parameterType = plan == null ? null : comprehensionVariableType(plan.variable.t);
-		if (plan == null || parameterType == null) {
-			Context.error("reflaxe.php supports only an array comprehension [for (name in values) text] over a range of Int or a list of String, Int, Bool or records, whose String text reads only String, Bool, Int, Array<String>, Array<Int>, record, and list-of-records locals; it cannot go over a literal of records, so take that list as a parameter, or over a range that is always empty",
+	function lowerComprehension(expression:TypedExpr, element:Type):PhpExpr {
+		final plan = PhpComprehensionShape.analyze(expression);
+		final parameterType = plan == null ? null : nativeElementType(plan.variable.t);
+		final resultType = nativeElementType(element);
+		if (plan == null || parameterType == null || resultType == null) {
+			Context.error("reflaxe.php supports only an array comprehension [for (name in values) text] over a range of Int or a list of String, Int, Bool or records, which makes a String, Int, Bool or record from String, Bool, Int, Array<String>, Array<Int>, record, and list-of-records locals; it cannot leave elements out, go over a literal of records, or over a range that is always empty; for such a list, push each element in a for loop",
 				expression.pos);
 			return PhpLongArray([]);
 		}
@@ -2509,15 +2600,16 @@ class PhpTypedAstLowerer {
 		}
 		final values = switch (plan.source) {
 			case OverRange(start, end): lowerRangeList(start, end);
-			case OverList(list): lowerList(list);
+			case OverList(list): lowerLoopList(list);
 		}
 		final parameter = PhpParameter.named(PhpIdentifier.named(plan.variable.name), parameterType);
 		final captures = plan.captures.map(variable -> new PhpClosureCapture(PhpIdentifier.named(variable.name)));
-		final body = [PhpReturn(lowerStringValue(plan.body))];
-		return PhpFunctionCall("\\array_map", [PhpClosure([parameter], captures, body, true, PhpStringType), values]);
+		final body = [PhpReturn(lowerValueAs(plan.body, element))];
+		return PhpFunctionCall("\\array_map", [PhpClosure([parameter], captures, body, true, resultType), values]);
 	}
 
-	static function comprehensionVariableType(type:Type):Null<PhpType> {
+	/** The PHP type of a value that a comprehension takes or makes, or null for one it does not support. **/
+	static function nativeElementType(type:Type):Null<PhpType> {
 		return switch (PhpHaxeTypes.classify(type)) {
 			case HaxeString: PhpStringType;
 			case HaxeInt: PhpIntType;
@@ -2589,8 +2681,8 @@ class PhpTypedAstLowerer {
 		final captures = plan.captures.map(variable -> new PhpClosureCapture(PhpIdentifier.named(variable.name)));
 		// Returns inside the closure check against the closure's own type
 		// (String, as the plan requires); the enclosing method's resume after.
-		final enclosingReturnType = functionReturnType;
-		functionReturnType = PhpHaxeTypes.classify(plan.functionData.t);
+		final enclosingReturn = functionReturn;
+		functionReturn = plan.functionData.t;
 		// In PHP a local of the body with the parameter's name would replace the
 		// parameter, so it is refused. The parameter itself may have the name of
 		// a local outside the closure.
@@ -2600,7 +2692,7 @@ class PhpTypedAstLowerer {
 			}
 			lowerStatementList(plan.functionData.expr, false);
 		});
-		functionReturnType = enclosingReturnType;
+		functionReturn = enclosingReturn;
 		return PhpClosure(parameters, captures, body, true, PhpStringType);
 	}
 
@@ -2669,6 +2761,10 @@ class PhpTypedAstLowerer {
 		if (isExactBoolValue(left) && isExactBoolValue(right)) {
 			PhpSemanticCapabilities.requireAdmitted(BoolEquality);
 			return equality(equal ? "===" : "!==", lowerBoolValue(left), lowerBoolValue(right));
+		}
+		if (arrayDoc(left.t) != null || arrayDoc(right.t) != null) {
+			Context.error("reflaxe.php does not compare lists or records, because Haxe asks whether both are one object, and PHP whether they hold the same; compare a field or the length instead, such as names.length == 0",
+				expression.pos);
 		}
 		if (isNullLiteral(left) && !isNullLiteral(right)) {
 			return lowerBoolEquality(expression, right, left, equal);
@@ -2808,7 +2904,7 @@ class PhpTypedAstLowerer {
 				}
 				PhpStaticCall(runtimeClass(PhpRuntimeLibrary.STRING_CLASS), "length", [lowerStringValue(receiver)]);
 			case TField(receiver, FInstance(classRef, _, fieldRef)) if (isArrayClass(classRef.get()) && fieldRef.get().name == "length"):
-				lowerProvenIntArrayLength(expression, receiver);
+				lowerListLength(expression, receiver);
 			case TField(receiver, FAnon(fieldRef)) if (isIntType(expression.t)):
 				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, RecordInt);
 			case TField(receiver, FInstance(classRef, _, fieldRef)) if (PhpHaxeTypes.isRecordClass(classRef.get())
@@ -2817,11 +2913,9 @@ class PhpTypedAstLowerer {
 			case TCast(_, null) if (isEnumToUnderlying(expression, HaxeInt) != null):
 				lowerEnumValue(isEnumToUnderlying(expression, HaxeInt));
 			case TCall(target, arguments):
-				if (isRecordListMethod(target)) {
-					Context.error(RECORD_LIST_READ_ONLY, expression.pos);
-					PhpInt(0);
-				} else if (isIntArrayPushTarget(target)) {
-					Context.error("reflaxe.php Array<Int>.push return values are not yet admitted", expression.pos);
+				if (isArrayMethod(target, "push")) {
+					Context.error("reflaxe.php does not support the result of push; write the push as a statement of its own and read the length after it",
+						expression.pos);
 					PhpInt(0);
 				} else if (isStdIntDivisionCall(target, arguments)) {
 					lowerTruncatedIntDivision(expression, arguments);
@@ -2878,41 +2972,28 @@ class PhpTypedAstLowerer {
 		return classType.pack.length == 0 && classType.name == "Array";
 	}
 
-	static function isIntArrayPushTarget(target:TypedExpr):Bool {
+	static function isArrayMethod(target:TypedExpr, name:String):Bool {
 		return switch (target.expr) {
-			case TField(_, FInstance(classRef, _, fieldRef)): isArrayClass(classRef.get()) && fieldRef.get().name == "push";
+			case TField(_, FInstance(classRef, _, fieldRef)): isArrayClass(classRef.get()) && fieldRef.get().name == name;
 			case _: false;
 		}
 	}
 
-	static function isIntArrayPopTarget(target:TypedExpr):Bool {
-		return switch (target.expr) {
-			case TField(_, FInstance(classRef, _, fieldRef)): isArrayClass(classRef.get()) && fieldRef.get().name == "pop";
-			case _: false;
-		}
-	}
-
-	static function isIntArrayPopCall(expression:TypedExpr):Bool {
+	static function isPopCall(expression:TypedExpr):Bool {
 		return switch (expression.expr) {
-			case TCall(target, _): isIntArrayPopTarget(target);
+			case TCall(target, _): isArrayMethod(target, "pop");
 			case _: false;
 		}
 	}
 
-	function lowerProvenIntArrayLength(read:TypedExpr, receiver:TypedExpr):PhpExpr {
-		return switch (receiver.expr) {
-			case TLocal(variable) if (intArrayLengths.exists(variable.id)):
-				PhpSemanticCapabilities.requireAdmitted(IntArrayLength);
-				PhpFunctionCall("\\count", [PhpVar(variable.name)]);
-			// A list of records is a PHP list that admitted code never changes,
-			// so count() gives the number of its items, as Haxe's length does.
-			case TLocal(variable) if (isRecordListLocal(variable)):
-				PhpSemanticCapabilities.requireAdmitted(ReadOnlyRecordList);
-				PhpFunctionCall("\\count", [PhpVar(variable.name)]);
-			case _:
-				Context.error("reflaxe.php Array<Int> length requires a compiler-owned non-null Array<Int> local", read.pos);
-				PhpInt(0);
+	/** The number of elements, as PHP's `count`. **/
+	function lowerListLength(read:TypedExpr, list:TypedExpr):PhpExpr {
+		if (arrayDoc(list.t) == null) {
+			Context.error("reflaxe.php reads the length only of a list of String, Int or records", read.pos);
+			return PhpInt(0);
 		}
+		PhpSemanticCapabilities.requireAdmitted(IntArrayLength);
+		return PhpFunctionCall("\\count", [lowerListValue(list, list.t)]);
 	}
 
 	function lowerProvenIntArrayIndex(access:TypedExpr, base:TypedExpr, index:TypedExpr, capability:PhpSemanticCapabilityId):PhpExpr {
@@ -2924,10 +3005,6 @@ class PhpTypedAstLowerer {
 				}
 				PhpSemanticCapabilities.requireAdmitted(capability);
 				PhpArrayRead(PhpVar(variable.name), PhpInt(value));
-			case [TLocal(variable), _] if (isRecordListLocal(variable)):
-				Context.error(capability == ProvenIntArrayWrite ? RECORD_LIST_READ_ONLY : "reflaxe.php reads a list of records only with a comprehension or length",
-					access.pos);
-				PhpInt(0);
 			case _:
 				Context.error("reflaxe.php Array<Int> index must be a compiler-proven in-bounds constant", access.pos);
 				PhpInt(0);
@@ -3091,62 +3168,9 @@ class PhpTypedAstLowerer {
 	}
 
 	/**
-		A list-of-records argument for a parameter of type `type`: an array literal whose items are record values (each lowered as a
-		record argument is, see lowerRecordValue), or a list-of-records
-		parameter whose records have exactly the same fields. The literal
-		becomes a PHP list literal in the same order, so PHP evaluates the
-		items in the order Haxe does.
-	**/
-	function lowerRecordListValue(expression:TypedExpr, type:Type):PhpExpr {
-		final element = PhpHaxeTypes.listElement(type);
-		final fields = recordFields(element, expression.pos);
-		final recordClass = element == null ? null : PhpHaxeTypes.recordClassOf(element);
-		return switch (expression.expr) {
-			case TArrayDecl(values):
-				PhpLongArray([
-					for (value in values)
-						{key: null, value: lowerRecordValue(value, fields, recordClass)}
-				]);
-			case TLocal(variable) if (isRecordListLocal(variable)):
-				final localElement = PhpHaxeTypes.listElement(variable.t);
-				final localClass = localElement == null ? null : PhpHaxeTypes.recordClassOf(localElement);
-				final sameClass = (localClass == null && recordClass == null)
-					|| (localClass != null && recordClass != null && classKey(localClass) == classKey(recordClass));
-				switch (localElement == null ? NotRecord : PhpHaxeTypes.record(localElement)) {
-					case Record(localFields) if (sameClass && PhpHaxeTypes.sameRecordFields(localFields, fields)):
-						PhpVar(variable.name);
-					case _:
-						Context.error("reflaxe.php passes a list of records only where a list of records with exactly the same fields is expected",
-							expression.pos);
-						PhpNull;
-				}
-			case TMeta(_, inner) | TParenthesis(inner): lowerRecordListValue(inner, type);
-			case _:
-				Context.error("reflaxe.php supports only an array literal of records or a list-of-records parameter as a list of records", expression.pos);
-				PhpNull;
-		}
-	}
-
-	static inline final RECORD_LIST_READ_ONLY = "reflaxe.php does not change a list of records: it is read-only, as Array<String> values are";
-
-	/** A method call on a list of records, such as `cards.push(card)`. **/
-	static function isRecordListMethod(target:TypedExpr):Bool {
-		return switch (target.expr) {
-			case TField({expr: TLocal(variable)}, FInstance(classRef, _, _)) if (isArrayClass(classRef.get())): isRecordListLocal(variable);
-			case _: false;
-		}
-	}
-
-	/** A local that holds a list of records: a list-of-records parameter, or a comprehension's copy of one. **/
-	static function isRecordListLocal(variable:TVar):Bool {
-		final element = PhpHaxeTypes.listElement(variable.t);
-		return element != null && PhpHaxeTypes.record(element).match(Record(_));
-	}
-
-	/**
-		A record argument: an object literal, or a record parameter whose
-		type has exactly the parameter's fields. `recordClass` is the record
-		class the parameter is declared with, or null for a structure.
+		A record where the code asks for one of `type`: an object literal, a
+		local or the result of a method whose type has exactly the same
+		fields, or a choice between such values.
 
 		An object literal becomes a PHP array literal with its entries in the
 		literal's order, so PHP evaluates the values in the order Haxe does.
@@ -3172,7 +3196,9 @@ class PhpTypedAstLowerer {
 		later code that passes records on to PHP that iterates or stores
 		them.
 	**/
-	function lowerRecordValue(expression:TypedExpr, fields:Array<PhpRecordField>, recordClass:Null<ClassType>):PhpExpr {
+	function lowerRecordValue(expression:TypedExpr, type:Type):PhpExpr {
+		final fields = recordFields(type, expression.pos);
+		final recordClass = PhpHaxeTypes.recordClassOf(type);
 		return switch (expression.expr) {
 			case TNew(classRef, _, arguments) if (PhpHaxeTypes.isRecordClass(classRef.get())):
 				if (recordClass == null || classKey(classRef.get()) != classKey(recordClass)) {
@@ -3198,29 +3224,22 @@ class PhpTypedAstLowerer {
 					entries.push({key: PhpString(value.name), value: lowerRecordFieldValue(value.expr, matching[0].type)});
 				}
 				PhpLongArray(entries);
-			case TLocal(variable):
-				final localClass = PhpHaxeTypes.recordClassOf(variable.t);
-				if ((localClass == null) != (recordClass == null)
-					|| (localClass != null && recordClass != null && classKey(localClass) != classKey(recordClass))) {
-					Context.error("reflaxe.php passes a record class value only where that class is expected", expression.pos);
-					return PhpNull;
-				}
-				switch (PhpHaxeTypes.record(variable.t)) {
-					case Record(localFields) if (PhpHaxeTypes.sameRecordFields(localFields, fields)):
-						PhpVar(variable.name);
-					case Record(_):
-						Context.error("reflaxe.php passes a record parameter only where a record with exactly the same fields is expected", expression.pos);
-						PhpNull;
-					case NotRecord | RejectedRecord(_, _):
-						Context.error("reflaxe.php supports only an object literal or a record parameter as a record value", expression.pos);
-						PhpNull;
-				}
+			case TLocal(_) | TCall(_, _) if (arrayDoc(expression.t) != null && !PhpHaxeTypes.sameArrayType(expression.t, type)):
+				Context.error(recordClass != null
+					|| PhpHaxeTypes.recordClassOf(expression.t) != null ? "reflaxe.php passes a record class value only where that class is expected" : "reflaxe.php passes a record only where a record with exactly the same fields is expected",
+					expression.pos);
+				PhpNull;
+			case TLocal(variable) if (arrayDoc(variable.t) != null): localValue(variable);
+			case TCall(target, arguments): lowerArrayCall(expression, target, arguments);
+			case TIf(condition, thenBranch, elseBranch) if (elseBranch != null):
+				lowerConditional(condition, thenBranch, elseBranch, value -> lowerRecordValue(value, type));
 			// Haxe types a @:structInit literal as a block holding the constructor call.
-			case TMeta(_, inner) | TParenthesis(inner) | TBlock([inner]): lowerRecordValue(inner, fields, recordClass);
+			case TMeta(_, inner) | TParenthesis(inner) | TBlock([inner]): lowerRecordValue(inner, type);
 			case TBlock(statements) if (statements.length > 1 && isRecordClassConstruction(statements[statements.length - 1])):
-				lowerRecordValue(withoutOrderLocals(expression, statements), fields, recordClass);
+				lowerRecordValue(withoutOrderLocals(expression, statements), type);
+			case TSwitch(_, _, _) | TBlock(_): lowerSwitchValue(expression, value -> lowerRecordValue(value, type));
 			case _:
-				Context.error("reflaxe.php supports only an object literal or a record parameter as a record value", expression.pos);
+				Context.error(NO_RECORD, expression.pos);
 				PhpNull;
 		}
 	}
@@ -3291,7 +3310,7 @@ class PhpTypedAstLowerer {
 					values.set(variable.id, initial);
 					order.push(variable.id);
 				case _:
-					Context.error("reflaxe.php supports only an object literal or a record parameter as a record value", expression.pos);
+					Context.error(NO_RECORD, expression.pos);
 					return construction;
 			}
 		}
@@ -3327,6 +3346,7 @@ class PhpTypedAstLowerer {
 		}
 	}
 
+	static inline final NO_RECORD = "reflaxe.php supports only an object literal, a local, or a method's result as a record value, never null";
 	static inline final REORDERED_LITERAL = "reflaxe.php lowers a record class literal whose values call code only when it names the fields in the class's declaration order";
 
 	/** The id of the order local an argument passes, or null when it passes another value. **/
@@ -3456,11 +3476,12 @@ class PhpTypedAstLowerer {
 	}
 
 	/**
-		`record.field`, read from a record parameter (or a comprehension's
-		copy of one): the PHP array entry under the field's name. Every
+		`record.field`, read from a local or from the result of a method: the PHP array entry under the field's name. Every
 		record value has every field (PhpHaxeTypes.record admits no optional
 		field), so the entry exists.
 	**/
+	static inline final RECORD_READ = "reflaxe.php reads record fields only from a local or from a method's result; an element of a list is such a local in a loop, such as for (card in cards)";
+
 	function lowerRecordFieldRead(read:TypedExpr, receiver:TypedExpr, name:String, type:PhpRecordFieldType):PhpExpr {
 		return switch (receiver.expr) {
 			case TLocal(variable):
@@ -3469,12 +3490,14 @@ class PhpTypedAstLowerer {
 						&& PhpHaxeTypes.sameFieldType(field.type, type)).length == 1):
 						PhpArrayRead(PhpVar(variable.name), PhpString(name));
 					case _:
-						Context.error("reflaxe.php reads record fields only from a record parameter", read.pos);
+						Context.error(RECORD_READ, read.pos);
 						PhpNull;
 				}
+			case TCall(target, arguments) if (PhpHaxeTypes.record(receiver.t).match(Record(_))):
+				PhpArrayRead(lowerArrayCall(receiver, target, arguments), PhpString(name));
 			case TMeta(_, inner) | TParenthesis(inner): lowerRecordFieldRead(read, inner, name, type);
 			case _:
-				Context.error("reflaxe.php reads record fields only from a record parameter", read.pos);
+				Context.error(RECORD_READ, read.pos);
 				PhpNull;
 		}
 	}
@@ -3484,7 +3507,7 @@ class PhpTypedAstLowerer {
 			case TConst(TThis): PhpVar("this");
 			case TLocal(variable) if (ownedClass(variable.t) != null): PhpVar(variable.name);
 			case TNew(classRef, _, _) if (PhpHaxeTypes.isRecordClass(classRef.get())):
-				Context.error("reflaxe.php builds a record class value only as the argument of a parameter of that class", expression.pos);
+				Context.error("reflaxe.php builds a record class value only where the code asks for that class", expression.pos);
 				PhpNull;
 			case TNew(classRef, _, arguments) if (sources.owns(classRef.get().pos)):
 				PhpSemanticCapabilities.requireAdmitted(SourceOwnedConstructorCall);
@@ -3657,6 +3680,14 @@ class PhpTypedAstLowerer {
 	}
 
 	function unsupportedCall(expression:TypedExpr):PhpStmt {
+		switch (expression.expr) {
+			case TCall({expr: TField(list, FInstance(classRef, _, fieldRef))}, _) if (isArrayClass(classRef.get())):
+				Context.error("reflaxe.php changes a list only with push, and does not support "
+					+ fieldRef.get().name
+					+ "; push the elements you want to a new list in a loop",
+					expression.pos);
+			case _:
+		}
 		Context.error("reflaxe.php tracer supports a call as a statement only for a method of the program, Sys.println, or a typed @:phpGlobalFunction extern call with String or Int arguments",
 			expression.pos);
 		return PhpReturnVoid;

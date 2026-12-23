@@ -1854,7 +1854,7 @@ own names; the error message fills it in.
 | <a id="wphx7412"></a>`WPHX7412` | A field of a block's context class is named like one of WordPress's own context values, `postId`, `postType` or `queryId`, but not exactly. | Rename `{field}` to `{name}`. |
 | <a id="wphx7413"></a>`WPHX7413` | A block sets `usesContext`, which wphx writes from the block's context class. | Replace it with `context: <a class whose fields are the context names>`, such as `context: {example}`. |
 | <a id="wphx7501"></a>`WPHX7501` | A loader's result holds an abstract other than an enum abstract, such as `ServerMarkup` or `ValidatedUrl`, which markup would trust without checking it again. | Change `{type}` to `{underlying}`. |
-| <a id="wphx7502"></a>`WPHX7502` | A loader returns `Void`, one value, or an `Array` of something other than records, where markup takes a record or an `Array` of records. | Change the return type of `{loader}` to a record or an `Array` of records, such as `{example}`. |
+| <a id="wphx7502"></a>`WPHX7502` | A loader returns `Void`, one value, or an `Array` of something other than records or `String` values, where markup takes a record, an `Array` of records or an `Array<String>`. | Change the return type of `{loader}` to a record, an `Array` of records or `Array<String>`, such as `{example}`. |
 | <a id="wphx7503"></a>`WPHX7503` | A record in a loader's result has a field that holds a record or an `Array`. | Replace `{field}` with fields of type `String`, `Int`, `Bool` or an enum abstract over `String` or `Int`. |
 | <a id="wphx7601"></a>`WPHX7601` | Server code uses a module of the editor package, which runs in the browser, or browser code uses a module of the markup package. | Move `{module}` out of `{package}`, next to the entry point class. |
 | <a id="wphx7602"></a>`WPHX7602` | A block view, a view script function or an `Editor` entry names a member of a class outside the editor package, which holds the plugin's browser code. | Move `{member}` into `{editor}`. |
@@ -4646,12 +4646,11 @@ is broken:
   page's settings class. Each parameter is required and not nullable.
 - It returns a record (an anonymous structure, usually a typedef) whose
   fields are `String`, `Int`, `Bool` or enum abstracts over `String` or
-  `Int`, or an `Array` of such records. `wordpresshx.api.Post` and
-  `Array<Post>` are such types. A nested record, an `Array` inside a record,
+  `Int`, an `Array` of such records, or an `Array<String>`.
+  `wordpresshx.api.Post` and `Array<Post>` are such types. A nested record, an `Array` inside a record,
   `Null<T>`, a scalar on its own and `Float` are refused, as reflaxe.php
-  refuses them as parameters. An `Array<String>` is refused too for now, so
-  return records, such as
-  `Array<{final title:String;}>`.
+  refuses them as parameters. An `Array` of anything else, such as `Array<Int>`,
+  is refused too.
 - It returns no abstract other than an enum abstract: not `ServerMarkup`,
   `ValidatedUrl`, `KsesHtml`, `BlockContent`, a typedef of one, or an
   abstract over `String` of the plugin's own, also as a field of a record.
@@ -4789,9 +4788,9 @@ values, numbers in text, `switch`, and parameters with a constant default. So
 do loops: `for (index in 0...count)`, `for (name in names)` over a list of
 strings or records, `while` (also `while (count-- > 0)`) and `do`-`while`, and
 `[for (index in 0...count) text].join(", ")`. A local may get its value later,
-in each branch of an `if`. A method may return `Void`, `Int`, `Bool`, `String` or
-`Null<String>`, and take any number of `String`, `Null<String>`, `Int`, `Bool`,
-`Array<String>`, record and list-of-records parameters in any order. A call may
+in each branch of an `if`. A method may return `Void`, `Int`, `Bool`, `String`,
+`Null<String>`, `Array<String>`, `Array<Int>`, a record or a list of records, and take any number of
+parameters of the same types except `Void`, in any order. A local may hold each of these too. A call may
 also be a statement, of a `Void` method or of one whose result is not used. For
 example, this helper
 
@@ -4845,11 +4844,50 @@ public static function menu(array $dishes): string {
 }
 ```
 
+A helper may also make a list and return it, for `<for {name in filled(names)}>`
+or for another helper:
+
+```haxe
+public static function filled(names:Array<String>):Array<String> {
+	final kept:Array<String> = [];
+	for (name in names) {
+		if (name != "") {
+			kept.push(name);
+		}
+	}
+	return kept;
+}
+```
+
+```php
+/**
+ * Takes each list of strings as an array.
+ *
+ * @param array<int, string> $names Read-only list of strings.
+ * @return array<int, string> The list.
+ */
+public static function filled(array $names): array {
+	$kept = array();
+	foreach ( $names as $name ) {
+		if ( '' !== $name ) {
+			$kept[] = $name;
+		}
+	}
+	return $kept;
+}
+```
+
+A method changes only a list that it made, before another name has it. In Haxe
+two names can share one list, and PHP gives each its own copy, so a change of a
+shared list would do something else in PHP. Such a change, also of a list that
+the method takes as a parameter, is an error at that line. Change a copy
+instead: `final own = names.copy();`.
+
 Code that reflaxe.php does not compile yet fails as `WPHX2002` at
-its position. Among it are a method that returns a list or a record, an
+its position. Among it are `names[0]` of a list of strings, `==` between two lists, an
 optional parameter without a default (`?note:String`), a loop that numbers its
 elements (`for (index => name in names)`), a loop that changes its own list, a
-local that hides another one in the same function, bit operators, and most `String`, `Array` and `Math` functions;
+local that hides another one in the same function, bit operators, and most `String`, `Array` and `Math` functions, such as `sort`;
 the full list is in the
 [reflaxe.php README](../../compiler/reflaxe.php/README.md). Stock Haxe code (other hook callbacks, route handlers, and their
 helpers) may not use the markup package: a call, a reference, a subclass, or a
@@ -5606,8 +5644,8 @@ add_action( 'admin_post_task-board-reschedule', function () {
   without it, and the generated page and every action check it again.
 - **`load`** reads what the page shows, as a dynamic block's
   [loader](#data-from-wordpress-loaders) does: a function outside the markup
-  package that takes nothing or settings classes, and returns a record or an
-  `Array` of records. Put the record's `typedef` in its own file, because the
+  package that takes nothing or settings classes, and returns a record, an
+  `Array` of records or an `Array<String>`. Put the record's `typedef` in its own file, because the
   markup package's compile types the whole module that it is in. A result
   that does not match its type is reported with `_doing_it_wrong()`, and the
   page shows only its heading.

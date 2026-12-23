@@ -2321,7 +2321,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "LoaderReturnsVoid.nothing",
         "WPHX7502: `hook-tracer/card` loader `negative.LoaderReturnsVoid.nothing` returns `Void`, but markup "
         "takes what its loader returns. Fix: Change the return type of `negative.LoaderReturnsVoid.nothing` to a "
-        "record or an `Array` of records, such as `Array<{title:String}>`.",
+        "record, an `Array` of records or `Array<String>`, such as `Array<{title:String}>`.",
     ),
     "LoaderReturnsNull": (
         17,
@@ -2333,12 +2333,10 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         16,
         "LoaderReturnsScalar.title",
         "WPHX7502: `hook-tracer/card` loader `negative.LoaderReturnsScalar.title` returns `String`, one value "
-        "rather than a record or an `Array` of records. Fix: Change the return type of "
-        "`negative.LoaderReturnsScalar.title` to a record or an `Array` of records, such as "
+        "rather than a record, an `Array` of records or an `Array<String>`. Fix: Change the return type of "
+        "`negative.LoaderReturnsScalar.title` to a record, an `Array` of records or `Array<String>`, such as "
         "`Array<{title:String}>`.",
     ),
-    # reflaxe.php declares an Array<String> parameter without a PHPDoc value type, which
-    # the plugin's PHPStan level 6 gate refuses, so a loader returns records instead.
     "LoaderLambda": (
         17,
         "(card:Card) -> Posts.query({limit: card.count})",
@@ -2361,12 +2359,12 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "`more`, after the block's attributes and the loader's result, has type `Array<Post>`, which is not a "
         "settings class. Fix: Remove `more` from `fixture.markup.NegativeViews.loadedTwice`.",
     ),
-    "LoaderReturnsStringList": (
+    "LoaderReturnsIntList": (
         16,
-        "LoaderReturnsStringList.titles",
-        "WPHX7502: `hook-tracer/card` loader `negative.LoaderReturnsStringList.titles` returns `Array<String>`, "
-        "an `Array` whose items are not records. Fix: Change the return type of "
-        "`negative.LoaderReturnsStringList.titles` to a record or an `Array` of records, such as "
+        "LoaderReturnsIntList.counts",
+        "WPHX7502: `hook-tracer/card` loader `negative.LoaderReturnsIntList.counts` returns `Array<Int>`, "
+        "an `Array` whose items are neither records nor `String` values. Fix: Change the return type of "
+        "`negative.LoaderReturnsIntList.counts` to a record, an `Array` of records or `Array<String>`, such as "
         "`Array<{title:String}>`.",
     ),
     "LoaderReturnsNested": (
@@ -2502,7 +2500,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7323: `SettingsPage.of` intro `fixture.markup.GreetingIntro.render` takes "
         "`(settings:fixture.settings.GreetingSettings)`, but the page passes it `GreetingSettings` and then what "
         "`negative.IntroLoadedMissing.titles` returns. Fix: Change the parameters of `fixture.markup.GreetingIntro.render` "
-        "to `(settings:GreetingSettings, data:Array<fixture.settings.Signature>)`.",
+        "to `(settings:GreetingSettings, data:Array<String>)`.",
     ),
     "BlocksRenderHookClash": (
         13,

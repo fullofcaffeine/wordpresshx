@@ -359,20 +359,12 @@ final class TaskWrites {
 """
 
 # A settings page, whose intro shows the administrator the due date of every draft, as the contributors wrote it: the
-# loader reads the post meta, and server HXX prints it as text and in an attribute.
+# loader returns the post meta as a list of texts, and server HXX prints each as text and in an attribute.
 BOARD_SETTINGS_SOURCE = """package task.board;
 
 /** The plugin's settings page. */
 @:structInit final class BoardSettings {
 \tpublic final heading = "Drafts";
-}
-"""
-
-DRAFT_DUE_SOURCE = """package task.board;
-
-/** What the settings page's intro takes of one draft. */
-typedef DraftDue = {
-\tfinal due:String;
 }
 """
 
@@ -383,8 +375,8 @@ import wordpresshx.api.Posts;
 /** The draft tasks. */
 final class Drafts {
 \t/** The due date of each draft task, the oldest first. */
-\tpublic static function due():Array<DraftDue> {
-\t\treturn [for (task in Posts.list(Task, {status: Draft, perPage: 100, order: Asc}).posts) {due: task.meta.due}];
+\tpublic static function due():Array<String> {
+\t\treturn [for (task in Posts.list(Task, {status: Draft, perPage: 100, order: Asc}).posts) task.meta.due];
 \t}
 }
 """
@@ -392,13 +384,21 @@ final class Drafts {
 DUE_LIST_SOURCE = """package task.board.markup;
 
 import task.board.BoardSettings;
-import task.board.DraftDue;
 import wordpress.hx.hxx.ServerMarkup;
 
 /** The settings page's intro: the due date of each draft task. */
 final class DueList {
-\tpublic static function intro(settings:BoardSettings, drafts:Array<DraftDue>):ServerMarkup {
-\t\treturn <ul id="task-board-due"><for {draft in drafts}><li title={draft.due}>{draft.due}</li></for></ul>;
+\tpublic static function intro(settings:BoardSettings, dates:Array<String>):ServerMarkup {
+\t\treturn <ul id="task-board-due"><for {date in shown(dates)}><li title={date}>{date}</li></for></ul>;
+\t}
+
+\t/** The dates as the page shows them: a draft without one says so. */
+\tstatic function shown(dates:Array<String>):Array<String> {
+\t\tfinal texts:Array<String> = [];
+\t\tfor (date in dates) {
+\t\t\ttexts.push(date == "" ? "No date" : date);
+\t\t}
+\t\treturn texts;
 \t}
 }
 """
@@ -912,7 +912,6 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
     (source_root / "Topic.hx").write_text(TOPIC_SOURCE, encoding="utf-8")
     (source_root / "Label.hx").write_text(LABEL_SOURCE, encoding="utf-8")
     (source_root / "BoardSettings.hx").write_text(BOARD_SETTINGS_SOURCE, encoding="utf-8")
-    (source_root / "DraftDue.hx").write_text(DRAFT_DUE_SOURCE, encoding="utf-8")
     (source_root / "Drafts.hx").write_text(DRAFTS_SOURCE, encoding="utf-8")
     # wphx new plugin already wrote markup/import.hx.
     (source_root / "markup/DueList.hx").write_text(DUE_LIST_SOURCE, encoding="utf-8")
@@ -1071,8 +1070,8 @@ def hostile_failures(site, users: dict[str, dict[str, object]], scratch: Path) -
 # file once, so a changed generator cannot turn a weakening into nothing.
 WEAKENINGS = (
     # The page prints the due date as it is.
-    ("/7_DueList.php", re.escape("\\esc_attr( $draft['due'] )"), "$draft['due']"),
-    ("/7_DueList.php", re.escape("\\esc_html( $draft['due'] )"), "$draft['due']"),
+    ("/7_DueList.php", re.escape("\\esc_attr( $date )"), "$date"),
+    ("/7_DueList.php", re.escape("\\esc_html( $date )"), "$date"),
     # Posts.list unserializes the text it read.
     (
         "/_php/PhpTypedReads.php",
