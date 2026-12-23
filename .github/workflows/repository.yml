@@ -278,7 +278,7 @@ jobs:
           python3 scripts/ci/check-advisories.py ${{ github.event_name == 'pull_request' && '--changed-since HEAD^1' || '' }}
 
   haxe:
-    # Sixteen lanes run in parallel. Each lane keeps its steps in their original
+    # Seventeen lanes run in parallel. Each lane keeps its steps in their original
     # order and builds its own inputs, so no lane needs another lane's output.
     # The PHP trace CLI test used to rely on the compiler lane having pulled the
     # PHP Docker image first (wordpresshx-4uh.13); it now pulls the image itself.
@@ -295,7 +295,7 @@ jobs:
       fail-fast: false
       matrix:
         exclude: ${{ fromJSON(needs.affected.outputs.haxe-exclude) }}
-        lane: [compiler, examples, cli, scaffold, scaffold-core, plugins-rest-settings, plugins-blocks, plugins-nested, plugins-supports, scaffold-theme, scaffold-editor, gutenberg, editor-dev, dev-warm, dev-saves, dev-php]
+        lane: [compiler, examples, cli, scaffold, scaffold-core, plugins-rest-settings, plugins-blocks, plugins-nested, plugins-supports, scaffold-theme, scaffold-editor, gutenberg, editor-dev, dev-warm, dev-saves, dev-bundle, dev-php]
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -522,7 +522,7 @@ jobs:
       # their own project folders, so each step passes its absolute path. The
       # node-range job runs six of these checks on the newer Node lines too.
       - name: Build wphx with the README's build command
-        if: matrix.lane == 'editor-dev' || matrix.lane == 'dev-warm' || matrix.lane == 'dev-saves' || matrix.lane == 'dev-php'
+        if: matrix.lane == 'editor-dev' || matrix.lane == 'dev-warm' || matrix.lane == 'dev-saves' || matrix.lane == 'dev-bundle' || matrix.lane == 'dev-php'
         run: npm --prefix packages/cli run build
 
       # editor-dev lane: the editor (Genes) compiles on a warm compile server.
@@ -568,13 +568,15 @@ jobs:
       - name: Check that wphx dev compiles nothing for a save that changes only line comments
         if: matrix.lane == 'dev-saves'
         run: python3 packages/cli/scripts/test-dev-comment-saves.py "$PWD/packages/cli/build/wphx.js"
-      - name: Check when wphx dev uses its last editor bundle again
-        if: matrix.lane == 'dev-saves'
-        timeout-minutes: 9
-        run: python3 packages/cli/scripts/test-dev-bundle-reuse.py "$PWD/packages/cli/build/wphx.js"
       - name: Check that wphx dev builds a save made while its file watcher is not yet reporting events
         if: matrix.lane == 'dev-saves'
         run: python3 packages/cli/scripts/test-dev-watch-start.py "$PWD/packages/cli/build/wphx.js"
+
+      # dev-bundle lane: one check, which takes about eight minutes.
+      - name: Check when wphx dev uses its last editor bundle again
+        if: matrix.lane == 'dev-bundle'
+        timeout-minutes: 9
+        run: python3 packages/cli/scripts/test-dev-bundle-reuse.py "$PWD/packages/cli/build/wphx.js"
 
       # dev-php lane: the PHP quality gate in wphx dev.
       - name: Check that wphx dev lints PHP before publishing and runs the PHP quality gate after
