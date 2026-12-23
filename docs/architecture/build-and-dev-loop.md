@@ -169,8 +169,9 @@ publication. The transaction contains the effective-input document,
 `dist/wordpress-hx-build.json`, and `dist/wordpress-hx.zip`. The report binds
 the exact project/profile/toolchain fingerprint and every payload path, byte
 length, SHA-256, and normalized mode. The Haxe ZIP32 writer uses sorted portable
-paths, stored entries, the 1980 ZIP epoch, regular-file mode `0644`, no extra
-fields, and no archive or entry comments. It has no host `zip`, Python, zlib,
+paths, entries compressed by its own deflate encoder (`Deflate.hx`; stored when
+that does not make them smaller), the 1980 ZIP epoch, regular-file mode `0644`,
+no extra fields, and no archive or entry comments. It has no host `zip`, Python, zlib,
 locale, timezone, mtime, or permission input.
 
 The writer fixes only the container: the bytes of each entry come from the

@@ -90,7 +90,7 @@
     "publicFilesystemModes": "haxe-publisher-enforced-directory-0755-file-0644",
     "identicalRebuildModeRepair": "restore-public-modes-with-ownership-no-op",
     "freshProjectReplay": "byte-identical",
-    "archive": "deterministic-zip32-stored-v1",
+    "archive": "deterministic-zip32-deflate-v1",
     "archiveRoot": "<slug>",
     "metadata": [
       "effective-inputs",

@@ -1178,7 +1178,8 @@ def check_package(project: Path, plugin: Path, scratch: Path) -> dict[str, str]:
         assert all(name.startswith(f"{SLUG}/") and not name.endswith("/") for name in names), names
         for info in infos:
             # The fixed form from docs/architecture/build-and-dev-loop.md.
-            assert info.compress_type == zipfile.ZIP_STORED, info
+            # Every file of this plugin gets smaller; a file that did not would be stored.
+            assert info.compress_type == zipfile.ZIP_DEFLATED and info.compress_size < info.file_size, info
             assert info.date_time == (1980, 1, 1, 0, 0, 0), info
             assert info.create_system == 3 and info.external_attr >> 16 == 0o100644, info
             assert info.extra == b"" and info.comment == b"", info

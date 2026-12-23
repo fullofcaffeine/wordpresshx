@@ -21,7 +21,7 @@
       "archivePath": "_wphx/reproducible-build.json"
     },
     "archive": {
-      "format": "zip32-stored-v1",
+      "format": "zip32-deflate-v1",
       "path": "dist/wordpress-hx.zip",
       "signature": "unsigned",
       "boundedEvidenceOnly": true
@@ -103,7 +103,7 @@
     "fileMode": 420,
     "directoryMode": 493,
     "modifiedAt": "1980-01-01T00:00:00Z",
-    "compression": "stored",
+    "compression": "deflate-when-smaller",
     "extraFields": false,
     "archiveComment": false,
     "absolutePaths": false,

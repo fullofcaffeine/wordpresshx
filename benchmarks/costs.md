@@ -5,9 +5,8 @@ built [Recipe Cards](../examples/first-vertical/README.md) with its
 [twin](README.md#the-twin), the same plugin written by hand in PHP and
 JavaScript. The [density benchmark](README.md) compares their source code.
 
-**Result: in this example the Haxe build costs more.** Its ZIP is 15 times as
-large (5 times if both were compressed), it loads twice as many PHP files on a
-page that does not use it, and its editor script is larger. It makes the same
+**Result: in this example the Haxe build costs more.** Its ZIP is 5 times as
+large, it loads twice as many PHP files on a page that does not use it, and its editor script is larger. It makes the same
 database queries, and neither plugin adds a script or a style to a public
 page. Request times show no difference above
 the noise of the measurement, about one millisecond. Its builds are much
@@ -20,7 +19,7 @@ and nothing about WordPressHx in general.
 
 ## The numbers
 
-Measured on 2026-12-22 on WordPress 7.0 (the `wp70-release` profile) with PHP
+Measured on 2026-12-22, the sizes on 2026-12-23, on WordPress 7.0 (the `wp70-release` profile) with PHP
 8.4.23, MariaDB and Apache from the images of
 [`docker/images.lock.json`](../docker/images.lock.json), with `WP_DEBUG` off
 and the PHP opcode cache on. The Haxe side is built with Haxe 4.3.7 and the
@@ -30,11 +29,10 @@ machine, except that peak memory can differ by about 1 KiB.
 
 | Size, bytes | Haxe | Twin |
 | --- | ---: | ---: |
-| ZIP that a site owner uploads | 146,718 | 9,742 |
-| The same files in a compressed ZIP | 49,190 | 9,743 |
-| Installed | 137,432 | 17,471 |
-| PHP | 118,857 in 35 files | 14,854 in 11 files |
-| of it support code | 83,218 in 24 files | none |
+| ZIP that a site owner uploads | 49,274 | 9,742 |
+| Installed | 137,408 | 17,471 |
+| PHP | 118,833 in 35 files | 14,854 in 11 files |
+| of it support code | 83,194 in 24 files | none |
 | Editor JavaScript | 5,254 in 1 file | 1,506 in 2 files |
 | Editor JavaScript, gzipped | 1,667 | 891 |
 | JavaScript and CSS on public pages | none | none |
@@ -120,11 +118,9 @@ when `wphx dev` has published the plugin, and the twin's when
 
 ## Why the Haxe build costs more
 
-- **The ZIP is not compressed** (`wordpresshx-q17m`). `wphx` stores the files
-  as they are, so that every machine writes the same bytes. That is 71% of the
-  difference in ZIP size.
-- **Haxe's PHP library** is most of the rest. Its largest files are `Boot.php` (23,499
-  bytes) and `Array_hx.php` (15,967). `wphx` ships only the files
+- **Support code**, most of it Haxe's PHP library, takes 31,413 of the ZIP's
+  49,274 bytes; the twin has none. Its largest files are `Boot.php` (23,499
+  bytes installed) and `Array_hx.php` (15,967). `wphx` ships only the files
   that the plugin's code reaches.
 - **Every request loads code it may not need** (`wordpresshx-ef8e`). The
   `init` action and the `the_title` filter are Haxe methods, so each page
@@ -132,7 +128,7 @@ when `wphx dev` has published the plugin, and the twin's when
   bytes. Three markup classes and their string helper load on every request,
   also when no block is on the page.
 - **A manifest that WordPress never reads** (`wordpresshx-x70p`) is 12,414
-  bytes of the ZIP.
+  bytes on the site, and 3,055 of the ZIP.
 - **The editor script holds 2,771 bytes of the Genes runtime that it does not
   use** (`wordpresshx-0ua0`), about 850 of its 1,667 gzipped bytes.
 - **Four more hook callbacks** on public pages and REST requests come from
@@ -195,7 +191,7 @@ and names the files that make it up:
 
 | Number | Now | Limit | Why it matters |
 | --- | ---: | ---: | --- |
-| ZIP, bytes | 146,718 | 162,000 | each install and update downloads it |
+| ZIP, bytes | 49,274 | 54,000 | each install and update downloads it |
 | Editor script, gzipped bytes | 1,667 | 1,810 | each load of the block editor needs it |
 | PHP files loaded on a page without the blocks | 16 | 18 | every page of the site pays for them |
 | PHP files loaded on a page with the blocks | 22 | 25 | the same, where the plugin is used |

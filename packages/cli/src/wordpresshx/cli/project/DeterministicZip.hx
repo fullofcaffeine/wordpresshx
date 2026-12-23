@@ -7,13 +7,15 @@ import wordpresshx.cli.CliFailure;
 /**
 	A closed ZIP32 writer for reproducible unsigned packages.
 
-	Entries are stored rather than compressed, sorted by their portable ASCII
-	paths, stamped at the ZIP epoch, and assigned one normalized regular-file
-	mode. The exact representation therefore does not depend on zlib, locale,
-	timezone, filesystem enumeration, mtimes, or host permissions.
+	Entries are compressed by our own `Deflate`, or stored when that does not
+	make them smaller. They are sorted by their portable ASCII paths, stamped at
+	the ZIP epoch, and assigned one normalized regular-file mode. The exact
+	representation therefore does not depend on zlib, locale, timezone,
+	filesystem enumeration, mtimes, or host permissions.
 **/
 class DeterministicZip {
-	public static inline final FORMAT = "zip32-stored-v1";
+	public static inline final FORMAT = "zip32-deflate-v1";
+	public static inline final COMPRESSION = "deflate-when-smaller";
 	public static inline final FILE_MODE = 420; // 0644
 	public static inline final DIRECTORY_MODE = 493; // 0755
 	public static inline final MODIFIED_AT = "1980-01-01T00:00:00Z";
@@ -21,7 +23,10 @@ class DeterministicZip {
 	static inline final UTF8_FLAG = 0x0800;
 	static inline final DOS_DATE = 0x0021;
 	static inline final DOS_TIME = 0;
-	static inline final VERSION_NEEDED = 10;
+	static inline final VERSION_NEEDED_STORED = 10;
+	static inline final VERSION_NEEDED_DEFLATED = 20;
+	static inline final METHOD_STORED = 0;
+	static inline final METHOD_DEFLATED = 8;
 	static inline final VERSION_MADE_BY_UNIX = 0x0314;
 	static inline final REGULAR_0644_SIGNED = -2119958528; // 0x81a40000
 	static inline final MAX_SIGNED_BUFFER = 0x7fffffff;
@@ -55,32 +60,36 @@ class DeterministicZip {
 				fail("archive entry exceeds deterministic ZIP32 bounds", entry.path);
 			}
 			final checksum = crc32(entry.bytes);
+			final deflated = Deflate.compress(entry.bytes);
+			final data = deflated == null ? entry.bytes : deflated;
+			final method = deflated == null ? METHOD_STORED : METHOD_DEFLATED;
+			final versionNeeded = deflated == null ? VERSION_NEEDED_STORED : VERSION_NEEDED_DEFLATED;
 			final local = Buffer.alloc(30);
 			writeUInt32(local, 0x04034b50, 0);
-			writeUInt16(local, VERSION_NEEDED, 4);
+			writeUInt16(local, versionNeeded, 4);
 			writeUInt16(local, UTF8_FLAG, 6);
-			writeUInt16(local, 0, 8);
+			writeUInt16(local, method, 8);
 			writeUInt16(local, DOS_TIME, 10);
 			writeUInt16(local, DOS_DATE, 12);
 			writeUInt32(local, checksum, 14);
-			writeUInt32(local, entry.bytes.length, 18);
+			writeUInt32(local, data.length, 18);
 			writeUInt32(local, entry.bytes.length, 22);
 			writeUInt16(local, name.length, 26);
 			writeUInt16(local, 0, 28);
 			localChunks.push(local);
 			localChunks.push(name);
-			localChunks.push(entry.bytes);
+			localChunks.push(data);
 
 			final central = Buffer.alloc(46);
 			writeUInt32(central, 0x02014b50, 0);
 			writeUInt16(central, VERSION_MADE_BY_UNIX, 4);
-			writeUInt16(central, VERSION_NEEDED, 6);
+			writeUInt16(central, versionNeeded, 6);
 			writeUInt16(central, UTF8_FLAG, 8);
-			writeUInt16(central, 0, 10);
+			writeUInt16(central, method, 10);
 			writeUInt16(central, DOS_TIME, 12);
 			writeUInt16(central, DOS_DATE, 14);
 			writeUInt32(central, checksum, 16);
-			writeUInt32(central, entry.bytes.length, 20);
+			writeUInt32(central, data.length, 20);
 			writeUInt32(central, entry.bytes.length, 24);
 			writeUInt16(central, name.length, 28);
 			writeUInt16(central, 0, 30);
@@ -91,7 +100,7 @@ class DeterministicZip {
 			writeUInt32(central, localOffset, 42);
 			centralChunks.push(central);
 			centralChunks.push(name);
-			localOffset = checkedAdd(localOffset, 30 + name.length + entry.bytes.length);
+			localOffset = checkedAdd(localOffset, 30 + name.length + data.length);
 		}
 
 		var centralSize = 0;

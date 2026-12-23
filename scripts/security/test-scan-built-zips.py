@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import zlib
 from pathlib import Path
 
 SCANNER = Path(__file__).resolve().parent / "scan-built-zips.py"
@@ -48,7 +49,8 @@ PLANTED += (("demo/css/theme.css", f"MZ {{}}\n/* api_key = {VALUE} */\n", "demo/
 
 
 def write_zip(path: Path, files: dict[str, str | bytes]) -> Path:
-    with zipfile.ZipFile(path, "w") as archive:
+    # wphx compresses the files of its ZIPs.
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, content in files.items():
             archive.writestr(name, content)
     return path
@@ -87,7 +89,7 @@ def main() -> None:
         broken.write_bytes(clean.read_bytes()[:-30])
         expect("a cut ZIP", scan(broken), 1, "cannot read broken.zip")
         damaged = scratch / "damaged.zip"
-        damaged.write_bytes(clean.read_bytes().replace(b"Plugin Name", b"Plugin Nome"))
+        damaged.write_bytes(clean.read_bytes().replace(zlib.crc32(CLEAN["demo/demo.php"].encode()).to_bytes(4, "little"), bytes(4)))
         expect("a ZIP with a wrong checksum", scan(damaged), 1, "cannot read damaged.zip")
         expect("a binary file", scan(write_zip(scratch / "binary.zip", {**CLEAN, "demo/key.p12": b"\x30\x82\xff"})), 1, "demo/key.p12 is not UTF-8 text")
 
