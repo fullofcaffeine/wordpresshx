@@ -6,7 +6,7 @@ Run it after `npm --prefix packages/cli run build`:
     python3 packages/cli/scripts/test-dev-bundle-reuse.py [<wphx executable>]
 
 The default executable is packages/cli/build/wphx.js, run with node. CI runs
-this script in the dev-saves lane of the haxe job.
+this script in the dev-bundle lane of the haxe job.
 
 `wphx dev` does not run webpack again when everything the last bundle was
 made of has the same content (LastEditorBundles.hx). The test runs `wphx dev

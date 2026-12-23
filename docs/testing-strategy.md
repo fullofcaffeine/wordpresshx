@@ -330,7 +330,7 @@ A pull request skips the jobs and lanes that its changed files cannot affect,
 and each push to `main` still runs every one of them. [Which jobs a pull
 request runs](#which-jobs-a-pull-request-runs) states the rule and its cost.
 
-The `haxe` job in `repository.yml` runs sixteen lanes in parallel, each with
+The `haxe` job in `repository.yml` runs seventeen lanes in parallel, each with
 a 15-minute timeout; on a slow runner each should still finish in about 11
 minutes. Each check runs once, in one lane. Ten lanes share
 `scripts/scaffold/test-production.sh`, which takes lane names (`checks`,
@@ -368,8 +368,11 @@ repeats the shared setup (tools, downloads and one `wphx` build, about one
 minute). When one of these jobs nears its timeout, pair the lanes again from
 the printed times before raising the timeout. `haxe (examples)` builds the
 example plugins with `wphx` and checks them in WordPress. `haxe (editor-dev)`,
-`haxe (dev-warm)`, `haxe (dev-saves)` and `haxe (dev-php)` build `wphx` once
-each and run the checks of `wphx dev` that need no Docker. `haxe (gutenberg)`
+`haxe (dev-warm)`, `haxe (dev-saves)`, `haxe (dev-bundle)` and `haxe (dev-php)`
+build `wphx` once each and run the checks of `wphx dev` that need no Docker.
+`haxe (dev-bundle)` runs only `test-dev-bundle-reuse.py`, which takes about
+eight minutes: with the other checks of saves, `haxe (dev-saves)` took 13.6 of
+its 15 minutes (wordpresshx-4uh.21). `haxe (gutenberg)`
 runs the HXX, browser profile and React checks. The `block.json`, static block
 and i18n scripts of `packages/gutenberg` run once, in the `wordpress-runtime`
 job: their compile checks first, then WordPress 7.0. `--skip-wordpress` leaves
