@@ -64,9 +64,9 @@ SCAFFOLD = (
 # The plugin lanes' shared helpers (test-plugin-production.py,
 # test-plugin-blocks.py, test-plugin-settings.py and the WordPress and
 # Playwright files they load) are imported by every scaffold lane but
-# scaffold-editor, which runs only test-editor-entry.py, and by the examples
-# lane.
-PLUGIN_HELPER_USERS = tuple(lane for lane in SCAFFOLD if lane != "scaffold-editor") + ("examples",)
+# scaffold-editor, which runs only test-editor-entry.py, by the examples lane,
+# and through test-first-vertical.py by the plugin-costs job.
+PLUGIN_HELPER_USERS = tuple(lane for lane in SCAFFOLD if lane != "scaffold-editor") + ("examples", "plugin-costs")
 
 RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     # Every lane builds on these: the compilers, wphx's sources, its Haxe API
@@ -205,8 +205,8 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
         ("scaffold",),
     ),
     # test-display-requests.py, in the scaffold lane, imports test-editor-entry.py.
-    (("packages/cli/scripts/test-editor-entry.py",), ("scaffold", "scaffold-editor", "examples")),
-    (("packages/cli/scripts/test-display-requests.py",), ("scaffold", "examples")),
+    (("packages/cli/scripts/test-editor-entry.py",), ("scaffold", "scaffold-editor", "examples", "plugin-costs")),
+    (("packages/cli/scripts/test-display-requests.py",), ("scaffold", "examples", "plugin-costs")),
     (
         (
             "packages/cli/scripts/test.sh",
@@ -221,7 +221,8 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
         ),
         ("cli",),
     ),
-    (("packages/cli/scripts/test-warm-editor.py",), ("editor-dev",)),
+    # measure-build-times.py, in the plugin-costs job, copies the example with it.
+    (("packages/cli/scripts/test-warm-editor.py",), ("editor-dev", "plugin-costs")),
     # The node-range job runs six of the dev checks on newer Node lines.
     (
         ("packages/cli/scripts/test-haxe-client.py", "packages/cli/scripts/test-dev-shutdown.py"),
@@ -252,7 +253,16 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     (("scripts/examples/test-node-range.py",), ("node-range", "cross-platform")),
     (("scripts/examples/test-cross-platform-build.py",), ("cross-platform",)),
     # The theme lane runs WP-CLI's make-pot through wp_i18n.py, as the example checks do.
-    (("scripts/examples/wp_i18n.py",), ("examples", "scaffold-theme")),
+    (("scripts/examples/wp_i18n.py",), ("examples", "scaffold-theme", "plugin-costs")),
+    # The plugin-costs job measures Recipe Cards and its twin in the site that test-first-vertical.py starts.
+    (
+        (
+            "scripts/examples/test-first-vertical.py",
+            "scripts/examples/test-first-vertical-build.py",
+            "scripts/examples/first-vertical-wordpress.php",
+        ),
+        ("examples", "plugin-costs"),
+    ),
     (
         (
             "scripts/examples/**",
@@ -264,7 +274,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     ),
     # test-project-api.py also copies type-matches.php.
     (("scripts/wordpress-hooks/**",), ("examples", "scaffold")),
-    (("examples/first-vertical/**",), ("examples", "cli", "editor-dev", "node-range", "cross-platform")),
+    (("examples/first-vertical/**",), ("examples", "cli", "editor-dev", "node-range", "cross-platform", "plugin-costs")),
     (("examples/editor-sidebar/**", "examples/todo-data-store-lab/**"), ("examples", "editor-dev")),
     # The Gutenberg package's checks.
     (("packages/gutenberg/scripts/package-source-correlation.py",), ("cli", "wordpress-runtime")),
@@ -343,6 +353,10 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     (("scripts/determinism/**",), ("scaffold",)),
     # The checks of these lanes scan the ZIPs they build for secrets.
     (("scripts/security/scan-built-zips.py", ".gitleaks.toml"), ("examples", "scaffold-theme")),
+    # The density count runs in the repository job, the twin's WordPress check by hand.
+    (("benchmarks/**/*.md", "benchmarks/count-density.py", "benchmarks/test-recipe-cards-php.sh"), NONE),
+    (("benchmarks/recipe-cards-php-single/**",), NONE),
+    (("benchmarks/**",), ("plugin-costs",)),
     # Only the jobs that every pull request runs read these. The
     # output-context workflow runs scripts/output-context on its own.
     (
@@ -359,7 +373,6 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
             "scripts/licenses/test-build-input-inventory.py",
             "packages/gutenberg/scripts/test-install-build-tooling.sh",
             "scripts/output-context/**",
-            "benchmarks/**",
             ".beads/**",
             ".beads-toolchain",
         ),

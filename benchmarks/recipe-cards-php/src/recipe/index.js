@@ -17,7 +17,7 @@ function Edit( { attributes, setAttributes } ) {
 				value={ dish }
 				onChange={ ( value ) => setAttributes( { dish: value } ) }
 			/>
-			<p>
+			<p aria-live="polite">
 				{ sprintf(
 					/* translators: %1$d: the cooking time in minutes */
 					_n( 'Ready in %1$d minute', 'Ready in %1$d minutes', minutes, 'recipe-cards' ),

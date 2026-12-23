@@ -9,7 +9,9 @@ function Edit( { attributes, setAttributes } ) {
 
 	return (
 		<div { ...useBlockProps() }>
-			<p>Latest recipes: { count }</p>
+			<p aria-live="polite" aria-atomic="true">
+				Latest recipes: { count }
+			</p>
 			<Button
 				variant="secondary"
 				onClick={ () => setAttributes( { count: count + 1 } ) }
