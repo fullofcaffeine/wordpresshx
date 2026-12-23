@@ -48,7 +48,8 @@ class PluginHookAdapter {
 				if (onSave(plan, callback)) savingFlag(callback)
 		]);
 		return [
-			for (name in names) new PhpProperty(PhpPrivate, true, id(name), PhpBool(false), PhpBoolType)
+			for (name in names)
+				new PhpProperty(PhpPrivate, true, id(name), PhpBool(false), PhpBoolType)
 		];
 	}
 
@@ -68,8 +69,9 @@ class PluginHookAdapter {
 						|| StringTools.startsWith(hook.hookName, "save_post_")));
 	}
 
+	/** The flag's name in the snake case that WordPress's coding standards ask for: `noteSave` gives `saving_note_save`, and `note_save` gives another name. */
 	static function savingFlag(callback:PluginHookCallback):String {
-		return "saving_" + callback.methodName;
+		return "saving_" + ~/[A-Z]/g.map(StringTools.replace(callback.methodName, "_", "__"), letter -> "_" + letter.matched(0).toLowerCase());
 	}
 
 	/** The call of a callback of a save action, with its flag set until it returns or throws. */

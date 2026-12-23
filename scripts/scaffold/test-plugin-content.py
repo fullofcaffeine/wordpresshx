@@ -170,6 +170,9 @@ final class Site {
 \t\t\tSettingsPage.of(BoardSettings, {intro: DueList.intro, load: Drafts.due})
 \t\t],
 \t\troutes: [
+\t\t\tRest.post("/tasks", Public, TaskWrites.add),
+\t\t\tRest.post("/tasks/unchecked", Public, TaskWrites.addUnchecked),
+\t\t\tRest.post("/pages/{id}", Public, TaskWrites.page),
 \t\t\tRest.post("/tasks/{id}", Public, TaskWrites.save),
 \t\t\tRest.post("/tasks/{id}/unchecked", Public, TaskWrites.saveUnchecked)
 \t\t],
@@ -210,7 +213,8 @@ final class Tasks {
 \tstatic var saveNote = "";
 \tstatic var restNote = "";
 \tstatic var afterSaves = 0;
-\tstatic var afterNote = "";
+\tpublic static var afterNote = "";
+\tstatic var finishes = 0;
 \tstatic var savedPost = 0;
 \tstatic var postNote = "";
 \tstatic var anySaves = 0;
@@ -248,13 +252,13 @@ final class Tasks {
 \tpublic static function noteAfterSave(postId:Int, update:Bool):Void {
 \t\tfinal task = Posts.find(Task, postId);
 \t\tfinal topics = Terms.forPost(Topic, task);
-\t\tif (task != null && task.title == "Finish on save") {
-\t\t\tswitch Posts.update(task, {done: !task.meta.done}) {
-\t\t\t\tcase Updated(_):
-\t\t\t\tcase Refused | Failed:
-\t\t\t\t\tafterNote = "; not written";
-\t\t\t\t\treturn;
-\t\t\t}
+\t\t// Every write below saves a task with this title again. The limit is only for the copy of the plugin whose adapter calls this method for them too.
+\t\tif (task != null && StringTools.startsWith(task.title, "Finish on save") && finishes < 4) {
+\t\t\tfinishes++;
+\t\t\tfinal next = Posts.create(Task, {title: "Finish on save, next"});
+\t\t\tfinal done = Posts.update(task, {title: "Finish on save, done", meta: {done: true}});
+\t\t\tafterNote = "; finished " + finishes + (next.match(Created(_)) && done.match(Updated(_)) ? "" : ", not written");
+\t\t\treturn;
 \t\t}
 \t\tafterNote = "; after " + afterSaves + ", update " + update + ", due " + due(postId) + ", topics " + (topics == null ? -1 : topics.length);
 \t}
@@ -283,38 +287,90 @@ final class Tasks {
 }
 """
 
-# Writes of a task's meta with Posts.update, each from a public route, so that the write itself decides who may.
+# Writes of tasks and pages with Posts, each from a public route, so that the write itself decides who may.
 TASK_WRITES_SOURCE = """package task.board;
 
+import wordpresshx.api.Post;
+import wordpresshx.api.PostCreate;
 import wordpresshx.api.PostOf;
+import wordpresshx.api.PostRemoval;
+import wordpresshx.api.PostStatus;
 import wordpresshx.api.PostUpdate;
 import wordpresshx.api.Posts;
 
-/** The meta values that a request changes; the others stay as they are. */
+/** What a request does to a task; a field left out stays as it is, and `act` left out changes the task. */
 typedef TaskChanges = {
+\tfinal ?act:String;
+\tfinal ?title:String;
+\tfinal ?content:String;
+\tfinal ?slug:String;
+\tfinal ?status:String;
+\t/** The slugs of the topics, with spaces between them. */
+\tfinal ?topics:String;
+\tfinal ?labels:String;
 \tfinal ?due:String;
 \tfinal ?done:Bool;
 \tfinal ?estimate:Int;
 }
 
-/** What a write answered: the values as they are stored, and how often the sanitize method of `due` ran in this request. */
+/** What a write answered: the post as it is stored, how often the sanitize method of `due` ran in this request, and what Tasks saw after the save. */
 typedef TaskWritten = {
 \tfinal result:String;
+\tfinal id:Int;
+\tfinal status:String;
+\tfinal title:String;
+\tfinal slug:String;
 \tfinal due:String;
 \tfinal done:Bool;
 \tfinal estimate:Int;
 \tfinal cleanings:Int;
+\tfinal note:String;
 }
 
-/** Writes of the task meta. */
+/** Writes of tasks and of WordPress's own posts. */
 final class TaskWrites {
 \t/** How often Tasks.cleanDue ran. */
 \tpublic static var cleanings = 0;
 
+\t/** A new task, for the user who sends the request. */
+\tpublic static function add(body:TaskChanges):TaskWritten {
+\t\treturn created(Posts.create(Task, {
+\t\t\ttitle: body.title,
+\t\t\tcontent: body.content,
+\t\t\tslug: body.slug,
+\t\t\tstatus: status(body),
+\t\t\tterms: [{taxonomy: Topic, slugs: slugs(body.topics)}, {taxonomy: Label, slugs: slugs(body.labels)}],
+\t\t\tmeta: {due: body.due, done: body.done, estimate: body.estimate}
+\t\t}));
+\t}
+
+\t/** A new task, for nobody. */
+\tpublic static function addUnchecked(body:TaskChanges):TaskWritten {
+\t\treturn created(Posts.createWithoutPermissionCheck(Task, {
+\t\t\ttitle: body.title,
+\t\t\tcontent: body.content,
+\t\t\tslug: body.slug,
+\t\t\tstatus: status(body),
+\t\t\tterms: {taxonomy: Topic, slugs: slugs(body.topics)},
+\t\t\tmeta: {due: body.due}
+\t\t}));
+\t}
+
 \t/** For the user who sends the request, as they may read the task. */
 \tpublic static function save(id:Int, body:TaskChanges):Null<TaskWritten> {
 \t\tfinal task = Posts.find(Task, id);
-\t\treturn task == null ? null : answer(Posts.update(task, {due: body.due, done: body.done, estimate: body.estimate}));
+\t\treturn if (task == null) null; else switch body.act {
+\t\t\tcase "trash": removed(Posts.trash(task));
+\t\t\tcase "delete": removed(Posts.deletePermanently(task));
+\t\t\tcase _: updated(Posts.update(task, {
+\t\t\t\t\ttitle: body.title,
+\t\t\t\t\tcontent: body.content,
+\t\t\t\t\tslug: body.slug,
+\t\t\t\t\tstatus: status(body),
+\t\t\t\t\tterms: [{taxonomy: Topic, slugs: slugs(body.topics)}, {taxonomy: Label, slugs: slugs(body.labels)}],
+\t\t\t\t\tmeta: {due: body.due, done: body.done, estimate: body.estimate}
+\t\t\t\t}));
+\t\t};
 \t}
 
 \t/** For nobody, as in a cron job that kept the task from an earlier run: any ID, whatever became of the post since. */
@@ -328,31 +384,118 @@ final class TaskWrites {
 \t\t\tdateGmt: "",
 \t\t\tmeta: {}
 \t\t};
-\t\treturn answer(Posts.updateWithoutPermissionCheck(kept, {due: body.due, done: body.done, estimate: body.estimate}));
+\t\treturn switch body.act {
+\t\t\tcase "trash": removed(Posts.trashWithoutPermissionCheck(kept));
+\t\t\tcase "delete": removed(Posts.deletePermanentlyWithoutPermissionCheck(kept));
+\t\t\tcase _: updated(Posts.updateWithoutPermissionCheck(kept, {
+\t\t\t\t\ttitle: body.title,
+\t\t\t\t\tstatus: status(body),
+\t\t\t\t\tmeta: {due: body.due, done: body.done, estimate: body.estimate}
+\t\t\t\t}));
+\t\t};
 \t}
 
-\tstatic function answer(written:PostUpdate<Task>):TaskWritten {
+\t/** A new page of WordPress, or a change of one, or its removal. */
+\tpublic static function page(id:Int, body:TaskChanges):Null<TaskWritten> {
+\t\tif (id == 0) {
+\t\t\treturn switch Posts.create(Page, {title: body.title, content: body.content, status: status(body)}) {
+\t\t\t\tcase Created(page): core("created", page);
+\t\t\t\tcase Refused: nothing("refused");
+\t\t\t\tcase Failed(_): nothing("failed");
+\t\t\t};
+\t\t}
+\t\tfinal page = Posts.find(Page, id);
+\t\treturn if (page == null) null; else if (body.act == "delete") removed(Posts.deletePermanently(page)); else
+\t\t\tswitch Posts.update(page, {title: body.title, status: status(body)}) {
+\t\t\t\tcase Updated(saved): core("updated", saved);
+\t\t\t\tcase Refused: nothing("refused");
+\t\t\t\tcase Failed: nothing("failed");
+\t\t\t};
+\t}
+
+\tstatic function slugs(text:Null<String>):Null<Array<String>> {
+\t\treturn text == null ? null : text == "" ? [] : text.split(" ");
+\t}
+
+\tstatic function status(body:TaskChanges):Null<PostStatus> {
+\t\treturn switch body.status {
+\t\t\tcase "publish": Publish;
+\t\t\tcase "future": Future;
+\t\t\tcase "draft": Draft;
+\t\t\tcase "pending": Pending;
+\t\t\tcase "private": Private;
+\t\t\tcase _: null;
+\t\t};
+\t}
+
+\tstatic function created(written:PostCreate<PostOf<Task>>):TaskWritten {
 \t\treturn switch written {
-\t\t\tcase Updated(task):
-\t\t\t\t{
-\t\t\t\t\tresult: "updated",
-\t\t\t\t\tdue: task.meta.due,
-\t\t\t\t\tdone: task.meta.done,
-\t\t\t\t\testimate: task.meta.estimate,
-\t\t\t\t\tcleanings: cleanings
-\t\t\t\t};
+\t\t\tcase Created(task): answer("created", task);
+\t\t\tcase Refused: nothing("refused");
+\t\t\tcase Failed(null): nothing("failed");
+\t\t\tcase Failed(task): answer("failed", task);
+\t\t};
+\t}
+
+\tstatic function updated(written:PostUpdate<PostOf<Task>>):TaskWritten {
+\t\treturn switch written {
+\t\t\tcase Updated(task): answer("updated", task);
 \t\t\tcase Refused: nothing("refused");
 \t\t\tcase Failed: nothing("failed");
+\t\t};
+\t}
+
+\tstatic function removed(written:PostRemoval):TaskWritten {
+\t\treturn nothing(switch written {
+\t\t\tcase Removed: "removed";
+\t\t\tcase Refused: "refused";
+\t\t\tcase Failed: "failed";
+\t\t});
+\t}
+
+\tstatic function answer(result:String, task:PostOf<Task>):TaskWritten {
+\t\treturn {
+\t\t\tresult: result,
+\t\t\tid: task.id,
+\t\t\t// In the trash there is none, which only a copy of the plugin without its checks answers.
+\t\t\tstatus: task.status == null ? "none" : task.status.toString(),
+\t\t\ttitle: task.title,
+\t\t\tslug: task.slug,
+\t\t\tdue: task.meta.due,
+\t\t\tdone: task.meta.done,
+\t\t\testimate: task.meta.estimate,
+\t\t\tcleanings: cleanings,
+\t\t\tnote: Tasks.afterNote
+\t\t};
+\t}
+
+\tstatic function core(result:String, page:Post):TaskWritten {
+\t\treturn {
+\t\t\tresult: result,
+\t\t\tid: page.id,
+\t\t\tstatus: page.status.toString(),
+\t\t\ttitle: page.title,
+\t\t\tslug: page.slug,
+\t\t\tdue: "",
+\t\t\tdone: false,
+\t\t\testimate: 0,
+\t\t\tcleanings: cleanings,
+\t\t\tnote: page.type.toString()
 \t\t};
 \t}
 
 \tstatic function nothing(result:String):TaskWritten {
 \t\treturn {
 \t\t\tresult: result,
+\t\t\tid: 0,
+\t\t\tstatus: "",
+\t\t\ttitle: "",
+\t\t\tslug: "",
 \t\t\tdue: "",
 \t\t\tdone: false,
 \t\t\testimate: 0,
-\t\t\tcleanings: cleanings
+\t\t\tcleanings: cleanings,
+\t\t\tnote: ""
 \t\t};
 \t}
 }
@@ -447,8 +590,34 @@ LABEL_SOURCE = """package task.board;
 
 # Test harness only: the lane serves WordPress over plain HTTP on 127.0.0.1,
 # where WordPress disables application passwords unless a site opts in.
-APPLICATION_PASSWORDS_MU_PLUGIN = """<?php
+LANE_MU_PLUGIN = """<?php
 add_filter( 'wp_is_application_passwords_available', '__return_true' );
+// The checks replace these files: PHP reads each again at once, not after the two seconds of OPcache.
+foreach ( array( 'private/wordpresshx/runtime/wphx_internal/*/wordpresshx/api/_php/PhpTyped*.php', 'includes/PrivateBridge.php' ) as $files ) {
+\tforeach ( glob( WP_PLUGIN_DIR . '/task-board/' . $files ) as $file ) {
+\t\tfunction_exists( 'opcache_invalidate' ) && opcache_invalidate( $file, true );
+\t}
+}
+// What another plugin or wp-config.php can do to a write, for a request that asks for it.
+switch ( $_SERVER['HTTP_X_LANE'] ?? '' ) {
+\tcase 'own-capabilities':
+\t\t// Capabilities of the post type and the taxonomies that no role has, also the administrator's.
+\t\tadd_filter( 'register_post_type_args', static fn( $args, $type ) => 'task_board_task' === $type ? array( 'capabilities' => array( 'create_posts' => 'create_board_tasks' ), 'map_meta_cap' => true ) + $args : $args, 10, 2 );
+\t\tadd_filter( 'register_taxonomy_args', static fn( $args, $name ) => 0 === strpos( $name, 'task_board_' ) ? array( 'capabilities' => array( 'assign_terms' => 'assign_board_terms' ) ) + $args : $args, 10, 2 );
+\t\tbreak;
+\tcase 'one-term':
+\t\tadd_filter( 'map_meta_cap', static fn( $caps, $cap, $user, $args ) => 'assign_term' === $cap && 'quarterly' === get_term( $args[0] )->slug ? array( 'do_not_allow' ) : $caps, 10, 4 );
+\t\tbreak;
+\tcase 'publish-only':
+\t\tadd_filter( 'user_has_cap', static fn( $has ) => array( 'edit_published_posts' => false ) + $has );
+\t\tbreak;
+\tcase 'no-trash':
+\t\tdefine( 'EMPTY_TRASH_DAYS', 0 );
+\t\tbreak;
+\tcase 'lost-meta':
+\t\tadd_filter( 'add_post_metadata', static fn( $check, $id, $key ) => '_task_board_due' === $key ? false : $check, 10, 3 );
+\t\tbreak;
+}
 """
 
 LABELS = {
@@ -946,9 +1115,10 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
     return plugin
 
 
-def rest(base_url: str, method: str, path: str, user: dict[str, object] | None, body: object = None) -> tuple[int, object]:
-    url = base_url + "/?rest_route=" + urllib.parse.quote(path, safe="/")
-    headers = {"Accept": "application/json"}
+def rest(base_url: str, method: str, path: str, user: dict[str, object] | None, body: object = None, lane: str = "") -> tuple[int, object]:
+    route, _, query = path.partition("?")
+    url = base_url + "/?rest_route=" + urllib.parse.quote(route, safe="/") + ("&" + query if query else "")
+    headers = {"Accept": "application/json", "X-Lane": lane}
     data = None
     if body is not None:
         data = json.dumps(body).encode()
@@ -1104,142 +1274,298 @@ def weakened_copy(plugin: Path, scratch: Path) -> Path:
     return copy
 
 
-# The compiled Posts.update and the check of a post's type and status that it shares with the reads.
+# The compiled writes, the check of a post's type and status that they share with the reads, and the hook adapters.
 WRITES = "PhpTypedWrites.php"
 READS = "PhpTypedReads.php"
-# What each write must not do, and the check in the generated PHP that stops it: (name, file, check, what the copy without
-# it has there). refused_writes() names the writes.
-WRITE_CHECKS = (
-    ("no edit_post", WRITES, r"if \(\$checked && !PhpTypedWrites::allowed\(\$postId, \$values\)\) \{", "if (false) {"),
-    ("no field capability", WRITES, r"!\\current_user_can\(\"edit_post_meta\", \$postId, \$value->key\)", "false"),
-    ("another post type", READS, r' \|\| \(\$postTypes->indexOf\(PhpPosts::text\(PhpPosts::field\(\$fields, "post_type"\)\)\) < 0\)', ""),
-    ("in the trash", READS, r" \|\| \(\$status === null\)", ""),
+ADAPTERS = "PrivateBridge.php"
+TASK = f"/{SLUG}/v1/tasks"
+PAGES = f"/{SLUG}/v1/pages"
+
+# The writes that must change nothing: (what stops them, its check in the generated PHP as file, text and what a copy
+# without it has there, the writes as user, path, body and what LANE_MU_PLUGIN does). {task} is a published task,
+# {draft} a draft, {gone} a task in the trash, {first} and {second} published tasks, {post} a post and {page} a page of
+# WordPress, all of them the contributor's own. Each write goes through on the copy.
+REFUSED_WRITES = (
+    (
+        "no edit_post",
+        (WRITES, r'\\current_user_can\("edit_post", \$post->id\)', "true"),
+        (
+            ("writer", TASK + "/{task}", {"title": "Mine"}, ""),
+            ("other", TASK + "/{task}", {"slug": "mine"}, ""),
+            ("subscriber", TASK + "/{task}", {"title": "Mine", "content": "Mine"}, ""),
+            (None, TASK + "/{task}", {"content": "Nobody's"}, ""),
+            ("writer", PAGES + "/{page}", {"title": "Mine"}, ""),
+        ),
+    ),
+    (
+        "no publish_post",
+        (WRITES, r'\\current_user_can\("publish_post", \$post->id\)', "true"),
+        (
+            # A slug for a post that waits for review: WordPress would drop it without a word.
+            ("writer", TASK + "/{draft}", {"status": "pending", "slug": "mine"}, ""),
+            ("writer", TASK + "/{draft}", {"status": "private"}, ""),
+        ),
+    ),
+    (
+        "no assign_terms of the taxonomy",
+        (WRITES, r'!PhpTypedWrites::mayAll\(\\get_object_vars\(\$taxonomy\), "assign_terms"\)', "false"),
+        (
+            ("administrator", TASK + "/{task}", {"title": "Sorted", "topics": ""}, "own-capabilities"),
+            ("editor", TASK + "/{task}", {"labels": ""}, "own-capabilities"),
+        ),
+    ),
+    (
+        "no assign_term for one of the terms",
+        (WRITES, r'!\\current_user_can\("assign_term", \$id\)', "false"),
+        (
+            ("administrator", TASK + "/{task}", {"title": "Sorted", "topics": "reports quarterly"}, "one-term"),
+            ("administrator", TASK, {"title": "Sorted", "topics": "reports quarterly"}, "one-term"),
+        ),
+    ),
+    (
+        "no capability for a field",
+        (WRITES, r'!\\current_user_can\("edit_post_meta", \$postId, \$value->key\)', "false"),
+        # The editor may write the title and the first two fields, and not the third: nothing is written.
+        (("editor", TASK + "/{task}", {"title": "Longer", "due": "2030-01-01", "done": True, "estimate": 9}, ""),),
+    ),
+    (
+        "no create_posts of the post type",
+        (WRITES, r'!PhpTypedWrites::mayAll\(\$properties, "create_posts"\)', "false"),
+        (
+            ("subscriber", TASK, {"title": "Mine"}, ""),
+            (None, TASK, {"title": "Nobody's"}, ""),
+            ("administrator", TASK, {"title": "Mine"}, "own-capabilities"),
+            ("subscriber", PAGES + "/0", {"title": "Mine"}, ""),
+        ),
+    ),
+    (
+        "no publish_posts for a new post",
+        (WRITES, r'!PhpTypedWrites::mayAll\(\$properties, "publish_posts"\)', "false"),
+        (
+            ("writer", TASK, {"title": "Mine", "status": "publish"}, ""),
+            ("writer", TASK, {"title": "Mine", "status": "private"}, ""),
+            ("writer", TASK, {"title": "Mine", "status": "pending", "slug": "mine"}, ""),
+        ),
+    ),
+    # Without the next two, the post is there and its meta is not: the answer is `failed`.
+    (
+        "no edited published posts, for a new one with meta",
+        (WRITES, r'!PhpTypedWrites::mayAll\(\$properties, "edit_published_posts"\)', "false"),
+        (("administrator", TASK, {"title": "Half", "status": "publish", "due": "2030-01-01"}, "publish-only"),),
+    ),
+    (
+        "no capability for a field of a new post",
+        (WRITES, r"!\\current_user_can\(\$capability\)", "false"),
+        (("editor", TASK, {"title": "Half", "due": "2030-01-01", "estimate": 9}, ""),),
+    ),
+    (
+        "no delete_post",
+        (WRITES, r'\\current_user_can\("delete_post", \$postId\)', "true"),
+        (
+            ("writer", TASK + "/{first}", {"act": "trash"}, ""),
+            ("writer", TASK + "/{second}", {"act": "delete"}, ""),
+        ),
+    ),
+    (
+        "no trash on the site",
+        (WRITES, r"!\\boolval\(\\EMPTY_TRASH_DAYS\) \|\| ", ""),
+        # WordPress would delete the task for good.
+        (("administrator", TASK + "/{task}", {"act": "trash"}, "no-trash"),),
+    ),
+    (
+        "another post type",
+        (READS, r' \|\| \(\$postTypes->indexOf\(PhpPosts::text\(PhpPosts::field\(\$fields, "post_type"\)\)\) < 0\)', ""),
+        (
+            ("administrator", TASK + "/{post}/unchecked", {"due": "2030-01-01"}, ""),
+            ("administrator", TASK + "/{post}/unchecked", {"act": "delete"}, ""),
+        ),
+    ),
+    (
+        "in the trash",
+        (READS, r" \|\| \(\$status === null\)", ""),
+        (
+            ("administrator", TASK + "/{gone}/unchecked", {"due": "2030-01-01"}, ""),
+            ("administrator", TASK + "/{gone}/unchecked", {"act": "delete"}, ""),
+        ),
+    ),
+    (
+        "a term that does not exist",
+        (WRITES, r"if \(\$term === null\) \{\s*return null;", "if ($term === null) { continue;"),
+        (("administrator", TASK + "/{draft}", {"title": "Sorted", "topics": "reports nowhere"}, ""),),
+    ),
+    (
+        "a scheduled post without a date",
+        # WordPress would publish it at once. In both functions.
+        (WRITES, r'\(\$status === "future"\) \|\| ', ""),
+        (
+            ("administrator", TASK, {"title": "Later", "status": "future"}, ""),
+            ("administrator", TASK + "/{draft}/unchecked", {"status": "future"}, ""),
+        ),
+    ),
 )
+# A text whose quotes and backslashes must not change, and content that WordPress lets only some users write.
+QUOTED = "O'Brien \\ \"24\" O:8:\"stdClass\":1:{s:1:\"a\";s:1:\"b\";} \u65e5\u672c \U0001f600"
+MARKUP = "<p onclick=\"x()\">a\\b 'c'</p><iframe src=\"https://example.org\"></iframe><script>alert(1)</script>"
+# The same content for a user without unfiltered_html, and for none (wp_filter_post_kses in WordPress 7.0).
+FILTERED = "<p>a\\b 'c'</p>alert(1)"
 
 
-def update_path(post: int, checked: bool = True) -> str:
-    return f"/{SLUG}/v1/tasks/{post}" + ("" if checked else "/unchecked")
-
-
-def refused_writes(base_url: str, users: dict[str, dict[str, object]], posts: dict[str, int]) -> dict[str, list[object]]:
-    """Each write that must change nothing, by the check that stops it, with the answers of the ones that changed something."""
-    changed: dict[str, list[object]] = {name: [] for name, *_ in WRITE_CHECKS}
-    task, page_id, trashed = posts["task"], posts["post"], posts["trashed"]
-    for check, user, path, body in (
-        # A contributor may not edit a published task, neither their own nor another's.
-        ("no edit_post", users["writer"], update_path(task), {"due": "2030-01-01", "done": True}),
-        ("no edit_post", users["other"], update_path(task), {"done": True}),
-        ("no edit_post", users["subscriber"], update_path(task), {"due": "2030-01-01"}),
-        ("no edit_post", None, update_path(task), {"due": "2030-01-01"}),
-        # The editor may write the first two fields, and not the third: none of them is written.
-        ("no field capability", users["editor"], update_path(task), {"due": "2030-01-01", "done": True, "estimate": 9}),
-        ("no field capability", users["editor"], update_path(task), {"estimate": 9}),
-        ("another post type", users["administrator"], update_path(page_id, False), {"due": "2030-01-01"}),
-        ("in the trash", users["administrator"], update_path(trashed, False), {"due": "2030-01-01"}),
-    ):
-        status, answer = rest(base_url, "POST", path, user, body)
-        require(status == 200, f"{path} answered {status}: {answer!r}")
-        if answer["result"] != "refused":
-            changed[check].append(answer)
-    return changed
-
-
-def check_updates(site, users: dict[str, dict[str, object]], plugin: Path, scratch: Path) -> dict[str, object]:
-    """Posts.update in WordPress: what is stored, who may write, and each refusal on a copy without its check."""
+def check_writes(site, users: dict[str, dict[str, object]], plugin: Path, scratch: Path) -> dict[str, object]:
+    """The writes of Posts in WordPress: what is stored, who may write, and each refusal on a copy without its check."""
     base_url = f"http://127.0.0.1:{site.port()}"
     collection = f"/wp/v2/{POST_TYPE}"
-    admin, editor = users["administrator"], users["editor"]
-    posts = {}
-    for name, path, status_wanted in (("task", collection, "publish"), ("trashed", collection, "publish"), ("post", "/wp/v2/posts", "publish")):
-        # The writer is the author of all three.
-        status, created = rest(base_url, "POST", path, admin, {"title": name, "status": status_wanted, "author": users["writer"]["id"]})
-        require(status == 201, f"creating {name} answered {status}: {created!r}")
-        posts[name] = created["id"]
-    status, _trashed = rest(base_url, "DELETE", f"{collection}/{posts['trashed']}", admin)
-    require(status == 200, f"the trash answered {status}")
-    task = posts["task"]
+    admin, editor, writer = users["administrator"], users["editor"], users["writer"]
 
-    def write(user: dict[str, object] | None, body: dict[str, object], checked: bool = True) -> object:
-        status, answer = rest(base_url, "POST", update_path(task, checked), user, body)
-        require(status == 200, f"the write of {brief(body)} answered {status}: {brief(answer)}")
+    def ask(user: dict[str, object] | None, path: str, body: dict[str, object], lane: str = "") -> dict[str, object]:
+        status, answer = rest(base_url, "POST", path, user, body, lane)
+        require(status == 200, f"{path} answered {brief(body)} with {status}: {brief(answer)}")
         return answer
 
-    def reads(due: str, done: bool, estimate: int) -> None:
-        # Core's own REST API, as a visitor: the published task's meta.
-        status, shown = rest(base_url, "GET", f"{collection}/{task}", None)
-        require(status == 200 and shown["meta"] == meta(due, done, estimate), f"core REST gives {brief(shown.get('meta'))}")
+    def expect(answer: dict[str, object], **wanted: object) -> dict[str, object]:
+        got = {name: answer[name] for name in wanted}
+        require(got == wanted, f"a write answered {brief(answer)}, not {brief(wanted)}")
+        return answer
 
-    def updated(due: str, done: bool, estimate: int, cleanings: int) -> dict[str, object]:
-        return {"result": "updated", "due": due, "done": done, "estimate": estimate, "cleanings": cleanings}
+    def stored(post: int, path: str = collection) -> dict[str, object] | None:
+        """What core's REST API has for the post, as an administrator edits it; None once it is gone."""
+        status, shown = rest(base_url, "GET", f"{path}/{post}?context=edit", admin)
+        require(status in (200, 404), f"reading {post} answered {status}: {brief(shown)}")
+        if status == 404:
+            return None
+        return {
+            "status": shown["status"], "slug": shown["slug"], "title": shown["title"]["raw"], "content": shown["content"]["raw"],
+            "topics": len(shown.get(TOPIC, ())), "meta": shown["meta"] if path == collection else None,
+        }  # fmt: skip
 
-    # The first write of each field adds its row; the sanitize method runs once, and the answer has what it stored.
-    answer = write(admin, {"due": "  2027-05-05 ", "done": True, "estimate": 2147483647})
-    require(answer == updated("2027-05-05", True, 2147483647, 1), f"the first write answered {answer!r}")
-    reads("2027-05-05", True, 2147483647)
-    # The same values again: WordPress's functions answer false, and it is no failure.
-    answer = write(admin, {"due": "2027-05-05", "done": True, "estimate": 2147483647})
-    require(answer == updated("2027-05-05", True, 2147483647, 1), f"the same write answered {answer!r}")
-    # One field; the others stay. An update of a stored row, down to the other limit.
-    answer = write(admin, {"estimate": -2147483648})
-    require(answer == updated("2027-05-05", True, -2147483648, 0), f"the write of the estimate answered {answer!r}")
-    answer = write(editor, {"done": False})
-    require(answer == updated("2027-05-05", False, -2147483648, 0), f"the write of done answered {answer!r}")
-    reads("2027-05-05", False, -2147483648)
-    stored = site.php(PROBE, "stored", str(task))
-    require(
-        {key: value["rows"] for key, value in stored.items()}
-        == {"_task_board_due": ["2027-05-05"], "_task_board_done": ["0"], "_task_board_estimate": ["-2147483648"]},
-        f"the task's rows are {stored!r}",
-    )
-    texts = [(text, kept) for _name, text, kept, _html in HOSTILE_TEXT]
-    for text, kept in (*texts, ("O'Brien\\'s \"24\" \\", "O'Brien\\'s \"24\" \\"), ("\u65e5\u672c \U0001f600 \u00e9", "\u65e5\u672c \U0001f600 \u00e9")):
-        answer = write(editor, {"due": text})
-        require(answer == updated(kept, False, -2147483648, 1), f"the write of {brief(text)} answered {brief(answer)}")
-        reads(kept, False, -2147483648)
-    write(editor, {"due": "2027-05-05"})
-    # Code without a user: refused, unless it says so.
-    answer = write(None, {"done": True})
-    require(answer["result"] == "refused", f"a visitor's write answered {answer!r}")
-    answer = write(None, {"done": True, "estimate": 4}, checked=False)
-    require(answer == updated("2027-05-05", True, 4, 0), f"the write without a permission check answered {answer!r}")
-    write(admin, {"done": False})
+    # Create: every field, and the callback of PostTypes.afterSave, once, sees the terms and the meta.
+    first = ask(admin, TASK, {
+        "title": QUOTED, "content": MARKUP, "slug": "written", "status": "publish", "topics": "reports quarterly", "labels": "",
+        "due": "  2027-05-05 ", "done": True, "estimate": 2147483647,
+    })  # fmt: skip
+    expect(
+        first, result="created", status="publish", title=QUOTED, slug="written", due="2027-05-05", done=True, estimate=2147483647, cleanings=1,
+        note="; after 1, update false, due 20270505, topics 2",
+    )  # fmt: skip
+    task = first["id"]
+    everything = {
+        "status": "publish", "slug": "written", "title": QUOTED, "content": MARKUP, "topics": 2, "meta": meta("2027-05-05", True, 2147483647),
+    }  # fmt: skip
+    require(stored(task) == everything, f"the new task is {stored(task)!r}")
+    # A contributor's draft, the slug that WordPress makes unique, and content as WordPress filters it for this user.
+    second = expect(ask(writer, TASK, {"title": QUOTED, "content": MARKUP}), result="created", status="draft", title=QUOTED, slug="")
+    require(stored(second["id"])["content"] == FILTERED, f"a contributor's content is {stored(second['id'])!r}")
+    third = expect(ask(editor, TASK, {"title": "Third", "slug": "written", "status": "publish"}), result="created", slug="written-2")
+    # Nobody's, as in a cron job: only the function that says so writes, and WordPress filters its content too.
+    fourth = expect(ask(None, f"{TASK}/unchecked", {"title": "Fourth", "content": MARKUP, "status": "private"}), result="created", status="private")
+    require(stored(fourth["id"])["content"] == FILTERED, f"nobody's content is {stored(fourth['id'])!r}")
 
-    changed = refused_writes(base_url, users, posts)
-    require(not any(changed.values()), f"writes that must be refused changed something: {changed!r}")
-    reads("2027-05-05", False, 4)
-    for name in ("post", "trashed"):
-        stored = site.php(PROBE, "stored", str(posts[name]))
-        require(all(value["rows"] is None for value in stored.values()), f"a refused write changed the post {name}: {stored!r}")
+    # Update: one field each time; the others stay.
+    path = f"{TASK}/{task}"
+    for body, wanted, changed in (
+        ({"title": "New \\'title\\'"}, {"title": "New \\'title\\'", "note": "; after 1, update true, due 20270505, topics 2"}, {}),
+        ({"content": "a\\\\b"}, {}, {"content": "a\\\\b"}),
+        ({"slug": "moved"}, {"slug": "moved"}, {}),
+        ({"status": "draft"}, {"status": "draft"}, {}),
+        ({"status": "pending"}, {"status": "pending"}, {}),
+        ({"status": "publish"}, {"status": "publish"}, {}),
+        # Terms and meta are no save of the post: no callback runs.
+        ({"topics": "reports"}, {"note": ""}, {"topics": 1}),
+        ({"topics": ""}, {"note": ""}, {"topics": 0}),
+        ({"due": "", "estimate": -2147483648}, {"due": "", "estimate": -2147483648, "cleanings": 1, "note": ""}, {"meta": meta("", True, -2147483648)}),
+    ):
+        # The same write again: nothing changes, and it is no failure.
+        for again in range(2):
+            expect(ask(admin, path, body), result="updated", **(wanted if again == 0 else {}))
+        everything |= {name: value for name, value in wanted.items() if name in everything} | changed
+        require(stored(task) == everything, f"after {body!r} the task is {stored(task)!r}, not {everything!r}")
+    for text, kept in [(text, kept) for _name, text, kept, _html in HOSTILE_TEXT] + [(QUOTED, QUOTED)]:
+        expect(ask(editor, path, {"due": text}), result="updated", due=kept, cleanings=1)
+        require(stored(task)["meta"]["_task_board_due"] == kept, f"the write of {brief(text)} stored {brief(stored(task))}")
+    # A save for a user without unfiltered_html filters what an administrator wrote before, as each save in WordPress does.
+    expect(ask(admin, path, {"content": MARKUP}), result="updated")
+    expect(ask(None, f"{path}/unchecked", {"title": "Nobody's"}), result="updated", title="Nobody's")
+    require(stored(task)["content"] == FILTERED, f"nobody's save left {stored(task)!r}")
 
-    # A callback of PostTypes.afterSave that writes to the same post runs once: writing meta saves no post.
-    status, finished = rest(base_url, "POST", collection, admin, {"title": "Finish on save", "status": "publish"})
-    require(
-        status == 201 and finished["meta"]["_task_board_done"] is True and "; after 1, update false" in finished["title"]["rendered"],
-        f"a write in afterSave answered {status}: {finished!r}",
-    )
+    # A write that stops halfway: another plugin loses the meta. The post is there, and the answer is no success.
+    half = expect(ask(admin, TASK, {"title": "Half", "topics": "reports", "due": "2027-05-05"}, "lost-meta"), result="failed", title="Half", due="")
+    require(half["id"] > 0 and stored(half["id"])["topics"] == 1, f"half a task is {half!r}")
+    expect(ask(admin, f"{TASK}/{half['id']}", {"title": "Half again", "due": "2027-05-05"}, "lost-meta"), result="failed")
+    require(stored(half["id"])["title"] == "Half again", "the title before the meta was not written")
 
-    # The same writes on a copy without each check: exactly those that the check stops change something.
-    for name, file, check, weaker in WRITE_CHECKS:
-        matching = [path for path in plugin.rglob(file)]
+    # WordPress's own pages: a change of one is a revision of it.
+    about = expect(ask(editor, f"{PAGES}/0", {"title": QUOTED, "content": "<p>a</p>", "status": "publish"}), result="created", note="page", title=QUOTED)
+    expect(ask(editor, f"{PAGES}/{about['id']}", {"title": "About"}), result="updated", title="About", slug=about["slug"])
+    status, revisions = rest(base_url, "GET", f"/wp/v2/pages/{about['id']}/revisions", admin)
+    require(status == 200 and [row["title"]["rendered"] for row in revisions] == ["About"], f"the page has the revisions {brief(revisions)}")
+    expect(ask(admin, f"{PAGES}/{about['id']}", {"act": "delete"}), result="removed")
+    require(stored(about["id"], "/wp/v2/pages") is None, "the page is still there")
+
+    # The trash keeps the task; a second time there is nothing to move. Deleting removes it for good.
+    trashed = third["id"]
+    expect(ask(editor, f"{TASK}/{trashed}", {"act": "trash"}), result="removed")
+    require(stored(trashed)["status"] == "trash", f"the trashed task is {stored(trashed)!r}")
+    expect(ask(None, f"{TASK}/{trashed}/unchecked", {"act": "trash"}), result="refused")
+    for post, user, suffix in ((second["id"], writer, ""), (fourth["id"], None, "/unchecked"), (half["id"], admin, "")):
+        expect(ask(user, f"{TASK}/{post}{suffix}", {"act": "delete"}), result="removed")
+        require(stored(post) is None, f"the deleted task {post} is still there")
+
+    # What the writes below must not change.
+    posts = {"gone": trashed}
+    for name in ("task", "draft", "first", "second"):
+        # The contributor writes a draft, and an administrator publishes it.
+        posts[name] = expect(ask(writer, TASK, {"title": name}), result="created")["id"]
+        if name != "draft":
+            expect(ask(admin, f"{TASK}/{posts[name]}", {"status": "publish"}), result="updated")
+    for name, where in (("post", "/wp/v2/posts"), ("page", "/wp/v2/pages")):
+        status, created = rest(base_url, "POST", where, admin, {"title": name, "status": "publish", "author": writer["id"]})
+        require(status == 201, f"creating {name} answered {status}: {created!r}")
+        posts[name] = created["id"]
+
+    def content() -> object:
+        return site.php(PROBE, "content")
+
+    def answers(writes) -> list[str]:
+        return [ask(user and users[user], where.format(**posts), body, lane)["result"] for user, where, body, lane in writes]
+
+    before = content()
+    for name, _check, writes in REFUSED_WRITES:
+        require(answers(writes) == ["refused"] * len(writes), f"{name}: the writes answered {answers(writes)}")
+    require(content() == before, "a refused write changed something")
+
+    def without(file: str, check: str, weaker: str, times: int, use) -> object:
+        """What `use` gives on the plugin with a copy of `file` without `check`."""
+        matching = list(plugin.rglob(file))
         require(len(matching) == 1, f"the plugin has {len(matching)} files {file}")
-        generated = matching[0].read_text(encoding="utf-8")
-        require(len(re.findall(check, generated)) == 1, f"{file} does not hold {check} once")
         copy = scratch / "weaker.php"
-        copy.write_text(re.sub(check, lambda _match: weaker, generated), encoding="utf-8")
+        text, count = re.subn(check, lambda _match: weaker, matching[0].read_text(encoding="utf-8"))
+        require(count == times, f"{file} holds {check} {count} times")
+        copy.write_text(text, encoding="utf-8")
         target = f"/var/www/html/wp-content/plugins/{SLUG}/{matching[0].relative_to(plugin)}"
         site.copy(copy, target)
-        # Apache's OPcache looks at a file again after two seconds.
-        time.sleep(3)
-        changed = refused_writes(base_url, users, posts)
-        # Without any permission check, the editor's estimate is written too.
-        expected = {name, "no field capability"} if name == "no edit_post" else {name}
-        require(
-            {stopped for stopped, answers in changed.items() if answers} == expected,
-            f"without the check for {name}, these writes went through: {changed!r}",
-        )
-        site.copy(matching[0], target)
-        time.sleep(3)
-    return {"written": len(HOSTILE_TEXT) + 7, "refusedWithout": [name for name, *_ in WRITE_CHECKS]}
+        try:
+            return use()
+        finally:
+            site.copy(matching[0], target)
+
+    for name, (file, check, weaker), writes in REFUSED_WRITES:
+        through = without(file, check, weaker, 2 if "future" in check else 1, lambda: answers(writes))
+        require("refused" not in through, f"without the check for {name}, the writes answered {through}")
+
+    # The text is slashed once: without that, WordPress takes the backslashes away.
+    unslashed = without(WRITES, r"\\wp_slash\(\$title\)", "$title", 1, lambda: ask(admin, path, {"title": QUOTED}))
+    require(unslashed["title"] == QUOTED.replace("\\", ""), f"an unslashed title is stored as {unslashed!r}")
+
+    # A callback of PostTypes.afterSave that creates a task and saves this one runs once, for the save that WordPress
+    # called it for. On a copy whose adapter does not skip the calls that come meanwhile, it runs up to its own limit.
+    def finish() -> str:
+        status, finished = rest(base_url, "POST", collection, admin, {"title": "Finish on save", "status": "publish"})
+        require(status == 201 and finished["meta"]["_task_board_done"] is True, f"a write in afterSave answered {status}: {finished!r}")
+        return re.search("; finished [^)]*", finished["title"]["rendered"]).group()
+
+    require(finish() == "; finished 1", "a callback ran for a save that it made itself")
+    looped = without(ADAPTERS, r"if \( self::\$saving_note_after_save \) \{", "if ( false ) {", 1, finish)
+    require(looped == "; finished 4", f"without the check for its own saves, a callback gave {looped}")
+    return {"refusedWithout": [name for name, *_ in REFUSED_WRITES]}
 
 
 def activate(site, plugin: str) -> None:
@@ -1258,7 +1584,7 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     site.copy(ROOT / "compiler/wordpress/runtime/activate-plugin.php", "/opt/wordpresshx/activate-plugin.php")
     site.copy(ROOT / "scripts/scaffold/plugin-content-wordpress.php", PROBE)
     mu_plugin = scratch / "wordpresshx-content-lane.php"
-    mu_plugin.write_text(APPLICATION_PASSWORDS_MU_PLUGIN, encoding="utf-8")
+    mu_plugin.write_text(LANE_MU_PLUGIN, encoding="utf-8")
     run([*site.compose, "exec", "--no-TTY", "wordpress-mysql", "mkdir", "-p", "/var/www/html/wp-content/mu-plugins"])
     site.copy(mu_plugin, "/var/www/html/wp-content/mu-plugins/wordpresshx-content-lane.php")
     users = site.php(PROBE, "prepare")
@@ -1580,7 +1906,7 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     # answer, whatever WordPress allowed so far.
     require(direct["filters"] == EXPECTED_FILTERS, "unexpected auth callback answers:\n" + json.dumps(direct["filters"], indent=2))
 
-    updates = check_updates(site, users, plugin, scratch)
+    writes = check_writes(site, users, plugin, scratch)
     failures = hostile_failures(site, users, scratch)
     require(failures == {}, "hostile post meta was not handled as expected:\n" + json.dumps(failures, indent=2))
 
@@ -1619,7 +1945,7 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
         "rest": observed,
         "directWrites": len(EXPECTED_WRITES),
         "hostileMeta": HOSTILE_CHECKS,
-        "updates": updates,
+        "writes": writes,
         "rejectedTamperedPlans": len(PLAN_TAMPERING),
         "deactivated": "types-taxonomies-and-urls-gone",
     }
