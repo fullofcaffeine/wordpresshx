@@ -7,7 +7,10 @@ import wordpresshx.api.Post;
 import wordpresshx.api.PostStatus;
 import wordpresshx.api.PostType;
 
-/**
+/*
+	This is not a doc comment, which Haxe would copy into every plugin that
+	reads posts.
+
 	`Posts` on PHP: WordPress's `get_posts` and `get_post`, with every value
 	narrowed (see `NativeValue`) before it becomes a `Post`.
 
@@ -28,9 +31,10 @@ import wordpresshx.api.PostType;
 	argument, so the database returns only posts the user may read and
 	`limit` counts them. A filter can still remove posts after the query, so
 	a query can return fewer than `limit` posts.
-**/
+ */
 final class PhpPosts {
 	static inline final INT_MAX = 2147483647;
+	static inline final NO_DATE = "0000-00-00 00:00:00";
 
 	public static function query(type:PostType, status:PostStatus, limit:Int):Array<Post> {
 		final args = new NativeAssocArray<String>();
@@ -101,13 +105,30 @@ final class PhpPosts {
 			title: text(field(fields, "post_title")),
 			slug: text(field(fields, "post_name")),
 			// WordPress makes its rewrite rules' object, which get_permalink of a page needs, right before this action.
-			link: Native.did_action("setup_theme") > 0 ? link(id) : ""
+			link: Native.did_action("setup_theme") > 0 ? link(id) : "",
+			dateGmt: dateGmt(fields)
 		};
 	}
 
 	/** The post's URL, or `""` when WordPress gives none. */
 	public static function link(id:Int):String {
 		return text(Native.get_permalink(id));
+	}
+
+	/**
+		The date as core REST's `date_gmt`: `post_date_gmt`, or for a draft
+		without one `get_gmt_from_date(post_date)`, then `mysql_to_rfc3339`;
+		`""` for no date.
+	**/
+	public static function dateGmt(fields:NativeAssocArray<NativeValue>):String {
+		var gmt = text(field(fields, "post_date_gmt"));
+		if (gmt == NO_DATE) {
+			gmt = text(Native.get_gmt_from_date(text(field(fields, "post_date"))));
+		}
+		if (gmt == NO_DATE || gmt == "") {
+			return "";
+		}
+		return text(Native.mysql_to_rfc3339(gmt));
 	}
 
 	/** The property, or null when the post has no such property set. */

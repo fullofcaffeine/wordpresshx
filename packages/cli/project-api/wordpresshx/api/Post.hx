@@ -42,4 +42,13 @@ typedef Post = {
 		private post to anyone else.
 	**/
 	final link:String;
+
+	/**
+		The date in UTC, as the core REST API's `date_gmt` writes it:
+		`2026-12-18T09:30:00`; for a scheduled post, the date when WordPress
+		publishes it. A draft that has no date of its own yet gives its local
+		date converted to UTC, as core REST does. `""` when WordPress holds no
+		date. `PostDate.gmt(post.dateGmt)` is the same date in a write.
+	**/
+	final dateGmt:String;
 }

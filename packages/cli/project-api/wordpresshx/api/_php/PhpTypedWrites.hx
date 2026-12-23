@@ -18,7 +18,10 @@ private typedef FoundTerms = {
 	final ids:Array<Int>;
 }
 
-/**
+/*
+	This is not a doc comment, which Haxe would copy into every plugin that
+	writes posts.
+
 	The writes of `Posts` on PHP: every check first, then the post itself with
 	`wp_insert_post` or `wp_update_post`, then its terms and its meta, in the
 	order of WordPress's REST posts controller.
@@ -31,14 +34,15 @@ private typedef FoundTerms = {
 
 	- `edit_post` or `delete_post` for the post; for a new one,
 	  `create_posts`;
-	- `publish_post` for a status that becomes `publish` or `private`; for a
-	  new post, `publish_posts`;
+	- `publish_post` for a status that becomes `publish`, `private` or
+	  `future`; for a new post, `publish_posts`;
 	- `assign_terms` of the taxonomy, and `assign_term` for each term;
 	- `edit_post_meta` for the post and each key, which asks the field's
 	  generated auth callback. A new post has no ID to ask with, so the
 	  field's own capability is asked, and what `edit_post` will need for
 	  the post (`mayEditNew`), also when a change publishes one. The same
-	  question follows once the post exists, before its meta is written.
+	  question follows once the post exists, before its meta is written;
+	- what each other field asks itself (`PhpPostFields`).
 
 	Then come the values that nobody may write, such as a term that does not
 	exist. The rights are asked first, so that such a reason, and whether a
@@ -55,7 +59,7 @@ private typedef FoundTerms = {
 
 	Only `TypedWrites`, which the checked expansions call, reaches these
 	functions.
-**/
+ */
 @:allow(wordpresshx.api._internal.TypedWrites)
 @:access(wordpresshx.api._php.PhpTypedReads)
 final class PhpTypedWrites {
@@ -74,11 +78,15 @@ final class PhpTypedWrites {
 			return Refused(NotAllowed);
 		}
 		final terms:Array<FoundTerms> = [];
-		final reason = wrongValue(postType, status, values, checked, terms);
+		final reason = wrongValue(postId, postType, status, status == null ? before.status : status, values, checked, terms);
 		if (reason != null) {
 			return Refused(reason);
 		}
-		final saves = values.title != null || values.content != null || values.slug != null || status != null;
+		final saves = values.title != null
+			|| values.content != null
+			|| values.slug != null
+			|| status != null
+			|| (values.more != null && values.more.saved);
 		if (saves) {
 			final post = postFields(values, status);
 			post["ID"] = Native.intArg(postId);
@@ -88,7 +96,7 @@ final class PhpTypedWrites {
 				return Failed;
 			}
 		}
-		final complete = storeTerms(postId, terms) && storeMeta(postId, values.meta);
+		final complete = (values.more == null || values.more.store(postId)) && storeTerms(postId, terms) && storeMeta(postId, values.meta);
 		if (saves) {
 			Native.wp_after_insert_post(postId, true, stored);
 		}
@@ -97,7 +105,7 @@ final class PhpTypedWrites {
 		}
 		// Code that ran on the write can have changed or removed the post.
 		final after = PhpTypedReads.known(Native.get_post(postId), [postType]);
-		return after == null || !holds(after, status, values.slug) ? Failed : Updated(read(after));
+		return after == null || !holds(after, status, values) ? Failed : Updated(read(after));
 	}
 
 	static function create<P>(postType:String, values:PostValues, read:PostRow->P, checked:Bool):PostCreate<P> {
@@ -109,7 +117,7 @@ final class PhpTypedWrites {
 			return Refused(NotAllowed);
 		}
 		final terms:Array<FoundTerms> = [];
-		final reason = wrongValue(postType, status, values, checked, terms);
+		final reason = wrongValue(0, postType, status, status, values, checked, terms);
 		if (reason != null) {
 			return Refused(reason);
 		}
@@ -121,13 +129,16 @@ final class PhpTypedWrites {
 		}
 		final postId = Native.intval(answer);
 		// Another plugin can refuse a field for this very post, which only WordPress can answer now that it exists.
-		final complete = storeTerms(postId, terms) && (!checked || mayWriteMeta(postId, values.meta)) && storeMeta(postId, values.meta);
+		final complete = (values.more == null || values.more.store(postId))
+			&& storeTerms(postId, terms)
+			&& (!checked || mayWriteMeta(postId, values.meta))
+			&& storeMeta(postId, values.meta);
 		Native.wp_after_insert_post(postId, false, null);
 		final after = PhpTypedReads.known(Native.get_post(postId), [postType]);
 		if (after == null) {
 			return Failed(null);
 		}
-		return complete && holds(after, status, values.slug) ? Created(read(after)) : Failed(read(after));
+		return complete && holds(after, status, values) ? Created(read(after)) : Failed(read(after));
 	}
 
 	static function trash(postId:Int, postTypes:Array<String>, checked:Bool):PostRemoval {
@@ -154,9 +165,50 @@ final class PhpTypedWrites {
 		return Std.downcast(Native.get_post(postId), WpPost) == null ? Removed : Failed;
 	}
 
-	/** What is wrong with the values themselves, or null; `found` gets the terms given, by ID. */
-	static function wrongValue(postType:String, status:Null<PostStatus>, values:PostValues, checked:Bool, found:Array<FoundTerms>):Null<PostRefusal> {
-		return writable(status) ? findTerms(postType, values.terms, checked, found) : WrongStatus;
+	/**
+		Move the post from the trash, as `wp_untrash_post` does: with its terms, meta and comments, to the
+		status `draft`, or what a filter makes of it. WordPress's admin screens ask for `delete_post`.
+	**/
+	static function restore<P>(postId:Int, postType:String, read:PostRow->P, checked:Bool):PostUpdate<P> {
+		if (!Native.post_type_exists(postType)) {
+			return Refused(NotRegistered);
+		}
+		final stored = Std.downcast(Native.get_post(postId), WpPost);
+		final fields = stored == null ? null : Native.get_object_vars(stored);
+		if (fields == null || PhpPosts.text(PhpPosts.field(fields, "post_type")) != postType) {
+			return Refused(TypedWrites.missing(checked));
+		}
+		if (checked && !Native.current_user_can("delete_post", postId)) {
+			return Refused(NotAllowed);
+		}
+		if (PhpPosts.text(PhpPosts.field(fields, "post_status")) != "trash") {
+			return Refused(WrongStatus);
+		}
+		Native.wp_untrash_post(postId);
+		final after = PhpTypedReads.known(Native.get_post(postId), [postType]);
+		return after == null ? Failed : Updated(read(after));
+	}
+
+	/**
+		Why the write is refused, but for the rights that `mayUpdate` and
+		`mayCreate` ask, or null; `found` gets the terms given, by ID.
+		`status` is null when it stays, and `after` the one that the post then has.
+	**/
+	static function wrongValue(postId:Int, postType:String, status:Null<PostStatus>, after:PostStatus, values:PostValues, checked:Bool,
+			found:Array<FoundTerms>):Null<PostRefusal> {
+		final more = values.more;
+		final reason = more == null ? null : more.refusal({
+			postId: postId,
+			postType: postType,
+			status: after,
+			meta: writesMeta(values.meta),
+			checked: checked
+		});
+		if (reason != null) {
+			return reason;
+		}
+		final dated = status == Future && more != null && more.dates;
+		return dated || writable(status) ? findTerms(postType, values.terms, checked, found) : WrongStatus;
 	}
 
 	/** Whether the current user may change this post in this way, but for its terms; `status` is null when it stays. */
@@ -164,13 +216,13 @@ final class PhpTypedWrites {
 		return Native.current_user_can("edit_post", post.id)
 			&& (!needsPublish(status, status == null ? post.status : status, values.slug)
 				|| Native.current_user_can("publish_post", post.id))
-			&& (status != Publish || mayEditNew(postType, status, values.meta))
+			&& ((status != Publish && status != Future) || mayEditNew(postType, status, values.meta))
 			&& mayWriteMeta(post.id, values.meta);
 	}
 
 	/**
-		Whether a status can be written: null for none given, and not `Future`,
-		which needs a date. A value that no `PostStatus` names, which decoded
+		Whether a status can be written: null for none given, and not `Future`
+		without a date. A value that no `PostStatus` names, which decoded
 		JSON can hold, would pass the questions about publishing and deleting.
 	**/
 	static function writable(status:Null<PostStatus>):Bool {
@@ -180,28 +232,27 @@ final class PhpTypedWrites {
 	/**
 		Whether the current user may still edit their post once it has `status`,
 		which WordPress asks before each meta value: `edit_post` for one's own
-		post needs `edit_published_posts` when it is published, a name that only
+		post needs `edit_published_posts` when it is published or scheduled, a name that only
 		a post type with `map_meta_cap` has, and `edit_posts` otherwise.
 	**/
 	static function mayEditNew(postType:String, status:PostStatus, meta:Array<MetaValue>):Bool {
-		if (!Lambda.exists(meta, value -> value.text != null)) {
+		if (!writesMeta(meta)) {
 			return true;
 		}
-		final type = Std.downcast(Native.get_post_type_object(postType), WpPostType);
-		final properties = type == null ? null : Native.typeFields(type);
-		return properties != null
-			&& (status == Publish ? capabilityFor(properties, "edit_published_posts") == ""
-				|| mayAll(properties, "edit_published_posts") : mayAll(properties, "edit_posts"));
+		if (status != Publish && status != Future) {
+			return typeAllows(postType, "edit_posts");
+		}
+		return typeCapability(postType, "edit_published_posts") == "" || typeAllows(postType, "edit_published_posts");
+	}
+
+	static function writesMeta(meta:Array<MetaValue>):Bool {
+		return Lambda.exists(meta, value -> value.text != null);
 	}
 
 	/** Whether the current user may create this post of `postType`, but for its terms. */
 	static function mayCreate(postType:String, status:PostStatus, values:PostValues):Bool {
-		final type = Std.downcast(Native.get_post_type_object(postType), WpPostType);
-		if (type == null) {
-			return false;
-		}
-		final properties = Native.typeFields(type);
-		if (!mayAll(properties, "create_posts") || (needsPublish(status, status, values.slug) && !mayAll(properties, "publish_posts"))) {
+		if (!typeAllows(postType, "create_posts")
+			|| (needsPublish(status, status, values.slug) && !typeAllows(postType, "publish_posts"))) {
 			return false;
 		}
 		if (!mayEditNew(postType, status, values.meta)) {
@@ -218,12 +269,12 @@ final class PhpTypedWrites {
 
 	/**
 		Whether a write needs the right to publish: a status that becomes
-		`publish` or `private`, as WordPress's REST API asks, or a slug for a
+		`publish`, `private` or `future`, as WordPress's REST API asks, or a slug for a
 		post that is pending afterwards, which WordPress drops without a word
 		when the user may not publish.
 	**/
 	static function needsPublish(changed:Null<PostStatus>, after:PostStatus, slug:Null<String>):Bool {
-		return changed == Publish || changed == Private || (after == Pending && slug != null && slug != "");
+		return changed == Publish || changed == Private || changed == Future || (after == Pending && slug != null && slug != "");
 	}
 
 	/** Whether the current user may write each value given to the post's meta. */
@@ -254,7 +305,19 @@ final class PhpTypedWrites {
 		return checked && !Native.current_user_can("delete_post", postId) ? NotAllowed : null;
 	}
 
-	/** Whether the current user has the capability that a post type or taxonomy names for `act` in its `cap`; without one, nobody has. */
+	/** Whether the current user has the capability that the post type names for `act`. */
+	static function typeAllows(postType:String, act:String):Bool {
+		final capability = typeCapability(postType, act);
+		return capability != "" && Native.currentUserCanAll(capability);
+	}
+
+	/** The capability that the post type names for `act`, or `""`. */
+	static function typeCapability(postType:String, act:String):String {
+		final type = Std.downcast(Native.get_post_type_object(postType), WpPostType);
+		return type == null ? "" : capabilityFor(Native.typeFields(type), act);
+	}
+
+	/** Whether the current user has the capability that a taxonomy names for `act` in its `cap`; without one, nobody has. */
 	static function mayAll(properties:NativeAssocArray<NativeValue>, act:String):Bool {
 		final capability = capabilityFor(properties, act);
 		return capability != "" && Native.currentUserCanAll(capability);
@@ -318,18 +381,20 @@ final class PhpTypedWrites {
 		if (status != null) {
 			fields["post_status"] = Native.textArg(status.toString());
 		}
-		return fields;
+		return values.more == null ? fields : values.more.fill(fields);
 	}
 
 	/**
-		Whether the post has the status given, and a slug if one was given:
+		Whether the post has the status and the other fields given, and a slug if one was given:
 		WordPress keeps a post whose date is still to come scheduled, another
 		plugin's filter can change the status, and the slug of a pending post
 		is dropped where no user may publish.
 	**/
-	static function holds(post:PostRow, status:Null<PostStatus>, slug:Null<String>):Bool {
+	static function holds(post:PostRow, status:Null<PostStatus>, values:PostValues):Bool {
+		final slug = values.slug;
 		return (status == null || post.status == status)
-			&& (slug == null || slug == "" || PhpPosts.text(PhpPosts.field(post.fields, "post_name")) != "");
+			&& (slug == null || slug == "" || PhpPosts.text(PhpPosts.field(post.fields, "post_name")) != "")
+			&& (values.more == null || values.more.held(post));
 	}
 
 	/** Set the terms of each taxonomy; whether the post has all of them afterwards. WordPress does not report a row that it could not add. */

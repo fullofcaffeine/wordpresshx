@@ -37,8 +37,36 @@ enum PostRefusal {
 	**/
 	NoSuchTerm(slug:String);
 
-	/** The status is `Future`, which needs a date, or one that no `PostStatus` names, as decoded JSON can hold. */
+	/**
+		The status is `Future` without a `date`, or one that no `PostStatus`
+		names, as decoded JSON can hold. From `Posts.restore`: the post is not
+		in the trash.
+	**/
 	WrongStatus;
+
+	/**
+		The text of the `date` is no date and time. Or the date and the status
+		do not agree: WordPress would publish a `Future` post whose date is not
+		ahead, and schedule a `Publish` one whose date is
+		(`PostDate.isFuture`).
+	**/
+	WrongDate;
+
+	/** There is no user with the ID given as `author` or, where the user's permission is asked, one who may not edit posts of this type. */
+	WrongAuthor;
+
+	/**
+		The `parent` is not a post of the same type that the user may read, or
+		it is the post itself or one below it. Also for any `parent` on a post
+		type that is not hierarchical, such as a blog post.
+	**/
+	WrongParent;
+
+	/**
+		The `featuredImage` is not an image in the media library that the user
+		may read, or the post type has no featured image.
+	**/
+	WrongImage;
 
 	/** `Posts.trash` on a site without a trash (`EMPTY_TRASH_DAYS` is 0), where WordPress would delete the post for good. */
 	NoTrash;

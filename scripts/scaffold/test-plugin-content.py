@@ -76,6 +76,9 @@ permalinks, activates it, and then:
 - on a second plugin (plugin-content-reads.py), runs an import twice, and reads
   posts by ID, slug and meta value, with and without a permission check, and
   their stored and rendered content, for each kind of user;
+- on a third plugin (plugin-content-fields.py), writes the excerpt, author, date,
+  parent, featured image, categories and tags of posts, and restores posts from
+  the trash, with and without the right for each;
 - deactivates the plugin and checks that the type, the taxonomies and their
   URLs are gone;
 - activates a copy of the plugin without its protections, on which every one
@@ -135,6 +138,7 @@ sys.path.insert(0, str(SCRIPT_DIRECTORY))
 plugin_blocks = import_module("test-plugin-blocks")
 settings_lane = import_module("test-plugin-settings")
 content_reads = import_module("plugin-content-reads")
+content_fields = import_module("plugin-content-fields")
 
 ROOT = Path(__file__).resolve().parents[2]
 SLUG = "task-board"
@@ -1338,7 +1342,7 @@ REFUSED_WRITES = (
     ),
     (
         "no create_posts of the post type",
-        (WRITES, r'!PhpTypedWrites::mayAll\(\$properties, "create_posts"\)', "false"),
+        (WRITES, r'!PhpTypedWrites::typeAllows\(\$postType, "create_posts"\)', "false"),
         (
             ("subscriber", TASK, {"title": "Mine"}, ""),
             (None, TASK, {"title": "Nobody's"}, ""),
@@ -1348,7 +1352,7 @@ REFUSED_WRITES = (
     ),
     (
         "no publish_posts for a new post",
-        (WRITES, r'!PhpTypedWrites::mayAll\(\$properties, "publish_posts"\)', "false"),
+        (WRITES, r'!PhpTypedWrites::typeAllows\(\$postType, "publish_posts"\)', "false"),
         (
             ("writer", TASK, {"title": "Mine", "status": "publish"}, ""),
             ("writer", TASK, {"title": "Mine", "status": "private"}, ""),
@@ -1357,7 +1361,7 @@ REFUSED_WRITES = (
     ),
     (
         "no edit_published_posts, for one that becomes published, with meta",
-        (WRITES, r'PhpTypedWrites::mayAll\(\$properties, "edit_published_posts"\)', "true"),
+        (WRITES, r'PhpTypedWrites::typeAllows\(\$postType, "edit_published_posts"\)', "true"),
         (
             ("administrator", TASK, {"title": "Half", "status": "publish", "due": "2030-01-01"}, "publish-only"),
             ("administrator", TASK + "/{draft}", {"status": "publish", "due": "2030-01-01"}, "publish-only"),
@@ -1633,7 +1637,17 @@ def check_reads(site, users: dict[str, dict[str, object]], plugin: Path, scratch
     return content_reads.check(site, plugin, scratch, users, rest, browser)
 
 
-def exercise(site, plugin: Path, reads_plugin: Path, scratch: Path) -> dict[str, object]:
+def check_fields(site, users: dict[str, dict[str, object]], plugin: Path, scratch: Path) -> dict[str, object]:
+    """The fields of a write that only some plugins need, on a third plugin (plugin-content-fields.py)."""
+    site.copy(plugin, f"/var/www/html/wp-content/plugins/{content_fields.SLUG}")
+    mu_plugin = scratch / "wordpresshx-content-fields.php"
+    mu_plugin.write_text(content_fields.MU_PLUGIN, encoding="utf-8")
+    site.copy(mu_plugin, "/var/www/html/wp-content/mu-plugins/wordpresshx-content-fields.php")
+    activate(site, f"{content_fields.SLUG}/{content_fields.SLUG}.php", "Notice\\Board\\Bootstrap")
+    return content_fields.check(site, plugin, scratch, users, rest, lambda: site.php(PROBE, "content"), content_reads.without)
+
+
+def exercise(site, plugin: Path, reads_plugin: Path, fields_plugin: Path, scratch: Path) -> dict[str, object]:
     install = site.php("/opt/wordpresshx/install.php")
     require(install == {"freshInstall": True, "installed": True, "seed": "sdk-090"}, f"unexpected install: {install!r}")
     site.copy(plugin, f"/var/www/html/wp-content/plugins/{SLUG}")
@@ -1964,6 +1978,7 @@ def exercise(site, plugin: Path, reads_plugin: Path, scratch: Path) -> dict[str,
 
     writes = check_writes(site, users, plugin, scratch)
     reads = check_reads(site, users, reads_plugin, scratch)
+    fields = check_fields(site, users, fields_plugin, scratch)
     failures = hostile_failures(site, users, scratch)
     require(failures == {}, "hostile post meta was not handled as expected:\n" + json.dumps(failures, indent=2))
 
@@ -2006,6 +2021,7 @@ def exercise(site, plugin: Path, reads_plugin: Path, scratch: Path) -> dict[str,
         "hostileMeta": HOSTILE_CHECKS,
         "writes": writes,
         "reads": reads,
+        "fields": fields,
         "rejectedTamperedPlans": len(PLAN_TAMPERING),
         "deactivated": "types-taxonomies-and-urls-gone",
     }
@@ -2021,8 +2037,9 @@ def main() -> None:
         projects.mkdir()
         plugin = build_plugin(runtime_root, projects)
         reads_plugin = content_reads.build(runtime_root, projects)
+        fields_plugin = content_reads.build(runtime_root, projects, content_fields.SLUG, content_fields.SOURCES)
         with settings_lane.WordPressSite(f"wordpresshx-content-{Path(raw).name[-8:].lower()}") as site:
-            result = exercise(site, plugin, reads_plugin, Path(raw))
+            result = exercise(site, plugin, reads_plugin, fields_plugin, Path(raw))
     print(json.dumps(result, sort_keys=True))
 
 

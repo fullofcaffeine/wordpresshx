@@ -111,18 +111,19 @@ function rest_post( WP_REST_Request $request ) {
 }
 
 /**
- * The fields a route answers for one post: its id, type, status, stored title and slug, and its URL.
+ * The fields a route answers for one post: its id, type, status, stored title and slug, its URL and its date in UTC.
  *
  * @param WP_Post $post The post.
  * @return array<string, int|string>
  */
 function post_data( WP_Post $post ): array {
 	return array(
-		'id'     => $post->ID,
-		'type'   => $post->post_type,
-		'status' => $post->post_status,
-		'title'  => $post->post_title,
-		'slug'   => $post->post_name,
-		'link'   => (string) get_permalink( $post ),
+		'id'      => $post->ID,
+		'type'    => $post->post_type,
+		'status'  => $post->post_status,
+		'title'   => $post->post_title,
+		'slug'    => $post->post_name,
+		'link'    => (string) get_permalink( $post ),
+		'dateGmt' => (string) mysql_to_rfc3339( '0000-00-00 00:00:00' === $post->post_date_gmt ? get_gmt_from_date( $post->post_date ) : $post->post_date_gmt ),
 	);
 }

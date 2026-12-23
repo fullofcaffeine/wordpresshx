@@ -128,7 +128,8 @@ final class PostWrites {
 			status: Publish,
 			title: "",
 			slug: "",
-			link: ""
+			link: "",
+			dateGmt: ""
 		};
 		Sys.println("update a post whose type is no PostType: " + Posts.updateWithoutPermissionCheck(other, {title: "x"}).match(Refused(NoSuchPost)));
 		Sys.println("create a page: " + Posts.createWithoutPermissionCheck(Page, {title: "About"}).match(Created({type: Page, title: "About"})));
@@ -151,11 +152,11 @@ final class PostWrites {
 		Sys.println("ten posts that show each other: " + Harness.wordpresshx_renderings() + " " + content);
 	}
 
-	static function later():PostStatus {
+	public static function later():PostStatus {
 		return Date.now().getTime() > 0 ? Future : Draft;
 	}
 
-	static function task(id:Int):PostOf<Task> {
+	public static function task(id:Int):PostOf<Task> {
 		return {
 			id: id,
 			status: Publish,
@@ -167,23 +168,24 @@ final class PostWrites {
 		};
 	}
 
-	static function post(id:Int):Post {
+	public static function post(id:Int):Post {
 		return {
 			id: id,
 			type: Post,
 			status: Publish,
 			title: "",
 			slug: "",
-			link: ""
+			link: "",
+			dateGmt: ""
 		};
 	}
 
 	/** What the stand-in for `current_user_can` allows from here on, each with its arguments. */
-	static function may(allowed:String):Void {
+	public static function may(allowed:String):Void {
 		Harness.wordpresshx_may(allowed);
 	}
 
-	static function created(label:String, result:PostCreate<PostOf<Task>>):Void {
+	public static function created(label:String, result:PostCreate<PostOf<Task>>):Void {
 		print(label, switch result {
 			case Created(post): "created " + describe(post);
 			case Refused(reason): refused(reason);
@@ -192,7 +194,7 @@ final class PostWrites {
 		});
 	}
 
-	static function updated(label:String, result:PostUpdate<PostOf<Task>>):Void {
+	public static function updated(label:String, result:PostUpdate<PostOf<Task>>):Void {
 		print(label, switch result {
 			case Updated(post): "updated " + describe(post);
 			case Refused(reason): refused(reason);
@@ -207,12 +209,16 @@ final class PostWrites {
 			case NoSuchPost: "no such post";
 			case NoSuchTerm(slug): 'no term "$slug"';
 			case WrongStatus: "wrong status";
+			case WrongDate: "wrong date";
+			case WrongAuthor: "wrong author";
+			case WrongParent: "wrong parent";
+			case WrongImage: "wrong image";
 			case NoTrash: "no trash";
 			case NotRegistered: "not registered";
 		};
 	}
 
-	static function removed(label:String, result:PostRemoval):Void {
+	public static function removed(label:String, result:PostRemoval):Void {
 		print(label, switch result {
 			case Removed: "removed";
 			case Refused(reason): refused(reason);

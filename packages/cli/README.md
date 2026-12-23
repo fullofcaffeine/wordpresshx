@@ -1900,7 +1900,11 @@ own names; the error message fills it in.
 | <a id="wphx7865"></a>`WPHX7865` | A value in a translated text is HTML or a URL. | Print `{value}` in the markup outside the translated text, such as `{example}`. |
 | <a id="wphx7901"></a>`WPHX7901` | A test module's main type is not a class. | Declare `{module}` as a class with public static test functions. |
 | <a id="wphx7920"></a>`WPHX7920` | `Posts.find` is not given exactly one thing to find a post by: its id, its slug or a post meta value. | Write an id, or one key such as `{example}`. |
-| <a id="wphx7950"></a>`WPHX7950` | `Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its date. | Remove `{field}`, or write it with a WordPress function that you declare as a Haxe extern. |
+| <a id="wphx7921"></a>`WPHX7921` | `Category` or `Tag`, a taxonomy of WordPress's posts, is named with another post type, which does not have it. | Declare a taxonomy for `{postType}` with `Taxonomies.of`, and name its class. |
+| <a id="wphx7922"></a>`WPHX7922` | The `date` of a write is a text or a Haxe `Date`, and not a `PostDate`, which says whose clock it is on. | Write {choice}. |
+| <a id="wphx7923"></a>`WPHX7923` | A write sets the `parent` of a post whose post type is not hierarchical. | Remove `parent`; only a `Page` has one, and a post type with `hierarchical: true` in its `PostTypes.of`. |
+| <a id="wphx7924"></a>`WPHX7924` | A write sets the `featuredImage` of a post whose post type has none. | Remove `featuredImage`, or add `Thumbnail` to the `supports` of `PostTypes.of({class})`. |
+| <a id="wphx7950"></a>`WPHX7950` | `Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its password. | Remove `{field}`, or write it with a WordPress function that you declare as a Haxe extern. |
 | <a id="wphx7951"></a>`WPHX7951` | A post type or taxonomy class's name has a character other than a letter, or two capitals in a row. | Rename `{class}`, such as to `{name}`. |
 | <a id="wphx7952"></a>`WPHX7952` | The post type name that a post type class gives has more than 20 characters, which WordPress refuses. | Add `name: "{name}"` to the post type, a name of at most 20 characters that starts with a prefix of your own. |
 | <a id="wphx7953"></a>`WPHX7953` | A post type's `name` is not a lowercase letter followed by at most 19 lowercase letters, digits and underscores. | Set `name` to `"{name}"`. |
@@ -1948,7 +1952,7 @@ own names; the error message fills it in.
 | <a id="wphx7995"></a>`WPHX7995` | The fields of `Posts.create` or `Posts.update`, or their `terms` or `meta`, are not an object literal with at least one field. | Write the values as an object literal, such as `{example}`. |
 | <a id="wphx7996"></a>`WPHX7996` | A write sets `meta` for a post type class without fields. | Add a field to `{class}`, such as `public final due = "";`, or remove `meta`. |
 | <a id="wphx7997"></a>`WPHX7997` | The result of a write, such as `Posts.update`, is not used, so a refused write would pass unnoticed. | Switch on the result, with the cases {cases}. |
-| <a id="wphx7998"></a>`WPHX7998` | A write sets the status `Future`, but no write sets a post's date, so WordPress would publish it at once. | Write `Draft`, `Pending`, `Private` or `Publish`. |
+| <a id="wphx7998"></a>`WPHX7998` | A write sets the status `Future` without a `date`, so WordPress would publish the post at once. | Add the date, such as `date: PostDate.site("2027-01-05T09:00")`, or write another status. |
 | <a id="wphx7999"></a>`WPHX7999` | A write names a post meta field beside the post's own fields. | Write it in `meta`, such as `{example}`. |
 | <a id="wphx8001"></a>`WPHX8001` | A project declares both `WordPress.plugin` and `WordPress.theme`. | Remove `WordPress.plugin` or `WordPress.theme`, and build the other in its own project. |
 | <a id="wphx8002"></a>`WPHX8002` | A project declares `WordPress.theme` twice. | Remove this `WordPress.theme` call. |
@@ -7039,7 +7043,7 @@ visitor, a subscriber, an author, an administrator, and the administrator's
 cookies without a REST nonce, which WordPress treats as a visitor.
 
 Limits: reading only; `Posts.get` and `Posts.query` read posts and pages
-only, with their id, type, status, title, slug and link (no excerpt, dates or
+only, with their id, type, status, title, slug, link and date in UTC (no excerpt or
 author); two site options; no users or comments; no offset or
 order options for `Posts.query`; and `wphx dev` with the API is untested.
 The plugin's own post types, their post meta and their terms have the reads
@@ -7049,7 +7053,8 @@ of the next section.
 
 `Posts.find` and `Posts.list` take the post type they read: a post type
 class of [`postTypes`](#post-types-and-post-meta), or `Post` or `Page`.
-`Terms.forPost` takes a taxonomy class of [`taxonomies`](#taxonomies). The
+`Terms.forPost`, and `term` of `Posts.list`, take a taxonomy class of
+[`taxonomies`](#taxonomies) or, for a `Post`, `Category` or `Tag` of WordPress. The
 post meta comes back as an instance of the post type class, so a field
 reads with its own type:
 
@@ -7310,7 +7315,7 @@ Limits: one term filter by slug, one `meta` filter by
 equality; no ordering by meta, no author, date, id list, parent, offset or
 other WP_Query argument, and no way to pass one: any raw argument could
 change what the typed result reads, so each waits for a typed option or a
-reviewed boundary (`wordpresshx-g4.4`); no excerpt or author of a post; a post type class is not a REST answer
+reviewed boundary (`wordpresshx-g4.4`); no excerpt, author, parent or featured image of a post; a post type class is not a REST answer
 or a loader result yet (`wordpresshx-khj.1.88`), so a route or a loader
 copies the fields it needs into a record of its own, as the examples do;
 and `wphx dev` with these reads is untested.
@@ -7540,8 +7545,9 @@ autosave cannot be read.
 
 ### Writing posts: `Posts`
 
-`Posts.create`, `Posts.update`, `Posts.trash` and `Posts.deletePermanently`
-write posts of the plugin's own post types, and WordPress's posts and pages:
+`Posts.create`, `Posts.update`, `Posts.trash`, `Posts.restore` and
+`Posts.deletePermanently` write posts of the plugin's own post types, and
+WordPress's posts and pages:
 
 ```haxe
 final added = Posts.create(Task, {
@@ -7602,8 +7608,24 @@ if ( is_wp_error( $id ) ) {
 }
 ```
 
-**The fields** are `title`, `content`, `slug`, `status`, `terms` and, for a post
-type class with fields, `meta`.
+**The fields** are `title`, `content`, `excerpt`, `slug`, `status`, `date`, `author`,
+`parent`, `featuredImage`, `terms` and, for a post type class with fields, `meta`:
+
+```haxe
+return switch Posts.create(Post, {
+    title: event.name,
+    excerpt: event.summary,
+    status: Future,
+    date: PostDate.site("2027-01-05T09:00"),   // nine o'clock where the site is
+    author: event.host,                        // a user's ID
+    featuredImage: event.poster,               // the ID of an image in the media library
+    terms: [{taxonomy: Category, slugs: ["events"]}, {taxonomy: Tag, slugs: ["summer"]}]
+}) {
+    case Created(post): 'Scheduled for ${post.dateGmt} UTC.';
+    case Refused(WrongDate): "Choose a date that is still to come.";
+    case Refused(_) | Failed(_): "Not scheduled.";
+};
+```
 
 - **Only the fields given are written**, and a null value, such as an optional
   field that a request left out, leaves its field as it is. WordPress makes one
@@ -7614,22 +7636,42 @@ type class with fields, `meta`.
 - WordPress refuses to save a post without a title, content and excerpt when its
   type has all three, as `Post` does: that is `Failed`.
 - **Text is stored as given**, with its quotes and backslashes. WordPress
-  filters `title` and `content` as in every save: a user without
+  filters `title`, `content` and `excerpt` as in every save: a user without
   `unfiltered_html`, and code without a user, cannot store a script, an
   `<iframe>` or an event attribute. Such a save also filters the content that the
   post had before, when it changes only the title.
 - **`slug`** can come back different: WordPress cleans it, and makes it unique when
   the post is published or private; for a draft or a pending post it does that
   later, when the post is published. An empty one lets WordPress make it from the title.
-- **`status`** is a `PostStatus`. `Future` is refused, because the API has no
-  date yet and WordPress would publish the post at once. A post that has a
-  later date already stays scheduled when it is given `Publish`, and the answer
-  is `Failed`.
+- **`status`** is a `PostStatus`. `Future` needs a `date` in the same call. A post
+  that has a later date already stays scheduled when it is given `Publish` without a
+  date, and the answer is `Failed`; give it `date: PostDate.at(Date.now())` too.
+- **`date`** is a `PostDate`, which says whose clock it is on: `PostDate.site(text)`
+  is the site's time zone, `PostDate.gmt(text)` is UTC, as `post.dateGmt` is, and
+  `PostDate.at(date)` is a moment of Haxe's `Date`. A text is `YYYY-MM-DDTHH:MM`,
+  as a browser's `datetime-local` field sends it; any other text is
+  `Refused(WrongDate)`, and a bare `String` is a compile error. **The date and the
+  status must agree**, since WordPress publishes a `Future` post whose date has
+  come and schedules a `Publish` one whose date has not, each without a word: both are
+  `Refused(WrongDate)` here. When the date can be either, ask it:
+  `status: date.isFuture() ? Future : Publish`. "Ahead" is a minute or more, as in
+  WordPress. A draft keeps the date that it is given; one without a date gets it
+  when it is published.
+- **`author`** is a user's ID, and `0` or an unknown one is `Refused(WrongAuthor)`.
+- **`parent`** is the ID of a post of the same type, or 0 for none. Only a `Page`
+  has one, and a post type with `hierarchical: true`. The post itself, or one below
+  it, is `Refused(WrongParent)`; WordPress would store no parent.
+- **`featuredImage`** is the ID of an image in the media library, or 0 for none, on a
+  post type that `supports` `Thumbnail`. A PDF or another file without a picture is
+  `Refused(WrongImage)`; WordPress would take the old image away.
+
 - **`terms`** sets the terms of one taxonomy, or of several with
   `[{taxonomy: Topic, slugs: [...]}, {taxonomy: Label, slugs: [...]}]`. The post
   has exactly those afterwards, and none with `slugs: []`. The taxonomy must be
   one that the plugin attaches to the post type. A slug without a term is
-  `Refused`: no term is created.
+  `Refused`: no term is created. `Category` and `Tag` are WordPress's own, for a
+  `Post`. As in WordPress, a post that is saved without a category gets the default
+  one: also one that you gave `slugs: []`, at its next save.
 - **`meta`** has the fields of the post type class. Each value goes through the
   field's `sanitize` method once (twice when another request adds the first value of
   the same field at that moment). A `Bool` is stored as `1` or `0`.
@@ -7670,7 +7712,12 @@ return switch Posts.update(task, {terms: {taxonomy: Topic, slugs: [form.topic]}}
 | `NotAllowed` | the user may not make this write, **or there is no such post**. The two are not told apart, so that a visitor cannot find out which posts exist |
 | `NoSuchPost` | only from a function that ends in `WithoutPermissionCheck`: the post is gone, in the trash or of another type |
 | `NoSuchTerm(slug)` | the taxonomy has no term with this slug, such as a misspelt one. `slug` is the one given as WordPress looked it up (`sanitize_title`), so it holds no HTML |
-| `WrongStatus` | the status is `Future`, or a text that no `PostStatus` names, as decoded JSON can hold |
+| `WrongStatus` | the status is `Future` without a `date`, or a text that no `PostStatus` names, as decoded JSON can hold; from `Posts.restore`, the post is not in the trash |
+| `WrongDate` | the text is no date and time, or the date and the status do not agree |
+| `WrongAuthor` | there is no such user or, where the user's rights are asked, one who may not edit posts of this type |
+| `WrongParent` | not a post of the same type that the user may read, or one below the post itself |
+| `WrongImage` | not an image that the user may read, or the post type has no featured image |
+
 | `NoTrash` | `Posts.trash` on a site without a trash |
 | `NotRegistered` | the post type or the taxonomy is not registered yet, because the code runs before `init`, or not for this post type |
 
@@ -7687,8 +7734,13 @@ and the taxonomy name, as in WordPress's REST API:
 | create a post | `create_posts` of the post type |
 | write meta to a new post, or together with the status `Publish` | also what editing the post will need: `edit_published_posts` of the post type for a published one, `edit_posts` for another. Changing another author's post to `Private` together with `meta` does not ask for `edit_private_posts` |
 | change, trash or delete one | `edit_post`, or `delete_post`, for that post |
-| give it the status `Publish` or `Private` | `publish_posts`; also for a `slug` on a `Pending` post, which WordPress otherwise drops without a word |
-| set terms | `assign_terms` of the taxonomy, and `assign_term` for each term |
+| give it the status `Publish`, `Private` or `Future` | `publish_posts`; also for a `slug` on a `Pending` post, which WordPress otherwise drops without a word |
+| set a `date` | `publish_posts`, also for a draft. WordPress's editors show the date only to these users; its REST API takes it from a contributor too |
+| set another `author` than oneself | `edit_others_posts` of the post type; and the author must have its `edit_posts` |
+| set a `parent` or a `featuredImage` | `read_post` for the parent or the image. WordPress's REST API asks nothing here, so it tells a contributor which IDs exist |
+| restore one from the trash | `delete_post`, as WordPress's list of posts asks |
+| set terms | `assign_terms` of the taxonomy, and `assign_term` for each term; for `Category` and `Tag` that is `edit_posts` |
+
 | write a meta field | the field's own [`auth`](#post-types-and-post-meta) capability (`edit_post_meta`), for each field given, also when its value stays the same |
 
 The answer is also `Refused(NotAllowed)` when the post is null, gone, of another type or
@@ -7702,6 +7754,13 @@ good, so the answer is `Refused(NoTrash)`. `Posts.deletePermanently` skips the t
 deletes the post with its meta, comments and revisions. A post that is in the
 trash already is refused by both.
 
+`Posts.restore(Task, id)` brings a post back, with its terms, meta and comments. It
+takes an ID, because no read gives a post that is in the trash, and answers as
+`Posts.update` does. The post is a `Draft` then, whatever it was before, as in
+WordPress's own list, unless another plugin's filter (`wp_untrash_post_status`)
+decides otherwise. Restoring is a save too, with the same filter of the content.
+
+
 **Code without a user.** In a cron job, a WP-CLI command without `--user`, or
 an activation that WP-CLI runs, there is no user, so the answer is `Refused(NotAllowed)`.
 Code that decides by itself says so in its name:
@@ -7714,18 +7773,18 @@ switch Posts.updateWithoutPermissionCheck(task, {meta: {done: true}}) {
 }
 ```
 
-`createWithoutPermissionCheck`, `trashWithoutPermissionCheck` and
-`deletePermanentlyWithoutPermissionCheck` are the others. They ask no permission
+`createWithoutPermissionCheck`, `trashWithoutPermissionCheck`,
+`restoreWithoutPermissionCheck` and `deletePermanentlyWithoutPermissionCheck` are the others. They ask no permission
 at all, so never call them with a post or values that a visitor chose. They
-still check the post's type and status and the terms. A post created without a user has no
-author.
+still check the post's type and status and every value. A post created without a user
+has no author, unless the call gives one.
 
 `Posts.find` and `Posts.list` give code without a user only published posts. To find
 the drafts that an earlier run created, use
 [`Posts.findWithoutPermissionCheck`](#code-without-a-user-an-import).
 
-**A write in a save callback.** A change of `title`, `content`, `slug` or `status`
-is a save, so WordPress calls the callbacks of `PostTypes.saved` and
+**A write in a save callback.** A change of any field but
+`featuredImage`, `terms` and `meta` is a save, so WordPress calls the callbacks of `PostTypes.saved` and
 `PostTypes.afterSave` for it, once, with the terms and the meta already written
 in `afterSave`. **A callback does not run for a save that it makes itself**, of
 the same post or another one, so it cannot loop:
@@ -7748,22 +7807,25 @@ creates a second task. The build does this for `PostTypes.saved` and `PostTypes.
 for `save_post`, `save_post_<type>`, `wp_insert_post` and `wp_after_insert_post` in
 `CoreHooks`. A callback of any other action that a write fires, such as
 `transition_post_status` or `updated_post_meta`, runs again for its own write,
-as in PHP, so it must stop by itself. A change of only `terms` or `meta` is no save
+as in PHP, so it must stop by itself. A change of only `terms`, `meta` or `featuredImage` is no save
 and calls none of them. When cron publishes a scheduled post, `afterSave` runs without
 a user, so `Posts.update` answers `Refused` there. `saved` runs before a REST
 request's terms and meta are written, so the request can replace what the
 callback wrote; use `afterSave`.
 
 **Revisions.** A save makes a revision as any save in WordPress does, when the post
-type has them. A change of only `terms` or `meta` makes none.
+type has them. A change of only `terms`, `meta` or `featuredImage` makes none.
 
 These are compile errors at the text that causes them: something other than a
 `PostOf<T>` or a `Post`, such as an ID (`WPHX7993`); a field that a post or the
 class does not have (`WPHX7994`); a meta field outside `meta` (`WPHX7999`);
 values that are not written in place as `{field: value}`, or none (`WPHX7995`);
-`meta` of a class without fields (`WPHX7996`); the status `Future`
+`meta` of a class without fields (`WPHX7996`); the status `Future` without a `date`
 (`WPHX7998`); a taxonomy that is not attached to the post type (`WPHX7989`) or
-not a class (`WPHX7990`), or given twice (`WPHX7006`); a class that the plugin does not declare
+not a class (`WPHX7990`), or given twice (`WPHX7006`); `Category` or `Tag` on another
+post type than `Post` (`WPHX7921`); a `date` that does not say whose clock it is on
+(`WPHX7922`); a `parent` or a `featuredImage` on a post type that has none (`WPHX7923`,
+`WPHX7924`); a class that the plugin does not declare
 (`WPHX7980`); a result that nothing uses (`WPHX7997`); and Haxe's own errors for
 a value of another type, a field given twice, an unknown status and a `switch`
 without one of the cases.
@@ -7779,12 +7841,17 @@ users with and without `unfiltered_html`; a write that another plugin stops
 halfway; 15 writes that are refused, each with its reason, after which no post, term or meta has changed,
 and each of which, on a copy of the plugin without that check, no longer stops
 the write: it goes through, or it stops halfway and answers `Failed`; and an `afterSave` callback that creates one task and changes another,
-which runs once, and again and again on a copy without its guard.
+which runs once, and again and again on a copy without its guard. A third plugin
+(`scripts/scaffold/plugin-content-fields.py`) writes each of the fields `excerpt`,
+`date`, `author`, `parent`, `featuredImage` and WordPress's categories and tags on a
+site that is six hours behind UTC, and restores posts; it checks each refusal of these
+in the same way, on a copy without its check.
 
-Limits: `NotAllowed` does not say which right is missing; no author, date, excerpt, parent, featured image or password; no
-scheduling; no restoring from the trash; no writing of terms themselves, users or
-options; `terms` only by slug, and only of the plugin's own taxonomies, so not
-of WordPress's categories and tags (`wordpresshx-39j3`); no write that puts a meta
+Limits: `NotAllowed` does not say which right is missing; no password, sticky post,
+comment status, menu order or page template; no read of a post's excerpt, author,
+parent or featured image, nor of the trash; no writing of terms themselves, so a tag
+that does not exist is refused and not created, of users or of
+options; `terms` only by slug; no write that puts a meta
 field back to having no stored value; the last write wins when two requests
 change one post; a meta key with several stored rows gets the value in all of
 them, as with `update_post_meta`; and an `Int` that arithmetic took outside 32

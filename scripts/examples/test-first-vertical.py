@@ -430,11 +430,11 @@ NOT_FOUND = {"code": "wordpresshx_not_found", "message": "Not found.", "data": {
 TWIN_NOT_FOUND = {"code": "rest_post_invalid_id", "message": "Invalid post ID.", "data": {"status": 404}}
 
 
-def post(post_id: int, post_type: str, status: str, title: str, slug: str) -> dict[str, object]:
-    """A wordpresshx.api.Post as a route answers it: the enum abstracts type and status are their WordPress names."""
+def post(post_id: int, post_type: str, status: str, title: str, slug: str, day: int) -> dict[str, object]:
+    """A wordpresshx.api.Post as a route answers it: the enum abstracts type and status are their WordPress names. The site is on UTC."""
     # get_permalink on a site with plain permalinks; a page has its own query variable.
     link = f"http://{HOST}/?{'page_id' if post_type == 'page' else 'p'}={post_id}"
-    return {"id": post_id, "type": post_type, "status": status, "title": title, "slug": slug, "link": link}
+    return {"id": post_id, "type": post_type, "status": status, "title": title, "slug": slug, "link": link, "dateGmt": f"2020-01-{day:02}T12:00:00"}
 
 
 def check_wordpress_api(site: Site, sessions: dict[str | None, Session], not_found: dict[str, object]) -> dict[str, object]:
@@ -477,7 +477,7 @@ def check_wordpress_api(site: Site, sessions: dict[str | None, Session], not_fou
     # the trashed post is not published either; the page is another type.
     latest = {
         "site": SITE_NAME,
-        "posts": [post(ids["published"][index], "post", "publish", SEEDED_TITLES[index], SEEDED_SLUGS[index]) for index in (5, 4, 3, 2, 1)],
+        "posts": [post(ids["published"][index], "post", "publish", SEEDED_TITLES[index], SEEDED_SLUGS[index], index + 1) for index in (5, 4, 3, 2, 1)],
     }
     for who, session in users.items():
         status, body = session.rest("GET", "/recipe-cards/v1/latest")
@@ -494,15 +494,15 @@ def check_wordpress_api(site: Site, sessions: dict[str | None, Session], not_fou
         "author": (
             200,
             [
-                post(ids["authorDrafts"][1], "post", "draft", "Draft: author's bread", ""),
-                post(ids["authorDrafts"][0], "post", "draft", "Draft: author's soup", ""),
+                post(ids["authorDrafts"][1], "post", "draft", "Draft: author's bread", "", 6),
+                post(ids["authorDrafts"][0], "post", "draft", "Draft: author's soup", "", 5),
             ],
         ),
         "admin": (
             200,
             [
-                post(ids["staffDraft"], "post", "draft", "Draft: staff menu", ""),
-                post(ids["draft"], "post", "draft", "Draft: tomorrow", ""),
+                post(ids["staffDraft"], "post", "draft", "Draft: staff menu", "", 10),
+                post(ids["draft"], "post", "draft", "Draft: tomorrow", "", 8),
             ],
         ),
     }
@@ -516,13 +516,13 @@ def check_wordpress_api(site: Site, sessions: dict[str | None, Session], not_fou
     # a revision, a custom type or a missing id, not even for the administrator:
     # those answer 404.
     visible: list[tuple[int, dict[str, object], tuple[str | None, ...]]] = [
-        (ids["published"][5], post(ids["published"][5], "post", "publish", SEEDED_TITLES[5], SEEDED_SLUGS[5]), tuple(users)),
-        (ids["published"][0], post(ids["published"][0], "post", "publish", SEEDED_TITLES[0], SEEDED_SLUGS[0]), tuple(users)),
-        (ids["page"], post(ids["page"], "page", "publish", "About the kitchen", "about-the-kitchen"), tuple(users)),
-        (ids["authorDrafts"][1], post(ids["authorDrafts"][1], "post", "draft", "Draft: author's bread", ""), ("author", "admin")),
-        (ids["draft"], post(ids["draft"], "post", "draft", "Draft: tomorrow", ""), ("admin",)),
-        (ids["staffDraft"], post(ids["staffDraft"], "post", "draft", "Draft: staff menu", ""), ("admin",)),
-        (ids["private"], post(ids["private"], "post", "private", "Private: family recipe", "private-family-recipe"), ("admin",)),
+        (ids["published"][5], post(ids["published"][5], "post", "publish", SEEDED_TITLES[5], SEEDED_SLUGS[5], 6), tuple(users)),
+        (ids["published"][0], post(ids["published"][0], "post", "publish", SEEDED_TITLES[0], SEEDED_SLUGS[0], 1), tuple(users)),
+        (ids["page"], post(ids["page"], "page", "publish", "About the kitchen", "about-the-kitchen", 12), tuple(users)),
+        (ids["authorDrafts"][1], post(ids["authorDrafts"][1], "post", "draft", "Draft: author's bread", "", 6), ("author", "admin")),
+        (ids["draft"], post(ids["draft"], "post", "draft", "Draft: tomorrow", "", 8), ("admin",)),
+        (ids["staffDraft"], post(ids["staffDraft"], "post", "draft", "Draft: staff menu", "", 10), ("admin",)),
+        (ids["private"], post(ids["private"], "post", "private", "Private: family recipe", "private-family-recipe", 9), ("admin",)),
     ]
     nobody = [ids["trashed"], ids["attachment"], ids["revision"], ids["custom"], 999999]
     observed = 0

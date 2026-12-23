@@ -129,6 +129,33 @@ extern class Native {
 	/** `wp_trash_post`: the post, false or null, or whatever a filter answers in place of the move. */
 	static function wp_trash_post(postId:Int):NativeValue;
 
+	/** `wp_untrash_post`: the post, false or null, or whatever a filter answers in place of the move. */
+	static function wp_untrash_post(postId:Int):NativeValue;
+
+	/** `is_post_type_hierarchical`: whether posts of the type have a parent. */
+	static function is_post_type_hierarchical(postType:String):Bool;
+
+	/** `post_type_supports`: whether posts of the type have the feature, such as `thumbnail`. */
+	static function post_type_supports(postType:String, feature:String):Bool;
+
+	/** `get_post_ancestors`: the IDs of the posts above this one, the nearest first. It ends at a post that it saw before. */
+	static function get_post_ancestors(postId:Int):NativeIndexedArray<NativeValue>;
+
+	/** `get_userdata`: the user, or false. */
+	static function get_userdata(userId:Int):NativeValue;
+
+	/** `user_can`: whether the user has the capability; false for a user who does not exist. */
+	static function user_can(userId:Int, capability:String):Bool;
+
+	/** `wp_get_attachment_image`: the `<img>` of an attachment, or `""` for one without a picture. */
+	static function wp_get_attachment_image(attachmentId:Int, size:String):NativeValue;
+
+	/** `set_post_thumbnail`: the answer of `update_post_meta` or `delete_post_meta`. */
+	static function set_post_thumbnail(postId:Int, attachmentId:Int):NativeValue;
+
+	/** `delete_post_thumbnail`: false also for a post without one. */
+	static function delete_post_thumbnail(postId:Int):NativeValue;
+
 	/** `wp_delete_post`: the post, false or null, or whatever a filter answers in place of the deletion; `force` passes the trash. */
 	static function wp_delete_post(postId:Int, force:Bool):NativeValue;
 
@@ -218,6 +245,21 @@ extern class Native {
 
 	/** `get_gmt_from_date`: a local date and time of the site as UTC, in the same format. */
 	static function get_gmt_from_date(date:String):NativeValue;
+
+	/** `get_date_from_gmt`: a UTC date and time on the site's clock, in the same format. */
+	static function get_date_from_gmt(date:String):NativeValue;
+
+	/** `preg_replace` of one pattern in one text: the text, or null for a text that PCRE does not take. */
+	static function preg_replace(pattern:String, replacement:String, subject:String):NativeValue;
+
+	/** `strtotime`: the seconds since 1970, or false. */
+	static function strtotime(text:String):NativeValue;
+
+	/** `gmdate`: the moment in UTC in this format. */
+	static function gmdate(format:String, seconds:Int):String;
+
+	/** `time`: now, in seconds since 1970. */
+	static function time():Int;
 
 	/** `mysql_to_rfc3339`: a database date and time as `Y-m-d\TH:i:s`, or false. */
 	static function mysql_to_rfc3339(date:String):NativeValue;

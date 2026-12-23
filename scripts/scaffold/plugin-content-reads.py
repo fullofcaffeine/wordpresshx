@@ -46,7 +46,8 @@ final class Site {
 			Rest.post("/import", Public, RecipeImport.run),
 			Rest.post("/items/{id}", Public, Items.read),
 			Rest.get("/rendered/{id}", Public, Items.rendered),
-			Rest.post("/append/{id}", Public, Items.append)
+			Rest.post("/append/{id}", Public, Items.append),
+			Rest.get("/filed", Public, Items.filed)
 		]
 	});
 }
@@ -113,6 +114,7 @@ ITEMS_SOURCE = """package recipe.box;
 import wordpresshx.api.PostOf;
 import wordpresshx.api.Posts;
 import wordpresshx.api.RenderedContent;
+import wordpresshx.api.Terms;
 
 typedef Asked = {
 	final slug:String;
@@ -195,6 +197,14 @@ final class Items {
 		final item = Posts.find(Item, id);
 		final text = Posts.storedContent(item);
 		return {added: text != null && Posts.update(item, {content: text + body.text}).match(Updated(_))};
+	}
+
+	/** The published posts of WordPress in its category `jam`, each with its tags. */
+	public static function filed():Array<String> {
+		return [
+			for (post in Posts.list(Post, {term: {taxonomy: Category, slug: "jam"}}).posts)
+				post.title + ":" + [for (tag in Terms.forPost(Tag, post) ?? []) tag.slug].join(",")
+		];
 	}
 
 	/** The published recipes, for the settings page. */
@@ -306,15 +316,15 @@ def require(condition: bool, message: str) -> None:
         raise SystemExit(message)
 
 
-def build(runtime_root: Path, parent: Path) -> Path:
+def build(runtime_root: Path, parent: Path, slug: str = SLUG, sources: dict[str, str] = SOURCES) -> Path:
     cli = ["node", str(runtime_root.resolve() / "index.js")]
-    run([*cli, "new", "plugin", SLUG, "--project", str(parent), "--json"])
-    project = parent / SLUG
-    for name, source in SOURCES.items():
-        (project / "src/recipe/box" / name).write_text(source, encoding="utf-8")
+    run([*cli, "new", "plugin", slug, "--project", str(parent), "--json"])
+    project = parent / slug
+    for name, source in sources.items():
+        (project / "src" / slug.replace("-", "/") / name).write_text(source, encoding="utf-8")
     result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
-    require(result.returncode == 0, f"wphx build of {SLUG} failed ({result.returncode}):\n{result.stdout}\n{result.stderr}")
-    return project / "build/wordpress" / SLUG
+    require(result.returncode == 0, f"wphx build of {slug} failed ({result.returncode}):\n{result.stdout}\n{result.stderr}")
+    return project / "build/wordpress" / slug
 
 
 def without(site, plugin: Path, scratch: Path, file: str, check: str, weaker: str, times: int, use: Callable[[], object]) -> object:
@@ -508,6 +518,17 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
         same(rest(base_url, "POST", f"{core}/{post}", admin, {"content": everyone})[0], 200, "writing ten shortcodes")
     shown = ask(None, f"rendered/{ten[0]}", method="GET")["content"]
     same((len(re.findall(r"\] in \d+;", shown)), "too deep" in shown), (10 + 9 * 10, False), "the recipes shown in one of ten that show each other")
+
+    # WordPress's own categories and tags.
+    terms = {}
+    for taxonomy, name in (("categories", "Jam"), ("categories", "Tea"), ("tags", "Sweet"), ("tags", "Red")):
+        status, term = rest(base_url, "POST", f"/wp/v2/{taxonomy}", admin, {"name": name})
+        same(status, 201, f"creating the term {name}")
+        terms[name] = term["id"]
+    for title, category, tags in (("Plum", "Jam", ("Sweet", "Red")), ("Plain", "Jam", ()), ("Green", "Tea", ("Sweet",))):
+        body = {"title": title, "status": "publish", "categories": [terms[category]], "tags": [terms[tag] for tag in tags]}
+        same(rest(base_url, "POST", "/wp/v2/posts", admin, body)[0], 201, f"creating the post {title}")
+    same(sorted(ask(None, "filed", method="GET")), ["Plain:", "Plum:red,sweet"], "the posts in a category")
 
     # The settings page prints the content as HTML through wp_kses_post, whoever wrote it, and the title as text.
     create(title="Shelf <b>open</b>", status="publish", content=EMBED)
