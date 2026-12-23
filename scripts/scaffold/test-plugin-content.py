@@ -76,6 +76,9 @@ permalinks, activates it, and then:
 - on a second plugin (plugin-content-reads.py), runs an import twice, and reads
   posts by ID, slug and meta value, with and without a permission check, and
   their stored and rendered content, for each kind of user;
+- on a third plugin (plugin-content-fields.py), writes the excerpt, author, date,
+  parent, featured image, categories and tags of posts, and restores posts from
+  the trash, with and without the right for each;
 - deactivates the plugin and checks that the type, the taxonomies and their
   URLs are gone;
 - activates a copy of the plugin without its protections, on which every one
@@ -135,6 +138,7 @@ sys.path.insert(0, str(SCRIPT_DIRECTORY))
 plugin_blocks = import_module("test-plugin-blocks")
 settings_lane = import_module("test-plugin-settings")
 content_reads = import_module("plugin-content-reads")
+content_fields = import_module("plugin-content-fields")
 
 ROOT = Path(__file__).resolve().parents[2]
 SLUG = "task-board"
@@ -403,16 +407,16 @@ final class TaskWrites {
 \t\tif (id == 0) {
 \t\t\treturn switch Posts.create(Page, {title: body.title, content: body.content, status: status(body)}) {
 \t\t\t\tcase Created(page): core("created", page);
-\t\t\t\tcase Refused: nothing("refused");
-\t\t\t\tcase Failed(_): nothing("failed");
+\t\t\t\tcase Refused(reason): nothing("refused", Std.string(reason));
+\t\t\t\tcase Failed(_, failure): nothing("failed", failure.code);
 \t\t\t};
 \t\t}
 \t\tfinal page = Posts.find(Page, id);
 \t\treturn if (page == null) null; else if (body.act == "delete") removed(Posts.deletePermanently(page)); else
 \t\t\tswitch Posts.update(page, {title: body.title, status: status(body)}) {
 \t\t\t\tcase Updated(saved): core("updated", saved);
-\t\t\t\tcase Refused: nothing("refused");
-\t\t\t\tcase Failed: nothing("failed");
+\t\t\t\tcase Refused(reason): nothing("refused", Std.string(reason));
+\t\t\t\tcase Failed(failure): nothing("failed", failure.code);
 \t\t\t};
 \t}
 
@@ -434,29 +438,29 @@ final class TaskWrites {
 \tstatic function created(written:PostCreate<PostOf<Task>>):TaskWritten {
 \t\treturn switch written {
 \t\t\tcase Created(task): answer("created", task);
-\t\t\tcase Refused: nothing("refused");
-\t\t\tcase Failed(null): nothing("failed");
-\t\t\tcase Failed(task): answer("failed", task);
+\t\t\tcase Refused(reason): nothing("refused", Std.string(reason));
+\t\t\tcase Failed(null, failure): nothing("failed", failure.code);
+\t\t\tcase Failed(task, failure): answer("failed", task, failure.code);
 \t\t};
 \t}
 
 \tstatic function updated(written:PostUpdate<PostOf<Task>>):TaskWritten {
 \t\treturn switch written {
 \t\t\tcase Updated(task): answer("updated", task);
-\t\t\tcase Refused: nothing("refused");
-\t\t\tcase Failed: nothing("failed");
+\t\t\tcase Refused(reason): nothing("refused", Std.string(reason));
+\t\t\tcase Failed(failure): nothing("failed", failure.code);
 \t\t};
 \t}
 
 \tstatic function removed(written:PostRemoval):TaskWritten {
-\t\treturn nothing(switch written {
-\t\t\tcase Removed: "removed";
-\t\t\tcase Refused: "refused";
-\t\t\tcase Failed: "failed";
-\t\t});
+\t\treturn switch written {
+\t\t\tcase Removed: nothing("removed");
+\t\t\tcase Refused(reason): nothing("refused", Std.string(reason));
+\t\t\tcase Failed: nothing("failed");
+\t\t};
 \t}
 
-\tstatic function answer(result:String, task:PostOf<Task>):TaskWritten {
+\tstatic function answer(result:String, task:PostOf<Task>, ?code:String):TaskWritten {
 \t\treturn {
 \t\t\tresult: result,
 \t\t\tid: task.id,
@@ -468,7 +472,7 @@ final class TaskWrites {
 \t\t\tdone: task.meta.done,
 \t\t\testimate: task.meta.estimate,
 \t\t\tcleanings: cleanings,
-\t\t\tnote: Tasks.afterNote
+\t\t\tnote: code == null ? Tasks.afterNote : code
 \t\t};
 \t}
 
@@ -487,7 +491,7 @@ final class TaskWrites {
 \t\t};
 \t}
 
-\tstatic function nothing(result:String):TaskWritten {
+\tstatic function nothing(result:String, note = ""):TaskWritten {
 \t\treturn {
 \t\t\tresult: result,
 \t\t\tid: 0,
@@ -498,7 +502,7 @@ final class TaskWrites {
 \t\t\tdone: false,
 \t\t\testimate: 0,
 \t\t\tcleanings: cleanings,
-\t\t\tnote: ""
+\t\t\tnote: note
 \t\t};
 \t}
 }
@@ -620,6 +624,10 @@ switch ( $_SERVER['HTTP_X_LANE'] ?? '' ) {
 \tcase 'old-template':
 \t\t// A page keeps the template of a theme that the site no longer has.
 \t\tadd_filter( 'get_post_metadata', static fn( $value, $id, $key ) => '_wp_page_template' === $key ? 'gone.php' : $value, 10, 3 );
+\t\tbreak;
+\tcase 'excerpts':
+\t\t// Then WordPress stores no page without a title, content and excerpt, as no post.
+\t\tadd_action( 'init', static fn() => add_post_type_support( 'page', 'excerpt' ) );
 \t\tbreak;
 \tcase 'lost-meta':
 \t\tadd_filter( 'add_post_metadata', static fn( $check, $id, $key ) => '_task_board_due' === $key ? false : $check, 10, 3 );
@@ -1315,7 +1323,7 @@ REFUSED_WRITES = (
     ),
     (
         "no assign_terms of the taxonomy",
-        (WRITES, r'!PhpTypedWrites::mayAll\(\\get_object_vars\(\$taxonomy\), "assign_terms"\)', "false"),
+        (WRITES, r'PhpTypedWrites::mayAll\(\\get_object_vars\(\$taxonomy\), "assign_terms"\)', "true"),
         (
             ("administrator", TASK + "/{task}", {"title": "Sorted", "topics": ""}, "own-capabilities"),
             ("editor", TASK + "/{task}", {"labels": ""}, "own-capabilities"),
@@ -1323,7 +1331,7 @@ REFUSED_WRITES = (
     ),
     (
         "no assign_term for one of the terms",
-        (WRITES, r'!\\current_user_can\("assign_term", \$id\)', "false"),
+        (WRITES, r'!\\current_user_can\("assign_term", \$term->id\)', "false"),
         (
             ("administrator", TASK + "/{task}", {"title": "Sorted", "topics": "reports quarterly"}, "one-term"),
             ("administrator", TASK, {"title": "Sorted", "topics": "reports quarterly"}, "one-term"),
@@ -1337,7 +1345,7 @@ REFUSED_WRITES = (
     ),
     (
         "no create_posts of the post type",
-        (WRITES, r'!PhpTypedWrites::mayAll\(\$properties, "create_posts"\)', "false"),
+        (WRITES, r'!PhpTypedWrites::typeAllows\(\$postType, "create_posts"\)', "false"),
         (
             ("subscriber", TASK, {"title": "Mine"}, ""),
             (None, TASK, {"title": "Nobody's"}, ""),
@@ -1347,7 +1355,7 @@ REFUSED_WRITES = (
     ),
     (
         "no publish_posts for a new post",
-        (WRITES, r'!PhpTypedWrites::mayAll\(\$properties, "publish_posts"\)', "false"),
+        (WRITES, r'!PhpTypedWrites::typeAllows\(\$postType, "publish_posts"\)', "false"),
         (
             ("writer", TASK, {"title": "Mine", "status": "publish"}, ""),
             ("writer", TASK, {"title": "Mine", "status": "private"}, ""),
@@ -1356,7 +1364,7 @@ REFUSED_WRITES = (
     ),
     (
         "no edit_published_posts, for one that becomes published, with meta",
-        (WRITES, r'PhpTypedWrites::mayAll\(\$properties, "edit_published_posts"\)', "true"),
+        (WRITES, r'PhpTypedWrites::typeAllows\(\$postType, "edit_published_posts"\)', "true"),
         (
             ("administrator", TASK, {"title": "Half", "status": "publish", "due": "2030-01-01"}, "publish-only"),
             ("administrator", TASK + "/{draft}", {"status": "publish", "due": "2030-01-01"}, "publish-only"),
@@ -1369,7 +1377,7 @@ REFUSED_WRITES = (
     ),
     (
         "no delete_post",
-        (WRITES, r'\\current_user_can\("delete_post", \$postId\)', "true"),
+        (WRITES, r'!\\current_user_can\("delete_post", \$postId\)', "false"),
         (
             ("writer", TASK + "/{first}", {"act": "trash"}, ""),
             ("writer", TASK + "/{second}", {"act": "delete"}, ""),
@@ -1377,7 +1385,7 @@ REFUSED_WRITES = (
     ),
     (
         "no trash on the site",
-        (WRITES, r"!\\boolval\(\\EMPTY_TRASH_DAYS\) \|\| ", ""),
+        (WRITES, r"!\\boolval\(\\EMPTY_TRASH_DAYS\)", "false"),
         # WordPress would delete the task for good.
         (("administrator", TASK + "/{task}", {"act": "trash"}, "no-trash"),),
     ),
@@ -1399,13 +1407,13 @@ REFUSED_WRITES = (
     ),
     (
         "a term that does not exist",
-        (WRITES, r"if \(\$term === null\) \{\s*return null;", "if ($term === null) { continue;"),
+        (WRITES, r"if \(\$term === null\) \{[^;]*;\s*return PostRefusal::NoSuchTerm\([^;]*;", "if ($term === null) { continue;"),
         (("administrator", TASK + "/{draft}", {"title": "Sorted", "topics": "reports nowhere"}, ""),),
     ),
     (
         "a scheduled post without a date",
-        # WordPress would publish it at once. In both functions.
-        (WRITES, r"!PhpTypedWrites::writable\(\$status\) \|\| ", ""),
+        # WordPress would publish it at once.
+        (WRITES, r"PhpTypedWrites::writable\(\$status\)", "true"),
         (
             ("administrator", TASK, {"title": "Later", "status": "future"}, ""),
             ("administrator", TASK + "/{draft}/unchecked", {"status": "future"}, ""),
@@ -1415,6 +1423,17 @@ REFUSED_WRITES = (
 # What the copy answers for a write that it starts and does not finish, by the title or the act: the new post is there and
 # the field is not, or the task is gone where the trash was asked for.
 HALF = {("no edit_published_posts, for one that becomes published, with meta", TASK), ("no capability for a field of a new post", TASK), ("no trash on the site", TASK + "/{task}")}
+
+
+# Why each is refused: a missing right, or what the write itself has wrong. A checked write says "not allowed" of a post that
+# is not there, too; the others below run for nobody.
+REASONS = {
+    "no trash on the site": "NoTrash",
+    "another post type": "NoSuchPost",
+    "in the trash": "NoSuchPost",
+    "a term that does not exist": "NoSuchTerm(nowhere,task_board_topic)",
+    "a scheduled post without a date": "MissingDate",
+}
 
 
 def expected_without(name: str, where: str, body: dict[str, object]) -> str:
@@ -1509,10 +1528,20 @@ def check_writes(site, users: dict[str, dict[str, object]], plugin: Path, scratc
     require(stored(task)["content"] == FILTERED, f"nobody's save left {stored(task)!r}")
 
     # A write that stops halfway: another plugin loses the meta. The post is there, and the answer is no success.
-    half = expect(ask(admin, TASK, {"title": "Half", "topics": "reports", "due": "2027-05-05"}, "lost-meta"), result="failed", title="Half", due="")
+    half = expect(ask(admin, TASK, {"title": "Half", "topics": "reports", "due": "2027-05-05"}, "lost-meta"), result="failed", note="wordpresshx_meta", title="Half", due="")
     require(half["id"] > 0 and stored(half["id"])["topics"] == 1, f"half a task is {half!r}")
-    expect(ask(admin, f"{TASK}/{half['id']}", {"title": "Half again", "due": "2027-05-05"}, "lost-meta"), result="failed")
+    expect(ask(admin, f"{TASK}/{half['id']}", {"title": "Half again", "due": "2027-05-05"}, "lost-meta"), result="failed", note="wordpresshx_meta")
     require(stored(half["id"])["title"] == "Half again", "the title before the meta was not written")
+
+    # A page without any text, where pages have an excerpt: WordPress stores nothing, and the author can tell it from a database error.
+    pages = "/wp/v2/pages?context=edit&status=any&per_page=100&_fields=id,title.raw,modified"
+    bare = expect(ask(admin, f"{PAGES}/0", {"title": "Bare", "status": "publish"}, "excerpts"), result="created")["id"]
+    before = rest(base_url, "GET", pages, admin)
+    for page in (0, bare):
+        expect(ask(admin, f"{PAGES}/{page}", {"title": "", "status": "publish"}, "excerpts"), result="refused", note="EmptyPost")
+        expect(ask(users["subscriber"], f"{PAGES}/{page}", {"title": ""}, "excerpts"), result="refused", note="NotAllowed")
+    require(rest(base_url, "GET", pages, admin) == before and len(before[1]) > 0, "a page without any text changed something")
+    expect(ask(admin, f"{PAGES}/{bare}", {"act": "delete"}), result="removed")
 
     # WordPress's own pages: a change of one is a revision of it.
     about = expect(ask(editor, f"{PAGES}/0", {"title": QUOTED, "content": "<p>a</p>", "status": "publish"}), result="created", note="page", title=QUOTED)
@@ -1559,20 +1588,31 @@ def check_writes(site, users: dict[str, dict[str, object]], plugin: Path, scratc
 
     before = content()
     for name, _check, writes in REFUSED_WRITES:
-        require(answers(writes) == ["refused"] * len(writes), f"{name}: the writes answered {answers(writes)}")
+        refused = [ask(user and users[user], where.format(**posts), body, lane) for user, where, body, lane in writes]
+        got = [(answer["result"], answer["note"]) for answer in refused]
+        require(got == [("refused", REASONS.get(name, "NotAllowed"))] * len(writes), f"{name}: the writes answered {got}")
+    # Which terms exist is only for a user who may set them, and the slug in the answer has none of the HTML that a request had.
+    for user, topics, lane, reason in (
+        ("subscriber", "nowhere", "", "NotAllowed"),
+        (None, "reports", "", "NotAllowed"),
+        # Who may change the task, and not its topics.
+        ("administrator", "nowhere", "own-capabilities", "NotAllowed"),
+        ("administrator", "<script>alert(1)</script>&\"'", "", "NoSuchTerm(alert1,task_board_topic)"),
+    ):
+        expect(ask(user and users[user], f"{TASK}/{posts['task']}", {"topics": topics}, lane), result="refused", note=reason)
     require(content() == before, "a refused write changed something")
 
     def without(file: str, check: str, weaker: str, times: int, use) -> object:
         return content_reads.without(site, plugin, scratch, file, check, weaker, times, use)
 
     for name, (file, check, weaker), writes in REFUSED_WRITES:
-        through = without(file, check, weaker, 2 if "writable" in check else 1, lambda: answers(writes))
+        through = without(file, check, weaker, 1, lambda: answers(writes))
         wanted = [expected_without(name, where, body) for _user, where, body, _lane in writes]
         require(through == wanted, f"without the check for {name}, the writes answered {through}, not {wanted}")
 
     status, old_page = rest(base_url, "POST", "/wp/v2/pages", admin, {"title": "Old", "status": "publish"})
     kept = without(WRITES, r'\$post\["page_template"\] = [^;]*;', "", 1, lambda: ask(admin, f"{PAGES}/{old_page['id']}", {"title": "New"}, "old-template"))
-    require(status == 201 and kept["result"] == "failed", f"with the stored template, the write answered {kept!r}")
+    require(status == 201 and (kept["result"], kept["note"]) == ("failed", "invalid_page_template"), f"with the stored template, the write answered {kept!r}")
 
     # The text is slashed once: without that, WordPress takes the backslashes away.
     unslashed = without(WRITES, r"\\wp_slash\(\$title\)", "$title", 1, lambda: ask(admin, path, {"title": QUOTED}))
@@ -1612,7 +1652,17 @@ def check_reads(site, users: dict[str, dict[str, object]], plugin: Path, scratch
     return content_reads.check(site, plugin, scratch, users, rest, browser)
 
 
-def exercise(site, plugin: Path, reads_plugin: Path, scratch: Path) -> dict[str, object]:
+def check_fields(site, users: dict[str, dict[str, object]], plugin: Path, scratch: Path) -> dict[str, object]:
+    """The fields of a write that only some plugins need, on a third plugin (plugin-content-fields.py)."""
+    site.copy(plugin, f"/var/www/html/wp-content/plugins/{content_fields.SLUG}")
+    mu_plugin = scratch / "wordpresshx-content-fields.php"
+    mu_plugin.write_text(content_fields.MU_PLUGIN, encoding="utf-8")
+    site.copy(mu_plugin, "/var/www/html/wp-content/mu-plugins/wordpresshx-content-fields.php")
+    activate(site, f"{content_fields.SLUG}/{content_fields.SLUG}.php", "Notice\\Board\\Bootstrap")
+    return content_fields.check(site, plugin, scratch, users, rest, lambda: site.php(PROBE, "content"), content_reads.without)
+
+
+def exercise(site, plugin: Path, reads_plugin: Path, fields_plugin: Path, scratch: Path) -> dict[str, object]:
     install = site.php("/opt/wordpresshx/install.php")
     require(install == {"freshInstall": True, "installed": True, "seed": "sdk-090"}, f"unexpected install: {install!r}")
     site.copy(plugin, f"/var/www/html/wp-content/plugins/{SLUG}")
@@ -1943,6 +1993,7 @@ def exercise(site, plugin: Path, reads_plugin: Path, scratch: Path) -> dict[str,
 
     writes = check_writes(site, users, plugin, scratch)
     reads = check_reads(site, users, reads_plugin, scratch)
+    fields = check_fields(site, users, fields_plugin, scratch)
     failures = hostile_failures(site, users, scratch)
     require(failures == {}, "hostile post meta was not handled as expected:\n" + json.dumps(failures, indent=2))
 
@@ -1985,6 +2036,7 @@ def exercise(site, plugin: Path, reads_plugin: Path, scratch: Path) -> dict[str,
         "hostileMeta": HOSTILE_CHECKS,
         "writes": writes,
         "reads": reads,
+        "fields": fields,
         "rejectedTamperedPlans": len(PLAN_TAMPERING),
         "deactivated": "types-taxonomies-and-urls-gone",
     }
@@ -2000,8 +2052,9 @@ def main() -> None:
         projects.mkdir()
         plugin = build_plugin(runtime_root, projects)
         reads_plugin = content_reads.build(runtime_root, projects)
+        fields_plugin = content_reads.build(runtime_root, projects, content_fields.SLUG, content_fields.SOURCES)
         with settings_lane.WordPressSite(f"wordpresshx-content-{Path(raw).name[-8:].lower()}") as site:
-            result = exercise(site, plugin, reads_plugin, Path(raw))
+            result = exercise(site, plugin, reads_plugin, fields_plugin, Path(raw))
     print(json.dumps(result, sort_keys=True))
 
 

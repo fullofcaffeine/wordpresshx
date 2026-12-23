@@ -141,7 +141,7 @@ if ('posts' === $command && 4 === $argc) {
         // A date in the future keeps the status future (WordPress publishes a past one).
         'future' => $insert(array('post_title' => 'Scheduled: spring menu', 'post_status' => 'future', 'post_date' => '2099-01-01 12:00:00')),
         'trashed' => $trashed,
-        'page' => $insert(array('post_title' => 'About the kitchen', 'post_type' => 'page', 'post_status' => 'publish')),
+        'page' => $insert(array('post_title' => 'About the kitchen', 'post_type' => 'page', 'post_status' => 'publish', 'post_date' => '2020-01-12 12:00:00')),
         'attachment' => $insert(array('post_title' => 'Lemon photo', 'post_type' => 'attachment', 'post_status' => 'inherit', 'post_mime_type' => 'image/jpeg')),
         'revision' => $insert(array('post_title' => 'Pancake basics, older', 'post_type' => 'revision', 'post_status' => 'inherit', 'post_parent' => $published[0], 'post_name' => $published[0] . '-revision-v1')),
         'custom' => $insert(array('post_title' => 'A cookbook', 'post_type' => 'wphx_cookbook', 'post_status' => 'publish')),

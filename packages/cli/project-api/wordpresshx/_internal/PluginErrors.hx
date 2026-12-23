@@ -871,8 +871,21 @@ final class PluginErrors {
 	public static final FindKeyForm = entry1("WPHX7920",
 		"`Posts.find` is not given exactly one thing to find a post by: its id, its slug or a post meta value", "Write an id, or one key such as `{example}`");
 
+	public static final CoreTaxonomyNotOnType = entry1("WPHX7921",
+		"`Category` or `Tag`, a taxonomy of WordPress's posts, is named with another post type, which does not have it",
+		"Declare a taxonomy for `{postType}` with `Taxonomies.of`, and name its class");
+
+	public static final DateNotPostDate = entry1("WPHX7922",
+		"The `date` of a write is a text or a Haxe `Date`, and not a `PostDate`, which says whose clock it is on", "Write {choice}");
+
+	public static final ParentNotHierarchical = entry0("WPHX7923", "A write sets the `parent` of a post whose post type is not hierarchical",
+		"Remove `parent`; only a `Page` has one, and a post type with `hierarchical: true` in its `PostTypes.of`");
+
+	public static final ImageNotSupported = entry1("WPHX7924", "A write sets the `featuredImage` of a post whose post type has none",
+		"Remove `featuredImage`, or add `Thumbnail` to the `supports` of `PostTypes.of({class})`");
+
 	public static final PostFieldNotWritten = entry1("WPHX7950",
-		"`Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its date",
+		"`Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its password",
 		"Remove `{field}`, or write it with a WordPress function that you declare as a Haxe extern");
 
 	public static final PostTypeClassName = entry2("WPHX7951",
@@ -1029,8 +1042,8 @@ final class PluginErrors {
 		"The result of a write, such as `Posts.update`, is not used, so a refused write would pass unnoticed", "Switch on the result, with the cases {cases}");
 
 	public static final WriteStatusFuture = entry0("WPHX7998",
-		"A write sets the status `Future`, but no write sets a post's date, so WordPress would publish it at once",
-		"Write `Draft`, `Pending`, `Private` or `Publish`");
+		"A write sets the status `Future` without a `date`, so WordPress would publish the post at once",
+		"Add the date, such as `date: PostDate.site(\"2027-01-05T09:00\")`, or write another status");
 
 	public static final MetaFieldOutsideMeta = entry1("WPHX7999", "A write names a post meta field beside the post's own fields",
 		"Write it in `meta`, such as `{example}`");

@@ -10,6 +10,7 @@
 -resource project-api/wordpresshx/I18n.hx@wordpresshx-project-api/wordpresshx/I18n.hx
 -resource project-api/wordpresshx/PostTypeSupport.hx@wordpresshx-project-api/wordpresshx/PostTypeSupport.hx
 -resource project-api/wordpresshx/CorePostType.hx@wordpresshx-project-api/wordpresshx/CorePostType.hx
+-resource project-api/wordpresshx/CoreTaxonomy.hx@wordpresshx-project-api/wordpresshx/CoreTaxonomy.hx
 -resource project-api/wordpresshx/NoticeType.hx@wordpresshx-project-api/wordpresshx/NoticeType.hx
 -resource project-api/wordpresshx/ActionResult.hx@wordpresshx-project-api/wordpresshx/ActionResult.hx
 -resource project-api/wordpresshx/AdminScreen.hx@wordpresshx-project-api/wordpresshx/AdminScreen.hx
@@ -47,6 +48,9 @@
 -resource project-api/wordpresshx/api/PostListOptions.hx@wordpresshx-project-api/wordpresshx/api/PostListOptions.hx
 -resource project-api/wordpresshx/api/PostOrderBy.hx@wordpresshx-project-api/wordpresshx/api/PostOrderBy.hx
 -resource project-api/wordpresshx/api/PostCreate.hx@wordpresshx-project-api/wordpresshx/api/PostCreate.hx
+-resource project-api/wordpresshx/api/PostDate.hx@wordpresshx-project-api/wordpresshx/api/PostDate.hx
+-resource project-api/wordpresshx/api/PostFailure.hx@wordpresshx-project-api/wordpresshx/api/PostFailure.hx
+-resource project-api/wordpresshx/api/PostRefusal.hx@wordpresshx-project-api/wordpresshx/api/PostRefusal.hx
 -resource project-api/wordpresshx/api/PostRemoval.hx@wordpresshx-project-api/wordpresshx/api/PostRemoval.hx
 -resource project-api/wordpresshx/api/PostUpdate.hx@wordpresshx-project-api/wordpresshx/api/PostUpdate.hx
 -resource project-api/wordpresshx/api/RenderedContent.hx@wordpresshx-project-api/wordpresshx/api/RenderedContent.hx
@@ -55,8 +59,17 @@
 -resource project-api/wordpresshx/api/Terms.hx@wordpresshx-project-api/wordpresshx/api/Terms.hx
 -resource project-api/wordpresshx/api/_internal/TypedReads.hx@wordpresshx-project-api/wordpresshx/api/_internal/TypedReads.hx
 -resource project-api/wordpresshx/api/_internal/TypedWrites.hx@wordpresshx-project-api/wordpresshx/api/_internal/TypedWrites.hx
+-resource project-api/wordpresshx/api/_php/MoreFields.hx@wordpresshx-project-api/wordpresshx/api/_php/MoreFields.hx
 -resource project-api/wordpresshx/api/_php/Native.hx@wordpresshx-project-api/wordpresshx/api/_php/Native.hx
+-resource project-api/wordpresshx/api/_php/PhpAuthorField.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpAuthorField.hx
+-resource project-api/wordpresshx/api/_php/PhpDateField.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpDateField.hx
+-resource project-api/wordpresshx/api/_php/PhpExcerptField.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpExcerptField.hx
+-resource project-api/wordpresshx/api/_php/PhpImageField.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpImageField.hx
+-resource project-api/wordpresshx/api/_php/PhpParentField.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpParentField.hx
 -resource project-api/wordpresshx/api/_php/PhpPostContent.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpPostContent.hx
+-resource project-api/wordpresshx/api/_php/PhpPostDates.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpPostDates.hx
+-resource project-api/wordpresshx/api/_php/PhpPostField.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpPostField.hx
+-resource project-api/wordpresshx/api/_php/PhpPostFields.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpPostFields.hx
 -resource project-api/wordpresshx/api/_php/PhpPosts.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpPosts.hx
 -resource project-api/wordpresshx/api/_php/PhpSiteInfo.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpSiteInfo.hx
 -resource project-api/wordpresshx/api/_php/PhpTypedReads.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpTypedReads.hx

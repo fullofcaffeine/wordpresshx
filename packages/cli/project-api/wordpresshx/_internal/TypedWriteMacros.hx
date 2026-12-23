@@ -34,21 +34,38 @@ final class TypedWriteMacros {
 	static var unusedCheckRegistered = false;
 
 	/** The fields of a post of the plugin, and of a post or page of WordPress, which has no typed meta. */
-	static final POST_FIELDS = ["title", "content", "slug", "status", "terms", "meta"];
+	static final POST_FIELDS = [
+		"title",
+		"content",
+		"excerpt",
+		"slug",
+		"status",
+		"date",
+		"author",
+		"parent",
+		"featuredImage",
+		"terms",
+		"meta"
+	];
 
-	static final CORE_FIELDS = ["title", "content", "slug", "status", "terms"];
+	static final CORE_FIELDS = POST_FIELDS.slice(0, POST_FIELDS.length - 1);
+
+	/** The fields of `PostValues`; each other one is a `MoreField` in its `more`. */
+	static final PLAIN_FIELDS = ["title", "content", "slug", "status", "terms", "meta"];
 
 	/** The functions of `TypedWrites` that a write expands to: the function of `Posts`, and the cases of its result. */
 	static final WRITES:Map<String, {name:String, cases:String}> = {
-		final update = {name: "Posts.update", cases: "`Updated(post)`, `Refused` and `Failed`"};
-		final create = {name: "Posts.create", cases: "`Created(post)`, `Refused` and `Failed(post)`"};
+		final update = {name: "Posts.update", cases: "`Updated(post)`, `Refused(reason)` and `Failed(failure)`"};
+		final create = {name: "Posts.create", cases: "`Created(post)`, `Refused(reason)` and `Failed(post, failure)`"};
 			[
 				"update" => update,
 				"updateCore" => update,
 				"create" => create,
 				"createCore" => create,
-				"trash" => {name: "Posts.trash", cases: "`Removed`, `Refused` and `Failed`"},
-				"deletePermanently" => {name: "Posts.deletePermanently", cases: "`Removed`, `Refused` and `Failed`"}
+				"restore" => {name: "Posts.restore", cases: update.cases},
+				"restoreCore" => {name: "Posts.restore", cases: update.cases},
+				"trash" => {name: "Posts.trash", cases: "`Removed`, `Refused(reason)` and `Failed`"},
+				"deletePermanently" => {name: "Posts.deletePermanently", cases: "`Removed`, `Refused(reason)` and `Failed`"}
 			];
 	};
 
@@ -58,38 +75,35 @@ final class TypedWriteMacros {
 		"post_content" => "content",
 		"post_name" => "slug",
 		"post_status" => "status",
+		"post_excerpt" => "excerpt",
+		"post_date" => "date",
+		"post_date_gmt" => "date",
+		"date_gmt" => "date",
+		"post_author" => "author",
+		"post_parent" => "parent",
+		"featured_media" => "featuredImage",
+		"thumbnail" => "featuredImage",
+		"thumbnail_id" => "featuredImage",
 		"meta_input" => "meta",
-		"tax_input" => "terms"
+		"tax_input" => "terms",
+		"category" => "terms",
+		"categories" => "terms",
+		"post_category" => "terms",
+		"tags" => "terms",
+		"tags_input" => "terms"
 	];
 
 	/** Fields of a post in `wp_insert_post` or the REST API that `Posts` does not write. */
 	static final UNWRITTEN = [
-		"featured_image",
-		"date",
-		"date_gmt",
-		"post_date",
-		"post_date_gmt",
-		"excerpt",
-		"post_excerpt",
-		"author",
-		"post_author",
-		"parent",
-		"post_parent",
 		"password",
 		"post_password",
 		"menu_order",
 		"comment_status",
 		"ping_status",
-		"featured_media",
 		"template",
 		"page_template",
 		"sticky",
-		"format",
-		"category",
-		"categories",
-		"post_category",
-		"tags",
-		"tags_input"
+		"format"
 	];
 
 	static inline final EXAMPLE_VALUES = "{title: \"\"}";
@@ -184,6 +198,36 @@ final class TypedWriteMacros {
 		};
 	}
 
+	/** `Posts.restore`: the post by its type and ID, since no read returns one from the trash. */
+	public static function restore(postType:Null<Expr>, id:Null<Expr>, checked:Bool):Expr {
+		final position = Context.currentPos();
+		final name = TypedReadMacros.shownName("restore", checked);
+		if (TypedReadMacros.quiet()) {
+			final reference = TypedReadMacros.displayedReference(postType);
+			final record = reference.record;
+			return TypedReadMacros.placeholder([reference.statement, id], macro :wordpresshx.api.PostUpdate<$record>);
+		}
+		final example = name + "(Task, id)";
+		WordPress.refuseEmptyCall(name, [postType, id], example);
+		TypedReadMacros.requireArgument(postType, "`" + name + "` is called without a post type", example, position);
+		TypedReadMacros.requireArgument(id, "`" + name + "` is called without an id", example, position);
+		final type = TypedReadMacros.readType(postType, "`" + name + "` post type");
+		requireUse();
+		return switch type {
+			case PluginType(owner, _, typeName, meta):
+				final reader = TypedReadMacros.metaReader(owner, meta, postType.pos);
+				macro @:pos(position) {
+					final wphxWriteId:Int = $id;
+					@:privateAccess wordpresshx.api._internal.TypedWrites.restore(wphxWriteId, $v{typeName}, $reader, $v{checked});
+				};
+			case CoreType(_) | CoreRecord:
+				macro @:pos(position) {
+					final wphxWriteId:Int = $id;
+					@:privateAccess wordpresshx.api._internal.TypedWrites.restoreCore(wphxWriteId, $v{TypedReadMacros.postTypeName(type)}, $v{checked});
+				};
+		};
+	}
+
 	/** The post of a write or of a read of its content, typed once, and its post type: a class of the plugin, or `CoreRecord` for a `Post`. */
 	static function writtenPost(name:String, post:Null<Expr>, example:String, position:Position):{type:ReadType, stored:Expr} {
 		TypedReadMacros.requireArgument(post, "`" + name + "` is called without a post", example, position);
@@ -237,11 +281,30 @@ final class TypedWriteMacros {
 		};
 		final known = core ? CORE_FIELDS : POST_FIELDS;
 		final values:Array<ObjectField> = [];
-		for (item in givenFields("`" + name + "` is given", fields, EXAMPLE_VALUES)) {
+		final items = givenFields("`" + name + "` is given", fields, EXAMPLE_VALUES);
+		final dated = Lambda.exists(items, item -> item.field == "date" && !WordPress.isNullLiteral(item.expr));
+		for (item in items) {
 			final value = item.expr;
 			final written = switch item.field {
 				case "title" | "content" | "slug": macro @:pos(value.pos) ($value : Null<String>);
-				case "status": statusValue(name, value);
+				case "status": statusValue(name, value, dated);
+				case "excerpt": macro @:pos(value.pos) wordpresshx.api._internal.TypedWrites.excerpt(($value : Null<String>));
+				case "date": dateValue(name, value);
+				case "author": macro @:pos(value.pos) wordpresshx.api._internal.TypedWrites.author(($value : Null<Int>));
+				case "parent":
+					final refuse = subject -> PluginErrors.ParentNotHierarchical.report("`" + name + "` sets `parent`, but " + subject +
+						" is not hierarchical", value.pos);
+					if (type.match(CoreType("post"))) {
+						refuse("the post type `Post`");
+					}
+					requireFeature(type, postType -> postType.hierarchical, className -> refuse("the post type `" + className + "`"));
+					macro @:pos(value.pos) wordpresshx.api._internal.TypedWrites.parent(($value : Null<Int>));
+				case "featuredImage":
+					requireFeature(type, postType -> postType.supports.contains(SupportsThumbnail),
+						className -> PluginErrors.ImageNotSupported.report("`" + name + "` sets `featuredImage`, but the post type `" + className
+							+ "` has no featured image",
+							WordPress.simpleName(className), value.pos));
+					macro @:pos(value.pos) wordpresshx.api._internal.TypedWrites.featuredImage(($value : Null<Int>));
 				case "terms": termValues(name, value, type);
 				case "meta" if (!core): metaValues(name, value, type);
 				case field:
@@ -257,23 +320,105 @@ final class TypedWriteMacros {
 						PluginErrors.PostFieldNotWritten.fail("`" + name + "` names `" + field + "`, which `Posts` cannot write yet", field, value.pos);
 					}
 					PluginErrors.UpdateUnknownField.fail("`" + name + "` names `" + field + "`, which is no field of a post",
-						field, ours == null || known.indexOf(ours) < 0 ? PluginError.nameChoice(field, known) : "`" + ours + "`", value.pos);
+						field, ours == null || known.indexOf(ours) < 0 ? PluginError.nameChoice(field,
+						known) : "`" + ours + "`" + (ours == "terms" ? ", such as `"
+							+ exampleTerms(type, StringTools.startsWith(column, "tag") ? "Tag" : "Category")
+							+ "`" : ""),
+						value.pos);
 			};
 			values.push({field: item.field, expr: written});
 		}
-		for (field in POST_FIELDS) {
-			if (!Lambda.exists(values, value -> value.field == field)) {
-				values.push({field: field, expr: field == "terms" || field == "meta" ? macro [] : macro null});
+		// Each value in a local first: the `MoreField`s go into one list, and the values are still evaluated in the order they are written.
+		final statements:Array<Expr> = [];
+		final more = Lambda.filter(values, value -> PLAIN_FIELDS.indexOf(value.field) < 0);
+		if (more.length > 0) {
+			for (value in values) {
+				final local = "wphxWrite_" + value.field;
+				statements.push({
+					expr: EVars([
+						{
+							name: local,
+							type: null,
+							expr: value.expr,
+							isFinal: true
+						}
+					]),
+					pos: value.expr.pos
+				});
+				value.expr = macro @:pos(value.expr.pos) $i{local};
 			}
 		}
-		return {expr: EObjectDecl(values), pos: fields.pos};
+		final plain = Lambda.filter(values, value -> PLAIN_FIELDS.indexOf(value.field) >= 0);
+		for (field in PLAIN_FIELDS) {
+			if (!Lambda.exists(plain, value -> value.field == field)) {
+				plain.push({field: field, expr: field == "terms" || field == "meta" ? macro [] : macro null});
+			}
+		}
+		final list:Expr = {expr: EArrayDecl([for (value in more) value.expr]), pos: fields.pos};
+		plain.push({field: "more", expr: more.length == 0 ? macro null : macro wordpresshx.api._internal.TypedWrites.more($list)});
+		final written:Expr = {expr: EObjectDecl(plain), pos: fields.pos};
+		if (statements.length == 0) {
+			return written;
+		}
+		statements.push(written);
+		return macro @:pos(fields.pos) $b{statements};
 	}
 
-	/** The status, which must not be the constant `Future`; a value that is `Future` when the code runs is refused then. */
-	static function statusValue(name:String, value:Expr):Expr {
+	/** The date, as a `PostDate`: a text or a `Date` gets an error that shows how to say whose clock it is on. */
+	static function dateValue(name:String, value:Expr):Expr {
+		if (WordPress.isNullLiteral(value)) {
+			return macro null;
+		}
+		final typed = Context.typeExpr(value);
+		switch Context.follow(typed.t) {
+			case TInst(_.get() => {pack: [], name: written = "String" | "Date"}, []):
+				final text = ~/^("\d{4}-\d\d-\d\d|'\d{4}-\d\d-\d\d)(["'])$/.replace(ExprTools.toString(value), "$1T09:00$2");
+				PluginErrors.DateNotPostDate.fail("`" + name + "` `date` `" + PluginError.quote(ExprTools.toString(value)) + "` is a `" + written
+					+ "`, not a `PostDate`",
+					written == "Date" ? "`PostDate.at("
+					+ text
+					+ ")`" : "`PostDate.site("
+					+ text
+					+ ")` for a date on the site's clock, or `PostDate.gmt("
+					+ text
+					+ ")` for one in UTC",
+					value.pos);
+			case _:
+		}
+		final stored = Context.storeTypedExpr(typed);
+		return macro @:pos(value.pos) wordpresshx.api._internal.TypedWrites.date(($stored : Null<wordpresshx.api.PostDate>));
+	}
+
+	/**
+		Report a field that the post type does not have, once the compile
+		knows how `WordPress.plugin` declares the type. The private compile
+		has only its name, after the typing compile checked it. WordPress's
+		posts and pages both have a featured image.
+	**/
+	static function requireFeature(type:ReadType, has:PluginPostType->Bool, report:(className:String) -> Void):Void {
+		final className = switch type {
+			case PluginType(_, className, _, _) if (!Context.defined("php")): className;
+			case _: return;
+		};
+		final check = () -> {
+			final plugin = WordPress.collected;
+			final declared = plugin == null ? null : Lambda.find(plugin.postTypes, postType -> postType.className == className);
+			if (declared != null && !has(declared)) {
+				report(className);
+			}
+		};
+		if (WordPress.collected == null) {
+			TypedReadMacros.defer(_ -> check());
+		} else {
+			check();
+		}
+	}
+
+	/** The status, which must not be the constant `Future` without a date; a value that is `Future` when the code runs is refused then. */
+	static function statusValue(name:String, value:Expr, dated:Bool):Expr {
 		final status = macro @:pos(value.pos) ($value : Null<wordpresshx.api.PostStatus>);
 		final typed = Context.typeExpr(status);
-		if (WordPress.constantString(typed) == "future") {
+		if (!dated && WordPress.constantString(typed) == "future") {
 			PluginErrors.WriteStatusFuture.fail("`" + name + "` sets the status `Future` without a date, which WordPress would publish at once", value.pos);
 		}
 		return Context.storeTypedExpr(typed);
@@ -281,7 +426,7 @@ final class TypedWriteMacros {
 
 	/** `terms`: `{taxonomy: Topic, slugs: [...]}`, or a list of them for several taxonomies, as `TermsValue`s. */
 	static function termValues(name:String, terms:Expr, type:ReadType):Expr {
-		final example = "terms: {taxonomy: Topic, slugs: [\"news\"]}";
+		final example = exampleTerms(type, "Category");
 		if (WordPress.isNullLiteral(terms)) {
 			return macro [];
 		}
@@ -313,6 +458,11 @@ final class TypedWriteMacros {
 			}
 		];
 		return macro $a{values};
+	}
+
+	/** `terms` with `core`, a taxonomy of WordPress, for a post of its own, and with a class of the plugin for another. */
+	static function exampleTerms(type:ReadType, core:String):String {
+		return "terms: {taxonomy: " + (type.match(CoreRecord | CoreType("post")) ? core : "Topic") + ", slugs: [\"news\"]}";
 	}
 
 	static function exampleMeta(field:PluginPostMeta):String {
@@ -378,7 +528,11 @@ final class TypedWriteMacros {
 			case EObjectDecl(given):
 				for (field in given) {
 					final value = field.expr;
-					statements.push(field.field == "status" ? macro @:pos(value.pos) ($value : Null<wordpresshx.api.PostStatus>) : value);
+					statements.push(switch field.field {
+						case "status": macro @:pos(value.pos) ($value : Null<wordpresshx.api.PostStatus>);
+						case "terms": TypedReadMacros.displayedTerms(value);
+						case _: value;
+					});
 				}
 			case _:
 				statements.push(fields);

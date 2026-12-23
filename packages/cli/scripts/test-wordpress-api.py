@@ -3,7 +3,7 @@
 
 The API lives in project-api/wordpresshx/api/. Its public modules (Posts,
 Post, PostQuery, PostType, PostStatus, SiteInfo, and for the plugin's own
-post types PostOf, PostList, PostListOptions, PostOrderBy, PostCreate, PostUpdate, PostRemoval,
+post types PostOf, PostList, PostListOptions, PostOrderBy, PostCreate, PostUpdate, PostRemoval, PostRefusal,
 SortOrder, Term and Terms) use only Haxe types; the PHP backend is in wordpresshx.api._php,
 compiled only for the PHP target. This script checks, with fixtures in
 test/wordpress-api/:
@@ -141,13 +141,13 @@ MARKUP_CASES: dict[str, tuple[int, str]] = {
 # - name is the stored text; the tagline stand-in returns the int 42, read
 #   as "".
 EXPECTED_OUTPUT = [
-    'query typed: [3|post|publish|Lemon <b>pancakes</b> & "syrup"|lemon|, 2147483647|post|publish|largest|l|https://example.test/?p=2147483647, 5|post|publish|||https://example.test/?p=5, 22|post|publish||y|https://example.test/?p=22, 9|post|private|mine|m|https://example.test/?p=9]',
-    "query default: [41|post|publish|default|d|https://example.test/?p=41]",
-    "query page draft over limit: [30|page|draft|page draft|pd|https://example.test/?p=30]",
-    "query zero limit: [40|post|publish|one|o|https://example.test/?p=40]",
+    'query typed: [3|post|publish|Lemon <b>pancakes</b> & "syrup"|lemon||, 2147483647|post|publish|largest|l|https://example.test/?p=2147483647|, 5|post|publish|||https://example.test/?p=5|, 22|post|publish||y|https://example.test/?p=22|, 9|post|private|mine|m|https://example.test/?p=9|]',
+    "query default: [41|post|publish|default|d|https://example.test/?p=41|]",
+    "query page draft over limit: [30|page|draft|page draft|pd|https://example.test/?p=30|]",
+    "query zero limit: [40|post|publish|one|o|https://example.test/?p=40|]",
     "query not an array: []",
-    "query private: [9|post|private|mine|m|https://example.test/?p=9]",
-    "get 7: 7|post|publish|Seven|seven|https://example.test/?p=7",
+    "query private: [9|post|private|mine|m|https://example.test/?p=9|]",
+    "get 7: 7|post|publish|Seven|seven|https://example.test/?p=7|",
     "get 8: null",
     "get 0: null",
     "get -1: null",
@@ -155,7 +155,7 @@ EXPECTED_OUTPUT = [
     "get 11: null",
     "get 12: null",
     "get 13: null",
-    "get 14: 14|post|future|soon|s|https://example.test/?p=14",
+    "get 14: 14|post|future|soon|s|https://example.test/?p=14|2026-12-18T09:30:00",
     "get 15: null",
     "name: Harness & <Co>",
     "description: ",
@@ -698,6 +698,7 @@ EXPECTED_CALLS = [
     ["get_post", [14]],
     ["current_user_can", ["read_post", 14]],
     ["get_permalink", [14]],
+    ["mysql_to_rfc3339", ["2026-12-18 09:30:00"]],
     ["get_post", [15]],
     ["get_option", ["blogname", ""]],
     ["get_option", ["blogdescription", ""]],

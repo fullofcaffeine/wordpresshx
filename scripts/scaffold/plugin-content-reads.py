@@ -14,7 +14,7 @@ The checks:
   editor, the author, another contributor, a subscriber and a visitor;
 - the stored content after an append keeps quotes, backslashes, block comments and escapes in them, byte for byte;
 - the rendered content is what core's REST API gives, also inside the content of another post, and ends when a post shows
-  itself; the settings page prints it as HTML, without what a post may not hold;
+  itself, or ten posts show each other; the settings page prints it as HTML, without what a post may not hold;
 - each protection, taken out of the compiled plugin, lets through what it stops (UNPROTECTED).
 """
 
@@ -46,7 +46,8 @@ final class Site {
 			Rest.post("/import", Public, RecipeImport.run),
 			Rest.post("/items/{id}", Public, Items.read),
 			Rest.get("/rendered/{id}", Public, Items.rendered),
-			Rest.post("/append/{id}", Public, Items.append)
+			Rest.post("/append/{id}", Public, Items.append),
+			Rest.get("/filed", Public, Items.filed)
 		]
 	});
 }
@@ -94,12 +95,12 @@ final class RecipeImport {
 			if (known == null) {
 				switch Posts.createWithoutPermissionCheck(Item, {title: row.title, content: row.text, meta: {number: row.number}}) {
 					case Created(_): created++;
-					case Refused | Failed(_): failed++;
+					case Refused(_) | Failed(_): failed++;
 				}
 			} else {
 				switch Posts.updateWithoutPermissionCheck(known, {title: row.title, content: row.text}) {
 					case Updated(_): updated++;
-					case Refused | Failed: failed++;
+					case Refused(_) | Failed(_): failed++;
 				}
 			}
 		}
@@ -113,6 +114,7 @@ ITEMS_SOURCE = """package recipe.box;
 import wordpresshx.api.PostOf;
 import wordpresshx.api.Posts;
 import wordpresshx.api.RenderedContent;
+import wordpresshx.api.Terms;
 
 typedef Asked = {
 	final slug:String;
@@ -195,6 +197,14 @@ final class Items {
 		final item = Posts.find(Item, id);
 		final text = Posts.storedContent(item);
 		return {added: text != null && Posts.update(item, {content: text + body.text}).match(Updated(_))};
+	}
+
+	/** The published posts of WordPress in its category `jam`, each with its tags. */
+	public static function filed():Array<String> {
+		return [
+			for (post in Posts.list(Post, {term: {taxonomy: Category, slug: "jam"}}).posts)
+				post.title + ":" + [for (tag in Terms.forPost(Tag, post) ?? []) tag.slug].join(",")
+		];
 	}
 
 	/** The published recipes, for the settings page. */
@@ -306,15 +316,15 @@ def require(condition: bool, message: str) -> None:
         raise SystemExit(message)
 
 
-def build(runtime_root: Path, parent: Path) -> Path:
+def build(runtime_root: Path, parent: Path, slug: str = SLUG, sources: dict[str, str] = SOURCES) -> Path:
     cli = ["node", str(runtime_root.resolve() / "index.js")]
-    run([*cli, "new", "plugin", SLUG, "--project", str(parent), "--json"])
-    project = parent / SLUG
-    for name, source in SOURCES.items():
-        (project / "src/recipe/box" / name).write_text(source, encoding="utf-8")
+    run([*cli, "new", "plugin", slug, "--project", str(parent), "--json"])
+    project = parent / slug
+    for name, source in sources.items():
+        (project / "src" / slug.replace("-", "/") / name).write_text(source, encoding="utf-8")
     result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
-    require(result.returncode == 0, f"wphx build of {SLUG} failed ({result.returncode}):\n{result.stdout}\n{result.stderr}")
-    return project / "build/wordpress" / SLUG
+    require(result.returncode == 0, f"wphx build of {slug} failed ({result.returncode}):\n{result.stdout}\n{result.stderr}")
+    return project / "build/wordpress" / slug
 
 
 def without(site, plugin: Path, scratch: Path, file: str, check: str, weaker: str, times: int, use: Callable[[], object]) -> object:
@@ -500,6 +510,26 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
     nested = f"<p>[<p>inside</p>] in {outer};[none] in {outer};[none] in {outer};[none] in {outer};</p>\n"
     same(ask(None, f"rendered/{outer}", method="GET"), {"content": nested}, "a recipe that shows others and itself")
 
+    # Ten recipes that each show all ten: the first one shows its nine others, and those show none. Without a limit that is
+    # almost a million renderings; the shortcode stops at the fourth level (MU_PLUGIN), for the copy without the limit.
+    ten = [create(title=f"One of ten, {number}", status="publish") for number in range(10)]
+    everyone = "".join(f'[recipe id="{post}"]' for post in ten)
+    for post in ten:
+        same(rest(base_url, "POST", f"{core}/{post}", admin, {"content": everyone})[0], 200, "writing ten shortcodes")
+    shown = ask(None, f"rendered/{ten[0]}", method="GET")["content"]
+    same((len(re.findall(r"\] in \d+;", shown)), "too deep" in shown), (10 + 9 * 10, False), "the recipes shown in one of ten that show each other")
+
+    # WordPress's own categories and tags.
+    terms = {}
+    for taxonomy, name in (("categories", "Jam"), ("categories", "Tea"), ("tags", "Sweet"), ("tags", "Red")):
+        status, term = rest(base_url, "POST", f"/wp/v2/{taxonomy}", admin, {"name": name})
+        same(status, 201, f"creating the term {name}")
+        terms[name] = term["id"]
+    for title, category, tags in (("Plum", "Jam", ("Sweet", "Red")), ("Plain", "Jam", ()), ("Green", "Tea", ("Sweet",))):
+        body = {"title": title, "status": "publish", "categories": [terms[category]], "tags": [terms[tag] for tag in tags]}
+        same(rest(base_url, "POST", "/wp/v2/posts", admin, body)[0], 201, f"creating the post {title}")
+    same(sorted(ask(None, "filed", method="GET")), ["Plain:", "Plum:red,sweet"], "the posts in a category")
+
     # The settings page prints the content as HTML through wp_kses_post, whoever wrote it, and the title as text.
     create(title="Shelf <b>open</b>", status="publish", content=EMBED)
 
@@ -526,8 +556,13 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
         ("edit_post", CONTENT, r'\\current_user_can\("edit_post", \$postId\)', "true", visitor(locked, by_locked, "stored"), ["<p>the secret</p>"]),
         ("the password", CONTENT, r"\\post_password_required\(\$postId\)", "false", visitor(locked, by_locked, "rendered"), ["some"]),
         (
+            # The second of its four recipes, then rendered once more in it.
             "a post inside itself", CONTENT, r"PhpPostContent::\$rendering->indexOf\(\$postId\) !== -1", "false",
-            lambda: "too deep" in ask(None, f"rendered/{outer}", method="GET")["content"], True,
+            lambda: ask(None, f"rendered/{outer}", method="GET")["content"].count(f" in {outer};"), 8,
+        ),
+        (
+            "the limit on posts in each other", CONTENT, r"PhpPostContent::\$rendering->length >= 2", "false",
+            lambda: "too deep" in ask(None, f"rendered/{ten[0]}", method="GET")["content"], True,
         ),
         (
             "the outer post", CONTENT, r'\$GLOBALS\["post"\] = \$outer;', "",

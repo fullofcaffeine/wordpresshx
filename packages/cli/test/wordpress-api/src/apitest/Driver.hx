@@ -32,6 +32,7 @@ final class Driver {
 		Contents.run();
 		Writes.run();
 		PostWrites.run();
+		PostFields.run();
 	}
 
 	static function print(label:String, posts:Array<Post>):Void {
@@ -49,6 +50,8 @@ final class Driver {
 			+ "|"
 			+ post.slug
 			+ "|"
-			+ post.link;
+			+ post.link
+			+ "|"
+			+ post.dateGmt;
 	}
 }

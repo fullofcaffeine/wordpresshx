@@ -661,7 +661,15 @@ def check_reads(site, rest: Rest, seed: dict[str, object]) -> int:
     require(
         status == 200
         and answer
-        == {"id": ids["About page"], "type": "page", "status": "publish", "title": "About page", "slug": "about-page", "link": f"{seed['home']}/about-page/"},
+        == {
+            "id": ids["About page"],
+            "type": "page",
+            "status": "publish",
+            "title": "About page",
+            "slug": "about-page",
+            "link": f"{seed['home']}/about-page/",
+            "dateGmt": "2026-01-12T16:00:00",
+        },
         f"/pages/About page: {status} {answer!r}",
     )
     status, answer, _headers = rest.get(f"/pages/{ids['News post']}", "visitor")

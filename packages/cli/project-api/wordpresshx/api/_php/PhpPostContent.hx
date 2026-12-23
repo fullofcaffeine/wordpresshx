@@ -21,6 +21,14 @@ import wordpresshx.api._php.PhpTypedReads;
 @:allow(wordpresshx.api._internal.TypedReads)
 @:access(wordpresshx.api._php.PhpTypedReads)
 final class PhpPostContent {
+	/**
+		How many posts can be rendered inside each other: a post, and the posts
+		that a block in it shows. When each of n posts shows all of them, a
+		rendering costs n renderings. With no limit it costs more than
+		(n - 1)! of them, almost a million for ten posts.
+	**/
+	static inline final MAX_DEPTH = 2;
+
 	/** The IDs of the posts whose content is being rendered. No Map: it would add five files to every plugin with typed reads. */
 	static final rendering:Array<Int> = [];
 
@@ -33,12 +41,13 @@ final class PhpPostContent {
 		`the_content` runs as in core's REST answer: on the whole stored text,
 		with the post as the global one, which blocks and shortcodes read, and
 		the outer post is set again afterwards. A block or shortcode in the
-		content can lead back here for the same post, so that one gets null.
+		content can lead back here, so the same post, and a post below
+		`MAX_DEPTH`, get null.
 	**/
 	static function rendered(postId:Int, postTypes:Array<String>):Null<RenderedContent> {
 		final value = Native.get_post(postId);
 		final post = registered(PhpTypedReads.row(value, postTypes));
-		if (post == null || rendering.contains(postId) || Native.post_password_required(postId)) {
+		if (post == null || rendering.length >= MAX_DEPTH || rendering.contains(postId) || Native.post_password_required(postId)) {
 			return null;
 		}
 		rendering.push(postId);

@@ -49,15 +49,38 @@ All notable project changes will be recorded here once versioning policy is acce
 - Loops in the helper code of markup: `for` over a list, a range in an array
   comprehension, a loop over an array literal, `++` and `--` in the condition of
   a `while`, `do`-`while`, and a local that gets its value in a later branch.
+- `Posts.create` and `Posts.update` write a post's `excerpt`, `date`, `author`,
+  `parent` and `featuredImage`, and the site's own categories and tags (`Category`
+  and `Tag` in `terms`, which `Posts.list` and `Terms.forPost` take too). The status
+  `Future` with a `date` schedules a post. A date is a `PostDate`, which says whether
+  it is on the site's clock or in UTC.
+- `Posts.restore` brings a post back from the trash.
 
 ### Changed
 
 - After a save that leaves a plugin's editor script as it was, such as a change
   of server code, `wphx dev` uses the last editor bundle again instead of
   running webpack.
+- **Breaking:** a refused write of `Posts` says why. `Refused` of `PostCreate`,
+  `PostUpdate` and `PostRemoval` has a `PostRefusal`: a missing right, a term
+  slug that does not exist, a post without any text, a site without a trash and
+  others. `Failed` of `PostCreate` and `PostUpdate` has a `PostFailure`, whose
+  `code` is WordPress's code for the error and safe to print. Write
+  `case Refused(_)` instead of `case Refused`, `case Failed(_)` instead of
+  `case Failed`, and `case Failed(post, _)` instead of `case Failed(post)`; the
+  old forms are compile errors that show the new ones. A visitor still gets one answer for a post that is not
+  there and one that they may not change.
+- **Breaking:** a `Post` has its date, `dateGmt`, as a `PostOf` has. Code that writes
+  a `Post` record by hand must add the field, which the compile error names, and a
+  REST route that returns a `Post` answers it too.
+- `Posts.renderedContent` renders at most two posts inside each other. Ten posts
+  that each show all ten took almost a million renderings before.
 - A plugin or theme loads each PHP class of its server HXX when a request first
   uses it, not on every request. A public page without the blocks of the
   example plugin Recipe Cards loads 12 of its PHP files; before, 16.
+- A theme, or a plugin with only blocks and markup, that uses `toUpperCase` or
+  `toLowerCase` says so on a site without PHP's mbstring extension. Before, the
+  first such call stopped the page with an error.
 
 ### Release status
 

@@ -13,22 +13,22 @@ create: created 200|publish|O'Brien \ "24"|o-brien|Monday
   add_post_meta [200,"_api_test_due","Monday",true]
   add_post_meta [200,"_api_test_estimate","3",true]
   wp_after_insert_post [200,false,null]
-create without create_tasks: refused
+create without create_tasks: refused, not allowed
   current_user_can ["create_tasks"]
-create without publish_tasks: refused
+create without publish_tasks: refused, not allowed
   current_user_can ["create_tasks"]
   current_user_can ["publish_tasks"]
-create without publish_done_tasks: refused
+create without publish_done_tasks: refused, not allowed
   current_user_can ["create_tasks"]
   current_user_can ["publish_tasks"]
   current_user_can ["publish_done_tasks"]
-create without assign_topics: refused
+create without assign_topics: refused, not allowed
   current_user_can ["create_tasks"]
   current_user_can ["publish_tasks"]
   current_user_can ["publish_done_tasks"]
   current_user_can ["manage_options"]
   current_user_can ["assign_topics"]
-create without assign_term:6: refused
+create without assign_term:6: refused, not allowed
   current_user_can ["create_tasks"]
   current_user_can ["publish_tasks"]
   current_user_can ["publish_done_tasks"]
@@ -36,7 +36,7 @@ create without assign_term:6: refused
   current_user_can ["assign_topics"]
   current_user_can ["assign_term",5]
   current_user_can ["assign_term",6]
-create without manage_options: refused
+create without manage_options: refused, not allowed
   current_user_can ["create_tasks"]
   current_user_can ["publish_tasks"]
   current_user_can ["publish_done_tasks"]
@@ -45,32 +45,48 @@ create a draft: created 201|draft|Draft||soon
   current_user_can ["create_tasks"]
   wp_insert_post [{"post_title":"Draft","post_status":"draft","post_type":"api_test_task"},true,false]
   wp_after_insert_post [201,false,null]
-create pending with a slug: refused
+create pending with a slug: refused, not allowed
   current_user_can ["create_tasks"]
   current_user_can ["publish_tasks"]
-create private: refused
+create private: refused, not allowed
   current_user_can ["create_tasks"]
   current_user_can ["publish_tasks"]
-create with meta, without edit_tasks: refused
+create with meta, without edit_tasks: refused, not allowed
   current_user_can ["create_tasks"]
   current_user_can ["edit_tasks"]
-create, field refused for the post: failed 202|draft|Part||soon
+create, field refused for the post: failed, wordpresshx_meta 202|draft|Part||soon
   current_user_can ["create_tasks"]
   current_user_can ["edit_tasks"]
   wp_insert_post [{"post_title":"Part","post_status":"draft","post_type":"api_test_task"},true,false]
   current_user_can ["edit_post_meta",202,"_api_test_due"]
   wp_after_insert_post [202,false,null]
-create, term not stored: failed 203|draft|Part||soon
+create, term not stored: failed, wordpresshx_terms 203|draft|Part||soon
   wp_insert_post [{"post_title":"Part","post_status":"draft","post_type":"api_test_task"},true,false]
   wp_set_object_terms [203,[9],"api_test_topic"]
   wp_after_insert_post [203,false,null]
-create, no post: failed without a post
+create, no post: failed without a post, db_insert_error
   wp_insert_post [{"post_title":"refused by the database","post_status":"draft","post_type":"api_test_task"},true,false]
-create, unknown term: refused
-create, empty term: refused
-create, scheduled: refused
-create, not on the post type: refused
+create, an error of a plugin: failed without a post, mypluginscriptnoscript
+  wp_insert_post [{"post_title":"refused by a plugin","post_status":"draft","post_type":"api_test_task"},true,false]
+create, an error without a code: failed without a post, wordpresshx_unknown
+  wp_insert_post [{"post_title":"refused by nobody","post_status":"draft","post_type":"api_test_task"},true,false]
+create, empty: refused, empty post
+  wp_insert_post [{"post_title":"empty","post_status":"draft","post_type":"api_test_task"},true,false]
+create, empty, not allowed: refused, not allowed
+  current_user_can ["create_tasks"]
+create, unknown term: refused, no term "nowhere" of api_test_topic
+create, empty term: refused, no term "" of api_test_topic
+create, unknown term, not the user's: refused, not allowed
+  current_user_can ["create_tasks"]
+  current_user_can ["assign_topics"]
+create, unknown term of a request: refused, no term "no-where" of api_test_topic
+  current_user_can ["create_tasks"]
+  current_user_can ["assign_topics"]
+create, scheduled: refused, missing date
+create, not on the post type: refused, not registered
 create, not registered: true
+50, not registered: [true,true,true,true]
+999, not registered: [true,true,true,true]
 update the title: updated 50|publish|New \ 'title'|write-docs|O'Brien \ "24"
   current_user_can ["edit_post",50]
   wp_update_post [{"post_title":"New \\\\ \\'title\\'","ID":50,"page_template":""},true,false]
@@ -81,10 +97,10 @@ update to draft: updated 50|draft|New \ 'title'|write-docs|O'Brien \ "24"
   current_user_can ["edit_post",50]
   wp_update_post [{"post_status":"draft","ID":50,"page_template":""},true,false]
   wp_after_insert_post [50,true,"New \\ 'title'"]
-update to publish: refused
+update to publish: refused, not allowed
   current_user_can ["edit_post",50]
   current_user_can ["publish_post",50]
-update to publish with meta, without publish_done_tasks: refused
+update to publish with meta, without publish_done_tasks: refused, not allowed
   current_user_can ["edit_post",50]
   current_user_can ["publish_post",50]
   current_user_can ["publish_done_tasks"]
@@ -93,42 +109,52 @@ update to publish, allowed: updated 50|publish|New \ 'title'|write-docs|O'Brien 
   current_user_can ["publish_post",50]
   wp_update_post [{"post_status":"publish","ID":50,"page_template":""},true,false]
   wp_after_insert_post [50,true,"New \\ 'title'"]
-update to the status "PUBLISH": refused
-create with the status "PUBLISH": refused
-update to the status "trash": refused
-create with the status "trash": refused
-update to the status "": refused
-create with the status "": refused
-update to scheduled: refused
-update, status kept: failed
+update to the status "PUBLISH": refused, wrong status
+  current_user_can ["edit_post",50]
+create with the status "PUBLISH": refused, wrong status
+  current_user_can ["create_tasks"]
+update to the status "trash": refused, wrong status
+  current_user_can ["edit_post",50]
+create with the status "trash": refused, wrong status
+  current_user_can ["create_tasks"]
+update to the status "": refused, wrong status
+  current_user_can ["edit_post",50]
+create with the status "": refused, wrong status
+  current_user_can ["create_tasks"]
+update to scheduled: refused, missing date
+  current_user_can ["edit_post",50]
+  current_user_can ["publish_post",50]
+update, status kept: failed, wordpresshx_changed
   current_user_can ["edit_post",50]
   wp_update_post [{"post_status":"pending","ID":50,"page_template":""},true,false]
   wp_after_insert_post [50,true,"New \\ 'title'"]
-update without assign_topics: refused
+update without assign_topics: refused, not allowed
   current_user_can ["edit_post",50]
   current_user_can ["assign_topics"]
 update without terms: updated 50|publish|New \ 'title'|write-docs|O'Brien \ "24"
   current_user_can ["edit_post",50]
   current_user_can ["assign_topics"]
   wp_set_object_terms [50,[],"api_test_topic"]
-update, term not the user's: refused
+update, term not the user's: refused, not allowed
   current_user_can ["edit_post",50]
   current_user_can ["assign_topics"]
   current_user_can ["assign_term",6]
-update, term not stored: failed
+update, term not stored: failed, wordpresshx_terms
   wp_update_post [{"post_title":"Kept","ID":50,"page_template":""},true,false]
   wp_set_object_terms [50,[9],"api_test_topic"]
   wp_after_insert_post [50,true,"New \\ 'title'"]
-update, database: failed
+update, database: failed, db_insert_error
   wp_update_post [{"post_title":"refused by the database","ID":50,"page_template":""},true,false]
+update, empty: refused, empty post
+  wp_update_post [{"post_title":"empty","ID":50,"page_template":""},true,false]
 update a post: 7|post|publish|Seven again
 update a post whose type is no PostType: true
 create a page: true
-trash: refused
+trash: refused, not allowed
   current_user_can ["delete_post",50]
-delete: refused
+delete: refused, not allowed
   current_user_can ["delete_post",50]
-trash, another type: refused
+trash, another type: refused, not allowed
 trash, a filter keeps it: failed
   current_user_can ["delete_post",58]
   wp_trash_post [58]
@@ -138,10 +164,155 @@ delete, a filter keeps it: failed
 trash, allowed: removed
   current_user_can ["delete_post",50]
   wp_trash_post [50]
-trash again: refused
+trash again: refused, not allowed
 delete, allowed: removed
   current_user_can ["delete_post",57]
   wp_delete_post [57,true]
 delete a page unchecked: removed
   wp_delete_post [7,true]
-no post: refused
+no post: refused, no such post
+no post, checked: refused, not allowed
+update, gone meanwhile: failed, wordpresshx_gone
+  wp_update_post [{"post_title":"trashed by a plugin","ID":58,"page_template":""},true,false]
+  wp_after_insert_post [58,true,"Fifty-eight"]
+ten posts that show each other: 10 - 71 72 73 74 75 76 77 78 79
+date "2027-01-05T09:00" on the site's clock: 2027-01-05 09:00:00, 2027-01-05 15:00:00 in UTC
+date "2027-01-05 09:00:30" on the site's clock: 2027-01-05 09:00:30, 2027-01-05 15:00:30 in UTC
+date "2027-01-05T09:00:30" in UTC: 2027-01-05 03:00:30, 2027-01-05 09:00:30 in UTC
+date "2027-01-05T09:00:30.125Z" in UTC: 2027-01-05 03:00:30, 2027-01-05 09:00:30 in UTC
+date "2027-01-05 09:00:30" in UTC: 2027-01-05 03:00:30, 2027-01-05 09:00:30 in UTC
+date "2027-01-05T09:00:30Z" on the site's clock: none
+date "2027-01-05T09:00:30+02:00" in UTC: none
+date "2027-1-5 9:00" in UTC: none
+date "2027-02-29 09:00" in UTC: none
+date "2027-01-05 24:00" in UTC: none
+date "2027-01-05" in UTC: none
+date "0000-00-00 00:00:00" in UTC: none
+date "0999-01-05 09:00" in UTC: none
+date "tomorrow" in UTC: none
+date "2027-01-05 09:00\n" in UTC: none
+date "" in UTC: none
+-3600 seconds ahead is future: false
+30 seconds ahead is future: false
+90 seconds ahead is future: true
+no date is future: false
+create with every field: created 209|future|Soon||Monday
+  current_user_can ["create_tasks"]
+  current_user_can ["publish_tasks"]
+  current_user_can ["publish_done_tasks"]
+  current_user_can ["assign_topics"]
+  current_user_can ["publish_tasks"]
+  current_user_can ["edit_others_tasks"]
+  user_can [8,"edit_tasks"]
+  current_user_can ["read_post",80]
+  current_user_can ["assign_term",5]
+  wp_insert_post [{"post_title":"Soon","post_status":"future","post_excerpt":"It\\'s \\\\ short","post_date":"2999-01-05 09:00:00","post_date_gmt":"2999-01-05 15:00:00","edit_date":true,"post_author":8,"post_parent":60,"post_type":"api_test_task"},true,false]
+  set_post_thumbnail [209,80]
+  wp_set_object_terms [209,[5],"api_test_topic"]
+  current_user_can ["edit_post_meta",209,"_api_test_due"]
+  add_post_meta [209,"_api_test_due","Monday",true]
+  wp_after_insert_post [209,false,null]
+create with a date, without publish_tasks: refused, not allowed
+  current_user_can ["create_tasks"]
+  current_user_can ["publish_tasks"]
+create for another author, without edit_others_tasks: refused, not allowed
+  current_user_can ["create_tasks"]
+  current_user_can ["edit_others_tasks"]
+create for oneself: created 210|draft|Mine||soon
+  current_user_can ["create_tasks"]
+  wp_insert_post [{"post_title":"Mine","post_status":"draft","post_author":7,"post_type":"api_test_task"},true,false]
+  wp_after_insert_post [210,false,null]
+create for a user who may not write tasks: refused, wrong author
+  current_user_can ["create_tasks"]
+  current_user_can ["edit_others_tasks"]
+  user_can [9,"edit_tasks"]
+create for no user: refused, wrong author
+create for user 0: refused, wrong author
+create unchecked for a user who may not write tasks: created 211|draft|Imported||soon
+  wp_insert_post [{"post_title":"Imported","post_status":"draft","post_author":9,"post_type":"api_test_task"},true,false]
+  wp_after_insert_post [211,false,null]
+create private with meta for another, without edit_private_tasks: refused, not allowed
+  current_user_can ["create_tasks"]
+  current_user_can ["publish_tasks"]
+  current_user_can ["edit_tasks"]
+  current_user_can ["edit_others_tasks"]
+  current_user_can ["edit_private_tasks"]
+scheduled in the past: refused, date passed
+published in the future: refused, date ahead
+no date: refused, invalid date
+a draft with a date: created 212|draft|Later||soon
+  wp_insert_post [{"post_title":"Later","post_status":"draft","post_date":"2999-01-05 09:00:00","post_date_gmt":"2999-01-05 15:00:00","edit_date":true,"post_type":"api_test_task"},true,false]
+  wp_after_insert_post [212,false,null]
+a published task to the future: refused, date ahead
+a date, without publish_post: refused, not allowed
+  current_user_can ["edit_post",54]
+  current_user_can ["publish_post",54]
+a date in the past: updated 54|publish|No link|no-link|Monday
+  current_user_can ["edit_post",54]
+  current_user_can ["publish_post",54]
+  wp_update_post [{"post_date":"2001-01-05 03:00:00","post_date_gmt":"2001-01-05 09:00:00","edit_date":true,"ID":54,"page_template":""},true,false]
+  wp_after_insert_post [54,true,"No link"]
+60 below 60: refused, wrong parent
+  current_user_can ["edit_post",60]
+60 below 61: refused, wrong parent
+  current_user_can ["edit_post",60]
+60 below 62: refused, wrong parent
+  current_user_can ["edit_post",60]
+60 below 7: refused, wrong parent
+  current_user_can ["edit_post",60]
+60 below 55: refused, wrong parent
+  current_user_can ["edit_post",60]
+60 below -1: refused, wrong parent
+  current_user_can ["edit_post",60]
+60 below 63: refused, wrong parent
+  current_user_can ["edit_post",60]
+  current_user_can ["read_post",63]
+61 to the top: updated 61|publish|Task 61|task-61|soon
+  current_user_can ["edit_post",61]
+  wp_update_post [{"post_parent":0,"ID":61,"page_template":""},true,false]
+  wp_after_insert_post [61,true,"Task 61"]
+a parent on a type without one: true
+the image 80: updated 54|publish|No link|no-link|Monday
+  current_user_can ["edit_post",54]
+  current_user_can ["read_post",80]
+  set_post_thumbnail [54,80]
+the image 81: refused, wrong image
+  current_user_can ["edit_post",54]
+  current_user_can ["read_post",81]
+the image 82: refused, wrong image
+  current_user_can ["edit_post",54]
+  current_user_can ["read_post",82]
+the image 54: refused, wrong image
+  current_user_can ["edit_post",54]
+the image 0: updated 54|publish|No link|no-link|Monday
+  current_user_can ["edit_post",54]
+  delete_post_thumbnail [54]
+the image -1: refused, wrong image
+  current_user_can ["edit_post",54]
+nothing given: updated 54|publish|No link|no-link|Monday
+  current_user_can ["edit_post",54]
+a date of a null text: updated 54|publish|Same date|no-link|Monday
+  current_user_can ["edit_post",54]
+  wp_update_post [{"post_title":"Same date","ID":54,"page_template":""},true,false]
+  wp_after_insert_post [54,true,"No link"]
+a draft dated ahead: updated 54|draft|Same date|no-link|Monday
+  wp_update_post [{"post_status":"draft","post_date":"2999-01-05 03:00:00","post_date_gmt":"2999-01-05 09:00:00","edit_date":true,"ID":54,"page_template":""},true,false]
+  wp_after_insert_post [54,true,"Same date"]
+published with the stored date: refused, date ahead
+  current_user_can ["edit_post",54]
+  current_user_can ["publish_post",54]
+published with the stored date, for another author: refused, not allowed
+  current_user_can ["edit_post",54]
+  current_user_can ["publish_post",54]
+  current_user_can ["edit_others_tasks"]
+a date of an empty text: refused, invalid date
+restore: refused, not allowed
+  current_user_can ["delete_post",55]
+restore, no such post: refused, not allowed
+restore, no such post, unchecked: refused, no such post
+restore, no ID, unchecked: refused, no such post
+restore, not in the trash: refused, not in the trash
+  current_user_can ["delete_post",61]
+restore, allowed: updated 55|draft|Trashed|trashed|soon
+  current_user_can ["delete_post",55]
+  wp_untrash_post [55]

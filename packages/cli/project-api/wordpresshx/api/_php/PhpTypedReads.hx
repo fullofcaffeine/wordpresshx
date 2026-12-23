@@ -31,7 +31,10 @@ private typedef Found = {
 	final perPage:Int;
 }
 
-/**
+/*
+	This is not a doc comment, which Haxe would copy into every plugin that
+	reads posts.
+
 	`Posts.find`, `Posts.list` and `Terms.forPost` on PHP: `get_post`,
 	`new WP_Query`, `get_metadata_raw` and `get_the_terms`, with every value
 	narrowed (see `NativeValue`) before it becomes a typed value.
@@ -64,12 +67,11 @@ private typedef Found = {
 	from -2147483648 to 2147483647; a `Bool` field `true`, `'1'` or `1`, and
 	`false`, `''`, `'0'` or `0`. Every other value, and none, reads as the
 	field's default.
-**/
+ */
 @:allow(wordpresshx.api._internal.TypedReads)
 @:allow(wordpresshx.api._internal.TypedWrites)
 final class PhpTypedReads {
 	static inline final INT_MAX = 2147483647;
-	static inline final NO_DATE = "0000-00-00 00:00:00";
 
 	static function find<T>(id:Int, postType:String, meta:Int->T):Null<PostOf<T>> {
 		return Native.post_type_exists(postType) ? typed(Native.get_post(id), postType, meta) : null;
@@ -454,7 +456,7 @@ final class PhpTypedReads {
 			title: PhpPosts.text(PhpPosts.field(post.fields, "post_title")),
 			slug: PhpPosts.text(PhpPosts.field(post.fields, "post_name")),
 			link: PhpPosts.link(post.id),
-			dateGmt: dateGmt(post.fields),
+			dateGmt: PhpPosts.dateGmt(post.fields),
 			meta: meta(post.id)
 		};
 	}
@@ -482,22 +484,6 @@ final class PhpTypedReads {
 			return null;
 		}
 		return {id: id, status: status, fields: fields};
-	}
-
-	/**
-		The date as core REST's `date_gmt`: `post_date_gmt`, or for a draft
-		without one `get_gmt_from_date(post_date)`, then `mysql_to_rfc3339`;
-		`""` for no date.
-	**/
-	static function dateGmt(fields:NativeAssocArray<NativeValue>):String {
-		var gmt = PhpPosts.text(PhpPosts.field(fields, "post_date_gmt"));
-		if (gmt == NO_DATE) {
-			gmt = PhpPosts.text(Native.get_gmt_from_date(PhpPosts.text(PhpPosts.field(fields, "post_date"))));
-		}
-		if (gmt == NO_DATE || gmt == "") {
-			return "";
-		}
-		return PhpPosts.text(Native.mysql_to_rfc3339(gmt));
 	}
 
 	/** The term that `value` holds, or null: a `WP_Term` with a `term_id` from 1 to 2147483647. */
