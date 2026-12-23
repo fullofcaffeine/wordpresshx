@@ -82,6 +82,11 @@ final class PostFields {
 		}));
 
 		updated("a date of a null text", Posts.update(task(54), {title: "Same date", date: PostDate.site(null)}));
+		// The rights come before what the stored date of the post says.
+		may("edit_post:54 publish_post:54");
+		updated("a draft dated ahead", Posts.updateWithoutPermissionCheck(task(54), {status: Draft, date: PostDate.gmt("2999-01-05 09:00")}));
+		updated("published with the stored date", Posts.update(task(54), {status: Publish}));
+		updated("published with the stored date, for another author", Posts.update(task(54), {status: Publish, author: 8}));
 		updated("a date of an empty text", Posts.updateWithoutPermissionCheck(task(54), {title: "x", date: PostDate.site("")}));
 
 		may("");

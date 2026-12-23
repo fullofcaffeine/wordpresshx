@@ -77,14 +77,14 @@ final class PhpTypedWrites {
 		if (checked && !mayUpdate(before, postType, status, values)) {
 			return Refused(NotAllowed);
 		}
-		// WordPress would keep the date that the post has, and schedule it.
-		if (status == Publish && (values.more == null || !values.more.dates) && ahead(before)) {
-			return Refused(WrongDate);
-		}
 		final terms:Array<FoundTerms> = [];
 		final reason = wrongValue(postId, postType, status, status == null ? before.status : status, values, checked, terms);
 		if (reason != null) {
 			return Refused(reason);
+		}
+		// WordPress would keep the date that the post has, and schedule it.
+		if (status == Publish && (values.more == null || !values.more.dates) && ahead(before)) {
+			return Refused(WrongDate);
 		}
 		final saves = values.title != null
 			|| values.content != null

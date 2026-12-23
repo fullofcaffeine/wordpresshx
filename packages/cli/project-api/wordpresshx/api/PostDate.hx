@@ -14,18 +14,17 @@ package wordpresshx.api;
 	`datetime-local` field sends it, also with seconds, or with a space in
 	place of the `T`. A text in another form, such as one without a time or with
 	an offset (`+02:00`), or a day that no calendar has, is refused by the
-	write, with `WrongDate`. A text that is null leaves the date as it is, as
-	for any other field. An empty one is refused.
+	write, with `WrongDate`. A null text gives null, which leaves the
+	date as it is, as for any other field. An empty one is refused.
 **/
 final class PostDate {
 	@:allow(wordpresshx.api._php)
-	@:allow(wordpresshx.api._internal)
-	final text:Null<String>;
+	final text:String;
 
 	@:allow(wordpresshx.api._php)
 	final inGmt:Bool;
 
-	function new(text:Null<String>, inGmt:Bool) {
+	function new(text:String, inGmt:Bool) {
 		this.text = text;
 		this.inGmt = inGmt;
 	}
@@ -34,13 +33,13 @@ final class PostDate {
 		A date and time on the site's clock (Settings > General > Timezone). A
 		time that the clocks skip in spring is the one an hour later.
 	**/
-	public static function site(text:Null<String>):PostDate {
-		return new PostDate(text, false);
+	public static function site(text:Null<String>):Null<PostDate> {
+		return text == null ? null : new PostDate(text, false);
 	}
 
 	/** A date and time in UTC, which WordPress calls GMT. The text may end in `Z`, with parts of a second before it, as `toISOString` of JavaScript writes them. */
-	public static function gmt(text:Null<String>):PostDate {
-		return new PostDate(text, true);
+	public static function gmt(text:Null<String>):Null<PostDate> {
+		return text == null ? null : new PostDate(text, true);
 	}
 
 	/**
@@ -62,6 +61,9 @@ final class PostDate {
 		```haxe
 		{status: date.isFuture() ? Future : Publish, date: date}
 		```
+
+		When the text can be null, say what a post without a date is, such as
+		`date == null ? Draft : date.isFuture() ? Future : Publish`.
 	**/
 	public function isFuture():Bool {
 		#if php

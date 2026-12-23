@@ -159,9 +159,9 @@ final class TypedWrites {
 		return #if php value == null ? null : new wordpresshx.api._php.PhpExcerptField(value) #else null #end;
 	}
 
-	/** `date`, unless it is null or was made of a text that is. */
+	/** `date`, unless it is null. */
 	public static function date(value:Null<PostDate>):Null<MoreField> {
-		return #if php value == null || value.text == null ? null : new wordpresshx.api._php.PhpDateField(value) #else null #end;
+		return #if php value == null ? null : new wordpresshx.api._php.PhpDateField(value) #else null #end;
 	}
 
 	/** `author`, unless it is null. */

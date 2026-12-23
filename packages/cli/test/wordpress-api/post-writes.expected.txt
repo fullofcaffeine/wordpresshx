@@ -282,6 +282,16 @@ a date of a null text: updated 54|publish|Same date|no-link|Monday
   current_user_can ["edit_post",54]
   wp_update_post [{"post_title":"Same date","ID":54,"page_template":""},true,false]
   wp_after_insert_post [54,true,"No link"]
+a draft dated ahead: updated 54|draft|Same date|no-link|Monday
+  wp_update_post [{"post_status":"draft","post_date":"2999-01-05 03:00:00","post_date_gmt":"2999-01-05 09:00:00","edit_date":true,"ID":54,"page_template":""},true,false]
+  wp_after_insert_post [54,true,"Same date"]
+published with the stored date: refused, wrong date
+  current_user_can ["edit_post",54]
+  current_user_can ["publish_post",54]
+published with the stored date, for another author: refused, not allowed
+  current_user_can ["edit_post",54]
+  current_user_can ["publish_post",54]
+  current_user_can ["edit_others_tasks"]
 a date of an empty text: refused, wrong date
 restore: refused, not allowed
   current_user_can ["delete_post",55]

@@ -7652,13 +7652,16 @@ return switch Posts.create(Post, {
   `PostDate.at(date)` is a moment of Haxe's `Date`. A text is `YYYY-MM-DDTHH:MM`,
   as a browser's `datetime-local` field sends it; any other text is
   `Refused(WrongDate)`, also a date without a time, one with an offset (`+02:00`) and
-  an empty text. A null text leaves the date as it is, so for an optional form
-  field write `PostDate.site(form.when == "" ? null : form.when)`. WordPress sets
-  PHP's time zone to UTC, so `Date.fromString` reads UTC too. and a bare `String` is a compile error. **The date and the
+  an empty text. A null text gives a null date, which leaves the date
+  of the post as it is, so for an optional form field write `PostDate.site(form.when == "" ? null : form.when)`. WordPress sets
+  PHP's time zone to UTC, so `Date.fromString` reads UTC too. A bare `String` is a
+  compile error. **The date and the
   status must agree**, since WordPress publishes a `Future` post whose date has
   come and schedules a `Publish` one whose date has not, each without a word: both are
   `Refused(WrongDate)` here. When the date can be either, ask it:
-  `status: date.isFuture() ? Future : Publish`. "Ahead" is a minute or more, as in
+  `status: date.isFuture() ? Future : Publish`. A date that can be null needs a
+  decision first, since a post without one must not go public by accident:
+  `status: date == null ? Draft : date.isFuture() ? Future : Publish`. "Ahead" is a minute or more, as in
   WordPress. A draft keeps the date that it is given; one without a date gets it
   when it is published.
 - **`author`** is a user's ID, and `0` or an unknown one is `Refused(WrongAuthor)`.
