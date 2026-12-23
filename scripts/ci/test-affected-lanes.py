@@ -190,7 +190,7 @@ expect("dev check", lanes("packages/cli/scripts/test-dev-watch-start.py"), {"dev
 expect(
     "Recipe Cards",
     lanes("examples/first-vertical/src/recipe/cards/Site.hx"),
-    {"examples", "cli", "editor-dev", "node-range", "cross-platform", "plugin-costs"},
+    {"examples", "cli", "editor-dev", "dev-saves", "node-range", "cross-platform", "plugin-costs"},
 )
 # The plugin-costs job builds the twin and starts the site of test-first-vertical.py; the density count and the page
 # about it need no job of their own.

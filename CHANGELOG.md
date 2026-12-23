@@ -58,6 +58,9 @@ All notable project changes will be recorded here once versioning policy is acce
 
 ### Changed
 
+- After a save that leaves a plugin's editor script as it was, such as a change
+  of server code, `wphx dev` uses the last editor bundle again instead of
+  running webpack.
 - **Breaking:** a refused write of `Posts` says why. `Refused` of `PostCreate`,
   `PostUpdate` and `PostRemoval` has a `PostRefusal`: a missing right, a term
   slug that does not exist, a post without any text, a site without a trash and

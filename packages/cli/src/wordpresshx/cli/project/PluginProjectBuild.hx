@@ -12,6 +12,7 @@ import wordpresshx.plan.PluginPlan;
 class PluginProjectBuild {
 	static inline final QUALITY_PASSED = "pinned lint, formatter, WPCS, compatibility, PHPStan, symbol, and autoload gates passed";
 	static inline final QUALITY_REUSED = "reused the last passing PHP quality result (same generated PHP, policy, tools, PHP and wphx)";
+	static inline final BUNDLE_REUSED = " (same generated TSX, bundler and files read)";
 	static inline final QUALITY_DEFERRED = "; wphx dev runs the full PHP quality gate after publishing";
 	static inline final UNCHANGED = "unchanged: the plugin files, ZIP, plan and emission record are the live generation's bytes, so nothing was written";
 
@@ -97,14 +98,21 @@ class PluginProjectBuild {
 			phpEmission;
 		} else {
 			events.stageStarted(ProjectBuild.STAGES[5], payload());
-			final blockFiles = PluginEditorBuild.bundle(context, editor);
-			events.stageCompleted(ProjectBuild.STAGES[5], reason("@wordpress/scripts bundled " + [
-				for (script in (editor.blockScript ? [PluginEditorBuild.EDITOR_SCRIPT] : [])
-					.concat(editor.extensionsScript ? [PluginEditorBuild.EXTENSIONS_SCRIPT] : [])
-					.concat(editor.viewScript ? [PluginEditorBuild.VIEW_SCRIPT] : []))
-					script
-			].join(" and ") + " with their asset files"));
-			PluginEmitter.assemble(plan, php, blockFiles);
+			final built = PluginEditorBuild.bundle(context, editor);
+			final bundled = (editor.blockScript ? [PluginEditorBuild.EDITOR_SCRIPT] : [])
+				.concat(editor.extensionsScript ? [PluginEditorBuild.EXTENSIONS_SCRIPT] : [])
+				.concat(editor.viewScript ? [PluginEditorBuild.VIEW_SCRIPT] : [])
+				.filter(script -> built.reused.indexOf(script) < 0);
+			final outcomes:Array<String> = [];
+			if (bundled.length > 0) {
+				outcomes.push("@wordpress/scripts bundled " + bundled.join(" and ") + " with their asset files");
+			}
+			if (built.reused.length > 0) {
+				outcomes.push("reused the last bundle of " + built.reused.join(" and ") + BUNDLE_REUSED);
+			}
+			final summary = outcomes.join("; ");
+			events.stageCompleted(ProjectBuild.STAGES[5], reason(summary), built.reused.length > 0 ? summary : null);
+			PluginEmitter.assemble(plan, php, built.files);
 		};
 		events.stageStarted(ProjectBuild.STAGES[6], payload());
 		if (editor != null) {

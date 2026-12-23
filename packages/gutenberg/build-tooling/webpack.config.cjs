@@ -84,6 +84,82 @@ class MissingBuildPackageReport {
   }
 }
 
+// For wphx dev (LastEditorBundles.hx), which skips a bundle when nothing it is
+// made of changed: write to the file that WPHX_BUNDLE_INPUTS names, as JSON,
+// the paths outside the bundled folder that the bundle depends on:
+//
+// - read: the files that webpack read, with the folders on their way, the
+//   files of the bundler that this process loaded, Terser (which runs in
+//   worker processes, so it is loaded here), and every file of
+//   @wordpress/scripts, whose launcher and .browserslistrc no module loads;
+// - missing: the files that webpack looked for and did not find; a folder can
+//   be at such a path.
+//
+// The bundled folder is the working directory; wphx compares all of it. The
+// folders above it and above the bundler are left out: other programs change
+// their entries all the time.
+//
+// It writes nothing, and wphx then keeps no bundle, when the list could not be
+// complete: webpack used the names in another folder, or a loader other than
+// Babel's built a module. Such a loader (SVGR, PostCSS) can look for settings
+// beside its file without telling webpack.
+class WordPressHxBundleInputs {
+  constructor(listPath) {
+    this.listPath = listPath;
+  }
+
+  apply(compiler) {
+    const name = "WordPressHxBundleInputs";
+    let otherLoader = false;
+    compiler.hooks.compilation.tap(name, (compilation) => {
+      compilation.hooks.buildModule.tap(name, (module) => {
+        if ((module.loaders || []).some(({ loader }) => !isBabelLoader(loader))) {
+          otherLoader = true;
+        }
+      });
+    });
+    compiler.hooks.done.tap(name, ({ compilation }) => {
+      const source = process.cwd() + path.sep;
+      const packages = path.join(source, "node_modules") + path.sep;
+      const elsewhere = (file) => !file.startsWith(source) || file.startsWith(packages);
+      const outside = (file) =>
+        elsewhere(file) &&
+        ![source, __dirname + path.sep].some((folder) =>
+          folder.startsWith(file.endsWith(path.sep) ? file : file + path.sep)
+        );
+      if (otherLoader || [...compilation.contextDependencies].some(elsewhere)) {
+        return;
+      }
+      createRequire(projectRequire.resolve("terser-webpack-plugin"))("terser");
+      const scripts = path.dirname(projectRequire.resolve("@wordpress/scripts/package.json"));
+      const read = new Set([
+        ...compilation.fileDependencies,
+        ...Object.keys(require.cache),
+        ...filesBelow(scripts),
+      ]);
+      const missing = new Set(compilation.missingDependencies);
+      require("node:fs").writeFileSync(
+        this.listPath,
+        JSON.stringify({
+          read: [...read].filter(outside),
+          missing: [...missing].filter(outside),
+        })
+      );
+    });
+  }
+}
+
+// The files of a package, without the packages installed inside it.
+function filesBelow(folder) {
+  return require("node:fs")
+    .readdirSync(folder, { withFileTypes: true })
+    .filter((entry) => entry.name !== "node_modules")
+    .flatMap((entry) => {
+      const file = path.join(folder, entry.name);
+      return entry.isDirectory() ? filesBelow(file) : [file];
+    });
+}
+
 function isBabelLoader(loader) {
   return (
     typeof loader === "string" &&
@@ -167,7 +243,7 @@ function normalizeEntryNames(entry) {
   return normalized;
 }
 
-function enableExternalizedReport(configuration) {
+function enableExternalizedReport(configuration, inputList) {
   const plugins = configuration.plugins || [];
   const matches = plugins.filter(
     (plugin) => plugin instanceof DependencyExtractionWebpackPlugin
@@ -196,6 +272,7 @@ function enableExternalizedReport(configuration) {
           : plugin
       ),
       new MissingBuildPackageReport(),
+      ...(inputList ? [new WordPressHxBundleInputs(inputList)] : []),
     ],
   };
   if (state.babelLoaders !== 1) {
@@ -207,5 +284,5 @@ function enableExternalizedReport(configuration) {
 }
 
 module.exports = Array.isArray(defaultConfiguration)
-  ? defaultConfiguration.map(enableExternalizedReport)
-  : enableExternalizedReport(defaultConfiguration);
+  ? defaultConfiguration.map((configuration) => enableExternalizedReport(configuration))
+  : enableExternalizedReport(defaultConfiguration, process.env.WPHX_BUNDLE_INPUTS);

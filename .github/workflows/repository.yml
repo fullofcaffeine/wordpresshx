@@ -568,6 +568,10 @@ jobs:
       - name: Check that wphx dev compiles nothing for a save that changes only line comments
         if: matrix.lane == 'dev-saves'
         run: python3 packages/cli/scripts/test-dev-comment-saves.py "$PWD/packages/cli/build/wphx.js"
+      - name: Check when wphx dev uses its last editor bundle again
+        if: matrix.lane == 'dev-saves'
+        timeout-minutes: 9
+        run: python3 packages/cli/scripts/test-dev-bundle-reuse.py "$PWD/packages/cli/build/wphx.js"
       - name: Check that wphx dev builds a save made while its file watcher is not yet reporting events
         if: matrix.lane == 'dev-saves'
         run: python3 packages/cli/scripts/test-dev-watch-start.py "$PWD/packages/cli/build/wphx.js"
