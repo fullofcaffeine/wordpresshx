@@ -422,7 +422,7 @@ final class Pantry {
 COMMENTS = (
     ("editor/RecipeEditor.hx", "final attributes = props.attributes;", "final attributes = props.attributes; // view 0b"),
     ("editor/import.hx", "// A type imported here", "// imports 0. A type imported here"),
-    ("editor/LatestRecipesEditor.hx", "<p>Latest recipes: {attributes.count}</p>", "<p>Latest recipes: {attributes.count} // note 0</p>"),
+    ("editor/LatestRecipesEditor.hx", "<p ariaAtomic={true} ariaLive=\"polite\">Latest recipes: {attributes.count}</p>", "<p ariaAtomic={true} ariaLive=\"polite\">Latest recipes: {attributes.count} // note 0</p>"),
     ("markup/RecipeCard.hx", "settings:CardSettings):ServerMarkup {", "settings:CardSettings):ServerMarkup { // render 0b"),
     ("markup/RecipeCard.hx", "\t\t</article>;", "\t\t</article>; // after the markup 0b"),
     ("markup/RecipeCard.hx", "{recipe.dish}</h2>", "{recipe.dish} // note 0</h2>"),
