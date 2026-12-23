@@ -724,8 +724,8 @@ final class PluginErrors {
 		"Change `{type}` to `{underlying}`");
 
 	public static final LoaderResultShape = entry2("WPHX7502",
-		"A loader returns `Void`, one value, or an `Array` of something other than records, where markup takes a record or an `Array` of records",
-		"Change the return type of `{loader}` to a record or an `Array` of records, such as `{example}`");
+		"A loader returns `Void`, one value, or an `Array` of something other than records or `String` values, where markup takes a record, an `Array` of records or an `Array<String>`",
+		"Change the return type of `{loader}` to a record, an `Array` of records or `Array<String>`, such as `{example}`");
 
 	public static final NestedLoaderField = entry1("WPHX7503", "A record in a loader's result has a field that holds a record or an `Array`",
 		"Replace `{field}` with fields of type `String`, `Int`, `Bool` or an enum abstract over `String` or `Int`");

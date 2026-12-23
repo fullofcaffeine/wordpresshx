@@ -3,13 +3,15 @@ import fs from "node:fs";
 import process from "node:process";
 
 import { chromium } from "playwright";
-import axe from "axe-core";
+
+import { axeReports, axeViolations, tabThrough } from "./accessibility.mjs";
 
 // Reads the theme of scripts/scaffold/test-theme.py, Quiet Press, in
 // Chromium: its home page (index.php) and one post (single.php), each at a
 // desktop and a phone width. On every page and width:
 //
-// - axe-core finds no serious or critical violation of WCAG 2 A and AA;
+// - axe-core finds nothing (scripts/testing/accessibility.mjs), and does find
+//   a skip link whose text has too little contrast;
 // - the first Tab focuses the shell's skip link, which is then visible, and
 //   its target, #content, is the page's one main element;
 // - the page does not scroll sideways (no horizontal overflow);
@@ -22,7 +24,6 @@ import axe from "axe-core";
 const [baseUrl, postPath, evidencePath] = process.argv.slice(2);
 assert.match(baseUrl, /^http:\/\/[a-z0-9-]+$/);
 assert.match(postPath, /^\/\?p=[1-9][0-9]*$/);
-assert.equal(axe.version, "4.10.2");
 
 const browser = await chromium.launch({ headless: true });
 const pages = [];
@@ -42,21 +43,12 @@ try {
       const response = await page.goto(baseUrl + path, { waitUntil: "load" });
       assert.equal(response.status(), 200, `${name} at ${viewport.width}px`);
 
-      await page.addScriptTag({ content: axe.source });
-      const violations = await page.evaluate(async () => {
-        const result = await window.axe.run(document, {
-          runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
-        });
-        return result.violations.map((violation) => ({
-          id: violation.id,
-          impact: violation.impact,
-          targets: violation.nodes.map((node) => node.target),
-        }));
-      });
-      const seriousOrCritical = violations.filter(({ impact }) => impact === "serious" || impact === "critical");
-      assert.deepEqual(seriousOrCritical, [], `${name} at ${viewport.width}px`);
+      // The whole page is the theme's. axe cannot read the background of a <textarea>; the comment form's has the
+      // browser's own black on white.
+      const undecided = name === "post" ? ["color-contrast (undecided): #comment"] : [];
+      assert.deepEqual(await axeViolations(page, "html"), undecided, `${name} at ${viewport.width}px`);
 
-      await page.keyboard.press("Tab");
+      await tabThrough(page, ['link "Skip to content"']);
       const skip = await page.evaluate(() => {
         const active = document.activeElement;
         const box = active.getBoundingClientRect();
@@ -88,8 +80,9 @@ try {
       assert.deepEqual(layout, { overflow: false, order: ["header", "main", "footer"] }, `${name} at ${viewport.width}px`);
       assert.deepEqual(problems, [], `${name} at ${viewport.width}px`);
 
+      await axeReports(page, "html", "color-contrast", page.locator(".skip-link"), "style", "color: #aaa; background: #fff");
       await page.screenshot({ path: `/work/tooling/${name}-${viewport.width}.png`, fullPage: true });
-      pages.push({ name, width: viewport.width, moderateOrMinor: violations.map(({ id, impact }) => `${id}:${impact}`) });
+      pages.push({ name, width: viewport.width });
       await context.close();
     }
   }
@@ -99,5 +92,5 @@ try {
 
 fs.writeFileSync(
   evidencePath,
-  JSON.stringify({ outcome: "passed", accessibility: { engine: `axe-core ${axe.version}` }, pages }, null, 2) + "\n"
+  JSON.stringify({ outcome: "passed", pages }, null, 2) + "\n"
 );

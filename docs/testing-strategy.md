@@ -513,7 +513,8 @@ page WordPress moves the notices into that part, so its own are inside.
   tags are on too: that a control's name has the words on it (WCAG 2.5.3, which
   axe calls experimental), and that headings are neither empty nor skip a
   level. A finding of any impact fails, and so does
-  an element that axe cannot decide about. One finding is left out: the size of
+  an element that axe cannot decide about, unless the lane lists it with the
+  reason why it is right. One finding is left out: the size of
   a checkbox or a radio button in a `<label>`, because axe does not count the
   label, which takes the click too.
 - **The keyboard**: the lane goes from WordPress's skip link through every
@@ -532,8 +533,10 @@ for it fails.
 | --- | --- | --- |
 | Admin page (`AdminPage.of`) | `plugins-rest-settings`, `test-plugin-admin-page.py` | all of the above, in the page's body |
 | Settings page, with its intro and the plugin's notices | `plugins-rest-settings`, `test-plugin-settings.py` | axe and the keyboard. "Settings saved." is WordPress's notice and has no role |
-| Editor sidebars, meta panels, Haxe theme | `examples`, `plugins-supports`, `scaffold-theme` | older checks, which fail only for a serious or critical finding of axe; a theme's skip link and landmarks (`wordpresshx-sdk-094`) |
-| Blocks in the editor and on the public page | none yet | (`wordpresshx-sdk-094`) |
+| Blocks of Recipe Cards: the edit views in the editor, inserted with the slash command, and the public pages | `examples`, `first-vertical-accessibility-playwright.mjs` | axe and the keyboard. The panels that WordPress shows for a block's `supports` are not checked, and axe cannot decide the contrast inside the editor's canvas |
+| Editor sidebars of two examples | `examples`, `test-editor-examples.py` | axe and the keyboard, in the sidebar |
+| Meta panels | `plugins-supports`, `test-plugin-meta-panel.py` | axe and the keyboard, in the panels |
+| Haxe theme | `scaffold-theme`, `theme-playwright.mjs` | axe on the whole home page and one post; the skip link and the landmarks |
 
 axe finds only a part of what is wrong with a page, so a green lane does not
 mean that a page is accessible. A person must do the

@@ -257,7 +257,7 @@ not interpolate it; use `{...}`), dynamic boolean attributes, and values
 other than those in the table, such as `Float` in an attribute or as
 text. reflaxe.php also requires every parameter of a static `ServerMarkup`
 function to be a `String`-represented type, `Int`, `Bool`,
-`Array<String>`, a read-only record, a `typedef` of `final` `String`,
+`Array<String>`, `Array<Int>`, a read-only record, a `typedef` of `final` `String`,
 `Int`, and `Bool` fields (and closed enum abstracts, and abstracts over
 `String` without members such as `ValidatedUrl` and `BlockContent`, each
 written by its own type: `{post.link}` in `href` through `esc_url`,

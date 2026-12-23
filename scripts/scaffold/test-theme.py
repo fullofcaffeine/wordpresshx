@@ -893,7 +893,8 @@ def check_loop_hooks(site: Site, post: int) -> dict[str, bool]:
 def playwright(site: Site, tooling: Path, script: str, *arguments: str) -> dict[str, object]:
     """Runs one of this folder's Playwright scripts in the pinned image, on the site's network, and gives its evidence."""
     tooling.mkdir()
-    shutil.copyfile(SCRIPT_DIRECTORY / script, tooling / script)
+    for source in (SCRIPT_DIRECTORY / script, ROOT / "scripts/testing/accessibility.mjs"):
+        shutil.copyfile(source, tooling / source.name)
     result = subprocess.run(
         [
             "docker", "run", "--rm", "--network", f"{site.project}_default", "--ipc=host",
@@ -1358,7 +1359,7 @@ def check_readme_theme(site: Site, cli: list[str], scratch: Path, ids: dict[str,
     activate(site)
     deleted = site.php("delete", README_SLUG)
     require(deleted == {"result": True, "exists": False, "active": SLUG}, f"deleting the README's theme gave {deleted!r}")
-    return {"commands": len([line for line in commands.splitlines() if line.strip()]), "pages": 4, "themeCheckRequired": len(required), "accessibility": accessibility["accessibility"]}
+    return {"commands": len([line for line in commands.splitlines() if line.strip()]), "pages": 4, "themeCheckRequired": len(required), "browser": accessibility["pages"]}
 
 
 def exercise(site: Site, archive: Path, scratch: Path, cli: list[str], project: Path) -> dict[str, object]:
@@ -1398,7 +1399,7 @@ def exercise(site: Site, archive: Path, scratch: Path, cli: list[str], project: 
         "pages": pages,
         "messages": messages,
         "translations": translations,
-        "accessibility": accessibility["accessibility"],
+        "browser": accessibility["pages"],
         "urlRule": links_of_rule,
         "external": {**external_build, **external, **external_source},
         "readmeTheme": readme,

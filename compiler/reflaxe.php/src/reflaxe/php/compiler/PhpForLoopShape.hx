@@ -23,7 +23,7 @@ typedef PhpForLoop = {
 
 /**
 	Recognizes a `for` loop over a range of Int or over an array, whether it
-	is a statement or makes an array (see PhpStringComprehensionShape).
+	is a statement or makes an array (see PhpComprehensionShape).
 
 	The Haxe 4.3 typer has already turned the loop into one of these blocks,
 	whose first locals it names with a backtick, which source code cannot

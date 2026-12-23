@@ -13,7 +13,7 @@ $footer    = (string) get_option( 'recipe_cards_footer', 'Cooked with Recipe Car
 $show_time = (bool) get_option( 'recipe_cards_show_time', true );
 
 printf(
-	'<article %1$s><h3 class="recipe-card__dish">%2$s</h3>%3$s%4$s%5$s</article>',
+	'<article %1$s><h2 class="recipe-card__dish">%2$s</h2>%3$s%4$s%5$s</article>',
 	get_block_wrapper_attributes(
 		array(
 			'class'     => 'recipe-card',

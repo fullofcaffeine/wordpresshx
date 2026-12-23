@@ -3,7 +3,8 @@ import fs from "node:fs";
 import process from "node:process";
 
 import { chromium } from "playwright";
-import axe from "axe-core";
+
+import { axeReports, axeViolations, expect, failsWhileBroken, tabThrough } from "./accessibility.mjs";
 
 // Uses the editor-sidebar example (examples/editor-sidebar), installed from
 // its wphx-built ZIP, in the WordPress 7.0 block editor. Every expected value
@@ -171,27 +172,34 @@ assert.equal(await reviewToggle.isChecked(), false);
 const priority = sidebar.locator('[aria-live="polite"]');
 await priority.waitFor({ state: "visible" });
 assert.equal(await priority.textContent(), "CALM");
-await sidebar.getByRole("button", { name: "Cycle publishing priority" }).click();
+await sidebar.getByRole("button", { name: "Change pace" }).click();
 await page.waitForFunction(
   (selector) => document.querySelector(selector)?.textContent === "FOCUSED",
   '[data-testid="wphx-readiness-sidebar"] [aria-live="polite"]'
 );
 
-await page.addScriptTag({ content: axe.source });
-const accessibility = await page.evaluate(async () => {
-  const result = await window.axe.run(document, {
-    runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] },
-  });
-  return result.violations.map((violation) => ({
-    id: violation.id,
-    impact: violation.impact,
-    targets: violation.nodes.map((node) => node.target),
-  }));
-});
-const seriousOrCritical = accessibility.filter(
-  ({ impact }) => impact === "serious" || impact === "critical"
-);
-assert.deepEqual(seriousOrCritical, []);
+// The panel's own part: axe, and every control with the keyboard, from the button before the first one.
+const OWN = '[data-testid="wphx-readiness-sidebar"]';
+assert.deepEqual(await axeViolations(page, OWN), []);
+const controls = async () => {
+  await reviewToggle.focus();
+  await page.keyboard.press("Shift+Tab");
+  await tabThrough(page, ['checkbox "Require editorial review"', 'button "Change pace"']);
+};
+await controls();
+await page.keyboard.press("Enter");
+await expect(priority).toHaveText("URGENT");
+await expect(sidebar.getByRole("button", { name: "Change pace" })).toBeFocused();
+// Each check reports the fault that it is for.
+const pace = sidebar.getByRole("button", { name: "Change pace" });
+// The pointer and the focus change the colors that WordPress gives the button; both must stay readable on the dark panel.
+await pace.hover();
+assert.deepEqual(await axeViolations(page, OWN), []);
+await page.mouse.move(0, 0);
+await pace.focus();
+await expect(pace).toHaveCSS("box-shadow", /^rgb\(244, 240, 230\) /);
+await axeReports(page, OWN, "label-content-name-mismatch", pace, "aria-label", "Cycle publishing priority");
+await failsWhileBroken(pace, "tabindex", "-1", 'not on button "Change pace"', controls);
 
 const sidebarToggle = page.getByRole("button", {
   name: "Todo Studio readiness",
@@ -268,7 +276,7 @@ await germanSidebar.getByRole("checkbox", { name: "Redaktionelle Prüfung verlan
 await germanSidebar.getByText("Aktuelles Tempo", { exact: true }).waitFor({ state: "visible" });
 assert.deepEqual(
   await germanSidebar
-    .getByRole("button", { name: "Veröffentlichungspriorität wechseln" })
+    .getByRole("button", { name: "Tempo <b>&</b> Takt ändern" })
     .evaluate((element) => ({ text: element.textContent, markup: element.querySelector("b") !== null })),
   { text: "Tempo <b>&</b> Takt ändern", markup: false },
   "a translation's <b> reached the sidebar as markup",
@@ -286,10 +294,6 @@ fs.writeFileSync(
   evidencePath,
   `${JSON.stringify(
     {
-      accessibility: {
-        engine: `axe-core ${axe.version}`,
-        seriousOrCriticalViolations: 0,
-      },
       check: "wordpresshx-editor-sidebar-v1",
       germanPanel: "translated-escaped",
       germanScriptLoad,

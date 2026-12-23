@@ -1402,9 +1402,9 @@ final class AdminPage {
 		- `capability` (required): who may open the page and run its actions.
 		  The generated PHP checks it for both.
 		- `load`: the function that reads what the page shows. It takes
-		  nothing, or settings classes of the plugin, and returns a record or
-		  an `Array` of records, which the body takes first. The body may take
-		  settings classes after it.
+		  nothing, or settings classes of the plugin, and returns a record,
+		  an `Array` of records or an `Array<String>`, which the body takes
+		  first. The body may take settings classes after it.
 		- `actions`: the functions that the page's forms run. Each takes a
 		  form class, a `final` `@:structInit` class with one `public final`
 		  field for each value the form sends, then optionally settings
@@ -3983,10 +3983,11 @@ final class WordPress {
 					final nested = Lambda.find(fields, field -> PluginPlanRules.markupValue(ResponseRecord([field])) != null) ?? fields[0];
 					PluginErrors.NestedLoaderField.fail(returned + ", whose field `" + nested.name + "` holds a record or an `Array`", nested.name, position);
 				case ResponseList(_):
-					PluginErrors.LoaderResultShape.fail(returned + ", an `Array` whose items are not records", method.display, example, position);
+					PluginErrors.LoaderResultShape.fail(returned + ", an `Array` whose items are neither records nor `String` values", method.display,
+						example, position);
 				case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_):
-					PluginErrors.LoaderResultShape.fail(returned + ", one value rather than a record or an `Array` of records", method.display, example,
-						position);
+					PluginErrors.LoaderResultShape.fail(returned + ", one value rather than a record, an `Array` of records or an `Array<String>`",
+						method.display, example, position);
 			}
 		}
 		return result;
@@ -10436,7 +10437,7 @@ final class WordPress {
 			case TAnonymous(anonymous):
 				ResponseRecord(loaderFields(anonymous.get().fields.copy(), role, callback, place, position, parameter, stack));
 			case _:
-				final choices = place == null ? "a record or an `Array` of records" : place == "item" ? "a record" : "`String`, `Int`, `Bool` or an enum abstract over `String` or `Int`";
+				final choices = place == null ? "a record, an `Array` of records or `Array<String>`" : place == "item" ? "a record or `String`" : "`String`, `Int`, `Bool` or an enum abstract over `String` or `Int`";
 				PluginErrors.UnsupportedValueType.fail(subject + ", which markup cannot take", PluginError.typeText(type), choices, position);
 		};
 	}
