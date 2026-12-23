@@ -203,16 +203,28 @@ class ThemeEmitter {
 			+ "\n */\n";
 	}
 
+	/**
+		The handle of a stylesheet: `wphx-`, the slug, and `-base` for
+		`style.css` or `-theme` for the author's stylesheet. WordPress ignores a
+		second registration of a handle, and registers its own under words such
+		as `media` and `forms`, which a slug can be; none starts with `wphx-`,
+		as the handles of a plugin's scripts do. It makes a block's style handle
+		from the block's name and `-style`, so these two do not end in `-style`.
+	**/
+	static function styleHandle(plan:ThemePlan, name:String):String {
+		return phpString("wphx-" + plan.slug + "-" + name);
+	}
+
 	static function functionsPhp(plan:ThemePlan, generated:String, needsMbstring:Bool):String {
 		final version = phpString(plan.version);
-		final handle = phpString(plan.slug);
+		final handle = styleHandle(plan, "base");
 		final enqueues = [
 			"\twp_enqueue_style( " + handle + ", get_parent_theme_file_uri( 'style.css' ), array(), " + version + " );"
 		];
 		final stylesheet = plan.stylesheet;
 		final replies = hasComments(plan);
 		if (stylesheet != null) {
-			enqueues.push("\twp_enqueue_style( " + phpString(plan.slug + "-theme") + ", get_parent_theme_file_uri( " + phpString(stylesheetPath(stylesheet))
+			enqueues.push("\twp_enqueue_style( " + styleHandle(plan, "theme") + ", get_parent_theme_file_uri( " + phpString(stylesheetPath(stylesheet))
 				+ " ), array( " + handle + " ), " + version + " );");
 		}
 		return fileDoc(["Theme setup and assets of " + plan.name + ".", "", generated], plan)
