@@ -78,6 +78,16 @@ final class Endings {
 		}
 	}
 
+	/** Haxe knows here only that the result may be null. */
+	static function unknown(size:Size) {
+		switch size {
+			case Small:
+				return null;
+			case Large:
+				throw new haxe.Exception("no value");
+		}
+	}
+
 	/** Its result is inferred as `Void`, so it can return no null. */
 	static function printed(size:Size)
 		return switch size {
@@ -116,6 +126,7 @@ final class Endings {
 				shown(insideTry(size)),
 				shown(undeclared(size)),
 				shown(arrow(size)),
+				try shown(unknown(size)) catch (error:haxe.Exception) error.message,
 				shown(inlined(size))
 			].join(" "));
 			for (other in ([Small, Large, 7] : Array<Size>)) {

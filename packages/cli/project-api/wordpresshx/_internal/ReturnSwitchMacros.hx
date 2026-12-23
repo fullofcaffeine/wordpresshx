@@ -5,6 +5,7 @@ import haxe.macro.Expr;
 import haxe.io.Path;
 import haxe.macro.Compiler;
 import haxe.macro.Context;
+import haxe.macro.Type;
 #end
 
 /**
@@ -33,15 +34,22 @@ final class ReturnSwitchMacros {
 		result Haxe has inferred as `Void`, which can return no null.
 	**/
 	public static macro function afterLastCase():Expr {
-		final expected = Context.getExpectedType();
-		return switch expected == null ? null : Context.follow(expected) {
-			// Haxe reads `{}` as an empty object here, and this as no value.
-			case null | TMono(_) | TAbstract(_.get() => {pack: [], name: "Void"}, []): macro if (false) {};
-			case _: macro null;
-		}
+		// Haxe reads `{}` as an empty object here, and this as no value.
+		return isNoValue(Context.getExpectedType()) ? macro if (false) {} : macro null;
 	}
 
 	#if macro
+	/** Whether a function has the result type `Void`, or none so far. `Null<T>` is a value, also with an unknown `T`. */
+	static function isNoValue(type:Null<Type>):Bool {
+		return switch type {
+			case null: true;
+			case TMono(known): isNoValue(known.get());
+			case TType(_, _): isNoValue(Context.follow(type, true));
+			case TAbstract(_.get() => {pack: [], name: "Void"}, []): true;
+			case _: false;
+		}
+	}
+
 	/** The init macro of the private PHP compile. */
 	public static function nameResults():Void {
 		Compiler.addGlobalMetadata("", "@:build(wordpresshx._internal.ReturnSwitchMacros.build())", true, true, false);
@@ -96,16 +104,27 @@ final class ReturnSwitchMacros {
 		}
 	}
 
-	/** `body` with a `return` after it, or null when it does not end in a `switch` without a default. */
+	/**
+		`body` with a `return` after its last statement, or null when that does
+		not end in a `switch` without a default. Haxe would leave a `return`
+		out that it knows to be never reached, so the statement goes into an
+		`if` on a local variable, which is always true.
+	**/
 	static function returnAfter(body:Expr):Null<Expr> {
 		if (!returnsFromOpenSwitch(body) || !returns(body)) {
 			return null;
 		}
-		final position = body.pos;
-		final last = macro @:pos(position) @:nullSafety(Off) return wordpresshx._internal.ReturnSwitchMacros.afterLastCase();
 		return switch body.expr {
-			case EBlock(statements): {expr: EBlock(statements.concat([last])), pos: position};
-			case _: {expr: EBlock([body, last]), pos: position};
+			case EBlock(statements) if (statements.length > 0):
+				final last = returnAfter(statements[statements.length - 1]);
+				last == null ? null : {expr: EBlock(statements.slice(0, statements.length - 1).concat([last])), pos: body.pos};
+			case _:
+				macro @:pos(body.pos) {
+					final wphxHasCase = true;
+					if (wphxHasCase)
+						$body;
+					@:nullSafety(Off) return wordpresshx._internal.ReturnSwitchMacros.afterLastCase();
+				};
 		}
 	}
 
