@@ -252,7 +252,7 @@ class PluginPhpQuality {
 
 	/** A tool of the gate stopped before it judged the PHP, such as PHPStan at its memory limit; run.php says which and why. */
 	static function noVerdict(transcript:String, outcome:Null<String>, context:ProjectContext, toolRoot:String, temporaryRoot:String):CliFailure {
-		final message = ~/^WPHX3402 /.replace(redact(transcript, context, toolRoot, temporaryRoot), "");
+		final message = ~/^WPHX3402 /.replace(redact(StringTools.trim(transcript), context, toolRoot, temporaryRoot), "");
 		return new CliFailure("WPHX3402", message, 6, "format-and-static-check", null, [
 			(outcome == null ? "" : outcome + " ") +
 			"If a second run stops the same way, report this message and the number of PHP files in the generated plugin at https://github.com/fullofcaffeine/wordpresshx/issues."

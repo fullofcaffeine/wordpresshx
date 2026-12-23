@@ -523,7 +523,7 @@ def main() -> None:
         def names_memory(found: dict[str, object], start: str) -> bool:
             advice = " ".join(str(item) for item in found.get("remediations", []))
             message = str(found.get("message"))
-            return message.startswith(start) and "/includes/" not in message and "wordpresshx/issues" in advice
+            return message.startswith(start) and message.endswith("does not change it.") and "/includes/" not in message and "wordpresshx/issues" in advice
 
         stopped = "PHPStan public level 6 needed more than the 128M of memory that wphx allows it"
         (seeds / "seed-low-memory").touch()
