@@ -100,7 +100,7 @@ final class RecipeImport {
 			} else {
 				switch Posts.updateWithoutPermissionCheck(known, {title: row.title, content: row.text}) {
 					case Updated(_): updated++;
-					case Refused(_) | Failed: failed++;
+					case Refused(_) | Failed(_): failed++;
 				}
 			}
 		}

@@ -4,7 +4,7 @@ package wordpresshx.api;
 	Why `Posts` refused a write. Nothing was changed.
 
 	```haxe
-	case Refused(NoSuchTerm(slug)): {type: Error, message: 'There is no topic "$slug".'};
+	case Refused(NoSuchTerm(slug, _)): {type: Error, message: 'There is no topic "$slug".'};
 	case Refused(_): {type: Error, message: "You may not add a task."};
 	```
 
@@ -16,7 +16,7 @@ package wordpresshx.api;
 	the user's permission asks it first, and answers `NotAllowed` for a post
 	that is not there and for one that the user may not change. The other
 	reasons are only for a user who may make the write itself.
-	The one text in a reason, a term's slug, holds no HTML.
+	The texts in a reason, a term's slug and its taxonomy, hold no HTML.
 **/
 enum PostRefusal {
 	/**
@@ -34,24 +34,38 @@ enum PostRefusal {
 		The taxonomy has no term with this slug, and none is created. `slug` is
 		the one given, as WordPress looked it up (`sanitize_title`): lowercase
 		letters, digits, `-`, `_` and `%`. It is `""` for an empty one.
+		`taxonomy` is the name that the plugin registers the taxonomy with,
+		such as `task_board_topic`, for a write that sets terms of several.
 	**/
-	NoSuchTerm(slug:String);
+	NoSuchTerm(slug:String, taxonomy:String);
 
 	/**
-		The status is one that no `PostStatus` names, as decoded JSON can hold. From `Posts.restore`: the post is not
-		in the trash.
+		The post would have no title, content and excerpt, which WordPress
+		does not store for a type that has all three, as `Post` does. Also
+		when another plugin's `wp_insert_post_empty_content` filter calls the
+		post empty.
 	**/
+	EmptyPost;
+
+	/** The status is one that no `PostStatus` names, as decoded JSON can hold. */
 	WrongStatus;
 
+	/** The text of the `date` is no date and time in the form that `PostDate` takes, or an empty one. */
+	InvalidDate;
+
+	/** The status is `Future`, which needs a `date` in the same write. */
+	MissingDate;
+
+	/** The status is, or stays, `Future`, and the `date` given is not a minute or more ahead: WordPress would publish the post at once. */
+	DatePassed;
+
 	/**
-		The text of the `date` is no date and time, or the status is `Future`
-		without a `date`. Or the date and the status
-		do not agree: WordPress would publish a `Future` post whose date is not
-		ahead, and schedule a `Publish` one whose date is
-		(`PostDate.isFuture`), also when that is the date that the post has
-		already and the write gives none.
+		The status is, or stays, `Publish`, and the date is still to come, so
+		WordPress would schedule the post. It is the `date` given or, without
+		one, the date that the post has already: give `Future`, or a date
+		that has come, such as `PostDate.at(Date.now())`.
 	**/
-	WrongDate;
+	DateAhead;
 
 	/** There is no user with the ID given as `author` or, where the user's permission is asked, one who may not edit posts of this type. */
 	WrongAuthor;
@@ -68,6 +82,9 @@ enum PostRefusal {
 		may read, or the post type has no featured image.
 	**/
 	WrongImage;
+
+	/** `Posts.restore` of a post that is not in the trash. */
+	NotInTrash;
 
 	/** `Posts.trash` on a site without a trash (`EMPTY_TRASH_DAYS` is 0), where WordPress would delete the post for good. */
 	NoTrash;

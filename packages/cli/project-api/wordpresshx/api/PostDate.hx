@@ -14,8 +14,9 @@ package wordpresshx.api;
 	`datetime-local` field sends it, also with seconds, or with a space in
 	place of the `T`. A text in another form, such as one without a time or with
 	an offset (`+02:00`), or a day that no calendar has, is refused by the
-	write, with `WrongDate`. A null text gives null, which leaves the
-	date as it is, as for any other field. An empty one is refused.
+	write, with `InvalidDate`. A null text gives null, which leaves the
+	date as it is, as for any other field. An empty one is refused too, so
+	that a form's cleared field cannot pass for a change that was made.
 **/
 final class PostDate {
 	@:allow(wordpresshx.api._php)

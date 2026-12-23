@@ -9,7 +9,7 @@ package wordpresshx.api;
 	return switch Posts.update(form.task, {meta: {due: form.due}}) {
 		case Updated(task): {type: Success, message: '${task.title} is due ${task.meta.due}.'};
 		case Refused(_): {type: Error, message: "You may not change the due date."};
-		case Failed: {type: Error, message: "WordPress did not store the due date."};
+		case Failed(_): {type: Error, message: "WordPress did not store the due date."};
 	}
 	```
 **/
@@ -32,7 +32,7 @@ enum PostUpdate<P> {
 		Nothing was changed. `reason` says why: the user may not change this
 		post in this way, or there is no such post (`NotAllowed` for both), or
 		a value given cannot be used, such as the slug of a term that does not
-		exist (`NoSuchTerm`). A post in the trash, an auto-draft and any other
+		exist (`NoSuchTerm`), or the post would have no text (`EmptyPost`). A post in the trash, an auto-draft and any other
 		status that is not in `PostStatus` is no such post.
 	**/
 	Refused(reason:PostRefusal);
@@ -40,11 +40,11 @@ enum PostUpdate<P> {
 	/**
 		WordPress did not store every value: the database refused one,
 		another plugin's filter stopped the write or gave the post another
-		status, the post would have no title, content and excerpt, or other
-		code removed the post meanwhile. The fields of the post itself are
+		status, or other code removed the post meanwhile. `failure.code`
+		names the cause. The fields of the post itself are
 		written first, together, then the featured image, the terms and the meta fields in the
 		order they are given. When one fails, the values before it are stored,
 		and the terms or meta after it are not.
 	**/
-	Failed;
+	Failed(failure:PostFailure);
 }

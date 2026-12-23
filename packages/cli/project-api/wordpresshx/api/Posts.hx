@@ -313,15 +313,16 @@ final class Posts {
 		}) {
 			case Created(task): // task.id, task.link
 			case Refused(_): // the user may not; nothing was created
-			case Failed(task): // not everything is stored; null when there is no post
+			case Failed(task, failure): // not everything is stored; task is null when there is no post
 		}
 		```
 
 		The post type is a post type class that `postTypes` declares, or
 		`Post` or `Page`, as for `find`. The fields are those of `update`, and
-		each may be left out, but WordPress creates no `Post` without a title
-		and content (`Failed(null)`). The current user is the author when `author` is left out. The result
-		must be used (`PostCreate`).
+		each may be left out, but WordPress creates no `Post` without a title,
+		content and excerpt (`Refused(EmptyPost)`). The current user is the
+		author when `author` is left out. The result must be used
+		(`PostCreate`).
 
 		**The current user must be allowed to**, by the capabilities of the
 		post type: to create posts of it (`create_posts`, for the plugin's
@@ -337,7 +338,16 @@ final class Posts {
 		`create` without asking whether the current user may, as
 		`updateWithoutPermissionCheck`: for an import in a cron job, or a post
 		that a visitor's message becomes. Without a user the post has no
-		author, and WordPress keeps only the HTML that a visitor may write.
+		author.
+
+		**The text can come from a visitor, and nothing else.** WordPress
+		filters `title` and `content` for the current user, so a visitor
+		stores no script, and a meta field has its `sanitize` method, or is
+		text that must be escaped where it is printed. Shortcodes and blocks
+		stay in `content` and run when it is shown, so give a visitor's
+		content a status that waits for a reader, such as `Pending`. A visitor
+		must never choose the status, the author, the date, the terms, or
+		which post is changed.
 
 		`find` and `list` give code without a user only published posts. An
 		import that runs again finds the drafts that it created with
@@ -354,7 +364,7 @@ final class Posts {
 		switch Posts.update(task, {status: Publish, meta: {due: form.due, done: false}}) {
 			case Updated(saved): // saved.meta.due: the date as it is stored
 			case Refused(_): // the user may not; nothing was changed
-			case Failed: // WordPress did not store it
+			case Failed(failure): // WordPress did not store all of it; failure.code says what stopped it
 		}
 		```
 
@@ -374,7 +384,7 @@ final class Posts {
 		  `Future`;
 		- `date`: a `PostDate`, such as `PostDate.site("2027-01-05T09:00")`.
 		  WordPress publishes a `Future` post when its date comes. The status
-		  and the date must agree (`WrongDate`), and a draft keeps the date;
+		  and the date must agree (`DatePassed`, `DateAhead`), and a draft keeps the date;
 		- `author`: the ID of a user who may edit posts of this type;
 		- `parent`: the ID of a post of the same hierarchical type, or 0 for
 		  none;
@@ -414,9 +424,10 @@ final class Posts {
 		`update` without asking whether the current user may write: for code
 		that runs without a user, such as a cron job, or that changes a value
 		on the plugin's own behalf, such as a counter that every visitor
-		raises. The caller decides who may cause the write. Never use it with
-		a post or a value that a request names, unless the request was
-		checked.
+		raises. The caller decides who may cause the write. A visitor's text
+		can become the title, the content or a meta field, as for
+		`createWithoutPermissionCheck`. A visitor must never choose which post
+		it is, its status, its author, its date or its terms.
 
 		`Refused(reason)` here says that the post is gone, in the trash or of
 		another type (`NoSuchPost`), that its post type is not registered
@@ -465,7 +476,7 @@ final class Posts {
 		switch Posts.restore(Task, id) {
 			case Updated(task): // a draft again, with its terms, meta and comments
 			case Refused(_): // the user may not, or it is not in the trash
-			case Failed: // WordPress kept it there
+			case Failed(_): // WordPress kept it there
 		}
 		```
 

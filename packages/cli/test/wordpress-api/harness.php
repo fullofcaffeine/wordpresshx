@@ -61,6 +61,17 @@ final class WP_Term
 
 final class WP_Error
 {
+    private $code;
+
+    public function __construct($code = '')
+    {
+        $this->code = $code;
+    }
+
+    public function get_error_code()
+    {
+        return $this->code;
+    }
 }
 
 // What each `new WP_Query` finds, in the order the driver runs its queries:
@@ -608,6 +619,11 @@ function did_action($hook_name)
     return min(1, $calls++);
 }
 
+function sanitize_key($key)
+{
+    return is_scalar($key) ? preg_replace('/[^a-z0-9_\\-]/', '', strtolower($key)) : '';
+}
+
 function sanitize_title($title)
 {
     wordpresshx_record('sanitize_title', array($title));
@@ -703,8 +719,15 @@ function is_object_in_term($object_id, $taxonomy, $term)
 
 function wordpresshx_save(int $id, array $postarr)
 {
-    if ('refused by the database' === ($postarr['post_title'] ?? '')) {
-        return new WP_Error();
+    $errors = array(
+        'refused by the database' => 'db_insert_error',
+        'refused by a plugin' => 'My Plugin: <script>no</script>',
+        'refused by nobody' => '',
+        // WordPress's own answer for a post without a title, content and excerpt.
+        'empty' => 'empty_content',
+    );
+    if (isset($errors[$postarr['post_title'] ?? ''])) {
+        return new WP_Error($errors[$postarr['post_title']]);
     }
     $post = get_post($id) ?? new WP_Post($id, $postarr['post_type'], 'draft', '', '');
     foreach (array('post_title', 'post_name', 'post_status') as $field) {
@@ -715,6 +738,9 @@ function wordpresshx_save(int $id, array $postarr)
     }
     foreach (array('post_author', 'post_parent', 'post_date', 'post_date_gmt') as $field) {
         $post->{$field} = $postarr[$field] ?? $post->{$field};
+    }
+    if ('trashed by a plugin' === $post->post_title) {
+        $post->post_status = 'trash';
     }
     $GLOBALS['wordpresshx_posts'][$id] = $post;
     return $id;

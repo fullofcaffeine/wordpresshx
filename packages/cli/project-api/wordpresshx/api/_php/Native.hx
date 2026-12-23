@@ -51,6 +51,13 @@ extern class WpPost extends NativeValue {}
 @:native("WP_Term")
 extern class WpTerm extends NativeValue {}
 
+/** WordPress's `WP_Error`. Its codes are what other code gave it, of any type. */
+@:native("WP_Error")
+extern class WpError extends NativeValue {
+	/** The first code, or `""` for an error without one. */
+	function get_error_code():NativeValue;
+}
+
 /**
 	WordPress's `WP_Query`, which runs the query in its constructor. Its
 	public properties, which a `pre_get_posts` action or a filter can change,
@@ -173,6 +180,9 @@ extern class Native {
 
 	/** `sanitize_title`: the text as `wp_insert_post` makes a slug of it. */
 	static function sanitize_title(title:String):NativeValue;
+
+	/** `sanitize_key`: only the lowercase letters, digits, `_` and `-` of a text or a number, and `""` for anything else. */
+	static function sanitize_key(key:NativeValue):NativeValue;
 
 	/** `sanitize_meta`: the value as WordPress would store it, after the sanitize callback of the key. It takes text without slashes. */
 	static function sanitize_meta(key:String, value:String, objectType:String, objectSubtype:String):NativeValue;

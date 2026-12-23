@@ -20,7 +20,7 @@ final class PostFields {
 	public static function run():Void {
 		dates();
 		// Every field: the rights of all of them, before anything about a value, then one save, the image, the terms and the meta.
-		may("create_tasks publish_tasks publish_done_tasks edit_others_tasks assign_topics assign_term:5 read_post:80 edit_post_meta:206:_api_test_due");
+		may("create_tasks publish_tasks publish_done_tasks edit_others_tasks assign_topics assign_term:5 read_post:80 edit_post_meta:209:_api_test_due");
 		created("create with every field", Posts.create(Task, {
 			title: "Soon",
 			excerpt: "It's \\ short",

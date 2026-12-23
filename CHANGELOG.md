@@ -60,9 +60,12 @@ All notable project changes will be recorded here once versioning policy is acce
 
 - **Breaking:** a refused write of `Posts` says why. `Refused` of `PostCreate`,
   `PostUpdate` and `PostRemoval` has a `PostRefusal`: a missing right, a term
-  slug that does not exist, a site without a trash and others. Write
-  `case Refused(_)` instead of `case Refused`; the old form is a compile error
-  that shows the new one. A visitor still gets one answer for a post that is not
+  slug that does not exist, a post without any text, a site without a trash and
+  others. `Failed` of `PostCreate` and `PostUpdate` has a `PostFailure`, whose
+  `code` is WordPress's code for the error and safe to print. Write
+  `case Refused(_)` instead of `case Refused`, `case Failed(_)` instead of
+  `case Failed`, and `case Failed(post, _)` instead of `case Failed(post)`; the
+  old forms are compile errors that show the new ones. A visitor still gets one answer for a post that is not
   there and one that they may not change.
 - **Breaking:** a `Post` has its date, `dateGmt`, as a `PostOf` has. Code that writes
   a `Post` record by hand must add the field, which the compile error names, and a

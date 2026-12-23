@@ -152,7 +152,7 @@ final class Notices {
 		return switch written {
 			case Updated(notice): answer("updated", notice);
 			case Refused(reason): nothing(Std.string(reason));
-			case Failed: nothing("failed");
+			case Failed(_): nothing("failed");
 		};
 	}
 
@@ -218,7 +218,7 @@ final class News {
 		return switch Posts.update(post, {title: body.title, terms: {taxonomy: Category, slugs: body.categories}}) {
 			case Updated(_): {result: "updated", id: id};
 			case Refused(reason): {result: Std.string(reason), id: 0};
-			case Failed: {result: "failed", id: 0};
+			case Failed(_): {result: "failed", id: 0};
 		};
 	}
 }
@@ -293,9 +293,9 @@ REFUSED = (
         "a text that is no date",
         (DATE, r"\$this->date === null", "false"),
         (
-            ("editor", "draft", {"title": "Dated", "date": "2026-02-30T09:00"}, "", "WrongDate", "failed"),
-            ("editor", "draft", {"title": "Dated", "date": "next week"}, "", "WrongDate", "failed"),
-            ("editor", "draft", {"title": "Dated", "date": "2026-01-05T09:00+02:00", "zone": "utc"}, "", "WrongDate", "failed"),
+            ("editor", "draft", {"title": "Dated", "date": "2026-02-30T09:00"}, "", "InvalidDate", "failed"),
+            ("editor", "draft", {"title": "Dated", "date": "next week"}, "", "InvalidDate", "failed"),
+            ("editor", "draft", {"title": "Dated", "date": "2026-01-05T09:00+02:00", "zone": "utc"}, "", "InvalidDate", "failed"),
         ),
     ),
     (
@@ -303,8 +303,8 @@ REFUSED = (
         # WordPress publishes it.
         (DATE, r"\(\$write->status === \"future\"\) && !", "false && !"),
         (
-            ("editor", "", {"title": "Late", "status": "future", "date": "2026-01-05T09:00"}, "", "WrongDate", "failed"),
-            ("editor", "scheduled", {"date": "now"}, "", "WrongDate", "updated"),
+            ("editor", "", {"title": "Late", "status": "future", "date": "2026-01-05T09:00"}, "", "DatePassed", "failed"),
+            ("editor", "scheduled", {"date": "now"}, "", "DatePassed", "updated"),
         ),
     ),
     (
@@ -312,8 +312,8 @@ REFUSED = (
         # WordPress schedules it.
         (DATE, r"\(\$write->status === \"publish\"\) && ", "false && "),
         (
-            ("editor", "", {"title": "Early", "status": "publish", "date": "2037-01-05T09:00"}, "", "WrongDate", "failed"),
-            ("editor", "published", {"date": "soon"}, "", "WrongDate", "updated"),
+            ("editor", "", {"title": "Early", "status": "publish", "date": "2037-01-05T09:00"}, "", "DateAhead", "failed"),
+            ("editor", "published", {"date": "soon"}, "", "DateAhead", "updated"),
         ),
     ),
     (
@@ -321,8 +321,8 @@ REFUSED = (
         # WordPress keeps the date, and schedules the post.
         (WRITES, r"PhpTypedWrites::ahead\(\$before\)", "false"),
         (
-            ("editor", "dated", {"title": "Out", "status": "publish"}, "", "WrongDate", "failed"),
-            ("editor", "waiting", {"title": "Out", "status": "publish"}, "", "WrongDate", "failed"),
+            ("editor", "dated", {"title": "Out", "status": "publish"}, "", "DateAhead", "failed"),
+            ("editor", "waiting", {"title": "Out", "status": "publish"}, "", "DateAhead", "failed"),
         ),
     ),
     (
@@ -388,7 +388,7 @@ REFUSED = (
         "a post that is not in the trash",
         # WordPress does nothing, so the copy says that it is restored.
         (WRITES, r'PhpPosts::text\(PhpPosts::field\(\$fields, "post_status"\)\) !== "trash"', "false"),
-        (("editor", "published", {"act": "restore"}, "", "WrongStatus", "updated"),),
+        (("editor", "published", {"act": "restore"}, "", "NotInTrash", "updated"),),
     ),
     (
         "a post of another type in the trash",
@@ -543,7 +543,7 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
     for body, categories in (({"categories": []}, []), ({"title": "Fair again"}, [default])):
         news("editor", posts["Fair"], body, "updated")
         same(stored(posts["Fair"], "categories", "tags", path="/wp/v2/posts"), (categories, [summer]), f"the terms after {body!r}")
-    for user, reason in (("editor", "NoSuchTerm(nowhere)"), ("writer", "NotAllowed"), (None, "NotAllowed")):
+    for user, reason in (("editor", "NoSuchTerm(nowhere,category)"), ("writer", "NotAllowed"), (None, "NotAllowed")):
         news(user, 0, {"title": "x", "categories": ["nowhere"]}, reason)
 
     # A post comes back from the trash as a draft with its fields, for its author too.

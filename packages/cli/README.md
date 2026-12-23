@@ -5624,7 +5624,7 @@ public static function reschedule(form:Reschedule):ActionResult {
     return switch Posts.update(form.task, {meta: {due: form.due, notify: form.notify}}) {
         case Updated(task): {type: Success, message: '${task.title} is due ${task.meta.due}.'};
         case Refused(_): {type: Error, message: 'You may not change ${form.task.title}.'};
-        case Failed: {type: Error, message: '${form.task.title} could not be saved.'};
+        case Failed(_): {type: Error, message: '${form.task.title} could not be saved.'};
     };
 }
 
@@ -7429,7 +7429,7 @@ for (item in Posts.listWithoutPermissionCheck(Item, {status: Draft, meta: {impor
     if (!item.meta.imported || item.dateGmt > weekAgo) continue;
     switch Posts.updateWithoutPermissionCheck(item, {status: Publish}) {
         case Updated(_):
-        case Refused(_) | Failed: missed++;
+        case Refused(_) | Failed(_): missed++;
     }
 }
 ```
@@ -7464,7 +7464,7 @@ final text = Posts.storedContent(task);
 if (text != null) {
     switch Posts.update(task, {content: text + "<!-- wp:paragraph --><p>Done.</p><!-- /wp:paragraph -->"}) {
         case Updated(_):
-        case Refused(_) | Failed: missed++;
+        case Refused(_) | Failed(_): missed++;
     }
 }
 ```
@@ -7559,15 +7559,15 @@ final added = Posts.create(Task, {
 return switch added {
     case Created(task): {type: Success, message: '${task.title} is task ${task.id}.'};
     case Refused(_): {type: Error, message: "You may not add a task."};              // nothing was written
-    case Failed(null): {type: Error, message: "WordPress did not add the task."}; // there is no task
-    case Failed(task): {type: Error, message: '${task.title} was added in part.'}; // there is one
+    case Failed(null, _): {type: Error, message: "WordPress did not add the task."}; // there is no task
+    case Failed(task, _): {type: Error, message: '${task.title} was added in part.'}; // there is one
 };
 ```
 
 ```haxe
 return switch Posts.update(task, {status: Draft, meta: {done: true}}) {
     case Updated(saved): 'Saved ${saved.title}.';
-    case Refused(_) | Failed: "Not saved.";
+    case Refused(_) | Failed(_): "Not saved.";
 };
 ```
 
@@ -7622,7 +7622,8 @@ return switch Posts.create(Post, {
     terms: [{taxonomy: Category, slugs: ["events"]}, {taxonomy: Tag, slugs: ["summer"]}]
 }) {
     case Created(post): 'Scheduled for ${post.dateGmt} UTC.';
-    case Refused(WrongDate): "Choose a date that is still to come.";
+    case Refused(DatePassed): "Choose a date that is still to come.";
+    case Refused(InvalidDate): "Choose a date and a time.";
     case Refused(_) | Failed(_): "Not scheduled.";
 };
 ```
@@ -7633,8 +7634,9 @@ return switch Posts.create(Post, {
   publish, or there is no user, it drops the post's slug, also one that an
   editor gave it. The answer is `Updated` when the call gave no slug. When code
   without a user gave one, it is `Failed`, and a new post is there without it. A new post without a `status` is a `Draft`.
-- WordPress refuses to save a post without a title, content and excerpt when its
-  type has all three, as `Post` does: that is `Failed`.
+- WordPress stores no post without a title, content and excerpt when its type has
+  all three, as `Post` does: that is `Refused(EmptyPost)`. A `Page` or a task
+  without any text is stored.
 - **Text is stored as given**, with its quotes and backslashes. WordPress
   filters `title`, `content` and `excerpt` as in every save: a user without
   `unfiltered_html`, and code without a user, cannot store a script, an
@@ -7646,19 +7648,21 @@ return switch Posts.create(Post, {
 - **`status`** is a `PostStatus`. `Future` needs a `date` in the same call. To publish
   a scheduled post now, or a draft whose own date is still to come, give
   `date: PostDate.at(Date.now())` too: with `Publish` alone the answer is
-  `Refused(WrongDate)`, since WordPress would keep the date and schedule the post.
+  `Refused(DateAhead)`, since WordPress would keep the date and schedule the post.
 - **`date`** is a `PostDate`, which says whose clock it is on: `PostDate.site(text)`
   is the site's time zone, `PostDate.gmt(text)` is UTC, as `post.dateGmt` is, and
   `PostDate.at(date)` is a moment of Haxe's `Date`. A text is `YYYY-MM-DDTHH:MM`,
   as a browser's `datetime-local` field sends it; any other text is
-  `Refused(WrongDate)`, also a date without a time, one with an offset (`+02:00`) and
+  `Refused(InvalidDate)`, also a date without a time, one with an offset (`+02:00`) and
   an empty text. A null text gives a null date, which leaves the date
-  of the post as it is, so for an optional form field write `PostDate.site(form.when == "" ? null : form.when)`. WordPress sets
+  of the post as it is. A browser sends an empty text for a field that the user left empty
+  or cleared, and only your code knows which it means: write
+  `PostDate.site(form.when == "" ? null : form.when)` where empty is "no change". WordPress sets
   PHP's time zone to UTC, so `Date.fromString` reads UTC too. A bare `String` is a
   compile error. **The date and the
   status must agree**, since WordPress publishes a `Future` post whose date has
-  come and schedules a `Publish` one whose date has not, each without a word: both are
-  `Refused(WrongDate)` here. When the date can be either, ask it:
+  come and schedules a `Publish` one whose date has not, each without a word: here they are
+  `Refused(DatePassed)` and `Refused(DateAhead)`. When the date can be either, ask it:
   `status: date.isFuture() ? Future : Publish`. A date that can be null needs a
   decision first, since a post without one must not go public by accident:
   `status: date == null ? Draft : date.isFuture() ? Future : Publish`. "Ahead" is a minute or more, as in
@@ -7671,7 +7675,6 @@ return switch Posts.create(Post, {
 - **`featuredImage`** is the ID of an image in the media library, or 0 for none, on a
   post type that `supports` `Thumbnail`. A PDF or another file without a picture is
   `Refused(WrongImage)`; WordPress would take the old image away.
-
 - **`terms`** sets the terms of one taxonomy, or of several with
   `[{taxonomy: Topic, slugs: [...]}, {taxonomy: Label, slugs: [...]}]`. The post
   has exactly those afterwards, and none with `slugs: []`. The taxonomy must be
@@ -7694,11 +7697,13 @@ The post that you passed in keeps its old values.
 - **`Refused(reason)`** says that nothing was changed, and why
   ([the reasons](#why-a-write-was-refused)). All checks come before the first
   write, so one refused field stops the others too.
-- **`Failed`** says that the write is not complete: WordPress or the database refused
+- **`Failed(failure)`** says that the write is not complete: WordPress or the database refused
   it, or another plugin stopped it or gave the post another status. WordPress has no transaction: it writes
   the post, then its featured image, its terms and its meta, in the order given, up to the first that fails. So
-  `Posts.create` answers `Failed(post)` when the post is there in part, and
-  `Failed(null)` when there is none.
+  `Posts.create` answers `Failed(post, failure)`: `post` is what is there in part, or
+  null when there is none. `failure.code` says [what stopped it](#what-stopped-a-write).
+  `Posts.trash` and `Posts.deletePermanently` answer a bare `Failed`, because
+  WordPress gives no error for them.
 - **A result that nothing uses is a compile error**, so a refusal cannot go
   unseen. It finds a call written as a statement. It does not find a result
   that a variable, a comparison or a list holds and nothing reads.
@@ -7710,9 +7715,9 @@ reason tells apart what your code or its input has wrong from a missing right:
 ```haxe
 return switch Posts.update(task, {terms: {taxonomy: Topic, slugs: [form.topic]}}) {
     case Updated(_): {type: Success, message: "Saved."};
-    case Refused(NoSuchTerm(slug)): {type: Error, message: 'There is no topic "$slug".'};
+        case Refused(NoSuchTerm(slug, _)): {type: Error, message: 'There is no topic "$slug".'};
     case Refused(_): {type: Error, message: "You may not change this task."};
-    case Failed: {type: Error, message: "WordPress did not store all of it."};
+    case Failed(failure): {type: Error, message: 'WordPress did not store all of it (${failure.code}).'};
 };
 ```
 
@@ -7720,12 +7725,17 @@ return switch Posts.update(task, {terms: {taxonomy: Topic, slugs: [form.topic]}}
 | --- | --- |
 | `NotAllowed` | the user may not make this write, **or there is no such post**. The two are not told apart, so that a visitor cannot find out which posts exist |
 | `NoSuchPost` | only from a function that ends in `WithoutPermissionCheck`: the post is gone, in the trash or of another type |
-| `NoSuchTerm(slug)` | the taxonomy has no term with this slug, such as a misspelt one. `slug` is the one given as WordPress looked it up (`sanitize_title`), so it holds no HTML |
-| `WrongStatus` | the status is a text that no `PostStatus` names, as decoded JSON can hold; from `Posts.restore`, the post is not in the trash |
-| `WrongDate` | the text is no date and time, the status is `Future` without a `date`, or the date and the status do not agree, also the date that the post has already |
+| `WrongStatus` | the status is a text that no `PostStatus` names, as decoded JSON can hold |
+| `InvalidDate` | the text of the `date` is no date and time, such as a typing mistake or an empty field |
+| `MissingDate` | the status is `Future` and the write has no `date` |
+| `DatePassed` | the status is `Future` and the date is not a minute or more ahead |
+| `DateAhead` | the status is `Publish` and the date is still to come, also the date that the post has already |
 | `WrongAuthor` | there is no such user or, where the user's rights are asked, one who may not edit posts of this type |
 | `WrongParent` | not a post of the same type that the user may read, or one below the post itself |
 | `WrongImage` | not an image that the user may read, or the post type has no featured image |
+| `NoSuchTerm(slug, taxonomy)` | the taxonomy has no term with this slug, such as a misspelt one. `slug` is the one given as WordPress looked it up (`sanitize_title`), so it holds no HTML. `taxonomy` is the registered name, such as `task_board_topic` |
+| `EmptyPost` | the post would have no title, content and excerpt, and its type has all three |
+| `NotInTrash` | `Posts.restore` of a post that is not in the trash |
 | `NoTrash` | `Posts.trash` on a site without a trash |
 | `NotRegistered` | the post type or the taxonomy is not registered yet, because the code runs before `init`, or not for this post type |
 
@@ -7733,6 +7743,25 @@ The user's rights are asked first, so the other reasons reach only a user who ma
 make the write. A `switch` can name every reason, without `_`; it is then a
 compile error when a later version adds one. Nothing is written to the debug log:
 the values can come from a visitor, who could fill it.
+
+<a id="what-stopped-a-write"></a>
+**What stopped a write.** `Failed(_)` is enough for one message. `failure.code` is the
+code of WordPress's own error, such as `db_update_error` when the database refused
+the post, or the one that another plugin's error has. Where WordPress reports nothing:
+
+| `failure.code` | When |
+| --- | --- |
+| `wordpresshx_image` | the post does not have the featured image |
+| `wordpresshx_terms` | the post does not have all the terms |
+| `wordpresshx_meta` | a meta field does not hold the value, or another plugin refused it for this very post |
+| `wordpresshx_changed` | the status, the slug or another field of the post is not the one given, because of a filter; from `Posts.restore`, a filter kept the post in the trash |
+| `wordpresshx_gone` | other code trashed or deleted the post meanwhile |
+| `wordpresshx_unknown` | an error without a code |
+
+The code is safe to print: whatever another plugin wrote into its error, only lowercase
+letters, digits, `_` and `-` are left (`sanitize_key`). It is for a log or for somebody
+who looks after the site, not advice for a visitor, and it can name another plugin. The
+error's message is left out, because it can hold HTML or a query of the database.
 
 **What the current user needs.** The capabilities are the ones that the post type
 and the taxonomy name, as in WordPress's REST API:
@@ -7767,7 +7796,6 @@ takes an ID, because no read gives a post that is in the trash, and answers as
 WordPress's own list, unless another plugin's filter (`wp_untrash_post_status`)
 decides otherwise. Restoring is a save too, with the same filter of the content.
 
-
 **Code without a user.** In a cron job, a WP-CLI command without `--user`, or
 an activation that WP-CLI runs, there is no user, so the answer is `Refused(NotAllowed)`.
 Code that decides by itself says so in its name:
@@ -7776,15 +7804,23 @@ Code that decides by itself says so in its name:
 // A cron job that closes the tasks that are past their date
 switch Posts.updateWithoutPermissionCheck(task, {meta: {done: true}}) {
     case Updated(_):
-    case Refused(_) | Failed: missed++;
+    case Refused(_) | Failed(_): missed++;
 }
 ```
 
 `createWithoutPermissionCheck`, `trashWithoutPermissionCheck`,
 `restoreWithoutPermissionCheck` and `deletePermanentlyWithoutPermissionCheck` are the others. They ask no permission
-at all, so never call them with a post or values that a visitor chose. They
-still check the post's type and status and every value. A post created without a user
+at all; they still check the post's type and status and every value. A post created without a user
 has no author, unless the call gives one.
+
+**What a visitor may give them is text.** A message that a visitor sends can become the
+`title`, the `content`, the `excerpt` or a `meta` field of a new post: WordPress filters the first
+three of code without a user, so no script is stored, and a meta field goes through
+its own `sanitize` method, or is plain text that server HXX escapes. The filter keeps
+shortcodes and blocks, which run when the content is shown, so let somebody read a
+visitor's `content` before you publish it, or keep the message in a `meta` field. A visitor must never
+choose the status, the author, the date, the terms, or which post is changed:
+your code decides those.
 
 `Posts.find` and `Posts.list` give code without a user only published posts. To find
 the drafts that an earlier run created, use
@@ -7803,7 +7839,7 @@ public static function number(postId:Int, update:Bool):Void {
     if (task == null) return;
     switch Posts.update(task, {slug: 'task-$postId'}) {
         case Updated(_):
-        case Refused(_) | Failed: // the user may not edit it
+        case Refused(_) | Failed(_): // the user may not edit it
     }
 }
 ```

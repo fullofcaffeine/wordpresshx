@@ -54,7 +54,7 @@ final class Writes {
 				Sys.println("not registered: updated");
 			case Refused(_):
 				Sys.println("not registered: refused");
-			case Failed:
+			case Failed(_):
 				Sys.println("not registered: failed");
 		}
 	}
@@ -84,7 +84,7 @@ final class Writes {
 					Std.string(post.meta.pinned)
 				].join("|");
 			case Refused(_): "refused";
-			case Failed: "failed";
+			case Failed(_): "failed";
 		});
 	}
 }

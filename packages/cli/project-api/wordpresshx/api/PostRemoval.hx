@@ -14,6 +14,6 @@ enum PostRemoval {
 	**/
 	Refused(reason:PostRefusal);
 
-	/** The database or another plugin's filter kept the post where it was. For `deletePermanently`, its terms and meta can be gone. */
+	/** The database or another plugin's filter kept the post where it was. For `deletePermanently`, its terms and meta can be gone. WordPress gives no error for either, so there is no `PostFailure`. */
 	Failed;
 }

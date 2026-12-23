@@ -17,7 +17,8 @@ final class PhpPostFields {
 			dates: fields.exists(field -> field.dates()),
 			refusal: write -> refusal(fields, write),
 			fill: post -> fields.fold((field, filled) -> field.fill(filled), post),
-			store: postId -> fields.foreach(field -> field.store(postId)),
+			// Only the featured image is stored after the post.
+			store: postId -> fields.foreach(field -> field.store(postId)) ? null : "wordpresshx_image",
 			held: post -> fields.foreach(field -> field.held(post))
 		};
 	}

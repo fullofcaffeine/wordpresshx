@@ -33,9 +33,8 @@ final class PhpDateField extends PhpPostField {
 	}
 
 	override public function wrong(write:PostWrite):Null<PostRefusal> {
-		return date == null
-			|| (write.status == Future && !PhpPostDates.ahead(date))
-			|| (write.status == Publish && PhpPostDates.ahead(date)) ? WrongDate : null;
+		return if (date == null) InvalidDate; else if (write.status == Future && !PhpPostDates.ahead(date)) DatePassed; else if (write.status == Publish
+			&& PhpPostDates.ahead(date)) DateAhead; else null;
 	}
 
 	override public function fill(post:NativeAssocArray<QueryArg>):NativeAssocArray<QueryArg> {

@@ -30,8 +30,8 @@ typedef MoreFields = {
 	/** The arguments of `wp_insert_post` with those of the fields. */
 	final fill:NativeAssocArray<QueryArg>->NativeAssocArray<QueryArg>;
 
-	/** Write what is no column; whether WordPress holds it. */
-	final store:Int->Bool;
+	/** Write what is no column; null when WordPress holds it, else what `PostFailure.code` says. */
+	final store:Int->Null<String>;
 
 	/** Whether the post, read again, has them. */
 	final held:PostRow->Bool;
