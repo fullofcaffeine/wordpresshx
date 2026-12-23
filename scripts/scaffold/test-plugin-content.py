@@ -1607,10 +1607,12 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
         sorted(failures) == HOSTILE_CHECKS,
         f"the weakened copy passed {sorted(set(HOSTILE_CHECKS) - set(failures))}:\n" + json.dumps(failures, indent=2),
     )
-    # The page would show the quotes of the serialized text unescaped too; it shows nothing because the copy unserialized it.
+    # The copy unserialized the text into an object, so the loader gave the empty default, which the page's helper writes
+    # as "No date". With its protections the plugin showed the text itself for the same meta (failures == {} above). The
+    # failure is only what the page shows, so the text is still stored: it was lost in reading, not in writing.
     for path in ("rest", "php"):
         shown = failures[f"{path}-due-serialized"]
-        require(shown.endswith(brief('<li title=""></li>')), f"the weakened copy did not unserialize the text: {shown}")
+        require(shown == f" shown {brief('<li title=\"No date\">No date</li>')}", f"the weakened copy did not unserialize the text: {shown}")
     return {
         "wordpress": registered["wordpressVersion"],
         "postType": POST_TYPE,

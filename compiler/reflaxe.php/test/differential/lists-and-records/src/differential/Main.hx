@@ -68,6 +68,7 @@ final class Main {
 		Sys.println("grown " + Sharing.grown());
 		Sys.println("looped copy " + Sharing.loopedCopy());
 		Sys.println("numbers " + Sharing.numbers());
+		Sys.println("after a throw " + Sharing.afterThrow());
 		Sys.println("another record " + Sharing.anotherRecord({title: "a", count: 2}));
 		Sys.println("names " + names.length);
 	}
@@ -252,6 +253,18 @@ final class Menu {
 }
 
 final class Sharing {
+	/** A `throw` that only reads a list takes no name from it. */
+	public static function afterThrow():String {
+		final sizes = [3, 4];
+		try {
+			throw new haxe.Exception("n" + sizes.length);
+		} catch (error:haxe.Exception) {
+			sizes.push(5);
+		}
+		sizes.push(6);
+		return sizes.length + " " + sizes[2];
+	}
+
 	/** A copy may change; the list it was made from does not. **/
 	public static function copied(names:Array<String>):String {
 		final own = names.copy();

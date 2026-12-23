@@ -1247,11 +1247,13 @@ class PhpTypedAstLowerer {
 			case TLocal(variable) if (changes(loop.body, variable)):
 				Context.error("reflaxe.php cannot loop over "
 					+ variable.name
-					+ " while the loop changes it, because Haxe goes on with the changed list and PHP with the list as it was; loop over a copy, such as for ("
-					+ loop.variable.name
-					+ " in "
-					+ variable.name
-					+ ".copy())",
+					+ " while the loop changes it, because Haxe goes on with the changed list and PHP with the list as it was; "
+					+ (changesElement(loop.body,
+						variable) ? "a loop does not support pop or a change of an element, so push the new values to another list" : "loop over a copy, such as for ("
+						+ loop.variable.name
+						+ " in "
+						+ variable.name
+						+ ".copy())"),
 					list.pos);
 			case _:
 		}
@@ -1612,6 +1614,21 @@ class PhpTypedAstLowerer {
 		return found;
 	}
 
+	/** Whether `code` changes the list `variable` other than with `push`. **/
+	static function changesElement(code:TypedExpr, variable:TVar):Bool {
+		final list = PhpListSharing.changedList(code);
+		var found = list != null && list.id == variable.id && !isPushCall(code);
+		TypedExprTools.iter(code, child -> found = found || changesElement(child, variable));
+		return found;
+	}
+
+	static function isPushCall(code:TypedExpr):Bool {
+		return switch (code.expr) {
+			case TCall({expr: TField(_, FInstance(_, _, fieldRef))}, _): fieldRef.get().name == "push";
+			case _: false;
+		}
+	}
+
 	static function countReads(code:TypedExpr, variable:TVar):Int {
 		var count = switch (code.expr) {
 			case TLocal(read) if (read.id == variable.id): 1;
@@ -1957,6 +1974,8 @@ class PhpTypedAstLowerer {
 		methodLocalNames.set(name, true);
 	}
 
+	static inline final ONLY_INT_ELEMENTS = "reflaxe.php changes the elements of a list only when it is an Array<Int>; a list of String or records only grows, with push";
+
 	/** Emits one straight-line pop and reduces the exact local array length used by later bounds checks. */
 	function lowerIntArrayPop(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>, allowDirectArrayMutation:Bool):PhpStmt {
 		if (!allowDirectArrayMutation) {
@@ -1968,11 +1987,11 @@ class PhpTypedAstLowerer {
 		final receiver = switch (target.expr) {
 			case TField(value, _): value;
 			case _:
-				Context.error("reflaxe.php Array<Int>.pop requires a compiler-owned non-null Array<Int> local", call.pos);
+				Context.error(ONLY_INT_ELEMENTS, call.pos);
 				return PhpReturnVoid;
 		}
 		return switch (receiver.expr) {
-			case TLocal(variable) if (intArrayLengths.exists(variable.id)):
+			case TLocal(variable) if (PhpHaxeTypes.classify(variable.t) == HaxeIntArray):
 				final length = intArrayLengths.get(variable.id);
 				if (length == null || length <= 0) {
 					Context.error("reflaxe.php Array<Int>.pop requires a compiler-proven non-empty Array<Int> local", call.pos);
@@ -1981,7 +2000,7 @@ class PhpTypedAstLowerer {
 				PhpSemanticCapabilities.requireAdmitted(IntArrayPopDiscarded);
 				mapped(PhpExprStmt(PhpFunctionCall("\\array_pop", [PhpVar(variable.name)])), call, "int-array-pop");
 			case _:
-				Context.error("reflaxe.php Array<Int>.pop requires a compiler-owned non-null Array<Int> local", call.pos);
+				Context.error(ONLY_INT_ELEMENTS, call.pos);
 				PhpReturnVoid;
 		}
 	}
@@ -2074,6 +2093,9 @@ class PhpTypedAstLowerer {
 				PhpSemanticCapabilities.requireAdmitted(PhpHaxeTypes.listElement(variable.t) == null ? RecordLocal : ListLocal);
 				mapped(PhpAssign(PhpVar(variable.name), lowerValueAs(value, variable.t)), assignment, "assign-array");
 			case TArray(base, index):
+				if (PhpHaxeTypes.classify(base.t) != HaxeIntArray) {
+					Context.error(ONLY_INT_ELEMENTS, assignment.pos);
+				}
 				if (!allowDirectArrayMutation) {
 					Context.error("reflaxe.php Array<Int> indexed assignment is admitted only as a direct straight-line statement, not in a branch or a loop",
 						assignment.pos);
@@ -2763,6 +2785,10 @@ class PhpTypedAstLowerer {
 			return equality(equal ? "===" : "!==", lowerBoolValue(left), lowerBoolValue(right));
 		}
 		if (arrayDoc(left.t) != null || arrayDoc(right.t) != null) {
+			if (isNullLiteral(left) || isNullLiteral(right)) {
+				Context.error("reflaxe.php does not compare a list or a record with null, because it is never null there; for a list without elements, write names.length == 0",
+					expression.pos);
+			}
 			Context.error("reflaxe.php does not compare lists or records, because Haxe asks whether both are one object, and PHP whether they hold the same; compare a field or the length instead, such as names.length == 0",
 				expression.pos);
 		}

@@ -111,8 +111,8 @@ class PhpListSharing {
 			case TWhile(condition, body, checkedFirst):
 				return afterLoop(condition, body, checkedFirst, own);
 			case TTry(body, catches):
-				// The body may have stopped anywhere, so a handler has only the lists that it does not name.
-				final atThrow = without(own, listsIn(body));
+				// The body may have stopped anywhere, so a handler has only the lists that no part of it can take away.
+				final atThrow = without(own, givenIn(body));
 				var result = after(body, own);
 				for (handler in catches) {
 					result = both(result, after(handler.expr, atThrow));
@@ -169,6 +169,18 @@ class PhpListSharing {
 			result.set(variable.id, true);
 		}
 		return result;
+	}
+
+	/** Every list local that some part of `code` gives another value or another name. **/
+	static function givenIn(code:TypedExpr):Array<TVar> {
+		var found = switch (code.expr) {
+			case TVar(variable, value) if (value != null && isList(variable.t)): aliases(value).concat([variable]);
+			case TBinop(OpAssign, target, value) if (isList(target.t) && localOf(target) != null): aliases(value).concat([localOf(target)]);
+			case TFunction(functionData): listsIn(functionData.expr);
+			case _: [];
+		}
+		TypedExprTools.iter(code, child -> found = found.concat(givenIn(child)));
+		return found;
 	}
 
 	/** Whether a value is a list that surely has no name yet. **/

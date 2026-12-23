@@ -3,6 +3,20 @@
 declare(strict_types=1);
 
 class Hx_12_differential_7_Sharing {
+	public static function afterThrow(): string {
+		$sizes = array(
+			3,
+			4,
+		);
+		try {
+			throw new \RuntimeException( 'n' . \count( $sizes ) );
+		} catch ( \RuntimeException $error ) {
+			$sizes[] = 5;
+		}
+		$sizes[] = 6;
+		return \count( $sizes ) . ' ' . $sizes[2];
+	}
+
 	/**
 	 * Takes each record parameter as an array of its fields.
 	 *
