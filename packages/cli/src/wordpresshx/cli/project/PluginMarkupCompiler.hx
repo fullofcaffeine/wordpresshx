@@ -573,9 +573,7 @@ class PluginMarkupCompiler {
 				final transcript = CompilerOutput.transcript(context, errors.join("\n"));
 				final positioned = CompilerOutput.errors(paths, Std.string(result.stderr), Path.join(sdk, "packages/hxx"));
 				throw new CliFailure("WPHX2002", transcript.length == 0 ? "markup package typing failed" : transcript, 6, "haxe-typing-and-plan",
-					markupDirectory, [
-						"Fix the reported Haxe source error; code in the markup package must be code reflaxe.php compiles."
-					], null, positioned, paths);
+					markupDirectory, [CompilerOutput.markupFix(transcript)], null, positioned, paths);
 			}
 			final compilation:PluginMarkupCompilation = {packageName: packageName, namespace: namespace, files: readGraph(context, graphRoot, namespace)};
 			for (method in required) {

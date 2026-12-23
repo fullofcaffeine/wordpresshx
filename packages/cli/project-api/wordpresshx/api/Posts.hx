@@ -10,9 +10,7 @@ import haxe.macro.Expr;
 	`find` and `list` take the post type they read: a post type class that
 	`postTypes` of `WordPress.plugin` declares, such as `Task`, or `Post` or
 	`Page`. For a post type class they return `PostOf<Task>`, with the post
-	meta read into an instance of the class. `get` and `query` are the older
-	reads of blog posts and pages, whose post type is a value (`PostType`),
-	not a class.
+	meta read into an instance of the class.
 
 	`storedContent` and `renderedContent` read the content of one post, which
 	no other read returns.
@@ -22,16 +20,15 @@ import haxe.macro.Expr;
 	`read_post` capability check, as the core REST posts endpoint decides for
 	one post. So a public route cannot show a draft or a private post to a
 	visitor. (For a list, core REST refuses a non-published status to a user
-	without `edit_posts`; `query` and `list` return such a user the posts
+	without `edit_posts`; `list` returns such a user the posts
 	they may read, which for a visitor is none.) In a cron job or a WP-CLI command the
 	current user is usually nobody (user 0), so there only published posts
 	are returned; `findWithoutPermissionCheck` and
 	`listWithoutPermissionCheck` are for that code. A password-protected
 	post returns its title and slug, as core REST does.
 
-	`get` and `query` return only the post types in `PostType`, `find` and
-	`list` only the post type they name, and all of them only the statuses in
-	`PostStatus`. Attachments, revisions, menu items, reusable blocks,
+	`find` and `list` return only the post type they name, and only the
+	statuses in `PostStatus`. Attachments, revisions, menu items, reusable blocks,
 	templates, other plugins' post types, and trashed or auto-draft posts
 	never are.
 
@@ -42,40 +39,8 @@ import haxe.macro.Expr;
 	(`load:`), as a parameter.
 **/
 final class Posts {
-	/** The most posts one query returns, as for WordPress's REST `per_page`. */
-	public static inline final MAX_LIMIT = 100;
-
-	/** The number of posts a query returns when it does not set `limit`. */
-	public static inline final DEFAULT_LIMIT = 10;
-
-	/**
-		The newest posts of one type and status, newest first, at most
-		`limit` of them. Every field of `query` is optional: `Posts.query()`
-		reads the 10 newest published blog posts.
-
-		For a status other than `Publish`, WordPress returns only posts that
-		the current user may read (WP_Query's `perm`), so `limit` counts
-		those. A filter can still remove posts afterwards, so the result can
-		be shorter than `limit`.
-
-		On PHP this is WordPress's `get_posts` with its documented defaults:
-		sticky posts are not moved to the front, and the `posts_*` SQL filters
-		do not run. Plugins that add a language or another condition through
-		those filters, such as multilingual plugins, therefore do not narrow
-		the result. The `pre_get_posts` action and the `posts_pre_query`
-		filter still run.
-	**/
-	public static function query(?query:PostQuery):Array<Post> {
-		final type = query == null || query.type == null ? PostType.Post : query.type;
-		final status = query == null || query.status == null ? PostStatus.Publish : query.status;
-		final requested = query == null || query.limit == null ? DEFAULT_LIMIT : query.limit;
-		final limit = requested < 1 ? 1 : requested > MAX_LIMIT ? MAX_LIMIT : requested;
-		#if php
-		return wordpresshx.api._php.PhpPosts.query(type, status, limit);
-		#else
-		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
-		#end
-	}
+	/** The most posts that one page of a list holds, as for WordPress's REST `per_page`. */
+	public static inline final MAX_PER_PAGE = 100;
 
 	/**
 		The post of one post type with this id, slug or post meta value:
@@ -93,7 +58,7 @@ final class Posts {
 		It is null when there is no such post, when it has another post type,
 		when its status is not in `PostStatus`, when its status is not
 		`Publish` and the current user may not read it (`read_post`), or when
-		`id` is not positive, as for `get`.
+		`id` is not positive.
 
 		By `slug` or by one field of `meta`, it is the oldest such post that
 		the user may read, whatever its status, not only a published one.
@@ -147,10 +112,10 @@ final class Posts {
 	}
 
 	/**
-		One page of the posts of one post type, with how many match in all:
+		The posts of one post type, or one page of them:
 
 		```haxe
-		final found = Posts.list(Task, {
+		final tasks = Posts.list(Task, {
 			status: Publish,                         // the default
 			perPage: 20, page: 2,                     // 10 and 1 by default
 			orderBy: Title, order: Asc,               // Date and Desc by default
@@ -158,12 +123,15 @@ final class Posts {
 			term: {taxonomy: Topic, slug: query.topic}, // a null slug: no topic filter
 			meta: {done: query.done}                  // one post meta field; null: no meta filter
 		});
-		found.posts; found.total; found.pages;
 		```
 
+		The `length` of the result is the number of posts on this page, at
+		most `perPage`. `listWithTotal` takes the same options and also gives
+		the number of all the posts that match, for page links.
+
 		The post type is a post type class or `Post` or `Page`, as for
-		`find`; the result is a `PostList<PostOf<Task>>`, or a
-		`PostList<Post>`. Every option is optional (`PostListOptions` lists
+		`find`; the result is an `Array<PostOf<Task>>`, or an
+		`Array<Post>`. Every option is optional (`PostListOptions` lists
 		the common ones), and a null value is the same as leaving it out.
 		`term` filters by one term of a taxonomy class that `taxonomies`
 		declares for this post type, by its slug; WordPress includes the
@@ -177,16 +145,13 @@ final class Posts {
 		key matches when any of them does.
 
 		It runs one `WP_Query` with WordPress's filters: `pre_get_posts` and
-		the `posts_*` SQL filters, such as a multilingual plugin's, which
-		`query` suppresses as `get_posts` does. The posts that the current
+		the `posts_*` SQL filters, such as a multilingual plugin's. The posts that the current
 		user may not read, those of
 		another type and those with another status are left out afterwards,
-		as for `find`; they still count in `total`. A status other than
-		`Publish` passes WP_Query's `perm`, so the database counts only the
-		posts the user may read. A page past the last has no posts and the
-		total of all of them, as the core REST API counts it. `pages` divides
-		`total` by the page size WordPress used, which a `pre_get_posts`
-		action can change.
+		as for `find`, so a page can have fewer posts than `perPage` and not be
+		the last one. A status other than
+		`Publish` passes WP_Query's `perm`, so the database finds only the
+		posts the user may read.
 
 		Before `init`, and for a visitor's list of another status than
 		`Publish`, the result is empty without a query; the CLI README says
@@ -197,21 +162,40 @@ final class Posts {
 	}
 
 	/**
+		`list`, with how many posts match on all the pages together:
+
+		```haxe
+		final found = Posts.listWithTotal(Task, {perPage: 20, page: query.page});
+		found.posts; found.total; found.pages;
+		```
+
+		To count them, the database goes through every post that matches, and
+		WordPress runs one more query, or two for a page past the last. So use
+		`list` when the code shows no total and no page links. A post that `list` leaves out
+		still counts in `total`. A page past the last has no posts and the
+		total of all of them, as the core REST API counts it. `pages` divides
+		`total` by the page size WordPress used, which a `pre_get_posts`
+		action can change.
+	**/
+	public static macro function listWithTotal(?postType:Expr, ?options:Expr):Expr {
+		return wordpresshx._internal.TypedReadMacros.list(postType, options, true, true);
+	}
+
+	/**
 		`list` without asking whether the current user may read the posts, as
 		`findWithoutPermissionCheck`: for a cron job that publishes, trashes
 		or deletes posts that are not public.
 
 		```haxe
-		for (item in Posts.listWithoutPermissionCheck(Item, {status: Draft, perPage: 100}).posts) { ... }
+		for (item in Posts.listWithoutPermissionCheck(Item, {status: Draft, perPage: 100})) { ... }
 		```
 
 		`status` must be written here, so that nobody gets drafts by leaving
 		something out; a value that is null when the code runs reads
 		`Publish`. The other options are those of `list`. A post of another
-		status is left out, whatever another plugin did to the query, but
-		counts in `total`. A status is no owner: `Draft` gives everybody's
+		status is left out, whatever another plugin did to the query. A status is no owner: `Draft` gives everybody's
 		drafts, also the unfinished text of a contributor. The SQL
-		filters of other plugins do not run, as for `query`. The newest posts
+		filters of other plugins do not run. The newest posts
 		come first; `order: Asc` gives the oldest. When the loop changes the
 		status or deletes the posts, read page 1 again instead of page 2.
 	**/
@@ -512,20 +496,14 @@ final class Posts {
 		return wordpresshx._internal.TypedWriteMacros.remove("deletePermanently", post, false);
 	}
 
-	/**
-		The post or page with this id. It is null when there is none, when
-		its type is not in `PostType` or its status not in `PostStatus`, when
-		its status is not `Publish` and the current user may not read it, or
-		when `id` is not positive.
-	**/
-	public static function get(id:Int):Null<Post> {
-		if (id < 1) {
-			return null;
-		}
-		#if php
-		return wordpresshx.api._php.PhpPosts.get(id);
-		#else
-		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
-		#end
+	/* The reads before `find` and `list`: a call is a compile error that shows the new form. */
+	@:noCompletion
+	public static macro function get(arguments:Array<Expr>):Expr {
+		return wordpresshx._internal.TypedReadMacros.removedGet(arguments);
+	}
+
+	@:noCompletion
+	public static macro function query(arguments:Array<Expr>):Expr {
+		return wordpresshx._internal.TypedReadMacros.removedQuery(arguments);
 	}
 }

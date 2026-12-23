@@ -10233,6 +10233,9 @@ final class WordPress {
 	/** The type of `Posts.renderedContent`: text in a route's answer and in a loader's result. */
 	static inline final RENDERED_CONTENT = "wordpresshx.api.RenderedContent";
 
+	/** A post's date: its text in UTC, in a route's answer and in a loader's result. */
+	static inline final POST_DATE = "wordpresshx.api.PostDate";
+
 	/** Where a loader's result, which `loaderValue` accepted, holds a `RenderedContent`: the names of the fields that lead to each. */
 	static function renderedPlaces(type:Type, place = "."):Array<String> {
 		return switch Context.follow(type) {
@@ -10332,7 +10335,7 @@ final class WordPress {
 					case _:
 						ResponseIntEnum(enumConstants(enumType, constantInt, subject, position));
 				}
-			case TAbstract(_.get() => {module: RENDERED_CONTENT}, []) if (!body):
+			case TAbstract(_.get() => {module: RENDERED_CONTENT | POST_DATE}, []) if (!body):
 				ResponseValue(HookString);
 			case TInst(reference, [item]) if (reference.get().pack.length == 0 && reference.get().name == "Array"):
 				ResponseList(responseType(item, role, handler, place == null ? "response item" : place + " item", position, body, null, stack));
@@ -10391,7 +10394,7 @@ final class WordPress {
 		with messages about markup. The result comes from the private runtime,
 		which stock Haxe compiles, where an unchecked conversion can turn any
 		String into any abstract over String. So no abstract other than an
-		enum abstract and `RenderedContent`, which markup filters where it
+		enum abstract, `PostDate` and `RenderedContent`, which markup filters where it
 		writes it, may be in it: markup trusts `ServerMarkup` as escaped
 		HTML and `ValidatedUrl` as a checked URL, and would trust a loader's
 		value just as much. Untrusted text, such as a post title, reaches
@@ -10464,8 +10467,8 @@ final class WordPress {
 					case _:
 						ResponseIntEnum(enumConstants(enumType, constantInt, subject, position));
 				}
-			// Safe from any loader: server HXX writes it through wp_kses_post.
-			case TAbstract(_.get() => {module: RENDERED_CONTENT}, []):
+			// Safe from any loader: server HXX writes rendered content through wp_kses_post, and takes no date as text.
+			case TAbstract(_.get() => {module: RENDERED_CONTENT | POST_DATE}, []):
 				ResponseValue(HookString);
 			case TAbstract(reference, _) if (!reference.get().meta.has(":coreType")):
 				final abstractType = reference.get();
@@ -11511,7 +11514,7 @@ final class WordPress {
 		uses the API correctly, so the message names it and its API use instead
 		of blaming it. Project code is the code below `reflaxe_php_source_root`.
 		Only expressions that name an API class count: a type annotation alone,
-		or an inlined constant such as `Posts.MAX_LIMIT`, does not (reflaxe.php
+		or an inlined constant such as `Posts.MAX_PER_PAGE`, does not (reflaxe.php
 		refuses a record parameter on its own).
 
 		`wphx` passes this macro after `reflaxe.php.compiler.CompilerInit.Start()`.
@@ -11554,6 +11557,14 @@ final class WordPress {
 		});
 	}
 
+	static function isPostDate(type:Type):Bool {
+		return switch Context.follow(type) {
+			case TAbstract(_.get() => {module: POST_DATE}, _): true;
+			case TAbstract(_.get() => {pack: [], name: "Null"}, [inner]): isPostDate(inner);
+			case _: false;
+		};
+	}
+
 	static function classBodies(owner:ClassType):Array<TypedExpr> {
 		final fields = owner.fields.get().concat(owner.statics.get());
 		if (owner.constructor != null) {
@@ -11580,6 +11591,13 @@ final class WordPress {
 	/** The class that the writes of `Posts` expand to a call of. */
 	static inline final API_WRITES = "wordpresshx.api._internal.TypedWrites";
 
+	/** The class that the reads of `Posts` expand to a call of; an author wrote `Posts`. */
+	static inline final API_READS = "wordpresshx.api._internal.TypedReads";
+
+	static function writtenApi(path:String):String {
+		return path == API_READS ? "wordpresshx.api.Posts" : path;
+	}
+
 	static function isApiPath(path:String):Bool {
 		return StringTools.startsWith(path, "wordpresshx.api.");
 	}
@@ -11600,9 +11618,9 @@ final class WordPress {
 				PluginErrors.ApiInMarkup.fatal("`"
 					+ ownerPath
 					+ "` uses `"
-					+ usedPath
+					+ writtenApi(usedPath)
 					+ "`, which reads WordPress, but code in the markup package only renders the values it is given",
-					usedPath, expression.pos);
+					writtenApi(usedPath), expression.pos);
 			}
 			if (project.exists(usedPath) && !StringTools.startsWith(usedPath, markupPackage + ".")) {
 				final use = apiUse(usedPath, project, reached);
@@ -11625,7 +11643,7 @@ final class WordPress {
 						+ "` uses `"
 						+ usedPath
 						+ "`, which uses `"
-						+ use.api
+						+ writtenApi(use.api)
 						+ "` at line "
 						+ location.range.start.line
 						+ " of `"
@@ -11634,6 +11652,12 @@ final class WordPress {
 						usedPath, expression.pos);
 				}
 			}
+		}
+		switch expression.expr {
+			// In other code, the operators of `PostDate` refuse this; reflaxe.php compiles it without them.
+			case TBinop(OpAdd | OpAssignOp(OpAdd), left, right) if (isPostDate(left.t) || isPostDate(right.t)):
+				PluginErrors.DateInMarkupText.fatal("`" + ownerPath + "` has a `PostDate` in a text, which would show the date in UTC", expression.pos);
+			case _:
 		}
 		TypedExprTools.iter(expression, inner -> rejectApiUse(markupPackage, ownerPath, inner, project, reached));
 	}

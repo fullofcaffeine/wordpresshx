@@ -5,6 +5,7 @@ post type and WordPress's own categories and tags, and restores posts from the t
 that only the write itself does. Every expected value is written by hand and read back through core's REST API:
 
 - all fields at once, the status and both dates of a post on a site that is six hours behind UTC, and each field alone;
+- the date of a published, a scheduled and an undated draft post, read and written back in three time zones;
 - the writes of REFUSED, each with its reason, after which nothing in the database has changed; each of them goes through on
   a copy of the plugin without the check that stops it.
 """
@@ -32,6 +33,7 @@ final class Site {
 		],
 		routes: [
 			Rest.post("/notices/{id}", Public, Notices.save),
+			Rest.post("/dates/{id}", Public, Dates.keep),
 			Rest.post("/news/{id}", Public, News.publish)
 		]
 	});
@@ -73,7 +75,7 @@ typedef Answer = {
 	final result:String;
 	final id:Int;
 	final status:String;
-	final dateGmt:String;
+	final date:PostDate;
 }
 
 /** Writes of notices for the user who sends the request, or for nobody. */
@@ -99,7 +101,7 @@ final class Notices {
 			title: "",
 			slug: "",
 			link: "",
-			dateGmt: "",
+			date: PostDate.none(),
 			meta: {}
 		};
 		return updated(switch body.act {
@@ -161,7 +163,7 @@ final class Notices {
 			result: result,
 			id: notice.id,
 			status: notice.status == null ? "none" : notice.status.toString(),
-			dateGmt: notice.dateGmt
+			date: notice.date
 		};
 	}
 
@@ -170,7 +172,7 @@ final class Notices {
 			result: result,
 			id: 0,
 			status: "",
-			dateGmt: ""
+			date: PostDate.none()
 		};
 	}
 }
@@ -179,6 +181,7 @@ final class Notices {
 NEWS_SOURCE = """package notice.board;
 
 import wordpresshx.api.Post;
+import wordpresshx.api.PostDate;
 import wordpresshx.api.Posts;
 
 typedef NewsChange = {
@@ -213,7 +216,7 @@ final class News {
 			title: "",
 			slug: "",
 			link: "",
-			dateGmt: ""
+			date: PostDate.none()
 		};
 		return switch Posts.update(post, {title: body.title, terms: {taxonomy: Category, slugs: body.categories}}) {
 			case Updated(_): {result: "updated", id: id};
@@ -224,7 +227,53 @@ final class News {
 }
 """
 
-SOURCES = {"Site.hx": SITE, "Notice.hx": NOTICE_SOURCE, "Notices.hx": NOTICES_SOURCE, "News.hx": NEWS_SOURCE}
+DATES_SOURCE = """package notice.board;
+
+import wordpresshx.api.PostDate;
+import wordpresshx.api.PostUpdate;
+import wordpresshx.api.Posts;
+
+typedef Keep = {
+	final act:String;
+	final ?to:Int;
+}
+
+typedef Dated = {
+	final result:String;
+	final date:PostDate;
+	final site:String;
+	final shown:String;
+	final ahead:Bool;
+}
+
+/** Reads the date of a notice, and writes it back without a change, as a plugin that edits something else does. */
+final class Dates {
+	/** `same` writes the date as it is, `form` as a `datetime-local` field sends it, and `copy` to the notice `to`. */
+	public static function keep(id:Int, body:Keep):Dated {
+		final notice = Posts.findWithoutPermissionCheck(Notice, id);
+		final field = notice.date.siteText();
+		final written = switch body.act {
+			case "same": Posts.updateWithoutPermissionCheck(notice, {title: notice.title, date: notice.date});
+			case "form": Posts.updateWithoutPermissionCheck(notice, {title: notice.title, date: PostDate.site(field)});
+			case "copy": Posts.updateWithoutPermissionCheck(Posts.findWithoutPermissionCheck(Notice, body.to), {date: notice.date});
+			case _: Updated(notice);
+		};
+		return {
+			result: switch written {
+				case Updated(_): "updated";
+				case Refused(reason): Std.string(reason);
+				case Failed(failure): failure.code;
+			},
+			date: notice.date,
+			site: field,
+			shown: notice.date.formatDate() + ", " + notice.date.formatTime() + ", " + notice.date.formatDate("D e"),
+			ahead: notice.date > PostDate.at(Date.now())
+		};
+	}
+}
+"""
+
+SOURCES = {"Dates.hx": DATES_SOURCE, "Site.hx": SITE, "Notice.hx": NOTICE_SOURCE, "Notices.hx": NOTICES_SOURCE, "News.hx": NEWS_SOURCE}
 
 # Test harness only: what another plugin can make of the post type or of a user's rights, for a request that asks for it.
 MU_PLUGIN = """<?php
@@ -241,10 +290,39 @@ switch ( $_SERVER['HTTP_X_LANE'] ?? '' ) {
 	case 'no-private':
 		add_filter( 'user_has_cap', static fn( $has ) => array( 'edit_private_posts' => false ) + $has );
 		break;
+	case 'missed':
+		// The time of a scheduled post passed and no cron job ran.
+		add_action( 'rest_api_init', static function () {
+			global $wpdb;
+			$wpdb->update( $wpdb->posts, array( 'post_date' => '2026-01-05 09:00:00', 'post_date_gmt' => '2026-01-05 15:00:00' ), array( 'post_title' => 'Missed' ) );
+			wp_cache_flush();
+		} );
+		break;
 	case 'media-trash':
 		add_filter( 'rest_attachment_trashable', '__return_true' );
 		break;
 }
+"""
+
+# The site's clock of one request, such as `zone:America/New_York` or `zone:5.5`, with a French July; and what the database
+# holds, where core's REST API converts or fills in.
+MU_PLUGIN += """
+if ( str_starts_with( $_SERVER['HTTP_X_LANE'] ?? '', 'zone:' ) ) {
+	$zone = substr( $_SERVER['HTTP_X_LANE'], 5 );
+	add_filter( 'pre_option_timezone_string', static fn() => is_numeric( $zone ) ? '' : $zone );
+	add_filter( 'pre_option_gmt_offset', static fn() => is_numeric( $zone ) ? $zone : false );
+	add_action( 'init', static function () {
+		$GLOBALS['wp_locale']->month['07'] = 'juillet';
+	} );
+}
+add_action( 'rest_api_init', static fn() => register_rest_route( 'lane/v1', '/columns', array(
+	'methods'             => 'GET',
+	'permission_callback' => '__return_true',
+	'callback'            => static function () {
+		global $wpdb;
+		return $wpdb->get_results( "SELECT ID, post_status, post_date, post_date_gmt FROM $wpdb->posts WHERE post_type = 'notice_board_notice'" );
+	},
+) ) );
 """
 
 DATE, AUTHOR, PARENT, IMAGE, WRITES = (f"Php{name}.php" for name in ("DateField", "AuthorField", "ParentField", "ImageField", "TypedWrites"))
@@ -291,7 +369,7 @@ REFUSED = (
     ),
     (
         "a text that is no date",
-        (DATE, r"\$this->date === null", "false"),
+        (DATE, r"!PostDate_Impl_::isSet\(\$this->date\)", "false"),
         (
             ("editor", "draft", {"title": "Dated", "date": "2026-02-30T09:00"}, "", "InvalidDate", "failed"),
             ("editor", "draft", {"title": "Dated", "date": "next week"}, "", "InvalidDate", "failed"),
@@ -319,11 +397,17 @@ REFUSED = (
     (
         "a post that is published with a stored date ahead",
         # WordPress keeps the date, and schedules the post.
-        (WRITES, r"PhpTypedWrites::ahead\(\$before\)", "false"),
+        (WRITES, r"&& PhpTypedWrites::ahead\(\$before\)", "&& false"),
         (
             ("editor", "dated", {"title": "Out", "status": "publish"}, "", "DateAhead", "failed"),
             ("editor", "waiting", {"title": "Out", "status": "publish"}, "", "DateAhead", "failed"),
         ),
+    ),
+    (
+        "a scheduled post whose stored date has come",
+        # WordPress publishes the post, which is not what was asked.
+        (WRITES, r"!PhpTypedWrites::ahead\(\$before\)", "false"),
+        (("editor", "missed", {"title": "Missed", "status": "future"}, "missed", "DatePassed", "failed"),),
     ),
     (
         "a parent on a type without parents",
@@ -401,6 +485,25 @@ REFUSED = (
     ),
 )
 
+# Posts whose date is written back: the site's clock, the status, and the date in the database, on the site's clock and in
+# UTC; then the date in UTC that a form gives it, which has the same text for both hours 1:30 of the night in autumn; and
+# what the plugin shows.
+NEW_YORK, INDIA, UTC = "zone:America/New_York", "zone:5.5", "zone:UTC"
+ZONES = (
+    # In spring, 02:30 is no time in New York; here it is one in UTC.
+    (NEW_YORK, "publish", "2026-03-07 21:30:00", "2026-03-08 02:30:00", None, "March 7, 2026, 9:30 pm, Sat America/New_York"),
+    (NEW_YORK, "publish", "2026-03-08 03:00:00", "2026-03-08 07:00:00", None, "March 8, 2026, 3:00 am, Sun America/New_York"),
+    (NEW_YORK, "publish", "2025-11-02 01:30:00", "2025-11-02 05:30:00", None, "November 2, 2025, 1:30 am, Sun America/New_York"),
+    (NEW_YORK, "publish", "2025-11-02 01:30:15", "2025-11-02 06:30:15", "2025-11-02 05:30:15", "November 2, 2025, 1:30 am, Sun America/New_York"),
+    (NEW_YORK, "future", "2037-07-04 09:00:00", "2037-07-04 13:00:00", None, "juillet 4, 2037, 9:00 am, Sat America/New_York"),
+    (NEW_YORK, "future", "2037-12-01 09:00:00", "2037-12-01 14:00:00", None, "December 1, 2037, 9:00 am, Tue America/New_York"),
+    (INDIA, "publish", "2026-01-05 09:00:07", "2026-01-05 03:30:07", None, "January 5, 2026, 9:00 am, Mon +05:30"),
+    (INDIA, "future", "2037-07-05 02:00:00", "2037-07-04 20:30:00", None, "juillet 5, 2037, 2:00 am, Sun +05:30"),
+    (UTC, "publish", "2026-01-05 09:00:00", "2026-01-05 09:00:00", None, "January 5, 2026, 9:00 am, Mon UTC"),
+    (UTC, "future", "2037-07-04 13:00:00", "2037-07-04 13:00:00", None, "juillet 4, 2037, 1:00 pm, Sat UTC"),
+)
+ZEROS = "0000-00-00 00:00:00"
+
 # A 1 by 1 PNG, and a file that has no picture.
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
 TEXT_FILE = b"Just a text, which WordPress has no picture of.\n"
@@ -461,6 +564,7 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
     }
     posts["dated"] = made(core, {"title": "Dated", "status": "draft", "date": "2037-01-05T09:00:00"})
     posts["waiting"] = made(core, {"title": "Waiting", "status": "future", "date": "2037-01-05T09:00:00"})
+    posts["missed"] = made(core, {"title": "Missed", "status": "future", "date": "2037-01-05T09:00:00"})
     posts["below"] = made(core, {"title": "Below", "status": "publish", "parent": posts["published"]})
     posts["lowest"] = made(core, {"title": "Lowest", "status": "draft", "parent": posts["below"]})
     posts["image"] = upload("notice.png", "image/png", PNG)
@@ -479,7 +583,7 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
     }  # fmt: skip
     new = ask("administrator", "notices/0", everything)
     posts["scheduled"] = new.pop("id")
-    same(new, {"result": "created", "status": "future", "dateGmt": "2037-01-05T15:00:00"}, "the answer for a post with every field")
+    same(new, {"result": "created", "status": "future", "date": "2037-01-05T15:00:00Z"}, "the answer for a post with every field")
     fields = ("status", "date", "date_gmt", "author", "parent", "featured_media", "excerpt")
     same(
         stored(posts["scheduled"], *fields),
@@ -510,8 +614,8 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
         same(ask("editor", "notices/0", {"title": date, "status": state, "date": date})["status"], state, f"a post with the date {date}")
 
     # A draft keeps the date that it is given, and has none before; a contributor writes what needs no other right.
-    same(ask("editor", f"notices/{posts['lowest']}", {"date": "2037-03-01T08:00"})["dateGmt"], "2037-03-01T14:00:00", "the date of a draft")
-    same(ask("editor", f"notices/{posts['lowest']}", {"title": "Lowest still"})["dateGmt"], "2037-03-01T14:00:00", "the date of a draft after a save")
+    same(ask("editor", f"notices/{posts['lowest']}", {"date": "2037-03-01T08:00"})["date"], "2037-03-01T14:00:00Z", "the date of a draft")
+    same(ask("editor", f"notices/{posts['lowest']}", {"title": "Lowest still"})["date"], "2037-03-01T14:00:00Z", "the date of a draft after a save")
     own = {"title": "Mine", "excerpt": EXCERPT, "author": ids["writer"], "parent": posts["published"], "image": posts["image"]}
     mine = ask("writer", "notices/0", own)
     same((mine["result"], mine["status"]), ("created", "draft"), "a contributor's notice")
@@ -555,6 +659,60 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
     same(ask(None, f"notices/{posts['gone too']}", {"act": "restore unchecked"})["status"], "draft", "a notice restored for nobody")
     same(rest(base_url, "DELETE", f"{core}/{posts['gone too']}", admin)[0], 200, "moving a notice to the trash again")
 
+    def columns(post: int) -> tuple[str, str, str]:
+        status, rows = rest(base_url, "GET", "/lane/v1/columns", None)
+        require(status == 200, f"the columns answered {status}: {rows!r}")
+        return next((row["post_status"], row["post_date"], row["post_date_gmt"]) for row in rows if int(row["ID"]) == post)
+
+    def keep(post: int, act: str, lane: str, **more: int) -> dict[str, object]:
+        return ask(None, f"dates/{post}", {"act": act, **more}, lane)
+
+    # A date that is read and written back stays, also in the database.
+    for lane, state, local, gmt, formed, shown_date in ZONES:
+        status, new = rest(base_url, "POST", core, admin, {"title": "Kept", "status": state, "date_gmt": gmt.replace(" ", "T")}, lane)
+        same((status, columns(new["id"])), (201, (state, local, gmt)), f"the post of {gmt} in {lane}")
+        site_text = local.replace(" ", "T").removesuffix(":00")
+        answer = {"result": "updated", "date": gmt.replace(" ", "T") + "Z", "site": site_text, "shown": shown_date, "ahead": state == "future"}
+        same(keep(new["id"], "same", lane), answer, f"the date of {gmt} in {lane}")
+        same(columns(new["id"]), (state, local, gmt), f"{gmt} in {lane}, written back")
+        same(keep(new["id"], "form", lane), answer, f"the date of {gmt} in {lane} from a form")
+        same(columns(new["id"]), (state, local, formed or gmt), f"{gmt} in {lane}, written back from a form")
+
+    # A draft without a date has none, and gets none from its own date, an empty field or another such draft.
+    undated = {"result": "updated", "date": "", "site": "", "shown": ", , ", "ahead": False}
+    for lane in (NEW_YORK, INDIA, UTC):
+        same(keep(posts["draft"], "same", lane), undated, f"the date of a draft in {lane}")
+        same(keep(posts["draft"], "form", lane), {**undated, "result": "InvalidDate"}, f"the empty date of a form in {lane}")
+        same((columns(posts["draft"])[0], columns(posts["draft"])[2]), ("draft", ZEROS), f"a draft in {lane}, written back")
+    dated = columns(posts["dated"])
+    same(keep(posts["draft"], "copy", "", to=posts["dated"])["result"], "updated", "no date copied to a draft")
+    same(columns(posts["dated"]), dated, "a draft after no date was copied to it")
+    same(keep(posts["dated"], "copy", "", to=posts["lowest"])["result"], "updated", "a date copied to another draft")
+    same(columns(posts["lowest"]), dated, "a draft after a date was copied to it")
+
+    # A post keeps its own local date when the site has moved to another zone, and its author may write the date that it has.
+    def moved_away() -> tuple[str, str, str]:
+        same(keep(posts["dated"], "same", INDIA)["result"], "updated", "a date written back in another zone")
+        return columns(posts["dated"])
+
+    same(moved_away(), dated, "a date after the site moved to another zone")
+    same(without(site, plugin, scratch, DATE, r"if \(!\$this->kept\)", "if (true)", 1, moved_away)[1], "2037-01-05 20:30:00", "without the date that stays, the local date")
+
+    # The same on copies of the plugin with what it did before: a draft's date is that of its last save, and a text in UTC
+    # is taken for one on the site's clock.
+    def written_back(post: int, act: str) -> str:
+        keep(post, act, "")
+        return columns(post)[2]
+
+    old = made(core, {"title": "Old", "status": "draft"})
+    fixed = without(site, plugin, scratch, "PhpPosts.php", r'\(\$status !== "draft"\) && \(\$status !== "pending"\)', "true", 1, lambda: written_back(old, "same"))
+    require(fixed != ZEROS, "a draft's date of its last save, written back, did not give it a date")
+    kept = made(core, {"title": "Shifted", "status": "future", "date": "2037-01-05T09:00:00"})
+    same(written_back(kept, "form"), "2037-01-05 15:00:00", "a date from a form")
+    text = r'\\get_date_from_gmt\(PhpPostDates::column\(\$date\), "[^"]*"\)'
+    shifted = without(site, plugin, scratch, "PhpPostDates.php", text, "PhpPostDates::column($date)", 1, lambda: written_back(kept, "form"))
+    same(shifted, "2037-01-05 21:00:00", "a date in UTC, taken for one on the site's clock")
+
     def body_of(body: dict[str, object]) -> dict[str, object]:
         known = {**posts, **ids}
         return {name: known[value[1:-1]] if isinstance(value, str) and value.startswith("{") else value for name, value in body.items()}
@@ -562,6 +720,8 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
     def answers(writes) -> list[object]:
         return [ask(user, f"notices/{posts[where] if where else 0}", body_of(body), lane)["result"] for user, where, body, lane, *_ in writes]
 
+    ask("editor", "notices/0", {"act": "none", "date": "none"}, "missed")
+    same(columns(posts["missed"])[2], "2026-01-05 15:00:00", "the date of a scheduled post that WordPress missed")
     before = content()
     for name, _check, writes in REFUSED:
         same(answers(writes), [write[4] for write in writes], f"{name}: the writes")

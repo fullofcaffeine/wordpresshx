@@ -1897,6 +1897,7 @@ own names; the error message fills it in.
 | <a id="wphx7702"></a>`WPHX7702` | Code in the markup package uses `wordpresshx.api`, directly or through other project code, but markup only renders the values it is given. | Call `{api}` in a loader instead, and take what it returns as a parameter of the render function or intro. |
 | <a id="wphx7703"></a>`WPHX7703` | `SettingsPage.url`, `PostTypes.listUrl` or `PostTypes.newUrl` is called outside the markup package, the only code that writes the link it gives into HTML. | Move this `{call}` call into a function of `{markup}`. |
 | <a id="wphx7704"></a>`WPHX7704` | Code in the markup package writes with `Posts`, directly or through other project code, but markup only renders the values it is given. | Move the write out of the code that markup calls, to the action of a form, a write route or a hook callback. |
+| <a id="wphx7705"></a>`WPHX7705` | A text in the markup package has a `PostDate` in it, which would show the visitor the date in UTC. | Let the loader give the markup a text of the date, such as a field `day: post.date.formatDate()` in the record that it returns. |
 | <a id="wphx7801"></a>`WPHX7801` | `keepDataOnUninstall` is not the literal `true` or `false`. | Write `keepDataOnUninstall: true` or `keepDataOnUninstall: false`. |
 | <a id="wphx7802"></a>`WPHX7802` | `keepDataOnUninstall` is set, but the plugin has no settings to keep. | Remove `keepDataOnUninstall`. |
 | <a id="wphx7803"></a>`WPHX7803` | The `onUninstall` callback takes parameters. | Remove the parameters of `{callback}`. |
@@ -1921,6 +1922,7 @@ own names; the error message fills it in.
 | <a id="wphx7922"></a>`WPHX7922` | The `date` of a write is a text or a Haxe `Date`, and not a `PostDate`, which says whose clock it is on. | Write {choice}. |
 | <a id="wphx7923"></a>`WPHX7923` | A write sets the `parent` of a post whose post type is not hierarchical. | Remove `parent`; only a `Page` has one, and a post type with `hierarchical: true` in its `PostTypes.of`. |
 | <a id="wphx7924"></a>`WPHX7924` | A write sets the `featuredImage` of a post whose post type has none. | Remove `featuredImage`, or add `Thumbnail` to the `supports` of `PostTypes.of({class})`. |
+| <a id="wphx7925"></a>`WPHX7925` | `Posts.get` or `Posts.query` is called, which `Posts.find` and `Posts.list` replace. | Write {read}. |
 | <a id="wphx7950"></a>`WPHX7950` | `Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its password. | Remove `{field}`, or write it with a WordPress function that you declare as a Haxe extern. |
 | <a id="wphx7951"></a>`WPHX7951` | A post type or taxonomy class's name has a character other than a letter, or two capitals in a row. | Rename `{class}`, such as to `{name}`. |
 | <a id="wphx7952"></a>`WPHX7952` | The post type name that a post type class gives has more than 20 characters, which WordPress refuses. | Add `name: "{name}"` to the post type, a name of at most 20 characters that starts with a prefix of your own. |
@@ -4637,7 +4639,7 @@ Blocks.dynamicBlock(LatestRecipes, {
 
 final class Kitchen {
     public static function newest(block:LatestRecipes):Array<Post> {
-        return Posts.query({limit: block.count});
+        return Posts.list(Post, {perPage: block.count});
     }
 }
 ```
@@ -5633,8 +5635,8 @@ WordPress.plugin({
 
 // src/task/board/Tasks.hx
 public static function open():Array<TaskRow> {
-    final found = Posts.list(Task, {perPage: 20, orderBy: Title, order: Asc});
-    return [for (task in found.posts) {id: task.id, title: task.title, due: task.meta.due}];
+    final tasks = Posts.list(Task, {perPage: 20, orderBy: Title, order: Asc});
+    return [for (task in tasks) {id: task.id, title: task.title, due: task.meta.due}];
 }
 
 public static function reschedule(form:Reschedule):ActionResult {
@@ -6911,34 +6913,36 @@ typedef LatestPosts = {
 
 // GET /recipe-cards/v1/latest: the site title and the five newest published blog posts.
 public static function latest():LatestPosts {
-    return {site: SiteInfo.name(), posts: Posts.query({limit: 5})}; // type Post and status Publish by default, newest first
+    return {site: SiteInfo.name(), posts: Posts.list(Post, {perPage: 5})}; // published by default, newest first
 }
 
-// GET /recipe-cards/v1/posts/<id>: the post, or 404 when it is null.
+// GET /recipe-cards/v1/posts/<id>: the blog post or the page, or 404 when it is null.
 public static function post(id:Int):Null<Post> {
-    return Posts.get(id);
+    return Posts.find(Post, id) ?? Posts.find(Page, id);
 }
 ```
 
 A route answers a `Post` as a JSON object with its `type` and `status` as
-their WordPress names, such as `{"id":12,"type":"post","status":"publish",
+their WordPress names and its `date` as text in UTC, such as
+`{"id":12,"type":"post","status":"publish",
 "title":"Pancake basics","slug":"pancake-basics",
-"link":"https://example.org/pancake-basics/"}`; see [REST routes](#rest-routes).
+"link":"https://example.org/pancake-basics/","date":"2026-01-05T10:00:00Z"}`; see [REST routes](#rest-routes).
 
 | Function | Returns |
 | --- | --- |
-| `Posts.query(?query:PostQuery)` | `Array<Post>`, newest first. `PostQuery` has optional `type` (`PostType.Post` or `Page`; default `Post`), `status` (`PostStatus.Publish`, `Future`, `Draft`, `Pending` or `Private`; default `Publish`) and `limit` (1 to 100; default 10; a smaller value reads 1 and a larger one 100). |
-| `Posts.get(id:Int)` | `Null<Post>` |
+| `Posts.list(Post, ?options)`, `Posts.list(Page, ?options)` | `Array<Post>`, newest first. The [options](#the-plugins-post-types-postsfind-postslist-and-termsforpost) have a `status` (`Publish`, `Future`, `Draft`, `Pending` or `Private`; default `Publish`), `perPage` (1 to 100; default 10; a smaller value reads 1 and a larger one 100) and others. |
+| `Posts.find(Post, id)`, `Posts.find(Page, id)` | `Null<Post>` |
 | `SiteInfo.name()`, `SiteInfo.description()` | `String`: the site title and the tagline (options `blogname` and `blogdescription`). |
 
 A `Post` has `id:Int`, `type:PostType`, `status:PostStatus`, `title:String`,
-`slug:String` and `link:String` (`get_permalink`). A draft, a pending and a
+`slug:String`, `link:String` (`get_permalink`) and `date:PostDate`
+([dates](#the-date-of-a-post-postdate)). A draft, a pending and a
 scheduled post have the plain link `?p=12`, or `?page_id=12` for a page, which opens only for a user who may
 read the post, and so does a private post for anyone else. In a callback of
 `plugins_loaded` the link is `""`, since WordPress cannot make one before its
 action `setup_theme`. These are compile errors at the argument: a string where a
-`PostType` is expected, a `limit` that is not an `Int`, an unknown query field
-such as `perPage`, and a `String` id. `PostType` and `PostStatus` do not
+post type is expected, a `perPage` that is not an `Int`, an unknown option
+such as `limit`, and a `String` id. `PostType` and `PostStatus` do not
 convert to `String` by themselves, so `post.status == "publised"` is a compile
 error too; compare with `PostStatus.Publish`, and call `toString()` for the
 WordPress name. A REST answer sends them as their WordPress names without
@@ -6950,7 +6954,7 @@ What WordPress may return, and what plugin code gets:
   `publish` is returned only when the current user may read it, by
   `current_user_can('read_post', $id)`. For one post that is what the core
   REST posts endpoint decides. For a list, core refuses a non-published
-  status with a 400 to a user without `edit_posts`; `Posts.query` instead
+  status with a 400 to a user without `edit_posts`; `Posts.list` instead
   returns that user the posts they may read, which for a visitor is none.
   In a cron job or a WP-CLI command the current user is usually user 0, so
   only published posts are returned there; code that must find others has
@@ -6963,10 +6967,10 @@ What WordPress may return, and what plugin code gets:
   and scheduled posts, so another author's post is kept only for a user who
   can edit others' posts, and `readable` for private posts, so another
   author's private post is kept only for a user who can read private posts.
-  The database then returns only posts the user may read, and `limit` counts
+  The database then returns only posts the user may read, and `perPage` counts
   them: an author asking for two drafts gets their own two, not two newer
   drafts by others that the read check would drop. A filter can still remove
-  posts after the query, so a query can return fewer than `limit` posts.
+  posts after the query, so a list can have fewer than `perPage` posts.
 - **Only the types and statuses the API lists.** `get_post()` returns any
   post: attachments, revisions, menu items, reusable blocks, templates,
   custom post types, trashed and auto-draft posts. `Posts` returns null (or
@@ -6981,26 +6985,19 @@ What WordPress may return, and what plugin code gets:
   String-returning filter such as `the_title` is HTML to WordPress. A REST
   route sends it as JSON text, which a browser must escape before it shows
   it.
-- **`get_posts` defaults.** `Posts.query` calls `get_posts` with `post_type`,
-  `post_status`, `numberposts`, `orderby=date`, `order=DESC` and, for a
-  status other than `Publish`, `perm`. It keeps the other defaults of
-  `get_posts`: sticky posts are not moved to the front, and the `posts_*` SQL
-  filters do not run, so multilingual plugins that narrow queries by
-  language through those filters do not narrow these results. The
-  `pre_get_posts` action and the `posts_pre_query` filter still run.
 - **Values of the wrong type never pass.** A filter, the object cache or
   another plugin can make WordPress return a value of another type. A result
-  of `get_posts` that is not an array reads as no posts. An item that is not a
+  of a query that is not an array reads as no posts. An item that is not a
   `WP_Post`, an `ID` that is not a PHP int from 1 to 2147483647, and a type or
   status outside the lists drop the post. A title, slug or option that is not
   a string reads as `""`, the rule that a plugin's own text setting follows;
   so does a property that other code unset, without a PHP warning.
 
-How it is built. The public modules (`Posts`, `Post`, `PostQuery`,
+How it is built. The public modules (`Posts`, `Post`, `PostDate`,
 `PostType`, `PostStatus`, `SiteInfo`) name no PHP type, and each function has
 one signature in every compile; only its body differs by target. The PHP code
 lives in `wordpresshx.api._php`, which only the PHP target compiles. It calls
-`get_posts`, `get_post`, `get_option` and `current_user_can`. Each value they
+`WP_Query`, `get_post`, `get_option` and `current_user_can`. Each value they
 return is an opaque `NativeValue`, and it is narrowed only by a PHP check
 followed by a conversion whose PHP result has the target type: `is_string`
 then `strval`; `is_int` then `intval` and the 32-bit range;
@@ -7026,7 +7023,7 @@ refuses, with a positioned error at the markup code, an expression that
 names a `wordpresshx.api` class, or that names a project class outside the
 package that uses the API; that error names the class and its API use
 instead of blaming it. A type annotation alone, or an inlined constant such
-as `Posts.MAX_LIMIT`, passes this check, so a markup function may take a
+as `Posts.MAX_PER_PAGE`, passes this check, so a markup function may take a
 `Post` or an `Array<Post>` as a parameter: a dynamic block's render function
 or a settings intro gets one from a loader, a private-runtime function that
 calls the API (see [Data from WordPress: loaders](#data-from-wordpress-loaders)).
@@ -7059,10 +7056,8 @@ revision and a post of a custom type. It then checks the answers for a
 visitor, a subscriber, an author, an administrator, and the administrator's
 cookies without a REST nonce, which WordPress treats as a visitor.
 
-Limits: reading only; `Posts.get` and `Posts.query` read posts and pages
-only, with their id, type, status, title, slug, link and date in UTC (no excerpt or
-author); two site options; no users or comments; no offset or
-order options for `Posts.query`; and `wphx dev` with the API is untested.
+Limits: a post has its id, type, status, title, slug, link and date (no excerpt
+or author); two site options; no users or comments; and `wphx dev` with the API is untested.
 The plugin's own post types, their post meta and their terms have the reads
 of the next section.
 
@@ -7078,7 +7073,7 @@ reads with its own type:
 ```haxe
 // GET /task-board/v1/tasks?page=2&topic=kitchen
 public static function open(query:TaskQuery):TaskPage {
-    final found = Posts.list(Task, {
+    final found = Posts.listWithTotal(Task, {
         page: query.page, perPage: 20, orderBy: Title, order: Asc,
         term: {taxonomy: Topic, slug: query.topic},  // a null slug: no topic filter
         meta: {done: false}                          // tasks with no stored `done` too: they read false
@@ -7098,8 +7093,8 @@ which returns records of `String`, `Int` and `Bool` fields:
 typedef TaskRow = {final id:Int; final title:String; final due:String; final link:String;};
 
 public static function openTasks(block:OpenTasksBlock):Array<TaskRow> {
-    final found = Posts.list(Task, {perPage: block.count, meta: {done: false}});
-    return [for (task in found.posts) {id: task.id, title: task.title, due: task.meta.due, link: task.link}];
+    final tasks = Posts.list(Task, {perPage: block.count, meta: {done: false}});
+    return [for (task in tasks) {id: task.id, title: task.title, due: task.meta.due, link: task.link}];
 }
 ```
 
@@ -7149,20 +7144,17 @@ whatever a cast makes of it.
 | `Posts.find(Task, id)` | `Null<PostOf<Task>>` |
 | `Posts.find(Post, id)`, `Posts.find(Page, id)` | `Null<Post>` |
 | `Posts.find(Page, {slug: "about"})`, `Posts.find(Task, {meta: {due: day}})` | the same: the oldest post with this slug or this value of one meta field, of any status, that the user may read |
-| `Posts.list(Task, ?options)` | `PostList<PostOf<Task>>`: `posts`, `total`, `pages` |
-| `Posts.list(Post, ?options)`, `Posts.list(Page, ?options)` | `PostList<Post>` |
+| `Posts.list(Task, ?options)` | `Array<PostOf<Task>>` |
+| `Posts.list(Post, ?options)`, `Posts.list(Page, ?options)` | `Array<Post>` |
+| `Posts.listWithTotal(Task, ?options)`, and of `Post` or `Page` | `PostList<PostOf<Task>>` or `PostList<Post>`: `posts`, `total`, `pages`; [one query more](#the-total-of-a-list) |
 | `Posts.findWithoutPermissionCheck(...)`, `Posts.listWithoutPermissionCheck(Task, {status: Draft})` | the same, [whoever may read the post](#code-without-a-user-an-import) |
 | `Posts.storedContent(post)`, `Posts.renderedContent(post)` | `Null<String>`, `Null<RenderedContent>`: [the content](#the-content-of-a-post-storedcontent-and-renderedcontent) of a `PostOf<Task>` or a `Post` |
 | `Terms.forPost(Topic, post)` | `Null<Array<Term>>`; `post` is a `PostOf<Task>` or a `Post` |
 
 `PostOf<Task>` has `id:Int`, `status:PostStatus`, `title:String` (the raw
 stored title, as for `Post`), `slug:String`, `link:String`
-(`get_permalink`), `dateGmt:String` (core REST's `date_gmt`, such as
-`2026-01-05T10:00:00`; a draft without a date of its own gives its local
-date converted to UTC, as core REST does) and `meta:Task`. A `Term` has
-`id`, `name`, `slug` and `parent` (`0` without one). The rule of the
-module: `find` and `list` take a post type by class; `get` and `query` are
-the older reads, whose post type is a `PostType` value.
+(`get_permalink`), `date:PostDate` ([the next section](#the-date-of-a-post-postdate))
+and `meta:Task`. A `Term` has `id`, `name`, `slug` and `parent` (`0` without one).
 
 A title and a term name are text that WordPress stores as HTML. WordPress
 filters a term name with KSES on every save. It filters a title only when
@@ -7187,14 +7179,14 @@ author saved it, and as `Jo's Fish & Chips` when an editor saved it.
 - **A comparison sees the stored form.** `term.name == "Fish & Chips"` is
   false for that topic. Compare slugs, which hold no character references.
 
-`Posts.list` takes these options, each optional, a null value the same as
+`Posts.list` and `Posts.listWithTotal` take these options, each optional, a null value the same as
 none: a null `slug` is no term filter and a null `meta` value no meta
 filter. An empty `slug`, as `?topic=` or an "All" choice sends it, is no
 term filter either:
 
 | Option | WP_Query arguments |
 | --- | --- |
-| always | `post_type`, `orderby` with `ID` in the same direction after the order the options name, `ignore_sticky_posts => true`, `no_found_rows => false`, `suppress_filters => false` |
+| always | `post_type`, `orderby` with `ID` in the same direction after the order the options name, `ignore_sticky_posts => true`, `no_found_rows => true` (`false` for `listWithTotal`), `suppress_filters => false` |
 | `status:PostStatus` (`Publish`) | `post_status`; for `Private`, `perm => 'readable'`, and for `Draft`, `Pending` and `Future`, `perm => 'editable'` |
 | `perPage:Int` (10, from 1 to 100), `page:Int` (1, from 1) | `posts_per_page`, `paged` |
 | `orderBy:PostOrderBy` (`Date`, `Title` or `MenuOrder`), `order:SortOrder` (`Desc` or `Asc`) | `orderby => array( 'date' \| 'title' \| 'menu_order' => 'DESC' \| 'ASC', 'ID' => ... )` |
@@ -7228,8 +7220,8 @@ What WordPress may return, and what plugin code gets:
   leaves it out of a visitor's search.
 - **Empty and error stay apart.** `find` gives null for no post, a post of
   another type or with a status outside `PostStatus`, one the user may not
-  read, or an id below 1. A list that matches nothing is `{posts: [],
-  total: 0, pages: 0}`. `Terms.forPost` gives `[]` for a post without terms,
+  read, or an id below 1. A list that matches nothing is `[]`, or
+  `{posts: [], total: 0, pages: 0}` with its total. `Terms.forPost` gives `[]` for a post without terms,
   and null while the taxonomy is not registered (before `init`), when
   WordPress answers an error (`WP_Error`), or when the post is no longer one
   that `find` returns.
@@ -7239,6 +7231,12 @@ What WordPress may return, and what plugin code gets:
   with a `term` of the taxonomy, is empty without a query: WordPress would
   give a link as a blog post's and report `_doing_it_wrong()` for the read
   check, and would match no term.
+- <a id="the-total-of-a-list"></a>**Only `listWithTotal` counts.** To know how many posts match on
+  all the pages, the database goes through every matching row, and WordPress runs
+  one more query, or two for a page past the last. So `Posts.list` is the posts
+  alone, and `.total` on it does not compile. Its `length` is the number of posts on
+  this page, at most `perPage`. Call `Posts.listWithTotal` where the code shows the total or links to
+  the pages.
 - **Totals as core REST counts them.** `total` is `found_posts`, and
   `pages` is `total` divided by the page size, rounded up: the
   `posts_per_page` that WordPress used, which a `pre_get_posts` action can
@@ -7250,7 +7248,8 @@ What WordPress may return, and what plugin code gets:
 - **WordPress's filters run.** `pre_get_posts` and the `posts_*` SQL
   filters apply, as for any `WP_Query` and core REST's lists, so a
   multilingual or membership plugin narrows the list and its total alike.
-  `Posts.query` keeps `get_posts`' `suppress_filters => true`. Whatever a
+  Only the reads [that ask no permission](#code-without-a-user-an-import)
+  suppress the SQL filters. Whatever a
   filter puts in the results, a post of another type or status, or one the
   user may not read, is left out.
 - **Meta values are the stored ones.** Each field is read with
@@ -7337,6 +7336,62 @@ or a loader result yet (`wordpresshx-khj.1.88`), so a route or a loader
 copies the fields it needs into a record of its own, as the examples do;
 and `wphx dev` with these reads is untested.
 
+### The date of a post: `PostDate`
+
+`post.date` of a `Post` and a `PostOf<Task>` is a `PostDate`: a moment, which
+knows its clock. It is never null. A draft that nobody gave a date has none until it
+is published: `date.isSet()` is false. (WordPress's own `post_date` of such a draft is
+the time of its last save.)
+
+| To | Write |
+| --- | --- |
+| show it to a visitor | `post.date.formatDate()` and `post.date.formatTime()`: the date and time format of the site's settings, its time zone and its language; `formatDate("j F Y")` for a [format](https://www.php.net/manual/en/datetime.format.php) of your own |
+| fill a `datetime-local` field | `value={post.date.siteText()}`, such as `2027-01-05T09:00` on the site's clock |
+| read that field back | `date: PostDate.site(form.when)` |
+| compare with now | `post.date.isFuture()`, or `post.date < PostDate.at(Date.now())` |
+| sort | `posts.sort((a, b) -> a.date.compare(b.date))`, the earliest first and posts without a date last |
+| give another post the same date | `Posts.create(Post, {title: "Part 2", date: post.date})` |
+| answer it from a route | the record's field `final date:PostDate`: `"2027-01-05T14:00:00Z"`, or `""` for none (a text that was no date comes back behind a `?`); JavaScript's `new Date(post.date)` reads it |
+| calculate with it | `post.date.moment()`, a `Null<Date>`, and `PostDate.at(date)` for the way back |
+| store it in post meta | `post.date.gmtText()`, and `PostDate.gmt(text)` for the way back |
+
+- **The date of a post can be written back as it is.** `date: post.date` in a save of the
+  same post leaves its date alone, also for a draft without a date, which stays without one. It
+  needs no right to publish. The date must still agree with the status that the post has: when
+  the time of a scheduled post has passed and no cron job ran, such a save is `Refused(DatePassed)`,
+  and a save without the `date` and the `status` publishes the post, as WordPress does; the answer has its new status. In the same way such a save takes a published post whose date is
+  still to come off the site until that date. A `PostDate` without a date, `PostDate.none()`, leaves the
+  date of a post as it is, as a null does; there is no way to take a date away.
+- **The other way round does not compile.** A `PostDate` is not a `String`, so
+  `PostDate.site(post.date)` is an error, and so is `date: "2027-01-05T09:00"` (`WPHX7922`). `wphx`
+  adds the form to write. A date inside a text, such as `'On ${post.date}'`, is an error too:
+  write `'On ${post.date.formatDate()}'`. In the markup package it is [`WPHX7705`](#wphx7705). A
+  helper outside that package which only markup calls is not checked for it.
+  (`Std.string(post.date)` and `trace` take any value, and give the text in UTC.)
+- **No date is neither before nor after another.** `<`, `>`, `<=` and `>=` are false when
+  one of the two is no date, `isFuture()` is false, and the formats are `""`. The operators work in
+  plugin code, not in markup.
+- **Markup gets a text.** Server HXX runs in another PHP runtime, without the functions
+  of `PostDate`: let the loader answer `day: post.date.formatDate()` in its record, a `String`.
+- **Summer time.** WordPress keeps the UTC date of a post and shows it on the site's clock.
+  A time that the clock skips in spring is read as that much later, mostly one hour. The hour
+  that comes twice in autumn is read as the first of the two, so a post in the second
+  one moves by an hour when a form writes its `siteText()` back. `date: post.date` keeps it.
+- **A form that nobody changed** sends the text of `siteText()`, and `PostDate.site`
+  reads the same moment from it. It has seconds when the date has some. The empty
+  text of a draft without a date is `Refused(InvalidDate)`: write
+  `PostDate.site(form.when == "" ? null : form.when)` where an empty field means no change.
+- **After a change of the site's time zone** `formatDate()` shows an older post on the new
+  clock. WordPress's `get_the_date()` in a theme shows the local date that was stored with
+  the post.
+
+Checked by `packages/cli/scripts/test-wordpress-api.py` (each function, against stand-ins on
+PHP 7.4 and 8.4, and the compile errors) and in WordPress 7.0 by
+`scripts/scaffold/plugin-content-fields.py`: a published and a scheduled post at both
+changes of the clock in New York, on a site at UTC+5:30 and in UTC, and a
+draft without a date; the text of a form, `date: post.date`, a copy and the answer of a route, with the dates in the
+database the same after each save.
+
 ### Code without a user: an import
 
 A cron job, an import or a WP-CLI command without `--user` runs without a
@@ -7418,8 +7473,8 @@ foreach ( $rows as $row ) {
 - **`Posts.listWithoutPermissionCheck(Item, {status: Draft})`** is `Posts.list`
   for the same kind of code, such as the cron job below. The `status` must be written, and is not a literal null (`WPHX7062`).
   It leaves out a post of another status, whatever another plugin did to the query;
-  check a `meta` filter again in the loop before you change or delete a post. The posts left
-  out still count in `total`. When the loop changes
+  check a `meta` filter again in the loop before you change or delete a post. It has no form with a
+  total, and `Posts.listWithTotal` is none: without a user it finds no draft, and its total is 0. When the loop changes
   the status or deletes the posts, read page 1 again, not page 2. A `search`
   leaves out posts with a password, as WordPress does without a user.
 - **The import runs from an action** that you declare with `Hook.declareAction` and
@@ -7431,19 +7486,20 @@ foreach ( $rows as $row ) {
   right. The SQL filters with which another plugin hides posts from the current
   user or language do not run for the unchecked reads; `pre_get_posts` does.
 
-This cron job publishes the imported drafts that nobody changed for a week. `Draft`
+This cron job publishes the imported drafts a week after their import. `Draft`
 alone would give everybody's drafts, also the unfinished text of a contributor who
-may not publish. So the import marks its posts with a field of `Item`,
-`imported = false`, that has an `auth` too. WordPress gives a draft a new date at each
-save, unless it was given one with `date`, so an import that runs each day must leave a row alone that did not change.
-The job asks for the oldest first, since a list has at most 100 posts, and leaves the
+may not publish. So the import marks its posts with two fields of `Item` that have an
+`auth` too: `imported = false`, and `importedAt = ""`, in which it writes
+`PostDate.at(Date.now()).gmtText()` when it creates the post, and not when it updates one. A draft has no `date` of its own to ask, unless
+it was given one. The job asks for the oldest first, since a list has at most 100 posts, and leaves the
 rest to its next run. A loop until no draft is left would not end when one of them
 stays a draft:
 
 ```haxe
-final weekAgo = DateTools.format(DateTools.delta(Date.now(), -7 * 24 * 3600 * 1000.0), "%Y-%m-%dT%H:%M:%S");
-for (item in Posts.listWithoutPermissionCheck(Item, {status: Draft, meta: {imported: true}, perPage: 100, order: Asc}).posts) {
-    if (!item.meta.imported || item.dateGmt > weekAgo) continue;
+final weekAgo = PostDate.at(DateTools.delta(Date.now(), -7 * 24 * 3600 * 1000.0));
+for (item in Posts.listWithoutPermissionCheck(Item, {status: Draft, meta: {imported: true}, perPage: 100, order: Asc})) {
+    final imported = item.meta.imported && PostDate.gmt(item.meta.importedAt) < weekAgo;   // false for a text that is no date
+    if (!imported) continue;
     switch Posts.updateWithoutPermissionCheck(item, {status: Publish}) {
         case Updated(_):
         case Refused(_) | Failed(_): missed++;
@@ -7504,7 +7560,7 @@ typedef Shown = {final title:String; final content:RenderedContent;};
 // Recipes.hx, with `load: Recipes.newest` in the block
 public static function newest(block:RecipesBlock):Array<Shown> {
     return [
-        for (recipe in Posts.list(Recipe, {perPage: 3}).posts)
+        for (recipe in Posts.list(Recipe, {perPage: 3}))
             {title: recipe.title, content: Posts.renderedContent(recipe) ?? Posts.noContent()}
     ];
 }
@@ -7638,7 +7694,7 @@ return switch Posts.create(Post, {
     featuredImage: event.poster,               // the ID of an image in the media library
     terms: [{taxonomy: Category, slugs: ["events"]}, {taxonomy: Tag, slugs: ["summer"]}]
 }) {
-    case Created(post): 'Scheduled for ${post.dateGmt} UTC.';
+    case Created(post): 'Scheduled for ${post.date.formatDate()}, ${post.date.formatTime()}.';
     case Refused(DatePassed): "Choose a date that is still to come.";
     case Refused(InvalidDate): "Choose a date and a time.";
     case Refused(_) | Failed(_): "Not scheduled.";
@@ -7667,8 +7723,9 @@ return switch Posts.create(Post, {
   `date: PostDate.at(Date.now())` too: with `Publish` alone the answer is
   `Refused(DateAhead)`, since WordPress would keep the date and schedule the post.
 - **`date`** is a `PostDate`, which says whose clock it is on: `PostDate.site(text)`
-  is the site's time zone, `PostDate.gmt(text)` is UTC, as `post.dateGmt` is, and
-  `PostDate.at(date)` is a moment of Haxe's `Date`. A text is `YYYY-MM-DDTHH:MM`,
+  is the site's time zone, `PostDate.gmt(text)` is UTC,
+  `PostDate.at(date)` is a moment of Haxe's `Date`, and `other.date` is the date of
+  another post ([more](#the-date-of-a-post-postdate)). A text is `YYYY-MM-DDTHH:MM`,
   as a browser's `datetime-local` field sends it; any other text is
   `Refused(InvalidDate)`, also a date without a time, one with an offset (`+02:00`) and
   an empty text. A null text gives a null date, which leaves the date
@@ -7679,10 +7736,13 @@ return switch Posts.create(Post, {
   compile error. **The date and the
   status must agree**, since WordPress publishes a `Future` post whose date has
   come and schedules a `Publish` one whose date has not, each without a word: here they are
-  `Refused(DatePassed)` and `Refused(DateAhead)`. When the date can be either, ask it:
+  `Refused(DatePassed)` and `Refused(DateAhead)`. `status: Future` for a post that is
+  scheduled already needs no `date`, but when its time has passed, because no cron job ran, a
+  save would publish it: that is `Refused(DatePassed)` too. When the date can be either, ask it:
   `status: date.isFuture() ? Future : Publish`. A date that can be null needs a
   decision first, since a post without one must not go public by accident:
-  `status: date == null ? Draft : date.isFuture() ? Future : Publish`. "Ahead" is a minute or more, as in
+  `status: date.isSet() ? (date.isFuture() ? Future : Publish) : Draft`, also for the `date`
+  of a post that you copy, which can be a draft without one. "Ahead" is a minute or more, as in
   WordPress. A draft keeps the date that it is given; one without a date gets it
   when it is published.
 - **`author`** is a user's ID, and `0` or an unknown one is `Refused(WrongAuthor)`.
@@ -7903,7 +7963,7 @@ REST API, with quotes, backslashes, serialized text, an emoji and markup, from
 users with and without `unfiltered_html`; a write that another plugin stops
 halfway; 15 writes that are refused, each with its reason, after which no post, term or meta has changed,
 and each of which, on a copy of the plugin without that check, no longer stops
-the write: it goes through, or it stops halfway and answers `Failed`; and an `afterSave` callback that creates one task and changes another,
+the write (one stops at the next check, with another reason): it goes through, or it stops halfway and answers `Failed`; and an `afterSave` callback that creates one task and changes another,
 which runs once, and again and again on a copy without its guard. A third plugin
 (`scripts/scaffold/plugin-content-fields.py`) writes each of the fields `excerpt`,
 `date`, `author`, `parent`, `featuredImage` and WordPress's categories and tags on a
@@ -7912,9 +7972,8 @@ in the same way, on a copy without its check.
 
 Limits: `NotAllowed` does not say which right is missing; no password, sticky post,
 comment status, menu order or page template; no read of a post's excerpt, author,
-parent or featured image, nor of the trash; no read of a date on the site's clock, so
-`PostDate.site(post.dateGmt)` would move the post by the site's offset (use
-`PostDate.gmt`) (`wordpresshx-ssqf`); `wphx build` stops a plugin whose
+parent or featured image, nor of the trash, nor of when a post was last
+changed (`wordpresshx-gpzp`); `wphx build` stops a plugin whose
 compiled Haxe has more than 160 KiB, and one that writes every field uses 92% of it
 (`wordpresshx-k64a`); no writing of terms themselves, so a tag
 that does not exist is refused and not created, of users or of
@@ -7994,8 +8053,9 @@ the other GPL versions and `MIT`) and `Tested up to: 7.0`.
 ### A plugin and a theme of one slug
 
 A site can run a plugin and a theme with the same slug, such as a theme and
-its companion plugin. What wphx names after the slug is then different in the
-two, with one exception, the text domain:
+its companion plugin. On the site, what wphx names after the slug is then
+different in the two, with one exception, the text domain. (Both projects
+write a `dist/<slug>.zip`, so keep the two ZIPs in different folders.)
 
 - **PHP classes and functions.** The default namespaces differ
   (`Quiet\Press` and `Quiet\Press_Theme`), so each side runs its own copy of a
@@ -8009,8 +8069,9 @@ two, with one exception, the text domain:
   WordPress loads one translation file for a text domain. When
   `wp-content/languages/plugins/` has a file for it, WordPress does not read
   the theme's in `wp-content/languages/themes/`, also while the plugin is not
-  active, and the theme shows its English texts. If both will be translated,
-  give them different slugs (`wordpresshx-opqj`).
+  active, and the theme shows its English texts. A file that you put in the
+  plugin's own `languages/` folder is not read while the theme is active. If
+  either will be translated, give them different slugs (`wordpresshx-opqj`).
 
 `scripts/scaffold/test-theme.py` runs such a pair in WordPress 7.0, with a
 class of one name and other functions on each side.

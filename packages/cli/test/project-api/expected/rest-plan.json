@@ -229,7 +229,7 @@
               {"name": "title", "type": "String"},
               {"name": "slug", "type": "String"},
               {"name": "link", "type": "String"},
-              {"name": "dateGmt", "type": "String"}
+              {"name": "date", "type": "String"}
           ]
         },
         "settings": [],
@@ -261,7 +261,7 @@
               {"name": "title", "type": "String"},
               {"name": "slug", "type": "String"},
               {"name": "link", "type": "String"},
-              {"name": "dateGmt", "type": "String"}
+              {"name": "date", "type": "String"}
           ]
         },
         "settings": [],

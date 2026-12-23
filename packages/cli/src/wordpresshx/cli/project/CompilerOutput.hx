@@ -18,6 +18,9 @@ import wordpresshx.cli.SourcePosition.SourceOrigin;
 	file as its `source` does.
 **/
 class CompilerOutput {
+	/** The error of an array of posts, as `Posts.list` gives it, that is used as a `PostList`. */
+	static final LIST_FIELD = ~/Array<wordpresshx\.api\.Post(Of<[^\n]*>)?> (has no field (posts|total|pages)\b|should be wordpresshx\.api\.PostList)/;
+
 	public static function paths(context:ProjectContext, roots:Array<NamedRoot>):MachinePaths {
 		return new MachinePaths(context.bootstrap.root, context.bootstrap.stateRoot, roots);
 	}
@@ -42,11 +45,18 @@ class CompilerOutput {
 		return StringTools.replace(text, context.bootstrap.root + "/", "");
 	}
 
+	/** The same for the compile of the markup package, where a `PostDate` has no functions. */
+	public static function markupFix(text:String):String {
+		return
+			text.indexOf("wordpresshx.api.PostDate") >= 0 ? "Let the loader give the markup a text of the date, such as a field `day: post.date.formatDate()` in the record that it returns." : "Fix the reported Haxe source error; code in the markup package must be code reflaxe.php compiles.";
+	}
+
 	/**
 		What to do about the errors of `text`. `Refused` and `Failed` of
 		`Posts` had no value, or one less, until they got a reason and a
 		failure, and Haxe's own error for the old form does not show the new
-		one: it names two types, or only says "Not enough arguments".
+		one: it names two types, or only says "Not enough arguments". The same
+		holds for a post's date, a `PostDate`, which was the text `dateGmt`.
 	**/
 	public static function fix(text:String):String {
 		if (text.indexOf("(reason : wordpresshx.api.PostRefusal) -> ") >= 0) {
@@ -55,6 +65,25 @@ class CompilerOutput {
 		if (text.indexOf("failure : wordpresshx.api.PostFailure) -> ") >= 0) {
 			return "Write `Failed(_)` instead of `Failed`, such as `case Failed(_):`, or `Failed(failure)` to read `failure.code`; "
 				+ "after `Posts.create`, `Failed(post, failure)`.";
+		}
+		if (text.indexOf("has no field dateGmt") >= 0) {
+			return "Read `date` instead of `dateGmt`: `post.date.formatDate()` shows it, `post.date.siteText()` and `post.date.gmtText()` are texts of it, "
+				+ "and `date: post.date` in a write leaves it as it is.";
+		}
+		if (text.indexOf("wordpresshx.api.PostDate should be ") >= 0) {
+			return
+				"A `PostDate` is not a text: write it as it is, such as `date: post.date`, or take a text of it with `formatDate()`, `siteText()` or `gmtText()`.";
+		}
+		if (LIST_FIELD.match(text)) {
+			return
+				"An array of posts, as `Posts.list` gives it, holds the posts themselves: remove `.posts`. `Posts.listWithTotal` counts all the posts that match and has `posts`, `total` and `pages`; it lists what the current user may read, so it is no replacement for `Posts.listWithoutPermissionCheck`, which has no total.";
+		}
+		if (text.indexOf("PostDateInText") >= 0) {
+			return
+				"Say how the text shows the date: `formatDate()` and `formatTime()` for a visitor, or `gmtText()`, such as `'On ${post.date.formatDate()}'`.";
+		}
+		if (text.indexOf("wordpresshx.api.PostQuery") >= 0) {
+			return "Remove `PostQuery`: `Posts.list(Post, {status: Draft, perPage: 5})` takes the options that `Posts.query` took.";
 		}
 		final any = "Fix the reported Haxe source error and rerun the command.";
 		return text.indexOf("Not enough arguments") >= 0 ? any

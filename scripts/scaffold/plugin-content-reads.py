@@ -111,6 +111,7 @@ final class RecipeImport {
 
 ITEMS_SOURCE = """package recipe.box;
 
+import wordpresshx.api.PostDate;
 import wordpresshx.api.PostOf;
 import wordpresshx.api.Posts;
 import wordpresshx.api.RenderedContent;
@@ -161,7 +162,7 @@ final class Items {
 			title: "",
 			slug: "",
 			link: "",
-			dateGmt: "",
+			date: PostDate.none(),
 			meta: {}
 		};
 		final found = Posts.findWithoutPermissionCheck(Item, id);
@@ -173,8 +174,8 @@ final class Items {
 			slugUnchecked: title(Posts.findWithoutPermissionCheck(Item, {slug: body.slug})),
 			number: title(Posts.find(Item, {meta: {number: body.number}})),
 			numberUnchecked: title(Posts.findWithoutPermissionCheck(Item, {meta: {number: body.number}})),
-			drafts: Posts.list(Item, {status: Draft, meta: {number: body.number}}).total,
-			draftsUnchecked: Posts.listWithoutPermissionCheck(Item, {status: Draft, meta: {number: body.number}}).posts.length,
+			drafts: Posts.listWithTotal(Item, {status: Draft, meta: {number: body.number}}).total,
+			draftsUnchecked: Posts.listWithoutPermissionCheck(Item, {status: Draft, meta: {number: body.number}}).length,
 			stored: Posts.storedContent(kept) ?? "none",
 			storedUnchecked: Posts.storedContentWithoutPermissionCheck(kept) ?? "none",
 			rendered: Posts.renderedContent(kept) == null ? "none" : "some",
@@ -202,7 +203,7 @@ final class Items {
 	/** The published posts of WordPress in its category `jam`, each with its tags. */
 	public static function filed():Array<String> {
 		return [
-			for (post in Posts.list(Post, {term: {taxonomy: Category, slug: "jam"}}).posts)
+			for (post in Posts.list(Post, {term: {taxonomy: Category, slug: "jam"}}))
 				post.title + ":" + [for (tag in Terms.forPost(Tag, post) ?? []) tag.slug].join(",")
 		];
 	}
@@ -210,7 +211,7 @@ final class Items {
 	/** The published recipes, for the settings page. */
 	public static function shelf():Array<Shelved> {
 		return [
-			for (item in Posts.list(Item, {search: "Shelf", order: Asc}).posts)
+			for (item in Posts.list(Item, {search: "Shelf", order: Asc}))
 				{title: item.title, content: Posts.renderedContent(item) ?? Posts.noContent()}
 		];
 	}

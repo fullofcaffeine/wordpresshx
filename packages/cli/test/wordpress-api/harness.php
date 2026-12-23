@@ -74,9 +74,50 @@ final class WP_Error
     }
 }
 
+// Properties that other code unset: the title, and the ID.
+$GLOBALS['wordpresshx_no_title'] = new WP_Post(22, 'post', 'publish', 'unset title', 'y');
+unset($GLOBALS['wordpresshx_no_title']->post_title);
+$GLOBALS['wordpresshx_no_id'] = new WP_Post(23, 'post', 'publish', 'unset id', 'u');
+unset($GLOBALS['wordpresshx_no_id']->ID);
+
 // What each `new WP_Query` finds, in the order the driver runs its queries:
 // the posts, and found_posts as a filter could leave it.
 $GLOBALS['wordpresshx_queries'] = array(
+    // posts typed: values of every wrong type.
+    array(
+        array(
+            new WP_Post(3, 'post', 'publish', 'Lemon <b>pancakes</b> & "syrup"', 'lemon'),
+            // An ID that is a numeric string, not an int.
+            new WP_Post('4', 'post', 'publish', 'string id', 's'),
+            // IDs outside Haxe's Int, and the largest one inside it.
+            new WP_Post(PHP_INT_MAX, 'post', 'publish', 'huge', 'h'),
+            new WP_Post(2147483648, 'post', 'publish', 'just too large', 'j'),
+            new WP_Post(2147483647, 'post', 'publish', 'largest', 'l'),
+            new WP_Post(0, 'post', 'publish', 'zero', 'z'),
+            // A title and a slug of the wrong type.
+            new WP_Post(5, 'post', 'publish', array('array title'), 42),
+            $GLOBALS['wordpresshx_no_title'],
+            $GLOBALS['wordpresshx_no_id'],
+            // Types and statuses outside PostType and PostStatus.
+            new WP_Post(6, 'attachment', 'inherit', 'photo', 'p'),
+            new WP_Post(16, 'post', 'trash', 'trashed', 't'),
+            new WP_Post(18, 'wphx_book', 'publish', 'book', 'b'),
+            new WP_Post(19, null, 'publish', 'no type', 'n'),
+            // A draft the user may not read, and a private post they may.
+            new WP_Post(17, 'post', 'draft', 'secret', 'd'),
+            new WP_Post(9, 'post', 'private', 'mine', 'm'),
+            // Items that are not WP_Post objects.
+            (object) array('ID' => 20, 'post_type' => 'post', 'post_status' => 'publish', 'post_title' => 'plain object', 'post_name' => 'x'),
+            null,
+            'a string',
+            21,
+        ),
+        19,
+    ),
+    // pages draft.
+    array(array(new WP_Post(30, 'page', 'draft', 'page draft', 'pd')), 1),
+    // posts private: the private 9 is readable; the draft 17, which a filter could add, is not.
+    array(array(new WP_Post(9, 'post', 'private', 'mine', 'm'), new WP_Post(17, 'post', 'draft', 'secret', 'd')), 2),
     // list default: two tasks, a post of another type, an item that is not a post, and a draft the user may
     // not read; a pre_get_posts action made the page size 2.
     array(
@@ -101,6 +142,9 @@ $GLOBALS['wordpresshx_queries'] = array(
     // list due: page 2, with posts, is not counted again; a page size that is not an int counts as the one asked for.
     array(array(new WP_Post(59, 'api_test_task', 'publish', 'Fifty-nine', 'fifty-nine', 'garbage', 'garbage')), 11, array('posts_per_page' => '3')),
     // list empty slug: no term filter.
+    array(array(), 0),
+    // The lists without a total: a task, and a page past the end, which is not counted.
+    array(array(new WP_Post(59, 'api_test_task', 'publish', 'Fifty-nine', 'fifty-nine')), 0),
     array(array(), 0),
     // list post: a post, a page, and a private post the user may read.
     array(
@@ -134,9 +178,8 @@ $GLOBALS['wordpresshx_queries'] = array(
     ),
     // find page by the slug "about".
     array(array(new WP_Post(6, 'page', 'draft', 'About', 'about')), 0),
-    // The list of drafts for anyone: page 2 is empty, and the count finds 3 drafts, 1 page.
+    // The list of drafts for anyone: page 2 is empty, and nothing counts them.
     array(array(), 0),
-    array(array(), 3),
     // The list of private posts, with a public one, as when a pre_get_posts action drops the status.
     array(array(new WP_Post(16, 'post', 'publish', 'public', 'p'), new WP_Post(17, 'post', 'private', 'secret', 'd'), new WP_Post(15, 'post', 'trash', 'gone', 'g')), 2),
     // The list with a status that is null when the code runs: published posts.
@@ -172,8 +215,8 @@ function taxonomy_exists($taxonomy)
     return 'api_test_label' !== $taxonomy;
 }
 
-// The current user of each call: a user for the draft and the private lists, then a visitor.
-$GLOBALS['wordpresshx_users'] = array(7, 7, 0);
+// The current user of each call: a user for the four lists of drafts and private posts, then a visitor.
+$GLOBALS['wordpresshx_users'] = array(7, 7, 7, 7, 0);
 
 function get_current_user_id()
 {
@@ -358,10 +401,15 @@ function get_date_from_gmt($date_string, $format = 'Y-m-d H:i:s')
     return gmdate($format, strtotime($date_string . ' UTC') - 6 * 3600);
 }
 
-function mysql_to_rfc3339($date_string)
+function wp_date($format, $timestamp)
 {
-    wordpresshx_record('mysql_to_rfc3339', array($date_string));
-    return 1 === preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $date_string) ? str_replace(' ', 'T', $date_string) : false;
+    return '' === $format ? false : gmdate($format, $timestamp - 6 * 3600);
+}
+
+function get_post_field($field, $post, $context)
+{
+    wordpresshx_record('get_post_field', array($field, $post, $context));
+    return (string) ($GLOBALS['wordpresshx_posts'][$post]->{$field} ?? '');
 }
 
 function get_the_terms($post, $taxonomy)
@@ -397,58 +445,6 @@ $GLOBALS['wordpresshx_calls'] = array();
 function wordpresshx_record(string $name, array $arguments): void
 {
     $GLOBALS['wordpresshx_calls'][] = array($name, $arguments);
-}
-
-function get_posts($args)
-{
-    wordpresshx_record('get_posts', array($args));
-    switch ($args['numberposts'] . '/' . $args['post_status']) {
-        case '5/publish':
-            // Properties that other code unset: the title, and the ID.
-            $no_title = new WP_Post(22, 'post', 'publish', 'unset title', 'y');
-            unset($no_title->post_title);
-            $no_id = new WP_Post(23, 'post', 'publish', 'unset id', 'u');
-            unset($no_id->ID);
-            return array(
-                new WP_Post(3, 'post', 'publish', 'Lemon <b>pancakes</b> & "syrup"', 'lemon'),
-                // An ID that is a numeric string, not an int.
-                new WP_Post('4', 'post', 'publish', 'string id', 's'),
-                // IDs outside Haxe's Int, and the largest one inside it.
-                new WP_Post(PHP_INT_MAX, 'post', 'publish', 'huge', 'h'),
-                new WP_Post(2147483648, 'post', 'publish', 'just too large', 'j'),
-                new WP_Post(2147483647, 'post', 'publish', 'largest', 'l'),
-                new WP_Post(0, 'post', 'publish', 'zero', 'z'),
-                // A title and a slug of the wrong type.
-                new WP_Post(5, 'post', 'publish', array('array title'), 42),
-                $no_title,
-                $no_id,
-                // Types and statuses outside PostType and PostStatus.
-                new WP_Post(6, 'attachment', 'inherit', 'photo', 'p'),
-                new WP_Post(16, 'post', 'trash', 'trashed', 't'),
-                new WP_Post(18, 'wphx_book', 'publish', 'book', 'b'),
-                new WP_Post(19, null, 'publish', 'no type', 'n'),
-                // A draft the user may not read, and a private post they may.
-                new WP_Post(17, 'post', 'draft', 'secret', 'd'),
-                new WP_Post(9, 'post', 'private', 'mine', 'm'),
-                // Items that are not WP_Post objects.
-                (object) array('ID' => 20, 'post_type' => 'post', 'post_status' => 'publish', 'post_title' => 'plain object', 'post_name' => 'x'),
-                null,
-                'a string',
-                21,
-            );
-        case '10/publish':
-            return array(new WP_Post(41, 'post', 'publish', 'default', 'd'));
-        case '100/draft':
-            return array(new WP_Post(30, 'page', 'draft', 'page draft', 'pd'));
-        case '1/publish':
-            return array(new WP_Post(40, 'post', 'publish', 'one', 'o'));
-        case '2/private':
-            // The private 9 is readable; the draft 17, which a filter could add, is not.
-            return array(new WP_Post(9, 'post', 'private', 'mine', 'm'), new WP_Post(17, 'post', 'draft', 'secret', 'd'));
-        default:
-            // A posts_pre_query filter can return anything.
-            return false;
-    }
 }
 
 function get_post($id)
@@ -544,6 +540,10 @@ function get_option($option, $default = false)
         case 'blogdescription':
             // An option_blogdescription filter can return anything.
             return 42;
+        case 'date_format':
+            return 'F j, Y';
+        case 'time_format':
+            return 'g:i a';
         default:
             return $default;
     }
@@ -593,6 +593,14 @@ function wordpresshx_may(string $allowed): void
     $GLOBALS['wordpresshx_first_seen'] = $GLOBALS['wordpresshx_first_seen'] ?? count($GLOBALS['wordpresshx_calls']);
     $GLOBALS['wordpresshx_may'] = explode(' ', $allowed);
     $GLOBALS['wordpresshx_seen'] = count($GLOBALS['wordpresshx_calls']);
+}
+
+/** Another plugin, or the clock, gave the post this status and these dates. */
+function wordpresshx_dated(int $id, string $status, string $date, string $date_gmt): void
+{
+    $GLOBALS['wordpresshx_posts'][$id]->post_status = $status;
+    $GLOBALS['wordpresshx_posts'][$id]->post_date = $date;
+    $GLOBALS['wordpresshx_posts'][$id]->post_date_gmt = $date_gmt;
 }
 
 /** The calls since the last answer that check or change something, one per line, without the reads. */
@@ -738,6 +746,10 @@ function wordpresshx_save(int $id, array $postarr)
     }
     foreach (array('post_author', 'post_parent', 'post_date', 'post_date_gmt') as $field) {
         $post->{$field} = $postarr[$field] ?? $post->{$field};
+    }
+    // As wp_insert_post does for a status that needs a date.
+    if ('0000-00-00 00:00:00' === $post->post_date_gmt && !in_array($post->post_status, array('draft', 'pending'), true)) {
+        $post->post_date_gmt = get_gmt_from_date($post->post_date);
     }
     if ('trashed by a plugin' === $post->post_title) {
         $post->post_status = 'trash';

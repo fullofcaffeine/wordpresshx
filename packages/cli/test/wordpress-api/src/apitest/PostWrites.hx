@@ -2,6 +2,7 @@ package apitest;
 
 import wordpresshx.api.Post;
 import wordpresshx.api.PostCreate;
+import wordpresshx.api.PostDate;
 import wordpresshx.api.PostOf;
 import wordpresshx.api.PostRefusal;
 import wordpresshx.api.PostRemoval;
@@ -96,7 +97,7 @@ final class PostWrites {
 				title: "",
 				slug: "",
 				link: "",
-				dateGmt: "",
+				date: PostDate.none(),
 				meta: {}
 			};
 			Sys.println('$id, not registered: ' + [
@@ -156,7 +157,7 @@ final class PostWrites {
 			title: "",
 			slug: "",
 			link: "",
-			dateGmt: ""
+			date: PostDate.none()
 		};
 		Sys.println("update a post whose type is no PostType: " + Posts.updateWithoutPermissionCheck(other, {title: "x"}).match(Refused(NoSuchPost)));
 		Sys.println("create a page: " + Posts.createWithoutPermissionCheck(Page, {title: "About"}).match(Created({type: Page, title: "About"})));
@@ -180,6 +181,11 @@ final class PostWrites {
 		Sys.println("ten posts that show each other: " + Harness.wordpresshx_renderings() + " " + content);
 	}
 
+	/** The post gets this status and these dates outside of `Posts`. */
+	public static function dated(id:Int, status:String, date:String, dateGmt:String):Void {
+		Harness.wordpresshx_dated(id, status, date, dateGmt);
+	}
+
 	public static function later():PostStatus {
 		return Date.now().getTime() > 0 ? Future : Draft;
 	}
@@ -191,7 +197,7 @@ final class PostWrites {
 			title: "",
 			slug: "",
 			link: "",
-			dateGmt: "",
+			date: PostDate.none(),
 			meta: {}
 		};
 	}
@@ -204,7 +210,7 @@ final class PostWrites {
 			title: "",
 			slug: "",
 			link: "",
-			dateGmt: ""
+			date: PostDate.none()
 		};
 	}
 
@@ -280,6 +286,8 @@ private extern class Harness {
 	static function wordpresshx_status(status:String):PostStatus;
 
 	static function wordpresshx_type(type:String):PostType;
+
+	static function wordpresshx_dated(id:Int, status:String, date:String, dateGmt:String):Void;
 
 	/** How many posts of the ten were rendered. */
 	static function wordpresshx_renderings():Int;

@@ -146,7 +146,7 @@ final class Tasks {
 \tpublic static function open():Array<TaskRow> {
 \t\tfinal found = Posts.list(Task, {perPage: 20, orderBy: Title, order: Asc});
 \t\treturn [
-\t\t\tfor (task in found.posts)
+\t\t\tfor (task in found)
 \t\t\t\t{id: task.id, title: task.title, due: task.meta.due, notify: task.meta.notify}
 \t\t];
 \t}

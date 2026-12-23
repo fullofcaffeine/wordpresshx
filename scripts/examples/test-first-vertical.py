@@ -423,7 +423,7 @@ SEEDED_SLUGS = [
     "batter-that-rests",
     "recipe-lemon-pancakes-syrup",
 ]
-# Kitchen.post returns null for a post that Posts.get does not return, and the
+# Kitchen.post returns null for a post that Posts.find does not return, and the
 # generated adapter answers 404 wordpresshx_not_found. The twin answers as the
 # core REST posts endpoint does for an id it does not show.
 NOT_FOUND = {"code": "wordpresshx_not_found", "message": "Not found.", "data": {"status": 404}}
@@ -431,10 +431,13 @@ TWIN_NOT_FOUND = {"code": "rest_post_invalid_id", "message": "Invalid post ID.",
 
 
 def post(post_id: int, post_type: str, status: str, title: str, slug: str, day: int) -> dict[str, object]:
-    """A wordpresshx.api.Post as a route answers it: the enum abstracts type and status are their WordPress names. The site is on UTC."""
+    """A wordpresshx.api.Post as a route answers it: the enum abstracts type and status are their WordPress names. The site is on UTC.
+
+    A draft that nobody gave a date has none: WordPress stores the date of its last save, and sets the date when it is published.
+    """
     # get_permalink on a site with plain permalinks; a page has its own query variable.
     link = f"http://{HOST}/?{'page_id' if post_type == 'page' else 'p'}={post_id}"
-    return {"id": post_id, "type": post_type, "status": status, "title": title, "slug": slug, "link": link, "dateGmt": f"2020-01-{day:02}T12:00:00"}
+    return {"id": post_id, "type": post_type, "status": status, "title": title, "slug": slug, "link": link, "date": "" if status == "draft" else f"2020-01-{day:02}T12:00:00Z"}
 
 
 def check_wordpress_api(site: Site, sessions: dict[str | None, Session], not_found: dict[str, object]) -> dict[str, object]:
@@ -472,7 +475,7 @@ def check_wordpress_api(site: Site, sessions: dict[str | None, Session], not_fou
     no_nonce.cookies = dict(sessions["admin"].cookies)
     users = {**sessions, "author": author, "admin-no-nonce": no_nonce}
 
-    # Posts.query({limit: 5}): the five newest published blog posts, newest
+    # Posts.list(Post, {perPage: 5}): the five newest published blog posts, newest
     # first. The drafts and the private post are newer but not published, and
     # the trashed post is not published either; the page is another type.
     latest = {
@@ -483,7 +486,7 @@ def check_wordpress_api(site: Site, sessions: dict[str | None, Session], not_fou
         status, body = session.rest("GET", "/recipe-cards/v1/latest")
         require((status, body) == (200, latest), f"{who or 'visitor'} GET /latest: {status} {body!r}")
 
-    # Posts.query({status: Draft, limit: 2}) behind UserCan(EditPosts).
+    # Posts.list(Post, {status: Draft, perPage: 2}) behind UserCan(EditPosts).
     # WP_Query's perm=editable keeps others' drafts only for a user who can
     # edit others' posts, so the author gets a full page of their own two
     # drafts, not the two newer drafts by others that read_post would drop.
@@ -510,7 +513,7 @@ def check_wordpress_api(site: Site, sessions: dict[str | None, Session], not_fou
         answer = users[who].rest("GET", "/recipe-cards/v1/drafts")
         require(answer == expected, f"{who or 'visitor'} GET /drafts: {answer!r}")
 
-    # Posts.get(id): published posts and pages for everyone; a draft or a
+    # Posts.find(Post, id) ?? Posts.find(Page, id): published posts and pages for everyone; a draft or a
     # private post only for a user that read_post allows: the administrator,
     # and the author for their own draft. Never a trashed post, an attachment,
     # a revision, a custom type or a missing id, not even for the administrator:
@@ -571,7 +574,7 @@ def latest_recipes(items: list[str]) -> str:
 
 
 def check_latest_recipes(users: dict[str | None, Session], protected: int) -> dict[str, object]:
-    """The latest recipes block on public pages: Kitchen.newest reads Posts.query({limit: count}).
+    """The latest recipes block on public pages: Kitchen.newest reads Posts.list(Post, {perPage: count}).
 
     Pages hold the blocks, so the block's own pages are not blog posts it
     could list. Every user gets the same list: only published blog posts,
@@ -590,7 +593,7 @@ def check_latest_recipes(users: dict[str | None, Session], protected: int) -> di
         "default": ("<!-- wp:recipe-cards/latest-recipes /-->", LATEST_ITEMS[:3]),
         # More than there are: all eight, the hostile and the protected title last.
         "ten": ('<!-- wp:recipe-cards/latest-recipes {"count":10} /-->', LATEST_ITEMS),
-        # Posts.query reads at least one post.
+        # Posts.list reads at least one post.
         "zero": ('<!-- wp:recipe-cards/latest-recipes {"count":0} /-->', LATEST_ITEMS[:1]),
         # An additional CSS class, which WordPress gives every block (supports.customClassName),
         # reaches the server-rendered wrapper element.

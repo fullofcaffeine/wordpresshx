@@ -1,5 +1,6 @@
 package apitest;
 
+import wordpresshx.api.PostDate;
 import wordpresshx.api.PostOf;
 import wordpresshx.api.PostStatus;
 import wordpresshx.api.Posts;
@@ -28,16 +29,12 @@ final class Contents {
 			found("unchecked " + id, Posts.findWithoutPermissionCheck(Task, id));
 		}
 		final drafts = Posts.listWithoutPermissionCheck(Task, {status: Draft, page: 2, perPage: 5});
-		Sys.println("drafts: " + drafts.posts.length + " " + drafts.total + "/" + drafts.pages);
+		Sys.println("drafts: " + drafts.length);
 		final posts = Posts.listWithoutPermissionCheck(Post, {status: Private});
-		Sys.println("private posts: " + [for (post in posts.posts) post.title + " " + post.link].join(", ")
-			+ " "
-			+ posts.total
-			+ "/"
-			+ posts.pages);
+		Sys.println("private posts: " + [for (post in posts) post.title + " " + post.link].join(", "));
 		final noStatus:Null<PostStatus> = null;
 		final published = Posts.listWithoutPermissionCheck(Post, {status: noStatus});
-		Sys.println("posts of no status: " + [for (post in published.posts) post.title].join(", "));
+		Sys.println("posts of no status: " + [for (post in published) post.title].join(", "));
 
 		for (id in [50, 53, 51, 0]) {
 			text("stored " + id, Posts.storedContent(task(id)));
@@ -70,7 +67,7 @@ final class Contents {
 			title: "",
 			slug: "",
 			link: "",
-			dateGmt: "",
+			date: PostDate.none(),
 			meta: {}
 		};
 	}

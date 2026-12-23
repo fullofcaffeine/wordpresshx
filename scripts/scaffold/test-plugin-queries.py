@@ -43,6 +43,8 @@ independent of this one.
 It also counts the database queries of a list route with one post and with
 six, which must be equal: WP_Query fills the meta and term caches for every
 post it finds, so each post's meta and terms cost no query of their own.
+And it counts those of the same list with and without its total:
+`Posts.list` must not run the query that counts the matching posts.
 
 Last, it checks text that WordPress stores as HTML. Through core's REST API,
 an editor creates the topic "Fish & Chips", and an author and the editor each
@@ -102,6 +104,7 @@ final class Site {
 \t\troutes: [
 \t\t\tRest.get("/tasks", Public, Board.list),
 \t\t\tRest.get("/tasks/{id}", Public, Board.show),
+\t\t\tRest.get("/titles", Public, Board.titles),
 \t\t\tRest.get("/posts", Public, Board.posts),
 \t\t\tRest.get("/posts/{id}/topics", Public, Board.postTopics),
 \t\t\tRest.get("/pages", Public, Board.pages),
@@ -186,6 +189,7 @@ LABEL_SOURCE = """package task.board;
 BOARD_SOURCE = """package task.board;
 
 import wordpresshx.api.Post;
+import wordpresshx.api.PostDate;
 import wordpresshx.api.PostList;
 import wordpresshx.api.PostOf;
 import wordpresshx.api.PostOrderBy;
@@ -209,6 +213,15 @@ typedef TaskQuery = {
 \tfinal ?pinned:Bool;
 }
 
+typedef TitleQuery = {
+\tfinal total:Bool;
+\tfinal page:Int;
+}
+
+typedef TitleList = {
+\tfinal titles:Array<String>;
+}
+
 typedef PostQuery = {
 \tfinal type:String;
 \tfinal ?topic:String;
@@ -220,7 +233,7 @@ typedef TaskView = {
 \tfinal title:String;
 \tfinal slug:String;
 \tfinal link:String;
-\tfinal dateGmt:String;
+\tfinal date:PostDate;
 \tfinal due:String;
 \tfinal done:Bool;
 \tfinal estimate:Int;
@@ -248,7 +261,7 @@ typedef TopicList = {
 final class Board {
 \tpublic static function list(query:TaskQuery):TaskPage {
 \t\tfinal found = if (query.due != null) {
-\t\t\tPosts.list(Task, {
+\t\t\tPosts.listWithTotal(Task, {
 \t\t\t\tstatus: query.status,
 \t\t\t\tperPage: query.per_page,
 \t\t\t\tpage: query.page,
@@ -259,7 +272,7 @@ final class Board {
 \t\t\t\tmeta: {due: query.due}
 \t\t\t});
 \t\t} else if (query.done != null) {
-\t\t\tPosts.list(Task, {
+\t\t\tPosts.listWithTotal(Task, {
 \t\t\t\tstatus: query.status,
 \t\t\t\tperPage: query.per_page,
 \t\t\t\tpage: query.page,
@@ -270,7 +283,7 @@ final class Board {
 \t\t\t\tmeta: {done: query.done}
 \t\t\t});
 \t\t} else if (query.pinned != null) {
-\t\t\tPosts.list(Task, {
+\t\t\tPosts.listWithTotal(Task, {
 \t\t\t\tstatus: query.status,
 \t\t\t\tperPage: query.per_page,
 \t\t\t\tpage: query.page,
@@ -281,7 +294,7 @@ final class Board {
 \t\t\t\tmeta: {pinned: query.pinned}
 \t\t\t});
 \t\t} else if (query.estimate != null) {
-\t\t\tPosts.list(Task, {
+\t\t\tPosts.listWithTotal(Task, {
 \t\t\t\tstatus: query.status,
 \t\t\t\tperPage: query.per_page,
 \t\t\t\tpage: query.page,
@@ -292,7 +305,7 @@ final class Board {
 \t\t\t\tmeta: {estimate: query.estimate}
 \t\t\t});
 \t\t} else {
-\t\t\tPosts.list(Task, {
+\t\t\tPosts.listWithTotal(Task, {
 \t\t\t\tstatus: query.status,
 \t\t\t\tperPage: query.per_page,
 \t\t\t\tpage: query.page,
@@ -305,13 +318,19 @@ final class Board {
 \t\treturn {tasks: [for (task in found.posts) view(task)], total: found.total, pages: found.pages};
 \t}
 
+\t/** Two titles, by the list without a total or by the one with it. */
+\tpublic static function titles(query:TitleQuery):TitleList {
+\t\tfinal tasks = query.total ? Posts.listWithTotal(Task, {page: query.page, perPage: 2}).posts : Posts.list(Task, {page: query.page, perPage: 2});
+\t\treturn {titles: [for (task in tasks) task.title]};
+\t}
+
 \tpublic static function show(id:Int):Null<TaskView> {
 \t\tfinal task = Posts.find(Task, id);
 \t\treturn task == null ? null : view(task);
 \t}
 
 \tpublic static function posts(query:PostQuery):PostPage {
-\t\tfinal found:PostList<Post> = query.type == "page" ? Posts.list(Page) : Posts.list(Post, {term: {taxonomy: Topic, slug: query.topic}});
+\t\tfinal found:PostList<Post> = query.type == "page" ? Posts.listWithTotal(Page) : Posts.listWithTotal(Post, {term: {taxonomy: Topic, slug: query.topic}});
 \t\treturn {posts: found.posts, total: found.total, pages: found.pages};
 \t}
 
@@ -321,7 +340,7 @@ final class Board {
 \t}
 
 \tpublic static function pages():PostPage {
-\t\tfinal found = Posts.list(Page);
+\t\tfinal found = Posts.listWithTotal(Page);
 \t\treturn {posts: found.posts, total: found.total, pages: found.pages};
 \t}
 
@@ -332,7 +351,7 @@ final class Board {
 \t/** The loader of the block task-board/recent: the published tasks of its topic, by title. */
 \tpublic static function recent(block:Recent):Array<TaskLine> {
 \t\tfinal found = Posts.list(Task, {orderBy: Title, order: Asc, term: {taxonomy: Topic, slug: block.topic}});
-\t\treturn [for (task in found.posts) {title: task.title, topics: names(Terms.forPost(Topic, task))}];
+\t\treturn [for (task in found) {title: task.title, topics: names(Terms.forPost(Topic, task))}];
 \t}
 
 \tstatic function names(terms:Null<Array<Term>>):String {
@@ -348,7 +367,7 @@ final class Board {
 \t\t\ttitle: task.title,
 \t\t\tslug: task.slug,
 \t\t\tlink: task.link,
-\t\t\tdateGmt: task.dateGmt,
+\t\t\tdate: task.date,
 \t\t\tdue: task.meta.due,
 \t\t\tdone: task.meta.done,
 \t\t\testimate: task.meta.estimate,
@@ -531,7 +550,7 @@ def task_view(
         # wp_insert_post gives a draft no slug until it is published.
         "slug": "" if status == "draft" else title.lower().replace(" ", "-"),
         "link": link,
-        "dateGmt": date,
+        "date": date,
         "due": meta[0],
         "done": meta[1],
         "estimate": meta[2],
@@ -585,21 +604,21 @@ def check_reads(site, rest: Rest, seed: dict[str, object]) -> int:
     # The site is in America/Chicago, six hours behind UTC in January: 10:00 there is 16:00 UTC.
     cases = [
         # (title, user, status, answer)
-        ("Alpha", "visitor", 200, task_view(seed, "Alpha", "publish", link("alpha"), "2026-01-01T16:00:00", ("Monday", True, 5, False), [kitchen], [urgent])),
-        ("beta", "visitor", 200, task_view(seed, "beta", "publish", link("beta"), "2026-01-02T16:00:00", ("monday", False, 2, True), [sink], [])),
+        ("Alpha", "visitor", 200, task_view(seed, "Alpha", "publish", link("alpha"), "2026-01-01T16:00:00Z", ("Monday", True, 5, False), [kitchen], [urgent])),
+        ("beta", "visitor", 200, task_view(seed, "beta", "publish", link("beta"), "2026-01-02T16:00:00Z", ("monday", False, 2, True), [sink], [])),
         # No meta row: the defaults.
-        ("Gamma", "visitor", 200, task_view(seed, "Gamma", "publish", link("gamma"), "2026-01-03T16:00:00", ("", False, 1, True), [garden], [])),
-        ("Delta", "visitor", 200, task_view(seed, "Delta", "publish", link("delta"), "2026-01-03T16:00:00", ("Monday ", False, 1, True), [], [])),
+        ("Gamma", "visitor", 200, task_view(seed, "Gamma", "publish", link("gamma"), "2026-01-03T16:00:00Z", ("", False, 1, True), [garden], [])),
+        ("Delta", "visitor", 200, task_view(seed, "Delta", "publish", link("delta"), "2026-01-03T16:00:00Z", ("Monday ", False, 1, True), [], [])),
         # The first of two due rows; "yes" and "042" read as the defaults.
-        ("Epsilon", "visitor", 200, task_view(seed, "Epsilon", "publish", link("epsilon"), "2026-01-04T16:00:00", ("Tuesday", False, 1, True), [], [])),
+        ("Epsilon", "visitor", 200, task_view(seed, "Epsilon", "publish", link("epsilon"), "2026-01-04T16:00:00Z", ("Tuesday", False, 1, True), [], [])),
         # Its title and meta, as core REST gives them, without a password.
-        ("Lambda secret", "visitor", 200, task_view(seed, "Lambda secret", "publish", link("lambda-secret"), "2026-01-09T16:00:00", ("", False, 1, True), [], [])),
+        ("Lambda secret", "visitor", 200, task_view(seed, "Lambda secret", "publish", link("lambda-secret"), "2026-01-09T16:00:00Z", ("", False, 1, True), [], [])),
         # A draft: not for a visitor or another author; for its author and an editor, with the link of a
         # draft and, since its GMT date is zero, its local date read in the site's time zone.
         ("Zeta draft", "visitor", 404, None),
         ("Zeta draft", "wordpresshx_other", 404, None),
-        ("Zeta draft", "wordpresshx_author", 200, task_view(seed, "Zeta draft", "draft", draft_link("Zeta draft"), "2026-01-05T16:00:00", ("Draft", True, 8, True), [kitchen], [])),
-        ("Zeta draft", "wordpresshx_editor", 200, task_view(seed, "Zeta draft", "draft", draft_link("Zeta draft"), "2026-01-05T16:00:00", ("Draft", True, 8, True), [kitchen], [])),
+        ("Zeta draft", "wordpresshx_author", 200, task_view(seed, "Zeta draft", "draft", draft_link("Zeta draft"), "", ("Draft", True, 8, True), [kitchen], [])),
+        ("Zeta draft", "wordpresshx_editor", 200, task_view(seed, "Zeta draft", "draft", draft_link("Zeta draft"), "", ("Draft", True, 8, True), [kitchen], [])),
         ("Eta private", "wordpresshx_author", 404, None),
         ("Eta private", "wordpresshx_admin", 200, None),
         ("Kappa trash", "wordpresshx_admin", 404, None),
@@ -633,7 +652,8 @@ def check_reads(site, rest: Rest, seed: dict[str, object]) -> int:
             "status": core["status"],
             "slug": core["slug"],
             "link": core["link"],
-            "dateGmt": core["date_gmt"],
+            # A draft that nobody gave a date has none; core REST answers that of its last save.
+            "date": "" if core["status"] == "draft" else core["date_gmt"] + "Z",
             "due": core["meta"]["_task_board_due"],
             "done": core["meta"]["_task_board_done"],
             "estimate": core["meta"]["_task_board_estimate"],
@@ -668,7 +688,7 @@ def check_reads(site, rest: Rest, seed: dict[str, object]) -> int:
             "title": "About page",
             "slug": "about-page",
             "link": f"{seed['home']}/about-page/",
-            "dateGmt": "2026-01-12T16:00:00",
+            "date": "2026-01-12T16:00:00Z",
         },
         f"/pages/About page: {status} {answer!r}",
     )
@@ -690,6 +710,16 @@ def check_query_counts(rest: Rest) -> dict[str, int]:
         require(titles == (["beta"] if name == "one" else PUBLISHED), f"the {name} list answered {status} {answer!r}")
         counts[name] = int(headers["X-WordPressHx-Queries"])
     require(counts["one"] == counts["six"], f"the list of six posts ran more queries than the list of one: {counts!r}")
+    # Only a list that asks for the total pays for it: SELECT FOUND_ROWS() for a page with posts, and for a page
+    # past the end, where WordPress counts nothing, a second WP_Query with its FOUND_ROWS().
+    for name, page, posts, extra in (("page 1", 1, PUBLISHED[:2], 1), ("past the end", 9, [], 2)):
+        ran = {}
+        for total in ("false", "true"):
+            status, answer, headers = rest.get("/titles", "visitor", {"total": total, "page": str(page)})
+            require(status == 200 and answer == {"titles": posts}, f"the titles, {name}, total {total}: {status} {answer!r}")
+            ran[total] = int(headers["X-WordPressHx-Queries"])
+        require(ran["true"] - ran["false"] == extra, f"the total of {name} costs {extra} more queries than the list alone: {ran!r}")
+        counts[name], counts[f"{name}, with the total"] = ran["false"], ran["true"]
     return counts
 
 
