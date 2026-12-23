@@ -1375,6 +1375,10 @@ def check_mbstring(site: Site, cli: list[str], scratch: Path) -> dict[str, objec
     require(source.count("<p>{site.name}</p>") == 1, "the scaffolded footer changed")
     footer.write_text(source.replace("<p>{site.name}</p>", "<p>{site.name.toUpperCase()}</p>"), encoding="utf-8")
     run([*cli, "build", "--project", str(project), "--json"])
+    functions = (project / "build/wordpress" / LOUD / "functions.php").read_text(encoding="utf-8")
+    # Another plugin's polyfill may define the function without the constant.
+    condition = "if ( ! function_exists( 'mb_convert_case' ) || ! defined( 'MB_CASE_UPPER_SIMPLE' ) ) {"
+    require(functions.count(condition) == 1, f"{LOUD}'s functions.php does not check for mbstring:\n{functions}")
     site.inner.copy(project / "dist" / f"{LOUD}.zip", f"/tmp/{LOUD}.zip")
     require(site.php("install", f"/tmp/{LOUD}.zip", "ziparchive")["result"] is True, f"{LOUD} did not install")
     message = "Loud Press (loud-press) cannot run: it needs the PHP mbstring extension."

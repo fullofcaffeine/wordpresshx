@@ -8608,14 +8608,17 @@ PHP without mbstring:
 - the rest of the theme loads: its menus and supports stay, and feeds, REST and
   admin requests, which use no template, are not stopped.
 
-The theme does not switch itself back, because that would empty the widget
+This stops every template of the theme, also one whose markup calls neither
+method, and the pages that show an embedded post. The theme does not switch
+itself back: in WordPress's `after_switch_theme` that would empty the widget
 areas of the theme before it. Pages that call `get_header()` without a
 template, such as `wp-signup.php` on a multisite, stop with an error only if
 the header or footer markup itself calls one of the two methods.
 
 A theme or plugin whose markup calls neither has no check and needs no
-extension. `test-plugin-markup.py` and `test-theme.py` run both cases in
-WordPress 7.0 with `mb_convert_case` disabled.
+extension. In WordPress 7.0 with `mb_convert_case` disabled,
+`test-plugin-markup.py` runs a plugin of each kind, and `test-theme.py` a theme
+that calls `toUpperCase`.
 
 `scripts/scaffold/error_probe.py` (`check_requirements`) checks this in
 WordPress 7.0, in the private runtime lane of `test-plugin-production.py`,

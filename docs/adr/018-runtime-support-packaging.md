@@ -215,7 +215,8 @@ Every plugin with a private runtime that is built with this check tests the
 same site state, so those plugins all start or none does. A plugin without a
 private runtime (blocks and a markup package only) tests nothing, except that
 one whose markup calls `mb_convert_case`, and a theme like it, checks for that
-function (added 2026-12-23, `wordpresshx-khj.1.112`). A plugin built before
+function and for the constant `MB_CASE_UPPER_SIMPLE`, which a polyfill of the
+function may leave out (added 2026-12-23, `wordpresshx-khj.1.112`). A plugin built before
 this check tests nothing. An older build still changes the encoding, or stops
 without mbstring, as described above.
 
