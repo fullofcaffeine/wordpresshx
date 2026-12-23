@@ -77,6 +77,7 @@ final class Todos {
 				status: PostStatus.Publish,
 				title: "Pancakes",
 				slug: "pancakes",
+				link: "https://example.test/pancakes/",
 				score: 3
 			}
 		];

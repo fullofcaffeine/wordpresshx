@@ -48,6 +48,7 @@ public static function page(string $pageClass, string $title, string $detailsUrl
 | element text | `PostContent`, a post's content as a theme template reads it from `the_content()` | as is |
 | element text | `TemplateTagHtml`, HTML of a theme's template tag, such as `get_the_posts_pagination()` | as is |
 | element text | `KsesHtml<PostContentPolicy>` from `Kses.postContent` | `wp_kses_post` |
+| element text | `RenderedContent`, a post's content that a plugin's loader got from `Posts.renderedContent` | `wp_kses_post` |
 | ordinary attribute | `String` | `esc_attr` |
 | ordinary attribute | `Int` | its decimal text through `esc_attr` |
 | `href`, `src`, `action`, `formaction` | `ValidatedUrl` | `esc_url` |

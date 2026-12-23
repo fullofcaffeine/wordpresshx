@@ -825,3 +825,27 @@ with and without a right nonce, and takes the nonce check, and the escaping
 of a title and of the notice, out of a copy to show that each attack then
 succeeds. Limits: the check does not read a control, or see a form, in markup that
 another function returns.
+
+## Amendment 2026-12-22: a post's content from a plugin's loader
+
+A plugin's loader may return one more type than text, numbers and enum
+abstracts: `wordpresshx.api.RenderedContent`, which `Posts.renderedContent`
+gives. Server HXX writes it through `wp_kses_post`, as it writes
+`KsesHtml<PostContentPolicy>`.
+
+A theme writes a post's content (`PostContent`) as it is, because the
+generated template reads it from `the_content()`. A loader is different: it
+runs in the private runtime, where stock Haxe can turn any `String` into any
+abstract over `String`. So the type alone is no proof, and the filter at the
+place that writes it is what makes it safe. A forged value gives nothing more
+than a post by an author without `unfiltered_html` can hold. The cost: what an
+administrator's post or a block may hold beyond that, such as an `<iframe>`,
+a form or an inline SVG, is left out in such markup.
+
+The stored text of a post is a `String`, so server HXX always escapes it.
+
+Evidence: `scripts/scaffold/plugin-content-reads.py` prints an administrator's
+post with a script and an `<iframe>` on a settings page in WordPress 7.0, and
+shows both on a copy without the filter.
+`packages/cli/scripts/test-project-api.py` refuses a markup function that takes
+the content as `String`.

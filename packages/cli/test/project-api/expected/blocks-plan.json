@@ -189,6 +189,10 @@
               {
                 "name": "slug",
                 "type": "String"
+              },
+              {
+                "name": "link",
+                "type": "String"
               }
             ]
           },
@@ -303,6 +307,10 @@
               },
               {
                 "name": "slug",
+                "type": "String"
+              },
+              {
+                "name": "link",
                 "type": "String"
               }
             ]

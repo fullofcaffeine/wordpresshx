@@ -215,7 +215,7 @@
         "body": null,
         "className": "fixture.rest.Todos",
         "endColumn": 3,
-        "endLine": 83,
+        "endLine": 84,
         "methodName": "scored",
         "nullable": false,
         "parameters": [],
@@ -227,7 +227,8 @@
               {"name": "type", "type": {"strings": ["post", "page"]}},
               {"name": "status", "type": {"strings": ["publish", "future", "draft", "pending", "private"]}},
               {"name": "title", "type": "String"},
-              {"name": "slug", "type": "String"}
+              {"name": "slug", "type": "String"},
+              {"name": "link", "type": "String"}
           ]
         },
         "settings": [],
@@ -245,7 +246,7 @@
         "body": null,
         "className": "fixture.rest.Todos",
         "endColumn": 3,
-        "endLine": 88,
+        "endLine": 89,
         "methodName": "ranked",
         "nullable": false,
         "parameters": [],
@@ -257,13 +258,14 @@
               {"name": "type", "type": {"strings": ["post", "page"]}},
               {"name": "status", "type": {"strings": ["publish", "future", "draft", "pending", "private"]}},
               {"name": "title", "type": "String"},
-              {"name": "slug", "type": "String"}
+              {"name": "slug", "type": "String"},
+              {"name": "link", "type": "String"}
           ]
         },
         "settings": [],
         "sourcePath": "src/fixture/rest/Todos.hx",
         "startColumn": 2,
-        "startLine": 86
+        "startLine": 87
       },
       "method": "GET",
       "namespace": "todo/v1",
@@ -275,7 +277,7 @@
         "body": null,
         "className": "fixture.rest.Todos",
         "endColumn": 3,
-        "endLine": 93,
+        "endLine": 94,
         "methodName": "box",
         "nullable": false,
         "parameters": [],
@@ -286,7 +288,7 @@
         "settings": [],
         "sourcePath": "src/fixture/rest/Todos.hx",
         "startColumn": 2,
-        "startLine": 91
+        "startLine": 92
       },
       "method": "GET",
       "namespace": "todo/v1",
@@ -298,7 +300,7 @@
         "body": null,
         "className": "fixture.rest.Todos",
         "endColumn": 3,
-        "endLine": 97,
+        "endLine": 98,
         "methodName": "named",
         "nullable": false,
         "parameters": [],
@@ -310,7 +312,7 @@
         "settings": [],
         "sourcePath": "src/fixture/rest/Todos.hx",
         "startColumn": 2,
-        "startLine": 95
+        "startLine": 96
       },
       "method": "GET",
       "namespace": "todo/v1",
@@ -329,7 +331,7 @@
         ],
         "className": "fixture.rest.Todos",
         "endColumn": 3,
-        "endLine": 101,
+        "endLine": 102,
         "methodName": "create",
         "nullable": false,
         "parameters": [],
@@ -342,7 +344,7 @@
         "settings": [],
         "sourcePath": "src/fixture/rest/Todos.hx",
         "startColumn": 2,
-        "startLine": 99
+        "startLine": 100
       },
       "method": "POST",
       "namespace": "todo/v1",
@@ -361,7 +363,7 @@
         ],
         "className": "fixture.rest.Todos",
         "endColumn": 3,
-        "endLine": 105,
+        "endLine": 106,
         "methodName": "replace",
         "nullable": false,
         "parameters": [
@@ -376,7 +378,7 @@
         "settings": [],
         "sourcePath": "src/fixture/rest/Todos.hx",
         "startColumn": 2,
-        "startLine": 103
+        "startLine": 104
       },
       "method": "PUT",
       "namespace": "todo/v1",
@@ -392,7 +394,7 @@
         ],
         "className": "fixture.rest.Todos",
         "endColumn": 3,
-        "endLine": 110,
+        "endLine": 111,
         "methodName": "update",
         "nullable": false,
         "parameters": [
@@ -409,7 +411,7 @@
         "settings": [],
         "sourcePath": "src/fixture/rest/Todos.hx",
         "startColumn": 2,
-        "startLine": 108
+        "startLine": 109
       },
       "method": "PATCH",
       "namespace": "todo/v1",
@@ -421,7 +423,7 @@
         "body": null,
         "className": "fixture.rest.Todos",
         "endColumn": 3,
-        "endLine": 114,
+        "endLine": 115,
         "methodName": "remove",
         "nullable": false,
         "parameters": [
@@ -438,7 +440,7 @@
         "settings": [],
         "sourcePath": "src/fixture/rest/Todos.hx",
         "startColumn": 2,
-        "startLine": 112
+        "startLine": 113
       },
       "method": "DELETE",
       "namespace": "todo/v1",
@@ -450,7 +452,7 @@
         "body": null,
         "className": "fixture.rest.Todos",
         "endColumn": 3,
-        "endLine": 118,
+        "endLine": 119,
         "methodName": "search",
         "nullable": false,
         "parameters": [],
@@ -476,7 +478,7 @@
         "settings": [],
         "sourcePath": "src/fixture/rest/Todos.hx",
         "startColumn": 2,
-        "startLine": 116
+        "startLine": 117
       },
       "method": "GET",
       "namespace": "todo/v1",

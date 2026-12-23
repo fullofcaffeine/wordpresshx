@@ -30,7 +30,10 @@ typedef PostOf<T> = {
 
 	/**
 		The post's URL, as `get_permalink` gives it (the `post_type_link`
-		filter included); `""` when WordPress gives none.
+		filter included); `""` when WordPress gives none. A draft, a pending
+		and a scheduled post give the plain `?post_type=task_board_task&p=12`,
+		which opens only for a user who may read the post, and so does a
+		private post to anyone else.
 	**/
 	final link:String;
 

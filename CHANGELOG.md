@@ -35,6 +35,11 @@ All notable project changes will be recorded here once versioning policy is acce
   ordering for numeric-looking and multi-byte UTF-8 values. Null operands,
   coercion, locale rules, and normalization remain outside this
   claim.
+- Helper code of markup and themes can use the everyday functions of Haxe's
+  standard library for lists (`names[0] ?? ""`, `contains`, `slice`, `map`,
+  `filter`, `sort` and others), text (`toUpperCase`, `substr`, `split`, `trim`,
+  `replace` and others) and numbers (`Std.parseInt`, `Math.round`, division by a
+  number known at run time), with the results that Haxe gives.
 - Helper methods of markup can return a list or a record, a local can hold one,
   and a method can build a list with `push` and return it, for `<for>` or for
   another helper. A method changes only a list that it made, before another name

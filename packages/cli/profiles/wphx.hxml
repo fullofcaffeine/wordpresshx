@@ -49,12 +49,14 @@
 -resource project-api/wordpresshx/api/PostCreate.hx@wordpresshx-project-api/wordpresshx/api/PostCreate.hx
 -resource project-api/wordpresshx/api/PostRemoval.hx@wordpresshx-project-api/wordpresshx/api/PostRemoval.hx
 -resource project-api/wordpresshx/api/PostUpdate.hx@wordpresshx-project-api/wordpresshx/api/PostUpdate.hx
+-resource project-api/wordpresshx/api/RenderedContent.hx@wordpresshx-project-api/wordpresshx/api/RenderedContent.hx
 -resource project-api/wordpresshx/api/SortOrder.hx@wordpresshx-project-api/wordpresshx/api/SortOrder.hx
 -resource project-api/wordpresshx/api/Term.hx@wordpresshx-project-api/wordpresshx/api/Term.hx
 -resource project-api/wordpresshx/api/Terms.hx@wordpresshx-project-api/wordpresshx/api/Terms.hx
 -resource project-api/wordpresshx/api/_internal/TypedReads.hx@wordpresshx-project-api/wordpresshx/api/_internal/TypedReads.hx
 -resource project-api/wordpresshx/api/_internal/TypedWrites.hx@wordpresshx-project-api/wordpresshx/api/_internal/TypedWrites.hx
 -resource project-api/wordpresshx/api/_php/Native.hx@wordpresshx-project-api/wordpresshx/api/_php/Native.hx
+-resource project-api/wordpresshx/api/_php/PhpPostContent.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpPostContent.hx
 -resource project-api/wordpresshx/api/_php/PhpPosts.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpPosts.hx
 -resource project-api/wordpresshx/api/_php/PhpSiteInfo.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpSiteInfo.hx
 -resource project-api/wordpresshx/api/_php/PhpTypedReads.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpTypedReads.hx

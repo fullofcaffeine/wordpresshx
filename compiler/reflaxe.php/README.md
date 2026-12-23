@@ -167,19 +167,93 @@ The current admitted surface is deliberately bounded:
   does not see.
 
   Refused as well, because the two languages differ: `==` between lists or
-  records (Haxe asks whether both are one object); `names[0]` of a list of
-  `String` or records (outside the list Haxe gives null and PHP a warning), and
-  of an `Array<Int>` unless the compiler proves the index; and a loop over a
-  local list that changes or assigns that local. `concat`, `sort`, `reverse` and the other methods of `Array`
-  are not supported. The differential fixture `test/differential/lists-and-records`
+  records (Haxe asks whether both are one object); an element that may be
+  outside the list (see the functions of the standard library below); and a loop over a
+  local list that changes or assigns that local. The differential fixture `test/differential/lists-and-records`
   compares what compiles; the semantic-matrix negatives `list-*`,
   `int-list-*`, `record-equality`, `record-local-*` and `record-return-*` keep the rest
+  refused;
+- the functions of Haxe's standard library that ordinary code calls. Each
+  becomes the PHP function that gives the same result, and a function of the
+  runtime class `ReflaxePhpLibraryRuntime` only where PHP has none. The class
+  holds only the functions that the program calls, and a program that calls
+  none has no such class:
+
+  | Haxe | PHP |
+  | --- | --- |
+  | `names[index]`, when the code shows that it is in the list | `$names[ $index ]` |
+  | `names[index] ?? "none"` | `$names[ $index ] ?? 'none'` |
+  | `names.contains(name)` | `\in_array( $name, $names, true )` |
+  | `names.indexOf(name)` | `ReflaxePhpLibraryRuntime::listIndexOf`; `\in_array` when compared with -1 or 0 |
+  | `names.concat(more)` | `\array_merge( $names, $more )` |
+  | `names.slice(0, end)`, `slice(start)`, and constants that fit | `\array_slice( $names, 0, $end )`; else `listSlice` |
+  | `names.map(name -> ...)` | `\array_map( static function ..., $names )` |
+  | `names.filter(name -> ...)`, `[for (name in names) if (...) name]` | `\array_values( \array_filter( $names, static function ... ) )` |
+  | `names.reverse()` | `$names = \array_reverse( $names );` |
+  | `names.sort(...)` of the elements themselves | `\sort`, `\rsort` or `\usort` |
+  | `haxe.ds.ArraySort.sort(cards, ...)` | the same when equal elements are the same value; else `$cards = ReflaxePhpLibraryRuntime::sort( $cards, ... );` |
+  | `text.toUpperCase()`, `toLowerCase()` | `\mb_convert_case( $text, MB_CASE_UPPER_SIMPLE, 'UTF-8' )` |
+  | `text.substr(start, length)`, `charAt(index)`, `substring(start, end)` | `\mb_substr( $text, $start, $length, 'UTF-8' )`; `charAt` and `substring` in the runtime when a position may be negative |
+  | `text.indexOf(part)` | `ReflaxePhpLibraryRuntime::indexOf`; `\strpos` when compared with -1 or 0, as `StringTools.contains` is |
+  | `text.split(", ")` | `\explode( ', ', $text )`; `split` in the runtime for a separator that may be empty |
+  | `StringTools.trim`, `ltrim`, `rtrim` | `\trim( $text, " \n\r\t\v\f" )` |
+  | `StringTools.startsWith`, `endsWith` | `\strncmp`, `\substr` |
+  | `StringTools.replace` | `\str_replace`; `\implode` of `split` for a text that may be empty |
+  | `StringTools.lpad` | `\str_pad` for a number and one ASCII character; else `lpad` |
+  | `Std.parseInt(text) ?? 0` | `ReflaxePhpLibraryRuntime::parseInt( $text ) ?? 0` |
+  | `Std.int(a / b)`, `a % b` | `ReflaxePhpInt32Runtime::divide`, `$a % $b` |
+  | `Math.floor(a / b)`, `ceil`, `round` | `(int) \floor( $a / $b )`, `\ceil`, and `\floor( ... + 0.5 )`, because Haxe rounds a half up |
+  | `Std.int(Math.max(a, b))`, `min` | `\max( $a, $b )`, `\min` |
+  | `a & b`, `a \| b`, `a ^ b`, `~a`, `a >> 2` | the same |
+  | `a << b`, `a >>> b`, `a >> b` | in the runtime, with 32-bit results and Haxe's five bits of distance, unless constants show that PHP gives the same |
+
+  - **What the code has checked.** Outside a list Haxe gives null and PHP a
+    warning too, and PHP throws for a division by 0. So an element without `??`
+    and a divisor compile only where the code shows that they are safe
+    (`PhpProvenBounds`): in the branch or the rest of the block that
+    `names.length > 0`, `index < names.length` or `total != 0` guards, in a
+    `switch` over the length, in `for (index in 0...names.length)`, or after a
+    literal. It holds for a local that the method does not assign again, and a
+    list that it does not shorten. `Math.floor`, `ceil` and `round` need a
+    divisor above 0 or a constant below -1.
+  - **`??`** compiles after an element, a `Null<String>` and `Std.parseInt`.
+  - **Sorting.** The comparison must be a function literal that is surely an
+    order: it compares the same value of both elements, by the first that
+    differs (`PhpSortOrder`). Haxe does not say where `Array.sort` leaves
+    elements that compare as equal, and its interpreter moves them. So
+    `Array.sort` compiles only when such elements are the same text or number.
+    `ArraySort.sort` keeps their order, on PHP 7.4 too, where `usort` does not.
+    `a.count - b.count` becomes `<=>`: for numbers so far apart that the
+    difference is no `Int`, Haxe's comparison is no order, and PHP sorts them.
+  - **Sharing.** `concat`, `slice`, `map`, `filter` and `split` always give a
+    new list, also one with the same elements, so a method may change it.
+    `reverse` and `sort` change the list, under the rule above.
+  - **Order of calls.** Where a PHP function takes its values in another order,
+    or `filter` and `map` of one comprehension both call methods of the program,
+    the code is refused when that could show.
+  - **Letters.** `toUpperCase` maps one letter to one letter, as Haxe does:
+    `"straße"` gives `"STRAßE"`. The tables of PHP and Haxe are of different
+    Unicode versions, so they differ for some rare letters, such as Georgian
+    ones and `ǆ`. Both functions need PHP's `mbstring` extension; the others need
+    only `mb_substr` and `mb_strlen`.
+  - **Numbers at the end of Int.** For `Math.floor(-2147483648 / 1)` PHP gives
+    that number and Haxe's interpreter 0.
+
+  Refused: a value to look for in a list of records (Haxe looks for the same
+  object), `indexOf` with a start, a method as the argument of `map`, `filter` or
+  `sort`, a literal that does more than give one value, `Float` values, and
+  every other function, such as `insert`, `lastIndexOf`, `charCodeAt` and
+  `rpad`. The differential fixture `test/differential/standard-library`
+  compares each form with places outside the list or text, characters of one
+  to four bytes and the ends of `Int`, also on PHP 7.4; the semantic-matrix
+  negatives `list-element-*`, `list-contains-*`, `sort-*`, `parse-int-*` and the
+  others at the end of the list in `test-semantic-matrix.sh` keep the rest
   refused;
 - the everyday statements and values of helper code, each compared on the Haxe
   interpreter and on PHP by the differential fixture
   `test/differential/everyday-code`:
-  - `count++`, `--count` and `total += step` (also `-=`, `*=`, and `%=` with a
-    constant divisor) on an `Int` local or a proven `Array<Int>` index become
+  - `count++`, `--count` and `total += step` (also `-=`, `*=`, `%=` with a
+    divisor that is not 0, and the bit operators) on an `Int` local or a proven `Array<Int>` index become
     an assignment with the 32-bit helper, `$total =
     \ReflaxePhpInt32Runtime::add( $total, $step );`; `text += value` becomes
     `$text .= $value;`, and `String` and `Bool` locals can be assigned.
@@ -546,11 +620,11 @@ publication instead of silently changing behavior.
 Its three-module fixture runs under stock Haxe and generated PHP; their stdout
 must be byte-identical, and any PHP warning, error, or fatal fails the lane.
 Signature types outside the admitted ones, optional parameters without a constant default, foreign static calls,
-dynamic array indices, out-of-bounds reads, implicit
+array indices that no check guards, implicit
 String coercion of anything but an `Int`, null String/Bool arguments, foreign String/Bool calls, mutable
 instance fields, inherited instance layouts, unsupported closure shapes, and
 mutable captured Strings fail without
-partial output. Arbitrary array access stays rejected because native PHP would
+partial output. An unguarded array access stays rejected because native PHP would
 emit an undefined-key warning where stock Haxe returns `null`. Array `.length`
 uses native PHP `count`.
 A direct `values.push(value)` statement lowers to `$values[] = value` for a
@@ -567,8 +641,7 @@ runtime slice now lowers non-null `String.length` to an on-demand,
 typed-IR-authored PHP helper that counts Unicode scalar values, so
 `"A🚀".length` is `2` rather than PHP's `strlen` byte count of `5`. It requires
 no `mbstring`, rejects malformed UTF-8 explicitly, and is emitted, mapped,
-owned, and dependency-ordered only when used. String indexing, substring,
-normalization, grapheme behavior, nullable receivers, and the broader Haxe
+owned, and dependency-ordered only when used. Text normalization, grapheme behavior, nullable receivers, and the broader Haxe
 runtime remain unclaimed. Unsupported and unverified runtime/stdlib features
 remain named and owned in the matrix.
 

@@ -2,7 +2,10 @@ package semantics;
 
 class Main {
 	public static function main():Void {
-		final label = StringTools.trim(" exact ");
-		Sys.println(label);
+		Sys.println(text());
+	}
+
+	static function text():String {
+		return StringTools.hex(255);
 	}
 }

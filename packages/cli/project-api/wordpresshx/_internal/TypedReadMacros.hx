@@ -58,7 +58,7 @@ private typedef ReadTaxonomy = {
 }
 
 /**
-	The compile-time half of `Posts.find`, `Posts.list` and `Terms.forPost`:
+	The compile-time half of the reads of `Posts` and of `Terms.forPost`:
 	each names a post type class or `Post`/`Page`, and a taxonomy class,
 	which these functions check and resolve into the names that
 	WordPress stores, then expand to a call of `TypedReads` with them.
@@ -73,6 +73,7 @@ private typedef ReadTaxonomy = {
 	the ones the class gives.
 **/
 @:access(wordpresshx.WordPress)
+@:access(wordpresshx._internal.TypedWriteMacros)
 final class TypedReadMacros {
 	/** What a read can name where the plugin has no such post type class. */
 	static inline final CORE_CLASSES = "`Post` or `Page`";
@@ -101,72 +102,185 @@ final class TypedReadMacros {
 	static inline final ANY_POST_TYPE = "a post type class of the plugin, `Post` or `Page`";
 	static inline final TERM_EXAMPLE = "term: {taxonomy: Topic, slug: \"news\"}";
 
-	public static function find(postType:Null<Expr>, id:Null<Expr>):Expr {
+	public static function find(postType:Null<Expr>, key:Null<Expr>, checked:Bool):Expr {
 		final position = Context.currentPos();
+		final name = shownName("find", checked);
 		if (quiet()) {
 			final reference = displayedReference(postType);
 			final record = reference.record;
-			return placeholder([reference.statement, id], macro :Null<$record>);
+			return placeholder([reference.statement, key], macro :Null<$record>);
 		}
-		WordPress.refuseEmptyCall("Posts.find", [postType, id], "Posts.find(Task, id)");
-		requireArgument(postType, "`Posts.find` is called without a post type", "Posts.find(Task, id)", position);
-		requireArgument(id, "`Posts.find` is called without an id", "Posts.find(" + ExprTools.toString(postType) + ", id)", position);
-		final checkedId = macro @:pos(id.pos) ($id : Int);
+		WordPress.refuseEmptyCall(name, [postType, key], name + "(Task, id)");
+		requireArgument(postType, "`" + name + "` is called without a post type", name + "(Task, id)", position);
+		requireArgument(key, "`" + name + "` is called without an id", name + "(" + ExprTools.toString(postType) + ", id)", position);
+		final written = WordPress.unwrapped(key);
+		final fields = switch written.expr {
+			case EObjectDecl(fields): fields;
+			case EBlock([]): [];
+			case _: null;
+		};
+		switch written.expr {
+			case EConst(CString(_, _)):
+				PluginErrors.FindKeyForm.fail("`" + name + "` is given a text, not an id", "{slug: " + ExprTools.toString(written) + "}", key.pos);
+			case _:
+		}
 		// The author's expression is evaluated outside the call, which alone may use the private functions of TypedReads.
-		final call = switch readType(postType, "`Posts.find` post type") {
-			case CoreType(name):
-				final coreType = coreConstant(name);
-				macro @:privateAccess wordpresshx.api._internal.TypedReads.findCore(wphxReadId, $coreType);
+		final value = fields == null ? macro @:pos(key.pos) ($key : Int) : null;
+		final type = readType(postType, "`" + name + "` post type");
+		if (fields != null) {
+			return findBy(name, fields, key.pos, type, postType.pos, checked);
+		}
+		final call = switch type {
+			case CoreType(coreName):
+				final coreType = coreConstant(coreName);
+				checked ? macro @:privateAccess wordpresshx.api._internal.TypedReads.findCore(wphxReadId, $coreType) : macro @:privateAccess
+				wordpresshx.api._internal.TypedReads.findCoreUnchecked(wphxReadId, $coreType);
 			case CoreRecord:
 				macro null;
-			case PluginType(reference, _, name, meta):
+			case PluginType(reference, _, typeName, meta):
 				final reader = metaReader(reference, meta, postType.pos);
-				macro @:privateAccess wordpresshx.api._internal.TypedReads.find(wphxReadId, $v{name}, $reader);
+				checked ? macro @:privateAccess wordpresshx.api._internal.TypedReads.find(wphxReadId, $v{typeName}, $reader) : macro @:privateAccess
+				wordpresshx.api._internal.TypedReads.findUnchecked(wphxReadId, $v{typeName}, $reader);
 		};
 		return macro @:pos(position) {
-			final wphxReadId = $checkedId;
+			final wphxReadId = $value;
 			$call;
 		};
 	}
 
-	public static function list(postType:Null<Expr>, options:Null<Expr>):Expr {
+	/** `Posts.find` by `{slug: value}` or `{meta: {field: value}}`. */
+	static function findBy(name:String, fields:Array<ObjectField>, at:Position, type:ReadType, typePosition:Position, checked:Bool):Expr {
+		final example = switch type {
+			case PluginType(_, _, _, meta) if (meta != null && meta.length > 0): "{meta: {" + meta[0].field
+					+ ": "
+					+ exampleValue(meta[0])
+					+ "}}";
+			case _: "{slug: \"about\"}";
+		};
+		if (fields.length != 1 || (fields[0].field != "slug" && fields[0].field != "meta")) {
+			final given = fields.length == 0 ? " is given no key" : " is given `" + [for (field in fields) field.field].join("` and `") + "`, not one key";
+			PluginErrors.FindKeyForm.fail("`" + name + "`" + given + " to find a post by", example, at);
+		}
+		final value = fields[0].expr;
+		if (WordPress.isNullLiteral(value)) {
+			PluginErrors.FindKeyForm.fail("`" + name + "` is given no `" + fields[0].field + "`", example, value.pos);
+		}
+		final slug = fields[0].field == "slug" ? macro @:pos(value.pos) ($value : Null<String>) : macro null;
+		final meta = fields[0].field == "meta" ? metaFilter(name, value, type) : macro null;
+		final fallback:Null<String> = fields[0].field == "meta" ? storedFallback(value, type) : null;
+		final call = switch type {
+			case CoreType(coreName):
+				final coreType = coreConstant(coreName);
+				macro @:privateAccess wordpresshx.api._internal.TypedReads.findCoreBy(wphxReadKey, $coreType, $v{checked});
+			case CoreRecord:
+				macro null;
+			case PluginType(reference, _, typeName, known):
+				final reader = metaReader(reference, known, typePosition);
+				macro @:privateAccess wordpresshx.api._internal.TypedReads.findBy(wphxReadKey, $v{typeName}, $reader, $v{checked});
+		};
+		return macro @:pos(at) {
+			final wphxReadKey:wordpresshx.api._internal.TypedReads.PostKey = {slug: $slug, meta: $meta, fallback: $v{fallback}};
+			$call;
+		};
+	}
+
+	/** The default of the one field that `filter` names, as WordPress stores it. */
+	static function storedFallback(filter:Expr, type:ReadType):Null<String> {
+		return switch [WordPress.unwrapped(filter).expr, type] {
+			case [EObjectDecl([{field: name}]), PluginType(_, _, _, meta)] if (meta != null):
+				final field = Lambda.find(meta, known -> known.field == name);
+				field == null ? null : switch field.kind {
+					case StringMeta(fallback): fallback;
+					case IntMeta(fallback): Std.string(fallback);
+					case BoolMeta(fallback): fallback ? "1" : "0";
+				};
+			case _: null;
+		};
+	}
+
+	static function shownName(act:String, checked:Bool):String {
+		return "Posts." + act + (checked ? "" : "WithoutPermissionCheck");
+	}
+
+	/** `Posts.storedContent`, checked or not, and `Posts.renderedContent`, as `act` names them. */
+	public static function content(act:String, post:Null<Expr>, checked:Bool):Expr {
 		final position = Context.currentPos();
+		final name = shownName(act, checked);
+		final stored = act == "storedContent";
+		if (quiet()) {
+			return placeholder([post], stored ? macro :Null<String> : macro :Null<wordpresshx.api.RenderedContent>);
+		}
+		final target = TypedWriteMacros.writtenPost(name, post, name + "(task)", position);
+		final value = target.stored;
+		final postTypes = switch target.type {
+			case PluginType(_, _, postType, _): [postType];
+			case CoreType(postType): [postType];
+			case CoreRecord: ["post", "page"];
+		};
+		final call = stored ? macro @:privateAccess wordpresshx.api._internal.TypedReads.storedContent(wphxReadPost, $v{postTypes},
+			$v{checked}) : macro @:privateAccess wordpresshx.api._internal.TypedReads.renderedContent(wphxReadPost, $v{postTypes});
+		return macro @:pos(position) {
+			final wphxReadPost = $value;
+			$call;
+		};
+	}
+
+	public static function list(postType:Null<Expr>, options:Null<Expr>, checked:Bool):Expr {
+		final position = Context.currentPos();
+		final name = shownName("list", checked);
 		if (quiet()) {
 			return displayedList(postType, options);
 		}
-		WordPress.refuseEmptyCall("Posts.list", [postType, options], "Posts.list(Task, {perPage: 20})");
-		requireArgument(postType, "`Posts.list` is called without a post type", "Posts.list(Task, {perPage: 20})", position);
-		final type = readType(postType, "`Posts.list` post type");
+		// Without a check, every status can come back, so the author names the one that they want.
+		final example = checked ? "{perPage: 20}" : "{status: Draft}";
+		WordPress.refuseEmptyCall(name, [postType, options], name + "(Task, " + example + ")");
+		requireArgument(postType, "`" + name + "` is called without a post type", name + "(Task, " + example + ")", position);
+		final given = listOptions(name, example, options);
+		if (!checked) {
+			final status = Lambda.find(given, option -> option.field == "status");
+			requireArgument(status == null || WordPress.isNullLiteral(status.expr) ? null : status.expr, "`"
+				+ name
+				+ "` is called without a `status`",
+				name
+				+ "("
+				+ ExprTools.toString(postType)
+				+ ", "
+				+ example
+				+ ")", position);
+		}
+		final type = readType(postType, "`" + name + "` post type");
 		// The options in the order they are written, which is the order Haxe evaluates the record's fields in.
 		final fields:Array<ObjectField> = [{field: "postType", expr: macro $v{postTypeName(type)}}];
 		var taxonomy = "";
-		for (option in listOptions(options)) {
+		for (option in given) {
 			final value = option.expr;
 			switch option.field {
 				case "term":
-					final term = termFilter(value, type);
+					final term = termFilter(name, value, type);
 					taxonomy = term.taxonomy;
 					fields.push({field: "term", expr: term.slug});
 				case "meta":
-					fields.push({field: "meta", expr: metaFilter(value, type)});
-				case name:
-					final optionType = OPTION_TYPES.get(name);
-					fields.push({field: name, expr: macro @:pos(value.pos) ($value : $optionType)});
+					fields.push({field: "meta", expr: metaFilter(name, value, type)});
+				case option:
+					final optionType = OPTION_TYPES.get(option);
+					fields.push({field: option, expr: macro @:pos(value.pos) ($value : $optionType)});
 			}
 		}
-		for (name in ["status", "perPage", "page", "orderBy", "order", "search", "term", "meta"]) {
-			if (!Lambda.exists(fields, field -> field.field == name)) {
-				fields.push({field: name, expr: macro null});
+		for (option in ["status", "perPage", "page", "orderBy", "order", "search", "term", "meta"]) {
+			if (!Lambda.exists(fields, field -> field.field == option)) {
+				fields.push({field: option, expr: macro null});
 			}
 		}
 		fields.push({field: "taxonomy", expr: macro $v{taxonomy}});
 		final query = {expr: EObjectDecl(fields), pos: position};
 		final call = switch type {
 			case CoreType(_) | CoreRecord:
-				macro @:privateAccess wordpresshx.api._internal.TypedReads.listCore(wphxReadQuery);
+				checked ? macro @:privateAccess wordpresshx.api._internal.TypedReads.listCore(wphxReadQuery) : macro @:privateAccess
+				wordpresshx.api._internal.TypedReads.listCoreUnchecked(wphxReadQuery);
 			case PluginType(reference, _, _, meta):
 				final reader = metaReader(reference, meta, postType.pos);
-				macro @:privateAccess wordpresshx.api._internal.TypedReads.list(wphxReadQuery, $reader);
+				checked ? macro @:privateAccess wordpresshx.api._internal.TypedReads.list(wphxReadQuery, $reader) : macro @:privateAccess
+				wordpresshx.api._internal.TypedReads.listUnchecked(wphxReadQuery, $reader);
 		};
 		return macro @:pos(position) {
 			final wphxReadQuery:wordpresshx.api._internal.TypedReads.ReadQuery = $query;
@@ -560,8 +674,8 @@ final class TypedReadMacros {
 		return macro @:pos(position) (postId:Int) -> ($record : $ownerType);
 	}
 
-	/** The options of `Posts.list` in the order they are written, each once; none when they are left out. */
-	static function listOptions(options:Null<Expr>):Array<ObjectField> {
+	/** The options of a list in the order they are written, each once; none when they are left out. */
+	static function listOptions(name:String, example:String, options:Null<Expr>):Array<ObjectField> {
 		final values:Array<ObjectField> = [];
 		if (options == null || WordPress.isNullLiteral(options)) {
 			return values;
@@ -570,45 +684,54 @@ final class TypedReadMacros {
 			case EObjectDecl(fields):
 				for (field in fields) {
 					if (LIST_OPTIONS.indexOf(field.field) < 0) {
-						PluginErrors.UnknownOption.fail("`Posts.list` has no option `" + field.field + "`", field.field,
-							PluginError.optionChoice(field.field, LIST_OPTIONS, "Posts.list"), field.expr.pos);
+						PluginErrors.UnknownOption.fail("`" + name + "` has no option `" + field.field + "`", field.field,
+							PluginError.optionChoice(field.field, LIST_OPTIONS, name), field.expr.pos);
 					}
 					if (Lambda.exists(values, value -> value.field == field.field)) {
-						PluginErrors.OptionTwice.fail("`Posts.list` sets `" + field.field + "` twice", field.field, field.expr.pos);
+						PluginErrors.OptionTwice.fail("`" + name + "` sets `" + field.field + "` twice", field.field, field.expr.pos);
 					}
 					values.push(field);
 				}
 			case _:
-				PluginErrors.OptionsNotObject.fail("`Posts.list` options are `" + PluginError.quote(ExprTools.toString(options)) + "`, not an object literal",
-					"Posts.list(Task, {perPage: 20})", options.pos);
+				PluginErrors.OptionsNotObject.fail("`" + name + "` options are `" + PluginError.quote(ExprTools.toString(options))
+					+ "`, not an object literal",
+					name + "(Task, " + example + ")", options.pos);
 		}
 		return values;
 	}
 
 	/** The taxonomy name and the slug of `term`: `{taxonomy: Topic, slug: value}`; an empty name and null without one. */
-	static function termFilter(term:Null<Expr>, type:ReadType):{taxonomy:String, slug:Expr} {
+	static function termFilter(name:String, term:Null<Expr>, type:ReadType):{taxonomy:String, slug:Expr} {
 		if (term == null || WordPress.isNullLiteral(term)) {
 			return {taxonomy: "", slug: macro null};
 		}
 		final fields = switch WordPress.unwrapped(term).expr {
 			case EObjectDecl(fields): fields;
 			case _:
-				PluginErrors.QueryFilterForm.fail("`Posts.list` `term` is `" + PluginError.quote(ExprTools.toString(term))
-					+ "`, not an object literal with `taxonomy` and `slug`", "term",
-					TERM_EXAMPLE, term.pos);
+				PluginErrors.QueryFilterForm.fail("`" + name + "` `term` is `" + PluginError.quote(ExprTools.toString(term))
+					+ "`, not an object literal with `taxonomy` and `slug`",
+					"term", TERM_EXAMPLE, term.pos);
 		};
 		final names = [for (field in fields) field.field];
 		if (names.length == 1 && names[0] == "taxonomy") {
-			PluginErrors.TermFilterWithoutSlug.fail("`Posts.list` `term` has no `slug`", TERM_EXAMPLE, term.pos);
+			PluginErrors.TermFilterWithoutSlug.fail("`" + name + "` `term` has no `slug`", TERM_EXAMPLE, term.pos);
 		}
 		if (names.length != 2 || names.indexOf("taxonomy") < 0 || names.indexOf("slug") < 0) {
 			final shown = names.length == 0 ? "no field" : "`" + names.join("`, `") + "`";
-			PluginErrors.QueryFilterForm.fail("`Posts.list` `term` has " + shown + ", not `taxonomy` and `slug`", "term", TERM_EXAMPLE, term.pos);
+			PluginErrors.QueryFilterForm.fail("`" + name + "` `term` has " + shown + ", not `taxonomy` and `slug`", "term", TERM_EXAMPLE, term.pos);
 		}
 		final taxonomy = Lambda.find(fields, field -> field.field == "taxonomy").expr;
 		final slug = Lambda.find(fields, field -> field.field == "slug").expr;
-		final resolved = readTaxonomy(taxonomy, "`Posts.list` `term` taxonomy", type, "`Posts.list` reads");
+		final resolved = readTaxonomy(taxonomy, "`" + name + "` `term` taxonomy", type, "`" + name + "` reads");
 		return {taxonomy: resolved.name, slug: macro @:pos(slug.pos) ($slug : Null<String>)};
+	}
+
+	static function exampleValue(field:PluginPostMeta):String {
+		return switch field.kind {
+			case StringMeta(_): "\"\"";
+			case IntMeta(_): "0";
+			case BoolMeta(_): "false";
+		};
 	}
 
 	/**
@@ -616,7 +739,7 @@ final class TypedReadMacros {
 		post type class, as a call of the `TypedReads` function of the field's
 		type; null without one.
 	**/
-	static function metaFilter(filter:Null<Expr>, type:ReadType):Expr {
+	static function metaFilter(name:String, filter:Null<Expr>, type:ReadType):Expr {
 		if (filter == null || WordPress.isNullLiteral(filter)) {
 			return macro null;
 		}
@@ -636,29 +759,24 @@ final class TypedReadMacros {
 			case PluginType(_, className, _, _): "the post type class `" + className + "`";
 		};
 		if (meta.length == 0) {
-			PluginErrors.MetaFilterWithoutMeta.fail("`Posts.list` of " + shownType + " sets `meta`, but " + shownType + " has no post meta", filter.pos);
+			PluginErrors.MetaFilterWithoutMeta.fail("`" + name + "` of " + shownType + " sets `meta`, but " + shownType + " has no post meta", filter.pos);
 		}
-		final exampleValue = switch meta[0].kind {
-			case StringMeta(_): "\"\"";
-			case IntMeta(_): "0";
-			case BoolMeta(_): "false";
-		};
-		final example = "meta: {" + meta[0].field + ": " + exampleValue + "}";
+		final example = "meta: {" + meta[0].field + ": " + exampleValue(meta[0]) + "}";
 		final fields = switch WordPress.unwrapped(filter).expr {
 			case EObjectDecl(fields): fields;
 			case _:
-				PluginErrors.QueryFilterForm.fail("`Posts.list` `meta` is `" + PluginError.quote(ExprTools.toString(filter)) + "`, not an object literal",
+				PluginErrors.QueryFilterForm.fail("`" + name + "` `meta` is `" + PluginError.quote(ExprTools.toString(filter)) + "`, not an object literal",
 					"meta", example, filter.pos);
 		};
 		for (field in fields) {
 			if (!Lambda.exists(meta, known -> known.field == field.field)) {
-				PluginErrors.MetaFilterUnknownField.fail("`Posts.list` `meta` names `" + field.field + "`, which " + shownType + " does not have",
+				PluginErrors.MetaFilterUnknownField.fail("`" + name + "` `meta` names `" + field.field + "`, which " + shownType + " does not have",
 					field.field, PluginError.nameChoice(field.field, [for (known in meta) known.field]), field.expr.pos);
 			}
 		}
 		if (fields.length != 1) {
 			final shown = fields.length == 0 ? "no field" : fields.length + " fields, `" + [for (field in fields) field.field].join("` and `") + "`";
-			PluginErrors.MetaFilterFieldCount.fail("`Posts.list` `meta` names " + shown + ", and a query filters by one", example,
+			PluginErrors.MetaFilterFieldCount.fail("`" + name + "` `meta` names " + shown + ", and a query filters by one", example,
 				fields.length == 0 ? filter.pos : fields[1].expr.pos);
 		}
 		final value = fields[0].expr;

@@ -212,6 +212,16 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 				position: int32RuntimeTrigger
 			});
 		}
+		final libraryRuntimeTrigger = lowerer.requiredLibraryRuntimeTrigger();
+		if (libraryRuntimeTrigger != null) {
+			loweredTypes.push({
+				identity: PhpRuntimeLibrary.LIBRARY_IDENTITY,
+				path: PhpRuntimeLibrary.LIBRARY_PATH,
+				declaration: PhpRuntimeLibrary.libraryRuntime(sources.range(libraryRuntimeTrigger), lowerer.requiredLibraryFunctions()),
+				dependencies: [],
+				position: libraryRuntimeTrigger
+			});
+		}
 		final orderedTypes = orderLoweredTypes();
 		if (config.library && orderedTypes.length == 0) {
 			Context.fatalError("reflaxe.php library build emitted no class; name at least one module under reflaxe_php_source_root", Context.currentPos());

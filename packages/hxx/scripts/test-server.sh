@@ -151,7 +151,7 @@ expect_compile_failure url_literal_leading_reference 'Main.hx:10: characters 31-
 # characters, which is what Haxe counts in a position.
 url_literal_too_long="/$(printf 'é%.0s' $(seq 2048))"
 expect_compile_failure url_literal_too_long "Main.hx:11: characters 25-2076 : WPXHXX2021 URL literal \"${url_literal_too_long}\" is 4097 bytes long, more than the 4096 that the URL rule admits; shorten it" "${server_hxx_enable[@]}"
-expect_compile_failure text_child_type "WPXHXX2040 element text accepts String, Int, ServerMarkup, BlockContent, PostContent, TemplateTagHtml, or KsesHtml<PostContentPolicy>, found wordpress.hx.output.ValidatedUrl" "${server_hxx_enable[@]}"
+expect_compile_failure text_child_type "WPXHXX2040 element text accepts String, Int, ServerMarkup, BlockContent, PostContent, TemplateTagHtml, RenderedContent, or KsesHtml<PostContentPolicy>, found wordpress.hx.output.ValidatedUrl" "${server_hxx_enable[@]}"
 expect_compile_failure markup_in_attribute "WPXHXX2030 attribute title accepts String or Int, found wordpress.hx.hxx.ServerMarkup" "${server_hxx_enable[@]}"
 # A block's inner content is written as it is in element text only, and it is
 # neither a String nor ServerMarkup: no string becomes it, and it is not markup
@@ -184,7 +184,7 @@ expect_compile_failure url_literal_not_literal "WPXHXX2022 Url.literal requires 
 expect_compile_failure url_literal_interpolated "WPXHXX2022 Url.literal requires a string literal without interpolation" "${server_hxx_enable[@]}"
 expect_compile_failure duplicate_attribute "WPXHXX2012 duplicate attribute class on <div>" "${server_hxx_enable[@]}"
 expect_compile_failure control_flow "WPXHXX2041 server HXX does not lower switch or let blocks yet" "${server_hxx_enable[@]}"
-expect_compile_failure float_text "WPXHXX2040 element text accepts String, Int, ServerMarkup, BlockContent, PostContent, TemplateTagHtml, or KsesHtml<PostContentPolicy>, found Float" "${server_hxx_enable[@]}"
+expect_compile_failure float_text "WPXHXX2040 element text accepts String, Int, ServerMarkup, BlockContent, PostContent, TemplateTagHtml, RenderedContent, or KsesHtml<PostContentPolicy>, found Float" "${server_hxx_enable[@]}"
 expect_compile_failure float_attribute "WPXHXX2030 attribute data-count accepts String or Int, found Float" "${server_hxx_enable[@]}"
 # A form whose action is a FormAction<T> sends exactly the fields of T, each from
 # one control that can send it, and always with post and its own nonce.
@@ -227,7 +227,7 @@ expect_compile_failure for_head_shape "WPXHXX2044 <for> needs {name in list}" "$
 expect_compile_failure for_float_array "WPXHXX2045 server HXX <for> iterates an Array<String>, an Array<Int> or an Array of records, found Array<Float>" "${server_hxx_enable[@]}"
 # A record's enum field is not text, and reflaxe.php decides which records a loop
 # can read: a field that can be null is refused at its declaration.
-expect_compile_failure for_enum_text "WPXHXX2040 element text accepts String, Int, ServerMarkup, BlockContent, PostContent, TemplateTagHtml, or KsesHtml<PostContentPolicy>, found server_hxx.State" "${server_hxx_enable[@]}"
+expect_compile_failure for_enum_text "WPXHXX2040 element text accepts String, Int, ServerMarkup, BlockContent, PostContent, TemplateTagHtml, RenderedContent, or KsesHtml<PostContentPolicy>, found server_hxx.State" "${server_hxx_enable[@]}"
 expect_compile_failure for_rejected_record "reflaxe.php cannot take rows as a list of records: field note is Null<String>" "${server_hxx_enable[@]}"
 # The lowered code names the SDK package and Haxe's Std; a local with either
 # name would hide it, so that is a clear error instead of a confusing one.

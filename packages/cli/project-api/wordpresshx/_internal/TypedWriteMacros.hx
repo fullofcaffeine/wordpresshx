@@ -96,7 +96,7 @@ final class TypedWriteMacros {
 
 	public static function update(post:Null<Expr>, fields:Null<Expr>, checked:Bool):Expr {
 		final position = Context.currentPos();
-		final name = shownName("update", checked);
+		final name = TypedReadMacros.shownName("update", checked);
 		if (TypedReadMacros.quiet()) {
 			final record = displayedRecord(post);
 			return displayed([post], fields, macro :wordpresshx.api.PostUpdate<$record>);
@@ -124,7 +124,7 @@ final class TypedWriteMacros {
 
 	public static function create(postType:Null<Expr>, fields:Null<Expr>, checked:Bool):Expr {
 		final position = Context.currentPos();
-		final name = shownName("create", checked);
+		final name = TypedReadMacros.shownName("create", checked);
 		if (TypedReadMacros.quiet()) {
 			final reference = TypedReadMacros.displayedReference(postType);
 			final record = reference.record;
@@ -166,7 +166,7 @@ final class TypedWriteMacros {
 	/** `Posts.trash` or `Posts.deletePermanently`, as `act` names it. */
 	public static function remove(act:String, post:Null<Expr>, checked:Bool):Expr {
 		final position = Context.currentPos();
-		final name = shownName(act, checked);
+		final name = TypedReadMacros.shownName(act, checked);
 		if (TypedReadMacros.quiet()) {
 			return TypedReadMacros.placeholder([post], macro :wordpresshx.api.PostRemoval);
 		}
@@ -184,11 +184,7 @@ final class TypedWriteMacros {
 		};
 	}
 
-	static function shownName(act:String, checked:Bool):String {
-		return "Posts." + act + (checked ? "" : "WithoutPermissionCheck");
-	}
-
-	/** The post of a write, typed once, and its post type: a class of the plugin, or `CoreRecord` for a `Post`. */
+	/** The post of a write or of a read of its content, typed once, and its post type: a class of the plugin, or `CoreRecord` for a `Post`. */
 	static function writtenPost(name:String, post:Null<Expr>, example:String, position:Position):{type:ReadType, stored:Expr} {
 		TypedReadMacros.requireArgument(post, "`" + name + "` is called without a post", example, position);
 		final typed = Context.typeExpr(post);
@@ -320,12 +316,7 @@ final class TypedWriteMacros {
 	}
 
 	static function exampleMeta(field:PluginPostMeta):String {
-		final value = switch field.kind {
-			case StringMeta(_): "\"\"";
-			case IntMeta(_): "0";
-			case BoolMeta(_): "false";
-		};
-		return "{" + field.field + ": " + value + "}";
+		return "{" + field.field + ": " + TypedReadMacros.exampleValue(field) + "}";
 	}
 
 	/** `meta`: each field given, in the order they are written, as a call of the `TypedWrites` function of its type. */

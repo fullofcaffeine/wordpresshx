@@ -50,7 +50,7 @@ final class TypedWrites {
 			return Refused;
 		}
 		#if php
-		return wordpresshx.api._php.PhpTypedWrites.update(post.id, postType, values, wordpresshx.api._php.PhpTypedWrites.typedPost(meta), checked);
+		return wordpresshx.api._php.PhpTypedWrites.update(post.id, postType, values, wordpresshx.api._php.PhpTypedReads.typedPost(meta), checked);
 		#else
 		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
 		#end
@@ -63,7 +63,7 @@ final class TypedWrites {
 			return Refused;
 		}
 		#if php
-		return wordpresshx.api._php.PhpTypedWrites.update(post.id, post.type.toString(), values, wordpresshx.api._php.PhpTypedWrites.corePost, checked);
+		return wordpresshx.api._php.PhpTypedWrites.update(post.id, post.type.toString(), values, wordpresshx.api._php.PhpTypedReads.corePost, checked);
 		#else
 		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
 		#end
@@ -72,7 +72,7 @@ final class TypedWrites {
 	/** Create a post of `postType` with `values`, and read it with `meta`. */
 	static function create<T>(postType:String, values:PostValues, meta:Int->T, checked:Bool):PostCreate<PostOf<T>> {
 		#if php
-		return wordpresshx.api._php.PhpTypedWrites.create(postType, values, wordpresshx.api._php.PhpTypedWrites.typedPost(meta), checked);
+		return wordpresshx.api._php.PhpTypedWrites.create(postType, values, wordpresshx.api._php.PhpTypedReads.typedPost(meta), checked);
 		#else
 		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
 		#end
@@ -81,7 +81,7 @@ final class TypedWrites {
 	/** Create a post or page of WordPress with `values`. */
 	static function createCore(postType:String, values:PostValues, checked:Bool):PostCreate<Post> {
 		#if php
-		return wordpresshx.api._php.PhpTypedWrites.create(postType, values, wordpresshx.api._php.PhpTypedWrites.corePost, checked);
+		return wordpresshx.api._php.PhpTypedWrites.create(postType, values, wordpresshx.api._php.PhpTypedReads.corePost, checked);
 		#else
 		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
 		#end

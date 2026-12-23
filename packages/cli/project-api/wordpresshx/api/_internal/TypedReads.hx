@@ -6,6 +6,7 @@ import wordpresshx.api.PostOf;
 import wordpresshx.api.PostOrderBy;
 import wordpresshx.api.PostStatus;
 import wordpresshx.api.PostType;
+import wordpresshx.api.RenderedContent;
 import wordpresshx.api.SortOrder;
 import wordpresshx.api.Term;
 
@@ -48,8 +49,19 @@ typedef MetaMatch = {
 }
 
 /**
-	The functions that `Posts.find`, `Posts.list` and `Terms.forPost` expand
-	to. The reads are private: they take names that the macros checked, so
+	What `Posts.find` finds a post by in place of its ID: a slug, or a post
+	meta value, with the default of its field. A null value finds nothing.
+**/
+typedef PostKey = {
+	final slug:Null<String>;
+	final meta:Null<MetaMatch>;
+	final fallback:Null<String>;
+}
+
+/**
+	The functions that the reads of `Posts` and `Terms.forPost` expand
+	to. `checked`, or `Unchecked` in a name, tells whether the current user
+	must be allowed to read the post. The reads are private: they take names that the macros checked, so
 	only the expanded calls reach them, through `@:privateAccess`. The meta
 	filters and the clamped values are public, plain functions of their
 	arguments.
@@ -80,6 +92,90 @@ final class TypedReads {
 	static function findCore(id:Int, postType:PostType):Null<Post> {
 		final post = Posts.get(id);
 		return post != null && post.type == postType ? post : null;
+	}
+
+	/** The post of `postType` with this ID, whoever may read it. */
+	static function findUnchecked<T>(id:Int, postType:String, meta:Int->T):Null<PostOf<T>> {
+		if (id < 1) {
+			return null;
+		}
+		#if php
+		return wordpresshx.api._php.PhpTypedReads.findUnchecked(id, postType, wordpresshx.api._php.PhpTypedReads.typedPost(meta));
+		#else
+		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
+		#end
+	}
+
+	/** The post or page with this ID, whoever may read it. */
+	static function findCoreUnchecked(id:Int, postType:PostType):Null<Post> {
+		if (id < 1) {
+			return null;
+		}
+		#if php
+		return wordpresshx.api._php.PhpTypedReads.findUnchecked(id, postType.toString(), wordpresshx.api._php.PhpTypedReads.corePost);
+		#else
+		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
+		#end
+	}
+
+	/** The oldest post of `postType` that `key` finds. */
+	static function findBy<T>(key:PostKey, postType:String, meta:Int->T, checked:Bool):Null<PostOf<T>> {
+		#if php
+		return wordpresshx.api._php.PhpTypedReads.findBy(key, postType, wordpresshx.api._php.PhpTypedReads.typedPost(meta), checked);
+		#else
+		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
+		#end
+	}
+
+	/** The oldest post or page that `key` finds. */
+	static function findCoreBy(key:PostKey, postType:PostType, checked:Bool):Null<Post> {
+		#if php
+		return wordpresshx.api._php.PhpTypedReads.findBy(key, postType.toString(), wordpresshx.api._php.PhpTypedReads.corePost, checked);
+		#else
+		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
+		#end
+	}
+
+	/** The stored content of the post of one of `postTypes`, or null. */
+	static function storedContent(post:Null<{final id:Int;}>, postTypes:Array<String>, checked:Bool):Null<String> {
+		if (post == null || post.id < 1) {
+			return null;
+		}
+		#if php
+		return wordpresshx.api._php.PhpPostContent.stored(post.id, postTypes, checked);
+		#else
+		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
+		#end
+	}
+
+	/** The rendered content of the post of one of `postTypes`, or null. */
+	static function renderedContent(post:Null<{final id:Int;}>, postTypes:Array<String>):Null<RenderedContent> {
+		if (post == null || post.id < 1) {
+			return null;
+		}
+		#if php
+		return wordpresshx.api._php.PhpPostContent.rendered(post.id, postTypes);
+		#else
+		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
+		#end
+	}
+
+	/** One page of posts of a post type of the plugin, whoever may read them. */
+	static function listUnchecked<T>(query:ReadQuery, meta:Int->T):PostList<PostOf<T>> {
+		#if php
+		return wordpresshx.api._php.PhpTypedReads.listUnchecked(query, wordpresshx.api._php.PhpTypedReads.typedPost(meta));
+		#else
+		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
+		#end
+	}
+
+	/** One page of posts or pages, whoever may read them. */
+	static function listCoreUnchecked(query:ReadQuery):PostList<Post> {
+		#if php
+		return wordpresshx.api._php.PhpTypedReads.listUnchecked(query, wordpresshx.api._php.PhpTypedReads.corePost);
+		#else
+		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
+		#end
 	}
 
 	/** One page of posts of a post type of the plugin. */
