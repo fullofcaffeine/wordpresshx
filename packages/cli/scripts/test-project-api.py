@@ -1779,6 +1779,11 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7038: `Hook.filter` callback `fixture.markup.Badge.fromMarkup` parameter `title` has type `ServerMarkup`, "
         "but any plugin can pass any string to a hook. Fix: Change `ServerMarkup` to `String`.",
     ),
+    "MarkupContentParameter": (
+        6,
+        "fixture.markup.Badge.fromContent",
+        "TODO",
+    ),
     "MarkupOutsidePackage": (
         7,
         "render",

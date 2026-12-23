@@ -123,6 +123,11 @@ All notable project changes will be recorded here once versioning policy is acce
   | `Posts.find(Post, id).title` | `Posts.find(Post, id)?.title ?? ""`, or test for null first |
 
   `@:nullSafety(Off)` before a class or a function turns the check off there.
+- A block that shows a post's content (`Posts.renderedContent`) prints it on a page of the site as
+  the post's own page does, with embedded videos, forms and inline SVG. Before, `wp_kses_post`
+  removed them. It still filters content in the admin, in REST answers and in the
+  editor's preview, content of a post type without pages of its own, and any text that WordPress did not
+  render in the same request.
 - `Posts.renderedContent` renders at most two posts inside each other. Ten posts
   that each show all ten took almost a million renderings before.
 - A plugin or theme loads each PHP class of its server HXX when a request first

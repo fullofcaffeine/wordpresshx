@@ -488,7 +488,7 @@
       "permission": {"kind": "public"}
     }
   ],
-  "schema": "wordpress-hx.plugin-plan.v26",
+  "schema": "wordpress-hx.plugin-plan.v27",
   "settingsPages": [],
   "slug": "hook-tracer",
   "sourcePath": "src/fixture/rest/Site.hx",

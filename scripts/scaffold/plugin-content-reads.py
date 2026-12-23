@@ -14,7 +14,10 @@ The checks:
   editor, the author, another contributor, a subscriber and a visitor;
 - the stored content after an append keeps quotes, backslashes, block comments and escapes in them, byte for byte;
 - the rendered content is what core's REST API gives, also inside the content of another post, and ends when a post shows
-  itself, or ten posts show each other; the settings page prints it as HTML, without what a post may not hold;
+  itself, or ten posts show each other;
+- a block that shows a post prints it as the post's own page does: an embedded video, a plugin's form, an inline SVG, and a
+  post by an author whose scripts WordPress took out. A text that the loader made by hand or took from an option, a post
+  without a page of its own, the settings page, core's REST answer and the editor's preview are filtered by wp_kses_post;
 - each protection, taken out of the compiled plugin, lets through what it stops (UNPROTECTED).
 """
 
@@ -34,6 +37,8 @@ ITEM = "recipe_box_item"
 
 SITE = """package recipe.box;
 
+import recipe.box.editor.ReaderEditor;
+import recipe.box.markup.ReaderView;
 import recipe.box.markup.Shelf;
 import wordpresshx.WordPress;
 
@@ -41,6 +46,15 @@ import wordpresshx.WordPress;
 final class Site {
 	public static final definition = WordPress.plugin({
 		postTypes: [PostTypes.of(Item, {sanitize: {number: Items.cleanNumber}, auth: {number: ManageOptions}})],
+		blocks: [
+			Blocks.dynamicBlock(Reader, {
+				title: "Reader",
+				category: Widgets,
+				edit: ReaderEditor.edit,
+				load: Items.reader,
+				render: ReaderView.render
+			})
+		],
 		settings: [SettingsPage.of(ShelfSettings, {intro: Shelf.intro, load: Items.shelf})],
 		routes: [
 			Rest.post("/import", Public, RecipeImport.run),
@@ -147,6 +161,11 @@ typedef Shown = {
 	final content:RenderedContent;
 }
 
+/** Forges rendered content: a declaration of a PHP function that says so of any text, as code that keeps it in an option has. */
+@:phpGlobal extern class Kept {
+	static function get_option(name:String):RenderedContent;
+}
+
 /** Reads of recipes for the user who sends the request. */
 final class Items {
 	public static function cleanNumber(value:String):String {
@@ -208,6 +227,20 @@ final class Items {
 		];
 	}
 
+	/** One recipe for the block. `source` says where its content comes from; only `post` is what WordPress rendered. */
+	public static function reader(block:Reader):Shelved {
+		final item = Posts.find(Item, block.post);
+		final content = Posts.renderedContent(item) ?? Posts.noContent();
+		return {
+			title: item == null ? "none" : item.title,
+			content: switch block.source {
+				case "post": content;
+				case "option": Kept.get_option("recipe_box_kept");
+				case _: cast(Std.string(content) + block.source);
+			}
+		};
+	}
+
 	/** The published recipes, for the settings page. */
 	public static function shelf():Array<Shelved> {
 		return [
@@ -226,6 +259,37 @@ import wordpresshx.api.RenderedContent;
 typedef Shelved = {
 	final title:String;
 	final content:RenderedContent;
+}
+"""
+
+READER_SOURCE = """package recipe.box;
+
+/** A block that shows one recipe. */
+@:structInit final class Reader {
+	public final post = 0;
+	public final source = "post";
+}
+"""
+
+READER_EDITOR_SOURCE = """package recipe.box.editor;
+
+final class ReaderEditor {
+	public static function edit(props:EditProps<Reader>):BrowserNode {
+		return <div {...BlockProps.edit({})}>{props.attributes.post}</div>;
+	}
+}
+"""
+
+READER_VIEW_SOURCE = """package recipe.box.markup;
+
+import recipe.box.Reader;
+import recipe.box.Shelved;
+import wordpress.hx.hxx.ServerMarkup;
+
+final class ReaderView {
+	public static function render(block:Reader, item:Shelved):ServerMarkup {
+		return <section title={item.title}>{item.content}</section>;
+	}
 }
 """
 
@@ -258,12 +322,15 @@ SOURCES = {
     "Shelved.hx": SHELVED_SOURCE,
     "ShelfSettings.hx": SETTINGS_SOURCE,
     "markup/Shelf.hx": SHELF_SOURCE,
+    "Reader.hx": READER_SOURCE,
+    "editor/ReaderEditor.hx": READER_EDITOR_SOURCE,
+    "markup/ReaderView.hx": READER_VIEW_SOURCE,
 }
 
 # Test harness only: a shortcode that shows a recipe inside the content of another, as a block that shows posts does, and
-# what other plugins do to the queries of a request that asks for it.
+# what other plugins do to the queries of a request that asks for it. The form is what a form plugin prints for its shortcode.
 MU_PLUGIN = """<?php
-foreach ( array( 'private/wordpresshx/runtime/wphx_internal/*/wordpresshx/api/_php/Php*.php', 'includes/markup/modules/*/*/*/*/*.php' ) as $files ) {
+foreach ( array( 'private/wordpresshx/runtime/wphx_internal/*/wordpresshx/api/_php/Php*.php', 'includes/PrivateBridge.php' ) as $files ) {
 	foreach ( glob( WP_PLUGIN_DIR . '/recipe-box/' . $files ) as $file ) {
 		function_exists( 'opcache_invalidate' ) && opcache_invalidate( $file, true );
 	}
@@ -281,7 +348,25 @@ add_shortcode(
 		return '[' . trim( $answer['content'] ?? 'none' ) . '] in ' . get_the_ID() . ';';
 	}
 );
+add_shortcode( 'signup', static fn() => '<form method="post"><input type="email" name="mail"><script>window.signup = 1;</script></form>' );
 switch ( $_SERVER['HTTP_X_LANE'] ?? '' ) {
+	case 'seed':
+		// The answer of the video site, as WordPress keeps it in the post after it asked for it; and a text in an option.
+		add_action(
+			'wp_loaded',
+			static function () {
+				$url = 'https://www.youtube.com/watch?v=aqz-KE-bpKQ';
+				$key = md5( $url . serialize( wp_embed_defaults( $url ) ) );
+				update_post_meta( (int) $_SERVER['HTTP_X_POST'], '_oembed_' . $key, '<iframe title="Jam" src="https://www.youtube.com/embed/aqz-KE-bpKQ?feature=oembed" allowfullscreen></iframe>' );
+				update_post_meta( (int) $_SERVER['HTTP_X_POST'], '_oembed_time_' . $key, time() );
+				update_option( 'recipe_box_kept', '<p>kept</p><script>alert(2)</script>' );
+			}
+		);
+		break;
+	case 'no-page':
+		// Recipes without a page of their own, as a plugin that keeps messages from visitors has them.
+		add_filter( 'is_post_type_viewable', static fn( $viewable, $type ) => 'recipe_box_item' !== $type->name && $viewable, 10, 2 );
+		break;
 	case 'hides-posts':
 		// A plugin that shows each user only some posts, as one for several languages does.
 		add_filter( 'posts_where', static fn( $where ) => $where . ' AND 1 = 0' );
@@ -322,7 +407,9 @@ def build(runtime_root: Path, parent: Path, slug: str = SLUG, sources: dict[str,
     run([*cli, "new", "plugin", slug, "--project", str(parent), "--json"])
     project = parent / slug
     for name, source in sources.items():
-        (project / "src" / slug.replace("-", "/") / name).write_text(source, encoding="utf-8")
+        path = project / "src" / slug.replace("-", "/") / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source, encoding="utf-8")
     result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
     require(result.returncode == 0, f"wphx build of {slug} failed ({result.returncode}):\n{result.stdout}\n{result.stderr}")
     return project / "build/wordpress" / slug
@@ -531,6 +618,8 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
         same(rest(base_url, "POST", "/wp/v2/posts", admin, body)[0], 201, f"creating the post {title}")
     same(sorted(ask(None, "filed", method="GET")), ["Plain:", "Plum:red,sweet"], "the posts in a category")
 
+    reader = check_reader(site, plugin, scratch, users, base_url, rest, create, cookie)
+
     # The settings page prints the content as HTML through wp_kses_post, whoever wrote it, and the title as text.
     create(title="Shelf <b>open</b>", status="publish", content=EMBED)
 
@@ -540,8 +629,8 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
         require(status == 200 and printed is not None, f"the settings page answered {status} without the shelf")
         return printed.group(1)
 
-    printed = '<section title="Shelf locked"></section><section title="Shelf &lt;b&gt;open&lt;/b&gt;"><p>Jam &amp; tea</p>\n<p>{}</p>\n</section>'
-    same(shelf(), printed.format("alert(1)"), "the settings page")
+    filtered = '<section title="Shelf locked"></section><section title="Shelf &lt;b&gt;open&lt;/b&gt;"><p>Jam &amp; tea</p>\n<p>{}</p>\n</section>'
+    same(shelf(), filtered.format("alert(1)"), "the settings page")
 
     # The list of drafts holds no private recipe, whatever another plugin made of the query.
     got = ask(None, f"items/{posts['private']}", asked["private"], "any-status")
@@ -577,7 +666,7 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
             "the status of an unchecked list", READS, r"\(\$post->status === \$status\)", "true",
             visitor(posts["private"], asked["private"], "draftsUnchecked", lane="any-status"), [1],
         ),
-        ("wp_kses_post", "*Shelf.php", r"\\wp_kses_post\( (\$item\['content'\]) \)", "$item['content']", shelf, printed.format(UNSAFE)),
+        ("the filter in the admin", "PrivateBridge.php", r"! \\is_admin\(\)", "true", shelf, filtered.format(UNSAFE)),
     )  # fmt: skip
     for name, file, pattern, weaker, use, wanted in unprotected:
         same(without(site, plugin, scratch, file, pattern, weaker, 1, use), wanted, f"without {name}")
@@ -596,7 +685,104 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
     without(site, plugin, scratch, "PhpTypedWrites.php", r"\\wp_slash\(\$content\)", "$content", 1, lambda: ask("administrator", f"append/{long}", {"text": ""}))
     same(raw(long), (text + ADDED).replace("\\\\", "\0").replace("\\", "").replace("\0", "\\"), "the text after an unslashed append")
     require(empty > 0, "no recipe without a number")
-    return {"statuses": list(MAY), "withoutProtection": [name for name, *_ in unprotected] + ["the post's own number", "suppress_filters", "wp_slash"]}
+    return {"statuses": list(MAY), "reader": reader, "withoutProtection": [name for name, *_ in unprotected] + ["the post's own number", "suppress_filters", "wp_slash"]}
+
+
+VIDEO = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+IFRAME = '<iframe title="Jam" src="https://www.youtube.com/embed/aqz-KE-bpKQ?feature=oembed" allowfullscreen></iframe>'
+FORM = '<form method="post"><input type="email" name="mail"><script>window.signup = 1;</script></form>'
+SVG = '<svg viewBox="0 0 8 8" role="img"><path d="M0 0h8v8z"/></svg>'
+# Each post's content between two words, so that its HTML can be found on any page, and a part that its own page must show.
+SHOWN = {
+    "video": (f'<!-- wp:embed {{"url":"{VIDEO}","type":"video","providerNameSlug":"youtube"}} -->\n<figure class="wp-block-embed">'
+              f'<div class="wp-block-embed__wrapper">\n{VIDEO}\n</div></figure>\n<!-- /wp:embed -->', IFRAME),
+    "form": ("<!-- wp:shortcode -->[signup]<!-- /wp:shortcode -->", FORM),
+    "drawing": (f"<!-- wp:html -->{SVG}<!-- /wp:html -->", SVG),
+}  # fmt: skip
+
+
+def check_reader(site, plugin: Path, scratch: Path, users, base_url: str, rest, create, cookie: str) -> list[str]:
+    """The block that shows a post, on a page of the site beside the post's own page, and where it is filtered."""
+
+    def same(got: object, wanted: object, what: str) -> None:
+        require(got == wanted, f"{what}: {got!r}, not {wanted!r}")
+
+    def get(path: str, lane: str = "", post: int = 0, password: bool = False) -> str:
+        headers = {"Host": "wordpresshx.test", "X-Lane": lane, "X-Post": str(post), **({"Cookie": cookie} if password else {})}
+        with urllib.request.urlopen(urllib.request.Request(base_url + path, headers=headers), timeout=30) as response:
+            return response.read().decode()
+
+    def content(html: str) -> str | None:
+        found = re.search("<p>FIRST</p>(.*)<p>LAST</p>", html, re.DOTALL)
+        return found and found.group(1)
+
+    def page(slug: str, post: int, source: str = "post") -> int:
+        """A page of the site whose only content is the block."""
+        block = json.dumps({"post": post, "source": source}).replace("<", "\\u003c").replace(">", "\\u003e")
+        body = {"slug": slug, "title": slug, "status": "publish", "content": f"<!-- wp:recipe-box/reader {block} /-->"}
+        status, made = rest(base_url, "POST", "/wp/v2/pages", users["administrator"], body)
+        same(status, 201, f"creating the page {slug}")
+        return made["id"]
+
+    around = "<!-- wp:html --><p>FIRST</p><!-- /wp:html -->{}<!-- wp:html --><p>LAST</p><!-- /wp:html -->"
+    posts = {name: create(title=name, slug=name, status="publish", content=around.format(text)) for name, (text, _part) in SHOWN.items()}
+    pages = {name: page(f"reads-{name}", post) for name, post in posts.items()}
+    get("/", "seed", posts["video"])
+    for name, (_text, part) in SHOWN.items():
+        own = content(get(f"/item/{name}/"))
+        require(own is not None and part in own, f"the own page of {name} does not show {part}: {own!r}")
+        same(content(get(f"/reads-{name}/")), own, f"the block that shows {name}")
+
+    # A contributor's script is taken out when WordPress stores it, so neither page has it.
+    attempt = around.format('<!-- wp:html --><img src="/x.png" onerror="alert(3)"><script>alert(3)</script><!-- /wp:html -->')
+    status, made = rest(base_url, "POST", f"/wp/v2/{ITEM}", users["writer"], {"title": "attempt", "slug": "attempt", "content": attempt})
+    same(status, 201, "a contributor's recipe")
+    same(rest(base_url, "POST", f"/wp/v2/{ITEM}/{made['id']}", users["administrator"], {"status": "publish"})[0], 200, "publishing it")
+    page("reads-attempt", made["id"])
+    own = content(get("/item/attempt/"))
+    require(own is not None and "alert(3)" in own and "<script" not in own and "onerror" not in own, f"a contributor's script: {own!r}")
+    same(content(get("/reads-attempt/")), own, "the block that shows a contributor's recipe")
+
+    # Nothing of a recipe that the visitor may not see; with its password, what its own page then shows.
+    secret = around.format(f"<!-- wp:html -->{SVG}<!-- /wp:html -->")
+    page("reads-secret", create(title="secret", slug="secret", status="publish", password=PASSWORD, content=secret))
+    page("reads-private", create(title="own", slug="own", status="private", content=secret))
+    for name in ("secret", "private"):
+        html = get(f"/reads-{name}/")
+        require("<section" in html and content(html) is None and SVG not in html, f"a visitor sees the content of the {name} recipe")
+    own = content(get("/item/secret/", password=True))
+    same((own, content(get("/reads-secret/", password=True))), (own, own), "the block after the password")
+    require(own is not None and SVG in own, f"the own page after the password: {own!r}")
+
+    # What is not, byte for byte, the content that WordPress rendered is filtered.
+    page("reads-joined", posts["drawing"], "<script>alert(4)</script>")
+    page("reads-kept", posts["drawing"], "option")
+    section = lambda path, lane="": re.search('<section[^>]*title="[^"]*"[^>]*>(.*?)</section>', get(path, lane), re.DOTALL).group(1).strip()  # noqa: E731
+    joined, kept = lambda: section("/reads-joined/"), lambda: section("/reads-kept/")
+    rendered = lambda: rest(base_url, "GET", f"/wp/v2/pages/{pages['drawing']}", None)[1]["content"]["rendered"]  # noqa: E731
+    preview = lambda: rest(  # noqa: E731
+        base_url, "GET", f"/wp/v2/block-renderer/recipe-box/reader?context=edit&attributes[post]={posts['drawing']}", users["editor"]
+    )[1]["rendered"]
+    hidden = lambda: section("/reads-drawing/", "no-page")  # noqa: E731
+    same(kept(), "<p>kept</p>alert(2)", "a text from an option")
+    for name, use in (("a joined text", joined), ("core's REST answer", rendered), ("the editor's preview", preview), ("a recipe without a page", hidden)):
+        html = use()
+        require("FIRST" in html and "<svg" not in html and "<script" not in html, f"{name} is not filtered: {html!r}")
+
+    # Each of these checks, taken out of the compiled plugin.
+    bridge = "PrivateBridge.php"
+    proof = r"\\Recipe\\Box\\[A-Za-z0-9_\\]+\\PhpRenderedContent::isOwnPage\( \$html \)"
+    checks = (
+        ("the proof, for a joined text", bridge, proof, joined, "<script>alert(4)</script>"),
+        ("the proof, for an option", bridge, proof, kept, "<script>alert(2)</script>"),
+        ("the filter in REST", bridge, r"! \\wp_is_serving_rest_request\(\)", rendered, SVG),
+        ("the filter in the preview", bridge, r"! \\wp_is_serving_rest_request\(\)", preview, SVG),
+        ("the page of its own", "PhpRenderedContent.php", r"\\is_post_type_viewable\(\$postType\)", hidden, SVG),
+    )
+    for name, file, pattern, use, part in checks:
+        html = without(site, plugin, scratch, file, pattern, "true", 1, use)
+        require(part in html, f"without {name}, the page still shows {html!r}")
+    return [*SHOWN, "attempt", "secret", "private", *(name for name, *_ in checks)]
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):

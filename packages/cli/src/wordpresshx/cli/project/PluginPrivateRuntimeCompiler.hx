@@ -105,6 +105,17 @@ class PluginPrivateRuntimeCompiler {
 				result: null
 			});
 		}
+		if (PluginLoaderAdapter.returnsRendered(plan)) {
+			callbacks.push({
+				className: PhpTargetRules.RENDERED_CLASS,
+				methodName: PhpTargetRules.RENDERED_FUNCTION,
+				parameters: [{name: "html", type: HookString}],
+				query: false,
+				body: false,
+				settings: [],
+				result: HookBool
+			});
+		}
 		for (postType in plan.formPostTypes()) {
 			callbacks.push({
 				className: PhpTargetRules.FORM_POSTS_CLASS,

@@ -70,6 +70,7 @@
 -resource project-api/wordpresshx/api/_php/PhpPostField.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpPostField.hx
 -resource project-api/wordpresshx/api/_php/PhpPostFields.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpPostFields.hx
 -resource project-api/wordpresshx/api/_php/PhpPosts.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpPosts.hx
+-resource project-api/wordpresshx/api/_php/PhpRenderedContent.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpRenderedContent.hx
 -resource project-api/wordpresshx/api/_php/PhpSiteInfo.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpSiteInfo.hx
 -resource project-api/wordpresshx/api/_php/PhpTypedReads.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpTypedReads.hx
 -resource project-api/wordpresshx/api/_php/PhpTypedWrites.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpTypedWrites.hx

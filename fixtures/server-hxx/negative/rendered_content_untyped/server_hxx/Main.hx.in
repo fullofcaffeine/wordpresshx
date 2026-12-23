@@ -1,0 +1,19 @@
+// Stored as .hx.in because the repository's weak-type guard rejects this
+// keyword in every tracked .hx file. The test copies it to Main.hx in a
+// temporary source root.
+package server_hxx;
+
+import wordpress.hx.hxx.ServerMarkup;
+import wordpresshx.api.RenderedContent;
+
+class Main {
+	public static function main():Void {}
+
+	static function trust(input:String):RenderedContent {
+		return untyped input;
+	}
+
+	public static function render(input:String):ServerMarkup {
+		return <div>{trust(input)}</div>;
+	}
+}

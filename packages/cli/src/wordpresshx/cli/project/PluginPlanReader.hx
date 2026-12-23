@@ -1208,8 +1208,12 @@ class PluginPlanReader {
 			case ResponseList(_) if (!handler.nullable):
 			case ResponseList(_):
 				invalid("plugin route handler response may be null only when it is a record");
-			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_):
+			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent:
 				invalid("plugin route handler response must be a record or an array");
+		}
+		if (PluginLoaderAdapter.holdsRendered(handler.response)
+			|| Lambda.exists(handler.body ?? [], field -> PluginLoaderAdapter.holdsRendered(field.type))) {
+			invalid("only a loader's result holds rendered content");
 		}
 		checkResponse(handler.response);
 		final body = handler.body;
@@ -1239,7 +1243,7 @@ class PluginPlanReader {
 	**/
 	static function checkResponse(response:PluginResponse):Void {
 		switch response {
-			case ResponseValue(_):
+			case ResponseValue(_) | ResponseRenderedContent:
 			case ResponseStringEnum(values):
 				checkEnumValues(values.length, Lambda.count([for (value in values) value => true]));
 			case ResponseIntEnum(values):
@@ -1286,6 +1290,7 @@ class PluginPlanReader {
 	static function sameResponse(left:PluginResponse, right:PluginResponse):Bool {
 		return switch [left, right] {
 			case [ResponseValue(a), ResponseValue(b)]: a == b;
+			case [ResponseRenderedContent, ResponseRenderedContent]: true;
 			case [ResponseStringEnum(a), ResponseStringEnum(b)]: sameValues(a, b);
 			case [ResponseIntEnum(a), ResponseIntEnum(b)]: sameValues(a, b);
 			case [ResponseList(a), ResponseList(b)]: sameResponse(a, b);

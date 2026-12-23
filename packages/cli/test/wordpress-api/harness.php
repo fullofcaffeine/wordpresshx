@@ -653,6 +653,13 @@ function post_password_required($post)
     return 57 === $post;
 }
 
+/** Tasks have no page of their own; the posts and pages of WordPress do. */
+function is_post_type_viewable($post_type)
+{
+    wordpresshx_record('is_post_type_viewable', array($post_type));
+    return 'api_test_task' !== $post_type;
+}
+
 function setup_postdata($post)
 {
     wordpresshx_record('setup_postdata', array($post->ID));

@@ -62,6 +62,7 @@ final class PhpPostContent {
 			throw error;
 		}
 		leave(outer);
+		PhpRenderedContent.add(html, PhpPosts.text(PhpPosts.field(post.fields, "post_type")));
 		return Native.renderedContent(html);
 	}
 
