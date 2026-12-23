@@ -177,7 +177,7 @@ The front end of the Recipe Cards block, from [`RecipeCard.hx`](../examples/firs
 ```haxe
 public static function render(recipe:Recipe):ServerMarkup {
 	return <article class="recipe-card" data-dish={recipe.dish}>
-		<h3 class="recipe-card__dish">{recipe.dish}</h3>
+		<h2 class="recipe-card__dish">{recipe.dish}</h2>
 		<p class="recipe-card__time">Ready in {recipe.minutes} minutes</p>
 		<if {recipe.vegetarian}><p class="recipe-card__tag">Vegetarian</p></if>
 	</article>;

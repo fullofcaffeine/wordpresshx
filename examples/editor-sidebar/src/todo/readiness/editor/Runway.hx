@@ -33,7 +33,6 @@ final class Runway {
 					<span>{tr("Current pace")}</span>
 					<strong aria-live="polite" aria-atomic>{priority}</strong>
 					<Button
-						ariaLabel={tr("Cycle publishing priority")}
 						onClick={(event:ReactMouseEvent<HtmlButtonElement>) -> {
 							event.preventDefault();
 							priorityState.set((priorityState.value + 1) % priorities.length);

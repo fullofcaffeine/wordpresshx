@@ -32,6 +32,9 @@ repository's pinned images and, in order:
    page again (first-vertical-playwright.mjs), with SCRIPT_DEBUG on so that
    React's development build reports its warnings, and no error or warning
    in the console;
+   then inserts and uses both blocks with the keyboard alone, and runs
+   axe-core on their edit views and public pages
+   (first-vertical-accessibility-playwright.mjs);
    then, with the German translation installed where language packs go and
    the site language German, reads a card, a labelled title and the settings
    page in German, with `<b>` and `&` of the translations shown as text and
@@ -85,6 +88,7 @@ import http.client
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -197,7 +201,7 @@ def card(escaped_footer: str, show_time: bool) -> str:
     render.php's own class for a block that sets no other supports.
     """
     return (
-        '<article class="recipe-card wp-block-recipe-cards-recipe" data-dish="Lemon pancakes"><h3 class="recipe-card__dish">Lemon pancakes</h3>'
+        '<article class="recipe-card wp-block-recipe-cards-recipe" data-dish="Lemon pancakes"><h2 class="recipe-card__dish">Lemon pancakes</h2>'
         + ('<p class="recipe-card__time">Ready in 35 minutes</p>' if show_time else "")
         + '<p class="recipe-card__tag">Vegetarian</p>'
         + (f'<p class="recipe-card__footer">{escaped_footer}</p>' if escaped_footer else "")
@@ -559,7 +563,7 @@ def latest_recipes(items: list[str]) -> str:
     """
     listed = "".join(f'<li class="latest-recipes__item">{item}</li>' for item in items)
     return (
-        '<section class="latest-recipes wp-block-recipe-cards-latest-recipes"><h3 class="latest-recipes__title">Latest recipes</h3>'
+        '<section class="latest-recipes wp-block-recipe-cards-latest-recipes"><h2 class="latest-recipes__title">Latest recipes</h2>'
         f'<ul class="latest-recipes__list">{listed}</ul></section>'
     )
 
@@ -890,7 +894,7 @@ def check_german(site: Site, scratch: Path, admin: Session, visitor: Session, mo
         ):
             require(expected in settings, f"the German settings page lacks {expected!r}")
         latest = public_page(visitor, latest_link)
-        require('<h3 class="latest-recipes__title">Neueste Rezepte</h3>' in latest, "the German latest recipes page lacks its heading")
+        require('<h2 class="latest-recipes__title">Neueste Rezepte</h2>' in latest, "the German latest recipes page lacks its heading")
         for name, content in (("card page", page), ("settings page", settings)):
             require("<b>" not in content, f"a translation's <b> reached the {name} as markup")
         # The block's edit view in the editor, from the editor script's JSON translation.
@@ -953,7 +957,8 @@ def run_playwright(site: Site, scratch: Path, script: str, name: str, arguments:
     """Run one Playwright script of scripts/examples against the site; it writes its evidence as JSON."""
     tooling = scratch / name
     tooling.mkdir()
-    (tooling / script).write_bytes((ROOT / "scripts/examples" / script).read_bytes())
+    for source in (ROOT / "scripts/examples" / script, ROOT / "scripts/testing/accessibility.mjs"):
+        shutil.copyfile(source, tooling / source.name)
     result = subprocess.run(
         [
             "docker", "run", "--rm", "--network", f"{site.project}_default", "--ipc=host",
@@ -1078,7 +1083,7 @@ def hostile_failures(site: Site, visitor: Session, admin: Session, package: Path
     preview = "/wp/v2/block-renderer/recipe-cards/recipe"
     answer = author.rest("POST", preview, {"context": "edit", "attributes": {"dish": HOSTILE_DISH, "minutes": 1}})
     rendered = (
-        f'<article class="recipe-card wp-block-recipe-cards-recipe" data-dish="{ESCAPED_DISH}"><h3 class="recipe-card__dish">{ESCAPED_DISH}</h3>'
+        f'<article class="recipe-card wp-block-recipe-cards-recipe" data-dish="{ESCAPED_DISH}"><h2 class="recipe-card__dish">{ESCAPED_DISH}</h2>'
         f'<p class="recipe-card__time">Ready in 1 minute</p><p class="recipe-card__footer">{DEFAULT_FOOTER}</p></article>'
     )
     if answer != (200, {"rendered": rendered}):
@@ -1335,6 +1340,7 @@ def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -
             visitor, admin, used = use_over_http(site, built["package"], wordpresshx_runtime)
             lap("installAndHttp")
             editor = run_editor(site, scratch)
+            run_playwright(site, scratch, "first-vertical-accessibility-playwright.mjs", "accessibility", [])
             lap("editor")
             german = check_german(site, scratch, admin, visitor, mo, used["wordpressApi"]["latestRecipes"]["link"])
             lap("german")

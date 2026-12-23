@@ -371,8 +371,8 @@ def check_editor_configuration(project: Path) -> None:
     )
     result, output = requests.rpc(markup_compile, "display/diagnostics")
     requests.expect("markup configuration: diagnostics find nothing in a render function", result, [], output)
-    dish = "{recipe.dish}</h3>"
-    actual, output = requests.first_error(markup_compile, markup_source.replace(dish, "{recipe.dishName}</h3>"))
+    dish = "{recipe.dish}</h2>"
+    actual, output = requests.first_error(markup_compile, markup_source.replace(dish, "{recipe.dishName}</h2>"))
     requests.expect(
         "markup configuration: diagnostics of a field that Recipe does not have",
         actual,

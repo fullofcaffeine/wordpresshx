@@ -99,11 +99,9 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     (("scripts/scaffold/test-production.py", "scripts/generated-output-vcs/**"), ("scaffold-core",)),
     (("scripts/scaffold/test-plugin-rest.py", "scripts/scaffold/plugin-rest-*"), ("plugins-rest-settings",)),
     (("scripts/scaffold/test-plugin-admin-page.py", "scripts/scaffold/plugin-admin-page-*"), ("plugins-rest-settings",)),
-    # The accessibility checks that the settings and admin lanes load in the browser.
-    (
-        ("scripts/testing/accessibility.mjs", "scripts/scaffold/plugin-settings-playwright.mjs"),
-        ("plugins-rest-settings",),
-    ),
+    # The accessibility checks that these lanes load in the browser.
+    (("scripts/testing/accessibility.mjs",), ("plugins-rest-settings", "plugins-supports", "examples", "scaffold-theme")),
+    (("scripts/scaffold/plugin-settings-playwright.mjs",), ("plugins-rest-settings",)),
     # The compiler lane runs the markup and content lanes, the scaffold lane
     # the queries lane (wordpresshx-b6l).
     (

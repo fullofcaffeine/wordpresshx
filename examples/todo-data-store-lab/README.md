@@ -119,12 +119,14 @@ lists every check. For this example it:
    entry of the Options menu with the keyboard; sees "2" tasks remaining and
    `REV 0`, `SUB 0` in the footer; completes "Invite an editorial review" with
    the keyboard and sees "1" and a "Reopen" button; turns on "Require
-   editorial review"; changes the priority from calm to focused; clicks
-   "Rehearse sync" and sees the button disabled while loading, then "Offline
+   editorial review"; changes the priority from calm to focused; presses
+   "Rehearse sync" and sees the button disabled while loading, but still with
+   the focus, then "Offline
    rehearsal: no task data was lost."; clicks "Retry sync" and sees it
    disabled again, then "Preview synchronized through the native registry.";
-   reads `REV 7` and at least 7 subscription calls in the footer; finds no
-   serious or critical axe problems; closes the sidebar and finds the focus
+   reads `REV 7` and at least 7 subscription calls in the footer; reaches
+   every control with Tab, each with a visible focus; finds nothing with axe in
+   the sidebar (WCAG 2.2 A and AA, see `docs/testing-strategy.md`); closes the sidebar and finds the focus
    back on its toolbar button; opens a draft page and finds no "Todo
    data-store lab" entry; removes the sidebar with
    `wp.plugins.unregisterPlugin`; and sees no console or page errors;
