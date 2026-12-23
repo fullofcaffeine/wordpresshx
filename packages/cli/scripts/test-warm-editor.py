@@ -742,16 +742,16 @@ class DevChecks:
                     text = path.read_text(encoding="utf-8")
                     if text.count(old) != 1:
                         raise SystemExit(f"edit anchor {old!r} is not in {path} exactly once")
-                    path.write_text(text.replace(old, new), encoding="utf-8")
+                    self.warm_server.write(path, text.replace(old, new))
                     if same_second:
                         os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
                 return apply
 
             def add_asset() -> None:
-                (self.dev / "assets/warm-editor.txt").write_text("an asset, so that no Haxe file changes\n", encoding="utf-8")
+                self.warm_server.write(self.dev / "assets/warm-editor.txt", "an asset, so that no Haxe file changes\n")
 
             def add_sidebar() -> None:
-                (source / "editor/Pantry.hx").write_text(PANTRY, encoding="utf-8")
+                self.warm_server.write(source / "editor/Pantry.hx", PANTRY)
                 edit(source / "Site.hx", "\t\tblocks: [", SIDEBAR_ENTRY)()
 
             def stop_then_edit() -> None:
@@ -805,7 +805,7 @@ class DevChecks:
 
             def import_from_string() -> None:
                 (source / "snippets").mkdir()
-                (source / "snippets/Note.hx").write_text(SNIPPET, encoding="utf-8")
+                self.warm_server.write(source / "snippets/Note.hx", SNIPPET)
                 view = source / "editor/LatestRecipesEditor.hx"
                 edit(view, "// note 1</p>", "// note 1 {note()}</p>")()
                 edit(view, "final class LatestRecipesEditor {", "final class LatestRecipesEditor {" + ESCAPED_IMPORT)()
