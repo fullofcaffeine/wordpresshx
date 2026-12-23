@@ -3941,7 +3941,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         12,
         '""',
         "WPHX7984: `Posts.list` `meta` names `dew`, which the post type class `negative.content.Task` does not have. Fix: Rename `dew` "
-        "to `due`, or remove it.",
+        "to `due` or `estimate`, or remove it.",
     ),
     "ReadMetaTwo": (
         12,
