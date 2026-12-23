@@ -2,11 +2,13 @@ package wordpresshx.api._internal;
 
 import wordpresshx.api.Post;
 import wordpresshx.api.PostCreate;
+import wordpresshx.api.PostDate;
 import wordpresshx.api.PostOf;
 import wordpresshx.api.PostRefusal;
 import wordpresshx.api.PostRemoval;
 import wordpresshx.api.PostStatus;
 import wordpresshx.api.PostUpdate;
+import wordpresshx.api._php.MoreFields;
 
 /**
 	One post meta value of a write: the key that the post type's class gives
@@ -36,6 +38,7 @@ typedef PostValues = {
 	final status:Null<PostStatus>;
 	final terms:Array<TermsValue>;
 	final meta:Array<MetaValue>;
+	final more:Null<MoreFields>;
 }
 
 /**
@@ -118,6 +121,62 @@ final class TypedWrites {
 		#else
 		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
 		#end
+	}
+
+	/** Move the post of `postType` back from the trash, and read it with `meta`. */
+	static function restore<T>(postId:Int, postType:String, meta:Int->T, checked:Bool):PostUpdate<PostOf<T>> {
+		// WordPress takes 0 for the post of the page that it shows.
+		if (postId < 1) {
+			return Refused(missing(checked));
+		}
+		#if php
+		return wordpresshx.api._php.PhpTypedWrites.restore(postId, postType, wordpresshx.api._php.PhpTypedReads.typedPost(meta), checked);
+		#else
+		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
+		#end
+	}
+
+	/** Move a post or page of WordPress back from the trash. */
+	static function restoreCore(postId:Int, postType:String, checked:Bool):PostUpdate<Post> {
+		// WordPress takes 0 for the post of the page that it shows.
+		if (postId < 1) {
+			return Refused(missing(checked));
+		}
+		#if php
+		return wordpresshx.api._php.PhpTypedWrites.restore(postId, postType, wordpresshx.api._php.PhpTypedReads.corePost, checked);
+		#else
+		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
+		#end
+	}
+
+	/** The fields of a write that `PostValues` does not name; null for one that is left out. */
+	public static function more(fields:Array<Null<MoreField>>):Null<MoreFields> {
+		return #if php wordpresshx.api._php.PhpPostFields.of(fields) #else null #end;
+	}
+
+	/** `excerpt`, unless it is null. */
+	public static function excerpt(value:Null<String>):Null<MoreField> {
+		return #if php value == null ? null : new wordpresshx.api._php.PhpExcerptField(value) #else null #end;
+	}
+
+	/** `date`, unless it is null. */
+	public static function date(value:Null<PostDate>):Null<MoreField> {
+		return #if php value == null ? null : new wordpresshx.api._php.PhpDateField(value) #else null #end;
+	}
+
+	/** `author`, unless it is null. */
+	public static function author(value:Null<Int>):Null<MoreField> {
+		return #if php value == null ? null : new wordpresshx.api._php.PhpAuthorField(value) #else null #end;
+	}
+
+	/** `parent`, unless it is null. */
+	public static function parent(value:Null<Int>):Null<MoreField> {
+		return #if php value == null ? null : new wordpresshx.api._php.PhpParentField(value) #else null #end;
+	}
+
+	/** `featuredImage`, unless it is null. */
+	public static function featuredImage(value:Null<Int>):Null<MoreField> {
+		return #if php value == null ? null : new wordpresshx.api._php.PhpImageField(value) #else null #end;
 	}
 
 	/** A `String` field's value. */

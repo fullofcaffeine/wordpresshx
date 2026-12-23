@@ -4749,7 +4749,7 @@ FIXTURE_DEFINES = {
         "-D",
         "wordpress-hx-block-renders=hook-tracer/card=fixture.markup.NegativeViews.loaded(card:negative.blocks.Card)",
         "-D",
-        'wordpress-hx-markup-loaded=block:hook-tracer/card=posts:Array<{id:Int,link:String,slug:String,status:String in ["publish"],title:String,type:String in ["post","page"]}>',
+        'wordpress-hx-markup-loaded=block:hook-tracer/card=posts:Array<{dateGmt:String,id:Int,link:String,slug:String,status:String in ["publish"],title:String,type:String in ["post","page"]}>',
         "--macro",
         "wordpresshx.WordPress.checkMarkupCallbacks()",
     ],
@@ -5458,13 +5458,14 @@ UPDATE_SOURCE = """package negative;
 import negative.content.*;
 import wordpresshx.WordPress;
 import wordpresshx.api.Post;
+import wordpresshx.api.PostDate;
 import wordpresshx.api.PostOf;
 import wordpresshx.api.Posts;
 
 /** One mistake in a write or a read of a post. */
 final class Update {
 \tpublic static final definition = WordPress.plugin({
-\t\tpostTypes: [PostTypes.of(Task), PostTypes.of(Job)],
+\t\tpostTypes: [PostTypes.of(Task), PostTypes.of(Job, {hierarchical: true, supports: [Title, Thumbnail]})],
 \t\ttaxonomies: [Taxonomies.of(Topic, {postTypes: [Task, Post]}), Taxonomies.of(Label, {postTypes: [Job]})]
 \t});
 
@@ -5532,8 +5533,8 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         'return Posts.create(Task, {title: "a", status: Future}).match(Refused(_));',
         "Future",
         "WPHX7998: `Posts.create` sets the status `Future` without a date, which WordPress would publish at once. "
-        "Fix: Write `Draft`, `Pending`, `Private` or `Publish`.",
-        'return Posts.create(Task, {title: "a", status: Draft}).match(Refused(_));',
+        'Fix: Add the date, such as `date: PostDate.site("2027-01-05T09:00")`, or write another status.',
+        'return Posts.create(Task, {title: "a", status: Future, date: PostDate.site("2027-01-05T09:00")}).match(Refused(_));',
     ),
     "a taxonomy of another post type": (
         'return Posts.update(task, {terms: {taxonomy: Label, slugs: ["a"]}}).match(Refused(_));',
@@ -5580,7 +5581,7 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         'return Posts.update(post, {meta: {due: ""}}).match(Refused(_));',
         '{due: ""}',
         "WPHX7994: `Posts.update` names `meta`, which is no field of a post. Fix: Rename `meta` to `title`, "
-        "`content`, `slug`, `status` or `terms`, or remove it.",
+        "`content`, `excerpt`, `slug`, `status`, `date`, `author`, `parent`, `featuredImage` or `terms`, or remove it.",
         'return Posts.update(post, {title: ""}).match(Refused(_));',
     ),
     "an ID": (
@@ -5709,9 +5710,10 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         "case Failed(task, _): task.id > 0; }",
     ),
     "a reason left out of a switch that names them": (
-        "return switch Posts.trash(task) { case Removed: true; case Refused(NotAllowed | NoSuchPost | NotRegistered | WrongStatus "
-        "| NoSuchTerm(_) | EmptyPost) | Failed: false; }",
-        "NotAllowed | NoSuchPost | NotRegistered | WrongStatus | NoSuchTerm(_) | EmptyPost",
+        "return switch Posts.trash(task) { case Removed: true; case Refused(NotAllowed | NoSuchPost | NotRegistered | WrongStatus | InvalidDate "
+        "| MissingDate | DatePassed | DateAhead | WrongAuthor | WrongParent | WrongImage | NotInTrash | NoSuchTerm(_) | EmptyPost) | Failed: false; }",
+        "NotAllowed | NoSuchPost | NotRegistered | WrongStatus | InvalidDate | MissingDate | DatePassed | DateAhead | WrongAuthor | "
+        "WrongParent | WrongImage | NotInTrash | NoSuchTerm(_) | EmptyPost",
         "Unmatched patterns: Refused(NoTrash)",
         "return switch Posts.trash(task) { case Removed: true; case Refused(NoTrash) | Refused(_) | Failed: false; }",
     ),
@@ -5723,18 +5725,104 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         'return switch Posts.create(Task, {title: ""}) { case Created(_) | Failed(_): true; case Refused(_): false; }',
     ),
     "a field that is not written yet": (
-        'return Posts.create(Post, {title: "a", date: "2027-01-01"}).match(Refused(_));',
-        '"2027-01-01"',
-        "WPHX7950: `Posts.create` names `date`, which `Posts` cannot write yet. Fix: Remove `date`, or write it "
+        'return Posts.create(Post, {title: "a", password: "b"}).match(Refused(_));',
+        '"b"',
+        "WPHX7950: `Posts.create` names `password`, which `Posts` cannot write yet. Fix: Remove `password`, or write it "
         "with a WordPress function that you declare as a Haxe extern.",
         'return Posts.create(Post, {title: "a"}).match(Refused(_));',
     ),
-    "a field that is not written yet, as PostOf spells it": (
+    "a date, as PostOf spells it": (
         'return Posts.update(task, {dateGmt: "2027-01-01"}).match(Refused(_));',
         '"2027-01-01"',
-        "WPHX7950: `Posts.update` names `dateGmt`, which `Posts` cannot write yet. Fix: Remove `dateGmt`, or write it with a "
-        "WordPress function that you declare as a Haxe extern.",
-        'return Posts.update(task, {title: "a"}).match(Refused(_));',
+        "WPHX7994: `Posts.update` names `dateGmt`, which is no field of a post. Fix: Rename `dateGmt` to `date`, or remove it.",
+        'return Posts.update(task, {date: PostDate.gmt("2027-01-01")}).match(Refused(_));',
+    ),
+    "the featured image by its REST name": (
+        "return Posts.create(Post, {featured_media: 4}).match(Refused(_));",
+        "4",
+        "WPHX7994: `Posts.create` names `featured_media`, which is no field of a post. Fix: Rename `featured_media` to `featuredImage`, or remove it.",
+        "return Posts.create(Post, {featuredImage: 4}).match(Refused(_));",
+    ),
+    "categories as a field": (
+        "return Posts.create(Post, {categories: [4]}).match(Refused(_));",
+        "[4]",
+        "WPHX7994: `Posts.create` names `categories`, which is no field of a post. Fix: Rename `categories` to `terms`, "
+        'such as `terms: {taxonomy: Category, slugs: ["news"]}`, or remove it.',
+        'return Posts.create(Post, {terms: {taxonomy: Category, slugs: ["news"]}}).match(Refused(_));',
+    ),
+    "a date without its clock": (
+        'return Posts.create(Task, {date: "2027-01-05T09:00"}).match(Refused(_));',
+        '"2027-01-05T09:00"',
+        'WPHX7922: `Posts.create` `date` `"2027-01-05T09:00"` is a `String`, not a `PostDate`. Fix: Write `PostDate.site("2027-01-05T09:00")` '
+        'for a date on the site\'s clock, or `PostDate.gmt("2027-01-05T09:00")` for one in UTC.',
+        'return Posts.create(Task, {date: PostDate.site("2027-01-05T09:00")}).match(Refused(_));',
+    ),
+    "a Haxe date": (
+        "return Posts.update(task, {date: Date.now()}).match(Refused(_));",
+        "Date.now()",
+        "WPHX7922: `Posts.update` `date` `Date.now()` is a `Date`, not a `PostDate`. Fix: Write `PostDate.at(Date.now())`.",
+        "return Posts.update(task, {date: PostDate.at(Date.now())}).match(Refused(_));",
+    ),
+    "an author by name": (
+        'return Posts.update(post, {author: "anna"}).match(Refused(_));',
+        '"anna"',
+        "String should be Null<Int>",
+        "return Posts.update(post, {author: 4}).match(Refused(_));",
+    ),
+    "a parent on a type without one": (
+        "return Posts.update(task, {parent: 4}).match(Refused(_));",
+        "4",
+        "WPHX7923: `Posts.update` sets `parent`, but the post type `negative.content.Task` is not hierarchical. Fix: Remove `parent`; only a `Page` "
+        "has one, and a post type with `hierarchical: true` in its `PostTypes.of`.",
+        "return Posts.update(job, {parent: 4}).match(Refused(_));",
+    ),
+    "a parent of a blog post": (
+        "return Posts.create(Post, {parent: 4}).match(Refused(_));",
+        "4",
+        "WPHX7923: `Posts.create` sets `parent`, but the post type `Post` is not hierarchical. Fix: Remove `parent`; only a `Page` "
+        "has one, and a post type with `hierarchical: true` in its `PostTypes.of`.",
+        "return Posts.create(Page, {parent: 4}).match(Refused(_));",
+    ),
+    "a featured image on a type without one": (
+        "return Posts.create(Task, {featuredImage: 4}).match(Refused(_));",
+        "4",
+        "WPHX7924: `Posts.create` sets `featuredImage`, but the post type `negative.content.Task` has no featured image. Fix: Remove `featuredImage`, or "
+        "add `Thumbnail` to the `supports` of `PostTypes.of(Task)`.",
+        "return Posts.create(Job, {featuredImage: 4}).match(Refused(_));",
+    ),
+    "a category on a type of the plugin": (
+        'return Posts.create(Task, {terms: {taxonomy: Category, slugs: ["news"]}}).match(Refused(_));',
+        "Category",
+        "WPHX7921: `Posts.create` `terms` taxonomy `Category` is a taxonomy of WordPress's posts, not of `Task`, which `Posts.create` writes. "
+        "Fix: Declare a taxonomy for `Task` with `Taxonomies.of`, and name its class.",
+        'return Posts.create(Post, {terms: {taxonomy: Category, slugs: ["news"]}}).match(Refused(_));',
+    ),
+    "a tag on a page": (
+        'return Posts.create(Page, {terms: {taxonomy: Tag, slugs: ["news"]}}).match(Refused(_));',
+        "Tag",
+        "WPHX7921: `Posts.create` `terms` taxonomy `Tag` is a taxonomy of WordPress's posts, not of `Page`, which `Posts.create` writes. "
+        "Fix: Declare a taxonomy for `Page` with `Taxonomies.of`, and name its class.",
+        'return Posts.update(post, {terms: [{taxonomy: Tag, slugs: ["news"]}, {taxonomy: Topic, slugs: []}]}).match(Refused(_));',
+    ),
+    "a category by its name in the database": (
+        'return Posts.create(Post, {terms: {taxonomy: "category", slugs: ["news"]}}).match(Refused(_));',
+        '"category"',
+        'WPHX7990: `Posts.create` `terms` taxonomy `"category"` names a taxonomy of WordPress by string. Fix: Replace it with `Category`.',
+        'return Posts.create(Post, {terms: {taxonomy: Category, slugs: ["news"]}}).match(Refused(_));',
+    ),
+    "a restore of a record": (
+        "return Posts.restore(task, 4).match(Refused(_));",
+        "task",
+        "WPHX7981: `Posts.restore` post type `task` is not a post type class of the plugin, `Post` or `Page`. Fix: Replace it with a post type class "
+        "of the plugin, `Post` or `Page`.",
+        "return Posts.restore(Task, 4).match(Refused(_));",
+    ),
+    "a restore whose answer nobody reads": (
+        "Posts.restore(Task, 4); return true;",
+        "Posts.restore(Task, 4)",
+        "WPHX7997: The result of `Posts.restore` is not used, so nothing would tell that the write was refused. Fix: Switch on the result, with the "
+        "cases `Updated(post)`, `Refused(reason)` and `Failed(failure)`.",
+        "return switch Posts.restore(Task, 4) { case Updated(_): true; case Refused(_) | Failed(_): false; }",
     ),
     "a field by its column": (
         'return Posts.create(Post, {post_name: "a"}).match(Refused(_));',
@@ -5747,7 +5835,7 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         'return Posts.create(Post, {title: "a", sku: "x"}).match(Refused(_));',
         '"x"',
         "WPHX7994: `Posts.create` names `sku`, which is no field of a post. Fix: Rename `sku` to `title`, "
-        "`content`, `slug`, `status` or `terms`, or remove it.",
+        "`content`, `excerpt`, `slug`, `status`, `date`, `author`, `parent`, `featuredImage` or `terms`, or remove it.",
         'return Posts.create(Post, {title: "a", content: "x"}).match(Refused(_));',
     ),
     "no post type": (
@@ -5834,6 +5922,26 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         "WPHX7993: `Posts.storedContent` post `task.id` has the type `Int`, not `PostOf<T>` or `Post`. Fix: Pass a "
         "`Post`, or a `PostOf` of one post type class, such as the post that `Posts.find(Task, id)` returned.",
         "return Posts.storedContent(task) == null;",
+    ),
+    "a date without a time": (
+        'return Posts.update(task, {date: "2027-01-05"}).match(Refused(_));',
+        '"2027-01-05"',
+        'WPHX7922: `Posts.update` `date` `"2027-01-05"` is a `String`, not a `PostDate`. Fix: Write '
+        '`PostDate.site("2027-01-05T09:00")` for a date on the site\'s clock, or `PostDate.gmt("2027-01-05T09:00")` for one in UTC.',
+        'return Posts.update(task, {date: PostDate.site("2027-01-05T09:00")}).match(Refused(_));',
+    ),
+    "a restore of a post": (
+        "return Posts.restore(task).match(Refused(_));",
+        "Posts.restore(task)",
+        "WPHX7062: `Posts.restore` is called without an id. Fix: Complete the call, such as `Posts.restore(Task, id)`.",
+        "return Posts.restore(Task, task.id).match(Refused(_));",
+    ),
+    "a post before the taxonomy": (
+        "return wordpresshx.api.Terms.forPost(post, Category) == null;",
+        "Category",
+        "WPHX7991: `Terms.forPost` post `Category` is a taxonomy, which comes first. Fix: Pass a post that `Posts.find` or "
+        "`Posts.list` returned, a `PostOf<T>` or a `Post`.",
+        "return wordpresshx.api.Terms.forPost(Category, post) == null;",
     ),
     # Rendered content written back would replace the blocks with their HTML; stored text is not HTML to print.
     "rendered content written back": (

@@ -20,13 +20,15 @@ typedef PostFailure = {
 		when the database refused the post, or the code that another plugin's
 		error has. When WordPress says nothing of its own, it is one of:
 
+		- `wordpresshx_image`: the post does not have the featured image;
 		- `wordpresshx_terms`: the post does not have all the terms;
 		- `wordpresshx_meta`: a meta field does not hold the value, or another
 		  plugin refused it for this very post;
-		- `wordpresshx_changed`: the status or the slug is not the one given,
-		  because of a filter, or a date that is still to come;
-		- `wordpresshx_gone`: other code trashed, deleted or changed the type
-		  of the post meanwhile;
+		- `wordpresshx_changed`: the status, the slug or another field of the
+		  post is not the one given, because of a filter; from
+		  `Posts.restore`, a filter kept the post in the trash;
+		- `wordpresshx_gone`: other code trashed or deleted the post
+		  meanwhile, or gave it a status or type that `Posts` does not know;
 		- `wordpresshx_unknown`: an error without a code.
 
 		It is safe to print: whatever the error had, only lowercase letters,

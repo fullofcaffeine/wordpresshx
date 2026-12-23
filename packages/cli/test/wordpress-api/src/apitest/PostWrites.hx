@@ -88,6 +88,24 @@ final class PostWrites {
 		created("create, scheduled", Posts.createWithoutPermissionCheck(Task, {title: "x", status: later()}));
 		created("create, not on the post type", Posts.createWithoutPermissionCheck(Task, {title: "x", terms: {taxonomy: Label, slugs: []}}));
 		Sys.println("create, not registered: " + Posts.createWithoutPermissionCheck(Note, {title: "x"}).match(Refused(NotRegistered)));
+		// The same answer for a post that is there and one that is not.
+		for (id in [50, 999]) {
+			final note:PostOf<Note> = {
+				id: id,
+				status: Publish,
+				title: "",
+				slug: "",
+				link: "",
+				dateGmt: "",
+				meta: {}
+			};
+			Sys.println('$id, not registered: ' + [
+				Posts.update(note, {title: "x"}).match(Refused(NotRegistered)),
+				Posts.trash(note).match(Refused(NotRegistered)),
+				Posts.deletePermanently(note).match(Refused(NotRegistered)),
+				Posts.restore(Note, id).match(Refused(NotRegistered))
+			]);
+		}
 
 		// A change of one field, then of the status, which is a change only when it differs.
 		may("edit_post:50");
@@ -137,7 +155,8 @@ final class PostWrites {
 			status: Publish,
 			title: "",
 			slug: "",
-			link: ""
+			link: "",
+			dateGmt: ""
 		};
 		Sys.println("update a post whose type is no PostType: " + Posts.updateWithoutPermissionCheck(other, {title: "x"}).match(Refused(NoSuchPost)));
 		Sys.println("create a page: " + Posts.createWithoutPermissionCheck(Page, {title: "About"}).match(Created({type: Page, title: "About"})));
@@ -161,11 +180,11 @@ final class PostWrites {
 		Sys.println("ten posts that show each other: " + Harness.wordpresshx_renderings() + " " + content);
 	}
 
-	static function later():PostStatus {
+	public static function later():PostStatus {
 		return Date.now().getTime() > 0 ? Future : Draft;
 	}
 
-	static function task(id:Int):PostOf<Task> {
+	public static function task(id:Int):PostOf<Task> {
 		return {
 			id: id,
 			status: Publish,
@@ -177,23 +196,24 @@ final class PostWrites {
 		};
 	}
 
-	static function post(id:Int):Post {
+	public static function post(id:Int):Post {
 		return {
 			id: id,
 			type: Post,
 			status: Publish,
 			title: "",
 			slug: "",
-			link: ""
+			link: "",
+			dateGmt: ""
 		};
 	}
 
 	/** What the stand-in for `current_user_can` allows from here on, each with its arguments. */
-	static function may(allowed:String):Void {
+	public static function may(allowed:String):Void {
 		Harness.wordpresshx_may(allowed);
 	}
 
-	static function created(label:String, result:PostCreate<PostOf<Task>>):Void {
+	public static function created(label:String, result:PostCreate<PostOf<Task>>):Void {
 		print(label, switch result {
 			case Created(post): "created " + describe(post);
 			case Refused(reason): refused(reason);
@@ -202,7 +222,7 @@ final class PostWrites {
 		});
 	}
 
-	static function updated(label:String, result:PostUpdate<PostOf<Task>>):Void {
+	public static function updated(label:String, result:PostUpdate<PostOf<Task>>):Void {
 		print(label, switch result {
 			case Updated(post): "updated " + describe(post);
 			case Refused(reason): refused(reason);
@@ -218,12 +238,20 @@ final class PostWrites {
 			case NoSuchTerm(slug, taxonomy): 'no term "$slug" of $taxonomy';
 			case EmptyPost: "empty post";
 			case WrongStatus: "wrong status";
+			case InvalidDate: "invalid date";
+			case MissingDate: "missing date";
+			case DatePassed: "date passed";
+			case DateAhead: "date ahead";
+			case NotInTrash: "not in the trash";
+			case WrongAuthor: "wrong author";
+			case WrongParent: "wrong parent";
+			case WrongImage: "wrong image";
 			case NoTrash: "no trash";
 			case NotRegistered: "not registered";
 		};
 	}
 
-	static function removed(label:String, result:PostRemoval):Void {
+	public static function removed(label:String, result:PostRemoval):Void {
 		print(label, switch result {
 			case Removed: "removed";
 			case Refused(reason): refused(reason);

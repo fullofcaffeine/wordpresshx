@@ -18,8 +18,8 @@ enum PostUpdate<P> {
 		Every value given is stored, also when it was stored before. `post` is
 		the post read again after the write, without its content, so it has the
 		title, slug and meta as they are stored, which can differ from the
-		values given: WordPress or another plugin filters the title and the
-		content, WordPress makes the slug unique when the post is published or
+		values given: WordPress or another plugin filters the title, the
+		content and the excerpt, WordPress makes the slug unique when the post is published or
 		private, and drops it when the post is `Pending` and the user may not
 		publish (`Failed` when the call gave the slug), a meta field's
 		sanitize method can change its value, and an `Int` that arithmetic
@@ -40,10 +40,9 @@ enum PostUpdate<P> {
 	/**
 		WordPress did not store every value: the database refused one,
 		another plugin's filter stopped the write or gave the post another
-		status, its date is still to come so that `Publish` left it
-		scheduled, or other code removed the post meanwhile. `failure.code`
-		names the cause. The title, content, slug and status are
-		written first, together, then the terms, then the meta fields in the
+		status, or other code removed the post meanwhile. `failure.code`
+		names the cause. The fields of the post itself are
+		written first, together, then the featured image, the terms and the meta fields in the
 		order they are given. When one fails, the values before it are stored,
 		and the terms or meta after it are not.
 	**/

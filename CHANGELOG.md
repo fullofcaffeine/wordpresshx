@@ -49,6 +49,12 @@ All notable project changes will be recorded here once versioning policy is acce
 - Loops in the helper code of markup: `for` over a list, a range in an array
   comprehension, a loop over an array literal, `++` and `--` in the condition of
   a `while`, `do`-`while`, and a local that gets its value in a later branch.
+- `Posts.create` and `Posts.update` write a post's `excerpt`, `date`, `author`,
+  `parent` and `featuredImage`, and the site's own categories and tags (`Category`
+  and `Tag` in `terms`, which `Posts.list` and `Terms.forPost` take too). The status
+  `Future` with a `date` schedules a post. A date is a `PostDate`, which says whether
+  it is on the site's clock or in UTC.
+- `Posts.restore` brings a post back from the trash.
 
 ### Changed
 
@@ -61,6 +67,9 @@ All notable project changes will be recorded here once versioning policy is acce
   `case Failed`, and `case Failed(post, _)` instead of `case Failed(post)`; the
   old forms are compile errors that show the new ones. A visitor still gets one answer for a post that is not
   there and one that they may not change.
+- **Breaking:** a `Post` has its date, `dateGmt`, as a `PostOf` has. Code that writes
+  a `Post` record by hand must add the field, which the compile error names, and a
+  REST route that returns a `Post` answers it too.
 - `Posts.renderedContent` renders at most two posts inside each other. Ten posts
   that each show all ten took almost a million renderings before.
 - A plugin or theme loads each PHP class of its server HXX when a request first

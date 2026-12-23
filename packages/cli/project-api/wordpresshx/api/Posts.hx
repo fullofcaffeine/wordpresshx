@@ -307,6 +307,7 @@ final class Posts {
 			title: form.title,
 			content: form.notes,                             // blocks or HTML
 			status: Publish,                                 // Draft when left out
+			featuredImage: form.image,                       // the ID of an image in the media library
 			terms: {taxonomy: Topic, slugs: [form.topic]},
 			meta: {due: form.due}
 		}) {
@@ -318,14 +319,15 @@ final class Posts {
 
 		The post type is a post type class that `postTypes` declares, or
 		`Post` or `Page`, as for `find`. The fields are those of `update`, and
-		each may be left out, but WordPress creates no `Post` without a title
-		and content (`Refused(EmptyPost)`). The current user becomes the
-		author. The result must be used (`PostCreate`).
+		each may be left out, but WordPress creates no `Post` without a title,
+		content and excerpt (`Refused(EmptyPost)`). The current user is the
+		author when `author` is left out. The result must be used
+		(`PostCreate`).
 
 		**The current user must be allowed to**, by the capabilities of the
 		post type: to create posts of it (`create_posts`, for the plugin's
-		types that is `edit_posts`), to publish them for the status `Publish`
-		or `Private` (`publish_posts`), and to assign each term and write each
+		types that is `edit_posts`), to publish them for the status `Publish`,
+		`Private` or `Future`, or with a `date` (`publish_posts`), and to assign each term and write each
 		meta field, as for `update`.
 	**/
 	public static macro function create(?postType:Expr, ?fields:Expr):Expr {
@@ -343,9 +345,11 @@ final class Posts {
 		stores no script, and a meta field has its `sanitize` method, or is
 		text that must be escaped where it is printed. Shortcodes and blocks
 		stay in `content` and run when it is shown, so give a visitor's
-		content a status that waits for a reader, such as `Pending`. A visitor
-		must never choose the status, the author, the date, the terms, or
-		which post is changed.
+		content a status that waits for a reader, such as `Pending`. The
+		filter follows the user of the request: in an administrator's request
+		WordPress keeps the scripts of a visitor's text. A visitor must never
+		choose anything else, such as the status, the author, the date, the
+		terms, the featured image, or which post is changed.
 
 		`find` and `list` give code without a user only published posts. An
 		import that runs again finds the drafts that it created with
@@ -377,10 +381,20 @@ final class Posts {
 		  empty slug asks for one made from the title. When the post is
 		  `Pending` after the save and the user may not publish, WordPress
 		  drops its slug, also one that it had;
-		- `status`: `Draft`, `Pending`, `Private` or `Publish`. `Future` is
-		  refused, because no field sets the date;
+		- `excerpt`, as text;
+		- `status`: `Draft`, `Pending`, `Private`, `Publish` or, with a `date`,
+		  `Future`;
+		- `date`: a `PostDate`, such as `PostDate.site("2027-01-05T09:00")`.
+		  WordPress publishes a `Future` post when its date comes. The status
+		  and the date must agree (`DatePassed`, `DateAhead`), and a draft keeps the date;
+		- `author`: the ID of a user who may edit posts of this type;
+		- `parent`: the ID of a post of the same hierarchical type, or 0 for
+		  none;
+		- `featuredImage`: the ID of an image in the media library, or 0 for
+		  none;
 		- `terms`: `{taxonomy: Topic, slugs: ["news"]}`, or a list of them for
-		  several taxonomies of the post type. The terms replace those that
+		  several taxonomies of the post type. `Category` and `Tag` are the
+		  taxonomies of WordPress's posts. The terms replace those that
 		  the post has in the taxonomy, and `[]` removes them all. A slug
 		  without a term is refused: no term is created;
 		- `meta`: the fields of the post type class, each with a value of its
@@ -388,19 +402,21 @@ final class Posts {
 		  none.
 
 		**The current user must be allowed to**: to edit the post
-		(`edit_post`), to publish it when the status becomes `Publish` or
-		`Private` (`publish_post`), to assign each term (`assign_terms` of
+		(`edit_post`), to publish it when the status becomes `Publish`,
+		`Private` or `Future`, or a `date` is given (`publish_post`), to edit
+		the posts of others for another `author` than themselves
+		(`edit_others_posts`), to assign each term (`assign_terms` of
 		the taxonomy), and to write each meta field (`edit_post_meta`, which
 		asks for the capability that the post type's `auth` gives the field),
 		as for the core REST API. All of it is asked before the first write.
 		A visitor, and code without a user, such as a cron job, is always
 		refused: `updateWithoutPermissionCheck` is for those.
 
-		A title, content, slug or status is a save, as in the editor: it adds
+		A title, content, excerpt, slug, status, date, author or parent is a save, as in the editor: it adds
 		a revision where the post type has them, and runs the save actions
 		once, after the terms and meta. A callback of `PostTypes.afterSave` or
 		`saved` may call `update`: a callback does not run again for a save
-		that it makes itself. Terms and meta alone are no save.
+		that it makes itself. Terms, meta and a featured image alone are no save.
 	**/
 	public static macro function update(?post:Expr, ?fields:Expr):Expr {
 		return wordpresshx._internal.TypedWriteMacros.update(post, fields, true);
@@ -413,7 +429,7 @@ final class Posts {
 		raises. The caller decides who may cause the write. A visitor's text
 		can become the title, the content or a meta field, as for
 		`createWithoutPermissionCheck`. A visitor must never choose which post
-		it is, its status, its author, its date or its terms.
+		it is, or any other field.
 
 		`Refused(reason)` here says that the post is gone, in the trash or of
 		another type (`NoSuchPost`), that its post type is not registered
@@ -430,7 +446,7 @@ final class Posts {
 	}
 
 	/**
-		Move a post to the trash, from which a user can restore it:
+		Move a post to the trash, from which a user or `restore` can bring it back:
 
 		```haxe
 		switch Posts.trash(form.task) {
@@ -453,6 +469,32 @@ final class Posts {
 	/** `trash` without asking whether the current user may, as `updateWithoutPermissionCheck`. */
 	public static macro function trashWithoutPermissionCheck(?post:Expr):Expr {
 		return wordpresshx._internal.TypedWriteMacros.remove("trash", post, false);
+	}
+
+	/**
+		Move a post back from the trash:
+
+		```haxe
+		switch Posts.restore(Task, id) {
+			case Updated(task): // a draft again, with its terms, meta and comments
+			case Refused(_): // the user may not, or it is not in the trash
+			case Failed(_): // WordPress kept it there
+		}
+		```
+
+		It takes the post type and the ID, because no read returns a post that
+		is in the trash. WordPress makes it a `Draft`, whatever it was before,
+		and `task.status` tells it when another plugin chose another status.
+		As in WordPress's admin screens, the current user must be allowed to
+		delete the post (`delete_post`). It is a save, as `trash` is.
+	**/
+	public static macro function restore(?postType:Expr, ?id:Expr):Expr {
+		return wordpresshx._internal.TypedWriteMacros.restore(postType, id, true);
+	}
+
+	/** `restore` without asking whether the current user may, as `updateWithoutPermissionCheck`. */
+	public static macro function restoreWithoutPermissionCheck(?postType:Expr, ?id:Expr):Expr {
+		return wordpresshx._internal.TypedWriteMacros.restore(postType, id, false);
 	}
 
 	/**

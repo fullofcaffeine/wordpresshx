@@ -2,6 +2,7 @@ package fixture.reads;
 
 import wordpresshx.api.Post;
 import wordpresshx.api.PostCreate;
+import wordpresshx.api.PostDate;
 import wordpresshx.api.PostList;
 import wordpresshx.api.PostOf;
 import wordpresshx.api.PostRemoval;
@@ -167,6 +168,54 @@ final class Board {
 			case Refused(_) | Failed(null, _): 0;
 			case Failed(task, _): -task.id;
 		};
+	}
+
+	/** The fields that only some plugins write, each of which may be null, and a status that is known when the code runs. */
+	public static function schedule(note:PostOf<Note>, page:Post, text:String, author:Null<Int>, image:Null<Int>):Array<Bool> {
+		final date = PostDate.site(text);
+		return [
+			Posts.update(note,
+				{
+					excerpt: "Short",
+					status: date.isFuture() ? Future : Publish,
+					date: date,
+					author: author,
+					parent: null,
+					featuredImage: image
+				}).match(Updated(_)),
+			Posts.update(page, {parent: 0, featuredImage: 0, date: PostDate.gmt(page.dateGmt)}).match(Updated(_)),
+			Posts.create(Post, {
+				title: text,
+				status: Future,
+				date: PostDate.at(Date.now()),
+				terms: [
+					{taxonomy: Category, slugs: ["news"]},
+					{taxonomy: Tag, slugs: []},
+					{taxonomy: Topic, slugs: null}
+				]
+			}).match(Created(_))
+		];
+	}
+
+	/** Back from the trash, of the plugin's type and of WordPress's. */
+	public static function restore(id:Int):Array<String> {
+		final note:PostUpdate<PostOf<Note>> = Posts.restore(Note, id);
+		final page:PostUpdate<Post> = Posts.restoreWithoutPermissionCheck(Page, id);
+		return [
+			switch note {
+				case Updated(post):
+					post.title;
+				case Refused(_) | Failed(_):
+					"";
+			},
+			page.match(Updated(_)) ? "page" : ""
+		];
+	}
+
+	/** WordPress's own taxonomies in the reads. */
+	public static function news(post:Post):Array<Term> {
+		final found = Posts.list(Post, {term: {taxonomy: Category, slug: "news"}});
+		return (Terms.forPost(Tag, post) ?? []).concat([for (each in found.posts) for (term in Terms.forPost(Category, each) ?? []) term]);
 	}
 
 	/** A type without post meta, and one term list for each taxonomy, given as a list. */

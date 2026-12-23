@@ -379,7 +379,7 @@ One precision about "readable". The adapters and the markup classes are compared
 **Is it for me today?**
 
 - Yes, to evaluate: if your plugin's risk is in hooks, REST routes, a settings page or a server-rendered block, and you want to see whether compile-time checks there are worth a build step. The [quick start](../README.md#quick-start) builds and runs Recipe Cards.
-- No, to ship: if the plugin must read users, schedule posts, set their author or featured image, call other WordPress functions, or go to production this month, write it in PHP.
+- No, to ship: if the plugin must read users, create terms, call other WordPress functions, or go to production this month, write it in PHP.
 
 ## 6. Direction
 

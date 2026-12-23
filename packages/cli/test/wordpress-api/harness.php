@@ -28,6 +28,8 @@ final class WP_Post
     public $post_date;
     public $post_date_gmt;
     public $post_content = '';
+    public $post_author = 7;
+    public $post_parent = 0;
 
     public function __construct($id, $type, $status, $title, $name, $date_gmt = null, $date = null)
     {
@@ -176,7 +178,8 @@ $GLOBALS['wordpresshx_users'] = array(7, 7, 0);
 function get_current_user_id()
 {
     wordpresshx_record('get_current_user_id', array());
-    return array_shift($GLOBALS['wordpresshx_users']);
+    // Then the user of apitest.PostFields.
+    return array_shift($GLOBALS['wordpresshx_users']) ?? 7;
 }
 
 // The stored post meta, by "<post id>/<meta key>"; a key that is not here has no row.
@@ -215,6 +218,9 @@ $GLOBALS['wordpresshx_meta'] = array(
 function get_metadata_raw($meta_type, $object_id, $meta_key = '', $single = false)
 {
     wordpresshx_record('get_metadata_raw', array($meta_type, $object_id, $meta_key, $single));
+    if ('_thumbnail_id' === $meta_key) {
+        return $GLOBALS['wordpresshx_thumbnails'][$object_id] ?? null;
+    }
     return $GLOBALS['wordpresshx_meta'][$object_id . '/' . $meta_key] ?? null;
 }
 
@@ -344,7 +350,12 @@ function get_gmt_from_date($date_string, $format = 'Y-m-d H:i:s')
 {
     wordpresshx_record('get_gmt_from_date', array($date_string));
     // The site is six hours behind UTC.
-    return '2026-12-18 03:30:00' === $date_string ? '2026-12-18 09:30:00' : '1970-01-01 00:00:00';
+    return '' === $date_string ? '1970-01-01 00:00:00' : gmdate($format, strtotime($date_string . ' UTC') + 6 * 3600);
+}
+
+function get_date_from_gmt($date_string, $format = 'Y-m-d H:i:s')
+{
+    return gmdate($format, strtotime($date_string . ' UTC') - 6 * 3600);
 }
 
 function mysql_to_rfc3339($date_string)
@@ -442,6 +453,8 @@ function get_posts($args)
 
 function get_post($id)
 {
+    // As WordPress: 0 is the post of the page that it shows, here one in the trash.
+    $id = 0 === $id ? 55 : $id;
     wordpresshx_record('get_post', array($id));
     $post = wordpresshx_post($id);
     if (null !== $post) {
@@ -469,7 +482,7 @@ function wordpresshx_post($id)
         case 13:
             return new WP_Post(13, 'post', 'draft', 'draft', 'd');
         case 14:
-            return new WP_Post(14, 'post', 'future', 'soon', 's');
+            return new WP_Post(14, 'post', 'future', 'soon', 's', '2026-12-18 09:30:00');
         case 15:
             return new WP_Post(15, 'post', 'trash', 'gone', 'g');
         case 50:
@@ -485,6 +498,18 @@ function wordpresshx_post($id)
             return new WP_Post(54, 'api_test_task', 'publish', 'No link', 'no-link');
         case 55:
             return new WP_Post(55, 'api_test_task', 'trash', 'Trashed', 'trashed');
+        case 60:
+        case 61:
+        case 62:
+        case 63:
+            // 62 is below 61, which is below 60; the user may not read 63.
+            $post = new WP_Post($id, 'api_test_task', 63 === $id ? 'private' : 'publish', 'Task ' . $id, 'task-' . $id);
+            $post->post_parent = 60 < $id && 63 > $id ? $id - 1 : 0;
+            return $post;
+        case 80:
+        case 81:
+        case 82:
+            return new WP_Post($id, 'attachment', 'inherit', 'Image ' . $id, 'image-' . $id);
         case 57:
             return new WP_Post(57, 'api_test_task', 'publish', 'Fifty-seven', 'fifty-seven');
         case 58:
@@ -575,7 +600,7 @@ function wordpresshx_since(): string
 {
     $lines = '';
     foreach (array_slice($GLOBALS['wordpresshx_calls'], $GLOBALS['wordpresshx_seen']) as list($name, $arguments)) {
-        if (1 === preg_match('/^(current_user_can|wp_|update_post_meta|add_post_meta)/', $name)) {
+        if (1 === preg_match('/^(current_user_can|user_can|wp_|update_post_meta|add_post_meta|set_post_thumbnail|delete_post_thumbnail)/', $name)) {
             $lines .= "\n  " . $name . ' ' . json_encode($arguments, JSON_UNESCAPED_SLASHES);
         }
     }
@@ -659,7 +684,7 @@ function get_post_type_object($post_type)
 {
     // A post type with capability names of its own.
     return 'api_test_task' === $post_type
-        ? new WP_Post_Type(array('create_posts' => 'create_tasks', 'edit_posts' => 'edit_tasks', 'publish_posts' => 'publish_tasks', 'edit_published_posts' => 'publish_done_tasks'))
+        ? new WP_Post_Type(array('create_posts' => 'create_tasks', 'edit_posts' => 'edit_tasks', 'publish_posts' => 'publish_tasks', 'edit_published_posts' => 'publish_done_tasks', 'edit_others_posts' => 'edit_others_tasks', 'edit_private_posts' => 'edit_private_tasks'))
         : null;
 }
 
@@ -711,6 +736,9 @@ function wordpresshx_save(int $id, array $postarr)
             $post->{$field} = stripslashes($postarr[$field]);
         }
     }
+    foreach (array('post_author', 'post_parent', 'post_date', 'post_date_gmt') as $field) {
+        $post->{$field} = $postarr[$field] ?? $post->{$field};
+    }
     if ('trashed by a plugin' === $post->post_title) {
         $post->post_status = 'trash';
     }
@@ -745,6 +773,65 @@ function wp_trash_post($post_id)
     }
     // A filter kept 58, and answers as if it had moved it.
     return get_post($post_id);
+}
+
+function wp_untrash_post($post_id)
+{
+    wordpresshx_record('wp_untrash_post', array($post_id));
+    $post = get_post($post_id);
+    $post->post_status = 'draft';
+    $GLOBALS['wordpresshx_posts'][$post_id] = $post;
+    return $post;
+}
+
+function is_post_type_hierarchical($post_type)
+{
+    return 'api_test_task' === $post_type;
+}
+
+function post_type_supports($post_type, $feature)
+{
+    return 'thumbnail' === $feature;
+}
+
+function get_post_ancestors($post)
+{
+    $above = array();
+    while (0 !== $post = get_post($post)->post_parent) {
+        $above[] = $post;
+    }
+    return $above;
+}
+
+function get_userdata($user_id)
+{
+    return in_array($user_id, array(7, 8, 9), true) ? new stdClass() : false;
+}
+
+function user_can($user, $capability)
+{
+    wordpresshx_record('user_can', array($user, $capability));
+    return 8 === $user && 'edit_tasks' === $capability;
+}
+
+function wp_get_attachment_image($attachment_id, $size)
+{
+    // 81 is a PDF.
+    return 81 === $attachment_id ? '' : '<img>';
+}
+
+function set_post_thumbnail($post, $thumbnail_id)
+{
+    wordpresshx_record('set_post_thumbnail', array($post, $thumbnail_id));
+    $GLOBALS['wordpresshx_thumbnails'][$post] = (string) $thumbnail_id;
+    return true;
+}
+
+function delete_post_thumbnail($post)
+{
+    wordpresshx_record('delete_post_thumbnail', array($post));
+    unset($GLOBALS['wordpresshx_thumbnails'][$post]);
+    return false;
 }
 
 function wp_delete_post($post_id, $force_delete)

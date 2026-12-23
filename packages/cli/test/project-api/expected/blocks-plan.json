@@ -193,6 +193,10 @@
               {
                 "name": "link",
                 "type": "String"
+              },
+              {
+                "name": "dateGmt",
+                "type": "String"
               }
             ]
           },
@@ -311,6 +315,10 @@
               },
               {
                 "name": "link",
+                "type": "String"
+              },
+              {
+                "name": "dateGmt",
                 "type": "String"
               }
             ]

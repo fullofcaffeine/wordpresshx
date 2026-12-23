@@ -47,8 +47,44 @@ enum PostRefusal {
 	**/
 	EmptyPost;
 
-	/** The status is `Future`, which needs a date, or one that no `PostStatus` names, as decoded JSON can hold. */
+	/** The status is one that no `PostStatus` names, as decoded JSON can hold. */
 	WrongStatus;
+
+	/** The text of the `date` is no date and time in the form that `PostDate` takes, or an empty one. */
+	InvalidDate;
+
+	/** The status becomes `Future`, which needs a `date` in the same write. */
+	MissingDate;
+
+	/** The status is, or stays, `Future`, and the `date` given is not a minute or more ahead: WordPress would publish the post at once. */
+	DatePassed;
+
+	/**
+		The status is, or stays, `Publish`, and the date is still to come, so
+		WordPress would schedule the post. It is the `date` given or, without
+		one, the date that the post has already: give `Future`, or a date
+		that has come, such as `PostDate.at(Date.now())`.
+	**/
+	DateAhead;
+
+	/** There is no user with the ID given as `author` or, where the user's permission is asked, one who may not edit posts of this type. */
+	WrongAuthor;
+
+	/**
+		The `parent` is not a post of the same type that the user may read, or
+		it is the post itself or one below it. Also for any `parent` on a post
+		type that is not hierarchical, such as a blog post.
+	**/
+	WrongParent;
+
+	/**
+		The `featuredImage` is not an image in the media library that the user
+		may read, or the post type has no featured image.
+	**/
+	WrongImage;
+
+	/** `Posts.restore` of a post that is not in the trash. */
+	NotInTrash;
 
 	/** `Posts.trash` on a site without a trash (`EMPTY_TRASH_DAYS` is 0), where WordPress would delete the post for good. */
 	NoTrash;

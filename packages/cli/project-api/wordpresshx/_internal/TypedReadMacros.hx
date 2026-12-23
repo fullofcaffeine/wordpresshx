@@ -291,11 +291,14 @@ final class TypedReadMacros {
 	public static function termsForPost(taxonomy:Null<Expr>, post:Null<Expr>):Expr {
 		final position = Context.currentPos();
 		if (quiet()) {
-			return placeholder([taxonomy, post], macro :Null<Array<wordpresshx.api.Term>>);
+			return placeholder([displayedTaxonomy(taxonomy), post], macro :Null<Array<wordpresshx.api.Term>>);
 		}
 		WordPress.refuseEmptyCall("Terms.forPost", [taxonomy, post], "Terms.forPost(Topic, post)");
 		requireArgument(taxonomy, "`Terms.forPost` is called without a taxonomy", "Terms.forPost(Topic, post)", position);
 		requireArgument(post, "`Terms.forPost` is called without a post", "Terms.forPost(" + ExprTools.toString(taxonomy) + ", post)", position);
+		if (coreTaxonomy(post) != null) {
+			PluginErrors.TermsPostNotRead.fail("`Terms.forPost` post `" + ExprTools.toString(post) + "` is a taxonomy, which comes first", post.pos);
+		}
 		final typedPost = Context.typeExpr(post);
 		final type = recordType(typedPost.t, post);
 		final resolved = readTaxonomy(taxonomy, "`Terms.forPost` taxonomy", type, "`Terms.forPost` reads");
@@ -362,6 +365,31 @@ final class TypedReadMacros {
 		};
 	}
 
+	/** A taxonomy reference that types: `Category` and `Tag` need the type that names them, unless a class has the name. */
+	static function displayedTaxonomy(taxonomy:Null<Expr>):Null<Expr> {
+		final asClass = taxonomy == null ? null : try Context.typeExpr(taxonomy) catch (error:haxe.macro.Expr.Error) null;
+		return taxonomy == null
+			|| asClass != null
+			|| coreTaxonomy(taxonomy) == null ? taxonomy : macro @:pos(taxonomy.pos) ($taxonomy : wordpresshx.CoreTaxonomy);
+	}
+
+	/** `term` or `terms`, with each `taxonomy` as `displayedTaxonomy` gives it; the items of a list each on its own, since two taxonomies have two types. */
+	static function displayedTerms(terms:Expr):Expr {
+		return switch terms.expr {
+			case EArrayDecl(items):
+				macro @:pos(terms.pos) $b{[for (item in items) displayedTerms(item)]};
+			case EObjectDecl(fields):
+				{
+					expr: EObjectDecl([
+						for (field in fields)
+							field.field == "taxonomy" ? {field: field.field, expr: displayedTaxonomy(field.expr), quotes: field.quotes} : field
+					]),
+					pos: terms.pos
+				};
+			case _: terms;
+		};
+	}
+
 	/** `Posts.list` in a display request: the options typed with their types, then null with the result's type. */
 	static function displayedList(postType:Null<Expr>, options:Null<Expr>):Expr {
 		final statements:Array<Expr> = [];
@@ -378,7 +406,7 @@ final class TypedReadMacros {
 					if (OPTION_TYPES.exists(field.field)) {
 						common.push(field);
 					} else {
-						statements.push(field.expr);
+						statements.push(field.field == "term" ? displayedTerms(field.expr) : field.expr);
 					}
 				}
 				final record = {expr: EObjectDecl(common), pos: options.pos};
@@ -797,12 +825,15 @@ final class TypedReadMacros {
 	**/
 	static function readTaxonomy(expression:Expr, subject:String, type:ReadType, reader:String):ReadTaxonomy {
 		final written = PluginError.quote(ExprTools.toString(expression));
-		final anyTaxonomy = "a taxonomy class of the plugin";
+		final anyTaxonomy = "a taxonomy class of the plugin" + (type.match(CoreRecord | CoreType("post")) ? ", `Category` or `Tag`" : "");
 		final castAt = WordPress.castPosition(expression);
 		if (castAt != null) {
 			PluginErrors.TaxonomyReferenceForm.fail(subject + " `" + written + "` converts a value, which could name any taxonomy", anyTaxonomy, castAt);
 		}
 		switch WordPress.unwrapped(expression).expr {
+			case EConst(CString(value = "category" | "post_tag", _)):
+				PluginErrors.TaxonomyReferenceForm.fail(subject + " `" + written + "` names a taxonomy of WordPress by string",
+					value == "category" ? "`Category`" : "`Tag`", expression.pos);
 			case EConst(CString(_, _)):
 				PluginErrors.TaxonomyReferenceForm.fail(subject + " `" + written + "` names a taxonomy by string", anyTaxonomy, expression.pos);
 			case _:
@@ -815,7 +846,22 @@ final class TypedReadMacros {
 		final className = switch typed == null ? null : WordPress.unwrap(typed).expr {
 			case TTypeExpr(TClassDecl(reference)): reference.get().pack.concat([reference.get().name]).join(".");
 			case _:
-				PluginErrors.TaxonomyReferenceForm.fail(subject + " `" + written + "` is not a taxonomy class of the plugin", anyTaxonomy, expression.pos);
+				final core = coreTaxonomy(expression);
+				if (core != null) {
+					switch type {
+						case CoreRecord | CoreType("post"):
+						case CoreType(_) | PluginType(_, _, _, _):
+							final owner = switch type {
+								case PluginType(_, typeClass, _, _): WordPress.simpleName(typeClass);
+								case _: "Page";
+							};
+							PluginErrors.CoreTaxonomyNotOnType.fail(subject + " `" + written + "` is a taxonomy of WordPress's posts, not of `" + owner
+								+ "`, which " + reader, owner,
+								expression.pos);
+					}
+					return {className: core, written: written, name: core};
+				}
+				PluginErrors.TaxonomyReferenceForm.fail(subject + " `" + written + "` is not " + anyTaxonomy, anyTaxonomy, expression.pos);
 		};
 		final position = expression.pos;
 		final check = (known:ContentView) -> checkTaxonomy(known, className, written, subject, type, reader, position);
@@ -827,6 +873,17 @@ final class TypedReadMacros {
 			return {className: className, written: written, name: ""};
 		}
 		return {className: className, written: written, name: check(known).name};
+	}
+
+	/** The name of WordPress's own taxonomy that `Category` or `Tag` names, or null for another expression. */
+	static function coreTaxonomy(expression:Expr):Null<String> {
+		final typed = try {
+			Context.typeExpr(macro @:pos(expression.pos) ($expression : wordpresshx.CoreTaxonomy));
+		} catch (error:haxe.macro.Expr.Error) {
+			null;
+		};
+		final name = typed == null ? null : WordPress.constantString(typed);
+		return name == "category" || name == "post_tag" ? name : null;
 	}
 
 	/** The declared taxonomy of `className`, after checking that it is attached to the post type of `type`. */
@@ -876,6 +933,9 @@ final class TypedReadMacros {
 
 	/** The core post types of a `Post` record that `taxonomy` is attached to, `post`, `page` or both; empty where the compile does not know it yet. */
 	static function attachedCoreTypes(taxonomy:ReadTaxonomy):Array<String> {
+		if (taxonomy.className == "category" || taxonomy.className == "post_tag") {
+			return ["post"];
+		}
 		final known = view(Context.currentPos());
 		if (known == null) {
 			return [];
