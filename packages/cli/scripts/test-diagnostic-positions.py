@@ -200,6 +200,10 @@ final class Nulls {
 		text += name;
 		return '$text and ${Posts.storedContent(post)}';
 	}
+
+	static function dated(name:Null<String>, day:Null<Date>):String {
+		return name + day;
+	}
 }
 """
 # What the README says to write instead, and code that needs nothing.
@@ -315,6 +319,26 @@ final class Fine {
 
 	@:nullSafety(Off) static function unchecked(name:Null<String>):String {
 		return "Hello " + name;
+	}
+
+	static function logged(count:Null<Int>):String {
+		return Fine.log(count) + Fine.log(null);
+	}
+
+	static inline function log(value:Null<Int>):String {
+		return "count: " + Std.string(value);
+	}
+
+	static function buffered(name:Null<String>):String {
+		final buffer = new StringBuf();
+		buffer.add(name);
+		return buffer.toString();
+	}
+}
+
+@:nullSafety(Off) abstract Unchecked(String) from String {
+	public function with(name:Null<String>):String {
+		return this + name;
 	}
 }
 """
@@ -704,7 +728,7 @@ class Checks:
             *((at, 'Cannot pass nullable value to not-nullable argument "value" of function "addToText".',
                "This value can be null, and the text would then hold the word `null`. Say what to write then, such as "
                "`\"On \" + (value ?? \"\")` or `'On ${value ?? \"\"}'`, or test it first, such as `if (value == null) return ...;`.")
-              for at in ("48:25", "49:11", "50:23")),
+              for at in ("48:25", "49:11", "50:23", "54:10", "54:17")),
         )  # fmt: skip
         # A fix that several errors share is shown once.
         forms = list(dict.fromkeys(form for _at, _message, form in found))

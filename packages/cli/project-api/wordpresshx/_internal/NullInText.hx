@@ -6,6 +6,7 @@ import haxe.macro.Expr;
 import haxe.macro.Type;
 
 using Lambda;
+using haxe.macro.TypeTools;
 using haxe.macro.TypedExprTools;
 
 /**
@@ -48,14 +49,14 @@ final class NullInText {
 		Context.onAfterTyping(types -> {
 			for (type in types) {
 				switch type {
-					case TClassDecl(_.get() => owner) if (modules.exists(owner.module)):
+					case TClassDecl(_.get() => owner) if (modules.exists(sourceModule(owner))):
 						final fields = copiedFields(owner);
 						if (fields.length > 0) {
 							Context.defineType({
 								pack: ["wordpresshx", "_internal"],
 								name: "NullInTextCopy" + copies++,
 								pos: here,
-								meta: nullSafety(owner.meta),
+								meta: ownerNullSafety(owner),
 								kind: TDClass(),
 								fields: fields
 							});
@@ -66,20 +67,43 @@ final class NullInText {
 		});
 	}
 
+	/** The module whose file has the code of `owner`; Haxe gives each use of a `@:generic` class a class in a module of its own. */
+	static function sourceModule(owner:ClassType):String {
+		return switch owner.kind {
+			case KGenericInstance(_.get() => {module: module}, _): module;
+			case _: owner.module;
+		}
+	}
+
+	/** An abstract's functions are in a class that Haxe makes, without the metadata that the project wrote before the abstract. */
+	static function ownerNullSafety(owner:ClassType):Metadata {
+		return nullSafety(switch owner.kind {
+			case KAbstractImpl(_.get() => {meta: meta}): meta;
+			case _: owner.meta;
+		});
+	}
+
 	/** A copy of each function, constructor, `__init__` and initial value of `owner` that joins a text and a value that may be null. */
 	static function copiedFields(owner:ClassType):Array<Field> {
 		final copied:Array<Field> = [];
 		function add(body:Null<TypedExpr>, access:Array<Access>, meta:Metadata, position:Position):Void {
-			if (body == null || !joinsNullable(body)) {
-				return;
+			try {
+				if (body == null || !joinsNullable(body)) {
+					return;
+				}
+				copied.push({
+					name: "copy" + copied.length,
+					pos: position,
+					access: access,
+					meta: meta,
+					kind: FFun({args: [], expr: Context.storeTypedExpr(withArguments(body))})
+				});
+			} catch (failure:haxe.Exception) {
+				// A text of several hundred parts is too deep for a macro. It compiled before this check, so it stays unchecked.
+				if (failure.message != "Stack overflow") {
+					throw failure;
+				}
 			}
-			copied.push({
-				name: "copy" + copied.length,
-				pos: position,
-				access: access,
-				meta: meta,
-				kind: FFun({args: [], expr: Context.storeTypedExpr(withArguments(body))})
-			});
 		}
 		for (field in owner.statics.get()) {
 			add(field.expr(), [AStatic], nullSafety(field.meta), field.pos);
@@ -115,14 +139,17 @@ final class NullInText {
 	/** `expression` with each joined value as the argument of `addToText`. */
 	static function withArguments(expression:TypedExpr):TypedExpr {
 		final joined = join(expression);
-		// Haxe refuses a join of two such values itself, whatever was tested before it; one error is enough.
-		if (joined == null || (isNullable(joined.left.t) && isNullable(joined.right.t))) {
+		if (joined == null) {
 			return expression.map(withArguments);
 		}
 		function same(changed:TypedExprDef):TypedExpr {
 			return {expr: changed, t: expression.t, pos: expression.pos};
 		}
 		return switch expression.expr {
+			// Haxe refuses these itself, whatever was tested before; one error is enough. It looks at the two values with the
+			// `Std.string` that it added, so it does not refuse a text and a date that can both be null.
+			case TBinop(OpAdd, left, right) if (isNullable(left.t) && isNullable(right.t)):
+				expression.map(withArguments);
 			case TBinop(OpAssignOp(OpAdd), target, _):
 				// `text += value` also reads `text`, but an argument cannot be assigned to: check it in a line of its own.
 				final assignment = same(TBinop(OpAssignOp(OpAdd), withArguments(target), asArgument(joined.right)));
@@ -143,13 +170,17 @@ final class NullInText {
 	/** The two values of a `+` or `+=` that makes a text, or null for another expression. */
 	static function join(expression:TypedExpr):Null<{left:TypedExpr, right:TypedExpr}> {
 		return switch expression.expr {
-			case TBinop(OpAdd | OpAssignOp(OpAdd), left, right) if (isText(expression.t)): {left: written(left), right: written(right)};
+			case TBinop(OpAdd | OpAssignOp(OpAdd), left, right) if (isText(expression.t)): {
+					left: written(left, expression.pos),
+					right: written(right, expression.pos)
+				};
 			case _: null;
 		}
 	}
 
+	/** Also an abstract over a text: a `+` of its own without a function body stays a `+` here. */
 	static function isText(type:Type):Bool {
-		return switch Context.follow(type) {
+		return switch type.followWithAbstracts() {
 			case TInst(_.get() => {pack: [], name: "String"}, _): true;
 			case _: false;
 		}
@@ -157,14 +188,16 @@ final class NullInText {
 
 	/**
 		The value as the project wrote it. Haxe puts `Std.string` around a value
-		that is no text, with the position of the value itself; a `Std.string` in
+		that is no text, with the position of the value itself. A `Std.string` in
 		the project's code is longer than its argument, and says that the word
-		`null` is fine.
+		`null` is fine. In the code of an inline function or a macro, every part
+		can have the position of the call, the join too: there the two look the
+		same, and it counts as written.
 	**/
-	static function written(value:TypedExpr):TypedExpr {
+	static function written(value:TypedExpr, join:Position):TypedExpr {
 		return switch value.expr {
 			case TCall({expr: TField(_, FStatic(_.get() => {pack: [], name: "Std"}, _.get() => {name: "string"}))}, [inner])
-				if (samePlace(inner.pos, value.pos)): inner;
+				if (samePlace(inner.pos, value.pos) && !samePlace(value.pos, join)): inner;
 			case _: value;
 		}
 	}
@@ -185,6 +218,7 @@ final class NullInText {
 		return isNullable(value.t) || switch value.expr {
 			case TConst(TNull): true;
 			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _): mayBeNull(inner);
+			case TBinop(OpAssign, _, inner): mayBeNull(inner);
 			case TBlock(lines): lines.length > 0 && mayBeNull(lines[lines.length - 1]);
 			case TIf(_, yes, no): mayBeNull(yes) || (no != null && mayBeNull(no));
 			case TSwitch(_, cases, otherwise): cases.exists(one -> mayBeNull(one.expr)) || (otherwise != null && mayBeNull(otherwise));
@@ -195,6 +229,8 @@ final class NullInText {
 	static function isNullable(type:Type):Bool {
 		return switch type {
 			case TAbstract(_.get() => {pack: [], name: "Null"}, _): true;
+			// As in Haxe's check, an abstract over a nullable type is nullable.
+			case TAbstract(_.get() => over, given) if (!over.meta.has(":coreType")): isNullable(over.type.applyTypeParameters(over.params, given));
 			case TType(_, _) | TLazy(_): isNullable(Context.follow(type, true));
 			case TMono(_.get() => known): known != null && isNullable(known);
 			case _: false;

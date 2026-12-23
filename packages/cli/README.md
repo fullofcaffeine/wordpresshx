@@ -4830,6 +4830,8 @@ the adapter reports it when `WP_DEBUG` is on, or the null goes into a text:
 
 - **A text made by a function.** `Std.string(value)`, `names.join(", ")`, `buffer.add(value)` and
   `trace(value)` write the word `null` for a null.
+- **A text of several hundred parts** in one expression, or a function with a chain of some two hundred `else if`: this
+  is too deep for the check of texts, which leaves the function out. Haxe's own check still reads it.
 - **A text in the markup package.** Only the initial values of its fields are checked: the
   functions there compile apart, with checks of their own.
 - An item after the end of an array, such as `posts[9]`.
