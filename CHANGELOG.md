@@ -148,6 +148,10 @@ All notable project changes will be recorded here once versioning policy is acce
 - A theme, or a plugin with only blocks and markup, that uses `toUpperCase` or
   `toLowerCase` says so on a site without PHP's mbstring extension. Before, the
   first such call stopped the page with an error.
+- `wphx build` no longer stops with WPHX3400 because PHPStan's analysis of a
+  plugin's private PHP reached 512 MB of memory. It happened in a first build
+  of a small plugin with a post type, while the WordPress stubs were not in
+  the cache. The limit is now 768 MB, as for the public PHP.
 
 ### Release status
 

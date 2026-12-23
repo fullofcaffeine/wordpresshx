@@ -12,7 +12,7 @@
       "callback": {
         "className": "fixture.markup.Badge",
         "endColumn": 3,
-        "endLine": 12,
+        "endLine": 13,
         "methodName": "decorate",
         "parameters": [
           {"name": "title", "type": "String"},
@@ -22,7 +22,7 @@
         "settings": [],
         "sourcePath": "src/fixture/markup/Badge.hx",
         "startColumn": 2,
-        "startLine": 10
+        "startLine": 11
       },
       "hook": "the_title",
       "kind": "filter",
