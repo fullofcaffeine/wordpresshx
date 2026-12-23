@@ -324,7 +324,7 @@ class PluginBuildPublisher {
 				])
 		];
 		final validators:Array<JsonValue> = [
-			validator("wphx.deterministic-archive", "@wordpress-hx/cli deterministic ZIP32 validator", "zip32-stored-v1", lock, context,
+			validator("wphx.deterministic-archive", "@wordpress-hx/cli deterministic ZIP32 validator", DeterministicZip.FORMAT, lock, context,
 				"complete-staged-tree"),
 			validator("wphx.effective-inputs", "@wordpress-hx/cli effective-input validator", "v1", lock, context, "complete-staged-tree")
 		];

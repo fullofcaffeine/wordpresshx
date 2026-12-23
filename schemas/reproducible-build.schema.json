@@ -90,7 +90,7 @@
       ],
       "properties": {
         "archiveFormat": {
-          "const": "zip32-stored-v1"
+          "const": "zip32-deflate-v1"
         },
         "entryOrder": {
           "const": "portable-ascii-path-ascending"
@@ -105,7 +105,7 @@
           "const": "1980-01-01T00:00:00Z"
         },
         "compression": {
-          "const": "stored"
+          "const": "deflate-when-smaller"
         },
         "extraFields": {
           "const": false

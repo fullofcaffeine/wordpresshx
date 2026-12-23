@@ -391,6 +391,8 @@ The `cross-platform` jobs build `wphx` and Recipe Cards on ubuntu-24.04
 and on macos-15-intel (both x86_64), the macOS one in another time zone and
 locale, and `cross-platform (compare)` requires every file of `build/` and
 `dist/` to have the same bytes (`scripts/examples/test-cross-platform-build.py`).
+The `haxe (cli)` job checks the ZIP's compressor on hard cases, with zlib and
+Python as the readers (`packages/cli/test/deflate`).
 
 The `plugin-costs` job builds Recipe Cards and its hand-written twin and runs
 `benchmarks/measure-costs.sh`: sizes, the work of a WordPress 7.0 request and

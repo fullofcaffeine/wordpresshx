@@ -65,7 +65,7 @@ class ReproducibleBuild {
 				"fileMode" => DeterministicZip.FILE_MODE,
 				"directoryMode" => DeterministicZip.DIRECTORY_MODE,
 				"modifiedAt" => DeterministicZip.MODIFIED_AT,
-				"compression" => "stored",
+				"compression" => DeterministicZip.COMPRESSION,
 				"extraFields" => false,
 				"archiveComment" => false
 			]),

@@ -8699,15 +8699,24 @@ them on the site at run time, for example from a setting.
 ### How the ZIP is written
 
 Two builds of the same project give the same bytes. Entries are sorted by
-their paths' code units (not by locale), stored without compression, dated
+their paths' code units (not by locale), compressed with deflate, dated
 1980-01-01, marked as regular Unix files with mode `0644`, and have no extra
-fields or comments. So the ZIP writer takes nothing from the machine that
+fields or comments. A file that compression does not make smaller is stored as
+it is. So the ZIP writer takes nothing from the machine that
 builds it: the order, dates, modes and compression of the entries do not
 depend on zlib, the time zone, file times, permissions or directory order. The
 bytes of each entry come from the compilers and bundlers that build the
 plugin; the checks below compare those. The ZIP contains no machine paths or
-user names. Because the entries are not compressed, the ZIP is larger than a
-compressed one would be.
+user names.
+
+`wphx` has its own small compressor (`Deflate.hx`) because Node's does not
+promise equal bytes: it is the zlib that Node was built with. Fedora 42's Node
+22.22.0, which `wphx` supports, uses another zlib than the Node of nodejs.org,
+and at level 9 it compresses Recipe Cards to other bytes. For Recipe Cards our
+result is less than 1% larger than that of nodejs.org's Node at level 9. The bytes
+that our compressor writes are part of the format `zip32-deflate-v1`, which
+`dist/wordpress-hx-build.json` names. `packages/cli/test/deflate` reads its
+output back with zlib and with Python.
 
 What the tests show:
 
