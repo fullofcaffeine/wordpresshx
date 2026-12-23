@@ -11,18 +11,20 @@ import reflaxe.php.ir.PhpSourceRange;
 import wordpress.hx.compiler.php.profile.WordPressPhpPrinter;
 import wordpresshx.cli.project.PluginBlockRender;
 import wordpresshx.cli.project.PluginBlockRenderAdapter;
+import wordpresshx.cli.project.PluginLoaderAdapter;
 import wordpresshx.cli.project.PluginRestAdapter;
 import wordpresshx.plan.PluginPlan;
 
 /**
-	Prints the render adapters and loader methods of four dynamic blocks:
+	Prints the render adapters and loader methods of five dynamic blocks:
 	`probe-plugin/shelf`, whose loader takes the attributes record and
 	returns a list of records with an enum abstract field;
 	`probe-plugin/note`, whose loader takes nothing and returns one
 	record; and `probe-plugin/framed-shelf`, the shelf's loader again,
 	whose render function also takes the block's context and inner
-	content before the loader's result; and `probe-plugin/titles`, whose
-	loader returns an `Array<String>`. The runner in test-project-api.py
+	content before the loader's result; `probe-plugin/titles`, whose
+	loader returns an `Array<String>`; and `probe-plugin/links`, whose loader
+	returns a list of records with a link. The runner in test-project-api.py
 	calls the first two with stand-ins for the private runtime and the
 	markup classes.
 **/
@@ -61,6 +63,29 @@ final class PrintLoaderAdapters {
 			result: ResponseList(ResponseValue(HookString)),
 			parameter: "titles",
 			location: range(11, 2, 13, 3)
+		};
+		final linksLoader:PluginLoader = {
+			className: "probe.Shelves",
+			methodName: "links",
+			attributesName: null,
+			settings: [],
+			result: ResponseList(ResponseRecord([
+				{name: "title", type: ResponseValue(HookString)},
+				{name: "link", type: ResponseUrl}
+			])),
+			parameter: "posts",
+			location: range(15, 2, 17, 3)
+		};
+		final links:PluginBlockRender = {
+			className: "probe.markup.LinksView",
+			methodName: "render",
+			attributesName: "noted",
+			attributesClass: "probe.Noted",
+			parameters: [{name: "shown", value: BlockBool(true)}],
+			context: null,
+			takesContent: false,
+			settings: [],
+			loader: linksLoader
 		};
 		final titles:PluginBlockRender = {
 			className: "probe.markup.TitlesView",
@@ -116,7 +141,8 @@ final class PrintLoaderAdapters {
 			{name: "probe-plugin/shelf", render: shelf},
 			{name: "probe-plugin/note", render: note},
 			{name: "probe-plugin/framed-shelf", render: framed},
-			{name: "probe-plugin/titles", render: titles}
+			{name: "probe-plugin/titles", render: titles},
+			{name: "probe-plugin/links", render: links}
 		];
 		final plan:PluginPlan = {
 			slug: "probe-plugin",
@@ -170,6 +196,7 @@ final class PrintLoaderAdapters {
 			}
 		}
 		methods.push(PluginRestAdapter.itemsMethod("\\Acme\\Probe\\Runtime\\Array_hx", source));
+		methods.push(PluginLoaderAdapter.urlMethod(plan));
 		// As the CLI emits it once for a plugin with dynamic blocks (PluginEmitter).
 		methods.push(PluginBlockRenderAdapter.wrapperMethod(plan));
 		final bridge = new PhpClass(PhpClassKindClass, PhpIdentifier.named("PrivateBridge"), source, null, [], [], methods);

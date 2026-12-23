@@ -8,4 +8,9 @@ final class ShelfLoader {
 	public static function newest(shelf:Shelf, settings:BannerSettings):Array<Post> {
 		return Posts.list(Post, {perPage: shelf.size});
 	}
+
+	/** A post's link goes into the record as it is. */
+	public static function linked(shelf:Shelf, settings:BannerSettings):Array<ShelfLink> {
+		return [for (post in newest(shelf, settings)) {title: post.title, link: post.link}];
+	}
 }

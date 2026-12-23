@@ -147,7 +147,7 @@
         "contentName": null,
         "contextName": null,
         "endColumn": 3,
-        "endLine": 14,
+        "endLine": 15,
         "loader": {
           "attributesName": "shelf",
           "className": "fixture.blocks.ShelfLoader",
@@ -219,7 +219,7 @@
         ],
         "sourcePath": "src/fixture/markup/ShelfView.hx",
         "startColumn": 2,
-        "startLine": 12
+        "startLine": 13
       },
       "sourcePath": "src/fixture/blocks/Site.hx",
       "startColumn": 24,
@@ -270,56 +270,23 @@
         "contentName": "content",
         "contextName": "context",
         "endColumn": 3,
-        "endLine": 19,
+        "endLine": 21,
         "loader": {
           "attributesName": "shelf",
           "className": "fixture.blocks.ShelfLoader",
           "endColumn": 3,
-          "endLine": 10,
-          "methodName": "newest",
+          "endLine": 15,
+          "methodName": "linked",
           "parameter": "posts",
           "result": {
             "items": [
-              {
-                "name": "id",
-                "type": "Int"
-              },
-              {
-                "name": "type",
-                "type": {
-                  "strings": [
-                    "post",
-                    "page"
-                  ]
-                }
-              },
-              {
-                "name": "status",
-                "type": {
-                  "strings": [
-                    "publish",
-                    "future",
-                    "draft",
-                    "pending",
-                    "private"
-                  ]
-                }
-              },
               {
                 "name": "title",
                 "type": "String"
               },
               {
-                "name": "slug",
-                "type": "String"
-              },
-              {
                 "name": "link",
-                "type": "String"
-              },
-              {
-                "name": "date",
-                "type": "String"
+                "type": "ValidatedUrl"
               }
             ]
           },
@@ -331,7 +298,7 @@
           ],
           "sourcePath": "src/fixture/blocks/ShelfLoader.hx",
           "startColumn": 2,
-          "startLine": 8
+          "startLine": 13
         },
         "methodName": "inContext",
         "settings": [
@@ -342,7 +309,7 @@
         ],
         "sourcePath": "src/fixture/markup/ShelfView.hx",
         "startColumn": 2,
-        "startLine": 17
+        "startLine": 18
       },
       "sourcePath": "src/fixture/blocks/Site.hx",
       "startColumn": 24,
@@ -371,7 +338,7 @@
   "postTypes": [],
   "profile": "wp70-release",
   "routes": [],
-  "schema": "wordpress-hx.plugin-plan.v27",
+  "schema": "wordpress-hx.plugin-plan.v28",
   "settingsPages": [
     {
       "capability": "manage_options",

@@ -1870,7 +1870,7 @@ own names; the error message fills it in.
 | <a id="wphx7411"></a>`WPHX7411` | A dynamic block's render function takes, after the attributes, a class that holds WordPress's own context values, such as `postId`, but the block names no `context`. | Add `context: {class}` to the options of `{declaration}`. |
 | <a id="wphx7412"></a>`WPHX7412` | A field of a block's context class is named like one of WordPress's own context values, `postId`, `postType` or `queryId`, but not exactly. | Rename `{field}` to `{name}`. |
 | <a id="wphx7413"></a>`WPHX7413` | A block sets `usesContext`, which wphx writes from the block's context class. | Replace it with `context: <a class whose fields are the context names>`, such as `context: {example}`. |
-| <a id="wphx7501"></a>`WPHX7501` | A loader's result holds an abstract other than an enum abstract, such as `ServerMarkup` or `ValidatedUrl`, which markup would trust without checking it again. | Change `{type}` to `{underlying}`. |
+| <a id="wphx7501"></a>`WPHX7501` | A loader's result holds an abstract other than an enum abstract, such as `ServerMarkup` or `KsesHtml`, which markup would trust without checking it again. | Change `{type}` to `{underlying}`. |
 | <a id="wphx7502"></a>`WPHX7502` | A loader returns `Void`, one value, or an `Array` of something other than records or `String` values, where markup takes a record, an `Array` of records or an `Array<String>`. | Change the return type of `{loader}` to a record, an `Array` of records or `Array<String>`, such as `{example}`. |
 | <a id="wphx7503"></a>`WPHX7503` | A record in a loader's result has a field that holds a record or an `Array`. | Replace `{field}` with fields of type `String`, `Int`, `Bool` or an enum abstract over `String` or `Int`. |
 | <a id="wphx7601"></a>`WPHX7601` | Server code uses a module of the editor package, which runs in the browser, or browser code uses a module of the markup package. | Move `{module}` out of `{package}`, next to the entry point class. |
@@ -4681,13 +4681,14 @@ is broken:
   refuses them as parameters. An `Array` of anything else, such as `Array<Int>`,
   is refused too. Put the record's `typedef` in its own file: the markup compile
   reads the whole file that holds a type it uses.
-- It returns no abstract other than an enum abstract and `RenderedContent`,
-  [a post's rendered content](#the-content-of-a-post-storedcontent-and-renderedcontent),
-  which the generated adapter filters unless WordPress rendered it in this request: not `ServerMarkup`,
-  `ValidatedUrl`, `KsesHtml`, `BlockContent`, a typedef of one, or an
+- It returns no abstract other than an enum abstract, `ValidatedUrl` ([a link](#links-in-a-loaders-result),
+  which the generated adapter checks) and `RenderedContent`
+  ([a post's rendered content](#the-content-of-a-post-storedcontent-and-renderedcontent),
+  which the adapter filters unless WordPress rendered it in this request): not `ServerMarkup`,
+  `KsesHtml`, `BlockContent`, a typedef of one, or an
   abstract over `String` of the plugin's own, also as a field of a record.
-  Markup trusts `ServerMarkup` as escaped HTML, `ValidatedUrl` as a checked
-  URL and `BlockContent` as HTML that WordPress rendered, and stock Haxe in
+  Markup trusts `ServerMarkup` as escaped HTML and `BlockContent` as HTML that WordPress
+  rendered, and stock Haxe in
   the private runtime can turn any `String` into each of them with an
   unchecked conversion. So text
   that a loader read from WordPress, such as a post title, reaches markup
@@ -4746,8 +4747,60 @@ post meta of drafts is checked in WordPress 7.0 by
 
 Not yet: a loader cannot read the block's context (such as the current post
 id) or inner blocks, its results are not cached, a block or intro has one
-loader, and a result cannot hold a link (`ValidatedUrl`) or other rich HTML
+loader, and a result cannot hold other rich HTML
 than a post's content (`KsesHtml`), which would need run-time checks in the adapter.
+
+#### Links in a loader's result
+
+`href` and `src` in server HXX take a `ValidatedUrl`, not a `String`. A loader's record can
+hold one. Give it the `String` that you have, such as a post's `link`:
+
+```haxe
+package recipe.cards;
+
+import wordpress.hx.output.ValidatedUrl;
+
+typedef RecipeLink = {
+    final title:String;
+    final link:ValidatedUrl;
+}
+```
+
+```haxe
+public static function newest(block:LatestRecipes):Array<RecipeLink> {
+    return [for (post in Posts.list(Post, {perPage: block.count})) {title: post.title, link: post.link}];
+}
+```
+
+```haxe
+public static function render(block:LatestRecipes, recipes:Array<RecipeLink>):ServerMarkup {
+    return <ul><for {recipe in recipes}><li><a href={recipe.link}>{recipe.title}</a></li></for></ul>;
+}
+```
+
+The link may come from anywhere: a plugin can filter `post.link`, and an author can type a block
+attribute. So the generated adapter checks each one, with [the rule of a theme's links](#classic-themes-wordpresstheme),
+before markup gets it. The rule keeps `http://` and `https://` URLs, a path of the site
+such as `/recipes/`, and a fragment such as `#steps`. Every other text becomes `""`:
+
+- `javascript:`, `data:`, `mailto:` and `tel:` URLs;
+- `//host/path`, which leads to another site, and each spelling that a browser or `esc_url` would turn into one,
+  such as `/\host`;
+- a path without a `/` at its start, such as `recipes/`;
+- a URL with a space, a quote, `<`, `>` or a line break.
+
+The rest of the block stays: the page then has `<a href="">Soup</a>`, a link to the page itself.
+Nothing is reported, because a visitor or an author may have written the text, and could fill the log with it.
+The rule does not say that a link leads to a site that you trust:
+`https://` URLs of any host pass.
+
+Three limits. An `Array<ValidatedUrl>` can be a loader's result, but `<for>` reads lists of records, so put the link
+in a record. A route's answer holds a link as `String` (`WPHX7041`). And a `String` becomes a `ValidatedUrl` only
+outside the markup package; inside it, that is a compile error, because nothing there would check it.
+
+`scripts/scaffold/plugin-content-reads.py` shows 13 links from a block attribute in WordPress 7.0, among them
+these attacks, and a permalink that another plugin changed to `//other.test/x`. With the check taken out
+of the built plugin, that link reaches the page.
 
 ### Values that can be null
 
@@ -5083,9 +5136,8 @@ members, such as `ValidatedUrl` or `BlockContent`: it is a `string` in the
 shape, and server HXX writes it by its own type, so `{post.link}` in
 `href` goes through `esc_url` and `{post.content}` is written as it is
 (`fixtures/server-hxx`: `TodoCard.linked` and `linkedList` for records,
-`linkedCard` for a record class). No declaration of
-`WordPress.plugin` passes such a record yet: settings, attributes and
-loader results hold no such field. `wphx dev` with a markup package
+`linkedCard` for a record class). A [loader's result](#links-in-a-loaders-result) may hold a
+`ValidatedUrl`; settings and attributes hold no such field. `wphx dev` with a markup package
 is untested. `scripts/scaffold/test-plugin-markup.py` checks
 byte-identical builds, the hand-reviewed goldens in `test/plugin-markup`, the
 compile-negative cases (unsupported markup code, stock code that uses the
@@ -8758,7 +8810,7 @@ its site; this is not tested.
 ## The plugin plan
 
 `WordPress.plugin` runs in the stock Haxe typing compile and writes what it
-collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v27`).
+collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v28`).
 `wphx` reads the plan, checks it again, and emits the PHP from it. The
 packaged compile-time API holds the shared parts, so the macro and the reader
 cannot drift apart:

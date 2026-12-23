@@ -12,6 +12,7 @@ import reflaxe.php.ir.PhpQualifiedName;
 import reflaxe.php.ir.PhpStmt;
 import reflaxe.php.ir.PhpType;
 import reflaxe.php.ir.PhpVisibility;
+import wordpress.hx.output._internal.UrlRule;
 import wordpresshx.plan.PhpTargetRules;
 import wordpresshx.plan.PluginPlan;
 import wordpresshx.plan.PluginPlanRules.RestRules;
@@ -65,7 +66,7 @@ class PluginLoaderAdapter {
 		final call = PhpStaticCall("\\" + privateClass(loader.className), loader.methodName, arguments);
 		final isRecord = switch loader.result {
 			case ResponseRecord(_): true;
-			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent | ResponseList(_): false;
+			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent | ResponseUrl | ResponseList(_): false;
 		};
 		final top = PhpVar(isRecord ? "record" : "result");
 		final converted = PluginRestAdapter.convert(loader.result, top, true, 1, null, PhpNull);
@@ -87,19 +88,40 @@ class PluginLoaderAdapter {
 		return new PhpMethod(PhpPrivate, true, false, PhpIdentifier.named(name), parameters, source, PhpNullableType(PhpArrayType), body, null, documentation);
 	}
 
-	/** Whether a value of this type holds a post's rendered content. */
-	public static function holdsRendered(response:PluginResponse):Bool {
+	/** Whether a value of this type holds a post's rendered content (`ResponseRenderedContent`) or a link (`ResponseUrl`), as `kind` says. */
+	public static function holds(response:PluginResponse, kind:PluginResponse):Bool {
 		return switch response {
-			case ResponseRenderedContent: true;
-			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_): false;
-			case ResponseList(item): holdsRendered(item);
-			case ResponseRecord(fields): Lambda.exists(fields, field -> holdsRendered(field.type));
+			case ResponseList(item): holds(item, kind);
+			case ResponseRecord(fields): Lambda.exists(fields, field -> holds(field.type, kind));
+			case _: response == kind;
 		};
 	}
 
-	/** Whether a loader of the plan returns a post's rendered content, so the adapter needs `renderedMethod`. */
-	public static function returnsRendered(plan:PluginPlan):Bool {
-		return Lambda.exists(plan.loaders(), loader -> holdsRendered(loader.result));
+	/** Whether a loader of the plan returns a `kind`, so the adapter needs `renderedMethod` or `urlMethod`. */
+	public static function returns(plan:PluginPlan, kind:PluginResponse):Bool {
+		return Lambda.exists(plan.loaders(), loader -> holds(loader.result, kind));
+	}
+
+	/**
+		The adapter's helper through which each `ValidatedUrl` of a loader's
+		result goes before markup writes it into `href` or `src`. The type is
+		no proof there, since stock Haxe takes any `String` for one, so this is
+		where the rule of `Url.literal` is checked (`UrlRule.PATTERN`), as a
+		theme's template reader checks a permalink. A URL that the rule refuses
+		becomes `""`, which leaves the rest of the block as it is.
+	**/
+	public static function urlMethod(plan:PluginPlan):PhpMethod {
+		final url = PhpVar("url");
+		final documentation = new PhpMethodDoc("A URL that markup may write as a link, or an empty string for any other text, such as a javascript: URL or //host.",
+			[
+			new PhpDocParameter(PhpIdentifier.named("url"), PhpDocType.mixed(), "The value that a loader returned as a link.")
+		],
+			PhpDocType.union([PhpDocType.string(), PhpDocType.named(PhpQualifiedName.parse("null"))]), "The URL, or null when the value is not a string.");
+		return new PhpMethod(PhpPrivate, true, false, PhpIdentifier.named(PhpTargetRules.URL_METHOD), [PhpParameter.named(PhpIdentifier.named("url"))],
+			PluginPhpTarget.source(plan.location), PhpNullableType(PhpStringType), [
+				PhpIf(PhpNot(PhpFunctionCall("\\is_string", [url])), [PhpReturn(PhpNull)]),
+				PhpReturn(PhpNullCoalesce(PhpFunctionCall("\\preg_replace", [PhpString(UrlRule.PATTERN), PhpString(""), url]), PhpString("")))
+			], null, documentation);
 	}
 
 	/**
@@ -135,7 +157,7 @@ class PluginLoaderAdapter {
 		return switch response {
 			case ResponseValue(HookInt) | ResponseIntEnum(_): PhpDocType.integer();
 			case ResponseValue(HookBool): PhpDocType.boolean();
-			case ResponseValue(_) | ResponseStringEnum(_) | ResponseRenderedContent: PhpDocType.string();
+			case ResponseValue(_) | ResponseStringEnum(_) | ResponseRenderedContent | ResponseUrl: PhpDocType.string();
 			case ResponseList(item): PhpDocType.array(PhpDocType.integer(), docType(item));
 			case ResponseRecord(fields):
 				PhpDocType.shape([
@@ -167,7 +189,7 @@ class PluginLoaderAdapter {
 	static function plainType(response:PluginResponse):String {
 		return switch response {
 			case ResponseList(item): "a list of " + plainType(item);
-			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent | ResponseRecord(_): RestRules.responseSignature(response,
+			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent | ResponseUrl | ResponseRecord(_): RestRules.responseSignature(response,
 					false);
 		};
 	}

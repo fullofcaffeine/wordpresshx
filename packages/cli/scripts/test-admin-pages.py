@@ -719,6 +719,7 @@ def check_adapter(scratch: Path) -> None:
             *("-cp", str(api.API)),
             *("-cp", str(api.REPOSITORY / "compiler/reflaxe.php/src")),
             *("-cp", str(api.REPOSITORY / "compiler/wordpress/src")),
+            *("-cp", str(api.REPOSITORY / "packages/hxx/src")),
             *("-cp", str(api.PACKAGE / "test/settings-adapter/src")),
             *("-main", "settingsadapter.PrintAdminPages"),
             "--interp",

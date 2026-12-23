@@ -105,7 +105,7 @@ class PluginPrivateRuntimeCompiler {
 				result: null
 			});
 		}
-		if (PluginLoaderAdapter.returnsRendered(plan)) {
+		if (PluginLoaderAdapter.returns(plan, ResponseRenderedContent)) {
 			callbacks.push({
 				className: PhpTargetRules.RENDERED_CLASS,
 				methodName: PhpTargetRules.RENDERED_FUNCTION,

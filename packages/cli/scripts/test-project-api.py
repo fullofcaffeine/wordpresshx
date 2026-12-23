@@ -1436,6 +1436,14 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "`Array`. Fix: Change the return type of `negative.RouteUnencodableReturn.score` to a record, such as "
         "`{score:String}`.",
     ),
+    # Only a loader's adapter checks a link; an answer holds it as the text that it is.
+    "RouteReturnsUrl": (
+        9,
+        "home",
+        "WPHX7041: `Rest.get` handler `negative.RouteReturnsUrl.home` response field `url` has type `ValidatedUrl`, which "
+        "a route's answer cannot hold. Fix: Change `ValidatedUrl` to `String`, `Int`, `Bool`, an enum abstract over "
+        "`String` or `Int`, a record or an `Array`.",
+    ),
     # A response is a record or an Array, which WordPress sends as an object or an array.
     "RouteScalarReturn": (
         7,
@@ -2299,7 +2307,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     ),
     # Loaders (load:): a function of the private runtime whose result a
     # render function or intro takes. A result never holds an abstract
-    # other than an enum abstract: a loader's ServerMarkup, ValidatedUrl,
+    # other than an enum abstract, a RenderedContent and a ValidatedUrl, which
+    # the generated adapter filters or checks: a loader's ServerMarkup,
     # KsesHtml or other String abstract would reach markup without the
     # checks markup trusts (the security rule of wordpresshx-khj.1.24).
     "LoaderOnStaticBlock": (
@@ -2415,13 +2424,6 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "`ServerMarkup`, which markup would print without escaping it again. Fix: Change `ServerMarkup` to "
         "`String`.",
     ),
-    "LoaderReturnsUrl": (
-        17,
-        "LoaderReturnsUrl.links",
-        "WPHX7501: `hook-tracer/card` loader `negative.LoaderReturnsUrl.links` item field `url` has type "
-        "`ValidatedUrl`, which markup would write as a URL without the check that `Url.literal` makes. Fix: "
-        "Change `ValidatedUrl` to `String`.",
-    ),
     "LoaderReturnsBlockContent": (
         17,
         "LoaderReturnsBlockContent.contents",
@@ -2494,6 +2496,13 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "`titles` has type `Array<String>`, but `negative.RenderLoadedContentAsText.contents` returns "
         "`Array<RenderedContent>`. Fix: Change the type of `titles` to "
         "`Array<RenderedContent>`.",
+    ),
+    "RenderLoadedUrlAsText": (
+        18,
+        "NegativeViews.loadedTitles",
+        "WPHX7036: `hook-tracer/card` render function `fixture.markup.NegativeViews.loadedTitles` parameter "
+        "`titles` has type `Array<String>`, but `negative.RenderLoadedUrlAsText.links` returns "
+        "`Array<ValidatedUrl>`. Fix: Change the type of `titles` to `Array<ValidatedUrl>`.",
     ),
     "RenderLoadedWithoutLoad": (
         16,
@@ -5094,6 +5103,13 @@ URL_RULE_BYTE_CASES = [
     (b"/" + b"a" * 2_000_000 + b" ", False),
 ]
 
+
+def write_url_cases(directory: Path) -> None:
+    """Every URL of both tables as `urls.hex`, one line each, which the PHP runners read."""
+    urls = [url.encode("utf-8") for url, _ in URL_RULE_CASES] + [url for url, _ in URL_RULE_BYTE_CASES]
+    (directory / "urls.hex").write_text("".join("u" + url.hex() + "\n" for url in urls), encoding="ascii")
+
+
 ADMIN_URL_RUNNER = r"""<?php
 declare(strict_types=1);
 
@@ -5243,8 +5259,7 @@ def check_admin_urls(scratch: Path) -> int:
     for (url, kept), verdict in zip(URL_RULE_CASES, literal):
         if verdict != ("kept" if kept else "rejected"):
             raise SystemExit(f"{url[:40]!r}: written {'kept' if kept else 'rejected'}, Url.literal {verdict}")
-    php_cases = [url.encode("utf-8") for url, _ in URL_RULE_CASES] + [url for url, _ in URL_RULE_BYTE_CASES]
-    (cases / "urls.hex").write_text("".join("u" + url.hex() + "\n" for url in php_cases), encoding="ascii")
+    write_url_cases(cases)
     (cases / "Links.php").write_bytes(generated.read_bytes())
     (cases / "run-links.php").write_text(ADMIN_URL_RUNNER, encoding="utf-8")
     admin = "http://example.test/wp-admin/"
@@ -6558,6 +6573,8 @@ def check_adapter_shapes(scratch: Path) -> None:
             "-cp",
             str(REPOSITORY / "compiler/wordpress/src"),
             "-cp",
+            str(REPOSITORY / "packages/hxx/src"),
+            "-cp",
             str(PACKAGE / "test/hook-adapter/src"),
             "-main",
             "hookadapter.PrintAdapters",
@@ -7388,6 +7405,8 @@ def check_rest_adapter_shapes(scratch: Path) -> None:
             "-cp",
             str(REPOSITORY / "compiler/wordpress/src"),
             "-cp",
+            str(REPOSITORY / "packages/hxx/src"),
+            "-cp",
             str(PACKAGE / "test/rest-adapter/src"),
             "-main",
             "restadapter.PrintRestAdapters",
@@ -7493,6 +7512,15 @@ namespace Acme\Probe\Runtime {
             return self::$mode === 'ok' ? (object) array('done' => true, 'title' => '<b>Note</b>', 'extra' => 1) : (object) array('title' => 'Note', 'done' => 'yes');
         }
 
+        /** @var mixed */
+        public static $link = '';
+
+        /** @return mixed */
+        public static function links()
+        {
+            return new Array_hx(array((object) array('title' => 'first', 'link' => self::$link), (object) array('title' => 'second', 'link' => '/second')));
+        }
+
         /** @return mixed */
         public static function titles()
         {
@@ -7543,6 +7571,23 @@ namespace Acme\Probe\Markup {
         public static function render(array $noted, array $titles): string
         {
             return '<p>' . htmlspecialchars((string) json_encode($titles, JSON_UNESCAPED_SLASHES), ENT_QUOTES) . '</p>';
+        }
+    }
+
+    // Keeps the records that it got, for the bytes that JSON cannot hold.
+    final class LinksView
+    {
+        /** @var array<int, array<string, mixed>>|null */
+        public static $posts = null;
+
+        /**
+         * @param array<string, mixed> $noted
+         * @param array<int, array<string, mixed>> $posts
+         */
+        public static function render(array $noted, array $posts): string
+        {
+            self::$posts = $posts;
+            return '<p></p>';
         }
     }
 
@@ -7741,6 +7786,27 @@ namespace {
         $GLOBALS['reports'] = array();
         $result['titles'][$mode] = array('html' => \Acme\Probe\PrivateBridge::renderTitles(array()), 'reports' => count($GLOBALS['reports']));
     }
+    // What markup gets for each URL of the file as the first record's link: the URL as it is, or "" in a record
+    // that still has its title, before a second record that is whole. A value that is no string refuses the list.
+    $linked = static function ($link): string {
+        \Acme\Probe\Runtime\Shelves::$link = $link;
+        \Acme\Probe\Markup\LinksView::$posts = null;
+        $GLOBALS['reports'] = array();
+        \Acme\Probe\PrivateBridge::renderLinks(array());
+        $posts = \Acme\Probe\Markup\LinksView::$posts;
+        if (null === $posts) {
+            return 'nothing, ' . count($GLOBALS['reports']) . ' report';
+        }
+        if (array('first', array('title' => 'second', 'link' => '/second'), 0) !== array($posts[0]['title'], $posts[1], count($GLOBALS['reports']))) {
+            return 'mixed';
+        }
+        return '' === $posts[0]['link'] ? 'rejected' : ($link === $posts[0]['link'] ? 'kept' : 'changed');
+    };
+    $result['links'] = array();
+    foreach (file($argv[2], FILE_IGNORE_NEW_LINES) as $line) {
+        $result['links'][] = $linked((string) hex2bin(substr($line, 1)));
+    }
+    $result['linksNotStrings'] = array($linked(null), $linked(false), $linked(7), $linked(array('/x')));
     \Acme\Probe\Runtime\Shelves::$mode = 'ok';
     // A block with a context, inner content and a loader, still outside a block render: WordPress's
     // three arguments, the context's defaults without a WP_Block, and mismatches before the loader runs.
@@ -7833,6 +7899,8 @@ LOADER_ADAPTER_BEHAVIOR = {
         "empty": {"html": "<p>[]</p>", "reports": 0},
         **{mode: {"html": "", "reports": 1} for mode in ("null-item", "number", "markup-object", "plain-array")},
     },
+    "links": ["kept" if kept else "rejected" for _, kept in URL_RULE_CASES + URL_RULE_BYTE_CASES],
+    "linksNotStrings": ["nothing, 1 report"] * 4,
     # The framed shelf gets the attributes, then the context record with only its declared fields,
     # then the inner content as it is, then the loader's result; its own markup escapes them.
     "framedGiven": {
@@ -7876,6 +7944,8 @@ def check_loader_adapter_shapes(scratch: Path) -> None:
             "-cp",
             str(REPOSITORY / "compiler/wordpress/src"),
             "-cp",
+            str(REPOSITORY / "packages/hxx/src"),
+            "-cp",
             str(PACKAGE / "test/loader-adapter/src"),
             "-main",
             "loaderadapter.PrintLoaderAdapters",
@@ -7892,7 +7962,8 @@ def check_loader_adapter_shapes(scratch: Path) -> None:
     adapters.mkdir()
     (adapters / "PrivateBridge.php").write_text(printed.stdout, encoding="utf-8")
     (adapters / "run-loader-adapters.php").write_text(LOADER_ADAPTER_RUNNER, encoding="utf-8")
-    check_php_runs(adapters, ["run-loader-adapters.php", "PrivateBridge.php"], LOADER_ADAPTER_BEHAVIOR, "generated loader adapters")
+    write_url_cases(adapters)
+    check_php_runs(adapters, ["run-loader-adapters.php", "PrivateBridge.php", "urls.hex"], LOADER_ADAPTER_BEHAVIOR, "generated loader adapters")
 
 
 SETTINGS_RUNNER = r"""<?php
@@ -9088,6 +9159,8 @@ def check_content_adapter(scratch: Path) -> None:
             "-cp",
             str(REPOSITORY / "compiler/wordpress/src"),
             "-cp",
+            str(REPOSITORY / "packages/hxx/src"),
+            "-cp",
             str(PACKAGE / "test/content-adapter/src"),
             "-main",
             "contentadapter.PrintContent",
@@ -9131,6 +9204,8 @@ def check_settings_adapter(scratch: Path) -> None:
             str(REPOSITORY / "compiler/reflaxe.php/src"),
             "-cp",
             str(REPOSITORY / "compiler/wordpress/src"),
+            "-cp",
+            str(REPOSITORY / "packages/hxx/src"),
             "-cp",
             str(PACKAGE / "test/settings-adapter/src"),
             "-main",
@@ -9278,6 +9353,8 @@ def check_notice_adapter(scratch: Path) -> None:
             str(REPOSITORY / "compiler/reflaxe.php/src"),
             "-cp",
             str(REPOSITORY / "compiler/wordpress/src"),
+            "-cp",
+            str(REPOSITORY / "packages/hxx/src"),
             "-cp",
             str(PACKAGE / "test/settings-adapter/src"),
             "-main",
@@ -9536,6 +9613,8 @@ def check_uninstall_adapter(scratch: Path) -> None:
             str(REPOSITORY / "compiler/reflaxe.php/src"),
             "-cp",
             str(REPOSITORY / "compiler/wordpress/src"),
+            "-cp",
+            str(REPOSITORY / "packages/hxx/src"),
             "-cp",
             str(PACKAGE / "test/uninstall-adapter/src"),
             "-main",

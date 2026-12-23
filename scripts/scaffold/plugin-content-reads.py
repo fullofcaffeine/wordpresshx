@@ -18,6 +18,8 @@ The checks:
 - a block that shows a post prints it as the post's own page does: an embedded video, a plugin's form, an inline SVG, and a
   post by an author whose scripts WordPress took out. A text that the loader made by hand or took from an option, a post
   without a page of its own, the settings page, core's REST answer and the editor's preview are filtered by wp_kses_post;
+- a block's links come from a post, whose permalink another plugin may filter, and from an attribute, which any author
+  writes: a URL that the rule for links refuses is an empty link, and the rest of the block stays;
 - each protection, taken out of the compiled plugin, lets through what it stops (UNPROTECTED).
 """
 
@@ -38,6 +40,7 @@ ITEM = "recipe_box_item"
 SITE = """package recipe.box;
 
 import recipe.box.editor.ReaderEditor;
+import recipe.box.markup.LinksView;
 import recipe.box.markup.ReaderView;
 import recipe.box.markup.Shelf;
 import wordpresshx.WordPress;
@@ -53,6 +56,13 @@ final class Site {
 				edit: ReaderEditor.edit,
 				load: Items.reader,
 				render: ReaderView.render
+			}),
+			Blocks.dynamicBlock(Links, {
+				title: "Links",
+				category: Widgets,
+				edit: ReaderEditor.links,
+				load: Items.links,
+				render: LinksView.render
 			})
 		],
 		settings: [SettingsPage.of(ShelfSettings, {intro: Shelf.intro, load: Items.shelf})],
@@ -241,6 +251,15 @@ final class Items {
 		};
 	}
 
+	/** A recipe's own link and the one that the block's author wrote, neither of them checked here. */
+	public static function links(block:Links):Array<Linked> {
+		final item = Posts.find(Item, block.post);
+		return [
+			{title: item == null ? "none" : item.title, link: item == null ? "" : item.link},
+			{title: "Source", link: block.source}
+		];
+	}
+
 	/** The published recipes, for the settings page. */
 	public static function shelf():Array<Shelved> {
 		return [
@@ -262,6 +281,39 @@ typedef Shelved = {
 }
 """
 
+LINKS_SOURCE = """package recipe.box;
+
+/** A block that links to one recipe and to the page that it came from. */
+@:structInit final class Links {
+	public final post = 0;
+	public final source = "";
+}
+"""
+
+LINKED_SOURCE = """package recipe.box;
+
+import wordpress.hx.output.ValidatedUrl;
+
+/** One link of the block. */
+typedef Linked = {
+	final title:String;
+	final link:ValidatedUrl;
+}
+"""
+
+LINKS_VIEW_SOURCE = """package recipe.box.markup;
+
+import recipe.box.Linked;
+import recipe.box.Links;
+import wordpress.hx.hxx.ServerMarkup;
+
+final class LinksView {
+	public static function render(block:Links, items:Array<Linked>):ServerMarkup {
+		return <ul><for {item in items}><li><a href={item.link}>{item.title}</a><img src={item.link} alt=""/></li></for></ul>;
+	}
+}
+"""
+
 READER_SOURCE = """package recipe.box;
 
 /** A block that shows one recipe. */
@@ -276,6 +328,10 @@ READER_EDITOR_SOURCE = """package recipe.box.editor;
 final class ReaderEditor {
 	public static function edit(props:EditProps<Reader>):BrowserNode {
 		return <div {...BlockProps.edit({})}>{props.attributes.post}</div>;
+	}
+
+	public static function links(props:EditProps<Links>):BrowserNode {
+		return <div {...BlockProps.edit({})}>{props.attributes.source}</div>;
 	}
 }
 """
@@ -322,6 +378,9 @@ SOURCES = {
     "Shelved.hx": SHELVED_SOURCE,
     "ShelfSettings.hx": SETTINGS_SOURCE,
     "markup/Shelf.hx": SHELF_SOURCE,
+    "Links.hx": LINKS_SOURCE,
+    "Linked.hx": LINKED_SOURCE,
+    "markup/LinksView.hx": LINKS_VIEW_SOURCE,
     "Reader.hx": READER_SOURCE,
     "editor/ReaderEditor.hx": READER_EDITOR_SOURCE,
     "markup/ReaderView.hx": READER_VIEW_SOURCE,
@@ -366,6 +425,10 @@ switch ( $_SERVER['HTTP_X_LANE'] ?? '' ) {
 	case 'no-page':
 		// Recipes without a page of their own, as a plugin that keeps messages from visitors has them.
 		add_filter( 'is_post_type_viewable', static fn( $viewable, $type ) => 'recipe_box_item' !== $type->name && $viewable, 10, 2 );
+		break;
+	case 'moves-links':
+		// A plugin that changes the links to recipes.
+		add_filter( 'post_type_link', static fn() => '//other.test/x' );
 		break;
 	case 'hides-posts':
 		// A plugin that shows each user only some posts, as one for several languages does.
@@ -782,7 +845,66 @@ def check_reader(site, plugin: Path, scratch: Path, users, base_url: str, rest, 
     for name, file, pattern, use, part in checks:
         html = without(site, plugin, scratch, file, pattern, "true", 1, use)
         require(part in html, f"without {name}, the page still shows {html!r}")
-    return [*SHOWN, "attempt", "secret", "private", *(name for name, *_ in checks)]
+    links = check_links(site, plugin, scratch, users, base_url, rest, posts["drawing"])
+    return [*SHOWN, "attempt", "secret", "private", *(name for name, *_ in checks), *links]
+
+
+# What the author of a block writes as its link, and the `href` and `src` that a page then has. WordPress writes `&` in a
+# link as `&#038;`; the rule for links keeps http, https, a path of this site and a fragment, and nothing that a browser or
+# esc_url turns into something else.
+LINKS = (
+    ("https://example.org/a?b=1&c=2", "https://example.org/a?b=1&#038;c=2"),
+    ("/jam/", "/jam/"),
+    ("#jam", "#jam"),
+    ("//other.test/x", ""),
+    ("/&#47;other.test/x", ""),
+    ("/\\other.test/x", ""),
+    ('/"/other.test/x', ""),
+    ('/" onmouseover="alert(5)', ""),
+    ("/\n/other.test/x", ""),
+    ("javascript:alert(5)", ""),
+    ("data:text/html,<script>alert(5)</script>", ""),
+    ("mailto:cook@example.org", ""),
+    ("jam", ""),
+)
+
+
+def check_links(site, plugin: Path, scratch: Path, users, base_url: str, rest, post: int) -> list[str]:
+    """The block whose loader gives links to its markup, on a page of the site for each of LINKS."""
+
+    def same(got: object, wanted: object, what: str) -> None:
+        require(got == wanted, f"{what}: {got!r}, not {wanted!r}")
+
+    def shown(number: int, lane: str = "") -> list[tuple[str, str, str]]:
+        """The href, the text and the src of each item of the block."""
+        request = urllib.request.Request(f"{base_url}/links-{number}/", headers={"Host": "wordpresshx.test", "X-Lane": lane})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            html = response.read().decode()
+        block = re.search('<ul[^>]*wp-block-recipe-box-links[^>]*>(.*?)</ul>', html, re.DOTALL)
+        require(block is not None, f"the page of link {number} has no block")
+        require("onmouseover" not in block.group(1), f"the link {number} adds an attribute: {block.group(1)!r}")
+        return re.findall(r'<li><a href="([^"]*)">([^<]*)</a><img(?: [a-z]+="[^"]*")*? src="([^"]*)"[^>]*></li>', block.group(1))
+
+    for number, (link, _wanted) in enumerate(LINKS):
+        # As the block editor stores an attribute.
+        block = json.dumps({"post": post, "source": link})
+        for character in '<>&':
+            block = block.replace(character, f"\\u{ord(character):04x}")
+        block = block.replace('\\"', "\\u0022")
+        body = {"slug": f"links-{number}", "title": f"links {number}", "status": "publish", "content": f"<!-- wp:recipe-box/links {block} /-->"}
+        same(rest(base_url, "POST", "/wp/v2/pages", users["administrator"], body)[0], 201, f"creating the page for {link!r}")
+    own = "http://wordpresshx.test/item/drawing/"
+    for number, (link, wanted) in enumerate(LINKS):
+        same(shown(number), [(own, "drawing", own), (wanted, "Source", wanted)], f"the block with the link {link!r}")
+    # The recipe's own link comes from a filter that any plugin may use.
+    same(shown(1, "moves-links"), [("", "drawing", ""), ("/jam/", "Source", "/jam/")], "the block while a plugin changes the links")
+
+    # Without the check in the generated adapter, esc_url lets both through: links to another host.
+    rule = r"\\preg_replace\( '~(?:[^'\\]|\\.)*', '', \$url \) \?\? ''"
+    other = "//other.test/x"
+    got = without(site, plugin, scratch, "PrivateBridge.php", rule, "$url", 1, lambda: shown(3, "moves-links"))
+    same(got, [(other, "drawing", other), (other, "Source", other)], "without the check of links")
+    return [link for link, _wanted in LINKS]
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
