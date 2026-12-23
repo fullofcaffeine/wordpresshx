@@ -1340,7 +1340,7 @@ def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -
             visitor, admin, used = use_over_http(site, built["package"], wordpresshx_runtime)
             lap("installAndHttp")
             editor = run_editor(site, scratch)
-            run_playwright(site, scratch, "first-vertical-accessibility-playwright.mjs", "accessibility", [])
+            run_playwright(site, scratch, "first-vertical-accessibility-playwright.mjs", "accessibility", ["haxe" if wordpresshx_runtime else "twin"])
             lap("editor")
             german = check_german(site, scratch, admin, visitor, mo, used["wordpressApi"]["latestRecipes"]["link"])
             lap("german")

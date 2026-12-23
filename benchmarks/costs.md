@@ -25,7 +25,8 @@ Measured on 2026-12-22 on WordPress 7.0 (the `wp70-release` profile) with PHP
 [`docker/images.lock.json`](../docker/images.lock.json), with `WP_DEBUG` off
 and the PHP opcode cache on. The Haxe side is built with Haxe 4.3.7 and the
 `wphx` of this repository, the twin with `@wordpress/scripts` 31.5.0, both on
-Node 22.17.0. The first two tables do not depend on the machine.
+Node 22.17.0. The first two tables do not depend on the
+machine, except that peak memory can differ by about 1 KiB.
 
 | Size, bytes | Haxe | Twin |
 | --- | ---: | ---: |
@@ -94,7 +95,9 @@ was requested 200 times from each plugin, in random order.
 | Public page without the plugin's blocks | 43.4 (41.9 to 45.4) | 43.8 (41.8 to 45.2) | -0.97 to +0.22 | -1.20 to -0.03 |
 
 The last column compares the twin with a second set of requests to the same
-twin, so it shows what noise alone does: up to 1.2 ms on a public page. No
+twin, so it shows what noise alone does: up to 1.2 ms on a public page. One of
+its intervals leaves out zero although the code is the same, so the intervals
+are somewhat too narrow. No
 difference between the two plugins stands out from that. It does not prove
 that they are equally fast: a difference below about a millisecond would not
 show here. The intervals cover one run, not the variation between runs or
@@ -106,6 +109,8 @@ machines. The public pages took 43.0 and 42.9 ms without either plugin.
 | of it checking the generated PHP | 18.3 (18.1 to 18.4) | none |
 | After an edit of server code | 5.7 (5.4 to 7.1) | no build for `includes/` |
 | After an edit of an edit view | 5.6 (5.3 to 6.9) | 0.1 (0.1 to 0.1) |
+
+That run took 7 samples; the script now takes 5 by default.
 
 The two clean builds do not do the same work. `wphx build` also types all the
 code and runs PHPStan and the WordPress Coding Standards on the PHP it wrote;

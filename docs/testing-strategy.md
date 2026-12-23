@@ -392,8 +392,8 @@ locale, and `cross-platform (compare)` requires every file of `build/` and
 The `plugin-costs` job builds Recipe Cards and its hand-written twin and runs
 `benchmarks/measure-costs.sh`: sizes, the work of a WordPress 7.0 request and
 request times, and on `main` also build times ([benchmarks/costs.md](../benchmarks/costs.md)).
-It fails when the two plugins do not answer four requests alike, and when the
-ZIP, the editor script or the number of PHP files that a public page loads
+It fails when the two plugins do not answer four requests alike, when the Haxe
+build makes more database queries than the twin, and when the ZIP, the editor script or the number of PHP files that a public page loads
 passes its limit (`LIMITS` in `benchmarks/measure-costs.py`). It has no limit
 on a time.
 

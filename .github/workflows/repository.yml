@@ -699,7 +699,8 @@ jobs:
     # What Recipe Cards costs beside its hand-written twin (benchmarks/):
     # sizes, the work of a WordPress request and request times, and on main also
     # build times, which take another five minutes.
-    # It fails when the two plugins do not answer alike, or when an exact
+    # It fails when the two plugins do not answer alike, when the wphx build
+    # makes more database queries than the twin, or when another exact
     # number of the wphx build (ZIP size, script size, files loaded) passes its
     # limit in benchmarks/measure-costs.py. No limit is on a time.
     needs: affected

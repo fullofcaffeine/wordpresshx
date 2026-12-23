@@ -5,7 +5,8 @@ set -euo pipefail
 # measure what each costs: sizes, the work of a WordPress 7.0 request, and
 # request times (benchmarks/measure-costs.py), then with --builds the build
 # times (benchmarks/measure-build-times.py). It fails when the two plugins do
-# not answer alike, or when the Haxe build passes a limit.
+# not answer alike, when the Haxe build makes more database
+# queries than the twin, or when it passes another limit.
 #
 #   bash benchmarks/measure-costs.sh [--builds]
 #
