@@ -17,6 +17,7 @@ import wordpress.hx.compiler.php.profile.WordPressBlockRegistration;
 import wordpress.hx.compiler.php.profile.WordPressHookKind;
 import wordpress.hx.compiler.php.profile.WordPressHookRegistration;
 import wordpress.hx.compiler.php.profile.WordPressPhpPrinter;
+import wordpress.hx.compiler.php.profile.WordPressPublicAdapterArtifact;
 import wordpress.hx.compiler.php.profile.WordPressPublicAdapterPlan;
 import wordpress.hx.compiler.php.profile.WordPressPublicExport;
 import wordpress.hx.compiler.php.profile.WordPressRestRouteRegistration;
@@ -117,6 +118,9 @@ class PluginPrivatePhpProfile {
 			exports);
 		final artifact = new Wp70PublicAdapterProfile().emitPlugin(adapter);
 		if (runtime == null) {
+			if (markup != null && PluginMarkupCompiler.needsMbstring(markup)) {
+				return startedFiles(plan, bootstrap, adapter, artifact, markup, mbstringSource(plan));
+			}
 			final markupLoader = markup == null ? null : markupLoaderSource(markup);
 			return [
 				for (file in artifact.files)
@@ -124,6 +128,17 @@ class PluginPrivatePhpProfile {
 						file.path, markupLoader != null && file.path == bootstrap.autoloadPath ? markupLoader : file.source)
 			];
 		}
+		final files = startedFiles(plan, bootstrap, adapter, artifact, markup, runtimeSource(plan, runtime));
+		final uninstall = PluginUninstallAdapter.source(plan, adapter.absoluteAdapterClass);
+		if (uninstall != null) {
+			files.push(new PluginEmittedFile(PublicNative, "uninstall", PluginUninstallAdapter.PATH, uninstall));
+		}
+		return files;
+	}
+
+	/** The adapter files of a plugin that starts through `includes/runtime.php`, whose PHP is `start`, and may refuse to. */
+	static function startedFiles(plan:PluginPlan, bootstrap:PluginBootstrapPlan, adapter:WordPressPublicAdapterPlan, artifact:WordPressPublicAdapterArtifact,
+			markup:Null<PluginMarkupCompilation>, start:String):Array<PluginEmittedFile> {
 		final loader = loaderSource(markup);
 		final root = rootSource(plan, bootstrap, adapter.absoluteAdapterClass);
 		final files = [
@@ -131,11 +146,7 @@ class PluginPrivatePhpProfile {
 				new PluginEmittedFile(PublicNative, file.role, file.path,
 					file.path == bootstrap.rootPath ? root : file.path == bootstrap.autoloadPath ? loader : file.source)
 		];
-		files.push(new PluginEmittedFile(PublicNative, "runtime", PluginPhpTarget.RUNTIME_PATH, runtimeSource(plan, runtime)));
-		final uninstall = PluginUninstallAdapter.source(plan, adapter.absoluteAdapterClass);
-		if (uninstall != null) {
-			files.push(new PluginEmittedFile(PublicNative, "uninstall", PluginUninstallAdapter.PATH, uninstall));
-		}
+		files.push(new PluginEmittedFile(PublicNative, "runtime", PluginPhpTarget.RUNTIME_PATH, start));
 		return files;
 	}
 
@@ -209,6 +220,26 @@ class PluginPrivatePhpProfile {
 			includePublic("/register-adapters.php")
 		]);
 		return new WordPressPhpPrinter().print(new PhpFile("includes/autoload.php", null, true, [], statements)).source;
+	}
+
+	/**
+		`includes/runtime.php` of a plugin without a private runtime whose
+		markup calls `mb_convert_case`: it returns true where PHP has the
+		mbstring extension, and refuses to start, as `refuseToStart` says,
+		where it does not. Another plugin's polyfill may define the function
+		without the constants that the markup passes to it, so it checks for
+		one of them too. The loader treats the file as the private runtime's.
+	**/
+	static function mbstringSource(plan:PluginPlan):String {
+		return new WordPressPhpPrinter().print(new PhpFile(PluginPhpTarget.RUNTIME_PATH, null, true, [], [
+			PhpIf(PhpNot(PhpFunctionCall("defined", [PhpString("ABSPATH")])), [PhpReturn(PhpBool(false))]),
+			PhpIf(PhpBinop("||", PhpNot(PhpFunctionCall("function_exists", [PhpString("mb_convert_case")])),
+				PhpNot(PhpFunctionCall("defined", [PhpString("MB_CASE_UPPER_SIMPLE")]))),
+				[
+					PhpLocal("runtime_requirement", PhpString(mbstringMessage(plan.name, plan.slug)))
+				].concat(refuseToStart(plan))),
+			PhpReturn(PhpBool(true))
+		])).source;
 	}
 
 	/**
@@ -370,12 +401,9 @@ class PluginPrivatePhpProfile {
 	**/
 	static function requireRuntimeEnvironment(plan:PluginPlan):Array<PhpStmt> {
 		final plugin = plan.name + " (" + plan.slug + ")";
-		final requirement = PhpVar("runtime_requirement");
-		final capture = [new PhpClosureCapture(id("runtime_requirement"))];
-		final message = PhpFunctionCall("esc_html", [requirement]);
 		return [
 			PhpIfElse(PhpNot(PhpFunctionCall("function_exists", [PhpString("mb_internal_encoding")])), [
-				PhpLocal("runtime_requirement", PhpString(plugin + " cannot run: it needs the PHP mbstring extension."))
+				PhpLocal("runtime_requirement", PhpString(mbstringMessage(plan.name, plan.slug)))
 			], [
 				// wp_set_internal_encoding() sets UTF-8 for an empty or missing blog_charset too.
 				PhpLocal("site_charset", PhpFunctionCall("get_option", [PhpString("blog_charset")])),
@@ -383,47 +411,64 @@ class PluginPrivatePhpProfile {
 					PhpTernary(PhpParenthesized(PhpBinop("||", PhpNot(PhpVar("site_charset")), PhpFunctionCall("is_utf8_charset", [PhpVar("site_charset")]))),
 						PhpString(""), PhpString(plugin + " cannot run: it needs UTF-8 as the site encoding (the blog_charset option).")))
 			]),
-			PhpIf(PhpBinop("!==", PhpString(""), requirement), [
-				PhpComment("Stock Haxe strings need mbstring, and Boot sets mb_internal_encoding('UTF-8') for the whole request."),
-				PhpIf(PhpBinop("||", PhpBinop("||", PhpFunctionCall("is_admin", []), PhpFunctionCall("defined", [PhpString("WP_SANDBOX_SCRAPING")])),
-					PhpParenthesized(PhpBinop("&&", PhpFunctionCall("defined", [PhpString("WP_CLI")]), PhpFunctionCall("constant", [PhpString("WP_CLI")])))),
-					[
-						PhpComment("Log only where someone can act on it, not on every front-end, REST or cron request."),
-						PhpExprStmt(PhpFunctionCall("error_log", [PhpBinop(".", PhpString("WPHX5207 "), requirement)]))
-					]),
-				PhpExprStmt(PhpFunctionCall("register_activation_hook", [
-					PhpBinop(".", PhpFunctionCall("dirname", [PhpMagicConst("__DIR__")]), PhpString("/" + plan.slug + ".php")),
-					PhpClosure([], capture, [
-						PhpExprStmt(PhpFunctionCall("wp_die", [
+			PhpIf(PhpBinop("!==", PhpString(""), PhpVar("runtime_requirement")), [
+				PhpComment("Stock Haxe strings need mbstring, and Boot sets mb_internal_encoding('UTF-8') for the whole request.")
+			].concat(refuseToStart(plan)))
+		];
+	}
+
+	/** What a plugin or theme says on a site whose PHP has no mbstring extension. */
+	public static function mbstringMessage(name:String, slug:String):String {
+		return name + " (" + slug + ") cannot run: it needs the PHP mbstring extension.";
+	}
+
+	/**
+		Reports the reason in `$runtime_requirement`, as `requireRuntimeEnvironment`
+		describes, and leaves `includes/runtime.php` with false.
+	**/
+	static function refuseToStart(plan:PluginPlan):Array<PhpStmt> {
+		final requirement = PhpVar("runtime_requirement");
+		final capture = [new PhpClosureCapture(id("runtime_requirement"))];
+		final message = PhpFunctionCall("esc_html", [requirement]);
+		return [
+			PhpIf(PhpBinop("||", PhpBinop("||", PhpFunctionCall("is_admin", []), PhpFunctionCall("defined", [PhpString("WP_SANDBOX_SCRAPING")])),
+				PhpParenthesized(PhpBinop("&&", PhpFunctionCall("defined", [PhpString("WP_CLI")]), PhpFunctionCall("constant", [PhpString("WP_CLI")])))),
+				[
+					PhpComment("Log only where someone can act on it, not on every front-end, REST or cron request."),
+					PhpExprStmt(PhpFunctionCall("error_log", [PhpBinop(".", PhpString("WPHX5207 "), requirement)]))
+				]),
+			PhpExprStmt(PhpFunctionCall("register_activation_hook", [
+				PhpBinop(".", PhpFunctionCall("dirname", [PhpMagicConst("__DIR__")]), PhpString("/" + plan.slug + ".php")),
+				PhpClosure([], capture, [
+					PhpExprStmt(PhpFunctionCall("wp_die", [
+						message,
+						PhpString(""),
+						PhpLongArray([
+							{
+								key: PhpString("back_link"),
+								value: PhpBool(true)
+							}
+						])
+					]))
+				], true, PhpVoidType)
+			])),
+			PhpExprStmt(PhpFunctionCall("add_action", [
+				PhpString("all_admin_notices"),
+				PhpClosure([], capture, [
+					PhpIf(PhpFunctionCall("current_user_can", [PhpString("activate_plugins")]), [
+						PhpExprStmt(PhpFunctionCall("wp_admin_notice", [
 							message,
-							PhpString(""),
 							PhpLongArray([
 								{
-									key: PhpString("back_link"),
-									value: PhpBool(true)
+									key: PhpString("type"),
+									value: PhpString("error")
 								}
 							])
 						]))
-					], true, PhpVoidType)
-				])),
-				PhpExprStmt(PhpFunctionCall("add_action", [
-					PhpString("all_admin_notices"),
-					PhpClosure([], capture, [
-						PhpIf(PhpFunctionCall("current_user_can", [PhpString("activate_plugins")]), [
-							PhpExprStmt(PhpFunctionCall("wp_admin_notice", [
-								message,
-								PhpLongArray([
-									{
-										key: PhpString("type"),
-										value: PhpString("error")
-									}
-								])
-							]))
-						])
-					], true, PhpVoidType)
-				])),
-				PhpReturn(PhpBool(false))
-			])
+					])
+				], true, PhpVoidType)
+			])),
+			PhpReturn(PhpBool(false))
 		];
 	}
 

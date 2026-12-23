@@ -74,6 +74,10 @@ class PluginMarkupCompiler {
 	static inline final REFLAXE = "reflaxe:4.0.0-beta";
 	static inline final PROFILE = "php74-modern-v1";
 	static final CLASS_DECLARATION = ~/\nclass ([A-Za-z_][A-Za-z0-9_]*) \{\n/;
+
+	/** A call in reflaxe.php's output. In a string of the PHP, the backslash before the name would be two. */
+	static final CASE_CALL = ~/[^\\]\\mb_convert_case\(/;
+
 	static final MODULE_SEGMENT = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
 
 	/** Packages owned by the SDK, reflaxe.php, tink_hxx and its closure, and the Haxe 4.3.7 standard library. */
@@ -168,6 +172,16 @@ class PluginMarkupCompiler {
 	/** The PHP class, without a leading backslash, of a markup-package Haxe class. */
 	public static function phpClass(compilation:PluginMarkupCompilation, className:String):String {
 		return compilation.namespace + "\\" + PhpArtifactLayout.className(className.split("."));
+	}
+
+	/**
+		Whether the markup's PHP calls `mb_convert_case`, which `toUpperCase`
+		and `toLowerCase` become. PHP has that function only with its mbstring
+		extension; WordPress supplies the other mbstring functions that this
+		PHP calls.
+	**/
+	public static function needsMbstring(compilation:PluginMarkupCompilation):Bool {
+		return Lambda.exists(compilation.files, file -> CASE_CALL.match(file.bytes.toString("utf8")));
 	}
 
 	/** The PHP class of each file of the compiled package, for `classLoader`. */

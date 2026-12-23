@@ -35,6 +35,9 @@
  *   language <locale>|default  set the site language (the WPLANG option), as
  *                              Settings > General does; "default" sets English
  *                              (United States), the empty value
+ *   requirement                the active theme, its menus and admin notices, and
+ *                              the message and status with which the theme stops
+ *                              a page, or null
  *   header <stylesheet>        the theme's name and description as
  *                              Appearance > Themes shows them, translated into
  *                              the site language
@@ -43,7 +46,7 @@
 declare(strict_types=1);
 
 if ($argc < 2) {
-	fwrite(STDERR, "usage: theme-wordpress.php serve|install|activate|seed|front|decorate|registered|delete|themecheck|language|header|escurl ...\n");
+	fwrite(STDERR, "usage: theme-wordpress.php serve|install|activate|seed|front|decorate|registered|delete|themecheck|language|header|requirement|escurl ...\n");
 	exit(2);
 }
 
@@ -59,6 +62,38 @@ require_once ABSPATH . 'wp-admin/includes/file.php';
 require_once ABSPATH . 'wp-admin/includes/misc.php';
 require_once ABSPATH . 'wp-admin/includes/theme.php';
 require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+
+if ($argv[1] === 'requirement') {
+	wp_set_current_user(1);
+	ob_start();
+	do_action('all_admin_notices');
+	$notices = (string) ob_get_clean();
+	add_filter(
+		'wp_die_handler',
+		static function (): callable {
+			return static function ($message, $title, $args): void {
+				throw new RuntimeException((string) $message, (int) $args['response']);
+			};
+		}
+	);
+	$stopped = null;
+	try {
+		apply_filters('template_include', get_index_template());
+	} catch (RuntimeException $stop) {
+		$stopped = $stop;
+	}
+	echo wp_json_encode(
+		array(
+			'stylesheet' => get_option('stylesheet'),
+			'menus' => array_keys(get_registered_nav_menus()),
+			'notices' => $notices,
+			'stopped' => $stopped === null ? null : $stopped->getMessage(),
+			'status' => $stopped === null ? null : $stopped->getCode(),
+		),
+		JSON_UNESCAPED_SLASHES
+	), "\n";
+	exit(0);
+}
 
 /** The files of an installed theme, relative to its folder, sorted. */
 function wphx_theme_files(string $stylesheet): array

@@ -428,7 +428,8 @@ class PluginEmitter {
 				"includes/PrivateBridge.php",
 				"includes/autoload.php",
 				"includes/register-adapters.php"
-			].concat(runtime == null ? [] : [PluginPhpTarget.RUNTIME_PATH])
+			].concat(runtime != null
+				|| (markup != null && PluginMarkupCompiler.needsMbstring(markup)) ? [PluginPhpTarget.RUNTIME_PATH] : [])
 				.concat(runtime == null
 					|| (plan.uninstallOptions().length == 0 && plan.lifecycle.uninstall == null) ? [] : [PluginUninstallAdapter.PATH]);
 		final actual = [for (file in files) if (file.lane == PublicNative) file.relativePath];
