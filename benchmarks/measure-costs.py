@@ -34,7 +34,6 @@ from __future__ import annotations
 import argparse
 import difflib
 import gzip
-import io
 import json
 import platform
 import random
@@ -66,11 +65,11 @@ PAGES = {
 }
 
 # The numbers of the Haxe build that a site owner pays for, and that may grow
-# only on purpose. Each limit is about a tenth above the value of 2026-12-22,
+# only on purpose. Each limit is about a tenth above the value of 2026-12-23,
 # room for ordinary changes of the example. Raise one in the change that needs
 # it, and say there what the growth buys.
 LIMITS = {
-    "zipBytes": (162_000, "the size of the ZIP that a site owner uploads", "bytes"),
+    "zipBytes": (54_000, "the size of the ZIP that a site owner uploads", "bytes"),
     "editorScriptGzip": (1_810, "the JavaScript that every load of the block editor downloads, gzipped", "bytes"),
     "unrelatedFiles": (18, "PHP files of the plugin that a public page without its blocks loads", "files"),
     "blockFiles": (25, "PHP files of the plugin that a public page with its blocks loads", "files"),
@@ -104,15 +103,6 @@ def is_runtime(name: str) -> bool:
     return name in ("includes/runtime.php", "includes/autoload.php", "includes/Bootstrap.php") or name.startswith("includes/markup/runtime/")
 
 
-def deflated(files: dict[str, bytes]) -> int:
-    """The size of the same files in a compressed ZIP."""
-    packed = io.BytesIO()
-    with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
-        for name, content in sorted(files.items()):
-            archive.writestr(f"{SLUG}/{name}", content)
-    return len(packed.getvalue())
-
-
 def total(files: dict[str, bytes], *suffixes: str) -> int:
     return sum(len(content) for name, content in files.items() if name.endswith(suffixes))
 
@@ -127,7 +117,6 @@ def sizes(package: Path) -> dict[str, int]:
     runtime = {name: content for name, content in files.items() if is_runtime(name)}
     return {
         "ZIP as shipped, bytes": package.stat().st_size,
-        "The same files in a compressed ZIP, bytes": deflated(files),
         "Files in the ZIP": len(files),
         "Installed size, bytes": sum(map(len, files.values())),
         "PHP files": sum(name.endswith(".php") for name in files),

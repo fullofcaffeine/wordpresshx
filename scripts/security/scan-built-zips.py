@@ -29,6 +29,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import zlib
 from pathlib import Path, PurePosixPath
 
 CONFIG = Path(__file__).resolve().parents[2] / ".gitleaks.toml"
@@ -76,7 +77,7 @@ def unpack(package: Path, scratch: Path) -> dict[str, tuple[str, int]]:
                         # gitleaks skips a file whose first bytes look binary, such as MZ or %PDF-; a space prevents that.
                         path.write_bytes(b" " + data[start : start + SLICE])
                         origins[path.relative_to(scratch).as_posix()] = (entry.filename, data.count(b"\n", 0, start))
-    except (OSError, RuntimeError, NotImplementedError, zipfile.BadZipFile) as error:
+    except (OSError, RuntimeError, NotImplementedError, zipfile.BadZipFile, zlib.error) as error:
         fail(f"cannot read {package.name}: {error}")
     if not origins:
         fail(f"{package.name} holds no bytes to scan")

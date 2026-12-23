@@ -122,7 +122,7 @@ def validate_archive(project: Path) -> tuple[str, int]:
         assert archive.namelist() == ["_wphx/reproducible-build.json", EFFECTIVE.as_posix()]
         for info in archive.infolist():
             assert info.date_time == (1980, 1, 1, 0, 0, 0)
-            assert info.compress_type == zipfile.ZIP_STORED
+            assert info.compress_type == zipfile.ZIP_DEFLATED and info.compress_size < info.file_size
             assert info.extra == b"" and info.comment == b""
             assert (info.external_attr >> 16) & 0xFFFF == stat.S_IFREG | 0o644
         assert archive.read("_wphx/reproducible-build.json") == report_bytes

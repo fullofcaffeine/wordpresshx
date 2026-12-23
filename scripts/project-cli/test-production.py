@@ -293,8 +293,8 @@ def run(runtime_root: Path) -> dict[str, object]:
         assert report["fingerprint"] == inputs["fingerprint"]
         assert report["normalization"] == {
             "archiveComment": False,
-            "archiveFormat": "zip32-stored-v1",
-            "compression": "stored",
+            "archiveFormat": "zip32-deflate-v1",
+            "compression": "deflate-when-smaller",
             "directoryMode": 0o755,
             "entryOrder": "portable-ascii-path-ascending",
             "extraFields": False,
@@ -316,7 +316,7 @@ def run(runtime_root: Path) -> dict[str, object]:
             ]
             assert archive.comment == b""
             for info in archive.infolist():
-                assert info.compress_type == zipfile.ZIP_STORED
+                assert info.compress_type == zipfile.ZIP_DEFLATED and info.compress_size < info.file_size
                 assert info.date_time == (1980, 1, 1, 0, 0, 0)
                 assert info.extra == b""
                 assert info.comment == b""
