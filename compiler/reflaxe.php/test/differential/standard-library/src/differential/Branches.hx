@@ -85,7 +85,7 @@ final class Branches {
 		Steps.print(Math.round(1_000.5) + " " + Math.floor(-1_234.5) + " " + Math.ceil(12e0_1) + " " + Math.round(-0.5) + " " + Math.round(.5) + " "
 			+ Math.round(-.75) + " " + Math.floor(12.5e1) + " " + Math.ceil(1.25e+2) + " " + Math.round(125E-1) + " " + Math.round(1.5f64) + " "
 			+ Math.floor(1_0.7_5f64));
-		Steps.print(1_000 + " " + 0xFF + " " + 0x7FFF_FFFF + " " + 0xFFFFFFFF + " " + 5i32 + " " + 1_0i32 + " " + -1_0);
+		Steps.print(1_000 + " " + 0xFF_FF + " " + 0x7FFFFFFF + " " + 0xFFFFFFFF + " " + 5i32 + " " + 1_0i32 + " " + -1_0);
 		Steps.print([1].map(_ -> Math.round(1_001 / 2) + " " + Math.round(0x11 / 2) + " " + Math.round(4 / 2) + " " + Math.floor(1_000.5) + " "
 			+ Math.round(1_000.5) + " " + Math.round(1 / 3000000))
 			.join(" "));
