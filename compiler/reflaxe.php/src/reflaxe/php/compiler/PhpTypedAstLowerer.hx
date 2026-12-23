@@ -416,7 +416,11 @@ class PhpTypedAstLowerer {
 	static final memberVisibility:PhpVisibility = PhpPublic;
 
 	function lowerProperty(field:ClassField, isStatic:Bool, write:VarAccess):PhpProperty {
-		if (isStatic || field.isPublic || PhpHaxeTypes.classify(field.type) != HaxeString) {
+		if (isStatic) {
+			Context.error("reflaxe.php does not support static variables yet; write a static method that gives the value, such as static function limit():Int return 3;",
+				field.pos);
+		}
+		if (field.isPublic || PhpHaxeTypes.classify(field.type) != HaxeString) {
 			Context.error("reflaxe.php supports only private instance String fields in the admitted instance-layout slice", field.pos);
 		}
 		if (field.hasDefaultValue()) {

@@ -39,7 +39,17 @@ class PhpModuleNode {
 	}
 }
 
-/** Deterministic dependency-first order independent of compiler callback order. **/
+/**
+	Deterministic order of the class files, independent of compiler callback
+	order: each file after those it depends on.
+
+	Classes that call each other form a cycle, which has no such order. PHP
+	needs none: it looks a class up when a call runs, and every file is loaded
+	by then. So the first file by path of those left goes next. Only a parent
+	class, an initial value or `__init__` would need another class while its
+	own file loads, and PhpTypedAstLowerer refuses inheritance, static
+	variables, field initializers and `__init__` at their declaration.
+**/
 class PhpModulePlan {
 	public static function order(nodes:Array<PhpModuleNode>):Array<PhpModuleNode> {
 		final byIdentity = new Map<String, PhpModuleNode>();
@@ -67,15 +77,13 @@ class PhpModulePlan {
 		final emitted = new Map<String, Bool>();
 		final result:Array<PhpModuleNode> = [];
 		while (remaining.length > 0) {
-			var selectedIndex = -1;
+			// Files are sorted by path; without one that is ready, all left are in a cycle or need one.
+			var selectedIndex = 0;
 			for (index in 0...remaining.length) {
 				if (dependenciesEmitted(remaining[index], emitted)) {
 					selectedIndex = index;
 					break;
 				}
-			}
-			if (selectedIndex < 0) {
-				throw "Cyclic reflaxe.php application module dependencies are not yet supported";
 			}
 			final selected = remaining.splice(selectedIndex, 1)[0];
 			result.push(selected);

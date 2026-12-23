@@ -86,6 +86,12 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 				// enum abstract, before dead-code removal deletes the constants that
 				// Haxe inlined (PhpHaxeTypes.enumAbstract).
 				case TClassDecl(classRef) if (sources.owns(classRef.get().pos)):
+					// Here, because a record class and an enum abstract get no PHP class.
+					final startCode = classRef.get().init;
+					if (startCode != null) {
+						Context.error("reflaxe.php does not support __init__, because the PHP file of a class only declares it; call a static method from the code that needs it",
+							startCode.pos);
+					}
 					PhpHaxeTypes.recordClass(classRef.get());
 					switch (PhpHaxeTypes.enumImplementation(classRef.get())) {
 						case OpenEnumAbstract(reason):

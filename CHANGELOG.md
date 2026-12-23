@@ -55,9 +55,18 @@ All notable project changes will be recorded here once versioning policy is acce
   `Future` with a `date` schedules a post. A date is a `PostDate`, which says whether
   it is on the site's clock or in UTC.
 - `Posts.restore` brings a post back from the trash.
+- Helper classes of markup may call each other, such as `Menu` that calls `Item`,
+  which calls `Menu` for its submenu. Before, the build stopped with an error that
+  named no file.
+- A function literal in `sort`, `map` and `filter` may have the form
+  `if (...) return 1; else if (...) return -1; return 0;`, and may round a
+  division of two numbers in the code, such as `Math.round(-1 / 2)`.
 
 ### Changed
 
+- **Breaking:** a type of markup helpers with a `static function __init__` is a compile
+  error at that function. Before, it compiled and the function never ran. Call a
+  static method from the code that needs it instead.
 - `wphx build` accepts a function that ends in a complete `switch` whose cases all
   return, also inside the last `if` or `try`, and without a declared result type.
   Before, it stopped with `WPHX3400` and named generated PHP.
