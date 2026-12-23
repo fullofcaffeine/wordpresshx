@@ -4,6 +4,7 @@ package wordpresshx.api._php;
 import php.NativeAssocArray;
 import php.NativeIndexedArray;
 import wordpresshx.api.PostCreate;
+import wordpresshx.api.PostRefusal;
 import wordpresshx.api.PostRemoval;
 import wordpresshx.api.PostStatus;
 import wordpresshx.api.PostUpdate;
@@ -24,10 +25,9 @@ private typedef FoundTerms = {
 
 	Nothing is written while the post type is not registered, because its
 	sanitize and auth callbacks are not either, or unless the post still is
-	one of that type with a status in `PostStatus`, or while a term given does
-	not exist. A checked write then asks WordPress, as the REST controller
-	does, with the capability names of the post type and the taxonomy
-	themselves:
+	one of that type with a status in `PostStatus`. A checked write then asks
+	WordPress, as the REST controller does, with the capability names of the
+	post type and the taxonomy themselves:
 
 	- `edit_post` or `delete_post` for the post; for a new one,
 	  `create_posts`;
@@ -40,8 +40,12 @@ private typedef FoundTerms = {
 	  the post (`mayEditNew`), also when a change publishes one. The same
 	  question follows once the post exists, before its meta is written.
 
-	All but that last question comes before the first write, so a refusal
-	changes nothing.
+	Then come the values that nobody may write, such as a term that does not
+	exist. The rights are asked first, so that such a reason, and whether a
+	post is there at all, reaches only a user who may make the write.
+
+	All but the question after a create comes before the first write, so a
+	refusal changes nothing.
 
 	The functions take slashed text (`wp_slash`). The post is written without
 	`wp_after_insert_post`, which runs once its terms and meta are written, so
@@ -57,18 +61,22 @@ private typedef FoundTerms = {
 final class PhpTypedWrites {
 	static function update<P>(postId:Int, postType:String, values:PostValues, read:PostRow->P, checked:Bool):PostUpdate<P> {
 		if (!Native.post_type_exists(postType)) {
-			return Refused;
+			return Refused(NotRegistered);
 		}
 		final stored = Native.get_post(postId);
 		final before = PhpTypedReads.known(stored, [postType]);
-		final terms = before == null ? null : findTerms(postType, values.terms);
-		if (before == null || terms == null) {
-			return Refused;
+		if (before == null) {
+			return Refused(TypedWrites.missing(checked));
 		}
 		// The status that the post has already is no change, which WordPress's REST API does not ask about either.
 		final status = values.status == before.status ? null : values.status;
-		if (!writable(status) || (checked && !mayUpdate(before, postType, status, values, terms))) {
-			return Refused;
+		if (checked && !mayUpdate(before, postType, status, values)) {
+			return Refused(NotAllowed);
+		}
+		final terms:Array<FoundTerms> = [];
+		final reason = wrongValue(postType, status, values, checked, terms);
+		if (reason != null) {
+			return Refused(reason);
 		}
 		final saves = values.title != null || values.content != null || values.slug != null || status != null;
 		if (saves) {
@@ -93,10 +101,17 @@ final class PhpTypedWrites {
 	}
 
 	static function create<P>(postType:String, values:PostValues, read:PostRow->P, checked:Bool):PostCreate<P> {
-		final terms = Native.post_type_exists(postType) ? findTerms(postType, values.terms) : null;
+		if (!Native.post_type_exists(postType)) {
+			return Refused(NotRegistered);
+		}
 		final status = values.status == null ? PostStatus.Draft : values.status;
-		if (terms == null || !writable(status) || (checked && !mayCreate(postType, status, values, terms))) {
-			return Refused;
+		if (checked && !mayCreate(postType, status, values)) {
+			return Refused(NotAllowed);
+		}
+		final terms:Array<FoundTerms> = [];
+		final reason = wrongValue(postType, status, values, checked, terms);
+		if (reason != null) {
+			return Refused(reason);
 		}
 		final post = postFields(values, status);
 		post["post_type"] = Native.textArg(postType);
@@ -116,9 +131,13 @@ final class PhpTypedWrites {
 	}
 
 	static function trash(postId:Int, postTypes:Array<String>, checked:Bool):PostRemoval {
+		final reason = notRemovable(postId, postTypes, checked);
+		if (reason != null) {
+			return Refused(reason);
+		}
 		// Without a trash, wp_trash_post deletes the post for good.
-		if (!Native.truthy(WpConstants.EMPTY_TRASH_DAYS) || !mayRemove(postId, postTypes, checked)) {
-			return Refused;
+		if (!Native.truthy(WpConstants.EMPTY_TRASH_DAYS)) {
+			return Refused(NoTrash);
 		}
 		Native.wp_trash_post(postId);
 		// A filter can answer anything in place of the move, so the stored status decides.
@@ -127,20 +146,25 @@ final class PhpTypedWrites {
 	}
 
 	static function deletePermanently(postId:Int, postTypes:Array<String>, checked:Bool):PostRemoval {
-		if (!mayRemove(postId, postTypes, checked)) {
-			return Refused;
+		final reason = notRemovable(postId, postTypes, checked);
+		if (reason != null) {
+			return Refused(reason);
 		}
 		Native.wp_delete_post(postId, true);
 		return Std.downcast(Native.get_post(postId), WpPost) == null ? Removed : Failed;
 	}
 
-	/** Whether the current user may change this post in this way; `status` is null when it stays. */
-	static function mayUpdate(post:PostRow, postType:String, status:Null<PostStatus>, values:PostValues, terms:Array<FoundTerms>):Bool {
+	/** What is wrong with the values themselves, or null; `found` gets the terms given, by ID. */
+	static function wrongValue(postType:String, status:Null<PostStatus>, values:PostValues, checked:Bool, found:Array<FoundTerms>):Null<PostRefusal> {
+		return writable(status) ? findTerms(postType, values.terms, checked, found) : WrongStatus;
+	}
+
+	/** Whether the current user may change this post in this way, but for its terms; `status` is null when it stays. */
+	static function mayUpdate(post:PostRow, postType:String, status:Null<PostStatus>, values:PostValues):Bool {
 		return Native.current_user_can("edit_post", post.id)
 			&& (!needsPublish(status, status == null ? post.status : status, values.slug)
 				|| Native.current_user_can("publish_post", post.id))
 			&& (status != Publish || mayEditNew(postType, status, values.meta))
-			&& mayAssign(terms)
 			&& mayWriteMeta(post.id, values.meta);
 	}
 
@@ -170,8 +194,8 @@ final class PhpTypedWrites {
 				|| mayAll(properties, "edit_published_posts") : mayAll(properties, "edit_posts"));
 	}
 
-	/** Whether the current user may create this post of `postType`. */
-	static function mayCreate(postType:String, status:PostStatus, values:PostValues, terms:Array<FoundTerms>):Bool {
+	/** Whether the current user may create this post of `postType`, but for its terms. */
+	static function mayCreate(postType:String, status:PostStatus, values:PostValues):Bool {
 		final type = Std.downcast(Native.get_post_type_object(postType), WpPostType);
 		if (type == null) {
 			return false;
@@ -189,7 +213,7 @@ final class PhpTypedWrites {
 				return false;
 			}
 		}
-		return mayAssign(terms);
+		return true;
 	}
 
 	/**
@@ -212,28 +236,22 @@ final class PhpTypedWrites {
 		return true;
 	}
 
-	/** Whether the current user may give a post these terms, and take it out of the others of their taxonomies. */
-	static function mayAssign(terms:Array<FoundTerms>):Bool {
-		for (found in terms) {
-			final taxonomy = Std.downcast(Native.get_taxonomy(found.taxonomy), WpTaxonomy);
-			if (taxonomy == null || !mayAll(Native.taxonomyFields(taxonomy), "assign_terms")) {
-				return false;
-			}
-			for (id in found.ids) {
-				if (!Native.current_user_can("assign_term", id)) {
-					return false;
-				}
-			}
-		}
-		return true;
+	/** Whether the current user may set terms of the taxonomy, which takes a post out of the others that it has. */
+	static function mayAssign(taxonomyName:String):Bool {
+		final taxonomy = Std.downcast(Native.get_taxonomy(taxonomyName), WpTaxonomy);
+		return taxonomy != null && mayAll(Native.taxonomyFields(taxonomy), "assign_terms");
 	}
 
-	/** Whether the post is there to be removed and, for a checked write, the current user may delete it. */
-	static function mayRemove(postId:Int, postTypes:Array<String>, checked:Bool):Bool {
+	/** Why the post cannot be removed: it is not there or, for a checked write, the current user may not delete it; null when it can. */
+	static function notRemovable(postId:Int, postTypes:Array<String>, checked:Bool):Null<PostRefusal> {
 		final post = PhpTypedReads.known(Native.get_post(postId), postTypes);
-		return post != null
-			&& Native.post_type_exists(PhpPosts.text(PhpPosts.field(post.fields, "post_type")))
-			&& (!checked || Native.current_user_can("delete_post", postId));
+		if (post == null) {
+			return TypedWrites.missing(checked);
+		}
+		if (!Native.post_type_exists(PhpPosts.text(PhpPosts.field(post.fields, "post_type")))) {
+			return NotRegistered;
+		}
+		return checked && !Native.current_user_can("delete_post", postId) ? NotAllowed : null;
 	}
 
 	/** Whether the current user has the capability that a post type or taxonomy names for `act` in its `cap`; without one, nobody has. */
@@ -248,27 +266,38 @@ final class PhpTypedWrites {
 		return names == null ? "" : PhpPosts.text(PhpPosts.field(Native.capabilityFields(names), act));
 	}
 
-	/** The terms given, by ID, or null when the post type does not have the taxonomy or one of the terms does not exist. */
-	static function findTerms(postType:String, values:Array<TermsValue>):Null<Array<FoundTerms>> {
-		final found:Array<FoundTerms> = [];
+	/**
+		Put the terms given into `found`, by ID. The answer is a reason when
+		the post type does not have a taxonomy, the current user may not set
+		its terms or this one, or a term does not exist; which terms exist is
+		only for a user who may set them.
+	**/
+	static function findTerms(postType:String, values:Array<TermsValue>, checked:Bool, found:Array<FoundTerms>):Null<PostRefusal> {
 		for (value in values) {
 			final slugs = value.slugs;
 			if (slugs != null) {
 				if (!Native.is_object_in_taxonomy(postType, value.taxonomy)) {
-					return null;
+					return NotRegistered;
+				}
+				if (checked && !mayAssign(value.taxonomy)) {
+					return NotAllowed;
 				}
 				final ids:Array<Int> = [];
 				for (slug in slugs) {
 					final term = slug == null ? null : PhpTypedReads.readTerm(Native.get_term_by("slug", slug, value.taxonomy));
 					if (term == null) {
-						return null;
+						// As WordPress looked it up, so the text of a request comes back without its HTML.
+						return NoSuchTerm(slug == null ? "" : PhpPosts.text(Native.sanitize_title(slug)));
+					}
+					if (checked && !Native.current_user_can("assign_term", term.id)) {
+						return NotAllowed;
 					}
 					ids.push(term.id);
 				}
 				found.push({taxonomy: value.taxonomy, ids: ids});
 			}
 		}
-		return found;
+		return null;
 	}
 
 	/** The arguments of `wp_insert_post` for the values given, slashed as it takes them. */

@@ -132,7 +132,7 @@ final class Board {
 	public static function save(id:Int, due:Null<String>, done:Null<Bool>, estimate:Null<Int>):String {
 		return switch Posts.update(Posts.find(Task, id), {meta: {estimate: estimate, due: due, done: done}}) {
 			case Updated(task): task.meta.due + task.meta.estimate;
-			case Refused: "refused";
+			case Refused(_): "refused";
 			case Failed: "failed";
 		};
 	}
@@ -148,7 +148,7 @@ final class Board {
 			final task = tasks[0];
 			reopen(task);
 		} else {
-			PostUpdate.Refused;
+			PostUpdate.Refused(NotAllowed);
 		};
 		return finished.concat([first]);
 	}
@@ -164,7 +164,7 @@ final class Board {
 			meta: {estimate: 2, done: false}
 		}) {
 			case Created(task): task.id + task.meta.estimate;
-			case Refused | Failed(null): 0;
+			case Refused(_) | Failed(null): 0;
 			case Failed(task): -task.id;
 		};
 	}

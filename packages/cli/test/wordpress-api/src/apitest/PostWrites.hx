@@ -3,6 +3,7 @@ package apitest;
 import wordpresshx.api.Post;
 import wordpresshx.api.PostCreate;
 import wordpresshx.api.PostOf;
+import wordpresshx.api.PostRefusal;
 import wordpresshx.api.PostRemoval;
 import wordpresshx.api.PostStatus;
 import wordpresshx.api.PostType;
@@ -72,9 +73,14 @@ final class PostWrites {
 		// A term that does not exist, a scheduled post, and a type or taxonomy that is not registered.
 		created("create, unknown term", Posts.createWithoutPermissionCheck(Task, {title: "x", terms: {taxonomy: Topic, slugs: ["nowhere"]}}));
 		created("create, empty term", Posts.createWithoutPermissionCheck(Task, {title: "x", terms: {taxonomy: Topic, slugs: [""]}}));
+		// Which terms exist is only for a user who may set them, and the slug comes back without what a page could run.
+		may("create_tasks");
+		created("create, unknown term, not the user's", Posts.create(Task, {title: "x", terms: {taxonomy: Topic, slugs: ["nowhere"]}}));
+		may("create_tasks assign_topics");
+		created("create, unknown term of a request", Posts.create(Task, {title: "x", terms: {taxonomy: Topic, slugs: ["No Where"]}}));
 		created("create, scheduled", Posts.createWithoutPermissionCheck(Task, {title: "x", status: later()}));
 		created("create, not on the post type", Posts.createWithoutPermissionCheck(Task, {title: "x", terms: {taxonomy: Label, slugs: []}}));
-		Sys.println("create, not registered: " + Posts.createWithoutPermissionCheck(Note, {title: "x"}).match(Refused));
+		Sys.println("create, not registered: " + Posts.createWithoutPermissionCheck(Note, {title: "x"}).match(Refused(NotRegistered)));
 
 		// A change of one field, then of the status, which is a change only when it differs.
 		may("edit_post:50");
@@ -113,7 +119,7 @@ final class PostWrites {
 					saved.status.toString(),
 					saved.title
 				].join("|");
-			case Refused: "refused";
+			case Refused(_): "refused";
 			case Failed: "failed";
 		});
 		final other:Post = {
@@ -124,7 +130,7 @@ final class PostWrites {
 			slug: "",
 			link: ""
 		};
-		Sys.println("update a post whose type is no PostType: " + Posts.updateWithoutPermissionCheck(other, {title: "x"}).match(Refused));
+		Sys.println("update a post whose type is no PostType: " + Posts.updateWithoutPermissionCheck(other, {title: "x"}).match(Refused(NoSuchPost)));
 		Sys.println("create a page: " + Posts.createWithoutPermissionCheck(Page, {title: "About"}).match(Created({type: Page, title: "About"})));
 
 		may("");
@@ -139,6 +145,10 @@ final class PostWrites {
 		removed("delete, allowed", Posts.deletePermanently(task(57)));
 		removed("delete a page unchecked", Posts.deletePermanentlyWithoutPermissionCheck(post(7)));
 		removed("no post", Posts.trashWithoutPermissionCheck(task(0)));
+		removed("no post, checked", Posts.trash(task(0)));
+		// Ten posts that show all ten: the first one, and the nine others in it. harness.php stops after 1000 renderings.
+		final content = Posts.renderedContent(task(70));
+		Sys.println("ten posts that show each other: " + Harness.wordpresshx_renderings() + " " + content);
 	}
 
 	static function later():PostStatus {
@@ -176,7 +186,7 @@ final class PostWrites {
 	static function created(label:String, result:PostCreate<PostOf<Task>>):Void {
 		print(label, switch result {
 			case Created(post): "created " + describe(post);
-			case Refused: "refused";
+			case Refused(reason): refused(reason);
 			case Failed(null): "failed without a post";
 			case Failed(post): "failed " + describe(post);
 		});
@@ -185,15 +195,27 @@ final class PostWrites {
 	static function updated(label:String, result:PostUpdate<PostOf<Task>>):Void {
 		print(label, switch result {
 			case Updated(post): "updated " + describe(post);
-			case Refused: "refused";
+			case Refused(reason): refused(reason);
 			case Failed: "failed";
 		});
+	}
+
+	/** Every reason by name, so that a new one stops this compile. */
+	static function refused(reason:PostRefusal):String {
+		return "refused, " + switch reason {
+			case NotAllowed: "not allowed";
+			case NoSuchPost: "no such post";
+			case NoSuchTerm(slug): 'no term "$slug"';
+			case WrongStatus: "wrong status";
+			case NoTrash: "no trash";
+			case NotRegistered: "not registered";
+		};
 	}
 
 	static function removed(label:String, result:PostRemoval):Void {
 		print(label, switch result {
 			case Removed: "removed";
-			case Refused: "refused";
+			case Refused(reason): refused(reason);
 			case Failed: "failed";
 		});
 	}
@@ -219,6 +241,9 @@ private extern class Harness {
 	static function wordpresshx_status(status:String):PostStatus;
 
 	static function wordpresshx_type(type:String):PostType;
+
+	/** How many posts of the ten were rendered. */
+	static function wordpresshx_renderings():Int;
 
 	static function wordpresshx_may(allowed:String):Void;
 

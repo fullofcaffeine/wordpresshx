@@ -47,6 +47,7 @@
 -resource project-api/wordpresshx/api/PostListOptions.hx@wordpresshx-project-api/wordpresshx/api/PostListOptions.hx
 -resource project-api/wordpresshx/api/PostOrderBy.hx@wordpresshx-project-api/wordpresshx/api/PostOrderBy.hx
 -resource project-api/wordpresshx/api/PostCreate.hx@wordpresshx-project-api/wordpresshx/api/PostCreate.hx
+-resource project-api/wordpresshx/api/PostRefusal.hx@wordpresshx-project-api/wordpresshx/api/PostRefusal.hx
 -resource project-api/wordpresshx/api/PostRemoval.hx@wordpresshx-project-api/wordpresshx/api/PostRemoval.hx
 -resource project-api/wordpresshx/api/PostUpdate.hx@wordpresshx-project-api/wordpresshx/api/PostUpdate.hx
 -resource project-api/wordpresshx/api/RenderedContent.hx@wordpresshx-project-api/wordpresshx/api/RenderedContent.hx

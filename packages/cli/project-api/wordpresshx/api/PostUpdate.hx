@@ -8,7 +8,7 @@ package wordpresshx.api;
 	```haxe
 	return switch Posts.update(form.task, {meta: {due: form.due}}) {
 		case Updated(task): {type: Success, message: '${task.title} is due ${task.meta.due}.'};
-		case Refused: {type: Error, message: "You may not change the due date."};
+		case Refused(_): {type: Error, message: "You may not change the due date."};
 		case Failed: {type: Error, message: "WordPress did not store the due date."};
 	}
 	```
@@ -29,14 +29,13 @@ enum PostUpdate<P> {
 	Updated(post:P);
 
 	/**
-		Nothing was changed: the user may not edit the post, publish it, give
-		it one of the terms or write one of the post meta fields given; there
-		is no such term; the status is `Future`; or the post is gone, of
-		another type, or has a status that is not in `PostStatus`, such as the
-		trash or an auto-draft, or its post type is not registered (before
-		`init`, or while the plugin is uninstalled).
+		Nothing was changed. `reason` says why: the user may not change this
+		post in this way, or there is no such post (`NotAllowed` for both), or
+		a value given cannot be used, such as the slug of a term that does not
+		exist (`NoSuchTerm`). A post in the trash, an auto-draft and any other
+		status that is not in `PostStatus` is no such post.
 	**/
-	Refused;
+	Refused(reason:PostRefusal);
 
 	/**
 		WordPress did not store every value: the database refused one,

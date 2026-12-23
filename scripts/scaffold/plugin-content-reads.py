@@ -14,7 +14,7 @@ The checks:
   editor, the author, another contributor, a subscriber and a visitor;
 - the stored content after an append keeps quotes, backslashes, block comments and escapes in them, byte for byte;
 - the rendered content is what core's REST API gives, also inside the content of another post, and ends when a post shows
-  itself; the settings page prints it as HTML, without what a post may not hold;
+  itself, or ten posts show each other; the settings page prints it as HTML, without what a post may not hold;
 - each protection, taken out of the compiled plugin, lets through what it stops (UNPROTECTED).
 """
 
@@ -94,12 +94,12 @@ final class RecipeImport {
 			if (known == null) {
 				switch Posts.createWithoutPermissionCheck(Item, {title: row.title, content: row.text, meta: {number: row.number}}) {
 					case Created(_): created++;
-					case Refused | Failed(_): failed++;
+					case Refused(_) | Failed(_): failed++;
 				}
 			} else {
 				switch Posts.updateWithoutPermissionCheck(known, {title: row.title, content: row.text}) {
 					case Updated(_): updated++;
-					case Refused | Failed: failed++;
+					case Refused(_) | Failed: failed++;
 				}
 			}
 		}
@@ -500,6 +500,15 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
     nested = f"<p>[<p>inside</p>] in {outer};[none] in {outer};[none] in {outer};[none] in {outer};</p>\n"
     same(ask(None, f"rendered/{outer}", method="GET"), {"content": nested}, "a recipe that shows others and itself")
 
+    # Ten recipes that each show all ten: the first one shows its nine others, and those show none. Without a limit that is
+    # almost a million renderings; the shortcode stops at the fourth level (MU_PLUGIN), for the copy without the limit.
+    ten = [create(title=f"One of ten, {number}", status="publish") for number in range(10)]
+    everyone = "".join(f'[recipe id="{post}"]' for post in ten)
+    for post in ten:
+        same(rest(base_url, "POST", f"{core}/{post}", admin, {"content": everyone})[0], 200, "writing ten shortcodes")
+    shown = ask(None, f"rendered/{ten[0]}", method="GET")["content"]
+    same((len(re.findall(r"\] in \d+;", shown)), "too deep" in shown), (10 + 9 * 10, False), "the recipes shown in one of ten that show each other")
+
     # The settings page prints the content as HTML through wp_kses_post, whoever wrote it, and the title as text.
     create(title="Shelf <b>open</b>", status="publish", content=EMBED)
 
@@ -526,8 +535,13 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
         ("edit_post", CONTENT, r'\\current_user_can\("edit_post", \$postId\)', "true", visitor(locked, by_locked, "stored"), ["<p>the secret</p>"]),
         ("the password", CONTENT, r"\\post_password_required\(\$postId\)", "false", visitor(locked, by_locked, "rendered"), ["some"]),
         (
+            # The second of its four recipes, then rendered once more in it.
             "a post inside itself", CONTENT, r"PhpPostContent::\$rendering->indexOf\(\$postId\) !== -1", "false",
-            lambda: "too deep" in ask(None, f"rendered/{outer}", method="GET")["content"], True,
+            lambda: ask(None, f"rendered/{outer}", method="GET")["content"].count(f" in {outer};"), 8,
+        ),
+        (
+            "the limit on posts in each other", CONTENT, r"PhpPostContent::\$rendering->length >= 2", "false",
+            lambda: "too deep" in ask(None, f"rendered/{ten[0]}", method="GET")["content"], True,
         ),
         (
             "the outer post", CONTENT, r'\$GLOBALS\["post"\] = \$outer;', "",

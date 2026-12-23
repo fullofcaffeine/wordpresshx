@@ -157,7 +157,7 @@ final class Tasks {
 \t\t}
 \t\treturn switch Posts.update(form.task, {meta: {due: form.due, notify: form.notify}}) {
 \t\t\tcase Updated(task): {type: Success, message: '${task.title} is due ${task.meta.due}.'};
-\t\t\tcase Refused: {type: Error, message: 'You may not change ${form.task.title}.'};
+\t\t\tcase Refused(_): {type: Error, message: 'You may not change ${form.task.title}.'};
 \t\t\tcase Failed: {type: Error, message: '${form.task.title} could not be saved.'};
 \t\t};
 \t}
@@ -165,7 +165,7 @@ final class Tasks {
 \tpublic static function clear(form:ClearDate):ActionResult {
 \t\treturn switch Posts.update(form.task, {meta: {due: ""}}) {
 \t\t\tcase Updated(_): {type: Success, message: '${form.task.title} was due ${form.task.meta.due}.'};
-\t\t\tcase Refused | Failed: {type: Error, message: '${form.task.title} was not changed.'};
+\t\t\tcase Refused(_) | Failed: {type: Error, message: '${form.task.title} was not changed.'};
 \t\t};
 \t}
 }

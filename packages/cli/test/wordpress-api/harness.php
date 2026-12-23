@@ -479,7 +479,7 @@ function wordpresshx_post($id)
         case 58:
             return new WP_Post(58, 'api_test_task', 'publish', 'Fifty-eight', 'fifty-eight');
         default:
-            return null;
+            return 70 <= $id && 80 > $id ? new WP_Post($id, 'api_test_task', 'publish', 'One of ten', 'ten') : null;
     }
 }
 
@@ -620,8 +620,23 @@ function apply_filters($hook_name, $value)
     if (54 === $GLOBALS['post']->ID) {
         throw new RuntimeException('a block failed');
     }
+    if (70 <= $GLOBALS['post']->ID && 80 > $GLOBALS['post']->ID) {
+        // Each of ten posts shows all ten. Without the limit, that is almost a million renderings.
+        if (++$GLOBALS['wordpresshx_renderings'] > 1000) {
+            fwrite(STDERR, "posts that show each other were rendered more than 1000 times\n");
+            exit(3);
+        }
+        return implode(' ', array_map(static fn(int $id): string => 'null' === apitest_nested($id) ? '-' : (string) $id, range(70, 79)));
+    }
     // A filter can return anything.
     return 53 === $GLOBALS['post']->ID ? 5 : '<p>' . $value . '</p>';
+}
+
+$GLOBALS['wordpresshx_renderings'] = 0;
+
+function wordpresshx_renderings(): int
+{
+    return $GLOBALS['wordpresshx_renderings'];
 }
 
 function get_post_type_object($post_type)

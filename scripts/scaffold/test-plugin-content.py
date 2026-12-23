@@ -296,6 +296,7 @@ TASK_WRITES_SOURCE = """package task.board;
 import wordpresshx.api.Post;
 import wordpresshx.api.PostCreate;
 import wordpresshx.api.PostOf;
+import wordpresshx.api.PostRefusal;
 import wordpresshx.api.PostRemoval;
 import wordpresshx.api.PostStatus;
 import wordpresshx.api.PostUpdate;
@@ -403,7 +404,7 @@ final class TaskWrites {
 \t\tif (id == 0) {
 \t\t\treturn switch Posts.create(Page, {title: body.title, content: body.content, status: status(body)}) {
 \t\t\t\tcase Created(page): core("created", page);
-\t\t\t\tcase Refused: nothing("refused");
+\t\t\t\tcase Refused(reason): nothing("refused", reason);
 \t\t\t\tcase Failed(_): nothing("failed");
 \t\t\t};
 \t\t}
@@ -411,7 +412,7 @@ final class TaskWrites {
 \t\treturn if (page == null) null; else if (body.act == "delete") removed(Posts.deletePermanently(page)); else
 \t\t\tswitch Posts.update(page, {title: body.title, status: status(body)}) {
 \t\t\t\tcase Updated(saved): core("updated", saved);
-\t\t\t\tcase Refused: nothing("refused");
+\t\t\t\tcase Refused(reason): nothing("refused", reason);
 \t\t\t\tcase Failed: nothing("failed");
 \t\t\t};
 \t}
@@ -434,7 +435,7 @@ final class TaskWrites {
 \tstatic function created(written:PostCreate<PostOf<Task>>):TaskWritten {
 \t\treturn switch written {
 \t\t\tcase Created(task): answer("created", task);
-\t\t\tcase Refused: nothing("refused");
+\t\t\tcase Refused(reason): nothing("refused", reason);
 \t\t\tcase Failed(null): nothing("failed");
 \t\t\tcase Failed(task): answer("failed", task);
 \t\t};
@@ -443,17 +444,17 @@ final class TaskWrites {
 \tstatic function updated(written:PostUpdate<PostOf<Task>>):TaskWritten {
 \t\treturn switch written {
 \t\t\tcase Updated(task): answer("updated", task);
-\t\t\tcase Refused: nothing("refused");
+\t\t\tcase Refused(reason): nothing("refused", reason);
 \t\t\tcase Failed: nothing("failed");
 \t\t};
 \t}
 
 \tstatic function removed(written:PostRemoval):TaskWritten {
-\t\treturn nothing(switch written {
-\t\t\tcase Removed: "removed";
-\t\t\tcase Refused: "refused";
-\t\t\tcase Failed: "failed";
-\t\t});
+\t\treturn switch written {
+\t\t\tcase Removed: nothing("removed");
+\t\t\tcase Refused(reason): nothing("refused", reason);
+\t\t\tcase Failed: nothing("failed");
+\t\t};
 \t}
 
 \tstatic function answer(result:String, task:PostOf<Task>):TaskWritten {
@@ -487,7 +488,7 @@ final class TaskWrites {
 \t\t};
 \t}
 
-\tstatic function nothing(result:String):TaskWritten {
+\tstatic function nothing(result:String, ?reason:PostRefusal):TaskWritten {
 \t\treturn {
 \t\t\tresult: result,
 \t\t\tid: 0,
@@ -498,7 +499,7 @@ final class TaskWrites {
 \t\t\tdone: false,
 \t\t\testimate: 0,
 \t\t\tcleanings: cleanings,
-\t\t\tnote: ""
+\t\t\tnote: reason == null ? "" : Std.string(reason)
 \t\t};
 \t}
 }
@@ -1315,7 +1316,7 @@ REFUSED_WRITES = (
     ),
     (
         "no assign_terms of the taxonomy",
-        (WRITES, r'!PhpTypedWrites::mayAll\(\\get_object_vars\(\$taxonomy\), "assign_terms"\)', "false"),
+        (WRITES, r'PhpTypedWrites::mayAll\(\\get_object_vars\(\$taxonomy\), "assign_terms"\)', "true"),
         (
             ("administrator", TASK + "/{task}", {"title": "Sorted", "topics": ""}, "own-capabilities"),
             ("editor", TASK + "/{task}", {"labels": ""}, "own-capabilities"),
@@ -1323,7 +1324,7 @@ REFUSED_WRITES = (
     ),
     (
         "no assign_term for one of the terms",
-        (WRITES, r'!\\current_user_can\("assign_term", \$id\)', "false"),
+        (WRITES, r'!\\current_user_can\("assign_term", \$term->id\)', "false"),
         (
             ("administrator", TASK + "/{task}", {"title": "Sorted", "topics": "reports quarterly"}, "one-term"),
             ("administrator", TASK, {"title": "Sorted", "topics": "reports quarterly"}, "one-term"),
@@ -1369,7 +1370,7 @@ REFUSED_WRITES = (
     ),
     (
         "no delete_post",
-        (WRITES, r'\\current_user_can\("delete_post", \$postId\)', "true"),
+        (WRITES, r'!\\current_user_can\("delete_post", \$postId\)', "false"),
         (
             ("writer", TASK + "/{first}", {"act": "trash"}, ""),
             ("writer", TASK + "/{second}", {"act": "delete"}, ""),
@@ -1377,7 +1378,7 @@ REFUSED_WRITES = (
     ),
     (
         "no trash on the site",
-        (WRITES, r"!\\boolval\(\\EMPTY_TRASH_DAYS\) \|\| ", ""),
+        (WRITES, r"!\\boolval\(\\EMPTY_TRASH_DAYS\)", "false"),
         # WordPress would delete the task for good.
         (("administrator", TASK + "/{task}", {"act": "trash"}, "no-trash"),),
     ),
@@ -1399,13 +1400,13 @@ REFUSED_WRITES = (
     ),
     (
         "a term that does not exist",
-        (WRITES, r"if \(\$term === null\) \{\s*return null;", "if ($term === null) { continue;"),
+        (WRITES, r"if \(\$term === null\) \{\s*return PostRefusal::NoSuchTerm\([^;]*;", "if ($term === null) { continue;"),
         (("administrator", TASK + "/{draft}", {"title": "Sorted", "topics": "reports nowhere"}, ""),),
     ),
     (
         "a scheduled post without a date",
-        # WordPress would publish it at once. In both functions.
-        (WRITES, r"!PhpTypedWrites::writable\(\$status\) \|\| ", ""),
+        # WordPress would publish it at once.
+        (WRITES, r"PhpTypedWrites::writable\(\$status\)", "true"),
         (
             ("administrator", TASK, {"title": "Later", "status": "future"}, ""),
             ("administrator", TASK + "/{draft}/unchecked", {"status": "future"}, ""),
@@ -1415,6 +1416,17 @@ REFUSED_WRITES = (
 # What the copy answers for a write that it starts and does not finish, by the title or the act: the new post is there and
 # the field is not, or the task is gone where the trash was asked for.
 HALF = {("no edit_published_posts, for one that becomes published, with meta", TASK), ("no capability for a field of a new post", TASK), ("no trash on the site", TASK + "/{task}")}
+
+
+# Why each is refused: a missing right, or what the write itself has wrong. A checked write says "not allowed" of a post that
+# is not there, too; the others below run for nobody.
+REASONS = {
+    "no trash on the site": "NoTrash",
+    "another post type": "NoSuchPost",
+    "in the trash": "NoSuchPost",
+    "a term that does not exist": "NoSuchTerm(nowhere)",
+    "a scheduled post without a date": "WrongStatus",
+}
 
 
 def expected_without(name: str, where: str, body: dict[str, object]) -> str:
@@ -1559,14 +1571,23 @@ def check_writes(site, users: dict[str, dict[str, object]], plugin: Path, scratc
 
     before = content()
     for name, _check, writes in REFUSED_WRITES:
-        require(answers(writes) == ["refused"] * len(writes), f"{name}: the writes answered {answers(writes)}")
+        refused = [ask(user and users[user], where.format(**posts), body, lane) for user, where, body, lane in writes]
+        got = [(answer["result"], answer["note"]) for answer in refused]
+        require(got == [("refused", REASONS.get(name, "NotAllowed"))] * len(writes), f"{name}: the writes answered {got}")
+    # Which terms exist is only for a user who may set them, and the slug in the answer has none of the HTML that a request had.
+    for user, topics, reason in (
+        ("subscriber", "nowhere", "NotAllowed"),
+        (None, "reports", "NotAllowed"),
+        ("administrator", "<script>alert(1)</script>&\"'", "NoSuchTerm(alert1)"),
+    ):
+        expect(ask(user and users[user], f"{TASK}/{posts['task']}", {"topics": topics}), result="refused", note=reason)
     require(content() == before, "a refused write changed something")
 
     def without(file: str, check: str, weaker: str, times: int, use) -> object:
         return content_reads.without(site, plugin, scratch, file, check, weaker, times, use)
 
     for name, (file, check, weaker), writes in REFUSED_WRITES:
-        through = without(file, check, weaker, 2 if "writable" in check else 1, lambda: answers(writes))
+        through = without(file, check, weaker, 1, lambda: answers(writes))
         wanted = [expected_without(name, where, body) for _user, where, body, _lane in writes]
         require(through == wanted, f"without the check for {name}, the writes answered {through}, not {wanted}")
 

@@ -6,7 +6,7 @@ package wordpresshx.api;
 	```haxe
 	return switch Posts.create(Task, {title: form.title, meta: {due: form.due}}) {
 		case Created(task): {type: Success, message: '${task.title} is on the board.'};
-		case Refused: {type: Error, message: "You may not add this task."};
+		case Refused(_): {type: Error, message: "You may not add this task."};
 		case Failed(null): {type: Error, message: "The task could not be saved."};
 		case Failed(task): {type: Error, message: '${task.title} was added without its date.'};
 	}
@@ -17,12 +17,11 @@ enum PostCreate<P> {
 	Created(post:P);
 
 	/**
-		Nothing was created: the user may not create such a post, publish it,
-		give it one of the terms or write one of the post meta fields; there
-		is no such term; the status is `Future`; or the post type is not
-		registered (before `init`, or while the plugin is uninstalled).
+		Nothing was created. `reason` says why: the user may not create such a
+		post (`NotAllowed`), or a value given cannot be used, such as the slug
+		of a term that does not exist (`NoSuchTerm`).
 	**/
-	Refused;
+	Refused(reason:PostRefusal);
 
 	/**
 		WordPress did not store everything. `post` is null when there is no

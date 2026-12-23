@@ -128,6 +128,17 @@ TWICE_MACRO = (
     "}\n"
 )
 CHECK_REFERENCE = "https://github.com/fullofcaffeine/wordpresshx/blob/main/packages/cli/README.md#"
+OLD_REFUSAL = SITE_HEADER.replace("final class", "import wordpresshx.api.Posts;\n\nfinal class").replace("WordPress;\n\nimport", "WordPress;\nimport") + (
+    "\tpublic static final definition = WordPress.plugin();\n"
+    "\n"
+    "\tpublic static function trash(id:Int):Bool {\n"
+    "\t\treturn switch Posts.trash(Posts.get(id)) {\n"
+    "\t\t\tcase Removed: true;\n"
+    "\t\t\tcase Refused | Failed: false;\n"
+    "\t\t}\n"
+    "\t}\n"
+    "}\n"
+)
 PARSE_ERROR = SITE_HEADER + (
     "\tpublic static final definition = WordPress.plugin();\n"
     "\n"
@@ -405,6 +416,22 @@ class Checks:
 
     def run(self) -> None:
         site = "src/pos/check/Site.hx"
+        # Line 12 is "\t\t\tcase Refused | Failed: false;". Haxe's own error does not say how a refusal is written now.
+        new_form = "Write `Refused(_)` instead of `Refused`, such as `case Refused(_):`, or `Refused(reason)` to read why the write was refused."
+        self.case(
+            "a refusal without its reason",
+            self.plugin,
+            site,
+            OLD_REFUSAL,
+            {"path": site, "origin": "project", "line": 12, "column": 9, "endLine": 12, "endColumn": 16},
+            [
+                f"{site}:12:9: wphx WPHX2002 [{STAGE}]: (reason : wordpresshx.api.PostRefusal) -> wordpresshx.api.PostRemoval should be "
+                "wordpresshx.api.PostRemoval",
+                f"{site}:10:17: Invalid match: Not enough patterns",
+                "  fix: " + new_form,
+            ],
+            expected_remediations=[new_form],
+        )
         # Line 9 is "\t\treturn Std.parseInt(42);": 42 takes columns 23 and 24.
         self.case(
             "a type error in a project file",

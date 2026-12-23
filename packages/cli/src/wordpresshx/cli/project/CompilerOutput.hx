@@ -42,6 +42,18 @@ class CompilerOutput {
 		return StringTools.replace(text, context.bootstrap.root + "/", "");
 	}
 
+	/**
+		What to do about the errors of `text`. `Refused` of `Posts` was a case
+		without a value until it got its reason, and Haxe's own error for the
+		old form names two types and not the new form.
+	**/
+	public static function fix(text:String):String {
+		if (text.indexOf("(reason : wordpresshx.api.PostRefusal) -> ") >= 0) {
+			return "Write `Refused(_)` instead of `Refused`, such as `case Refused(_):`, or `Refused(reason)` to read why the write was refused.";
+		}
+		return "Fix the reported Haxe source error and rerun the command.";
+	}
+
 	public static function root(path:String, token:String, origin:SourceOrigin):NamedRoot {
 		return MachinePaths.root(path, token, origin);
 	}

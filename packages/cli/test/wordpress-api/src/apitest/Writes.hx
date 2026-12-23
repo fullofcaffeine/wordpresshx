@@ -52,7 +52,7 @@ final class Writes {
 		switch Posts.updateWithoutPermissionCheck(linked, {meta: {url: "x"}}) {
 			case Updated(_):
 				Sys.println("not registered: updated");
-			case Refused:
+			case Refused(_):
 				Sys.println("not registered: refused");
 			case Failed:
 				Sys.println("not registered: failed");
@@ -83,7 +83,7 @@ final class Writes {
 					Std.string(post.meta.estimate),
 					Std.string(post.meta.pinned)
 				].join("|");
-			case Refused: "refused";
+			case Refused(_): "refused";
 			case Failed: "failed";
 		});
 	}

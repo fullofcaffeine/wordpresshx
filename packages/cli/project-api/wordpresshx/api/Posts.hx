@@ -273,9 +273,10 @@ final class Posts {
 
 		It is null when the current user may not read the post, when the post
 		has a password that the visitor has not given, and when the post is
-		gone or in the trash. It is also null inside the rendering of the same
-		post, such as for a block in its content that shows the content of
-		posts, which would never end.
+		gone or in the trash. Where a block in the content of a post shows the
+		content of other posts, those are rendered too, but a block in one of
+		them gets null for every post, and a post gets null inside itself:
+		posts that show each other would otherwise never end.
 
 		In a loader's record, write
 		`Posts.renderedContent(recipe) ?? Posts.noContent()`, or leave such a
@@ -310,7 +311,7 @@ final class Posts {
 			meta: {due: form.due}
 		}) {
 			case Created(task): // task.id, task.link
-			case Refused: // the user may not; nothing was created
+			case Refused(_): // the user may not; nothing was created
 			case Failed(task): // not everything is stored; null when there is no post
 		}
 		```
@@ -351,7 +352,7 @@ final class Posts {
 		```haxe
 		switch Posts.update(task, {status: Publish, meta: {due: form.due, done: false}}) {
 			case Updated(saved): // saved.meta.due: the date as it is stored
-			case Refused: // the user may not; nothing was changed
+			case Refused(_): // the user may not; nothing was changed
 			case Failed: // WordPress did not store it
 		}
 		```
@@ -404,9 +405,10 @@ final class Posts {
 		a post or a value that a request names, unless the request was
 		checked.
 
-		`Refused` here means that the post is gone, in the trash or of
-		another type, that its post type is not registered, that a term does
-		not exist, or that the status is `Future`.
+		`Refused(reason)` here says that the post is gone, in the trash or of
+		another type (`NoSuchPost`), that its post type is not registered
+		(`NotRegistered`), or that a value given cannot be used, such as a
+		term that does not exist (`NoSuchTerm`): see `PostRefusal`.
 
 		WordPress still filters HTML as for the current user. A save of the
 		title alone also passes the stored content through that filter, so
@@ -423,7 +425,7 @@ final class Posts {
 		```haxe
 		switch Posts.trash(form.task) {
 			case Removed: // it is in the trash
-			case Refused: // the user may not, or this site has no trash; nothing was changed
+			case Refused(_): // the user may not, or this site has no trash; nothing was changed
 			case Failed: // WordPress kept it
 		}
 		```
