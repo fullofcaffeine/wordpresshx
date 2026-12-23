@@ -27,8 +27,8 @@ typedef PostFailure = {
 		- `wordpresshx_changed`: the status, the slug or another field of the
 		  post is not the one given, because of a filter; from
 		  `Posts.restore`, a filter kept the post in the trash;
-		- `wordpresshx_gone`: other code trashed, deleted or changed the type
-		  of the post meanwhile;
+		- `wordpresshx_gone`: other code trashed or deleted the post
+		  meanwhile, or gave it a status or type that `Posts` does not know;
 		- `wordpresshx_unknown`: an error without a code.
 
 		It is safe to print: whatever the error had, only lowercase letters,

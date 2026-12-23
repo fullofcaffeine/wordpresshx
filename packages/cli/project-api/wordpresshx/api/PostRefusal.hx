@@ -53,7 +53,7 @@ enum PostRefusal {
 	/** The text of the `date` is no date and time in the form that `PostDate` takes, or an empty one. */
 	InvalidDate;
 
-	/** The status is `Future`, which needs a `date` in the same write. */
+	/** The status becomes `Future`, which needs a `date` in the same write. */
 	MissingDate;
 
 	/** The status is, or stays, `Future`, and the `date` given is not a minute or more ahead: WordPress would publish the post at once. */

@@ -345,9 +345,11 @@ final class Posts {
 		stores no script, and a meta field has its `sanitize` method, or is
 		text that must be escaped where it is printed. Shortcodes and blocks
 		stay in `content` and run when it is shown, so give a visitor's
-		content a status that waits for a reader, such as `Pending`. A visitor
-		must never choose the status, the author, the date, the terms, or
-		which post is changed.
+		content a status that waits for a reader, such as `Pending`. The
+		filter follows the user of the request: in an administrator's request
+		WordPress keeps the scripts of a visitor's text. A visitor must never
+		choose anything else, such as the status, the author, the date, the
+		terms, the featured image, or which post is changed.
 
 		`find` and `list` give code without a user only published posts. An
 		import that runs again finds the drafts that it created with
@@ -427,7 +429,7 @@ final class Posts {
 		raises. The caller decides who may cause the write. A visitor's text
 		can become the title, the content or a meta field, as for
 		`createWithoutPermissionCheck`. A visitor must never choose which post
-		it is, its status, its author, its date or its terms.
+		it is, or any other field.
 
 		`Refused(reason)` here says that the post is gone, in the trash or of
 		another type (`NoSuchPost`), that its post type is not registered

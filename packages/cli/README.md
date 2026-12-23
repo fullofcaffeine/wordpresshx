@@ -7727,7 +7727,7 @@ return switch Posts.update(task, {terms: {taxonomy: Topic, slugs: [form.topic]}}
 | `NoSuchPost` | only from a function that ends in `WithoutPermissionCheck`: the post is gone, in the trash or of another type |
 | `WrongStatus` | the status is a text that no `PostStatus` names, as decoded JSON can hold |
 | `InvalidDate` | the text of the `date` is no date and time, such as a typing mistake or an empty field |
-| `MissingDate` | the status is `Future` and the write has no `date` |
+| `MissingDate` | the status becomes `Future` and the write has no `date` |
 | `DatePassed` | the status is `Future` and the date is not a minute or more ahead |
 | `DateAhead` | the status is `Publish` and the date is still to come, also the date that the post has already |
 | `WrongAuthor` | there is no such user or, where the user's rights are asked, one who may not edit posts of this type |
@@ -7755,11 +7755,11 @@ the post, or the one that another plugin's error has. Where WordPress reports no
 | `wordpresshx_terms` | the post does not have all the terms |
 | `wordpresshx_meta` | a meta field does not hold the value, or another plugin refused it for this very post |
 | `wordpresshx_changed` | the status, the slug or another field of the post is not the one given, because of a filter; from `Posts.restore`, a filter kept the post in the trash |
-| `wordpresshx_gone` | other code trashed or deleted the post meanwhile |
+| `wordpresshx_gone` | other code trashed or deleted the post meanwhile, or gave it a status or type that `Posts` does not know |
 | `wordpresshx_unknown` | an error without a code |
 
 The code is safe to print: whatever another plugin wrote into its error, only lowercase
-letters, digits, `_` and `-` are left (`sanitize_key`). It is for a log or for somebody
+letters, digits, `_` and `-` are left (`sanitize_key`, whose filter a broken plugin can misuse for all of WordPress). It is for a log or for somebody
 who looks after the site, not advice for a visitor, and it can name another plugin. The
 error's message is left out, because it can hold HTML or a query of the database.
 
@@ -7819,8 +7819,11 @@ three of code without a user, so no script is stored, and a meta field goes thro
 its own `sanitize` method, or is plain text that server HXX escapes. The filter keeps
 shortcodes and blocks, which run when the content is shown, so let somebody read a
 visitor's `content` before you publish it, or keep the message in a `meta` field. A visitor must never
-choose the status, the author, the date, the terms, or which post is changed:
-your code decides those.
+choose the status, the author, the date, the terms, the slug, the parent, the featured image, or which
+post is changed, nor a meta field that your code trusts, such as `imported`:
+your code decides those. The filter follows the user of the request, not the author of the text: when an
+administrator's click stores a visitor's message, WordPress keeps its scripts, so store
+the message in the visitor's own request, and only change its status later.
 
 `Posts.find` and `Posts.list` give code without a user only published posts. To find
 the drafts that an earlier run created, use
