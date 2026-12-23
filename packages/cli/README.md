@@ -3301,7 +3301,8 @@ final class Site {
   edit and save their fields, with Undo and Redo, and one keeps state of its
   own (`useState`) while the panel renders again; one hour more than
   2147483647 writes nothing; a user who may not write the effort gets no
-  control of it; and axe finds no serious or critical violation.
+  control of it; the Tab key reaches every control in order, with a visible
+  focus; and axe finds no fault in the panels.
 
   Limits:
   - The panel starts closed for each user, and no option opens it.
@@ -4622,7 +4623,7 @@ package recipe.cards.markup;
 final class LatestRecipesList {
     public static function render(block:LatestRecipes, posts:Array<Post>):ServerMarkup {
         return <section class="latest-recipes">
-            <h3 class="latest-recipes__title">{tr("Latest recipes")}</h3>
+            <h2 class="latest-recipes__title">{tr("Latest recipes")}</h2>
             <if {posts.length == 0}>
                 <p class="latest-recipes__empty">{tr("No recipes yet.")}</p>
             <else>
@@ -7865,7 +7866,7 @@ In WordPress 7.0 `test-theme.py`:
   [Translations in a theme](#translations-in-a-theme) describes;
 - runs axe-core 4.10.2 in Chromium on the front page, with its pagination,
   menu and logo, and a post, with its featured image, comments and comment
-  form, at 1280 and 390 pixels: no serious or critical WCAG 2 A/AA violation, the skip link
+  form, at 1280 and 390 pixels: no finding, the skip link
   on the first Tab, no sideways overflow, and the landmarks in the order
   header, main, footer;
 - replaces the theme, as the upload screen's "Replace installed with

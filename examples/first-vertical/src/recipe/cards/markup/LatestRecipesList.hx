@@ -9,7 +9,7 @@ package recipe.cards.markup;
 final class LatestRecipesList {
 	public static function render(block:LatestRecipes, posts:Array<Post>):ServerMarkup {
 		return <section class="latest-recipes">
-			<h3 class="latest-recipes__title">{tr("Latest recipes")}</h3>
+			<h2 class="latest-recipes__title">{tr("Latest recipes")}</h2>
 			<if {posts.length == 0}>
 				<p class="latest-recipes__empty">{tr("No recipes yet.")}</p>
 			<else>

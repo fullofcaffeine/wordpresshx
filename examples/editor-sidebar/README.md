@@ -107,8 +107,9 @@ lists every check. For this example it:
    "Todo Studio readiness" entry with the keyboard, and sees the sidebar with
    "TODOSTUDIO / EDITOR CHECK"; tabs into it; turns "Require editorial review"
    on with Space and off with a click; sees the pace change from CALM to
-   FOCUSED after "Cycle publishing priority"; finds no serious or critical
-   axe (WCAG 2 A and AA) problems; closes the sidebar with its toolbar button
+   FOCUSED after "Change pace"; reaches both controls with Tab, each with a
+   visible focus; finds nothing with axe in the sidebar (WCAG 2.2 A and AA,
+   see `docs/testing-strategy.md`); closes the sidebar with its toolbar button
    and finds the focus back on that button; removes the sidebar with
    `wp.plugins.unregisterPlugin`; opens a draft page and finds no "Todo Studio
    readiness" entry; logs in as an administrator whose language is German and

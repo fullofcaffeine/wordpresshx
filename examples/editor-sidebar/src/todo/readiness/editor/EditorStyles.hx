@@ -23,8 +23,8 @@ class EditorStyles {
 .wphx-readiness__priority > span { display: block; color: var(--cool); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
 .wphx-readiness__priority > strong { display: block; margin: 8px 0 14px; font-family: Georgia, serif; font-size: 25px; }
 .wphx-readiness .wphx-readiness__priority .components-button { background: var(--ink); color: var(--paper); box-shadow: inset 0 0 0 1px var(--paper); }
-.wphx-readiness .wphx-readiness__priority .components-button:hover,
-.wphx-readiness .wphx-readiness__priority .components-button:focus { background: var(--ink); color: var(--paper); }
+.wphx-readiness .wphx-readiness__priority .components-button:hover { background: var(--ink); color: var(--paper); box-shadow: inset 0 0 0 1px var(--paper); }
+.wphx-readiness .wphx-readiness__priority .components-button:focus { background: var(--ink); color: var(--paper); box-shadow: 0 0 0 3px var(--paper); }
 .wphx-readiness__footer { display: flex; justify-content: space-between; padding: 12px 16px; border-top: 1px solid var(--ink); font-size: 9px; letter-spacing: .08em; }
 .wphx-readiness[data-state="review"] .wphx-readiness__header { box-shadow: inset 5px 0 0 var(--signal); }
 @media (prefers-reduced-motion: no-preference) {

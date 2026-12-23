@@ -43,8 +43,8 @@ with expected values written by hand:
   own controls show, edit and save the room and the effort as undo levels,
   the room's control keeps state of its own (a hook) while the panel renders
   again, the effort's control cannot write one hour more than 2147483647,
-  and an editor sees no effort control; and axe finds no serious or critical
-  violation;
+  and an editor sees no effort control; and axe finds no fault in
+  the panels, whose controls the Tab key reaches in order;
 - what WordPress stored after the editor run: through get_post_meta, the
   stored rows and the REST API; and that each save answered 200 and sent
   every meta value of the task that the REST API read;
@@ -145,7 +145,8 @@ def run_editor(site: Site, scratch: Path, adopted: int, largest: int) -> dict[st
     tooling = scratch / "tooling"
     tooling.mkdir()
     script = "plugin-meta-panel-playwright.mjs"
-    shutil.copyfile(SCRIPT_DIRECTORY / script, tooling / script)
+    for source in (SCRIPT_DIRECTORY / script, ROOT / "scripts/testing/accessibility.mjs"):
+        shutil.copyfile(source, tooling / source.name)
     result = subprocess.run(
         [
             "docker", "run", "--rm", "--network", f"{site.project}_default", "--ipc=host",

@@ -30,8 +30,5 @@ msgstr "Redaktionelle Prüfung verlangen"
 msgid "Current pace"
 msgstr "Aktuelles Tempo"
 
-msgid "Cycle publishing priority"
-msgstr "Veröffentlichungspriorität wechseln"
-
 msgid "Change pace"
 msgstr "Tempo <b>&</b> Takt ändern"

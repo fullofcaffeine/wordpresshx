@@ -12,7 +12,7 @@ final class RecipeEditor {
 				placeholder={tr("Dish name")}
 				value={attributes.dish}
 			/>
-			<p className="recipe-card-editor__time">{trn(attributes.minutes, 'Ready in ${attributes.minutes} minute', 'Ready in ${attributes.minutes} minutes')}</p>
+			<p ariaLive="polite" className="recipe-card-editor__time">{trn(attributes.minutes, 'Ready in ${attributes.minutes} minute', 'Ready in ${attributes.minutes} minutes')}</p>
 			<Button className="recipe-card-editor__longer" onClick={_ -> EditAttributes.set(props, {minutes: attributes.minutes + 5})}>{tr("Add 5 minutes")}</Button>
 			<ToggleControl
 				checked={attributes.vegetarian}

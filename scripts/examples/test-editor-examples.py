@@ -138,7 +138,6 @@ SIDEBAR_MESSAGES = {
     (None, "Publish without an editorial handoff.", None),
     (None, "Require editorial review", None),
     (None, "Current pace", None),
-    (None, "Cycle publishing priority", None),
     (None, "Change pace", None),
 }
 SIDEBAR_GERMAN_PO = ROOT / "scripts/examples/todo-readiness-de_DE.po"
@@ -378,7 +377,8 @@ def check_script(site: Site, example: dict[str, object]) -> dict[str, object]:
 def run_playwright(site: Site, scratch: Path, script: str, arguments: list[str]) -> dict[str, object]:
     tooling = scratch / "playwright"
     tooling.mkdir(exist_ok=True)
-    (tooling / script).write_bytes((ROOT / "scripts/examples" / script).read_bytes())
+    for source in (ROOT / "scripts/examples" / script, ROOT / "scripts/testing/accessibility.mjs"):
+        shutil.copyfile(source, tooling / source.name)
     evidence = f"/work/tooling/{script}.json"
     result = subprocess.run(
         [
