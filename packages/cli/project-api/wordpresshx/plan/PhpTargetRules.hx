@@ -205,13 +205,26 @@ final class PhpTargetRules {
 	}
 
 	/**
-		The namespace a plugin or theme gets when its declaration names none:
+		The namespace a plugin gets when its declaration names none:
 		`namespaceOf` the words of its slug, so `recipe-cards` gets
 		`Recipe\Cards`, `2fa-tools` gets `P2fa\Tools` and `echo-press` gets
 		`Echo_\Press`.
 	**/
 	public static function defaultNamespace(slug:String):String {
 		return namespaceOf(slug.split("-"));
+	}
+
+	/**
+		The namespace a theme gets when its declaration names none: a
+		plugin's, with `_Theme` after the last word, so `quiet-press` gets
+		`Quiet\Press_Theme` and `quiet-list` gets `Quiet\List_Theme`. A site
+		can run a plugin and a theme of one slug, and PHP has one class of a
+		name, so one would run the other's code (wordpresshx-fg9p). A slug
+		has no `_`, so no plugin gets this name from its slug, as
+		`quiet-press-theme` would get `Quiet\Press\Theme`.
+	**/
+	public static function defaultThemeNamespace(slug:String):String {
+		return namespaceOf((slug + "_Theme").split("-"));
 	}
 
 	/**

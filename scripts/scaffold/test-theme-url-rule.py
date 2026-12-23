@@ -112,7 +112,7 @@ NOT_STRINGS = ["null", "false", "7", "1.5"]
 PHP = r"""<?php
 declare(strict_types=1);
 require $argv[1];
-$url = new ReflectionMethod('Quiet\Press\TemplateLocals', 'url');
+$url = new ReflectionMethod('Quiet\Press_Theme\TemplateLocals', 'url');
 foreach (file($argv[2], FILE_IGNORE_NEW_LINES) as $line) {
 	$value = (string) hex2bin(substr($line, 1));
 	$kept = $url->invoke(null, $value);

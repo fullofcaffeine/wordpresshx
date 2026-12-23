@@ -11,7 +11,7 @@
 defined( 'ABSPATH' ) || exit;
 
 /* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- server HXX escaped every value in this markup */
-echo \Quiet\Press\Markup\Hx_5_quiet_5_press_6_markup_10_SiteFooter::render( \Quiet\Press\TemplateLocals::footer() );
+echo \Quiet\Press_Theme\Markup\Hx_5_quiet_5_press_6_markup_10_SiteFooter::render( \Quiet\Press_Theme\TemplateLocals::footer() );
 wp_footer();
 ?>
 </body>

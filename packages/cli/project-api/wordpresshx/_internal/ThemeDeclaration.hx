@@ -123,7 +123,7 @@ class ThemeDeclaration {
 			"author" => "WordPressHx project",
 			"license" => "GPL-2.0-or-later",
 			"updateUri" => PluginPlanRules.NO_UPDATE_URI,
-			"namespace" => PhpTargetRules.defaultNamespace(slug)
+			"namespace" => PhpTargetRules.defaultThemeNamespace(slug)
 		];
 		var stylesheet:Null<String> = null;
 		var header:Null<ThemeRender> = null;
@@ -230,7 +230,7 @@ class ThemeDeclaration {
 					ThemeFields.menuField(entry.menu.location), entry.position);
 			}
 		}
-		WordPress.validate(values, position);
+		WordPress.validate(values, PhpTargetRules.defaultThemeNamespace(slug), position);
 		collected = {
 			slug: slug,
 			profile: profile,

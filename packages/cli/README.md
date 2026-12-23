@@ -232,10 +232,16 @@ gets `_` after it, because PHP 7.4 does not accept it in a namespace:
 `echo-press` gives `Echo_\Press` and `quiet-list` gives `Quiet\List_`. So do
 `match` and `readonly`, which reflaxe.php refuses in the markup namespace.
 The one-word slugs `self` and `parent` give `Self_` and `Parent_`, because
-PHP 7.4 refuses `Self` and `Parent` as a whole namespace. A theme gets its
-namespace by the same rule. To choose another, set `namespace` in
-`WordPress.plugin` or `WordPress.theme`; a namespace that breaks these rules
-is a compile error ([`WPHX7019`](#wphx7019)).
+PHP 7.4 refuses `Self` and `Parent` as a whole namespace. To choose another
+namespace, set `namespace` in `WordPress.plugin` or `WordPress.theme`; a
+namespace that breaks these rules is a compile error
+([`WPHX7019`](#wphx7019)).
+
+A theme's namespace has `_Theme` after the last word: the theme `quiet-press`
+gives `Quiet\Press_Theme`, and the plugin `quiet-press` `Quiet\Press`. A slug
+has no `_`, so a theme and a plugin that both keep their default namespace
+never share it. See
+[A plugin and a theme of one slug](#a-plugin-and-a-theme-of-one-slug).
 
 ```bash
 wphx build
@@ -7984,6 +7990,30 @@ are optional, as for a plugin. WordPress has read `Update URI` for themes
 since 6.1, and the default is `Update URI: false`. `style.css` also gets
 `License URI` for a license wphx knows (`GPL-2.0-or-later`, the default, and
 the other GPL versions and `MIT`) and `Tested up to: 7.0`.
+
+### A plugin and a theme of one slug
+
+A site can run a plugin and a theme with the same slug, such as a theme and
+its companion plugin. What wphx names after the slug is then different in the
+two, with one exception, the text domain:
+
+- **PHP classes and functions.** The default namespaces differ
+  (`Quiet\Press` and `Quiet\Press_Theme`), so each side runs its own copy of a
+  Haxe class that both have. **If you set `namespace` yourself, give the two
+  different ones.** wphx builds one project at a time and cannot see that
+  another one has the same namespace. PHP has one class of a name, so the
+  theme would then run the plugin's version of each class that both have: a
+  page can stop with "Call to undefined method", or show the result of the
+  other version's code.
+- **Translations are shared.** The text domain of both is the slug, and
+  WordPress loads one translation file for a text domain. When
+  `wp-content/languages/plugins/` has a file for it, WordPress does not read
+  the theme's in `wp-content/languages/themes/`, also while the plugin is not
+  active, and the theme shows its English texts. If both will be translated,
+  give them different slugs (`wordpresshx-opqj`).
+
+`scripts/scaffold/test-theme.py` runs such a pair in WordPress 7.0, with a
+class of one name and other functions on each side.
 
 ### Theme supports, menus and the logo
 

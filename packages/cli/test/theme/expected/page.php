@@ -17,7 +17,7 @@ get_header();
 while ( have_posts() ) :
 	the_post();
 	/* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- server HXX escaped every value in this markup */
-	echo \Quiet\Press\Markup\Hx_5_quiet_5_press_6_markup_8_PageView::render( \Quiet\Press\TemplateLocals::page() );
+	echo \Quiet\Press_Theme\Markup\Hx_5_quiet_5_press_6_markup_8_PageView::render( \Quiet\Press_Theme\TemplateLocals::page() );
 endwhile;
 ?>
 </main>
