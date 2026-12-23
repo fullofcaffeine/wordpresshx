@@ -16,6 +16,7 @@ import wordpresshx.cli.NodeGlobals;
 import wordpresshx.cli.closedjson.JsonParser;
 import wordpresshx.cli.closedjson.JsonReader;
 import wordpresshx.cli.closedjson.JsonValue;
+import wordpresshx.cli.project.LastEditorBundles.EditorBundle;
 import wordpresshx.cli.project.PluginBlockRender.PluginBlockAttribute;
 import wordpresshx.cli.project.PluginBlockRender.PluginBlockValue;
 import wordpresshx.plan.PluginPlan;
@@ -49,8 +50,11 @@ typedef PluginEditorCompilation = {
 	**/
 	final root:String;
 
-	/** Whether `discard` removes `root`; the session's directory stays until the session ends. */
-	final removable:Bool;
+	/**
+		The session whose directory `root` is, which keeps the last bundles;
+		null for a compile without a server, whose `root` `discard` removes.
+	**/
+	final session:Null<CompileServerSession>;
 
 	/** The entry point's source file, for diagnostics. */
 	final entryPath:Null<String>;
@@ -64,6 +68,12 @@ typedef PluginEditorCompilation = {
 
 	/** Whether the plugin has a view script: a block declares a `viewScript` function. */
 	final viewScript:Bool;
+}
+
+/** The editor files a build publishes, and which of its scripts it did not bundle again (LastEditorBundles). */
+typedef PluginEditorFiles = {
+	final files:Array<PluginEmittedFile>;
+	final reused:Array<String>;
 }
 
 /** One of the plugin's editor scripts: the compile's directory below the private root, the TSX entry, and the published files. */
@@ -180,6 +190,9 @@ class PluginEditorBuild {
 		editor script.
 	**/
 	static final WIDGETS_EDITOR_REFUSED = ["wp-editor"];
+
+	/** Where the bundler writes the list of the files it read and loaded, for LastEditorBundles; unset, it writes none. */
+	static inline final INPUT_LIST_VARIABLE = "WPHX_BUNDLE_INPUTS";
 
 	static final INTEGER = ~/^(?:0|-?[1-9][0-9]*)$/;
 	static final ERROR_LINE = ~/^([^:\s][^:]*\.hx):[0-9]+: (?:characters|lines) [0-9]+-[0-9]+ : /;
@@ -316,7 +329,7 @@ class PluginEditorBuild {
 			}
 			return {
 				root: root,
-				removable: removable,
+				session: server,
 				entryPath: entry,
 				blocks: blocks,
 				blockScript: plan.blocks.length > 0,
@@ -567,12 +580,13 @@ class PluginEditorBuild {
 		too. The editor extensions script's dependency file is published as
 		`@wordpress/scripts` wrote it; the plugin's PHP names its handle.
 	**/
-	public static function bundle(context:ProjectContext, compilation:PluginEditorCompilation):Array<PluginEmittedFile> {
+	public static function bundle(context:ProjectContext, compilation:PluginEditorCompilation):PluginEditorFiles {
 		final sdk = sdkRoot();
 		final admitted = admittedHandles(sdk);
+		final reused:Array<String> = [];
 		final files:Array<PluginEmittedFile> = [];
 		if (compilation.blockScript) {
-			final built = bundlePart(context, compilation, sdk, BLOCK_SCRIPT);
+			final built = bundlePart(context, compilation, sdk, BLOCK_SCRIPT, reused);
 			validateAsset(built.asset, admitted);
 			for (handle in assetHandles(built.asset)) {
 				if (WIDGETS_EDITOR_REFUSED.indexOf(handle) >= 0) {
@@ -600,13 +614,13 @@ class PluginEditorBuild {
 			files.push(new PluginEmittedFile(BlockAsset, "block-editor-asset", EDITOR_ASSET, published));
 		}
 		if (compilation.extensionsScript) {
-			final built = bundlePart(context, compilation, sdk, EXTENSIONS);
+			final built = bundlePart(context, compilation, sdk, EXTENSIONS, reused);
 			validateAsset(built.asset, admitted);
 			files.push(new PluginEmittedFile(BlockAsset, "editor-extensions-script", EXTENSIONS_SCRIPT, built.script));
 			files.push(new PluginEmittedFile(BlockAsset, "editor-extensions-asset", EXTENSIONS_ASSET, built.asset));
 		}
 		if (compilation.viewScript) {
-			final built = bundlePart(context, compilation, sdk, VIEW);
+			final built = bundlePart(context, compilation, sdk, VIEW, reused);
 			validateAsset(built.asset, admitted);
 			for (handle in assetHandles(built.asset)) {
 				if (VIEW_REFUSED.indexOf(handle) >= 0) {
@@ -623,7 +637,7 @@ class PluginEditorBuild {
 			files.push(new PluginEmittedFile(BlockAsset, "block-view-script", VIEW_SCRIPT, built.script));
 			files.push(new PluginEmittedFile(BlockAsset, "block-view-asset", VIEW_ASSET, published));
 		}
-		return files;
+		return {files: files, reused: reused};
 	}
 
 	/**
@@ -650,8 +664,14 @@ class PluginEditorBuild {
 		return text;
 	}
 
-	/** One script's `@wordpress/scripts` build: the bundle and its dependency file. */
-	static function bundlePart(context:ProjectContext, compilation:PluginEditorCompilation, sdk:String, part:PluginEditorScript):{script:String, asset:String} {
+	/**
+		One script's `@wordpress/scripts` build: the bundle and its dependency
+		file. In a compile server session, the last bundle when everything it
+		was made of is as it was (LastEditorBundles); its script is then added
+		to `reused`.
+	**/
+	static function bundlePart(context:ProjectContext, compilation:PluginEditorCompilation, sdk:String, part:PluginEditorScript,
+			reused:Array<String>):EditorBundle {
 		final tooling = Path.join(sdk, "packages/gutenberg/build-tooling");
 		final wpScripts = Path.join(tooling, "node_modules/@wordpress/scripts/bin/wp-scripts.js");
 		if (!Fs.existsSync(wpScripts)) {
@@ -662,6 +682,19 @@ class PluginEditorBuild {
 		Fs.writeFileSync(Path.join(tsxRoot, "package.json"), Fs.readFileSync(Path.join(tooling, "package.json")));
 		Fs.symlinkSync(Path.join(tooling, "node_modules"), Path.join(tsxRoot, "node_modules"), "dir");
 		final environment = bundlerEnvironment(Path.join(compilation.root, part.directory), tsxRoot);
+		final session = compilation.session;
+		final inputList = Path.join(compilation.root, part.directory, "bundle-inputs.json");
+		var key:Null<String> = null;
+		if (session != null) {
+			key = LastEditorBundles.key(tsxRoot, tooling);
+			final last = session.bundles.find(part.directory, key);
+			if (last != null) {
+				reused.push(part.script);
+				return last;
+			}
+			environment.set(INPUT_LIST_VARIABLE, inputList);
+		}
+		final startedAt = Date.now().getTime();
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(NodeGlobals.process().execPath, [
 			wpScripts,
 			"build",
@@ -684,10 +717,14 @@ class PluginEditorBuild {
 				["Rerun wphx build; report the transcript if the generated TSX does not bundle."], null, null, paths);
 		}
 		validateBundleInventory(bundleRoot, part.entry, compilation.entryPath);
-		return {
+		final bundle:EditorBundle = {
 			script: readText(Path.join(bundleRoot, part.entry + ".js"), part.entry + " bundle", "asset-build"),
 			asset: readText(Path.join(bundleRoot, part.entry + ".asset.php"), part.entry + " asset file", "asset-build")
 		};
+		if (session != null) {
+			session.bundles.keep(part.directory, key, bundle, inputList, startedAt);
+		}
+		return bundle;
 	}
 
 	/** The editor script's handle: `wphx-` and the plugin slug, then `-editor`. */
@@ -766,7 +803,7 @@ class PluginEditorBuild {
 	}
 
 	public static function discard(compilation:PluginEditorCompilation):Void {
-		if (compilation.removable) {
+		if (compilation.session == null) {
 			removeTree(compilation.root);
 		}
 	}

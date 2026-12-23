@@ -223,7 +223,8 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
         ("cli",),
     ),
     # measure-build-times.py, in the plugin-costs job, copies the example with it.
-    (("packages/cli/scripts/test-warm-editor.py",), ("editor-dev", "plugin-costs")),
+    # and so does test-dev-bundle-reuse.py, in the dev-saves lane.
+    (("packages/cli/scripts/test-warm-editor.py",), ("editor-dev", "dev-saves", "plugin-costs")),
     # The node-range job runs six of the dev checks on newer Node lines.
     (
         ("packages/cli/scripts/test-haxe-client.py", "packages/cli/scripts/test-dev-shutdown.py"),
@@ -237,7 +238,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
         ),
         ("dev-saves", "node-range"),
     ),
-    (("packages/cli/scripts/test-dev-comment-saves.py",), ("dev-saves",)),
+    (("packages/cli/scripts/test-dev-comment-saves.py", "packages/cli/scripts/test-dev-bundle-reuse.py"), ("dev-saves",)),
     (("packages/cli/scripts/test-dev-php-quality.py",), ("dev-php", "node-range")),
     (
         (
@@ -275,7 +276,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     ),
     # test-project-api.py also copies type-matches.php.
     (("scripts/wordpress-hooks/**",), ("examples", "scaffold")),
-    (("examples/first-vertical/**",), ("examples", "cli", "editor-dev", "node-range", "cross-platform", "plugin-costs")),
+    (("examples/first-vertical/**",), ("examples", "cli", "editor-dev", "dev-saves", "node-range", "cross-platform", "plugin-costs")),
     (("examples/editor-sidebar/**", "examples/todo-data-store-lab/**"), ("examples", "editor-dev")),
     # The Gutenberg package's checks.
     (("packages/gutenberg/scripts/package-source-correlation.py",), ("cli", "wordpress-runtime")),

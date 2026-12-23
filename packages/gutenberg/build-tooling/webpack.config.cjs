@@ -84,6 +84,41 @@ class MissingBuildPackageReport {
   }
 }
 
+// For wphx dev (LastEditorBundles.hx), which skips a bundle when nothing it is
+// made of changed: write to the file that WPHX_BUNDLE_INPUTS names a JSON list
+// of the files outside the bundled folder that webpack read, or looked for and
+// did not find, and of the files of the bundler and its packages that this
+// process loaded. The bundled folder is the working directory; wphx compares
+// all of it. Terser runs in worker processes, so its files are loaded here
+// too. No list, and so no reuse, when webpack listed another directory's
+// names, whose later files the list could not name.
+class WordPressHxBundleInputs {
+  constructor(listPath) {
+    this.listPath = listPath;
+  }
+
+  apply(compiler) {
+    compiler.hooks.done.tap("WordPressHxBundleInputs", ({ compilation }) => {
+      const source = process.cwd() + path.sep;
+      const packages = path.join(source, "node_modules") + path.sep;
+      const outside = (file) => !file.startsWith(source) || file.startsWith(packages);
+      if ([...compilation.contextDependencies].some(outside)) {
+        return;
+      }
+      createRequire(projectRequire.resolve("terser-webpack-plugin"))("terser");
+      const files = new Set([
+        ...compilation.fileDependencies,
+        ...compilation.missingDependencies,
+        ...Object.keys(require.cache),
+      ]);
+      require("node:fs").writeFileSync(
+        this.listPath,
+        JSON.stringify([...files].filter(outside))
+      );
+    });
+  }
+}
+
 function isBabelLoader(loader) {
   return (
     typeof loader === "string" &&
@@ -167,7 +202,7 @@ function normalizeEntryNames(entry) {
   return normalized;
 }
 
-function enableExternalizedReport(configuration) {
+function enableExternalizedReport(configuration, inputList) {
   const plugins = configuration.plugins || [];
   const matches = plugins.filter(
     (plugin) => plugin instanceof DependencyExtractionWebpackPlugin
@@ -196,6 +231,7 @@ function enableExternalizedReport(configuration) {
           : plugin
       ),
       new MissingBuildPackageReport(),
+      ...(inputList ? [new WordPressHxBundleInputs(inputList)] : []),
     ],
   };
   if (state.babelLoaders !== 1) {
@@ -207,5 +243,5 @@ function enableExternalizedReport(configuration) {
 }
 
 module.exports = Array.isArray(defaultConfiguration)
-  ? defaultConfiguration.map(enableExternalizedReport)
-  : enableExternalizedReport(defaultConfiguration);
+  ? defaultConfiguration.map((configuration) => enableExternalizedReport(configuration))
+  : enableExternalizedReport(defaultConfiguration, process.env.WPHX_BUNDLE_INPUTS);

@@ -52,6 +52,9 @@ All notable project changes will be recorded here once versioning policy is acce
 
 ### Changed
 
+- After a save that leaves a plugin's editor script as it was, such as a change
+  of server code, `wphx dev` uses the last editor bundle again instead of
+  running webpack.
 - A plugin or theme loads each PHP class of its server HXX when a request first
   uses it, not on every request. A public page without the blocks of the
   example plugin Recipe Cards loads 12 of its PHP files; before, 16.

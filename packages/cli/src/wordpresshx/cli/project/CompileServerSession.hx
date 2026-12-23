@@ -41,6 +41,9 @@ class CompileServerSession {
 	**/
 	public final lixServer:Bool;
 
+	/** The last bundle of each editor script that this session's editor compiles wrote. */
+	public final bundles = new LastEditorBundles();
+
 	final root:String;
 
 	function new(port:Int, haxe:String, lixServer:Bool, root:String) {

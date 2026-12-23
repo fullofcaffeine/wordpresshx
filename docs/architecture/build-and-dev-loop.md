@@ -405,8 +405,48 @@ wphx dev checks the server and compiles directly when it is gone. The shim
 adds `--haxe-version` to a request, which only a server started through the
 shim reads, so the requests use the server only when `haxe` on PATH is the Lix
 shim, and only when the SDK's `.haxerc` names the Haxe version of the project
-lock, which the server runs; otherwise the editor compiles run directly. The webpack bundle of each script still
-runs for every save.
+lock, which the server runs; otherwise the editor compiles run directly.
+
+### Using the last editor bundle again
+
+The editor compiles run for every save that is compiled, but webpack does not
+(`wordpresshx-eavc`). Most saves of server code leave the generated TSX as it
+was, and the bundle is made of that TSX and of the bundler. So the compile
+server session keeps the last bundle of each editor script in memory
+(`LastEditorBundles`), and a build uses it again when all of these are as they
+were when it was made:
+
+| Input | Compared by |
+| --- | --- |
+| Every file of the folder that webpack bundles: the TSX that this build's editor compile wrote, and the bundler's `package.json` | content |
+| The bundler's `package-lock.json`, and npm's record of what it installed (`node_modules/.package-lock.json`) | content |
+| Each file outside that folder that webpack read, such as a JavaScript file that a view names with `@:jsRequire` and a path | size, times and inode |
+| Each file that webpack looked for there and did not find | still absent |
+| Each file of the bundler and its packages that it loaded: `webpack.config.cjs`, webpack, Babel, Terser and others, about 2,700 | size, times and inode |
+| The Node that runs it | path, size, times and inode |
+
+The bundler itself lists the files of the third to fifth rows
+(`WordPressHxBundleInputs` in `webpack.config.cjs`), so no list has to be
+maintained by hand. An operating system changes a file's change time (ctime) on
+every write and rename, so comparing it never misses a change; it can only make
+webpack run for a file that was touched and holds the same bytes. A file that
+changed less than a second before the bundler started, or while it ran, may
+have been read before the change, so then the bundle is not kept. Neither is
+it when the list is missing or when a directory's list of names was an input.
+
+What cannot change while a session lives needs no comparison: the `wphx`
+version, the project, the bundler's arguments and environment, and the folder's
+path. Without a session (`wphx build`, `check`, and a `wphx dev` whose editor
+compiles run directly) nothing is kept and webpack always runs. Everything that
+wphx does around the bundle runs in every build: the typing with its error
+positions, each `block.json` and stylesheet, and the checks of script handles.
+
+Rejected: deciding from the saved file's place in the project, because the
+entry point and shared classes reach both sides; and webpack's own file cache,
+which starts webpack anyway and lives on disk without a bound.
+
+`packages/cli/scripts/test-dev-bundle-reuse.py` changes one input at a time and
+compares the plugin with a cold `wphx build` after each step.
 
 `packages/cli/scripts/test-warm-editor.py` checks both halves. Its default mode
 replays wphx's editor compile of each editor example through one server, edit

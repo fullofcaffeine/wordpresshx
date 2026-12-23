@@ -721,6 +721,17 @@ requests. `packages/cli/scripts/test-warm-editor.py --dev` runs `wphx dev` on
 Recipe Cards and compares the published plugin and ZIP with a cold
 `wphx build` after each edit.
 
+`wphx dev` does not run webpack again when a save leaves the editor script's
+generated TSX, the bundler, and every other file that webpack read as they
+were, which is so for most saves of server code, styles and assets. It then
+uses the last bundle, and the `asset-build` stage says
+`reused the last bundle of editor/editor.js (same generated TSX, bundler and files read)`.
+The bundle is kept in memory until the compile server stops; `wphx build` and
+`wphx check` always run webpack. The [architecture
+page](../../docs/architecture/build-and-dev-loop.md#using-the-last-editor-bundle-again)
+lists what is compared, and `packages/cli/scripts/test-dev-bundle-reuse.py`
+checks it against cold builds.
+
 A compile server can also return a wrong result while it still answers. A Haxe
 4.3.7 server whose working directory was removed answers every later request
 with status 0 and no output, and the settings check and the private PHP
