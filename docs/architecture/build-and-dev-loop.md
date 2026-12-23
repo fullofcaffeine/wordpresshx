@@ -438,7 +438,7 @@ such a loader can look for its settings beside the file and not tell webpack.
 
 Two limits. A file of an installed package that the bundler reads without
 loading it in its main process, such as a `package.json` or a worker's own
-script, counts only through npm's record: `npm install` is seen, an edit by hand
+script, or loads as an ES module, counts only through npm's record: `npm install` is seen, an edit by hand
 of such a file is not. And the exchange of a directory above the bundler or
 above the compile server's folder while webpack runs is not seen.
 

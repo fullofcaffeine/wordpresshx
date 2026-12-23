@@ -58,6 +58,13 @@ stay the same.
     bundles. 30. another note: bundles, as no bundle with such a loader is kept.
 31. a sidebar, so a second script: bundles both. 32. a text in the sidebar:
     bundles editor/extensions.js and reuses editor/editor.js.
+33. a CommonJS file that the outside file imports requires a folder, where
+    webpack first looks for a file of that name: bundles. 34. an asset: reuses.
+35. that file uses the names in a folder above the bundler: bundles.
+    36. another name there: bundles, as no bundle with such names is kept. There
+    is no cold build in 33 to 36: webpack makes the id of a CommonJS module from
+    its path, which starts at the build's own temporary folder, so the bytes can
+    differ although webpack ran.
 
 Steps 23 and 25 change the file from a hook that the test adds to the private
 webpack.config.cjs, so they do not depend on timing. Do not run two copies of
@@ -302,6 +309,7 @@ class BundleChecks(warm_editor.DevChecks):
             self.save(session, "a file through another loader", lambda: edit(view, f"@:jsRequire({path})", f"@:jsRequire({through})"), True, script_changes=True)
             self.save(session, "another note, which that loader reads without telling webpack",
                       with_save(lambda: note.write_text("note 2", encoding="utf-8")), True, script_changes=True)
+
             def add_sidebar() -> None:
                 (source / "editor/Pantry.hx").write_text(warm_editor.PANTRY, encoding="utf-8")
                 edit(view, f"@:jsRequire({through})", f"@:jsRequire({path})")
@@ -311,6 +319,25 @@ class BundleChecks(warm_editor.DevChecks):
                       reason="@wordpress/scripts bundled editor/editor.js and editor/extensions.js")
             self.save(session, "a text in the sidebar", lambda: edit(source / "editor/Pantry.hx", "Flour and salt", "Flour and yeast"), True,
                       reason="@wordpress/scripts bundled editor/extensions.js with their asset files; reused the last bundle of editor/editor.js")
+
+            # webpack takes the outside .js file for a strict module, where `require` means nothing; a .cjs file is CommonJS.
+            common = outside / "common.cjs"
+            (outside / "folder").mkdir()
+            (outside / "folder/index.js").write_text('export const name = "name 1";\n', encoding="utf-8")
+            common.write_text('exports.names = () => require("./folder").name;\n', encoding="utf-8")
+            self.save(session, "an import of a folder", with_save(lambda: rewrite(
+                helper, 'import { names } from "./common.cjs";\nexport const label = () => names();\n')), True, script_changes=True, cold=False)
+            self.save(session, "an asset, with that import", with_save(lambda: None), False, cold=False)
+
+            above = tooling
+            while above not in outside.parents:
+                above = above.parent
+            (above / "extra-1.js").write_text("", encoding="utf-8")
+            context = f"require.context({json.dumps(str(above))}, false, /extra-\\d\\.js$/)"
+            self.save(session, "the names in a folder above the bundler", with_save(
+                lambda: rewrite(common, f"exports.names = () => {context}.keys().join();\n")), True, script_changes=True, cold=False)
+            self.save(session, "another name there", with_save(
+                lambda: (above / "extra-2.js").write_text("", encoding="utf-8")), True, script_changes=True, cold=False)
         finally:
             print(f"  wphx dev exited with {session.stop()}", flush=True)
 

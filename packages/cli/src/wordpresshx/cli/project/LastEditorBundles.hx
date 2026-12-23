@@ -45,7 +45,7 @@ typedef EditorBundle = {
 	  makes the bundler run again.
 
 	A file of an installed package that the bundler reads without loading it
-	in its main process stands only for npm's record, which an `npm` install
+	in its main process, or loads as an ES module, stands only for npm's record, which an `npm` install
 	changes and an edit by hand does not.
 
 	Which file the author saved plays no part. When one of these cannot be
@@ -55,9 +55,6 @@ typedef EditorBundle = {
 class LastEditorBundles {
 	/** A file changed this shortly before the bundler started, or later, may have been read before the change. */
 	static inline final SETTLED_MS = 1000;
-
-	/** The state of a path where nothing is. */
-	static inline final ABSENT = "absent";
 
 	static final INSTALLED = ["package-lock.json", "node_modules/.package-lock.json"];
 
@@ -105,16 +102,18 @@ class LastEditorBundles {
 			for (path in list.strings("read", "WPHX3503")) {
 				final stats = statsOf(path);
 				// Gone, changed, or in a folder whose entries changed while the bundler ran: what it read may be another file.
-				if (stats == null || Math.max(stats.mtime.getTime(), stats.ctime.getTime()) >= startedAt - SETTLED_MS) {
+				if (stats == null || changedSince(stats, startedAt)) {
 					return;
 				}
 				inputs.push({path: path, state: state(path)});
 			}
 			for (path in list.strings("missing", "WPHX3503")) {
-				if (statsOf(path) != null) {
+				final stats = statsOf(path);
+				// A folder may be where the bundler looked for a file, as for `import "ms"`; anything else appeared while it ran.
+				if (stats != null && (!stats.isDirectory() || changedSince(stats, startedAt))) {
 					return;
 				}
-				inputs.push({path: path, state: ABSENT});
+				inputs.push({path: path, state: state(path)});
 			}
 			kept.set(script, {key: key, inputs: inputs, bundle: bundle});
 		} catch (_:Exception) {}
@@ -140,7 +139,7 @@ class LastEditorBundles {
 	static function state(path:String):String {
 		final stats = statsOf(path);
 		return if (stats == null) {
-			ABSENT;
+			"absent";
 		} else if (stats.isDirectory()) {
 			"directory";
 		} else {
@@ -153,6 +152,10 @@ class LastEditorBundles {
 				Std.string(stats.ctime.getTime())
 			].join(" ");
 		};
+	}
+
+	static function changedSince(stats:Stats, startedAt:Float):Bool {
+		return Math.max(stats.mtime.getTime(), stats.ctime.getTime()) >= startedAt - SETTLED_MS;
 	}
 
 	static function statsOf(path:String):Null<Stats> {

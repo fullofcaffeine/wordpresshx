@@ -92,7 +92,8 @@ class MissingBuildPackageReport {
 //   files of the bundler that this process loaded, Terser (which runs in
 //   worker processes, so it is loaded here), and every file of
 //   @wordpress/scripts, whose launcher and .browserslistrc no module loads;
-// - missing: the files that webpack looked for and did not find.
+// - missing: the files that webpack looked for and did not find; a folder can
+//   be at such a path.
 //
 // The bundled folder is the working directory; wphx compares all of it. The
 // folders above it and above the bundler are left out: other programs change
@@ -120,12 +121,13 @@ class WordPressHxBundleInputs {
     compiler.hooks.done.tap(name, ({ compilation }) => {
       const source = process.cwd() + path.sep;
       const packages = path.join(source, "node_modules") + path.sep;
+      const elsewhere = (file) => !file.startsWith(source) || file.startsWith(packages);
       const outside = (file) =>
-        (!file.startsWith(source) || file.startsWith(packages)) &&
+        elsewhere(file) &&
         ![source, __dirname + path.sep].some((folder) =>
           folder.startsWith(file.endsWith(path.sep) ? file : file + path.sep)
         );
-      if (otherLoader || [...compilation.contextDependencies].some(outside)) {
+      if (otherLoader || [...compilation.contextDependencies].some(elsewhere)) {
         return;
       }
       createRequire(projectRequire.resolve("terser-webpack-plugin"))("terser");
