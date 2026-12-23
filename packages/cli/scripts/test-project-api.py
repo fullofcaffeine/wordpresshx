@@ -1782,7 +1782,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "MarkupContentParameter": (
         6,
         "fixture.markup.Badge.fromContent",
-        "TODO",
+        "WPHX7041: `Hook.filter` callback `fixture.markup.Badge.fromContent` parameter `title` has type `RenderedContent`, which "
+        "the generated PHP cannot pass. Fix: Change `RenderedContent` to `String`, `Int` or `Bool`.",
     ),
     "MarkupOutsidePackage": (
         7,

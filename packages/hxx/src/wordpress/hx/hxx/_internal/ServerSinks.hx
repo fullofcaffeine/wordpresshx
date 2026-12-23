@@ -30,10 +30,6 @@ extern class ServerSinks {
 	@:phpGlobalFunction("wp_kses_post")
 	public static function postContent(value:KsesHtml<PostContentPolicy>):String;
 
-	/** A post's content that a plugin's loader rendered, a `wordpresshx.api.RenderedContent`, through the same policy. **/
-	@:phpGlobalFunction("wp_kses_post")
-	public static function renderedContent(value:String):String;
-
 	/** The URL of a path below the site's admin, as WordPress gives it after its filters; `CheckedUrl.of` checks it before a sink writes it. **/
 	@:phpGlobalFunction("admin_url")
 	public static function adminUrl(path:String):String;

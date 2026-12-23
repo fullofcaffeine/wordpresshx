@@ -78,6 +78,9 @@ The steps, in order:
     compile in the background; the test waits for that compile (a `haxe` on
     PATH that writes a plan) to end, and wphx dev must keep its server and
     print no `WPHX2104`;
+    Then a value that can be null where the type has none, in a new file and in a
+    file that the server has typed before, and the fix of both: the null
+    safety that wphx turns on must find the same with the server as without;
 23. the server's typing folder made read-only, then a space before a
     comment (unchanged; whitespace outside a comment, so wphx dev compiles
     it, as in the steps below that name a space): the server's typing compile cannot write its plan and fails with an error
@@ -232,6 +235,19 @@ PROJECT_ZIP = Path("dist") / "wordpress-hx.zip"
 SECOND_HOOK = "Hook.action(Hooks.init, Kitchen.open)"
 OPEN_METHOD = "\n\tpublic static function open():Void {}\n"
 MARKUP_HOOK = "Hook.filter(Hooks.theTitle, Badge.decorate, Priority.of(20))"
+NULL_JAR = """package warm.check;
+
+final class Jar {
+	public static function first(texts:Array<String>):Null<String> {
+		return texts.length == 0 ? null : texts[0];
+	}
+
+	public static function text(texts:Array<String>):String {
+		return first(texts);
+	}
+}
+"""
+
 MARKUP_RETURN = 'return <span class="warm-badge">{title}</span>;'
 REQUEST_KINDS = ("typing", "settings check", "private PHP")
 # A module outside the project that the private PHP compile types again when a callback it calls changes.
@@ -924,6 +940,17 @@ class Checks:
             self.step(session, "the callback class renamed", rename, fresh=("private PHP",))
             self.step(session, "a type error", lambda: replace(source / "Pantry.hx", 'return "<" + title + ">";', "return 1;"), fails=True, checked=True)
             self.step(session, "the type error fixed", lambda: replace(source / "Pantry.hx", "return 1;", 'return "<" + title + ">";'), unchanged=True)
+
+            def add_null() -> None:
+                write(source / "Jar.hx", NULL_JAR)
+                replace(source / "Pantry.hx", 'return "<" + title + ">";', "final first:String = Jar.first([title]);\n\t\treturn first;")
+
+            def fix_null() -> None:
+                write(source / "Jar.hx", NULL_JAR.replace("return first(texts);", 'return first(texts) ?? "";'))
+                replace(source / "Pantry.hx", "final first:String = Jar.first([title]);\n\t\treturn first;", 'return "<" + Jar.text([title]) + ">";')
+
+            self.step(session, "a null in a new file and in a file that the server has typed before", add_null, fails=True, checked=True)
+            self.step(session, "both nulls handled", fix_null)
 
             wrong_session = self.session_root()
 

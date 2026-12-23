@@ -102,7 +102,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
     "ListTotal": (7, "total", "Array<wordpresshx.api.Post> has no field total"),
     "DateInText": (7, "return 'On ${post.date}, at ${post.id}.'", "wordpresshx.api._PostDate.PostDateInText should be String"),
     # A date is no text, so none is read on the wrong clock.
-    "DateAsText": (7, "post.date", "wordpresshx.api.PostDate should be Null<String>"),
+    "DateAsText": (7, "post.date", "wordpresshx.api.PostDate should be String"),
     "DateToMeta": (7, "return post.date", "wordpresshx.api.PostDate should be String"),
     "TextAsDate": (7, 'return "2027-01-05T09:00"', "String should be wordpresshx.api.PostDate"),
     "OldDate": (7, "dateGmt", "wordpresshx.api.Post has no field dateGmt"),

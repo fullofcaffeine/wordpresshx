@@ -771,7 +771,7 @@ def check_reader(site, plugin: Path, scratch: Path, users, base_url: str, rest, 
 
     # Each of these checks, taken out of the compiled plugin.
     bridge = "PrivateBridge.php"
-    proof = r"\\Recipe\\Box\\[A-Za-z0-9_\\]+\\PhpRenderedContent::isOwnPage\( \$html \)"
+    proof = r"\\wphx_internal\\[a-z0-9_\\]+\\PhpRenderedContent::isOwnPage\( \$html \)"
     checks = (
         ("the proof, for a joined text", bridge, proof, joined, "<script>alert(4)</script>"),
         ("the proof, for an option", bridge, proof, kept, "<script>alert(2)</script>"),
