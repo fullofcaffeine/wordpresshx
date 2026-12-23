@@ -5,6 +5,7 @@ import wordpresshx.api.PostCreate;
 import wordpresshx.api.PostOf;
 import wordpresshx.api.PostRemoval;
 import wordpresshx.api.PostStatus;
+import wordpresshx.api.PostType;
 import wordpresshx.api.PostUpdate;
 import wordpresshx.api.Posts;
 
@@ -115,6 +116,14 @@ final class PostWrites {
 			case Refused: "refused";
 			case Failed: "failed";
 		});
+		final other:Post = {
+			id: 50,
+			type: Harness.wordpresshx_type("api_test_task"),
+			status: Publish,
+			title: "",
+			slug: ""
+		};
+		Sys.println("update a post whose type is no PostType: " + Posts.updateWithoutPermissionCheck(other, {title: "x"}).match(Refused));
 		Sys.println("create a page: " + Posts.createWithoutPermissionCheck(Page, {title: "About"}).match(Created({type: Page, title: "About"})));
 
 		may("");
@@ -206,6 +215,8 @@ final class PostWrites {
 @:phpGlobal
 private extern class Harness {
 	static function wordpresshx_status(status:String):PostStatus;
+
+	static function wordpresshx_type(type:String):PostType;
 
 	static function wordpresshx_may(allowed:String):Void;
 

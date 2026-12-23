@@ -171,7 +171,8 @@ final class Posts {
 
 		The post type is a post type class that `postTypes` declares, or
 		`Post` or `Page`, as for `find`. The fields are those of `update`, and
-		each may be left out. The current user becomes the author. The result
+		each may be left out, but WordPress creates no `Post` without a title
+		and content (`Failed(null)`). The current user becomes the author. The result
 		must be used (`PostCreate`).
 
 		**The current user must be allowed to**, by the capabilities of the

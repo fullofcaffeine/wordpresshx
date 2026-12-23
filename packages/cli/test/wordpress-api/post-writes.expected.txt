@@ -122,6 +122,7 @@ update, term not stored: failed
 update, database: failed
   wp_update_post [{"post_title":"refused by the database","ID":50,"page_template":""},true,false]
 update a post: 7|post|publish|Seven again
+update a post whose type is no PostType: true
 create a page: true
 trash: refused
   current_user_can ["delete_post",50]

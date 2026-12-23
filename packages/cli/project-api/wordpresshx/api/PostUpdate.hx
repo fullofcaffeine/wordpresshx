@@ -16,9 +16,12 @@ package wordpresshx.api;
 enum PostUpdate<P> {
 	/**
 		Every value given is stored, also when it was stored before. `post` is
-		the post read again after the write, so it has each value as it is
-		stored, which can differ from the value given: WordPress filters the
-		title and the content and makes the slug unique, a meta field's
+		the post read again after the write, without its content, so it has the
+		title, slug and meta as they are stored, which can differ from the
+		values given: WordPress or another plugin filters the title and the
+		content, WordPress makes the slug unique when the post is published or
+		private, and drops it when the post is `Pending` and the user may not
+		publish (`Failed` when the call gave the slug), a meta field's
 		sanitize method can change its value, and an `Int` that arithmetic
 		took outside 32 bits is stored as the field's default, which WordPress
 		reports with `_doing_it_wrong()`.
@@ -37,7 +40,8 @@ enum PostUpdate<P> {
 
 	/**
 		WordPress did not store every value: the database refused one,
-		another plugin's filter stopped or changed the write, the post's date
+		another plugin's filter stopped the write or gave the post another
+		status, the post would have no title, content and excerpt, its date
 		is still to come so that `Publish` left it scheduled, or other code
 		removed the post meanwhile. The title, content, slug and status are
 		written first, together, then the terms, then the meta fields in the

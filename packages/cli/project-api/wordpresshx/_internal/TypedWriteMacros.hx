@@ -57,11 +57,14 @@ final class TypedWriteMacros {
 		"post_title" => "title",
 		"post_content" => "content",
 		"post_name" => "slug",
-		"post_status" => "status"
+		"post_status" => "status",
+		"meta_input" => "meta",
+		"tax_input" => "terms"
 	];
 
 	/** Fields of a post in `wp_insert_post` or the REST API that `Posts` does not write. */
 	static final UNWRITTEN = [
+		"featured_image",
 		"date",
 		"date_gmt",
 		"post_date",
@@ -251,12 +254,14 @@ final class TypedWriteMacros {
 						PluginErrors.MetaFieldOutsideMeta.fail("`" + name + "` names the post meta field `" + field + "` beside the post's own fields",
 							"meta: " + exampleMeta(ownMeta), value.pos);
 					}
-					final ours = COLUMNS[field];
-					if (UNWRITTEN.indexOf(field) >= 0) {
+					// `dateGmt`, as `PostOf` spells it, is `date_gmt`.
+					final column = ~/[A-Z]/g.map(field, letter -> "_" + letter.matched(0).toLowerCase());
+					final ours = COLUMNS[column];
+					if (UNWRITTEN.indexOf(column) >= 0) {
 						PluginErrors.PostFieldNotWritten.fail("`" + name + "` names `" + field + "`, which `Posts` cannot write yet", field, value.pos);
 					}
-					PluginErrors.UpdateUnknownField.fail("`" + name + "` names `" + field + "`, which is no field of a post", field,
-						ours == null ? PluginError.nameChoice(field, known) : "`" + ours + "`", value.pos);
+					PluginErrors.UpdateUnknownField.fail("`" + name + "` names `" + field + "`, which is no field of a post",
+						field, ours == null || known.indexOf(ours) < 0 ? PluginError.nameChoice(field, known) : "`" + ours + "`", value.pos);
 			};
 			values.push({field: item.field, expr: written});
 		}

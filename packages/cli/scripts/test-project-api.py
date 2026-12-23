@@ -5690,6 +5690,13 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         "with a WordPress function that you declare as a Haxe extern.",
         'return Posts.create(Post, {title: "a"}) == Refused;',
     ),
+    "a field that is not written yet, as PostOf spells it": (
+        'return Posts.update(task, {dateGmt: "2027-01-01"}) == Refused;',
+        '"2027-01-01"',
+        "WPHX7950: `Posts.update` names `dateGmt`, which `Posts` cannot write yet. Fix: Remove `dateGmt`, or write it with a "
+        "WordPress function that you declare as a Haxe extern.",
+        'return Posts.update(task, {title: "a"}) == Refused;',
+    ),
     "a field by its column": (
         'return Posts.create(Post, {post_name: "a"}) == Refused;',
         '"a"',

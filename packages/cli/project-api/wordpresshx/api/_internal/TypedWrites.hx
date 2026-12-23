@@ -58,7 +58,8 @@ final class TypedWrites {
 
 	/** Write `values` to a post or page of WordPress. */
 	static function updateCore(post:Null<Post>, values:PostValues, checked:Bool):PostUpdate<Post> {
-		if (post == null || post.id < 1) {
+		// A record built by hand from decoded JSON can hold a type that no PostType names.
+		if (post == null || post.id < 1 || (post.type != PostType.Post && post.type != PostType.Page)) {
 			return Refused;
 		}
 		#if php

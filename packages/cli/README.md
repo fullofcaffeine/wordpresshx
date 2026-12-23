@@ -7323,7 +7323,8 @@ type class with fields, `meta`.
   field that a request left out, leaves its field as it is. WordPress makes one
   exception: when the post is `Pending` after a save and the user may not
   publish, or there is no user, it drops the post's slug, also one that an
-  editor gave it. A new post without a `status` is a `Draft`.
+  editor gave it. The answer is `Updated` when the call gave no slug. When code
+  without a user gave one, it is `Failed`, and a new post is there without it. A new post without a `status` is a `Draft`.
 - WordPress refuses to save a post without a title, content and excerpt when its
   type has all three, as `Post` does: that is `Failed`.
 - **Text is stored as given**, with its quotes and backslashes. WordPress
@@ -7370,7 +7371,7 @@ and the taxonomy name, as in WordPress's REST API:
 | To | WordPress must allow |
 | --- | --- |
 | create a post | `create_posts` of the post type |
-| write meta to a new post, or together with the status `Publish` | also what editing the post will need: `edit_published_posts` of the post type for a published one, `edit_posts` for another |
+| write meta to a new post, or together with the status `Publish` | also what editing the post will need: `edit_published_posts` of the post type for a published one, `edit_posts` for another. Changing another author's post to `Private` together with `meta` does not ask for `edit_private_posts` |
 | change, trash or delete one | `edit_post`, or `delete_post`, for that post |
 | give it the status `Publish` or `Private` | `publish_posts`; also for a `slug` on a `Pending` post, which WordPress otherwise drops without a word |
 | set terms | `assign_terms` of the taxonomy, and `assign_term` for each term |

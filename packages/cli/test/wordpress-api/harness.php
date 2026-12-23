@@ -506,6 +506,12 @@ function wordpresshx_status(string $status): string
     return $status;
 }
 
+/** A post type as text that code outside the type system gave. */
+function wordpresshx_type(string $type): string
+{
+    return $type;
+}
+
 function wordpresshx_may(string $allowed): void
 {
     $GLOBALS['wordpresshx_first_seen'] = $GLOBALS['wordpresshx_first_seen'] ?? count($GLOBALS['wordpresshx_calls']);
