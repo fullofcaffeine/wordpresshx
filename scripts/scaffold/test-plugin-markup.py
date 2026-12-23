@@ -27,7 +27,8 @@ generated adapter returns to WordPress. The test checks:
 - ordinary helper code that markup calls passes the PHP quality gate of the
   build: calls of a class's own methods, comparisons, Int arithmetic, arrays,
   ++ and +=, for loops over a range, switches, default arguments, methods
-  with parameters of mixed types, calls as statements, and names and logic about which PHP's linters have opinions;
+  with parameters of mixed types, calls as statements, methods that return
+  lists and records, and names and logic about which PHP's linters have opinions;
 - WordPress 7.0 runs two such plugins, typed-news and typed-shop, side by
   side, each with its own copy of the same shared helper class, and renders
   their markup with hostile input escaped (test-plugin-markup-wordpress.sh).
@@ -148,6 +149,9 @@ HELPERS_FIXTURE = ROOT / "compiler/reflaxe.php/test/differential/helper-code/src
 # calls whose result is not used and the like, in several classes.
 EVERYDAY_FIXTURE = ROOT / "compiler/reflaxe.php/test/differential/everyday-code/src/differential/Main.hx"
 EVERYDAY_CLASSES = ("Counting", "Choosing", "Comparing", "Text", "Looping", "Listing", "Repeating", "States", "Switching", "Defaults", "Signatures", "Calling", "Ticket", "Seat")
+# Methods that return lists and records, and locals that hold them.
+LISTS_FIXTURE = ROOT / "compiler/reflaxe.php/test/differential/lists-and-records/src/differential/Main.hx"
+LISTS_CLASSES = ("Steps", "Lists", "Records", "Menu", "Sharing")
 # Valid Haxe about which PHP's linters have findings that are the author's choice (reflaxe-php-author-choices in
 # tooling/php-quality/toolchain.json): an unused parameter, parameters named `list` and `string`, a method name with an
 # underscore, an empty branch, a count in a loop's condition, conditions that are always true, code after a return, and "Wordpress".
@@ -155,6 +159,7 @@ NOTES_SOURCE = """package typed.news.markup;
 
 import typed.news.Everyday;
 import typed.news.Helpers;
+import typed.news.lists.Steps;
 
 final class Notes {
 \tpublic static function note(count:Int, unused:String):String {
@@ -334,11 +339,22 @@ def helper_source() -> str:
 
 
 def everyday_source() -> str:
-    """The classes of the everyday-code fixture, without the one line that prints, which a plugin's markup may not do."""
-    source = EVERYDAY_FIXTURE.read_text()
+    """The classes of the everyday-code fixture."""
+    return "package typed.news;\n\n" + fixture_classes(EVERYDAY_FIXTURE.read_text())
+
+
+def lists_source() -> str:
+    """The types and classes of the fixture whose methods return lists and records, in a package of their own."""
+    source = LISTS_FIXTURE.read_text()
+    types = source[source.index("typedef Digest") : source.index("/**\n\tMethods that return")]
+    return "package typed.news.lists;\n\n" + types + fixture_classes(source)
+
+
+def fixture_classes(source: str) -> str:
+    """The classes after a fixture's Main, without the one line that prints, which a plugin's markup may not do."""
     printing = '\t\tSys.println("  step " + value);\n'
     assert source.count(printing) == 1
-    return "package typed.news;\n\n" + source[source.index("final class Steps {") :].replace(printing, "")
+    return source[source.index("final class Steps {") :].replace(printing, "")
 
 
 def check_mixed(runtime: Runtime, project: Path) -> list[str]:
@@ -374,6 +390,9 @@ def check_mixed(runtime: Runtime, project: Path) -> list[str]:
     helpers.write_text(helper_source())
     everyday = project / "src/typed/news/Everyday.hx"
     everyday.write_text(everyday_source())
+    lists = project / "src/typed/news/lists/Steps.hx"
+    lists.parent.mkdir()
+    lists.write_text(lists_source())
     notes = project / "src/typed/news/markup/Notes.hx"
     notes.write_text(NOTES_SOURCE)
     # Importing a module types it in the stock compile; @:keep would then keep the class.
@@ -386,11 +405,14 @@ def check_mixed(runtime: Runtime, project: Path) -> list[str]:
     assert sum("\nclass Hx_6_hidden_5_Thing {\n" in source for source in markup_classes) == 1, markup_classes
     # The build accepted the PHP of every helper, and compiled each class.
     everyday_names = [f"Hx_5_typed_4_news_{len(name)}_{name}" for name in EVERYDAY_CLASSES]
-    for name in ("Hx_5_typed_4_news_7_Helpers", "Hx_5_typed_4_news_6_markup_5_Notes", *everyday_names):
+    lists_names = [f"Hx_5_typed_4_news_5_lists_{len(name)}_{name}" for name in LISTS_CLASSES]
+    for name in ("Hx_5_typed_4_news_7_Helpers", "Hx_5_typed_4_news_6_markup_5_Notes", *everyday_names, *lists_names):
         assert sum(f"\nclass {name} {{\n" in source for source in markup_classes) == 1, markup_classes
     hidden.unlink()
     helpers.unlink()
     everyday.unlink()
+    lists.unlink()
+    lists.parent.rmdir()
     notes.unlink()
     site.write_text(original)
     runtime.command(project, "build")

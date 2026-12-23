@@ -53,6 +53,8 @@ enum abstract PhpSemanticCapabilityId(String) to String {
 	var ReadOnlyRecordParameter = "value.read-only-record-parameter";
 	var ReadOnlyRecordClass = "value.read-only-record-class";
 	var ReadOnlyRecordList = "value.read-only-record-list-parameter";
+	var RecordReturn = "value.read-only-record-return";
+	var RecordLocal = "value.record-local";
 	var ClosedEnumRecordField = "value.closed-enum-record-field";
 	var AnonymousStructure = "value.anonymous-structure";
 	var SourceOwnedConstructorCall = "call.source-owned-constructor";
@@ -70,6 +72,8 @@ enum abstract PhpSemanticCapabilityId(String) to String {
 	var IntArrayPopDiscarded = "collection.int-array-pop-discarded";
 	var ProvenIntArrayRead = "collection.proven-int-array-read";
 	var ProvenIntArrayWrite = "collection.proven-int-array-write";
+	var ListReturn = "collection.list-return";
+	var ListLocal = "collection.list-local";
 	var ArrayCollection = "collection.array";
 	var RequiredIntParameters = "call.required-int-parameters";
 	var RequiredBoolParameters = "call.required-non-null-bool-parameters";
@@ -194,6 +198,8 @@ class PhpSemanticCapabilities {
 			record(ReadOnlyRecordParameter, ValuesCollections, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
 			record(ReadOnlyRecordClass, ValuesCollections, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
 			record(ReadOnlyRecordList, ValuesCollections, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
+			record(RecordReturn, ValuesCollections, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
+			record(RecordLocal, ValuesCollections, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
 			record(ClosedEnumRecordField, ValuesCollections, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
 			record(InstanceStringFieldRead, ValuesCollections, Admitted, semantic, owner),
 			record(IntEquality, ControlFlow, Admitted, semantic, owner),
@@ -225,6 +231,8 @@ class PhpSemanticCapabilities {
 			record(IntArrayPopDiscarded, ValuesCollections, Admitted, semantic, owner),
 			record(ProvenIntArrayRead, ValuesCollections, Admitted, semantic, owner),
 			record(ProvenIntArrayWrite, ValuesCollections, Admitted, semantic, owner),
+			record(ListReturn, ValuesCollections, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
+			record(ListLocal, ValuesCollections, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
 			record(RequiredIntParameters, CallsClosures, Admitted, semantic, owner),
 			record(RequiredBoolParameters, CallsClosures, Admitted, semantic, owner),
 			record(RequiredStringParameters, CallsClosures, Admitted, semantic, owner),
@@ -265,12 +273,12 @@ class PhpSemanticCapabilities {
 			record(Int32RuntimeHelper, RuntimeStdlib, Admitted, semantic, owner),
 			record(UnicodeScalarLength, StringUnicode, Admitted, semantic, owner),
 			record(AnonymousStructure, ValuesCollections, UnsupportedOwned,
-				"only read-only record parameters of methods (final, required String, Int, and Bool fields, and in a structure closed enum abstracts over String or Int), lists of them, their field reads, enum comparisons with constants, object-literal and array-literal arguments, comprehensions over lists, and forwarding to a record with the same fields are admitted; record locals, returns, nested or optional fields, record equality, wider records, and other structures are rejected",
+				"only read-only record parameters, returns and locals (final, required String, Int, and Bool fields, and in a structure closed enum abstracts over String or Int), lists of them, their field reads, enum comparisons with constants, object and array literals, comprehensions over and into lists, and forwarding to a record with the same fields are admitted; nested or optional fields, record equality, wider records, and other structures are rejected",
 				owner),
 			record(InstanceLayout, ModuleTypeLayout, UnsupportedOwned,
 				"only a non-inherited private-String-field constructor and instance-method slice is admitted", owner),
 			record(ArrayCollection, ValuesCollections, UnsupportedOwned,
-				"general Array runtime behavior beyond fixed Int literals, exact length, proven reads/writes, direct result-discarded push/pop, unchanged Array<String> parameters, literals, comprehensions, and join, and unchanged list-of-records parameters, literals, comprehensions, and length is rejected",
+				"general Array runtime behavior is rejected beyond lists of String, Int, or records as parameters, returns, locals, literals, and comprehensions with length, copy, loops, join of String lists, and a push on a list its method owns, and beyond proven reads/writes and pop of Array<Int>",
 				owner),
 			record(Closure, CallsClosures, UnsupportedOwned, "validator rejects closure expressions", owner),
 			record(TryThrowCatch, Exceptions, UnsupportedOwned,
@@ -278,7 +286,7 @@ class PhpSemanticCapabilities {
 			record(NullableValue, NullBehavior, UnsupportedOwned,
 				"only explicit Null<String> locals, required parameters/returns, source-owned calls, and local ==/!= null checks are admitted", owner),
 			record(HaxeStdlib, RuntimeStdlib, UnsupportedOwned,
-				"only exact Int-array length/read/write, direct result-discarded Int-array push/pop, Std.string of an Int, Array<String> join, and the compiler-owned Unicode-scalar String length helper exist",
+				"only list length, copy and result-discarded push, proven Int-array read/write/pop, Std.string of an Int, Array<String> join, and the compiler-owned Unicode-scalar String length helper exist",
 				owner),
 			record(NumericEdgeSemantics, Numeric, UnverifiedOwned,
 				"plain Float division, overflow outside admitted constant proofs, and runtime-dependent division or modulo are not classified", owner),

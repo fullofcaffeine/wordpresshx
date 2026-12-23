@@ -159,6 +159,51 @@ class PrivateBridge {
 	}
 
 	/**
+	 * Renders the block probe-plugin/titles with probe.markup.TitlesView.render when its attributes match (bool $shown); otherwise renders nothing.
+	 *
+	 * @param mixed $block_attributes Block attributes passed by WordPress.
+	 */
+	public static function renderTitles($block_attributes = null): string {
+		if ( \is_array( $block_attributes ) ) {
+			$shown = $block_attributes['shown'] ?? true;
+			if ( \is_bool( $shown ) ) {
+				$loaded_data = self::loadTitles();
+				if ( null !== $loaded_data ) {
+					return self::block_wrapper( \Acme\Probe\Markup\TitlesView::render( array(
+						'shown' => $shown,
+					), $loaded_data ), 'probe-plugin/titles' );
+				}
+				\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::renderTitles', 'Probe Plugin (probe-plugin): block probe-plugin/titles received a value from its loader probe.Shelves.titles that does not match a list of String; it rendered nothing.', '1.0.0' );
+				return '';
+			}
+		}
+		\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::renderTitles', 'Probe Plugin (probe-plugin): block probe-plugin/titles received attributes that do not match (bool $shown); it rendered nothing.', '1.0.0' );
+		return '';
+	}
+
+	/**
+	 * Calls probe.Shelves.titles and rebuilds its result, Array<String>, as plain PHP; null when a value does not match its declared type.
+	 *
+	 * @return array<int, string>|null The rebuilt result, or null.
+	 */
+	private static function loadTitles(): ?array {
+		$result = \Acme\Probe\Runtime\Shelves::titles();
+		$items = self::haxe_items( $result );
+		if ( null === $items ) {
+			return null;
+		}
+		$list = array();
+		foreach ( $items as $item ) {
+			if ( ! ( \is_string( $item ) ) ) {
+				return null;
+			}
+			$list[] = $item;
+		}
+		$result = $list;
+		return $result;
+	}
+
+	/**
 	 * The items of a Haxe Array from the private runtime, or null for any other value.
 	 *
 	 * @param mixed $value A value that a route handler or a loader returned, or a part of it.

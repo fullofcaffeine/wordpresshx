@@ -71,11 +71,13 @@ The current admitted surface is deliberately bounded:
   annotation is accepted only on methods. The function name cannot contain
   PHP syntax;
 - methods, static or of an object, that return `Void`, `Int`, `Bool`, `String`,
-  or `Null<String>`, with any number of parameters. Each parameter is declared
-  by its own Haxe type, whatever the method returns and whatever the other
-  parameters are: `String`, `Null<String>`, `Int`, `Bool`, `Array<String>`, a
+  `Null<String>`, `Array<String>`, `Array<Int>`, a record, or a list of records,
+  with any number of parameters. Each parameter is declared by its own Haxe
+  type, whatever the method returns and whatever the other parameters are:
+  `String`, `Null<String>`, `Int`, `Bool`, `Array<String>`, `Array<Int>`, a
   record, or a list of records (native `string`, `?string`, `int`, `bool`, and
-  `array`, with a PHPDoc type for the arrays). A call lowers each argument by
+  `array`). An array has its PHPDoc type in `@param` or `@return`, such as
+  `@return array<int, string> The list.` A call lowers each argument by
   the type of its parameter. It can be a value, or a statement: of a `Void`
   method, `self::show( 1, $name );`, or of one whose result is not used,
   `$unused = self::add( 1, 2 );`. PHP static analysis takes a dropped result
@@ -84,7 +86,7 @@ The current admitted surface is deliberately bounded:
   accepted is reported at the parameter or method that declares it, not at a
   call. The differential fixture `test/differential/everyday-code` (classes
   `Signatures`, `Calling`, and `Ticket`) compares them on the Haxe interpreter
-  and on PHP. A method that returns a list or a record is refused, and so are
+  and on PHP. Refused are
   a constructor parameter that is not a required `String`, two parameters with
   one name, and a constructor that reads a field, calls a method of the object,
   or returns before every field has its value (null in Haxe, a fatal error in
@@ -106,14 +108,73 @@ The current admitted surface is deliberately bounded:
   A range `0...count` in a comprehension lowers to `0 < $count ? \range( 0,
   $count - 1 ) : array()`, because PHP's `range` counts down where Haxe's has no
   elements. A call in the range is refused with advice to use a local.
-  No generated PHP assigns a local inside an expression or changes an
-  `Array<String>` (no locals, push, pop, index read or write, or return of
-  one), so the copies and PHP's by-value arrays behave like Haxe's shared
-  values. The differential fixture `test/differential/string-building`
+  No generated PHP assigns a local inside an expression, and a list changes only
+  while it has one name (see "lists and records as results and in locals"), so
+  the copies and PHP's by-value arrays behave like Haxe's shared values. The differential fixture `test/differential/string-building`
   runs the slice on the Haxe interpreter and on PHP; the semantic-matrix
   negatives `string-array-*`, `comprehension-*`, `std-string-bool`,
   `join-call-separator`, `int-array-join`, `nullable-conditional-branch`,
   and `float-string-parameter` keep the nearby shapes rejected;
+- lists and records as results and in locals: a method returns an
+  `Array<String>`, an `Array<Int>`, a record or a list of records, a local
+  holds one, and a list that a method made grows with `push`:
+
+  ```haxe
+  static function filled(names:Array<String>):Array<String> {
+      final kept:Array<String> = [];
+      for (name in names) {
+          if (name != "") {
+              kept.push(name);
+          }
+      }
+      return kept;
+  }
+  ```
+
+  ```php
+  /**
+   * @param array<int, string> $names Read-only list of strings.
+   * @return array<int, string> The list.
+   */
+  public static function filled(array $names): array {
+      $kept = array();
+      foreach ( $names as $name ) {
+          if ( '' !== $name ) {
+              $kept[] = $name;
+          }
+      }
+      return $kept;
+  }
+  ```
+
+  A list value is a local, an array literal, a comprehension, `names.copy()`, or
+  a call. It can be assigned, passed on, looped over, joined (`Array<String>`),
+  and asked for its `length`; a record value can be assigned, passed on, and
+  read field by field, also straight from a call: `digest(names).title`.
+
+  In Haxe two names can hold one list, so a change through one shows under the
+  other; PHP copies an array when it gets a second name. The two differ only
+  when a list changes while it has two names. The rule is therefore: **a method
+  changes only a list that it made, before another name has it.** A list is made
+  by a literal, a comprehension, `copy()`, or a method that was given no list
+  with a name. It gets another name when it is assigned to another local, also
+  through a method that takes a list and returns one. Another change is an error at that
+  line, which advises `final own = names.copy();`. A list that a method takes as a
+  parameter never changes in it. Records have only `final` fields, so nothing
+  can change one. `PhpListSharing` follows each way through a method, with its
+  branches, loops, `break` and `continue`. No list is in a field, a record,
+  another list, or a changed local of a closure, so no other name exists that it
+  does not see.
+
+  Refused as well, because the two languages differ: `==` between lists or
+  records (Haxe asks whether both are one object); `names[0]` of a list of
+  `String` or records (outside the list Haxe gives null and PHP a warning), and
+  of an `Array<Int>` unless the compiler proves the index; and a loop over a
+  local list that changes or assigns that local. `concat`, `sort`, `reverse` and the other methods of `Array`
+  are not supported. The differential fixture `test/differential/lists-and-records`
+  compares what compiles; the semantic-matrix negatives `list-*`,
+  `int-list-*`, `record-equality`, `record-local-*` and `record-return-*` keep the rest
+  refused;
 - the everyday statements and values of helper code, each compared on the Haxe
   interpreter and on PHP by the differential fixture
   `test/differential/everyday-code`:
@@ -218,10 +279,9 @@ The current admitted surface is deliberately bounded:
   reviewed by hand; the semantic-matrix negatives `record-*` keep a
   mutable (also an inherited one), method, optional, `Null<String>`,
   `Float`, record, or `@:native` field, a record with more fields than the
-  parameter, a null argument, and a record local rejected, each field
+  parameter, and a null argument rejected, each field
   problem reported at that field's declaration. A record is not yet a
-  local, a return value, a field of another record, or a constructor
-  parameter, and a String written directly in an object literal for a
+  field of another record or a constructor parameter, and a String written directly in an object literal for a
   field typed as a plain abstract is rejected, because Haxe types that
   conversion as a cast;
 - record classes, which those methods take like records: a `final`
@@ -248,8 +308,7 @@ The current admitted surface is deliberately bounded:
   nested, `Null<String>`, or `@:native` field, a computed initializer, a
   class without fields, one that is not final, extends a class, implements
   an interface, declares its own constructor, has type parameters or a
-  static member, a record class local, a `Null<Card>` parameter, a record
-  class return value, a value passed as a structure, a literal `null` for a
+  static member, a `Null<Card>` parameter, a value passed as a structure, a literal `null` for a
   field without an initializer, and
   a reordered literal rejected. `@:compilerGenerated` alone does not make a
   constructor the generated one: its body must only store each parameter in
@@ -263,14 +322,13 @@ The current admitted surface is deliberately bounded:
   a list of the records' associative arrays, declared `array` with the
   PHPDoc `@param array<int, array{id: int, title: string}> $entries`. An
   argument is an array literal of record values, lowered to
-  `array( array( ... ), ... )` with the items in the order written, or a
-  list parameter whose records have exactly the same fields. The array
+  `array( array( ... ), ... )` with the items in the order written, or another
+  list value whose records have exactly the same fields. The array
   comprehension `[for (entry in entries) text]` lowers to
   `array_map(static function (array $entry) use (...): string { ... },
   $entries)`, whose text reads the record's fields, and `entries.length`
-  lowers to `count($entries)`. A list is read-only like an `Array<String>`:
-  no push, pop, index read, local, or return of one is admitted
-  (`record-list-*` negatives);
+  lowers to `count($entries)`. A method does not change a list it takes, and
+  reads an element only in a loop (`record-list-*` negatives);
 - closed enum abstracts as fields of a record structure (not of a record
   class): an enum abstract over `String` or `Int` themselves (through
   typedefs, never through another abstract such as a brand type), without
@@ -494,16 +552,17 @@ instance fields, inherited instance layouts, unsupported closure shapes, and
 mutable captured Strings fail without
 partial output. Arbitrary array access stays rejected because native PHP would
 emit an undefined-key warning where stock Haxe returns `null`. Array `.length`
-uses native PHP `count` only for a proven compiler-owned `Array<Int>` local.
-A direct `values.push(value)` statement lowers to `$values[] = value` for that
-proven local. The compiler updates its exact length proof before later reads.
+uses native PHP `count`.
+A direct `values.push(value)` statement lowers to `$values[] = value` for a
+list that the method made. The compiler updates its proof of the shortest
+length of an `Array<Int>` before later reads.
 The direct statement `values[1] = value` lowers to a native PHP indexed write
 only when the compiler proves that index. A direct result-discarded
 `values.pop()` lowers to native `array_pop($values)` only when the compiler
-proves that the owned array is not empty. The compiler reduces its exact length
-before it checks later reads. Push or pop return values, empty pop, and mutation
-in branches or loops remain rejected. Other receivers, aliases, dynamic or
-out-of-bounds writes, and iteration also remain rejected. The first owned
+proves that the owned array is not empty. The compiler reduces that length
+before it checks later reads. Push or pop return values, empty pop, a change of
+a list that may have a second name, and dynamic or out-of-bounds writes remain
+rejected. The first owned
 runtime slice now lowers non-null `String.length` to an on-demand,
 typed-IR-authored PHP helper that counts Unicode scalar values, so
 `"A🚀".length` is `2` rather than PHP's `strlen` byte count of `5`. It requires
