@@ -141,7 +141,12 @@ typedef TaskRow = {
 import wordpresshx.ActionResult;
 import wordpresshx.api.Posts;
 
-/** What the task review reads and changes. */
+private enum Change {
+\tCleared;
+\tKept;
+}
+
+/** What the task review reads and changes. Its functions end in a complete `switch` in each way that `wphx build` once refused (wordpresshx-7x6j). */
 final class Tasks {
 \tpublic static function open():Array<TaskRow> {
 \t\tfinal found = Posts.list(Task, {perPage: 20, orderBy: Title, order: Asc});
@@ -163,10 +168,27 @@ final class Tasks {
 \t}
 
 \tpublic static function clear(form:ClearDate):ActionResult {
-\t\treturn switch Posts.update(form.task, {meta: {due: ""}}) {
-\t\t\tcase Updated(_): {type: Success, message: '${form.task.title} was due ${form.task.meta.due}.'};
-\t\t\tcase Refused(_) | Failed(_): {type: Error, message: '${form.task.title} was not changed.'};
-\t\t};
+\t\tswitch Posts.update(form.task, {meta: {due: ""}}) {
+\t\t\tcase Updated(_):
+\t\t\t\treturn {type: Success, message: said(Cleared, form)};
+\t\t\tcase Refused(_) | Failed(_):
+\t\t\t\treturn {type: Error, message: said(Kept, form)};
+\t\t}
+\t}
+
+\tstatic function said(change:Change, form:ClearDate) {
+\t\tif (form.task.title == "") {
+\t\t\treturn "The task has no title.";
+\t\t} else {
+\t\t\ttry {
+\t\t\t\treturn switch change {
+\t\t\t\t\tcase Cleared: '${form.task.title} was due ${form.task.meta.due}.';
+\t\t\t\t\tcase Kept: '${form.task.title} was not changed.';
+\t\t\t\t};
+\t\t\t} catch (error:haxe.Exception) {
+\t\t\t\treturn error.message;
+\t\t\t}
+\t\t}
 \t}
 }
 """,

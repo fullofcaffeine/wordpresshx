@@ -892,6 +892,30 @@ def check_return_switches(scratch: Path) -> None:
     ends = re.findall(r"^\t\treturn .*;\n\t}$", (output / "lib/Returns.php").read_text(encoding="utf-8"), re.MULTILINE)
     require(len(ends) == 3, f"{len(ends)} functions end in a return, expected 3")
 
+    # The other endings give the same with and without the added return, also null for a size outside the enum abstract.
+    prints = []
+    for name, macros in (("plain", []), ("closed", ["--macro", "wordpresshx._internal.ReturnSwitchMacros.nameResults()"])):
+        output = scratch / f"endings-{name}"
+        result = haxe(
+            "-cp", str(API), "-cp", "returns", "-main", "Endings", "-php", str(output), "-dce", "full",
+            "-D", "wordpress-hx-source-roots=returns", *macros,
+        )  # fmt: skip
+        require(result.returncode == 0, f"the endings do not compile ({name}):\n{result.stderr}")
+        printed = subprocess.run(["php", str(output / "index.php")], text=True, capture_output=True, check=False)
+        require(printed.returncode == 0, f"the endings stop ({name}):\n{printed.stdout}{printed.stderr}")
+        prints.append(printed.stdout)
+    expected = (
+        "1 first small small small 1 small\nsmall small\nsmall large\nnull\nprinted small\n"
+        "2 first large large! large 2 large\nlarge small\ntoo large\ntoo large\nprinted large\n"
+        "null first null null null null null\nnull\nnull\nnull\n"
+    )
+    require(prints == [expected, expected], f"the endings give, without and with the added return:\n{prints[0]}\n{prints[1]}")
+    source = (output / "lib/Endings.php").read_text(encoding="utf-8")
+    ends = re.findall(r"^\tpublic static function (\w+) .*?^\t}$", source, re.MULTILINE | re.DOTALL)
+    closed = re.findall(r"^\tpublic static function (\w+) (?:(?!^\t}$).)*^\t\treturn [^\n]*;\n\t}$", source, re.MULTILINE | re.DOTALL)
+    open_ends = sorted(set(ends) - set(closed))
+    require(open_ends == ["main", "nothing", "printed"], f"the functions that do not end in a return are {open_ends!r}:\n{source}")
+
 
 def check_private_case(scratch: Path, case: str, plan: str | None, line: int, token: str, message: str) -> None:
     planned = [] if plan is None else ["-D", f"wordpress-hx-planned-content={FIXTURES / 'planned' / plan}"]

@@ -58,6 +58,9 @@ All notable project changes will be recorded here once versioning policy is acce
 
 ### Changed
 
+- `wphx build` accepts a function that ends in a complete `switch` whose cases all
+  return, also inside the last `if` or `try`, and without a declared result type.
+  Before, it stopped with `WPHX3400` and named generated PHP.
 - After a save that leaves a plugin's editor script as it was, such as a change
   of server code, `wphx dev` uses the last editor bundle again instead of
   running webpack.

@@ -7981,11 +7981,7 @@ options; `terms` only by slug; no write that puts a meta
 field back to having no stored value; the last write wins when two requests
 change one post; a meta key with several stored rows gets the value in all of
 them, as with `update_post_meta`; and an `Int` that arithmetic took outside 32
-bits is stored as the field's default, which `_doing_it_wrong()` reports. Write
-`return switch Posts.update(...) { ... }` in a function with a declared
-result type, or use the `switch` as a statement that does not return: `wphx
-build` still refuses a function that ends in a `switch` statement whose
-cases each `return` (`wordpresshx-7x6j`).
+bits is stored as the field's default, which `_doing_it_wrong()` reports.
 
 ## Classic themes: `WordPress.theme`
 

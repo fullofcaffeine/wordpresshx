@@ -1,29 +1,47 @@
 package wordpresshx._internal;
 
+import haxe.macro.Expr;
 #if macro
 import haxe.io.Path;
 import haxe.macro.Compiler;
 import haxe.macro.Context;
-import haxe.macro.Expr;
+#end
 
 /**
-	Gives the value of each project function that ends in `return switch ...`
-	a local variable first, in the private PHP compile, when the `switch` has
-	no default.
+	Gives each project function that ends in a complete `switch` without a
+	default one more `return` at its end, in the private PHP compile.
 
-	Haxe knows that `return switch result { case Updated(_): ...; case
-	Refused | Failed: ...; }` covers every constructor. Its PHP returns from
-	each branch of a chain of `if` and `else if` without a last `else`, so
-	PHPStan reports that the function can end without a value, and `wphx
-	build` would refuse ordinary Haxe. With the variable, each branch sets it
-	and one `return` follows them all. Both forms do the same: the compile
-	that checks the plugin has already refused a `switch` that leaves a case
-	out.
+	Haxe knows that `switch result { case Updated(_): return ...; case
+	Refused | Failed: return ...; }` covers every constructor. Its PHP returns
+	from each branch of a chain of `if` and `else if` without a last `else`,
+	so PHPStan reports that the function can end without a value, and `wphx
+	build` would refuse ordinary Haxe. The compile that checks the plugin has
+	already refused a `switch` that leaves a case out and a function that does
+	not return a value on each way.
 
-	A function needs a declared result type, which gives the variable its
-	type.
+	A value outside the enum, which only PHP code or an extern can give,
+	matches no case. PHP then gives null from the end of the function, and so
+	does the `return` added here.
+
+	`return switch ...` as the last statement of a function with a declared
+	result type gets a local variable instead, which an `inline` function may
+	have: Haxe inlines no function that returns before its end.
 **/
 final class ReturnSwitchMacros {
+	/**
+		What the added `return` gives: null, or nothing in a function whose
+		result Haxe has inferred as `Void`, which can return no null.
+	**/
+	public static macro function afterLastCase():Expr {
+		final expected = Context.getExpectedType();
+		return switch expected == null ? null : Context.follow(expected) {
+			// Haxe reads `{}` as an empty object here, and this as no value.
+			case null | TMono(_) | TAbstract(_.get() => {pack: [], name: "Void"}, []): macro if (false) {};
+			case _: macro null;
+		}
+	}
+
+	#if macro
 	/** The init macro of the private PHP compile. */
 	public static function nameResults():Void {
 		Compiler.addGlobalMetadata("", "@:build(wordpresshx._internal.ReturnSwitchMacros.build())", true, true, false);
@@ -42,9 +60,10 @@ final class ReturnSwitchMacros {
 				case FFun(definition):
 					final type = definition.ret;
 					final body = definition.expr;
-					if (type != null && body != null) {
-						final rewritten = returnLocal(body, type);
-						if (rewritten != null && !isVoid(type, field.pos)) {
+					if (body != null && (type == null || !isVoid(type, field.pos))) {
+						final named = type == null ? null : returnLocal(body, type);
+						final rewritten = named == null && (field.access ?? []).indexOf(AInline) < 0 ? returnAfter(body) : named;
+						if (rewritten != null) {
 							definition.expr = rewritten;
 							changed = true;
 						}
@@ -77,6 +96,45 @@ final class ReturnSwitchMacros {
 		}
 	}
 
+	/** `body` with a `return` after it, or null when it does not end in a `switch` without a default. */
+	static function returnAfter(body:Expr):Null<Expr> {
+		if (!returnsFromOpenSwitch(body) || !returns(body)) {
+			return null;
+		}
+		final position = body.pos;
+		final last = macro @:pos(position) @:nullSafety(Off) return wordpresshx._internal.ReturnSwitchMacros.afterLastCase();
+		return switch body.expr {
+			case EBlock(statements): {expr: EBlock(statements.concat([last])), pos: position};
+			case _: {expr: EBlock([body, last]), pos: position};
+		}
+	}
+
+	/** Whether every way through a statement ends in a `return` with a value or a `throw`, when a `switch` covers each case. */
+	static function returns(statement:Null<Expr>):Bool {
+		return statement != null && switch statement.expr {
+			case EReturn(value): value != null;
+			case EThrow(_): true;
+			case EBlock(statements): statements.length > 0 && returns(statements[statements.length - 1]);
+			case EIf(_, then, otherwise): returns(then) && returns(otherwise);
+			case ESwitch(_, cases, fallback): (fallback == null || returns(fallback)) && !Lambda.exists(cases, item -> !returns(item.expr));
+			case ETry(body, catches): returns(body) && !Lambda.exists(catches, item -> !returns(item.expr));
+			case EParenthesis(inner) | EMeta(_, inner): returns(inner);
+			case _: false;
+		}}
+
+	/** Whether one of the ways through a statement ends in a `switch` without a default. */
+	static function returnsFromOpenSwitch(statement:Null<Expr>):Bool {
+		return statement != null && switch statement.expr {
+			case EReturn(value): value != null && openSwitch(value);
+			case EBlock(statements): statements.length > 0 && returnsFromOpenSwitch(statements[statements.length - 1]);
+			case EIf(_, then, otherwise): returnsFromOpenSwitch(then) || returnsFromOpenSwitch(otherwise);
+			case ESwitch(_, cases, fallback): (fallback == null && !Lambda.exists(cases,
+					isDefault)) || returnsFromOpenSwitch(fallback) || Lambda.exists(cases, item -> returnsFromOpenSwitch(item.expr));
+			case ETry(body, catches): returnsFromOpenSwitch(body) || Lambda.exists(catches, item -> returnsFromOpenSwitch(item.expr));
+			case EParenthesis(inner) | EMeta(_, inner): returnsFromOpenSwitch(inner);
+			case _: false;
+		}}
+
 	static function openSwitch(value:Expr):Bool {
 		return switch value.expr {
 			case ESwitch(_, cases, fallback): (fallback == null && !Lambda.exists(cases,
@@ -101,5 +159,5 @@ final class ReturnSwitchMacros {
 	static function isDefault(item:Case):Bool {
 		return item.guard == null && Lambda.exists(item.values, value -> value.expr.match(EConst(CIdent("_"))));
 	}
+	#end
 }
-#end
