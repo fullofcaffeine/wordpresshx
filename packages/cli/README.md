@@ -8618,7 +8618,8 @@ Limits:
 - CSS is hand-written: no design tokens or generated CSS
   (`wordpresshx-sdk-084`);
 - `functions.php` enqueues the parent theme's `style.css`, so a child theme
-  enqueues its own;
+  enqueues its own. The handles to depend on are `wphx-<slug>-base` for
+  `style.css` and `wphx-<slug>-theme` for the theme's `stylesheet`;
 - there is no `get_template_part()`: templates share markup through ordinary
   Haxe functions of the markup package, which the compiler checks like any
   other call, instead of a file name and an untyped `$args` array;
