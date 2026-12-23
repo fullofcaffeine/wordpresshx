@@ -1380,22 +1380,23 @@ RESERVED_THEME_LINT = 'for f in $(find /theme -name "*.php"); do php -l "$f" >/d
 
 
 def build_reserved_theme_slug(runtime: Runtime, parent: Path) -> None:
-    """A theme whose slug ends with a word that PHP reserves builds (wordpresshx-not).
+    """A theme whose slug has a word that PHP reserves builds (wordpresshx-not).
 
-    `wphx new theme quiet-list` writes templates in server HXX, so the build
+    `wphx new theme list-press` writes templates in server HXX, so the build
     compiles a markup package. `List` is a PHP keyword, so the theme's
-    namespace is `Quiet\\List_` and its markup classes `Quiet\\List_\\Markup`;
+    namespace is `List_\\Press_Theme` and its markup classes
+    `List_\\Press_Theme\\Markup`;
     without the `_`, reflaxe.php's check of the markup namespace stops the
     build. PHP 7.4 and 8.4 then parse every PHP file of the theme.
     """
-    runtime.scaffold(["new", "theme", "quiet-list", "--project", str(parent)])
-    project = parent / "quiet-list"
+    runtime.scaffold(["new", "theme", "list-press", "--project", str(parent)])
+    project = parent / "list-press"
     runtime.command(project, "build")
-    theme = project / "build/wordpress/quiet-list"
+    theme = project / "build/wordpress/list-press"
     namespaces = sorted(
         {line for path in theme.rglob("*.php") for line in path.read_text().splitlines() if line.startswith("namespace ")}
     )
-    assert namespaces == ["namespace Quiet\\List_;", "namespace Quiet\\List_\\Markup;"], namespaces
+    assert namespaces == ["namespace List_\\Press_Theme;", "namespace List_\\Press_Theme\\Markup;"], namespaces
     for image in PHP_IMAGES:
         result = subprocess.run(
             [

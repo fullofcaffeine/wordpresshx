@@ -620,6 +620,12 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         'WordPress.theme({namespace: "Quiet\\\\List", templates: [Templates.of(Index, ThemeIndex.render)]})',
         "WPHX7019: `namespace` `Quiet\\List` has the part `List`, a word that PHP reserves. Fix: Set `namespace` to `Quiet\\List_`.",
     ),
+    # Nothing of this namespace is left to correct, so the fix is the theme's default for the slug of these fixtures.
+    "ThemeNamespaceEmpty": (
+        8,
+        'WordPress.theme({namespace: "", templates: [Templates.of(Index, ThemeIndex.render)]})',
+        "WPHX7019: `namespace` `` is empty. Fix: Set `namespace` to `Hook\\Tracer_Theme`.",
+    ),
     "ThemeStylesheetMissing": (
         8,
         "\"assets/missing.css\"",

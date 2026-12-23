@@ -7,7 +7,7 @@
  * @package quiet-press
  */
 
-namespace Quiet\Press;
+namespace Quiet\Press_Theme;
 
 defined( 'ABSPATH' ) || exit;
 
