@@ -7989,7 +7989,8 @@ endings with `WPHX3400`, because the PHP that Haxe writes has no `return` at the
 end: an `inline` function with `@:keep`, a `return` whose `switch` is inside a
 `try` expression or a `cast`, and a case that returns only from a
 `while (true)`. For the first two, give the value to a `final` variable and
-return that; for the last, put a `return` after the `switch`.
+return that. For the last, leave the loop with `break` and return after the
+`switch`.
 
 ## Classic themes: `WordPress.theme`
 
