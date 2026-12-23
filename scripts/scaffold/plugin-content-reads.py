@@ -513,7 +513,7 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
         ("edit_post", CONTENT, r'\\current_user_can\("edit_post", \$postId\)', "true", visitor(locked, by_locked, "stored"), ["<p>the secret</p>"]),
         ("the password", CONTENT, r"\\post_password_required\(\$postId\)", "false", visitor(locked, by_locked, "rendered"), ["some"]),
         (
-            "a post inside itself", CONTENT, r"\\array_key_exists\(\$postId, PhpPostContent::\$rendering->data\)", "false",
+            "a post inside itself", CONTENT, r"PhpPostContent::\$rendering->indexOf\(\$postId\) !== -1", "false",
             lambda: "too deep" in ask(None, f"rendered/{outer}", method="GET")["content"], True,
         ),
         (
