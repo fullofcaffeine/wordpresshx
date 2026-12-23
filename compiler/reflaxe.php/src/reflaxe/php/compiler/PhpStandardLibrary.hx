@@ -326,6 +326,12 @@ class PhpStandardLibrary {
 
 	/** `Math.floor(first / second)` and the like, for Int operands and a divisor that is surely not 0. **/
 	function rounded(name:String, value:TypedExpr, halfUp:Bool, call:TypedExpr):Null<PhpExpr> {
+		final constant = constantFloat(value);
+		if (constant != null) {
+			// Exclusive limits: Haxe's targets differ at the ends of Int.
+			final whole = name == "\\ceil" ? Math.fceil(constant) : Math.ffloor(halfUp ? constant + 0.5 : constant);
+			return whole > -2147483648.0 && whole < 2147483647.0 ? PhpInt(Std.int(whole)) : null;
+		}
 		final operands = PhpTypedAstLowerer.intDivisionOperands(value);
 		if (operands == null
 			|| !PhpTypedAstLowerer.isExactIntValue(operands.left)
@@ -340,6 +346,17 @@ class PhpStandardLibrary {
 		}
 		final quotient = PhpBinop("/", int(operands.left), int(operands.right));
 		return PhpCastInt(PhpFunctionCall(name, [halfUp ? PhpBinop("+", quotient, PhpFloat(0.5)) : quotient]));
+	}
+
+	/**
+		A number with a point in it. Haxe works out a division of two numbers
+		in the code, such as `-1 / 2`, when it inlines `map` or `filter`.
+	**/
+	static function constantFloat(value:TypedExpr):Null<Float> {
+		return switch (PhpTypedAstLowerer.withoutParentheses(value).expr) {
+			case TConst(TFloat(digits)): Std.parseFloat(digits);
+			case _: null;
+		}
 	}
 
 	static function fromStart(search:String):String {

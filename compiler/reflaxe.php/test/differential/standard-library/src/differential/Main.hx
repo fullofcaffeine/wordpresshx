@@ -14,6 +14,7 @@ final class Main {
 		Lists.show();
 		Reading.show();
 		Sorting.show();
+		Branches.show();
 		Texts.show();
 		Numbers.show();
 	}
