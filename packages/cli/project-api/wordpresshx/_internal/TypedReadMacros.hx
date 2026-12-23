@@ -132,14 +132,16 @@ final class TypedReadMacros {
 		}
 		final call = switch type {
 			case CoreType(coreName):
-				final coreType = coreConstant(coreName);
-				checked ? macro @:privateAccess wordpresshx.api._internal.TypedReads.findCore(wphxReadId, $coreType) : macro @:privateAccess
+				final coreType = coreConstant(coreName, position);
+				checked ? macro @:pos(position) @:privateAccess wordpresshx.api._internal.TypedReads.findCore(wphxReadId,
+					$coreType) : macro @:pos(position) @:privateAccess
 				wordpresshx.api._internal.TypedReads.findCoreUnchecked(wphxReadId, $coreType);
 			case CoreRecord:
 				macro null;
 			case PluginType(reference, _, typeName, meta):
 				final reader = metaReader(reference, meta, postType.pos);
-				checked ? macro @:privateAccess wordpresshx.api._internal.TypedReads.find(wphxReadId, $v{typeName}, $reader) : macro @:privateAccess
+				checked ? macro @:pos(position) @:privateAccess wordpresshx.api._internal.TypedReads.find(wphxReadId, $v{typeName},
+					$reader) : macro @:pos(position) @:privateAccess
 				wordpresshx.api._internal.TypedReads.findUnchecked(wphxReadId, $v{typeName}, $reader);
 		};
 		return macro @:pos(position) {
@@ -170,13 +172,13 @@ final class TypedReadMacros {
 		final fallback:Null<String> = fields[0].field == "meta" ? storedFallback(value, type) : null;
 		final call = switch type {
 			case CoreType(coreName):
-				final coreType = coreConstant(coreName);
-				macro @:privateAccess wordpresshx.api._internal.TypedReads.findCoreBy(wphxReadKey, $coreType, $v{checked});
+				final coreType = coreConstant(coreName, at);
+				macro @:pos(at) @:privateAccess wordpresshx.api._internal.TypedReads.findCoreBy(wphxReadKey, $coreType, $v{checked});
 			case CoreRecord:
 				macro null;
 			case PluginType(reference, _, typeName, known):
 				final reader = metaReader(reference, known, typePosition);
-				macro @:privateAccess wordpresshx.api._internal.TypedReads.findBy(wphxReadKey, $v{typeName}, $reader, $v{checked});
+				macro @:pos(at) @:privateAccess wordpresshx.api._internal.TypedReads.findBy(wphxReadKey, $v{typeName}, $reader, $v{checked});
 		};
 		return macro @:pos(at) {
 			final wphxReadKey:wordpresshx.api._internal.TypedReads.PostKey = {slug: $slug, meta: $meta, fallback: $v{fallback}};
@@ -198,6 +200,39 @@ final class TypedReadMacros {
 		};
 	}
 
+	/** `Posts.get(id)`, which `Posts.find` replaces. */
+	public static function removedGet(arguments:Array<Expr>):Expr {
+		final id = arguments.length == 0 ? "id" : ExprTools.toString(arguments[0]);
+		return PluginErrors.RemovedRead.fail("`Posts.get` is gone", "`Posts.find(Post, " + id + ")`, or `Posts.find(Page, " + id + ")` for a page",
+			Context.currentPos());
+	}
+
+	/** `Posts.query(query)`, which `Posts.list` replaces; the fix has the options as they are written there. */
+	public static function removedQuery(arguments:Array<Expr>):Expr {
+		var type = "Post";
+		final options:Array<String> = [];
+		switch arguments.length == 0 ? null : WordPress.unwrapped(arguments[0]).expr {
+			case EObjectDecl(fields):
+				for (field in fields) {
+					final value = ExprTools.toString(field.expr);
+					switch field.field {
+						case "type":
+							type = StringTools.endsWith(value, "Page") ? "Page" : type;
+						case "limit":
+							options.push("perPage: " + value);
+						case name:
+							options.push(name + ": " + value);
+					}
+				}
+			case _:
+		}
+		return PluginErrors.RemovedRead.fail("`Posts.query` is gone",
+			"`Posts.list("
+			+ type
+			+ (options.length == 0 ? "" : ", {" + options.join(", ") + "}")
+			+ ").posts`", Context.currentPos());
+	}
+
 	static function shownName(act:String, checked:Bool):String {
 		return "Posts." + act + (checked ? "" : "WithoutPermissionCheck");
 	}
@@ -217,8 +252,8 @@ final class TypedReadMacros {
 			case CoreType(postType): [postType];
 			case CoreRecord: ["post", "page"];
 		};
-		final call = stored ? macro @:privateAccess wordpresshx.api._internal.TypedReads.storedContent(wphxReadPost, $v{postTypes},
-			$v{checked}) : macro @:privateAccess wordpresshx.api._internal.TypedReads.renderedContent(wphxReadPost, $v{postTypes});
+		final call = stored ? macro @:pos(position) @:privateAccess wordpresshx.api._internal.TypedReads.storedContent(wphxReadPost, $v{postTypes},
+			$v{checked}) : macro @:pos(position) @:privateAccess wordpresshx.api._internal.TypedReads.renderedContent(wphxReadPost, $v{postTypes});
 		return macro @:pos(position) {
 			final wphxReadPost = $value;
 			$call;
@@ -275,11 +310,12 @@ final class TypedReadMacros {
 		final query = {expr: EObjectDecl(fields), pos: position};
 		final call = switch type {
 			case CoreType(_) | CoreRecord:
-				checked ? macro @:privateAccess wordpresshx.api._internal.TypedReads.listCore(wphxReadQuery) : macro @:privateAccess
+				checked ? macro @:pos(position) @:privateAccess wordpresshx.api._internal.TypedReads.listCore(wphxReadQuery) : macro @:pos(position) @:privateAccess
 				wordpresshx.api._internal.TypedReads.listCoreUnchecked(wphxReadQuery);
 			case PluginType(reference, _, _, meta):
 				final reader = metaReader(reference, meta, postType.pos);
-				checked ? macro @:privateAccess wordpresshx.api._internal.TypedReads.list(wphxReadQuery, $reader) : macro @:privateAccess
+				checked ? macro @:pos(position) @:privateAccess wordpresshx.api._internal.TypedReads.list(wphxReadQuery,
+					$reader) : macro @:pos(position) @:privateAccess
 				wordpresshx.api._internal.TypedReads.listUnchecked(wphxReadQuery, $reader);
 		};
 		return macro @:pos(position) {
@@ -427,8 +463,8 @@ final class TypedReadMacros {
 	}
 
 	/** `PostType.Post` or `PostType.Page` for core's post type `name`. */
-	static function coreConstant(name:String):Expr {
-		return name == "page" ? macro wordpresshx.api.PostType.Page : macro wordpresshx.api.PostType.Post;
+	static function coreConstant(name:String, position:Position):Expr {
+		return name == "page" ? macro @:pos(position) wordpresshx.api.PostType.Page : macro @:pos(position) wordpresshx.api.PostType.Post;
 	}
 
 	static function postTypeName(type:ReadType):String {

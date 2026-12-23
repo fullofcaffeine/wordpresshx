@@ -67,9 +67,38 @@ All notable project changes will be recorded here once versioning policy is acce
   `case Failed`, and `case Failed(post, _)` instead of `case Failed(post)`; the
   old forms are compile errors that show the new ones. A visitor still gets one answer for a post that is not
   there and one that they may not change.
-- **Breaking:** a `Post` has its date, `dateGmt`, as a `PostOf` has. Code that writes
-  a `Post` record by hand must add the field, which the compile error names, and a
-  REST route that returns a `Post` answers it too.
+- **Breaking:** the date of a post is `date`, a `PostDate`, on a `Post` and on a
+  `PostOf`, and no longer the text `dateGmt`. That text was in UTC, and
+  `PostDate.site(post.dateGmt)`, which reads it on the site's clock, compiled and moved the
+  post by the site's offset. A draft without a date gave the time of its last save, and
+  writing that back gave the draft a date for good. Now:
+
+  | Before | After |
+  | --- | --- |
+  | `date: PostDate.gmt(post.dateGmt)` | `date: post.date` |
+  | `post.dateGmt` in a text for a visitor | `post.date.formatDate()`, `post.date.formatTime()` |
+  | `post.dateGmt > other.dateGmt` | `post.date > other.date` |
+  | `"dateGmt":"2026-01-05T10:00:00"` in the answer of a route | `"date":"2026-01-05T10:00:00Z"`, and `""` for a draft without a date |
+
+  `post.date.siteText()` fills a `datetime-local` field. A route that returns a `Post`
+  answers the `date` too, and code that writes a `Post` record by hand must add the field:
+  `date: PostDate.none()`.
+- **Breaking:** `Posts.get`, `Posts.query` and `PostQuery` are gone. `Posts.find` and
+  `Posts.list` do the same and more, and the compile error shows the new call:
+
+  | Before | After |
+  | --- | --- |
+  | `Posts.get(id)` | `Posts.find(Post, id)`, or `Posts.find(Page, id)` for a page |
+  | `Posts.query({type: Page, status: Draft, limit: 5})` | `Posts.list(Page, {status: Draft, perPage: 5}).posts` |
+  | `Posts.MAX_LIMIT` | `Posts.MAX_PER_PAGE` |
+
+  `Posts.get` found a post or a page: write
+  `Posts.find(Post, id) ?? Posts.find(Page, id)` for that. The SQL filters with which a
+  multilingual or membership plugin narrows a list now run for each list, as in core REST;
+  `Posts.query` suppressed them.
+- `Posts.update(task, {status: Future})` for a scheduled post whose time has passed, because
+  no cron job ran, is `Refused(DatePassed)`. Before, WordPress published the post and the
+  answer was `Updated`.
 - `Posts.renderedContent` renders at most two posts inside each other. Ten posts
   that each show all ten took almost a million renderings before.
 - A plugin or theme loads each PHP class of its server HXX when a request first

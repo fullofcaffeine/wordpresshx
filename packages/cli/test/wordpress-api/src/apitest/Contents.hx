@@ -1,5 +1,6 @@
 package apitest;
 
+import wordpresshx.api.PostDate;
 import wordpresshx.api.PostOf;
 import wordpresshx.api.PostStatus;
 import wordpresshx.api.Posts;
@@ -70,7 +71,7 @@ final class Contents {
 			title: "",
 			slug: "",
 			link: "",
-			dateGmt: "",
+			date: PostDate.none(),
 			meta: {}
 		};
 	}

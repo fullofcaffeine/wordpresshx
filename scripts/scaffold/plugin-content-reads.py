@@ -111,6 +111,7 @@ final class RecipeImport {
 
 ITEMS_SOURCE = """package recipe.box;
 
+import wordpresshx.api.PostDate;
 import wordpresshx.api.PostOf;
 import wordpresshx.api.Posts;
 import wordpresshx.api.RenderedContent;
@@ -161,7 +162,7 @@ final class Items {
 			title: "",
 			slug: "",
 			link: "",
-			dateGmt: "",
+			date: PostDate.none(),
 			meta: {}
 		};
 		final found = Posts.findWithoutPermissionCheck(Item, id);

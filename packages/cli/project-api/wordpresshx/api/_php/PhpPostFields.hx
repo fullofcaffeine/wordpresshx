@@ -7,9 +7,9 @@ import wordpresshx.api._php.PhpPostField;
 
 using Lambda;
 
-/** Puts the fields of a write that `PostValues` does not name into one `MoreFields`. */
+/* Puts the fields of a write that `PostValues` does not name into one `MoreFields`. */
 final class PhpPostFields {
-	/** The fields that are not null, as one. */
+	/* The fields that are not null, as one. */
 	public static function of(given:Array<Null<PhpPostField>>):MoreFields {
 		final fields:Array<PhpPostField> = [for (field in given) if (field != null) field];
 		return {

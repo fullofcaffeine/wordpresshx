@@ -186,6 +186,7 @@ LABEL_SOURCE = """package task.board;
 BOARD_SOURCE = """package task.board;
 
 import wordpresshx.api.Post;
+import wordpresshx.api.PostDate;
 import wordpresshx.api.PostList;
 import wordpresshx.api.PostOf;
 import wordpresshx.api.PostOrderBy;
@@ -220,7 +221,7 @@ typedef TaskView = {
 \tfinal title:String;
 \tfinal slug:String;
 \tfinal link:String;
-\tfinal dateGmt:String;
+\tfinal date:PostDate;
 \tfinal due:String;
 \tfinal done:Bool;
 \tfinal estimate:Int;
@@ -348,7 +349,7 @@ final class Board {
 \t\t\ttitle: task.title,
 \t\t\tslug: task.slug,
 \t\t\tlink: task.link,
-\t\t\tdateGmt: task.dateGmt,
+\t\t\tdate: task.date,
 \t\t\tdue: task.meta.due,
 \t\t\tdone: task.meta.done,
 \t\t\testimate: task.meta.estimate,
@@ -531,7 +532,7 @@ def task_view(
         # wp_insert_post gives a draft no slug until it is published.
         "slug": "" if status == "draft" else title.lower().replace(" ", "-"),
         "link": link,
-        "dateGmt": date,
+        "date": date,
         "due": meta[0],
         "done": meta[1],
         "estimate": meta[2],
@@ -585,21 +586,21 @@ def check_reads(site, rest: Rest, seed: dict[str, object]) -> int:
     # The site is in America/Chicago, six hours behind UTC in January: 10:00 there is 16:00 UTC.
     cases = [
         # (title, user, status, answer)
-        ("Alpha", "visitor", 200, task_view(seed, "Alpha", "publish", link("alpha"), "2026-01-01T16:00:00", ("Monday", True, 5, False), [kitchen], [urgent])),
-        ("beta", "visitor", 200, task_view(seed, "beta", "publish", link("beta"), "2026-01-02T16:00:00", ("monday", False, 2, True), [sink], [])),
+        ("Alpha", "visitor", 200, task_view(seed, "Alpha", "publish", link("alpha"), "2026-01-01T16:00:00Z", ("Monday", True, 5, False), [kitchen], [urgent])),
+        ("beta", "visitor", 200, task_view(seed, "beta", "publish", link("beta"), "2026-01-02T16:00:00Z", ("monday", False, 2, True), [sink], [])),
         # No meta row: the defaults.
-        ("Gamma", "visitor", 200, task_view(seed, "Gamma", "publish", link("gamma"), "2026-01-03T16:00:00", ("", False, 1, True), [garden], [])),
-        ("Delta", "visitor", 200, task_view(seed, "Delta", "publish", link("delta"), "2026-01-03T16:00:00", ("Monday ", False, 1, True), [], [])),
+        ("Gamma", "visitor", 200, task_view(seed, "Gamma", "publish", link("gamma"), "2026-01-03T16:00:00Z", ("", False, 1, True), [garden], [])),
+        ("Delta", "visitor", 200, task_view(seed, "Delta", "publish", link("delta"), "2026-01-03T16:00:00Z", ("Monday ", False, 1, True), [], [])),
         # The first of two due rows; "yes" and "042" read as the defaults.
-        ("Epsilon", "visitor", 200, task_view(seed, "Epsilon", "publish", link("epsilon"), "2026-01-04T16:00:00", ("Tuesday", False, 1, True), [], [])),
+        ("Epsilon", "visitor", 200, task_view(seed, "Epsilon", "publish", link("epsilon"), "2026-01-04T16:00:00Z", ("Tuesday", False, 1, True), [], [])),
         # Its title and meta, as core REST gives them, without a password.
-        ("Lambda secret", "visitor", 200, task_view(seed, "Lambda secret", "publish", link("lambda-secret"), "2026-01-09T16:00:00", ("", False, 1, True), [], [])),
+        ("Lambda secret", "visitor", 200, task_view(seed, "Lambda secret", "publish", link("lambda-secret"), "2026-01-09T16:00:00Z", ("", False, 1, True), [], [])),
         # A draft: not for a visitor or another author; for its author and an editor, with the link of a
         # draft and, since its GMT date is zero, its local date read in the site's time zone.
         ("Zeta draft", "visitor", 404, None),
         ("Zeta draft", "wordpresshx_other", 404, None),
-        ("Zeta draft", "wordpresshx_author", 200, task_view(seed, "Zeta draft", "draft", draft_link("Zeta draft"), "2026-01-05T16:00:00", ("Draft", True, 8, True), [kitchen], [])),
-        ("Zeta draft", "wordpresshx_editor", 200, task_view(seed, "Zeta draft", "draft", draft_link("Zeta draft"), "2026-01-05T16:00:00", ("Draft", True, 8, True), [kitchen], [])),
+        ("Zeta draft", "wordpresshx_author", 200, task_view(seed, "Zeta draft", "draft", draft_link("Zeta draft"), "", ("Draft", True, 8, True), [kitchen], [])),
+        ("Zeta draft", "wordpresshx_editor", 200, task_view(seed, "Zeta draft", "draft", draft_link("Zeta draft"), "", ("Draft", True, 8, True), [kitchen], [])),
         ("Eta private", "wordpresshx_author", 404, None),
         ("Eta private", "wordpresshx_admin", 200, None),
         ("Kappa trash", "wordpresshx_admin", 404, None),
@@ -633,7 +634,8 @@ def check_reads(site, rest: Rest, seed: dict[str, object]) -> int:
             "status": core["status"],
             "slug": core["slug"],
             "link": core["link"],
-            "dateGmt": core["date_gmt"],
+            # A draft that nobody gave a date has none; core REST answers that of its last save.
+            "date": "" if core["status"] == "draft" else core["date_gmt"] + "Z",
             "due": core["meta"]["_task_board_due"],
             "done": core["meta"]["_task_board_done"],
             "estimate": core["meta"]["_task_board_estimate"],
@@ -668,7 +670,7 @@ def check_reads(site, rest: Rest, seed: dict[str, object]) -> int:
             "title": "About page",
             "slug": "about-page",
             "link": f"{seed['home']}/about-page/",
-            "dateGmt": "2026-01-12T16:00:00",
+            "date": "2026-01-12T16:00:00Z",
         },
         f"/pages/About page: {status} {answer!r}",
     )

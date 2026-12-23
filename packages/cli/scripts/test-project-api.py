@@ -1319,6 +1319,14 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "JSON body cannot carry. Fix: Change `Float` to `String`, `Int`, `Bool`, an enum abstract over `String` or "
         "`Int`, a record or an `Array`.",
     ),
+    # A PostDate goes out in an answer, not in with a request: the handler says whose clock a text is on.
+    "RouteBodyPostDate": (
+        13,
+        "record",
+        "WPHX7041: `Rest.post` handler `negative.RouteBodyPostDate.record` body field `day` has type `PostDate`, which a "
+        "JSON body cannot carry. Fix: Change `PostDate` to `String`, `Int`, `Bool`, an enum abstract over `String` or "
+        "`Int`, a record or an `Array`.",
+    ),
     "RouteBodyNestedOptional": (
         12,
         "move",
@@ -2339,9 +2347,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     ),
     "LoaderLambda": (
         17,
-        "(card:Card) -> Posts.query({limit: card.count})",
-        "WPHX7026: `hook-tracer/card` loader is the anonymous function `(card:Card) -> Posts.query({ limit : card.count "
-        "})`, which has no name that the generated PHP can call. Fix: Declare the callback as a named `public static "
+        "(card:Card) -> Posts.list(Post, {perPage: card.count}).posts",
+        "WPHX7026: `hook-tracer/card` loader is the anonymous function `(card:Card) -> Posts.list(Post, { perPage : "
+        "card.count }).po...`, which has no name that the generated PHP can call. Fix: Declare the callback as a named `public static "
         "function` and pass its name.",
     ),
     # The parameter that takes a loader's result is described as a parameter, with a fix for it.
@@ -4749,7 +4757,7 @@ FIXTURE_DEFINES = {
         "-D",
         "wordpress-hx-block-renders=hook-tracer/card=fixture.markup.NegativeViews.loaded(card:negative.blocks.Card)",
         "-D",
-        'wordpress-hx-markup-loaded=block:hook-tracer/card=posts:Array<{dateGmt:String,id:Int,link:String,slug:String,status:String in ["publish"],title:String,type:String in ["post","page"]}>',
+        'wordpress-hx-markup-loaded=block:hook-tracer/card=posts:Array<{date:String,id:Int,link:String,slug:String,status:String in ["publish"],title:String,type:String in ["post","page"]}>',
         "--macro",
         "wordpresshx.WordPress.checkMarkupCallbacks()",
     ],
@@ -5731,7 +5739,7 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         "with a WordPress function that you declare as a Haxe extern.",
         'return Posts.create(Post, {title: "a"}).match(Refused(_));',
     ),
-    "a date, as PostOf spells it": (
+    "a date, as core REST and WordPress spell it": (
         'return Posts.update(task, {dateGmt: "2027-01-01"}).match(Refused(_));',
         '"2027-01-01"',
         "WPHX7994: `Posts.update` names `dateGmt`, which is no field of a post. Fix: Rename `dateGmt` to `date`, or remove it.",

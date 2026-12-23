@@ -3,6 +3,7 @@ package apitest;
 import apitest.PostWrites.created;
 import apitest.PostWrites.later;
 import apitest.PostWrites.may;
+import apitest.PostWrites.missed;
 import apitest.PostWrites.post;
 import apitest.PostWrites.task;
 import apitest.PostWrites.updated;
@@ -87,6 +88,16 @@ final class PostFields {
 		updated("a draft dated ahead", Posts.updateWithoutPermissionCheck(task(54), {status: Draft, date: PostDate.gmt("2999-01-05 09:00")}));
 		updated("published with the stored date", Posts.update(task(54), {status: Publish}));
 		updated("published with the stored date, for another author", Posts.update(task(54), {status: Publish, author: 8}));
+		// The date that the post has is no change, so it asks for no right; one that is not to come is refused with `Future`.
+		may("edit_post:54");
+		updated("its own date again", Posts.update(task(54), {title: "Kept", date: PostDate.gmt("2999-01-05 09:00")}));
+		updated("no date for a post that has one", Posts.update(task(54), {title: "Kept too", date: PostDate.none()}));
+		updated("scheduled for no date", Posts.updateWithoutPermissionCheck(task(54), {status: later(), date: PostDate.none()}));
+		updated("scheduled", Posts.updateWithoutPermissionCheck(task(54), {status: Future, date: PostDate.gmt("2999-01-05 09:00")}));
+		updated("scheduled again", Posts.updateWithoutPermissionCheck(task(54), {title: "Again", status: later()}));
+		missed(54);
+		updated("scheduled again, when its time has passed", Posts.updateWithoutPermissionCheck(task(54), {title: "Late", status: later()}));
+		updated("scheduled again, when its time has passed, not allowed", Posts.update(task(54), {title: "Late", status: later(), author: 8}));
 		updated("a date of an empty text", Posts.updateWithoutPermissionCheck(task(54), {title: "x", date: PostDate.site("")}));
 
 		may("");
@@ -100,47 +111,70 @@ final class PostFields {
 		updated("restore, allowed", Posts.restore(Task, 55));
 	}
 
-	/** What is a date, as it is stored on the site's clock and in UTC. */
+	/** What is a date: its texts, and what is shown of it. */
 	static function dates():Void {
 		may("");
-		for (date in [
-			PostDate.site("2027-01-05T09:00"),
-			PostDate.site("2027-01-05 09:00:30"),
-			PostDate.gmt("2027-01-05T09:00:30"),
-			PostDate.gmt("2027-01-05T09:00:30.125Z"),
-			PostDate.at(Date.fromTime(1799139630000.)),
-			// Not in UTC, whatever it says.
-			PostDate.site("2027-01-05T09:00:30Z"),
-			PostDate.gmt("2027-01-05T09:00:30+02:00"),
-			PostDate.gmt("2027-1-5 9:00"),
-			PostDate.gmt("2027-02-29 09:00"),
-			PostDate.gmt("2027-01-05 24:00"),
-			PostDate.gmt("2027-01-05"),
-			PostDate.gmt("0000-00-00 00:00:00"),
-			PostDate.gmt("0999-01-05 09:00"),
-			PostDate.gmt("tomorrow"),
-			PostDate.gmt("2027-01-05 09:00\n"),
-			PostDate.gmt("")
+		for (text in [
+			"2027-01-05T09:00",
+			"2027-01-05 09:00:30",
+			"2027-01-05T09:00:30Z",
+			"9999-12-31 23:00"
 		]) {
-			Sys.println("date " + stored(date));
+			shown('"$text" on the clock of the site', PostDate.site(text));
 		}
+		for (text in [
+			"2027-01-05T09:00:30",
+			"2027-01-05T09:00:30.125Z",
+			"2027-01-05T09:00:30+02:00",
+			"2027-1-5 9:00",
+			"2027-02-29 09:00",
+			"2027-01-05 24:00",
+			"2027-01-05",
+			"0000-00-00 00:00:00",
+			"0999-01-05 09:00",
+			"tomorrow",
+			"2027-01-05 09:00\n",
+			""
+		]) {
+			shown(haxe.Json.stringify(text) + " in UTC", PostDate.gmt(text));
+		}
+		shown("a moment", PostDate.at(Date.fromTime(1799139630000.)));
+		shown("a moment in the year 10000", PostDate.at(Date.fromTime(253402300800000.)));
+		shown("no date", PostDate.none());
+		shown("null", null);
+
 		final second = 1000.0;
 		for (ahead in [-3600, 30, 90]) {
 			Sys.println('$ahead seconds ahead is future: ' + PostDate.at(Date.fromTime(Date.now().getTime() + ahead * second)).isFuture());
 		}
 		Sys.println("no date is future: " + PostDate.gmt("9999").isFuture());
+		final nothing = PostDate.site(null);
+		Sys.println("null is future: " + (try Std.string(nothing.isFuture()) catch (error:haxe.Exception) error.message));
+
+		// A date is before, after or the same as another; no date is none of these, and comes last in a sort.
+		final early = PostDate.gmt("2027-01-05T14:59:59");
+		final late = PostDate.site("2027-01-05T09:00");
+		for (pair in [
+			{name: "early, late", left: early, right: late},
+			{name: "late, early", left: late, right: early},
+			{name: "the same", left: late, right: PostDate.gmt("2027-01-05T15:00:00Z")},
+			{name: "early, none", left: early, right: PostDate.none()},
+			{name: "none, early", left: PostDate.none(), right: early},
+			{name: "none, none", left: PostDate.none(), right: PostDate.none()},
+			{name: "a text that is none, early", left: PostDate.gmt("0"), right: early},
+			{name: "null, early", left: null, right: early}
+		]) {
+			final left = pair.left;
+			final right = pair.right;
+			Sys.println(pair.name + ": < " + (left < right) + ", <= " + (left <= right) + ", > " + (left > right) + ", >= " + (left >= right) + ", == "
+				+ (left == right) + ", compare " + left.compare(right));
+		}
 	}
 
-	@:access(wordpresshx.api.PostDate)
-	static function stored(date:PostDate):String {
-		#if php
-		return haxe.Json.stringify(date.text) + (date.inGmt ? " in UTC" : " on the site's clock") + ": "
-			+ (switch wordpresshx.api._php.PhpPostDates.read(date) {
-				case null: "none";
-				case read: read.site + ", " + read.gmt + " in UTC";
-			});
-		#else
-		return "";
-		#end
+	static function shown(name:String, date:Null<PostDate>):Void {
+		final moment = date.moment();
+		Sys.println('$name: ' + (date.isSet() ? "a date" : "none") + " | " + date.gmtText() + " | " + haxe.Json.stringify(date.siteText()) + " | "
+			+ date.formatDate() + " | " + date.formatTime() + " | " + date.formatDate("D j F, H:i:s") + " | "
+			+ (moment == null ? "null" : Std.string(moment.getTime())));
 	}
 }

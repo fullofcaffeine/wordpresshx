@@ -94,6 +94,10 @@ final class PhpTypedWrites {
 		if (status == Publish && (values.more == null || !values.more.dates) && ahead(before)) {
 			return Refused(DateAhead);
 		}
+		// WordPress would publish the post in the same save.
+		if (values.status == Future && (values.more == null || !values.more.dates) && !ahead(before)) {
+			return Refused(DatePassed);
+		}
 		final saves = values.title != null
 			|| values.content != null
 			|| values.slug != null
@@ -118,7 +122,7 @@ final class PhpTypedWrites {
 		}
 		// Code that ran on the write can have changed or removed the post.
 		final after = PhpTypedReads.known(Native.get_post(postId), [postType]);
-		final code = after == null ? GONE : changed(after, status, values);
+		final code = after == null ? GONE : changed(after, values.status, values);
 		return after == null || code != null ? Failed({code: code}) : Updated(read(after));
 	}
 

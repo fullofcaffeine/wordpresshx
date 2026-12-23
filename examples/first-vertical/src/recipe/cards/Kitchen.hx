@@ -67,7 +67,7 @@ final class Kitchen {
 		without `labelRecipe`, because `Posts` reads the raw title.
 	**/
 	public static function latest():LatestPosts {
-		return {site: SiteInfo.name(), posts: Posts.query({limit: LATEST_COUNT})};
+		return {site: SiteInfo.name(), posts: Posts.list(Post, {perPage: LATEST_COUNT}).posts};
 	}
 
 	/**
@@ -76,7 +76,7 @@ final class Kitchen {
 		own drafts, an editor or administrator everyone's.
 	**/
 	public static function drafts():Array<Post> {
-		return Posts.query({status: Draft, limit: DRAFT_COUNT});
+		return Posts.list(Post, {status: Draft, perPage: DRAFT_COUNT}).posts;
 	}
 
 	/**
@@ -85,7 +85,7 @@ final class Kitchen {
 		posts, and ids that are not a post or a page, answer 404.
 	**/
 	public static function post(id:Int):Null<Post> {
-		return Posts.get(id);
+		return Posts.find(Post, id) ?? Posts.find(Page, id);
 	}
 
 	/** `GET /recipe-cards/v1/card`, public: the footer and whether cards show the cooking time, as the settings say. */
@@ -95,11 +95,11 @@ final class Kitchen {
 
 	/**
 		The latest recipes block's loader: the newest published blog posts,
-		as many as the block shows. `Posts.query` reads at least one and at
+		as many as the block shows. `Posts.list` reads at least one and at
 		most 100, and returns only published posts here, for every user.
 	**/
 	public static function newest(block:LatestRecipes):Array<Post> {
-		return Posts.query({limit: block.count});
+		return Posts.list(Post, {perPage: block.count}).posts;
 	}
 
 	/** The card footer setting: at most 60 characters, without edge spaces. Applying it twice gives the same text. */

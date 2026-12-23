@@ -128,21 +128,27 @@ TWICE_MACRO = (
     "}\n"
 )
 CHECK_REFERENCE = "https://github.com/fullofcaffeine/wordpresshx/blob/main/packages/cli/README.md#"
-OLD_REFUSAL = SITE_HEADER.replace("final class", "import wordpresshx.api.Posts;\n\nfinal class").replace("WordPress;\n\nimport", "WordPress;\nimport") + (
+OLD_REFUSAL = SITE_HEADER.replace("final class", "import wordpresshx.api.Post;\nimport wordpresshx.api.Posts;\n\nfinal class").replace("WordPress;\n\nimport", "WordPress;\nimport") + (
     "\tpublic static final definition = WordPress.plugin();\n"
     "\n"
     "\tpublic static function trash(id:Int):Bool {\n"
-    "\t\treturn switch Posts.trash(Posts.get(id)) {\n"
+    "\t\treturn switch Posts.trash(Posts.find(Post, id)) {\n"
     "\t\t\tcase Removed: true;\n"
     "\t\t\tcase Refused | Failed: false;\n"
     "\t\t}\n"
     "\t}\n"
     "}\n"
 )
-OLD_FAILURE = OLD_REFUSAL.replace("Refused | Failed", "Refused(_) | Failed").replace("trash(Posts.get(id))", 'update(Posts.get(id), {title: ""})').replace(
+OLD_FAILURE = OLD_REFUSAL.replace("Refused | Failed", "Refused(_) | Failed").replace("trash(Posts.find(Post, id))", 'update(Posts.find(Post, id), {title: ""})').replace(
     "Removed", "Updated(_)"
 )
-OLD_CREATE = OLD_FAILURE.replace("update(Posts.get(id), ", "create(Post, ").replace("Updated", "Created").replace("Failed", "Failed(null)")
+OLD_CREATE = OLD_FAILURE.replace("update(Posts.find(Post, id), ", "create(Post, ").replace("Updated", "Created").replace("Failed", "Failed(null)")
+DATE_TEXT = OLD_REFUSAL[: OLD_REFUSAL.index("\tpublic static function trash")] + (
+    "\tpublic static function day(id:Int):String {\n"
+    "\t\treturn READ;\n"
+    "\t}\n"
+    "}\n"
+)
 PARSE_ERROR = SITE_HEADER + (
     "\tpublic static final definition = WordPress.plugin();\n"
     "\n"
@@ -427,11 +433,11 @@ class Checks:
             self.plugin,
             site,
             OLD_REFUSAL,
-            {"path": site, "origin": "project", "line": 12, "column": 9, "endLine": 12, "endColumn": 16},
+            {"path": site, "origin": "project", "line": 13, "column": 9, "endLine": 13, "endColumn": 16},
             [
-                f"{site}:12:9: wphx WPHX2002 [{STAGE}]: (reason : wordpresshx.api.PostRefusal) -> wordpresshx.api.PostRemoval should be "
+                f"{site}:13:9: wphx WPHX2002 [{STAGE}]: (reason : wordpresshx.api.PostRefusal) -> wordpresshx.api.PostRemoval should be "
                 "wordpresshx.api.PostRemoval",
-                f"{site}:10:17: Invalid match: Not enough patterns",
+                f"{site}:11:17: Invalid match: Not enough patterns",
                 "  fix: " + new_form,
             ],
             expected_remediations=[new_form],
@@ -445,16 +451,56 @@ class Checks:
              "`Posts.create`, `Failed` has two values: write `Failed(post, _)` instead of `Failed(post)`, or `Failed(_)`."),
         )
         for name, source, end, message, form in old_failures:
-            unmatched = [] if source is OLD_CREATE else [f"{site}:10:17: Invalid match: Not enough patterns"]
+            unmatched = [] if source is OLD_CREATE else [f"{site}:11:17: Invalid match: Not enough patterns"]
             self.case(
                 name,
                 self.plugin,
                 site,
                 source,
-                {"path": site, "origin": "project", "line": 12, "column": 22, "endLine": 12, "endColumn": end},
-                [f"{site}:12:22: wphx WPHX2002 [{STAGE}]: {message}", *unmatched, "  fix: " + form],
+                {"path": site, "origin": "project", "line": 13, "column": 22, "endLine": 13, "endColumn": end},
+                [f"{site}:13:22: wphx WPHX2002 [{STAGE}]: {message}", *unmatched, "  fix: " + form],
                 expected_remediations=[form],
             )
+        # A post's date was a text, `dateGmt`, and `Posts.list` took the place of `Posts.query`: `wphx` shows the form of now.
+        date_forms = (
+            (
+                "the date by its old name",
+                "Posts.find(Post, id).dateGmt",
+                (31, 38),
+                "Null<wordpresshx.api.Post> has no field dateGmt",
+                "Read `date` instead of `dateGmt`: `post.date.formatDate()` shows it, `post.date.siteText()` and `post.date.gmtText()` are texts "
+                "of it, and `date: post.date` in a write leaves it as it is.",
+            ),
+            (
+                "a date in place of a text",
+                "Posts.find(Post, id).date",
+                (3, 35),
+                "wordpresshx.api.PostDate should be String",
+                "A `PostDate` is not a text: write it as it is, such as `date: post.date`, or take a text of it with `formatDate()`, `siteText()` "
+                "or `gmtText()`.",
+            ),
+        )
+        for name, read, (start, end), message, form in date_forms:
+            self.case(
+                name,
+                self.plugin,
+                site,
+                DATE_TEXT.replace("READ", read),
+                {"path": site, "origin": "project", "line": 11, "column": start, "endLine": 11, "endColumn": end},
+                [f"{site}:11:{start}: wphx WPHX2002 [{STAGE}]: {message}", "  fix: " + form],
+                expected_remediations=[form],
+            )
+        # Line 5 is "import wordpresshx.api.PostQuery;", a type that is gone with `Posts.query`.
+        query_form = "Remove `PostQuery`: `Posts.list(Post, {status: Draft, perPage: 5}).posts` takes the options that `Posts.query` took."
+        self.case(
+            "an import of the older query",
+            self.plugin,
+            site,
+            OLD_REFUSAL.replace("import wordpresshx.api.Posts;", "import wordpresshx.api.PostQuery;"),
+            {"path": site, "origin": "project", "line": 5, "column": 8, "endLine": 5, "endColumn": 33},
+            [f"{site}:5:8: wphx WPHX2002 [{STAGE}]: Type not found : wordpresshx.api.PostQuery", "  fix: " + query_form],
+            expected_remediations=[query_form],
+        )
         # Line 9 is "\t\treturn Std.parseInt(42);": 42 takes columns 23 and 24.
         self.case(
             "a type error in a project file",

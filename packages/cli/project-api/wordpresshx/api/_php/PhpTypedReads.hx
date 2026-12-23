@@ -90,6 +90,11 @@ final class PhpTypedReads {
 		return {posts: posts, total: found.total, pages: TypedReads.pages(found.total, found.perPage)};
 	}
 
+	static function findCore(id:Int, postType:PostType):Null<Post> {
+		final post = PhpPosts.read(Native.get_post(id));
+		return post != null && post.type == postType ? post : null;
+	}
+
 	static function listCore(query:ReadQuery):PostList<Post> {
 		final perPage = TypedReads.perPage(query.perPage);
 		final found = run(query, perPage);
@@ -103,13 +108,13 @@ final class PhpTypedReads {
 		return {posts: posts, total: found.total, pages: TypedReads.pages(found.total, found.perPage)};
 	}
 
-	/** The post with this ID, whoever may read it. */
+	/* The post with this ID, whoever may read it. */
 	static function findUnchecked<P>(id:Int, postType:String, read:PostRow->P):Null<P> {
 		final post = Native.post_type_exists(postType) ? known(Native.get_post(id), [postType]) : null;
 		return post == null ? null : read(post);
 	}
 
-	/**
+	/*
 		The oldest post of any status in `PostStatus` with this slug or meta
 		value. WP_Query gets the statuses by name: its `any` leaves out those
 		that a plugin excludes from searches.
@@ -122,7 +127,7 @@ final class PhpTypedReads {
 
 		An unchecked search suppresses the filters that a plugin uses to hide
 		posts from the current user or language.
-	**/
+	 */
 	static function findBy<P>(key:PostKey, postType:String, read:PostRow->P, checked:Bool):Null<P> {
 		if (!Native.post_type_exists(postType)) {
 			return null;
@@ -160,7 +165,7 @@ final class PhpTypedReads {
 			])
 				Native.textArg(status.toString())
 		]));
-		args["posts_per_page"] = Native.intArg(Posts.MAX_LIMIT);
+		args["posts_per_page"] = Native.intArg(Posts.MAX_PER_PAGE);
 		final orderBy = new NativeAssocArray<QueryArg>();
 		orderBy["ID"] = Native.textArg("ASC");
 		args["orderby"] = Native.mapArg(orderBy);
@@ -187,7 +192,7 @@ final class PhpTypedReads {
 		return null;
 	}
 
-	/** A list as `list` gives it, of posts of any status, whoever may read them. */
+	/* A list as `list` gives it, of posts of any status, whoever may read them. */
 	static function listUnchecked<P>(query:ReadQuery, read:PostRow->P):PostList<P> {
 		final perPage = TypedReads.perPage(query.perPage);
 		if (!registered(query)) {
@@ -206,18 +211,18 @@ final class PhpTypedReads {
 		return {posts: posts, total: found.total, pages: TypedReads.pages(found.total, found.perPage)};
 	}
 
-	/** How a post of one of the plugin's types is read, whoever may read it. */
+	/* How a post of one of the plugin's types is read, whoever may read it. */
 	static function typedPost<T>(meta:Int->T):PostRow->PostOf<T> {
 		return post -> record(post, meta);
 	}
 
-	/** How a post or page of WordPress is read, whoever may read it. */
+	/* How a post or page of WordPress is read, whoever may read it. */
 	static function corePost(post:PostRow):Post {
 		final type = PhpPosts.text(PhpPosts.field(post.fields, "post_type")) == "page" ? PostType.Page : PostType.Post;
 		return PhpPosts.record(post.id, type, post.status, post.fields);
 	}
 
-	/** A string, an int or a bool as the text that the database holds for it; null for any other value. */
+	/* A string, an int or a bool as the text that the database holds for it; null for any other value. */
 	static function scalar(value:Null<NativeValue>):Null<String> {
 		return value != null && (Native.is_string(value) || Native.is_int(value) || Native.is_bool(value)) ? Native.strval(value) : null;
 	}
@@ -282,13 +287,13 @@ final class PhpTypedReads {
 		return fallback;
 	}
 
-	/**
+	/*
 		The arguments of the WP_Query of `query`, in the order the CLI README
 		lists them. With `counting`, the arguments that count the matching
 		posts of a page past the last one: no `paged`, only ids, one post per
 		page, and no caches to fill, as `WP_REST_Posts_Controller::get_items`
 		counts them.
-	**/
+	 */
 	static function args(query:ReadQuery, perPage:Int, counting:Bool):NativeAssocArray<QueryArg> {
 		final status = query.status == null ? PostStatus.Publish : query.status;
 		final order = (query.order == null ? SortOrder.Desc : query.order).toString();
@@ -307,7 +312,7 @@ final class PhpTypedReads {
 		args["ignore_sticky_posts"] = Native.boolArg(true);
 		args["no_found_rows"] = Native.boolArg(false);
 		args["suppress_filters"] = Native.boolArg(false);
-		// As for Posts.query: the database returns only the posts the user may read, so a page holds them.
+		// The database returns only the posts the user may read, so a page holds them.
 		if (status == Private) {
 			args["perm"] = Native.textArg("readable");
 		} else if (status != Publish) {
@@ -348,7 +353,7 @@ final class PhpTypedReads {
 		return args;
 	}
 
-	/** The clause of a `meta_query` for the posts that store one of `values` under `key`. */
+	/* The clause of a `meta_query` for the posts that store one of `values` under `key`. */
 	static inline function stores(key:String, values:Array<String>):NativeAssocArray<QueryArg> {
 		final clause = new NativeAssocArray<QueryArg>();
 		clause["key"] = Native.textArg(key);
@@ -360,17 +365,17 @@ final class PhpTypedReads {
 		return clause;
 	}
 
-	/** Whether the post type and the taxonomy of the term filter are registered. */
+	/* Whether the post type and the taxonomy of the term filter are registered. */
 	static inline function registered(query:ReadQuery):Bool {
 		return Native.post_type_exists(query.postType) && (!hasTerm(query) || Native.taxonomy_exists(query.taxonomy));
 	}
 
-	/**
+	/*
 		Run the query of `query`. When a page past the first finds no post,
 		WordPress does not count the matching posts (`WP_Query` skips
 		`FOUND_ROWS` for an empty page), so a second query counts them, as
 		the core REST API does.
-	**/
+	 */
 	static function run(query:ReadQuery, perPage:Int):Found {
 		final none:Found = {items: new NativeIndexedArray<NativeValue>(), total: 0, perPage: perPage};
 		if (!registered(query)) {
@@ -382,12 +387,12 @@ final class PhpTypedReads {
 		return fetch(query, perPage, true);
 	}
 
-	/**
+	/*
 		The query itself. An unchecked one asks for no `perm`, and suppresses
 		the filters that a plugin uses to hide posts from the current user or
 		language. Inline, so that a plugin without unchecked reads has no code
 		for them.
-	**/
+	 */
 	static inline function fetch(query:ReadQuery, perPage:Int, checked:Bool):Found {
 		final fields = Native.queryFields(new WpQuery(checked ? args(query, perPage, false) : open(args(query, perPage, false))));
 		final posts = PhpPosts.field(fields, "posts");
@@ -400,14 +405,14 @@ final class PhpTypedReads {
 		return {items: items, total: total, perPage: usedPerPage(PhpPosts.field(fields, "query_vars"), perPage)};
 	}
 
-	/** The arguments of a query for the posts whoever may read them. */
+	/* The arguments of a query for the posts whoever may read them. */
 	static function open(args:NativeAssocArray<QueryArg>):NativeAssocArray<QueryArg> {
 		args["perm"] = Native.textArg("");
 		args["suppress_filters"] = Native.boolArg(true);
 		return args;
 	}
 
-	/** `posts_per_page` of the query's `query_vars`, an int from 1 to 2147483647, or `fallback`. */
+	/* `posts_per_page` of the query's `query_vars`, an int from 1 to 2147483647, or `fallback`. */
 	static function usedPerPage(queryVars:Null<NativeValue>, fallback:Int):Int {
 		if (queryVars == null || !Native.is_array(queryVars)) {
 			return fallback;
@@ -420,12 +425,12 @@ final class PhpTypedReads {
 		return number >= 1 && number <= INT_MAX ? number : fallback;
 	}
 
-	/** Whether the query filters by a term: a slug that is neither null nor empty, as `?topic=` or an "All" choice sends. */
+	/* Whether the query filters by a term: a slug that is neither null nor empty, as `?topic=` or an "All" choice sends. */
 	static function hasTerm(query:ReadQuery):Bool {
 		return query.term != null && query.term.length > 0;
 	}
 
-	/** A number of posts: an int from 0 to 2147483647, or 0. */
+	/* A number of posts: an int from 0 to 2147483647, or 0. */
 	static function count(value:Null<NativeValue>):Int {
 		if (value == null || !Native.is_int(value)) {
 			return 0;
@@ -442,13 +447,13 @@ final class PhpTypedReads {
 		return items;
 	}
 
-	/** The post of `postType` that `value` holds, with its title, slug, link, date and meta, or null. */
+	/* The post of `postType` that `value` holds, with its title, slug, link, date and meta, or null. */
 	static function typed<T>(value:NativeValue, postType:String, meta:Int->T):Null<PostOf<T>> {
 		final post = row(value, [postType]);
 		return post == null ? null : record(post, meta);
 	}
 
-	/** The typed record of a post, with its title, slug, link, date and meta. */
+	/* The typed record of a post, with its title, slug, link, date and meta. */
 	static function record<T>(post:PostRow, meta:Int->T):PostOf<T> {
 		return {
 			id: post.id,
@@ -456,18 +461,18 @@ final class PhpTypedReads {
 			title: PhpPosts.text(PhpPosts.field(post.fields, "post_title")),
 			slug: PhpPosts.text(PhpPosts.field(post.fields, "post_name")),
 			link: PhpPosts.link(post.id),
-			dateGmt: PhpPosts.dateGmt(post.fields),
+			date: PhpPosts.date(post.status, post.fields),
 			meta: meta(post.id)
 		};
 	}
 
-	/** The post that `value` holds when it is one of `postTypes` that the user may read, or null. */
+	/* The post that `value` holds when it is one of `postTypes` that the user may read, or null. */
 	static function row(value:NativeValue, postTypes:Array<String>):Null<PostRow> {
 		final post = known(value, postTypes);
 		return post == null || (post.status != PostStatus.Publish && !Native.current_user_can("read_post", post.id)) ? null : post;
 	}
 
-	/** The post that `value` holds when it is one of `postTypes`, whoever may read it, or null. */
+	/* The post that `value` holds when it is one of `postTypes`, whoever may read it, or null. */
 	static function known(value:NativeValue, postTypes:Array<String>):Null<PostRow> {
 		final post = Std.downcast(value, WpPost);
 		if (post == null) {
@@ -486,7 +491,7 @@ final class PhpTypedReads {
 		return {id: id, status: status, fields: fields};
 	}
 
-	/** The term that `value` holds, or null: a `WP_Term` with a `term_id` from 1 to 2147483647. */
+	/* The term that `value` holds, or null: a `WP_Term` with a `term_id` from 1 to 2147483647. */
 	static function readTerm(value:NativeValue):Null<Term> {
 		final term = Std.downcast(value, WpTerm);
 		if (term == null) {

@@ -37,7 +37,6 @@
 -resource project-api/wordpresshx/plan/ThemePlan.hx@wordpresshx-project-api/wordpresshx/plan/ThemePlan.hx
 -resource project-api/wordpresshx/plan/ThemePlanCodec.hx@wordpresshx-project-api/wordpresshx/plan/ThemePlanCodec.hx
 -resource project-api/wordpresshx/api/Post.hx@wordpresshx-project-api/wordpresshx/api/Post.hx
--resource project-api/wordpresshx/api/PostQuery.hx@wordpresshx-project-api/wordpresshx/api/PostQuery.hx
 -resource project-api/wordpresshx/api/PostStatus.hx@wordpresshx-project-api/wordpresshx/api/PostStatus.hx
 -resource project-api/wordpresshx/api/PostType.hx@wordpresshx-project-api/wordpresshx/api/PostType.hx
 -resource project-api/wordpresshx/api/Posts.hx@wordpresshx-project-api/wordpresshx/api/Posts.hx

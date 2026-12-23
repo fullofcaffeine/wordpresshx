@@ -299,6 +299,7 @@ TASK_WRITES_SOURCE = """package task.board;
 
 import wordpresshx.api.Post;
 import wordpresshx.api.PostCreate;
+import wordpresshx.api.PostDate;
 import wordpresshx.api.PostOf;
 import wordpresshx.api.PostRemoval;
 import wordpresshx.api.PostStatus;
@@ -388,7 +389,7 @@ final class TaskWrites {
 \t\t\ttitle: "",
 \t\t\tslug: "",
 \t\t\tlink: "",
-\t\t\tdateGmt: "",
+\t\t\tdate: PostDate.none(),
 \t\t\tmeta: {}
 \t\t};
 \t\treturn switch body.act {
@@ -1437,6 +1438,9 @@ REASONS = {
 
 
 def expected_without(name: str, where: str, body: dict[str, object]) -> str:
+    # The next check stops this one: the time of a draft without a date is not to come (DatePassed, not MissingDate).
+    if body.get("status") == "future" and where != TASK:
+        return "refused"
     # WordPress publishes a scheduled post without a date at once, and leaves out the slug of a pending post by a user who
     # may not publish.
     if (name, where) in HALF or body.get("status") == "future" or (body.get("status") == "pending" and "slug" in body):

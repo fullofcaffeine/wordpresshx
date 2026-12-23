@@ -1,5 +1,6 @@
 package apitest;
 
+import wordpresshx.api.PostDate;
 import wordpresshx.api.PostOf;
 import wordpresshx.api.PostUpdate;
 import wordpresshx.api.Posts;
@@ -46,7 +47,7 @@ final class Writes {
 			title: "",
 			slug: "",
 			link: "",
-			dateGmt: "",
+			date: PostDate.none(),
 			meta: {url: ""}
 		};
 		switch Posts.updateWithoutPermissionCheck(linked, {meta: {url: "x"}}) {
@@ -67,7 +68,7 @@ final class Writes {
 			title: "",
 			slug: "",
 			link: "",
-			dateGmt: "",
+			date: PostDate.none(),
 			meta: {}
 		};
 	}

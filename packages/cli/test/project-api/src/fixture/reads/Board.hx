@@ -174,16 +174,15 @@ final class Board {
 	public static function schedule(note:PostOf<Note>, page:Post, text:String, author:Null<Int>, image:Null<Int>):Array<Bool> {
 		final date = PostDate.site(text);
 		return [
-			Posts.update(note,
-				{
-					excerpt: "Short",
-					status: date.isFuture() ? Future : Publish,
-					date: date,
-					author: author,
-					parent: null,
-					featuredImage: image
-				}).match(Updated(_)),
-			Posts.update(page, {parent: 0, featuredImage: 0, date: PostDate.gmt(page.dateGmt)}).match(Updated(_)),
+			Posts.update(note, {
+				excerpt: "Short",
+				status: date.isFuture() ? Future : Publish,
+				date: date,
+				author: author,
+				parent: null,
+				featuredImage: image
+			}).match(Updated(_)),
+			Posts.update(page, {parent: 0, featuredImage: 0, date: page.date}).match(Updated(_)),
 			Posts.create(Post, {
 				title: text,
 				status: Future,

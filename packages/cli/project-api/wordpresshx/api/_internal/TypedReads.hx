@@ -58,7 +58,9 @@ typedef PostKey = {
 	final fallback:Null<String>;
 }
 
-/**
+/*
+	(Plain comments from here on: Haxe would copy a doc comment into the PHP of every plugin that reads posts.)
+
 	The functions that the reads of `Posts` and `Terms.forPost` expand
 	to. `checked`, or `Unchecked` in a name, tells whether the current user
 	must be allowed to read the post. The reads are private: they take names that the macros checked, so
@@ -70,13 +72,13 @@ typedef PostKey = {
 	(`wordpresshx.api._php.PhpTypedReads`); elsewhere it throws, as the other
 	functions of `wordpresshx.api` do. The meta filters and the clamped
 	values are plain Haxe on every target.
-**/
+ */
 @:noCompletion
 final class TypedReads {
-	/** The default of `perPage`, as for `Posts.query`'s `limit`. */
+	/* The default of `perPage`, as in WordPress. */
 	public static inline final DEFAULT_PER_PAGE = 10;
 
-	/** The post of `postType` with this id, with its meta read by `meta`, or null. */
+	/* The post of `postType` with this id, with its meta read by `meta`, or null. */
 	static function find<T>(id:Int, postType:String, meta:Int->T):Null<PostOf<T>> {
 		if (id < 1) {
 			return null;
@@ -88,13 +90,19 @@ final class TypedReads {
 		#end
 	}
 
-	/** A post or page of `postType`, `post` or `page`, with this id, or null. */
+	/* A post or page of `postType`, `post` or `page`, with this id, or null. */
 	static function findCore(id:Int, postType:PostType):Null<Post> {
-		final post = Posts.get(id);
-		return post != null && post.type == postType ? post : null;
+		if (id < 1) {
+			return null;
+		}
+		#if php
+		return wordpresshx.api._php.PhpTypedReads.findCore(id, postType);
+		#else
+		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
+		#end
 	}
 
-	/** The post of `postType` with this ID, whoever may read it. */
+	/* The post of `postType` with this ID, whoever may read it. */
 	static function findUnchecked<T>(id:Int, postType:String, meta:Int->T):Null<PostOf<T>> {
 		if (id < 1) {
 			return null;
@@ -106,7 +114,7 @@ final class TypedReads {
 		#end
 	}
 
-	/** The post or page with this ID, whoever may read it. */
+	/* The post or page with this ID, whoever may read it. */
 	static function findCoreUnchecked(id:Int, postType:PostType):Null<Post> {
 		if (id < 1) {
 			return null;
@@ -118,7 +126,7 @@ final class TypedReads {
 		#end
 	}
 
-	/** The oldest post of `postType` that `key` finds. */
+	/* The oldest post of `postType` that `key` finds. */
 	static function findBy<T>(key:PostKey, postType:String, meta:Int->T, checked:Bool):Null<PostOf<T>> {
 		#if php
 		return wordpresshx.api._php.PhpTypedReads.findBy(key, postType, wordpresshx.api._php.PhpTypedReads.typedPost(meta), checked);
@@ -127,7 +135,7 @@ final class TypedReads {
 		#end
 	}
 
-	/** The oldest post or page that `key` finds. */
+	/* The oldest post or page that `key` finds. */
 	static function findCoreBy(key:PostKey, postType:PostType, checked:Bool):Null<Post> {
 		#if php
 		return wordpresshx.api._php.PhpTypedReads.findBy(key, postType.toString(), wordpresshx.api._php.PhpTypedReads.corePost, checked);
@@ -136,7 +144,7 @@ final class TypedReads {
 		#end
 	}
 
-	/** The stored content of the post of one of `postTypes`, or null. */
+	/* The stored content of the post of one of `postTypes`, or null. */
 	static function storedContent(post:Null<{final id:Int;}>, postTypes:Array<String>, checked:Bool):Null<String> {
 		if (post == null || post.id < 1) {
 			return null;
@@ -148,7 +156,7 @@ final class TypedReads {
 		#end
 	}
 
-	/** The rendered content of the post of one of `postTypes`, or null. */
+	/* The rendered content of the post of one of `postTypes`, or null. */
 	static function renderedContent(post:Null<{final id:Int;}>, postTypes:Array<String>):Null<RenderedContent> {
 		if (post == null || post.id < 1) {
 			return null;
@@ -160,7 +168,7 @@ final class TypedReads {
 		#end
 	}
 
-	/** One page of posts of a post type of the plugin, whoever may read them. */
+	/* One page of posts of a post type of the plugin, whoever may read them. */
 	static function listUnchecked<T>(query:ReadQuery, meta:Int->T):PostList<PostOf<T>> {
 		#if php
 		return wordpresshx.api._php.PhpTypedReads.listUnchecked(query, wordpresshx.api._php.PhpTypedReads.typedPost(meta));
@@ -169,7 +177,7 @@ final class TypedReads {
 		#end
 	}
 
-	/** One page of posts or pages, whoever may read them. */
+	/* One page of posts or pages, whoever may read them. */
 	static function listCoreUnchecked(query:ReadQuery):PostList<Post> {
 		#if php
 		return wordpresshx.api._php.PhpTypedReads.listUnchecked(query, wordpresshx.api._php.PhpTypedReads.corePost);
@@ -178,7 +186,7 @@ final class TypedReads {
 		#end
 	}
 
-	/** One page of posts of a post type of the plugin. */
+	/* One page of posts of a post type of the plugin. */
 	static function list<T>(query:ReadQuery, meta:Int->T):PostList<PostOf<T>> {
 		#if php
 		return wordpresshx.api._php.PhpTypedReads.list(query, meta);
@@ -187,7 +195,7 @@ final class TypedReads {
 		#end
 	}
 
-	/** One page of posts or pages. */
+	/* One page of posts or pages. */
 	static function listCore(query:ReadQuery):PostList<Post> {
 		#if php
 		return wordpresshx.api._php.PhpTypedReads.listCore(query);
@@ -196,11 +204,11 @@ final class TypedReads {
 		#end
 	}
 
-	/**
+	/*
 		The terms of `taxonomy` of the post, read again as `Posts.find` reads
 		it: null when it is no longer such a post of one of `postTypes`, or
 		when WordPress answers an error.
-	**/
+	 */
 	static function terms(taxonomy:String, postTypes:Array<String>, post:Null<{final id:Int;}>):Null<Array<Term>> {
 		if (post == null || post.id < 1) {
 			return null;
@@ -212,7 +220,7 @@ final class TypedReads {
 		#end
 	}
 
-	/** A `String` meta value of the post, or `fallback`. */
+	/* A `String` meta value of the post, or `fallback`. */
 	static function text(postId:Int, key:String, fallback:String):String {
 		#if php
 		return wordpresshx.api._php.PhpTypedReads.text(postId, key, fallback);
@@ -221,7 +229,7 @@ final class TypedReads {
 		#end
 	}
 
-	/** An `Int` meta value of the post, or `fallback`. */
+	/* An `Int` meta value of the post, or `fallback`. */
 	static function number(postId:Int, key:String, fallback:Int):Int {
 		#if php
 		return wordpresshx.api._php.PhpTypedReads.number(postId, key, fallback);
@@ -230,7 +238,7 @@ final class TypedReads {
 		#end
 	}
 
-	/** A `Bool` meta value of the post, or `fallback`. */
+	/* A `Bool` meta value of the post, or `fallback`. */
 	static function flag(postId:Int, key:String, fallback:Bool):Bool {
 		#if php
 		return wordpresshx.api._php.PhpTypedReads.flag(postId, key, fallback);
@@ -239,41 +247,41 @@ final class TypedReads {
 		#end
 	}
 
-	/**
+	/*
 		The filter for a `String` field equal to `value`: the stored text
 		itself. A post with no stored value reads as `fallback`, so it matches
 		when `value` is `fallback`. Null for no filter.
-	**/
+	 */
 	public static function textMatch(key:String, value:Null<String>, fallback:String):Null<MetaMatch> {
 		return value == null ? null : {key: key, values: [value], orMissing: value == fallback};
 	}
 
-	/** The filter for an `Int` field equal to `value`: its canonical decimal text, as the generated sanitize callback stores it. */
+	/* The filter for an `Int` field equal to `value`: its canonical decimal text, as the generated sanitize callback stores it. */
 	public static function numberMatch(key:String, value:Null<Int>, fallback:Int):Null<MetaMatch> {
 		return value == null ? null : {key: key, values: [Std.string(value)], orMissing: value == fallback};
 	}
 
-	/**
+	/*
 		The filter for a `Bool` field equal to `value`: `"1"` for true, and
 		for false both `"0"`, which the generated sanitize callback stores,
 		and `""`, which WordPress stores for false without it.
-	**/
+	 */
 	public static function flagMatch(key:String, value:Null<Bool>, fallback:Bool):Null<MetaMatch> {
 		return value == null ? null : {key: key, values: value ? ["1"] : ["0", ""], orMissing: value == fallback};
 	}
 
-	/** `perPage`, from 1 to `Posts.MAX_LIMIT`; `DEFAULT_PER_PAGE` when null. */
+	/* `perPage`, from 1 to `Posts.MAX_PER_PAGE`; `DEFAULT_PER_PAGE` when null. */
 	public static function perPage(value:Null<Int>):Int {
 		final requested = value == null ? DEFAULT_PER_PAGE : value;
-		return requested < 1 ? 1 : requested > Posts.MAX_LIMIT ? Posts.MAX_LIMIT : requested;
+		return requested < 1 ? 1 : requested > Posts.MAX_PER_PAGE ? Posts.MAX_PER_PAGE : requested;
 	}
 
-	/** `page`, from 1; 1 when null. */
+	/* `page`, from 1; 1 when null. */
 	public static function page(value:Null<Int>):Int {
 		return value == null || value < 1 ? 1 : value;
 	}
 
-	/** How many pages of `perPage` posts `total` posts fill, rounded up, as WordPress's `max_num_pages`. */
+	/* How many pages of `perPage` posts `total` posts fill, rounded up, as WordPress's `max_num_pages`. */
 	public static function pages(total:Int, perPage:Int):Int {
 		return total < 1 ? 0 : Std.int((total - 1) / perPage) + 1;
 	}

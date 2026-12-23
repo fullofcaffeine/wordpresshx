@@ -884,6 +884,8 @@ final class PluginErrors {
 	public static final ImageNotSupported = entry1("WPHX7924", "A write sets the `featuredImage` of a post whose post type has none",
 		"Remove `featuredImage`, or add `Thumbnail` to the `supports` of `PostTypes.of({class})`");
 
+	public static final RemovedRead = entry1("WPHX7925", "`Posts.get` or `Posts.query` is called, which `Posts.find` and `Posts.list` replace", "Write {read}");
+
 	public static final PostFieldNotWritten = entry1("WPHX7950",
 		"`Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its password",
 		"Remove `{field}`, or write it with a WordPress function that you declare as a Haxe extern");

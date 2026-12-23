@@ -72,7 +72,7 @@ final class Reads {
 			task.title,
 			task.slug,
 			task.link,
-			task.dateGmt,
+			task.date.gmtText(),
 			meta.due,
 			Std.string(meta.done),
 			Std.string(meta.estimate),
