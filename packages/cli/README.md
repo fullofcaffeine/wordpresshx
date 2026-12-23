@@ -1920,9 +1920,12 @@ own names; the error message fills it in.
 | <a id="wphx7920"></a>`WPHX7920` | `Posts.find` is not given exactly one thing to find a post by: its id, its slug or a post meta value. | Write an id, or one key such as `{example}`. |
 | <a id="wphx7921"></a>`WPHX7921` | `Category` or `Tag`, a taxonomy of WordPress's posts, is named with another post type, which does not have it. | Declare a taxonomy for `{postType}` with `Taxonomies.of`, and name its class. |
 | <a id="wphx7922"></a>`WPHX7922` | The `date` of a write is a text or a Haxe `Date`, and not a `PostDate`, which says whose clock it is on. | Write {choice}. |
-| <a id="wphx7923"></a>`WPHX7923` | A write sets the `parent` of a post whose post type is not hierarchical. | Remove `parent`; only a `Page` has one, and a post type with `hierarchical: true` in its `PostTypes.of`. |
-| <a id="wphx7924"></a>`WPHX7924` | A write sets the `featuredImage` of a post whose post type has none. | Remove `featuredImage`, or add `Thumbnail` to the `supports` of `PostTypes.of({class})`. |
+| <a id="wphx7923"></a>`WPHX7923` | A write sets the `parent` of a post, or a list asks for one, but the post type is not hierarchical. | Remove `parent`; only a `Page` has one, and a post type with `hierarchical: true` in its `PostTypes.of`. |
+| <a id="wphx7924"></a>`WPHX7924` | A write sets the featured image of a post, or a read asks for it, but the post type has none. | Remove the featured image, or add `Thumbnail` to the `supports` of `PostTypes.of({class})`. |
 | <a id="wphx7925"></a>`WPHX7925` | `Posts.get` or `Posts.query` is called, which `Posts.find` and `Posts.list` replace. | Write {read}. |
+| <a id="wphx7926"></a>`WPHX7926` | The `with` of a read is not an array literal, so the compiler does not know which fields the posts have. | Write the list in the call, such as `with: [Author, FeaturedImage(Medium)]`. |
+| <a id="wphx7927"></a>`WPHX7927` | The `with` of a read lists something that is no `PostPart`, or a `FeaturedImage` without its size. | Replace `{part}` with {choice}. |
+| <a id="wphx7928"></a>`WPHX7928` | The `with` of a read lists a part twice. | Remove one `{part}`. |
 | <a id="wphx7950"></a>`WPHX7950` | `Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its password. | Remove `{field}`, or write it with a WordPress function that you declare as a Haxe extern. |
 | <a id="wphx7951"></a>`WPHX7951` | A post type or taxonomy class's name has a character other than a letter, or two capitals in a row. | Rename `{class}`, such as to `{name}`. |
 | <a id="wphx7952"></a>`WPHX7952` | The post type name that a post type class gives has more than 20 characters, which WordPress refuses. | Add `name: "{name}"` to the post type, a name of at most 20 characters that starts with a prefix of your own. |
@@ -7080,7 +7083,10 @@ A route answers a `Post` as a JSON object with its `type` and `status` as
 their WordPress names and its `date` as text in UTC, such as
 `{"id":12,"type":"post","status":"publish",
 "title":"Pancake basics","slug":"pancake-basics",
-"link":"https://example.org/pancake-basics/","date":"2026-01-05T10:00:00Z"}`; see [REST routes](#rest-routes).
+"link":"https://example.org/pancake-basics/","date":"2026-01-05T10:00:00Z",
+"authorId":3,"parent":0,"menuOrder":0,"modified":"2026-01-06T08:30:00Z"}`; see [REST routes](#rest-routes).
+A `Public` route that answers a `Post` publishes the author's user ID, as core REST does. Answer a record of your own to
+leave it out.
 
 | Function | Returns |
 | --- | --- |
@@ -7089,8 +7095,9 @@ their WordPress names and its `date` as text in UTC, such as
 | `SiteInfo.name()`, `SiteInfo.description()` | `String`: the site title and the tagline (options `blogname` and `blogdescription`). |
 
 A `Post` has `id:Int`, `type:PostType`, `status:PostStatus`, `title:String`,
-`slug:String`, `link:String` (`get_permalink`) and `date:PostDate`
-([dates](#the-date-of-a-post-postdate)). A draft, a pending and a
+`slug:String`, `link:String` (`get_permalink`), `date:PostDate`
+([dates](#the-date-of-a-post-postdate)), `authorId:Int`, `parent:Int`, `menuOrder:Int` (each `0` for none) and
+`modified:PostDate`, the last save. A draft, a pending and a
 scheduled post have the plain link `?p=12`, or `?page_id=12` for a page, which opens only for a user who may
 read the post, and so does a private post for anyone else. In a callback of
 `plugins_loaded` the link is `""`, since WordPress cannot make one before its
@@ -7210,8 +7217,7 @@ revision and a post of a custom type. It then checks the answers for a
 visitor, a subscriber, an author, an administrator, and the administrator's
 cookies without a REST nonce, which WordPress treats as a visitor.
 
-Limits: a post has its id, type, status, title, slug, link and date (no excerpt
-or author); two site options; no users or comments; and `wphx dev` with the API is untested.
+Limits: two site options; no users or comments; and `wphx dev` with the API is untested.
 The plugin's own post types, their post meta and their terms have the reads
 of the next section.
 
@@ -7296,6 +7302,7 @@ whatever a cast makes of it.
 | Call | Returns |
 | --- | --- |
 | `Posts.find(Task, id)` | `Null<PostOf<Task>>` |
+| `Posts.find(Task, id, {with: [Author]})`, `Posts.list(Task, {with: [Author]})` | the same posts with their [author, excerpt or featured image](#the-author-excerpt-and-image-with) |
 | `Posts.find(Post, id)`, `Posts.find(Page, id)` | `Null<Post>` |
 | `Posts.find(Page, {slug: "about"})`, `Posts.find(Task, {meta: {due: day}})` | the same: the oldest post with this slug or this value of one meta field, of any status, that the user may read |
 | `Posts.list(Task, ?options)` | `Array<PostOf<Task>>` |
@@ -7307,7 +7314,8 @@ whatever a cast makes of it.
 
 `PostOf<Task>` has `id:Int`, `status:PostStatus`, `title:String` (the raw
 stored title, as for `Post`), `slug:String`, `link:String`
-(`get_permalink`), `date:PostDate` ([the next section](#the-date-of-a-post-postdate))
+(`get_permalink`), `date:PostDate` ([dates](#the-date-of-a-post-postdate)),
+`authorId:Int`, `parent:Int`, `menuOrder:Int` (each `0` for none), `modified:PostDate`
 and `meta:Task`. A `Term` has `id`, `name`, `slug` and `parent` (`0` without one).
 
 A title and a term name are text that WordPress stores as HTML. WordPress
@@ -7335,7 +7343,8 @@ author saved it, and as `Jo's Fish & Chips` when an editor saved it.
 
 `Posts.list` and `Posts.listWithTotal` take these options, each optional, a null value the same as
 none: a null `slug` is no term filter and a null `meta` value no meta
-filter. An empty `slug`, as `?topic=` or an "All" choice sends it, is no
+filter. `author` and `parent` are different: an ID that can be null is a compile error, because a list
+that you ask for one author's posts must not give the posts of everybody. Test the ID first: `if (query.author == null) return [];`. An empty `slug`, as `?topic=` or an "All" choice sends it, is no
 term filter either:
 
 | Option | WP_Query arguments |
@@ -7343,8 +7352,11 @@ term filter either:
 | always | `post_type`, `orderby` with `ID` in the same direction after the order the options name, `ignore_sticky_posts => true`, `no_found_rows => true` (`false` for `listWithTotal`), `suppress_filters => false` |
 | `status:PostStatus` (`Publish`) | `post_status`; for `Private`, `perm => 'readable'`, and for `Draft`, `Pending` and `Future`, `perm => 'editable'` |
 | `perPage:Int` (10, from 1 to 100), `page:Int` (1, from 1) | `posts_per_page`, `paged` |
-| `orderBy:PostOrderBy` (`Date`, `Title` or `MenuOrder`), `order:SortOrder` (`Desc` or `Asc`) | `orderby => array( 'date' \| 'title' \| 'menu_order' => 'DESC' \| 'ASC', 'ID' => ... )` |
+| `orderBy:PostOrderBy` (`Date`, `Modified`, `Title` or `MenuOrder`), `order:SortOrder` (`Desc` or `Asc`) | `orderby => array( 'date' \| 'modified' \| 'title' \| 'menu_order' => 'DESC' \| 'ASC', 'ID' => ... )` |
 | `search:String` | `s` |
+| `author:Int`, the ID of a user | `author`; for an ID below 1 the list is empty, where WP_Query would list the posts of everybody |
+| `parent:Int`, of a `Page` or a hierarchical post type; 0 for the posts at the top | `post_parent` |
+| `with: [Author, RenderedExcerpt, FeaturedImage(Medium)]` | none: [what each post has besides its fields](#the-author-excerpt-and-image-with) |
 | `term: {taxonomy: Topic, slug: s}` | `tax_query => array( array( 'taxonomy' => ..., 'field' => 'slug', 'terms' => array( s ) ) )` |
 | `meta: {field: value}`, one field of the post type class | `meta_query` with `'compare' => 'IN'` and `'type' => 'BINARY'` over the stored forms of `value` (the text; an `Int`'s decimal text; `'1'` for true, `'0'` and `''` for false), and with `'relation' => 'OR'` a `'NOT EXISTS'` clause when `value` is the field's default |
 
@@ -7447,8 +7459,8 @@ written as a string or through a conversion (`WPHX7981`, `WPHX7990`), a
 does not attach to the post type (`WPHX7989`), a post for `Terms.forPost`
 that no read returned (`WPHX7991`), a `find` by something other than one id,
 slug or meta field (`WPHX7920`), a `listWithoutPermissionCheck` without a
-`status` (`WPHX7062`), an unknown option (`WPHX7007`), and Haxe's
-own error for a value of another type.
+`status` (`WPHX7062`), a `parent` for a post type that is not hierarchical (`WPHX7923`), an unknown option (`WPHX7007`),
+the errors of [`with`](#the-author-excerpt-and-image-with), and Haxe's own error for a value of another type.
 
 Checked by `packages/cli/scripts/test-wordpress-api.py`, which compiles a
 driver with the stock PHP target and a hand-written plan and runs it against
@@ -7482,13 +7494,145 @@ whose server HXX prints them as text and in attributes. It also checks that
 the text a browser shows from that markup is what the users typed.
 
 Limits: one term filter by slug, one `meta` filter by
-equality; no ordering by meta, no author, date, id list, parent, offset or
+equality; no ordering by meta, no date, id list, offset or
 other WP_Query argument, and no way to pass one: any raw argument could
 change what the typed result reads, so each waits for a typed option or a
-reviewed boundary (`wordpresshx-g4.4`); no excerpt, author, parent or featured image of a post; a post type class is not a REST answer
+reviewed boundary (`wordpresshx-g4.4`); a post type class is not a REST answer
 or a loader result yet (`wordpresshx-khj.1.88`), so a route or a loader
 copies the fields it needs into a record of its own, as the examples do;
 and `wphx dev` with these reads is untested.
+
+### The author, excerpt and image: `with`
+
+A post has the ID of its author, and no more about the author, its excerpt or its featured image, because each of them costs
+queries or work. `with` names the ones that you want. The posts then have a field for each:
+
+```haxe
+// RecipeCard.hx
+typedef RecipeCard = {
+    final title:String;
+    final author:String;
+    final excerpt:RenderedContent;
+    final hasImage:Bool;
+    final image:RenderedContent;
+}
+
+// Recipes.hx, with `load: Recipes.newest` in the block
+public static function newest(block:RecipesBlock):Array<RecipeCard> {
+    return [
+        for (recipe in Posts.list(Recipe, {perPage: block.count, with: [Author, RenderedExcerpt, FeaturedImage(Medium)]}))
+            {
+                title: recipe.title,
+                author: byline(recipe),
+                excerpt: recipe.renderedExcerpt ?? Posts.noContent(),
+                hasImage: recipe.featuredImage != null,
+                image: recipe.featuredImage?.html ?? Posts.noContent()
+            }
+    ];
+}
+
+static function byline(recipe:PostOf<Recipe> & WithAuthor):String {
+    return recipe.author == null ? "" : recipe.author.name;
+}
+
+// markup/RecipeCards.hx
+<section><h3>{card.title}</h3><p>{card.author}</p><div>{card.excerpt}</div><if {card.hasImage}><div>{card.image}</div></if></section>
+```
+
+| Part | Field | Type of the field |
+| --- | --- | --- |
+| `Author` | `author` | `Null<PostAuthor>`: `id` and `name`, the name that the user chose to show |
+| `RenderedExcerpt` | `renderedExcerpt` | `Null<RenderedContent>`: what a theme prints with `the_excerpt()` |
+| `FeaturedImage(size)` | `featuredImage` | `Null<PostImage>`: `html`, `url`, `alt`, `width`, `height` and `id` |
+
+`with` works in `find`, `list`, `listWithTotal` and the reads without a permission check. A read without it runs no
+query more, and its plugin gets no code for it. A field that the call did not ask for is a compile error where you use it.
+
+**The type of such a post** is `PostOf<Recipe> & WithAuthor`, or `Post & WithAuthor` for a post of WordPress, with
+`WithRenderedExcerpt` and `WithFeaturedImage` for the others. You need it only for a parameter, as in `byline`. The
+writes of `Posts` take such a post too, and `Updated(post)` gives the plain post, without these fields.
+
+**The author.** `author` is null for a post without one and for a user who was deleted. The login name and the e-mail
+address are not in it. But WordPress shows the login name as the name of a user who never chose another one.
+
+**The excerpt** comes in a `<p>`, so put it in a `<div>`: a browser ends a `<p>` where another one starts.
+
+- For a post without an excerpt of its own, WordPress renders the whole content and takes the first 55 words.
+  A list of 20 such posts renders 20 contents, with what their blocks cost.
+- It is null for a post with a password, until the visitor gives it. An administrator is no exception, and neither
+  is a read without a permission check.
+- A block in a post can show the excerpts of other posts. The limits are those of
+  [`renderedContent`](#the-content-of-a-post-storedcontent-and-renderedcontent): null for the post that is being rendered,
+  and below two posts inside each other.
+
+**The image.** `featuredImage` is null for a post without one, and when the file is not an image. The size is `Thumbnail`,
+`Medium`, `MediumLarge`, `Large`, `Full`, or the name of a size that your plugin or theme registered with
+`add_image_size`: `FeaturedImage("recipe-card")`. WordPress takes the full image for a name that it does not know.
+
+- `html` is the `<img>` that a theme prints: with `srcset` and `sizes`, from which a phone loads a small file, and with
+  WordPress's `loading` and `decoding`. A page prints it as it is. An admin page and the editor's preview of a block filter
+  it with `wp_kses_post`, which removes `srcset`, `sizes` and `decoding`.
+- For an `<img>` of your own, give `url` to a `ValidatedUrl` field of the loader's record,
+  as you do with `link` ([links](#links-in-a-loaders-result)): `{image: recipe.featuredImage?.url ?? ""}`. The type of `url` is
+  `String`, because plugin code without markup has no `ValidatedUrl`.
+- `alt` is the alternative text of the media library, `""` without one. `width` and `height` are 0 when WordPress does
+  not know them, as for an SVG.
+
+**The number of queries does not grow with the list.** Before it makes the posts, a list reads all their authors with two
+queries, and all their images with two. What the blocks and shortcodes in a content ask the database comes on top. So does one query
+for each post of a deleted user with `RenderedExcerpt`, as in a theme.
+
+**A page tree** needs `parent` and `menuOrder`, and all the pages, not only the first 100. The parent of a published page can
+be a draft or private, and is then not in the list, so this puts the page at the top:
+
+```haxe
+typedef PageRow = {
+    final title:String;
+    final link:String;
+    final level:Int;
+}
+
+/** Every published page below its parent. A page whose parent is not published is at the top. */
+public static function rows():Array<PageRow> {
+    final pages:Array<Post> = [];
+    var read = 0;
+    var last = 1;
+    while (read < last) {
+        read++;
+        final found = Posts.listWithTotal(Page, {orderBy: MenuOrder, order: Asc, perPage: 100, page: read});
+        last = found.pages;
+        for (page in found.posts) {
+            pages.push(page);
+        }
+    }
+    final listed = [for (page in pages) page.id];
+    final rows:Array<PageRow> = [];
+    function add(parent:Int, level:Int):Void {
+        for (page in pages) {
+            if ((listed.contains(page.parent) ? page.parent : 0) == parent) {
+                rows.push({title: page.title, link: page.link, level: level});
+                add(page.id, level + 1);
+            }
+        }
+    }
+    add(0, 0);
+    return rows;
+}
+```
+
+For the pages directly below one page, `Posts.list(Page, {parent: page.id, orderBy: MenuOrder, order: Asc})` is enough.
+
+These are compile errors at the text that causes them: a `with` that is not written in the call as a list, since the
+compiler must know the fields (`WPHX7926`); a name that is no part, or `FeaturedImage` without a size (`WPHX7927`); a part
+twice (`WPHX7928`); and `FeaturedImage` for a post type class without `Thumbnail` in its `supports` (`WPHX7924`).
+
+Checked by `packages/cli/scripts/test-project-api.py` (each compile error, and that its fix compiles), by
+`packages/cli/scripts/test-wordpress-api.py` (the values and the order of the WordPress calls, against stand-ins) and in
+WordPress 7.0 by `scripts/scaffold/test-plugin-queries.py`: the parts against core's REST answer, the
+`<img>` of a block against WordPress's own, the number of queries for two posts and for six, and the page tree.
+
+Limits: no stored excerpt, no avatar or other field of a user, one image size for a read, no gallery and no other image
+than the featured one. A route's answer can hold the strings and numbers of a part, not `renderedExcerpt` or `html`.
 
 ### The date of a post: `PostDate`
 
@@ -7793,7 +7937,7 @@ arguments and the order of the WordPress calls against stand-ins, and
 `packages/cli/scripts/test-project-api.py` the compile errors, and that the fix of each
 compiles.
 
-Limits: no excerpt; no rendered content without a permission check; no
+Limits: no stored excerpt; no rendered content without a permission check; no
 rendering of text that is not a post's; and the content of a revision or an
 autosave cannot be read.
 

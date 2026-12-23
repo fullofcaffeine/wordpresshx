@@ -102,6 +102,10 @@ final class Notices {
 			slug: "",
 			link: "",
 			date: PostDate.none(),
+			authorId: 0,
+			parent: 0,
+			menuOrder: 0,
+			modified: PostDate.none(),
 			meta: {}
 		};
 		return updated(switch body.act {
@@ -174,7 +178,11 @@ final class Notices {
 			result: result,
 			id: 0,
 			status: "",
-			date: PostDate.none()
+			date: PostDate.none(),
+			authorId: 0,
+			parent: 0,
+			menuOrder: 0,
+			modified: PostDate.none()
 		};
 	}
 }
@@ -218,7 +226,11 @@ final class News {
 			title: "",
 			slug: "",
 			link: "",
-			date: PostDate.none()
+			date: PostDate.none(),
+			authorId: 0,
+			parent: 0,
+			menuOrder: 0,
+			modified: PostDate.none()
 		};
 		return switch Posts.update(post, {title: body.title, terms: {taxonomy: Category, slugs: body.categories}}) {
 			case Updated(_): {result: "updated", id: id};

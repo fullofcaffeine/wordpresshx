@@ -64,7 +64,11 @@ final class PhpPosts {
 			slug: text(field(fields, "post_name")),
 			// WordPress makes its rewrite rules' object, which get_permalink of a page needs, right before this action.
 			link: Native.did_action("setup_theme") > 0 ? link(id) : "",
-			date: date(status, fields)
+			date: date(status, fields),
+			authorId: whole(field(fields, "post_author")),
+			parent: whole(field(fields, "post_parent")),
+			menuOrder: whole(field(fields, "menu_order")),
+			modified: modified(fields)
 		};
 	}
 
@@ -79,10 +83,20 @@ final class PhpPosts {
 		another status, zeros come from other code, and the date on the site's clock counts, as in core REST.
 	 */
 	public static function date(status:PostStatus, fields:NativeAssocArray<NativeValue>):PostDate {
-		final gmt = text(field(fields, "post_date_gmt"));
+		return moment(fields, "post_date", status != Draft && status != Pending);
+	}
+
+	/* When the post was last saved. Zeros in `post_modified_gmt` are those of a draft that was saved once: core REST then takes the site's clock too. */
+	public static function modified(fields:NativeAssocArray<NativeValue>):PostDate {
+		return moment(fields, "post_modified", true);
+	}
+
+	/* The date of a column: its UTC one or, for zeros there and with `local`, the one on the site's clock. */
+	static function moment(fields:NativeAssocArray<NativeValue>, column:String, local:Bool):PostDate {
+		final gmt = text(field(fields, column + "_gmt"));
 		final zeros = gmt == NO_DATE;
-		final local = zeros && status != Draft && status != Pending ? text(field(fields, "post_date")) : NO_DATE;
-		return PhpPostDates.stored(local != NO_DATE ? text(Native.get_gmt_from_date(local)) : zeros ? "" : gmt, "");
+		final site = zeros && local ? text(field(fields, column)) : NO_DATE;
+		return PhpPostDates.stored(site != NO_DATE ? text(Native.get_gmt_from_date(site)) : zeros ? "" : gmt, "");
 	}
 
 	/* The property, or null when the post has no such property set. */
@@ -109,6 +123,12 @@ final class PhpPosts {
 			case "private": PostStatus.Private;
 			case _: null;
 		};
+	}
+
+	/* A whole number of a column, which WordPress gives as an int or, for the author, as its text; 0 for any other value. */
+	public static function whole(value:Null<NativeValue>):Int {
+		final given = value != null && (Native.is_int(value) || Native.is_string(value)) ? Native.intval(value) : 0;
+		return given >= -INT_MAX - 1 && given <= INT_MAX ? given : 0;
 	}
 
 	/* The text, or `""` for a value that is not text. */

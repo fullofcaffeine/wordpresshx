@@ -46,6 +46,11 @@ All notable project changes will be recorded here once versioning policy is acce
   has it; any other change is a compile error with advice.
 - A loader can return an `Array<String>` to a block, a settings page intro or an
   admin page.
+- `with: [Author, RenderedExcerpt, FeaturedImage(Medium)]` in `Posts.find` and `Posts.list` adds the author's
+  name, the excerpt as a theme prints it, and the featured image to each post. The image has its
+  `<img>` with `srcset` and `sizes`, and its URL, size and alternative text. A list reads the authors and the images with
+  the same number of queries for any number of posts.
+- `Posts.list` takes `author` and `parent`, and `orderBy: Modified`.
 - A loader's record can hold a link, a `ValidatedUrl`, which markup takes in `href` and
   `src`: write `link: post.link`. The generated PHP checks each link when the block renders. A
   `javascript:` URL, `//host` or any other text that the rule for links refuses becomes an empty link, and
@@ -100,6 +105,9 @@ All notable project changes will be recorded here once versioning policy is acce
   `gmtText()` there. `post.date.siteText()` fills a `datetime-local` field. A route that returns a `Post`
   answers the `date` too, and code that writes a `Post` record by hand must add the field:
   `date: PostDate.none()`.
+- **Breaking:** a `Post` and a `PostOf` have `authorId`, `parent`, `menuOrder` and `modified`. Code that writes such a
+  record by hand must add them: `authorId: 0, parent: 0, menuOrder: 0, modified: PostDate.none()`. A route that
+  returns a `Post` answers them too, so a public one now shows the user ID of the author, as core REST does.
 - **Breaking:** `Posts.get`, `Posts.query` and `PostQuery` are gone. `Posts.find` and
   `Posts.list` do the same and more, and the compile error shows the new call:
 

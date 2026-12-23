@@ -48,7 +48,13 @@ final class Writes {
 			slug: "",
 			link: "",
 			date: PostDate.none(),
-			meta: {url: ""}
+			authorId: 0,
+			parent: 0,
+			menuOrder: 0,
+			modified: PostDate.none(),
+			meta: {
+				url: ""
+			}
 		};
 		switch Posts.updateWithoutPermissionCheck(linked, {meta: {url: "x"}}) {
 			case Updated(_):
@@ -69,6 +75,10 @@ final class Writes {
 			slug: "",
 			link: "",
 			date: PostDate.none(),
+			authorId: 0,
+			parent: 0,
+			menuOrder: 0,
+			modified: PostDate.none(),
 			meta: {}
 		};
 	}

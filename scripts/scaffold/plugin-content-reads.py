@@ -192,6 +192,10 @@ final class Items {
 			slug: "",
 			link: "",
 			date: PostDate.none(),
+			authorId: 0,
+			parent: 0,
+			menuOrder: 0,
+			modified: PostDate.none(),
 			meta: {}
 		};
 		final found = Posts.findWithoutPermissionCheck(Item, id);

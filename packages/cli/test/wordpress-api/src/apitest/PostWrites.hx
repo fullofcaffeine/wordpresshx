@@ -98,6 +98,10 @@ final class PostWrites {
 				slug: "",
 				link: "",
 				date: PostDate.none(),
+				authorId: 0,
+				parent: 0,
+				menuOrder: 0,
+				modified: PostDate.none(),
 				meta: {}
 			};
 			Sys.println('$id, not registered: ' + [
@@ -157,7 +161,11 @@ final class PostWrites {
 			title: "",
 			slug: "",
 			link: "",
-			date: PostDate.none()
+			date: PostDate.none(),
+			authorId: 0,
+			parent: 0,
+			menuOrder: 0,
+			modified: PostDate.none()
 		};
 		Sys.println("update a post whose type is no PostType: " + Posts.updateWithoutPermissionCheck(other, {title: "x"}).match(Refused(NoSuchPost)));
 		Sys.println("create a page: " + Posts.createWithoutPermissionCheck(Page, {title: "About"}).match(Created({type: Page, title: "About"})));
@@ -198,6 +206,10 @@ final class PostWrites {
 			slug: "",
 			link: "",
 			date: PostDate.none(),
+			authorId: 0,
+			parent: 0,
+			menuOrder: 0,
+			modified: PostDate.none(),
 			meta: {}
 		};
 	}
@@ -210,7 +222,11 @@ final class PostWrites {
 			title: "",
 			slug: "",
 			link: "",
-			date: PostDate.none()
+			date: PostDate.none(),
+			authorId: 0,
+			parent: 0,
+			menuOrder: 0,
+			modified: PostDate.none()
 		};
 	}
 

@@ -42,6 +42,13 @@
 -resource project-api/wordpresshx/api/Posts.hx@wordpresshx-project-api/wordpresshx/api/Posts.hx
 -resource project-api/wordpresshx/api/SiteInfo.hx@wordpresshx-project-api/wordpresshx/api/SiteInfo.hx
 -resource project-api/wordpresshx/api/PostOf.hx@wordpresshx-project-api/wordpresshx/api/PostOf.hx
+-resource project-api/wordpresshx/api/PostPart.hx@wordpresshx-project-api/wordpresshx/api/PostPart.hx
+-resource project-api/wordpresshx/api/PostAuthor.hx@wordpresshx-project-api/wordpresshx/api/PostAuthor.hx
+-resource project-api/wordpresshx/api/PostImage.hx@wordpresshx-project-api/wordpresshx/api/PostImage.hx
+-resource project-api/wordpresshx/api/ImageSize.hx@wordpresshx-project-api/wordpresshx/api/ImageSize.hx
+-resource project-api/wordpresshx/api/WithAuthor.hx@wordpresshx-project-api/wordpresshx/api/WithAuthor.hx
+-resource project-api/wordpresshx/api/WithFeaturedImage.hx@wordpresshx-project-api/wordpresshx/api/WithFeaturedImage.hx
+-resource project-api/wordpresshx/api/WithRenderedExcerpt.hx@wordpresshx-project-api/wordpresshx/api/WithRenderedExcerpt.hx
 -resource project-api/wordpresshx/api/PostIdOf.hx@wordpresshx-project-api/wordpresshx/api/PostIdOf.hx
 -resource project-api/wordpresshx/api/PostList.hx@wordpresshx-project-api/wordpresshx/api/PostList.hx
 -resource project-api/wordpresshx/api/PostListOptions.hx@wordpresshx-project-api/wordpresshx/api/PostListOptions.hx
@@ -57,6 +64,7 @@
 -resource project-api/wordpresshx/api/Term.hx@wordpresshx-project-api/wordpresshx/api/Term.hx
 -resource project-api/wordpresshx/api/Terms.hx@wordpresshx-project-api/wordpresshx/api/Terms.hx
 -resource project-api/wordpresshx/api/_internal/TypedReads.hx@wordpresshx-project-api/wordpresshx/api/_internal/TypedReads.hx
+-resource project-api/wordpresshx/api/_internal/PostParts.hx@wordpresshx-project-api/wordpresshx/api/_internal/PostParts.hx
 -resource project-api/wordpresshx/api/_internal/TypedWrites.hx@wordpresshx-project-api/wordpresshx/api/_internal/TypedWrites.hx
 -resource project-api/wordpresshx/api/_php/MoreFields.hx@wordpresshx-project-api/wordpresshx/api/_php/MoreFields.hx
 -resource project-api/wordpresshx/api/_php/Native.hx@wordpresshx-project-api/wordpresshx/api/_php/Native.hx
@@ -68,6 +76,8 @@
 -resource project-api/wordpresshx/api/_php/PhpPostContent.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpPostContent.hx
 -resource project-api/wordpresshx/api/_php/PhpPostDates.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpPostDates.hx
 -resource project-api/wordpresshx/api/_php/PhpPostField.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpPostField.hx
+-resource project-api/wordpresshx/api/_php/PhpPostAuthors.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpPostAuthors.hx
+-resource project-api/wordpresshx/api/_php/PhpPostImages.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpPostImages.hx
 -resource project-api/wordpresshx/api/_php/PhpPostFields.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpPostFields.hx
 -resource project-api/wordpresshx/api/_php/PhpPosts.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpPosts.hx
 -resource project-api/wordpresshx/api/_php/PhpRenderedContent.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpRenderedContent.hx

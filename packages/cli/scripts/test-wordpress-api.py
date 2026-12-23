@@ -3,7 +3,7 @@
 
 The API lives in project-api/wordpresshx/api/. Its public modules (Posts,
 Post, PostDate, PostType, PostStatus, SiteInfo, and for the plugin's own
-post types PostOf, PostList, PostListOptions, PostOrderBy, PostCreate, PostUpdate, PostRemoval, PostRefusal,
+post types PostOf, PostList, PostListOptions, PostOrderBy, PostPart with its records, PostCreate, PostUpdate, PostRemoval, PostRefusal,
 SortOrder, Term and Terms) use only Haxe types; the PHP backend is in wordpresshx.api._php,
 compiled only for the PHP target. This script checks, with fixtures in
 test/wordpress-api/:
@@ -42,6 +42,8 @@ test/wordpress-api/:
    runtime; the WP_Query arguments of each option are written by hand below.
    apitest.Contents finds posts by a slug and a meta value, reads them without
    a permission check, and reads their content.
+   apitest.Parts reads posts with their author, excerpt and featured image, and lists
+   posts by an author and a parent.
    apitest.Writes writes meta with Posts.update: every check comes before the
    first write, the sanitize callback runs once for each value, and a value
    that WordPress did not store is told from one that was stored already.
@@ -314,6 +316,34 @@ EXPECTED_OUTPUT = [
     "two requests: updated|52|draft|soon|true|1|false",
     "no post: refused",
     "not registered: refused",
+] + [
+    # apitest.Parts, derived by hand from harness.php, PostPart and PostListOptions. A task prints as
+    # id|author|parent|order|modified|due, a post as id|type|author|parent|order|modified, an image as id, URL, alt, size, HTML.
+    # - 301: an excerpt of its own; the alternative text without tags, as wp_get_attachment_image reads it.
+    'with all: 301|7|0|3|2026-12-20T10:00:00Z|soon by 7 Ada <b>L</b>, <p>Own <b>words</b></p>, '
+    '90 https://example.test/jam-card.jpg A jar of "jam" 300x200 <img 301 card>',
+    # - 302: a deleted user, a password that nobody gave, and a PDF; the last save on the site's clock, six hours behind UTC.
+    "with all: 302|99|0|-2|2026-12-20T10:00:00Z|soon by nobody, no excerpt, no image",
+    "with all: 303|0|0|0||soon by nobody, <p>words of 303</p>, no image",
+    # - 305: numbers outside Haxe's Int or of other types read as 0; 306: a name that is no text.
+    "with a total: 305|post|0|0|0| by nobody, 306|post|8|0|0|2026-12-20T10:00:00Z by 8  4/2",
+    "drafts: soon 92 https://example.test/drawing.svg  0x0 <img 307 large>",
+    "find 301: 301|7|0|3|2026-12-20T10:00:00Z|soon by 7 Ada <b>L</b>, "
+    '90 https://example.test/jam-full.jpg A jar of "jam" 300x200 <img 301 full>',
+    "find 55: null",
+    # - 304: the excerpt inside its own content is null.
+    "find 304: 304|page|8|12|1|2026-12-20T10:00:00Z <p>words of 304 [no excerpt]</p>",
+    # - a null ID, and an author whom nobody can be, find nothing, without a query.
+    "no author: 0",
+    "no parent: 0",
+    "no author, unchecked: 0",
+    "the author 0: 0",
+    "below 301: 302|99|0|-2|2026-12-20T10:00:00Z|soon no excerpt",
+    "find 302: 302|99|0|-2|2026-12-20T10:00:00Z|soon by nobody",
+    # - markup may print the image that WordPress made, but no other text, and it filters an excerpt.
+    "own page <img 301 card>: true",
+    "own page <img 301 card onerror>: false",
+    "own page <p>Own <b>words</b></p>: false",
 ]
 
 
@@ -693,6 +723,86 @@ EXPECTED_WRITE_CALLS = [
     ["post_type_exists", ["api_test_linked"]],
 ]
 
+
+def image(post_id: int, attachment_id: int, size: str) -> list[list[object]]:
+    """The calls for one featured image: its tag, and its alternative text."""
+    return [["get_the_post_thumbnail", [post_id, size]], ["get_metadata_raw", ["post", attachment_id, "_wp_attachment_image_alt", True]]]
+
+
+def excerpt(post_id: int, stored: str, rendered: str) -> list[list[object]]:
+    """The calls that render one excerpt; the content of a post without one is WordPress's own affair."""
+    return [
+        ["get_post", [post_id]],
+        ["post_password_required", [post_id]],
+        ["setup_postdata", [post_id]],
+        ["apply_filters", ["get_the_excerpt", stored, post_id]],
+        ["apply_filters", ["the_excerpt", rendered, post_id]],
+    ]
+
+
+RECORD_302 = [["get_permalink", [302]], ["get_gmt_from_date", ["2026-12-20 04:00:00"]], *meta_reads(302)]
+NAME_OF_7 = ["get_the_author_meta", ["display_name", 7]]
+# The calls of apitest.Parts, in order, after those of apitest.Writes.
+EXPECTED_PART_CALLS = [
+    TASK_TYPE,
+    task_query(author=7, post_parent=0, no_found_rows=True, orderby={"modified": "DESC", "ID": "DESC"}),
+    *record(301),
+    *RECORD_302,
+    *record(303),
+    # The users of all the posts at once, and their images at once; 303 has neither.
+    ["cache_users", [[7, 99]]],
+    ["_prime_post_caches", [[90, 91], False, True]],
+    NAME_OF_7,
+    *excerpt(301, "Own <b>words</b>", "Own <b>words</b>"),
+    *image(301, 90, "card"),
+    ["get_userdata", [99]],
+    ["get_post", [302]],
+    ["post_password_required", [302]],
+    *excerpt(303, "", "words of 303"),
+    CORE_POST,
+    task_query(post_type="post", posts_per_page=2, paged=2),
+    ["get_permalink", [305]],
+    ["get_permalink", [306]],
+    # An ID outside Haxe's Int is no user.
+    ["cache_users", [[8]]],
+    ["get_the_author_meta", ["display_name", 8]],
+    TASK_TYPE,
+    unchecked(post_status="draft"),
+    *record(307),
+    ["_prime_post_caches", [[92], False, True]],
+    *image(307, 92, "large"),
+    # One post needs nothing read before.
+    TASK_TYPE,
+    ["get_post", [301]],
+    *record(301),
+    *image(301, 90, "full"),
+    NAME_OF_7,
+    TASK_TYPE,
+    ["get_post", [55]],
+    ["post_type_exists", ["page"]],
+    ["get_post", [304]],
+    ["get_permalink", [304]],
+    *excerpt(304, "", "words of 304 [no excerpt]")[:4],
+    # The block in the content of 304.
+    ["post_type_exists", ["page"]],
+    ["get_post", [304]],
+    ["get_permalink", [304]],
+    ["get_post", [304]],
+    excerpt(304, "", "words of 304 [no excerpt]")[4],
+    # No query for a null ID or the author 0.
+    TASK_TYPE,
+    task_query(post_parent=301, no_found_rows=True),
+    *RECORD_302,
+    # WordPress reads the author of a post whose excerpt it renders.
+    ["cache_users", [[99]]],
+    ["get_post", [302]],
+    ["post_password_required", [302]],
+    # No second get_userdata for a user who is gone.
+    TASK_TYPE,
+    ["get_post", [302]],
+    *RECORD_302,
+]
+
 # The WordPress calls, in order. current_user_can runs only for a post whose
 # type and status are allowed and whose status is not publish.
 EXPECTED_CALLS = [
@@ -734,6 +844,7 @@ EXPECTED_CALLS = [
     *EXPECTED_READ_CALLS,
     *EXPECTED_CONTENT_CALLS,
     *EXPECTED_WRITE_CALLS,
+    *EXPECTED_PART_CALLS,
 ]
 
 
