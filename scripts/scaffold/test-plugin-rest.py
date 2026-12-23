@@ -256,7 +256,7 @@ final class Todos {
 \t}
 
 \tpublic static function scored():Array<Scored> {
-\t\treturn [{id: 7, type: PostType.Post, status: PostStatus.Publish, title: "Pancakes", slug: "pancakes", link: "http://wordpresshx.test/pancakes/", date: PostDate.gmt("2026-12-18T09:30:00") ?? PostDate.none(), score: 3}];
+\t\treturn [{id: 7, type: PostType.Post, status: PostStatus.Publish, title: "Pancakes", slug: "pancakes", link: "http://wordpresshx.test/pancakes/", date: PostDate.gmt("2026-12-18T09:30:00"), score: 3}];
 \t}
 
 \tpublic static function swatches():Array<Swatch> {

@@ -144,7 +144,7 @@ class CompilerRunner {
 			final redacted = StringTools.trim(CompilerOutput.transcript(context, raw));
 			PluginMacroRuntime.discard(invocation);
 			final message = redacted.length == 0 ? "Haxe typing failed" : redacted;
-			final failure = new CliFailure("WPHX2002", message, 6, "haxe-typing-and-plan", null, [CompilerOutput.fix(raw)], null, errors, paths);
+			final failure = new CliFailure("WPHX2002", message, 6, "haxe-typing-and-plan", null, CompilerOutput.fixes(raw), null, errors, paths);
 			// Only the server's Haxe compile failing is marked: wphx dev checks it with a direct compile after reporting it
 			// (DirectTypingCheck), which compares Haxe's result, not the plan reader's or the session's.
 			throw session == null ? failure : new ServerTypingFailure(failure);

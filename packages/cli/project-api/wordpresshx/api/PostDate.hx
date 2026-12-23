@@ -27,9 +27,10 @@ package wordpresshx.api;
 	`datetime-local` field sends it, also with seconds, or with a space in
 	place of the `T`. A text in another form, such as one without a time or with
 	an offset (`+02:00`), or a day that no calendar has, is refused by the
-	write, with `InvalidDate`. A null text gives null, which leaves the
-	date as it is, as for any other field. An empty one is refused too, so
-	that a form's cleared field cannot pass for a change that was made.
+	write, with `InvalidDate`. An empty one is refused too, so
+	that a form's cleared field cannot pass for a change that was made. For a
+	text that can be null, say what null means, such as no change:
+	`date: form.when == null ? null : PostDate.site(form.when)`.
 **/
 abstract PostDate(String) {
 	// Markup takes a date from a loader and has no function of it: reflaxe.php takes an abstract over `String` that declares members for no string.
@@ -53,18 +54,19 @@ abstract PostDate(String) {
 		time that the clocks skip in spring is the one that much later, and one
 		that they show twice in autumn is the first of the two.
 	**/
-	public static function site(text:Null<String>):Null<PostDate> {
+	public static function site(text:String):PostDate {
 		#if php
-		return text == null ? null : wordpresshx.api._php.PhpPostDates.read(text, false);
+		// A null that the types did not show, such as one from an extern, is refused as an empty text is.
+		return wordpresshx.api._php.PhpPostDates.read(text ?? "", false);
 		#else
 		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
 		#end
 	}
 
 	/** A date and time in UTC, which WordPress calls GMT. The text may end in `Z`, with parts of a second before it, as `toISOString` of JavaScript writes them. */
-	public static function gmt(text:Null<String>):Null<PostDate> {
+	public static function gmt(text:String):PostDate {
 		#if php
-		return text == null ? null : wordpresshx.api._php.PhpPostDates.read(text, true);
+		return wordpresshx.api._php.PhpPostDates.read(text ?? "", true);
 		#else
 		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
 		#end

@@ -123,8 +123,10 @@ final class Notices {
 
 	/** `now` and `soon` are this moment and an hour later. */
 	static function date(body:Change):Null<PostDate> {
+		if (body.date == null) {
+			return null;
+		}
 		return switch body.date {
-			case null: null;
 			case "now": PostDate.at(Date.now());
 			case "soon": PostDate.at(DateTools.delta(Date.now(), DateTools.hours(1)));
 			case text if (body.zone == "utc"): PostDate.gmt(text);

@@ -119,10 +119,14 @@ All notable project changes will be recorded here once versioning policy is acce
 
   | Before | After |
   | --- | --- |
+  | `return {title: Posts.find(Post, id).title}` | `final post = Posts.find(Post, id); if (post == null) return null;` and then `post.title` |
   | `content: Posts.renderedContent(post)` | `content: Posts.renderedContent(post) ?? Posts.noContent()` |
-  | `Posts.find(Post, id).title` | `Posts.find(Post, id)?.title ?? ""`, or test for null first |
 
-  `@:nullSafety(Off)` before a class or a function turns the check off there.
+  `@:nullSafety(Off)` before a class or a function turns the check off there. The README of the CLI
+  lists the correct code that Haxe refuses, and the nulls that it does not find.
+- **Breaking:** `PostDate.site` and `PostDate.gmt` take a `String` and give a `PostDate`, and no longer
+  give null for null. For a text that can be null, write what null means:
+  `date: form.when == null ? null : PostDate.site(form.when)` leaves the date as it is.
 - `Posts.renderedContent` renders at most two posts inside each other. Ten posts
   that each show all ten took almost a million renderings before.
 - A plugin or theme loads each PHP class of its server HXX when a request first

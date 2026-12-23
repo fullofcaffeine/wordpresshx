@@ -12842,6 +12842,12 @@ final class WordPress {
 
 		The tests are not checked: a null fails there by itself. A class with
 		its own `@:nullSafety` keeps it.
+
+		Haxe compares the path part by part and takes in what is below it: the
+		other types of the module and, for `acme.api`, the package. The name
+		of a module starts with a capital letter and that of a package with a
+		small one, so only a file that is no module, such as `acme/api.hx` or
+		`import.hx`, could name a package, which can be one of a library or the tests.
 	**/
 	public static function requireNullSafety():Void {
 		for (root in (Context.definedValue("wordpress-hx-source-roots") ?? "").split(",")) {
@@ -12852,8 +12858,10 @@ final class WordPress {
 			collectModuleFiles(root, files);
 			final start = haxe.io.Path.addTrailingSlash(root).length;
 			for (file in files) {
-				final module = haxe.io.Path.withoutExtension(file.substr(start)).split("/").join(".");
-				Compiler.addGlobalMetadata(module, "@:nullSafety(Loose)");
+				if (~/^_*[A-Z]/.match(haxe.io.Path.withoutDirectory(file))) {
+					final module = haxe.io.Path.withoutExtension(file.substr(start)).split("/").join(".");
+					Compiler.addGlobalMetadata(module, "@:nullSafety(Loose)");
+				}
 			}
 		}
 	}
