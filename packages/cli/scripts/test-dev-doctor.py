@@ -169,11 +169,11 @@ def main() -> None:
             original = haxerc.read_bytes()
             step(
                 "a rewritten .haxerc checks each tool again, then the build stops on its unpinned bytes",
-                lambda: haxerc.write_text(REWRITTEN_HAXERC),
+                lambda: warm.write(haxerc, REWRITTEN_HAXERC),
                 "build-retained",
                 counts(2),
             )
-            step("the restored .haxerc checks each tool again and publishes", lambda: haxerc.write_bytes(original), "build-published",
+            step("the restored .haxerc checks each tool again and publishes", lambda: warm.save(haxerc, original), "build-published",
                  counts(3))
 
             plugin_file = project / PLUGIN_FILE
