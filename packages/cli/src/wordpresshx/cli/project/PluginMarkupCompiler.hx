@@ -9,6 +9,12 @@ import js.node.Fs;
 import js.node.Os;
 import js.node.Path;
 import reflaxe.php.compiler.PhpArtifactLayout;
+import reflaxe.php.ir.PhpArrayEntry;
+import reflaxe.php.ir.PhpExpr;
+import reflaxe.php.ir.PhpIdentifier;
+import reflaxe.php.ir.PhpParameter;
+import reflaxe.php.ir.PhpStmt;
+import reflaxe.php.ir.PhpType;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.closedjson.JsonParser;
 import wordpresshx.cli.closedjson.JsonReader;
@@ -23,7 +29,7 @@ import wordpresshx.cli.SourcePosition.SourceOrigin;
 
 using wordpresshx.cli.project.PluginPlanTools;
 
-/** The markup package after reflaxe.php compiled it: its PHP classes, in the order the plugin loads them. */
+/** The markup package after reflaxe.php compiled it: its PHP classes, one in each file. */
 typedef PluginMarkupCompilation = {
 	/** `<entry package>.markup`. */
 	final packageName:String;
@@ -32,6 +38,12 @@ typedef PluginMarkupCompilation = {
 	final namespace:String;
 
 	final files:Array<PluginEmittedFile>;
+}
+
+/** A class below `includes/`: its PHP name, without a leading backslash, and its file from the plugin or theme folder. */
+typedef PhpClassFile = {
+	final className:String;
+	final path:String;
 }
 
 /**
@@ -61,6 +73,7 @@ class PluginMarkupCompiler {
 	static inline final OUTPUT_DIRECTORY = "includes/markup/";
 	static inline final REFLAXE = "reflaxe:4.0.0-beta";
 	static inline final PROFILE = "php74-modern-v1";
+	static final CLASS_DECLARATION = ~/\nclass ([A-Za-z_][A-Za-z0-9_]*) \{\n/;
 	static final MODULE_SEGMENT = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
 
 	/** Packages owned by the SDK, reflaxe.php, tink_hxx and its closure, and the Haxe 4.3.7 standard library. */
@@ -155,6 +168,50 @@ class PluginMarkupCompiler {
 	/** The PHP class, without a leading backslash, of a markup-package Haxe class. */
 	public static function phpClass(compilation:PluginMarkupCompilation, className:String):String {
 		return compilation.namespace + "\\" + PhpArtifactLayout.className(className.split("."));
+	}
+
+	/** The PHP class of each file of the compiled package, for `classLoader`. */
+	public static function classFiles(compilation:PluginMarkupCompilation):Array<PhpClassFile> {
+		return [
+			for (file in compilation.files) {
+				// The first declaration is the class: only comments can come before it, and
+				// their lines start with a space or an asterisk.
+				if (!CLASS_DECLARATION.match(file.bytes.toString("utf8"))) {
+					throw invalid("reflaxe.php wrote a file without a class: " + file.relativePath);
+				}
+				{className: compilation.namespace + "\\" + CLASS_DECLARATION.matched(1), path: file.relativePath};
+			}
+		];
+	}
+
+	/**
+		The statement of a plugin's or theme's `includes/autoload.php` that
+		loads each listed class when a request first uses it, so a page that
+		shows none of the markup reads none of its files. The list is closed:
+		a class outside it is left to the site's other loaders, and no path is
+		built from a class name. It is inside the function because WordPress
+		loads plugins and themes in the global scope.
+	**/
+	public static function classLoader(files:Array<PhpClassFile>):Array<PhpStmt> {
+		if (files.length == 0) {
+			return [];
+		}
+		final entries:Array<PhpArrayEntry> = [
+			for (file in files)
+				{
+					key: PhpString(file.className),
+					value: PhpBinop(".", PhpMagicConst("__DIR__"), PhpString("/" + file.path.substr("includes/".length)))
+				}
+		];
+		final file = PhpArrayRead(PhpVar("class_files"), PhpVar("class_name"));
+		return [
+			PhpExprStmt(PhpFunctionCall("spl_autoload_register", [
+				PhpClosure([PhpParameter.named(PhpIdentifier.named("class_name"), PhpStringType)], [], [
+					PhpLocal("class_files", PhpLongArray(entries)),
+					PhpIf(PhpFunctionCall("isset", [file]), [PhpRequireOnce(file)])
+				], true, PhpVoidType)
+			]))
+		];
 	}
 
 	/**

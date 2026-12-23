@@ -50,6 +50,12 @@ All notable project changes will be recorded here once versioning policy is acce
   comprehension, a loop over an array literal, `++` and `--` in the condition of
   a `while`, `do`-`while`, and a local that gets its value in a later branch.
 
+### Changed
+
+- A plugin or theme loads each PHP class of its server HXX when a request first
+  uses it, not on every request. A public page without the blocks of the
+  example plugin Recipe Cards loads 12 of its PHP files; before, 16.
+
 ### Release status
 
 No artifact has been released and no compatibility claim has been made.

@@ -143,12 +143,16 @@ class Hx_5_Notes {{
 """
 for name, folder, content in (
     ("author-choices", "includes/markup", CHOICES),
+    ("class-not-in-loader", "includes/markup", CHOICES),
     ("author-choices-elsewhere", "includes", CHOICES),
     ("markup-type-mismatch", "includes/markup", CHOICES.replace("1 === 1", "'1' === $count")),
 ):
     path = clone(name) / folder / "Hx_5_Notes.php"
     path.parent.mkdir(exist_ok=True)
     path.write_text(content)
+    if name == "author-choices":
+        with (path.parents[1] / "autoload.php").open("a", encoding="utf-8") as stream:
+            stream.write("require_once __DIR__ . '/markup/Hx_5_Notes.php';\n")
 PY
 
 php "${tool_root}/run.php" "${test_root}/mutations/author-choices" >/dev/null
@@ -187,6 +191,7 @@ expect_failure wpcs-security "WordPress Coding Standards"
 expect_failure phpstan "PHPStan public level 6"
 expect_failure duplicate-symbol "duplicate PHP symbol"
 expect_failure author-choices-elsewhere "WordPress Coding Standards"
+expect_failure class-not-in-loader "the loader does not find"
 expect_failure markup-type-mismatch "Strict comparison using === between '1' and int will always evaluate to false."
 
 echo "SDK-026 pinned generated-PHP quality gate passed"

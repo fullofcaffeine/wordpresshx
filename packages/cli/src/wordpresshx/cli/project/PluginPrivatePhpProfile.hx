@@ -32,7 +32,7 @@ using wordpresshx.cli.project.PluginPlanTools;
 	blocks, admin notices, and admin pages. Hook callbacks and route handlers are Haxe code, so they also
 	need the fail-closed loader of the private runtime; a plugin with blocks
 	only needs no private runtime. Callbacks of the markup package call the
-	reflaxe.php classes that the loader requires first.
+	reflaxe.php classes, each of which the loader requires on its first use.
 **/
 class PluginPrivatePhpProfile {
 	static inline final POLYFILL_CONSTANT = "WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256";
@@ -201,9 +201,9 @@ class PluginPrivatePhpProfile {
 		return new WordPressPhpPrinter().printPluginRoot(bootstrap.header, new PhpFile(bootstrap.rootPath, null, false, [], statements)).source;
 	}
 
-	/** The loader of a plugin without a private runtime: the markup classes, then the public adapter files. */
+	/** The loader of a plugin without a private runtime: the class list of its markup, then the public adapter files. */
 	static function markupLoaderSource(markup:PluginMarkupCompilation):String {
-		final statements = markupIncludes(markup).concat([
+		final statements = PluginMarkupCompiler.classLoader(PluginMarkupCompiler.classFiles(markup)).concat([
 			includePublic("/Bootstrap.php"),
 			includePublic("/PrivateBridge.php"),
 			includePublic("/register-adapters.php")
@@ -211,25 +211,17 @@ class PluginPrivatePhpProfile {
 		return new WordPressPhpPrinter().print(new PhpFile("includes/autoload.php", null, true, [], statements)).source;
 	}
 
-	/** The markup classes in reflaxe.php's load order; they live below includes/markup/. */
-	static function markupIncludes(markup:Null<PluginMarkupCompilation>):Array<PhpStmt> {
-		return markup == null ? [] : [
-			for (file in markup.files)
-				includePublic("/" + file.relativePath.substr("includes/".length))
-		];
-	}
-
 	/**
 		The loader of a plugin with a private runtime: it starts the runtime
-		(`includes/runtime.php`), then loads the markup classes and the public
-		adapter files, which register the plugin's hooks. It returns false,
+		(`includes/runtime.php`), then registers the class list of its markup
+		and loads the public adapter files, which register the plugin's hooks. It returns false,
 		having registered nothing, when the runtime cannot start.
 	**/
 	static function loaderSource(markup:Null<PluginMarkupCompilation>):String {
 		final statements:Array<PhpStmt> = [
 			PhpLocal("runtime_status", PhpRequire(PhpBinop(".", PhpMagicConst("__DIR__"), PhpString("/runtime.php")), false)),
 			PhpIf(PhpBinop("!==", PhpBool(true), PhpVar("runtime_status")), [PhpReturn(PhpBool(false))])
-		].concat(markupIncludes(markup)).concat([
+		].concat(markup == null ? [] : PluginMarkupCompiler.classLoader(PluginMarkupCompiler.classFiles(markup))).concat([
 			includePublic("/Bootstrap.php"),
 			includePublic("/PrivateBridge.php"),
 			includePublic("/register-adapters.php"),

@@ -4757,10 +4757,10 @@ Plain `wphx build` (and `check` and `build --dry-run`) then, during
    declared namespace is unique to the plugin, so two plugins that compile the
    same Haxe helper class get two different PHP classes. This compile also
    checks every markup callback in the plugin plan (see below); and
-3. writes the classes to `includes/markup/`, requires them from
-   `includes/autoload.php` in reflaxe.php's load order, and generates an
-   adapter method that type-checks the hook's arguments and returns the
-   markup class's already-escaped string:
+3. writes the classes to `includes/markup/`, lists them in
+   `includes/autoload.php`, which loads each one when a request first uses it,
+   and generates an adapter method that type-checks the hook's arguments and
+   returns the markup class's already-escaped string:
 
 ```php
 public static function decorate($title = null, $postId = null) {
@@ -8215,7 +8215,8 @@ expects. The theme holds:
   comments and has none. `functions.php` then also enqueues `comment-reply`
   on a post that takes threaded comments;
 - `includes/TemplateLocals.php`, the reader above, and
-  `includes/autoload.php`;
+  `includes/autoload.php`, which loads the reader and each markup class when a
+  request first uses it;
 - `includes/markup/`: the reflaxe.php classes of the markup package;
 - `css/<name>.css`: the stylesheet as it is, when `stylesheet` names one. It
   is optional and hand-written; typed design tokens and generated CSS are
