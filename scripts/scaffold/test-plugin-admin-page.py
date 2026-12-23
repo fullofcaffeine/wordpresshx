@@ -155,7 +155,7 @@ final class Tasks {
 \t\tif (form.due == "") {
 \t\t\treturn {type: Error, message: 'Give ${form.task.title} a due date.'};
 \t\t}
-\t\treturn switch Posts.update(form.task, {due: form.due, notify: form.notify}) {
+\t\treturn switch Posts.update(form.task, {meta: {due: form.due, notify: form.notify}}) {
 \t\t\tcase Updated(task): {type: Success, message: '${task.title} is due ${task.meta.due}.'};
 \t\t\tcase Refused: {type: Error, message: 'You may not change ${form.task.title}.'};
 \t\t\tcase Failed: {type: Error, message: '${form.task.title} could not be saved.'};
@@ -163,7 +163,7 @@ final class Tasks {
 \t}
 
 \tpublic static function clear(form:ClearDate):ActionResult {
-\t\treturn switch Posts.update(form.task, {due: ""}) {
+\t\treturn switch Posts.update(form.task, {meta: {due: ""}}) {
 \t\t\tcase Updated(_): {type: Success, message: '${form.task.title} was due ${form.task.meta.due}.'};
 \t\t\tcase Refused | Failed: {type: Error, message: '${form.task.title} was not changed.'};
 \t\t};

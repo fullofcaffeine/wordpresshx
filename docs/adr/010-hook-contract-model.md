@@ -672,6 +672,35 @@ that give a registration a post type that is not the plugin's, `post` or
 a filter, register one callback for two post types or as the activation
 callback, or put `PostOfType` in a contract.
 
+## Amendment 2026-12-22: a save callback does not run for its own saves
+
+Context. `Posts.create` and `Posts.update` save a post, and WordPress fires
+`save_post`, `save_post_<type>`, `wp_insert_post` and `wp_after_insert_post`
+for each save. A callback on one of them that saves a post would run again for
+that save, and again for the next, until PHP runs out of memory. In PHP the
+author has to remember `remove_action` around the write.
+
+Decision: the generated adapter of a callback on one of these four actions
+holds a flag while the callback runs, and returns at once when WordPress calls
+it meanwhile. The flag is cleared also when the callback throws. Other
+callbacks run as before, so a second callback still sees the save. The rule is
+per callback and not per post, so it also ends a callback that creates a post
+of the same type. It holds for writes through `Posts` and through PHP
+functions that the author declares.
+
+A guard in the write itself was rejected: it would refuse a write to a post
+whose save another callback is handling, which is legitimate.
+
+Consequence: a callback does not see a save that it causes itself, also not one
+of another post. Callbacks of other actions are unchanged and can loop, as in
+PHP.
+
+Evidence: `packages/cli/scripts/test-project-api.py` (the generated adapters:
+nested calls, a second callback, a throw) and
+`scripts/scaffold/test-plugin-content.py` (WordPress 7.0: a callback that
+creates a task and changes another runs once, and runs up to its own limit on a
+copy without the flag).
+
 ## Follow-up beads
 
 - `wordpresshx-sdk-050`: prove same-priority registration order in WordPress

@@ -1,8 +1,10 @@
 package fixture.reads;
 
 import wordpresshx.api.Post;
+import wordpresshx.api.PostCreate;
 import wordpresshx.api.PostList;
 import wordpresshx.api.PostOf;
+import wordpresshx.api.PostRemoval;
 import wordpresshx.api.PostStatus;
 import wordpresshx.api.PostUpdate;
 import wordpresshx.api.Posts;
@@ -10,8 +12,8 @@ import wordpresshx.api.Term;
 import wordpresshx.api.Terms;
 
 /**
-	Every form of `Posts.find`, `Posts.list`, `Posts.update` and
-	`Terms.forPost`, typed before the declaration in `Site` (this module comes
+	Every form of the reads and writes of `Posts` and of `Terms.forPost`,
+	typed before the declaration in `Site` (this module comes
 	first): each result has the type that its annotation names.
 **/
 final class Board {
@@ -73,13 +75,13 @@ final class Board {
 		return Terms.forPost(Label, note);
 	}
 
-	public static function reschedule(task:PostOf<Task>, due:String):PostUpdate<Task> {
-		return Posts.update(task, {due: due});
+	public static function reschedule(task:PostOf<Task>, due:String):PostUpdate<PostOf<Task>> {
+		return Posts.update(task, {meta: {due: due}});
 	}
 
 	/** A post that may be null, every field, and values that may be null. */
 	public static function save(id:Int, due:Null<String>, done:Null<Bool>, estimate:Null<Int>):String {
-		return switch Posts.update(Posts.find(Task, id), {estimate: estimate, due: due, done: done}) {
+		return switch Posts.update(Posts.find(Task, id), {meta: {estimate: estimate, due: due, done: done}}) {
 			case Updated(task): task.meta.due + task.meta.estimate;
 			case Refused: "refused";
 			case Failed: "failed";
@@ -87,12 +89,12 @@ final class Board {
 	}
 
 	/** Each write below is used: returned from a branch or a closure, collected, or a local. */
-	public static function finish(tasks:Array<PostOf<Task>>, unchecked:Bool):Array<PostUpdate<Task>> {
+	public static function finish(tasks:Array<PostOf<Task>>, unchecked:Bool):Array<PostUpdate<PostOf<Task>>> {
 		final finished = [
 			for (task in tasks)
-				unchecked ? Posts.updateWithoutPermissionCheck(task, {done: true}) : Posts.update(task, {done: true})
+				unchecked ? Posts.updateWithoutPermissionCheck(task, {meta: {done: true}}) : Posts.update(task, {meta: {done: true}})
 		];
-		final reopen = (task:PostOf<Task>) -> Posts.update(task, {done: false});
+		final reopen = (task:PostOf<Task>) -> Posts.update(task, {meta: {done: false}});
 		final first = if (tasks.length > 0) {
 			final task = tasks[0];
 			reopen(task);
@@ -100,5 +102,50 @@ final class Board {
 			PostUpdate.Refused;
 		};
 		return finished.concat([first]);
+	}
+
+	/** Every field, the name of the new post, and the post of a create that stopped halfway. */
+	public static function add(title:String, topic:Null<Array<String>>, status:Null<PostStatus>):Int {
+		return switch Posts.create(Task, {
+			title: title,
+			content: "<!-- wp:paragraph --><p>New</p><!-- /wp:paragraph -->",
+			slug: null,
+			status: status,
+			terms: {taxonomy: Topic, slugs: topic},
+			meta: {estimate: 2, done: false}
+		}) {
+			case Created(task): task.id + task.meta.estimate;
+			case Refused | Failed(null): 0;
+			case Failed(task): -task.id;
+		};
+	}
+
+	/** A type without post meta, and one term list for each taxonomy, given as a list. */
+	public static function addNote(label:String):PostCreate<PostOf<Note>> {
+		return Posts.create(Note, {title: label, terms: [{taxonomy: Label, slugs: [label]}]});
+	}
+
+	/** WordPress's own posts and pages. */
+	public static function corePosts(post:Post):Array<Bool> {
+		return [
+			Posts.create(Page, {title: "About", status: Draft}).match(Created(_)),
+			Posts.createWithoutPermissionCheck(Post, {title: "News", terms: {taxonomy: Topic, slugs: []}}).match(Created({type: Post})),
+			Posts.update(post, {
+				title: "New title",
+				content: "",
+				slug: "new",
+				status: Private
+			}).match(Updated(_)),
+			Posts.trash(post) == Removed
+		];
+	}
+
+	public static function remove(task:Null<PostOf<Task>>, note:PostOf<Note>):Array<PostRemoval> {
+		return [
+			Posts.trash(task),
+			Posts.trashWithoutPermissionCheck(note),
+			Posts.deletePermanently(note),
+			Posts.deletePermanentlyWithoutPermissionCheck(task)
+		];
 	}
 }

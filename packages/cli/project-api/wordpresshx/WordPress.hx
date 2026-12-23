@@ -11538,7 +11538,7 @@ final class WordPress {
 		return bodies == null ? [] : bodies;
 	}
 
-	/** The class that `Posts.update` expands to a call of. */
+	/** The class that the writes of `Posts` expand to a call of. */
 	static inline final API_WRITES = "wordpresshx.api._internal.TypedWrites";
 
 	static function isApiPath(path:String):Bool {
@@ -11555,7 +11555,7 @@ final class WordPress {
 				if (usedPath == API_WRITES) {
 					PluginErrors.ApiWriteInMarkup.fatal("`"
 						+ ownerPath
-						+ "` writes to WordPress with `Posts.update`, but code in the markup package only renders the values it is given",
+						+ "` writes to WordPress with `Posts`, but code in the markup package only renders the values it is given",
 						expression.pos);
 				}
 				PluginErrors.ApiInMarkup.fatal("`"
@@ -11574,7 +11574,7 @@ final class WordPress {
 							+ ownerPath
 							+ "` uses `"
 							+ usedPath
-							+ "`, which writes to WordPress with `Posts.update` at line "
+							+ "`, which writes to WordPress with `Posts` at line "
 							+ location.range.start.line
 							+ " of `"
 							+ use.owner

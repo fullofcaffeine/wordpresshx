@@ -14,7 +14,7 @@ import wordpresshx.api._internal.TypedReads;
 import wordpresshx.api._php.Native;
 
 /** A post that passed the checks of `PhpTypedReads.row`, with its properties for the values read later. */
-private typedef PostRow = {
+typedef PostRow = {
 	final id:Int;
 	final status:PostStatus;
 	final fields:NativeAssocArray<NativeValue>;

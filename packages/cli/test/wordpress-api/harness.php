@@ -401,6 +401,11 @@ function get_posts($args)
 function get_post($id)
 {
     wordpresshx_record('get_post', array($id));
+    if (array_key_exists($id, $GLOBALS['wordpresshx_posts'])) {
+        // A post that this run wrote.
+        $post = $GLOBALS['wordpresshx_posts'][$id];
+        return null === $post ? null : clone $post;
+    }
     switch ($id) {
         case 7:
             return new WP_Post(7, 'post', 'publish', 'Seven', 'seven');
@@ -441,6 +446,9 @@ function get_post($id)
 function current_user_can($capability, ...$args)
 {
     wordpresshx_record('current_user_can', array_merge(array($capability), $args));
+    if (isset($GLOBALS['wordpresshx_may'])) {
+        return in_array(implode(':', array_merge(array($capability), $args)), $GLOBALS['wordpresshx_may'], true);
+    }
     if ('edit_post' === $capability) {
         return in_array($args[0], array(50, 54, 57, 58), true);
     }
@@ -465,5 +473,157 @@ function get_option($option, $default = false)
     }
 }
 
+// The stand-ins for the writes of a post itself, which apitest.PostWrites calls. A post that a write changed is in
+// wordpresshx_posts, null when it was deleted.
+$GLOBALS['wordpresshx_posts'] = array();
+$GLOBALS['wordpresshx_terms'] = array();
+$GLOBALS['wordpresshx_next_id'] = 200;
+define('EMPTY_TRASH_DAYS', 30);
+
+final class WP_Post_Type
+{
+    public $cap;
+
+    public function __construct(array $cap)
+    {
+        $this->cap = (object) $cap;
+    }
+}
+
+final class WP_Taxonomy
+{
+    public $cap;
+
+    public function __construct(array $cap)
+    {
+        $this->cap = (object) $cap;
+    }
+}
+
+/** A status as text that code outside the type system gave, as decoded JSON can. */
+function wordpresshx_status(string $status): string
+{
+    return $status;
+}
+
+/** A post type as text that code outside the type system gave. */
+function wordpresshx_type(string $type): string
+{
+    return $type;
+}
+
+function wordpresshx_may(string $allowed): void
+{
+    $GLOBALS['wordpresshx_first_seen'] = $GLOBALS['wordpresshx_first_seen'] ?? count($GLOBALS['wordpresshx_calls']);
+    $GLOBALS['wordpresshx_may'] = explode(' ', $allowed);
+    $GLOBALS['wordpresshx_seen'] = count($GLOBALS['wordpresshx_calls']);
+}
+
+/** The calls since the last answer that check or change something, one per line, without the reads. */
+function wordpresshx_since(): string
+{
+    $lines = '';
+    foreach (array_slice($GLOBALS['wordpresshx_calls'], $GLOBALS['wordpresshx_seen']) as list($name, $arguments)) {
+        if (1 === preg_match('/^(current_user_can|wp_|update_post_meta|add_post_meta)/', $name)) {
+            $lines .= "\n  " . $name . ' ' . json_encode($arguments, JSON_UNESCAPED_SLASHES);
+        }
+    }
+    $GLOBALS['wordpresshx_seen'] = count($GLOBALS['wordpresshx_calls']);
+    return $lines;
+}
+
+function get_post_type_object($post_type)
+{
+    // A post type with capability names of its own.
+    return 'api_test_task' === $post_type
+        ? new WP_Post_Type(array('create_posts' => 'create_tasks', 'edit_posts' => 'edit_tasks', 'publish_posts' => 'publish_tasks', 'edit_published_posts' => 'publish_done_tasks'))
+        : null;
+}
+
+function get_taxonomy($taxonomy)
+{
+    return 'api_test_topic' === $taxonomy ? new WP_Taxonomy(array('assign_terms' => 'assign_topics')) : false;
+}
+
+function is_object_in_taxonomy($object_type, $taxonomy)
+{
+    return 'api_test_topic' === $taxonomy;
+}
+
+function get_term_by($field, $value, $taxonomy)
+{
+    $ids = array('kitchen' => 5, 'sub' => 6, 'lost' => 9);
+    return isset($ids[$value]) ? new WP_Term($ids[$value], $value, $value, 0) : false;
+}
+
+function wp_set_object_terms($object_id, $terms, $taxonomy)
+{
+    wordpresshx_record('wp_set_object_terms', array($object_id, $terms, $taxonomy));
+    // The database does not add the row of term 9, which WordPress does not report.
+    $GLOBALS['wordpresshx_terms'][$object_id] = array_diff($terms, array(9));
+    return $terms;
+}
+
+function is_object_in_term($object_id, $taxonomy, $term)
+{
+    return in_array($term, $GLOBALS['wordpresshx_terms'][$object_id] ?? array(), true);
+}
+
+function wordpresshx_save(int $id, array $postarr)
+{
+    if ('refused by the database' === ($postarr['post_title'] ?? '')) {
+        return new WP_Error();
+    }
+    $post = get_post($id) ?? new WP_Post($id, $postarr['post_type'], 'draft', '', '');
+    foreach (array('post_title', 'post_name', 'post_status') as $field) {
+        // Another plugin's filter lets no post wait for review.
+        if (isset($postarr[$field]) && 'pending' !== $postarr[$field]) {
+            $post->{$field} = stripslashes($postarr[$field]);
+        }
+    }
+    $GLOBALS['wordpresshx_posts'][$id] = $post;
+    return $id;
+}
+
+function wp_insert_post($postarr, $wp_error = false, $fire_after_hooks = true)
+{
+    wordpresshx_record('wp_insert_post', array($postarr, $wp_error, $fire_after_hooks));
+    return wordpresshx_save($GLOBALS['wordpresshx_next_id']++, $postarr);
+}
+
+function wp_update_post($postarr, $wp_error = false, $fire_after_hooks = true)
+{
+    wordpresshx_record('wp_update_post', array($postarr, $wp_error, $fire_after_hooks));
+    return wordpresshx_save($postarr['ID'], $postarr);
+}
+
+function wp_after_insert_post($post, $update, $post_before)
+{
+    wordpresshx_record('wp_after_insert_post', array($post, $update, null === $post_before ? null : $post_before->post_title));
+}
+
+function wp_trash_post($post_id)
+{
+    wordpresshx_record('wp_trash_post', array($post_id));
+    if (58 !== $post_id) {
+        $post = get_post($post_id);
+        $post->post_status = 'trash';
+        $GLOBALS['wordpresshx_posts'][$post_id] = $post;
+    }
+    // A filter kept 58, and answers as if it had moved it.
+    return get_post($post_id);
+}
+
+function wp_delete_post($post_id, $force_delete)
+{
+    wordpresshx_record('wp_delete_post', array($post_id, $force_delete));
+    $post = get_post($post_id);
+    if (58 !== $post_id) {
+        $GLOBALS['wordpresshx_posts'][$post_id] = null;
+    }
+    return $post;
+}
+
 require $argv[1];
-echo json_encode($GLOBALS['wordpresshx_calls'], JSON_UNESCAPED_SLASHES), "\n";
+// Those of apitest.PostWrites are in what it prints.
+echo json_encode(array_slice($GLOBALS['wordpresshx_calls'], 0, $GLOBALS['wordpresshx_first_seen']), JSON_UNESCAPED_SLASHES), "\n";
