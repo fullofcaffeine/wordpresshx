@@ -71,8 +71,8 @@ PAGES = {
 LIMITS = {
     "zipBytes": (54_000, "the size of the ZIP that a site owner uploads", "bytes"),
     "editorScriptGzip": (1_810, "the JavaScript that every load of the block editor downloads, gzipped", "bytes"),
-    "unrelatedFiles": (18, "PHP files of the plugin that a public page without its blocks loads", "files"),
-    "blockFiles": (25, "PHP files of the plugin that a public page with its blocks loads", "files"),
+    "unrelatedFiles": (13, "PHP files of the plugin that a public page without its blocks loads", "files"),
+    "blockFiles": (23, "PHP files of the plugin that a public page with its blocks loads", "files"),
     "extraQueries": (0, "database queries that a page makes beyond the twin's, on the page with the most", "queries"),
 }
 

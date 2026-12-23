@@ -1106,6 +1106,24 @@ def expected_private_prefix(slug: str) -> tuple[str, str]:
     return "wphx_internal.p" + digest[:24], digest
 
 
+def reject_damaged_polyfills(image: str, plugin: Path, bridge: str, refused: dict[str, object]) -> None:
+    """A plugin folder whose own polyfill file is changed or missing does not start, and says so in the error log only."""
+    with tempfile.TemporaryDirectory(prefix="wordpresshx-own-polyfill-", dir=Path(os.environ.get("TMPDIR", "/tmp")).resolve()) as raw:
+        for state in ("changed", "missing"):
+            copy = Path(raw) / state / plugin.name
+            shutil.copytree(plugin, copy)
+            (polyfill,) = copy.glob("private/wordpresshx/runtime/wphx_internal/*/php/_polyfills.php")
+            if state == "changed":
+                polyfill.write_text(polyfill.read_text() + "\n")
+            else:
+                polyfill.unlink()
+            command = ["docker", "run", "--rm", "--network", "none", "--mount", f"type=bind,src={ROOT},dst=/repo,readonly"]
+            command += ["--mount", f"type=bind,src={copy},dst=/first,readonly", image, "php", "/repo/scripts/scaffold/plugin-private-conflict.php"]
+            run = subprocess.run([*command, f"/first/{plugin.name}.php", bridge, "none"], check=True, text=True, capture_output=True)
+            assert json.loads(run.stdout) == refused, (image, state, run.stdout, run.stderr)
+            assert "WPHX5201 WordPressHx private runtime rejected its global polyfill file." in run.stderr, (image, state, run.stderr)
+
+
 def private_php_matrix(
     first_plugin: Path,
     second_plugin: Path,
@@ -1185,6 +1203,8 @@ def private_php_matrix(
         conflicts = {"marker": "WPHX5201 WordPressHx private runtime rejected an incompatible global polyfill marker."}
         if image == PHP_IMAGES[0]:
             conflicts["function"] = "WPHX5201 WordPressHx private runtime rejected incompatible global function str_starts_with."
+        refused = {"actionCount": 0, "bridgeLoaded": False, "filterCount": 0, "outputBytes": 0}
+        reject_damaged_polyfills(image, first_plugin, first_bridge, refused)
         for conflict_kind, expected_reason in conflicts.items():
             conflict = subprocess.run(
                 [
@@ -1208,12 +1228,7 @@ def private_php_matrix(
                 text=True,
                 capture_output=True,
             )
-            assert json.loads(conflict.stdout) == {
-                "actionCount": 0,
-                "bridgeLoaded": False,
-                "filterCount": 0,
-                "outputBytes": 0,
-            }
+            assert json.loads(conflict.stdout) == refused
             assert expected_reason in conflict.stderr, conflict.stderr
         samples = subprocess.run(
             [

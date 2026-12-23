@@ -47,6 +47,7 @@ class PrinterTest {
 	static function main():Void {
 		testExpressions();
 		testOperatorPrecedence();
+		testArrayAlignment();
 		testStatements();
 		testClassShapes();
 		testFileDeclarationsAndSourceRanges();
@@ -115,6 +116,16 @@ class PrinterTest {
 		assertEquals("( $a ?? $b ) ?? $c", printer.printExpr(PhpNullCoalesce(PhpNullCoalesce(a, b), c)), "grouped left null coalescing");
 		assertEquals("( new Foo() )->run()", printer.printExpr(PhpMethodCall(PhpNew("Foo", []), "run", [])), "method call on a new object");
 		assertEquals("( $a ?? $b )->run()", printer.printExpr(PhpMethodCall(PhpNullCoalesce(a, b), "run", [])), "method call on an expression");
+	}
+
+	/** A key whose arrow would pass column 60 takes one space and does not move the other arrows. **/
+	static function testArrayAlignment():Void {
+		final long = StringTools.rpad("", "k", 53);
+		assertEquals("return array(\n\t'a'  => 1,\n\t'" + long + "' => 2,\n\t'bb' => 3,\n);",
+			printer.printStatement(PhpReturn(PhpLongArray([entry("a", PhpInt(1)), entry(long, PhpInt(2)), entry("bb", PhpInt(3))]))), "a long array key");
+		final fits = long.substr(1);
+		assertEquals("return array(\n\t'a'" + StringTools.rpad("", " ", 51) + " => 1,\n\t'" + fits + "' => 2,\n);",
+			printer.printStatement(PhpReturn(PhpLongArray([entry("a", PhpInt(1)), entry(fits, PhpInt(2))]))), "the longest aligned array key");
 	}
 
 	static function testStatements():Void {

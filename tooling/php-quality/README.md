@@ -21,8 +21,8 @@ The closed policy is:
 
 - every PHP file: syntax lint and duplicate class/function detection;
 - public native PHP: formatter stability, WordPress Core/Extra and security
-  sniffs, PHP 7.4 compatibility, and PHPStan level 6 with exact WordPress 7.0
-  stubs;
+  sniffs, PHP 7.4 compatibility, PHPStan level 6 with exact WordPress 7.0
+  stubs, and an autoload probe that asks the loader for every class;
 - private stock-Haxe PHP: PHP 7.4 compatibility, PHPStan level 0, an
   authoritative declaration-matching classmap, and a real autoload probe;
 - every success: deterministic scalar receipt with exact policy, lock, stub,
