@@ -145,7 +145,8 @@ def run_editor(site: Site, scratch: Path, adopted: int, largest: int) -> dict[st
     tooling = scratch / "tooling"
     tooling.mkdir()
     script = "plugin-meta-panel-playwright.mjs"
-    shutil.copyfile(SCRIPT_DIRECTORY / script, tooling / script)
+    for source in (SCRIPT_DIRECTORY / script, ROOT / "scripts/testing/accessibility.mjs"):
+        shutil.copyfile(source, tooling / source.name)
     result = subprocess.run(
         [
             "docker", "run", "--rm", "--network", f"{site.project}_default", "--ipc=host",

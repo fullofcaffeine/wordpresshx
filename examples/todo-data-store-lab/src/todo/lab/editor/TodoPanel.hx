@@ -56,15 +56,15 @@ final class TodoPanel {
 				/>
 				<div class="wphx-todo-lab__priority">
 					<span>{__("Run priority", TEXT_DOMAIN)}</span>
-					<strong>{state.priority.toString()}</strong>
-					<Button ariaLabel={__("Cycle run priority", TEXT_DOMAIN)} onClick={_ -> TodoStore.cyclePriority()} variant={ButtonVariant.Secondary}>
+					<strong aria-live="polite">{state.priority.toString()}</strong>
+					<Button onClick={_ -> TodoStore.cyclePriority()} variant={ButtonVariant.Secondary}>
 						{__("Change priority", TEXT_DOMAIN)}
 					</Button>
 				</div>
 				<div class="wphx-todo-lab__sync" data-state={state.syncStatus.toString()} aria-live="polite">
 					<p>{syncCopy}</p>
 					<Button
-						ariaLabel={shouldSucceed ? __("Retry preview synchronization", TEXT_DOMAIN) : __("Rehearse preview synchronization", TEXT_DOMAIN)}
+						accessibleWhenDisabled
 						disabled={state.syncStatus == SyncStatus.Loading}
 						isBusy={state.syncStatus == SyncStatus.Loading}
 						onClick={_ -> commands.rehearseSync(shouldSucceed)}

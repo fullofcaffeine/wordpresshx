@@ -54,3 +54,8 @@ a:focus-visible {
 	border-top: 1px solid var(--quiet-rule);
 	font-size: 0.9rem;
 }
+
+/* The lines of a list of links are at least 24 pixels apart (WCAG 2.5.8). */
+.site-footer li {
+	margin-block: 0.25rem;
+}

@@ -14,9 +14,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import process from "node:process";
 
-import { expect as playwrightExpect } from "@playwright/test";
-import axe from "axe-core";
 import { chromium } from "playwright";
+
+import { axeReports, axeViolations, expect, failsWhileBroken, tabThrough } from "./accessibility.mjs";
 
 const [baseUrl, evidencePath, adoptedArgument, largestArgument] = process.argv.slice(2);
 // A draft task of the administrator whose estimate row holds 3000000000 (plugin-meta-panel-wordpress.php adopt).
@@ -34,8 +34,6 @@ const REVIEW_PANEL = "task-panel-review-meta";
 const HELP = "Enter a whole number from -2147483648 to 2147483647.";
 const PASSWORD = "wordpresshx-test-only";
 
-// A loaded machine can take longer than the locator assertions' default 5 seconds.
-const expect = playwrightExpect.configure({ timeout: 15_000 });
 const browser = await chromium.launch({ headless: true });
 const consoleMessages = [];
 const pageErrors = [];
@@ -240,13 +238,16 @@ async function save(page) {
   );
 }
 
-async function accessibility(page) {
-  await page.addScriptTag({ content: axe.source });
-  const violations = await page.evaluate(async () => {
-    const result = await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] } });
-    return result.violations.map((violation) => ({ id: violation.id, impact: violation.impact, targets: violation.nodes.map((node) => node.target) }));
-  });
-  return violations.filter(({ impact }) => impact === "serious" || impact === "critical");
+/** Marks the panel, so that the accessibility checks read it and not WordPress's editor, and gives its selector. */
+async function own(page, title) {
+  await panelButton(page, title).evaluate((button) => button.closest(".components-panel__body").setAttribute("data-own-panel", ""));
+  return "[data-own-panel]";
+}
+
+/** From the panel's header button through `stops` with the Tab key. */
+async function walk(page, title, stops) {
+  await panelButton(page, title).focus();
+  await tabThrough(page, stops);
 }
 
 // --- An administrator, who may write every field.
@@ -316,8 +317,13 @@ await openEditor(admin, `/wp-admin/post.php?post=${task.id}&action=edit`, "Task"
 await expect(panelButton(admin, "Task details")).toHaveAttribute("aria-expanded", "true");
 await taskShows(admin, { due: "2026-12-31", done: true, estimate: 5 });
 assert.deepEqual(await history(admin), { undo: false, redo: false });
-const adminViolations = await accessibility(admin);
-assert.deepEqual(adminViolations, [], "the editor with the open panel has serious or critical accessibility violations");
+const taskPanel = await own(admin, "Task details");
+assert.deepEqual(await axeViolations(admin, taskPanel), []);
+const taskWalk = () => walk(admin, "Task details", ['textbox "Due date"', 'checkbox "Done"', 'spinbutton "Estimate"']);
+await taskWalk();
+// Each check reports the fault that it is for.
+await axeReports(admin, taskPanel, "label", admin.locator("[data-own-panel] label", { hasText: "Due date" }), "for", "another-field");
+await failsWhileBroken(controls.done, "tabindex", "-1", 'not on checkbox "Done"', taskWalk);
 
 // Text typed over a value gives way when the value changes otherwise: after Undo, the field shows the restored value.
 await controls.estimate.fill("6");
@@ -453,8 +459,18 @@ await expect(panelButton(admin, "Chore details")).toHaveAttribute("aria-expanded
 await choreShows(admin, { room: "Kitchen", effort: 3, urgent: true });
 // A new editor has a new control: its state starts again.
 await expect(choreControls.note).toHaveText("");
-const choreViolations = await accessibility(admin);
-assert.deepEqual(choreViolations, [], "the editor with the chore panel's own controls has serious or critical accessibility violations");
+// axe leaves to a person whether "-" and "+" are words that the name must have. They are signs, so the names are right.
+assert.deepEqual(await axeViolations(admin, await own(admin, "Chore details")), [
+  'label-content-name-mismatch (undecided): button[aria-label="One hour less"]',
+  'label-content-name-mismatch (undecided): button[aria-label="One hour more"]',
+]);
+await walk(admin, "Chore details", [
+  'textbox "Room"',
+  'button "Kitchen"',
+  'button "One hour less"',
+  'button "One hour more"',
+  'checkbox "Urgent"',
+]);
 
 // The effort's `set` writes only an Int in 32 bits: one hour more than 2147483647 writes nothing, so one hour less then
 // gives 2147483646, one undo level. The chore is archived, the field that the panel hides: it has no control, and the
@@ -527,8 +543,7 @@ await expect(editorChoreControls.kitchen).toBeVisible();
 await expect(editorChoreControls.urgent).toBeChecked();
 await expect(editorChoreControls.effort).toHaveCount(0);
 await expect(editorChoreControls.archived).toHaveCount(0);
-const editorViolations = await accessibility(editor);
-assert.deepEqual(editorViolations, [], "the editor's editor has serious or critical accessibility violations");
+assert.deepEqual(await axeViolations(editor, await own(editor, "Chore details")), []);
 
 assert.deepEqual(pageErrors, [], "the editor raised page errors");
 assert.deepEqual(consoleMessages, [], "the console logged errors or warnings");
@@ -551,7 +566,6 @@ fs.writeFileSync(
       invalidInt,
       hiddenBy,
       undoLevels: 3,
-      accessibility: { engine: `axe-core ${axe.version}`, seriousOrCriticalViolations: 0 },
       consoleMessages: 0,
       outcome: "passed",
     },

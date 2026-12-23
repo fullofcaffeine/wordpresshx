@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import process from "node:process";
 
-import axe from "axe-core";
 import { chromium } from "playwright";
+
+import { axeReports, axeViolations, expect, failsWhileBroken, tabThrough } from "./accessibility.mjs";
 
 // Uses the todo-data-store-lab example (examples/todo-data-store-lab),
 // installed from its wphx-built ZIP, in the WordPress 7.0 block editor. Every
@@ -173,26 +174,30 @@ await reviewToggle.press("Space");
 assert.equal(await reviewToggle.isChecked(), true);
 
 assert.equal(await sidebar.locator(".wphx-todo-lab__priority strong").textContent(), "calm");
-await sidebar.getByRole("button", { name: "Cycle run priority" }).click();
+await sidebar.getByRole("button", { name: "Change priority" }).click();
 await page.waitForFunction(
   (selector) => document.querySelector(selector)?.textContent === "focused",
   ".wphx-todo-lab__priority strong"
 );
 
 const rehearse = sidebar.getByRole("button", {
-  name: "Rehearse preview synchronization",
+  name: "Rehearse sync",
 });
-await rehearse.click();
+await rehearse.focus();
+await rehearse.press("Enter");
 await waitForSyncState("loading");
 assert.equal(await rehearse.isDisabled(), true);
+// The button keeps the focus while it is off, so the next Tab does not start at the top of the page.
+await expect(rehearse).toBeFocused();
 await waitForSyncState("error");
+await expect(sidebar.getByRole("button", { name: "Retry sync" })).toBeFocused();
 assert.equal(
   await sidebar.getByText("Offline rehearsal: no task data was lost.", { exact: true }).count(),
   1
 );
 
 const retry = sidebar.getByRole("button", {
-  name: "Retry preview synchronization",
+  name: "Retry sync",
 });
 await retry.click();
 await waitForSyncState("loading");
@@ -212,21 +217,35 @@ const subscriptions = Number(finalFooter.match(/SUB ([0-9]+)/)?.[1] ?? "-1");
 assert.equal(revision, 7, `unexpected reducer revision: ${finalFooter}`);
 assert.ok(subscriptions >= 7, `native subscription did not observe every action: ${finalFooter}`);
 
-await page.addScriptTag({ content: axe.source });
-const accessibility = await page.evaluate(async () => {
-  const result = await window.axe.run(document, {
-    runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] },
-  });
-  return result.violations.map((violation) => ({
-    id: violation.id,
-    impact: violation.impact,
-    targets: violation.nodes.map((node) => node.target),
-  }));
-});
-const seriousOrCritical = accessibility.filter(
-  ({ impact }) => impact === "serious" || impact === "critical"
-);
-assert.deepEqual(seriousOrCritical, []);
+// The panel's own part: axe, and every control with the keyboard, from the button before the first one.
+const OWN = '[data-testid="wphx-todo-data-sidebar"]';
+// axe leaves to a person what a button shows that has only one sign, the check mark of a complete task. A sign is no
+// word that the name must have, and the ink (#132f3f) on the mint (#66d3b1) has a contrast of 7.6 to 1.
+const first = 'button[aria-label="Reopen Shape the project brief"]';
+const second = '.wphx-todo-lab__task[data-state="complete"]:nth-child(2) > .is-tertiary.components-button';
+assert.deepEqual(await axeViolations(page, OWN), [
+  `color-contrast (undecided): ${first}`,
+  `color-contrast (undecided): ${second}`,
+  `label-content-name-mismatch (undecided): ${first}`,
+  `label-content-name-mismatch (undecided): ${second}`,
+]);
+const controls = async () => {
+  await sidebar.getByRole("button", { name: "Reopen Shape the project brief" }).focus();
+  await page.keyboard.press("Shift+Tab");
+  await tabThrough(page, [
+    'button "Reopen Shape the project brief"',
+    'button "Reopen Invite an editorial review"',
+    'button "Complete Publish the launch plan"',
+    'checkbox "Require editorial review"',
+    'button "Change priority"',
+    'button "Rehearse sync"',
+  ]);
+};
+await controls();
+// Each check reports the fault that it is for.
+const priorityButton = sidebar.getByRole("button", { name: "Change priority" });
+await axeReports(page, OWN, "label-content-name-mismatch", priorityButton, "aria-label", "Cycle run priority");
+await failsWhileBroken(priorityButton, "tabindex", "-1", 'not on button "Change priority"', controls);
 
 const sidebarToggle = page.getByRole("button", { name: "Todo data-store lab" });
 await sidebarToggle.focus();
@@ -270,10 +289,6 @@ fs.writeFileSync(
   evidencePath,
   `${JSON.stringify(
     {
-      accessibility: {
-        engine: `axe-core ${axe.version}`,
-        seriousOrCriticalViolations: 0,
-      },
       check: "wordpresshx-todo-data-store-lab-v1",
       scriptLoad,
       consoleErrors: 0,

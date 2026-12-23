@@ -17,7 +17,7 @@ foreach ( $recipes as $recipe ) {
 }
 
 printf(
-	'<section %1$s><h3 class="latest-recipes__title">%2$s</h3>%3$s</section>',
+	'<section %1$s><h2 class="latest-recipes__title">%2$s</h2>%3$s</section>',
 	get_block_wrapper_attributes( array( 'class' => 'latest-recipes' ) ),
 	esc_html__( 'Latest recipes', 'recipe-cards' ),
 	$recipes
