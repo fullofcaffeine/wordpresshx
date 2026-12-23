@@ -278,9 +278,12 @@ assert_compile_negative "mutable-instance-field" "reflaxe.php instance fields mu
 assert_compile_negative "inherited-instance-layout" "reflaxe.php instance layout does not yet support inheritance or interfaces"
 # Classes that call each other compile (test/differential/class-cycles). PHP would need the other
 # class of these three while a file loads, so they stay refused.
-assert_compile_negative "class-cycle-extends" "reflaxe.php instance layout does not yet support inheritance or interfaces"
-assert_compile_negative "class-cycle-static-value" "reflaxe.php does not support static variables yet; write a static method that gives the value, such as static function limit():Int return 3;"
-assert_compile_negative "class-cycle-init" "reflaxe.php does not support __init__, because the PHP file of a class only declares it; call a static method from the code that needs it"
+assert_compile_negative "class-cycle-extends" "Main.hx:13: lines 13-17 : reflaxe.php instance layout does not yet support inheritance or interfaces"
+assert_compile_negative "class-cycle-static-value" "Main.hx:4: characters 2-50 : reflaxe.php does not support static variables yet; write a static method that gives the value, such as static function limit():Int return 3;"
+assert_compile_negative "class-cycle-init" "Main.hx:14: lines 14-16 : reflaxe.php does not support __init__, because the PHP file of a class only declares it; call a static method from the code that needs it"
+# A record class and an enum abstract get no PHP class, so its __init__ could be lost silently.
+assert_compile_negative "record-class-init" "Main.hx:13: lines 13-15 : reflaxe.php does not support __init__, because the PHP file of a class only declares it; call a static method from the code that needs it"
+assert_compile_negative "enum-abstract-init" "Main.hx:17: lines 17-19 : reflaxe.php does not support __init__, because the PHP file of a class only declares it; call a static method from the code that needs it"
 assert_compile_negative "instance-field-initializer" "reflaxe.php instance fields do not yet support declaration initializers"
 assert_compile_negative "multiple-closure-parameters" "reflaxe.php supports only required unary String closures with read-only String captures"
 assert_compile_negative "non-string-closure-capture" "reflaxe.php supports only required unary String closures with read-only String captures"
