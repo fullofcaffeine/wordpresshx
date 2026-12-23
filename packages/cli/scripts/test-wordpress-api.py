@@ -3,7 +3,7 @@
 
 The API lives in project-api/wordpresshx/api/. Its public modules (Posts,
 Post, PostQuery, PostType, PostStatus, SiteInfo, and for the plugin's own
-post types PostOf, PostList, PostListOptions, PostOrderBy, PostUpdate,
+post types PostOf, PostList, PostListOptions, PostOrderBy, PostCreate, PostUpdate, PostRemoval,
 SortOrder, Term and Terms) use only Haxe types; the PHP backend is in wordpresshx.api._php,
 compiled only for the PHP target. This script checks, with fixtures in
 test/wordpress-api/:
@@ -43,6 +43,9 @@ test/wordpress-api/:
    apitest.Writes writes meta with Posts.update: every check comes before the
    first write, the sanitize callback runs once for each value, and a value
    that WordPress did not store is told from one that was stored already.
+   apitest.PostWrites creates, changes and removes posts, for a post type and
+   a taxonomy that name their own capabilities; post-writes.expected.txt has
+   each answer with the WordPress calls behind it.
 6. Plans that differ from the source. apitest.PlannedRead is compiled for
    PHP with each plan of test/wordpress-api/planned, and with none; each
    fails at the read, by line, source text and message.

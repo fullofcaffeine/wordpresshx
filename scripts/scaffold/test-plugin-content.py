@@ -64,16 +64,15 @@ permalinks, activates it, and then:
   It checks the stored value, the REST answers, and the settings page, whose
   intro, server HXX with a loader, shows an administrator the due date of
   each draft;
-- writes meta from the plugin's own code with Posts.update, through public
-  routes, so that only the write itself checks the user: the first write and
-  later ones, the same value again, both Bool values, both limits of an Int,
-  and hostile text, read back unchanged but for what the sanitize method
-  changes, which runs once; nothing written for a user who may not edit the
-  post, nor for one without the capability of one of several fields, nor for
-  a post of another type or in the trash; the write without a permission
-  check, for code without a user; and a callback of PostTypes.afterSave that
-  writes to the same post and runs once. Each refused write goes through on
-  a copy of the plugin without the check that stops it;
+- creates, changes, trashes and deletes tasks and a page from the plugin's own
+  code with Posts, through public routes, so that only the write itself checks
+  the user: every field, read back through core's REST API, with quotes,
+  backslashes and serialized text; markup from users with and without
+  unfiltered_html, and from nobody; a write that stops halfway; and the writes
+  of REFUSED_WRITES, after which nothing has changed. Each of those goes
+  through on a copy of the plugin without the check that stops it. A callback
+  of PostTypes.afterSave that creates a task and changes the saved one runs
+  once, and more often on a copy without its guard;
 - deactivates the plugin and checks that the type, the taxonomies and their
   URLs are gone;
 - activates a copy of the plugin without its protections, on which every one
