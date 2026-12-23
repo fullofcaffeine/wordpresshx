@@ -50,7 +50,7 @@ abstract PostDate(String) {
 
 	/**
 		A date and time on the site's clock (Settings > General > Timezone). A
-		time that the clocks skip in spring is the one an hour later, and one
+		time that the clocks skip in spring is the one that much later, and one
 		that they show twice in autumn is the first of the two.
 	**/
 	public static function site(text:Null<String>):Null<PostDate> {
@@ -170,6 +170,15 @@ abstract PostDate(String) {
 		return ordered(right, left, true);
 	}
 
+	/* In a text, such as `'On ${post.date}'`, it would be the UTC text. So the result is no `String`, which is a compile error. */
+	@:op(A + B) static function joinedAfter(text:String, date:PostDate):PostDateInText {
+		throw new haxe.exceptions.NotImplementedException("a PostDate in a text");
+	}
+
+	@:op(A + B) static function joinedBefore(date:PostDate, text:String):PostDateInText {
+		throw new haxe.exceptions.NotImplementedException("a PostDate in a text");
+	}
+
 	static function ordered(first:PostDate, second:PostDate, orEqual:Bool):Bool {
 		return first.isSet() && second.isSet() && (first.text() < second.text() || (orEqual && first == second));
 	}
@@ -182,10 +191,10 @@ abstract PostDate(String) {
 		{status: date.isFuture() ? Future : Publish, date: date}
 		```
 
-		When the text can be null, say what a post without a date is, such as
-		`date == null ? Draft : date.isFuture() ? Future : Publish`: a null
-		date throws here, so that no post goes public by accident. A post's own
-		`date` is never null; ask `isSet()`.
+		False for no date, so a copy of a draft without one would be published
+		now. Where there can be none, write
+		`date.isSet() ? (date.isFuture() ? Future : Publish) : Draft`, also for
+		a date that can be null, which throws here.
 	**/
 	public function isFuture():Bool {
 		#if php
@@ -196,3 +205,16 @@ abstract PostDate(String) {
 	}
 	#end
 }
+
+#if !reflaxe
+/** What a `PostDate` in a text gives, which nothing takes: write `formatDate()`, `siteText()` or `gmtText()` of the date in the text. */
+private abstract PostDateInText(PostDate) {
+	@:op(A + B) static function before<T>(text:PostDateInText, other:T):PostDateInText {
+		return text;
+	}
+
+	@:op(A + B) static function after(other:String, text:PostDateInText):PostDateInText {
+		return text;
+	}
+}
+#end

@@ -80,7 +80,8 @@ All notable project changes will be recorded here once versioning policy is acce
   | `post.dateGmt > other.dateGmt` | `post.date > other.date` |
   | `"dateGmt":"2026-01-05T10:00:00"` in the answer of a route | `"date":"2026-01-05T10:00:00Z"`, and `""` for a draft without a date |
 
-  `post.date.siteText()` fills a `datetime-local` field. A route that returns a `Post`
+  A `PostDate` inside a text, `'On ${post.date}'`, is a compile error: say `formatDate()` or
+  `gmtText()` there. `post.date.siteText()` fills a `datetime-local` field. A route that returns a `Post`
   answers the `date` too, and code that writes a `Post` record by hand must add the field:
   `date: PostDate.none()`.
 - **Breaking:** `Posts.get`, `Posts.query` and `PostQuery` are gone. `Posts.find` and
@@ -92,13 +93,15 @@ All notable project changes will be recorded here once versioning policy is acce
   | `Posts.query({type: Page, status: Draft, limit: 5})` | `Posts.list(Page, {status: Draft, perPage: 5}).posts` |
   | `Posts.MAX_LIMIT` | `Posts.MAX_PER_PAGE` |
 
-  `Posts.get` found a post or a page: write
+  A type that is a value, as in `Posts.query({type: kind})`, needs a `switch` with a
+  `Posts.list` for each type. `Posts.get` found a post or a page: write
   `Posts.find(Post, id) ?? Posts.find(Page, id)` for that. The SQL filters with which a
   multilingual or membership plugin narrows a list now run for each list, as in core REST;
   `Posts.query` suppressed them.
 - `Posts.update(task, {status: Future})` for a scheduled post whose time has passed, because
   no cron job ran, is `Refused(DatePassed)`. Before, WordPress published the post and the
-  answer was `Updated`.
+  answer was `Updated`. In the same way, `{status: Publish}` for a published post whose date is
+  still to come is `Refused(DateAhead)`; before, WordPress took the post off the site.
 - `Posts.renderedContent` renders at most two posts inside each other. Ten posts
   that each show all ten took almost a million renderings before.
 - A plugin or theme loads each PHP class of its server HXX when a request first

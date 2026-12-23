@@ -16,6 +16,7 @@ import wordpresshx.api._php.PhpTypedReads;
 	`publish` one whose date has not, each without a word. So the status and
 	the date must agree.
  */
+@:access(wordpresshx.api._php.PhpTypedReads)
 @:access(wordpresshx.api._php.PhpTypedWrites)
 final class PhpDateField extends PhpPostField {
 	final date:PostDate;
@@ -59,9 +60,8 @@ final class PhpDateField extends PhpPostField {
 	}
 
 	function isKept(write:PostWrite):Bool {
-		return date.isSet()
-			&& write.postId > 0
-			&& PhpPosts.text(Native.get_post_field("post_date_gmt", write.postId, "raw")) == PhpPostDates.column(date);
+		final post = write.postId > 0 && date.isSet() ? PhpTypedReads.known(Native.get_post(write.postId), [write.postType]) : null;
+		return post != null && PhpPosts.date(post.status, post.fields) == date;
 	}
 }
 #end

@@ -209,7 +209,8 @@ final class TypedReadMacros {
 
 	/** `Posts.query(query)`, which `Posts.list` replaces; the fix has the options as they are written there. */
 	public static function removedQuery(arguments:Array<Expr>):Expr {
-		var type = "Post";
+		var type:Null<String> = "Post";
+		var given = "";
 		final options:Array<String> = [];
 		switch arguments.length == 0 ? null : WordPress.unwrapped(arguments[0]).expr {
 			case EObjectDecl(fields):
@@ -217,20 +218,35 @@ final class TypedReadMacros {
 					final value = ExprTools.toString(field.expr);
 					switch field.field {
 						case "type":
-							type = StringTools.endsWith(value, "Page") ? "Page" : type;
+							type = switch value {
+								case "Post" | "PostType.Post": "Post";
+								case "Page" | "PostType.Page": "Page";
+								case _: null;
+							};
+							given = value;
 						case "limit":
 							options.push("perPage: " + value);
 						case name:
 							options.push(name + ": " + value);
 					}
 				}
+			case _ if (arguments.length > 0):
+				return PluginErrors.RemovedRead.fail("`Posts.query` is gone",
+					"`Posts.list(Post, {perPage: 5}).posts`, or `Posts.list(Page, ...)` for pages, with the options of `" + ExprTools.toString(arguments[0]) +
+					"` in the call; `limit` is `perPage`",
+					Context.currentPos());
 			case _:
 		}
+		final rest = (options.length == 0 ? "" : ", {" + options.join(", ") + "}") + ").posts`";
 		return PluginErrors.RemovedRead.fail("`Posts.query` is gone",
-			"`Posts.list("
-			+ type
-			+ (options.length == 0 ? "" : ", {" + options.join(", ") + "}")
-			+ ").posts`", Context.currentPos());
+			type == null ? "`Posts.list(Post"
+			+ rest
+			+ " or `Posts.list(Page"
+			+ rest
+			+ ", whichever `"
+			+ given
+			+ "` says, such as in a `switch`" : "`Posts.list(" + type + rest,
+			Context.currentPos());
 	}
 
 	static function shownName(act:String, checked:Bool):String {

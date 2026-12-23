@@ -85,6 +85,20 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "WPHX7925: `Posts.query` is gone. Fix: Write `Posts.list(Page, {status: Draft, perPage: 2 * 3}).posts`.",
     ),
     "OldQueryAll": (7, "Posts.query()", "WPHX7925: `Posts.query` is gone. Fix: Write `Posts.list(Post).posts`."),
+    # The post type is not known here, so the message names both, and does not drop it.
+    "OldQueryKind": (
+        7,
+        "Posts.query({type: kind, limit: 5})",
+        "WPHX7925: `Posts.query` is gone. Fix: Write `Posts.list(Post, {perPage: 5}).posts` or `Posts.list(Page, {perPage: 5}).posts`, "
+        "whichever `kind` says, such as in a `switch`.",
+    ),
+    "OldQueryValue": (
+        8,
+        "Posts.query(query)",
+        "WPHX7925: `Posts.query` is gone. Fix: Write `Posts.list(Post, {perPage: 5}).posts`, or `Posts.list(Page, ...)` for pages, "
+        "with the options of `query` in the call; `limit` is `perPage`.",
+    ),
+    "DateInText": (7, "return 'On ${post.date}, at ${post.id}.'", "wordpresshx.api._PostDate.PostDateInText should be String"),
     # A date is no text, so none is read on the wrong clock.
     "DateAsText": (7, "post.date", "wordpresshx.api.PostDate should be Null<String>"),
     "DateToMeta": (7, "return post.date", "wordpresshx.api.PostDate should be String"),

@@ -3,7 +3,7 @@ package apitest;
 import apitest.PostWrites.created;
 import apitest.PostWrites.later;
 import apitest.PostWrites.may;
-import apitest.PostWrites.missed;
+import apitest.PostWrites.dated;
 import apitest.PostWrites.post;
 import apitest.PostWrites.task;
 import apitest.PostWrites.updated;
@@ -18,6 +18,8 @@ import wordpresshx.api.Posts;
 	an image, 81 a PDF, 82 an image that the user may not read.
 **/
 final class PostFields {
+	static inline final NO_DATE = "0000-00-00 00:00:00";
+
 	public static function run():Void {
 		dates();
 		// Every field: the rights of all of them, before anything about a value, then one save, the image, the terms and the meta.
@@ -95,9 +97,22 @@ final class PostFields {
 		updated("scheduled for no date", Posts.updateWithoutPermissionCheck(task(54), {status: later(), date: PostDate.none()}));
 		updated("scheduled", Posts.updateWithoutPermissionCheck(task(54), {status: Future, date: PostDate.gmt("2999-01-05 09:00")}));
 		updated("scheduled again", Posts.updateWithoutPermissionCheck(task(54), {title: "Again", status: later()}));
-		missed(54);
+		// No cron job ran.
+		dated(54, "future", "2001-01-05 03:00:00", "2001-01-05 09:00:00");
 		updated("scheduled again, when its time has passed", Posts.updateWithoutPermissionCheck(task(54), {title: "Late", status: later()}));
 		updated("scheduled again, when its time has passed, not allowed", Posts.update(task(54), {title: "Late", status: later(), author: 8}));
+		// wp_publish_post leaves a date that is to come; a save would schedule the post again.
+		dated(54, "publish", "2999-01-05 03:00:00", "2999-01-05 09:00:00");
+		updated("published again, with a date to come", Posts.updateWithoutPermissionCheck(task(54), {title: "Out", status: Publish}));
+		// Zeros in UTC, which other code can leave: the date on the site's clock counts, but not for a post that has none yet.
+		dated(54, "future", "2999-01-05 03:00:00", NO_DATE);
+		updated("scheduled again, without a date in UTC", Posts.updateWithoutPermissionCheck(task(54), {title: "Zeros", status: later()}));
+		dated(54, "future", "2999-01-05 03:00:00", NO_DATE);
+		updated("its own date again, without one in UTC", Posts.update(task(54), {title: "Same zeros", date: PostDate.gmt("2999-01-05 09:00")}));
+		dated(54, "pending", "2001-01-05 03:00:00", NO_DATE);
+		final pending = Posts.findWithoutPermissionCheck(Task, 54);
+		Sys.println("a pending post without a date: " + (pending != null && !pending.date.isSet()));
+		dated(54, "future", "2001-01-05 03:00:00", "2001-01-05 09:00:00");
 		updated("a date of an empty text", Posts.updateWithoutPermissionCheck(task(54), {title: "x", date: PostDate.site("")}));
 
 		may("");

@@ -337,6 +337,15 @@ scheduled again, when its time has passed: refused, date passed
 scheduled again, when its time has passed, not allowed: refused, not allowed
   current_user_can ["edit_post",54]
   current_user_can ["edit_others_tasks"]
+published again, with a date to come: refused, date ahead
+scheduled again, without a date in UTC: updated 54|future|Zeros|no-link|Monday
+  wp_update_post [{"post_title":"Zeros","ID":54,"page_template":""},true,false]
+  wp_after_insert_post [54,true,"Again"]
+its own date again, without one in UTC: updated 54|future|Same zeros|no-link|Monday
+  current_user_can ["edit_post",54]
+  wp_update_post [{"post_title":"Same zeros","ID":54,"page_template":""},true,false]
+  wp_after_insert_post [54,true,"Zeros"]
+a pending post without a date: true
 a date of an empty text: refused, invalid date
 restore: refused, not allowed
   current_user_can ["delete_post",55]

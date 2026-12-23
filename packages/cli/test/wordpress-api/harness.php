@@ -404,13 +404,6 @@ function wp_date($format, $timestamp)
     return '' === $format ? false : gmdate($format, $timestamp - 6 * 3600);
 }
 
-function get_post_field($field, $post, $context)
-{
-    wordpresshx_record('get_post_field', array($field, $post, $context));
-    // Of the posts that this run dates, only 54 has one.
-    return (string) ($GLOBALS['wordpresshx_posts'][$post]->{$field} ?? '');
-}
-
 function get_the_terms($post, $taxonomy)
 {
     wordpresshx_record('get_the_terms', array($post, $taxonomy));
@@ -594,11 +587,12 @@ function wordpresshx_may(string $allowed): void
     $GLOBALS['wordpresshx_seen'] = count($GLOBALS['wordpresshx_calls']);
 }
 
-/** The time of a scheduled post passed, and no cron job ran. */
-function wordpresshx_missed(int $id): void
+/** Another plugin, or the clock, gave the post this status and these dates. */
+function wordpresshx_dated(int $id, string $status, string $date, string $date_gmt): void
 {
-    $GLOBALS['wordpresshx_posts'][$id]->post_date = '2001-01-05 03:00:00';
-    $GLOBALS['wordpresshx_posts'][$id]->post_date_gmt = '2001-01-05 09:00:00';
+    $GLOBALS['wordpresshx_posts'][$id]->post_status = $status;
+    $GLOBALS['wordpresshx_posts'][$id]->post_date = $date;
+    $GLOBALS['wordpresshx_posts'][$id]->post_date_gmt = $date_gmt;
 }
 
 /** The calls since the last answer that check or change something, one per line, without the reads. */
@@ -744,6 +738,10 @@ function wordpresshx_save(int $id, array $postarr)
     }
     foreach (array('post_author', 'post_parent', 'post_date', 'post_date_gmt') as $field) {
         $post->{$field} = $postarr[$field] ?? $post->{$field};
+    }
+    // As wp_insert_post does for a status that needs a date.
+    if ('0000-00-00 00:00:00' === $post->post_date_gmt && !in_array($post->post_status, array('draft', 'pending'), true)) {
+        $post->post_date_gmt = get_gmt_from_date($post->post_date);
     }
     if ('trashed by a plugin' === $post->post_title) {
         $post->post_status = 'trash';

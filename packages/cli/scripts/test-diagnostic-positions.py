@@ -479,6 +479,14 @@ class Checks:
                 "A `PostDate` is not a text: write it as it is, such as `date: post.date`, or take a text of it with `formatDate()`, `siteText()` "
                 "or `gmtText()`.",
             ),
+            (
+                "a date inside a text",
+                "'On ${Posts.find(Post, id).date}'",
+                (3, 43),
+                "wordpresshx.api._PostDate.PostDateInText should be String",
+                "Say how the text shows the date: `formatDate()` and `formatTime()` for a visitor, or `gmtText()`, such as "
+                "`'On ${post.date.formatDate()}'`.",
+            ),
         )
         for name, read, (start, end), message, form in date_forms:
             self.case(

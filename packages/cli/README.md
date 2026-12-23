@@ -7326,24 +7326,27 @@ the time of its last save.)
 | compare with now | `post.date.isFuture()`, or `post.date < PostDate.at(Date.now())` |
 | sort | `posts.sort((a, b) -> a.date.compare(b.date))`, the earliest first and posts without a date last |
 | give another post the same date | `Posts.create(Post, {title: "Part 2", date: post.date})` |
-| answer it from a route | the record's field `final date:PostDate`: `"2027-01-05T14:00:00Z"`, or `""` for none; JavaScript's `new Date(post.date)` reads it |
+| answer it from a route | the record's field `final date:PostDate`: `"2027-01-05T14:00:00Z"`, or `""` for none (a text that was no date comes back behind a `?`); JavaScript's `new Date(post.date)` reads it |
 | calculate with it | `post.date.moment()`, a `Null<Date>`, and `PostDate.at(date)` for the way back |
 | store it in post meta | `post.date.gmtText()`, and `PostDate.gmt(text)` for the way back |
 
 - **The date of a post can be written back as it is.** `date: post.date` in a save of the
-  same post changes nothing, also for a draft without a date, which stays without one. It
-  needs no right to publish. A `PostDate` without a date, `PostDate.none()`, leaves the
+  same post leaves its date alone, also for a draft without a date, which stays without one. It
+  needs no right to publish. The date must still agree with the status that the post has: when
+  the time of a scheduled post has passed and no cron job ran, such a save is `Refused(DatePassed)`,
+  and a save without the `date` and the `status` publishes the post, as WordPress does; the answer has its new status. A `PostDate` without a date, `PostDate.none()`, leaves the
   date of a post as it is, as a null does; there is no way to take a date away.
 - **The other way round does not compile.** A `PostDate` is not a `String`, so
   `PostDate.site(post.date)` is an error, and so is `date: "2027-01-05T09:00"` (`WPHX7922`). `wphx`
-  adds the form to write.
+  adds the form to write. A date inside a text, such as `'On ${post.date}'`, is an error too:
+  write `'On ${post.date.formatDate()}'`. (`Std.string(post.date)` compiles, and gives the text in UTC.)
 - **No date is neither before nor after another.** `<`, `>`, `<=` and `>=` are false when
   one of the two is no date, `isFuture()` is false, and the formats are `""`. The operators work in
   plugin code, not in markup.
 - **Markup gets a text.** Server HXX runs in another PHP runtime, without the functions
   of `PostDate`: let the loader answer `day: post.date.formatDate()` in its record, a `String`.
 - **Summer time.** WordPress keeps the UTC date of a post and shows it on the site's clock.
-  A time that the clock skips in spring is read as one hour later. The hour
+  A time that the clock skips in spring is read as that much later, mostly one hour. The hour
   that comes twice in autumn is read as the first of the two, so a post in the second
   one moves by an hour when a form writes its `siteText()` back. `date: post.date` keeps it.
 - **A form that nobody changed** sends the text of `siteText()`, and `PostDate.site`
@@ -7459,7 +7462,7 @@ This cron job publishes the imported drafts a week after their import. `Draft`
 alone would give everybody's drafts, also the unfinished text of a contributor who
 may not publish. So the import marks its posts with two fields of `Item` that have an
 `auth` too: `imported = false`, and `importedAt = ""`, in which it writes
-`PostDate.at(Date.now()).gmtText()`. A draft has no `date` of its own to ask, unless
+`PostDate.at(Date.now()).gmtText()` when it creates the post, and not when it updates one. A draft has no `date` of its own to ask, unless
 it was given one. The job asks for the oldest first, since a list has at most 100 posts, and leaves the
 rest to its next run. A loop until no draft is left would not end when one of them
 stays a draft:
@@ -7710,7 +7713,8 @@ return switch Posts.create(Post, {
   save would publish it: that is `Refused(DatePassed)` too. When the date can be either, ask it:
   `status: date.isFuture() ? Future : Publish`. A date that can be null needs a
   decision first, since a post without one must not go public by accident:
-  `status: date.isSet() ? (date.isFuture() ? Future : Publish) : Draft`. "Ahead" is a minute or more, as in
+  `status: date.isSet() ? (date.isFuture() ? Future : Publish) : Draft`, also for the `date`
+  of a post that you copy, which can be a draft without one. "Ahead" is a minute or more, as in
   WordPress. A draft keeps the date that it is given; one without a date gets it
   when it is published.
 - **`author`** is a user's ID, and `0` or an unknown one is `Refused(WrongAuthor)`.

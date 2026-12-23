@@ -181,9 +181,9 @@ final class PostWrites {
 		Sys.println("ten posts that show each other: " + Harness.wordpresshx_renderings() + " " + content);
 	}
 
-	/** The time of the scheduled post passed, and no cron job ran. */
-	public static function missed(id:Int):Void {
-		Harness.wordpresshx_missed(id);
+	/** The post gets this status and these dates outside of `Posts`. */
+	public static function dated(id:Int, status:String, date:String, dateGmt:String):Void {
+		Harness.wordpresshx_dated(id, status, date, dateGmt);
 	}
 
 	public static function later():PostStatus {
@@ -287,7 +287,7 @@ private extern class Harness {
 
 	static function wordpresshx_type(type:String):PostType;
 
-	static function wordpresshx_missed(id:Int):Void;
+	static function wordpresshx_dated(id:Int, status:String, date:String, dateGmt:String):Void;
 
 	/** How many posts of the ten were rendered. */
 	static function wordpresshx_renderings():Int;

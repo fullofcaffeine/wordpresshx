@@ -71,6 +71,10 @@ class CompilerOutput {
 			return
 				"A `PostDate` is not a text: write it as it is, such as `date: post.date`, or take a text of it with `formatDate()`, `siteText()` or `gmtText()`.";
 		}
+		if (text.indexOf("PostDateInText") >= 0) {
+			return
+				"Say how the text shows the date: `formatDate()` and `formatTime()` for a visitor, or `gmtText()`, such as `'On ${post.date.formatDate()}'`.";
+		}
 		if (text.indexOf("wordpresshx.api.PostQuery") >= 0) {
 			return "Remove `PostQuery`: `Posts.list(Post, {status: Draft, perPage: 5}).posts` takes the options that `Posts.query` took.";
 		}
