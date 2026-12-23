@@ -389,6 +389,14 @@ and on macos-15-intel (both x86_64), the macOS one in another time zone and
 locale, and `cross-platform (compare)` requires every file of `build/` and
 `dist/` to have the same bytes (`scripts/examples/test-cross-platform-build.py`).
 
+The `plugin-costs` job builds Recipe Cards and its hand-written twin and runs
+`benchmarks/measure-costs.sh`: sizes, the work of a WordPress 7.0 request and
+request times, and on `main` also build times ([benchmarks/costs.md](../benchmarks/costs.md)).
+It fails when the two plugins do not answer four requests alike, and when the
+ZIP, the editor script or the number of PHP files that a public page loads
+passes its limit (`LIMITS` in `benchmarks/measure-costs.py`). It has no limit
+on a time.
+
 ### Which jobs a pull request runs
 
 The account's runners run only a few jobs at a time. When every pull request
@@ -419,7 +427,8 @@ The rules, in the order the script applies them:
 | `compiler/`, `packages/cli/src`, `packages/cli/project-api`, `packages/cli/profiles`, `packages/hxx`, `packages/gutenberg/src`, `.github/`, `scripts/ci`, any `.haxerc`, `haxe_libraries`, `package.json` or lock file | every job and lane |
 | `packages/cli/README.md`, whose table of error codes `test-project-api.py` checks | `haxe (scaffold)` |
 | one lane's own test scripts and fixtures | that lane, and every other lane that runs or imports them: `scripts/scaffold/test-theme.py` runs `haxe (scaffold-theme)`; `packages/cli/scripts/test-project-api.py` runs `haxe (scaffold)` and `haxe (scaffold-theme)`, which run its two parts; `scripts/examples/test-quick-start.sh` runs `haxe (cli)` and `node-range`; `packages/cli/scripts/test-dev-doctor.py` runs `haxe (dev-saves)` and `node-range` |
-| scripts that only the three jobs above run, such as `scripts/security`, `scripts/hooks` and `benchmarks/` | nothing more |
+| scripts that only the three jobs above run, such as `scripts/security` and `scripts/hooks` | nothing more |
+| `benchmarks/`, but for its Markdown, `count-density.py`, the one-file twin and the twin's full WordPress check, which run nothing more | `plugin-costs` |
 | `fixtures/`, `examples/<project>/`, `profiles/`, `generated/`, `LICENSES/`, `manifests/`, `schemas/`, `tooling/` and the test folders of `packages/`, where no earlier rule names them | every job and lane; Markdown there is test data too |
 | `docs/` and every other Markdown file | nothing more |
 | any other path | every job and lane |

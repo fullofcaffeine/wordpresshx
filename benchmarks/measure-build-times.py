@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Time the builds of Recipe Cards and of its hand-written twin.
 
-    python3 benchmarks/measure-build-times.py <wphx.js> <built twin folder> [--samples 7]
+    python3 benchmarks/measure-build-times.py <wphx.js> <built twin folder> [--samples 5]
 
 benchmarks/measure-costs.sh --builds makes both arguments (the second with
 benchmarks/build-twin.sh) and runs it. Dependencies are already installed.
@@ -16,7 +16,7 @@ both.
   not. The time of that quality step is shown.
 - After one edit: from saving a source file until `wphx dev` publishes the
   plugin, and until `wp-scripts start` has written the changed script. The
-  twin's PHP needs no build. `wphx dev` runs the PHP quality step after it has
+  twin's PHP in includes/ needs no build (a render.php is copied). `wphx dev` runs the PHP quality step after it has
   published, and each sample waits for it to end, so it is not in the time.
 """
 
@@ -123,7 +123,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("wphx", type=Path)
     parser.add_argument("twin", type=Path)
-    parser.add_argument("--samples", type=int, default=7)
+    parser.add_argument("--samples", type=int, default=5)
     arguments = parser.parse_args()
     wphx = ["node", str(arguments.wphx.resolve())]
     twin = arguments.twin.resolve()
@@ -179,7 +179,7 @@ def main() -> None:
     print("| Seconds: median (lowest to highest) | Haxe | Twin |\n| --- | ---: | ---: |")
     print(f"| Clean build | {describe(clean['haxe'])} | {describe(clean['twin'])} |")
     print(f"| of it checking the generated PHP | {describe(clean['quality'])} | none |")
-    print(f"| After an edit of server code | {describe(edits['server'])} | no build |")
+    print(f"| After an edit of server code | {describe(edits['server'])} | no build (`includes/`) |")
     print(f"| After an edit of an edit view | {describe(edits['editor'])} | {describe(edits['twin'])} |")
 
 

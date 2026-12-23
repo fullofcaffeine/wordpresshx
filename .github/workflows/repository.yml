@@ -697,7 +697,8 @@ jobs:
 
   plugin-costs:
     # What Recipe Cards costs beside its hand-written twin (benchmarks/):
-    # sizes, the work of a WordPress request, request times and build times.
+    # sizes, the work of a WordPress request and request times, and on main also
+    # build times, which take another five minutes.
     # It fails when the two plugins do not answer alike, or when an exact
     # number of the wphx build (ZIP size, script size, files loaded) passes its
     # limit in benchmarks/measure-costs.py. No limit is on a time.
@@ -724,7 +725,7 @@ jobs:
         run: |
           set -o pipefail # or tee would hide a failure
           grep -m 1 "model name" /proc/cpuinfo
-          bash benchmarks/measure-costs.sh --builds | tee -a "${GITHUB_STEP_SUMMARY}"
+          bash benchmarks/measure-costs.sh ${{ github.event_name != 'pull_request' && '--builds' || '' }} | tee -a "${GITHUB_STEP_SUMMARY}"
 
   cross-platform:
     # A plugin ZIP must not depend on the machine that built it

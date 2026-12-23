@@ -74,7 +74,7 @@ expect("URL rule browser script", lanes("scripts/scaffold/theme-url-rule-playwri
 expect("project API test", lanes("packages/cli/scripts/test-project-api.py"), {"scaffold", "scaffold-theme"})
 # haxe (scaffold-editor) runs test-editor-entry.py; test-display-requests.py,
 # in haxe (scaffold) and imported by the examples lane's checks, imports it.
-expect("editor entry test", lanes("packages/cli/scripts/test-editor-entry.py"), {"scaffold", "scaffold-editor", "examples"})
+expect("editor entry test", lanes("packages/cli/scripts/test-editor-entry.py"), {"scaffold", "scaffold-editor", "examples", "plugin-costs"})
 # The compiler lane runs its markup and content lanes after the compiler checks.
 expect(
     "scaffold gate",
@@ -180,6 +180,7 @@ expect(
         "plugins-supports",
         "scaffold-theme",
         "examples",
+        "plugin-costs",
     },
 )
 expect("dev check", lanes("packages/cli/scripts/test-dev-watch-start.py"), {"dev-saves", "node-range"})
@@ -193,6 +194,7 @@ expect(
 for path in ("benchmarks/measure-costs.py", "benchmarks/measure-costs-probe.php", "benchmarks/recipe-cards-php/includes/block.php"):
     expect(path, lanes(path), {"plugin-costs"})
 expect("first-vertical check", lanes("scripts/examples/test-first-vertical.py"), {"examples", "plugin-costs"})
+expect("make-pot helper", lanes("scripts/examples/wp_i18n.py"), {"examples", "scaffold-theme", "plugin-costs"})
 expect("other example check", lanes("scripts/examples/test-editor-examples.py"), {"examples"})
 expect("density benchmark", lanes("benchmarks/README.md", "benchmarks/count-density.py"), set())
 # test-warm-server.py is imported by most dev checks and by

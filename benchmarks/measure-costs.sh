@@ -11,7 +11,7 @@ set -euo pipefail
 #
 # It needs what scripts/examples/test-first-vertical.sh needs. The results go
 # to standard output as Markdown. CI runs it in the plugin-costs job.
-# benchmarks/README.md explains the results.
+# benchmarks/costs.md explains the results.
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 if [[ $# -gt 1 || ( $# -eq 1 && "$1" != "--builds" ) ]]; then

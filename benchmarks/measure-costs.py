@@ -72,9 +72,9 @@ PAGES = {
 LIMITS = {
     "zipBytes": (162_000, "the size of the ZIP that a site owner uploads", "bytes"),
     "editorScriptGzip": (1_810, "the JavaScript that every load of the block editor downloads, gzipped", "bytes"),
-    "frontEndAssets": (0, "scripts and styles of the plugin on a public page; this plugin needs none", "files"),
     "unrelatedFiles": (18, "PHP files of the plugin that a public page without its blocks loads", "files"),
     "blockFiles": (25, "PHP files of the plugin that a public page with its blocks loads", "files"),
+    "extraQueries": (0, "database queries that a page makes beyond the twin's, on the page with the most", "queries"),
 }
 
 
@@ -372,8 +372,9 @@ def main() -> None:
                 print(f"\nThe plugin's scripts and styles on public pages: Haxe {len(assets)}, twin {len(measurement.front_end_assets('twin'))}", flush=True)
                 for page in ("unrelated", "block"):
                     print(f"\nThe Haxe build's files on: {PAGES[page]}\n" + listing(counts[("haxe", page)]["ownFiles"]), flush=True)
-                measured |= {"frontEndAssets": len(assets)} | {f"{page}Files": len(counts[("haxe", page)]["ownFiles"]) for page in ("unrelated", "block")}
-                details |= {"frontEndAssets": "\n".join(assets)} | {f"{page}Files": listing(counts[("haxe", page)]["ownFiles"]) for page in ("unrelated", "block")}
+                queries = {page: [counts[(variant, page)]["queries"] for variant in VARIANTS] for page in PAGES}
+                measured |= {"extraQueries": max(haxe - twin for haxe, twin in queries.values())} | {f"{page}Files": len(counts[("haxe", page)]["ownFiles"]) for page in ("unrelated", "block")}
+                details |= {"extraQueries": "\n".join(f"  {PAGES[page]}: Haxe {haxe}, twin {twin}" for page, (haxe, twin) in queries.items())} | {f"{page}Files": listing(counts[("haxe", page)]["ownFiles"]) for page in ("unrelated", "block")}
                 if arguments.times:
                     times = measurement.times(arguments.times)
                     print(f"\n## Request time, {arguments.times} requests each, on {platform.platform()}\n\n" + time_table(times), flush=True)

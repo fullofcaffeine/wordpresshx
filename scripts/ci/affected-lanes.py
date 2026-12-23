@@ -62,9 +62,9 @@ SCAFFOLD = (
 # The plugin lanes' shared helpers (test-plugin-production.py,
 # test-plugin-blocks.py, test-plugin-settings.py and the WordPress and
 # Playwright files they load) are imported by every scaffold lane but
-# scaffold-editor, which runs only test-editor-entry.py, and by the examples
-# lane.
-PLUGIN_HELPER_USERS = tuple(lane for lane in SCAFFOLD if lane != "scaffold-editor") + ("examples",)
+# scaffold-editor, which runs only test-editor-entry.py, by the examples lane,
+# and through test-first-vertical.py by the plugin-costs job.
+PLUGIN_HELPER_USERS = tuple(lane for lane in SCAFFOLD if lane != "scaffold-editor") + ("examples", "plugin-costs")
 
 RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     # Every lane builds on these: the compilers, wphx's sources, its Haxe API
@@ -204,8 +204,8 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
         ("scaffold",),
     ),
     # test-display-requests.py, in the scaffold lane, imports test-editor-entry.py.
-    (("packages/cli/scripts/test-editor-entry.py",), ("scaffold", "scaffold-editor", "examples")),
-    (("packages/cli/scripts/test-display-requests.py",), ("scaffold", "examples")),
+    (("packages/cli/scripts/test-editor-entry.py",), ("scaffold", "scaffold-editor", "examples", "plugin-costs")),
+    (("packages/cli/scripts/test-display-requests.py",), ("scaffold", "examples", "plugin-costs")),
     (
         (
             "packages/cli/scripts/test.sh",
@@ -252,7 +252,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     (("scripts/examples/test-node-range.py",), ("node-range", "cross-platform")),
     (("scripts/examples/test-cross-platform-build.py",), ("cross-platform",)),
     # The theme lane runs WP-CLI's make-pot through wp_i18n.py, as the example checks do.
-    (("scripts/examples/wp_i18n.py",), ("examples", "scaffold-theme")),
+    (("scripts/examples/wp_i18n.py",), ("examples", "scaffold-theme", "plugin-costs")),
     # The plugin-costs job measures Recipe Cards and its twin in the site that test-first-vertical.py starts.
     (
         (
