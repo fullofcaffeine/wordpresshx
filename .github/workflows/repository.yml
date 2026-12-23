@@ -362,7 +362,7 @@ jobs:
 
       # Every lane installs the scoped HXX toolchain here. The compiler lane
       # reaches this step after all of its compiler steps, which keep the
-      # setup-haxe compiler, and needs it only for its two plugin lanes below.
+      # setup-haxe compiler, and needs it only for its plugin markup lane below.
       # Lix brings its own haxelib, with its own library repository; the wphx
       # markup package build looks reflaxe up with that haxelib.
       - name: Install exact scoped HXX toolchain
@@ -449,8 +449,8 @@ jobs:
       # scripts/scaffold/test-production.sh (tools, downloads, one wphx build)
       # and runs its own share of the lanes, so every check runs once. The
       # lanes are spread by their measured times; the log prints the setup
-      # time and each lane's time. The compiler and scaffold lanes also run
-      # plugin lanes because their own steps leave room (wordpresshx-b6l).
+      # time and each lane's time. The compiler, gutenberg and scaffold lanes
+      # also run plugin lanes because their own steps leave room (wordpresshx-b6l).
       # The post query lane takes about a minute after the checks.
       - name: Test Haxe-first scaffolding checks and the plugin post query lane
         if: matrix.lane == 'scaffold'
@@ -474,11 +474,15 @@ jobs:
       - name: Test the plugin block lane
         if: matrix.lane == 'plugins-blocks'
         run: bash scripts/scaffold/test-production.sh blocks
-      # The compiler lane's own steps take three to five minutes; the markup
-      # and post type lanes add four to six more, setup included.
-      - name: Test plugin markup and post type lanes
+      # The compiler lane has room for the markup lane only: with the post type
+      # lane it once ran into its timeout on a slow runner. That one runs in
+      # the gutenberg lane, whose own steps take about four minutes.
+      - name: Test the plugin markup lane
         if: matrix.lane == 'compiler'
-        run: bash scripts/scaffold/test-production.sh markup content
+        run: bash scripts/scaffold/test-production.sh markup
+      - name: Test the post type lane
+        if: matrix.lane == 'gutenberg'
+        run: bash scripts/scaffold/test-production.sh content
       # Blocks that hold blocks take about seven minutes in their own
       # WordPress 7.0 site, too long to share a lane with the block lane.
       - name: Test the lane of blocks that hold blocks
