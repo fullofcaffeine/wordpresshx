@@ -36,7 +36,8 @@ typedef Post = {
 	/**
 		The post's URL, as `get_permalink` gives it; `""` when WordPress gives
 		none, and before the action `setup_theme`, when it cannot make one
-		yet. A draft, a pending and a scheduled post give the plain `?p=12`,
+		yet. A draft, a pending and a scheduled post give the plain `?p=12`
+		(`?page_id=12` for a page),
 		which opens only for a user who may read the post, and so does a
 		private post to anyone else.
 	**/

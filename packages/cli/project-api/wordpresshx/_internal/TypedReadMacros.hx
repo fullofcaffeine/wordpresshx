@@ -119,6 +119,11 @@ final class TypedReadMacros {
 			case EBlock([]): [];
 			case _: null;
 		};
+		switch written.expr {
+			case EConst(CString(_, _)):
+				PluginErrors.FindKeyForm.fail("`" + name + "` is given a text, not an id", "{slug: " + ExprTools.toString(written) + "}", key.pos);
+			case _:
+		}
 		// The author's expression is evaluated outside the call, which alone may use the private functions of TypedReads.
 		final value = fields == null ? macro @:pos(key.pos) ($key : Int) : null;
 		final type = readType(postType, "`" + name + "` post type");

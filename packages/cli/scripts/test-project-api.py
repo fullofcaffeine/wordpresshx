@@ -5755,6 +5755,13 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         '`{slug: "about"}`.',
         'return Posts.find(Page, {slug: "about"}) == null;',
     ),
+    "a find by a text": (
+        'return Posts.find(Page, "about") == null;',
+        '"about"',
+        "WPHX7920: `Posts.find` is given a text, not an id. Fix: Write an id, or one key such as "
+        '`{slug: "about"}`.',
+        'return Posts.find(Page, {slug: "about"}) == null;',
+    ),
     "a find by null": (
         "return Posts.find(Task, {meta: null}) == null;",
         "null",
@@ -5775,12 +5782,6 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         "WPHX7984: `Posts.find` `meta` names `dew`, which the post type class `negative.content.Task` does not have. Fix: "
         "Rename `dew` to `due` or `estimate`, or remove it.",
         'return Posts.find(Task, {meta: {due: ""}}) == null;',
-    ),
-    "a find by text for an id": (
-        'return Posts.findWithoutPermissionCheck(Task, "7") == null;',
-        '"7"',
-        "String should be Int",
-        "return Posts.findWithoutPermissionCheck(Task, 7) == null;",
     ),
     "an unchecked list of any status": (
         "return Posts.listWithoutPermissionCheck(Task).total == 0;",

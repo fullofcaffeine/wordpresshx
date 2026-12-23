@@ -6,7 +6,8 @@ package wordpresshx.api;
 
 	It is not `String`, so it is not taken for the stored content: writing it
 	back with `Posts.update` would replace the blocks with their HTML, and is
-	a compile error.
+	a compile error. In `content + "more"` and `'$content'` Haxe makes a
+	`String` of it without one: add to `Posts.storedContent` instead.
 
 	- In a loader's record, markup gets it with this type. Server HXX prints
 	  it as HTML through WordPress's `wp_kses_post`, which removes what a

@@ -209,7 +209,8 @@ final class Posts {
 		something out; a value that is null when the code runs reads
 		`Publish`. The other options are those of `list`. A post of another
 		status is left out, whatever another plugin did to the query. The SQL
-		filters of other plugins do not run, as for `query`. When the loop changes the
+		filters of other plugins do not run, as for `query`. The newest posts
+		come first; `order: Asc` gives the oldest. When the loop changes the
 		status or deletes the posts, read page 1 again instead of page 2.
 	**/
 	public static macro function listWithoutPermissionCheck(?postType:Expr, ?options:Expr):Expr {
@@ -231,6 +232,11 @@ final class Posts {
 		It is null when the current user may not edit the post (`edit_post`),
 		also when they may read it: the text can hold what the page does not
 		show. It is null too when the post is gone or in the trash.
+
+		Test for null, as above: `null + "more"` is the text "nullmore". Code
+		without a user, such as a cron job, always gets null here, so there
+		use `storedContentWithoutPermissionCheck` together with
+		`updateWithoutPermissionCheck`.
 
 		To show a post, use `renderedContent`: server HXX would print this
 		text escaped, comments and tags included.
@@ -269,8 +275,10 @@ final class Posts {
 		post, such as for a block in its content that shows the content of
 		posts, which would never end.
 
-		A loader's record cannot hold null. Leave such a post out of the
-		list, or write `Posts.renderedContent(recipe) ?? Posts.noContent()`.
+		In a loader's record, write
+		`Posts.renderedContent(recipe) ?? Posts.noContent()`, or leave such a
+		post out of the list. The compiler does not ask for it, but one null
+		makes the whole block print nothing.
 
 		Rendering runs every block of the post, so do it for the posts that
 		you show, not for each post of a long list.

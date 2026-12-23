@@ -4655,7 +4655,8 @@ is broken:
   `wordpresshx.api.Post` and `Array<Post>` are such types. A nested record, an `Array` inside a record,
   `Null<T>`, a scalar on its own and `Float` are refused, as reflaxe.php
   refuses them as parameters. An `Array` of anything else, such as `Array<Int>`,
-  is refused too.
+  is refused too. Put the record's `typedef` in its own file: the markup compile
+  reads the whole file that holds a type it uses.
 - It returns no abstract other than an enum abstract and `RenderedContent`,
   [a post's rendered content](#the-content-of-a-post-storedcontent-and-renderedcontent),
   which server HXX filters where markup writes it: not `ServerMarkup`,
@@ -6863,7 +6864,7 @@ their WordPress names, such as `{"id":12,"type":"post","status":"publish",
 
 A `Post` has `id:Int`, `type:PostType`, `status:PostStatus`, `title:String`,
 `slug:String` and `link:String` (`get_permalink`). A draft, a pending and a
-scheduled post have the plain link `?p=12`, which opens only for a user who may
+scheduled post have the plain link `?p=12`, or `?page_id=12` for a page, which opens only for a user who may
 read the post, and so does a private post for anyone else. In a callback of
 `plugins_loaded` the link is `""`, since WordPress cannot make one before its
 action `setup_theme`. These are compile errors at the argument: a string where a
@@ -7344,17 +7345,34 @@ foreach ( $rows as $row ) {
   a value that many posts share is no key. WordPress has no index on meta values, so
   each row of a large import costs a search through that field's values.
 - **`Posts.listWithoutPermissionCheck(Item, {status: Draft})`** is `Posts.list`
-  for the same kind of code, such as a cron job that publishes what waited long
-  enough. The `status` must be written, and is not a literal null (`WPHX7062`).
+  for the same kind of code, such as the cron job below. The `status` must be written, and is not a literal null (`WPHX7062`).
   It leaves out a post of another status, whatever another plugin did to the query;
   check a `meta` or `term` filter again in the loop before you delete. When the loop changes
   the status or deletes the posts, read page 1 again, not page 2. A `search`
   leaves out posts with a password, as WordPress does without a user.
+- **The import runs from an action** that you declare with `Hook.declareAction` and
+  schedule with `wp_schedule_event`, for which there is no typed function yet, or from
+  a route or an [admin page](#admin-pages).
 - **These reads give a draft, a private post and its meta to anyone.** Never
   answer, print or send what they return to somebody who did not pass a check of
   your own. For a route, a block or a page, `Posts.find` and `Posts.list` are
   right. The SQL filters with which another plugin hides posts from the current
   user or language do not run for the unchecked reads; `pre_get_posts` does.
+
+This cron job publishes the drafts that waited a week. It asks for the oldest first,
+since a list has at most 100 posts, and leaves the rest to its next run. A loop
+until no draft is left would not end when one of them stays a draft:
+
+```haxe
+final weekAgo = DateTools.format(DateTools.delta(Date.now(), -7 * 24 * 3600 * 1000.0), "%Y-%m-%dT%H:%M:%S");
+for (item in Posts.listWithoutPermissionCheck(Item, {status: Draft, perPage: 100, orderBy: Date, order: Asc}).posts) {
+    if (item.dateGmt > weekAgo) break;
+    switch Posts.updateWithoutPermissionCheck(item, {status: Publish}) {
+        case Updated(_):
+        case Refused | Failed: missed++;
+    }
+}
+```
 
 A cron job is not always without a user: with `ALTERNATE_WP_CRON`, WordPress runs
 it inside the request of a visitor, as that visitor, who can be an administrator;
@@ -7392,16 +7410,21 @@ if (text != null) {
 ```
 
 Test for null first: in Haxe, `null + "text"` is the text `nulltext`. In code without a
-user, use `storedContentWithoutPermissionCheck` with `updateWithoutPermissionCheck`; WordPress
+user, use `storedContentWithoutPermissionCheck` with `updateWithoutPermissionCheck`: the
+checked read is always null there, and the unchecked write would put `nulltext` in
+place of the content. WordPress
 then filters the whole text, the part that was there too, as for a user without
 `unfiltered_html`.
 
-**Show a post** with its rendered content. A loader reads it, and markup prints it:
+**Show a post** with its rendered content. A loader reads it, and markup prints it.
+Put the record in a file of its own: the markup compile reads the whole file that
+holds a type it uses, and refuses code there that only plugin code may use.
 
 ```haxe
+// Shown.hx
 typedef Shown = {final title:String; final content:RenderedContent;};
 
-// load: Recipes.newest
+// Recipes.hx, with `load: Recipes.newest` in the block
 public static function newest(block:RecipesBlock):Array<Shown> {
     return [
         for (recipe in Posts.list(Recipe, {perPage: 3}).posts)
@@ -7409,17 +7432,19 @@ public static function newest(block:RecipesBlock):Array<Shown> {
     ];
 }
 
-// render
+// markup/RecipeList.hx
 public static function render(block:RecipesBlock, recipes:Array<Shown>):ServerMarkup {
     return <div><for {recipe in recipes}><article><h2>{recipe.title}</h2>{recipe.content}</article></for></div>;
 }
 ```
 
-- **The two kinds of text cannot be confused.** `RenderedContent` is a type of its own.
+- **The two kinds of text have different types.** `RenderedContent` is a type of its own.
   Server HXX prints it as HTML, and a `String`, such as the stored text, always
   escaped. Rendered content as the `content` of `Posts.update`, which would replace
   the blocks with their HTML, stored text as `RenderedContent`, and a markup
-  function that takes one for the other are compile errors.
+  function that takes one for the other are compile errors. Haxe turns every value into
+  text in `content + "more"` and `'$content'`, so there the compiler does not
+  stop you: build new content from the stored text only.
 - **It is filtered when it is printed**, with WordPress's `wp_kses_post`: a
   script, an `<iframe>`, a form or an inline SVG that a block made is left out, although the
   site's own page shows it. So an embedded video does not show. A loader is
@@ -7429,11 +7454,14 @@ public static function render(block:RecipesBlock, recipes:Array<Shown>):ServerMa
 - **It depends on who asks**: on the user, and on the password that the visitor
   gave. Do not keep it, or stored text, in an option or a transient that others
   read.
+  A plugin that hides text only in the main loop of a page does not hide it here,
+  as in core's REST API.
 - **The blocks run each time**, so read it for the posts that you show. In a
   block that shows posts, inside a post that it shows, the inner read of the same
   post gives null, so the page ends.
-- `Posts.noContent()` is content that prints nothing, for a loader's record,
-  which cannot hold null.
+- **Write the `?? Posts.noContent()`.** The compiler does not ask for it, but a null in
+  one record, such as for one post with a password, makes the whole block print
+  nothing. `Posts.noContent()` is content that prints nothing.
 
 Checked in WordPress 7.0 by `scripts/scaffold/plugin-content-reads.py`, a part of
 `test-plugin-content.py`: the import above, run twice and again after an editor
