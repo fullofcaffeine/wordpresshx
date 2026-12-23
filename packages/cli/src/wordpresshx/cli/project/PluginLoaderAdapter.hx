@@ -53,9 +53,11 @@ class PluginLoaderAdapter {
 		order, each with its PHP type; the method takes their checked values,
 		natively typed, and builds the object itself, so no private class appears in a public signature.
 		`settingsObject` builds each settings object the loader takes.
+		`subject` is what shows the result, as `mismatch` names it.
 	**/
-	public static function method(loader:PluginLoader, name:String, attributes:Null<{className:String, fields:Array<{name:String, type:PhpType}>}>,
-			privateClass:String->String, settingsObject:PluginSettingsParameter->PhpExpr):PhpMethod {
+	public static function method(loader:PluginLoader, subject:String, name:String,
+			attributes:Null<{className:String, fields:Array<{name:String, type:PhpType}>}>, privateClass:String->String,
+			settingsObject:PluginSettingsParameter->PhpExpr):PhpMethod {
 		final source = PluginPhpTarget.source(loader.location);
 		final arguments:Array<PhpExpr> = attributes == null ? [] : [
 			PhpNew("\\" + attributes.className, [for (field in attributes.fields) PhpVar(ATTRIBUTE_PREFIX + field.name)])
@@ -69,7 +71,7 @@ class PluginLoaderAdapter {
 			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent | ResponseUrl | ResponseList(_): false;
 		};
 		final top = PhpVar(isRecord ? "record" : "result");
-		final converted = PluginRestAdapter.convert(loader.result, top, true, 1, null, PhpNull);
+		final converted = PluginRestAdapter.convert(loader.result, top, true, 1, null, PhpNull, subject);
 		final body:Array<PhpStmt> = [PhpLocal(isRecord ? "record" : "result",
 			isRecord ? PhpCastArray(call) : call)].concat(converted.prepare).concat(switch converted.check {
 				case null: [PhpReturn(top)];
@@ -108,20 +110,47 @@ class PluginLoaderAdapter {
 		no proof there, since stock Haxe takes any `String` for one, so this is
 		where the rule of `Url.literal` is checked (`UrlRule.PATTERN`), as a
 		theme's template reader checks a permalink. A URL that the rule refuses
-		becomes `""`, which leaves the rest of the block as it is.
+		becomes `""`, which leaves the rest of the block as it is, and
+		`_doing_it_wrong()` reports it, so that the author of the plugin learns
+		why a link is empty. The report comes once in a request for each
+		`place`, the field and the block or page, because a list can hold many.
+		It never holds the text of the link, which a visitor may have written.
+		A loader's own `""` is no link on purpose, so it is not reported.
 	**/
 	public static function urlMethod(plan:PluginPlan):PhpMethod {
 		final url = PhpVar("url");
+		final place = PhpVar("place");
+		final checked = PhpVar("checked");
+		final reported = PhpArrayRead(PhpVar("reported"), place);
+		final refused = PhpBinop("&&", PhpBinop("&&", PhpBinop("===", PhpString(""), checked), PhpBinop("!==", PhpString(""), url)),
+			PhpNot(PhpFunctionCall("isset", [reported])));
 		final documentation = new PhpMethodDoc("A URL that markup may write as a link, or an empty string for any other text, such as a javascript: URL or //host.",
 			[
-			new PhpDocParameter(PhpIdentifier.named("url"), PhpDocType.mixed(), "The value that a loader returned as a link.")
+			new PhpDocParameter(PhpIdentifier.named("url"), PhpDocType.mixed(), "The value that a loader returned as a link."),
+			new PhpDocParameter(PhpIdentifier.named("place"), PhpDocType.string(), "The field and the block or page that shows it, for the report.")
 		],
 			PhpDocType.union([PhpDocType.string(), PhpDocType.named(PhpQualifiedName.parse("null"))]), "The URL, or null when the value is not a string.");
-		return new PhpMethod(PhpPrivate, true, false, PhpIdentifier.named(PhpTargetRules.URL_METHOD), [PhpParameter.named(PhpIdentifier.named("url"))],
-			PluginPhpTarget.source(plan.location), PhpNullableType(PhpStringType), [
-				PhpIf(PhpNot(PhpFunctionCall("\\is_string", [url])), [PhpReturn(PhpNull)]),
-				PhpReturn(PhpNullCoalesce(PhpFunctionCall("\\preg_replace", [PhpString(UrlRule.PATTERN), PhpString(""), url]), PhpString("")))
-			], null, documentation);
+		return new PhpMethod(PhpPrivate, true, false, PhpIdentifier.named(PhpTargetRules.URL_METHOD), [
+			PhpParameter.named(PhpIdentifier.named("url")),
+			PhpParameter.named(PhpIdentifier.named("place"), PhpStringType)
+		], PluginPhpTarget.source(plan.location), PhpNullableType(PhpStringType), [
+			PhpIf(PhpNot(PhpFunctionCall("\\is_string", [url])), [PhpReturn(PhpNull)]),
+			PhpStaticLocal("reported", PhpLongArray([])),
+			PhpLocal("checked", PhpNullCoalesce(PhpFunctionCall("\\preg_replace", [PhpString(UrlRule.PATTERN), PhpString(""), url]), PhpString(""))),
+			PhpIf(refused, [
+				PhpAssign(reported, PhpBool(true)),
+				PhpExprStmt(PhpFunctionCall("\\_doing_it_wrong", [
+					PhpString(plan.php.namespace + "\\PrivateBridge::" + PhpTargetRules.URL_METHOD),
+					// The escaping sniff counts the message as output; a place needs no escaping, so this changes no text.
+					PhpBinop(".",
+						PhpBinop(".", PhpString(plan.name + " (" + plan.slug + "): the loader gave a text that is not an allowed link for "),
+							PhpFunctionCall("\\esc_html", [place])),
+						PhpString("; the link is empty. An allowed link starts with https://, http://, one / or #, and has no space, line break or double quote.")),
+					PhpString(plan.version)
+				]))
+			]),
+			PhpReturn(checked)
+		], null, documentation);
 	}
 
 	/**

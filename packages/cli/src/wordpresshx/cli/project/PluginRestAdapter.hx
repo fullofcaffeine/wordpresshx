@@ -89,7 +89,7 @@ class PluginRestAdapter {
 			result.push(PhpComment(NULL_RECORD));
 			result.push(PhpIf(PhpBinop("===", PhpLongArray([]), top), [PhpReturn(error("wordpresshx_not_found", "Not found.", 404))]));
 		}
-		final converted = convert(handler.response, top, true, 1, null, invalidResponse());
+		final converted = convert(handler.response, top, true, 1, null, invalidResponse(), "");
 		final success = PhpReturn(PhpNew("\\WP_REST_Response", [top, PhpInt(200)]));
 		final respond:Array<PhpStmt> = result.concat(converted.prepare).concat(switch converted.check {
 			case null: [success];
@@ -533,10 +533,11 @@ class PluginRestAdapter {
 		runtime's `Array_hx` and null for any other value, such as null from a
 		handler that returns `Array<T>` without null safety; the items are
 		converted into a new PHP list. `depth` numbers the variables of nested
-		arrays.
+		arrays. `place` names the value for the report of a refused link, such as
+		`the field link of block my-plugin/recipes`; a route's answer holds no link.
 	**/
-	public static function convert(type:PluginResponse, target:PhpExpr, read:Bool, depth:Int, chain:Null<PhpExpr>,
-			failure:PhpExpr):{prepare:Array<PhpStmt>, check:Null<PhpExpr>} {
+	public static function convert(type:PluginResponse, target:PhpExpr, read:Bool, depth:Int, chain:Null<PhpExpr>, failure:PhpExpr,
+			place:String):{prepare:Array<PhpStmt>, check:Null<PhpExpr>} {
 		return switch type {
 			case ResponseValue(value):
 				{prepare: [], check: PluginHookAdapter.typeCheck(chain, value, target)};
@@ -551,7 +552,9 @@ class PluginRestAdapter {
 				};
 			case ResponseUrl:
 				{
-					prepare: [assign(target, PhpStaticCall("self", PhpTargetRules.URL_METHOD, [target]))],
+					prepare: [
+						assign(target, PhpStaticCall("self", PhpTargetRules.URL_METHOD, [target, PhpString(place)]))
+					],
 					check: PluginHookAdapter.typeCheck(chain, HookString, target)
 				};
 			case ResponseRecord(fields):
@@ -562,7 +565,11 @@ class PluginRestAdapter {
 				])));
 				var check = chain;
 				for (field in fields) {
-					final converted = convert(field.type, PhpArrayRead(target, PhpString(field.name)), false, depth, check, failure);
+					final converted = convert(field.type, PhpArrayRead(target, PhpString(field.name)), false, depth, check, failure,
+						"the field "
+						+ field.name
+						+ " of "
+						+ place);
 					for (statement in converted.prepare) {
 						prepare.push(statement);
 					}
@@ -574,7 +581,7 @@ class PluginRestAdapter {
 				final items = PhpVar("items" + suffix);
 				final list = PhpVar("list" + suffix);
 				final element = PhpVar("item" + suffix);
-				final converted = convert(item, element, false, depth + 1, null, failure);
+				final converted = convert(item, element, false, depth + 1, null, failure, place);
 				final loop:Array<PhpStmt> = converted.prepare.copy();
 				final itemCheck = converted.check;
 				if (itemCheck != null) {

@@ -24,7 +24,7 @@ import wordpresshx.plan.PluginPlan;
 	whose render function also takes the block's context and inner
 	content before the loader's result; `probe-plugin/titles`, whose
 	loader returns an `Array<String>`; and `probe-plugin/links`, whose loader
-	returns a list of records with a link. The runner in test-project-api.py
+	returns a list of records with two links. The runner in test-project-api.py
 	calls the first two with stand-ins for the private runtime and the
 	markup classes.
 **/
@@ -71,7 +71,8 @@ final class PrintLoaderAdapters {
 			settings: [],
 			result: ResponseList(ResponseRecord([
 				{name: "title", type: ResponseValue(HookString)},
-				{name: "link", type: ResponseUrl}
+				{name: "link", type: ResponseUrl},
+				{name: "image", type: ResponseUrl}
 			])),
 			parameter: "posts",
 			location: range(15, 2, 17, 3)

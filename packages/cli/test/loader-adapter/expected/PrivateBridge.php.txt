@@ -218,7 +218,7 @@ class PrivateBridge {
 						'shown' => $shown,
 					), $loaded_data ), 'probe-plugin/links' );
 				}
-				\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::renderLinks', 'Probe Plugin (probe-plugin): block probe-plugin/links received a value from its loader probe.Shelves.links that does not match a list of {link:ValidatedUrl,title:String}; it rendered nothing.', '1.0.0' );
+				\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::renderLinks', 'Probe Plugin (probe-plugin): block probe-plugin/links received a value from its loader probe.Shelves.links that does not match a list of {image:ValidatedUrl,link:ValidatedUrl,title:String}; it rendered nothing.', '1.0.0' );
 				return '';
 			}
 		}
@@ -227,9 +227,9 @@ class PrivateBridge {
 	}
 
 	/**
-	 * Calls probe.Shelves.links and rebuilds its result, Array<{link:ValidatedUrl,title:String}>, as plain PHP; null when a value does not match its declared type.
+	 * Calls probe.Shelves.links and rebuilds its result, Array<{image:ValidatedUrl,link:ValidatedUrl,title:String}>, as plain PHP; null when a value does not match its declared type.
 	 *
-	 * @return array<int, array{link: string, title: string}>|null The rebuilt result, or null.
+	 * @return array<int, array{image: string, link: string, title: string}>|null The rebuilt result, or null.
 	 */
 	private static function loadLinks(): ?array {
 		$result = \Acme\Probe\Runtime\Shelves::links();
@@ -243,9 +243,11 @@ class PrivateBridge {
 			$item = array(
 				'title' => $item['title'] ?? null,
 				'link'  => $item['link'] ?? null,
+				'image' => $item['image'] ?? null,
 			);
-			$item['link'] = self::checked_url( $item['link'] );
-			if ( ! ( \is_string( $item['title'] ) && \is_string( $item['link'] ) ) ) {
+			$item['link'] = self::checked_url( $item['link'], 'the field link of block probe-plugin/links' );
+			$item['image'] = self::checked_url( $item['image'], 'the field image of block probe-plugin/links' );
+			if ( ! ( \is_string( $item['title'] ) && \is_string( $item['link'] ) && \is_string( $item['image'] ) ) ) {
 				return null;
 			}
 			$list[] = $item;
@@ -268,13 +270,20 @@ class PrivateBridge {
 	 * A URL that markup may write as a link, or an empty string for any other text, such as a javascript: URL or //host.
 	 *
 	 * @param mixed $url The value that a loader returned as a link.
+	 * @param string $place The field and the block or page that shows it, for the report.
 	 * @return null|string The URL, or null when the value is not a string.
 	 */
-	private static function checked_url($url): ?string {
+	private static function checked_url($url, string $place): ?string {
 		if ( ! \is_string( $url ) ) {
 			return null;
 		}
-		return \preg_replace( '~^(?!(?=.{0,4096}\\z)(?:https?://|/(?!/)|#)(?:[-a-z0-9\\x7e+_.?#=!;,/:@$|*\'()\\[\\]\\x80-\\xff]|&(?!#|amp;#)|%(?!0[ad]))*+\\z).*\\z~is', '', $url ) ?? '';
+		static $reported = array();
+		$checked = \preg_replace( '~^(?!(?=.{0,4096}\\z)(?:https?://|/(?!/)|#)(?:[-a-z0-9\\x7e+_.?#=!;,/:@$|*\'()\\[\\]\\x80-\\xff]|&(?!#|amp;#)|%(?!0[ad]))*+\\z).*\\z~is', '', $url ) ?? '';
+		if ( '' === $checked && '' !== $url && ! isset( $reported[ $place ] ) ) {
+			$reported[ $place ] = true;
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::checked_url', 'Probe Plugin (probe-plugin): the loader gave a text that is not an allowed link for ' . \esc_html( $place ) . '; the link is empty. An allowed link starts with https://, http://, one / or #, and has no space, line break or double quote.', '1.0.0' );
+		}
+		return $checked;
 	}
 
 	/**

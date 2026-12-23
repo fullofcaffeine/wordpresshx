@@ -67,7 +67,7 @@ class PluginBlockRenderAdapter {
 					}
 			]
 		};
-		return PluginLoaderAdapter.method(loader, PhpTargetRules.loadMethod(blockName), attributes, privateClass,
+		return PluginLoaderAdapter.method(loader, "block " + blockName, PhpTargetRules.loadMethod(blockName), attributes, privateClass,
 			parameter -> PluginSettingsAdapter.instance(plan, parameter, privateClass));
 	}
 

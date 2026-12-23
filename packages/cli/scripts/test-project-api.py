@@ -5065,6 +5065,11 @@ URL_RULE_CASES = [
     ("options-general.php?page=link-board", False),
     ("example.test/x", False),
     ("ftp://example.test", False),
+    ("?paged=2", False),
+    ("index.php?p=3", False),
+    ("/x ", False),
+    ("/{x}", False),
+    ("/x%0Ay", False),
     ("https://a b", False),
     ("https://a\tb", False),
     ("http://example.test/wp-admin/\n", False),
@@ -7514,11 +7519,13 @@ namespace Acme\Probe\Runtime {
 
         /** @var mixed */
         public static $link = '';
+        /** @var mixed */
+        public static $image = '';
 
         /** @return mixed */
         public static function links()
         {
-            return new Array_hx(array((object) array('title' => 'first', 'link' => self::$link), (object) array('title' => 'second', 'link' => '/second')));
+            return new Array_hx(array((object) array('title' => 'first', 'link' => self::$link, 'image' => self::$image), (object) array('title' => 'second', 'link' => '/second', 'image' => self::$image)));
         }
 
         /** @return mixed */
@@ -7788,7 +7795,9 @@ namespace {
     }
     // What markup gets for each URL of the file as the first record's link: the URL as it is, or "" in a record
     // that still has its title, before a second record that is whole. A value that is no string refuses the list.
-    $linked = static function ($link): string {
+    // The reports of refused links, which come once for each field, are kept apart.
+    $refusals = array();
+    $linked = static function ($link) use (&$refusals): string {
         \Acme\Probe\Runtime\Shelves::$link = $link;
         \Acme\Probe\Markup\LinksView::$posts = null;
         $GLOBALS['reports'] = array();
@@ -7797,15 +7806,26 @@ namespace {
         if (null === $posts) {
             return 'nothing, ' . count($GLOBALS['reports']) . ' report';
         }
-        if (array('first', array('title' => 'second', 'link' => '/second'), 0) !== array($posts[0]['title'], $posts[1], count($GLOBALS['reports']))) {
+        $refusals = array_merge($refusals, $GLOBALS['reports']);
+        if (array('first', array('title' => 'second', 'link' => '/second', 'image' => '')) !== array($posts[0]['title'], $posts[1])) {
             return 'mixed';
         }
         return '' === $posts[0]['link'] ? 'rejected' : ($link === $posts[0]['link'] ? 'kept' : 'changed');
     };
+    $linked('');
+    $linked('/x');
+    $result['linkReports'] = array('allowed' => $refusals);
     $result['links'] = array();
     foreach (file($argv[2], FILE_IGNORE_NEW_LINES) as $line) {
         $result['links'][] = $linked((string) hex2bin(substr($line, 1)));
     }
+    $result['linkReports']['links'] = $refusals;
+    \Acme\Probe\Runtime\Shelves::$image = 'javascript:alert(1)';
+    $refusals = array();
+    $linked('mailto:a@example.test');
+    $linked('mailto:a@example.test');
+    $result['linkReports']['images'] = $refusals;
+    \Acme\Probe\Runtime\Shelves::$image = '';
     $result['linksNotStrings'] = array($linked(null), $linked(false), $linked(7), $linked(array('/x')));
     \Acme\Probe\Runtime\Shelves::$mode = 'ok';
     // A block with a context, inner content and a loader, still outside a block render: WordPress's
@@ -7844,6 +7864,14 @@ FRAMED_MISMATCH = (
 def wrapped_shelf(text: str) -> str:
     """The shelf stand-in's root after the wrapper helper: the stand-in core's style, inserted after the tag name, then the class it returned, then the root's own attribute."""
     return '<ul style="padding:1px;" class="shelf wp-block-probe is-picked" data-kind="posts">' + html.escape(text) + "</ul>"
+
+
+def link_report(field: str) -> str:
+    return (
+        "Acme\\Probe\\PrivateBridge::checked_url 1.0.0: Probe Plugin (probe-plugin): the loader gave a text that is not an allowed link for "
+        f"the field {field} of block probe-plugin/links; the link is empty. An allowed link starts with https://, http://, one / or #, "
+        "and has no space, line break or double quote."
+    )
 
 
 LOADER_ADAPTER_BEHAVIOR = {
@@ -7900,6 +7928,9 @@ LOADER_ADAPTER_BEHAVIOR = {
         **{mode: {"html": "", "reports": 1} for mode in ("null-item", "number", "markup-object", "plain-array")},
     },
     "links": ["kept" if kept else "rejected" for _, kept in URL_RULE_CASES + URL_RULE_BYTE_CASES],
+    # An allowed link and "" give no report. All the refused links of one field give one report, without their text; two
+    # items of a list whose images are refused give one for that field.
+    "linkReports": {"allowed": [], "links": [link_report("link")], "images": [link_report("image")]},
     "linksNotStrings": ["nothing, 1 report"] * 4,
     # The framed shelf gets the attributes, then the context record with only its declared fields,
     # then the inner content as it is, then the loader's result; its own markup escapes them.

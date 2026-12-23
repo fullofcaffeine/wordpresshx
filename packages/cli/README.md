@@ -4785,21 +4785,48 @@ such as `/recipes/`, and a fragment such as `#steps`. Every other text becomes `
 
 - `javascript:`, `data:`, `mailto:` and `tel:` URLs;
 - `//host/path`, which leads to another site, and each spelling that a browser or `esc_url` would turn into one,
-  such as `/\host`;
-- a path without a `/` at its start, such as `recipes/`;
-- a URL with a space, a quote, `<`, `>` or a line break.
+  such as `/\host` or `/&#47;host`;
+- a relative URL: `recipes/`, `index.php?p=3`, or a query alone, such as `?paged=2`;
+- a host without `https://`, such as `example.org/recipes`;
+- a URL with a space or a line break in it, or before or after it, so trim a text that an author typed;
+- a URL with `"`, `<`, `>`, `{`, `}`, `^`, a backslash or a backquote, such as `/{x}`; `'` is allowed;
+- a URL with an encoded line break, `%0A` or `%0D`;
+- a URL of more than 4,096 bytes.
 
-The rest of the block stays: the page then has `<a href="">Soup</a>`, a link to the page itself.
-Nothing is reported, because a visitor or an author may have written the text, and could fill the log with it.
-The rule does not say that a link leads to a site that you trust:
-`https://` URLs of any host pass.
+The rest of the block stays: the page then has `<a href="">Soup</a>`, a link to the page itself. WordPress's
+`_doing_it_wrong()` reports it, which you see with `WP_DEBUG` on:
+
+> Recipe Cards (recipe-cards): the loader gave a text that is not an allowed link for the field link of block
+> recipe-cards/latest-recipes; the link is empty.
+
+A request reports each field of a block or page once. The report does not hold the text, because a visitor may
+have written it. A `""` from your loader means "no link", so nothing reports it.
+
+Markup prints an `<a href="">` or `<img src="">` for a `""`. When a row can be without a link, say so in the record, and
+print the element only when there is one:
+
+```haxe
+typedef Source = {final title:String; final hasLink:Bool; final link:ValidatedUrl;}
+
+// the loader
+{title: row.title, hasLink: row.url != "", link: row.url}
+
+// the markup
+<li><if {source.hasLink}><a href={source.link}>{source.title}</a><else>{source.title}</if></li>
+```
+
+When a row is of no use without its link, leave it out in the loader: `[for (row in rows) if (row.url != "") {...}]`.
+
+The rule does not say that a link leads to a site that you trust: `https://` URLs of any host pass. This matters most in
+a form. `action` and `formaction` take a `ValidatedUrl` too, and the browser then sends what a visitor types to
+that address. So do not give them a link that an author, a visitor or another plugin can change.
 
 Three limits. An `Array<ValidatedUrl>` can be a loader's result, but `<for>` reads lists of records, so put the link
 in a record. A route's answer holds a link as `String` (`WPHX7041`). And a `String` becomes a `ValidatedUrl` only
 outside the markup package; inside it, that is a compile error, because nothing there would check it.
 
-`scripts/scaffold/plugin-content-reads.py` shows 13 links from a block attribute in WordPress 7.0, among them
-these attacks, and a permalink that another plugin changed to `//other.test/x`. With the check taken out
+`scripts/scaffold/plugin-content-reads.py` shows 14 links from a block attribute in WordPress 7.0, among them
+these attacks, with the report of each refused one, and a permalink that another plugin changed to `//other.test/x`. With the check taken out
 of the built plugin, that link reaches the page.
 
 ### Values that can be null

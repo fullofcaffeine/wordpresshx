@@ -19,7 +19,7 @@ The checks:
   post by an author whose scripts WordPress took out. A text that the loader made by hand or took from an option, a post
   without a page of its own, the settings page, core's REST answer and the editor's preview are filtered by wp_kses_post;
 - a block's links come from a post, whose permalink another plugin may filter, and from an attribute, which any author
-  writes: a URL that the rule for links refuses is an empty link, and the rest of the block stays;
+  writes: a URL that the rule for links refuses is an empty link, which the page reports once, and the rest of the block stays;
 - each protection, taken out of the compiled plugin, lets through what it stops (UNPROTECTED).
 """
 
@@ -408,6 +408,23 @@ add_shortcode(
 	}
 );
 add_shortcode( 'signup', static fn() => '<form method="post"><input type="email" name="mail"><script>window.signup = 1;</script></form>' );
+// What the check of a block's links reports, at the end of the page.
+add_action(
+	'doing_it_wrong_run',
+	static function ( $function, $message ) {
+		if ( 'checked_url' === substr( $function, -11 ) ) {
+			$GLOBALS['link_reports'][] = $message;
+		}
+	},
+	10,
+	2
+);
+add_action(
+	'wp_footer',
+	static function () {
+		echo '<!--link reports ' . json_encode( $GLOBALS['link_reports'] ?? array() ) . '-->';
+	}
+);
 switch ( $_SERVER['HTTP_X_LANE'] ?? '' ) {
 	case 'seed':
 		// The answer of the video site, as WordPress keeps it in the post after it asked for it; and a text in an option.
@@ -866,6 +883,12 @@ LINKS = (
     ("data:text/html,<script>alert(5)</script>", ""),
     ("mailto:cook@example.org", ""),
     ("jam", ""),
+    ("", ""),
+)
+# The report of a refused link, after the name of the plugin. It does not hold the link.
+REFUSED_LINK = (
+    "the loader gave a text that is not an allowed link for the field link of block recipe-box/links; the link is empty. An allowed link "
+    "starts with https://, http://, one / or #, and has no space, line break or double quote."
 )
 
 
@@ -875,15 +898,18 @@ def check_links(site, plugin: Path, scratch: Path, users, base_url: str, rest, p
     def same(got: object, wanted: object, what: str) -> None:
         require(got == wanted, f"{what}: {got!r}, not {wanted!r}")
 
-    def shown(number: int, lane: str = "") -> list[tuple[str, str, str]]:
-        """The href, the text and the src of each item of the block."""
+    def shown(number: int, lane: str = "") -> tuple[list[tuple[str, str, str]], list[str]]:
+        """The href, the text and the src of each item of the block, and what the page reported about its links."""
         request = urllib.request.Request(f"{base_url}/links-{number}/", headers={"Host": "wordpresshx.test", "X-Lane": lane})
         with urllib.request.urlopen(request, timeout=30) as response:
             html = response.read().decode()
         block = re.search('<ul[^>]*wp-block-recipe-box-links[^>]*>(.*?)</ul>', html, re.DOTALL)
         require(block is not None, f"the page of link {number} has no block")
         require("onmouseover" not in block.group(1), f"the link {number} adds an attribute: {block.group(1)!r}")
-        return re.findall(r'<li><a href="([^"]*)">([^<]*)</a><img(?: [a-z]+="[^"]*")*? src="([^"]*)"[^>]*></li>', block.group(1))
+        items = re.findall(r'<li><a href="([^"]*)">([^<]*)</a><img(?: [a-z]+="[^"]*")*? src="([^"]*)"[^>]*></li>', block.group(1))
+        reports = re.search("<!--link reports (.*?)-->", html)
+        require(reports is not None, f"the page of link {number} has no footer")
+        return items, [report.split("): ", 1)[1] for report in json.loads(reports.group(1))]
 
     for number, (link, _wanted) in enumerate(LINKS):
         # As the block editor stores an attribute.
@@ -895,15 +921,20 @@ def check_links(site, plugin: Path, scratch: Path, users, base_url: str, rest, p
         same(rest(base_url, "POST", "/wp/v2/pages", users["administrator"], body)[0], 201, f"creating the page for {link!r}")
     own = "http://wordpresshx.test/item/drawing/"
     for number, (link, wanted) in enumerate(LINKS):
-        same(shown(number), [(own, "drawing", own), (wanted, "Source", wanted)], f"the block with the link {link!r}")
+        # An author who wrote no link made no mistake.
+        reports = [REFUSED_LINK] if link != "" and wanted == "" else []
+        same(shown(number), ([(own, "drawing", own), (wanted, "Source", wanted)], reports), f"the block with the link {link!r}")
     # The recipe's own link comes from a filter that any plugin may use.
-    same(shown(1, "moves-links"), [("", "drawing", ""), ("/jam/", "Source", "/jam/")], "the block while a plugin changes the links")
+    moved = [("", "drawing", ""), ("/jam/", "Source", "/jam/")]
+    same(shown(1, "moves-links"), (moved, [REFUSED_LINK]), "the block while a plugin changes the links")
+    # Two refused links of one field are one report.
+    same(shown(3, "moves-links"), ([("", "drawing", ""), ("", "Source", "")], [REFUSED_LINK]), "the block with two refused links")
 
     # Without the check in the generated adapter, esc_url lets both through: links to another host.
     rule = r"\\preg_replace\( '~(?:[^'\\]|\\.)*', '', \$url \) \?\? ''"
     other = "//other.test/x"
     got = without(site, plugin, scratch, "PrivateBridge.php", rule, "$url", 1, lambda: shown(3, "moves-links"))
-    same(got, [(other, "drawing", other), (other, "Source", other)], "without the check of links")
+    same(got, ([(other, "drawing", other), (other, "Source", other)], []), "without the check of links")
     return [link for link, _wanted in LINKS]
 
 
