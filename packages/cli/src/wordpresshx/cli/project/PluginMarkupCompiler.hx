@@ -323,7 +323,8 @@ class PluginMarkupCompiler {
 		It has no plan, so it checks no hook callback, render function or
 		intro against one, and it types the package with `include`, which
 		finds a module added after wphx wrote the configuration. The PHP
-		namespace, which only names the generated classes, is the default one.
+		namespace, which only names the generated classes, is a plugin's default
+		one, also for a theme.
 		The parser's libraries are resolved here, so the language server
 		needs no Lix scope of the SDK. `apiRoot` and `graphRoot`, where
 		reflaxe.php writes when a compile is not a display request, are

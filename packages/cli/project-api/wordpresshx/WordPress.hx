@@ -29,6 +29,12 @@ typedef PluginOptions = {
 	@:optional final version:String;
 	@:optional final author:String;
 	@:optional final license:String;
+
+	/**
+		The PHP namespace of the generated code, such as `"Recipe\\Cards"`;
+		the slug's words when left out. Give a plugin and a theme of one site
+		different namespaces: the build of one cannot see the other's.
+	**/
 	@:optional final namespace:String;
 
 	/**
@@ -490,6 +496,13 @@ typedef ThemeOptions = {
 	@:optional final version:String;
 	@:optional final author:String;
 	@:optional final license:String;
+
+	/**
+		The PHP namespace of the generated code, such as
+		`"Quiet\\Press_Theme"`; the slug's words and `_Theme` when left out.
+		Give a plugin and a theme of one site different namespaces: the build
+		of one cannot see the other's.
+	**/
 	@:optional final namespace:String;
 
 	/**
@@ -2262,7 +2275,7 @@ final class WordPress {
 				position);
 		}
 		AdminPageMacros.checkPlan([for (page in declared.adminPages) page.value], [for (postType in declared.postTypes) postType.value], position);
-		validate(values, position);
+		validate(values, PhpTargetRules.defaultNamespace(slug), position);
 		checkAdapterNames(declared);
 		collected = {
 			slug: slug,
@@ -12760,7 +12773,7 @@ final class WordPress {
 		return method.className + "." + method.methodName;
 	}
 
-	static function validate(values:Map<String, String>, position:Position):Void {
+	static function validate(values:Map<String, String>, defaultNamespace:String, position:Position):Void {
 		for (name in ["name", "description", "author", "license"]) {
 			final value = required(values, name, position);
 			if (!PluginPlanRules.safeHeaderValue(value)) {
@@ -12783,7 +12796,7 @@ final class WordPress {
 		final namespace = required(values, "namespace", position);
 		if (!PhpTargetRules.validNamespace(namespace)) {
 			PluginErrors.InvalidPhpNamespace.fail("`namespace` `" + PluginError.quote(namespace) + "` " + namespaceRule(namespace),
-				suggestedNamespace(namespace), position);
+				suggestedNamespace(namespace, defaultNamespace), position);
 		}
 	}
 
@@ -12828,8 +12841,10 @@ final class WordPress {
 		password, left the whole block empty at run time, and one in a route's
 		answer gave a 500. Now that place is a compile error.
 
-		The tests are not checked: a null fails there by itself. A class with
-		its own `@:nullSafety` keeps it.
+		The tests are not checked: a null fails there by itself. The compile of
+		`wphx test` counts the test roots as source roots, so it does without
+		the check; `wphx check`, `build` and `dev` check the same source code. A
+		class with its own `@:nullSafety` keeps it.
 
 		Haxe compares the path part by part and takes in what is below it: the
 		other types of the module and, for `acme.api`, the package. The name
@@ -12838,6 +12853,9 @@ final class WordPress {
 		`import.hx`, could name a package, which can be one of a library or the tests.
 	**/
 	public static function requireNullSafety():Void {
+		if (Context.defined("wordpress-hx-test-classes")) {
+			return;
+		}
 		for (root in (Context.definedValue("wordpress-hx-source-roots") ?? "").split(",")) {
 			if (root.length == 0 || !FileSystem.exists(root) || !FileSystem.isDirectory(root)) {
 				continue;
@@ -13068,9 +13086,9 @@ final class WordPress {
 	/**
 		`namespace` as a PHP namespace: its names, without other characters,
 		as `PhpTargetRules.namespaceOf` writes them (capitalized, `_` after a
-		word that PHP reserves); the slug's namespace when nothing is left.
+		word that PHP reserves); `defaultNamespace` when nothing is left.
 	**/
-	static function suggestedNamespace(namespace:String):String {
+	static function suggestedNamespace(namespace:String, defaultNamespace:String):String {
 		final words = [
 			for (part in namespace.split("\\")) {
 				final name = ~/[^A-Za-z0-9_]/g.replace(part, "");
@@ -13079,7 +13097,7 @@ final class WordPress {
 				}
 			}
 		];
-		return words.length == 0 ? PhpTargetRules.defaultNamespace(Context.definedValue("wordpress-hx-project-id")) : PhpTargetRules.namespaceOf(words);
+		return words.length == 0 ? defaultNamespace : PhpTargetRules.namespaceOf(words);
 	}
 
 	static function required(values:Map<String, String>, name:String, position:Position):String {

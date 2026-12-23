@@ -61,7 +61,7 @@
         }
     ],
     "name": "Quiet Press",
-    "namespace": "Quiet\\Press",
+    "namespace": "Quiet\\Press_Theme",
     "profile": "wp70-release",
     "schema": "wordpress-hx.theme-plan.v1",
     "slug": "quiet-press",

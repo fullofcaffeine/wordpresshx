@@ -132,6 +132,14 @@ All notable project changes will be recorded here once versioning policy is acce
   removed them. It still filters content in the admin, in REST answers and in the
   editor's preview, content of a post type without pages of its own, and any text that WordPress did not
   render in the same request.
+- **Breaking:** the default PHP namespace of a theme ends with `_Theme`: the theme
+  `quiet-press` has `Quiet\Press_Theme`; before, `Quiet\Press`. A plugin of the same
+  slug keeps `Quiet\Press`. With both active, the theme ran the plugin's version of
+  each class that both have, and a page could stop with "Call to undefined method".
+  PHP of your own that names a generated class or function of the theme, such as a
+  child theme's `remove_action( 'wp_enqueue_scripts', 'Quiet\Press\enqueue' )`, needs
+  the new name. To keep the old one, write `namespace: "Quiet\\Press"` in
+  `WordPress.theme`, if no active plugin has it.
 - `Posts.renderedContent` renders at most two posts inside each other. Ten posts
   that each show all ten took almost a million renderings before.
 - A plugin or theme loads each PHP class of its server HXX when a request first

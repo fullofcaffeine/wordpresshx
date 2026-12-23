@@ -35,6 +35,7 @@
  *   language <locale>|default  set the site language (the WPLANG option), as
  *                              Settings > General does; "default" sets English
  *                              (United States), the empty value
+ *   plugin <file>              activate a plugin as the Plugins screen does
  *   requirement                the active theme, its menus and admin notices, and
  *                              the message and status with which the theme stops
  *                              a page, or null
@@ -46,7 +47,7 @@
 declare(strict_types=1);
 
 if ($argc < 2) {
-	fwrite(STDERR, "usage: theme-wordpress.php serve|install|activate|seed|front|decorate|registered|delete|themecheck|language|header|requirement|escurl ...\n");
+	fwrite(STDERR, "usage: theme-wordpress.php serve|install|activate|seed|front|decorate|registered|delete|themecheck|language|header|requirement|escurl|plugin ...\n");
 	exit(2);
 }
 
@@ -155,6 +156,13 @@ if ($mode === 'install') {
 			'outputBytes' => strlen(trim(wp_strip_all_tags($output))),
 		)
 	);
+	exit(0);
+}
+
+if ($mode === 'plugin') {
+	require_once ABSPATH . 'wp-admin/includes/plugin.php';
+	$activated = activate_plugin($argv[2]);
+	wphx_print(array('error' => is_wp_error($activated) ? $activated->get_error_code() : null, 'active' => is_plugin_active($argv[2])));
 	exit(0);
 }
 

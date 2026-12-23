@@ -3,8 +3,9 @@ package phpnamespace;
 import wordpresshx.plan.PhpTargetRules;
 
 /**
-	Hand-written slugs against the PHP namespace that a plugin or theme gets
-	when its declaration names none (`PhpTargetRules.defaultNamespace`), and
+	Hand-written slugs against the PHP namespace that a plugin or a theme gets
+	when its declaration names none (`PhpTargetRules.defaultNamespace`,
+	`PhpTargetRules.defaultThemeNamespace`), and
 	hand-written namespaces against `PhpTargetRules.validNamespace`.
 
 	The expectations follow PHP 7.4.33, checked with `php -l`: it does not
@@ -72,6 +73,22 @@ final class CheckNamespaces {
 		{slug: "parent", namespace: "Parent_"}
 	];
 
+	/**
+		A theme's namespace is not its plugin namesake's, nor that of a plugin
+		whose slug ends with `theme`, in any letter case (wordpresshx-fg9p).
+	**/
+	static final THEME_DEFAULTS:Array<{slug:String, namespace:String}> = [
+		{slug: "quiet-press", namespace: "Quiet\\Press_Theme"},
+		{slug: "acme", namespace: "Acme_Theme"},
+		{slug: "quiet-theme", namespace: "Quiet\\Theme_Theme"},
+		{slug: "web-3", namespace: "Web\\P3_Theme"},
+		{slug: "list-maker", namespace: "List_\\Maker_Theme"},
+		// With `_Theme` after it, the last word is not one that PHP reserves.
+		{slug: "quiet-list", namespace: "Quiet\\List_Theme"},
+		{slug: "class", namespace: "Class_Theme"},
+		{slug: "self", namespace: "Self_Theme"}
+	];
+
 	static final NAMESPACES:Array<{namespace:String, valid:Bool}> = [
 		{namespace: "Recipe\\Cards", valid: true},
 		{namespace: "Acme\\Classic", valid: true},
@@ -109,6 +126,20 @@ final class CheckNamespaces {
 				wrong.push("slug " + item.slug + " gives " + actual + ", which validNamespace refuses");
 			}
 		}
+		for (item in THEME_DEFAULTS) {
+			final actual = PhpTargetRules.defaultThemeNamespace(item.slug);
+			if (actual != item.namespace) {
+				wrong.push("theme slug " + item.slug + " gives " + actual + ", expected " + item.namespace);
+			}
+			if (!PhpTargetRules.validNamespace(actual)) {
+				wrong.push("theme slug " + item.slug + " gives " + actual + ", which validNamespace refuses");
+			}
+			for (plugin in [item.slug, item.slug + "-theme", item.slug + "theme"]) {
+				if (PhpTargetRules.defaultNamespace(plugin).toLowerCase() == actual.toLowerCase()) {
+					wrong.push("the theme " + item.slug + " and the plugin " + plugin + " share the namespace " + actual);
+				}
+			}
+		}
 		for (item in NAMESPACES) {
 			if (PhpTargetRules.validNamespace(item.namespace) != item.valid) {
 				wrong.push("namespace " + item.namespace + " should be " + (item.valid ? "valid" : "refused"));
@@ -118,6 +149,10 @@ final class CheckNamespaces {
 			Sys.println(wrong.join("\n"));
 			Sys.exit(1);
 		}
-		Sys.println("PHP namespaces: " + DEFAULTS.length + " slugs and " + NAMESPACES.length + " namespaces judged as written");
+		Sys.println("PHP namespaces: "
+			+ (DEFAULTS.length + THEME_DEFAULTS.length)
+			+ " slugs and "
+			+ NAMESPACES.length
+			+ " namespaces judged as written");
 	}
 }

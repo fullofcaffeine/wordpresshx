@@ -120,6 +120,10 @@ argument builds it. The script then checks:
    hand-written fragments and no notice; the URL of each PHP file answers
    an empty page; Theme Check finds the REQUIRED and WARNING items written
    above, and axe-core the same as for Quiet Press.
+5. A plugin with the theme's slug and a class of the same Haxe name with other
+   functions (packages/cli/test/theme/companion), neither naming a PHP
+   namespace: with both active, the front page is the one without the plugin,
+   and a comment has the plugin's markup (wordpresshx-fg9p).
 
 Every expected value is written by hand from the theme's source, WordPress
 7.0 behavior, and the twin.
@@ -1397,6 +1401,31 @@ def check_mbstring(site: Site, cli: list[str], scratch: Path) -> dict[str, objec
     return {"status": 503, "menusKept": True}
 
 
+def check_companion(site: Site, cli: list[str], scratch: Path, post: int) -> dict[str, object]:
+    """A plugin and a theme of one slug run their own classes. Both have the Haxe class quiet.press.Reading, each with
+    functions that the other lacks. With one PHP namespace the plugin's class, which loads first, served the theme too,
+    and the front page stopped with "Call to undefined method"."""
+    parent = scratch / "companion"
+    parent.mkdir()
+    run([*cli, "new", "plugin", SLUG, "--project", str(parent), "--json"])
+    companion = parent / SLUG
+    shutil.copytree(FIXTURE / "companion", companion, dirs_exist_ok=True)
+    run([*cli, "build", "--project", str(companion), "--json"])
+    before = normalized(page(site, "/", "front-page.php")[0])
+    # The line that the theme's own Reading writes.
+    contains(before, ('<p class="posts__reading">',), "the front page without the companion plugin")
+    site.inner.copy(companion / "build/wordpress" / SLUG, f"/var/www/html/wp-content/plugins/{SLUG}")
+    activated = site.php("plugin", f"{SLUG}/{SLUG}.php")
+    require(activated == {"error": None, "active": True}, f"activating the companion plugin gave {activated!r}")
+    status, _, body = site.get("/")
+    require(status == 200, f"the front page with a plugin of the theme's slug answered {status}:\n{body[-1500:]}")
+    require(normalized(page(site, "/", "front-page.php")[0]) == before, "a plugin of the theme's slug changed the theme's front page")
+    contains(page(site, f"/?p={post}", "single.php")[0], (
+        '<p><span class="remark" title="3 words">A first comment.</span></p>',
+    ), "a post with the companion plugin")
+    return {"frontPageUnchanged": True}
+
+
 def exercise(site: Site, archive: Path, scratch: Path, cli: list[str], project: Path) -> dict[str, object]:
     installed = site.inner.php("/opt/wordpresshx/install.php")
     require(installed == {"freshInstall": True, "installed": True, "seed": "sdk-090"}, f"unexpected install: {installed!r}")
@@ -1423,6 +1452,7 @@ def exercise(site: Site, archive: Path, scratch: Path, cli: list[str], project: 
     external_source = check_external_source(cli, project)
     readme = check_readme_theme(site, cli, scratch, ids)
     mbstring = check_mbstring(site, cli, scratch)
+    companion = check_companion(site, cli, scratch, ids["Hello & welcome"])
     site.php("activate", TWIN)
     deleted = site.php("delete", SLUG)
     require(deleted == {"result": True, "exists": False, "active": TWIN}, f"deleting the theme gave {deleted!r}")
@@ -1440,6 +1470,7 @@ def exercise(site: Site, archive: Path, scratch: Path, cli: list[str], project: 
         "external": {**external_build, **external, **external_source},
         "readmeTheme": readme,
         "withoutMbstring": mbstring,
+        "companionPlugin": companion,
         "deleted": True,
     }
 

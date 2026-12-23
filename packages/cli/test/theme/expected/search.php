@@ -15,7 +15,7 @@ get_header();
 <main id="content" class="site-main">
 <?php
 /* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- server HXX escaped every value in this markup */
-echo \Quiet\Press\Markup\Hx_5_quiet_5_press_6_markup_10_SearchView::render( \Quiet\Press\TemplateLocals::search(), \Quiet\Press\TemplateLocals::searchRequest() );
+echo \Quiet\Press_Theme\Markup\Hx_5_quiet_5_press_6_markup_10_SearchView::render( \Quiet\Press_Theme\TemplateLocals::search(), \Quiet\Press_Theme\TemplateLocals::searchRequest() );
 ?>
 </main>
 <?php
