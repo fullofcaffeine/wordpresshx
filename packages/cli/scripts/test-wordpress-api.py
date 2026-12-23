@@ -40,6 +40,8 @@ test/wordpress-api/:
    Posts.find, Posts.list and Terms.forPost, compiled with the plan's post
    types and taxonomies of planned-content.txt, as wphx compiles the private
    runtime; the WP_Query arguments of each option are written by hand below.
+   apitest.Contents finds posts by a slug and a meta value, reads them without
+   a permission check, and reads their content.
    apitest.Writes writes meta with Posts.update: every check comes before the
    first write, the sanitize callback runs once for each value, and a value
    that WordPress did not store is told from one that was stored already.
@@ -135,16 +137,17 @@ MARKUP_CASES: dict[str, tuple[int, str]] = {
 #   type 12 are outside PostType; the draft 13 is not readable; the future 14
 #   is readable; the trashed 15 is outside PostStatus although read_post
 #   would allow it.
+# - The first post is read before the action setup_theme, so it has no link; get_permalink gives the others.
 # - name is the stored text; the tagline stand-in returns the int 42, read
 #   as "".
 EXPECTED_OUTPUT = [
-    'query typed: [3|post|publish|Lemon <b>pancakes</b> & "syrup"|lemon, 2147483647|post|publish|largest|l, 5|post|publish||, 22|post|publish||y, 9|post|private|mine|m]',
-    "query default: [41|post|publish|default|d]",
-    "query page draft over limit: [30|page|draft|page draft|pd]",
-    "query zero limit: [40|post|publish|one|o]",
+    'query typed: [3|post|publish|Lemon <b>pancakes</b> & "syrup"|lemon|, 2147483647|post|publish|largest|l|https://example.test/?p=2147483647, 5|post|publish|||https://example.test/?p=5, 22|post|publish||y|https://example.test/?p=22, 9|post|private|mine|m|https://example.test/?p=9]',
+    "query default: [41|post|publish|default|d|https://example.test/?p=41]",
+    "query page draft over limit: [30|page|draft|page draft|pd|https://example.test/?p=30]",
+    "query zero limit: [40|post|publish|one|o|https://example.test/?p=40]",
     "query not an array: []",
-    "query private: [9|post|private|mine|m]",
-    "get 7: 7|post|publish|Seven|seven",
+    "query private: [9|post|private|mine|m|https://example.test/?p=9]",
+    "get 7: 7|post|publish|Seven|seven|https://example.test/?p=7",
     "get 8: null",
     "get 0: null",
     "get -1: null",
@@ -152,7 +155,7 @@ EXPECTED_OUTPUT = [
     "get 11: null",
     "get 12: null",
     "get 13: null",
-    "get 14: 14|post|future|soon|s",
+    "get 14: 14|post|future|soon|s|https://example.test/?p=14",
     "get 15: null",
     "name: Harness & <Co>",
     "description: ",
@@ -207,6 +210,42 @@ EXPECTED_OUTPUT = [
     "terms 53: null",
     "terms 52: null",
     "terms post 7: []",
+] + [
+    # apitest.Contents: finds by a key, unchecked reads and content, derived by hand from harness.php and the rules in
+    # PhpTypedReads.findBy and PhpPostContent. A task prints as id|status|slug.
+    # - by due: 56 stores 'x' and 58 NULL, so they are not the task, whatever the query found; 50 stores 'Friday'.
+    "by due: 50|private|fifty",
+    # - by done: 52 stores nothing, which reads as false but is no key; 56 stores ''.
+    "by done: 56|pending|fifty-six",
+    # - null, and text that is empty once WordPress sanitized it, find nothing, without a query.
+    "by no estimate: null",
+    "by an empty due: null",
+    "by an empty slug: null",
+    # - by slug: the draft 52 is not the user's to read, and 53 has another slug.
+    "by slug: null",
+    "by slug, unchecked: 52|draft|hidden",
+    "page by slug: null",
+    "note by slug: null",
+    # - unchecked: the draft that the user may not read; the trash, another type and no ID as in find.
+    "unchecked 52: 52|draft|hidden",
+    "unchecked 55: null",
+    "unchecked 51: null",
+    "unchecked 0: null",
+    "drafts: 0 3/1",
+    "private posts: secret https://example.test/?p=17 2/1",
+    # - stored: 50 is the user's to edit; 53 only to read; 51 is of another type.
+    'stored 50: text \\ of "50"',
+    "stored 53: null",
+    "stored 51: null",
+    "stored 0: null",
+    'stored 53, unchecked: text \\ of "53"',
+    "stored 55, unchecked: null",
+    # - rendered 50: inside it, 50 again is null, 7 is rendered, and 50 is the global post again; 52 is not the user's to
+    #   read; a filter answers an int for 53; 57 has a password.
+    'rendered 50: text \\ of "50"[null|<p>text \\ of "7"</p>|50]',
+    "rendered 52: null",
+    "rendered 53: ",
+    "rendered 57: null",
 ] + [
     # apitest.Writes: Posts.update against the same stand-ins, derived by hand from harness.php and the rules in PostUpdate and
     # PhpTypedWrites. A task prints as updated|id|status|due|done|estimate|pinned.
@@ -366,9 +405,15 @@ EXPECTED_READ_CALLS = [
     task_query(
         post_type="post", posts_per_page=2, s="", tax_query=[{"taxonomy": "api_test_topic", "field": "slug", "terms": ["news"]}]
     ),
+    # A page is read into its record before the check that a post was asked for.
+    ["get_permalink", [3]],
+    ["get_permalink", [6]],
     ["current_user_can", ["read_post", 9]],
+    ["get_permalink", [9]],
     ["get_post", [7]],
+    ["get_permalink", [7]],
     ["get_post", [7]],
+    ["get_permalink", [7]],
     *FIND_50,
     TOPIC_TAXONOMY,
     ["get_post", [50]],
@@ -388,6 +433,129 @@ EXPECTED_READ_CALLS = [
     ["get_the_terms", [7, "api_test_topic"]],
 ]
 
+
+
+def key_query(**args: object) -> list[object]:
+    """The WP_Query of Posts.find by a slug or a meta value: every status in PostStatus, the oldest post first."""
+    base = {
+        "post_type": "api_test_task",
+        "post_status": ["publish", "future", "draft", "pending", "private"],
+        "posts_per_page": 100,
+        "orderby": {"ID": "ASC"},
+        "ignore_sticky_posts": True,
+        "no_found_rows": True,
+        "suppress_filters": True,
+    }
+    return ["WP_Query", [{**base, **args}]]
+
+
+def unchecked(**args: object) -> list[object]:
+    """The WP_Query of Posts.listWithoutPermissionCheck: no `perm`, and no SQL filters."""
+    return task_query(perm="", suppress_filters=True, **args)
+
+
+def stored(post_id: int, key: str) -> list[object]:
+    return ["get_metadata_raw", ["post", post_id, key, True]]
+
+
+def the_content(post_id: int) -> list[object]:
+    return ["apply_filters", ["the_content", f'text \\ of "{post_id}"', post_id]]
+
+
+def record(post_id: int) -> list[list[object]]:
+    """The calls that read a task without a date into its record."""
+    return [["get_permalink", [post_id]], *meta_reads(post_id)]
+
+
+DRAFTS = {"post_status": "draft", "posts_per_page": 5, "paged": 2}
+# The calls of apitest.Contents, in order, after those of apitest.Reads.
+EXPECTED_CONTENT_CALLS = [
+    TASK_TYPE,
+    ["sanitize", ["_api_test_due", " Friday "]],
+    key_query(meta_query=[{"key": "_api_test_due", "value": ["Friday"], "compare": "IN", "type": "BINARY"}]),
+    stored(56, "_api_test_due"),
+    stored(58, "_api_test_due"),
+    stored(50, "_api_test_due"),
+    *record(50),
+    TASK_TYPE,
+    ["sanitize", ["_api_test_done", "0"]],
+    ["sanitize", ["_api_test_done", ""]],
+    key_query(meta_query=[{"key": "_api_test_done", "value": ["0", ""], "compare": "IN", "type": "BINARY"}]),
+    stored(52, "_api_test_done"),
+    stored(56, "_api_test_done"),
+    *record(56),
+    TASK_TYPE,
+    TASK_TYPE,
+    ["sanitize", ["_api_test_due", "  "]],
+    TASK_TYPE,
+    ["sanitize_title", [" "]],
+    TASK_TYPE,
+    ["sanitize_title", ["Hidden"]],
+    key_query(suppress_filters=False, post_name__in=["hidden"]),
+    ["current_user_can", ["read_post", 52]],
+    ["current_user_can", ["read_post", 53]],
+    TASK_TYPE,
+    ["sanitize_title", ["Hidden"]],
+    key_query(post_name__in=["hidden"]),
+    *record(52),
+    ["post_type_exists", ["page"]],
+    ["sanitize_title", ["about"]],
+    key_query(post_type="page", suppress_filters=False, post_name__in=["about"]),
+    ["current_user_can", ["read_post", 6]],
+    ["post_type_exists", ["api_test_note"]],
+    TASK_TYPE,
+    ["get_post", [52]],
+    *record(52),
+    TASK_TYPE,
+    ["get_post", [55]],
+    TASK_TYPE,
+    ["get_post", [51]],
+    TASK_TYPE,
+    unchecked(**DRAFTS),
+    unchecked(**{**DRAFTS, "paged": None, "fields": "ids", "update_post_meta_cache": False, "update_post_term_cache": False,
+                 "posts_per_page": 1}),
+    ["post_type_exists", ["post"]],
+    unchecked(post_type="post", post_status="private"),
+    ["get_permalink", [17]],
+    # storedContent: who may edit the post, not who may read it.
+    ["get_post", [50]],
+    TASK_TYPE,
+    ["current_user_can", ["edit_post", 50]],
+    ["get_post", [53]],
+    TASK_TYPE,
+    ["current_user_can", ["edit_post", 53]],
+    ["get_post", [51]],
+    ["get_post", [53]],
+    TASK_TYPE,
+    ["get_post", [55]],
+    # renderedContent of 50, with the reads of its blocks inside, and 50 as the global post again after 7.
+    ["get_post", [50]],
+    TASK_TYPE,
+    ["post_password_required", [50]],
+    ["setup_postdata", [50]],
+    the_content(50),
+    ["get_post", [50]],
+    TASK_TYPE,
+    ["get_post", [7]],
+    ["get_permalink", [7]],
+    ["get_post", [7]],
+    ["post_type_exists", ["post"]],
+    ["post_password_required", [7]],
+    ["setup_postdata", [7]],
+    the_content(7),
+    ["setup_postdata", [50]],
+    ["get_post", [52]],
+    ["current_user_can", ["read_post", 52]],
+    ["get_post", [53]],
+    ["current_user_can", ["read_post", 53]],
+    TASK_TYPE,
+    ["post_password_required", [53]],
+    ["setup_postdata", [53]],
+    the_content(53),
+    ["get_post", [57]],
+    TASK_TYPE,
+    ["post_password_required", [57]],
+]
 
 
 def written(post_id: int, key: str, slashed: str, given: str, first: bool = False, stored_already: bool = False) -> list[list[object]]:
@@ -486,17 +654,26 @@ EXPECTED_WRITE_CALLS = [
 # type and status are allowed and whose status is not publish.
 EXPECTED_CALLS = [
     query("post", "publish", "5"),
+    ["get_permalink", [2147483647]],
+    ["get_permalink", [5]],
+    ["get_permalink", [22]],
     ["current_user_can", ["read_post", 17]],
     ["current_user_can", ["read_post", 9]],
+    ["get_permalink", [9]],
     query("post", "publish", "10"),
+    ["get_permalink", [41]],
     query("page", "draft", "100", "editable"),
     ["current_user_can", ["read_post", 30]],
+    ["get_permalink", [30]],
     query("post", "publish", "1"),
+    ["get_permalink", [40]],
     query("post", "future", "10", "editable"),
     query("post", "private", "2", "readable"),
     ["current_user_can", ["read_post", 9]],
+    ["get_permalink", [9]],
     ["current_user_can", ["read_post", 17]],
     ["get_post", [7]],
+    ["get_permalink", [7]],
     ["get_post", [8]],
     ["get_post", [10]],
     ["get_post", [11]],
@@ -505,12 +682,14 @@ EXPECTED_CALLS = [
     ["current_user_can", ["read_post", 13]],
     ["get_post", [14]],
     ["current_user_can", ["read_post", 14]],
+    ["get_permalink", [14]],
     ["get_post", [15]],
     ["get_option", ["blogname", ""]],
     ["get_option", ["blogdescription", ""]],
     ["get_option", ["blogname", ""]],
     ["get_option", ["blogdescription", ""]],
     *EXPECTED_READ_CALLS,
+    *EXPECTED_CONTENT_CALLS,
     *EXPECTED_WRITE_CALLS,
 ]
 

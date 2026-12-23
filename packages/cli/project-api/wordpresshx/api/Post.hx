@@ -32,4 +32,13 @@ typedef Post = {
 
 	/** The slug (`post_name`); `""` when WordPress holds something other than text there. */
 	final slug:String;
+
+	/**
+		The post's URL, as `get_permalink` gives it; `""` when WordPress gives
+		none, and before the action `setup_theme`, when it cannot make one
+		yet. A draft, a pending and a scheduled post give the plain `?p=12`,
+		which opens only for a user who may read the post, and so does a
+		private post to anyone else.
+	**/
+	final link:String;
 }

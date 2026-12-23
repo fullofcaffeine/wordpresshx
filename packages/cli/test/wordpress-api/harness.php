@@ -27,6 +27,7 @@ final class WP_Post
     public $post_name;
     public $post_date;
     public $post_date_gmt;
+    public $post_content = '';
 
     public function __construct($id, $type, $status, $title, $name, $date_gmt = null, $date = null)
     {
@@ -97,6 +98,36 @@ $GLOBALS['wordpresshx_queries'] = array(
         ),
         3,
     ),
+    // find by the due "Friday": a post without that value, as when a pre_get_posts action drops the condition, a post
+    // without any, then the post.
+    array(
+        array(
+            new WP_Post(56, 'api_test_task', 'publish', 'Fifty-six', 'fifty-six'),
+            new WP_Post(58, 'api_test_task', 'publish', 'Fifty-eight', 'fifty-eight'),
+            new WP_Post(50, 'api_test_task', 'private', 'Fifty', 'fifty'),
+        ),
+        0,
+    ),
+    // find by a done that is false: a post without a row, which false is the default of, then one that stores ''.
+    array(array(new WP_Post(52, 'api_test_task', 'draft', 'Hidden', 'hidden'), new WP_Post(56, 'api_test_task', 'pending', 'Fifty-six', 'fifty-six')), 0),
+    // find by the slug "hidden", for the user, who may not read the draft; a post with another slug.
+    array(array(new WP_Post(52, 'api_test_task', 'draft', 'Hidden', 'hidden'), new WP_Post(53, 'api_test_task', 'draft', 'Mine', 'mine')), 0),
+    // The same for anyone; first a post of another type and one in the trash.
+    array(
+        array(
+            new WP_Post(51, 'post', 'publish', 'Plain', 'hidden'),
+            new WP_Post(55, 'api_test_task', 'trash', 'Trashed', 'hidden'),
+            new WP_Post(52, 'api_test_task', 'draft', 'Hidden', 'hidden'),
+        ),
+        0,
+    ),
+    // find page by the slug "about".
+    array(array(new WP_Post(6, 'page', 'draft', 'About', 'about')), 0),
+    // The list of drafts for anyone: page 2 is empty, and the count finds 3 drafts, 1 page.
+    array(array(), 0),
+    array(array(), 3),
+    // The list of private posts.
+    array(array(new WP_Post(17, 'post', 'private', 'secret', 'd'), new WP_Post(15, 'post', 'trash', 'gone', 'g')), 2),
 );
 
 final class WP_Query
@@ -401,6 +432,15 @@ function get_posts($args)
 function get_post($id)
 {
     wordpresshx_record('get_post', array($id));
+    $post = wordpresshx_post($id);
+    if (null !== $post) {
+        $post->post_content = 'text \\ of "' . $id . '"';
+    }
+    return $post;
+}
+
+function wordpresshx_post($id)
+{
     if (array_key_exists($id, $GLOBALS['wordpresshx_posts'])) {
         // A post that this run wrote.
         $post = $GLOBALS['wordpresshx_posts'][$id];
@@ -532,6 +572,55 @@ function wordpresshx_since(): string
     return $lines;
 }
 
+/** 0 for the first post that is read, as in a plugins_loaded callback, then 1. */
+function did_action($hook_name)
+{
+    static $calls = 0;
+    if ('setup_theme' !== $hook_name) {
+        fwrite(STDERR, "did_action of another action\n");
+        exit(3);
+    }
+    return min(1, $calls++);
+}
+
+function sanitize_title($title)
+{
+    wordpresshx_record('sanitize_title', array($title));
+    return str_replace(' ', '-', strtolower(trim($title)));
+}
+
+function sanitize_meta($meta_key, $meta_value, $object_type, $object_subtype)
+{
+    if ('post' !== $object_type || 'api_test_task' !== $object_subtype) {
+        fwrite(STDERR, "sanitize_meta of another post type\n");
+        exit(3);
+    }
+    return wordpresshx_sanitize_meta($meta_key, $meta_value);
+}
+
+function post_password_required($post)
+{
+    wordpresshx_record('post_password_required', array($post));
+    return 57 === $post;
+}
+
+function setup_postdata($post)
+{
+    wordpresshx_record('setup_postdata', array($post->ID));
+    return true;
+}
+
+/** the_content: a block in the content of 50 renders 50 again, and 7, whose content it shows. */
+function apply_filters($hook_name, $value)
+{
+    wordpresshx_record('apply_filters', array($hook_name, $value, $GLOBALS['post']->ID));
+    if (50 === $GLOBALS['post']->ID) {
+        return $value . '[' . apitest_nested(50) . '|' . apitest_nested(7) . '|' . $GLOBALS['post']->ID . ']';
+    }
+    // A filter can return anything.
+    return 53 === $GLOBALS['post']->ID ? 5 : '<p>' . $value . '</p>';
+}
+
 function get_post_type_object($post_type)
 {
     // A post type with capability names of its own.
@@ -622,6 +711,11 @@ function wp_delete_post($post_id, $force_delete)
         $GLOBALS['wordpresshx_posts'][$post_id] = null;
     }
     return $post;
+}
+
+function apitest_nested(int $id): string
+{
+    return \wphx_internal\ptest\apitest\Contents::nested($id);
 }
 
 require $argv[1];

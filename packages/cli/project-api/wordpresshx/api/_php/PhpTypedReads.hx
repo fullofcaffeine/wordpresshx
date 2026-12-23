@@ -8,6 +8,8 @@ import wordpresshx.api.PostList;
 import wordpresshx.api.PostOf;
 import wordpresshx.api.PostOrderBy;
 import wordpresshx.api.PostStatus;
+import wordpresshx.api.PostType;
+import wordpresshx.api.Posts;
 import wordpresshx.api.SortOrder;
 import wordpresshx.api.Term;
 import wordpresshx.api._internal.TypedReads;
@@ -64,6 +66,7 @@ private typedef Found = {
 	field's default.
 **/
 @:allow(wordpresshx.api._internal.TypedReads)
+@:allow(wordpresshx.api._internal.TypedWrites)
 final class PhpTypedReads {
 	static inline final INT_MAX = 2147483647;
 	static inline final NO_DATE = "0000-00-00 00:00:00";
@@ -96,6 +99,117 @@ final class PhpTypedReads {
 			}
 		}
 		return {posts: posts, total: found.total, pages: TypedReads.pages(found.total, found.perPage)};
+	}
+
+	/** The post with this ID, whoever may read it. */
+	static function findUnchecked<P>(id:Int, postType:String, read:PostRow->P):Null<P> {
+		final post = Native.post_type_exists(postType) ? known(Native.get_post(id), [postType]) : null;
+		return post == null ? null : read(post);
+	}
+
+	/**
+		The oldest post of any status in `PostStatus` with this slug or meta
+		value. WP_Query gets the statuses by name: its `any` leaves out those
+		that a plugin excludes from searches.
+
+		The value is looked up as WordPress stores it, after `sanitize_title`
+		or the field's sanitize callback. A text that is empty then finds
+		nothing: it is no key, and the first post without one would be another
+		post. The post itself must have the value too, since a
+		`pre_get_posts` action can take the condition out of the query.
+
+		An unchecked search suppresses the filters that a plugin uses to hide
+		posts from the current user or language.
+	**/
+	static function findBy<P>(key:PostKey, postType:String, read:PostRow->P, checked:Bool):Null<P> {
+		if (!Native.post_type_exists(postType)) {
+			return null;
+		}
+		final slug = key.slug == null ? "" : PhpPosts.text(Native.sanitize_title(key.slug));
+		final meta = key.meta;
+		final values:Array<String> = [];
+		if (meta != null) {
+			for (value in meta.values) {
+				final stored = scalar(Native.sanitize_meta(meta.key, value, "post", postType));
+				if (stored != null) {
+					values.push(stored);
+				}
+			}
+		}
+		// A false has two stored forms, "0" and "", which is then no empty key.
+		if (slug == "" && (values.length == 0 || (values.length == 1 && values[0] == ""))) {
+			return null;
+		}
+		final args = new NativeAssocArray<QueryArg>();
+		args["post_type"] = Native.textArg(postType);
+		args["post_status"] = Native.listArg(items([
+			for (status in [
+				PostStatus.Publish,
+				PostStatus.Future,
+				PostStatus.Draft,
+				PostStatus.Pending,
+				PostStatus.Private
+			])
+				Native.textArg(status.toString())
+		]));
+		args["posts_per_page"] = Native.intArg(Posts.MAX_LIMIT);
+		final orderBy = new NativeAssocArray<QueryArg>();
+		orderBy["ID"] = Native.textArg("ASC");
+		args["orderby"] = Native.mapArg(orderBy);
+		args["ignore_sticky_posts"] = Native.boolArg(true);
+		args["no_found_rows"] = Native.boolArg(true);
+		args["suppress_filters"] = Native.boolArg(!checked);
+		if (meta == null) {
+			// Not `name`, with which WP_Query looks for one page of the site.
+			args["post_name__in"] = Native.listArg(items([Native.textArg(slug)]));
+		} else {
+			args["meta_query"] = Native.listArg(items([Native.mapArg(stores(meta.key, values))]));
+		}
+		final posts = PhpPosts.field(Native.queryFields(new WpQuery(args)), "posts");
+		if (posts != null && Native.is_array(posts)) {
+			for (value in Native.array_values(posts)) {
+				final post = checked ? row(value, [postType]) : known(value, [postType]);
+				if (post != null
+					&& (meta == null ? PhpPosts.text(PhpPosts.field(post.fields,
+						"post_name")) == slug : values.indexOf(scalar(Native.get_metadata_raw("post", post.id, meta.key, true))) >= 0)) {
+					return read(post);
+				}
+			}
+		}
+		return null;
+	}
+
+	/** A list as `list` gives it, of posts of any status, whoever may read them. */
+	static function listUnchecked<P>(query:ReadQuery, read:PostRow->P):PostList<P> {
+		final perPage = TypedReads.perPage(query.perPage);
+		if (!registered(query)) {
+			return {posts: [], total: 0, pages: 0};
+		}
+		final found = fetch(query, perPage, false);
+		final posts:Array<P> = [];
+		for (value in found.items) {
+			final post = known(value, [query.postType]);
+			if (post != null) {
+				posts.push(read(post));
+			}
+		}
+		return {posts: posts, total: found.total, pages: TypedReads.pages(found.total, found.perPage)};
+	}
+
+	/** How a post of one of the plugin's types is read, whoever may read it. */
+	static function typedPost<T>(meta:Int->T):PostRow->PostOf<T> {
+		return post -> record(post, meta);
+	}
+
+	/** How a post or page of WordPress is read, whoever may read it. */
+	static function corePost(post:PostRow):Post {
+		final type = PhpPosts.text(PhpPosts.field(post.fields, "post_type")) == "page" ? PostType.Page : PostType.Post;
+		return PhpPosts.record(post.id, type, post.status, post.fields);
+	}
+
+	/** A string, an int or a bool as the text that the database holds for it; null for any other value. */
+	static function scalar(value:Null<NativeValue>):Null<String> {
+		return value != null && (Native.is_string(value) || Native.is_int(value) || Native.is_bool(value)) ? Native.strval(value) : null;
 	}
 
 	static function terms(taxonomy:String, postTypes:Array<String>, id:Int):Null<Array<Term>> {
@@ -202,13 +316,7 @@ final class PhpTypedReads {
 		}
 		final meta = query.meta;
 		if (meta != null) {
-			final values = new NativeAssocArray<QueryArg>();
-			values["key"] = Native.textArg(meta.key);
-			values["value"] = Native.listArg(items([for (value in meta.values) Native.textArg(value)]));
-			// IN keeps each value as it is: WordPress trims a value compared with `=`. BINARY compares
-			// bytes, as Haxe compares strings, not in the collation's case-insensitive order.
-			values["compare"] = Native.textArg("IN");
-			values["type"] = Native.textArg("BINARY");
+			final values = stores(meta.key, meta.values);
 			if (meta.orMissing) {
 				final missing = new NativeAssocArray<QueryArg>();
 				missing["key"] = Native.textArg(meta.key);
@@ -230,6 +338,23 @@ final class PhpTypedReads {
 		return args;
 	}
 
+	/** The clause of a `meta_query` for the posts that store one of `values` under `key`. */
+	static inline function stores(key:String, values:Array<String>):NativeAssocArray<QueryArg> {
+		final clause = new NativeAssocArray<QueryArg>();
+		clause["key"] = Native.textArg(key);
+		clause["value"] = Native.listArg(items([for (value in values) Native.textArg(value)]));
+		// IN keeps each value as it is: WordPress trims a value compared with `=`. BINARY compares
+		// bytes, as Haxe compares strings, not in the collation's case-insensitive order.
+		clause["compare"] = Native.textArg("IN");
+		clause["type"] = Native.textArg("BINARY");
+		return clause;
+	}
+
+	/** Whether the post type and the taxonomy of the term filter are registered. */
+	static inline function registered(query:ReadQuery):Bool {
+		return Native.post_type_exists(query.postType) && (!hasTerm(query) || Native.taxonomy_exists(query.taxonomy));
+	}
+
 	/**
 		Run the query of `query`. When a page past the first finds no post,
 		WordPress does not count the matching posts (`WP_Query` skips
@@ -238,20 +363,38 @@ final class PhpTypedReads {
 	**/
 	static function run(query:ReadQuery, perPage:Int):Found {
 		final none:Found = {items: new NativeIndexedArray<NativeValue>(), total: 0, perPage: perPage};
-		if (!Native.post_type_exists(query.postType) || (hasTerm(query) && !Native.taxonomy_exists(query.taxonomy))) {
+		if (!registered(query)) {
 			return none;
 		}
 		if (query.status != null && query.status != PostStatus.Publish && Native.get_current_user_id() == 0) {
 			return none;
 		}
-		final fields = Native.queryFields(new WpQuery(args(query, perPage, false)));
+		return fetch(query, perPage, true);
+	}
+
+	/**
+		The query itself. An unchecked one asks for no `perm`, and suppresses
+		the filters that a plugin uses to hide posts from the current user or
+		language. Inline, so that a plugin without unchecked reads has no code
+		for them.
+	**/
+	static inline function fetch(query:ReadQuery, perPage:Int, checked:Bool):Found {
+		final fields = Native.queryFields(new WpQuery(checked ? args(query, perPage, false) : open(args(query, perPage, false))));
 		final posts = PhpPosts.field(fields, "posts");
 		final items = posts != null && Native.is_array(posts) ? Native.array_values(posts) : new NativeIndexedArray<NativeValue>();
 		var total = count(PhpPosts.field(fields, "found_posts"));
 		if (total < 1 && TypedReads.page(query.page) > 1) {
-			total = count(PhpPosts.field(Native.queryFields(new WpQuery(args(query, perPage, true))), "found_posts"));
+			total = count(PhpPosts.field(Native.queryFields(new WpQuery(checked ? args(query, perPage, true) : open(args(query, perPage, true)))),
+				"found_posts"));
 		}
 		return {items: items, total: total, perPage: usedPerPage(PhpPosts.field(fields, "query_vars"), perPage)};
+	}
+
+	/** The arguments of a query for the posts whoever may read them. */
+	static function open(args:NativeAssocArray<QueryArg>):NativeAssocArray<QueryArg> {
+		args["perm"] = Native.textArg("");
+		args["suppress_filters"] = Native.boolArg(true);
+		return args;
 	}
 
 	/** `posts_per_page` of the query's `query_vars`, an int from 1 to 2147483647, or `fallback`. */
@@ -302,7 +445,7 @@ final class PhpTypedReads {
 			status: post.status,
 			title: PhpPosts.text(PhpPosts.field(post.fields, "post_title")),
 			slug: PhpPosts.text(PhpPosts.field(post.fields, "post_name")),
-			link: link(post.id),
+			link: PhpPosts.link(post.id),
 			dateGmt: dateGmt(post.fields),
 			meta: meta(post.id)
 		};
@@ -331,11 +474,6 @@ final class PhpTypedReads {
 			return null;
 		}
 		return {id: id, status: status, fields: fields};
-	}
-
-	static function link(id:Int):String {
-		final value = Native.get_permalink(id);
-		return Native.is_string(value) ? Native.strval(value) : "";
 	}
 
 	/**

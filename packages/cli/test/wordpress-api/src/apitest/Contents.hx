@@ -1,0 +1,72 @@
+package apitest;
+
+import wordpresshx.api.PostOf;
+import wordpresshx.api.Posts;
+
+/**
+	Finds posts by a slug and by a meta value, reads posts without a
+	permission check, and reads the content of posts, once per case, in a
+	fixed order. The Driver calls it after `Reads`; test-wordpress-api.py
+	holds the lines and the WordPress calls, written by hand.
+**/
+final class Contents {
+	public static function run():Void {
+		found("by due", Posts.findWithoutPermissionCheck(Task, {meta: {due: " Friday "}}));
+		found("by done", Posts.findWithoutPermissionCheck(Task, {meta: {done: false}}));
+		final nothing:Null<Int> = null;
+		found("by no estimate", Posts.findWithoutPermissionCheck(Task, {meta: {estimate: nothing}}));
+		found("by an empty due", Posts.findWithoutPermissionCheck(Task, {meta: {due: "  "}}));
+		found("by an empty slug", Posts.find(Task, {slug: " "}));
+		found("by slug", Posts.find(Task, {slug: "Hidden"}));
+		found("by slug, unchecked", Posts.findWithoutPermissionCheck(Task, {slug: "Hidden"}));
+		final page = Posts.find(Page, {slug: "about"});
+		Sys.println("page by slug: " + (page == null ? "null" : page.title));
+		Sys.println("note by slug: " + (Posts.findWithoutPermissionCheck(Note, {slug: "x"}) == null ? "null" : "a note"));
+		for (id in [52, 55, 51, 0]) {
+			found("unchecked " + id, Posts.findWithoutPermissionCheck(Task, id));
+		}
+		final drafts = Posts.listWithoutPermissionCheck(Task, {status: Draft, page: 2, perPage: 5});
+		Sys.println("drafts: " + drafts.posts.length + " " + drafts.total + "/" + drafts.pages);
+		final posts = Posts.listWithoutPermissionCheck(Post, {status: Private});
+		Sys.println("private posts: " + [for (post in posts.posts) post.title + " " + post.link].join(", ")
+			+ " "
+			+ posts.total
+			+ "/"
+			+ posts.pages);
+
+		for (id in [50, 53, 51, 0]) {
+			text("stored " + id, Posts.storedContent(task(id)));
+		}
+		text("stored 53, unchecked", Posts.storedContentWithoutPermissionCheck(task(53)));
+		text("stored 55, unchecked", Posts.storedContentWithoutPermissionCheck(task(55)));
+		for (id in [50, 52, 53, 57]) {
+			Sys.println("rendered " + id + ": " + nested(id));
+		}
+	}
+
+	/** Also what a block in the content of a post calls (harness.php). */
+	@:keep public static function nested(id:Int):String {
+		final content = id == 7 ? Posts.renderedContent(Posts.find(Post, 7)) : Posts.renderedContent(task(id));
+		return content == null ? "null" : Std.string(content);
+	}
+
+	static function task(id:Int):PostOf<Task> {
+		return {
+			id: id,
+			status: Publish,
+			title: "",
+			slug: "",
+			link: "",
+			dateGmt: "",
+			meta: {}
+		};
+	}
+
+	static function found(label:String, task:Null<PostOf<Task>>):Void {
+		Sys.println(label + ": " + (task == null ? "null" : task.id + "|" + task.status.toString() + "|" + task.slug));
+	}
+
+	static function text(label:String, content:Null<String>):Void {
+		Sys.println(label + ": " + (content ?? "null"));
+	}
+}

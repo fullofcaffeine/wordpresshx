@@ -23,8 +23,8 @@ import wordpresshx._internal.PluginError.PluginError2;
 	- `WPHX77nn`: the markup package;
 	- `WPHX78nn`: activation, deactivation and uninstall (`7800`-`7849`),
 	  and translations (`7850`-`7899`);
-	- `WPHX79nn`: the program that `wphx test` runs (`7900`-`7949`), and
-	  post types and their post meta (`7950`-`7999`);
+	- `WPHX79nn`: the program that `wphx test` runs (`7900`-`7919`), and
+	  post types and their post meta (`7920`-`7999`);
 	- `WPHX80nn`: `WordPress.theme`, its templates and their records.
 
 	A code is never renumbered and never reused: authors, tools and AI agents
@@ -867,7 +867,10 @@ final class PluginErrors {
 	public static final TestTypeNotClass = entry1("WPHX7901", "A test module's main type is not a class",
 		"Declare `{module}` as a class with public static test functions");
 
-	// WPHX7950-7999: post types and their post meta.
+	// WPHX7920-7999: post types and their post meta.
+	public static final FindKeyForm = entry1("WPHX7920",
+		"`Posts.find` is not given exactly one thing to find a post by: its id, its slug or a post meta value", "Write an id, or one key such as `{example}`");
+
 	public static final PostFieldNotWritten = entry1("WPHX7950",
 		"`Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its date",
 		"Remove `{field}`, or write it with a WordPress function that you declare as a Haxe extern");
@@ -1008,7 +1011,8 @@ final class PluginErrors {
 	public static final TermFilterWithoutSlug = entry1("WPHX7992", "A post query's `term` names a taxonomy but no `slug`",
 		"Add `slug` to `term`, such as `{example}`");
 
-	public static final UpdatePostNotTyped = entry0("WPHX7993", "The post of a write, such as `Posts.update`, is not a post that `Posts` read",
+	public static final UpdatePostNotTyped = entry0("WPHX7993",
+		"The post of a write, such as `Posts.update`, or of a read of its content, is not a post that `Posts` read",
 		"Pass a `Post`, or a `PostOf` of one post type class, such as the post that `Posts.find(Task, id)` returned");
 
 	public static final UpdateUnknownField = entry2("WPHX7994", "`Posts.create` or `Posts.update` names a field that the post does not have",

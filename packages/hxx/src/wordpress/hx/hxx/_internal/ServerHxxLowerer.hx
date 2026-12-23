@@ -55,7 +55,9 @@ private class ServerHxxFailure extends haxe.Exception {
 	  (`BlockContent`), a post's content (`PostContent`) and the HTML of a
 	  theme's template tag (`TemplateTagHtml`), all of which WordPress
 	  rendered, as they are, and
-	  `KsesHtml<PostContentPolicy>` through `wp_kses_post`;
+	  `KsesHtml<PostContentPolicy>`, and a post's content that a plugin's
+	  loader rendered (`wordpresshx.api.RenderedContent`), through
+	  `wp_kses_post`;
 	- an ordinary attribute: `String` through `esc_attr`, and `Int` as its
 	  decimal text through `esc_attr`;
 	- a URL attribute: `ValidatedUrl` through `esc_url`, or a literal checked
@@ -297,11 +299,14 @@ class ServerHxxLowerer {
 				emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.text(std.Std.string($e{Context.storeTypedExpr(typed)}))));
 			case "wordpress.hx.hxx.ServerMarkup" | "wordpress.hx.hxx.BlockContent" | "wordpress.hx.hxx.PostContent" | "wordpress.hx.hxx.TemplateTagHtml":
 				emit(EscapedValue(OutputBrand.asString(typed, value.pos)));
+			case "wordpresshx.api.RenderedContent":
+				// A loader runs in stock Haxe, which can turn any String into one, so it is filtered here, as KsesHtml is.
+				emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.renderedContent($e{OutputBrand.asString(typed, value.pos)})));
 			case "wordpress.hx.output.KsesHtml":
 				requirePostContentPolicy(typed.t, value.pos);
 				emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.postContent($e{Context.storeTypedExpr(typed)})));
 			default:
-				fail('WPXHXX2040 element text accepts String, Int, ServerMarkup, BlockContent, PostContent, TemplateTagHtml, or KsesHtml<PostContentPolicy>, found ${OutputBrand.describe(typed.t)}',
+				fail('WPXHXX2040 element text accepts String, Int, ServerMarkup, BlockContent, PostContent, TemplateTagHtml, RenderedContent, or KsesHtml<PostContentPolicy>, found ${OutputBrand.describe(typed.t)}',
 					value.pos);
 		}
 	}

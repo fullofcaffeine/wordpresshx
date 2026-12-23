@@ -8,6 +8,7 @@ import wordpresshx.api.PostRemoval;
 import wordpresshx.api.PostStatus;
 import wordpresshx.api.PostUpdate;
 import wordpresshx.api.Posts;
+import wordpresshx.api.RenderedContent;
 import wordpresshx.api.Term;
 import wordpresshx.api.Terms;
 
@@ -61,6 +62,54 @@ final class Board {
 
 	public static function page(id:Int):Null<Post> {
 		return Posts.find(Page, id);
+	}
+
+	/** By a slug or by one meta value, which may be null. */
+	public static function byKey(slug:Null<String>, estimate:Null<Int>):Array<Null<PostOf<Task>>> {
+		return [
+			Posts.find(Task, {slug: slug}),
+			Posts.find(Task, {meta: {estimate: estimate}}),
+			Posts.findWithoutPermissionCheck(Task, {meta: {done: true}})
+		];
+	}
+
+	public static function corePageByKey(id:Int):Array<Null<Post>> {
+		return [
+			Posts.find(Page, {slug: "about"}),
+			Posts.findWithoutPermissionCheck(Page, {slug: "about"}),
+			Posts.findWithoutPermissionCheck(Post, id)
+		];
+	}
+
+	public static function uncheckedNote(id:Int):Null<PostOf<Note>> {
+		return Posts.findWithoutPermissionCheck(Note, id);
+	}
+
+	public static function drafts():PostList<PostOf<Task>> {
+		return Posts.listWithoutPermissionCheck(Task, {status: Draft, perPage: 100, meta: {done: false}});
+	}
+
+	public static function privatePages(status:PostStatus):PostList<Post> {
+		return Posts.listWithoutPermissionCheck(Page, {status: status});
+	}
+
+	/** Of a post that may be null, and of WordPress's own. */
+	public static function content(task:Null<PostOf<Task>>, post:Post):Array<Null<String>> {
+		return [
+			Posts.storedContent(task),
+			Posts.storedContentWithoutPermissionCheck(task),
+			Posts.storedContent(post)
+		];
+	}
+
+	public static function shown(task:PostOf<Task>, post:Null<Post>):Array<RenderedContent> {
+		final content = Posts.renderedContent(post);
+		return [Posts.renderedContent(task) ?? Posts.noContent()].concat(content == null ? [] : [content]);
+	}
+
+	public static function link(id:Int):String {
+		final page = Posts.find(Page, id);
+		return page == null ? "" : page.link;
 	}
 
 	public static function topics(id:Int):Null<Array<Term>> {

@@ -14,6 +14,9 @@ import haxe.macro.Expr;
 	reads of blog posts and pages, whose post type is a value (`PostType`),
 	not a class.
 
+	`storedContent` and `renderedContent` read the content of one post, which
+	no other read returns.
+
 	Only published posts reach every visitor. A post with another status is
 	returned only when the current user may read it, by WordPress's
 	`read_post` capability check, as the core REST posts endpoint decides for
@@ -22,8 +25,9 @@ import haxe.macro.Expr;
 	without `edit_posts`; `query` and `list` return such a user the posts
 	they may read, which for a visitor is none.) In a cron job or a WP-CLI command the
 	current user is usually nobody (user 0), so there only published posts
-	are returned. A password-protected post returns its title and slug, as
-	core REST does.
+	are returned; `findWithoutPermissionCheck` and
+	`listWithoutPermissionCheck` are for that code. A password-protected
+	post returns its title and slug, as core REST does.
 
 	`get` and `query` return only the post types in `PostType`, `find` and
 	`list` only the post type they name, and all of them only the statuses in
@@ -74,11 +78,14 @@ final class Posts {
 	}
 
 	/**
-		The post of one post type with this id:
+		The post of one post type with this id, slug or post meta value:
 
 		```haxe
 		final task = Posts.find(Task, id); // Null<PostOf<Task>>
 		if (task != null && !task.meta.done) { ... }
+
+		Posts.find(Page, {slug: "about"});
+		Posts.find(Item, {meta: {number: "A-17"}});
 		```
 
 		The post type is a post type class that `postTypes` of
@@ -86,7 +93,15 @@ final class Posts {
 		It is null when there is no such post, when it has another post type,
 		when its status is not in `PostStatus`, when its status is not
 		`Publish` and the current user may not read it (`read_post`), or when
-		`id` is not positive, as for `get`. The meta of a post that the user
+		`id` is not positive, as for `get`.
+
+		By `slug` or by one field of `meta`, it is the oldest such post that
+		the user may read, whatever its status, not only a published one.
+		The value is looked up in the form in which WordPress stores it, after
+		the field's `sanitize` method. A null or empty value finds nothing,
+		and so does a field's default where a post does not store it.
+
+		The meta of a post that the user
 		may read is returned; it is in the post type's REST API too.
 
 		Each meta value is the stored one, read with `get_metadata_raw`, so a
@@ -98,8 +113,32 @@ final class Posts {
 		`plugins_loaded` or `after_setup_theme`, which run before `init`
 		registers the plugin's post types, it is null.
 	**/
-	public static macro function find(?postType:Expr, ?id:ExprOf<Int>):Expr {
-		return wordpresshx._internal.TypedReadMacros.find(postType, id);
+	public static macro function find(?postType:Expr, ?key:Expr):Expr {
+		return wordpresshx._internal.TypedReadMacros.find(postType, key, true);
+	}
+
+	/**
+		`find` without asking whether the current user may read the post: for
+		code that runs without a user, such as an import in a cron job, which
+		must find its own drafts again:
+
+		```haxe
+		final known = Posts.findWithoutPermissionCheck(Item, {meta: {number: row.number}});
+		final stored = if (known == null) {
+			Posts.createWithoutPermissionCheck(Item, {title: row.title, meta: {number: row.number}}).match(Created(_));
+		} else {
+			Posts.updateWithoutPermissionCheck(known, {title: row.title}).match(Updated(_));
+		};
+		```
+
+		It returns a draft, a pending, a scheduled and a private post to
+		anyone, so never show or answer what it returns to a visitor: use
+		`find` for that. It finds no post in the trash. By `slug` or `meta`,
+		it also ignores the SQL filters with which another plugin hides posts
+		from the current user or language.
+	**/
+	public static macro function findWithoutPermissionCheck(?postType:Expr, ?key:Expr):Expr {
+		return wordpresshx._internal.TypedReadMacros.find(postType, key, false);
 	}
 
 	/**
@@ -149,7 +188,98 @@ final class Posts {
 		why.
 	**/
 	public static macro function list(?postType:Expr, ?options:Expr):Expr {
-		return wordpresshx._internal.TypedReadMacros.list(postType, options);
+		return wordpresshx._internal.TypedReadMacros.list(postType, options, true);
+	}
+
+	/**
+		`list` without asking whether the current user may read the posts, as
+		`findWithoutPermissionCheck`: for a cron job that publishes, trashes
+		or deletes posts that are not public.
+
+		```haxe
+		for (item in Posts.listWithoutPermissionCheck(Item, {status: Draft, perPage: 100}).posts) { ... }
+		```
+
+		`status` must be written here, so that nobody gets drafts by leaving
+		something out; a value that is null when the code runs reads
+		`Publish`. The other options are those of `list`. The SQL filters of
+		other plugins do not run, as for `query`. When the loop changes the
+		status or deletes the posts, read page 1 again instead of page 2.
+	**/
+	public static macro function listWithoutPermissionCheck(?postType:Expr, ?options:Expr):Expr {
+		return wordpresshx._internal.TypedReadMacros.list(postType, options, false);
+	}
+
+	/**
+		The content of a post as it is stored, with its block comments: what
+		the editor edits, and core REST's `content.raw`. To change a part of
+		a post, read it, change it and write it back:
+
+		```haxe
+		final text = Posts.storedContent(task); // Null<String>
+		if (text != null) {
+			switch Posts.update(task, {content: text + "<!-- wp:paragraph --><p>Done.</p><!-- /wp:paragraph -->"}) { ... }
+		}
+		```
+
+		It is null when the current user may not edit the post (`edit_post`),
+		also when they may read it: the text can hold what the page does not
+		show. It is null too when the post is gone or in the trash.
+
+		To show a post, use `renderedContent`: server HXX would print this
+		text escaped, comments and tags included.
+	**/
+	public static macro function storedContent(?post:Expr):Expr {
+		return wordpresshx._internal.TypedReadMacros.content("storedContent", post, true);
+	}
+
+	/**
+		`storedContent` without asking whether the current user may edit the
+		post: for a cron job that changes the content. It gives the text of a
+		private and of a password-protected post too, so never show or answer
+		it to a visitor.
+
+		Write the text back with `updateWithoutPermissionCheck`, and only when
+		it is not null: in Haxe, `null + "more"` is the text "nullmore", which
+		would replace the content.
+	**/
+	public static macro function storedContentWithoutPermissionCheck(?post:Expr):Expr {
+		return wordpresshx._internal.TypedReadMacros.content("storedContent", post, false);
+	}
+
+	/**
+		The content of a post as a page shows it, with its blocks and
+		shortcodes rendered by the `the_content` filters: core REST's
+		`content.rendered`.
+
+		```haxe
+		// a loader; markup prints `{recipe.content}` as HTML
+		final content = Posts.renderedContent(recipe); // Null<RenderedContent>
+		```
+
+		It is null when the current user may not read the post, when the post
+		has a password that the visitor has not given, and when the post is
+		gone or in the trash. It is also null inside the rendering of the same
+		post, such as for a block in its content that shows the content of
+		posts, which would never end.
+
+		A loader's record cannot hold null. Leave such a post out of the
+		list, or write `Posts.renderedContent(recipe) ?? Posts.noContent()`.
+
+		Rendering runs every block of the post, so do it for the posts that
+		you show, not for each post of a long list.
+	**/
+	public static macro function renderedContent(?post:Expr):Expr {
+		return wordpresshx._internal.TypedReadMacros.content("renderedContent", post, true);
+	}
+
+	/** Content that prints nothing, for a record that shows a post without its content. */
+	public static function noContent():RenderedContent {
+		#if php
+		return wordpresshx.api._php.Native.renderedContent("");
+		#else
+		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
+		#end
 	}
 
 	/**
@@ -191,9 +321,9 @@ final class Posts {
 		that a visitor's message becomes. Without a user the post has no
 		author, and WordPress keeps only the HTML that a visitor may write.
 
-		`find` and `list` give code without a user only published posts, so a
-		cron job does not find the drafts that it created, and creates them
-		again. Give the status `Publish` to a post that it must find.
+		`find` and `list` give code without a user only published posts. An
+		import that runs again finds the drafts that it created with
+		`findWithoutPermissionCheck`.
 	**/
 	public static macro function createWithoutPermissionCheck(?postType:Expr, ?fields:Expr):Expr {
 		return wordpresshx._internal.TypedWriteMacros.create(postType, fields, false);

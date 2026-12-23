@@ -1899,6 +1899,7 @@ own names; the error message fills it in.
 | <a id="wphx7864"></a>`WPHX7864` | A static block's save view translates its text. | Make the text the default of a block attribute, and print that attribute in the save view. |
 | <a id="wphx7865"></a>`WPHX7865` | A value in a translated text is HTML or a URL. | Print `{value}` in the markup outside the translated text, such as `{example}`. |
 | <a id="wphx7901"></a>`WPHX7901` | A test module's main type is not a class. | Declare `{module}` as a class with public static test functions. |
+| <a id="wphx7920"></a>`WPHX7920` | `Posts.find` is not given exactly one thing to find a post by: its id, its slug or a post meta value. | Write an id, or one key such as `{example}`. |
 | <a id="wphx7950"></a>`WPHX7950` | `Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its date. | Remove `{field}`, or write it with a WordPress function that you declare as a Haxe extern. |
 | <a id="wphx7951"></a>`WPHX7951` | A post type or taxonomy class's name has a character other than a letter, or two capitals in a row. | Rename `{class}`, such as to `{name}`. |
 | <a id="wphx7952"></a>`WPHX7952` | The post type name that a post type class gives has more than 20 characters, which WordPress refuses. | Add `name: "{name}"` to the post type, a name of at most 20 characters that starts with a prefix of your own. |
@@ -1942,7 +1943,7 @@ own names; the error message fills it in.
 | <a id="wphx7990"></a>`WPHX7990` | A taxonomy reference is a string, a constant or a conversion, not a taxonomy class name. | Replace it with {choice}. |
 | <a id="wphx7991"></a>`WPHX7991` | The post of `Terms.forPost` is not a post record that `Posts.find` or `Posts.list` returns. | Pass a post that `Posts.find` or `Posts.list` returned, a `PostOf<T>` or a `Post`. |
 | <a id="wphx7992"></a>`WPHX7992` | A post query's `term` names a taxonomy but no `slug`. | Add `slug` to `term`, such as `{example}`. |
-| <a id="wphx7993"></a>`WPHX7993` | The post of a write, such as `Posts.update`, is not a post that `Posts` read. | Pass a `Post`, or a `PostOf` of one post type class, such as the post that `Posts.find(Task, id)` returned. |
+| <a id="wphx7993"></a>`WPHX7993` | The post of a write, such as `Posts.update`, or of a read of its content, is not a post that `Posts` read. | Pass a `Post`, or a `PostOf` of one post type class, such as the post that `Posts.find(Task, id)` returned. |
 | <a id="wphx7994"></a>`WPHX7994` | `Posts.create` or `Posts.update` names a field that the post does not have. | Rename `{field}` to {choice}, or remove it. |
 | <a id="wphx7995"></a>`WPHX7995` | The fields of `Posts.create` or `Posts.update`, or their `terms` or `meta`, are not an object literal with at least one field. | Write the values as an object literal, such as `{example}`. |
 | <a id="wphx7996"></a>`WPHX7996` | A write sets `meta` for a post type class without fields. | Add a field to `{class}`, such as `public final due = "";`, or remove `meta`. |
@@ -4655,7 +4656,9 @@ is broken:
   `Null<T>`, a scalar on its own and `Float` are refused, as reflaxe.php
   refuses them as parameters. An `Array` of anything else, such as `Array<Int>`,
   is refused too.
-- It returns no abstract other than an enum abstract: not `ServerMarkup`,
+- It returns no abstract other than an enum abstract and `RenderedContent`,
+  [a post's rendered content](#the-content-of-a-post-storedcontent-and-renderedcontent),
+  which server HXX filters where markup writes it: not `ServerMarkup`,
   `ValidatedUrl`, `KsesHtml`, `BlockContent`, a typedef of one, or an
   abstract over `String` of the plugin's own, also as a field of a record.
   Markup trusts `ServerMarkup` as escaped HTML, `ValidatedUrl` as a checked
@@ -4718,8 +4721,8 @@ post meta of drafts is checked in WordPress 7.0 by
 
 Not yet: a loader cannot read the block's context (such as the current post
 id) or inner blocks, its results are not cached, a block or intro has one
-loader, and a result cannot hold a link (`ValidatedUrl`) or rich HTML
-(`KsesHtml`), which would need run-time checks in the adapter.
+loader, and a result cannot hold a link (`ValidatedUrl`) or other rich HTML
+than a post's content (`KsesHtml`), which would need run-time checks in the adapter.
 
 ## Server HXX in the markup package
 
@@ -6849,8 +6852,8 @@ public static function post(id:Int):Null<Post> {
 
 A route answers a `Post` as a JSON object with its `type` and `status` as
 their WordPress names, such as `{"id":12,"type":"post","status":"publish",
-"title":"Pancake basics","slug":"pancake-basics"}`; see
-[REST routes](#rest-routes).
+"title":"Pancake basics","slug":"pancake-basics",
+"link":"https://example.org/pancake-basics/"}`; see [REST routes](#rest-routes).
 
 | Function | Returns |
 | --- | --- |
@@ -6858,8 +6861,12 @@ their WordPress names, such as `{"id":12,"type":"post","status":"publish",
 | `Posts.get(id:Int)` | `Null<Post>` |
 | `SiteInfo.name()`, `SiteInfo.description()` | `String`: the site title and the tagline (options `blogname` and `blogdescription`). |
 
-A `Post` has `id:Int`, `type:PostType`, `status:PostStatus`, `title:String`
-and `slug:String`. These are compile errors at the argument: a string where a
+A `Post` has `id:Int`, `type:PostType`, `status:PostStatus`, `title:String`,
+`slug:String` and `link:String` (`get_permalink`). A draft, a pending and a
+scheduled post have the plain link `?p=12`, which opens only for a user who may
+read the post, and so does a private post for anyone else. In a callback of
+`plugins_loaded` the link is `""`, since WordPress cannot make one before its
+action `setup_theme`. These are compile errors at the argument: a string where a
 `PostType` is expected, a `limit` that is not an `Int`, an unknown query field
 such as `perPage`, and a `String` id. `PostType` and `PostStatus` do not
 convert to `String` by themselves, so `post.status == "publised"` is a compile
@@ -6876,8 +6883,11 @@ What WordPress may return, and what plugin code gets:
   status with a 400 to a user without `edit_posts`; `Posts.query` instead
   returns that user the posts they may read, which for a visitor is none.
   In a cron job or a WP-CLI command the current user is usually user 0, so
-  only published posts are returned there. A password-protected post returns
-  its title and slug, as core REST does; the API returns no content.
+  only published posts are returned there; code that must find others has
+  [reads that ask no permission](#code-without-a-user-an-import). A
+  password-protected post returns its title and slug, as core REST does, and
+  no read of a post returns
+  [its content](#the-content-of-a-post-storedcontent-and-renderedcontent).
 - **A full page for other statuses.** A query for a status other than
   `Publish` passes WP_Query's `perm` argument: `editable` for drafts, pending
   and scheduled posts, so another author's post is kept only for a user who
@@ -6980,8 +6990,8 @@ visitor, a subscriber, an author, an administrator, and the administrator's
 cookies without a REST nonce, which WordPress treats as a visitor.
 
 Limits: reading only; `Posts.get` and `Posts.query` read posts and pages
-only, with their id, type, status, title and slug (no content, excerpt,
-dates, author or link); two site options; no users or comments; no offset or
+only, with their id, type, status, title, slug and link (no excerpt, dates or
+author); two site options; no users or comments; no offset or
 order options for `Posts.query`; and `wphx dev` with the API is untested.
 The plugin's own post types, their post meta and their terms have the reads
 of the next section.
@@ -7067,8 +7077,11 @@ whatever a cast makes of it.
 | --- | --- |
 | `Posts.find(Task, id)` | `Null<PostOf<Task>>` |
 | `Posts.find(Post, id)`, `Posts.find(Page, id)` | `Null<Post>` |
+| `Posts.find(Page, {slug: "about"})`, `Posts.find(Task, {meta: {due: day}})` | the same: the oldest post with this slug or this value of one meta field, of any status, that the user may read |
 | `Posts.list(Task, ?options)` | `PostList<PostOf<Task>>`: `posts`, `total`, `pages` |
 | `Posts.list(Post, ?options)`, `Posts.list(Page, ?options)` | `PostList<Post>` |
+| `Posts.findWithoutPermissionCheck(...)`, `Posts.listWithoutPermissionCheck(Task, {status: Draft})` | the same, [whoever may read the post](#code-without-a-user-an-import) |
+| `Posts.storedContent(post)`, `Posts.renderedContent(post)` | `Null<String>`, `Null<RenderedContent>`: [the content](#the-content-of-a-post-storedcontent-and-renderedcontent) of a `PostOf<Task>` or a `Post` |
 | `Terms.forPost(Topic, post)` | `Null<Array<Term>>`; `post` is a `PostOf<Task>` or a `Post` |
 
 `PostOf<Task>` has `id:Int`, `status:PostStatus`, `title:String` (the raw
@@ -7208,7 +7221,9 @@ written as a string or through a conversion (`WPHX7981`, `WPHX7990`), a
 (`WPHX7986`), a `term` or `meta` that is not an object literal of its fields
 (`WPHX7987`), a taxonomy that `taxonomies` does not declare (`WPHX7988`) or
 does not attach to the post type (`WPHX7989`), a post for `Terms.forPost`
-that no read returned (`WPHX7991`), an unknown option (`WPHX7007`), and Haxe's
+that no read returned (`WPHX7991`), a `find` by something other than one id,
+slug or meta field (`WPHX7920`), a `listWithoutPermissionCheck` without a
+`status` (`WPHX7062`), an unknown option (`WPHX7007`), and Haxe's
 own error for a value of another type.
 
 Checked by `packages/cli/scripts/test-wordpress-api.py`, which compiles a
@@ -7246,11 +7261,180 @@ Limits: one term filter by slug, one `meta` filter by
 equality; no ordering by meta, no author, date, id list, parent, offset or
 other WP_Query argument, and no way to pass one: any raw argument could
 change what the typed result reads, so each waits for a typed option or a
-reviewed boundary (`wordpresshx-g4.4`); no
-content, excerpt or author of a post; a post type class is not a REST answer
+reviewed boundary (`wordpresshx-g4.4`); no excerpt or author of a post; a post type class is not a REST answer
 or a loader result yet (`wordpresshx-khj.1.88`), so a route or a loader
 copies the fields it needs into a record of its own, as the examples do;
 and `wphx dev` with these reads is untested.
+
+### Code without a user: an import
+
+A cron job, an import or a WP-CLI command without `--user` runs without a
+user, so `Posts.find` and `Posts.list` give it only published posts. The
+reads that ask no permission say so in their name, as the writes do. This
+import makes a draft of each row, and changes that same draft in its next run:
+
+```haxe
+for (row in rows) {
+    final known = Posts.findWithoutPermissionCheck(Item, {meta: {number: row.number}});
+    final stored = if (known == null) {
+        Posts.createWithoutPermissionCheck(Item, {title: row.title, content: row.text, meta: {number: row.number}}).match(Created(_));
+    } else {
+        Posts.updateWithoutPermissionCheck(known, {title: row.title, content: row.text}).match(Updated(_));
+    };
+    if (!stored) failures++;
+}
+```
+
+The same in PHP. Without `post_status` the query finds no draft, and a forgotten
+`wp_slash` takes the backslashes out of the text. For an empty `$row['number']`
+WordPress leaves the condition on the value out, so the import overwrites the
+oldest item. WordPress also compares without regard to case, so `a-17` finds
+`A-17`. Nothing reports any of these:
+
+```php
+foreach ( $rows as $row ) {
+	$known  = get_posts(
+		array(
+			'post_type'   => 'recipe_box_item',
+			'post_status' => array( 'publish', 'future', 'draft', 'pending', 'private' ),
+			'numberposts' => 1,
+			'orderby'     => 'ID',
+			'order'       => 'ASC',
+			'meta_key'    => '_recipe_box_number',
+			'meta_value'  => $row['number'],
+		)
+	);
+	$post   = array(
+		'post_type'    => 'recipe_box_item',
+		'post_title'   => wp_slash( $row['title'] ),
+		'post_content' => wp_slash( $row['text'] ),
+	);
+	$stored = $known
+		? wp_update_post( array( 'ID' => $known[0]->ID ) + $post, true )
+		: wp_insert_post( $post + array( 'meta_input' => array( '_recipe_box_number' => wp_slash( $row['number'] ) ) ), true );
+	if ( is_wp_error( $stored ) ) {
+		++$failures;
+	}
+}
+```
+
+- **A key finds one post.** `find` and `findWithoutPermissionCheck` take an id,
+  `{slug: ...}` or `{meta: {field: ...}}` with one field. They look among the
+  posts of every status in `PostStatus`, so not in the trash, and give the
+  oldest one. The value is compared as WordPress stores it, after
+  `sanitize_title` or the field's `sanitize` method, byte for byte. The post that
+  comes back always has it, also when another plugin's `pre_get_posts` action
+  changed the query.
+- **A null or empty value finds nothing**, and so does a field's default for a
+  post that stores no value. So a row without a number never changes another
+  row's post. It makes a new one in each run: skip such a row.
+- **A meta field is a better key than a slug.** WordPress changes a slug that is
+  taken (`soup-2`), and drops the slug of a pending post when it is saved without
+  a user.
+- **What it does not do.** Two runs at the same time can both find nothing and
+  both create the post. The search looks at the first 100 posts with the value, so
+  a value that many posts share is no key. WordPress has no index on meta values, so
+  each row of a large import costs a search through that field's values.
+- **`Posts.listWithoutPermissionCheck(Item, {status: Draft})`** is `Posts.list`
+  for the same kind of code, such as a cron job that publishes what waited long
+  enough. The `status` must be written, and is not a literal null (`WPHX7062`).
+  When the loop changes the status or deletes the posts, read page 1 again, not
+  page 2.
+- **These reads give a draft, a private post and its meta to anyone.** Never
+  answer, print or send what they return to somebody who did not pass a check of
+  your own. For a route, a block or a page, `Posts.find` and `Posts.list` are
+  right. The SQL filters with which another plugin hides posts from the current
+  user or language do not run for the unchecked reads; `pre_get_posts` does.
+
+A cron job is not always without a user: with `ALTERNATE_WP_CRON`, WordPress runs
+it inside the request of a visitor, as that visitor. The unchecked reads and
+writes do the same there; the checked ones depend on who that is.
+
+### The content of a post: `storedContent` and `renderedContent`
+
+No read of a post or a list returns its content, so a list of 100 posts does not
+carry it, and an answer cannot publish it by accident. Two functions read it for
+one post, a `PostOf<Task>` or a `Post`:
+
+| Call | Gives | To whom |
+| --- | --- | --- |
+| `Posts.storedContent(post)` | `Null<String>`: the text as it is stored, with its block comments; core REST's `content.raw` | a user who may edit the post (`edit_post`), also when it has a password |
+| `Posts.storedContentWithoutPermissionCheck(post)` | the same | anyone: for a cron job |
+| `Posts.renderedContent(post)` | `Null<RenderedContent>`: the HTML after the `the_content` filters, with blocks and shortcodes rendered; core REST's `content.rendered` | a user who may read the post, and has given its password if it has one; an administrator is no exception, as on the site |
+
+Each gives null for anyone else, and for a post that is gone, in the trash, of another
+type, or whose type is not registered yet.
+
+**Change a part of the stored text**, such as adding a paragraph, with `Posts.update`. Quotes,
+backslashes and block comments come back as they were:
+
+```haxe
+final text = Posts.storedContent(task);
+if (text != null) {
+    switch Posts.update(task, {content: text + "<!-- wp:paragraph --><p>Done.</p><!-- /wp:paragraph -->"}) {
+        case Updated(_):
+        case Refused | Failed: missed++;
+    }
+}
+```
+
+Test for null first: in Haxe, `null + "text"` is the text `nulltext`. In code without a
+user, use `storedContentWithoutPermissionCheck` with `updateWithoutPermissionCheck`; WordPress
+then filters the whole text, the part that was there too, as for a user without
+`unfiltered_html`.
+
+**Show a post** with its rendered content. A loader reads it, and markup prints it:
+
+```haxe
+typedef Shown = {final title:String; final content:RenderedContent;};
+
+// load: Recipes.newest
+public static function newest(block:RecipesBlock):Array<Shown> {
+    return [
+        for (recipe in Posts.list(Recipe, {perPage: 3}).posts)
+            {title: recipe.title, content: Posts.renderedContent(recipe) ?? Posts.noContent()}
+    ];
+}
+
+// render
+public static function render(block:RecipesBlock, recipes:Array<Shown>):ServerMarkup {
+    return <div><for {recipe in recipes}><article><h2>{recipe.title}</h2>{recipe.content}</article></for></div>;
+}
+```
+
+- **The two kinds of text cannot be confused.** `RenderedContent` is a type of its own.
+  Server HXX prints it as HTML, and a `String`, such as the stored text, always
+  escaped. Rendered content as the `content` of `Posts.update`, which would replace
+  the blocks with their HTML, stored text as `RenderedContent`, and a markup
+  function that takes one for the other are compile errors.
+- **It is filtered when it is printed**, with WordPress's `wp_kses_post`: a
+  script, an `<iframe>`, a form or an inline SVG that a block made is left out, although the
+  site's own page shows it. So an embedded video does not show. A loader is
+  ordinary code that could turn any text into this type, so markup does not trust it.
+- **A route answers it as JSON text**, unfiltered, as core REST answers `content.rendered`. A
+  request body cannot hold it.
+- **The blocks run each time**, so read it for the posts that you show. In a
+  block that shows posts, inside a post that it shows, the inner read of the same
+  post gives null, so the page ends.
+- `Posts.noContent()` is content that prints nothing, for a loader's record,
+  which cannot hold null.
+
+Checked in WordPress 7.0 by `scripts/scaffold/plugin-content-reads.py`, a part of
+`test-plugin-content.py`: the import above, run twice and again after an editor
+published, hid and submitted its posts; each read of a post of each status, for an editor, the
+author, another contributor, a subscriber and a visitor; a post with a password,
+with and without it; an append whose text keeps its quotes, backslashes, block comments and
+escapes, byte for byte; rendered content equal to core's, and a post that shows
+itself; and a settings page that prints it. Each check is taken out of a copy of
+the plugin, where the draft, the password-protected text, the script or the
+wrong post then comes through. `packages/cli/scripts/test-wordpress-api.py` checks the
+arguments and the order of the WordPress calls against stand-ins, and
+`packages/cli/scripts/test-project-api.py` the compile errors, and that the fix of each
+compiles.
+
+Limits: no excerpt; no rendered content without a permission check; no
+rendering of text that is not a post's; and the content of a revision or an
+autosave cannot be read.
 
 ### Writing posts: `Posts`
 
@@ -7351,7 +7535,7 @@ type class with fields, `meta`.
 **The answers.** Read the post of `Created` and `Updated`, not the values that you
 sent: it is read again after the write, with the title, the slug and the meta that
 WordPress stored, also when WordPress's filter or another plugin changed the
-title. It has no content, so code cannot see what a filter removed from that.
+title. It has no content; `Posts.storedContent(saved)` shows what a filter left of that.
 The post that you passed in keeps its old values.
 
 - **`Refused`** says that nothing was changed. All checks come before the first
@@ -7406,22 +7590,9 @@ at all, so never call them with a post or values that a visitor chose. They
 still check the post's type and status and the terms. A post created without a user has no
 author.
 
-**Code without a user reads only published posts.** `Posts.find` and `Posts.list` do
-not give it a draft, a pending or a private post, whatever `status` it asks for, and
-there is no read without that check yet (`wordpresshx-cxvd`). So an import that creates drafts, which is the
-default, does not find them in its next run and creates them again. Give the status
-`Publish` to what it must find again:
-
-```haxe
-// An import in a cron job: one item for each article number
-final found = Posts.list(Item, {perPage: 1, meta: {number: row.number}}).posts;
-final stored = if (found.length > 0) {
-    Posts.updateWithoutPermissionCheck(found[0], {title: row.title}).match(Updated(_));
-} else {
-    Posts.createWithoutPermissionCheck(Item, {title: row.title, status: Publish, meta: {number: row.number}}).match(Created(_));
-};
-if (!stored) failures++;
-```
+`Posts.find` and `Posts.list` give code without a user only published posts. To find
+the drafts that an earlier run created, use
+[`Posts.findWithoutPermissionCheck`](#code-without-a-user-an-import).
 
 **A write in a save callback.** A change of `title`, `content`, `slug` or `status`
 is a save, so WordPress calls the callbacks of `PostTypes.saved` and
@@ -7480,8 +7651,7 @@ and each of which, on a copy of the plugin without that check, no longer stops
 the write: it goes through, or it stops halfway and answers `Failed`; and an `afterSave` callback that creates one task and changes another,
 which runs once, and again and again on a copy without its guard.
 
-Limits: no reading of `content`, so no appending to it, and the `Post` of a page that
-you create has no `link` (`wordpresshx-b9wz`); `Refused` does not say which check
+Limits: `Refused` does not say which check
 refused (`wordpresshx-woka`); no author, date, excerpt, parent, featured image or password; no
 scheduling; no restoring from the trash; no writing of terms themselves, users or
 options; `terms` only by slug, and only of the plugin's own taxonomies, so not

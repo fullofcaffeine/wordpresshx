@@ -3,12 +3,9 @@ package wordpresshx.api._php;
 #if php
 import php.NativeAssocArray;
 import php.NativeIndexedArray;
-import wordpresshx.api.Post;
 import wordpresshx.api.PostCreate;
-import wordpresshx.api.PostOf;
 import wordpresshx.api.PostRemoval;
 import wordpresshx.api.PostStatus;
-import wordpresshx.api.PostType;
 import wordpresshx.api.PostUpdate;
 import wordpresshx.api._internal.TypedWrites;
 import wordpresshx.api._php.Native;
@@ -135,22 +132,6 @@ final class PhpTypedWrites {
 		}
 		Native.wp_delete_post(postId, true);
 		return Std.downcast(Native.get_post(postId), WpPost) == null ? Removed : Failed;
-	}
-
-	/** How the answer reads a post of one of the plugin's types, whoever may read it: the caller just wrote it. */
-	static function typedPost<T>(meta:Int->T):PostRow->PostOf<T> {
-		return post -> PhpTypedReads.record(post, meta);
-	}
-
-	/** How the answer reads a post or page of WordPress. */
-	static function corePost(post:PostRow):Post {
-		return {
-			id: post.id,
-			type: PhpPosts.text(PhpPosts.field(post.fields, "post_type")) == "page" ? PostType.Page : PostType.Post,
-			status: post.status,
-			title: PhpPosts.text(PhpPosts.field(post.fields, "post_title")),
-			slug: PhpPosts.text(PhpPosts.field(post.fields, "post_name"))
-		};
 	}
 
 	/** Whether the current user may change this post in this way; `status` is null when it stays. */
@@ -372,8 +353,8 @@ final class PhpTypedWrites {
 		var intercepted = false;
 		// The last filter to run sees the answer of the others; a write that one of them makes itself comes before.
 		final observe = (check:Null<NativeValue>, objectId:NativeValue, metaKey:NativeValue, value:NativeValue) -> {
-			if (scalar(objectId) == Std.string(postId) && scalar(metaKey) == key) {
-				sanitized = scalar(value);
+			if (PhpTypedReads.scalar(objectId) == Std.string(postId) && PhpTypedReads.scalar(metaKey) == key) {
+				sanitized = PhpTypedReads.scalar(value);
 				intercepted = check != null;
 			}
 			return check;
@@ -392,12 +373,7 @@ final class PhpTypedWrites {
 				return Native.metadata_exists("post", postId, key) && store(postId, key, text);
 			}
 		}
-		return sanitized != null && scalar(Native.get_metadata_raw("post", postId, key, true)) == sanitized;
-	}
-
-	/** A string, an int or a bool as the text that the database holds for it; null for any other value. */
-	static function scalar(value:Null<NativeValue>):Null<String> {
-		return value != null && (Native.is_string(value) || Native.is_int(value) || Native.is_bool(value)) ? Native.strval(value) : null;
+		return sanitized != null && PhpTypedReads.scalar(Native.get_metadata_raw("post", postId, key, true)) == sanitized;
 	}
 }
 #end

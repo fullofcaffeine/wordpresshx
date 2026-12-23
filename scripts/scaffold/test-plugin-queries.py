@@ -659,7 +659,9 @@ def check_reads(site, rest: Rest, seed: dict[str, object]) -> int:
     # Posts.find(Page, id): the page as a Post record, and no page for a blog post's id.
     status, answer, _headers = rest.get(f"/pages/{ids['About page']}", "visitor")
     require(
-        status == 200 and answer == {"id": ids["About page"], "type": "page", "status": "publish", "title": "About page", "slug": "about-page"},
+        status == 200
+        and answer
+        == {"id": ids["About page"], "type": "page", "status": "publish", "title": "About page", "slug": "about-page", "link": f"{seed['home']}/about-page/"},
         f"/pages/About page: {status} {answer!r}",
     )
     status, answer, _headers = rest.get(f"/pages/{ids['News post']}", "visitor")

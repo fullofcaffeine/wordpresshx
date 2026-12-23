@@ -132,7 +132,8 @@ final class I18n {
 		"wordpress.hx.hxx.BlockContent",
 		"wordpress.hx.hxx.PostContent",
 		"wordpress.hx.hxx.TemplateTagHtml",
-		"wordpress.hx.output.KsesHtml"
+		"wordpress.hx.output.KsesHtml",
+		"wordpresshx.api.RenderedContent"
 	];
 
 	static function translate(count:Null<Expr>, texts:Array<Expr>, options:Null<Expr>):Expr {

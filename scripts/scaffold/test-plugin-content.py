@@ -73,6 +73,9 @@ permalinks, activates it, and then:
   through on a copy of the plugin without the check that stops it. A callback
   of PostTypes.afterSave that creates a task and changes the saved one runs
   once, and more often on a copy without its guard;
+- on a second plugin (plugin-content-reads.py), runs an import twice, and reads
+  posts by ID, slug and meta value, with and without a permission check, and
+  their stored and rendered content, for each kind of user;
 - deactivates the plugin and checks that the type, the taxonomies and their
   URLs are gone;
 - activates a copy of the plugin without its protections, on which every one
@@ -131,6 +134,7 @@ SCRIPT_DIRECTORY = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIRECTORY))
 plugin_blocks = import_module("test-plugin-blocks")
 settings_lane = import_module("test-plugin-settings")
+content_reads = import_module("plugin-content-reads")
 
 ROOT = Path(__file__).resolve().parents[2]
 SLUG = "task-board"
@@ -1559,19 +1563,7 @@ def check_writes(site, users: dict[str, dict[str, object]], plugin: Path, scratc
     require(content() == before, "a refused write changed something")
 
     def without(file: str, check: str, weaker: str, times: int, use) -> object:
-        """What `use` gives on the plugin with a copy of `file` without `check`."""
-        matching = list(plugin.rglob(file))
-        require(len(matching) == 1, f"the plugin has {len(matching)} files {file}")
-        copy = scratch / "weaker.php"
-        text, count = re.subn(check, lambda _match: weaker, matching[0].read_text(encoding="utf-8"))
-        require(count == times, f"{file} holds {check} {count} times")
-        copy.write_text(text, encoding="utf-8")
-        target = f"/var/www/html/wp-content/plugins/{SLUG}/{matching[0].relative_to(plugin)}"
-        site.copy(copy, target)
-        try:
-            return use()
-        finally:
-            site.copy(matching[0], target)
+        return content_reads.without(site, plugin, scratch, file, check, weaker, times, use)
 
     for name, (file, check, weaker), writes in REFUSED_WRITES:
         through = without(file, check, weaker, 2 if "writable" in check else 1, lambda: answers(writes))
@@ -1599,8 +1591,8 @@ def check_writes(site, users: dict[str, dict[str, object]], plugin: Path, scratc
     return {"refusedWithout": [name for name, *_ in REFUSED_WRITES]}
 
 
-def activate(site, plugin: str) -> None:
-    activation = site.php("/opt/wordpresshx/activate-plugin.php", plugin, BOOTSTRAP)
+def activate(site, plugin: str, bootstrap: str = BOOTSTRAP) -> None:
+    activation = site.php("/opt/wordpresshx/activate-plugin.php", plugin, bootstrap)
     require(
         activation.get("active") is True and activation.get("booted") is True and activation.get("error") is None
         and activation.get("outputBytes") == 0,
@@ -1608,7 +1600,19 @@ def activate(site, plugin: str) -> None:
     )
 
 
-def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
+def check_reads(site, users: dict[str, dict[str, object]], plugin: Path, scratch: Path) -> dict[str, object]:
+    """The reads for code without a user, and of content, on a second plugin (plugin-content-reads.py)."""
+    site.copy(plugin, f"/var/www/html/wp-content/plugins/{content_reads.SLUG}")
+    mu_plugin = scratch / "wordpresshx-content-reads.php"
+    mu_plugin.write_text(content_reads.MU_PLUGIN, encoding="utf-8")
+    site.copy(mu_plugin, "/var/www/html/wp-content/mu-plugins/wordpresshx-content-reads.php")
+    activate(site, f"{content_reads.SLUG}/{content_reads.SLUG}.php", "Recipe\\Box\\Bootstrap")
+    browser = settings_lane.Browser(site.port())
+    browser.log_in(settings_lane.ADMIN)
+    return content_reads.check(site, plugin, scratch, users, rest, browser)
+
+
+def exercise(site, plugin: Path, reads_plugin: Path, scratch: Path) -> dict[str, object]:
     install = site.php("/opt/wordpresshx/install.php")
     require(install == {"freshInstall": True, "installed": True, "seed": "sdk-090"}, f"unexpected install: {install!r}")
     site.copy(plugin, f"/var/www/html/wp-content/plugins/{SLUG}")
@@ -1938,6 +1942,7 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     require(direct["filters"] == EXPECTED_FILTERS, "unexpected auth callback answers:\n" + json.dumps(direct["filters"], indent=2))
 
     writes = check_writes(site, users, plugin, scratch)
+    reads = check_reads(site, users, reads_plugin, scratch)
     failures = hostile_failures(site, users, scratch)
     require(failures == {}, "hostile post meta was not handled as expected:\n" + json.dumps(failures, indent=2))
 
@@ -1979,6 +1984,7 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
         "directWrites": len(EXPECTED_WRITES),
         "hostileMeta": HOSTILE_CHECKS,
         "writes": writes,
+        "reads": reads,
         "rejectedTamperedPlans": len(PLAN_TAMPERING),
         "deactivated": "types-taxonomies-and-urls-gone",
     }
@@ -1993,8 +1999,9 @@ def main() -> None:
         projects = Path(raw) / "projects"
         projects.mkdir()
         plugin = build_plugin(runtime_root, projects)
+        reads_plugin = content_reads.build(runtime_root, projects)
         with settings_lane.WordPressSite(f"wordpresshx-content-{Path(raw).name[-8:].lower()}") as site:
-            result = exercise(site, plugin, Path(raw))
+            result = exercise(site, plugin, reads_plugin, Path(raw))
     print(json.dumps(result, sort_keys=True))
 
 
