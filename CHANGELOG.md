@@ -140,6 +140,11 @@ All notable project changes will be recorded here once versioning policy is acce
 - **Breaking:** `PostDate.site` and `PostDate.gmt` take a `String` and give a `PostDate`, and no longer
   give null for null. For a text that can be null, write what null means:
   `date: form.when == null ? null : PostDate.site(form.when)` leaves the date as it is.
+- A block that shows a post's content (`Posts.renderedContent`) prints it on a page of the site as
+  the post's own page does, with embedded videos, forms and inline SVG. Before, `wp_kses_post`
+  removed them. It still filters content in the admin, in REST answers and in the
+  editor's preview, content of a post type without pages of its own, and any text that WordPress did not
+  render in the same request.
 - **Breaking:** the default PHP namespace of a theme ends with `_Theme`: the theme
   `quiet-press` has `Quiet\Press_Theme`; before, `Quiet\Press`. A plugin of the same
   slug keeps `Quiet\Press`. With both active, the theme ran the plugin's version of
@@ -168,6 +173,10 @@ All notable project changes will be recorded here once versioning policy is acce
 - A theme, or a plugin with only blocks and markup, that uses `toUpperCase` or
   `toLowerCase` says so on a site without PHP's mbstring extension. Before, the
   first such call stopped the page with an error.
+- `wphx build` no longer stops with WPHX3400 because PHPStan's analysis of a
+  plugin's private PHP reached 512 MB of memory. It happened in a first build
+  of a small plugin with a post type, while the WordPress stubs were not in
+  the cache. The limit is now 768 MB, as for the public PHP.
 
 ### Release status
 

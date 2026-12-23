@@ -828,6 +828,9 @@ another function returns.
 
 ## Amendment 2026-12-22: a post's content from a plugin's loader
 
+Superseded in part by the amendment of 2026-12-23 below: the filter moved from
+markup to the generated adapter, which leaves it out for content that it can prove.
+
 A plugin's loader may return one more type than text, numbers and enum
 abstracts: `wordpresshx.api.RenderedContent`, which `Posts.renderedContent`
 gives. Server HXX writes it through `wp_kses_post`, as it writes
@@ -849,3 +852,71 @@ post with a script and an `<iframe>` on a settings page in WordPress 7.0, and
 shows both on a copy without the filter.
 `packages/cli/scripts/test-project-api.py` refuses a markup function that takes
 the content as `String`.
+
+## Amendment 2026-12-23: a post's content prints as on the post's own page
+
+`wp_kses_post` on every `RenderedContent` removed embedded videos, forms and
+inline SVG that the site's own page shows. The type cannot prove where a text comes
+from (the amendment of 2026-12-22), but the generated PHP can check it at run time.
+Markup now writes `RenderedContent` as it is, like `PostContent`, and the only code
+that gives markup one is a generated method of the plugin's adapter,
+`PrivateBridge::rendered_content()`:
+
+```php
+return ! \is_admin() && ! \wp_is_serving_rest_request() && PhpRenderedContent::isOwnPage( $html ) ? $html : \wp_kses_post( $html );
+```
+
+**The proof.** `Posts.renderedContent` puts each text that the `the_content`
+filters give into a list, kept in a static field and so for one request, when the post type has pages of its own
+(`is_post_type_viewable`). `isOwnPage` looks the whole text up in it. A text that a loader
+joined, cast, decoded, read from an option or got from another plugin is not in
+the list. If it is equal to one that is, printing it is the same as printing the post.
+
+**What printing the list adds.** A script in a post runs in more pages, but nobody
+gets a right to run one that they did not have:
+
+- WordPress filters `post_content` with KSES when it stores a post by a user without
+  `unfiltered_html`: contributors and authors, everyone but a super admin on a network, everyone with
+  `DISALLOW_UNFILTERED_HTML`, and code without a user in a web request.
+- Who has that right can store a script. So can code that runs in such a user's request, and
+  code in WP-CLI, which removes the filters when it has no user, also for
+  `wp cron event run`. A text that such code took from another site or from a visitor
+  can then hold a script. It runs at the post's own address, on the same origin, for the
+  same visitors. The filter at print time hid it in a block only; the README says to clean such
+  a text before it is stored.
+- What blocks, shortcodes, embeds and `the_content` filters add is code of installed plugins, which
+  the own page runs too. WordPress's Post Content block prints the same text.
+- `Posts.renderedContent` gives nothing for a post that the visitor may not read or whose
+  password they have not given.
+
+A post type without pages has no such address, so its content stays filtered. `PostTypes.of`
+always declares a public type, so today this holds for types of other plugins only.
+
+**Where it stays filtered.** Where `is_admin()` is true, which includes `admin-ajax.php` and
+`admin-post.php`, and in the answer to a REST request. The editor puts the
+answer of the block renderer into its own document, beside the tools of whoever edits.
+The post's own page is no precedent for that, and a preview loses little. A REST route that
+PHP calls inside a page (`rest_do_request`) is part of that page, and a feed is one too, so both
+have the content as it is.
+
+**Limits.** A PHP worker that keeps static fields between requests keeps the list too, so a text
+that a plugin stored and forged is then compared with older posts. On a network,
+a loader that calls `switch_to_blog` can print a post of another site, whose
+own address can be another origin. Neither is tested. Code that opens private
+members of the SDK, or calls PHP of its own, can print anything, as any PHP plugin can.
+
+**What did not change.** Only element content takes a `RenderedContent`. An attribute
+does not, and server HXX has no `<script>`, `<style>`, `<textarea>` or `<svg>`. No
+function makes one from a `String`, a loader may still not return `ServerMarkup`,
+`PostContent` or `KsesHtml`, and there is no raw HTML. As for the other types, PHP
+code that calls a generated markup function directly is trusted.
+
+The plugin plan now records which fields of a loader's result are rendered content.
+So the private compile and the reflaxe.php compile each check that the loader and the
+markup function agree with the adapter about them.
+
+Evidence: `scripts/scaffold/plugin-content-reads.py` compares the block with the
+post's own page in WordPress 7.0, and takes each condition of `rendered_content()` and of the
+list out of a copy, where the script or the drawing then shows.
+`packages/hxx/scripts/test-server.sh` refuses six ways to make or misplace one in markup.
+`packages/cli/scripts/test-wordpress-api.py` checks the list.

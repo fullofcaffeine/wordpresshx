@@ -9,14 +9,23 @@ package wordpresshx.api;
 	a compile error. In `content + "more"` and `'$content'` Haxe makes a
 	`String` of it without one: add to `Posts.storedContent` instead.
 
-	- In a loader's record, markup gets it with this type. Server HXX prints
-	  it as HTML through WordPress's `wp_kses_post`, which removes what a
-	  post may not hold, such as an `iframe`, a form or a script, also when a
-	  block made it:
+	- In a loader's record, markup gets it with this type. On a page of the
+	  site, server HXX prints it as the post's own page does, with its
+	  embedded videos, forms and drawings:
 
 	  ```haxe
 	  <article><h2>{recipe.title}</h2>{recipe.content}</article>
 	  ```
+
+	  The generated PHP asks whether `Posts.renderedContent` made this very
+	  text in this request, for a post type whose posts have pages of their own.
+	  Every other text, also one that a type conversion or a cache gave this type, goes
+	  through WordPress's `wp_kses_post`, which removes scripts, iframes, forms
+	  and SVG. So does all content in the admin and in the answer to a REST
+	  request, such as the editor's preview of a block.
+
+	  A script that was stored in the post is printed, as on the post's own
+	  page: clean a text from another site before you store it.
 
 	- A route answers it as JSON text, unfiltered, as core REST answers
 	  `content.rendered`.

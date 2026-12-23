@@ -54,10 +54,10 @@ private class ServerHxxFailure extends haxe.Exception {
 	  through `esc_html`, `ServerMarkup`, a block's inner content
 	  (`BlockContent`), a post's content (`PostContent`) and the HTML of a
 	  theme's template tag (`TemplateTagHtml`), all of which WordPress
-	  rendered, as they are, and
-	  `KsesHtml<PostContentPolicy>`, and a post's content that a plugin's
-	  loader rendered (`wordpresshx.api.RenderedContent`), through
-	  `wp_kses_post`;
+	  rendered, as they are, also a post's content from a plugin's loader
+	  (`wordpresshx.api.RenderedContent`), which the plugin's generated
+	  adapter proved to be such HTML or filtered, and
+	  `KsesHtml<PostContentPolicy>` through `wp_kses_post`;
 	- an ordinary attribute: `String` through `esc_attr`, and `Int` as its
 	  decimal text through `esc_attr`;
 	- a URL attribute: `ValidatedUrl` through `esc_url`, or a literal checked
@@ -297,11 +297,10 @@ class ServerHxxLowerer {
 				// escapes it like any other text. The full path keeps a project
 				// class named Std from taking over.
 				emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.text(std.Std.string($e{Context.storeTypedExpr(typed)}))));
-			case "wordpress.hx.hxx.ServerMarkup" | "wordpress.hx.hxx.BlockContent" | "wordpress.hx.hxx.PostContent" | "wordpress.hx.hxx.TemplateTagHtml":
+			case "wordpress.hx.hxx.ServerMarkup" | "wordpress.hx.hxx.BlockContent" | "wordpress.hx.hxx.PostContent" | "wordpress.hx.hxx.TemplateTagHtml" |
+				"wordpresshx.api.RenderedContent":
+				// A RenderedContent reaches markup only through the adapter of the plugin's loader (PluginLoaderAdapter.renderedMethod).
 				emit(EscapedValue(OutputBrand.asString(typed, value.pos)));
-			case "wordpresshx.api.RenderedContent":
-				// A loader runs in stock Haxe, which can turn any String into one, so it is filtered here, as KsesHtml is.
-				emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.renderedContent($e{OutputBrand.asString(typed, value.pos)})));
 			case "wordpress.hx.output.KsesHtml":
 				requirePostContentPolicy(typed.t, value.pos);
 				emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.postContent($e{Context.storeTypedExpr(typed)})));

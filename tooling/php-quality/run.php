@@ -184,10 +184,13 @@ try {
 
 	$phpstan = $tool_root . '/vendor/bin/phpstan';
 	require_exact_file($phpstan, 'PHPStan executable');
-	// Parsing the 5.5 MB WordPress 7.0 stubs from a cold PHPStan cache takes
-	// most of this analysis's memory: about 490 MB for a plugin with hooks,
-	// routes, a block and a settings page, measured on PHP 8.3 and 8.4. 768M
-	// leaves room above that; 512M did not on CI's runners.
+	// Both analyses read the 5.5 MB WordPress 7.0 stubs, which take most of
+	// their memory until PHPStan's cache holds them: 317 MB for one private
+	// file that names a WordPress class. Measured on PHP 8.4 for a plugin with
+	// a post type and 38 private files: private 517 MB with an empty cache,
+	// 548 MB after the public analysis filled part of it, 317 MB with a full
+	// one; public 430 MB, and about 490 MB for a plugin with hooks, routes, a
+	// block and a settings page. 768M leaves room above that; 512M did not.
 	$public_phpstan = array(
 		PHP_BINARY,
 		$phpstan,
@@ -204,7 +207,7 @@ try {
 		'analyse',
 		'--debug',
 		'--no-progress',
-		'--memory-limit=512M',
+		'--memory-limit=768M',
 		'--error-format=raw',
 		'--configuration=' . $tool_root . '/phpstan-private.neon',
 	);

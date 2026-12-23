@@ -163,7 +163,7 @@
       }
     }
   ],
-  "schema": "wordpress-hx.plugin-plan.v26",
+  "schema": "wordpress-hx.plugin-plan.v27",
   "settingsPages": [
     {
       "capability": "manage_options",

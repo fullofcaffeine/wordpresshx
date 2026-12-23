@@ -1,5 +1,6 @@
 package wordpresshx.cli.project;
 
+import reflaxe.php.ir.PhpDocParameter;
 import reflaxe.php.ir.PhpDocShapeEntry;
 import reflaxe.php.ir.PhpDocType;
 import reflaxe.php.ir.PhpExpr;
@@ -11,6 +12,7 @@ import reflaxe.php.ir.PhpQualifiedName;
 import reflaxe.php.ir.PhpStmt;
 import reflaxe.php.ir.PhpType;
 import reflaxe.php.ir.PhpVisibility;
+import wordpresshx.plan.PhpTargetRules;
 import wordpresshx.plan.PluginPlan;
 import wordpresshx.plan.PluginPlanRules.RestRules;
 
@@ -63,7 +65,7 @@ class PluginLoaderAdapter {
 		final call = PhpStaticCall("\\" + privateClass(loader.className), loader.methodName, arguments);
 		final isRecord = switch loader.result {
 			case ResponseRecord(_): true;
-			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseList(_): false;
+			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent | ResponseList(_): false;
 		};
 		final top = PhpVar(isRecord ? "record" : "result");
 		final converted = PluginRestAdapter.convert(loader.result, top, true, 1, null, PhpNull);
@@ -85,12 +87,55 @@ class PluginLoaderAdapter {
 		return new PhpMethod(PhpPrivate, true, false, PhpIdentifier.named(name), parameters, source, PhpNullableType(PhpArrayType), body, null, documentation);
 	}
 
+	/** Whether a value of this type holds a post's rendered content. */
+	public static function holdsRendered(response:PluginResponse):Bool {
+		return switch response {
+			case ResponseRenderedContent: true;
+			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_): false;
+			case ResponseList(item): holdsRendered(item);
+			case ResponseRecord(fields): Lambda.exists(fields, field -> holdsRendered(field.type));
+		};
+	}
+
+	/** Whether a loader of the plan returns a post's rendered content, so the adapter needs `renderedMethod`. */
+	public static function returnsRendered(plan:PluginPlan):Bool {
+		return Lambda.exists(plan.loaders(), loader -> holdsRendered(loader.result));
+	}
+
+	/**
+		The adapter's helper through which each `RenderedContent` of a loader's
+		result goes before markup prints it as it is. Haxe's type is no proof of
+		where the value comes from: a loader is stock Haxe, where a conversion, a
+		cache or an extern makes one of any text. So the helper asks the
+		private runtime whether `Posts.renderedContent` made this very text in
+		this request, for a post that has a page of its own
+		(`PhpRenderedContent`), and gives it as it is only then, and only on a
+		page of the site. Everything else goes through `wp_kses_post`: any
+		other text, and all content in the admin and in an answer of the REST
+		API, which is where the editor's preview of a block comes from.
+	**/
+	public static function renderedMethod(plan:PluginPlan, privateClass:String->String):PhpMethod {
+		final html = PhpVar("html");
+		final trusted = PhpBinop("&&", PhpBinop("&&", PhpNot(PhpFunctionCall("\\is_admin", [])), PhpNot(PhpFunctionCall("\\wp_is_serving_rest_request", []))),
+			PhpStaticCall("\\" + privateClass(PhpTargetRules.RENDERED_CLASS), PhpTargetRules.RENDERED_FUNCTION, [html]));
+		final documentation = new PhpMethodDoc("The HTML of a post as a page of the site prints it, when WordPress rendered it in this request; any other text through wp_kses_post().",
+			[
+			new PhpDocParameter(PhpIdentifier.named("html"), PhpDocType.mixed(), "The value that a loader returned as rendered content.")
+		],
+			PhpDocType.union([PhpDocType.string(), PhpDocType.named(PhpQualifiedName.parse("null"))]), "The HTML, or null when the value is not a string.");
+		return new PhpMethod(PhpPrivate, true, false, PhpIdentifier.named(PhpTargetRules.RENDERED_METHOD), [PhpParameter.named(PhpIdentifier.named("html"))],
+			PluginPhpTarget.source(plan.location), PhpNullableType(PhpStringType), [
+				PhpIf(PhpNot(PhpFunctionCall("\\is_string", [html])), [PhpReturn(PhpNull)]),
+				PhpReturn(PhpTernary(trusted, html, PhpFunctionCall("\\wp_kses_post", [html])))
+			], null, documentation);
+	}
+
 	/** The PHPDoc type of a rebuilt value: the array shape reflaxe.php declares for a record, a list of them, or a scalar. */
 	public static function docType(response:PluginResponse):PhpDocType {
 		return switch response {
 			case ResponseValue(HookInt) | ResponseIntEnum(_): PhpDocType.integer();
 			case ResponseValue(HookBool): PhpDocType.boolean();
-			case ResponseValue(_) | ResponseStringEnum(_): PhpDocType.string();
+			case ResponseValue(_) | ResponseStringEnum(_) | ResponseRenderedContent: PhpDocType.string();
 			case ResponseList(item): PhpDocType.array(PhpDocType.integer(), docType(item));
 			case ResponseRecord(fields):
 				PhpDocType.shape([
@@ -122,7 +167,8 @@ class PluginLoaderAdapter {
 	static function plainType(response:PluginResponse):String {
 		return switch response {
 			case ResponseList(item): "a list of " + plainType(item);
-			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRecord(_): RestRules.responseSignature(response, false);
+			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent | ResponseRecord(_): RestRules.responseSignature(response,
+					false);
 		};
 	}
 }

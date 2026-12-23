@@ -61,6 +61,15 @@ final class PhpTargetRules {
 	/** The private adapter method that reads the items of a Haxe `Array` that a route answers. */
 	public static inline final ITEMS_METHOD = "haxe_items";
 
+	/** The private adapter method that decides whether markup prints a post's rendered content as it is. */
+	public static inline final RENDERED_METHOD = "rendered_content";
+
+	/** The class of the private runtime that knows what `Posts.renderedContent` made in this request. */
+	public static inline final RENDERED_CLASS = "wordpresshx.api._php.PhpRenderedContent";
+
+	/** The function of `RENDERED_CLASS` that says whether WordPress rendered a text. */
+	public static inline final RENDERED_FUNCTION = "isOwnPage";
+
 	/** The adapter's helper that gives a dynamic block's root element core's block wrapper attributes. */
 	public static inline final BLOCK_WRAPPER_METHOD = "block_wrapper";
 
@@ -71,6 +80,7 @@ final class PhpTargetRules {
 		"enqueueeditorextensions",
 		"editorpostmetasettings",
 		ITEMS_METHOD,
+		RENDERED_METHOD,
 		BLOCK_WRAPPER_METHOD
 	];
 

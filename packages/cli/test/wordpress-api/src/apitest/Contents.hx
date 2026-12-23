@@ -4,6 +4,9 @@ import wordpresshx.api.PostDate;
 import wordpresshx.api.PostOf;
 import wordpresshx.api.PostStatus;
 import wordpresshx.api.Posts;
+#if php
+import wordpresshx.api._php.PhpRenderedContent;
+#end
 
 /**
 	Finds posts by a slug and by a meta value, reads posts without a
@@ -52,7 +55,21 @@ final class Contents {
 				Sys.println("rendered 54 threw: " + error.message);
 			}
 		}
+		#if php
+		ownPages();
+		#end
 	}
+
+	#if php
+	/** Which texts markup may print as they are. The case "rendered 50" rendered the task 50, and the post 7 inside it. */
+	static function ownPages():Void {
+		final post = '<p>text \\ of "7"</p>';
+		final task = 'text \\ of "50"[null|' + post + "|50]";
+		for (text in [post, task, post + "<script>", ""]) {
+			Sys.println("own page " + text + ": " + PhpRenderedContent.isOwnPage(text));
+		}
+	}
+	#end
 
 	/** Also what a block in the content of a post calls (harness.php). */
 	@:keep public static function nested(id:Int):String {

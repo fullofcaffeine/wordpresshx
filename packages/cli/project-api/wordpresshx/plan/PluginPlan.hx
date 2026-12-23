@@ -359,6 +359,14 @@ enum PluginResponse {
 	/** An enum abstract over `Int`, sent as its value: one of `values`, as for `ResponseStringEnum`. */
 	ResponseIntEnum(values:Array<Int>);
 
+	/**
+		A post's rendered content, a `RenderedContent`, only in a loader's result.
+		Markup prints it as it is, so the generated adapter filters each one that
+		`Posts.renderedContent` did not make in the same request
+		(`PluginLoaderAdapter.renderedMethod`). A route answers it as a string.
+	**/
+	ResponseRenderedContent;
+
 	/** An object with these fields, in declaration order; never empty, because PHP would send an empty array as `[]`. */
 	ResponseRecord(fields:Array<PluginResponseField>);
 

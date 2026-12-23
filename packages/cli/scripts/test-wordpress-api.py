@@ -281,6 +281,11 @@ EXPECTED_OUTPUT = [
     # A filter that throws leaves nothing behind: the second time is no post inside itself.
     "rendered 54 threw: a block failed",
     "rendered 54 threw: a block failed",
+    # Markup may print the content of 7, a post with a page of its own, but not that of a task, which has none, or a changed text.
+    'own page <p>text \\ of "7"</p>: true',
+    'own page text \\ of "50"[null|<p>text \\ of "7"</p>|50]: false',
+    'own page <p>text \\ of "7"</p><script>: false',
+    "own page : false",
 ] + [
     # apitest.Writes: Posts.update against the same stand-ins, derived by hand from harness.php and the rules in PostUpdate and
     # PhpTypedWrites. A task prints as updated|id|status|due|done|estimate|pinned.
@@ -485,6 +490,9 @@ def stored(post_id: int, key: str) -> list[object]:
     return ["get_metadata_raw", ["post", post_id, key, True]]
 
 
+TASK_VIEWABLE = ["is_post_type_viewable", ["api_test_task"]]
+
+
 def the_content(post_id: int) -> list[object]:
     return ["apply_filters", ["the_content", f'text \\ of "{post_id}"', post_id]]
 
@@ -570,6 +578,8 @@ EXPECTED_CONTENT_CALLS = [
     ["setup_postdata", [7]],
     the_content(7),
     ["setup_postdata", [50]],
+    ["is_post_type_viewable", ["post"]],
+    TASK_VIEWABLE,
     ["get_post", [52]],
     ["current_user_can", ["read_post", 52]],
     ["get_post", [53]],
@@ -578,6 +588,7 @@ EXPECTED_CONTENT_CALLS = [
     ["post_password_required", [53]],
     ["setup_postdata", [53]],
     the_content(53),
+    TASK_VIEWABLE,
     ["get_post", [57]],
     TASK_TYPE,
     ["post_password_required", [57]],

@@ -139,6 +139,9 @@ extern class Native {
 	/** `is_post_type_hierarchical`: whether posts of the type have a parent. */
 	static function is_post_type_hierarchical(postType:String):Bool;
 
+	/** `is_post_type_viewable`: whether each post of the type has a page of its own on the site. */
+	static function is_post_type_viewable(postType:String):Bool;
+
 	/** `post_type_supports`: whether posts of the type have the feature, such as `thumbnail`. */
 	static function post_type_supports(postType:String, feature:String):Bool;
 
@@ -193,7 +196,7 @@ extern class Native {
 	/** `apply_filters` of a text. */
 	static function apply_filters(hook:String, value:String):NativeValue;
 
-	/** Text that the `the_content` filters gave, the same string: the one place that makes a `RenderedContent`. */
+	/** Text that the `the_content` filters gave, the same string. What makes it safe to print is `PhpRenderedContent`, not this type. */
 	@:native("strval") static function renderedContent(html:String):RenderedContent;
 
 	/** `did_action`: how often the action has run. */
