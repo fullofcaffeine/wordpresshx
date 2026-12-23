@@ -59,6 +59,17 @@ final class WP_Term
 
 final class WP_Error
 {
+    private $code;
+
+    public function __construct($code = '')
+    {
+        $this->code = $code;
+    }
+
+    public function get_error_code()
+    {
+        return $this->code;
+    }
 }
 
 // What each `new WP_Query` finds, in the order the driver runs its queries:
@@ -479,7 +490,7 @@ function wordpresshx_post($id)
         case 58:
             return new WP_Post(58, 'api_test_task', 'publish', 'Fifty-eight', 'fifty-eight');
         default:
-            return null;
+            return 70 <= $id && 80 > $id ? new WP_Post($id, 'api_test_task', 'publish', 'One of ten', 'ten') : null;
     }
 }
 
@@ -583,6 +594,11 @@ function did_action($hook_name)
     return min(1, $calls++);
 }
 
+function sanitize_key($key)
+{
+    return is_scalar($key) ? preg_replace('/[^a-z0-9_\\-]/', '', strtolower($key)) : '';
+}
+
 function sanitize_title($title)
 {
     wordpresshx_record('sanitize_title', array($title));
@@ -620,8 +636,23 @@ function apply_filters($hook_name, $value)
     if (54 === $GLOBALS['post']->ID) {
         throw new RuntimeException('a block failed');
     }
+    if (70 <= $GLOBALS['post']->ID && 80 > $GLOBALS['post']->ID) {
+        // Each of ten posts shows all ten. Without the limit, that is almost a million renderings.
+        if (++$GLOBALS['wordpresshx_renderings'] > 1000) {
+            fwrite(STDERR, "posts that show each other were rendered more than 1000 times\n");
+            exit(3);
+        }
+        return implode(' ', array_map(static fn(int $id): string => 'null' === apitest_nested($id) ? '-' : (string) $id, range(70, 79)));
+    }
     // A filter can return anything.
     return 53 === $GLOBALS['post']->ID ? 5 : '<p>' . $value . '</p>';
+}
+
+$GLOBALS['wordpresshx_renderings'] = 0;
+
+function wordpresshx_renderings(): int
+{
+    return $GLOBALS['wordpresshx_renderings'];
 }
 
 function get_post_type_object($post_type)
@@ -663,8 +694,15 @@ function is_object_in_term($object_id, $taxonomy, $term)
 
 function wordpresshx_save(int $id, array $postarr)
 {
-    if ('refused by the database' === ($postarr['post_title'] ?? '')) {
-        return new WP_Error();
+    $errors = array(
+        'refused by the database' => 'db_insert_error',
+        'refused by a plugin' => 'My Plugin: <script>no</script>',
+        'refused by nobody' => '',
+        // WordPress's own answer for a post without a title, content and excerpt.
+        'empty' => 'empty_content',
+    );
+    if (isset($errors[$postarr['post_title'] ?? ''])) {
+        return new WP_Error($errors[$postarr['post_title']]);
     }
     $post = get_post($id) ?? new WP_Post($id, $postarr['post_type'], 'draft', '', '');
     foreach (array('post_title', 'post_name', 'post_status') as $field) {
@@ -672,6 +710,9 @@ function wordpresshx_save(int $id, array $postarr)
         if (isset($postarr[$field]) && 'pending' !== $postarr[$field]) {
             $post->{$field} = stripslashes($postarr[$field]);
         }
+    }
+    if ('trashed by a plugin' === $post->post_title) {
+        $post->post_status = 'trash';
     }
     $GLOBALS['wordpresshx_posts'][$id] = $post;
     return $id;

@@ -52,6 +52,17 @@ All notable project changes will be recorded here once versioning policy is acce
 
 ### Changed
 
+- **Breaking:** a refused write of `Posts` says why. `Refused` of `PostCreate`,
+  `PostUpdate` and `PostRemoval` has a `PostRefusal`: a missing right, a term
+  slug that does not exist, a post without any text, a site without a trash and
+  others. `Failed` of `PostCreate` and `PostUpdate` has a `PostFailure`, whose
+  `code` is WordPress's code for the error and safe to print. Write
+  `case Refused(_)` instead of `case Refused`, `case Failed(_)` instead of
+  `case Failed`, and `case Failed(post, _)` instead of `case Failed(post)`; the
+  old forms are compile errors that show the new ones. A visitor still gets one answer for a post that is not
+  there and one that they may not change.
+- `Posts.renderedContent` renders at most two posts inside each other. Ten posts
+  that each show all ten took almost a million renderings before.
 - A plugin or theme loads each PHP class of its server HXX when a request first
   uses it, not on every request. A public page without the blocks of the
   example plugin Recipe Cards loads 12 of its PHP files; before, 16.

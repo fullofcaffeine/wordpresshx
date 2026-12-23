@@ -3,7 +3,7 @@
 
 The API lives in project-api/wordpresshx/api/. Its public modules (Posts,
 Post, PostQuery, PostType, PostStatus, SiteInfo, and for the plugin's own
-post types PostOf, PostList, PostListOptions, PostOrderBy, PostCreate, PostUpdate, PostRemoval,
+post types PostOf, PostList, PostListOptions, PostOrderBy, PostCreate, PostUpdate, PostRemoval, PostRefusal,
 SortOrder, Term and Terms) use only Haxe types; the PHP backend is in wordpresshx.api._php,
 compiled only for the PHP target. This script checks, with fixtures in
 test/wordpress-api/:

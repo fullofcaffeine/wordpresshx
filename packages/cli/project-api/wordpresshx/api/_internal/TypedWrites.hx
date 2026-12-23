@@ -3,6 +3,7 @@ package wordpresshx.api._internal;
 import wordpresshx.api.Post;
 import wordpresshx.api.PostCreate;
 import wordpresshx.api.PostOf;
+import wordpresshx.api.PostRefusal;
 import wordpresshx.api.PostRemoval;
 import wordpresshx.api.PostStatus;
 import wordpresshx.api.PostUpdate;
@@ -44,10 +45,18 @@ typedef PostValues = {
 **/
 @:noCompletion
 final class TypedWrites {
+	/**
+		The reason for a post that is not there: a checked write says no more
+		than for one that the user may not change.
+	**/
+	public static function missing(checked:Bool):PostRefusal {
+		return checked ? NotAllowed : NoSuchPost;
+	}
+
 	/** Write `values` to the post of `postType`, and read it again with `meta`. */
 	static function update<T>(post:Null<{final id:Int;}>, postType:String, values:PostValues, meta:Int->T, checked:Bool):PostUpdate<PostOf<T>> {
 		if (post == null || post.id < 1) {
-			return Refused;
+			return Refused(missing(checked));
 		}
 		#if php
 		return wordpresshx.api._php.PhpTypedWrites.update(post.id, postType, values, wordpresshx.api._php.PhpTypedReads.typedPost(meta), checked);
@@ -60,7 +69,7 @@ final class TypedWrites {
 	static function updateCore(post:Null<Post>, values:PostValues, checked:Bool):PostUpdate<Post> {
 		// A record built by hand from decoded JSON can hold a type that no PostType names.
 		if (post == null || post.id < 1 || (post.type != PostType.Post && post.type != PostType.Page)) {
-			return Refused;
+			return Refused(missing(checked));
 		}
 		#if php
 		return wordpresshx.api._php.PhpTypedWrites.update(post.id, post.type.toString(), values, wordpresshx.api._php.PhpTypedReads.corePost, checked);
@@ -90,7 +99,7 @@ final class TypedWrites {
 	/** Move the post of one of `postTypes` to the trash. */
 	static function trash(post:Null<{final id:Int;}>, postTypes:Array<String>, checked:Bool):PostRemoval {
 		if (post == null || post.id < 1) {
-			return Refused;
+			return Refused(missing(checked));
 		}
 		#if php
 		return wordpresshx.api._php.PhpTypedWrites.trash(post.id, postTypes, checked);
@@ -102,7 +111,7 @@ final class TypedWrites {
 	/** Delete the post of one of `postTypes`, past the trash. */
 	static function deletePermanently(post:Null<{final id:Int;}>, postTypes:Array<String>, checked:Bool):PostRemoval {
 		if (post == null || post.id < 1) {
-			return Refused;
+			return Refused(missing(checked));
 		}
 		#if php
 		return wordpresshx.api._php.PhpTypedWrites.deletePermanently(post.id, postTypes, checked);

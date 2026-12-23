@@ -40,15 +40,15 @@ final class TypedWriteMacros {
 
 	/** The functions of `TypedWrites` that a write expands to: the function of `Posts`, and the cases of its result. */
 	static final WRITES:Map<String, {name:String, cases:String}> = {
-		final update = {name: "Posts.update", cases: "`Updated(post)`, `Refused` and `Failed`"};
-		final create = {name: "Posts.create", cases: "`Created(post)`, `Refused` and `Failed(post)`"};
+		final update = {name: "Posts.update", cases: "`Updated(post)`, `Refused(reason)` and `Failed(failure)`"};
+		final create = {name: "Posts.create", cases: "`Created(post)`, `Refused(reason)` and `Failed(post, failure)`"};
 			[
 				"update" => update,
 				"updateCore" => update,
 				"create" => create,
 				"createCore" => create,
-				"trash" => {name: "Posts.trash", cases: "`Removed`, `Refused` and `Failed`"},
-				"deletePermanently" => {name: "Posts.deletePermanently", cases: "`Removed`, `Refused` and `Failed`"}
+				"trash" => {name: "Posts.trash", cases: "`Removed`, `Refused(reason)` and `Failed`"},
+				"deletePermanently" => {name: "Posts.deletePermanently", cases: "`Removed`, `Refused(reason)` and `Failed`"}
 			];
 	};
 

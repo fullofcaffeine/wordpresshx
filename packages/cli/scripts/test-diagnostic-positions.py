@@ -128,6 +128,21 @@ TWICE_MACRO = (
     "}\n"
 )
 CHECK_REFERENCE = "https://github.com/fullofcaffeine/wordpresshx/blob/main/packages/cli/README.md#"
+OLD_REFUSAL = SITE_HEADER.replace("final class", "import wordpresshx.api.Posts;\n\nfinal class").replace("WordPress;\n\nimport", "WordPress;\nimport") + (
+    "\tpublic static final definition = WordPress.plugin();\n"
+    "\n"
+    "\tpublic static function trash(id:Int):Bool {\n"
+    "\t\treturn switch Posts.trash(Posts.get(id)) {\n"
+    "\t\t\tcase Removed: true;\n"
+    "\t\t\tcase Refused | Failed: false;\n"
+    "\t\t}\n"
+    "\t}\n"
+    "}\n"
+)
+OLD_FAILURE = OLD_REFUSAL.replace("Refused | Failed", "Refused(_) | Failed").replace("trash(Posts.get(id))", 'update(Posts.get(id), {title: ""})').replace(
+    "Removed", "Updated(_)"
+)
+OLD_CREATE = OLD_FAILURE.replace("update(Posts.get(id), ", "create(Post, ").replace("Updated", "Created").replace("Failed", "Failed(null)")
 PARSE_ERROR = SITE_HEADER + (
     "\tpublic static final definition = WordPress.plugin();\n"
     "\n"
@@ -405,6 +420,41 @@ class Checks:
 
     def run(self) -> None:
         site = "src/pos/check/Site.hx"
+        # Line 12 is "\t\t\tcase Refused | Failed: false;". Haxe's own error does not say how a refusal is written now.
+        new_form = "Write `Refused(_)` instead of `Refused`, such as `case Refused(_):`, or `Refused(reason)` to read why the write was refused."
+        self.case(
+            "a refusal without its reason",
+            self.plugin,
+            site,
+            OLD_REFUSAL,
+            {"path": site, "origin": "project", "line": 12, "column": 9, "endLine": 12, "endColumn": 16},
+            [
+                f"{site}:12:9: wphx WPHX2002 [{STAGE}]: (reason : wordpresshx.api.PostRefusal) -> wordpresshx.api.PostRemoval should be "
+                "wordpresshx.api.PostRemoval",
+                f"{site}:10:17: Invalid match: Not enough patterns",
+                "  fix: " + new_form,
+            ],
+            expected_remediations=[new_form],
+        )
+        # The same for "\t\t\tcase Refused(_) | Failed: false;", and for "Failed(null)" of a create, which Haxe reports without a type.
+        old_failures = (
+            ("a failure without its cause", OLD_FAILURE, 28, "(failure : wordpresshx.api.PostFailure) -> wordpresshx.api.PostUpdate<wordpresshx.api.Post> should be "
+             "wordpresshx.api.PostUpdate<wordpresshx.api.Post>", "Write `Failed(_)` instead of `Failed`, such as `case Failed(_):`, or `Failed(failure)` to read "
+             "`failure.code`; after `Posts.create`, `Failed(post, failure)`."),
+            ("a new post in part, without the cause", OLD_CREATE, 34, "Not enough arguments", "Fix the reported Haxe source error and rerun the command. After "
+             "`Posts.create`, `Failed` has two values: write `Failed(post, _)` instead of `Failed(post)`, or `Failed(_)`."),
+        )
+        for name, source, end, message, form in old_failures:
+            unmatched = [] if source is OLD_CREATE else [f"{site}:10:17: Invalid match: Not enough patterns"]
+            self.case(
+                name,
+                self.plugin,
+                site,
+                source,
+                {"path": site, "origin": "project", "line": 12, "column": 22, "endLine": 12, "endColumn": end},
+                [f"{site}:12:22: wphx WPHX2002 [{STAGE}]: {message}", *unmatched, "  fix: " + form],
+                expected_remediations=[form],
+            )
         # Line 9 is "\t\treturn Std.parseInt(42);": 42 takes columns 23 and 24.
         self.case(
             "a type error in a project file",

@@ -42,6 +42,25 @@ class CompilerOutput {
 		return StringTools.replace(text, context.bootstrap.root + "/", "");
 	}
 
+	/**
+		What to do about the errors of `text`. `Refused` and `Failed` of
+		`Posts` had no value, or one less, until they got a reason and a
+		failure, and Haxe's own error for the old form does not show the new
+		one: it names two types, or only says "Not enough arguments".
+	**/
+	public static function fix(text:String):String {
+		if (text.indexOf("(reason : wordpresshx.api.PostRefusal) -> ") >= 0) {
+			return "Write `Refused(_)` instead of `Refused`, such as `case Refused(_):`, or `Refused(reason)` to read why the write was refused.";
+		}
+		if (text.indexOf("failure : wordpresshx.api.PostFailure) -> ") >= 0) {
+			return "Write `Failed(_)` instead of `Failed`, such as `case Failed(_):`, or `Failed(failure)` to read `failure.code`; "
+				+ "after `Posts.create`, `Failed(post, failure)`.";
+		}
+		final any = "Fix the reported Haxe source error and rerun the command.";
+		return text.indexOf("Not enough arguments") >= 0 ? any
+			+ " After `Posts.create`, `Failed` has two values: write `Failed(post, _)` instead of `Failed(post)`, or `Failed(_)`." : any;
+	}
+
 	public static function root(path:String, token:String, origin:SourceOrigin):NamedRoot {
 		return MachinePaths.root(path, token, origin);
 	}

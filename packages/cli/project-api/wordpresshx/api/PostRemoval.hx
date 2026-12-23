@@ -6,14 +6,14 @@ enum PostRemoval {
 	Removed;
 
 	/**
-		Nothing was changed: the user may not delete the post, or the post is
-		gone, in the trash already or of another type, or its post type is not
-		registered. For `trash` also when the site has no trash
-		(`EMPTY_TRASH_DAYS` is 0), where WordPress would delete the post for
-		good.
+		Nothing was changed. `reason` says why: the user may not delete the
+		post, or it is gone, in the trash already or of another type
+		(`NotAllowed`; `NoSuchPost` without the check), its post type is not
+		registered (`NotRegistered`), or, for `trash`, the site has no trash
+		(`NoTrash`).
 	**/
-	Refused;
+	Refused(reason:PostRefusal);
 
-	/** The database or another plugin's filter kept the post where it was. For `deletePermanently`, its terms and meta can be gone. */
+	/** The database or another plugin's filter kept the post where it was. For `deletePermanently`, its terms and meta can be gone. WordPress gives no error for either, so there is no `PostFailure`. */
 	Failed;
 }

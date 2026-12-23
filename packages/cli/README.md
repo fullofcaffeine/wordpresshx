@@ -5619,8 +5619,8 @@ public static function open():Array<TaskRow> {
 public static function reschedule(form:Reschedule):ActionResult {
     return switch Posts.update(form.task, {meta: {due: form.due, notify: form.notify}}) {
         case Updated(task): {type: Success, message: '${task.title} is due ${task.meta.due}.'};
-        case Refused: {type: Error, message: 'You may not change ${form.task.title}.'};
-        case Failed: {type: Error, message: '${form.task.title} could not be saved.'};
+        case Refused(_): {type: Error, message: 'You may not change ${form.task.title}.'};
+        case Failed(_): {type: Error, message: '${form.task.title} could not be saved.'};
     };
 }
 
@@ -7424,7 +7424,7 @@ for (item in Posts.listWithoutPermissionCheck(Item, {status: Draft, meta: {impor
     if (!item.meta.imported || item.dateGmt > weekAgo) continue;
     switch Posts.updateWithoutPermissionCheck(item, {status: Publish}) {
         case Updated(_):
-        case Refused | Failed: missed++;
+        case Refused(_) | Failed(_): missed++;
     }
 }
 ```
@@ -7459,7 +7459,7 @@ final text = Posts.storedContent(task);
 if (text != null) {
     switch Posts.update(task, {content: text + "<!-- wp:paragraph --><p>Done.</p><!-- /wp:paragraph -->"}) {
         case Updated(_):
-        case Refused | Failed: missed++;
+        case Refused(_) | Failed(_): missed++;
     }
 }
 ```
@@ -7511,9 +7511,12 @@ public static function render(block:RecipesBlock, recipes:Array<Shown>):ServerMa
   read.
   A plugin that hides text only in the main loop of a page does not hide it here,
   as in core's REST API.
-- **The blocks run each time**, so read it for the posts that you show. In a
-  block that shows posts, inside a post that it shows, the inner read of the same
-  post gives null, so the page ends.
+- **The blocks run each time**, so read it for the posts that you show.
+- **Posts that show each other end.** A block in the content of a post can show the
+  content of other posts. A block in one of those gets null for every post, and a post
+  gets null inside itself. So a cookbook can show its recipes, but not the recipes that a
+  recipe shows. Without this limit, one of ten posts that each show all ten would
+  take almost a million renderings; now it takes ten.
 - **Write the `?? Posts.noContent()`.** The compiler does not ask for it, but a null in
   one record, such as for one post with a password, makes the whole block print
   nothing. `Posts.noContent()` is content that prints nothing.
@@ -7549,23 +7552,23 @@ final added = Posts.create(Task, {
 });
 return switch added {
     case Created(task): {type: Success, message: '${task.title} is task ${task.id}.'};
-    case Refused: {type: Error, message: "You may not add a task."};              // nothing was written
-    case Failed(null): {type: Error, message: "WordPress did not add the task."}; // there is no task
-    case Failed(task): {type: Error, message: '${task.title} was added in part.'}; // there is one
+    case Refused(_): {type: Error, message: "You may not add a task."};              // nothing was written
+    case Failed(null, _): {type: Error, message: "WordPress did not add the task."}; // there is no task
+    case Failed(task, _): {type: Error, message: '${task.title} was added in part.'}; // there is one
 };
 ```
 
 ```haxe
 return switch Posts.update(task, {status: Draft, meta: {done: true}}) {
     case Updated(saved): 'Saved ${saved.title}.';
-    case Refused | Failed: "Not saved.";
+    case Refused(_) | Failed(_): "Not saved.";
 };
 ```
 
 ```haxe
 return switch Posts.trash(task) {   // or Posts.deletePermanently(task), from which there is no way back
     case Removed: "Gone.";
-    case Refused | Failed: "Still there.";
+    case Refused(_) | Failed: "Still there.";
 };
 ```
 
@@ -7608,8 +7611,9 @@ type class with fields, `meta`.
   publish, or there is no user, it drops the post's slug, also one that an
   editor gave it. The answer is `Updated` when the call gave no slug. When code
   without a user gave one, it is `Failed`, and a new post is there without it. A new post without a `status` is a `Draft`.
-- WordPress refuses to save a post without a title, content and excerpt when its
-  type has all three, as `Post` does: that is `Failed`.
+- WordPress stores no post without a title, content and excerpt when its type has
+  all three, as `Post` does: that is `Refused(EmptyPost)`. A `Page` or a task
+  without any text is stored.
 - **Text is stored as given**, with its quotes and backslashes. WordPress
   filters `title` and `content` as in every save: a user without
   `unfiltered_html`, and code without a user, cannot store a script, an
@@ -7621,7 +7625,7 @@ type class with fields, `meta`.
 - **`status`** is a `PostStatus`. `Future` is refused, because the API has no
   date yet and WordPress would publish the post at once. A post that has a
   later date already stays scheduled when it is given `Publish`, and the answer
-  is `Failed`.
+    is `Failed`, with the code `wordpresshx_changed`.
 - **`terms`** sets the terms of one taxonomy, or of several with
   `[{taxonomy: Topic, slugs: [...]}, {taxonomy: Label, slugs: [...]}]`. The post
   has exactly those afterwards, and none with `slugs: []`. The taxonomy must be
@@ -7637,16 +7641,66 @@ WordPress stored, also when WordPress's filter or another plugin changed the
 title. It has no content; `Posts.storedContent(saved)` shows what a filter left of that.
 The post that you passed in keeps its old values.
 
-- **`Refused`** says that nothing was changed. All checks come before the first
+- **`Refused(reason)`** says that nothing was changed, and why
+  ([the reasons](#why-a-write-was-refused)). All checks come before the first
   write, so one refused field stops the others too.
-- **`Failed`** says that the write is not complete: WordPress or the database refused
+- **`Failed(failure)`** says that the write is not complete: WordPress or the database refused
   it, or another plugin stopped it or gave the post another status. WordPress has no transaction: it writes
   the post, then its terms, then its meta, in the order given, up to the first that fails. So
-  `Posts.create` answers `Failed(post)` when the post is there in part, and
-  `Failed(null)` when there is none.
+  `Posts.create` answers `Failed(post, failure)`: `post` is what is there in part, or
+  null when there is none. `failure.code` says [what stopped it](#what-stopped-a-write).
+  `Posts.trash` and `Posts.deletePermanently` answer a bare `Failed`, because
+  WordPress gives no error for them.
 - **A result that nothing uses is a compile error**, so a refusal cannot go
   unseen. It finds a call written as a statement. It does not find a result
   that a variable, a comparison or a list holds and nothing reads.
+
+<a id="why-a-write-was-refused"></a>
+**Why a write was refused.** Write `Refused(_)` when one message is enough. The
+reason tells apart what your code or its input has wrong from a missing right:
+
+```haxe
+return switch Posts.update(task, {terms: {taxonomy: Topic, slugs: [form.topic]}}) {
+    case Updated(_): {type: Success, message: "Saved."};
+        case Refused(NoSuchTerm(slug, _)): {type: Error, message: 'There is no topic "$slug".'};
+    case Refused(_): {type: Error, message: "You may not change this task."};
+    case Failed(failure): {type: Error, message: 'WordPress did not store all of it (${failure.code}).'};
+};
+```
+
+| Reason (`PostRefusal`) | When |
+| --- | --- |
+| `NotAllowed` | the user may not make this write, **or there is no such post**. The two are not told apart, so that a visitor cannot find out which posts exist |
+| `NoSuchPost` | only from a function that ends in `WithoutPermissionCheck`: the post is gone, in the trash or of another type |
+| `NoSuchTerm(slug, taxonomy)` | the taxonomy has no term with this slug, such as a misspelt one. `slug` is the one given as WordPress looked it up (`sanitize_title`), so it holds no HTML. `taxonomy` is the registered name, such as `task_board_topic` |
+| `EmptyPost` | the post would have no title, content and excerpt, and its type has all three |
+| `WrongStatus` | the status is `Future`, or a text that no `PostStatus` names, as decoded JSON can hold |
+| `NoTrash` | `Posts.trash` on a site without a trash |
+| `NotRegistered` | the post type or the taxonomy is not registered yet, because the code runs before `init`, or not for this post type |
+
+The user's rights are asked first, so the other reasons reach only a user who may
+make the write. A `switch` can name every reason, without `_`; it is then a
+compile error when a later version adds one. Nothing is written to the debug log:
+the values can come from a visitor, who could fill it.
+
+<a id="what-stopped-a-write"></a>
+**What stopped a write.** `Failed(_)` is enough for one message. `failure.code` is the
+code of WordPress's own error, such as `db_update_error` when the database refused
+the post, or the one that another plugin's error has. Where WordPress reports nothing:
+
+| `failure.code` | When |
+| --- | --- |
+| `wordpresshx_terms` | the post does not have all the terms |
+| `wordpresshx_meta` | a meta field does not hold the value, or another plugin refused it for this very post |
+| `wordpresshx_changed` | the status or the slug is not the one given: a filter changed it, or `Publish` met a date that is still to come |
+| `wordpresshx_gone` | other code trashed or deleted the post meanwhile |
+| `wordpresshx_unknown` | an error without a code |
+
+The code is safe to print: whatever another plugin wrote into its error, only lowercase
+letters, digits, `_` and `-` are left (`sanitize_key`). It is for a log or for somebody
+who looks after the site, not advice for a visitor, and it can name another plugin. The
+error's message is left out, because it can hold HTML or a query of the database.
+
 
 **What the current user needs.** The capabilities are the ones that the post type
 and the taxonomy name, as in WordPress's REST API:
@@ -7660,34 +7714,42 @@ and the taxonomy name, as in WordPress's REST API:
 | set terms | `assign_terms` of the taxonomy, and `assign_term` for each term |
 | write a meta field | the field's own [`auth`](#post-types-and-post-meta) capability (`edit_post_meta`), for each field given, also when its value stays the same |
 
-The answer is also `Refused` when the post is null, gone, of another type or
+The answer is also `Refused(NotAllowed)` when the post is null, gone, of another type or
 in the trash by now, for an auto-draft and any other status outside
-`PostStatus`, and before `init` registers the post type.
+`PostStatus`. It is `Refused(NotRegistered)` before `init` registers the post type.
 
 **Trash or delete.** `Posts.trash` moves the post to the trash, from where the user
 can restore it. Moving it is a save too, so for a user without `unfiltered_html`, or
 without a user, WordPress filters its content then. On a site whose `EMPTY_TRASH_DAYS` is 0, WordPress would delete it for
-good, so the answer is `Refused`. `Posts.deletePermanently` skips the trash and
+good, so the answer is `Refused(NoTrash)`. `Posts.deletePermanently` skips the trash and
 deletes the post with its meta, comments and revisions. A post that is in the
 trash already is refused by both.
 
 **Code without a user.** In a cron job, a WP-CLI command without `--user`, or
-an activation that WP-CLI runs, there is no user, so the answer is `Refused`.
+an activation that WP-CLI runs, there is no user, so the answer is `Refused(NotAllowed)`.
 Code that decides by itself says so in its name:
 
 ```haxe
 // A cron job that closes the tasks that are past their date
 switch Posts.updateWithoutPermissionCheck(task, {meta: {done: true}}) {
     case Updated(_):
-    case Refused | Failed: missed++;
+    case Refused(_) | Failed(_): missed++;
 }
 ```
 
 `createWithoutPermissionCheck`, `trashWithoutPermissionCheck` and
 `deletePermanentlyWithoutPermissionCheck` are the others. They ask no permission
-at all, so never call them with a post or values that a visitor chose. They
-still check the post's type and status and the terms. A post created without a user has no
+at all; they still check the post's type and status and the terms. A post created without a user has no
 author.
+
+**What a visitor may give them is text.** A message that a visitor sends can become the
+`title`, the `content` or a `meta` field of a new post: WordPress filters the title and
+the content of code without a user, so no script is stored, and a meta field goes through
+its own `sanitize` method, or is plain text that server HXX escapes. The filter keeps
+shortcodes and blocks, which run when the content is shown, so let somebody read a
+visitor's `content` before you publish it, or keep the message in a `meta` field. A visitor must never
+choose the status, the author, the date, the terms, or which post is changed:
+your code decides those.
 
 `Posts.find` and `Posts.list` give code without a user only published posts. To find
 the drafts that an earlier run created, use
@@ -7706,7 +7768,7 @@ public static function number(postId:Int, update:Bool):Void {
     if (task == null) return;
     switch Posts.update(task, {slug: 'task-$postId'}) {
         case Updated(_):
-        case Refused | Failed: // the user may not edit it
+        case Refused(_) | Failed(_): // the user may not edit it
     }
 }
 ```
@@ -7745,13 +7807,12 @@ stand-ins on PHP 7.4 and 8.4), and in WordPress 7.0 by
 `scripts/scaffold/test-plugin-content.py`: each write read back through core's
 REST API, with quotes, backslashes, serialized text, an emoji and markup, from
 users with and without `unfiltered_html`; a write that another plugin stops
-halfway; 15 reasons for a refusal, after which no post, term or meta has changed,
+halfway; 15 writes that are refused, each with its reason, after which no post, term or meta has changed,
 and each of which, on a copy of the plugin without that check, no longer stops
 the write: it goes through, or it stops halfway and answers `Failed`; and an `afterSave` callback that creates one task and changes another,
 which runs once, and again and again on a copy without its guard.
 
-Limits: `Refused` does not say which check
-refused (`wordpresshx-woka`); no author, date, excerpt, parent, featured image or password; no
+Limits: `NotAllowed` does not say which right is missing; no author, date, excerpt, parent, featured image or password; no
 scheduling; no restoring from the trash; no writing of terms themselves, users or
 options; `terms` only by slug, and only of the plugin's own taxonomies, so not
 of WordPress's categories and tags (`wordpresshx-39j3`); no write that puts a meta
