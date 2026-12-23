@@ -124,6 +124,10 @@ argument builds it. The script then checks:
    functions (packages/cli/test/theme/companion), neither naming a PHP
    namespace: with both active, the front page is the one without the plugin,
    and a comment has the plugin's markup (wordpresshx-fg9p).
+6. A theme whose slug, media, is the handle of a stylesheet of WordPress's own
+   (LOUD): its front page loads its own style.css and css/theme.css
+   (wordpresshx-ixso). The same theme calls toUpperCase, and without mbstring
+   it answers with the reason.
 
 Every expected value is written by hand from the theme's source, WordPress
 7.0 behavior, and the twin.
@@ -275,7 +279,7 @@ GATED_PHP = len([name for name in THEME_FILES if name.endswith(".php")]) - 1
 # The theme that the README's "Write a classic theme" commands make, written by hand from the scaffold.
 README_HEADING = "## Write a classic theme"
 README_SLUG = "quiet-notes"
-LOUD = "loud-press"
+LOUD = "media"  # also the handle of a stylesheet that WordPress registers itself
 README_MARKUP = "includes/markup/modules/5_quiet/5_notes/6_markup"
 README_THEME_FILES = [
     "comments.php",
@@ -1369,12 +1373,13 @@ def check_readme_theme(site: Site, cli: list[str], scratch: Path, ids: dict[str,
 
 def check_mbstring(site: Site, cli: list[str], scratch: Path) -> dict[str, object]:
     """A theme whose markup calls toUpperCase runs with mbstring. Without it, a page answers with the reason, an
-    administrator reads it, and the theme stays active with its menus."""
+    administrator reads it, and the theme stays active with its menus. Its slug is a handle of WordPress's own styles,
+    and its style.css loads all the same (wordpresshx-ixso)."""
     folder = scratch / "loud-theme"
     folder.mkdir()
     run([*cli, "new", "theme", LOUD, "--project", str(folder), "--json"])
     project = folder / LOUD
-    footer = project / "src/loud/press/markup/SiteFooter.hx"
+    footer = project / "src/media/markup/SiteFooter.hx"
     source = footer.read_text(encoding="utf-8")
     require(source.count("<p>{site.name}</p>") == 1, "the scaffolded footer changed")
     footer.write_text(source.replace("<p>{site.name}</p>", "<p>{site.name.toUpperCase()}</p>"), encoding="utf-8")
@@ -1385,11 +1390,20 @@ def check_mbstring(site: Site, cli: list[str], scratch: Path) -> dict[str, objec
     require(functions.count(condition) == 1, f"{LOUD}'s functions.php does not check for mbstring:\n{functions}")
     site.inner.copy(project / "dist" / f"{LOUD}.zip", f"/tmp/{LOUD}.zip")
     require(site.php("install", f"/tmp/{LOUD}.zip", "ziparchive")["result"] is True, f"{LOUD} did not install")
-    message = "Loud Press (loud-press) cannot run: it needs the PHP mbstring extension."
+    message = "Media (media) cannot run: it needs the PHP mbstring extension."
     without = ("-d", "disable_functions=mb_convert_case")
     site.php("activate", LOUD)
     status, _, body = site.get("/")
     require(status == 200 and "<p>WORDPRESSHX SDK HARNESS</p>" in body, f"{LOUD} with mbstring answered {status}:\n{body[-800:]}")
+    # Under its bare slug the theme's style.css would not load: WordPress has a stylesheet of the handle "media", and
+    # ignores a second registration of a handle.
+    sheets = re.findall(r"<link rel='stylesheet' id='([^']+)' href='([^'?]+)", body)
+    own = [sheet for sheet in sheets if f"/themes/{LOUD}/" in sheet[1]]
+    folder_url = f"http://{HOST}/wp-content/themes/{LOUD}"
+    require(
+        own == [(f"wphx-{LOUD}-base-css", f"{folder_url}/style.css"), (f"wphx-{LOUD}-theme-css", f"{folder_url}/css/theme.css")],
+        f"the stylesheets of {LOUD}'s front page are {sheets!r}",
+    )
     refused = site.php("requirement", options=without)
     notices = refused.pop("notices")
     require(isinstance(notices, str) and notices.count(message) == 1, f"the admin notices without mbstring are {notices!r}")

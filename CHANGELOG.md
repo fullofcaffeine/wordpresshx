@@ -71,6 +71,10 @@ All notable project changes will be recorded here once versioning policy is acce
   `wphx build` and `wphx check` report `WPHX3402` (no verdict) instead of
   `WPHX3400`, and say first what happened and how to report it. `wphx dev` prints
   it as a warning. A finding of PHPStan comes without the list of all files.
+- `wphx build` accepts a function with a declared result type that ends in a
+  complete `switch` whose cases all return, also inside the last `if` or `try`.
+  Before, it stopped with `WPHX3400` and named generated PHP. The CLI's README
+  names the forms that are still refused.
 - After a save that leaves a plugin's editor script as it was, such as a change
   of server code, `wphx dev` uses the last editor bundle again instead of
   running webpack.
@@ -153,6 +157,18 @@ All notable project changes will be recorded here once versioning policy is acce
   child theme's `remove_action( 'wp_enqueue_scripts', 'Quiet\Press\enqueue' )`, needs
   the new name. To keep the old one, write `namespace: "Quiet\\Press"` in
   `WordPress.theme`, if no active plugin has it.
+- **Breaking:** the handles of a theme's two stylesheets start with `wphx-`, as those of
+  a plugin's scripts do. Before, `style.css` had the bare slug. WordPress has styles of
+  its own called `media`, `forms` or `login`, and ignores a second registration of a
+  name, so a theme with such a slug loaded WordPress's file instead of its own.
+
+  | File of the theme `quiet-press` | Before | After |
+  | --- | --- | --- |
+  | `style.css` | `quiet-press` | `wphx-quiet-press-base` |
+  | the `stylesheet` option's file | `quiet-press-theme` | `wphx-quiet-press-theme` |
+
+  Code of your own that names a handle, such as the dependencies of a child theme's
+  stylesheet, and CSS or scripts that find `#quiet-press-css`, need the new name.
 - `Posts.renderedContent` renders at most two posts inside each other. Ten posts
   that each show all ten took almost a million renderings before.
 - A plugin or theme loads each PHP class of its server HXX when a request first
