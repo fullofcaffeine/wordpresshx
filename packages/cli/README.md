@@ -2776,8 +2776,9 @@ that does not match its declared type at any depth, such as null from a
 handler that does not return `Null<Record>`, answers 500. Every array, the
 handler's own result included, is read through one private adapter method,
 `haxe_items`, which returns the items of an `Array_hx` and null for any other
-value. So a handler that returns null for an `Array<T>`, which Haxe allows
-without null safety, answers 500 from the adapter's own check. The private
+value. So a handler that returns null for an `Array<T>`, where
+[the compiler could not see it](#values-that-can-be-null), answers 500 from the
+adapter's own check. The private
 compile also checks that each handler returns the answer type the plan
 records, so a project macro that rewrites a planned answer fails the
 build. An enum abstract's value must be one of its constants, compared
@@ -4703,8 +4704,8 @@ rebuilds the private runtime's value as plain PHP, field by field and item
 by item, as the REST adapter rebuilds an answer: only the declared fields are
 copied, and every value must be a string, an int in Haxe's 32-bit range, a
 bool, or one of an enum abstract's constants. When a value does not match,
-for example `null` from a loader that returns an `Array` without null
-safety, the block renders nothing (the page prints no intro and still prints
+such as a `null` that [the compiler could not see](#values-that-can-be-null),
+the block renders nothing (the page prints no intro and still prints
 its form), and the adapter reports it through `_doing_it_wrong()`, which
 WordPress shows when `WP_DEBUG` is on. It prints no HTML comment. An
 exception that a loader throws is not caught, as for hook callbacks and
@@ -4747,6 +4748,80 @@ Not yet: a loader cannot read the block's context (such as the current post
 id) or inner blocks, its results are not cached, a block or intro has one
 loader, and a result cannot hold a link (`ValidatedUrl`) or other rich HTML
 than a post's content (`KsesHtml`), which would need run-time checks in the adapter.
+
+### Values that can be null
+
+Many reads give `Null<T>`: `Posts.find`, `Posts.renderedContent`, `Terms.forPost`,
+`Std.parseInt`, a `Map`. Haxe itself lets such a value stand where a `T` is asked for,
+and a null would then reach WordPress: one in one record of a loader left the
+whole block empty, for every visitor, and one in a route's answer gave a 500. So
+`wphx` compiles the code in the source roots of the project with Haxe's
+[null safety](https://haxe.org/manual/cr-null-safety.html), and the place is a compile error:
+
+```text
+src/recipe/box/Items.hx:11:10: wphx WPHX2002 [haxe-typing-and-plan]: Null safety: Cannot access "title" of a nullable value.
+  fix: The value before the dot can be null, as `Posts.find` gives for a post that is not there. Test it first, such as `if (value == null) return ...;`, or say what to use then: `value?.field ?? other`.
+```
+
+```haxe
+final recipe = Posts.find(Recipe, id);
+if (recipe == null) {
+    return null; // a route then answers 404
+}
+return {
+    title: recipe.title,
+    content: Posts.renderedContent(recipe) ?? Posts.noContent()   // null for a password that was not given
+};
+```
+
+The rule is the same for every type and every function of the code in the source roots, not only
+for loaders. Two places are not checked: a project's tests, since a null
+fails there by itself (`wphx test` checks no code for nulls), and the editor package, since `wphx` compiles it apart, to JavaScript,
+where no adapter leaves a whole block out for one null. The compiler of the markup package has checks
+of its own.
+
+**What passes without a word.** Haxe follows a test for null, `if (value == null) return`, a
+`value != null && ...`, `??` and `?.`, for a local variable, a parameter, a field of an object, and an optional
+field of a record (`if (form.note != null) use(form.note)`). An optional parameter
+(`?format:String`) and an optional record field (`final ?note:String`) are `Null<...>`. A loop over a
+`Map`, a class whose constructor sets each field, a static `var` that a hook callback fills
+(`static var latest:Null<String> = null;`), and a local variable that each branch sets need nothing.
+
+**Correct code that Haxe refuses.** Haxe does not follow every test:
+
+| Refused | Write |
+| --- | --- |
+| `case null: ""; case text: text;` | `if (text == null) return "";` before the `switch`, or `text ?? ""` |
+| `a + b` of two texts, after `if (a == null \|\| b == null) return "";` | `'$a$b'` |
+| `map.exists(key) ? map[key] : 0` | `map[key] ?? 0` |
+| `final found = post != null;` and then `found ? post.title : ""` | the test itself: `post != null ? post.title : ""` |
+| `posts.filter(post -> post != null)`, still an array of `Null<...>` | `[for (post in posts) if (post != null) post]` |
+| `while (names.length > 0) use(names.pop());` | `final name = names.pop(); if (name == null) break;` in the loop |
+| `static var counter:Int;` | `static var counter = 0;` |
+| a constructor that calls a method and then sets a field | set every field first |
+
+`@:nullSafety(Off)` before a function or a class turns the check off there. It hides every
+null in it, also one that you did not think of, so keep it to one small function:
+
+```haxe
+/** The table has a row for each status. */
+@:nullSafety(Off) static function label(status:PostStatus):String {
+    return labels[status];
+}
+```
+
+**Nulls without an error.** Some nulls pass the check, and then the block is empty and
+the adapter reports it when `WP_DEBUG` is on, or the null goes into a text:
+
+- **A null in a text.** `"text" + value` and `'$value'` write the word `null`:
+  `Posts.storedContent(task) + "<p>Done.</p>"` writes `null<p>Done.</p>` into the post when the
+  user may not edit it. Test the value first.
+- An item after the end of an array, such as `posts[9]`.
+- `Sys.getEnv("NAME")` and `haxe.Json.parse(text)`, whose types do not say `Null`, and a
+  value from PHP through an extern of your own that does not say it.
+
+Checked by `scripts/test-diagnostic-positions.py` (the errors, their fixes, and that the code of
+this section compiles) and `scripts/test-warm-server.py` (the same errors in `wphx dev`).
 
 ## Server HXX in the markup package
 
@@ -7347,7 +7422,7 @@ the time of its last save.)
 | --- | --- |
 | show it to a visitor | `post.date.formatDate()` and `post.date.formatTime()`: the date and time format of the site's settings, its time zone and its language; `formatDate("j F Y")` for a [format](https://www.php.net/manual/en/datetime.format.php) of your own |
 | fill a `datetime-local` field | `value={post.date.siteText()}`, such as `2027-01-05T09:00` on the site's clock |
-| read that field back | `date: PostDate.site(form.when)` |
+| read that field back | `date: PostDate.site(form.when)`, and `date: form.when == null ? null : PostDate.site(form.when)` for a field that a request may leave out |
 | compare with now | `post.date.isFuture()`, or `post.date < PostDate.at(Date.now())` |
 | sort | `posts.sort((a, b) -> a.date.compare(b.date))`, the earliest first and posts without a date last |
 | give another post the same date | `Posts.create(Post, {title: "Part 2", date: post.date})` |
@@ -7380,7 +7455,7 @@ the time of its last save.)
 - **A form that nobody changed** sends the text of `siteText()`, and `PostDate.site`
   reads the same moment from it. It has seconds when the date has some. The empty
   text of a draft without a date is `Refused(InvalidDate)`: write
-  `PostDate.site(form.when == "" ? null : form.when)` where an empty field means no change.
+  `form.when == "" ? null : PostDate.site(form.when)` where an empty field means no change.
 - **After a change of the site's time zone** `formatDate()` shows an older post on the new
   clock. WordPress's `get_the_date()` in a theme shows the local date that was stored with
   the post.
@@ -7595,9 +7670,11 @@ public static function render(block:RecipesBlock, recipes:Array<Shown>):ServerMa
   gets null inside itself. So a cookbook can show its recipes, but not the recipes that a
   recipe shows. Without this limit, one of ten posts that each show all ten would
   take almost a million renderings; now it takes ten.
-- **Write the `?? Posts.noContent()`.** The compiler does not ask for it, but a null in
-  one record, such as for one post with a password, makes the whole block print
-  nothing. `Posts.noContent()` is content that prints nothing.
+- **Say what to show without the content**, as for every
+  [value that can be null](#values-that-can-be-null). `Posts.renderedContent(recipe)`
+  alone in the record is a compile error, and the message shows the
+  `?? Posts.noContent()`, which is content that prints nothing. The post then shows with
+  its title only. To leave the post out instead, test for null and do not add its record.
 
 Checked in WordPress 7.0 by `scripts/scaffold/plugin-content-reads.py`, a part of
 `test-plugin-content.py`: the import above, run twice and again after an editor
@@ -7731,7 +7808,7 @@ return switch Posts.create(Post, {
   an empty text. A null text gives a null date, which leaves the date
   of the post as it is. A browser sends an empty text for a field that the user left empty
   or cleared, and only your code knows which it means: write
-  `PostDate.site(form.when == "" ? null : form.when)` where empty is "no change". WordPress sets
+  `form.when == "" ? null : PostDate.site(form.when)` where empty is "no change". WordPress sets
   PHP's time zone to UTC, so `Date.fromString` reads UTC too. A bare `String` is a
   compile error. **The date and the
   status must agree**, since WordPress publishes a `Future` post whose date has

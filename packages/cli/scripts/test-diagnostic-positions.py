@@ -149,6 +149,154 @@ DATE_TEXT = OLD_REFUSAL[: OLD_REFUSAL.index("\tpublic static function trash")] +
     "\t}\n"
     "}\n"
 )
+NULLS = """package pos.check;
+
+import wordpresshx.api.Post;
+import wordpresshx.api.Posts;
+import wordpresshx.api.RenderedContent;
+
+final class Nulls {
+	static var counter:Int;
+
+	final name:String;
+
+	public function new() {
+		show();
+		name = "";
+	}
+
+	function show():Void {}
+
+	static function field(id:Int):String {
+		return Posts.find(Post, id).title;
+	}
+
+	static function text(id:Int):String {
+		return Posts.storedContent(Posts.find(Post, id));
+	}
+
+	static function record(id:Int):{final id:Int; final content:RenderedContent;} {
+		return {id: id, content: Posts.renderedContent(Posts.find(Post, id))};
+	}
+
+	static function other(post:Post, day:Null<String>):{final content:Null<RenderedContent>; final day:String;} {
+		return {content: Posts.renderedContent(post), day: day};
+	}
+
+	static function joined(first:Null<String>, second:Null<String>):String {
+		if (first == null || second == null) return "";
+		return first + second;
+	}
+
+	static function cases(value:Null<String>):String {
+		return switch value {
+			case null: "";
+			case given: given;
+		}
+	}
+}
+"""
+# What the README says to write instead, and code that needs nothing.
+NULLS_HANDLED = """package pos.check;
+
+import wordpresshx.api.Post;
+import wordpresshx.api.PostDate;
+import wordpresshx.api.PostStatus;
+import wordpresshx.api.Posts;
+
+typedef Form = {
+	final title:String;
+	final ?note:String;
+	final ?when:String;
+}
+
+final class Fine {
+	static var latest:Null<String> = null;
+	static var counter = 0;
+	static final labels:Map<PostStatus, String> = [Draft => "Draft"];
+
+	public var last:Null<String> = null;
+
+	final name:String;
+	final sizes:Map<String, Int>;
+
+	public function new(name:String, ?start:Int) {
+		this.name = name;
+		sizes = [];
+		add(name, start ?? 0);
+	}
+
+	public function add(key:String, by:Int):Void {
+		sizes[key] = (sizes[key] ?? 0) + by;
+	}
+
+	public function shown():String {
+		return if (last != null) last else name;
+	}
+
+	public static function saved(id:Int):Void {
+		counter++;
+		latest = 'post $id';
+	}
+
+	static function newest():String {
+		final text = latest;
+		return text == null ? "" : text;
+	}
+
+	static function rows(sizes:Map<String, Int>):Array<String> {
+		return [for (name => size in sizes) if (size > 0) '$name: $size'];
+	}
+
+	static function word(value:Null<String>):String {
+		return switch value {
+			case null: "none";
+			case "a": "first";
+			case _: "other";
+		}
+	}
+
+	static function found(id:Int):Null<{final title:String;}> {
+		final post = Posts.find(Post, id);
+		if (post == null) {
+			return null;
+		}
+		return {title: post.title};
+	}
+
+	static function note(form:Form, ?format:String):String {
+		if (form.note != null) {
+			return form.note;
+		}
+		return form.title + (format ?? "");
+	}
+
+	static function when(form:Form):Null<PostDate> {
+		return form.when == null ? null : PostDate.site(form.when);
+	}
+
+	static function joined(first:Null<String>, second:Null<String>):String {
+		if (first == null || second == null) return "";
+		return '$first$second';
+	}
+
+	static function there(posts:Array<Null<Post>>):Array<Post> {
+		return [for (post in posts) if (post != null) post];
+	}
+
+	static function each(names:Array<String>):Void {
+		while (names.length > 0) {
+			final name = names.pop();
+			if (name == null) break;
+			saved(name.length);
+		}
+	}
+
+	@:nullSafety(Off) static function label(status:PostStatus):String {
+		return labels[status];
+	}
+}
+"""
 PARSE_ERROR = SITE_HEADER + (
     "\tpublic static final definition = WordPress.plugin();\n"
     "\n"
@@ -498,6 +646,47 @@ class Checks:
                 [f"{site}:11:{start}: wphx WPHX2002 [{STAGE}]: {message}", "  fix: " + form],
                 expected_remediations=[form],
             )
+        # Haxe takes a value that can be null where the type has none; the typing compile does not (`requireNullSafety`). A null in
+        # a loader's record would print an empty block, and one in a route's answer a 500. One compile of a module with a null of
+        # each kind, each with its own fix, beside one with the forms that the README gives, which has no error.
+        nulls = "src/pos/check/Nulls.hx"
+        content = "content : wordpresshx.api.RenderedContent"
+        maybe = "content : Null<wordpresshx.api.RenderedContent>"
+        found = (
+            ("8:2", 'Field "counter" is not nullable thus should have an initial value.',
+             "Give the field a value where it is declared, such as `static var counter = 0;`, or make its type `Null<...>`."),
+            ("13:3", "Cannot call method show until all instance fields are initialized.",
+             "Set every field in the constructor first, and call methods or pass `this` on after that."),
+            ("20:10", 'Cannot access "title" of a nullable value.',
+             "The value before the dot can be null, as `Posts.find` gives for a post that is not there. Test it first, such as "
+             "`if (value == null) return ...;`, or say what to use then: `value?.field ?? other`."),
+            ("24:3", "Cannot return nullable value of Null<String> as String",
+             "This value can be null. Test it first, such as `if (value == null) return ...;`, or say what to use then: `value ?? other`."),
+            ("28:3", f"Cannot return nullable value of {{ id : Int, {maybe} }} as {{ id : Int, {content} }}",
+             "`Posts.renderedContent` is null for a post that this visitor may not see, such as one with a password. Write "
+             "`Posts.renderedContent(post) ?? Posts.noContent()` to show the post without its content, or leave the post out."),
+            ("32:3", f"Cannot return nullable value of {{ day : Null<String>, {maybe} }} as {{ day : String, {maybe} }}",
+             "Haxe marks the whole record, but only `day` can be null: say what to use then, such as `day: value ?? other`, or test the value first."),
+            ("37:10", "Cannot concatenate two nullable values.",
+             "Both values can be null. When a test before this line leaves out both, Haxe does not follow it here: write a text with the "
+             "two in it, such as `'$first$second'`. Otherwise say what to use for each: `(first ?? \"\") + (second ?? \"\")`."),
+            ("41", "Cannot return nullable value of String as String",
+             "A part of this value can be null. After `case null` in a `switch`, Haxe does not know that the other cases have a value: test "
+             "with `if (value == null) return ...;` before it. For `map[key]`, say what to use then: `map[key] ?? other`."),
+        )  # fmt: skip
+        self.case(
+            "values that can be null",
+            self.plugin,
+            nulls,
+            NULLS,
+            {"path": nulls, "origin": "project", "line": 8, "column": 2, "endLine": 8, "endColumn": 25},
+            [
+                f"{nulls}:{at}: " + (f"wphx WPHX2002 [{STAGE}]: " if index == 0 else "") + "Null safety: " + message
+                for index, (at, message, _form) in enumerate(found)
+            ] + ["  fix: " + form for _at, _message, form in found],
+            expected_remediations=[form for _at, _message, form in found],
+            extra_files={"src/pos/check/Fine.hx": NULLS_HANDLED},
+        )
         # `Posts.list` counts nothing, so a use of its total does not compile; line 11 is "\t\treturn Posts.list(Post).total;".
         list_form = (
             "An array of posts, as `Posts.list` gives it, holds the posts themselves: remove `.posts`. `Posts.listWithTotal` counts all "

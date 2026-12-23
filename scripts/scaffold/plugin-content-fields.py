@@ -123,8 +123,10 @@ final class Notices {
 
 	/** `now` and `soon` are this moment and an hour later. */
 	static function date(body:Change):Null<PostDate> {
+		if (body.date == null) {
+			return null;
+		}
 		return switch body.date {
-			case null: null;
 			case "now": PostDate.at(Date.now());
 			case "soon": PostDate.at(DateTools.delta(Date.now(), DateTools.hours(1)));
 			case text if (body.zone == "utc"): PostDate.gmt(text);
@@ -249,13 +251,16 @@ typedef Dated = {
 /** Reads the date of a notice, and writes it back without a change, as a plugin that edits something else does. */
 final class Dates {
 	/** `same` writes the date as it is, `form` as a `datetime-local` field sends it, and `copy` to the notice `to`. */
-	public static function keep(id:Int, body:Keep):Dated {
+	public static function keep(id:Int, body:Keep):Null<Dated> {
 		final notice = Posts.findWithoutPermissionCheck(Notice, id);
+		if (notice == null) {
+			return null;
+		}
 		final field = notice.date.siteText();
 		final written = switch body.act {
 			case "same": Posts.updateWithoutPermissionCheck(notice, {title: notice.title, date: notice.date});
 			case "form": Posts.updateWithoutPermissionCheck(notice, {title: notice.title, date: PostDate.site(field)});
-			case "copy": Posts.updateWithoutPermissionCheck(Posts.findWithoutPermissionCheck(Notice, body.to), {date: notice.date});
+			case "copy": Posts.updateWithoutPermissionCheck(Posts.findWithoutPermissionCheck(Notice, body.to ?? 0), {date: notice.date});
 			case _: Updated(notice);
 		};
 		return {

@@ -21,6 +21,17 @@ class CompilerOutput {
 	/** The error of an array of posts, as `Posts.list` gives it, that is used as a `PostList`. */
 	static final LIST_FIELD = ~/Array<wordpresshx\.api\.Post(Of<[^\n]*>)?> (has no field (posts|total|pages)\b|should be wordpresshx\.api\.PostList)/;
 
+	/** How Haxe starts each error of its null safety check, which `WordPress.requireNullSafety` turns on. */
+	static inline final NULL_SAFETY = " : Null safety: ";
+
+	/** An error of that check that names the two types, which are the same when only Haxe's reading of the code makes the value nullable. */
+	static final NULL_TYPES = ~/nullable value of (.+) as (.+)$/;
+
+	static inline final NULL_FIX = "This value can be null. Test it first, such as `if (value == null) return ...;`, or say what to use then: `value ?? other`.";
+
+	static inline final NULL_CONTENT_FIX = "`Posts.renderedContent` is null for a post that this visitor may not see, such as one with a password. "
+		+ "Write `Posts.renderedContent(post) ?? Posts.noContent()` to show the post without its content, or leave the post out.";
+
 	public static function paths(context:ProjectContext, roots:Array<NamedRoot>):MachinePaths {
 		return new MachinePaths(context.bootstrap.root, context.bootstrap.stateRoot, roots);
 	}
@@ -88,6 +99,81 @@ class CompilerOutput {
 		final any = "Fix the reported Haxe source error and rerun the command.";
 		return text.indexOf("Not enough arguments") >= 0 ? any
 			+ " After `Posts.create`, `Failed` has two values: write `Failed(post, _)` instead of `Failed(post)`, or `Failed(_)`." : any;
+	}
+
+	/** What to do about each error of `text`: one fix for each kind of null that Haxe found, or `fix`. */
+	public static function fixes(text:String):Array<String> {
+		final fixes = [];
+		for (line in text.split("\n")) {
+			final at = line.indexOf(NULL_SAFETY);
+			if (at >= 0) {
+				final found = nullFix(StringTools.trim(line.substr(at + NULL_SAFETY.length)));
+				if (!fixes.contains(found)) {
+					fixes.push(found);
+				}
+			}
+		}
+		return fixes.length == 0 ? [fix(text)] : fixes;
+	}
+
+	/**
+		What to do about one error of Haxe's null safety check. Some name a
+		value that cannot be null there, since Haxe does not follow every
+		test, and the message alone does not say what to write instead.
+	**/
+	static function nullFix(message:String):String {
+		if (StringTools.startsWith(message, "Cannot concatenate two nullable values")) {
+			return "Both values can be null. When a test before this line leaves out both, Haxe does not follow it here: "
+				+ "write a text with the two in it, such as `'$first$second'`. Otherwise say what to use for each: `(first ?? \"\") + (second ?? \"\")`.";
+		}
+		if (message.indexOf("should have an initial value or should be initialized in constructor") >= 0) {
+			return "Give the field a value where it is declared or in the constructor, or make its type `Null<...>`.";
+		}
+		if (message.indexOf("should have an initial value") >= 0) {
+			return "Give the field a value where it is declared, such as `static var counter = 0;`, or make its type `Null<...>`.";
+		}
+		if (message.indexOf("until all instance fields are initialized") >= 0) {
+			return "Set every field in the constructor first, and call methods or pass `this` on after that.";
+		}
+		if (StringTools.startsWith(message, "Cannot access \"")) {
+			return "The value before the dot can be null, as `Posts.find` gives for a post that is not there. Test it first, such as "
+				+ "`if (value == null) return ...;`, or say what to use then: `value?.field ?? other`.";
+		}
+		if (NULL_TYPES.match(message)) {
+			final given = NULL_TYPES.matched(1);
+			final wanted = NULL_TYPES.matched(2);
+			if (given == wanted) {
+				return "A part of this value can be null. After `case null` in a `switch`, Haxe does not know that the other cases have a value: "
+					+ "test with `if (value == null) return ...;` before it. For `map[key]`, say what to use then: `map[key] ?? other`.";
+			}
+			if (StringTools.startsWith(given, "{")) {
+				final fields = nullFields(given, wanted);
+				if (fields.length > 0) {
+					return fields.length == 1
+						&& fields[0].type == "wordpresshx.api.RenderedContent" ? NULL_CONTENT_FIX : "Haxe marks the whole record, but only " +
+							[for (field in fields) '`${field.name}`'].join(" and ") + " can be null: say what to use then, such as `" + fields[0].name +
+							": value ?? other`, or test the value first.";
+				}
+			}
+			if (given == "Null<wordpresshx.api.RenderedContent>") {
+				return NULL_CONTENT_FIX;
+			}
+		}
+		return NULL_FIX;
+	}
+
+	/** The fields that `given`, a record as Haxe writes its type, may have as null and `wanted` may not. */
+	static function nullFields(given:String, wanted:String):Array<{name:String, type:String}> {
+		final field = ~/(\w+) : Null<([^ ]+)>/;
+		final fields = [];
+		var rest = given;
+		while (field.match(rest)) {
+			if (wanted.indexOf(" " + field.matched(1) + " : Null<") < 0) {
+				fields.push({name: field.matched(1), type: field.matched(2)});
+			}
+			rest = field.matchedRight();
+		}
+		return fields;
 	}
 
 	public static function root(path:String, token:String, origin:SourceOrigin):NamedRoot {

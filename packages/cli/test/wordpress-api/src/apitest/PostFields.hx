@@ -84,7 +84,10 @@ final class PostFields {
 			featuredImage: null
 		}));
 
-		updated("a date of a null text", Posts.update(task(54), {title: "Same date", date: PostDate.site(null)}));
+		updated("a date of a null text", Posts.update(task(54), {title: "Same date", date: null}));
+		// A null that no type shows is no date, and never publishes a post.
+		final hidden = PostDate.site(null);
+		updated("a hidden null", Posts.updateWithoutPermissionCheck(task(54), {status: hidden.isFuture() ? Future : Publish, date: hidden}));
 		// The rights come before what the stored date of the post says.
 		may("edit_post:54 publish_post:54");
 		updated("a draft dated ahead", Posts.updateWithoutPermissionCheck(task(54), {status: Draft, date: PostDate.gmt("2999-01-05 09:00")}));
@@ -165,8 +168,9 @@ final class PostFields {
 			Sys.println('$ahead seconds ahead is future: ' + PostDate.at(Date.fromTime(Date.now().getTime() + ahead * second)).isFuture());
 		}
 		Sys.println("no date is future: " + PostDate.gmt("9999").isFuture());
-		final nothing = PostDate.site(null);
+		final nothing:Null<PostDate> = null;
 		Sys.println("null is future: " + (try Std.string(nothing.isFuture()) catch (error:haxe.Exception) error.message));
+		shown("a hidden null", PostDate.gmt(null));
 
 		// A date is before, after or the same as another; no date is none of these, and comes last in a sort.
 		final early = PostDate.gmt("2027-01-05T14:59:59");

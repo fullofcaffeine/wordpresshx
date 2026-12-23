@@ -250,8 +250,8 @@ final class Todos {
 \t\treturn [show(1), show(2)];
 \t}
 
-\t/** Haxe without null safety lets an Array<Todo> be null; the route answers 500. */
-\tpublic static function none():Array<Todo> {
+\t/** A null that the compiler was told not to see, as one from an extern could be. The route answers 500. */
+\t@:nullSafety(Off) public static function none():Array<Todo> {
 \t\treturn null;
 \t}
 

@@ -112,6 +112,21 @@ All notable project changes will be recorded here once versioning policy is acce
   no cron job ran, is `Refused(DatePassed)`. Before, WordPress published the post and the
   answer was `Updated`. In the same way, `{status: Publish}` for a published post whose date is
   still to come is `Refused(DateAhead)`; before, WordPress took the post off the site.
+- **Breaking:** a value that can be null, in a place that takes none, is a compile error in
+  the source roots of a project: `wphx` turns on Haxe's null safety there. Before, one post with a
+  password, or one missing value of any other type, in one record of a loader left the whole
+  block empty for every visitor, without a message unless `WP_DEBUG` was on. Write what to use then:
+
+  | Before | After |
+  | --- | --- |
+  | `return {title: Posts.find(Post, id).title}` | `final post = Posts.find(Post, id); if (post == null) return null;` and then `post.title` |
+  | `content: Posts.renderedContent(post)` | `content: Posts.renderedContent(post) ?? Posts.noContent()` |
+
+  `@:nullSafety(Off)` before a class or a function turns the check off there. The README of the CLI
+  lists the correct code that Haxe refuses, and the nulls that it does not find.
+- **Breaking:** `PostDate.site` and `PostDate.gmt` take a `String` and give a `PostDate`, and no longer
+  give null for null. For a text that can be null, write what null means:
+  `date: form.when == null ? null : PostDate.site(form.when)` leaves the date as it is.
 - **Breaking:** the default PHP namespace of a theme ends with `_Theme`: the theme
   `quiet-press` has `Quiet\Press_Theme`; before, `Quiet\Press`. A plugin of the same
   slug keeps `Quiet\Press`. With both active, the theme ran the plugin's version of
