@@ -17,6 +17,7 @@ final class Contents {
 		final nothing:Null<Int> = null;
 		found("by no estimate", Posts.findWithoutPermissionCheck(Task, {meta: {estimate: nothing}}));
 		found("by an empty due", Posts.findWithoutPermissionCheck(Task, {meta: {due: "  "}}));
+		found("by the default due", Posts.findWithoutPermissionCheck(Task, {meta: {due: " soon "}}));
 		found("by an empty slug", Posts.find(Task, {slug: " "}));
 		found("by slug", Posts.find(Task, {slug: "Hidden"}));
 		found("by slug, unchecked", Posts.findWithoutPermissionCheck(Task, {slug: "Hidden"}));

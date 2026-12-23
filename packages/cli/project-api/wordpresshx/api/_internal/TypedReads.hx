@@ -48,10 +48,14 @@ typedef MetaMatch = {
 	final orMissing:Bool;
 }
 
-/** What `Posts.find` finds a post by in place of its ID: a slug, or a post meta value. A null value finds nothing. */
+/**
+	What `Posts.find` finds a post by in place of its ID: a slug, or a post
+	meta value, with the default of its field. A null value finds nothing.
+**/
 typedef PostKey = {
 	final slug:Null<String>;
 	final meta:Null<MetaMatch>;
+	final fallback:Null<String>;
 }
 
 /**

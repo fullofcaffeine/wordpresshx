@@ -167,6 +167,7 @@ final class TypedReadMacros {
 		}
 		final slug = fields[0].field == "slug" ? macro @:pos(value.pos) ($value : Null<String>) : macro null;
 		final meta = fields[0].field == "meta" ? metaFilter(name, value, type) : macro null;
+		final fallback:Null<String> = fields[0].field == "meta" ? storedFallback(value, type) : null;
 		final call = switch type {
 			case CoreType(coreName):
 				final coreType = coreConstant(coreName);
@@ -178,8 +179,22 @@ final class TypedReadMacros {
 				macro @:privateAccess wordpresshx.api._internal.TypedReads.findBy(wphxReadKey, $v{typeName}, $reader, $v{checked});
 		};
 		return macro @:pos(at) {
-			final wphxReadKey:wordpresshx.api._internal.TypedReads.PostKey = {slug: $slug, meta: $meta};
+			final wphxReadKey:wordpresshx.api._internal.TypedReads.PostKey = {slug: $slug, meta: $meta, fallback: $v{fallback}};
 			$call;
+		};
+	}
+
+	/** The default of the one field that `filter` names, as WordPress stores it. */
+	static function storedFallback(filter:Expr, type:ReadType):Null<String> {
+		return switch [WordPress.unwrapped(filter).expr, type] {
+			case [EObjectDecl([{field: name}]), PluginType(_, _, _, meta)] if (meta != null):
+				final field = Lambda.find(meta, known -> known.field == name);
+				field == null ? null : switch field.kind {
+					case StringMeta(fallback): fallback;
+					case IntMeta(fallback): Std.string(fallback);
+					case BoolMeta(fallback): fallback ? "1" : "0";
+				};
+			case _: null;
 		};
 	}
 

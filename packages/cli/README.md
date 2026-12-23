@@ -7329,8 +7329,9 @@ foreach ( $rows as $row ) {
 - **A null or empty value finds nothing**, and so does the field's default,
   such as `0` for `number = 0`, which every post without a value reads. So a row
   without a number changes no other row's post, but it makes a new one in each
-  run: skip such a row. Skip also what a `sanitize` method turns into a text of
-  its own, such as `"none"`: all those rows would share one post.
+  run: skip such a row. When the default can be a real number of a row, choose
+  another one, such as `number = -1`. Skip also what a `sanitize` method turns into a
+  text that is not the default, such as `"none"`: all those rows would share one post.
 - **Give the key field an `auth`**, as in
   `PostTypes.of(Item, {auth: {number: ManageOptions}})`. Everyone who may edit a
   post may write a field without one. A contributor could then give a draft of
@@ -7347,7 +7348,8 @@ foreach ( $rows as $row ) {
 - **`Posts.listWithoutPermissionCheck(Item, {status: Draft})`** is `Posts.list`
   for the same kind of code, such as the cron job below. The `status` must be written, and is not a literal null (`WPHX7062`).
   It leaves out a post of another status, whatever another plugin did to the query;
-  check a `meta` or `term` filter again in the loop before you delete. When the loop changes
+  check a `meta` filter again in the loop before you change or delete a post. The posts left
+  out still count in `total`. When the loop changes
   the status or deletes the posts, read page 1 again, not page 2. A `search`
   leaves out posts with a password, as WordPress does without a user.
 - **The import runs from an action** that you declare with `Hook.declareAction` and
@@ -7359,14 +7361,19 @@ foreach ( $rows as $row ) {
   right. The SQL filters with which another plugin hides posts from the current
   user or language do not run for the unchecked reads; `pre_get_posts` does.
 
-This cron job publishes the drafts that waited a week. It asks for the oldest first,
-since a list has at most 100 posts, and leaves the rest to its next run. A loop
-until no draft is left would not end when one of them stays a draft:
+This cron job publishes the imported drafts that nobody changed for a week. `Draft`
+alone would give everybody's drafts, also the unfinished text of a contributor who
+may not publish. So the import marks its posts with a field of `Item`,
+`imported = false`, that has an `auth` too. WordPress gives a draft a new date at each
+save, so an import that runs each day must leave a row alone that did not change.
+The job asks for the oldest first, since a list has at most 100 posts, and leaves the
+rest to its next run. A loop until no draft is left would not end when one of them
+stays a draft:
 
 ```haxe
 final weekAgo = DateTools.format(DateTools.delta(Date.now(), -7 * 24 * 3600 * 1000.0), "%Y-%m-%dT%H:%M:%S");
-for (item in Posts.listWithoutPermissionCheck(Item, {status: Draft, perPage: 100, orderBy: Date, order: Asc}).posts) {
-    if (item.dateGmt > weekAgo) break;
+for (item in Posts.listWithoutPermissionCheck(Item, {status: Draft, meta: {imported: true}, perPage: 100, order: Asc}).posts) {
+    if (!item.meta.imported || item.dateGmt > weekAgo) continue;
     switch Posts.updateWithoutPermissionCheck(item, {status: Publish}) {
         case Updated(_):
         case Refused | Failed: missed++;

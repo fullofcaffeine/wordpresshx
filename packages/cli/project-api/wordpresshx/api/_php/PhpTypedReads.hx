@@ -136,8 +136,14 @@ final class PhpTypedReads {
 				}
 			}
 		}
-		// A post without a value reads as the field's default, so a default tells no post from another: it is no key either.
-		if (slug == "" && (meta == null || meta.orMissing || values.length == 0 || (values.length == 1 && values[0] == ""))) {
+		// A post without a value reads as the field's default, so a default tells no post from another: it is no key either,
+		// also when the sanitize callback made it of another value.
+		if (slug == ""
+			&& (meta == null
+				|| meta.orMissing
+				|| values.length == 0
+				|| (values.length == 1 && values[0] == "")
+				|| (key.fallback != null && values.contains(key.fallback)))) {
 			return null;
 		}
 		final args = new NativeAssocArray<QueryArg>();

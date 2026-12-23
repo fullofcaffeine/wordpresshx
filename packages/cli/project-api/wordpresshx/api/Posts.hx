@@ -208,7 +208,9 @@ final class Posts {
 		`status` must be written here, so that nobody gets drafts by leaving
 		something out; a value that is null when the code runs reads
 		`Publish`. The other options are those of `list`. A post of another
-		status is left out, whatever another plugin did to the query. The SQL
+		status is left out, whatever another plugin did to the query, but
+		counts in `total`. A status is no owner: `Draft` gives everybody's
+		drafts, also the unfinished text of a contributor. The SQL
 		filters of other plugins do not run, as for `query`. The newest posts
 		come first; `order: Asc` gives the oldest. When the loop changes the
 		status or deletes the posts, read page 1 again instead of page 2.

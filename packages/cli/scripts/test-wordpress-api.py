@@ -220,6 +220,8 @@ EXPECTED_OUTPUT = [
     # - null, and text that is empty once WordPress sanitized it, find nothing, without a query.
     "by no estimate: null",
     "by an empty due: null",
+    # - the field's default, once WordPress sanitized the value, is no key either.
+    "by the default due: null",
     "by an empty slug: null",
     # - by slug: the draft 52 is not the user's to read, and 53 has another slug.
     "by slug: null",
@@ -488,6 +490,8 @@ EXPECTED_CONTENT_CALLS = [
     TASK_TYPE,
     TASK_TYPE,
     ["sanitize", ["_api_test_due", "  "]],
+    TASK_TYPE,
+    ["sanitize", ["_api_test_due", " soon "]],
     TASK_TYPE,
     ["sanitize_title", [" "]],
     TASK_TYPE,
