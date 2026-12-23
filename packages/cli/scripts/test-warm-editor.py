@@ -422,10 +422,10 @@ final class Pantry {
 COMMENTS = (
     ("editor/RecipeEditor.hx", "final attributes = props.attributes;", "final attributes = props.attributes; // view 0b"),
     ("editor/import.hx", "// A type imported here", "// imports 0. A type imported here"),
-    ("editor/LatestRecipesEditor.hx", "<p>Latest recipes: {attributes.count}</p>", "<p>Latest recipes: {attributes.count} // note 0</p>"),
+    ("editor/LatestRecipesEditor.hx", "<p ariaAtomic={true} ariaLive=\"polite\">Latest recipes: {attributes.count}</p>", "<p ariaAtomic={true} ariaLive=\"polite\">Latest recipes: {attributes.count} // note 0</p>"),
     ("markup/RecipeCard.hx", "settings:CardSettings):ServerMarkup {", "settings:CardSettings):ServerMarkup { // render 0b"),
     ("markup/RecipeCard.hx", "\t\t</article>;", "\t\t</article>; // after the markup 0b"),
-    ("markup/RecipeCard.hx", "{recipe.dish}</h3>", "{recipe.dish} // note 0</h3>"),
+    ("markup/RecipeCard.hx", "{recipe.dish}</h2>", "{recipe.dish} // note 0</h2>"),
     ("markup/import.hx", "// A type imported here", "// imports 0. A type imported here"),
     ("Recipe.hx", "public final minutes = 30;", "public final minutes = 30; // minutes 0"),
     ("Site.hx", 'icon: "carrot",', 'icon: "carrot", // icon 0'),
@@ -790,7 +790,7 @@ class DevChecks:
             )
 
             def markup_texts() -> None:
-                edit(source / "markup/RecipeCard.hx", "{recipe.dish} // note 0</h3>", "{recipe.dish} // note 1</h3>")()
+                edit(source / "markup/RecipeCard.hx", "{recipe.dish} // note 0</h2>", "{recipe.dish} // note 1</h2>")()
                 edit(source / "editor/LatestRecipesEditor.hx", "{attributes.count} // note 0</p>", "{attributes.count} // note 1</p>")()
 
             self.step(

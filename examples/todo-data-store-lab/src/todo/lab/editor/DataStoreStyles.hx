@@ -23,20 +23,22 @@ class DataStoreStyles {
 .wphx-todo-lab__tasks { margin: 0; padding: 0; list-style: none; }
 .wphx-todo-lab__task { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: center; padding: 11px 20px; border-bottom: 1px solid var(--line); }
 .wphx-todo-lab__task .components-button { min-width: 28px; height: 28px; justify-content: center; padding: 0; border: 1px solid var(--ink); border-radius: 50%; color: var(--ink); }
-.wphx-todo-lab__task[data-state="complete"] span { text-decoration: line-through; opacity: .58; }
+.wphx-todo-lab__task[data-state="complete"] span { color: #4a5f6a; text-decoration: line-through; }
 .wphx-todo-lab__task[data-state="complete"] .components-button { background: var(--mint); }
 .wphx-todo-lab .components-panel__body { border-bottom: 0; }
 .wphx-todo-lab .components-toggle-control__help { color: var(--ink); }
 .wphx-todo-lab__priority { display: grid; gap: 10px; margin: 18px 0; padding: 15px; background: var(--ink); color: var(--paper); }
 .wphx-todo-lab__priority strong { color: var(--mint); font-family: Georgia, serif; font-size: 24px; text-transform: uppercase; }
-.wphx-todo-lab__priority .components-button { color: var(--paper); box-shadow: inset 0 0 0 1px var(--paper); }
+.wphx-todo-lab .wphx-todo-lab__priority .components-button,
+.wphx-todo-lab .wphx-todo-lab__priority .components-button:hover { background: var(--ink); color: var(--paper); box-shadow: inset 0 0 0 1px var(--paper); }
+.wphx-todo-lab .wphx-todo-lab__priority .components-button:focus { color: var(--paper); box-shadow: 0 0 0 3px var(--paper); }
 .wphx-todo-lab__sync { padding: 14px; border: 1px solid var(--ink); }
 .wphx-todo-lab__sync[data-state="error"] { border-color: var(--signal); box-shadow: inset 4px 0 0 var(--signal); }
 .wphx-todo-lab__sync[data-state="ready"] { box-shadow: inset 4px 0 0 var(--mint); }
 .wphx-todo-lab__sync p { min-height: 38px; margin: 0 0 12px; font-family: Georgia, serif; font-size: 13px; line-height: 1.4; }
 .wphx-todo-lab__footer { display: flex; justify-content: space-between; padding: 11px 16px; border-top: 1px solid var(--ink); font-size: 9px; letter-spacing: .08em; }
 @media (prefers-reduced-motion: no-preference) {
-  .wphx-todo-lab__task span, .wphx-todo-lab__sync { transition: opacity 150ms ease-out, box-shadow 150ms ease-out; }
+  .wphx-todo-lab__sync { transition: box-shadow 150ms ease-out; }
 }
 ';
 }

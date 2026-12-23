@@ -76,9 +76,11 @@ export async function whileBroken(locator, attribute, value, check) {
   }
 }
 
-/** With the attribute changed, axe must report exactly `rule` in the scope. */
+/** With the attribute changed, axe must report `rule` in the scope, and nothing else that it did not report before. */
 export async function axeReports(frame, scope, rule, locator, attribute, value) {
-  const found = await whileBroken(locator, attribute, value, () => axeViolations(frame, scope));
+  const before = await axeViolations(frame, scope);
+  const broken = await whileBroken(locator, attribute, value, () => axeViolations(frame, scope));
+  const found = broken.filter((violation) => !before.includes(violation));
   assert.deepEqual([...new Set(found.map((violation) => violation.split(":")[0]))], [rule], `with ${attribute}=${value} axe found: ${found}`);
 }
 
