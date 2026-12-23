@@ -117,26 +117,27 @@ function rememberLooks(selector) {
 }
 
 /**
- * Why a person cannot see that the element has the focus, or null. Waits for a CSS transition to start. A control that
- * is clipped away and leaves its focus to its label is refused too, although a person can see that focus.
+ * Why a person cannot see that the element has the focus, or null. Waits up to two seconds: a CSS transition may still
+ * have to start, and during the view transition between two pages of wp-admin nothing is found at any point. A control
+ * that is clipped away and leaves its focus to its label is refused too, although a person can see that focus.
  */
 async function hiddenFocus(element) {
-  // The first line of a link that wraps.
-  const box = element.getClientRects()[0] ?? element.getBoundingClientRect();
-  const x = box.left + box.width / 2;
-  const y = box.top + box.height / 2;
-  if (box.width === 0 || box.height === 0 || x < 0 || y < 0 || x > innerWidth || y > innerHeight) return "it is outside the window";
-  const top = document.elementFromPoint(x, y);
-  if (!element.contains(top)) return `it is behind ${top?.outerHTML.slice(0, 80)}`;
-  const before = window.wphxLooks.get(element);
-  if (before === undefined) return "its look without the focus is unknown";
-  for (let wait = 0; wait < 40; wait += 1) {
-    for (const [part, look] of before) {
-      if (part.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && window.wphxLook(part) !== look) return null;
-    }
-    await new Promise((done) => setTimeout(done, 50));
-  }
-  return "it looks the same as without the focus";
+  const reason = () => {
+    // The first line of a link that wraps.
+    const box = element.getClientRects()[0] ?? element.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    if (box.width === 0 || box.height === 0 || x < 0 || y < 0 || x > innerWidth || y > innerHeight) return "it is outside the window";
+    const top = document.elementFromPoint(x, y);
+    if (!element.contains(top)) return `it is behind ${top?.outerHTML.slice(0, 80)}`;
+    const before = window.wphxLooks.get(element);
+    if (before === undefined) return "its look without the focus is unknown";
+    const changed = ([part, look]) =>
+      part.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && window.wphxLook(part) !== look;
+    return [...before].some(changed) ? null : "it looks the same as without the focus";
+  };
+  for (let wait = 0; wait < 40 && reason() !== null; wait += 1) await new Promise((done) => setTimeout(done, 50));
+  return reason();
 }
 
 /**
