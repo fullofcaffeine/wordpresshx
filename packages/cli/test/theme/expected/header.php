@@ -24,4 +24,4 @@ defined( 'ABSPATH' ) || exit;
 <a class="skip-link screen-reader-text" href="#content"><?php esc_html_e( 'Skip to content', 'quiet-press' ); ?></a>
 <?php
 /* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- server HXX escaped every value in this markup */
-echo \Quiet\Press\Markup\Hx_5_quiet_5_press_6_markup_10_SiteHeader::render( \Quiet\Press\TemplateLocals::header() );
+echo \Quiet\Press_Theme\Markup\Hx_5_quiet_5_press_6_markup_10_SiteHeader::render( \Quiet\Press_Theme\TemplateLocals::header() );

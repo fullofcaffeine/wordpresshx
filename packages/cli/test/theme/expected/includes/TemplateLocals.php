@@ -10,7 +10,7 @@
 
 declare(strict_types=1);
 
-namespace Quiet\Press;
+namespace Quiet\Press_Theme;
 
 /**
  * Reads WordPress's own template tags into the records of the theme's markup functions.
