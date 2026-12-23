@@ -5,6 +5,7 @@
 -cp test/windows-service-host/src
 -cp ../../compiler/reflaxe.php/src
 -cp ../../compiler/wordpress/src
+-cp ../hxx/src
 -main sdk044.windows.Main
 --macro nullSafety("sdk044.windows", Strict)
 -D js-es=6
