@@ -328,9 +328,9 @@ class PhpStandardLibrary {
 	function rounded(name:String, value:TypedExpr, halfUp:Bool, call:TypedExpr):Null<PhpExpr> {
 		final constant = constantFloat(value);
 		if (constant != null) {
-			// Exclusive limits: Haxe's targets differ at the ends of Int.
+			// Haxe's targets differ at the smallest Int.
 			final whole = name == "\\ceil" ? Math.fceil(constant) : Math.ffloor(halfUp ? constant + 0.5 : constant);
-			return whole > -2147483648.0 && whole < 2147483647.0 ? PhpInt(Std.int(whole)) : null;
+			return whole > -2147483648.0 && whole <= 2147483647.0 ? PhpInt(Std.int(whole)) : null;
 		}
 		final operands = PhpTypedAstLowerer.intDivisionOperands(value);
 		if (operands == null
@@ -351,10 +351,21 @@ class PhpStandardLibrary {
 	/**
 		A number with a point in it. Haxe works out a division of two numbers
 		in the code, such as `-1 / 2`, when it inlines `map` or `filter`.
+
+		Haxe keeps the text of such a number, and parseFloat stops at the first
+		character it does not know, without an error. So this reads only digits
+		with a point and an exponent, after the `_` between digits is removed
+		and `.5` and `5.` have a digit on each side; any other text is refused.
 	**/
 	static function constantFloat(value:TypedExpr):Null<Float> {
 		return switch (PhpTypedAstLowerer.withoutParentheses(value).expr) {
-			case TConst(TFloat(digits)): Std.parseFloat(digits);
+			case TConst(TFloat(written)):
+				final digits = StringTools.replace(written, "_", "");
+				final parts = ~/^(-?)([0-9]*)(\.([0-9]*))?([eE][+-]?[0-9]+)?$/;
+				if (!parts.match(digits) || (parts.matched(2) + (parts.matched(4) ?? "")) == "") {
+					return null;
+				}
+				Std.parseFloat(parts.matched(1) + "0" + parts.matched(2) + "." + (parts.matched(4) ?? "") + "0" + (parts.matched(5) ?? ""));
 			case _: null;
 		}
 	}

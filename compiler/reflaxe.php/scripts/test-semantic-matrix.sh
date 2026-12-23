@@ -276,9 +276,11 @@ assert_compile_negative "bool-null-equality" "reflaxe.php equality requires exac
 assert_compile_negative "foreign-bool-call" "Main.hx:5: characters 18-45 : reflaxe.php does not compile this use of StringTools.isSpace; of StringTools it compiles contains, startsWith, endsWith, trim, ltrim, rtrim, replace and lpad"
 assert_compile_negative "mutable-instance-field" "reflaxe.php instance fields must be constructor-initialized and immutable after construction"
 assert_compile_negative "inherited-instance-layout" "reflaxe.php instance layout does not yet support inheritance or interfaces"
-# Classes that call each other compile (test/differential/class-cycles). These two could not load in PHP.
+# Classes that call each other compile (test/differential/class-cycles). PHP would need the other
+# class of these three while a file loads, so they stay refused.
 assert_compile_negative "class-cycle-extends" "reflaxe.php instance layout does not yet support inheritance or interfaces"
 assert_compile_negative "class-cycle-static-value" "reflaxe.php does not support static variables yet; write a static method that gives the value, such as static function limit():Int return 3;"
+assert_compile_negative "class-cycle-init" "reflaxe.php does not support __init__, because the PHP file of a class only declares it; call a static method from the code that needs it"
 assert_compile_negative "instance-field-initializer" "reflaxe.php instance fields do not yet support declaration initializers"
 assert_compile_negative "multiple-closure-parameters" "reflaxe.php supports only required unary String closures with read-only String captures"
 assert_compile_negative "non-string-closure-capture" "reflaxe.php supports only required unary String closures with read-only String captures"

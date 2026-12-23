@@ -227,6 +227,11 @@ class PhpTypedAstLowerer {
 		if (classType.superClass != null || classType.interfaces.length != 0) {
 			Context.error("reflaxe.php instance layout does not yet support inheritance or interfaces", classType.pos);
 		}
+		final startCode = classType.init;
+		if (startCode != null) {
+			Context.error("reflaxe.php does not support __init__, because the PHP file of a class only declares it; call a static method from the code that needs it",
+				startCode.pos);
+		}
 		final members:Array<PhpLoweredMember> = [];
 		var constructorData:Null<ClassFuncData> = null;
 		if (classType.constructor != null) {

@@ -46,9 +46,9 @@ class PhpModuleNode {
 	Classes that call each other form a cycle, which has no such order. PHP
 	needs none: it looks a class up when a call runs, and every file is loaded
 	by then. So the first file by path of those left goes next. Only a parent
-	class or a constant initial value would need another class while its own
-	file loads, and PhpTypedAstLowerer refuses inheritance, static variables
-	and field initializers at their declaration.
+	class, an initial value or `__init__` would need another class while its
+	own file loads, and PhpTypedAstLowerer refuses inheritance, static
+	variables, field initializers and `__init__` at their declaration.
 **/
 class PhpModulePlan {
 	public static function order(nodes:Array<PhpModuleNode>):Array<PhpModuleNode> {

@@ -650,7 +650,7 @@ length-prefixed, so distinct module/type identities cannot collapse through a
 separator or case-normalization shortcut. A source-derived dependency plan
 orders the generated bootstrap independently of Reflaxe callback order. Classes
 that call each other load in the order of their paths, because PHP looks a class
-up only when a call runs. Inheritance and static variables, which would need the
+up only when a call runs. Inheritance, static variables and `__init__`, which would need the
 other class while a file loads, are refused where they are declared. A general
 autoloader, additional
 PHP profiles, and broader Haxe module/runtime semantics remain future
