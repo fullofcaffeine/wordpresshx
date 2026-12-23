@@ -13,7 +13,7 @@ import wordpresshx.plan.PluginPlan;
 import wordpresshx.plan.PluginPlanCodec;
 
 /** The post type that a read names. */
-private enum ReadType {
+enum ReadType {
 	/** `Post` or `Page`: core's post type of this name, `post` or `page`. */
 	CoreType(name:String);
 

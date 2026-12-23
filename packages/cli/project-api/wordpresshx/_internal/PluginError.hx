@@ -258,6 +258,11 @@ final class PluginError1 extends PluginError {
 		return stopAll(message(problem, [name]), position);
 	}
 
+	/** Report this error at `position`, `name` in its placeholder, and go on typing, as `Context.reportError` does; the compile still fails. */
+	public function report(problem:String, name:String, position:Position):Void {
+		Context.reportError(message(problem, [name]), position);
+	}
+
 	/** Warn at `position` with this error, `name` in its placeholder, as `Context.warning` does; the compile goes on. */
 	public function warn(problem:String, name:String, position:Position):Void {
 		Context.warning(message(problem, [name]), position);

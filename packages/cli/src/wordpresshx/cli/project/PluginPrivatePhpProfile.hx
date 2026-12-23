@@ -102,7 +102,7 @@ class PluginPrivatePhpProfile {
 			taken.set(method.name.value.toLowerCase(), true);
 			methods.push(method);
 		}
-		final properties:Array<PhpProperty> = PluginHookAdapter.reportingProperties(plan);
+		final properties:Array<PhpProperty> = PluginHookAdapter.properties(plan);
 		final hooks:Array<WordPressHookRegistration> = [
 			for (hook in plan.hooks)
 				new WordPressHookRegistration(hookKind(hook.kind), hook.hookName, id(hook.callback.methodName), hook.priority, plan.acceptedArgs(hook))

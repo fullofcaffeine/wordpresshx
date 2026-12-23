@@ -114,7 +114,7 @@ final class PrintContent {
 	static function print(plan:PluginPlan):Void {
 		final privateClass = (className:String) -> "Stock\\" + className.split(".").join("\\");
 		final bridge = new PhpClass(PhpClassKindClass, PhpIdentifier.named("PrivateBridge"), PhpSourceRange.at("src/probe/Site.hx", 1, 1, 1, 2), null, [],
-			PluginHookAdapter.reportingProperties(plan), PluginContentAdapter.methods(plan, privateClass));
+			PluginHookAdapter.properties(plan), PluginContentAdapter.methods(plan, privateClass));
 		final printer = new WordPressPhpPrinter();
 		Sys.print(printer.print(new PhpFile("includes/PrivateBridge.php", PluginPhpTarget.namespace(plan), true, [PhpClassDeclaration(bridge)])).source);
 		final registrations:Array<PhpStmt> = [

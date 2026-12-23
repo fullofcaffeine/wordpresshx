@@ -21,7 +21,9 @@ import php.NativeIndexedArray;
 	  or `array_merge` of it alone, which keeps its string keys;
 	- post: `Std.downcast(value, WpPost)`, which stock Haxe compiles to
 	  `$value instanceof \WP_Post ? $value : null`, a checked conversion with
-	  the type `Null<WpPost>`; a term likewise with `WpTerm`;
+	  the type `Null<WpPost>`; a term likewise with `WpTerm`, and a post type,
+	  a taxonomy and the capabilities of either with `WpPostType`,
+	  `WpTaxonomy` and `WpCapabilities`;
 	- a post's, a term's or a query's property: `get_object_vars`, then
 	  `array_key_exists` before the read, so a property that other code unset
 	  reads as null instead of raising PHP's undefined-property warning;
@@ -58,8 +60,27 @@ extern class WpQuery {
 	function new(args:NativeAssocArray<QueryArg>);
 }
 
+/** WordPress's `WP_Post_Type`, only for the `instanceof` check, as for `WpPost`. */
+@:native("WP_Post_Type")
+extern class WpPostType extends NativeValue {}
+
+/** WordPress's `WP_Taxonomy`, only for the `instanceof` check, as for `WpPost`. */
+@:native("WP_Taxonomy")
+extern class WpTaxonomy extends NativeValue {}
+
+/** The `cap` of a post type or a taxonomy: an object whose properties name the capability for each act, such as `publish_posts`. */
+@:native("stdClass")
+extern class WpCapabilities extends NativeValue {}
+
+/** The constants of WordPress that the PHP backend reads. */
+@:phpGlobal
+extern class WpConstants {
+	/** How many days a post stays in the trash; 0, or another empty value, for no trash. `wp-config.php` can set any value. */
+	static final EMPTY_TRASH_DAYS:NativeValue;
+}
+
 /**
-	A value in WP_Query's arguments: a PHP string, int, bool or array. It is
+	A value in the arguments of WP_Query or `wp_insert_post`: a PHP string, int, bool or array. It is
 	an opaque handle that only the conversions of `Native` below make, each a
 	PHP function that returns its argument with the same value: `strval` of a
 	string, `intval` of an int, `boolval` of a bool, `array_values` of a list
@@ -92,6 +113,42 @@ extern class Native {
 	/** `current_user_can` for one meta key of an object, such as `edit_post_meta`, which asks the key's auth callback. */
 	@:native("current_user_can") static function currentUserCanMeta(capability:String, objectId:Int, key:String):Bool;
 
+	/** `current_user_can` for a capability of its own, not about one object, such as `publish_posts`. */
+	@:native("current_user_can") static function currentUserCanAll(capability:String):Bool;
+
+	/** `wp_insert_post`: the new post's id or, with `wpError`, a `WP_Error`. It takes slashed text. Without `afterHooks`, the caller runs `wp_after_insert_post`. */
+	static function wp_insert_post(post:NativeAssocArray<QueryArg>, wpError:Bool, afterHooks:Bool):NativeValue;
+
+	/** `wp_update_post`: `wp_insert_post` for the post `ID`, with the stored values of the fields that are left out. */
+	static function wp_update_post(post:NativeAssocArray<QueryArg>, wpError:Bool, afterHooks:Bool):NativeValue;
+
+	/** `wp_after_insert_post`: the action after a save with its terms and meta; `before` is the post before an update, null for a new one. */
+	static function wp_after_insert_post(postId:Int, update:Bool, before:Null<NativeValue>):Void;
+
+	/** `wp_trash_post`: the post, false or null, or whatever a filter answers in place of the move. */
+	static function wp_trash_post(postId:Int):NativeValue;
+
+	/** `wp_delete_post`: the post, false or null, or whatever a filter answers in place of the deletion; `force` passes the trash. */
+	static function wp_delete_post(postId:Int, force:Bool):NativeValue;
+
+	/** `wp_set_object_terms`: the term taxonomy ids, or a `WP_Error`. The terms, by id, replace those that the object has. */
+	static function wp_set_object_terms(objectId:Int, terms:NativeIndexedArray<Int>, taxonomy:String):NativeValue;
+
+	/** `is_object_in_term`: whether the object has the term, or a `WP_Error`. */
+	static function is_object_in_term(objectId:Int, taxonomy:String, termId:Int):NativeValue;
+
+	/** `get_term_by`: the term, or false. It takes text without slashes. */
+	static function get_term_by(field:String, value:String, taxonomy:String):NativeValue;
+
+	/** `is_object_in_taxonomy`: whether posts of the type have the taxonomy, which then is registered. */
+	static function is_object_in_taxonomy(postType:String, taxonomy:String):Bool;
+
+	/** `get_post_type_object`: the post type, or null. */
+	static function get_post_type_object(postType:String):NativeValue;
+
+	/** `get_taxonomy`: the taxonomy, or false. */
+	static function get_taxonomy(taxonomy:String):NativeValue;
+
 	/** `update_post_meta`: true, the new row's id, or false for a failure and for a value that is stored already. It takes slashed text. */
 	static function update_post_meta(postId:Int, key:String, value:String):NativeValue;
 
@@ -115,6 +172,15 @@ extern class Native {
 
 	/** `get_object_vars` of a term: its public properties that are set, by name. */
 	@:native("get_object_vars") static function termFields(term:WpTerm):NativeAssocArray<NativeValue>;
+
+	/** `get_object_vars` of a post type, by name. */
+	@:native("get_object_vars") static function typeFields(type:WpPostType):NativeAssocArray<NativeValue>;
+
+	/** `get_object_vars` of a taxonomy, by name. */
+	@:native("get_object_vars") static function taxonomyFields(taxonomy:WpTaxonomy):NativeAssocArray<NativeValue>;
+
+	/** `get_object_vars` of the capabilities of a post type or a taxonomy: the name for each act. */
+	@:native("get_object_vars") static function capabilityFields(capabilities:WpCapabilities):NativeAssocArray<NativeValue>;
 
 	/** `metadata_exists`: whether an object has a row for the key, also one whose value reads as null. */
 	static function metadata_exists(metaType:String, objectId:Int, key:String):Bool;
@@ -156,6 +222,9 @@ extern class Native {
 
 	/** The bool itself; call it only after `is_bool`. */
 	@:native("boolval") static function boolValue(value:NativeValue):Bool;
+
+	/** Whether PHP takes a value of any type for true. */
+	@:native("boolval") static function truthy(value:NativeValue):Bool;
 
 	/** A string argument of WP_Query, the same string. */
 	@:native("strval") static function textArg(value:String):QueryArg;

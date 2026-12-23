@@ -7,6 +7,16 @@ namespace Acme\Probe;
 class PrivateBridge {
 	private static bool $reporting = false;
 
+	private static bool $saving_noteSave = false;
+
+	private static bool $saving_keepSave = false;
+
+	private static bool $saving_afterSave = false;
+
+	private static bool $saving_countAfterSave = false;
+
+	private static bool $saving_keepPost = false;
+
 	/**
 	 * Calls onSave when the hook passes (int $postId, bool $update); otherwise does nothing.
 	 *
@@ -112,8 +122,18 @@ class PrivateBridge {
 	 * @param mixed $update Value passed by the hook caller.
 	 */
 	public static function noteSave($postId = null, $unused2 = null, $update = null): void {
+		if ( self::$saving_noteSave ) {
+			return;
+		}
 		if ( ( \is_int( $postId ) || ( \is_string( $postId ) && (string) (int) $postId === $postId ) ) && (int) $postId >= -2147483648 && (int) $postId <= 2147483647 && \is_bool( $update ) ) {
-			\Acme\Probe\Runtime\Site::noteSave( (int) $postId, $update );
+			self::$saving_noteSave = true;
+			try {
+				\Acme\Probe\Runtime\Site::noteSave( (int) $postId, $update );
+			} catch ( \Throwable $error ) {
+				self::$saving_noteSave = false;
+				throw $error;
+			}
+			self::$saving_noteSave = false;
 			return;
 		}
 		if ( self::$reporting ) {
@@ -187,8 +207,18 @@ class PrivateBridge {
 	 * @param mixed $unused2 Value passed by the hook caller.
 	 */
 	public static function keepSave($postId = null, $unused2_ = null, $unused2 = null): void {
+		if ( self::$saving_keepSave ) {
+			return;
+		}
 		if ( ( \is_int( $postId ) || ( \is_string( $postId ) && (string) (int) $postId === $postId ) ) && (int) $postId >= -2147483648 && (int) $postId <= 2147483647 && \is_bool( $unused2 ) ) {
-			\Acme\Probe\Runtime\Site::keepSave( (int) $postId, $unused2 );
+			self::$saving_keepSave = true;
+			try {
+				\Acme\Probe\Runtime\Site::keepSave( (int) $postId, $unused2 );
+			} catch ( \Throwable $error ) {
+				self::$saving_keepSave = false;
+				throw $error;
+			}
+			self::$saving_keepSave = false;
 			return;
 		}
 		if ( self::$reporting ) {
@@ -212,11 +242,21 @@ class PrivateBridge {
 	 * @param mixed $update Value passed by the hook caller.
 	 */
 	public static function afterSave($postId = null, $post = null, $update = null): void {
+		if ( self::$saving_afterSave ) {
+			return;
+		}
 		if ( $post instanceof \WP_Post && 'probe_task' !== $post->post_type ) {
 			return;
 		}
 		if ( ( \is_int( $postId ) || ( \is_string( $postId ) && (string) (int) $postId === $postId ) ) && (int) $postId >= -2147483648 && (int) $postId <= 2147483647 && $post instanceof \WP_Post && \is_bool( $update ) ) {
-			\Acme\Probe\Runtime\Site::afterSave( (int) $postId, $update );
+			self::$saving_afterSave = true;
+			try {
+				\Acme\Probe\Runtime\Site::afterSave( (int) $postId, $update );
+			} catch ( \Throwable $error ) {
+				self::$saving_afterSave = false;
+				throw $error;
+			}
+			self::$saving_afterSave = false;
 			return;
 		}
 		if ( self::$reporting ) {
@@ -239,11 +279,21 @@ class PrivateBridge {
 	 * @param mixed $post Value passed by the hook caller.
 	 */
 	public static function countAfterSave($unused1 = null, $post = null): void {
+		if ( self::$saving_countAfterSave ) {
+			return;
+		}
 		if ( $post instanceof \WP_Post && 'post' !== $post->post_type ) {
 			return;
 		}
 		if ( $post instanceof \WP_Post ) {
-			\Acme\Probe\Runtime\Site::countAfterSave();
+			self::$saving_countAfterSave = true;
+			try {
+				\Acme\Probe\Runtime\Site::countAfterSave();
+			} catch ( \Throwable $error ) {
+				self::$saving_countAfterSave = false;
+				throw $error;
+			}
+			self::$saving_countAfterSave = false;
 			return;
 		}
 		if ( self::$reporting ) {
@@ -266,11 +316,21 @@ class PrivateBridge {
 	 * @param mixed $post_ Value passed by the hook caller.
 	 */
 	public static function keepPost($post = null, $post_ = null): void {
+		if ( self::$saving_keepPost ) {
+			return;
+		}
 		if ( $post_ instanceof \WP_Post && 'probe_task' !== $post_->post_type ) {
 			return;
 		}
 		if ( ( \is_int( $post ) || ( \is_string( $post ) && (string) (int) $post === $post ) ) && (int) $post >= -2147483648 && (int) $post <= 2147483647 && $post_ instanceof \WP_Post ) {
-			\Acme\Probe\Runtime\Site::keepPost( (int) $post );
+			self::$saving_keepPost = true;
+			try {
+				\Acme\Probe\Runtime\Site::keepPost( (int) $post );
+			} catch ( \Throwable $error ) {
+				self::$saving_keepPost = false;
+				throw $error;
+			}
+			self::$saving_keepPost = false;
 			return;
 		}
 		if ( self::$reporting ) {

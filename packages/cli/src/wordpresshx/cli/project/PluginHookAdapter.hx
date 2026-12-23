@@ -14,6 +14,7 @@ import reflaxe.php.ir.PhpType;
 import reflaxe.php.ir.PhpVisibility;
 import wordpress.hx.compiler.php.profile.WordPressRestArgument;
 import wordpresshx.plan.PluginPlan;
+import wordpresshx.plan.PluginPlanRules;
 
 using wordpresshx.cli.project.PluginPlanTools;
 
@@ -35,11 +36,50 @@ class PluginHookAdapter {
 		so the report cannot repeat until PHP runs out of memory. A class
 		without such an adapter declares nothing: PHPStan refuses a property
 		that is never read.
+
+		And `private static bool $saving_<callback> = false;` for each callback
+		on a save action (`onSave`), true while it runs.
 	**/
-	public static function reportingProperties(plan:PluginPlan):Array<PhpProperty> {
+	public static function properties(plan:PluginPlan):Array<PhpProperty> {
 		final reports = Lambda.exists(plan.callbacks(), callback -> plan.adapterArguments(callback).length > 0)
 			|| Lambda.exists(plan.postTypes, postType -> postType.meta.length > 0);
-		return reports ? [new PhpProperty(PhpPrivate, true, id(REPORTING), PhpBool(false), PhpBoolType)] : [];
+		final names = (reports ? [REPORTING] : []).concat([
+			for (callback in plan.callbacks())
+				if (onSave(plan, callback)) savingFlag(callback)
+		]);
+		return [
+			for (name in names) new PhpProperty(PhpPrivate, true, id(name), PhpBool(false), PhpBoolType)
+		];
+	}
+
+	/**
+		Whether WordPress calls the callback in each save of a post: on
+		`save_post`, `save_post_<type>`, `wp_insert_post` or
+		`wp_after_insert_post`. A callback that saves a post would run again
+		for its own save, and again for that one, until PHP runs out of
+		memory. So its adapter skips the calls that come while it runs, which
+		is what PHP code does with `remove_action` around its write.
+	**/
+	static function onSave(plan:PluginPlan, callback:PluginHookCallback):Bool {
+		return callback.returnType == HookVoid
+			&& Lambda.exists(plan.hooks,
+				hook -> hook.callback.identity() == callback.identity()
+					&& (["save_post", "wp_insert_post", PluginPlanRules.AFTER_SAVE_HOOK].indexOf(hook.hookName) >= 0
+						|| StringTools.startsWith(hook.hookName, "save_post_")));
+	}
+
+	static function savingFlag(callback:PluginHookCallback):String {
+		return "saving_" + callback.methodName;
+	}
+
+	/** The call of a callback of a save action, with its flag set until it returns or throws. */
+	static function guarded(callback:PluginHookCallback, call:PhpStmt):Array<PhpStmt> {
+		final saving = PhpStaticProperty("self", savingFlag(callback));
+		return [
+			PhpAssign(saving, PhpBool(true)),
+			PhpTryCatch([call], "\\Throwable", "error", [PhpAssign(saving, PhpBool(false)), PhpThrow(PhpVar("error"))]),
+			PhpAssign(saving, PhpBool(false))
+		];
 	}
 
 	/**
@@ -56,7 +96,7 @@ class PluginHookAdapter {
 		without this filter, and an action does nothing. Either way it reports
 		the mismatch through `_doing_it_wrong()`, which WordPress shows only
 		when WP_DEBUG is on, unless the class is already reporting one
-		(`reportingProperties`). The flag is cleared again when
+		(`properties`). The flag is cleared again when
 		`_doing_it_wrong()` returns or throws, so a throwing error handler, as
 		in a test run, does not silence later reports. Haxe callbacks keep their
 		exact types.
@@ -77,6 +117,9 @@ class PluginHookAdapter {
 		type, receives the `WP_Post` and returns at once, without a report, for
 		a post whose `post_type` is not the registration's; any other value in
 		its place is a mismatch.
+
+		The adapter of a callback on a save action returns at once while that
+		callback runs (`onSave`).
 
 		An activation or deactivation callback that is not also a hook
 		callback treats a missing argument as `false`, the default of
@@ -115,9 +158,12 @@ class PluginHookAdapter {
 			case HookMarkup: PhpReturn(call);
 		};
 		final isFilter = callback.returnType != HookVoid;
+		final saves = onSave(plan, callback);
+		final calls = saves ? guarded(callback, typedCall) : [typedCall];
+		final whileSaving:Array<PhpStmt> = saves ? [PhpIf(PhpStaticProperty("self", savingFlag(callback)), [PhpReturnVoid])] : [];
 		if (hookParameters.length == 0) {
 			return new PhpMethod(PhpPublic, true, false, id(callback.methodName), [], source, isFilter ? nativeType(callback.returnType) : PhpVoidType,
-				[typedCall]);
+				whileSaving.concat(calls));
 		}
 		final parameters = [
 			for (parameter in hookParameters)
@@ -170,12 +216,12 @@ class PluginHookAdapter {
 			+ (isFilter ? " was skipped and the first argument was returned unchanged." : " was skipped.");
 		// The matching path must leave the method in both cases, so the
 		// mismatch report below runs only when the type check fails.
-		final matched:Array<PhpStmt> = isFilter ? [typedCall] : [typedCall, PhpReturnVoid];
+		final matched:Array<PhpStmt> = isFilter ? calls : calls.concat([PhpReturnVoid]);
 		final reportMismatch = PhpExprStmt(PhpFunctionCall("\\_doing_it_wrong", [PhpString(adapterName), PhpString(message), PhpString(plan.version)]));
 		final reporting = PhpStaticProperty("self", REPORTING);
 		final skip:PhpStmt = isFilter ? PhpReturn(PhpVar(hookParameters[0].name)) : PhpReturnVoid;
 		// PHP's finally, written as a catch that clears the flag and rethrows.
-		final body:Array<PhpStmt> = missing.concat(postIds).concat(otherType).concat([
+		final body:Array<PhpStmt> = whileSaving.concat(missing).concat(postIds).concat(otherType).concat([
 			PhpIf(matches, matched),
 			PhpIf(reporting, [skip]),
 			PhpAssign(reporting, PhpBool(true)),

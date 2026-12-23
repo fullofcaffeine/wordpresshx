@@ -5406,7 +5406,7 @@ POSITIVE_PLANS = (
 
 
 def check_reads_fixture(scratch: Path) -> None:
-    """Every form of Posts.find, Posts.list, Posts.update and Terms.forPost types with the result its annotation names, whether
+    """Every form of the reads and writes of Posts and of Terms.forPost types with the result its annotation names, whether
     Haxe types the reads before WordPress.plugin (checked after typing) or after it (checked at once)."""
     for order in (["fixture.reads.Board", "fixture.reads.Site"], ["fixture.reads.Site", "fixture.reads.Board"]):
         plan = scratch / ("reads-" + order[0].rsplit(".", 1)[1] + ".json")
@@ -5455,9 +5455,12 @@ import wordpresshx.api.Post;
 import wordpresshx.api.PostOf;
 import wordpresshx.api.Posts;
 
-/** One mistake in a write of post meta. */
+/** One mistake in a write of a post. */
 final class Update {
-\tpublic static final definition = WordPress.plugin({postTypes: [PostTypes.of(Task), PostTypes.of(Job)]});
+\tpublic static final definition = WordPress.plugin({
+\t\tpostTypes: [PostTypes.of(Task), PostTypes.of(Job)],
+\t\ttaxonomies: [Taxonomies.of(Topic, {postTypes: [Task, Post]}), Taxonomies.of(Label, {postTypes: [Job]})]
+\t});
 
 \tpublic static function write(task:PostOf<Task>, job:PostOf<Job>, post:Post, tasks:Array<PostOf<Task>>):Bool {
 \t\tfinal fields = {due: ""};
@@ -5465,103 +5468,227 @@ CODE
 \t}
 }
 """
-# The mistakes of Posts.update: (the statement, the text under the error, the message, the statement as the message's fix
+# The mistakes of the writes of Posts: (the statement, the text under the error, the message, the statement as the message's fix
 # or Haxe's own expected type says, which must compile).
 UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
     "unknown field": (
-        'return Posts.update(task, {dew: "Friday"}) == Refused;',
+        'return Posts.update(task, {titel: "Friday"}) == Refused;',
         '"Friday"',
-        "WPHX7994: `Posts.update` names `dew`, which the post type class `negative.content.Task` does not have. Fix: Rename `dew` to "
-        "`due`, or remove it.",
-        'return Posts.update(task, {due: "Friday"}) == Refused;',
+        "WPHX7994: `Posts.update` names `titel`, which is no field of a post. Fix: Rename `titel` to `title`, or "
+        "remove it.",
+        'return Posts.update(task, {title: "Friday"}) == Refused;',
+    ),
+    "unknown meta field": (
+        'return Posts.update(task, {meta: {dew: "Friday"}}) == Refused;',
+        '"Friday"',
+        "WPHX7994: `Posts.update` `meta` names `dew`, which the post type class `negative.content.Task` does not "
+        "have. Fix: Rename `dew` to `due`, or remove it.",
+        'return Posts.update(task, {meta: {due: "Friday"}}) == Refused;',
+    ),
+    "a meta field outside meta": (
+        'return Posts.update(task, {title: "a", due: "Friday"}) == Refused;',
+        '"Friday"',
+        "WPHX7999: `Posts.update` names the post meta field `due` beside the post's own fields. Fix: Write it in "
+        '`meta`, such as `meta: {due: ""}`.',
+        'return Posts.update(task, {title: "a", meta: {due: "Friday"}}) == Refused;',
     ),
     "wrong type": (
-        'return Posts.update(task, {estimate: "2"}) == Refused;',
+        "return Posts.update(task, {title: 5}) == Refused;",
+        "5",
+        "Int should be Null<String>",
+        'return Posts.update(task, {title: "5"}) == Refused;',
+    ),
+    "wrong meta type": (
+        'return Posts.update(task, {meta: {estimate: "2"}}) == Refused;',
         '"2"',
         "String should be Null<Int>",
-        "return Posts.update(task, {estimate: 2}) == Refused;",
+        "return Posts.update(task, {meta: {estimate: 2}}) == Refused;",
     ),
     "field twice": (
-        'return Posts.update(task, {due: "a", estimate: 1, due: "b"}) == Refused;',
+        'return Posts.update(task, {meta: {due: "a", estimate: 1, due: "b"}}) == Refused;',
         "due",
         "Duplicate field in object declaration : due",
-        'return Posts.update(task, {due: "a", estimate: 1}) == Refused;',
+        'return Posts.update(task, {meta: {due: "a", estimate: 1}}) == Refused;',
     ),
-    "a post of WordPress": (
-        'return Posts.update(post, {due: ""}) == Refused;',
-        "post",
-        "WPHX7993: `Posts.update` post `post` has the type `Post`, not `PostOf<T>`. Fix: Pass a `PostOf<T>`, such as the post that "
-        "`Posts.find` returned for a post type class of the plugin.",
-        'return Posts.update(Posts.find(Task, post.id), {due: ""}) == Refused;',
+    "a status by name": (
+        'return Posts.update(task, {status: "publish"}) == Refused;',
+        '"publish"',
+        "String should be Null<wordpresshx.api.PostStatus>",
+        "return Posts.update(task, {status: Publish}) == Refused;",
+    ),
+    "an unknown status": (
+        "return Posts.update(task, {status: Published}) == Refused;",
+        "Published",
+        "Identifier 'Published' is not part of wordpresshx.api.PostStatus (Suggestion: Publish)",
+        "return Posts.update(task, {status: Publish}) == Refused;",
+    ),
+    "a status without a date": (
+        'return Posts.create(Task, {title: "a", status: Future}) == Refused;',
+        "Future",
+        "WPHX7998: `Posts.create` sets the status `Future` without a date, which WordPress would publish at once. "
+        "Fix: Write `Draft`, `Pending`, `Private` or `Publish`.",
+        'return Posts.create(Task, {title: "a", status: Draft}) == Refused;',
+    ),
+    "a taxonomy of another post type": (
+        'return Posts.update(task, {terms: {taxonomy: Label, slugs: ["a"]}}) == Refused;',
+        "Label",
+        "WPHX7989: `Posts.update` `terms` taxonomy `Label` is attached to `Job`, not to `Task`, which "
+        "`Posts.update` writes. Fix: Add `Task` to "
+        "the `postTypes` of `Taxonomies.of(Label)`.",
+        'return Posts.update(job, {terms: {taxonomy: Label, slugs: ["a"]}}) == Refused;',
+    ),
+    "a taxonomy by name": (
+        'return Posts.create(Task, {terms: {taxonomy: "topic", slugs: ["a"]}}) == Refused;',
+        '"topic"',
+        'WPHX7990: `Posts.create` `terms` taxonomy `"topic"` names a taxonomy by string. Fix: Replace it with a '
+        "taxonomy class of the plugin.",
+        'return Posts.create(Task, {terms: {taxonomy: Topic, slugs: ["a"]}}) == Refused;',
+    ),
+    "terms as text": (
+        'return Posts.update(task, {terms: "news"}) == Refused;',
+        '"news"',
+        'WPHX7995: `Posts.update` `terms` is `"news"`, not an object literal. Fix: Write the values as an object '
+        'literal, such as `terms: {taxonomy: Topic, slugs: ["news"]}`.',
+        'return Posts.update(task, {terms: {taxonomy: Topic, slugs: ["news"]}}) == Refused;',
+    ),
+    "terms with a slug": (
+        'return Posts.update(task, {terms: {taxonomy: Topic, slug: "news"}}) == Refused;',
+        '{taxonomy: Topic, slug: "news"}',
+        "WPHX7995: `Posts.update` `terms` has `taxonomy`, `slug`, not `taxonomy` and `slugs`. Fix: Write the "
+        'values as an object literal, such as `terms: {taxonomy: Topic, slugs: ["news"]}`.',
+        'return Posts.update(task, {terms: {taxonomy: Topic, slugs: ["news"]}}) == Refused;',
+    ),
+    "slugs that are no list": (
+        'return Posts.update(task, {terms: {taxonomy: Topic, slugs: "news"}}) == Refused;',
+        '"news"',
+        "String should be Null<Array<String>>",
+        'return Posts.update(task, {terms: {taxonomy: Topic, slugs: ["news"]}}) == Refused;',
+    ),
+    "a taxonomy twice": (
+        'return Posts.update(task, {terms: [{taxonomy: Topic, slugs: ["a"]}, {taxonomy: Topic, slugs: ["b"]}]}) '
+        "== Refused;",
+        "Topic",
+        "WPHX7006: `Posts.update` sets the terms of `Topic` twice. Fix: Remove one of the two `Topic` fields.",
+        'return Posts.update(task, {terms: [{taxonomy: Topic, slugs: ["a", "b"]}]}) == Refused;',
+    ),
+    "meta of a post of WordPress": (
+        'return Posts.update(post, {meta: {due: ""}}) == Refused;',
+        '{due: ""}',
+        "WPHX7994: `Posts.update` names `meta`, which is no field of a post. Fix: Rename `meta` to `title`, "
+        "`content`, `slug`, `status` or `terms`, or remove it.",
+        'return Posts.update(post, {title: ""}) == Refused;',
     ),
     "an ID": (
-        'return Posts.updateWithoutPermissionCheck(7, {due: ""}) == Refused;',
+        'return Posts.updateWithoutPermissionCheck(7, {title: ""}) == Refused;',
         "7",
-        "WPHX7993: `Posts.updateWithoutPermissionCheck` post `7` has the type `Int`, not `PostOf<T>`. Fix: Pass a `PostOf<T>`, such as "
-        "the post that `Posts.find` returned for a post type class of the plugin.",
-        'return Posts.updateWithoutPermissionCheck(Posts.find(Task, 7), {due: ""}) == Refused;',
+        "WPHX7993: `Posts.updateWithoutPermissionCheck` post `7` has the type `Int`, not `PostOf<T>` or `Post`. "
+        "Fix: Pass a `PostOf<T>` or a `Post`, such as the post that `Posts.find` returned.",
+        'return Posts.updateWithoutPermissionCheck(Posts.find(Task, 7), {title: ""}) == Refused;',
     ),
-    # A post of another type of the plugin, which has other fields: here none.
-    "another post type": (
-        'return Posts.update(job, {due: ""}) == Refused;',
+    "an ID to delete": (
+        "return Posts.deletePermanently(task.id) == Refused;",
+        "task.id",
+        "WPHX7993: `Posts.deletePermanently` post `task.id` has the type `Int`, not `PostOf<T>` or `Post`. Fix: "
+        "Pass a `PostOf<T>` or a `Post`, such as the post that `Posts.find` returned.",
+        "return Posts.deletePermanently(task) == Refused;",
+    ),
+    "meta of a type without fields": (
+        'return Posts.update(job, {meta: {due: ""}}) == Refused;',
         '{due: ""}',
-        "WPHX7996: `Posts.update` is given a post of `negative.content.Job`, which has no fields. Fix: Add a field to `Job`, such as "
-        '`public final due = "";`, or remove this call.',
-        'return Posts.update(task, {due: ""}) == Refused;',
+        "WPHX7996: `Posts.update` sets `meta` of `negative.content.Job`, which has no fields. Fix: Add a field to "
+        '`Job`, such as `public final due = "";`, or remove `meta`.',
+        'return Posts.update(job, {title: ""}) == Refused;',
     ),
-    # `Post` and `Page` have no fields to write, so the fix does not offer them.
     "a class that the plugin does not declare": (
-        "final tasks:Null<PostOf<Tasks>> = null; return Posts.update(tasks, {due: 1}) == Refused;",
+        'final tasks:Null<PostOf<Tasks>> = null; return Posts.update(tasks, {title: ""}) == Refused;',
         "tasks",
-        "WPHX7980: `Posts.update` post `tasks` names the class `negative.content.Tasks`, which `postTypes` of `WordPress.plugin` "
-        "does not declare as a post type. Fix: Add `PostTypes.of(Tasks)` to `postTypes`, or name a post type class that it declares.",
-        "final tasks:Null<PostOf<Task>> = null; return Posts.update(tasks, {estimate: 1}) == Refused;",
+        "WPHX7980: `Posts.update` post `tasks` names the class `negative.content.Tasks`, which `postTypes` of "
+        "`WordPress.plugin` does not declare as a post type. Fix: Add `PostTypes.of(Tasks)` to `postTypes`, or "
+        "name a post type class that it declares.",
+        'final tasks:Null<PostOf<Task>> = null; return Posts.update(tasks, {title: ""}) == Refused;',
+    ),
+    "a create of a class that the plugin does not declare": (
+        'return Posts.create(Tasks, {title: ""}) == Refused;',
+        "Tasks",
+        "WPHX7980: `Posts.create` post type `Tasks` names the class `negative.content.Tasks`, which `postTypes` "
+        "of `WordPress.plugin` does not declare as a post type. Fix: Add `PostTypes.of(Tasks)` to `postTypes`, or "
+        "name `Post` or `Page`.",
+        'return Posts.create(Page, {title: ""}) == Refused;',
     ),
     "a variable": (
         "return Posts.update(task, fields) == Refused;",
         "fields",
-        "WPHX7995: `Posts.update` fields are `fields`, not an object literal. Fix: Write the fields to change as an object literal, "
-        'such as `{due: ""}`.',
-        'return Posts.update(task, {due: ""}) == Refused;',
+        "WPHX7995: `Posts.update` is given `fields`, not an object literal. Fix: Write the values as an object "
+        'literal, such as `{title: ""}`.',
+        'return Posts.update(task, {title: ""}) == Refused;',
     ),
     "no field": (
         "return Posts.update(task, {}) == Refused;",
         "{}",
-        'WPHX7995: `Posts.update` names no field to change. Fix: Write the fields to change as an object literal, such as `{due: ""}`.',
-        'return Posts.update(task, {due: ""}) == Refused;',
+        "WPHX7995: `Posts.update` is given no field. Fix: Write the values as an object literal, such as `{title: "
+        '""}`.',
+        'return Posts.update(task, {title: ""}) == Refused;',
     ),
     "no fields": (
         "return Posts.update(task) == Refused;",
         "Posts.update(task)",
-        'WPHX7062: `Posts.update` is called without fields. Fix: Complete the call, such as `Posts.update(task, {due: ""})`.',
-        'return Posts.update(task, {due: ""}) == Refused;',
+        "WPHX7062: `Posts.update` is called without fields. Fix: Complete the call, such as `Posts.update(task, "
+        '{title: ""})`.',
+        'return Posts.update(task, {title: ""}) == Refused;',
+    ),
+    "no post": (
+        "return Posts.trash() == Refused;",
+        "Posts.trash()",
+        "WPHX7062: `Posts.trash` is called without a post. Fix: Complete the call, such as `Posts.trash(task)`.",
+        "return Posts.trash(task) == Refused;",
     ),
     "a success that is not one": (
-        'Posts.update(task, {due: ""}); return true;',
-        'Posts.update(task, {due: ""})',
-        "WPHX7997: The result of `Posts.update` is not used, so nothing would tell that the write was refused. Fix: Switch on the "
-        "result, with the cases `Updated(post)`, `Refused` and `Failed`.",
-        'return switch Posts.update(task, {due: ""}) { case Updated(_): true; case Refused | Failed: false; }',
+        'Posts.update(task, {title: ""}); return true;',
+        'Posts.update(task, {title: ""})',
+        "WPHX7997: The result of `Posts.update` is not used, so nothing would tell that the write was refused. "
+        "Fix: Switch on the result, with the cases `Updated(post)`, `Refused` and `Failed`.",
+        'return switch Posts.update(task, {title: ""}) { case Updated(_): true; case Refused | Failed: false; }',
+    ),
+    "a new post that may not exist": (
+        'Posts.create(Task, {title: ""}); return true;',
+        'Posts.create(Task, {title: ""})',
+        "WPHX7997: The result of `Posts.create` is not used, so nothing would tell that the write was refused. "
+        "Fix: Switch on the result, with the cases `Created(post)`, `Refused` and `Failed(post)`.",
+        'return switch Posts.create(Task, {title: ""}) { case Created(_): true; case Refused | Failed(_): false; }',
+    ),
+    "a delete that may not have happened": (
+        "Posts.deletePermanently(task); return true;",
+        "Posts.deletePermanently(task)",
+        "WPHX7997: The result of `Posts.deletePermanently` is not used, so nothing would tell that the write was "
+        "refused. Fix: Switch on the result, with the cases `Removed`, `Refused` and `Failed`.",
+        "return switch Posts.deletePermanently(task) { case Removed: true; case Refused | Failed: false; }",
     ),
     "a result not used in a loop": (
-        "for (item in tasks) if (item.id > 1) Posts.updateWithoutPermissionCheck(item, {estimate: 1}); return true;",
-        "Posts.updateWithoutPermissionCheck(item, {estimate: 1})",
-        "WPHX7997: The result of `Posts.update` is not used, so nothing would tell that the write was refused. Fix: Switch on the "
-        "result, with the cases `Updated(post)`, `Refused` and `Failed`.",
-        "for (item in tasks) if (item.id > 1) switch Posts.updateWithoutPermissionCheck(item, {estimate: 1}) "
-        "{ case Updated(_): case Refused | Failed: return false; } return true;",
+        "for (item in tasks) if (item.id > 1) Posts.trashWithoutPermissionCheck(item); return true;",
+        "Posts.trashWithoutPermissionCheck(item)",
+        "WPHX7997: The result of `Posts.trash` is not used, so nothing would tell that the write was refused. "
+        "Fix: Switch on the result, with the cases `Removed`, `Refused` and `Failed`.",
+        "for (item in tasks) if (item.id > 1) switch Posts.trashWithoutPermissionCheck(item) { case Removed: case "
+        "Refused | Failed: return false; } return true;",
     ),
     "a case left out": (
-        'return switch Posts.update(task, {due: ""}) { case Updated(_): true; case Refused: false; }',
-        'Posts.update(task, {due: ""})',
+        'return switch Posts.update(task, {title: ""}) { case Updated(_): true; case Refused: false; }',
+        'Posts.update(task, {title: ""})',
         "Unmatched patterns: Failed",
-        'return switch Posts.update(task, {due: ""}) { case Updated(_): true; case Refused | Failed: false; }',
+        'return switch Posts.update(task, {title: ""}) { case Updated(_): true; case Refused | Failed: false; }',
+    ),
+    "a post that is there in part": (
+        'return switch Posts.create(Task, {title: ""}) { case Created(_): true; case Refused | Failed(null): '
+        "false; }",
+        "null",
+        "Unmatched patterns: Failed(_)",
+        'return switch Posts.create(Task, {title: ""}) { case Created(_) | Failed(_): true; case Refused: false; }',
     ),
 }
 
 
 def check_updates(scratch: Path) -> int:
-    """Each mistake of Posts.update stops at its text, and the statement that its message leads to compiles."""
+    """Each mistake of a write stops at its text, and the statement that its message leads to compiles."""
     root = scratch / "updates"
     (root / "src/negative").mkdir(parents=True)
     path = root / "src/negative/Update.hx"
@@ -5573,14 +5700,14 @@ def check_updates(scratch: Path) -> int:
         result = compile_fixture("negative.Update", scratch / "update.json", root=root)
         match = ERROR.match(result.stderr.splitlines()[0]) if result.returncode != 0 and result.stderr else None
         if match is None or int(match["line"]) != line or match["message"] != message:
-            raise SystemExit(f"Posts.update, {name}: expected line {line}: {message}\n{result.stderr}")
+            raise SystemExit(f"a write, {name}: expected line {line}: {message}\n{result.stderr}")
         covered = ("\t\t" + code)[int(match["start"]) - 1 : int(match["end"]) - 1]
         if covered != token:
-            raise SystemExit(f"Posts.update, {name}: the error covers {covered!r}, expected {token!r}")
+            raise SystemExit(f"a write, {name}: the error covers {covered!r}, expected {token!r}")
         path.write_text(UPDATE_SOURCE.replace("CODE", "\t\t" + fixed), encoding="utf-8")
         result = compile_fixture("negative.Update", scratch / "update.json", root=root)
         if result.returncode != 0:
-            raise SystemExit(f"Posts.update, {name}: the fix does not compile:\n{result.stderr}")
+            raise SystemExit(f"a write, {name}: the fix does not compile:\n{result.stderr}")
     return len(UPDATE_CASES)
 
 
@@ -5782,6 +5909,15 @@ namespace Acme\Probe\Runtime {
         public static function afterSave(int $postId, bool $update): void
         {
             self::$calls[] = 'afterSave(' . $postId . ',' . ($update ? 'true' : 'false') . ')';
+            if (100 <= $postId) {
+                // Like a callback that saves the post, or another one: WordPress calls every callback of the action again.
+                \Acme\Probe\PrivateBridge::afterSave($postId, new \WP_Post($postId, 'probe_task'), true);
+                \Acme\Probe\PrivateBridge::afterSave(200, new \WP_Post(200, 'probe_task'), false);
+                \Acme\Probe\PrivateBridge::keepPost($postId, new \WP_Post($postId, 'probe_task'));
+            }
+            if (101 === $postId) {
+                throw new \RuntimeException('callback failed');
+            }
         }
 
         public static function countAfterSave(): void
@@ -5885,6 +6021,15 @@ namespace {
         // The adapter's WP_Post moves aside for the callback's own post.
         'afterSaveParameterNamedPost' => \Acme\Probe\PrivateBridge::keepPost(5, new \WP_Post(5, 'probe_task')),
     );
+    // A callback does not run for the saves that it makes, while another callback does; afterwards, also after a
+    // throw, it runs again.
+    $results['afterSaveSaves'] = \Acme\Probe\PrivateBridge::afterSave(100, new \WP_Post(100, 'probe_task'), false);
+    try {
+        $results['afterSaveThrew'] = \Acme\Probe\PrivateBridge::afterSave(101, new \WP_Post(101, 'probe_task'), false);
+    } catch (\RuntimeException $error) {
+        $results['afterSaveThrew'] = $error->getMessage();
+    }
+    $results['afterSaveAfterThrow'] = \Acme\Probe\PrivateBridge::afterSave(12, new \WP_Post(12, 'probe_task'), true);
     $reenter = true;
     $results['filterReportedInsideReport'] = \Acme\Probe\PrivateBridge::shout(null);
     $reenter = false;
@@ -5960,7 +6105,8 @@ namespace {
 # a Bool or a String is never converted. A mismatched call made while the
 # class reports another one (from inside _doing_it_wrong) returns its value
 # unchanged without a second report, and the next mismatch reports again,
-# also after a _doing_it_wrong that throws.
+# also after a _doing_it_wrong that throws. A callback of a save action is
+# not called for a save that comes while it runs.
 ADAPTER_BEHAVIOR = {
     "calls": [
         "onSave(7,true)",
@@ -5976,6 +6122,11 @@ ADAPTER_BEHAVIOR = {
         "afterSave(7,false)",
         "countAfterSave()",
         "keepPost(5)",
+        "afterSave(100,false)",
+        "keepPost(100)",
+        "afterSave(101,false)",
+        "keepPost(101)",
+        "afterSave(12,true)",
     ],
     "results": {
         "actionMatch": None,
@@ -6011,6 +6162,9 @@ ADAPTER_BEHAVIOR = {
         "countAfterSaveOtherType": None,
         "countAfterSaveWithoutPost": None,
         "afterSaveParameterNamedPost": None,
+        "afterSaveSaves": None,
+        "afterSaveThrew": "callback failed",
+        "afterSaveAfterThrow": None,
         "filterReportedInsideReport": None,
         "actionAfterNestedReport": None,
         "filterReportThrew": "RuntimeException",

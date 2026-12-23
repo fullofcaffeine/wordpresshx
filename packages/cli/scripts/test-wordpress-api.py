@@ -101,13 +101,13 @@ MARKUP_CASES: dict[str, tuple[int, str]] = {
     ),
     "ViaFinisher": (
         10,
-        "WPHX7704: `acme.site.markup.ViaFinisher` uses `acme.site.Finisher`, which writes to WordPress with `Posts.update` at "
+        "WPHX7704: `acme.site.markup.ViaFinisher` uses `acme.site.Finisher`, which writes to WordPress with `Posts` at "
         "line 9 of `acme.site.Finisher`, but code in the markup package only renders the values it is given. Fix: Move the "
         "write out of the code that markup calls, to the action of a form, a write route or a hook callback.",
     ),
     "SaveTask": (
         10,
-        "WPHX7704: `acme.site.markup.SaveTask` writes to WordPress with `Posts.update`, but code in the markup package only "
+        "WPHX7704: `acme.site.markup.SaveTask` writes to WordPress with `Posts`, but code in the markup package only "
         "renders the values it is given. Fix: Move the write out of the code that markup calls, to the action of a form, a "
         "write route or a hook callback.",
     ),
@@ -585,7 +585,8 @@ def public_types(path: Path) -> dict[str, str]:
                         parent.remove(child)
             element.attrib.pop("file", None)
             element.tail = None
-            types[name] = ElementTree.tostring(element, encoding="unicode")
+            # Haxe indents a type by its place in the file, which differs between the two.
+            types[name] = ElementTree.canonicalize(ElementTree.tostring(element, encoding="unicode"), strip_text=True)
     return types
 
 
@@ -721,7 +722,8 @@ def check_narrowing(scratch: Path) -> int:
         label = command[0] if command[0] == "php" else command[-4]
         require(executed.returncode == 0, f"{label}: the harness exited {executed.returncode}:\n{executed.stdout}\n{executed.stderr}")
         lines = executed.stdout.rstrip("\n").split("\n")
-        require(lines[:-1] == EXPECTED_OUTPUT, f"{label}: unexpected output:\n" + "\n".join(lines[:-1]))
+        writes = (FIXTURES / "post-writes.expected.txt").read_text(encoding="utf-8").splitlines()
+        require(lines[:-1] == [*EXPECTED_OUTPUT, *writes], f"{label}: unexpected output:\n" + "\n".join(lines[:-1]))
         calls = json.loads(lines[-1])
         require(calls == EXPECTED_CALLS, f"{label}: unexpected WordPress calls:\n{json.dumps(calls)}")
     return len(runs)

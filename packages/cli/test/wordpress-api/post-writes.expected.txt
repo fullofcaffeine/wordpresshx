@@ -1,0 +1,132 @@
+create: created 200|publish|O'Brien \ "24"|o-brien|Monday
+  current_user_can ["create_tasks"]
+  current_user_can ["publish_tasks"]
+  current_user_can ["publish_done_tasks"]
+  current_user_can ["manage_options"]
+  current_user_can ["assign_topics"]
+  current_user_can ["assign_term",5]
+  current_user_can ["assign_term",6]
+  wp_insert_post [{"post_title":"O\\'Brien \\\\ \\\"24\\\"","post_content":"<p>a\\\\b</p>","post_name":"o-brien","post_status":"publish","post_type":"api_test_task"},true,false]
+  wp_set_object_terms [200,[5,6],"api_test_topic"]
+  current_user_can ["edit_post_meta",200,"_api_test_due"]
+  current_user_can ["edit_post_meta",200,"_api_test_estimate"]
+  add_post_meta [200,"_api_test_due","Monday",true]
+  add_post_meta [200,"_api_test_estimate","3",true]
+  wp_after_insert_post [200,false,null]
+create without create_tasks: refused
+  current_user_can ["create_tasks"]
+create without publish_tasks: refused
+  current_user_can ["create_tasks"]
+  current_user_can ["publish_tasks"]
+create without publish_done_tasks: refused
+  current_user_can ["create_tasks"]
+  current_user_can ["publish_tasks"]
+  current_user_can ["publish_done_tasks"]
+create without assign_topics: refused
+  current_user_can ["create_tasks"]
+  current_user_can ["publish_tasks"]
+  current_user_can ["publish_done_tasks"]
+  current_user_can ["manage_options"]
+  current_user_can ["assign_topics"]
+create without assign_term:6: refused
+  current_user_can ["create_tasks"]
+  current_user_can ["publish_tasks"]
+  current_user_can ["publish_done_tasks"]
+  current_user_can ["manage_options"]
+  current_user_can ["assign_topics"]
+  current_user_can ["assign_term",5]
+  current_user_can ["assign_term",6]
+create without manage_options: refused
+  current_user_can ["create_tasks"]
+  current_user_can ["publish_tasks"]
+  current_user_can ["publish_done_tasks"]
+  current_user_can ["manage_options"]
+create a draft: created 201|draft|Draft||soon
+  current_user_can ["create_tasks"]
+  wp_insert_post [{"post_title":"Draft","post_status":"draft","post_type":"api_test_task"},true,false]
+  wp_after_insert_post [201,false,null]
+create pending with a slug: refused
+  current_user_can ["create_tasks"]
+  current_user_can ["publish_tasks"]
+create private: refused
+  current_user_can ["create_tasks"]
+  current_user_can ["publish_tasks"]
+create, field refused for the post: failed 202|draft|Part||soon
+  current_user_can ["create_tasks"]
+  wp_insert_post [{"post_title":"Part","post_status":"draft","post_type":"api_test_task"},true,false]
+  current_user_can ["edit_post_meta",202,"_api_test_due"]
+  wp_after_insert_post [202,false,null]
+create, term not stored: failed 203|draft|Part||soon
+  wp_insert_post [{"post_title":"Part","post_status":"draft","post_type":"api_test_task"},true,false]
+  wp_set_object_terms [203,[9],"api_test_topic"]
+  wp_after_insert_post [203,false,null]
+create, no post: failed without a post
+  wp_insert_post [{"post_title":"refused by the database","post_status":"draft","post_type":"api_test_task"},true,false]
+create, unknown term: refused
+create, empty term: refused
+create, scheduled: refused
+create, not on the post type: refused
+create, not registered: true
+update the title: updated 50|publish|New \ 'title'|write-docs|O'Brien \ "24"
+  current_user_can ["edit_post",50]
+  wp_update_post [{"post_title":"New \\\\ \\'title\\'","ID":50},true,false]
+  wp_after_insert_post [50,true,"Write <b>docs</b>"]
+update, the same status: updated 50|publish|New \ 'title'|write-docs|O'Brien \ "24"
+  current_user_can ["edit_post",50]
+update to draft: updated 50|draft|New \ 'title'|write-docs|O'Brien \ "24"
+  current_user_can ["edit_post",50]
+  wp_update_post [{"post_status":"draft","ID":50},true,false]
+  wp_after_insert_post [50,true,"New \\ 'title'"]
+update to publish: refused
+  current_user_can ["edit_post",50]
+  current_user_can ["publish_post",50]
+update to publish, allowed: updated 50|publish|New \ 'title'|write-docs|O'Brien \ "24"
+  current_user_can ["edit_post",50]
+  current_user_can ["publish_post",50]
+  wp_update_post [{"post_status":"publish","ID":50},true,false]
+  wp_after_insert_post [50,true,"New \\ 'title'"]
+update to scheduled: refused
+update, status kept: failed
+  current_user_can ["edit_post",50]
+  wp_update_post [{"post_status":"pending","ID":50},true,false]
+  wp_after_insert_post [50,true,"New \\ 'title'"]
+update without assign_topics: refused
+  current_user_can ["edit_post",50]
+  current_user_can ["assign_topics"]
+update without terms: updated 50|publish|New \ 'title'|write-docs|O'Brien \ "24"
+  current_user_can ["edit_post",50]
+  current_user_can ["assign_topics"]
+  wp_set_object_terms [50,[],"api_test_topic"]
+update, term not the user's: refused
+  current_user_can ["edit_post",50]
+  current_user_can ["assign_topics"]
+  current_user_can ["assign_term",6]
+update, term not stored: failed
+  wp_update_post [{"post_title":"Kept","ID":50},true,false]
+  wp_set_object_terms [50,[9],"api_test_topic"]
+  wp_after_insert_post [50,true,"New \\ 'title'"]
+update, database: failed
+  wp_update_post [{"post_title":"refused by the database","ID":50},true,false]
+update a post: 7|post|publish|Seven again
+create a page: true
+trash: refused
+  current_user_can ["delete_post",50]
+delete: refused
+  current_user_can ["delete_post",50]
+trash, another type: refused
+trash, a filter keeps it: failed
+  current_user_can ["delete_post",58]
+  wp_trash_post [58]
+delete, a filter keeps it: failed
+  current_user_can ["delete_post",58]
+  wp_delete_post [58,true]
+trash, allowed: removed
+  current_user_can ["delete_post",50]
+  wp_trash_post [50]
+trash again: refused
+delete, allowed: removed
+  current_user_can ["delete_post",57]
+  wp_delete_post [57,true]
+delete a page unchecked: removed
+  wp_delete_post [7,true]
+no post: refused

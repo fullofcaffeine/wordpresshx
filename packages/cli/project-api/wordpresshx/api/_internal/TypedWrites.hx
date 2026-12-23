@@ -1,49 +1,127 @@
 package wordpresshx.api._internal;
 
+import wordpresshx.api.Post;
+import wordpresshx.api.PostCreate;
+import wordpresshx.api.PostOf;
+import wordpresshx.api.PostRemoval;
+import wordpresshx.api.PostStatus;
 import wordpresshx.api.PostUpdate;
 
 /**
-	One post meta value of an update: the key that the post type's class gives
+	One post meta value of a write: the key that the post type's class gives
 	its field, and the value as text in the form that the generated sanitize
 	callback takes and WordPress stores: an `Int`'s decimal text, and `"1"` or
-	`"0"` for a `Bool`. A null text leaves the field as it is.
+	`"0"` for a `Bool`. A null text leaves the field as it is. `capability` is
+	what `auth` of the post type asks for the field, or null: a new post has
+	no ID yet with which WordPress could be asked.
 **/
 typedef MetaValue = {
 	final key:String;
 	final text:Null<String>;
+	final capability:Null<String>;
+}
+
+/** The terms that a post gets in one taxonomy, by slug, in place of those it has; null leaves them as they are. */
+typedef TermsValue = {
+	final taxonomy:String;
+	final slugs:Null<Array<String>>;
+}
+
+/** The values of a write, null or none for each that is left out. */
+typedef PostValues = {
+	final title:Null<String>;
+	final content:Null<String>;
+	final slug:Null<String>;
+	final status:Null<PostStatus>;
+	final terms:Array<TermsValue>;
+	final meta:Array<MetaValue>;
 }
 
 /**
-	What `Posts.update` and `Posts.updateWithoutPermissionCheck` expand to.
-	The write is private, as the reads of `TypedReads` are: it takes the names
-	that the macro checked, so only the expanded calls reach it.
+	What the writes of `Posts` expand to. They are private, as the reads of
+	`TypedReads` are: they take the names that the macro checked, so only the
+	expanded calls reach them. `checked` asks whether the current user may.
 **/
 @:noCompletion
 final class TypedWrites {
-	/** Write `values` to the post of `postType`, and read it again with `meta`; `checked` asks whether the user may. */
-	static function update<T>(post:Null<{final id:Int;}>, postType:String, values:Array<MetaValue>, meta:Int->T, checked:Bool):PostUpdate<T> {
+	/** Write `values` to the post of `postType`, and read it again with `meta`. */
+	static function update<T>(post:Null<{final id:Int;}>, postType:String, values:PostValues, meta:Int->T, checked:Bool):PostUpdate<PostOf<T>> {
 		if (post == null || post.id < 1) {
 			return Refused;
 		}
 		#if php
-		return wordpresshx.api._php.PhpTypedWrites.update(post.id, postType, values, meta, checked);
+		return wordpresshx.api._php.PhpTypedWrites.update(post.id, postType, values, wordpresshx.api._php.PhpTypedWrites.typedPost(meta), checked);
+		#else
+		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
+		#end
+	}
+
+	/** Write `values` to a post or page of WordPress. */
+	static function updateCore(post:Null<Post>, values:PostValues, checked:Bool):PostUpdate<Post> {
+		if (post == null || post.id < 1) {
+			return Refused;
+		}
+		#if php
+		return wordpresshx.api._php.PhpTypedWrites.update(post.id, post.type.toString(), values, wordpresshx.api._php.PhpTypedWrites.corePost, checked);
+		#else
+		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
+		#end
+	}
+
+	/** Create a post of `postType` with `values`, and read it with `meta`. */
+	static function create<T>(postType:String, values:PostValues, meta:Int->T, checked:Bool):PostCreate<PostOf<T>> {
+		#if php
+		return wordpresshx.api._php.PhpTypedWrites.create(postType, values, wordpresshx.api._php.PhpTypedWrites.typedPost(meta), checked);
+		#else
+		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
+		#end
+	}
+
+	/** Create a post or page of WordPress with `values`. */
+	static function createCore(postType:String, values:PostValues, checked:Bool):PostCreate<Post> {
+		#if php
+		return wordpresshx.api._php.PhpTypedWrites.create(postType, values, wordpresshx.api._php.PhpTypedWrites.corePost, checked);
+		#else
+		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
+		#end
+	}
+
+	/** Move the post of one of `postTypes` to the trash. */
+	static function trash(post:Null<{final id:Int;}>, postTypes:Array<String>, checked:Bool):PostRemoval {
+		if (post == null || post.id < 1) {
+			return Refused;
+		}
+		#if php
+		return wordpresshx.api._php.PhpTypedWrites.trash(post.id, postTypes, checked);
+		#else
+		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
+		#end
+	}
+
+	/** Delete the post of one of `postTypes`, past the trash. */
+	static function deletePermanently(post:Null<{final id:Int;}>, postTypes:Array<String>, checked:Bool):PostRemoval {
+		if (post == null || post.id < 1) {
+			return Refused;
+		}
+		#if php
+		return wordpresshx.api._php.PhpTypedWrites.deletePermanently(post.id, postTypes, checked);
 		#else
 		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
 		#end
 	}
 
 	/** A `String` field's value. */
-	public static function text(key:String, value:Null<String>):MetaValue {
-		return {key: key, text: value};
+	public static function text(key:String, value:Null<String>, capability:Null<String>):MetaValue {
+		return {key: key, text: value, capability: capability};
 	}
 
 	/** An `Int` field's value. */
-	public static function number(key:String, value:Null<Int>):MetaValue {
-		return {key: key, text: value == null ? null : Std.string(value)};
+	public static function number(key:String, value:Null<Int>, capability:Null<String>):MetaValue {
+		return {key: key, text: value == null ? null : Std.string(value), capability: capability};
 	}
 
 	/** A `Bool` field's value. */
-	public static function flag(key:String, value:Null<Bool>):MetaValue {
-		return {key: key, text: value == null ? null : value ? "1" : "0"};
+	public static function flag(key:String, value:Null<Bool>, capability:Null<String>):MetaValue {
+		return {key: key, text: value == null ? null : value ? "1" : "0", capability: capability};
 	}
 }

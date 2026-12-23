@@ -103,8 +103,7 @@ class PluginPlanCodec {
 		final lines:Array<String> = [];
 		for (postType in postTypes) {
 			lines.push(["postType", postType.className, postType.name].concat([
-				for (meta in postType.meta)
-					meta.field + "=" + meta.key + "=" + metaKind(meta.kind)
+				for (meta in postType.meta) [meta.field, meta.key, metaKind(meta.kind)].concat(meta.capability == null ? [] : [meta.capability]).join("=")
 			]).join(" "));
 		}
 		for (taxonomy in taxonomies) {
@@ -145,10 +144,15 @@ class PluginPlanCodec {
 					final keys:Array<MetaKeyLine> = [];
 					for (entry in words.slice(3)) {
 						final parts = entry.split("=");
-						if (parts.length != 3 || parts[0].length == 0 || parts[1].length == 0 || parts[2].length == 0) {
+						if (parts.length < 3 || parts.length > 4 || parts.indexOf("") >= 0) {
 							return null;
 						}
-						keys.push({field: parts[0], key: parts[1], kind: parts[2]});
+						keys.push({
+							field: parts[0],
+							key: parts[1],
+							kind: parts[2],
+							capability: parts.length == 4 ? parts[3] : null
+						});
 					}
 					postTypes.push({className: words[1], name: words[2], keys: keys});
 				case "taxonomy":
@@ -896,11 +900,12 @@ typedef PostTypeLine = {
 	final keys:Array<MetaKeyLine>;
 }
 
-/** One post meta field of a `PostTypeLine`: its meta key, and its type and default as `PluginPlanCodec.metaKind` writes them. */
+/** One post meta field of a `PostTypeLine`: its meta key, its type and default as `PluginPlanCodec.metaKind` writes them, and the capability that `auth` asks for it. */
 typedef MetaKeyLine = {
 	final field:String;
 	final key:String;
 	final kind:String;
+	final capability:Null<String>;
 }
 
 /** One taxonomy of `PluginPlanCodec.contentText`: its class, its name, and the names of the post types it is attached to. */
