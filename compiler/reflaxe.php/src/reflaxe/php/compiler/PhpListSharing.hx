@@ -22,8 +22,9 @@ private typedef OwnLists = Null<Map<Int, Bool>>;
 	a list that has no other name.
 
 	A method owns a list from where it gives a new one to a local: an array
-	literal, a comprehension, `copy()`, or the result of a method that was
-	given no list with a name. It stops owning it
+	literal, a comprehension, a function of Haxe that makes a list, such as
+	`copy()` or `slice()` (see `makesList`), or the result of a method that
+	was given no list with a name. It stops owning it
 	where the local's value goes to another local, directly or through a method
 	that returns a list and could return the one it was given. A parameter is
 	never owned, because the caller has a name for it.
@@ -50,6 +51,10 @@ class PhpListSharing {
 
 	/** The list local that `code` itself changes, not one that changes in a part of it. **/
 	public static function changedList(code:TypedExpr):Null<TVar> {
+		final reordered = PhpStandardLibrary.reorders(code);
+		if (reordered != null) {
+			return localOf(reordered.list);
+		}
 		return switch (code.expr) {
 			case TCall({expr: TField(list, FInstance(classRef, _, fieldRef))}, _)
 				if (PhpForLoopShape.isArrayClass(classRef.get()) && ["push", "pop"].contains(fieldRef.get().name)):
@@ -67,6 +72,20 @@ class PhpListSharing {
 	public static function isCopy(target:TypedExpr):Bool {
 		return switch (target.expr) {
 			case TField(_, FInstance(classRef, _, fieldRef)): PhpForLoopShape.isArrayClass(classRef.get()) && fieldRef.get().name == "copy";
+			case _: false;
+		}
+	}
+
+	/**
+		Whether a call is a method of Array that makes a new list each time,
+		also when it has the same elements. (`map` and `filter` are not here:
+		Haxe inlines them, so they are comprehensions.) The elements are never
+		lists, so the new list shares nothing with the old one.
+	**/
+	static function makesList(target:TypedExpr):Bool {
+		return switch (target.expr) {
+			case TField(_, FInstance(classRef, _, fieldRef)): PhpForLoopShape.isArrayClass(classRef.get()) && ["copy", "concat", "slice"].contains(fieldRef.get()
+					.name);
 			case _: false;
 		}
 	}
@@ -118,6 +137,10 @@ class PhpListSharing {
 					result = both(result, after(handler.expr, atThrow));
 				}
 				return result;
+			// The function literal of a map or filter runs here and is gone, and what it gives is no list.
+			case TCall({expr: TFunction(functionData)}, arguments) if (!isList(code.t)):
+				new PhpListSharing().after(functionData.expr, []);
+				return afterAll(arguments, own);
 			case TFunction(functionData):
 				new PhpListSharing().after(functionData.expr, []);
 				return without(own, listsIn(functionData.expr));
@@ -130,6 +153,14 @@ class PhpListSharing {
 				}
 				return result;
 		}
+	}
+
+	function afterAll(codes:Array<TypedExpr>, own:OwnLists):OwnLists {
+		var result = own;
+		for (code in codes) {
+			result = after(code, result);
+		}
+		return result;
 	}
 
 	/**
@@ -164,7 +195,7 @@ class PhpListSharing {
 		if (own == null) {
 			return null;
 		}
-		final result = without(own, aliases(value).concat([variable]));
+		final result = without(own, names(variable, value).concat([variable]));
 		if (isNew(value)) {
 			result.set(variable.id, true);
 		}
@@ -174,7 +205,7 @@ class PhpListSharing {
 	/** Every list local that some part of `code` gives another value or another name. **/
 	static function givenIn(code:TypedExpr):Array<TVar> {
 		var found = switch (code.expr) {
-			case TVar(variable, value) if (value != null && isList(variable.t)): aliases(value).concat([variable]);
+			case TVar(variable, value) if (value != null && isList(variable.t)): names(variable, value).concat([variable]);
 			case TBinop(OpAssign, target, value) if (isList(target.t) && localOf(target) != null): aliases(value).concat([localOf(target)]);
 			case TFunction(functionData): listsIn(functionData.expr);
 			case _: [];
@@ -188,7 +219,7 @@ class PhpListSharing {
 		return switch (value.expr) {
 			case TMeta(_, inner) | TParenthesis(inner): isNew(inner);
 			case TArrayDecl(_): true;
-			case TCall(target, _) if (isCopy(target)): true;
+			case TCall(target, _) if (makesList(target)): true;
 			// A method keeps no list, so it returns one it made or one it was given.
 			case TCall({expr: TField(_, FStatic(_, _) | FInstance(_, _, _))}, arguments):
 				Lambda.foreach(arguments, argument -> !isList(argument.t) || isNew(argument));
@@ -200,12 +231,22 @@ class PhpListSharing {
 		}
 	}
 
+	/**
+		The locals that lose their list to `variable`. The local in which
+		Haxe's typer keeps the local that a loop goes over takes none: only the
+		loop reads it, and no loop may change that local's list
+		(PhpTypedAstLowerer.lowerListLoop).
+	**/
+	static function names(variable:TVar, value:TypedExpr):Array<TVar> {
+		return variable.name == PhpForLoopShape.HAXE_LOCAL && localOf(value) != null ? [] : aliases(value);
+	}
+
 	/** The locals whose list a value may be. **/
 	static function aliases(value:TypedExpr):Array<TVar> {
 		return switch (value.expr) {
 			case TMeta(_, inner) | TParenthesis(inner): aliases(inner);
 			case TLocal(variable): isList(variable.t) ? [variable] : [];
-			case TCall(target, _) if (isCopy(target)): [];
+			case TCall(target, _) if (makesList(target)): [];
 			case TArrayDecl(values): aliasesOfAll(values);
 			// A method can return a list it was given, and no other list that has a name.
 			case TCall({expr: TField(_, FStatic(_, _) | FInstance(_, _, _))}, arguments): aliasesOfAll(arguments);

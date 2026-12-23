@@ -238,7 +238,7 @@ MARKUP_PROBE = (
     "/** Written by test-diagnostic-positions.py: code in the markup package that reflaxe.php refuses. */\n"
     "final class PositionProbe {\n"
     "\tpublic static function loud(dish:String):String {\n"
-    "\t\treturn dish.toUpperCase();\n"
+    "\t\treturn dish + dish.lastIndexOf('!');\n"
     "\t}\n"
     "}\n"
 )
@@ -696,18 +696,18 @@ class Checks:
             },
             extra_files={views: package_line + "\nimport recipe.cards.editor.PositionProbe;\n" + views_source[len(package_line):]},
         )
-        # PositionProbe.hx line 6 is "\t\treturn dish.toUpperCase();": the call
-        # takes columns 10 to 27.
+        # PositionProbe.hx line 6 is "\t\treturn dish + dish.lastIndexOf('!');": the
+        # call takes columns 17 to 37.
         markup = "src/recipe/cards/markup/PositionProbe.hx"
         self.case(
             "code in the markup package that reflaxe.php refuses",
             self.example,
             markup,
             MARKUP_PROBE,
-            {"path": markup, "origin": "project", "line": 6, "column": 10, "endLine": 6, "endColumn": 28},
+            {"path": markup, "origin": "project", "line": 6, "column": 17, "endLine": 6, "endColumn": 38},
             [
-                f"{markup}:6:10: wphx WPHX2002 [{STAGE}]: reflaxe.php supports only source-owned String calls in "
-                "the admitted semantic slice",
+                f"{markup}:6:17: wphx WPHX2002 [{STAGE}]: reflaxe.php does not compile this use of String.lastIndexOf; "
+                "of String it compiles length, toUpperCase, toLowerCase, charAt, indexOf, substr, substring and split",
                 MARKUP_FIX,
             ],
         )

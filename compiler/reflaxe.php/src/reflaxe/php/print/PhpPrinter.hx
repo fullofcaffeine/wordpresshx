@@ -441,6 +441,7 @@ class PhpPrinter {
 			case PhpNull: "null";
 			case PhpBool(value): value ? "true" : "false";
 			case PhpInt(value): Std.string(value);
+			case PhpFloat(value): floatText(value);
 			case PhpString(value): quote(value);
 			case PhpConst(name): qualifiedName(name, "constant");
 			case PhpMagicConst(name): magicConstant(name);
@@ -502,6 +503,7 @@ class PhpPrinter {
 			case PhpReference(inner): "&" + printExpr(inner, depth);
 			case PhpNot(inner): "! " + printOperand(inner, NOT_POWER, depth);
 			case PhpNegate(inner): "- " + printOperand(inner, PREFIX_POWER, depth);
+			case PhpBitNot(inner): "~ " + printOperand(inner, PREFIX_POWER, depth);
 			case PhpCastArray(inner): "(array) " + printOperand(inner, PREFIX_POWER, depth);
 			case PhpCastBool(inner): "(bool) " + printOperand(inner, PREFIX_POWER, depth);
 			case PhpCastInt(inner): "(int) " + printOperand(inner, PREFIX_POWER, depth);
@@ -535,7 +537,7 @@ class PhpPrinter {
 			case "<<", ">>": 60;
 			case ".": 55;
 			case "<", "<=", ">", ">=": 50;
-			case "==", "!=", "===", "!==": 45;
+			case "==", "!=", "===", "!==", "<=>": 45;
 			case "&": 40;
 			case "^": 35;
 			case "|": 30;
@@ -548,7 +550,8 @@ class PhpPrinter {
 	static function bindingPower(expr:PhpExpr):Int {
 		return switch (expr) {
 			case PhpBinop(op, _, _): binaryPower(op);
-			case PhpNegate(_), PhpCastArray(_), PhpCastBool(_), PhpCastInt(_), PhpCastString(_), PhpPostDecrement(_), PhpPreIncrement(_): PREFIX_POWER;
+			case PhpNegate(_), PhpBitNot(_), PhpCastArray(_), PhpCastBool(_), PhpCastInt(_), PhpCastString(_), PhpPostDecrement(_),
+				PhpPreIncrement(_): PREFIX_POWER;
 			case PhpInstanceOf(_, _): INSTANCEOF_POWER;
 			case PhpNot(_): NOT_POWER;
 			case PhpNullCoalesce(_, _): NULL_COALESCE_POWER;
@@ -606,7 +609,7 @@ class PhpPrinter {
 
 	static function isNonAssociative(op:String):Bool {
 		return switch (op) {
-			case "<", "<=", ">", ">=", "==", "!=", "===", "!==": true;
+			case "<", "<=", ">", ">=", "==", "!=", "===", "!==", "<=>": true;
 			case _: false;
 		}
 	}
@@ -947,7 +950,7 @@ class PhpPrinter {
 	function hasCommented(expr:PhpExpr):Bool {
 		return switch (expr) {
 			case PhpCommented(_, _): true;
-			case PhpVar(_) | PhpNull | PhpBool(_) | PhpInt(_) | PhpString(_) | PhpConst(_) | PhpMagicConst(_) | PhpClassConst(_, _) |
+			case PhpVar(_) | PhpNull | PhpBool(_) | PhpInt(_) | PhpFloat(_) | PhpString(_) | PhpConst(_) | PhpMagicConst(_) | PhpClassConst(_, _) |
 				PhpStaticProperty(_, _) | PhpLongArray(_) | PhpStaticClosure(_, _) | PhpClosure(_, _, _, _, _):
 				false;
 			case PhpArrayRead(base, key): hasCommented(base) || hasCommented(key);
@@ -958,7 +961,8 @@ class PhpPrinter {
 			case PhpObjectProperty(target, _) | PhpCallableArray(target, _): hasCommented(target);
 			case PhpDynamicObjectProperty(target, property): hasCommented(target) || hasCommented(property);
 			case PhpRequire(inner, _) | PhpParenthesized(inner) | PhpInstanceOf(inner, _) | PhpPostDecrement(inner) | PhpPreIncrement(inner) |
-				PhpReference(inner) | PhpNot(inner) | PhpNegate(inner) | PhpCastArray(inner) | PhpCastBool(inner) | PhpCastInt(inner) | PhpCastString(inner):
+				PhpReference(inner) | PhpNot(inner) | PhpNegate(inner) | PhpBitNot(inner) | PhpCastArray(inner) | PhpCastBool(inner) | PhpCastInt(inner) |
+				PhpCastString(inner):
 				hasCommented(inner);
 			case PhpBinop(_, left, right) | PhpNullCoalesce(left, right) | PhpAssignExpr(left, right): hasCommented(left) || hasCommented(right);
 			case PhpTernary(condition, ifTrue, ifFalse): hasCommented(condition) || hasCommented(ifTrue) || hasCommented(ifFalse);
@@ -974,7 +978,7 @@ class PhpPrinter {
 
 	function binaryOperator(value:String):String {
 		return switch (value) {
-			case "+", "-", "*", "/", "%", ".", "==", "===", "!=", "!==", ">", ">=", "<", "<=", "&&", "||", "&", "|", "^", "<<", ">>":
+			case "+", "-", "*", "/", "%", ".", "==", "===", "!=", "!==", ">", ">=", "<", "<=", "<=>", "&&", "||", "&", "|", "^", "<<", ">>":
 				value;
 			case _:
 				throw "Unsupported PHP binary operator: " + value;
@@ -1012,6 +1016,15 @@ class PhpPrinter {
 		return normalized;
 	}
 
+	/** A Float literal, which PHP tells from an Int by its point. **/
+	static function floatText(value:Float):String {
+		if (!Math.isFinite(value)) {
+			throw "PHP has no literal for this number: " + value;
+		}
+		final text = Std.string(value);
+		return ~/[.eE]/.match(text) ? text : text + ".0";
+	}
+
 	function quote(value:String):String {
 		if (value.indexOf("\r") != -1 || value.indexOf("\n") != -1 || value.indexOf("\t") != -1) {
 			return "\""
@@ -1026,7 +1039,11 @@ class PhpPrinter {
 					.split("\n")
 					.join("\\n")
 					.split("\t")
-					.join("\\t") + "\"";
+					.join("\\t")
+					.split("\x0b")
+					.join("\\v")
+					.split("\x0c")
+					.join("\\f") + "\"";
 		}
 		return "'" + value.split("\\").join("\\\\").split("'").join("\\'") + "'";
 	}

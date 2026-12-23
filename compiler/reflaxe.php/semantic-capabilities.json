@@ -156,7 +156,7 @@
     },
     {
       "category": "values-collections",
-      "evidence": "general Array runtime behavior is rejected beyond lists of String, Int, or records as parameters, returns, locals, literals, and comprehensions with length, copy, loops, join of String lists, and a push on a list its method owns, and beyond proven reads/writes and pop of Array<Int>",
+      "evidence": "general Array runtime behavior is rejected beyond lists of String, Int, or records as parameters, returns, locals, literals, and comprehensions with length, copy, loops, element reads that are proven or have a ?? default, join, contains, indexOf, concat, slice, map, filter, and a push, reverse or sort of a list its method owns, and beyond proven writes and pop of Array<Int>",
       "id": "collection.array",
       "owner": "reflaxe.php-runtime-semantics",
       "state": "unsupported-owned"
@@ -186,6 +186,13 @@
       "category": "values-collections",
       "evidence": "bash compiler/reflaxe.php/scripts/test-semantic-matrix.sh",
       "id": "collection.int-array-push-discarded",
+      "owner": "reflaxe.php-runtime-semantics",
+      "state": "admitted"
+    },
+    {
+      "category": "values-collections",
+      "evidence": "bash compiler/reflaxe.php/scripts/test-differential.sh",
+      "id": "collection.list-element-read",
       "owner": "reflaxe.php-runtime-semantics",
       "state": "admitted"
     },
@@ -499,6 +506,13 @@
     },
     {
       "category": "null-behavior",
+      "evidence": "bash compiler/reflaxe.php/scripts/test-differential.sh",
+      "id": "null.coalescing",
+      "owner": "reflaxe.php-runtime-semantics",
+      "state": "admitted"
+    },
+    {
+      "category": "null-behavior",
       "evidence": "bash compiler/reflaxe.php/scripts/test-semantic-matrix.sh",
       "id": "null.initialized-nullable-string-local",
       "owner": "reflaxe.php-runtime-semantics",
@@ -527,7 +541,7 @@
     },
     {
       "category": "null-behavior",
-      "evidence": "only explicit Null<String> locals, required parameters/returns, source-owned calls, and local ==/!= null checks are admitted",
+      "evidence": "only explicit Null<String> locals, required parameters/returns, source-owned calls, local ==/!= null checks, and ?? after a Null<String>, a list element or Std.parseInt are admitted",
       "id": "null.nullable-value",
       "owner": "reflaxe.php-runtime-semantics",
       "state": "unsupported-owned"
@@ -536,6 +550,13 @@
       "category": "numeric",
       "evidence": "bash compiler/reflaxe.php/scripts/test-semantic-matrix.sh",
       "id": "numeric.int-addition",
+      "owner": "reflaxe.php-runtime-semantics",
+      "state": "admitted"
+    },
+    {
+      "category": "numeric",
+      "evidence": "bash compiler/reflaxe.php/scripts/test-differential.sh",
+      "id": "numeric.int-bit-operators",
       "owner": "reflaxe.php-runtime-semantics",
       "state": "admitted"
     },
@@ -597,7 +618,7 @@
     },
     {
       "category": "numeric",
-      "evidence": "plain Float division, overflow outside admitted constant proofs, and runtime-dependent division or modulo are not classified",
+      "evidence": "plain Float values and division by a number that may be 0 are not classified",
       "id": "numeric.overflow-division-modulo",
       "owner": "reflaxe.php-runtime-semantics",
       "state": "unverified-owned"
@@ -639,7 +660,7 @@
     },
     {
       "category": "runtime-stdlib",
-      "evidence": "only list length, copy and result-discarded push, proven Int-array read/write/pop, Std.string of an Int, Array<String> join, and the compiler-owned Unicode-scalar String length helper exist",
+      "evidence": "only the functions of String, StringTools, Array, Std, Math and haxe.ds.ArraySort that PhpStandardLibrary lowers exist",
       "id": "runtime.haxe-stdlib",
       "owner": "reflaxe.php-runtime-semantics",
       "state": "unsupported-owned"
@@ -648,6 +669,13 @@
       "category": "runtime-stdlib",
       "evidence": "bash compiler/reflaxe.php/scripts/test-semantic-matrix.sh",
       "id": "runtime.int32-arithmetic-helper",
+      "owner": "reflaxe.php-runtime-semantics",
+      "state": "admitted"
+    },
+    {
+      "category": "runtime-stdlib",
+      "evidence": "bash compiler/reflaxe.php/scripts/test-differential.sh",
+      "id": "runtime.standard-library-call",
       "owner": "reflaxe.php-runtime-semantics",
       "state": "admitted"
     },
@@ -695,7 +723,7 @@
     },
     {
       "category": "string-unicode",
-      "evidence": "only Unicode-scalar String length is classified",
+      "evidence": "only length, substr, substring, charAt, indexOf, split and simple case mapping are classified, all by Unicode scalar",
       "id": "string.unicode-runtime",
       "owner": "reflaxe.php-runtime-semantics",
       "state": "unverified-owned"
@@ -841,10 +869,10 @@
   },
   "status": "incremental-runtime-semantics-hosted-pending",
   "summary": {
-    "capabilityCount": 117,
+    "capabilityCount": 121,
     "categoryCount": 13,
     "stateCounts": {
-      "admitted": 103,
+      "admitted": 107,
       "unsupported-owned": 7,
       "unverified-owned": 7
     }

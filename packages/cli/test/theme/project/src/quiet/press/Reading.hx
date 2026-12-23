@@ -34,13 +34,7 @@ final class Reading {
 
 	/** The dates of the posts without a title. */
 	static function untitled(posts:Array<Summary>):Array<String> {
-		final dates:Array<String> = [];
-		for (post in posts) {
-			if (post.title == "") {
-				dates.push(post.date);
-			}
-		}
-		return dates;
+		return posts.filter(post -> post.title == "").map(post -> post.date);
 	}
 
 	/** Whether a list has a note: one of this kind that is not empty. */

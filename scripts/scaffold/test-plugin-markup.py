@@ -93,12 +93,12 @@ final class Site {
 }
 """
 
-# reflaxe.php does not compile String methods such as toUpperCase yet.
+# reflaxe.php does not compile every method of String.
 UNSUPPORTED_SOURCE = """package typed.news.markup;
 
 final class Shout {
 \tpublic static function shout(title:String):String {
-\t\treturn title.toUpperCase();
+\t\treturn title + title.lastIndexOf("!");
 \t}
 }
 """
@@ -152,6 +152,9 @@ EVERYDAY_CLASSES = ("Counting", "Choosing", "Comparing", "Text", "Looping", "Lis
 # Methods that return lists and records, and locals that hold them.
 LISTS_FIXTURE = ROOT / "compiler/reflaxe.php/test/differential/lists-and-records/src/differential/Main.hx"
 LISTS_CLASSES = ("Steps", "Lists", "Records", "Menu", "Sharing")
+# The functions of Haxe's standard library for lists, text and numbers, one class in each file.
+STANDARD_FIXTURE = ROOT / "compiler/reflaxe.php/test/differential/standard-library/src/differential"
+STANDARD_CLASSES = ("Steps", "Helpers", "Lists", "Reading", "Sorting", "Texts", "Numbers")
 # Valid Haxe about which PHP's linters have findings that are the author's choice (reflaxe-php-author-choices in
 # tooling/php-quality/toolchain.json): an unused parameter, parameters named `list` and `string`, a method name with an
 # underscore, an empty branch, a count in a loop's condition, conditions that are always true, code after a return, and "Wordpress".
@@ -163,7 +166,17 @@ import typed.news.lists.Steps;
 
 final class Notes {
 \tpublic static function note(count:Int, unused:String):String {
-\t\treturn Helpers.sizes(count) + _joined(["Wordpress", Helpers.sum(count, 1)], "; ") + Std.string(steps(count)) + Counting.postfix(count);
+\t\treturn Helpers.sizes(count) + _joined(["Wordpress", Helpers.sum(count, 1)], "; ") + Std.string(steps(count)) + Counting.postfix(count) + shown();
+\t}
+
+\tstatic function shown():String {
+\t\ttyped.news.standard.Helpers.show();
+\t\ttyped.news.standard.Lists.show();
+\t\ttyped.news.standard.Reading.show();
+\t\ttyped.news.standard.Sorting.show();
+\t\ttyped.news.standard.Texts.show();
+\t\ttyped.news.standard.Numbers.show();
+\t\treturn "";
 \t}
 
 \tstatic function _joined(list:Array<String>, string:String):String {
@@ -350,6 +363,14 @@ def lists_source() -> str:
     return "package typed.news.lists;\n\n" + types + fixture_classes(source)
 
 
+def standard_source(name: str) -> str:
+    """One class of the standard-library fixture, in a package of its own, without the one line that prints."""
+    source = (STANDARD_FIXTURE / f"{name}.hx").read_text().replace("package differential;", "package typed.news.standard;", 1)
+    printing = "\t\tSys.println(line);\n"
+    assert source.count(printing) == (1 if name == "Steps" else 0) and source.count("Sys.") == source.count(printing)
+    return source.replace(printing, "")
+
+
 def fixture_classes(source: str) -> str:
     """The classes after a fixture's Main, without the one line that prints, which a plugin's markup may not do."""
     printing = '\t\tSys.println("  step " + value);\n'
@@ -393,6 +414,10 @@ def check_mixed(runtime: Runtime, project: Path) -> list[str]:
     lists = project / "src/typed/news/lists/Steps.hx"
     lists.parent.mkdir()
     lists.write_text(lists_source())
+    standard = project / "src/typed/news/standard"
+    standard.mkdir()
+    for name in STANDARD_CLASSES:
+        (standard / f"{name}.hx").write_text(standard_source(name))
     notes = project / "src/typed/news/markup/Notes.hx"
     notes.write_text(NOTES_SOURCE)
     # Importing a module types it in the stock compile; @:keep would then keep the class.
@@ -406,13 +431,17 @@ def check_mixed(runtime: Runtime, project: Path) -> list[str]:
     # The build accepted the PHP of every helper, and compiled each class.
     everyday_names = [f"Hx_5_typed_4_news_{len(name)}_{name}" for name in EVERYDAY_CLASSES]
     lists_names = [f"Hx_5_typed_4_news_5_lists_{len(name)}_{name}" for name in LISTS_CLASSES]
-    for name in ("Hx_5_typed_4_news_7_Helpers", "Hx_5_typed_4_news_6_markup_5_Notes", *everyday_names, *lists_names):
+    standard_names = [f"Hx_5_typed_4_news_8_standard_{len(name)}_{name}" for name in STANDARD_CLASSES]
+    for name in ("Hx_5_typed_4_news_7_Helpers", "Hx_5_typed_4_news_6_markup_5_Notes", *everyday_names, *lists_names, *standard_names):
         assert sum(f"\nclass {name} {{\n" in source for source in markup_classes) == 1, markup_classes
     hidden.unlink()
     helpers.unlink()
     everyday.unlink()
     lists.unlink()
     lists.parent.rmdir()
+    for name in STANDARD_CLASSES:
+        (standard / f"{name}.hx").unlink()
+    standard.rmdir()
     notes.unlink()
     site.write_text(original)
     runtime.command(project, "build")

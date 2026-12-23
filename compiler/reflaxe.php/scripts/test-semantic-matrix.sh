@@ -166,7 +166,7 @@ assert_staged_compile_negative() {
 }
 
 assert_compile_negative "non-int-signature" "reflaxe.php supports only Void, Int, Bool, String, Null<String>, Array<String>, Array<Int>, record, and Array<record> method returns"
-assert_compile_negative "foreign-static-call" "reflaxe.php supports only source-owned Int calls"
+assert_compile_negative "foreign-static-call" "Main.hx:5: characters 18-31 : reflaxe.php does not compile this use of Std.int; of Std it compiles string of an Int, int of a division or of Math.max and Math.min, and parseInt with ??"
 # test/differential/everyday-code runs the forms of ++, +=, loops, switch and
 # default arguments that reflaxe.php accepts. These are the ones it refuses,
 # each at the author's code and with what to write instead.
@@ -176,7 +176,6 @@ assert_compile_negative "increment-in-loop-head" "Main.hx:10: characters 21-28 :
 assert_compile_negative "increment-in-while-sometimes" "Main.hx:10: characters 18-25 : reflaxe.php supports ++ and -- inside a larger expression only where they always run, once, on a local that the rest of the statement does not use"
 assert_compile_negative "do-while-continue" "Main.hx:16: characters 12-23 : reflaxe.php supports ++ and -- in the condition of a do-while loop only when its body has no continue; put the code that continue skips into an if instead"
 assert_compile_negative "assignment-value" "Main.hx:10: characters 17-31 : reflaxe.php does not support an assignment as a value; write it as a statement of its own"
-assert_compile_negative "compound-shift" "Main.hx:9: characters 3-14 : reflaxe.php supports compound assignment only as +=, -=, *= and %= on an Int local or a proven Array<Int> index, and as += on a String local"
 assert_compile_negative "compound-changed-target" "Main.hx:10: lines 10-13 : reflaxe.php cannot lower a compound assignment whose value changes its target; compute the value into a local first"
 assert_compile_negative "key-value-loop" "Main.hx:10: lines 10-12 : reflaxe.php supports a for loop only over a range of Int, such as for (index in 0...count), or over the elements of a list, such as for (name in names); to number the elements, count in a local of its own"
 # foreach goes over the list as it was at the start; Haxe's loop reads the local on each pass.
@@ -216,8 +215,7 @@ assert_compile_negative "list-loop-assign" "Main.hx:12: characters 16-21 : refla
 assert_compile_negative "list-equality" "Main.hx:10: characters 10-23 : reflaxe.php does not compare lists or records, because Haxe asks whether both are one object, and PHP whether they hold the same"
 assert_compile_negative "record-equality" "Main.hx:13: characters 10-23 : reflaxe.php does not compare lists or records, because Haxe asks whether both are one object, and PHP whether they hold the same"
 assert_compile_negative "list-return-null" "Main.hx:13: characters 10-14 : reflaxe.php supports only a local, an array literal, a comprehension, a copy, or a method's result as a list, never null; for no elements, write []"
-assert_compile_negative "int-list-index-replaced" "Main.hx:13: characters 13-21 : reflaxe.php Array<Int> index must be a compiler-proven in-bounds constant"
-assert_compile_negative "list-reverse" "Main.hx:10: characters 3-18 : reflaxe.php changes a list only with push, and does not support reverse; push the elements you want to a new list in a loop"
+assert_compile_negative "int-list-index-replaced" "Main.hx:13: characters 13-21 : reflaxe.php cannot tell that the list has this element, and outside the list Haxe gives null, and PHP a warning too; write what counts then, such as names[0] ?? 0, or check the length first, such as if (names.length > 0) ..."
 assert_compile_negative "record-local-without-type" "Main.hx:10: characters 3-32 : reflaxe.php cannot keep a record in card: field title is not final; declare it final, because a record is read-only; a literal needs a declared type with final fields, such as typedef Card = {final title:String;} and final card:Card = {title: \"Soup\"};"
 assert_compile_negative "record-return-without-type" "Main.hx:9: characters 11-24 : reflaxe.php cannot return a record from card: field title is not final; declare it final"
 assert_compile_negative "record-return-wider" "Main.hx:18: characters 10-14 : reflaxe.php passes a record only where a record with exactly the same fields is expected"
@@ -236,7 +234,7 @@ assert_compile_negative "switch-called-in-text" "Main.hx:9: lines 9-13 : reflaxe
 assert_compile_negative "shadowed-local" "Main.hx:11: characters 4-20 : reflaxe.php requires unique method-local PHP names across Haxe lexical scopes: another size is still in use here, so rename one of them"
 assert_compile_negative "closure-parameter-shadowed" "Main.hx:16: characters 5-26 : reflaxe.php requires unique method-local PHP names across Haxe lexical scopes: another text is still in use here, so rename one of them"
 assert_compile_negative "closure-parameter-inlined" "Main.hx:19: characters 18-35 : reflaxe.php requires unique method-local PHP names across Haxe lexical scopes: another text is still in use here, so rename one of them"
-assert_compile_negative "int-array-switch" "Main.hx:14: characters 10-19 : reflaxe.php Array<Int> index must be a compiler-proven in-bounds constant"
+assert_compile_negative "int-array-switch" "Main.hx:14: characters 10-19 : reflaxe.php cannot tell that the list has this element, and outside the list Haxe gives null, and PHP a warning too; write what counts then, such as names[0] ?? 0, or check the length first, such as if (names.length > 0) ..."
 assert_compile_negative "nullable-int-default" "Main.hx:8: characters 36-41 : reflaxe.php supports an optional parameter only as an Int, String or Bool with a constant default, such as size:Int = 2, written without a question mark, and limit is not one"
 assert_compile_negative "constructor-default" "Main.hx:6: characters 22-30 : reflaxe.php constructors take no optional parameters; give the value of greeting where the object is made"
 assert_compile_negative "optional-string-parameter" "Main.hx:12: characters 17-21 : reflaxe.php supports an optional parameter only as an Int, String or Bool with a constant default, such as size:Int = 2, written without a question mark, and note is not one"
@@ -252,10 +250,10 @@ assert_compile_negative "constructor-int-parameter" "Main.hx:12: characters 35-3
 assert_compile_negative "duplicate-parameter" "Main.hx:8: characters 23-24 : reflaxe.php needs another name for each parameter, because PHP does; rename one of the parameters _"
 assert_compile_negative "object-parameter" "Main.hx:8: characters 42-47 : reflaxe.php supports only String, Null<String>, Int, Bool, Array<String>, Array<Int>, record, and Array<record> parameters, and label is semantics.Label"
 assert_compile_negative "nullable-argument" "Main.hx:5: characters 11-19 : reflaxe.php needs a String here, and this call returns Null<String>, which can be null; return a String from the method, or take Null<String> here"
-assert_compile_negative "unused-foreign-call" "Main.hx:10: characters 3-20 : reflaxe.php tracer supports a call as a statement only for a method of the program, Sys.println, or a typed @:phpGlobalFunction extern call"
+assert_compile_negative "unused-foreign-call" "Main.hx:10: characters 3-20 : reflaxe.php does not compile this use of Std.parseInt; of Std it compiles string of an Int, int of a division or of Math.max and Math.min, and parseInt with ??"
 assert_compile_negative "unused-value" "Main.hx:11: characters 3-38 : reflaxe.php does not support a value that nothing uses as a statement; give it to a local, such as final result = ..., or write a condition as if (ready) show();"
 assert_compile_negative "reserved-method-name" "Main.hx:8: lines 8-10 : reflaxe.php cannot emit a method whose name starts with two underscores, which PHP reserves for its own methods; rename __label"
-assert_compile_negative "dynamic-array-index" "reflaxe.php Array<Int> index must be a compiler-proven in-bounds constant"
+assert_compile_negative "dynamic-array-index" "Main.hx:7: characters 20-33 : reflaxe.php cannot tell that the list has this element, and outside the list Haxe gives null, and PHP a warning too; write what counts then, such as names[0] ?? 0, or check the length first, such as if (names.length > 0) ..."
 assert_compile_negative "out-of-bounds-array-index" "reflaxe.php Array<Int> index must be a compiler-proven in-bounds constant"
 assert_compile_negative "unsupported-array-length" "Main.hx:5: characters 22-34 : reflaxe.php reads the length only of a list of String, Int or records"
 assert_compile_negative "array-push-return" "reflaxe.php does not support the result of push; write the push as a statement of its own and read the length after it"
@@ -272,10 +270,10 @@ assert_compile_negative "nullable-string-ordering" "reflaxe.php supports only Bo
 assert_compile_negative "nullable-string-less-or-equal" "reflaxe.php supports only Bool literals, Bool locals, comparisons, logical negation, lazy Bool conjunction/disjunction, conditionals, and source-owned static Bool calls"
 assert_compile_negative "nullable-string-greater" "reflaxe.php supports only Bool literals, Bool locals, comparisons, logical negation, lazy Bool conjunction/disjunction, conditionals, and source-owned static Bool calls"
 assert_compile_negative "nullable-string-greater-or-equal" "reflaxe.php supports only Bool literals, Bool locals, comparisons, logical negation, lazy Bool conjunction/disjunction, conditionals, and source-owned static Bool calls"
-assert_compile_negative "foreign-string-call" "reflaxe.php supports only source-owned String calls in the admitted semantic slice"
+assert_compile_negative "foreign-string-call" "Main.hx:9: characters 10-30 : reflaxe.php does not compile this use of StringTools.hex; of StringTools it compiles contains, startsWith, endsWith, trim, ltrim, rtrim, replace and lpad"
 assert_compile_negative "null-bool-call" "reflaxe.php supports only Bool literals, Bool locals, comparisons, logical negation, lazy Bool conjunction/disjunction, conditionals, and source-owned static Bool calls"
 assert_compile_negative "bool-null-equality" "reflaxe.php equality requires exact Bool operands, exact Int operands for !=, or a Null<String> value compared with null"
-assert_compile_negative "foreign-bool-call" "reflaxe.php supports only source-owned Bool calls in the admitted semantic slice"
+assert_compile_negative "foreign-bool-call" "Main.hx:5: characters 18-45 : reflaxe.php does not compile this use of StringTools.isSpace; of StringTools it compiles contains, startsWith, endsWith, trim, ltrim, rtrim, replace and lpad"
 assert_compile_negative "mutable-instance-field" "reflaxe.php instance fields must be constructor-initialized and immutable after construction"
 assert_compile_negative "inherited-instance-layout" "reflaxe.php instance layout does not yet support inheritance or interfaces"
 assert_compile_negative "instance-field-initializer" "reflaxe.php instance fields do not yet support declaration initializers"
@@ -315,20 +313,19 @@ assert_compile_negative "float-multiplication" "reflaxe.php supports only locals
 assert_compile_negative "float-ordering" "reflaxe.php supports only Bool literals, Bool locals, comparisons, logical negation, lazy Bool conjunction/disjunction, conditionals, and source-owned static Bool calls"
 assert_compile_negative "float-inequality" "reflaxe.php equality requires exact Bool operands, exact Int operands for !=, or a Null<String> value compared with null"
 assert_compile_negative "float-negation" "reflaxe.php supports only locals of type Int, Bool, String, Null<String>, Array<String>, Array<Int>, record, Array<record>, and classes of the program"
-assert_compile_negative "zero-int-remainder" "reflaxe.php Int remainder requires exact Int operands and a compiler-proven nonzero divisor"
+assert_compile_negative "zero-int-remainder" "Main.hx:5: characters 10-16 : reflaxe.php divides only Int values, by a number that surely is not 0, because Haxe and PHP do different things with 0; check it first, such as if (total == 0) return 0; or total > 0 ? Std.int(part / total) : 0, with a number that the method does not assign again; for floor, ceil and round, check that it is above 0"
 assert_compile_negative "float-remainder" "reflaxe.php supports only locals of type Int, Bool, String, Null<String>, Array<String>, Array<Int>, record, Array<record>, and classes of the program"
-assert_compile_negative "runtime-divisor-int-division" "reflaxe.php Std.int division requires exact Int operands and a compiler-proven nonzero divisor"
-assert_compile_negative "zero-int-division" "reflaxe.php Std.int division requires exact Int operands and a compiler-proven nonzero divisor"
+assert_compile_negative "runtime-divisor-int-division" "Main.hx:5: characters 10-34 : reflaxe.php divides only Int values, by a number that surely is not 0, because Haxe and PHP do different things with 0; check it first, such as if (total == 0) return 0; or total > 0 ? Std.int(part / total) : 0, with a number that the method does not assign again; for floor, ceil and round, check that it is above 0"
+assert_compile_negative "zero-int-division" "Main.hx:5: characters 10-25 : reflaxe.php divides only Int values, by a number that surely is not 0, because Haxe and PHP do different things with 0; check it first, such as if (total == 0) return 0; or total > 0 ? Std.int(part / total) : 0, with a number that the method does not assign again; for floor, ceil and round, check that it is above 0"
 assert_compile_negative "overflow-int-division" "reflaxe.php constant Int division must produce a signed 32-bit result"
-assert_compile_negative "float-int-division" "reflaxe.php Std.int division requires exact Int operands and a compiler-proven nonzero divisor"
+assert_compile_negative "float-int-division" "Main.hx:5: characters 20-44 : reflaxe.php divides only Int values, by a number that surely is not 0, because Haxe and PHP do different things with 0; check it first, such as if (total == 0) return 0; or total > 0 ? Std.int(part / total) : 0, with a number that the method does not assign again; for floor, ceil and round, check that it is above 0"
 # Shapes next to the text-building slice (test/differential/string-building)
 # that stay rejected: a method does not change a list it takes, and an index
 # may be outside the list.
 assert_compile_negative "string-array-push" "Main.hx:11: characters 3-21 : reflaxe.php cannot change values here, because the list may have another name: Haxe would change it under both names, and PHP only under this one. Change a list in the method that makes it, before another name has it, or change a copy of it, such as final own = values.copy();"
-assert_compile_negative "string-array-index" "Main.hx:11: characters 10-19 : reflaxe.php reads the elements of a list only in a loop, such as for (name in names)"
+assert_compile_negative "string-array-index" "Main.hx:11: characters 10-19 : reflaxe.php cannot tell that the list has this element, and outside the list Haxe gives null, and PHP a warning too; write what counts then, such as names[0] ?? \"\", or check the length first, such as if (names.length > 0) ..."
 # Only the exact comprehension Haxe types as one loop is admitted: not a
 # guarded one, and not one whose text reads a local the closure could not copy.
-assert_compile_negative "comprehension-guard" "Main.hx:11: characters 10-56 : reflaxe.php supports only an array comprehension"
 assert_compile_negative "comprehension-nullable-capture" "Main.hx:12: characters 10-64 : reflaxe.php supports only an array comprehension"
 # The closure copies what the text reads, so it may read only values that
 # cannot change: not this (the build keeps Haxe from unrolling the loop over
@@ -414,7 +411,7 @@ assert_compile_negative "record-class-reordered-literal" "Main.hx:10: characters
 # read in a loop or for its length, and changed only by the method that made it.
 assert_compile_negative "record-list-nested-field" "Main.hx:9: characters 2-22 : reflaxe.php cannot take cards as a list of records: field author has type semantics.Author"
 assert_compile_negative "record-list-array-field" "Main.hx:5: characters 2-27 : reflaxe.php cannot take cards as a list of records: field tags has type Array<String>"
-assert_compile_negative "record-list-index" "Main.hx:15: characters 10-24 : reflaxe.php reads record fields only from a local or from a method's result; an element of a list is such a local in a loop"
+assert_compile_negative "record-list-index" "Main.hx:15: characters 10-18 : reflaxe.php cannot tell that the list has this element, and outside the list Haxe gives null, and PHP a warning too; write what counts then, such as names[0] ?? none, or check the length first, such as if (names.length > 0) ..."
 assert_compile_negative "record-list-push" "Main.hx:15: characters 3-29 : reflaxe.php cannot change cards here, because the list may have another name: Haxe would change it under both names, and PHP only under this one."
 assert_compile_negative "record-list-push-value" "Main.hx:15: characters 21-47 : reflaxe.php cannot change cards here, because the list may have another name: Haxe would change it under both names, and PHP only under this one."
 assert_compile_negative "record-list-index-write" "Main.hx:15: characters 3-28 : reflaxe.php cannot change cards here, because the list may have another name: Haxe would change it under both names, and PHP only under this one."
@@ -439,6 +436,28 @@ assert_staged_compile_negative "enum-untyped-method" "Main.hx:5: lines 5-11 : re
 assert_staged_compile_negative "enum-to-abstract" "Main.hx:23: characters 35-49 : reflaxe.php supports only String literals, String locals, exact String concatenation"
 assert_compile_negative "enum-concatenation" "Main.hx:20: characters 10-34 : reflaxe.php String concatenation accepts only String and Int operands"
 assert_compile_negative "enum-parameter" "Main.hx:18: characters 31-37 : reflaxe.php supports only String, Null<String>, Int, Bool, Array<String>, Array<Int>, record, and Array<record> parameters, and status is semantics.Status"
+# The functions of Haxe's standard library: the uses that PHP would answer otherwise.
+assert_compile_negative "null-coalescing-assignment" "Main.hx:9: characters 3-19 : reflaxe.php supports assignment only to Int, String, Bool, list, and record locals or proven Array<Int> indices"
+assert_compile_negative "list-insert" "Main.hx:10: characters 3-23 : reflaxe.php does not compile this use of Array.insert; of Array it compiles length, push, copy, join, contains, indexOf, concat, slice, map, filter, reverse and sort"
+assert_compile_negative "comprehension-guard-order" "Main.hx:9: characters 52-61 : reflaxe.php cannot call methods of the program both in the condition and in the element, because PHP would call them in another order; push each element in a for loop"
+assert_compile_negative "map-method-reference" "Main.hx:9: characters 10-24 : reflaxe.php supports map and filter only with a function literal that gives one value, such as names.map(name -> label(name)); for more code than that, push each element in a for loop"
+assert_compile_negative "list-element-other-side" "Main.hx:9: characters 30-38 : reflaxe.php cannot tell that the list has this element, and outside the list Haxe gives null, and PHP a warning too; write what counts then, such as names[0] ?? \"\", or check the length first, such as if (names.length > 0) ..."
+assert_compile_negative "list-element-replaced-list" "Main.hx:12: characters 11-19 : reflaxe.php cannot tell that the list has this element, and outside the list Haxe gives null, and PHP a warning too; write what counts then, such as names[0] ?? \"\", or check the length first, such as if (names.length > 0) ..."
+assert_compile_negative "list-element-do-while" "Main.hx:11: characters 12-20 : reflaxe.php cannot tell that the list has this element, and outside the list Haxe gives null, and PHP a warning too; write what counts then, such as names[0] ?? \"\", or check the length first, such as if (names.length > 0) ..."
+assert_compile_negative "list-element-before-start" "Main.hx:9: characters 33-45 : reflaxe.php cannot tell that the list has this element, and outside the list Haxe gives null, and PHP a warning too; write what counts then, such as names[0] ?? \"\", or check the length first, such as if (names.length > 0) ..."
+assert_compile_negative "list-contains-record" "Main.hx:15: characters 25-28 : reflaxe.php looks for a value only in a list of String or Int; look for a field of a record in a loop, such as for (card in cards) if (card.id == id) return true;"
+assert_compile_negative "list-contains-order" "Main.hx:9: characters 10-31 : reflaxe.php evaluates these values in another order than Haxe, which their method calls could show; give this one to a local first"
+assert_compile_negative "list-index-of-start" "Main.hx:9: characters 15-36 : reflaxe.php supports indexOf only from the start; search in the rest, and add its start to a place that is found, such as final found = text.substr(3).indexOf(\"-\"); final place = found == -1 ? -1 : found + 3;"
+assert_compile_negative "list-reverse-parameter" "Main.hx:9: characters 3-18 : reflaxe.php cannot change names here, because the list may have another name: Haxe would change it under both names, and PHP only under this one. Change a list in the method that makes it, before another name has it, or change a copy of it, such as final own = names.copy();"
+assert_compile_negative "list-sort-second-name" "Main.hx:12: characters 3-56 : reflaxe.php cannot change sorted here, because the list may have another name: Haxe would change it under both names, and PHP only under this one. Change a list in the method that makes it, before another name has it, or change a copy of it, such as final own = sorted.copy();"
+assert_compile_negative "list-slice-then-shared" "Main.hx:11: characters 3-18 : reflaxe.php cannot change names here, because the list may have another name: Haxe would change it under both names, and PHP only under this one. Change a list in the method that makes it, before another name has it, or change a copy of it, such as final own = names.copy();"
+assert_compile_negative "sort-ties" "Main.hx:10: characters 3-44 : reflaxe.php cannot sort here with Array.sort, because Haxe leaves elements that compare as equal in no certain order; write haxe.ds.ArraySort.sort(names, ...), which keeps them in the order they had"
+assert_compile_negative "sort-no-order" "Main.hx:10: characters 14-38 : reflaxe.php sorts only with a function literal that compares the same value of both elements, calls no method of the program, and gives 0 when they are equal, such as (a, b) -> a.count - b.count, or (a, b) -> a < b ? -1 : a > b ? 1 : 0"
+assert_compile_negative "loop-list-reverse" "Main.hx:11: characters 16-21 : reflaxe.php cannot loop over names while the loop changes it, because Haxe goes on with the changed list and PHP with the list as it was; loop over a copy, such as for (name in names.copy())"
+assert_compile_negative "parse-int-without-default" "Main.hx:9: characters 10-28 : reflaxe.php cannot keep or return the result of Std.parseInt, because it may be null; say what counts for a text without a number, such as Std.parseInt(text) ?? 0"
+assert_compile_negative "parse-int-local" "Main.hx:9: characters 3-36 : reflaxe.php cannot keep or return the result of Std.parseInt, because it may be null; say what counts for a text without a number, such as Std.parseInt(text) ?? 0"
+assert_compile_negative "ceil-negative-divisor" "Main.hx:9: characters 22-45 : reflaxe.php divides only Int values, by a number that surely is not 0, because Haxe and PHP do different things with 0; check it first, such as if (total == 0) return 0; or total > 0 ? Std.int(part / total) : 0, with a number that the method does not assign again; for floor, ceil and round, check that it is above 0"
+assert_compile_negative "float-max" "Main.hx:9: characters 34-37 : reflaxe.php supports Math.max and Math.min only for Int values, inside Std.int"
 assert_staged_compile_negative "enum-other-value" "Main.hx:20: characters 26-38 : reflaxe.php converts a value to an enum abstract only when it is one of the abstract's constants"
 python3 "${repository_root}/scripts/lint/haxe-weak-type-guard.py" "${fixture_root}"
 

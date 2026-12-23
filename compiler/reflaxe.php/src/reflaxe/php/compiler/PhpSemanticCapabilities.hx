@@ -45,6 +45,7 @@ enum abstract PhpSemanticCapabilityId(String) to String {
 	var LocalAssignment = "control.string-and-bool-assignment";
 	var LocalAssignedLater = "control.local-assigned-later";
 	var IntChangeAsValue = "numeric.int-increment-value";
+	var IntBitOperators = "numeric.int-bit-operators";
 	var InstanceLayout = "module.instance-layout";
 	var PrivateInstanceStringField = "module.private-instance-string-field";
 	var RequiredStringConstructor = "declaration.required-string-constructor";
@@ -74,6 +75,7 @@ enum abstract PhpSemanticCapabilityId(String) to String {
 	var ProvenIntArrayWrite = "collection.proven-int-array-write";
 	var ListReturn = "collection.list-return";
 	var ListLocal = "collection.list-local";
+	var ListElementRead = "collection.list-element-read";
 	var ArrayCollection = "collection.array";
 	var RequiredIntParameters = "call.required-int-parameters";
 	var RequiredBoolParameters = "call.required-non-null-bool-parameters";
@@ -91,6 +93,7 @@ enum abstract PhpSemanticCapabilityId(String) to String {
 	var CaughtHaxeExceptionMessage = "exception.caught-haxe-exception-message";
 	var TryThrowCatch = "exception.try-throw-catch";
 	var NullLiteral = "null.null-literal";
+	var NullCoalescing = "null.coalescing";
 	var InitializedNullableStringLocal = "null.initialized-nullable-string-local";
 	var RequiredNullableStringParameter = "call.required-nullable-string-parameter";
 	var NullableStringReturn = "call.nullable-string-return";
@@ -99,6 +102,7 @@ enum abstract PhpSemanticCapabilityId(String) to String {
 	var NullableStringNullInequality = "null.nullable-string-inequality";
 	var NullableValue = "null.nullable-value";
 	var HaxeStdlib = "runtime.haxe-stdlib";
+	var StandardLibraryCall = "runtime.standard-library-call";
 	var StringRuntimeHelper = "runtime.string-length-helper";
 	var Int32RuntimeHelper = "runtime.int32-arithmetic-helper";
 	var NumericEdgeSemantics = "numeric.overflow-division-modulo";
@@ -225,6 +229,7 @@ class PhpSemanticCapabilities {
 			record(LocalAssignment, ControlFlow, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
 			record(LocalAssignedLater, ControlFlow, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
 			record(IntChangeAsValue, Numeric, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
+			record(IntBitOperators, Numeric, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
 			record(IntArrayLiteral, ValuesCollections, Admitted, semantic, owner),
 			record(IntArrayLength, ValuesCollections, Admitted, semantic, owner),
 			record(IntArrayPushDiscarded, ValuesCollections, Admitted, semantic, owner),
@@ -233,6 +238,7 @@ class PhpSemanticCapabilities {
 			record(ProvenIntArrayWrite, ValuesCollections, Admitted, semantic, owner),
 			record(ListReturn, ValuesCollections, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
 			record(ListLocal, ValuesCollections, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
+			record(ListElementRead, ValuesCollections, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
 			record(RequiredIntParameters, CallsClosures, Admitted, semantic, owner),
 			record(RequiredBoolParameters, CallsClosures, Admitted, semantic, owner),
 			record(RequiredStringParameters, CallsClosures, Admitted, semantic, owner),
@@ -254,6 +260,7 @@ class PhpSemanticCapabilities {
 			record(CatchHaxeException, Exceptions, Admitted, semantic, owner),
 			record(CaughtHaxeExceptionMessage, Exceptions, Admitted, semantic, owner),
 			record(NullLiteral, NullBehavior, Admitted, semantic, owner),
+			record(NullCoalescing, NullBehavior, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
 			record(InitializedNullableStringLocal, NullBehavior, Admitted, semantic, owner),
 			record(RequiredNullableStringParameter, CallsClosures, Admitted, semantic, owner),
 			record(NullableStringReturn, CallsClosures, Admitted, semantic, owner),
@@ -278,19 +285,20 @@ class PhpSemanticCapabilities {
 			record(InstanceLayout, ModuleTypeLayout, UnsupportedOwned,
 				"only a non-inherited private-String-field constructor and instance-method slice is admitted", owner),
 			record(ArrayCollection, ValuesCollections, UnsupportedOwned,
-				"general Array runtime behavior is rejected beyond lists of String, Int, or records as parameters, returns, locals, literals, and comprehensions with length, copy, loops, join of String lists, and a push on a list its method owns, and beyond proven reads/writes and pop of Array<Int>",
+				"general Array runtime behavior is rejected beyond lists of String, Int, or records as parameters, returns, locals, literals, and comprehensions with length, copy, loops, element reads that are proven or have a ?? default, join, contains, indexOf, concat, slice, map, filter, and a push, reverse or sort of a list its method owns, and beyond proven writes and pop of Array<Int>",
 				owner),
 			record(Closure, CallsClosures, UnsupportedOwned, "validator rejects closure expressions", owner),
 			record(TryThrowCatch, Exceptions, UnsupportedOwned,
 				"only one immediate new haxe.Exception throw, exact catch, and caught-message read are admitted", owner),
 			record(NullableValue, NullBehavior, UnsupportedOwned,
-				"only explicit Null<String> locals, required parameters/returns, source-owned calls, and local ==/!= null checks are admitted", owner),
-			record(HaxeStdlib, RuntimeStdlib, UnsupportedOwned,
-				"only list length, copy and result-discarded push, proven Int-array read/write/pop, Std.string of an Int, Array<String> join, and the compiler-owned Unicode-scalar String length helper exist",
+				"only explicit Null<String> locals, required parameters/returns, source-owned calls, local ==/!= null checks, and ?? after a Null<String>, a list element or Std.parseInt are admitted",
 				owner),
-			record(NumericEdgeSemantics, Numeric, UnverifiedOwned,
-				"plain Float division, overflow outside admitted constant proofs, and runtime-dependent division or modulo are not classified", owner),
-			record(UnicodeRuntime, StringUnicode, UnverifiedOwned, "only Unicode-scalar String length is classified", owner),
+			record(StandardLibraryCall, RuntimeStdlib, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
+			record(HaxeStdlib, RuntimeStdlib, UnsupportedOwned,
+				"only the functions of String, StringTools, Array, Std, Math and haxe.ds.ArraySort that PhpStandardLibrary lowers exist", owner),
+			record(NumericEdgeSemantics, Numeric, UnverifiedOwned, "plain Float values and division by a number that may be 0 are not classified", owner),
+			record(UnicodeRuntime, StringUnicode, UnverifiedOwned,
+				"only length, substr, substring, charAt, indexOf, split and simple case mapping are classified, all by Unicode scalar", owner),
 			record(CollectionOrdering, Ordering, UnverifiedOwned, "collection and object ordering are not classified", owner),
 			record(PathEnvironment, PathEnvironmentFileSystemNetworkTimezone, UnverifiedOwned, "path and environment semantics are not classified", owner),
 			record(FileSystem, PathEnvironmentFileSystemNetworkTimezone, UnverifiedOwned, "filesystem semantics are not classified", owner),
