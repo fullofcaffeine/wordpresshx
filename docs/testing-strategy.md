@@ -332,7 +332,7 @@ request runs](#which-jobs-a-pull-request-runs) states the rule and its cost.
 
 The `haxe` job in `repository.yml` runs sixteen lanes in parallel, each with
 a 15-minute timeout; on a slow runner each should still finish in about 11
-minutes. Each check runs once, in one lane. Nine lanes share
+minutes. Each check runs once, in one lane. Ten lanes share
 `scripts/scaffold/test-production.sh`, which takes lane names (`checks`,
 `api-content`, `editor`, `core`, `rest`, `blocks`, `nested`, `supports`,
 `panel`, `settings`, `admin`, `markup`, `content`, `queries`, `theme`; no name runs
@@ -346,7 +346,8 @@ PHP of admin pages).
 about six minutes on its own, `haxe (scaffold-core)` runs `core`, `haxe
 (plugins-rest-settings)` runs `rest settings admin`, `haxe (plugins-blocks)` runs
 `blocks`, which takes five to seven minutes on its own, `haxe (compiler)`
-runs `markup content` after its compiler checks, `haxe (plugins-nested)` runs
+runs `markup` after its compiler checks, `haxe (gutenberg)` runs `content`
+after its own, `haxe (plugins-nested)` runs
 `nested`, the blocks that hold blocks, which take about seven minutes on
 their own, `haxe (plugins-supports)` runs `supports panel`, typed block
 supports and block styles and the block editor's panels for typed post meta,
@@ -358,7 +359,9 @@ requests each PHP file of the built themes by its own URL, and shows that a
 copy without the `ABSPATH` lines fails that check. The `queries`,
 `markup` and `content` lanes ran with `blocks` and with `rest settings` until
 those two jobs took 12 minutes on slow runners (wordpresshx-b6l); they moved
-to the two jobs whose own steps left the most room. `test-project-api.py` takes its part
+to the two jobs whose own steps left the most room. `content` moved again, to
+`haxe (gutenberg)`, when `haxe (compiler)` ran into its timeout on a slow
+runner (wordpresshx-r40r). `test-project-api.py` takes its part
 as an argument and runs both with none; it was split in two when the whole
 test, at about seven minutes, pushed `haxe (scaffold)` past its timeout. Each job
 repeats the shared setup (tools, downloads and one `wphx` build, about one
