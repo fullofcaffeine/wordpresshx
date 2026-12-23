@@ -247,7 +247,7 @@ try {
 		run_phpstan($private_cached, $cache_environment, $private_uncached, $tool_root, 'PHPStan private level 0', $cache_root, $phpstan_cache);
 	}
 
-	$autoload_probe = write_autoload_probe($temporary_root, $stage_root, $classmap_path, count($private_files) > 0);
+	$autoload_probe = write_autoload_probe($temporary_root, $stage_root, $classmap_path, count($private_files) > 0, $public_files);
 	run_command(array(PHP_BINARY, $autoload_probe), $tool_root, 'generated autoload closure', array(0));
 
 	$policy_sha256 = digest_files($tool_root, POLICY_PATHS);
@@ -498,7 +498,7 @@ function validate_classmap(string $stage_root, string $classmap_path, array $pri
 		if ($relative === PRIVATE_PREFIX . 'classmap.php' || substr($relative, -15) === '/_polyfills.php') {
 			continue;
 		}
-		foreach (declared_symbols($absolute) as $symbol => $_file) {
+		foreach (declared_symbols($absolute) as $symbol => $_name) {
 			if (strpos($symbol, 'class:') === 0 && !isset($normalized[substr($symbol, 6)])) {
 				throw new RuntimeException('private PHP declaration is absent from its authoritative classmap');
 			}
@@ -513,7 +513,7 @@ function validate_duplicate_symbols(array $php_files): void
 {
 	$symbols = array();
 	foreach ($php_files as $relative => $absolute) {
-		foreach (declared_symbols($absolute) as $symbol => $_file) {
+		foreach (declared_symbols($absolute) as $symbol => $_name) {
 			if (isset($symbols[$symbol])) {
 				throw new RuntimeException('duplicate PHP symbol ' . $symbol . ' in ' . $symbols[$symbol] . ' and ' . $relative);
 			}
@@ -522,7 +522,7 @@ function validate_duplicate_symbols(array $php_files): void
 	}
 }
 
-/** @return array<string, string> */
+/** @return array<string, string> The name of each declared class and function, by its kind and lower-case name. */
 function declared_symbols(string $path): array
 {
 	$tokens = token_get_all((string) file_get_contents($path));
@@ -577,7 +577,7 @@ function declared_symbols(string $path): array
 				throw new RuntimeException('named PHP class-like declaration is missing its identifier');
 			}
 			$qualified = $namespace === '' ? $name : $namespace . '\\' . $name;
-			$symbols['class:' . strtolower($qualified)] = $path;
+			$symbols['class:' . strtolower($qualified)] = $qualified;
 			$await_class_brace = true;
 			continue;
 		}
@@ -585,7 +585,7 @@ function declared_symbols(string $path): array
 			$name = next_named_token($tokens, $index);
 			if ($name !== null) {
 				$qualified = $namespace === '' ? $name : $namespace . '\\' . $name;
-				$symbols['function:' . strtolower($qualified)] = $path;
+				$symbols['function:' . strtolower($qualified)] = $qualified;
 			}
 		}
 	}
@@ -651,7 +651,15 @@ function phpstan_autoload_source(string $classmap_path): string
 		. ");\n";
 }
 
-function write_autoload_probe(string $temporary_root, string $stage_root, string $classmap_path, bool $has_private_runtime): string
+/**
+ * A program that loads the plugin's or theme's loader and then every class of
+ * its public and private files. The loader reads a markup class only when a
+ * request uses it, so a class that it does not know would otherwise fail
+ * first on a site.
+ *
+ * @param array<string, string> $public_files
+ */
+function write_autoload_probe(string $temporary_root, string $stage_root, string $classmap_path, bool $has_private_runtime, array $public_files): string
 {
 	$path = $temporary_root . '/autoload-probe.php';
 	$source = "<?php\n\ndeclare(strict_types=1);\n\n"
@@ -679,6 +687,17 @@ function write_autoload_probe(string $temporary_root, string $stage_root, string
 	} else {
 		$source .= "if ( 1 !== \$status && true !== \$status ) { exit( 12 ); }\n";
 	}
+	$public_classes = array();
+	foreach ($public_files as $absolute) {
+		foreach (declared_symbols($absolute) as $symbol => $name) {
+			if (strpos($symbol, 'class:') === 0) {
+				$public_classes[] = $name;
+			}
+		}
+	}
+	$source .= 'foreach ( ' . var_export($public_classes, true) . " as \$class_name ) {\n"
+		. "\tif ( ! class_exists( \$class_name ) && ! interface_exists( \$class_name ) && ! trait_exists( \$class_name ) ) { fwrite( STDERR, 'the loader does not find ' . \$class_name ); exit( 13 ); }\n"
+		. "}\n";
 	$source .= "fwrite( STDOUT, \"autoload-ok\\n\" );\n";
 	write_private_file($path, $source);
 	return $path;

@@ -379,22 +379,30 @@ def fixture_classes(source: str) -> str:
 
 
 def check_mixed(runtime: Runtime, project: Path) -> list[str]:
-    """Stock callbacks keep the private runtime; the loader requires the markup classes before the adapter."""
+    """Stock callbacks keep the private runtime; the loader starts it, lists the markup classes, then loads the adapter."""
     site = project / "src/typed/news/Site.hx"
     original = site.read_text()
     site.write_text(MIXED_SITE_SOURCE)
     runtime.command(project, "build")
     plugin = project / "build/wordpress/typed-news"
     loader = (plugin / "includes/autoload.php").read_text()
-    requires = [line for line in loader.splitlines() if line.startswith("require_once ")]
-    assert requires[-6:] == [
-        "require_once __DIR__ . '/markup/runtime/ReflaxePhpStringRuntime.php';",
-        "require_once __DIR__ . '/markup/modules/6_shared/4_Html/4_Html.php';",
-        "require_once __DIR__ . '/markup/modules/5_typed/4_news/6_markup/10_TitleBadge/10_TitleBadge.php';",
-        "require_once __DIR__ . '/Bootstrap.php';",
-        "require_once __DIR__ . '/PrivateBridge.php';",
-        "require_once __DIR__ . '/register-adapters.php';",
-    ], requires
+    assert loader == (
+        "<?php\n\ndeclare(strict_types=1);\n\n"
+        "$runtime_status = require __DIR__ . '/runtime.php';\n"
+        "if ( true !== $runtime_status ) {\n\treturn false;\n}\n"
+        "spl_autoload_register( static function (string $class_name): void {\n"
+        "\t$class_files = array(\n"
+        "\t\t'Typed\\\\News\\\\Markup\\\\ReflaxePhpStringRuntime' => __DIR__ . '/markup/runtime/ReflaxePhpStringRuntime.php',\n"
+        "\t\t'Typed\\\\News\\\\Markup\\\\Hx_6_shared_4_Html'      => __DIR__ . '/markup/modules/6_shared/4_Html/4_Html.php',\n"
+        "\t\t'Typed\\\\News\\\\Markup\\\\Hx_5_typed_4_news_6_markup_10_TitleBadge' => __DIR__ . '/markup/modules/5_typed/4_news/6_markup/10_TitleBadge/10_TitleBadge.php',\n"
+        "\t);\n"
+        "\tif ( isset( $class_files[ $class_name ] ) ) {\n\t\trequire_once $class_files[ $class_name ];\n\t}\n"
+        "} );\n"
+        "require_once __DIR__ . '/Bootstrap.php';\n"
+        "require_once __DIR__ . '/PrivateBridge.php';\n"
+        "require_once __DIR__ . '/register-adapters.php';\n"
+        "return true;\n"
+    ), loader
     bridge = (plugin / "includes/PrivateBridge.php").read_text()
     assert "return \\Typed\\News\\Markup\\Hx_5_typed_4_news_6_markup_10_TitleBadge::decorate( $title, (int) $postId );" in bridge, bridge
     prefix = plugin_production.expected_private_prefix("typed-news")[0].replace(".", "\\")

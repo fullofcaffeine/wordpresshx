@@ -43,8 +43,8 @@ import wordpress.hx.output._internal.UrlRule;
 	  else, and one more for a list template's record of the request. A link (`get_permalink()`, `home_url()`) is kept only when it
 	  passes the run-time rule of `ValidatedUrl` (`UrlRule.PATTERN`, the rule
 	  of `CheckedUrl.of` too) and is `""` otherwise.
-	- `includes/autoload.php`, which `functions.php` requires: the markup
-	  classes and `TemplateLocals.php`.
+	- `includes/autoload.php`, which `functions.php` requires: it loads each
+	  markup class, and `TemplateLocals.php`, when a request first uses it.
 	- `css/<name>.css`: the author's stylesheet, as it is.
 	- The slot's file, such as `single.php`, for each template the author
 	  keeps in hand-written PHP (`Templates.external`): the file of the asset
@@ -80,7 +80,7 @@ class ThemeEmitter {
 		if (locals != null) {
 			files.push(new PluginEmittedFile(ThemeNative, "template-locals", "includes/" + LOCALS_CLASS + ".php", locals));
 		}
-		files.push(new PluginEmittedFile(ThemeNative, "autoload", "includes/autoload.php", autoloadPhp(markup, locals != null)));
+		files.push(new PluginEmittedFile(ThemeNative, "autoload", "includes/autoload.php", autoloadPhp(plan, markup, locals != null)));
 		for (file in markup.files) {
 			files.push(new PluginEmittedFile(ThemeMarkup, file.role, file.relativePath, file.bytes.toString("utf8")));
 		}
@@ -712,14 +712,12 @@ class ThemeEmitter {
 		return readsComments(plan) || plan.externalTemplates.length > 0;
 	}
 
-	static function autoloadPhp(markup:PluginMarkupCompilation, hasLocals:Bool):String {
-		final statements:Array<PhpStmt> = [
-			for (file in markup.files)
-				PhpRequireOnce(PhpBinop(".", PhpMagicConst("__DIR__"), PhpString("/" + file.relativePath.substr("includes/".length))))
-		];
+	static function autoloadPhp(plan:ThemePlan, markup:PluginMarkupCompilation, hasLocals:Bool):String {
+		final files = PluginMarkupCompiler.classFiles(markup);
 		if (hasLocals) {
-			statements.push(PhpRequireOnce(PhpBinop(".", PhpMagicConst("__DIR__"), PhpString("/" + LOCALS_CLASS + ".php"))));
+			files.push({className: plan.php.namespace + "\\" + LOCALS_CLASS, path: "includes/" + LOCALS_CLASS + ".php"});
 		}
+		final statements = PluginMarkupCompiler.classLoader(files);
 		return new WordPressPhpPrinter().print(new PhpFile("includes/autoload.php", null, true, [], statements)).source;
 	}
 

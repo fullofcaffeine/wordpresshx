@@ -3,9 +3,10 @@
 declare(strict_types=1);
 
 // marker: another private runtime declared other polyfills. function (PHP 7.4
-// only): code other than WordPress declared str_starts_with() first.
-if ($argc !== 4 || !is_file($argv[1]) || !in_array($argv[3], array('marker', 'function'), true)) {
-    fwrite(STDERR, "usage: plugin-private-conflict.php <plugin-root> <bridge-class> marker|function\n");
+// only): code other than WordPress declared str_starts_with() first. none:
+// nothing did.
+if ($argc !== 4 || !is_file($argv[1]) || !in_array($argv[3], array('marker', 'function', 'none'), true)) {
+    fwrite(STDERR, "usage: plugin-private-conflict.php <plugin-root> <bridge-class> marker|function|none\n");
     exit(2);
 }
 
@@ -18,7 +19,7 @@ if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*(?:\\\\[A-Za-z_][A-Za-z0-9_]*)+$/', $br
 define('ABSPATH', __DIR__ . '/fixture-wordpress/');
 if ('marker' === $argv[3]) {
     define('WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256', str_repeat('0', 64));
-} else {
+} elseif ('function' === $argv[3]) {
     function str_starts_with($haystack, $needle)
     {
         return false;

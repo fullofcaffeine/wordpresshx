@@ -6,7 +6,7 @@ built [Recipe Cards](../examples/first-vertical/README.md) with its
 JavaScript. The [density benchmark](README.md) compares their source code.
 
 **Result: in this example the Haxe build costs more.** Its ZIP is 5 times as
-large, it loads twice as many PHP files on a page that does not use it, and
+large, it loads 12 PHP files against 8 on a page that does not use it, and
 its editor script is larger. It makes the same
 database queries, and neither plugin adds a script or a style to a public
 page. Request times show no difference above
@@ -20,7 +20,7 @@ and nothing about WordPressHx in general.
 
 ## The numbers
 
-Measured on 2026-12-22, the sizes on 2026-12-23, on WordPress 7.0
+Measured on 2026-12-23, the times on 2026-12-22, on WordPress 7.0
 (the `wp70-release` profile) with PHP
 8.4.23, MariaDB and Apache from the images of
 [`docker/images.lock.json`](../docker/images.lock.json), with `WP_DEBUG` off
@@ -31,10 +31,10 @@ machine, except that peak memory can differ by about 1 KiB.
 
 | Size, bytes | Haxe | Twin |
 | --- | ---: | ---: |
-| ZIP that a site owner uploads | 49,531 | 9,768 |
-| Installed | 138,627 | 17,531 |
-| PHP | 120,052 in 35 files | 14,914 in 11 files |
-| of it support code | 84,077 in 24 files | none |
+| ZIP that a site owner uploads | 49,652 | 9,768 |
+| Installed | 138,708 | 17,531 |
+| PHP | 120,133 in 35 files | 14,914 in 11 files |
+| of it support code | 84,158 in 24 files | none |
 | Editor JavaScript | 5,254 in 1 file | 1,506 in 2 files |
 | Editor JavaScript, gzipped | 1,667 | 891 |
 | JavaScript and CSS on public pages | none | none |
@@ -46,33 +46,33 @@ Haxe classes and the generated WordPress adapters are the rest.
 | Work of one request | Haxe | Twin |
 | --- | ---: | ---: |
 | **Public page without the plugin's blocks** | | |
-| The plugin's PHP files loaded | 16 (68,523 bytes) | 8 (12,064 bytes) |
-| The plugin's classes and functions | 9 and 0 | 0 and 18 |
+| The plugin's PHP files loaded | 12 (65,231 bytes) | 8 (12,064 bytes) |
+| The plugin's classes and functions | 5 and 0 | 0 and 18 |
 | Hook callbacks, WordPress's included | 871 | 867 |
 | Database queries | 34 | 34 |
 | Peak memory, KiB | 5,731 | 5,723 |
-| Peak memory without an opcode cache, KiB | 9,518 | 9,268 |
+| Peak memory without an opcode cache, KiB | 9,509 | 9,269 |
 | **Public page with both blocks** | | |
-| The plugin's PHP files loaded | 22 (97,349 bytes) | 10 (14,240 bytes) |
-| The plugin's classes and functions | 15 and 0 | 0 and 18 |
+| The plugin's PHP files loaded | 21 (96,652 bytes) | 10 (14,240 bytes) |
+| The plugin's classes and functions | 14 and 0 | 0 and 18 |
 | Hook callbacks, WordPress's included | 871 | 867 |
 | Database queries | 38 | 38 |
 | Peak memory, KiB | 5,731 | 5,723 |
-| Peak memory without an opcode cache, KiB | 9,518 | 9,268 |
+| Peak memory without an opcode cache, KiB | 9,509 | 9,269 |
 | **REST read (`/latest`)** | | |
-| The plugin's PHP files loaded | 22 (97,159 bytes) | 8 (12,064 bytes) |
-| The plugin's classes and functions | 15 and 0 | 0 and 18 |
+| The plugin's PHP files loaded | 18 (93,867 bytes) | 8 (12,064 bytes) |
+| The plugin's classes and functions | 11 and 0 | 0 and 18 |
 | Hook callbacks, WordPress's included | 886 | 882 |
 | Database queries | 13 | 13 |
 | Peak memory, KiB | 4,711 | 4,704 |
-| Peak memory without an opcode cache, KiB | 8,556 | 8,237 |
+| Peak memory without an opcode cache, KiB | 8,547 | 8,237 |
 | **Settings > Recipe Cards** | | |
-| The plugin's PHP files loaded | 15 (67,544 bytes) | 8 (12,064 bytes) |
-| The plugin's classes and functions | 8 and 0 | 0 and 18 |
+| The plugin's PHP files loaded | 12 (65,030 bytes) | 8 (12,064 bytes) |
+| The plugin's classes and functions | 5 and 0 | 0 and 18 |
 | Hook callbacks, WordPress's included | 1,021 | 1,021 |
 | Database queries | 29 | 29 |
-| Peak memory, KiB | 6,147 | 6,139 |
-| Peak memory without an opcode cache, KiB | 11,318 | 11,133 |
+| Peak memory, KiB | 6,148 | 6,140 |
+| Peak memory without an opcode cache, KiB | 11,309 | 11,133 |
 
 WordPress itself loads 482 PHP files and uses 5,699 KiB on the two public
 pages without either plugin (9,206 KiB without an opcode cache).
@@ -82,7 +82,12 @@ WordPress reaches it outside the blocks, so it is the same with and without
 them and does not show what the blocks use. With the opcode cache, PHP keeps
 compiled code in memory that all requests share, which this number leaves out.
 
-Times are from one run of the `plugin-costs` job
+Until 2026-12-23 every request also loaded the markup classes, 16 files on the
+page without the blocks. Now each one loads when a request first uses it. The
+number of files fell by one to four on each request, and peak memory without an
+opcode cache by about 9 KiB; with one it did not change.
+
+Times are from one run of the `plugin-costs` job, before that change
 ([run 51232163940](https://github.com/fullofcaffeine/wordpresshx/actions/runs/51232163940)):
 a GitHub-hosted `ubuntu-24.04` runner with 4 CPUs (AMD EPYC 9V74). Each page
 was requested 200 times from each plugin, in random order.
@@ -120,17 +125,19 @@ when `wphx dev` has published the plugin, and the twin's when
 
 ## Why the Haxe build costs more
 
-- **Support code**, most of it Haxe's PHP library, takes 31,634 of the ZIP's
-  49,531 bytes; the twin has none. Its largest files are `Boot.php` (23,499
+- **Support code**, most of it Haxe's PHP library, takes 31,751 of the ZIP's
+  49,652 bytes; the twin has none. Its largest files are `Boot.php` (23,499
   bytes installed) and `Array_hx.php` (15,967). `wphx` ships only the files
   that the plugin's code reaches.
 - **Every request loads code it may not need** (`wordpresshx-ef8e`). The
   `init` action and the `the_title` filter are Haxe methods, so each page
-  loads their class and `Boot.php`. The adapters are one class of 23,942
-  bytes. Three markup classes and their string helper load on every request,
-  also when no block is on the page.
+  loads their class and `Boot.php` (23,499 bytes), and that file loads Haxe's
+  polyfills. The adapters are one class of 23,942 bytes, of which 10,933 are
+  for REST routes. With the opcode cache, loading it takes about a
+  microsecond, with or without the REST part, so it stays one class. Without
+  the cache, the REST part costs 48 KiB of memory in each request.
 - **A manifest that WordPress never reads** (`wordpresshx-x70p`) is 12,414
-  bytes on the site, and 3,053 of the ZIP.
+  bytes on the site, and 3,057 of the ZIP.
 - **The editor script holds 2,771 bytes of the Genes runtime that it does not
   use** (`wordpresshx-0ua0`), about 850 of its 1,667 gzipped bytes.
 - **Four more hook callbacks** on public pages and REST requests come from
@@ -193,10 +200,10 @@ and names the files that make it up:
 
 | Number | Now | Limit | Why it matters |
 | --- | ---: | ---: | --- |
-| ZIP, bytes | 49,531 | 54,000 | each install and update downloads it |
+| ZIP, bytes | 49,652 | 54,000 | each install and update downloads it |
 | Editor script, gzipped bytes | 1,667 | 1,810 | each load of the block editor needs it |
-| PHP files loaded on a page without the blocks | 16 | 18 | every page of the site pays for them |
-| PHP files loaded on a page with the blocks | 22 | 25 | the same, where the plugin is used |
+| PHP files loaded on a page without the blocks | 12 | 13 | every page of the site pays for them |
+| PHP files loaded on a page with the blocks | 21 | 23 | the same, where the plugin is used |
 | Database queries beyond the twin's, on any page | 0 | 0 | each one is work for the database on every request |
 
 It also fails when the answers differ, for example when only one plugin adds a

@@ -286,7 +286,7 @@ This page makes no general claim that a WordPressHx plugin is shorter than its P
 
 ### What does the built plugin cost a site?
 
-More than a hand-written one, in the one plugin measured. The ZIP of Recipe Cards is 49,531 bytes and its twin's 9,768, about five times as large: the plugin carries the part of Haxe's PHP library that its code needs. A public page without the plugin's blocks loads 16 of its PHP files against 8 (`wordpresshx-ef8e`). Both make the same number of database queries on each of the four requests measured, and neither adds a script or a style to a public page. [What Recipe Cards costs](../benchmarks/costs.md) has the tables, the request and build times, the causes and the limits of the comparison: one small plugin, WordPress 7.0 and PHP 8.4.
+More than a hand-written one, in the one plugin measured. The ZIP of Recipe Cards is 49,652 bytes and its twin's 9,768, about five times as large: the plugin carries the part of Haxe's PHP library that its code needs. A public page without the plugin's blocks loads 12 of its PHP files against 8: compiled server HXX loads only when a request uses it, but every request runs the plugin's own Haxe callbacks (`wordpresshx-ef8e`). Both make the same number of database queries on each of the four requests measured, and neither adds a script or a style to a public page. [What Recipe Cards costs](../benchmarks/costs.md) has the tables, the request and build times, the causes and the limits of the comparison: one small plugin, WordPress 7.0 and PHP 8.4.
 
 ## 3. Why Haxe
 
@@ -326,7 +326,7 @@ recipe-cards.php                      the main file with the plugin header
 includes/Bootstrap.php, autoload.php  loading
 includes/register-adapters.php        add_action and add_filter calls
 includes/PrivateBridge.php            the adapters WordPress calls
-includes/markup/...                   the server HXX, compiled to PHP classes
+includes/markup/...                   the server HXX, compiled to PHP classes that load when used
 blocks/recipe/block.json              generated from Recipe.hx and the block in Site.hx
 editor/editor.js                      the editor script of every block, bundled with @wordpress/scripts
 editor/editor.asset.php               the official asset file, with the script's handle added

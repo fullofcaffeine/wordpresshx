@@ -149,7 +149,7 @@ echo wp_json_encode(
             'news' => has_filter('the_title', array($plugins['news']['bridge'], 'decorate')),
             'shop' => has_filter('the_title', array($plugins['shop']['bridge'], 'decorate')),
         ),
-        'sharedHelpers' => class_exists($plugins['news']['html'], false) && class_exists($plugins['shop']['html'], false),
+        'sharedHelpers' => class_exists($plugins['news']['html']) && class_exists($plugins['shop']['html']),
         'newsOnly' => only($plugins, 'news', $hostile_text, 42),
         'shopOnly' => only($plugins, 'shop', $hostile_attribute, 2147483647),
         'storedTitle' => $stored_title,
