@@ -28,6 +28,7 @@
 -resource project-api/wordpresshx/_internal/ReturnSwitchMacros.hx@wordpresshx-project-api/wordpresshx/_internal/ReturnSwitchMacros.hx
 -resource project-api/wordpresshx/_internal/TypedReadMacros.hx@wordpresshx-project-api/wordpresshx/_internal/TypedReadMacros.hx
 -resource project-api/wordpresshx/_internal/TypedWriteMacros.hx@wordpresshx-project-api/wordpresshx/_internal/TypedWriteMacros.hx
+-resource project-api/wordpresshx/_internal/NullInText.hx@wordpresshx-project-api/wordpresshx/_internal/NullInText.hx
 -resource project-api/wordpresshx/_internal/ThemeDeclaration.hx@wordpresshx-project-api/wordpresshx/_internal/ThemeDeclaration.hx
 -resource project-api/wordpresshx/plan/PluginPlan.hx@wordpresshx-project-api/wordpresshx/plan/PluginPlan.hx
 -resource project-api/wordpresshx/plan/PluginPlanCodec.hx@wordpresshx-project-api/wordpresshx/plan/PluginPlanCodec.hx

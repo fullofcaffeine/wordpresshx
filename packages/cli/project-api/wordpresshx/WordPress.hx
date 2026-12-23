@@ -14,6 +14,7 @@ import sys.FileSystem;
 import sys.io.File;
 import sys.io.Process;
 import wordpresshx._internal.AdminPageMacros;
+import wordpresshx._internal.NullInText;
 import wordpresshx._internal.PluginError;
 import wordpresshx._internal.PluginErrors;
 import wordpresshx.plan.PhpTargetRules;
@@ -12854,11 +12855,15 @@ final class WordPress {
 		of a module starts with a capital letter and that of a package with a
 		small one, so only a file that is no module, such as `acme/api.hx` or
 		`import.hx`, could name a package, which can be one of a library or the tests.
+
+		That check lets a null join a text, as in `"On " + value`, so
+		`NullInText` checks those places in the same modules.
 	**/
 	public static function requireNullSafety():Void {
 		if (Context.defined("wordpress-hx-test-classes")) {
 			return;
 		}
+		final modules:Map<String, Bool> = [];
 		for (root in (Context.definedValue("wordpress-hx-source-roots") ?? "").split(",")) {
 			if (root.length == 0 || !FileSystem.exists(root) || !FileSystem.isDirectory(root)) {
 				continue;
@@ -12870,8 +12875,13 @@ final class WordPress {
 				if (~/^_*[A-Z]/.match(haxe.io.Path.withoutDirectory(file))) {
 					final module = haxe.io.Path.withoutExtension(file.substr(start)).split("/").join(".");
 					Compiler.addGlobalMetadata(module, "@:nullSafety(Loose)");
+					modules[module] = true;
 				}
 			}
+		}
+		// A request for the usages of a name would list the copies' too.
+		if (!isDisplayRequest()) {
+			NullInText.check(modules);
 		}
 	}
 
