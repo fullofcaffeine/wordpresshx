@@ -21,8 +21,11 @@ package wordpresshx.api;
 	  text in this request, for a post type whose posts have pages of their own.
 	  Every other text, also one that a type conversion or a cache gave this type, goes
 	  through WordPress's `wp_kses_post`, which removes scripts, iframes, forms
-	  and SVG. So does all content in the admin and in answers of the REST API,
-	  such as the editor's preview of a block.
+	  and SVG. So does all content in the admin and in the answer to a REST
+	  request, such as the editor's preview of a block.
+
+	  A script that was stored in the post is printed, as on the post's own
+	  page: clean a text from another site before you store it.
 
 	- A route answers it as JSON text, unfiltered, as core REST answers
 	  `content.rendered`.

@@ -7581,7 +7581,9 @@ it inside the request of a visitor, as that visitor, who can be an administrator
 `wp --user=admin` is another case. The unchecked reads and writes ask no
 permission there either, but WordPress makes that user the author, and filters
 HTML by what that user may post: an administrator's scripts are stored as they are.
-So an import of text from another site must not count on that filter.
+WP-CLI without a user, as in `wp cron event run --due-now`, turns the filter off for everything.
+<a id="writes-without-a-user"></a>So an import of text from another site must not count on that filter: a script in it would run
+on the post's own page and in each block that shows the post.
 
 ### The content of a post: `storedContent` and `renderedContent`
 
@@ -7648,21 +7650,25 @@ public static function render(block:RecipesBlock, recipes:Array<Shown>):ServerMa
   text in `content + "more"` and `'$content'`, so there the compiler does not
   stop you: build new content from the stored text only.
 - **A page of the site shows it as the post's own page does**, with embedded videos,
-  a form that a plugin prints, inline SVG, and what an administrator's post holds. As on that
-  page, WordPress took the scripts out of a post by an author who may not write them when it
-  stored the post.
+  a form that a plugin prints, inline SVG, and a script that was stored in the post. WordPress
+  takes scripts out when it stores a post, unless the user of that request may write them: an
+  administrator may, and WP-CLI does not filter at all. So clean a text from another site or
+  from a visitor before you store it ([more](#writes-without-a-user)): the block
+  does not do it for you when it prints the post.
 - **Everything else is filtered** with WordPress's `wp_kses_post`, which removes a
   script, an `<iframe>`, a form and an inline SVG, and keeps their text:
 
   | What | Why |
   | --- | --- |
-  | a text that is not, byte for byte, what `Posts.renderedContent` gave in this request: joined, cast, or taken from an option, a cache or another plugin | the type does not say where a text comes from, so the generated PHP checks it |
-  | the content of a post type without pages of its own (`is_post_type_viewable`), such as messages from visitors | there is no page of the site that shows it already |
-  | content on an admin page or in an answer of the REST API, such as the editor's preview of a block, and `content.rendered` of a page that holds the block | a script there would run beside the tools of an administrator |
+  | a text that is not, byte for byte, what `Posts.renderedContent` gave in this request (in a PHP worker that keeps its state between requests: in this process): joined, cast, or taken from an option, a cache or another plugin | the type does not say where a text comes from, so the generated PHP checks it |
+  | the content of a post type without pages of its own (`is_post_type_viewable`), as another plugin can declare one | there is no page of the site that shows it already |
+  | content on an admin page, and in the answer to a request of the REST API, such as the editor's preview of a block, and `content.rendered` of a page that holds the block | a script there would run beside the tools of an administrator |
+  | the answers of `admin-ajax.php` and `admin-post.php`, also to a visitor | WordPress calls them admin pages |
 
-  So the editor shows a block without the video, and the page shows it with the video.
-  To show the video in more places, print a link to the post (`post.link`). There is no way to print
-  HTML of your own without a check.
+  So the editor shows a block without the video, and the page shows it with the video. So does
+  a feed. To show the video in more places, print a link to the post (`post.link`). A post type that
+  you declare with `PostTypes.of` always has pages, so its content is not filtered here. There is no
+  supported way to print HTML of your own without a check.
 - **Some of it can still differ from the post's own page**: a plugin that adds something only to the
   main post of a page, such as a list of related posts, adds nothing here. A block
   inside a page goes through the page's own `the_content` filters too, as WordPress's
@@ -7802,7 +7808,7 @@ return switch Posts.create(Post, {
   without any text is stored.
 - **Text is stored as given**, with its quotes and backslashes. WordPress
   filters `title`, `content` and `excerpt` as in every save: a user without
-  `unfiltered_html`, and code without a user, cannot store a script, an
+  `unfiltered_html`, and code without a user (but not in WP-CLI), cannot store a script, an
   `<iframe>` or an event attribute. Such a save also filters the content that the
   post had before, when it changes only the title.
 - **`slug`** can come back different: WordPress cleans it, and makes it unique when
@@ -7981,8 +7987,8 @@ at all; they still check the post's type and status and every value. A post crea
 has no author, unless the call gives one.
 
 **What a visitor may give them is text.** A message that a visitor sends can become the
-`title`, the `content`, the `excerpt` or a `meta` field of a new post: WordPress filters the first
-three of code without a user, so no script is stored, and a meta field goes through
+`title`, the `content`, the `excerpt` or a `meta` field of a new post: in the request of a visitor who
+is not logged in, WordPress filters the first three, so no script is stored, and a meta field goes through
 its own `sanitize` method, or is plain text that server HXX escapes. The filter keeps
 shortcodes and blocks, which run when the content is shown, so let somebody read a
 visitor's `content` before you publish it, or keep the message in a `meta` field. A visitor must never
