@@ -228,6 +228,21 @@ controls in the function that writes the form. Tables have `table`,
 `caption`, `thead`, `tbody`, `tfoot`, `tr`, `th` and `td`, with `scope`,
 `abbr`, `headers`, `colspan` and `rowspan`.
 
+### Names for a screen reader
+
+Two mistakes that leave a person who uses a screen reader without the
+information are compile errors, in every form and not only a typed one:
+
+| Code | Mistake |
+| --- | --- |
+| `WPXHXX2070` | an `<img>` has no `alt`; write `alt=""` for an image that only decorates |
+| `WPXHXX2071` | an `<input>` inside a `<form>` is not in a `<label>` and has no `aria-label`, `aria-labelledby`, `title` or `id`; a `placeholder` does not count, and the `value` of `type="button"` does |
+
+The compiler accepts what it cannot judge: an input outside a form, whose
+label the caller may write; an input with an `id`, which a `<label for>`
+elsewhere may name; and a `type` that is computed. It does not read the
+words, so `alt="image"` compiles.
+
 `HtmlGrammar` is the one element and attribute table. It rejects unknown
 elements and attributes, event handler attributes, WordPress Interactivity
 directives (`data-wp-*`), `style`, `srcdoc`, `srcset`, raw HTML attributes, `script`, `style`, `textarea`, embedded

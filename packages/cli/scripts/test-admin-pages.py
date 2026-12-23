@@ -454,7 +454,7 @@ namespace {
         return true;
     }
     function wp_admin_notice(string $message, array $args): void {
-        echo '[' . $args['type'] . ($args['dismissible'] ? ' dismissible' : '') . ': ' . $message . ']';
+        echo '[' . $args['type'] . ($args['dismissible'] ? ' dismissible' : '') . ' role=' . $args['attributes']['role'] . ': ' . $message . ']';
     }
     function esc_html(string $text): string {
         return htmlspecialchars($text, ENT_QUOTES, 'UTF-8');
@@ -601,6 +601,12 @@ namespace {
     $result['emptyMessage'] = send(array('task' => '12', 'dueDate' => '', 'hours' => '0'));
     $GLOBALS['answer'] = array('type' => 'critical', 'message' => 'x');
     $result['unknownType'] = send($right);
+    $result['roles'] = array();
+    foreach (array('success', 'info', 'warning') as $type) {
+        $GLOBALS['answer'] = array('type' => $type, 'message' => 'x');
+        send($right);
+        $result['roles'][] = record($page)['printed'];
+    }
     $GLOBALS['answer'] = null;
     $result['nullAnswer'] = send($right);
     $GLOBALS['answer'] = array('type' => 'success', 'message' => 'Saved.');
@@ -673,7 +679,12 @@ BEHAVIOR: dict[str, object] = {
     "noArray": {"events": ["can edit_others_posts", REPORT + "admin_page_probe_plugin_task_page"], "printed": HEADING + "</div>"},
     "sent": {"events": [*CHECKED, *FOUND, RIGHT, "keep 60", REDIRECT], "printed": ""},
     # Shown once, escaped.
-    "shown": [HEADING + "[error dismissible: &lt;b&gt;No&lt;/b&gt;]<p>[]</p></div>", HEADING + "<p>[]</p></div>"],
+    "shown": [HEADING + "[error dismissible role=alert: &lt;b&gt;No&lt;/b&gt;]<p>[]</p></div>", HEADING + "<p>[]</p></div>"],
+    # A screen reader stops what it reads for an alert, and announces a status when it pauses.
+    "roles": [
+        HEADING + f"[{answer} dismissible role={role}: x]<p>[]</p></div>"
+        for answer, role in (("success", "status"), ("info", "status"), ("warning", "alert"))
+    ],
     "emptyMessage": {"events": [*CHECKED, *FOUND, [[TASK, "", 0, False], "ada"], REDIRECT], "printed": ""},
     "unknownType": {"events": [*CHECKED, *FOUND, RIGHT, REPORT + "admin_action_probe_plugin_reschedule", REDIRECT], "printed": ""},
     "nullAnswer": {"events": [*CHECKED, *FOUND, RIGHT, REPORT + "admin_action_probe_plugin_reschedule", REDIRECT], "printed": ""},

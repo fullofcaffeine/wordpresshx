@@ -36,9 +36,8 @@ post that the form must not name, the function of the action then runs with
 it. For a deleted post there is nothing to run it with, so that request ends
 in a PHP error instead of the refusal.
 
-In Chromium (plugin-admin-page-playwright.mjs): axe finds no serious or
-critical violation in the page's own markup, and the form works from the
-keyboard alone.
+In Chromium (plugin-admin-page-playwright.mjs): axe finds nothing in the
+page's own markup, and the forms and the notice work from the keyboard alone.
 
 usage: test-plugin-admin-page.py <compiled-wphx-runtime>
 """
@@ -48,7 +47,6 @@ from __future__ import annotations
 import html
 import json
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -76,8 +74,6 @@ EDITOR = ("wordpresshx_editor", PASSWORD)
 AUTHOR = ("wordpresshx_author", PASSWORD)
 REVIEWER = ("wordpresshx_reviewer", PASSWORD)
 PROBE = "/opt/wordpresshx/plugin-admin-page-wordpress.php"
-PLAYWRIGHT_IMAGE = "mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d"
-NODE_MODULES = ROOT / "packages/gutenberg/build-tooling/node_modules"
 HOSTILE_TITLE = 'A <script>alert(1)</script> & "roof"'
 ESCAPED_TITLE = "A &lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;roof&quot;"
 
@@ -208,7 +204,7 @@ final class TaskPage {
 \t\t\t\t\t\t\t</form>
 \t\t\t\t\t\t\t<form action={AdminPage.action(ClearDate)}>
 \t\t\t\t\t\t\t\t<input type="hidden" name="task" value={task.id}/>
-\t\t\t\t\t\t\t\t<button class="button">Clear</button>
+\t\t\t\t\t\t\t\t<button class="button" aria-label={'Clear the date of ${task.title}'}>Clear</button>
 \t\t\t\t\t\t\t</form>
 \t\t\t\t\t\t</td>
 \t\t\t\t\t</tr>
@@ -298,13 +294,14 @@ def row(task: int, title: str, due: str, notify: bool) -> str:
         '<form method="post" action="http://wordpresshx.test/wp-admin/admin-post.php">'
         f'<input type="hidden" name="action" value="{CLEAR}"><input type="hidden" name="_wpnonce" value="NONCE">'
         f'<input type="hidden" name="task" value="{task}">'
-        '<button class="button">Clear</button></form></td></tr>'
+        f'<button class="button" aria-label="Clear the date of {title}">Clear</button></form></td></tr>'
     )
 
 
 def notice(kind: str, text: str) -> str:
-    """Core's wp_admin_notice() markup; `text` is already escaped."""
-    return f'<div class="notice notice-{kind} is-dismissible"><p>{text}</p></div>'
+    """Core's wp_admin_notice() markup with a role that a screen reader announces; `text` is already escaped."""
+    role = {"success": "status", "error": "alert"}[kind]
+    return f'<div class="notice notice-{kind} is-dismissible" role="{role}"><p>{text}</p></div>'
 
 
 def page_nonce(content: str) -> str:
@@ -621,27 +618,10 @@ def check_refused_posts(lane: Lane) -> None:
         require(lane.task(post) == stored, f"a refused form changed the post {post}")
 
 
-def run_browser(lane: Lane) -> object:
-    tooling = lane.scratch / "tooling"
-    tooling.mkdir()
-    script = "plugin-admin-page-playwright.mjs"
-    shutil.copyfile(SCRIPT_DIRECTORY / script, tooling / script)
-    network = f"{lane.site.compose[lane.site.compose.index('--project-name') + 1]}_default"
-    result = subprocess.run(
-        [
-            "docker", "run", "--rm", "--network", network, "--ipc=host",
-            "--mount", f"type=bind,src={tooling},dst=/work/tooling",
-            "--mount", f"type=bind,src={NODE_MODULES},dst=/work/node_modules,readonly",
-            "-w", "/work/tooling", PLAYWRIGHT_IMAGE,
-            "node", script, PAGE_URL, "/work/tooling/evidence.json",
-        ],
-        stdout=sys.stderr,
-        stderr=sys.stderr,
-        check=False,
-    )  # fmt: skip
-    require(result.returncode == 0, f"the Playwright check exited {result.returncode} (137 means the container was killed)")
+def run_browser(lane: Lane) -> None:
+    settings.run_playwright(lane.site, lane.scratch, "plugin-admin-page-playwright.mjs", PAGE_URL)
+    # What the page saved before its last form, which the action refused.
     require(lane.task(lane.own) == {"due": "2027-02-03", "notify": "1"}, "the keyboard did not change the task")
-    return json.loads((tooling / "evidence.json").read_text())
 
 
 def main() -> None:
@@ -659,8 +639,8 @@ def main() -> None:
             check_action(lane)
             check_refusals(lane)
             attacks = check_attacks(lane)
-            browser = run_browser(lane)
-    print(json.dumps({"attacksRefused": attacks, "browser": browser, "outcome": "passed"}, sort_keys=True))
+            run_browser(lane)
+    print(json.dumps({"attacksRefused": attacks, "outcome": "passed"}, sort_keys=True))
 
 
 if __name__ == "__main__":

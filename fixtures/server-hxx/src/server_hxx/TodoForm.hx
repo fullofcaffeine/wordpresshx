@@ -2,6 +2,7 @@ package server_hxx;
 
 import wordpress.hx.hxx.ServerMarkup;
 import wordpress.hx.hxx._internal.FormTarget;
+import wordpress.hx.output.Url;
 
 /** One todo with its due date. */
 typedef DueTodo = {
@@ -37,5 +38,16 @@ class TodoForm {
 				</for>
 			</tbody>
 		</table>;
+	}
+
+	/** Two inputs with a label each: one around the input, one that names its id. **/
+	public static function filter():ServerMarkup {
+		return <form action={Url.literal("/todos")}>
+			<label for="todo-words">Words</label>
+			<input type="search" id="todo-words" name="words"/>
+			<label><input type="checkbox" name="late" value="1"/>Late only</label>
+			<input type="submit" value="Filter"/>
+			<input type="button" value="Preview"/>
+		</form>;
 	}
 }

@@ -21,6 +21,9 @@ class PrivateBridge {
 			\wp_admin_notice( \esc_html( $result['message'] ), array(
 				'type'        => $result['type'],
 				'dismissible' => true,
+				'attributes'  => array(
+					'role' => ( 'error' === $result['type'] || 'warning' === $result['type'] ? 'alert' : 'status' ),
+				),
 			) );
 		}
 		$data = self::load_admin_page_probe_plugin_task_page();
