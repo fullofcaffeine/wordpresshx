@@ -17,14 +17,15 @@ declare(strict_types=1);
 //                            a core post created with wp_insert_post, and its title
 //   stored <post>            each meta value's stored rows, or null for none, and
 //                            the value that get_post_meta reads
+//   content                  every post but the revisions, with its terms and its meta
 //   hostile <user> <file>    writes each [key, text] of the JSON file with
 //                            update_post_meta, each to a new draft; then the due
 //                            date of each draft the file names, and each value
 //                            written, as WordPress reads the stored rows
 //   deactivate <plugin>      deactivate the plugin as the Plugins screen does
 
-if ($argc < 2 || !in_array($argv[1], array('prepare', 'registered', 'rules', 'direct', 'phpsave', 'stored', 'hostile', 'deactivate'), true)) {
-    fwrite(STDERR, "usage: plugin-content-wordpress.php prepare|registered|rules|direct|phpsave|stored|hostile|deactivate ...\n");
+if ($argc < 2 || !in_array($argv[1], array('prepare', 'registered', 'rules', 'direct', 'phpsave', 'stored', 'content', 'hostile', 'deactivate'), true)) {
+    fwrite(STDERR, "usage: plugin-content-wordpress.php prepare|registered|rules|direct|phpsave|stored|content|hostile|deactivate ...\n");
     exit(2);
 }
 
@@ -265,6 +266,21 @@ if ($mode === 'stored') {
         $values[$key] = array('rows' => get_metadata_raw('post', $post_id, $key), 'reads' => get_post_meta($post_id, $key, true));
     }
     echo wp_json_encode($values, JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+if ($mode === 'content') {
+    global $wpdb;
+    $rows = array();
+    foreach ($wpdb->get_results("SELECT * FROM {$wpdb->posts} WHERE post_type <> 'revision' ORDER BY ID", ARRAY_A) as $row) {
+        $id = (int) $row['ID'];
+        $rows[$id] = array(
+            'post' => $row,
+            'terms' => wp_get_object_terms($id, $taxonomies, array('fields' => 'ids')),
+            'meta' => get_post_meta($id),
+        );
+    }
+    echo wp_json_encode(array('posts' => count($rows), 'digest' => md5(serialize($rows)))), "\n";
     exit(0);
 }
 

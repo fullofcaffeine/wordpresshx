@@ -30,6 +30,7 @@ final class Driver {
 		Sys.println("heading: " + Site.heading());
 		Reads.run();
 		Writes.run();
+		PostWrites.run();
 	}
 
 	static function print(label:String, posts:Array<Post>):Void {

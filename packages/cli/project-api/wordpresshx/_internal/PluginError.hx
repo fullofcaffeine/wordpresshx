@@ -144,7 +144,8 @@ class PluginError {
 				bestDistance = candidateDistance;
 			}
 		}
-		return bestDistance <= MISSPELLING ? best : null;
+		// Half of a short name is another name: `sku` is not a misspelt `slug`.
+		return bestDistance <= MISSPELLING && bestDistance * 2 <= name.length ? best : null;
 	}
 
 	/** `names` in backticks, joined as `a`, `b` or `c`. */
@@ -256,6 +257,11 @@ final class PluginError1 extends PluginError {
 	/** Stop the whole compile at `position` with this error, `name` in its placeholder, as `Context.fatalError` does. */
 	public function fatal<T>(problem:String, name:String, position:Position):T {
 		return stopAll(message(problem, [name]), position);
+	}
+
+	/** Report this error at `position`, `name` in its placeholder, and go on typing, as `Context.reportError` does; the compile still fails. */
+	public function report(problem:String, name:String, position:Position):Void {
+		Context.reportError(message(problem, [name]), position);
 	}
 
 	/** Warn at `position` with this error, `name` in its placeholder, as `Context.warning` does; the compile goes on. */

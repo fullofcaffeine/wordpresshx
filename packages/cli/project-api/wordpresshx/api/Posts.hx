@@ -5,8 +5,7 @@ import haxe.macro.Expr;
 #end
 
 /**
-	Read posts from WordPress, and change the post meta of the plugin's own
-	post types.
+	Read posts from WordPress, and create, change and delete them.
 
 	`find` and `list` take the post type they read: a post type class that
 	`postTypes` of `WordPress.plugin` declares, such as `Task`, or `Post` or
@@ -154,10 +153,57 @@ final class Posts {
 	}
 
 	/**
-		Write post meta of a post of the plugin's own post type:
+		Create a post:
 
 		```haxe
-		switch Posts.update(task, {due: form.due, done: false}) {
+		switch Posts.create(Task, {
+			title: form.title,
+			content: form.notes,                             // blocks or HTML
+			status: Publish,                                 // Draft when left out
+			terms: {taxonomy: Topic, slugs: [form.topic]},
+			meta: {due: form.due}
+		}) {
+			case Created(task): // task.id, task.link
+			case Refused: // the user may not; nothing was created
+			case Failed(task): // not everything is stored; null when there is no post
+		}
+		```
+
+		The post type is a post type class that `postTypes` declares, or
+		`Post` or `Page`, as for `find`. The fields are those of `update`, and
+		each may be left out, but WordPress creates no `Post` without a title
+		and content (`Failed(null)`). The current user becomes the author. The result
+		must be used (`PostCreate`).
+
+		**The current user must be allowed to**, by the capabilities of the
+		post type: to create posts of it (`create_posts`, for the plugin's
+		types that is `edit_posts`), to publish them for the status `Publish`
+		or `Private` (`publish_posts`), and to assign each term and write each
+		meta field, as for `update`.
+	**/
+	public static macro function create(?postType:Expr, ?fields:Expr):Expr {
+		return wordpresshx._internal.TypedWriteMacros.create(postType, fields, true);
+	}
+
+	/**
+		`create` without asking whether the current user may, as
+		`updateWithoutPermissionCheck`: for an import in a cron job, or a post
+		that a visitor's message becomes. Without a user the post has no
+		author, and WordPress keeps only the HTML that a visitor may write.
+
+		`find` and `list` give code without a user only published posts, so a
+		cron job does not find the drafts that it created, and creates them
+		again. Give the status `Publish` to a post that it must find.
+	**/
+	public static macro function createWithoutPermissionCheck(?postType:Expr, ?fields:Expr):Expr {
+		return wordpresshx._internal.TypedWriteMacros.create(postType, fields, false);
+	}
+
+	/**
+		Change a post:
+
+		```haxe
+		switch Posts.update(task, {status: Publish, meta: {due: form.due, done: false}}) {
 			case Updated(saved): // saved.meta.due: the date as it is stored
 			case Refused: // the user may not; nothing was changed
 			case Failed: // WordPress did not store it
@@ -165,23 +211,40 @@ final class Posts {
 		```
 
 		`task` is a `PostOf<Task>`, such as a form's `task` or what `find`
-		returned. The fields are those of the post type class, each with a
-		value of its type; the others stay as they are, and so does a field
-		whose value is null. The result must be used (`PostUpdate`).
+		returned, or a `Post`. The result must be used (`PostUpdate`). Only
+		the fields given are changed, and one whose value is null stays as it
+		is:
+
+		- `title`, `content` and `slug`, as text. WordPress trims the title,
+		  removes the HTML that a user without `unfiltered_html` may not
+		  write, and makes the slug of a published or private post unique. An
+		  empty slug asks for one made from the title. When the post is
+		  `Pending` after the save and the user may not publish, WordPress
+		  drops its slug, also one that it had;
+		- `status`: `Draft`, `Pending`, `Private` or `Publish`. `Future` is
+		  refused, because no field sets the date;
+		- `terms`: `{taxonomy: Topic, slugs: ["news"]}`, or a list of them for
+		  several taxonomies of the post type. The terms replace those that
+		  the post has in the taxonomy, and `[]` removes them all. A slug
+		  without a term is refused: no term is created;
+		- `meta`: the fields of the post type class, each with a value of its
+		  type. WordPress runs a field's `sanitize` method on it. A `Post` has
+		  none.
 
 		**The current user must be allowed to**: to edit the post
-		(`edit_post`), and to write each field (`edit_post_meta`, which asks
-		for the capability that the post type's `auth` gives the field), as
-		for the core REST API. When one is refused, no field is written. A
-		visitor, and code without a user, such as a cron job, is always
+		(`edit_post`), to publish it when the status becomes `Publish` or
+		`Private` (`publish_post`), to assign each term (`assign_terms` of
+		the taxonomy), and to write each meta field (`edit_post_meta`, which
+		asks for the capability that the post type's `auth` gives the field),
+		as for the core REST API. All of it is asked before the first write.
+		A visitor, and code without a user, such as a cron job, is always
 		refused: `updateWithoutPermissionCheck` is for those.
 
-		WordPress runs the field's `sanitize` method and stores its result,
-		which `Updated` returns.
-
-		Writing meta does not save the post, so no `PostTypes.afterSave`,
-		`saved` or `restSaved` callback runs, and such a callback may call
-		`update` for the same post.
+		A title, content, slug or status is a save, as in the editor: it adds
+		a revision where the post type has them, and runs the save actions
+		once, after the terms and meta. A callback of `PostTypes.afterSave` or
+		`saved` may call `update`: a callback does not run again for a save
+		that it makes itself. Terms and meta alone are no save.
 	**/
 	public static macro function update(?post:Expr, ?fields:Expr):Expr {
 		return wordpresshx._internal.TypedWriteMacros.update(post, fields, true);
@@ -196,10 +259,57 @@ final class Posts {
 		checked.
 
 		`Refused` here means that the post is gone, in the trash or of
-		another type, or that its post type is not registered.
+		another type, that its post type is not registered, that a term does
+		not exist, or that the status is `Future`.
+
+		WordPress still filters HTML as for the current user. A save of the
+		title alone also passes the stored content through that filter, so
+		without a user it removes markup, such as an `iframe`, that an
+		administrator wrote there.
 	**/
 	public static macro function updateWithoutPermissionCheck(?post:Expr, ?fields:Expr):Expr {
 		return wordpresshx._internal.TypedWriteMacros.update(post, fields, false);
+	}
+
+	/**
+		Move a post to the trash, from which a user can restore it:
+
+		```haxe
+		switch Posts.trash(form.task) {
+			case Removed: // it is in the trash
+			case Refused: // the user may not, or this site has no trash; nothing was changed
+			case Failed: // WordPress kept it
+		}
+		```
+
+		The current user must be allowed to delete the post (`delete_post`).
+		Where the site has no trash (`EMPTY_TRASH_DAYS` is 0), WordPress's own
+		function deletes the post for good; this one refuses. The save actions
+		run, as for any change of the status, and WordPress filters the content
+		of a user without `unfiltered_html` as in any save.
+	**/
+	public static macro function trash(?post:Expr):Expr {
+		return wordpresshx._internal.TypedWriteMacros.remove("trash", post, true);
+	}
+
+	/** `trash` without asking whether the current user may, as `updateWithoutPermissionCheck`. */
+	public static macro function trashWithoutPermissionCheck(?post:Expr):Expr {
+		return wordpresshx._internal.TypedWriteMacros.remove("trash", post, false);
+	}
+
+	/**
+		Delete a post for good, with its meta, comments and revisions, without
+		the trash. Nothing brings it back. It answers as `trash`, and asks for
+		the same `delete_post`. A post that is in the trash already is
+		refused, as by every function here.
+	**/
+	public static macro function deletePermanently(?post:Expr):Expr {
+		return wordpresshx._internal.TypedWriteMacros.remove("deletePermanently", post, true);
+	}
+
+	/** `deletePermanently` without asking whether the current user may, as `updateWithoutPermissionCheck`. */
+	public static macro function deletePermanentlyWithoutPermissionCheck(?post:Expr):Expr {
+		return wordpresshx._internal.TypedWriteMacros.remove("deletePermanently", post, false);
 	}
 
 	/**

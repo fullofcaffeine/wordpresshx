@@ -809,7 +809,7 @@ final class PluginErrors {
 		"Move this `{call}` call into a function of `{markup}`");
 
 	public static final ApiWriteInMarkup = entry0("WPHX7704",
-		"Code in the markup package writes with `Posts.update`, directly or through other project code, but markup only renders the values it is given",
+		"Code in the markup package writes with `Posts`, directly or through other project code, but markup only renders the values it is given",
 		"Move the write out of the code that markup calls, to the action of a form, a write route or a hook callback");
 
 	// WPHX7800-7849: activation, deactivation and uninstall.
@@ -868,6 +868,10 @@ final class PluginErrors {
 		"Declare `{module}` as a class with public static test functions");
 
 	// WPHX7950-7999: post types and their post meta.
+	public static final PostFieldNotWritten = entry1("WPHX7950",
+		"`Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its date",
+		"Remove `{field}`, or write it with a WordPress function that you declare as a Haxe extern");
+
 	public static final PostTypeClassName = entry2("WPHX7951",
 		"A post type or taxonomy class's name has a character other than a letter, or two capitals in a row", "Rename `{class}`, such as to `{name}`");
 
@@ -1004,20 +1008,28 @@ final class PluginErrors {
 	public static final TermFilterWithoutSlug = entry1("WPHX7992", "A post query's `term` names a taxonomy but no `slug`",
 		"Add `slug` to `term`, such as `{example}`");
 
-	public static final UpdatePostNotTyped = entry0("WPHX7993", "The post of `Posts.update` is not a post of one of the plugin's own post types",
-		"Pass a `PostOf<T>`, such as the post that `Posts.find` returned for a post type class of the plugin");
+	public static final UpdatePostNotTyped = entry0("WPHX7993", "The post of a write, such as `Posts.update`, is not a post that `Posts` read",
+		"Pass a `Post`, or a `PostOf` of one post type class, such as the post that `Posts.find(Task, id)` returned");
 
-	public static final UpdateUnknownField = entry2("WPHX7994", "`Posts.update` names a field that the post type class does not have",
+	public static final UpdateUnknownField = entry2("WPHX7994", "`Posts.create` or `Posts.update` names a field that the post does not have",
 		"Rename `{field}` to {choice}, or remove it");
 
-	public static final UpdateFieldsForm = entry1("WPHX7995", "The fields of `Posts.update` are not an object literal with at least one field",
-		"Write the fields to change as an object literal, such as `{example}`");
+	public static final UpdateFieldsForm = entry1("WPHX7995",
+		"The fields of `Posts.create` or `Posts.update`, or their `terms` or `meta`, are not an object literal with at least one field",
+		"Write the values as an object literal, such as `{example}`");
 
-	public static final UpdateWithoutMeta = entry1("WPHX7996", "`Posts.update` is given a post of a post type class without fields",
-		"Add a field to `{class}`, such as `public final due = \"\";`, or remove this call");
+	public static final UpdateWithoutMeta = entry1("WPHX7996", "A write sets `meta` for a post type class without fields",
+		"Add a field to `{class}`, such as `public final due = \"\";`, or remove `meta`");
 
-	public static final UpdateResultUnused = entry0("WPHX7997", "The result of `Posts.update` is not used, so a refused write would pass unnoticed",
-		"Switch on the result, with the cases `Updated(post)`, `Refused` and `Failed`");
+	public static final UpdateResultUnused = entry1("WPHX7997",
+		"The result of a write, such as `Posts.update`, is not used, so a refused write would pass unnoticed", "Switch on the result, with the cases {cases}");
+
+	public static final WriteStatusFuture = entry0("WPHX7998",
+		"A write sets the status `Future`, but no write sets a post's date, so WordPress would publish it at once",
+		"Write `Draft`, `Pending`, `Private` or `Publish`");
+
+	public static final MetaFieldOutsideMeta = entry1("WPHX7999", "A write names a post meta field beside the post's own fields",
+		"Write it in `meta`, such as `{example}`");
 
 	// WPHX80nn: WordPress.theme, its templates and their records.
 	public static final PluginAndTheme = entry0("WPHX8001", "A project declares both `WordPress.plugin` and `WordPress.theme`",
