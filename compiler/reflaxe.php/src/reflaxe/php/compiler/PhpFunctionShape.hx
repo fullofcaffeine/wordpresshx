@@ -31,7 +31,8 @@ class PhpFunctionShape {
 		final first = statements[0];
 		final rest = statements.slice(1);
 		return switch (first.expr) {
-			case TReturn(value): value;
+			// Haxe writes `name -> { return name; }` as a return of the block.
+			case TReturn(value): value != null && hasReturn(value) ? resultOf([value]) : value;
 			case TMeta(_, inner): resultOf([inner].concat(rest));
 			case TBlock(inner): resultOf(inner.concat(rest));
 			case TIf(condition, thenBranch, elseBranch): final chosen = resultOf([thenBranch]); final other = resultOf(elseBranch == null ? rest : [elseBranch]); chosen == null || other == null ? null : {
@@ -40,6 +41,17 @@ class PhpFunctionShape {
 					t: chosen.t
 				};
 			case _: null;
+		}
+	}
+
+	static function hasReturn(code:TypedExpr):Bool {
+		return switch (code.expr) {
+			case TReturn(_): true;
+			case TFunction(_): false;
+			case _:
+				var found = false;
+				haxe.macro.TypedExprTools.iter(code, child -> found = found || hasReturn(child));
+				found;
 		}
 	}
 

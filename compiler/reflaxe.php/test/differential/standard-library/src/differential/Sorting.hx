@@ -41,6 +41,13 @@ final class Sorting {
 					second) ->
 					first.name.charAt(0) != second.name.charAt(0) ? (first.name.charAt(0) < second.name.charAt(0) ? -1 : 1) : second.count - first.count);
 		Steps.print(shown(entries));
+		ArraySort.sort(entries, (first, second) -> {
+			if (first.count < second.count) {
+				return 1;
+			}
+			return first.count == second.count ? 0 : -1;
+		});
+		Steps.print(shown(entries));
 		entries.reverse();
 		Steps.print(shown(entries.slice(0, 5)));
 

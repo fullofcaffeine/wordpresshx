@@ -44,6 +44,14 @@ final class Lists {
 			}
 			return name + suffix;
 		}).join(","));
+		Steps.print("blocks " + names.filter(name -> {
+			return name != "";
+		}).map(name -> {
+			if (name == "1") {
+				return "one";
+			}
+			return name;
+		}).join(","));
 		Steps.print("order " + ["a", "b"].map(name -> Steps.say(name)).filter(name -> name != "a").join(","));
 		Steps.print("inside " + names.map(name -> names.filter(other -> other == name).length + "").join(","));
 

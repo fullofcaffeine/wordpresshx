@@ -134,6 +134,9 @@ class PhpComprehensionShape {
 		if (literal != null && isLocal(literal.argument, variable)) {
 			return step(literal.result, literal.parameter);
 		}
+		if (literal == null && unwrap(value).expr.match(TCall({expr: TFunction(_)}, _))) {
+			return null;
+		}
 		final captures = bodyCaptures(value, variable);
 		return captures == null ? null : {variable: variable, value: value, captures: captures};
 	}

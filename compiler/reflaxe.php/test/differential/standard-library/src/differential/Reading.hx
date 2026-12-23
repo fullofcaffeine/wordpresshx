@@ -20,11 +20,25 @@ final class Reading {
 		Steps.print(names([{name: "tea", price: 3}, {name: "jam", price: 2}]) + names([]));
 		Steps.print("numbers " + sum([1, 2, 3]) + " " + [4, 5][1] + " " + numberAt([4], 0) + numberAt([4], 1) + numberAt([4], -1));
 		Steps.print("alternating " + [for (index in 0...4) ["odd", "even"][index % 2]].join(" ") + turning(["a", "b"], -1) + turning(["a", "b"], 3));
+		for (first in 0...3) {
+			for (second in 0...3) {
+				Steps.print('either $first $second '
+					+ either([{name: "tea", price: 3}, {name: "jam", price: 2}], first, second)
+					+ ([4, 5, 6].slice(1)[first] ?? numberAt([8], second)));
+			}
+		}
+		Steps.print("in order " + (Steps.list("a")[Steps.number(1)] ?? Steps.list("b")[Steps.number(0)] ?? Steps.say("unused")));
 		Steps.print("guarded " + [for (index in 0...4) if (index < lists.length) lists[index]].join(""));
 		Steps.print("parts " + "a=b=c".split("=")[0] + ("a=b=c".split("=")[1] ?? "none") + ("a".split("=")[1] ?? "none"));
 		Steps.print("grown " + grown());
 		Steps.print("text " + (maybe(["x"], 0) ?? "none") + (maybe(["x"], 1) ?? "none"));
 		Steps.print("only once " + (Steps.list("p,q")[Steps.number(1)] ?? Steps.say("unused")) + (Steps.list("p")[1] ?? Steps.say("used")));
+	}
+
+	/** The first of two dishes that is there. **/
+	static function either(dishes:Array<Dish>, first:Int, second:Int):String {
+		final none:Dish = {name: "nothing", price: 0};
+		return (dishes[first] ?? dishes[second] ?? none).name;
 	}
 
 	static function numberAt(numbers:Array<Int>, index:Int):Int {

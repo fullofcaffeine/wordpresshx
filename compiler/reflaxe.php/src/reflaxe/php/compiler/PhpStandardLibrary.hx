@@ -101,8 +101,10 @@ class PhpStandardLibrary {
 			case ["Array.indexOf", subject, [value]]:
 				requireOneRunsCode([subject, value]);
 				runtime(ListIndexOf, [list(subject), element(subject, value)], call);
-			case ["String.indexOf" | "Array.indexOf", _, _]:
-				refuse("reflaxe.php supports indexOf only from the start; search in the rest instead, such as text.substr(3).indexOf(\"-\")", call);
+			case ["String.indexOf", _, _]:
+				refuse(fromStart("text.substr(3).indexOf(\"-\")"), call);
+			case ["Array.indexOf", _, _]:
+				refuse(fromStart("names.slice(3).indexOf(name)"), call);
 			case ["Std.parseInt", _, _]:
 				refuse("reflaxe.php needs an Int here, and Std.parseInt gives null for a text without a number; say what counts then, such as Std.parseInt(text) ?? 0",
 					call);
@@ -338,6 +340,12 @@ class PhpStandardLibrary {
 		}
 		final quotient = PhpBinop("/", int(operands.left), int(operands.right));
 		return PhpCastInt(PhpFunctionCall(name, [halfUp ? PhpBinop("+", quotient, PhpFloat(0.5)) : quotient]));
+	}
+
+	static function fromStart(search:String):String {
+		return "reflaxe.php supports indexOf only from the start; search in the rest, and add its start to a place that is found, such as final found = "
+			+ search
+			+ "; final place = found == -1 ? -1 : found + 3;";
 	}
 
 	/** Whether a number surely is 0 or more. **/

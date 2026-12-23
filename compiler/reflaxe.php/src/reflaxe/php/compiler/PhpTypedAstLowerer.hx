@@ -2664,7 +2664,8 @@ class PhpTypedAstLowerer {
 			}
 			Context.error("reflaxe.php cannot tell that the list has this element, and outside the list Haxe gives null, and PHP a warning too; write what counts then, such as names[0] ?? "
 				+ other
-				+ ", or check the length first, such as if (names.length > 0) ...",
+				+
+				", or check the length first, such as if (names.length > 0) ..., with a list and an index that the method does not assign again, such as final place = index; if (place >= 0 && place < names.length) ...",
 				read.pos);
 		}
 		return elementRead(list, index);
@@ -2689,6 +2690,11 @@ class PhpTypedAstLowerer {
 		final parsed = type == HaxeInt ? standard.parsedInt(left) : null;
 		if (parsed != null) {
 			return PhpNullCoalesce(parsed, lower(value.right));
+		}
+		// `a ?? b ?? c` is `(a ?? b) ?? c` in Haxe, which means the same as `a ?? (b ?? c)`.
+		final chained = PhpFunctionShape.coalesce(left);
+		if (chained != null) {
+			return lowerCoalesce(chained, type, next -> lowerCoalesce({left: next, right: value.right}, type, lower));
 		}
 		switch (withoutParentheses(left).expr) {
 			case TArray(list, index) if (arrayDoc(list.t) != null):
@@ -2747,8 +2753,7 @@ class PhpTypedAstLowerer {
 				}
 				chain == null ? PhpNull : chain;
 			case _ if (PhpFunctionShape.hasFunctionValue(expression)):
-				Context.error("reflaxe.php supports map and filter only with a function literal that gives one value, such as names.map(name -> label(name)); for more code than that, push each element in a for loop",
-					expression.pos);
+				Context.error(ONE_VALUE_LITERAL, expression.pos);
 				PhpNull;
 			case _:
 				Context.error("reflaxe.php supports a block or a switch inside a larger expression only when it switches over a local and each case is one expression; give the value to a local of its own first, such as final label = switch (size) { case 1: \"one\"; case _: \"many\"; }; in map and filter, push each element in a for loop instead",
@@ -2944,7 +2949,7 @@ class PhpTypedAstLowerer {
 		final plan = PhpComprehensionShape.analyze(expression);
 		final resultType = nativeElementType(element);
 		if (plan == null || nativeElementType(plan.element.variable.t) == null || resultType == null) {
-			Context.error("reflaxe.php supports only an array comprehension [for (name in values) text] over a range of Int or a list of String, Int, Bool or records, which makes a String, Int, Bool or record from String, Bool, Int, Array<String>, Array<Int>, record, and list-of-records locals, and such a function literal in map and filter; it cannot go over a literal of records, or over a range that is always empty; for such a list, push each element in a for loop",
+			Context.error(PhpFunctionShape.hasFunctionValue(expression) ? ONE_VALUE_LITERAL : "reflaxe.php supports only an array comprehension [for (name in values) text] over a range of Int or a list of String, Int, Bool or records, which makes a String, Int, Bool or record from String, Bool, Int, Array<String>, Array<Int>, record, and list-of-records locals, and such a function literal in map and filter; it cannot go over a literal of records, or over a range that is always empty; for such a list, push each element in a for loop",
 				expression.pos);
 			return PhpLongArray([]);
 		}
@@ -3372,9 +3377,11 @@ class PhpTypedAstLowerer {
 		}
 	}
 
+	static inline final ONE_VALUE_LITERAL = "reflaxe.php supports map and filter only with a function literal that gives one value, such as names.map(name -> label(name)); for more code than that, push each element in a for loop";
+
 	static inline final MAYBE_NO_NUMBER = "reflaxe.php cannot keep or return the result of Std.parseInt, because it may be null; say what counts for a text without a number, such as Std.parseInt(text) ?? 0";
 
-	static inline final UNPROVEN_DIVISOR = "reflaxe.php divides only Int values, by a number that surely is not 0, because Haxe and PHP do different things with 0; check it first, such as if (total == 0) return 0; or total > 0 ? Std.int(part / total) : 0, and for floor, ceil and round that it is above 0";
+	static inline final UNPROVEN_DIVISOR = "reflaxe.php divides only Int values, by a number that surely is not 0, because Haxe and PHP do different things with 0; check it first, such as if (total == 0) return 0; or total > 0 ? Std.int(part / total) : 0, with a number that the method does not assign again; for floor, ceil and round, check that it is above 0";
 
 	/** A shift. Haxe counts only the last five bits of the distance, and `<<` and `>>>` give 32 bits again. **/
 	function lowerShift(expression:TypedExpr, operation:Binop, left:TypedExpr, right:TypedExpr):PhpExpr {
@@ -3707,6 +3714,12 @@ class PhpTypedAstLowerer {
 	}
 
 	static function requireSameRecord(value:TypedExpr, type:Type):Void {
+		final coalesced = PhpFunctionShape.coalesce(value);
+		if (coalesced != null) {
+			requireSameRecord(coalesced.left, type);
+			requireSameRecord(coalesced.right, type);
+			return;
+		}
 		if (!PhpHaxeTypes.sameArrayType(value.t, type)) {
 			Context.error("reflaxe.php passes a record only where a record with exactly the same fields is expected", value.pos);
 		}
