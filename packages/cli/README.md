@@ -7084,7 +7084,7 @@ their WordPress names and its `date` as text in UTC, such as
 `{"id":12,"type":"post","status":"publish",
 "title":"Pancake basics","slug":"pancake-basics",
 "link":"https://example.org/pancake-basics/","date":"2026-01-05T10:00:00Z",
-"authorId":3,"parent":0,"menuOrder":0,"modified":"2026-01-06T08:30:00Z"}`; see [REST routes](#rest-routes).
+"authorId":3,"parentId":0,"menuOrder":0,"modified":"2026-01-06T08:30:00Z"}`; see [REST routes](#rest-routes).
 A `Public` route that answers a `Post` publishes the author's user ID, as core REST does. Answer a record of your own to
 leave it out.
 
@@ -7096,7 +7096,7 @@ leave it out.
 
 A `Post` has `id:Int`, `type:PostType`, `status:PostStatus`, `title:String`,
 `slug:String`, `link:String` (`get_permalink`), `date:PostDate`
-([dates](#the-date-of-a-post-postdate)), `authorId:Int`, `parent:Int`, `menuOrder:Int` (each `0` for none) and
+([dates](#the-date-of-a-post-postdate)), `authorId:Int`, `parentId:Int`, `menuOrder:Int` (each `0` for none) and
 `modified:PostDate`, the last save. A draft, a pending and a
 scheduled post have the plain link `?p=12`, or `?page_id=12` for a page, which opens only for a user who may
 read the post, and so does a private post for anyone else. In a callback of
@@ -7315,8 +7315,8 @@ whatever a cast makes of it.
 `PostOf<Task>` has `id:Int`, `status:PostStatus`, `title:String` (the raw
 stored title, as for `Post`), `slug:String`, `link:String`
 (`get_permalink`), `date:PostDate` ([dates](#the-date-of-a-post-postdate)),
-`authorId:Int`, `parent:Int`, `menuOrder:Int` (each `0` for none), `modified:PostDate`
-and `meta:Task`. A `Term` has `id`, `name`, `slug` and `parent` (`0` without one).
+`authorId:Int`, `parentId:Int`, `menuOrder:Int` (each `0` for none), `modified:PostDate`
+and `meta:Task`. A `Term` has `id`, `name`, `slug` and `parentId` (`0` without one).
 
 A title and a term name are text that WordPress stores as HTML. WordPress
 filters a term name with KSES on every save. It filters a title only when
@@ -7354,7 +7354,7 @@ term filter either:
 | `perPage:Int` (10, from 1 to 100), `page:Int` (1, from 1) | `posts_per_page`, `paged` |
 | `orderBy:PostOrderBy` (`Date`, `Modified`, `Title` or `MenuOrder`), `order:SortOrder` (`Desc` or `Asc`) | `orderby => array( 'date' \| 'modified' \| 'title' \| 'menu_order' => 'DESC' \| 'ASC', 'ID' => ... )` |
 | `search:String` | `s` |
-| `author:Int`, the ID of a user | `author`; for an ID below 1 the list is empty, where WP_Query would list the posts of everybody |
+| `author:Int`, the ID of a user | `author`; for an ID below 1 the list is empty. WP_Query would list the posts of everybody for 0, and of everybody but that author for a negative ID |
 | `parent:Int`, of a `Page` or a hierarchical post type; 0 for the posts at the top | `post_parent` |
 | `with: [Author, RenderedExcerpt, FeaturedImage(Medium)]` | none: [what each post has besides its fields](#the-author-excerpt-and-image-with) |
 | `term: {taxonomy: Topic, slug: s}` | `tax_query => array( array( 'taxonomy' => ..., 'field' => 'slug', 'terms' => array( s ) ) )` |
@@ -7511,6 +7511,8 @@ queries or work. `with` names the ones that you want. The posts then have a fiel
 // RecipeCard.hx
 typedef RecipeCard = {
     final title:String;
+    final link:ValidatedUrl;
+    final date:String;
     final author:String;
     final excerpt:RenderedContent;
     final hasImage:Bool;
@@ -7523,7 +7525,9 @@ public static function newest(block:RecipesBlock):Array<RecipeCard> {
         for (recipe in Posts.list(Recipe, {perPage: block.count, with: [Author, RenderedExcerpt, FeaturedImage(Medium)]}))
             {
                 title: recipe.title,
-                author: byline(recipe),
+                link: recipe.link,
+                date: recipe.date.formatDate(),
+                author: recipe.author?.name ?? "",
                 excerpt: recipe.renderedExcerpt ?? Posts.noContent(),
                 hasImage: recipe.featuredImage != null,
                 image: recipe.featuredImage?.html ?? Posts.noContent()
@@ -7531,12 +7535,8 @@ public static function newest(block:RecipesBlock):Array<RecipeCard> {
     ];
 }
 
-static function byline(recipe:PostOf<Recipe> & WithAuthor):String {
-    return recipe.author == null ? "" : recipe.author.name;
-}
-
 // markup/RecipeCards.hx
-<section><h3>{card.title}</h3><p>{card.author}</p><div>{card.excerpt}</div><if {card.hasImage}><div>{card.image}</div></if></section>
+<section><h3><a href={card.link}>{card.title}</a></h3><p>{card.date} {card.author}</p><div>{card.excerpt}</div><if {card.hasImage}><div>{card.image}</div></if></section>
 ```
 
 | Part | Field | Type of the field |
@@ -7549,7 +7549,8 @@ static function byline(recipe:PostOf<Recipe> & WithAuthor):String {
 query more, and its plugin gets no code for it. A field that the call did not ask for is a compile error where you use it.
 
 **The type of such a post** is `PostOf<Recipe> & WithAuthor`, or `Post & WithAuthor` for a post of WordPress, with
-`WithRenderedExcerpt` and `WithFeaturedImage` for the others. You need it only for a parameter, as in `byline`. The
+`WithRenderedExcerpt` and `WithFeaturedImage` for the others. You need it only for a parameter, such as
+`function byline(recipe:PostOf<Recipe> & WithAuthor):String`. The
 writes of `Posts` take such a post too, and `Updated(post)` gives the plain post, without these fields.
 
 **The author.** `author` is null for a post without one and for a user who was deleted. The login name and the e-mail
@@ -7565,7 +7566,8 @@ address are not in it. But WordPress shows the login name as the name of a user 
   [`renderedContent`](#the-content-of-a-post-storedcontent-and-renderedcontent): null for the post that is being rendered,
   and below two posts inside each other.
 
-**The image.** `featuredImage` is null for a post without one, and when the file is not an image. The size is `Thumbnail`,
+**The image.** `featuredImage` is null for a post without one, and when WordPress has no image for the file. A PDF has one when
+WordPress made a preview of it. The size is `Thumbnail`,
 `Medium`, `MediumLarge`, `Large`, `Full`, or the name of a size that your plugin or theme registered with
 `add_image_size`: `FeaturedImage("recipe-card")`. WordPress takes the full image for a name that it does not know.
 
@@ -7582,7 +7584,7 @@ address are not in it. But WordPress shows the login name as the name of a user 
 queries, and all their images with two. What the blocks and shortcodes in a content ask the database comes on top. So does one query
 for each post of a deleted user with `RenderedExcerpt`, as in a theme.
 
-**A page tree** needs `parent` and `menuOrder`, and all the pages, not only the first 100. The parent of a published page can
+**A page tree** needs `parentId` and `menuOrder`, and all the pages, not only the first 100. The parent of a published page can
 be a draft or private, and is then not in the list, so this puts the page at the top:
 
 ```haxe
@@ -7605,14 +7607,19 @@ public static function rows():Array<PageRow> {
             pages.push(page);
         }
     }
-    final listed = [for (page in pages) page.id];
+    final listed = [for (page in pages) page.id => true];
+    final children:Map<Int, Array<Post>> = [];
+    for (page in pages) {
+        final parent = listed.exists(page.parentId) ? page.parentId : 0;
+        final siblings = children[parent] ?? [];
+        siblings.push(page);
+        children[parent] = siblings;
+    }
     final rows:Array<PageRow> = [];
     function add(parent:Int, level:Int):Void {
-        for (page in pages) {
-            if ((listed.contains(page.parent) ? page.parent : 0) == parent) {
-                rows.push({title: page.title, link: page.link, level: level});
-                add(page.id, level + 1);
-            }
+        for (page in children[parent] ?? []) {
+            rows.push({title: page.title, link: page.link, level: level});
+            add(page.id, level + 1);
         }
     }
     add(0, 0);

@@ -4778,7 +4778,7 @@ FIXTURE_DEFINES = {
         "-D",
         "wordpress-hx-block-renders=hook-tracer/card=fixture.markup.NegativeViews.loaded(card:negative.blocks.Card)",
         "-D",
-        'wordpress-hx-markup-loaded=block:hook-tracer/card=posts:Array<{authorId:Int,date:String,id:Int,link:String,menuOrder:Int,modified:String,parent:Int,slug:String,status:String in ["publish"],title:String,type:String in ["post","page"]}>',
+        'wordpress-hx-markup-loaded=block:hook-tracer/card=posts:Array<{authorId:Int,date:String,id:Int,link:String,menuOrder:Int,modified:String,parentId:Int,slug:String,status:String in ["publish"],title:String,type:String in ["post","page"]}>',
         "--macro",
         "wordpresshx.WordPress.checkMarkupCallbacks()",
     ],
@@ -6004,7 +6004,7 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         "for (task in Posts.list(Task, {with: [RenderedExcerpt]})) return task.author == null; return false;",
         "author",
         "{ title : String, status : wordpresshx.api.PostStatus, slug : String, renderedExcerpt : "
-        "Null<wordpresshx.api.RenderedContent>, parent : Int, modified : wordpresshx.api.PostDate, meta : negative.content.Task, "
+        "Null<wordpresshx.api.RenderedContent>, parentId : Int, modified : wordpresshx.api.PostDate, meta : negative.content.Task, "
         "menuOrder : Int, link : String, id : Int, date : wordpresshx.api.PostDate, authorId : Int } has no field author "
         "(Suggestion: authorId)",
         "for (task in Posts.list(Task, {with: [Author]})) return task.author == null; return false;",
@@ -6022,11 +6022,19 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         "`Page` has one, and a post type with `hierarchical: true` in its `PostTypes.of`.",
         "return Posts.list(Job, {parent: 7}).length == 0;",
     ),
+    # Every blog post is at the top, so `parent: 0` would say nothing.
+    "a list of the blog posts at the top": (
+        "return Posts.list(Post, {parent: 0}).length == 0;",
+        "0",
+        "WPHX7923: `Posts.list` sets `parent`, but the post type `Post` is not hierarchical. Fix: Remove `parent`; only a `Page` has one, "
+        "and a post type with `hierarchical: true` in its `PostTypes.of`.",
+        "return Posts.list(Page, {parent: 0}).length == 0;",
+    ),
     # A null here would be no filter, and the list would hold the posts of everybody. A test before the call is enough.
     NULLABLE_AUTHOR: (
         "final query:{?author:Int} = {}; return Posts.list(Post, {author: query.author}).length == 0;",
         "query.author",
-        "Null safety: Cannot assign nullable value here.",
+        'Null safety: Cannot pass nullable value to not-nullable argument "id" of function "givenId".',
         "final query:{?author:Int} = {}; if (query.author == null) return true; return Posts.list(Post, {author: query.author}).length == 0;",
     ),
     "content by an id": (

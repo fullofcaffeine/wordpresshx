@@ -203,7 +203,7 @@
                 "type": "Int"
               },
               {
-                "name": "parent",
+                "name": "parentId",
                 "type": "Int"
               },
               {

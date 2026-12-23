@@ -105,9 +105,11 @@ All notable project changes will be recorded here once versioning policy is acce
   `gmtText()` there. `post.date.siteText()` fills a `datetime-local` field. A route that returns a `Post`
   answers the `date` too, and code that writes a `Post` record by hand must add the field:
   `date: PostDate.none()`.
-- **Breaking:** a `Post` and a `PostOf` have `authorId`, `parent`, `menuOrder` and `modified`. Code that writes such a
-  record by hand must add them: `authorId: 0, parent: 0, menuOrder: 0, modified: PostDate.none()`. A route that
+- **Breaking:** a `Post` and a `PostOf` have `authorId`, `parentId`, `menuOrder` and `modified`. Code that writes such a
+  record by hand must add them: `authorId: 0, parentId: 0, menuOrder: 0, modified: PostDate.none()`. A route that
   returns a `Post` answers them too, so a public one now shows the user ID of the author, as core REST does.
+- **Breaking:** the `parent` of a `Term` is now `parentId`, as on a post: a field that holds an ID ends in `Id`. The
+  answer of a route that returns a `Term` changes with it. Write `term.parentId` instead of `term.parent`.
 - **Breaking:** `Posts.get`, `Posts.query` and `PostQuery` are gone. `Posts.find` and
   `Posts.list` do the same and more, and the compile error shows the new call:
 

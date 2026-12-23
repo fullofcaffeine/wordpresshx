@@ -231,7 +231,7 @@
               {"name": "link", "type": "String"},
               {"name": "date", "type": "String"},
               {"name": "authorId", "type": "Int"},
-              {"name": "parent", "type": "Int"},
+              {"name": "parentId", "type": "Int"},
               {"name": "menuOrder", "type": "Int"},
               {"name": "modified", "type": "String"}
           ]
@@ -267,7 +267,7 @@
               {"name": "link", "type": "String"},
               {"name": "date", "type": "String"},
               {"name": "authorId", "type": "Int"},
-              {"name": "parent", "type": "Int"},
+              {"name": "parentId", "type": "Int"},
               {"name": "menuOrder", "type": "Int"},
               {"name": "modified", "type": "String"}
           ]

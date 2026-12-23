@@ -119,7 +119,8 @@ final class Site {
 \t\t\tRest.get("/pages", Public, Board.pages),
 \t\t\tRest.get("/pages/{id}", Public, Board.page),
 \t\t\tRest.get("/cards", Public, Cards.cards),
-\t\t\tRest.get("/authors/{id}/tasks", Public, Cards.by),
+\t\t\tRest.get("/by", Public, Cards.by),
+\t\t\tRest.get("/below", Public, Cards.below),
 \t\t\tRest.get("/tree", Public, PageTree.rows)
 \t\t],
 \t\tblocks: [
@@ -241,7 +242,7 @@ typedef CardView = {
 \tfinal image:String;
 \tfinal alt:String;
 \tfinal size:String;
-\tfinal parent:Int;
+\tfinal parentId:Int;
 \tfinal menuOrder:Int;
 \tfinal modified:PostDate;
 }
@@ -250,7 +251,11 @@ typedef CardViews = {
 \tfinal cards:Array<CardView>;
 }
 
-typedef TaskTitles = {
+typedef IdQuery = {
+\tfinal id:Int;
+}
+
+typedef Titles = {
 \tfinal titles:Array<String>;
 }
 
@@ -264,8 +269,12 @@ final class Cards {
 \t\treturn {cards: [for (task in found) view(task)]};
 \t}
 
-\tpublic static function by(id:Int):TaskTitles {
-\t\treturn {titles: [for (task in Posts.list(Task, {author: id})) task.title]};
+\tpublic static function by(query:IdQuery):Titles {
+\t\treturn {titles: [for (task in Posts.list(Task, {author: query.id})) task.title]};
+\t}
+
+\tpublic static function below(query:IdQuery):Titles {
+\t\treturn {titles: [for (page in Posts.list(Page, {parent: query.id})) page.title]};
 \t}
 
 \t/** The loader of the block task-board/cards. */
@@ -297,7 +306,7 @@ final class Cards {
 \t\t\timage: image == null ? "none" : image.url,
 \t\t\talt: image == null ? "" : image.alt,
 \t\t\tsize: image == null ? "" : image.width + "x" + image.height,
-\t\t\tparent: task.parent,
+\t\t\tparentId: task.parentId,
 \t\t\tmenuOrder: task.menuOrder,
 \t\t\tmodified: task.modified
 \t\t};
@@ -331,14 +340,19 @@ final class PageTree {
 \t\t\t\tpages.push(page);
 \t\t\t}
 \t\t}
-\t\tfinal listed = [for (page in pages) page.id];
+\t\tfinal listed = [for (page in pages) page.id => true];
+\t\tfinal children:Map<Int, Array<Post>> = [];
+\t\tfor (page in pages) {
+\t\t\tfinal parent = listed.exists(page.parentId) ? page.parentId : 0;
+\t\t\tfinal siblings = children[parent] ?? [];
+\t\t\tsiblings.push(page);
+\t\t\tchildren[parent] = siblings;
+\t\t}
 \t\tfinal rows:Array<PageRow> = [];
 \t\tfunction add(parent:Int, level:Int):Void {
-\t\t\tfor (page in pages) {
-\t\t\t\tif ((listed.contains(page.parent) ? page.parent : 0) == parent) {
-\t\t\t\t\trows.push({title: page.title, link: page.link, level: level});
-\t\t\t\t\tadd(page.id, level + 1);
-\t\t\t\t}
+\t\t\tfor (page in children[parent] ?? []) {
+\t\t\t\trows.push({title: page.title, link: page.link, level: level});
+\t\t\t\tadd(page.id, level + 1);
 \t\t\t}
 \t\t}
 \t\tadd(0, 0);
@@ -788,10 +802,10 @@ def check_lists(site, rest: Rest) -> int:
 
 def check_reads(site, rest: Rest, seed: dict[str, object]) -> int:
     ids, terms, home = seed["ids"], seed["terms"], seed["home"]
-    kitchen = {"id": terms["kitchen"], "name": "Kitchen &amp; bath", "slug": "kitchen-bath", "parent": 0}
-    sink = {"id": terms["sink"], "name": "Sink", "slug": "sink", "parent": terms["kitchen"]}
-    garden = {"id": terms["garden"], "name": "Garden", "slug": "garden", "parent": 0}
-    urgent = {"id": terms["urgent"], "name": "Urgent", "slug": "urgent", "parent": 0}
+    kitchen = {"id": terms["kitchen"], "name": "Kitchen &amp; bath", "slug": "kitchen-bath", "parentId": 0}
+    sink = {"id": terms["sink"], "name": "Sink", "slug": "sink", "parentId": terms["kitchen"]}
+    garden = {"id": terms["garden"], "name": "Garden", "slug": "garden", "parentId": 0}
+    urgent = {"id": terms["urgent"], "name": "Urgent", "slug": "urgent", "parentId": 0}
     link = lambda slug: f"{home}/task/{slug}/"  # noqa: E731
     draft_link = lambda title: f"{home}/?post_type=task_board_task&p={ids[title]}"  # noqa: E731
     # The site is in America/Chicago, six hours behind UTC in January: 10:00 there is 16:00 UTC.
@@ -883,7 +897,7 @@ def check_reads(site, rest: Rest, seed: dict[str, object]) -> int:
             "link": f"{seed['home']}/about-page/",
             "date": "2026-01-12T16:00:00Z",
             "authorId": rest.users["wordpresshx_admin"]["id"],
-            "parent": 0,
+            "parentId": 0,
             "menuOrder": 0,
             "modified": "2026-01-12T16:00:00Z",
         },
@@ -955,7 +969,7 @@ def check_parts(site, rest: Rest, seed: dict[str, object]) -> dict[str, int]:
             "modified": core["modified_gmt"] + "Z",
             "excerpt": "none" if core["excerpt"]["protected"] else core["excerpt"]["rendered"],
             "imageId": 0 if card["title"] == "beta" else core["featured_media"],
-            "parent": 0,
+            "parentId": 0,
         }
         require({key: card[key] for key in want} == want, f"{card['title']}: core REST gives {want!r}, the typed read {card!r}")
     require([card["imageId"] for card in answer["cards"] if card["title"] == "Alpha"] == [image], f"the image of Alpha: {answer!r}")
@@ -969,12 +983,21 @@ def check_parts(site, rest: Rest, seed: dict[str, object]) -> dict[str, int]:
     counts = {"two cards": int(two[2]["X-WordPressHx-Queries"]), "six cards": int(headers["X-WordPressHx-Queries"])}
     require(counts["two cards"] == counts["six cards"], f"the parts of six posts ran more queries than those of two: {counts!r}")
 
-    # The tasks of one author. No user has the ID 0, although Epsilon has no author.
-    for login, titles in (("wordpresshx_author", ["beta"]), ("wordpresshx_other", ["Gamma"]), ("wordpresshx_editor", [])):
-        status, answer, _headers = rest.get(f"/authors/{rest.users[login]['id']}/tasks", "visitor")
-        require((status, answer) == (200, {"titles": titles}), f"the tasks of {login}: {status} {answer!r}")
-    status, answer, _headers = rest.get("/authors/0/tasks", "visitor")
-    require((status, answer) == (200, {"titles": []}), f"the tasks of the author 0: {status} {answer!r}")
+    # The tasks of one author, and the pages below one page. No user has the ID 0, although Epsilon has no author. WP_Query would
+    # read the author 0 as everybody, and a negative one as everybody but that author. For it, the parent -7 is the parent 7.
+    author, other, editor = (rest.users[f"wordpresshx_{name}"]["id"] for name in ("author", "other", "editor"))
+    for route, post_id, titles in (
+        ("/by", author, ["beta"]),
+        ("/by", other, ["Gamma"]),
+        ("/by", editor, []),
+        ("/by", 0, []),
+        ("/by", -author, []),
+        ("/below", ids["About page"], ["Team page", "History page"]),
+        ("/below", 0, ["About page"]),
+        ("/below", -ids["About page"], []),
+    ):
+        status, answer, _headers = rest.get(route, "visitor", {"id": str(post_id)})
+        require((status, answer) == (200, {"titles": titles}), f"{route} {post_id}: {status} {answer!r}")
 
     # The page tree: Orphan's parent is a draft, so Orphan is at the top.
     status, answer, _headers = rest.get("/tree", "visitor")
@@ -1030,7 +1053,7 @@ def check_stored_text(site, rest: Rest) -> int:
     # writes the bare & as &amp;.
     status, topic, _headers = rest.core("/wp/v2/task_board_topic", "wordpresshx_editor", body={"name": "Fish & Chips"})
     require(status == 201, f"the editor's topic: {status} {topic!r}")
-    stored_topic = {"id": topic["id"], "name": "Fish &amp; Chips", "slug": "fish-chips", "parent": 0}
+    stored_topic = {"id": topic["id"], "name": "Fish &amp; Chips", "slug": "fish-chips", "parentId": 0}
     status, core_topic, _headers = rest.core(f"/wp/v2/task_board_topic/{topic['id']}", "visitor")
     require(
         status == 200 and {key: core_topic[key] for key in stored_topic} == stored_topic,

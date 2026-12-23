@@ -48,7 +48,7 @@ typedef PostOf<T> = {
 	final authorId:Int;
 
 	/** The ID of the post above this one; 0 for none. Only a post type with `hierarchical: true` has one. The user may not be allowed to read that post. */
-	final parent:Int;
+	final parentId:Int;
 
 	/** The order that a page or a hierarchical post type sets in its attributes; 0 when nobody set one. */
 	final menuOrder:Int;

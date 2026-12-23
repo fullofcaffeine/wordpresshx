@@ -73,7 +73,7 @@ final class Parts {
 			+ "|"
 			+ task.authorId
 			+ "|"
-			+ task.parent
+			+ task.parentId
 			+ "|"
 			+ task.menuOrder
 			+ "|"
@@ -89,7 +89,7 @@ final class Parts {
 			+ "|"
 			+ post.authorId
 			+ "|"
-			+ post.parent
+			+ post.parentId
 			+ "|"
 			+ post.menuOrder
 			+ "|"

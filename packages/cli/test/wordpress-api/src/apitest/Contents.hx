@@ -86,7 +86,7 @@ final class Contents {
 			link: "",
 			date: PostDate.none(),
 			authorId: 0,
-			parent: 0,
+			parentId: 0,
 			menuOrder: 0,
 			modified: PostDate.none(),
 			meta: {}

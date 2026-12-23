@@ -294,11 +294,13 @@ final class TypedReads {
 	}
 
 	/*
-		The ID that a call gives for `author` or `parent`. A null can arrive only from code without null safety or from an extern. It
-		must not read as no filter, so it becomes an ID that nothing has.
+		The ID that a call gives for `author` or `parent`. The argument is no `Null<Int>`, so that Haxe refuses a
+		value that can be null. A null can still arrive from code without null safety or from an extern. It must not read as no
+		filter, so it becomes an ID that nothing has.
 	 */
-	public static function givenId(id:Null<Int>):Int {
-		return id == null ? -1 : id;
+	public static function givenId(id:Int):Int {
+		final given:Null<Int> = id;
+		return given == null ? -1 : given;
 	}
 
 	/* `perPage`, from 1 to `Posts.MAX_PER_PAGE`; `DEFAULT_PER_PAGE` when null. */

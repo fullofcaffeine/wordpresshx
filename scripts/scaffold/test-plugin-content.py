@@ -391,7 +391,7 @@ final class TaskWrites {
 \t\t\tlink: "",
 \t\t\tdate: PostDate.none(),
 \t\t\tauthorId: 0,
-\t\t\tparent: 0,
+\t\t\tparentId: 0,
 \t\t\tmenuOrder: 0,
 \t\t\tmodified: PostDate.none(),
 \t\t\tmeta: {}

@@ -480,7 +480,7 @@ final class PhpTypedReads {
 			link: PhpPosts.link(post.id),
 			date: PhpPosts.date(post.status, post.fields),
 			authorId: PhpPosts.whole(PhpPosts.field(post.fields, "post_author")),
-			parent: PhpPosts.whole(PhpPosts.field(post.fields, "post_parent")),
+			parentId: PhpPosts.whole(PhpPosts.field(post.fields, "post_parent")),
 			menuOrder: PhpPosts.whole(PhpPosts.field(post.fields, "menu_order")),
 			modified: PhpPosts.modified(post.fields),
 			meta: meta(post.id)
@@ -533,7 +533,7 @@ final class PhpTypedReads {
 			id: id,
 			name: PhpPosts.text(PhpPosts.field(fields, "name")),
 			slug: PhpPosts.text(PhpPosts.field(fields, "slug")),
-			parent: parent >= 0 && parent <= INT_MAX ? parent : 0};
+			parentId: parent >= 0 && parent <= INT_MAX ? parent : 0};
 	}
 }
 #end

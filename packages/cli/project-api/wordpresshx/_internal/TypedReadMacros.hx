@@ -134,7 +134,7 @@ final class TypedReadMacros {
 		"link",
 		"date",
 		"authorId",
-		"parent",
+		"parentId",
 		"menuOrder",
 		"modified"
 	];
@@ -361,7 +361,6 @@ final class TypedReadMacros {
 		final fields:Array<ObjectField> = [{field: "postType", expr: macro $v{postTypeName(type)}}];
 		var taxonomy = "";
 		var parts:Array<ReadPart> = [];
-		final ids:Array<Expr> = [];
 		for (option in given) {
 			final value = option.expr;
 			switch option.field {
@@ -378,11 +377,9 @@ final class TypedReadMacros {
 						requireParents(name, type, value.pos);
 					}
 					// A null one, such as a query value that a visitor left out, would be no filter, and the list would hold the
-					// posts of everybody. So the ID goes through an `Int` variable, where Haxe's null safety refuses a value that
-					// can be null, unless the code tested it. `givenId` is for a null that arrives all the same.
-					final id = option.field == "author" ? "wphxReadAuthor" : "wphxReadParent";
-					ids.push(macro @:pos(value.pos) final $id:Int = $value);
-					fields.push({field: option.field, expr: macro @:pos(value.pos) wordpresshx.api._internal.TypedReads.givenId($i{id})});
+					// posts of everybody. The argument of `givenId` is no `Null<Int>`, so Haxe's null safety refuses a value that can
+					// be null, unless the code tested it. wphx knows that error by the name of the function (`CompilerOutput.nullFix`).
+					fields.push({field: option.field, expr: macro @:pos(value.pos) wordpresshx.api._internal.TypedReads.givenId($value)});
 				case option:
 					final optionType = OPTION_TYPES.get(option);
 					fields.push({field: option, expr: macro @:pos(value.pos) ($value : $optionType)});
@@ -405,10 +402,11 @@ final class TypedReadMacros {
 				final read = "list" + act;
 				macro @:pos(position) @:privateAccess wordpresshx.api._internal.TypedReads.$read(wphxReadQuery, $reader);
 		};
-		final read = ids.concat([
-			macro @:pos(position) final wphxReadQuery:wordpresshx.api._internal.TypedReads.ReadQuery = $query, call
-		]);
-		return withParts({expr: EBlock(read), pos: position}, type, parts, withTotal ? CountedPosts : SomePosts, position);
+		final read = macro @:pos(position) {
+			final wphxReadQuery:wordpresshx.api._internal.TypedReads.ReadQuery = $query;
+			$call;
+		};
+		return withParts(read, type, parts, withTotal ? CountedPosts : SomePosts, position);
 	}
 
 	/** Refuses the `parent` filter of a list of posts that have none. */
@@ -503,7 +501,8 @@ final class TypedReadMacros {
 		final names = type.match(PluginType(_, _, _, _)) ? OWN_FIELDS : CORE_FIELDS;
 		final extended = withTypes(record, [for (part in parts) part.name]);
 		final fields:Array<ObjectField> = [
-			for (name in names) {field: name, expr: macro @:pos(position) wphxReadPost.$name}
+			for (name in names)
+				{field: name, expr: macro @:pos(position) wphxReadPost.$name}
 		];
 		final before:Array<Expr> = [];
 		final loads:Array<Expr> = [];

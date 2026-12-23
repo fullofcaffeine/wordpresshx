@@ -256,7 +256,7 @@ final class Todos {
 \t}
 
 \tpublic static function scored():Array<Scored> {
-\t\treturn [{id: 7, type: PostType.Post, status: PostStatus.Publish, title: "Pancakes", slug: "pancakes", link: "http://wordpresshx.test/pancakes/", date: PostDate.gmt("2026-12-18T09:30:00"), authorId: 2, parent: 0, menuOrder: 0, modified: PostDate.gmt("2026-12-19T09:30:00"), score: 3}];
+\t\treturn [{id: 7, type: PostType.Post, status: PostStatus.Publish, title: "Pancakes", slug: "pancakes", link: "http://wordpresshx.test/pancakes/", date: PostDate.gmt("2026-12-18T09:30:00"), authorId: 2, parentId: 0, menuOrder: 0, modified: PostDate.gmt("2026-12-19T09:30:00"), score: 3}];
 \t}
 
 \tpublic static function swatches():Array<Swatch> {
@@ -915,7 +915,7 @@ HTTP_CASES = (
         "",
         200,
         [{"score": 3, "id": 7, "type": "post", "status": "publish", "title": "Pancakes", "slug": "pancakes", "link": "http://wordpresshx.test/pancakes/", "date": "2026-12-18T09:30:00Z",
-          "authorId": 2, "parent": 0, "menuOrder": 0, "modified": "2026-12-19T09:30:00Z"}],
+          "authorId": 2, "parentId": 0, "menuOrder": 0, "modified": "2026-12-19T09:30:00Z"}],
     ),
     # Todos.none returns null for its Array<Todo>; the adapter's own check answers 500.
     (
@@ -1611,7 +1611,7 @@ def request(base_url: str, path: str, query: str, credentials: dict[str, str] | 
 # Fields declared in one file keep their order; fields from several files are
 # ordered by each file's path in its class path, so typed/rest/Todos.hx (score)
 # comes before wordpresshx/api/Post.hx (id, type, status, title, slug, link, date).
-SCORED_KEY_ORDER = [["score", "id", "type", "status", "title", "slug", "link", "date", "authorId", "parent", "menuOrder", "modified"]]
+SCORED_KEY_ORDER = [["score", "id", "type", "status", "title", "slug", "link", "date", "authorId", "parentId", "menuOrder", "modified"]]
 
 
 def json_key_order(base_url: str, path: str) -> object:

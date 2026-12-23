@@ -66,7 +66,7 @@ final class PhpPosts {
 			link: Native.did_action("setup_theme") > 0 ? link(id) : "",
 			date: date(status, fields),
 			authorId: whole(field(fields, "post_author")),
-			parent: whole(field(fields, "post_parent")),
+			parentId: whole(field(fields, "post_parent")),
 			menuOrder: whole(field(fields, "menu_order")),
 			modified: modified(fields)
 		};

@@ -448,7 +448,7 @@ def post(post_id: int, post_type: str, status: str, title: str, slug: str, day: 
         "link": link,
         "date": "" if status == "draft" else saved,
         "authorId": author,
-        "parent": 0,
+        "parentId": 0,
         "menuOrder": 0,
         "modified": saved,
     }

@@ -93,7 +93,7 @@ final class Reads {
 	static function terms(label:String, found:Null<Array<Term>>):Void {
 		Sys.println(label + ": " + (found == null ? "null" : "[" + [
 			for (term in found)
-				term.id + "|" + term.name + "|" + term.slug + "|" + term.parent
+				term.id + "|" + term.name + "|" + term.slug + "|" + term.parentId
 		].join(", ") + "]"));
 	}
 }
