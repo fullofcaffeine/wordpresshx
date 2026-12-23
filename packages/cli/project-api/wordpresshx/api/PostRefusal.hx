@@ -4,7 +4,7 @@ package wordpresshx.api;
 	Why `Posts` refused a write. Nothing was changed.
 
 	```haxe
-	case Refused(NoSuchTerm(slug)): {type: Error, message: 'There is no topic "$slug".'};
+	case Refused(NoSuchTerm(slug, _)): {type: Error, message: 'There is no topic "$slug".'};
 	case Refused(_): {type: Error, message: "You may not add a task."};
 	```
 
@@ -16,7 +16,7 @@ package wordpresshx.api;
 	the user's permission asks it first, and answers `NotAllowed` for a post
 	that is not there and for one that the user may not change. The other
 	reasons are only for a user who may make the write itself.
-	The one text in a reason, a term's slug, holds no HTML.
+	The texts in a reason, a term's slug and its taxonomy, hold no HTML.
 **/
 enum PostRefusal {
 	/**
@@ -34,8 +34,18 @@ enum PostRefusal {
 		The taxonomy has no term with this slug, and none is created. `slug` is
 		the one given, as WordPress looked it up (`sanitize_title`): lowercase
 		letters, digits, `-`, `_` and `%`. It is `""` for an empty one.
+		`taxonomy` is the name that the plugin registers the taxonomy with,
+		such as `task_board_topic`, for a write that sets terms of several.
 	**/
-	NoSuchTerm(slug:String);
+	NoSuchTerm(slug:String, taxonomy:String);
+
+	/**
+		The post would have no title, content and excerpt, which WordPress
+		does not store for a type that has all three, as `Post` does. Also
+		when another plugin's `wp_insert_post_empty_content` filter calls the
+		post empty.
+	**/
+	EmptyPost;
 
 	/** The status is `Future`, which needs a date, or one that no `PostStatus` names, as decoded JSON can hold. */
 	WrongStatus;

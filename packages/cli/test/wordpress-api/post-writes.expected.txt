@@ -54,24 +54,32 @@ create private: refused, not allowed
 create with meta, without edit_tasks: refused, not allowed
   current_user_can ["create_tasks"]
   current_user_can ["edit_tasks"]
-create, field refused for the post: failed 202|draft|Part||soon
+create, field refused for the post: failed, wordpresshx_meta 202|draft|Part||soon
   current_user_can ["create_tasks"]
   current_user_can ["edit_tasks"]
   wp_insert_post [{"post_title":"Part","post_status":"draft","post_type":"api_test_task"},true,false]
   current_user_can ["edit_post_meta",202,"_api_test_due"]
   wp_after_insert_post [202,false,null]
-create, term not stored: failed 203|draft|Part||soon
+create, term not stored: failed, wordpresshx_terms 203|draft|Part||soon
   wp_insert_post [{"post_title":"Part","post_status":"draft","post_type":"api_test_task"},true,false]
   wp_set_object_terms [203,[9],"api_test_topic"]
   wp_after_insert_post [203,false,null]
-create, no post: failed without a post
+create, no post: failed without a post, db_insert_error
   wp_insert_post [{"post_title":"refused by the database","post_status":"draft","post_type":"api_test_task"},true,false]
-create, unknown term: refused, no term "nowhere"
-create, empty term: refused, no term ""
+create, an error of a plugin: failed without a post, mypluginscriptnoscript
+  wp_insert_post [{"post_title":"refused by a plugin","post_status":"draft","post_type":"api_test_task"},true,false]
+create, an error without a code: failed without a post, wordpresshx_unknown
+  wp_insert_post [{"post_title":"refused by nobody","post_status":"draft","post_type":"api_test_task"},true,false]
+create, empty: refused, empty post
+  wp_insert_post [{"post_title":"empty","post_status":"draft","post_type":"api_test_task"},true,false]
+create, empty, not allowed: refused, not allowed
+  current_user_can ["create_tasks"]
+create, unknown term: refused, no term "nowhere" of api_test_topic
+create, empty term: refused, no term "" of api_test_topic
 create, unknown term, not the user's: refused, not allowed
   current_user_can ["create_tasks"]
   current_user_can ["assign_topics"]
-create, unknown term of a request: refused, no term "no-where"
+create, unknown term of a request: refused, no term "no-where" of api_test_topic
   current_user_can ["create_tasks"]
   current_user_can ["assign_topics"]
 create, scheduled: refused, wrong status
@@ -113,7 +121,7 @@ create with the status "": refused, wrong status
   current_user_can ["create_tasks"]
 update to scheduled: refused, wrong status
   current_user_can ["edit_post",50]
-update, status kept: failed
+update, status kept: failed, wordpresshx_changed
   current_user_can ["edit_post",50]
   wp_update_post [{"post_status":"pending","ID":50,"page_template":""},true,false]
   wp_after_insert_post [50,true,"New \\ 'title'"]
@@ -128,12 +136,14 @@ update, term not the user's: refused, not allowed
   current_user_can ["edit_post",50]
   current_user_can ["assign_topics"]
   current_user_can ["assign_term",6]
-update, term not stored: failed
+update, term not stored: failed, wordpresshx_terms
   wp_update_post [{"post_title":"Kept","ID":50,"page_template":""},true,false]
   wp_set_object_terms [50,[9],"api_test_topic"]
   wp_after_insert_post [50,true,"New \\ 'title'"]
-update, database: failed
+update, database: failed, db_insert_error
   wp_update_post [{"post_title":"refused by the database","ID":50,"page_template":""},true,false]
+update, empty: refused, empty post
+  wp_update_post [{"post_title":"empty","ID":50,"page_template":""},true,false]
 update a post: 7|post|publish|Seven again
 update a post whose type is no PostType: true
 create a page: true
@@ -159,4 +169,7 @@ delete a page unchecked: removed
   wp_delete_post [7,true]
 no post: refused, no such post
 no post, checked: refused, not allowed
+update, gone meanwhile: failed, wordpresshx_gone
+  wp_update_post [{"post_title":"trashed by a plugin","ID":58,"page_template":""},true,false]
+  wp_after_insert_post [58,true,"Fifty-eight"]
 ten posts that show each other: 10 - 71 72 73 74 75 76 77 78 79

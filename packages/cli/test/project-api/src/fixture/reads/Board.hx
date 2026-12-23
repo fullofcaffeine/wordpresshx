@@ -133,7 +133,7 @@ final class Board {
 		return switch Posts.update(Posts.find(Task, id), {meta: {estimate: estimate, due: due, done: done}}) {
 			case Updated(task): task.meta.due + task.meta.estimate;
 			case Refused(_): "refused";
-			case Failed: "failed";
+			case Failed(failure): "failed " + failure.code;
 		};
 	}
 
@@ -164,8 +164,8 @@ final class Board {
 			meta: {estimate: 2, done: false}
 		}) {
 			case Created(task): task.id + task.meta.estimate;
-			case Refused(_) | Failed(null): 0;
-			case Failed(task): -task.id;
+			case Refused(_) | Failed(null, _): 0;
+			case Failed(task, _): -task.id;
 		};
 	}
 

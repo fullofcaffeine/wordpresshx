@@ -5653,14 +5653,14 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         'Posts.update(task, {title: ""}); return true;',
         'Posts.update(task, {title: ""})',
         "WPHX7997: The result of `Posts.update` is not used, so nothing would tell that the write was refused. "
-        "Fix: Switch on the result, with the cases `Updated(post)`, `Refused(reason)` and `Failed`.",
-        'return switch Posts.update(task, {title: ""}) { case Updated(_): true; case Refused(_) | Failed: false; }',
+        "Fix: Switch on the result, with the cases `Updated(post)`, `Refused(reason)` and `Failed(failure)`.",
+        'return switch Posts.update(task, {title: ""}) { case Updated(_): true; case Refused(_) | Failed(_): false; }',
     ),
     "a new post that may not exist": (
         'Posts.create(Task, {title: ""}); return true;',
         'Posts.create(Task, {title: ""})',
         "WPHX7997: The result of `Posts.create` is not used, so nothing would tell that the write was refused. "
-        "Fix: Switch on the result, with the cases `Created(post)`, `Refused(reason)` and `Failed(post)`.",
+        "Fix: Switch on the result, with the cases `Created(post)`, `Refused(reason)` and `Failed(post, failure)`.",
         'return switch Posts.create(Task, {title: ""}) { case Created(_): true; case Refused(_) | Failed(_): false; }',
     ),
     "a delete that may not have happened": (
@@ -5682,28 +5682,44 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         'return switch Posts.update(task, {title: ""}) { case Updated(_): true; case Refused(_): false; }',
         'Posts.update(task, {title: ""})',
         "Unmatched patterns: Failed",
-        'return switch Posts.update(task, {title: ""}) { case Updated(_): true; case Refused(_) | Failed: false; }',
+        'return switch Posts.update(task, {title: ""}) { case Updated(_): true; case Refused(_) | Failed(_): false; }',
     ),
     # The form before a refusal had a reason. wphx adds the new form to Haxe's error (test-diagnostic-positions.py).
     "a refusal without its reason": (
-        'return switch Posts.update(task, {title: ""}) { case Updated(_): true; case Refused | Failed: false; }',
+        'return switch Posts.update(task, {title: ""}) { case Updated(_): true; case Refused | Failed(_): false; }',
         "Refused",
         "(reason : wordpresshx.api.PostRefusal) -> wordpresshx.api.PostUpdate<wordpresshx.api.PostOf<negative.content.Task>> should be "
         "wordpresshx.api.PostUpdate<wordpresshx.api.PostOf<negative.content.Task>>",
+        'return switch Posts.update(task, {title: ""}) { case Updated(_): true; case Refused(_) | Failed(_): false; }',
+    ),
+    # The forms before a failure said what stopped the write.
+    "a failure without its cause": (
         'return switch Posts.update(task, {title: ""}) { case Updated(_): true; case Refused(_) | Failed: false; }',
+        "Failed",
+        "(failure : wordpresshx.api.PostFailure) -> wordpresshx.api.PostUpdate<wordpresshx.api.PostOf<negative.content.Task>> should be "
+        "wordpresshx.api.PostUpdate<wordpresshx.api.PostOf<negative.content.Task>>",
+        'return switch Posts.update(task, {title: ""}) { case Updated(_): true; case Refused(_) | Failed(_): false; }',
+    ),
+    "a new post in part, without the cause": (
+        'return switch Posts.create(Task, {title: ""}) { case Created(_): true; case Refused(_) | Failed(null): false; '
+        "case Failed(task): task.id > 0; }",
+        "Failed(null)",
+        "Not enough arguments",
+        'return switch Posts.create(Task, {title: ""}) { case Created(_): true; case Refused(_) | Failed(null, _): false; '
+        "case Failed(task, _): task.id > 0; }",
     ),
     "a reason left out of a switch that names them": (
         "return switch Posts.trash(task) { case Removed: true; case Refused(NotAllowed | NoSuchPost | NotRegistered | WrongStatus "
-        "| NoSuchTerm(_)) | Failed: false; }",
-        "NotAllowed | NoSuchPost | NotRegistered | WrongStatus | NoSuchTerm(_)",
+        "| NoSuchTerm(_) | EmptyPost) | Failed: false; }",
+        "NotAllowed | NoSuchPost | NotRegistered | WrongStatus | NoSuchTerm(_) | EmptyPost",
         "Unmatched patterns: Refused(NoTrash)",
         "return switch Posts.trash(task) { case Removed: true; case Refused(NoTrash) | Refused(_) | Failed: false; }",
     ),
     "a post that is there in part": (
-        'return switch Posts.create(Task, {title: ""}) { case Created(_): true; case Refused(_) | Failed(null): '
+        'return switch Posts.create(Task, {title: ""}) { case Created(_): true; case Refused(_) | Failed(null, _): '
         "false; }",
         "null",
-        "Unmatched patterns: Failed(_)",
+        "Unmatched patterns: Failed(_, _)",
         'return switch Posts.create(Task, {title: ""}) { case Created(_) | Failed(_): true; case Refused(_): false; }',
     ),
     "a field that is not written yet": (

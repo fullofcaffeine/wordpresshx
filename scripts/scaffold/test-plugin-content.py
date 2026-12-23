@@ -296,7 +296,6 @@ TASK_WRITES_SOURCE = """package task.board;
 import wordpresshx.api.Post;
 import wordpresshx.api.PostCreate;
 import wordpresshx.api.PostOf;
-import wordpresshx.api.PostRefusal;
 import wordpresshx.api.PostRemoval;
 import wordpresshx.api.PostStatus;
 import wordpresshx.api.PostUpdate;
@@ -404,16 +403,16 @@ final class TaskWrites {
 \t\tif (id == 0) {
 \t\t\treturn switch Posts.create(Page, {title: body.title, content: body.content, status: status(body)}) {
 \t\t\t\tcase Created(page): core("created", page);
-\t\t\t\tcase Refused(reason): nothing("refused", reason);
-\t\t\t\tcase Failed(_): nothing("failed");
+\t\t\t\tcase Refused(reason): nothing("refused", Std.string(reason));
+\t\t\t\tcase Failed(_, failure): nothing("failed", failure.code);
 \t\t\t};
 \t\t}
 \t\tfinal page = Posts.find(Page, id);
 \t\treturn if (page == null) null; else if (body.act == "delete") removed(Posts.deletePermanently(page)); else
 \t\t\tswitch Posts.update(page, {title: body.title, status: status(body)}) {
 \t\t\t\tcase Updated(saved): core("updated", saved);
-\t\t\t\tcase Refused(reason): nothing("refused", reason);
-\t\t\t\tcase Failed: nothing("failed");
+\t\t\t\tcase Refused(reason): nothing("refused", Std.string(reason));
+\t\t\t\tcase Failed(failure): nothing("failed", failure.code);
 \t\t\t};
 \t}
 
@@ -435,29 +434,29 @@ final class TaskWrites {
 \tstatic function created(written:PostCreate<PostOf<Task>>):TaskWritten {
 \t\treturn switch written {
 \t\t\tcase Created(task): answer("created", task);
-\t\t\tcase Refused(reason): nothing("refused", reason);
-\t\t\tcase Failed(null): nothing("failed");
-\t\t\tcase Failed(task): answer("failed", task);
+\t\t\tcase Refused(reason): nothing("refused", Std.string(reason));
+\t\t\tcase Failed(null, failure): nothing("failed", failure.code);
+\t\t\tcase Failed(task, failure): answer("failed", task, failure.code);
 \t\t};
 \t}
 
 \tstatic function updated(written:PostUpdate<PostOf<Task>>):TaskWritten {
 \t\treturn switch written {
 \t\t\tcase Updated(task): answer("updated", task);
-\t\t\tcase Refused(reason): nothing("refused", reason);
-\t\t\tcase Failed: nothing("failed");
+\t\t\tcase Refused(reason): nothing("refused", Std.string(reason));
+\t\t\tcase Failed(failure): nothing("failed", failure.code);
 \t\t};
 \t}
 
 \tstatic function removed(written:PostRemoval):TaskWritten {
 \t\treturn switch written {
 \t\t\tcase Removed: nothing("removed");
-\t\t\tcase Refused(reason): nothing("refused", reason);
+\t\t\tcase Refused(reason): nothing("refused", Std.string(reason));
 \t\t\tcase Failed: nothing("failed");
 \t\t};
 \t}
 
-\tstatic function answer(result:String, task:PostOf<Task>):TaskWritten {
+\tstatic function answer(result:String, task:PostOf<Task>, ?code:String):TaskWritten {
 \t\treturn {
 \t\t\tresult: result,
 \t\t\tid: task.id,
@@ -469,7 +468,7 @@ final class TaskWrites {
 \t\t\tdone: task.meta.done,
 \t\t\testimate: task.meta.estimate,
 \t\t\tcleanings: cleanings,
-\t\t\tnote: Tasks.afterNote
+\t\t\tnote: code == null ? Tasks.afterNote : code
 \t\t};
 \t}
 
@@ -488,7 +487,7 @@ final class TaskWrites {
 \t\t};
 \t}
 
-\tstatic function nothing(result:String, ?reason:PostRefusal):TaskWritten {
+\tstatic function nothing(result:String, note = ""):TaskWritten {
 \t\treturn {
 \t\t\tresult: result,
 \t\t\tid: 0,
@@ -499,7 +498,7 @@ final class TaskWrites {
 \t\t\tdone: false,
 \t\t\testimate: 0,
 \t\t\tcleanings: cleanings,
-\t\t\tnote: reason == null ? "" : Std.string(reason)
+\t\t\tnote: note
 \t\t};
 \t}
 }
@@ -621,6 +620,10 @@ switch ( $_SERVER['HTTP_X_LANE'] ?? '' ) {
 \tcase 'old-template':
 \t\t// A page keeps the template of a theme that the site no longer has.
 \t\tadd_filter( 'get_post_metadata', static fn( $value, $id, $key ) => '_wp_page_template' === $key ? 'gone.php' : $value, 10, 3 );
+\t\tbreak;
+\tcase 'excerpts':
+\t\t// Then WordPress stores no page without a title, content and excerpt, as no post.
+\t\tadd_action( 'init', static fn() => add_post_type_support( 'page', 'excerpt' ) );
 \t\tbreak;
 \tcase 'lost-meta':
 \t\tadd_filter( 'add_post_metadata', static fn( $check, $id, $key ) => '_task_board_due' === $key ? false : $check, 10, 3 );
@@ -1400,7 +1403,7 @@ REFUSED_WRITES = (
     ),
     (
         "a term that does not exist",
-        (WRITES, r"if \(\$term === null\) \{\s*return PostRefusal::NoSuchTerm\([^;]*;", "if ($term === null) { continue;"),
+        (WRITES, r"if \(\$term === null\) \{[^;]*;\s*return PostRefusal::NoSuchTerm\([^;]*;", "if ($term === null) { continue;"),
         (("administrator", TASK + "/{draft}", {"title": "Sorted", "topics": "reports nowhere"}, ""),),
     ),
     (
@@ -1424,7 +1427,7 @@ REASONS = {
     "no trash on the site": "NoTrash",
     "another post type": "NoSuchPost",
     "in the trash": "NoSuchPost",
-    "a term that does not exist": "NoSuchTerm(nowhere)",
+    "a term that does not exist": "NoSuchTerm(nowhere,task_board_topic)",
     "a scheduled post without a date": "WrongStatus",
 }
 
@@ -1521,10 +1524,20 @@ def check_writes(site, users: dict[str, dict[str, object]], plugin: Path, scratc
     require(stored(task)["content"] == FILTERED, f"nobody's save left {stored(task)!r}")
 
     # A write that stops halfway: another plugin loses the meta. The post is there, and the answer is no success.
-    half = expect(ask(admin, TASK, {"title": "Half", "topics": "reports", "due": "2027-05-05"}, "lost-meta"), result="failed", title="Half", due="")
+    half = expect(ask(admin, TASK, {"title": "Half", "topics": "reports", "due": "2027-05-05"}, "lost-meta"), result="failed", note="wordpresshx_meta", title="Half", due="")
     require(half["id"] > 0 and stored(half["id"])["topics"] == 1, f"half a task is {half!r}")
-    expect(ask(admin, f"{TASK}/{half['id']}", {"title": "Half again", "due": "2027-05-05"}, "lost-meta"), result="failed")
+    expect(ask(admin, f"{TASK}/{half['id']}", {"title": "Half again", "due": "2027-05-05"}, "lost-meta"), result="failed", note="wordpresshx_meta")
     require(stored(half["id"])["title"] == "Half again", "the title before the meta was not written")
+
+    # A page without any text, where pages have an excerpt: WordPress stores nothing, and the author can tell it from a database error.
+    pages = "/wp/v2/pages?context=edit&status=any&per_page=100&_fields=id,title.raw,modified"
+    bare = expect(ask(admin, f"{PAGES}/0", {"title": "Bare", "status": "publish"}, "excerpts"), result="created")["id"]
+    before = rest(base_url, "GET", pages, admin)
+    for page in (0, bare):
+        expect(ask(admin, f"{PAGES}/{page}", {"title": "", "status": "publish"}, "excerpts"), result="refused", note="EmptyPost")
+        expect(ask(users["subscriber"], f"{PAGES}/{page}", {"title": ""}, "excerpts"), result="refused", note="NotAllowed")
+    require(rest(base_url, "GET", pages, admin) == before and len(before[1]) > 0, "a page without any text changed something")
+    expect(ask(admin, f"{PAGES}/{bare}", {"act": "delete"}), result="removed")
 
     # WordPress's own pages: a change of one is a revision of it.
     about = expect(ask(editor, f"{PAGES}/0", {"title": QUOTED, "content": "<p>a</p>", "status": "publish"}), result="created", note="page", title=QUOTED)
@@ -1578,7 +1591,7 @@ def check_writes(site, users: dict[str, dict[str, object]], plugin: Path, scratc
     for user, topics, reason in (
         ("subscriber", "nowhere", "NotAllowed"),
         (None, "reports", "NotAllowed"),
-        ("administrator", "<script>alert(1)</script>&\"'", "NoSuchTerm(alert1)"),
+        ("administrator", "<script>alert(1)</script>&\"'", "NoSuchTerm(alert1,task_board_topic)"),
     ):
         expect(ask(user and users[user], f"{TASK}/{posts['task']}", {"topics": topics}), result="refused", note=reason)
     require(content() == before, "a refused write changed something")
@@ -1593,7 +1606,7 @@ def check_writes(site, users: dict[str, dict[str, object]], plugin: Path, scratc
 
     status, old_page = rest(base_url, "POST", "/wp/v2/pages", admin, {"title": "Old", "status": "publish"})
     kept = without(WRITES, r'\$post\["page_template"\] = [^;]*;', "", 1, lambda: ask(admin, f"{PAGES}/{old_page['id']}", {"title": "New"}, "old-template"))
-    require(status == 201 and kept["result"] == "failed", f"with the stored template, the write answered {kept!r}")
+    require(status == 201 and (kept["result"], kept["note"]) == ("failed", "invalid_page_template"), f"with the stored template, the write answered {kept!r}")
 
     # The text is slashed once: without that, WordPress takes the backslashes away.
     unslashed = without(WRITES, r"\\wp_slash\(\$title\)", "$title", 1, lambda: ask(admin, path, {"title": QUOTED}))

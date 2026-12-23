@@ -70,6 +70,13 @@ final class PostWrites {
 		created("create, field refused for the post", Posts.create(Task, {title: "Part", meta: {due: "Monday"}}));
 		created("create, term not stored", Posts.createWithoutPermissionCheck(Task, {title: "Part", terms: {taxonomy: Topic, slugs: ["lost"]}}));
 		created("create, no post", Posts.createWithoutPermissionCheck(Task, {title: "refused by the database"}));
+		// Another plugin's error, whose code is no code, and one without any.
+		created("create, an error of a plugin", Posts.createWithoutPermissionCheck(Task, {title: "refused by a plugin"}));
+		created("create, an error without a code", Posts.createWithoutPermissionCheck(Task, {title: "refused by nobody"}));
+		// WordPress answers this before it writes anything, but asks for no permission.
+		created("create, empty", Posts.createWithoutPermissionCheck(Task, {title: "empty"}));
+		may("");
+		created("create, empty, not allowed", Posts.create(Task, {title: "empty"}));
 		// A term that does not exist, a scheduled post, and a type or taxonomy that is not registered.
 		created("create, unknown term", Posts.createWithoutPermissionCheck(Task, {title: "x", terms: {taxonomy: Topic, slugs: ["nowhere"]}}));
 		created("create, empty term", Posts.createWithoutPermissionCheck(Task, {title: "x", terms: {taxonomy: Topic, slugs: [""]}}));
@@ -108,6 +115,8 @@ final class PostWrites {
 		updated("update, term not stored",
 			Posts.updateWithoutPermissionCheck(task(50), {title: "Kept", terms: {taxonomy: Topic, slugs: ["lost"]}, meta: {due: "Never"}}));
 		updated("update, database", Posts.updateWithoutPermissionCheck(task(50), {title: "refused by the database", meta: {due: "Never"}}));
+		updated("update, empty",
+			Posts.updateWithoutPermissionCheck(task(50), {title: "empty", terms: {taxonomy: Topic, slugs: ["kitchen"]}, meta: {due: "Never"}}));
 
 		// WordPress's own posts and pages.
 		may("edit_post:7");
@@ -120,7 +129,7 @@ final class PostWrites {
 					saved.title
 				].join("|");
 			case Refused(_): "refused";
-			case Failed: "failed";
+			case Failed(failure): "failed, " + failure.code;
 		});
 		final other:Post = {
 			id: 50,
@@ -146,6 +155,7 @@ final class PostWrites {
 		removed("delete a page unchecked", Posts.deletePermanentlyWithoutPermissionCheck(post(7)));
 		removed("no post", Posts.trashWithoutPermissionCheck(task(0)));
 		removed("no post, checked", Posts.trash(task(0)));
+		updated("update, gone meanwhile", Posts.updateWithoutPermissionCheck(task(58), {title: "trashed by a plugin"}));
 		// Ten posts that show all ten: the first one, and the nine others in it. harness.php stops after 1000 renderings.
 		final content = Posts.renderedContent(task(70));
 		Sys.println("ten posts that show each other: " + Harness.wordpresshx_renderings() + " " + content);
@@ -187,8 +197,8 @@ final class PostWrites {
 		print(label, switch result {
 			case Created(post): "created " + describe(post);
 			case Refused(reason): refused(reason);
-			case Failed(null): "failed without a post";
-			case Failed(post): "failed " + describe(post);
+			case Failed(null, failure): "failed without a post, " + failure.code;
+			case Failed(post, failure): "failed, " + failure.code + " " + describe(post);
 		});
 	}
 
@@ -196,7 +206,7 @@ final class PostWrites {
 		print(label, switch result {
 			case Updated(post): "updated " + describe(post);
 			case Refused(reason): refused(reason);
-			case Failed: "failed";
+			case Failed(failure): "failed, " + failure.code;
 		});
 	}
 
@@ -205,7 +215,8 @@ final class PostWrites {
 		return "refused, " + switch reason {
 			case NotAllowed: "not allowed";
 			case NoSuchPost: "no such post";
-			case NoSuchTerm(slug): 'no term "$slug"';
+			case NoSuchTerm(slug, taxonomy): 'no term "$slug" of $taxonomy';
+			case EmptyPost: "empty post";
 			case WrongStatus: "wrong status";
 			case NoTrash: "no trash";
 			case NotRegistered: "not registered";

@@ -7,8 +7,8 @@ package wordpresshx.api;
 	return switch Posts.create(Task, {title: form.title, meta: {due: form.due}}) {
 		case Created(task): {type: Success, message: '${task.title} is on the board.'};
 		case Refused(_): {type: Error, message: "You may not add this task."};
-		case Failed(null): {type: Error, message: "The task could not be saved."};
-		case Failed(task): {type: Error, message: '${task.title} was added without its date.'};
+		case Failed(null, _): {type: Error, message: "The task could not be saved."};
+		case Failed(task, _): {type: Error, message: '${task.title} was added without its date.'};
 	}
 	```
 **/
@@ -19,7 +19,8 @@ enum PostCreate<P> {
 	/**
 		Nothing was created. `reason` says why: the user may not create such a
 		post (`NotAllowed`), or a value given cannot be used, such as the slug
-		of a term that does not exist (`NoSuchTerm`).
+		of a term that does not exist (`NoSuchTerm`), or leaves the post
+		without any text (`EmptyPost`).
 	**/
 	Refused(reason:PostRefusal);
 
@@ -28,7 +29,7 @@ enum PostCreate<P> {
 		new post, or other code trashed or deleted it at once. Otherwise the
 		post exists, as `post` shows it, and a term, a meta value, the slug or
 		the status is not the one given: creating it again would make a second
-		post.
+		post. `failure.code` names the cause.
 	**/
-	Failed(post:Null<P>);
+	Failed(post:Null<P>, failure:PostFailure);
 }
