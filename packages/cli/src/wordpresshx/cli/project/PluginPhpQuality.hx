@@ -49,6 +49,9 @@ class PluginPhpQuality {
 	static inline final TIMEOUT_VARIABLE = "WPHX_PHP_QUALITY_TIMEOUT";
 	static inline final MAXIMUM_TIMEOUT_SECONDS = 86400;
 
+	/** The exit status of run.php when a tool stopped before it judged the PHP (its NO_VERDICT_STATUS). */
+	static inline final NO_VERDICT_STATUS = 7;
+
 	/** The digest of the running wphx's JavaScript, computed once per process (see wphxDigest). */
 	static var runningWphxSha256:Null<String> = null;
 
@@ -99,6 +102,9 @@ class PluginPhpQuality {
 			}
 			final stdout = result.stdout == null ? "" : result.stdout;
 			final stderr = result.stderr == null ? "" : result.stderr;
+			if (error == null && result.status == NO_VERDICT_STATUS) {
+				throw noVerdict(stderr, useCache ? "Nothing was published." : null, context, gate.toolRoot, temporaryRoot);
+			}
 			if (error != null || result.status != 0) {
 				final transcript = StringTools.trim(stderr + "\n" + stdout);
 				throw qualityFailure(transcript.length == 0 ? "the pinned PHP quality process failed" : transcript, context, gate.toolRoot, temporaryRoot);
@@ -200,6 +206,10 @@ class PluginPhpQuality {
 				done(Unfinished(unfinished("the PHP quality process was stopped by a signal before it finished")));
 				return;
 			}
+			if (status == NO_VERDICT_STATUS) {
+				done(Unfinished(noVerdict(stderr, "The published plugin stays live.", context, gate.toolRoot, temporaryRoot)));
+				return;
+			}
 			if (status != 0) {
 				final transcript = StringTools.trim(stderr + "\n" + stdout);
 				done(Failed(qualityFailure(transcript.length == 0 ? "the pinned PHP quality process failed" : transcript, context, gate.toolRoot,
@@ -238,6 +248,15 @@ class PluginPhpQuality {
 			+ Std.string(DEFAULT_TIMEOUT_SECONDS)
 			+ ").";
 		return new CliFailure("WPHX3402", message, 6, "format-and-static-check", null, [remedy]);
+	}
+
+	/** A tool of the gate stopped before it judged the PHP, such as PHPStan at its memory limit; run.php says which and why. */
+	static function noVerdict(transcript:String, outcome:Null<String>, context:ProjectContext, toolRoot:String, temporaryRoot:String):CliFailure {
+		final message = ~/^WPHX3402 /.replace(redact(transcript, context, toolRoot, temporaryRoot), "");
+		return new CliFailure("WPHX3402", message, 6, "format-and-static-check", null, [
+			(outcome == null ? "" : outcome + " ") +
+			"If a second run stops the same way, report this message and the number of PHP files in the generated plugin at https://github.com/fullofcaffeine/wordpresshx/issues."
+		]);
 	}
 
 	/**
@@ -904,13 +923,17 @@ class PluginPhpQuality {
 			["Restore the exact PHP quality bundle; publication was not attempted."]);
 	}
 
-	static function qualityFailure(message:String, context:ProjectContext, toolRoot:String, temporaryRoot:String):CliFailure {
+	/** One line of a tool's transcript, without the paths of this machine. */
+	static function redact(message:String, context:ProjectContext, toolRoot:String, temporaryRoot:String):String {
 		var redacted = StringTools.replace(message, context.bootstrap.root, "<project-root>");
 		redacted = StringTools.replace(redacted, toolRoot, "<php-quality-root>");
 		redacted = StringTools.replace(redacted, temporaryRoot, "<private-stage>");
 		redacted = StringTools.replace(redacted, "\r", " ");
-		redacted = StringTools.replace(redacted, "\n", " | ");
-		return new CliFailure("WPHX3400", StringTools.trim(redacted), 6, "format-and-static-check", null, [
+		return StringTools.trim(StringTools.replace(redacted, "\n", " | "));
+	}
+
+	static function qualityFailure(message:String, context:ProjectContext, toolRoot:String, temporaryRoot:String):CliFailure {
+		return new CliFailure("WPHX3400", redact(message, context, toolRoot, temporaryRoot), 6, "format-and-static-check", null, [
 			"Fix the reported generated-PHP violation and rerun; no failing generation was published."
 		]);
 	}

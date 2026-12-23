@@ -67,6 +67,10 @@ All notable project changes will be recorded here once versioning policy is acce
 - **Breaking:** a type of markup helpers with a `static function __init__` is a compile
   error at that function. Before, it compiled and the function never ran. Call a
   static method from the code that needs it instead.
+- When PHPStan runs out of memory or stops for another reason without a finding,
+  `wphx build` and `wphx check` report `WPHX3402` (no verdict) instead of
+  `WPHX3400`, and say first what happened and how to report it. `wphx dev` prints
+  it as a warning. A finding of PHPStan comes without the list of all files.
 - After a save that leaves a plugin's editor script as it was, such as a change
   of server code, `wphx dev` uses the last editor bundle again instead of
   running webpack.

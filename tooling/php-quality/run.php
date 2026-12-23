@@ -20,6 +20,14 @@ const POLICY_PATHS = array(
 );
 // How long a run waits for another run that uses the same cache before it runs without the cache.
 const CACHE_LOCK_WAIT_SECONDS = 10;
+const PHPSTAN_MEMORY_LIMIT = '768M';
+// The exit status for NoVerdict. The CLI's PluginPhpQuality.hx knows this number.
+const NO_VERDICT_STATUS = 7;
+
+/** A tool stopped before it judged the PHP, which says nothing about the PHP. */
+final class NoVerdict extends RuntimeException
+{
+}
 
 $tool_root = __DIR__;
 $stage_root = null;
@@ -197,7 +205,7 @@ try {
 		'analyse',
 		'--debug',
 		'--no-progress',
-		'--memory-limit=768M',
+		'--memory-limit=' . PHPSTAN_MEMORY_LIMIT,
 		'--error-format=raw',
 		'--configuration=' . $tool_root . '/phpstan-public.neon',
 	);
@@ -207,7 +215,7 @@ try {
 		'analyse',
 		'--debug',
 		'--no-progress',
-		'--memory-limit=768M',
+		'--memory-limit=' . PHPSTAN_MEMORY_LIMIT,
 		'--error-format=raw',
 		'--configuration=' . $tool_root . '/phpstan-private.neon',
 	);
@@ -306,8 +314,9 @@ try {
 		$message = str_replace($private_path, '<private-root>', $message);
 	}
 	$message = preg_replace('/[\r\n]+/', ' | ', $message);
-	fwrite(STDERR, 'WPHX3400 ' . trim((string) $message) . "\n");
-	exit(6);
+	$no_verdict = $failure instanceof NoVerdict;
+	fwrite(STDERR, ($no_verdict ? 'WPHX3402 ' : 'WPHX3400 ') . trim((string) $message) . "\n");
+	exit($no_verdict ? NO_VERDICT_STATUS : 6);
 }
 
 function resolve_directory(string $path, string $label): string
@@ -434,6 +443,20 @@ function copy_files(array $files, string $destination_root): array
  */
 function run_command(array $command, string $cwd, string $label, array $accepted_statuses, ?array $environment = null): void
 {
+	list($status, $stdout, $stderr) = run_process($command, $cwd, $label, $environment);
+	if (!in_array($status, $accepted_statuses, true)) {
+		$transcript = trim($stdout . "\n" . $stderr);
+		throw new RuntimeException($label . ' failed' . ($transcript === '' ? '' : ': ' . $transcript));
+	}
+}
+
+/**
+ * @param list<string> $command
+ * @param array<string, string>|null $environment null for this process's environment
+ * @return array{0: int, 1: string, 2: string} exit status, standard output and standard error
+ */
+function run_process(array $command, string $cwd, string $label, ?array $environment): array
+{
 	$descriptors = array(
 		0 => array('pipe', 'r'),
 		1 => array('pipe', 'w'),
@@ -449,11 +472,46 @@ function run_command(array $command, string $cwd, string $label, array $accepted
 	$stderr = stream_get_contents($pipes[2]);
 	fclose($pipes[1]);
 	fclose($pipes[2]);
-	$status = proc_close($process);
-	if (!in_array($status, $accepted_statuses, true)) {
-		$transcript = trim((string) $stdout . "\n" . (string) $stderr);
-		throw new RuntimeException($label . ' failed' . ($transcript === '' ? '' : ': ' . $transcript));
+	return array(proc_close($process), (string) $stdout, (string) $stderr);
+}
+
+/**
+ * One PHPStan process. Its findings are lines `<file>:<line>:<message>`. When
+ * it fails without one it has not judged the PHP: it ran out of memory, read
+ * no valid configuration, crashed or was stopped.
+ *
+ * @param list<string> $command
+ * @param array<string, string>|null $environment
+ */
+function run_phpstan_process(array $command, string $cwd, string $label, ?array $environment = null): void
+{
+	list($status, $stdout, $stderr) = run_process($command, $cwd, $label, $environment);
+	if ($status === 0) {
+		return;
 	}
+	// --debug also prints the path of each file that PHPStan reads.
+	$lines = array_filter(
+		explode("\n", $stdout),
+		static function (string $line): bool {
+			return trim($line) !== '' && !is_file(trim($line));
+		}
+	);
+	$transcript = trim(implode("\n", $lines) . "\n" . $stderr);
+	// `?:?:<message>` is an error that belongs to no file.
+	if (count(preg_grep('/^(?!\?:).+:\d+:/', $lines)) > 0) {
+		throw new RuntimeException($label . ' failed: ' . $transcript);
+	}
+	if (preg_match('/Allowed memory size of|configured PHP memory limit/', $transcript) === 1) {
+		throw new NoVerdict(
+			$label . ' needed more than the ' . PHPSTAN_MEMORY_LIMIT . ' of memory that wphx allows it, so it stopped without a verdict. '
+			. 'This is a limit of wphx, not a mistake in the project, and php.ini does not change it.'
+		);
+	}
+	throw new NoVerdict(
+		$label . ' stopped without a verdict (exit status ' . (string) $status . '). '
+		. 'This is a fault of wphx, its installation or this machine, not a finding about the project. '
+		. ($transcript === '' ? 'PHPStan wrote no message.' : 'PHPStan wrote: ' . $transcript)
+	);
 }
 
 /**
@@ -729,13 +787,13 @@ function write_private_file(string $path, string $source): void
 function run_phpstan(?array $cached, ?array $environment, array $uncached, string $tool_root, string $label, ?string $cache_root, ?string $phpstan_cache): void
 {
 	if ($cached === null || $environment === null || $cache_root === null || $phpstan_cache === null) {
-		run_command($uncached, $tool_root, $label, array(0));
+		run_phpstan_process($uncached, $tool_root, $label);
 		return;
 	}
 	try {
-		run_command($cached, $tool_root, $label, array(0), $environment);
+		run_phpstan_process($cached, $tool_root, $label, $environment);
 	} catch (RuntimeException $failure) {
-		run_command($uncached, $tool_root, $label, array(0));
+		run_phpstan_process($uncached, $tool_root, $label);
 		try {
 			with_errors_as_exceptions(static function () use ($cache_root, $phpstan_cache): void {
 				remove_cache_path($cache_root, $phpstan_cache);

@@ -39,7 +39,9 @@ checks (a `@return int` on a method that returns a string), so the real
 PHPStan reports a real finding; and while `seed-slow` exists, the formatter
 that run.php starts waits for the number of seconds the file holds (an ini
 file through PHP_INI_SCAN_DIR prepends a script to each PHP process of that
-run), so a stop lands after run.php has made its temporary files. wphx runs
+run), so a stop lands after run.php has made its temporary files. While
+`seed-low-memory` exists, it runs a copy of run.php that allows PHPStan 128M,
+so the real PHPStan runs out of memory. wphx runs
 with a TMPDIR of its own, so leftovers can be found. It makes a plugin with a
 hook callback with `wphx new plugin` and runs `wphx dev --services=none
 --json`; the expected outcomes below are written by hand:
@@ -70,7 +72,11 @@ hook callback with `wphx new plugin` and runs `wphx dev --services=none
     that names `php` as missing, not as a syntax error;
 12. with seed-phpstan, `wphx check` of a code change exits 6 with WPHX3400;
     `wphx build` does too and leaves the plugin as it was; without the seed it
-    publishes, with the PHP quality report and validator.
+    publishes, with the PHP quality report and validator;
+13. with seed-low-memory, `wphx build` of a code change exits 6 with WPHX3402,
+    which says first that PHPStan ran out of memory and how to report it, and
+    leaves the plugin as it was; `wphx dev` publishes the same code and
+    prints the message as a warning.
 """
 
 from __future__ import annotations
@@ -160,7 +166,15 @@ def php_wrapper(directory: Path, log: Path, seeds: Path) -> Path:
         "      sed -i.seeded 's/@return mixed The typed callback result/@return int The typed callback result/' \"$2/includes/PrivateBridge.php\"\n"
         '      rm -f "$2/includes/PrivateBridge.php.seeded"\n'
         "    fi\n"
-        '    if [ -f "$seeds/seed-slow" ]; then\n'
+        '    if [ -f "$seeds/seed-low-memory" ]; then\n'
+        '      rm -rf "$seeds/low-memory" && mkdir "$seeds/low-memory"\n'
+        '      tools=$(dirname "$1")\n'
+        '      for file in "$tools"/*; do [ -f "$file" ] && cp "$file" "$seeds/low-memory/"; done\n'
+        '      ln -s "$tools/vendor" "$seeds/low-memory/vendor"\n'
+        "      sed \"s/PHPSTAN_MEMORY_LIMIT = '768M'/PHPSTAN_MEMORY_LIMIT = '128M'/\" \"$1\" >\"$seeds/low-memory/run.php\"\n"
+        "      shift\n"
+        '      "$real" "$seeds/low-memory/run.php" "$@"\n'
+        '    elif [ -f "$seeds/seed-slow" ]; then\n'
         '      PHP_INI_SCAN_DIR=":$seeds/slow-ini" WPHX_TEST_SEEDS="$seeds" WPHX_TEST_LOG="$log" "$real" "$@"\n'
         "    else\n"
         '      "$real" "$@"\n'
@@ -505,6 +519,40 @@ def main() -> None:
         if not (project / REPORT).is_file() or QUALITY_VALIDATOR not in validators():
             problems.append("the generation wphx build published has no PHP quality report or validator")
         check("without the seed, wphx build publishes with the PHP quality report", problems)
+
+        def names_memory(found: dict[str, object], start: str) -> bool:
+            advice = " ".join(str(item) for item in found.get("remediations", []))
+            message = str(found.get("message"))
+            return message.startswith(start) and "/includes/" not in message and "wordpresshx/issues" in advice
+
+        stopped = "PHPStan public level 6 needed more than the 128M of memory that wphx allows it"
+        (seeds / "seed-low-memory").touch()
+        toggle('return "=" + title;', 'return "+" + title;')()
+        plugin_before = plugin_bytes()
+        done = subprocess.run(executable + ["build", "--json"], cwd=project, env=environment, text=True, capture_output=True, check=False, timeout=900)
+        found = [
+            json.loads(line)["payload"]["diagnostic"]
+            for line in done.stdout.splitlines()
+            if line.startswith("{") and json.loads(line).get("event") == "diagnostic"
+        ]
+        problems = []
+        if done.returncode != 6 or [item.get("code") for item in found] != ["WPHX3402"] or not names_memory(found[0], stopped):
+            problems.append(f"expected exit 6 with one WPHX3402 that names PHPStan's memory limit first, got {done.returncode} {found}")
+        if plugin_bytes() != plugin_before:
+            problems.append("wphx build changed the plugin although the gate gave no verdict")
+        check("wphx build: PHPStan out of memory is said first, with how to report it, and publishes nothing", problems)
+
+        session = warm.Session(executable, project, environment)
+        try:
+            ready = session.wait_for(lambda value: value.get("event") == "watch-ready", 0)
+            warning = gate_verdict(session, 0, ("WPHX3402", "WPHX3401", "WPHX3400"))
+            problems = [] if any(value.get("event") == "build-published" for value in session.events[:ready]) else ["the build did not publish"]
+            if warning.get("code") != "WPHX3402" or warning.get("severity") != "warning" or stopped not in str(warning.get("message")):
+                problems.append(f"expected a WPHX3402 warning that names PHPStan's memory limit, got {warning}")
+            check("wphx dev: PHPStan out of memory is a warning, not a finding", problems)
+        finally:
+            session.stop()
+        (seeds / "seed-low-memory").unlink()
     if failures:
         raise SystemExit("dev PHP quality checks failed:\n" + "\n".join(failures))
     print("dev PHP quality checks passed")
