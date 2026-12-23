@@ -17,11 +17,15 @@ declare(strict_types=1);
 //   types, so the URL cases pass strings Url.literal would reject);
 // - that both plugins' copies of the shared helper class are loaded.
 //
+// `without-mbstring`, run with mb_convert_case disabled while both plugins are
+// active, reports which of them registered its callback, what an administrator
+// reads in the admin notices, and how activating typed-shop again ends.
+//
 // WordPress's own esc_html, esc_attr, and esc_url do the escaping. The
 // expected HTML is written by hand in test-plugin-markup-wordpress.sh.
 
-if (!(($argc === 3 && $argv[1] === 'activate' && preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $argv[2])) || ($argc === 2 && $argv[1] === 'render'))) {
-    fwrite(STDERR, "usage: plugin-markup-wordpress.php activate <plugin-slug> | render\n");
+if (!(($argc === 3 && $argv[1] === 'activate' && preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $argv[2])) || ($argc === 2 && in_array($argv[1], array('render', 'without-mbstring'), true)))) {
+    fwrite(STDERR, "usage: plugin-markup-wordpress.php activate <plugin-slug> | render | without-mbstring\n");
     exit(2);
 }
 
@@ -49,6 +53,45 @@ if ($argv[1] === 'activate') {
             'activationOutputBytes' => strlen((string) $activation_output),
             'pluginActive' => is_plugin_active($plugin_file),
         )
+    ), "\n";
+    exit(0);
+}
+
+if ($argv[1] === 'without-mbstring') {
+    if (function_exists('mb_convert_case')) {
+        throw new RuntimeException('mb_convert_case is not disabled');
+    }
+    $callbacks = array(
+        'news' => has_filter('the_title', array('Typed\News\PrivateBridge', 'decorate')),
+        'shop' => has_filter('the_title', array('Typed\Shop\PrivateBridge', 'decorate')),
+    );
+    wp_set_current_user(1);
+    ob_start();
+    do_action('all_admin_notices');
+    $notices = (string) ob_get_clean();
+    deactivate_plugins('typed-shop/typed-shop.php');
+    add_filter(
+        'wp_die_handler',
+        static function (): callable {
+            return static function ($message): void {
+                throw new RuntimeException((string) $message);
+            };
+        }
+    );
+    $refusal = null;
+    try {
+        activate_plugin('typed-shop/typed-shop.php');
+    } catch (RuntimeException $stopped) {
+        $refusal = $stopped->getMessage();
+    }
+    echo wp_json_encode(
+        array(
+            'callbacks' => $callbacks,
+            'notices' => $notices,
+            'refusal' => $refusal,
+            'shopActive' => is_plugin_active('typed-shop/typed-shop.php'),
+        ),
+        JSON_UNESCAPED_SLASHES
     ), "\n";
     exit(0);
 }
@@ -149,7 +192,7 @@ echo wp_json_encode(
             'news' => has_filter('the_title', array($plugins['news']['bridge'], 'decorate')),
             'shop' => has_filter('the_title', array($plugins['shop']['bridge'], 'decorate')),
         ),
-        'sharedHelpers' => class_exists($plugins['news']['html'], false) && class_exists($plugins['shop']['html'], false),
+        'sharedHelpers' => class_exists($plugins['news']['html']) && class_exists($plugins['shop']['html']),
         'newsOnly' => only($plugins, 'news', $hostile_text, 42),
         'shopOnly' => only($plugins, 'shop', $hostile_attribute, 2147483647),
         'storedTitle' => $stored_title,

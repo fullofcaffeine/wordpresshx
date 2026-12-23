@@ -661,7 +661,12 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
     )
     assert (plugin / "includes/autoload.php").read_text() == (
         "<?php\n\ndeclare(strict_types=1);\n\n"
-        f"require_once __DIR__ . '/{CARD_VIEW_PATH.removeprefix('includes/')}';\n"
+        "spl_autoload_register( static function (string $class_name): void {\n"
+        "\t$class_files = array(\n"
+        f"\t\t'Typed\\\\Cards\\\\Markup\\\\Hx_5_typed_5_cards_6_markup_8_CardView' => __DIR__ . '/{CARD_VIEW_PATH.removeprefix('includes/')}',\n"
+        "\t);\n"
+        "\tif ( isset( $class_files[ $class_name ] ) ) {\n\t\trequire_once $class_files[ $class_name ];\n\t}\n"
+        "} );\n"
         "require_once __DIR__ . '/Bootstrap.php';\n"
         "require_once __DIR__ . '/PrivateBridge.php';\n"
         "require_once __DIR__ . '/register-adapters.php';\n"

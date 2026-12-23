@@ -25,6 +25,13 @@ using StringTools;
 class PhpPrinter {
 	static final IDENTIFIER = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
 
+	/**
+		The arrows of an array line up, as PHP formatters write them, but a key
+		whose arrow would come after this column (with tabs of four) takes one
+		space, so that one long key does not push every other value away.
+	**/
+	static inline final LAST_ALIGNED_COLUMN = 60;
+
 	public function new() {}
 
 	public function printFile(file:PhpFile):PhpRenderedFile {
@@ -866,9 +873,10 @@ class PhpPrinter {
 		}
 
 		final renderedKeys = entries.map(entry -> entry.key == null ? null : printExpr(entry.key, depth + 1));
+		final longestAligned = LAST_ALIGNED_COLUMN - 2 - (depth + 1) * 4;
 		var keyWidth = 0;
 		for (key in renderedKeys) {
-			if (key != null && key.length > keyWidth) {
+			if (key != null && key.length > keyWidth && key.length <= longestAligned) {
 				keyWidth = key.length;
 			}
 		}
@@ -881,7 +889,7 @@ class PhpPrinter {
 			if (key == null) {
 				lines.push(tabs(depth + 1) + value + ",");
 			} else {
-				lines.push(tabs(depth + 1) + key + StringTools.rpad("", " ", keyWidth - key.length + 1) + "=> " + value + ",");
+				lines.push(tabs(depth + 1) + key + StringTools.rpad(" ", " ", keyWidth - key.length + 1) + "=> " + value + ",");
 			}
 		}
 		lines.push(tabs(depth) + ")");

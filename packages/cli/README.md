@@ -4761,10 +4761,10 @@ Plain `wphx build` (and `check` and `build --dry-run`) then, during
    declared namespace is unique to the plugin, so two plugins that compile the
    same Haxe helper class get two different PHP classes. This compile also
    checks every markup callback in the plugin plan (see below); and
-3. writes the classes to `includes/markup/`, requires them from
-   `includes/autoload.php` in reflaxe.php's load order, and generates an
-   adapter method that type-checks the hook's arguments and returns the
-   markup class's already-escaped string:
+3. writes the classes to `includes/markup/`, lists them in
+   `includes/autoload.php`, which loads each one when a request first uses it,
+   and generates an adapter method that type-checks the hook's arguments and
+   returns the markup class's already-escaped string:
 
 ```php
 public static function decorate($title = null, $postId = null) {
@@ -8362,7 +8362,8 @@ expects. The theme holds:
   comments and has none. `functions.php` then also enqueues `comment-reply`
   on a post that takes threaded comments;
 - `includes/TemplateLocals.php`, the reader above, and
-  `includes/autoload.php`;
+  `includes/autoload.php`, which loads the reader and each markup class when a
+  request first uses it;
 - `includes/markup/`: the reflaxe.php classes of the markup package;
 - `css/<name>.css`: the stylesheet as it is, when `stylesheet` names one. It
   is optional and hand-written; typed design tokens and generated CSS are
@@ -8740,8 +8741,31 @@ characters with `preg_split('//u')`, and `substr` and the like use `mb_substr`
 and `mb_strlen`, which WordPress provides without mbstring too. Only
 `toUpperCase` and `toLowerCase` need the extension: they become
 `mb_convert_case`. A plugin with only blocks and a markup package has no
-private runtime and no check, so one that calls these two stops with an error
-on a site without mbstring. A theme has no check either.
+private runtime. When its markup calls one of these two, its
+`includes/runtime.php` checks for the extension, and without it the plugin
+does not start and gives the mbstring message in the same three places.
+
+A theme whose markup calls one of these two checks in `functions.php`. On a
+PHP without mbstring:
+
+- users who can switch themes see the message in an error notice on admin
+  screens. A theme writes nothing to the error log;
+- each page that uses a template answers with status 503 and the message, also
+  to visitors, until you add the extension or switch to another theme;
+- the rest of the theme loads: its menus and supports stay, and feeds, REST and
+  admin requests, which use no template, are not stopped.
+
+This stops every template of the theme, also one whose markup calls neither
+method, and the pages that show an embedded post. The theme does not switch
+itself back: in WordPress's `after_switch_theme` that would empty the widget
+areas of the theme before it. Pages that call `get_header()` without a
+template, such as `wp-signup.php` on a multisite, stop with an error only if
+the header or footer markup itself calls one of the two methods.
+
+A theme or plugin whose markup calls neither has no check and needs no
+extension. In WordPress 7.0 with `mb_convert_case` disabled,
+`test-plugin-markup.py` runs a plugin of each kind, and `test-theme.py` a theme
+that calls `toUpperCase`.
 
 `scripts/scaffold/error_probe.py` (`check_requirements`) checks this in
 WordPress 7.0, in the private runtime lane of `test-plugin-production.py`,

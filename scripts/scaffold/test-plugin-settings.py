@@ -1016,11 +1016,9 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
     if bridge.count("\\register_setting(") != 3 or bridge.count("'sanitize_callback' =>") != 3:
         raise SystemExit(f"a setting is registered without its sanitize callback:\n{bridge}")
     loader = (plugin / "includes/autoload.php").read_text(encoding="utf-8")
-    bootstrap = loader.index("require_once __DIR__ . '/Bootstrap.php';")
     for markup_path in (GREETING_PAGE_PATH, GREETING_BLOCK_PATH):
-        required = loader.find(f"require_once __DIR__ . '/{markup_path.removeprefix('includes/')}';\n")
-        if required < 0 or required > bootstrap:
-            raise SystemExit(f"the loader does not require {markup_path} before the adapter:\n{loader}")
+        if f"=> __DIR__ . '/{markup_path.removeprefix('includes/')}',\n" not in loader:
+            raise SystemExit(f"the loader does not list {markup_path}:\n{loader}")
     plan = json.loads((project / "build/wordpress/.wphx/plugin-plan.json").read_text(encoding="utf-8"))
     expected_blocks = [
         {
