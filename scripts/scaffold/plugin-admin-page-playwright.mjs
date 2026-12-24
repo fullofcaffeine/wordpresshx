@@ -38,7 +38,7 @@ try {
   await page.goto(new URL("/wp-login.php", pageUrl).href, { waitUntil: "domcontentloaded" });
   await page.locator("#user_login").fill("wordpresshx_editor");
   await page.locator("#user_pass").fill("wordpresshx-test-only");
-  await Promise.all([page.waitForURL(/\/wp-admin\//, { timeout: 60_000 }), page.locator("#wp-submit").click()]);
+  await Promise.all([page.waitForURL(/\/wp-admin\//, { waitUntil: "commit", timeout: 60_000 }), page.locator("#wp-submit").click()]);
   const form = page.getByRole("form", { name: "Paint the fence" });
   const due = form.locator('[name="due"]');
   const notify = form.locator('[name="notify"]');

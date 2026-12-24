@@ -39,7 +39,7 @@ page.on("pageerror", (error) => pageErrors.push(error.message));
 await page.goto(`${baseUrl}/wp-login.php`, { waitUntil: "domcontentloaded" });
 await page.locator("#user_login").fill("wordpresshx_admin");
 await page.locator("#user_pass").fill("wordpresshx-test-only");
-await Promise.all([page.waitForURL(/\/wp-admin\//, { timeout: 120_000 }), page.locator("#wp-submit").click()]);
+await Promise.all([page.waitForURL(/\/wp-admin\//, { waitUntil: "commit", timeout: 120_000 }), page.locator("#wp-submit").click()]);
 
 await page.goto(`${baseUrl}/wp-admin/post.php?post=${postId}&action=edit`, { waitUntil: "domcontentloaded" });
 await page.locator(".edit-post-layout, .interface-interface-skeleton").first().waitFor({ state: "visible", timeout: 120_000 });
