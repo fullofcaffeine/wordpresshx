@@ -79,6 +79,7 @@ write Haxe  ->  wphx check --json  ->  code, place, fix  ->  repair  ->  wphx bu
  "source": {"path": "src/recipe/cards/Site.hx", "line": 25, "column": 4, "endLine": 25, "endColumn": 49}}
 ```
 
+- **Your agent starts with the rules.** A new project has an `AGENTS.md` that teaches your agent the commands, the API and the limits. Our tests compile every example in it.
 - **Errors made to be acted on.** More than 300 mistakes have [their own code and fix](packages/cli/README.md#codes-of-the-compile-time-checks). No WordPress site has to run to find them.
 - **The unsafe shortcut does not compile.** A route without a permission, a plain string as HTML or as a link, a filter that returns the wrong type. A public route has to say `Public`, a word that a reviewer can search for.
 - **Less to write and keep in step.** In the one plugin we measured, the Haxe source is [about 0.7 times the size](benchmarks/README.md) of its hand-written twin, and 0.4 times for the settings page.
