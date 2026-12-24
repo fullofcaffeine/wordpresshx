@@ -311,7 +311,7 @@ class PluginContentAdapter {
 			case IntMeta(_): [
 					PhpIf(PluginHookAdapter.hookIntCheck(null, value), [
 						PhpLocal(SANITIZED, call(PhpCastInt(value))),
-						PhpIf(PluginHookAdapter.typeCheck(null, HookInt, PhpVar(SANITIZED)), [PhpReturn(PhpVar(SANITIZED))])
+						PhpIf(haxeIntResultCheck(PhpVar(SANITIZED)), [PhpReturn(PhpVar(SANITIZED))])
 					])
 				];
 		};
@@ -347,6 +347,24 @@ class PluginContentAdapter {
 		]);
 		return new PhpMethod(PhpPublic, true, false, id(name), [PhpParameter.named(id("value"), null, false, false, PhpNull)], source, storedType(meta.kind),
 			body, null, documentation);
+	}
+
+	/**
+		A PHP condition that holds when `result`, what a Haxe method declared
+		`Int` returned, is an int within Haxe's range. PHP turns an int
+		calculation beyond its own range into a float, and stock Haxe declares
+		the result only in a doc comment (`@return int`), so the method can
+		return one. PHPStan believes that comment and refuses `is_int()` as
+		always true; `(int) $result === $result` is the same check at run time.
+		It comes after the range, because PHP 8.5 warns when it casts a float
+		that no int can hold.
+	**/
+	static function haxeIntResultCheck(result:PhpExpr):PhpExpr {
+		return all([
+			PhpBinop(">=", result, PhpInt(PluginPlanRules.MIN_META_INT)),
+			PhpBinop("<=", result, PhpInt(PluginPlanRules.MAX_META_INT)),
+			PhpBinop("===", PhpCastInt(result), result)
+		]);
 	}
 
 	/** The local that holds the result of a field's Haxe sanitize method for an `Int`. */

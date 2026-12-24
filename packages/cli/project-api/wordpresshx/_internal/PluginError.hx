@@ -204,6 +204,16 @@ class PluginError {
 		throw error;
 	}
 
+	/**
+		Report an error of Haxe's own at `position`, with the fix for it, and
+		go on, as `Context.reportError` does. It has no code, because it is not
+		a mistake that the project API finds. `wphx check` prints the same
+		error from Haxe's own report.
+	**/
+	public static function reportFromHaxe(message:String, fix:String, position:Position):Void {
+		Context.reportError(message + " Fix: " + fix, position);
+	}
+
 	function stop<T>(text:String, position:Position):T {
 		Context.error(text, position);
 		// Not reached, because Context.error throws; the throw gives the method its result type without a value.
