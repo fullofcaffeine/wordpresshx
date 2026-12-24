@@ -202,6 +202,27 @@ All notable project changes will be recorded here once versioning policy is acce
   `null`: `Posts.storedContent(task) + "<p>Done.</p>"` stored `null<p>Done.</p>` in a post that
   the user may not edit. Say what to write then, `"On " + (value ?? "")`, or test the value
   first. `@:nullSafety(Off)` turns this off too.
+- **Breaking:** the editor package of a project has the same check for values that can be null as its
+  server code, with the same fixes: a value where the type takes none, and a value in a text. Before,
+  the editor showed `null` or stopped with an error in the browser, and a helper that moved
+  from the editor to the server got new errors. The check also refuses a value that can be null as a prop of an HTML
+  element or a WordPress component, as a written `null` already was:
+
+  | Before | After |
+  | --- | --- |
+  | `<Button className={title}>` | `<Button className={title ?? ""}>` |
+  | `return null` from a component that returns `BrowserNode` | return `ReactNode`; in an edit or save view, `return <></>` |
+  | `<for {item in props.items}>` with an optional `?items` | `<for {item in props.items ?? []}>` |
+  | `<if {props.active}>` with an optional `?active:Bool` | `<if {props.active == true}>` |
+
+- **Breaking:** `items.map(...)` and `items.filter(...)` of a list that can be null are compile errors, on the
+  server and in the editor: write `(items ?? []).map(...)`, or test `items` first. Haxe's own check misses a
+  list that is a field, such as `form.names`, and the code then stopped with an error when it ran.
+- `ReactNode` includes null, as React's own type does: `{title}` as a child and `return null` need
+  no test. For the check, a value of type `ReactNode` can therefore be null where your code reads it,
+  such as in a text; passing it on needs nothing.
+- An optional prop of a component of your own takes a value that can be null
+  (`<Panel.Note text={title}/>`), as it took a written `null`.
 
 ### Release status
 

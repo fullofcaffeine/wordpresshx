@@ -122,6 +122,10 @@ expect_compile_failure "invalid_button_type" "WPX3229"
 expect_compile_failure "invalid_component_return" "WPX3209"
 expect_compile_failure "wrong_event" "ReactMouseEvent<"
 expect_compile_failure "wrong_ref" "String should be wordpress.hx.gutenberg.react.HtmlButtonElement"
+# The condition of <if> has no type check of its own around it, so that Haxe's
+# null safety follows a test in it; Haxe still reports it at the condition.
+expect_compile_failure "if_condition" \
+  "test-negative-hxx/if_condition/Main.hx:7: characters 20-25 : String should be Bool"
 # A child that the component's children type rejects fails at the child, with
 # the message of Genes's children check.
 expect_compile_failure "wrong_child_type" \

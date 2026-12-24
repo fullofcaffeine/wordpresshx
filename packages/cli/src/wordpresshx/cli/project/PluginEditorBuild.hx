@@ -110,7 +110,8 @@ private typedef PluginEditorScript = {
 	and both type every module of the project's source roots again
 	(`WordPress.retypeProjectSources`), which changes nothing without a
 	compile server and makes a compile on one write what a compile without
-	one writes (packages/cli/scripts/test-warm-editor.py).
+	one writes (packages/cli/scripts/test-warm-editor.py). Both refuse a value
+	that can be null as the typing compile does (`WordPress.requireNullSafety`).
 **/
 class PluginEditorBuild {
 	/** The start of its temporary directories' names (PrivateTemporaryDirectory). */
@@ -427,7 +428,10 @@ class PluginEditorBuild {
 			"wordpresshx.WordPress.stubPackage('" + PluginMarkupCompiler.packageName(context) + "')",
 			// On a compile server, the project's modules are typed again, so their macros run in every request.
 			"--macro",
-			"wordpresshx.WordPress.retypeProjectSources()"
+			"wordpresshx.WordPress.retypeProjectSources()",
+			// The typing compile sees the editor package as stubs, and no `#if js` code, so both are checked here.
+			"--macro",
+			"wordpresshx.WordPress.requireNullSafety()"
 		]);
 	}
 
@@ -484,7 +488,7 @@ class PluginEditorBuild {
 			// The hints name project files relative to the project root; CompilerOutput finds them there.
 			final positioned = CompilerOutput.errors(paths, hints.concat([Std.string(result.stderr)]).join("\n"), Path.join(sdk, "packages/gutenberg"));
 			throw new CliFailure("WPHX2002", transcript.length == 0 ? "editor compile typing failed" : hints.concat([transcript]).join("\n"), 6,
-				"haxe-typing-and-plan", entry, ["Fix the reported Haxe source error and rerun the command."], null, positioned, paths);
+				"haxe-typing-and-plan", entry, CompilerOutput.fixes(transcript), null, positioned, paths);
 		}
 		// A compile-server request can end with status 0 without compiling: the Lix shim prints some
 		// connection failures as text (CompilerRunner.serverVersion). This script's directory was emptied
@@ -515,7 +519,8 @@ class PluginEditorBuild {
 		final hints:Array<String> = [];
 		final seen = new Map<String, Bool>();
 		for (line in transcript.split("\n")) {
-			if (!ERROR_LINE.match(line)) {
+			// A value that can be null is an error in browser code too, not a sign of code for the server.
+			if (!ERROR_LINE.match(line) || line.indexOf(CompilerOutput.NULL_SAFETY) >= 0) {
 				continue;
 			}
 			final file = ERROR_LINE.matched(1);

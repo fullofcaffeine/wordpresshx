@@ -4861,7 +4861,10 @@ would write the word `null` there:
 its error reads `Cannot pass nullable value to not-nullable argument "value" of function "addToText"`:
 to get Haxe's answer, `wphx` gives it a copy of the function in which the value is passed to
 such a function. The copy is in no build. A few values, such as a `Null<Int>` after
-`+=`, get a second error from Haxe itself at the same place.
+`+=`, get a second error from Haxe itself at the same place. `wphx` does the same for `items.map(...)` and
+`items.filter(...)`, whose code Haxe inlines and then misses a null list there. That error, as that of a loop over
+the list, reads `Cannot access "length" of a nullable value`; a list in a local, or in a loop, has a second one,
+`Cannot perform array access on nullable value`. Write `(items ?? []).map(...)`, or test `items` first.
 
 ```haxe
 final recipe = Posts.find(Recipe, id);
@@ -4875,9 +4878,8 @@ return {
 ```
 
 The rule is the same for every type and every function of the code in the source roots, not only
-for loaders. Two places are not checked: a project's tests, since a null
-fails there by itself (`wphx test` checks no code for nulls), and the editor package, since `wphx` compiles it apart, to JavaScript,
-where no adapter leaves a whole block out for one null. The compiler of the markup package has checks
+for loaders, and in the editor package too (see below). A project's tests are not checked, since a null
+fails there by itself (`wphx test` checks no code for nulls). The compiler of the markup package has checks
 of its own.
 
 **What passes without a word.** Haxe follows a test for null, `if (value == null) return`, a
@@ -4910,8 +4912,36 @@ null in it, also one that you did not think of, so keep it to one small function
 }
 ```
 
+**In the editor package.** `wphx` compiles that code apart, to JavaScript, with the same check and the same
+fixes, so a helper moves from the editor to the server without new errors. State and refs that start as null,
+entity data that has not loaded, and `props.className` are `Null<...>` there.
+
+React shows nothing for a null, so a null is fine as a child and as the result of a component that returns
+`ReactNode`:
+
+```haxe
+static function Note(props:{final ?text:String;}):ReactNode {
+    if (props.text == null) return null;
+    return <p>{props.text}</p>;
+}
+// in a view:
+<Panel.Note text={note.value}/>             // an optional prop of your own component takes a null
+<p>{note.value}</p>                         // empty while it is null
+<if {title != null}>{title.length}</if>     // <if> is a test that Haxe follows
+<if {post.value != null}>{post.value.name}</if>   // also of a state's value
+<for {item in posts.value ?? []}><li key={item.id}>{item.name}</li></for>   // no items until they have loaded
+```
+
+| Refused in the editor | Write |
+| --- | --- |
+| `<p id={title}>`, `<Button className={title}>`: a prop of an HTML element or a WordPress component | `className={title ?? ""}`, or `<if {title != null}>` around the element |
+| `<if {props.active}>` with an optional `?active:Bool` | `<if {props.active == true}>` |
+| `<for {item in props.items}>` with an optional `?items`, or a state that starts as null | `<for {item in props.items ?? []}>`, or `<if {props.items != null}>` around it |
+| a required prop of your own component, `<Panel.Badge label={title}/>` | `label={title ?? ""}`, or declare it `final label:Null<String>` |
+| `return null` in a function that returns `BrowserNode`, which is one element | return `ReactNode`; in an edit or save view, `return <></>` |
+
 **Nulls without an error.** Some nulls pass the check, and then the block is empty and
-the adapter reports it when `WP_DEBUG` is on, or the null goes into a text:
+the adapter reports it when `WP_DEBUG` is on, the null goes into a text, or the browser's console has the error:
 
 - **A text made by a function.** `Std.string(value)`, `names.join(", ")`, `buffer.add(value)` and
   `trace(value)` write the word `null` for a null.
@@ -4919,12 +4949,18 @@ the adapter reports it when `WP_DEBUG` is on, or the null goes into a text:
   is too deep for the check of texts, which leaves the function out. Haxe's own check still reads it.
 - **A text in the markup package.** Only the initial values of its fields are checked: the
   functions there compile apart, with checks of their own.
+- `items.map(...)` and `items.filter(...)` of a null list in a constructor or in the initial value of a field.
 - An item after the end of an array, such as `posts[9]`.
 - `Sys.getEnv("NAME")` and `haxe.Json.parse(text)`, whose types do not say `Null`, and a
-  value from PHP through an extern of your own that does not say it.
+  value from PHP or JavaScript through an extern of your own that does not say it.
+- In the editor, functions and fields of the browser, such as `document.getElementById("id")`, `querySelector(...)`,
+  `closest(...)`, `parentElement`, `getAttribute("name")` and `localStorage.getItem("key")`:
+  Haxe's types of the browser do not say that they can give null. Write the type yourself:
+  `final stored:Null<String> = js.Browser.window.localStorage.getItem("key");`.
 
 Checked by `scripts/test-diagnostic-positions.py` (the errors, their fixes, and that the code of
-this section compiles) and `scripts/test-warm-server.py` (the same errors in `wphx dev`).
+this section compiles) and `scripts/test-warm-server.py` (the same errors in `wphx dev`). `scripts/test-warm-editor.py` checks that
+a compile server gives the errors of the editor package again, and that they go after the fix.
 
 ## Server HXX in the markup package
 

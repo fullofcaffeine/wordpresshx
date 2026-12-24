@@ -385,7 +385,9 @@ The editor compiles follow the same rules (`wordpresshx-sdk-plan.7.2`). They
 pass `WordPress.retypeProjectSources` too: `WordPress.plugin` collects the
 registrations that `EditorEntry` replays, and the Gutenberg block builder
 writes the block plan and each `block.json`, only while Haxe types the entry
-point and the blocks. The statics of the Gutenberg macros have initializers;
+point and the blocks. They also check the editor package for values that can be
+null (`WordPress.requireNullSafety`), as the typing compile, which sees that
+package as stubs, checks the rest. The statics of the Gutenberg macros have initializers;
 the server keeps the macro interpreter, and the statics without one, between
 consecutive requests of the same compile. Every module that lowers browser HXX
 depends on the profile's catalog files, so a changed catalog reaches cached
