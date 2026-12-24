@@ -1,0 +1,13 @@
+package server_hxx;
+
+import wordpress.hx.hxx.ServerMarkup;
+
+typedef Trusted = TRUSTED_TYPE;
+
+class Main {
+	public static function main():Void {}
+
+	public static function render(count:Int, value:Trusted = cast "javascript:alert(1)"):ServerMarkup {
+		return <p>{count}</p>;
+	}
+}

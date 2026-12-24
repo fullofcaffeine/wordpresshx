@@ -74,13 +74,15 @@ expect_compile_failure() {
 	fi
 	# A source that needs a keyword the repository's weak-type guard rejects in
 	# tracked .hx files is stored as *.hx.in and staged here as *.hx.
+	# TRUSTED_TYPE in it stands for the type that trusted_type names.
 	local source_root="${fixture_root}/negative/${fixture}"
 	if find "${source_root}" -type f -name '*.hx.in' -print -quit | grep -q .; then
 		local staged_root="${temporary_root}/negative/${fixture}"
 		mkdir -p "${staged_root}"
 		cp -R "${source_root}/." "${staged_root}/"
 		while IFS= read -r staged_file; do
-			mv -f "${staged_file}" "${staged_file%.in}"
+			sed "s/TRUSTED_TYPE/${trusted_type:-}/" "${staged_file}" >"${staged_file%.in}"
+			rm -f "${staged_file}"
 		done < <(find "${staged_root}" -type f -name '*.hx.in')
 		source_root="${staged_root}"
 	fi
@@ -321,6 +323,26 @@ expect_compile_failure attribute_literal_dollar "WPXHXX2023 attribute href has a
 # Code that skips type checking could make ServerMarkup from any string;
 # reflaxe.php rejects every member Haxe marks :has_untyped.
 expect_compile_failure untyped_trust "reflaxe.php cannot lower trust: Haxe marked it :has_untyped" "${server_hxx_enable[@]}"
+# A cast makes no trusted value either, in a record or as a parameter's default:
+# both used to compile, and markup wrote the string as trusted HTML or as a checked link.
+for trusted_type in wordpress.hx.output.ValidatedUrl wordpress.hx.hxx.ServerMarkup \
+	"wordpress.hx.output.KsesHtml<wordpress.hx.output.PostContentPolicy>" wordpress.hx.hxx.BlockContent \
+	wordpress.hx.hxx.PostContent wordpress.hx.hxx.TemplateTagHtml wordpresshx.api.RenderedContent; do
+	expect_compile_failure cast_in_record "Main.hx:16: characters 29-39 : reflaxe.php does not take String for server_hxx.Trusted: casts" "${rendered_content[@]}"
+	expect_compile_failure cast_as_default "reflaxe.php does not take String for server_hxx.Trusted: casts" "${rendered_content[@]}"
+done
+# Markup takes no trusted child in a function that Haxe inlines: another value can be there than the one that was checked.
+# The first gives the right value; the others gave text of the request in its place.
+expect_compile_failure inlined_child "Main.hx:13: characters 10-19 : reflaxe.php does not take wordpress.hx.hxx.ServerMarkup here, because Haxe inlines the function around it" "${server_hxx_enable[@]}"
+expect_compile_failure inlined_field "Main.hx:25: characters 10-20 : reflaxe.php does not take wordpress.hx.hxx.ServerMarkup here, because Haxe inlines the function around it" "${server_hxx_enable[@]}"
+expect_compile_failure inlined_list "Main.hx:18: characters 10-22 : reflaxe.php does not take slice of Array<String> as " "${server_hxx_enable[@]}"
+expect_compile_failure inlined_link "Main.hx:17: characters 10-22 : reflaxe.php does not take wordpress.hx.output.ValidatedUrl here, because Haxe inlines the function around it" "${server_hxx_enable[@]}"
+expect_compile_failure inlined_method "Main.hx:35: characters 10-20 : reflaxe.php does not take wordpress.hx.hxx.ServerMarkup here, because Haxe inlines the function around it" "${server_hxx_enable[@]}"
+# An application's abstract converts to a type that says nothing about the text inside it.
+expect_compile_failure abstract_record "Main.hx:22: characters 21-27 : reflaxe.php does not take server_hxx.Middle for server_hxx.Card:" "${server_hxx_enable[@]}"
+expect_compile_failure abstract_link "Main.hx:23: characters 21-27 : reflaxe.php does not take server_hxx.Middle for server_hxx.Card:" "${server_hxx_enable[@]}"
+# It can even have the name of the trusted type.
+expect_compile_failure own_server_markup "Main.hx:10: characters 10-13 : reflaxe.php does not take own.ServerMarkup for wordpress.hx.hxx.ServerMarkup:" "${server_hxx_enable[@]}"
 # The lowering macro is private, so markup is lowered only where the
 # declared return type is ServerMarkup.
 expect_compile_failure lower_called_directly "Cannot access private field lower" "${server_hxx_enable[@]}"

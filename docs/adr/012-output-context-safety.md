@@ -669,8 +669,15 @@ functions (`@:phpGlobalFunction` externs), so the links work only in the
 markup package. The three functions are refused outside it (`WPHX7703`): by
 the stock compiles, and by the reflaxe.php compile for the project code that
 markup calls. Application Haxe code still has no conversion from `String` to
-`ValidatedUrl`, and code that calls `CheckedUrl.of` gets the check with its
-value.
+`ValidatedUrl`: a `cast` that gives a `String` this or another output type is
+an error of reflaxe.php, in a record and as a default too, and so is an
+`untyped` default. An inlined function whose parameter takes more types, such
+as `EitherType` or `Array<Dynamic>`, gives no conversion either: a field, a
+method or an element has the type of the value it is really read from. Nor does
+an application's own abstract that converts to or from `Dynamic`. Markup takes no
+output type (a trusted child, a checked URL or KSES HTML) in a function that
+Haxe inlines: that is an error, and the function must not be inline. Code that
+calls `CheckedUrl.of` gets the check with its value.
 
 The theme template reader of the amendment above first checked a permalink
 with `Url.literal`'s rule alone, so the same `esc_url` and decoding gap
@@ -940,10 +947,10 @@ list can hold many links. A `""` from the loader means "no link", which is no fa
 
 **Where a `String` converts.** `ValidatedUrl` has `from String` only in the compiles that see markup as
 signatures (`wordpress-hx-markup-package` without `reflaxe`). The compile that writes markup's public PHP has no
-conversion, so a `String` that markup code gives to a link is a compile error. One way around is known: an explicit `cast`
-in a record (`{link: cast text}`) still compiles. That fault is older than this change and is not
-limited to links (Bead `wordpresshx-khj.1.122`). The conversion adds no power to the private
-runtime. Every link that goes from there to markup goes through a loader's adapter.
+conversion, so a `String` that markup code gives to a link is a compile error. An explicit `cast` is
+one too, also in a record (`{link: cast text}`), and for each of the other output types: reflaxe.php refuses
+it. The conversion adds no power to the private runtime. Every link that goes from there to markup goes
+through a loader's adapter.
 
 **Why the same type.** A second type for unchecked links would need a second name in every
 record and component, and markup would still take only one of them.
