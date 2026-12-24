@@ -70,7 +70,7 @@ class CompilerRunner {
 	static function compile(context:ProjectContext, session:Null<CompileServerSession>):Void {
 		final hxmlPath = HXML_PATH;
 		PluginCompilationRegistry.clear(context.bootstrap.root);
-		final baseArguments = session == null ? [hxmlPath] : ["--connect", Std.string(session.port), hxmlPath];
+		final baseArguments = session == null ? [hxmlPath] : session.connect().concat([hxmlPath]);
 		if (session != null) {
 			PluginCompilationRegistry.putServer(context.bootstrap.root, session);
 		}
@@ -162,13 +162,12 @@ class CompilerRunner {
 	**/
 	public static function compileHaxe(session:Null<CompileServerSession>, arguments:Array<String>, cwd:String, timeout:Int):ChildProcessSpawnSyncResult {
 		final haxe = session == null ? "haxe" : session.haxe;
-		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(haxe,
-			session == null ? arguments : ["--connect", Std.string(session.port)].concat(arguments), {
-				cwd: cwd,
-				encoding: "utf8",
-				timeout: timeout,
-				stdio: ["ignore", "pipe", "pipe"]
-			});
+		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(haxe, session == null ? arguments : session.connect().concat(arguments), {
+			cwd: cwd,
+			encoding: "utf8",
+			timeout: timeout,
+			stdio: ["ignore", "pipe", "pipe"]
+		});
 		CompileInterrupted.check(result, "a Haxe compile of this build", "haxe-typing-and-plan");
 		return result;
 	}

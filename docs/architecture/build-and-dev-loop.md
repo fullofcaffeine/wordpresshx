@@ -376,8 +376,11 @@ seconds, has not changed, so:
   declared by two fields (`WPHX7110`): its macros collect the facts of one
   compile, and a reused module would add none. `check_warm_declarations` in
   `packages/cli/scripts/test-project-api.py` compares both kinds of compile;
-- every macro static that holds one compile's state has an initializer; the
-  server resets only those statics between requests.
+- every request defines `no-macro-cache` (`CompileServerSession.connect`), so
+  it starts with a new macro interpreter and new macro statics. Haxe otherwise
+  keeps the interpreter and resets the statics that have an initializer, but
+  not all of them when requests with different defines take turns: a plugin
+  with a block and an editor entry failed with `WPX6111` at the second save.
 
 A warm request therefore reuses the standard library, the compile-time API and
 the SDK libraries, and types only the project's own modules. `wphx check` and
@@ -392,9 +395,7 @@ registrations that `EditorEntry` replays, and the Gutenberg block builder
 writes the block plan and each `block.json`, only while Haxe types the entry
 point and the blocks. They also check the editor package for values that can be
 null (`WordPress.requireNullSafety`), as the typing compile, which sees that
-package as stubs, checks the rest. The statics of the Gutenberg macros have initializers;
-the server keeps the macro interpreter, and the statics without one, between
-consecutive requests of the same compile. Every module that lowers browser HXX
+package as stubs, checks the rest. Every module that lowers browser HXX
 depends on the profile's catalog files, so a changed catalog reaches cached
 SDK modules such as `EditorSidebar` too
 (`packages/gutenberg/scripts/test-warm-hxx-profile.py`).

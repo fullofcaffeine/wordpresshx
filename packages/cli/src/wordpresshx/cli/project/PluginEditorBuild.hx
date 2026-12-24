@@ -288,7 +288,7 @@ class PluginEditorBuild {
 				// Rewritten only when its bytes change, so the server keeps the typed API.
 				PluginMacroRuntime.syncEditorApi(apiRoot);
 			}
-			final connect = server == null ? [] : ["--connect", Std.string(server.port)];
+			final connect = server == null ? [] : server.connect();
 			var blocks:Array<PluginEditorBlock> = [];
 			if (plan.blocks.length > 0) {
 				final scriptRoot = newScriptRoot(root, BLOCK_SCRIPT);
