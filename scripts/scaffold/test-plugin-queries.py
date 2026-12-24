@@ -51,7 +51,14 @@ are compared with core's REST answer for the same post, and with the `<img>`
 that WordPress's get_the_post_thumbnail gives, which the block
 `task-board/cards` must print whole, with its srcset. Their queries are
 counted for two posts and for six. The route `/tree` is the page tree of the
-CLI's README, read two pages at a time.
+CLI's README.
+
+The lists by IDs, without some posts, of several statuses and without pages
+(`Posts.listAll`) are compared with hand-written titles. WP_Query has one
+`perm` for all statuses, so for an author the drafts of others must be
+missing beside the published posts of everybody, also in the total. Twelve
+pages below one page show that a list is not cut at ten, also while another
+plugin sets a page size, and that their number adds no query.
 
 Last, it checks text that WordPress stores as HTML. Through core's REST API,
 an editor creates the topic "Fish & Chips", and an author and the editor each
@@ -121,7 +128,14 @@ final class Site {
 \t\t\tRest.get("/cards", Public, Cards.cards),
 \t\t\tRest.get("/by", Public, Cards.by),
 \t\t\tRest.get("/below", Public, Cards.below),
-\t\t\tRest.get("/tree", Public, PageTree.rows)
+\t\t\tRest.get("/tree", Public, PageTree.rows),
+\t\t\tRest.get("/chosen", Public, Lists.chosen),
+\t\t\tRest.get("/chosen-pages", Public, Lists.chosenPages),
+\t\t\tRest.get("/others", Public, Lists.others),
+\t\t\tRest.get("/children", Public, Lists.children),
+\t\t\tRest.get("/open", Public, Lists.open),
+\t\t\tRest.get("/mixed", Public, Lists.mixed),
+\t\t\tRest.get("/hidden", Public, Lists.hidden)
 \t\t],
 \t\tblocks: [
 \t\t\tBlocks.dynamicBlock(Recent, {
@@ -314,7 +328,75 @@ final class Cards {
 }
 """
 
-# The page tree of packages/cli/README.md, which reads 100 pages at a time.
+# The lists by IDs, without some posts, of several statuses and without pages. `/hidden` shows what no plugin may show a visitor.
+LISTS_SOURCE = """package task.board;
+
+import task.board.Cards.IdQuery;
+import task.board.Cards.Titles;
+import wordpresshx.api.PostList;
+import wordpresshx.api.PostOf;
+import wordpresshx.api.PostStatus;
+import wordpresshx.api.Posts;
+
+typedef ChosenQuery = {
+\t/** IDs with commas between them, as a meta field can hold them. */
+\tfinal ids:String;
+\t@:default("") final exclude:String;
+}
+
+typedef PageQuery = {
+\t@:default(10) final per_page:Int;
+\t@:default(1) final page:Int;
+}
+
+typedef TitlePage = {
+\tfinal titles:Array<String>;
+\tfinal total:Int;
+\tfinal pages:Int;
+}
+
+final class Lists {
+\tstatic final OPEN:Array<PostStatus> = [Draft, Pending];
+
+\tpublic static function chosen(query:ChosenQuery):TitlePage {
+\t\treturn page(Posts.listWithTotal(Task, {ids: ids(query.ids), exclude: ids(query.exclude)}));
+\t}
+
+\tpublic static function chosenPages(query:ChosenQuery):Titles {
+\t\treturn {titles: [for (page in Posts.list(Page, {ids: ids(query.ids)})) page.title]};
+\t}
+
+\tpublic static function others(query:ChosenQuery):Titles {
+\t\treturn {titles: [for (task in Posts.list(Task, {exclude: ids(query.ids)})) task.title]};
+\t}
+
+\tpublic static function children(query:IdQuery):Titles {
+\t\treturn {titles: [for (page in Posts.listAll(Page, {parent: query.id, orderBy: MenuOrder, order: Asc})) page.title]};
+\t}
+
+\tpublic static function open(query:PageQuery):TitlePage {
+\t\treturn page(Posts.listWithTotal(Task, {status: OPEN, perPage: query.per_page, page: query.page}));
+\t}
+
+\tpublic static function mixed(query:PageQuery):TitlePage {
+\t\treturn page(Posts.listWithTotal(Task, {status: [Publish, Draft, Private], perPage: query.per_page, page: query.page}));
+\t}
+
+\tpublic static function hidden():Titles {
+\t\treturn {titles: [for (task in Posts.listAllWithoutPermissionCheck(Task, {status: [Draft, Private]})) task.title]};
+\t}
+
+\tstatic function ids(text:String):Array<Int> {
+\t\treturn [for (id in text.split(",")) Std.parseInt(id) ?? 0];
+\t}
+
+\tstatic function page(found:PostList<PostOf<Task>>):TitlePage {
+\t\treturn {titles: [for (task in found.posts) task.title], total: found.total, pages: found.pages};
+\t}
+}
+"""
+
+# The page tree of packages/cli/README.md.
 PAGE_TREE_SOURCE = """package task.board;
 
 import wordpresshx.api.Post;
@@ -329,17 +411,7 @@ typedef PageRow = {
 final class PageTree {
 \t/** Every published page below its parent. A page whose parent is not published is at the top. */
 \tpublic static function rows():Array<PageRow> {
-\t\tfinal pages:Array<Post> = [];
-\t\tvar read = 0;
-\t\tvar last = 1;
-\t\twhile (read < last) {
-\t\t\tread++;
-\t\t\tfinal found = Posts.listWithTotal(Page, {orderBy: MenuOrder, order: Asc, perPage: 2, page: read});
-\t\t\tlast = found.pages;
-\t\t\tfor (page in found.posts) {
-\t\t\t\tpages.push(page);
-\t\t\t}
-\t\t}
+\t\tfinal pages = Posts.listAll(Page, {orderBy: MenuOrder, order: Asc});
 \t\tfinal listed = [for (page in pages) page.id => true];
 \t\tfinal children:Map<Int, Array<Post>> = [];
 \t\tfor (page in pages) {
@@ -596,6 +668,18 @@ add_filter( 'rest_post_dispatch', static function ( $response, $server, $request
 \t}
 \treturn $response;
 }, 10, 3 );
+// Another plugin, for a request that asks for it, that shows few posts on each page, asks for every status, or suppresses the SQL filters.
+foreach ( array(
+\t'small_pages' => array( 'posts_per_page', 3 ),
+\t'every_status' => array( 'post_status', array( 'publish', 'future', 'draft', 'pending', 'private' ) ),
+\t'no_filters' => array( 'suppress_filters', true ),
+) as $asked => $change ) {
+\tif ( isset( $_GET[ $asked ] ) ) {
+\t\tadd_action( 'pre_get_posts', static function ( $query ) use ( $change ) {
+\t\t\t$query->set( $change[0], $change[1] );
+\t\t} );
+\t}
+}
 """
 
 PUBLISHED = ["Lambda secret", "Epsilon", "Delta", "Gamma", "beta", "Alpha"]
@@ -704,6 +788,7 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
         ("CardBlock", CARD_BLOCK_SOURCE),
         ("CardLine", CARD_LINE_SOURCE),
         ("Cards", CARDS_SOURCE),
+        ("Lists", LISTS_SOURCE),
         ("PageTree", PAGE_TREE_SOURCE),
         ("markup/CardList", CARD_LIST_SOURCE),
     ):
@@ -1027,6 +1112,84 @@ def check_parts(site, rest: Rest, seed: dict[str, object]) -> dict[str, int]:
     return counts
 
 
+def check_chosen(site, rest: Rest, seed: dict[str, object]) -> dict[str, int]:
+    """The lists by IDs, without some posts, of several statuses, and without pages. It adds twelve pages, so it runs after the page tree."""
+    ids = seed["ids"]
+
+    def text(*posts: object) -> str:
+        return ",".join(str(ids.get(post, post)) for post in posts)
+
+    def same(route: str, login: str, query: dict[str, str], expected: object) -> dict[str, str]:
+        status, answer, headers = rest.get(route, login, query)
+        require((status, answer) == (200, expected), f"{route} {query!r} as {login}: {status} {answer!r}, expected {expected!r}")
+        return headers
+
+    def found(*titles: str, total: int, pages: int) -> dict[str, object]:
+        return {"titles": list(titles), "total": total, "pages": pages}
+
+    # In the order given, each once. A draft, a post of another type, one in the trash, no post and no ID are left out; WordPress
+    # would read the ID -beta as beta.
+    many = text("Alpha", "Zeta draft", "Lambda secret", "News post", "Kappa trash", "Alpha", "Gamma", 0, f"-{ids['beta']}", 999999, "x")
+    nothing = found(total=0, pages=0)
+    for login in ("visitor", "wordpresshx_admin"):
+        same("/chosen", login, {"ids": many}, found("Alpha", "Lambda secret", "Gamma", total=3, pages=1))
+    same("/chosen", "visitor", {"ids": many, "exclude": text("Lambda secret", 0)}, found("Alpha", "Gamma", total=2, pages=1))
+    # WordPress reads an empty post__in as no filter, and would give all six.
+    for query in ({"ids": ""}, {"ids": "0"}, {"ids": text("beta"), "exclude": text("beta")}, {"ids": text("Zeta draft")}):
+        same("/chosen", "visitor", query, nothing)
+    same("/others", "visitor", {"ids": text("beta", "Epsilon")}, {"titles": ["Lambda secret", "Delta", "Gamma", "Alpha"]})
+    for all_ids in ("", f"-{ids['beta']}", text("Zeta draft")):
+        same("/others", "visitor", {"ids": all_ids}, {"titles": PUBLISHED})
+
+    # Drafts and pending posts: a user's own, and for an editor everybody's.
+    same("/open", "visitor", {}, nothing)
+    same("/open", "wordpresshx_subscriber", {}, nothing)
+    same("/open", "wordpresshx_author", {}, found("Theta pending", "Zeta draft", total=2, pages=1))
+    same("/open", "wordpresshx_other", {}, found("Mu draft", total=1, pages=1))
+    same("/open", "wordpresshx_editor", {}, found("Theta pending", "Nu orphan", "Mu draft", "Zeta draft", total=4, pages=1))
+    # The published posts of everybody, with the drafts and private posts that the user may read. The total counts no other.
+    lambda_, *older = PUBLISHED
+    own = [lambda_, "Zeta draft", *older]
+    everybody = [lambda_, "Eta private", "Nu orphan", "Mu draft", "Zeta draft", *older]
+    same("/mixed", "visitor", {}, found(*PUBLISHED, total=6, pages=1))
+    same("/mixed", "wordpresshx_subscriber", {}, found(*PUBLISHED, total=6, pages=1))
+    same("/mixed", "wordpresshx_author", {}, found(*own, total=7, pages=1))
+    same("/mixed", "wordpresshx_author", {"per_page": "2", "page": "2"}, found(*own[2:4], total=7, pages=4))
+    same("/mixed", "wordpresshx_author", {"per_page": "2", "page": "9"}, found(total=7, pages=4))
+    same("/mixed", "wordpresshx_other", {}, found(lambda_, "Eta private", "Mu draft", *older, total=8, pages=1))
+    same("/mixed", "wordpresshx_editor", {}, found(*everybody, total=10, pages=1))
+    # Another plugin asks for the pending and scheduled posts too: neither the posts nor the total have more.
+    same("/mixed", "wordpresshx_author", {"every_status": "1"}, found(*own, total=7, pages=1))
+    same("/mixed", "wordpresshx_other", {"every_status": "1"}, found(lambda_, "Eta private", "Mu draft", *older, total=8, pages=1))
+    same("/mixed", "wordpresshx_editor", {"every_status": "1"}, found(*everybody, total=10, pages=1))
+    # A list of one status has only this status, although an editor may read all of them.
+    four = {"ids": text("Lambda secret", "Epsilon", "Delta", "Gamma"), "every_status": "1"}
+    same("/others", "wordpresshx_editor", four, {"titles": ["beta", "Alpha"]})
+    # Another plugin suppresses the filters, and with them the condition for several statuses: no post, and no count of hidden ones.
+    same("/mixed", "wordpresshx_author", {"no_filters": "1"}, nothing)
+    same("/mixed", "wordpresshx_author", {"no_filters": "1", "per_page": "2", "page": "9"}, nothing)
+    same("/mixed", "visitor", {"no_filters": "1"}, found(*PUBLISHED, total=6, pages=1))
+    # Core's own REST API gives an editor the same ten.
+    status, core, _headers = rest.core("/wp/v2/task_board_task", "wordpresshx_editor", {"status": "publish,draft,private", "context": "edit"})
+    require(status == 200 and sorted(task["title"]["raw"] for task in core) == sorted(everybody), f"core REST of three statuses: {status} {core!r}")
+    same("/hidden", "visitor", {}, {"titles": ["Eta private", "Nu orphan", "Mu draft", "Zeta draft"]})
+
+    # Twelve pages below Team page, the first with the highest menu order.
+    children = probe(site, "children", str(ids["Team page"]))
+    titles = [f"Child {number:02}" for number in range(1, 13)]
+    require(list(children) == titles, f"the pages below: {children!r}")
+    below = {"id": str(ids["Team page"])}
+    same("/children", "visitor", below, {"titles": titles[::-1]})
+    same("/children", "visitor", {**below, "small_pages": "1"}, {"titles": titles[::-1]})
+    given = lambda names: {"ids": ",".join(str(children[name]) for name in names)}  # noqa: E731
+    twelve = same("/chosen-pages", "visitor", given(titles), {"titles": titles})
+    same("/chosen-pages", "visitor", {**given(titles), "small_pages": "1"}, {"titles": titles})
+    two = same("/chosen-pages", "visitor", given(titles[:2]), {"titles": titles[:2]})
+    counts = {"two IDs": int(two["X-WordPressHx-Queries"]), "twelve IDs": int(twelve["X-WordPressHx-Queries"])}
+    require(counts["two IDs"] == counts["twelve IDs"], f"twelve IDs ran more queries than two: {counts!r}")
+    return counts
+
+
 class ShownItems(html.parser.HTMLParser):
     """The text and the attributes of each `<li>`, as a browser reads them: character references decoded."""
 
@@ -1134,6 +1297,7 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     reads = check_reads(site, rest, seed)
     counts = check_query_counts(rest)
     counts.update(check_parts(site, rest, seed))
+    counts.update(check_chosen(site, rest, seed))
     stored_text = check_stored_text(site, rest)
     return {"wordpress": "7.0", "lists": lists, "reads": reads, "listQueries": counts, "storedText": stored_text}
 

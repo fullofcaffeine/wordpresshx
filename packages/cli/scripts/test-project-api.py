@@ -5516,8 +5516,11 @@ CODE
 \t}
 }
 """
-# The case that the null safety of the source roots finds, which `wphx` turns on in its typing compile.
+# The cases that the null safety of the source roots finds, which `wphx` turns on in its typing compile.
 NULLABLE_AUTHOR = "a list by an author that can be null"
+NULLABLE_EXCLUDE = "a list without a post that can be null"
+NULLABLE_IDS = "a list of IDs that can be null"
+NULL_CASES = (NULLABLE_AUTHOR, NULLABLE_EXCLUDE, NULLABLE_IDS)
 # The mistakes of the writes of Posts: (the statement, the text under the error, the message, the statement as the message's fix
 # or Haxe's own expected type says, which must compile).
 UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
@@ -6037,6 +6040,82 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         'Null safety: Cannot pass nullable value to not-nullable argument "id" of function "givenId".',
         "final query:{?author:Int} = {}; if (query.author == null) return true; return Posts.list(Post, {author: query.author}).length == 0;",
     ),
+    # The same for a post to leave out, and for the posts to read: WordPress takes an empty list of either for no filter.
+    NULLABLE_EXCLUDE: (
+        "final query:{?post:Int} = {}; return Posts.list(Post, {exclude: [query.post]}).length == 0;",
+        "query.post",
+        "Null safety: Cannot use nullable value of Null<Int> as an item in Array<Int>",
+        "final query:{?post:Int} = {}; return Posts.list(Post, {exclude: [query.post ?? 0]}).length == 0;",
+    ),
+    NULLABLE_IDS: (
+        "final query:{?ids:Array<Int>} = {}; return Posts.list(Post, {ids: query.ids}).length == 0;",
+        "query.ids",
+        'Null safety: Cannot pass nullable value to not-nullable argument "ids" of function "givenIds".',
+        "final query:{?ids:Array<Int>} = {}; return Posts.list(Post, {ids: query.ids ?? []}).length == 0;",
+    ),
+    "an ID where a list of IDs belongs": (
+        "return Posts.list(Task, {exclude: task.id}).length == 0;",
+        "task.id",
+        "Int should be Array<Int>",
+        "return Posts.list(Task, {exclude: [task.id]}).length == 0;",
+    ),
+    "a direction of the IDs": (
+        "return Posts.list(Task, {ids: [7, 3], order: Desc}).length == 0;",
+        "Desc",
+        "WPHX7930: `Posts.list` sets `order` for a list of `ids`, which keeps the order of the IDs. Fix: Remove `order`, or add what to sort by, "
+        "such as `orderBy: Title`.",
+        "return Posts.list(Task, {ids: [7, 3], orderBy: Title, order: Desc}).length == 0;",
+    ),
+    "a page of all": (
+        "return Posts.listAll(Task, {perPage: 100}).length == 0;",
+        "100",
+        "WPHX7929: `Posts.listAll` sets `perPage`, but it gives every post. Fix: Remove `perPage`, or call `Posts.list` for one page.",
+        "return Posts.list(Task, {perPage: 100}).length == 0;",
+    ),
+    "a page of all, unchecked": (
+        "return Posts.listAllWithoutPermissionCheck(Task, {status: Draft, page: 2}).length == 0;",
+        "2",
+        "WPHX7929: `Posts.listAllWithoutPermissionCheck` sets `page`, but it gives every post. Fix: Remove `page`, or call "
+        "`Posts.listWithoutPermissionCheck` for one page.",
+        "return Posts.listWithoutPermissionCheck(Task, {status: Draft, page: 2}).length == 0;",
+    ),
+    "all without a check or a status": (
+        "return Posts.listAllWithoutPermissionCheck(Task).length == 0;",
+        "Posts.listAllWithoutPermissionCheck(Task)",
+        "WPHX7062: `Posts.listAllWithoutPermissionCheck` is called without a `status`. Fix: Complete the call, such as "
+        "`Posts.listAllWithoutPermissionCheck(Task, {status: Draft})`.",
+        "return Posts.listAllWithoutPermissionCheck(Task, {status: [Draft, Pending]}).length == 0;",
+    ),
+    "the name that get_posts gives to IDs": (
+        "return Posts.list(Task, {include: [7, 3]}).length == 0;",
+        "[7, 3]",
+        "WPHX7007: `Posts.list` has no option `include`. Fix: Rename `include` to `ids`, or remove it.",
+        "return Posts.list(Task, {ids: [7, 3]}).length == 0;",
+    ),
+    "the name that WP_Query gives to IDs": (
+        "return Posts.listAll(Task, {post__in: [7, 3]}).length == 0;",
+        "[7, 3]",
+        "WPHX7007: `Posts.listAll` has no option `post__in`. Fix: Rename `post__in` to `ids`, or remove it.",
+        "return Posts.listAll(Task, {ids: [7, 3]}).length == 0;",
+    ),
+    "the name that WP_Query gives to posts left out": (
+        "return Posts.list(Task, {post__not_in: [task.id]}).length == 0;",
+        "[task.id]",
+        "WPHX7007: `Posts.list` has no option `post__not_in`. Fix: Rename `post__not_in` to `exclude`, or remove it.",
+        "return Posts.list(Task, {exclude: [task.id]}).length == 0;",
+    ),
+    "the name that WP_Query gives to a page's size": (
+        "return Posts.list(Task, {posts_per_page: 5}).length == 0;",
+        "5",
+        "WPHX7007: `Posts.list` has no option `posts_per_page`. Fix: Rename `posts_per_page` to `perPage`, or remove it.",
+        "return Posts.list(Task, {perPage: 5}).length == 0;",
+    ),
+    "a misspelt status in a list": (
+        "return Posts.list(Task, {status: [Draft, Pendng]}).length == 0;",
+        "Pendng",
+        "Identifier 'Pendng' is not part of wordpresshx.api.PostStatus (Suggestion: Pending)",
+        "return Posts.list(Task, {status: [Draft, Pending]}).length == 0;",
+    ),
     "content by an id": (
         "return Posts.storedContent(task.id) == null;",
         "task.id",
@@ -6096,7 +6175,7 @@ def check_updates(scratch: Path) -> int:
     # The post type classes that the source names.
     shutil.copytree(FIXTURES / "src/negative/content", root / "src/negative/content")
     for name, (code, token, message, fixed) in UPDATE_CASES.items():
-        defines = ["--macro", "wordpresshx.WordPress.requireNullSafety()"] if name == NULLABLE_AUTHOR else None
+        defines = ["--macro", "wordpresshx.WordPress.requireNullSafety()"] if name in NULL_CASES else None
         path.write_text(UPDATE_SOURCE.replace("CODE", "\t\t" + code), encoding="utf-8")
         result = compile_fixture("negative.Update", scratch / "update.json", root=root, defines=defines)
         match = ERROR.match(result.stderr.splitlines()[0]) if result.returncode != 0 and result.stderr else None

@@ -34,7 +34,7 @@ final class PhpDateField extends PhpPostField {
 
 	override public function allowed(write:PostWrite):Bool {
 		return isKept(write)
-			|| (write.postId > 0 ? Native.current_user_can("publish_post", write.postId) : PhpTypedWrites.typeAllows(write.postType, "publish_posts"));
+			|| (write.postId > 0 ? Native.current_user_can("publish_post", write.postId) : PhpTypedReads.typeAllows(write.postType, "publish_posts"));
 	}
 
 	override public function wrong(write:PostWrite):Null<PostRefusal> {

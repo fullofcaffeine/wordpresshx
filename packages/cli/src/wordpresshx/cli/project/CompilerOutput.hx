@@ -35,6 +35,12 @@ class CompilerOutput {
 	static inline final NULL_READ_ID_FIX = "This ID can be null, and `Posts.list` would then not know whose posts to give. Test it first, such as "
 		+ "`if (id == null) return [];`, or leave out the option for the posts of all.";
 
+	/** The same for a list of IDs, the `ids` or `exclude` of `Posts.list`. */
+	static inline final NULL_READ_IDS = "of function \"givenIds\".";
+
+	static inline final NULL_READ_IDS_FIX = "This list of IDs can be null. Test it first, such as `if (id == null) return [];`, or say what to use "
+		+ "then: `exclude: ids ?? []` leaves no post out, and `ids: ids ?? []` finds none.";
+
 	/** The end of the error of a value in a text that can be null: `NullCopies` passes a copy of the value to this function. */
 	static inline final NULL_IN_TEXT = "of function \"addToText\".";
 
@@ -185,6 +191,9 @@ class CompilerOutput {
 		}
 		if (StringTools.endsWith(message, NULL_READ_ID)) {
 			return NULL_READ_ID_FIX;
+		}
+		if (StringTools.endsWith(message, NULL_READ_IDS)) {
+			return NULL_READ_IDS_FIX;
 		}
 		if (StringTools.startsWith(message, "Cannot access \"")) {
 			return "The value before the dot can be null, as `Posts.find` gives for a post that is not there. Test it first, such as "
