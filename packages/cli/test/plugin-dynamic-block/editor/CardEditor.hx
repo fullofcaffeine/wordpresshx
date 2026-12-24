@@ -1,6 +1,7 @@
 package typed.cards.editor;
 
 import typed.cards.Card;
+import typed.cards.editor.CountStars;
 import wordpress.hx.gutenberg.block.BlockProps;
 import wordpress.hx.gutenberg.block.EditAttributes;
 import wordpress.hx.gutenberg.block.EditProps;
@@ -18,7 +19,8 @@ import wordpress.hx.gutenberg.react.ReactTypes.ReactNode;
 	server renders it for the attributes being edited.
 	Its label is translated with `__` from @wordpress/i18n, whose script
 	handle only the editor-plugin and data-store catalogs map: the editor
-	compile admits every catalog of the profile.
+	compile admits every catalog of the profile. CountStars is a React
+	component written in TypeScript (CountStars.tsx).
 **/
 final class CardEditor {
 	public static function edit(props:EditProps<Card>):BrowserNode {
@@ -32,6 +34,12 @@ final class CardEditor {
 				value={attributes.title}
 			/>
 			<Button className="typed-card-editor__more" onClick={_ -> EditAttributes.set(props, {count: attributes.count + 1})}>Add item</Button>
+			<CountStars
+				count={attributes.count}
+				label="Item count"
+				onCount={next -> EditAttributes.set(props, {count: next})}
+				tone={attributes.highlighted ? StarTone.Loud : StarTone.Calm}
+			/>
 			<ToggleControl
 				checked={attributes.highlighted}
 				className="typed-card-editor__highlight"

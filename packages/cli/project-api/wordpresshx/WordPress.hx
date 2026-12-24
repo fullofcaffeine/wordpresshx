@@ -3347,10 +3347,11 @@ final class WordPress {
 		each name with its exact letter case: a file system that ignores case,
 		as macOS and Windows do by default, would accept `Card.css` for
 		`card.css`, which wphx's plan reader and a build on Linux then refuse.
+		A compile that runs elsewhere gives the project root as `root`.
 	**/
-	static function projectFile(path:String):Bool {
+	static function projectFile(path:String, root = "."):Bool {
 		final parts = path.split("/");
-		var current = ".";
+		var current = root;
 		for (index in 0...parts.length) {
 			if (!FileSystem.isDirectory(current) || FileSystem.readDirectory(current).indexOf(parts[index]) < 0) {
 				return false;
@@ -3384,9 +3385,9 @@ final class WordPress {
 		such file, or more than one, which a file system that tells case apart
 		can hold.
 	**/
-	static function namedOnDisk(path:String):Null<String> {
+	static function namedOnDisk(path:String, root = "."):Null<String> {
 		final named = [];
-		var current = ".";
+		var current = root;
 		for (part in path.split("/")) {
 			if (!FileSystem.isDirectory(current)) {
 				return null;

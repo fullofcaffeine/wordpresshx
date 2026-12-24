@@ -54,6 +54,11 @@ test checks:
   rewritten to point the stylesheet outside the asset roots, to drop the
   stylesheet that block.json names, or to name another view script
   function fails a plan check (WPHX3301); none changes the output;
+- the card's edit view shows CountStars.tsx, a React component in
+  TypeScript, whose React is WordPress's own script `react`; a prop that
+  the extern lacks, an extern and a component that disagree, imports in the
+  component that wphx does not bundle, and `@:jsRequire` paths that name no
+  file of the project each fail at the authored line and change no output;
 - a server class that Site.hx imports for a hook, with an unguarded
   `Sys.time()`, fails the editor compile with an error at its import in
   Site.hx before Haxe's own error, and changes no output;
@@ -238,7 +243,7 @@ def install(project: Path) -> None:
     for directory in ("editor", "markup"):
         target = package / directory
         target.mkdir(parents=True, exist_ok=True)
-        for source in sorted((FIXTURE / directory).glob("*.hx")):
+        for source in sorted((FIXTURE / directory).glob("*.*")):
             shutil.copyfile(source, target / source.name)
     for source in sorted(NOTE_FIXTURE.glob("*.hx")):
         text = source.read_text().replace("package typed.news.editor;", "package typed.cards.editor;")
@@ -460,6 +465,141 @@ def expect_view_refusal(runtime: Runtime, project: Path) -> str:
     return message
 
 
+# case: (code, (file in the editor package, old, new) edits, (file, line's text in the edited file, message) reports). An edit
+# without an old text writes a new file. A report without a line's text names the file alone, as no line is certain there. The
+# messages of TypeScript itself are pinned only as far as they name the mistake.
+COMPONENT_CASES: dict[str, tuple[str, tuple[tuple[str, str, str], ...], tuple[tuple[str, str, str], ...]]] = {
+    "the view passes a prop that the extern lacks": (
+        "WPHX2002",
+        (("CardEditor.hx", '\t\t\t\tlabel="Item count"\n', '\t\t\t\tlable="Item count"\n'),),
+        (("CardEditor.hx", 'lable="Item count"', "unknown prop lable on <CountStars>"),),
+    ),
+    # The component wants a prop that the extern lacks: an error at the tag. The imports are errors of the .tsx file.
+    "the component and the extern disagree, and the component imports what wphx does not bundle": (
+        "WPHX3509",
+        (
+            ("CountStars.tsx", "  label: string;\n", "  label: string;\n  size: number;\n"),
+            ("CountStars.tsx", 'import { useState } from "react";\n',
+             'import { useState } from "react";\nimport clsx from "clsx";\nimport "./stars.css";\n'),
+        ),
+        (
+            ("CardEditor.hx", "<CountStars", "Property 'size' is missing in type"),
+            ("CountStars.tsx", 'from "clsx"', "Cannot find module 'clsx'"),
+            ("CountStars.tsx", '"./stars.css"', "Cannot find module './stars.css'"),
+        ),
+    ),
+    # A wrong call has no line, whatever tag stands before it. Two tags have none either: Genes writes the inlined one first.
+    # Of several externs for one file, the one with the wrong export has the line.
+    "the extern names an export that the component lacks, and mistakes whose line is not certain": (
+        "WPHX3509",
+        (
+            ("CountStars.hx", "extern function CountStars(props:CountStarsProps):BrowserNode;\n",
+             "extern function CountStars(props:CountStarsProps):BrowserNode;\n"
+             '\n@:jsRequire("src/typed/cards/editor/CountStars.tsx", "starText")\nextern function starText(count:String):String;\n'
+             '\n@:jsRequire("src/typed/cards/editor/CountStars.tsx", "Memoo")\nextern function Memo(props:CountStarsProps):BrowserNode;\n'),
+            ("CountStars.tsx", "  label: string;\n", "  label: string;\n  size: number;\n"),
+            ("CountStars.tsx", 'import { useState } from "react";\n',
+             'import { useState } from "react";\nexport const starText = (count: number) => "★".repeat(count);\n'),
+            ("CardEditor.hx", "\t\t\t{ServerPreview.of(props)}\n", "\t\t\t{more()}\n"
+             '\t\t\t{starText("3")}\n\t\t\t<Memo count={1} label="Memo" onCount={_ -> {}} />\n\t\t\t{ServerPreview.of(props)}\n'),
+            ("CardEditor.hx", ">Typed cards sidebar</p>;\n\t}\n",
+             '>Typed cards sidebar</p>;\n\t}\n'
+             '\n\tstatic inline function more():BrowserNode {\n'
+             '\t\treturn <CountStars count={2} label="More" onCount={_ -> {}} />;\n\t}\n'),
+        ),
+        (
+            ("CountStars.hx", '"Memoo"', "has no exported member"),
+            ("CardEditor.hx", "", "Argument of type 'string' is not assignable to parameter of type 'number'"),
+            ("CardEditor.hx", "", "Property 'size' is missing in type"),
+        ),
+    ),
+    # What TypeScript does not refuse, the bundler does, also in a file that only the component imports.
+    "the component gets an npm package past TypeScript": (
+        "WPHX3509",
+        (
+            ("CountStars.tsx", 'import { useState } from "react";\n',
+             'import { useState } from "react";\n// @ts-ignore\nimport deepmerge from "deepmerge";\nimport { parts } from "./parts";\n'
+             'console.log(deepmerge, parts);\n'),
+            ("parts.ts", "",
+             'import { check } from "@wordpress/icons";\ndeclare const require: (name: string) => unknown;\n'
+             'export const parts = [\n  check,\n  require("clsx"),\n  // @ts-ignore\n  import("colord"),\n  require("!!babel-loader!./parts"),\n];\n'),
+        ),
+        (
+            ("CountStars.tsx", 'from "deepmerge"', "`deepmerge` is not a script that WordPress loads"),
+            ("parts.ts", 'from "@wordpress/icons"', "`@wordpress/icons` is not a script that WordPress loads"),
+            ("parts.ts", '"clsx"', "`clsx` is not a script that WordPress loads"),
+            ("parts.ts", '"colord"', "`colord` is not a script that WordPress loads"),
+            ("parts.ts", '"!!babel-loader', "`!!babel-loader!./parts` is not a script that WordPress loads"),
+        ),
+    ),
+    "@:jsRequire names no file of the project": (
+        "WPHX7621",
+        (
+            (
+                "CountStars.hx",
+                "extern function CountStars(props:CountStarsProps):BrowserNode;\n",
+                "extern function CountStars(props:CountStarsProps):BrowserNode;\n"
+                '@:jsRequire("./CountStars", "CountStars") extern function Relative(props:CountStarsProps):BrowserNode;\n'
+                '@:jsRequire("src/typed/cards/editor/CountStar.tsx") extern function Missing(props:CountStarsProps):BrowserNode;\n'
+                '@:jsRequire("src/typed/cards/editor/countStars.tsx") extern function Lower(props:CountStarsProps):BrowserNode;\n'
+                '@:jsRequire("chart-kit", "Sparkline") extern function Package(props:CountStarsProps):BrowserNode;\n',
+            ),
+        ),
+        (
+            ("CountStars.hx", "function Relative", "WPHX7621: `@:jsRequire` names `./CountStars`, a path that means another file in each "
+             'module that uses it. Fix: Write the path of the `.ts` or `.tsx` file from the project root, such as '
+             '`@:jsRequire("src/typed/cards/editor/CountStars.tsx", ...)`.'),
+            ("CountStars.hx", "function Missing", "WPHX7621: `@:jsRequire` names `src/typed/cards/editor/CountStar.tsx`, which is not a file."),
+            ("CountStars.hx", "function Lower", "WPHX7064: `@:jsRequire` names `src/typed/cards/editor/countStars.tsx`, which is named "
+             "`src/typed/cards/editor/CountStars.tsx` on disk."),
+            ("CountStars.hx", "function Package", "WPHX7622: `@:jsRequire` names `chart-kit`, a package or loader that wphx does not bundle."),
+        ),
+    ),
+}
+
+
+def expect_component_refusals(runtime: Runtime, project: Path) -> dict[str, str]:
+    """A mistake between the card's edit view and its TypeScript component fails at the line that holds it, on either side."""
+    package = project / "src/typed/cards/editor"
+    names = ("CardEditor.hx", "CountStars.hx", "CountStars.tsx")
+    good = {name: (package / name).read_text() for name in names}
+    before = output_snapshot(project)
+    refused: dict[str, str] = {}
+    for case, (code, edits, reports) in COMPONENT_CASES.items():
+        edited = dict(good)
+        for name, old, new in edits:
+            if not old:
+                edited[name] = new
+                continue
+            assert edited[name].count(old) == 1, (case, old)
+            edited[name] = edited[name].replace(old, new)
+        try:
+            for name, text in edited.items():
+                (package / name).write_text(text)
+            failure = diagnostic(runtime.command(project, "build", expected=6))
+        finally:
+            for name in edited:
+                if name in good:
+                    (package / name).write_text(good[name])
+                else:
+                    (package / name).unlink(missing_ok=True)
+        message = str(failure["message"])
+        assert failure["code"] == code, (case, failure)
+        for name, locate, expected in reports:
+            place = f"src/typed/cards/editor/{name}:"
+            if locate:
+                place += str(edited[name][: edited[name].index(locate)].count("\n") + 1) + ":"
+            else:
+                place += " "
+            found = [entry for entry in message.splitlines() if expected in entry]
+            assert found and all(entry.startswith(place) for entry in found), (case, place, expected, message)
+        assert str(project) not in message and "/Users/" not in message, (case, message)
+        assert output_snapshot(project) == before, f"{case} changed the generated output"
+        runtime.no_write += 1
+        refused[case] = message.splitlines()[0]
+    return refused
+
+
 def expect_adapter_name_collision(runtime: Runtime, project: Path) -> str:
     """A hook callback named like the render adapter fails at the block, before any PHP is written."""
     site = project / "src/typed/cards/Site.hx"
@@ -631,6 +771,8 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
     # The editor compile names the render function but never types it, and the declaration itself is not part of the script.
     for server_name in ("CardView", "ServerMarkup", "esc_html", "Site", "WordPress.plugin"):
         assert server_name not in script, f"server code reached editor.js: {server_name}"
+    # The TypeScript component is in the bundle, and React is not: the component uses WordPress's copy.
+    assert "count-stars is-" in script and "window.React" in script, "editor.js lacks the TypeScript component"
     # The preview is WordPress's own component, through the wp.serverSideRender global.
     assert "window.wp.serverSideRender" in script, "editor.js does not use ServerSideRender from the WordPress global"
     # The block script registers the views; only the view script runs the card's viewScript function.
@@ -687,6 +829,7 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
     negatives["plan rewrites a context value's type"] = expect_context_tamper(runtime, project)
     for case, message in expect_stylesheet_refusals(runtime, project).items():
         negatives[f"stylesheet: {case}"] = message
+    negatives.update(expect_component_refusals(runtime, project))
     negatives["render adapter name taken by a hook callback"] = expect_adapter_name_collision(runtime, project)
     negatives["unguarded system code in a server module that Site.hx imports"] = expect_server_module_hint(runtime, project)
     browser_emission = next(
