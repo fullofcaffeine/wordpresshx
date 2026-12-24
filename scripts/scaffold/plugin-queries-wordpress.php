@@ -15,11 +15,12 @@ declare(strict_types=1);
 //                            that slug, as do_blocks renders it for a visitor
 //   cards                    the plugin's block task-board/cards the same way, and
 //                            the <img> of Alpha's featured image from WordPress
+//   children <id>            twelve pages below the page with that ID, by title
 //
 // Each mode prints one JSON document.
 
-if ($argc < 2 || !in_array($argv[1], array('prepare', 'seed', 'oracle', 'render', 'cards'), true)) {
-    fwrite(STDERR, "usage: plugin-queries-wordpress.php prepare|seed|oracle <case> <login>|render <topic>|cards\n");
+if ($argc < 2 || !in_array($argv[1], array('prepare', 'seed', 'oracle', 'render', 'cards', 'children'), true)) {
+    fwrite(STDERR, "usage: plugin-queries-wordpress.php prepare|seed|oracle <case> <login>|render <topic>|cards|children <id>\n");
     exit(2);
 }
 
@@ -240,6 +241,23 @@ if ($mode === 'render') {
     // The block as a post's content holds it; WordPress parses it and calls the block's render callback.
     $markup = '<!-- wp:task-board/recent ' . wp_json_encode(array('topic' => $argv[2] ?? '')) . ' /-->';
     echo wp_json_encode(array('html' => do_blocks($markup)), JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+if ($mode === 'children') {
+    $children = array();
+    foreach (range(1, 12) as $number) {
+        $title = sprintf('Child %02d', $number);
+        $children[$title] = wp_insert_post(array(
+            'post_title' => $title,
+            'post_type' => 'page',
+            'post_status' => 'publish',
+            'post_parent' => (int) ($argv[2] ?? 0),
+            // The first is the last by its menu order.
+            'menu_order' => 20 - $number,
+        ));
+    }
+    echo wp_json_encode($children), "\n";
     exit(0);
 }
 
