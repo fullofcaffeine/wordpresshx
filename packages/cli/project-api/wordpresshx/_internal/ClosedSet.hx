@@ -12,6 +12,9 @@ typedef ClosedSetConstant = {
 	/** The word; null when the constant's value is not a literal. */
 	final word:Null<String>;
 
+	/** Whether the constant has no value, as `final Fiction;`, for which Haxe takes its name. */
+	final unwritten:Bool;
+
 	final field:ClassField;
 }
 
@@ -51,7 +54,12 @@ final class ClosedSet {
 		final fields = impl == null ? [] : impl.get().statics.get();
 		return [
 			for (field in fields)
-				if (field.meta.has(":enum")) {name: field.name, word: word(field.expr()), field: field}
+				if (field.meta.has(":enum")) {
+					name: field.name,
+					word: word(field.expr()),
+					unwritten: unwritten(field),
+					field: field
+				}
 		];
 	}
 
@@ -81,6 +89,18 @@ final class ClosedSet {
 			}
 		];
 		return macro @:pos(position) [$a{items}];
+	}
+
+	/** `NonFiction` as a word to store, `non-fiction`, for a fix. */
+	public static function wordOf(name:String):String {
+		final spaced = ~/([a-z0-9])([A-Z])/g.map(name, words -> words.matched(1) + "-" + words.matched(2));
+		return StringTools.replace(spaced, "_", "-").toLowerCase();
+	}
+
+	/** Haxe gives a constant without a value its name, at the position of the whole declaration; a written value starts after `final`. */
+	static function unwritten(field:ClassField):Bool {
+		final value = field.expr();
+		return value != null && Context.getPosInfos(value.pos).min <= Context.getPosInfos(field.pos).min;
 	}
 
 	static function word(value:Null<TypedExpr>):Null<String> {

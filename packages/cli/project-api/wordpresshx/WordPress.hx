@@ -6565,15 +6565,15 @@ final class WordPress {
 			final shown = path + "." + constant.name;
 			final word = constant.word;
 			if (word == null) {
+				PluginErrors.EnumConstantNotLiteral.fail(subject + ", whose constant `" + constant.name + "` has a value that is not a literal", shown,
+					constantExample(constant.name), constant.field.pos);
+			}
+			if (constant.unwritten) {
 				PluginErrors.EnumConstantNotLiteral.fail(subject
 					+ ", whose constant `"
 					+ constant.name
-					+ "` has a value that is not a literal", shown,
-					"final "
-					+ constant.name
-					+ " = \""
-					+ constant.name.toLowerCase()
-					+ "\";", constant.field.pos);
+					+ "` has no value, so posts would store its name, and a new name would lose them", shown,
+					constantExample(constant.name), constant.field.pos);
 			}
 			if (!PluginPlanRules.printableAscii(word)) {
 				final character = firstNonAscii(word);
@@ -6581,17 +6581,45 @@ final class WordPress {
 					+ "`, which WordPressHx does not write into post meta yet", character,
 					shown, constant.field.pos);
 			}
-			final same = words.indexOf(word);
+			final trimmed = StringTools.trim(word);
+			if (trimmed != word) {
+				PluginErrors.ClosedSetWordSpace.fail("The value of `"
+					+ shown
+					+ "` starts or ends with a space, which a form or an import that trims text removes", shown,
+					PluginError.quote(trimmed), constant.field.pos);
+			}
+			final same = [for (known in words) known.toLowerCase()].indexOf(word.toLowerCase());
 			if (same >= 0) {
 				final other = path + "." + constants[same].name;
-				PluginErrors.ClosedSetWordTwice.fail("`" + other + "` and `" + shown + "` both have the value `" + PluginError.quote(word)
-					+ "`, so WordPress stores the same word for both",
-					shown, other, constant.field.pos);
+				final problem = words[same] == word ? "both have the value `" + PluginError.quote(word) +
+					"`, so WordPress stores the same word for both" : "have the values `"
+					+ PluginError.quote(words[same])
+					+ "` and `"
+					+ PluginError.quote(word)
+					+ "`, which differ only in letter case, so a plain WordPress query for one finds both";
+				PluginErrors.ClosedSetWordTwice.fail("`" + other + "` and `" + shown + "` " + problem, shown, other, constant.field.pos);
 			}
 			constantLabel(constant, shown);
 			words.push(word);
 		}
 		return words;
+	}
+
+	/** The declaration of a constant with its word, for a fix. */
+	static function constantExample(name:String, ?word:String):String {
+		return "final " + name + " = \"" + (word ?? ClosedSet.wordOf(name)) + "\";";
+	}
+
+	/** The closed set to write in place of a Haxe `enum`, with the words of its `@:wpValue`s, for a fix. */
+	static function closedSetExample(type:EnumType):String {
+		final constants = [
+			for (name in type.names)
+				constantExample(name, switch type.constructs.get(name)?.meta.extract(":wpValue") {
+					case [{params: [{expr: EConst(CString(word))}]}]: word;
+					case _: null;
+				})
+		];
+		return "enum abstract " + type.name + "(String) {" + constants.join(" ") + "}";
 	}
 
 	/** Reads and writes in other modules convert values to the type, and Haxe finds no `private` type there. */
@@ -6634,6 +6662,16 @@ final class WordPress {
 				final bound = reference.get();
 				bound == null ? PluginErrors.RecordFieldType.fail(role + " has a type that Haxe has not inferred yet", field, choices,
 					position) : metaType(bound, role, field, position);
+			case TEnum(reference, _):
+				PluginErrors.RecordFieldType.fail(role
+					+ " has type `"
+					+ PluginError.typeText(type)
+					+ "`, a Haxe `enum`, whose values are objects that post meta cannot hold", field,
+					"`"
+					+ reference.get().name
+					+ "`, declared as `"
+					+ closedSetExample(reference.get())
+					+ "`", position);
 			case TLazy(resolve):
 				metaType(resolve(), role, field, position);
 			case TType(_, _):

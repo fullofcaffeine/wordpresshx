@@ -4814,9 +4814,20 @@ for _case, _line, _token, _message, _source in (
         "ContentSetOfEnum",
         7,
         "public final shelf = Shelf.Fiction;",
-        "WPHX7056: Post meta field `ContentSetOfEnum.shelf` has type `negative.Shelf`, which post meta cannot hold here. Fix: Give "
-        "`shelf` the type `String`, `Int`, `Bool` or an enum abstract over `String`.",
-        ("enum Shelf {\n\tFiction;\n}",),
+        "WPHX7056: Post meta field `ContentSetOfEnum.shelf` has type `negative.Shelf`, a Haxe `enum`, whose values are objects that post "
+        "meta cannot hold. Fix: Give `shelf` the type `Shelf`, declared as `enum abstract Shelf(String) {final Fiction = \"fiction\"; final NonFiction = "
+        "\"non-fiction\";}`.",
+        ("enum Shelf {\n\tFiction;\n\tNonFiction;\n}",),
+    ),
+    # The words that a static block's attribute stores for the same enum.
+    (
+        "ContentSetOfBlockEnum",
+        7,
+        "public final shelf = Shelf.Fiction;",
+        "WPHX7056: Post meta field `ContentSetOfBlockEnum.shelf` has type `negative.Shelf`, a Haxe `enum`, whose values are objects that "
+        "post meta cannot hold. Fix: Give `shelf` the type `Shelf`, declared as `enum abstract Shelf(String) {final Fiction = \"novels\"; final Poetry = "
+        "\"poetry\";}`.",
+        ('enum Shelf {\n\t@:wpValue("novels") Fiction;\n\tPoetry;\n}',),
     ),
     (
         "ContentSetNullable",
@@ -4850,20 +4861,56 @@ for _case, _line, _token, _message, _source in (
         "not a literal. Fix: Write the value of `negative.Shelf.Poetry` as a literal, such as `final Poetry = \"poetry\";`.",
         ('enum abstract Shelf(String) {\n\tfinal Fiction = "fiction";\n\tfinal Poetry = "poe" + "try";\n}',),
     ),
+    # Haxe gives such a constant its name as its word, so a new name would be a new word.
+    (
+        "ContentSetWithoutValue",
+        12,
+        "final Poetry;",
+        "WPHX7044: Post meta field `ContentSetWithoutValue.shelf` has type `negative.Shelf`, whose constant `Poetry` has no value, so "
+        "posts would store its name, and a new name would lose them. Fix: Write the value of `negative.Shelf.Poetry` as a literal, "
+        "such as `final Poetry = \"poetry\";`.",
+        ('enum abstract Shelf(String) {\n\tfinal Fiction = "fiction";\n\tfinal Poetry;\n}',),
+    ),
     (
         "ContentSetWordTwice",
         12,
         'final Poetry = "fiction";',
         "WPHX7065: `negative.Shelf.Fiction` and `negative.Shelf.Poetry` both have the value `fiction`, so WordPress stores the same "
-        "word for both. Fix: Give `negative.Shelf.Poetry` another value than `negative.Shelf.Fiction`, or remove it.",
+        "word for both. Fix: Give `negative.Shelf.Poetry` another word than `negative.Shelf.Fiction`, or remove it.",
         ('enum abstract Shelf(String) {\n\tfinal Fiction = "fiction";\n\tfinal Poetry = "fiction";\n}',),
+    ),
+    (
+        "ContentSetWordCase",
+        12,
+        'final Poetry = "Fiction";',
+        "WPHX7065: `negative.Shelf.Fiction` and `negative.Shelf.Poetry` have the values `fiction` and `Fiction`, which differ only in "
+        "letter case, so a plain WordPress query for one finds both. Fix: Give `negative.Shelf.Poetry` another word than `negative.Shelf.Fiction`, or "
+        "remove it.",
+        ('enum abstract Shelf(String) {\n\tfinal Fiction = "fiction";\n\tfinal Poetry = "Fiction";\n}',),
+    ),
+    (
+        "ContentSetWordSpaceAfter",
+        12,
+        'final Poetry = "poetry ";',
+        "WPHX7067: The value of `negative.Shelf.Poetry` starts or ends with a space, which a form or an import that trims text removes. "
+        "Fix: Write the value of `negative.Shelf.Poetry` as `\"poetry\"`.",
+        ('enum abstract Shelf(String) {\n\tfinal Fiction = "fiction";\n\tfinal Poetry = "poetry ";\n}',),
+    ),
+    (
+        "ContentSetWordSpaceBefore",
+        12,
+        'final Poetry = " poetry";',
+        "WPHX7067: The value of `negative.Shelf.Poetry` starts or ends with a space, which a form or an import that trims text removes. "
+        "Fix: Write the value of `negative.Shelf.Poetry` as `\"poetry\"`.",
+        ('enum abstract Shelf(String) {\n\tfinal Fiction = "fiction";\n\tfinal Poetry = " poetry";\n}',),
     ),
     (
         "ContentSetWordNotAscii",
         12,
         'final Poetry = "poésie";',
         "WPHX7066: The value of `negative.Shelf.Poetry` has the character `é`, which WordPressHx does not write into post meta yet. "
-        "Fix: Replace `é` in the value of `negative.Shelf.Poetry` with printable ASCII; the text that people read is its `@:label`.",
+        "Fix: Replace `é` in the value of `negative.Shelf.Poetry` with printable ASCII; its `@:label` is ASCII too, and a translation of the "
+        "label gives the text with `é`.",
         ('enum abstract Shelf(String) {\n\tfinal Fiction = "fiction";\n\tfinal Poetry = "poésie";\n}',),
     ),
     (
