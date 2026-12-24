@@ -443,7 +443,7 @@ final class ShopTest {
 \t}
 
 \tpublic static function till():Void {
-\t\tTill.number();
+\t\tunit.check.Shop.Till.number();
 \t}
 
 \tstatic function equal<T>(expected:T, actual:T):Void {

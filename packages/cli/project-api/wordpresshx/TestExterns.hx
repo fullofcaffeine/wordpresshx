@@ -38,7 +38,6 @@ class TestExterns {
 	static final bound:Array<String> = [];
 
 	public static function prepare():Void {
-		// Apart from the runner, since a class can reach an extern while JavaScript still loads the runner.
 		if (Context.defined("php")) {
 			Compiler.addGlobalMetadata("", "@:build(wordpresshx.TestExterns.tellCaught())", true, true, false);
 			Context.onAfterTyping(types -> {
