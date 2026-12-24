@@ -208,6 +208,11 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
         ),
         ("scaffold",),
     ),
+    # The AGENTS.md of new projects: test-agent-instructions.py builds its examples.
+    (
+        ("packages/cli/assets/scaffold-agents-*.md", "packages/cli/scripts/test-agent-instructions.py"),
+        ("plugins-blocks",),
+    ),
     # test-display-requests.py, in the scaffold lane, imports test-editor-entry.py.
     (("packages/cli/scripts/test-editor-entry.py",), ("scaffold", "scaffold-editor", "examples", "plugin-costs")),
     (("packages/cli/scripts/test-display-requests.py",), ("scaffold", "examples", "plugin-costs")),
