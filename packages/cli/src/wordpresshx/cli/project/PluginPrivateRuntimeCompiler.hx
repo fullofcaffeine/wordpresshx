@@ -70,6 +70,10 @@ class PluginPrivateRuntimeCompiler {
 	static inline final POLYFILL_SHA256 = "80f6c2172d93b501328e2c4fa131b81a186ff850e6a437e9068f9e842a6b3237";
 	static inline final POLYFILL_CONSTANT = "WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256";
 	static inline final PRIVATE_REVIEW_MAX_BYTES = 163840;
+
+	/** The line at the end of a stock class file that gives the class's name in Haxe, which can differ from the file's. */
+	static final HAXE_NAME = ~/^[A-Za-z0-9_]+::registerClass\([A-Za-z0-9_]+::class, '([^']+)'\);$/m;
+
 	static final PHP_CLASS = ~/^[A-Za-z_][A-Za-z0-9_]*(?:\\[A-Za-z_][A-Za-z0-9_]*)*$/;
 	static final EXPECTED_POLYFILLS = ["mb_chr", "mb_ord", "mb_scrub", "str_starts_with"];
 
@@ -147,8 +151,9 @@ class PluginPrivateRuntimeCompiler {
 		final outputParent = session == null ? root : PrivateTemporaryDirectory.create(TEMPORARY_PREFIX);
 		final outputRoot = Path.join(outputParent, "output");
 		final planOutput = Path.join(root, "private-plugin-plan.json");
+		final libraryClasses = Path.join(root, "library-classes.txt");
 		final release = () -> {
-			releaseRoot(session, root, [planOutput]);
+			releaseRoot(session, root, [planOutput, libraryClasses]);
 			if (session != null) {
 				removeTemporary(outputParent);
 			}
@@ -158,8 +163,9 @@ class PluginPrivateRuntimeCompiler {
 			PluginMacroRuntime.syncProjectApi(sourceRoot);
 			CompileServerSession.writeIfChanged(Path.join(sourceRoot, ENTRY_PATH), Buffer.from(entrySource(callbacks, plan), "utf8"));
 			CompileServerSession.writeIfChanged(Path.join(sourceRoot, POSTS_PATH), Buffer.from(formPostsSource(plan), "utf8"));
-			compileStock(context, session, plan, identity, sourceRoot, outputRoot, root, planOutput, callbacks);
-			final runtime = packageOutput(context, plan, callbacks, identity, outputRoot);
+			compileStock(context, session, plan, identity, sourceRoot, outputRoot, root, planOutput, libraryClasses, callbacks);
+			final runtime = packageOutput(context, plan, callbacks, identity, outputRoot,
+				readTextFile(libraryClasses, "list of library classes").source.split("\n"));
 			release();
 			return runtime;
 		} catch (failure:haxe.Exception) {
@@ -193,7 +199,7 @@ class PluginPrivateRuntimeCompiler {
 	}
 
 	static function compileStock(context:ProjectContext, session:Null<CompileServerSession>, plan:PluginPlan, identity:PluginPrivateRuntimeIdentity,
-			sourceRoot:String, outputRoot:String, root:String, planOutput:String, callbacks:Array<PrivateEntryMethod>):Void {
+			sourceRoot:String, outputRoot:String, root:String, planOutput:String, libraryClasses:String, callbacks:Array<PrivateEntryMethod>):Void {
 		// Through the server, ManagedCompiler checked the server's version against the project lock
 		// when it started, so only a direct compile asks `haxe` for its version.
 		if (session == null && CompilerRunner.version("haxe") != "4.3.7") {
@@ -326,6 +332,10 @@ class PluginPrivateRuntimeCompiler {
 		// PHPStan checks the PHP of the plugin's own functions, and stock Haxe leaves the end of a complete `return switch` open.
 		arguments.push("--macro");
 		arguments.push("wordpresshx._internal.ReturnSwitchMacros.nameResults()");
+		arguments.push("-D");
+		arguments.push("wordpress-hx-library-classes=" + libraryClasses);
+		arguments.push("--macro");
+		arguments.push("wordpresshx._internal.LibraryClasses.write()");
 		final workingDirectory = emptyWorkingDirectory(context, root);
 		final result = CompilerRunner.compileHaxe(session, "private PHP", arguments, workingDirectory, 120000);
 		if (result.error != null) {
@@ -337,7 +347,7 @@ class PluginPrivateRuntimeCompiler {
 	}
 
 	static function packageOutput(context:ProjectContext, plan:PluginPlan, callbacks:Array<PrivateEntryMethod>, identity:PluginPrivateRuntimeIdentity,
-			outputRoot:String):PluginPrivateRuntime {
+			outputRoot:String, libraryClasses:Array<String>):PluginPrivateRuntime {
 		requireDirectory(outputRoot, "stock Haxe output");
 		final topLevel = Fs.readdirSync(outputRoot);
 		topLevel.sort(compareText);
@@ -401,7 +411,9 @@ class PluginPrivateRuntimeCompiler {
 			}
 			validateDeclaration(file, className);
 			classmap.set(className, file.relativePath);
-			packaged.push(stopWithoutWordPress(file, className));
+			final shipped = stopWithoutWordPress(file, className);
+			packaged.push(HAXE_NAME.match(file.source)
+				&& libraryClasses.contains(HAXE_NAME.matched(1)) ? withoutDocComments(shipped) : shipped);
 		}
 		var callbacksObserved = true;
 		for (relative in callbackFiles.keys()) {
@@ -686,7 +698,41 @@ class PluginPrivateRuntimeCompiler {
 		if (parts.length != 2) {
 			invalid("stock Haxe file has no empty line after its namespace: " + file.relativePath);
 		}
-		final source = parts.join(declaration + "if (!\\defined('ABSPATH')) return;\n");
+		return changedFile(file, parts.join(declaration + "if (!\\defined('ABSPATH')) return;\n"));
+	}
+
+	/**
+		The class file of a library without its doc comments. Haxe copies
+		them into the PHP, where they were a third of a plugin's private
+		files, and none is about the plugin. Every other class keeps its
+		comments, which can hold a copyright notice. Haxe writes such a
+		comment on lines of its own, whose first and last have only its
+		marks, and no text in the PHP has a line break. The first comment,
+		which names Haxe, is before the namespace and stays.
+	**/
+	static function withoutDocComments(file:PluginStockPhpFile):PluginStockPhpFile {
+		var inside = false;
+		var namespaced = false;
+		final kept:Array<String> = [];
+		for (line in file.source.split("\n")) {
+			final text = StringTools.ltrim(line);
+			namespaced = namespaced || StringTools.startsWith(line, "namespace ");
+			if (namespaced && text == "/**") {
+				inside = true;
+			}
+			if (!inside) {
+				kept.push(line);
+			} else if (text == "*/") {
+				inside = false;
+			}
+		}
+		if (inside) {
+			invalid("stock Haxe file has a doc comment without an end: " + file.relativePath);
+		}
+		return changedFile(file, kept.join("\n"));
+	}
+
+	static function changedFile(file:PluginStockPhpFile, source:String):PluginStockPhpFile {
 		final bytes = Buffer.from(source, "utf8");
 		return {
 			relativePath: file.relativePath,

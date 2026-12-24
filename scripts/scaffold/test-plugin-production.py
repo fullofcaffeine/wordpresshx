@@ -1303,6 +1303,86 @@ def build_init_only(runtime: Runtime, parent: Path) -> None:
     assert "$reporting" not in bridge, bridge
 
 
+# Classes whose PHP file is not where their Haxe file is, each with a doc comment of its own. By hand, from the PHP that Haxe 4.3.7
+# writes: a function outside a class and a private class go into a folder named after the module, a package with the name of a PHP
+# keyword gets `_hx`, and a second class of a module gets its own file, here one of a module without a package.
+DOC_COMMENT_SOURCES = {
+    "typed/docs/Helpers.hx": """package typed.docs;
+
+/** Kept: function of a module. */
+function shout(text:String):String {
+\treturn new Secret(text).text + "!";
+}
+
+/** Kept: private class. Copyright 2026 the author. */
+private class Secret {
+\tpublic final text:String;
+
+\tpublic function new(text:String) {
+\t\tthis.text = text;
+\t}
+}
+""",
+    "typed/docs/list/Shelf.hx": """package typed.docs.list;
+
+/** Kept: package with a PHP keyword. */
+final class Shelf {
+\tpublic static function name(text:String):String {
+\t\treturn text + "?";
+\t}
+}
+""",
+    "Root.hx": """/** Kept: class without a package. */
+final class Root {
+\tpublic static function name(text:String):String {
+\t\treturn RootSecond.name(text);
+\t}
+}
+
+/** Kept: second class of a module. */
+final class RootSecond {
+\tpublic static function name(text:String):String {
+\t\treturn text + ".";
+\t}
+}
+""",
+}
+DOC_COMMENT_FILES = {
+    "typed/docs/_Helpers/Helpers_Fields_.php": "Kept: function of a module.",
+    "typed/docs/_Helpers/Secret.php": "Kept: private class. Copyright 2026 the author.",
+    "typed/docs/list_hx/Shelf.php": "Kept: package with a PHP keyword.",
+    "Root.php": "Kept: class without a package.",
+    "RootSecond.php": "Kept: second class of a module.",
+}
+
+
+def build_doc_comments(runtime: Runtime, parent: Path) -> None:
+    """The private PHP has the doc comments of every class of the project, and none of Haxe's library or wordpresshx.api."""
+    runtime.scaffold(["new", "plugin", "typed-docs", "--project", str(parent)])
+    project = parent / "typed-docs"
+    site = project / "src/typed/docs/Site.hx"
+    source = site.read_text()
+    hooked = source.replace(
+        "WordPress.plugin();",
+        "WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, label)]});\n\n"
+        "\tpublic static function label(title:String):String {\n"
+        "\t\tfinal post = wordpresshx.api.Posts.find(Post, 1);\n"
+        "\t\treturn post == null ? Root.name(typed.docs.list.Shelf.name(typed.docs.Helpers.shout(title))) : post.title;\n\t}",
+    )
+    assert hooked != source
+    site.write_text(hooked)
+    for name, text in DOC_COMMENT_SOURCES.items():
+        path = project / "src" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    runtime.command(project, "build")
+    (root,) = (project / "build/wordpress/typed-docs/private/wordpresshx/runtime/wphx_internal").iterdir()
+    for name, comment in DOC_COMMENT_FILES.items():
+        assert comment in (root / name).read_text(), f"{name} lost its comment: {comment}"
+    for name in ("Array_hx.php", "php/Boot.php", "wordpresshx/api/_internal/TypedReads.php"):
+        assert "/**" not in (root / name).read_text().split("\nnamespace ")[1], f"{name} has a doc comment of a library"
+
+
 # A markup filter for the plugin echo-press, whose slug starts with a PHP keyword.
 RESERVED_SLUG_BADGE = """package echo.press.markup;
 
@@ -1437,6 +1517,7 @@ def exercise_private_runtime(
     third_parent: Path,
 ) -> dict[str, object]:
     build_init_only(runtime, third_parent)
+    build_doc_comments(runtime, third_parent)
     # A plugin's markup package and a theme's templates compile with server HXX from the browser SDK.
     reserved_parent = third_parent / "reserved"
     reserved_parent.mkdir()
