@@ -1,11 +1,15 @@
 package wordpresshx.cli.project;
 
 import js.node.ChildProcess.ChildProcessSpawnSyncOptions;
+import js.node.Fs;
+import js.node.Path;
 import wordpresshx.cli.CliEventStream;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.CliJson;
+import wordpresshx.cli.HaxeReport.HaxeError;
 import wordpresshx.cli.NodeGlobals;
-import wordpresshx.cli.SourcePosition.SourceOrigin;
+import wordpresshx.cli.SourcePosition;
+import wordpresshx.cli.TestTarget;
 
 /** Node's `child_process.spawnSync`, typed for the result fields that `wphx test` reads. */
 @:jsRequire("child_process")
@@ -26,14 +30,33 @@ private extern class TestProcessError extends js.lib.Error {
 	final code:String;
 }
 
+/** A failed test on one target: the statement that was running, and the exception's message. */
+private typedef TestFailure = {
+	final file:String;
+	final line:Int;
+	final message:String;
+}
+
+/** The result of every test on one target, in the order they ran; null for a test that passed. */
+private typedef TargetRun = {
+	final target:TestTarget;
+	final summary:String;
+	final failed:Bool;
+	final names:Array<String>;
+	final failures:Map<String, TestFailure>;
+}
+
 /**
-	`wphx test`: compile the project's tests with its source and run them on the
-	Haxe interpreter. The test classes are the `*Test.hx` modules of the test
-	roots; `wordpresshx.TestRunner` calls their tests and prints one line each,
-	then `<n> passed, <m> failed`.
+	`wphx test`: compile the project's tests with its source and run them on
+	each target of `--targets`, the Haxe interpreter when it is not given. The
+	test classes are the `*Test.hx` modules of the test roots;
+	`wordpresshx.TestRunner` calls their tests and prints one line each, then
+	`<n> passed, <m> failed`. Every target runs before a failed test fails the
+	command, so that the diagnostic can say where each passed.
 
 	Exit codes follow ADR-016: 5 for a compile error and for any failed,
-	missing, stopped or hung test; 6 only when the Haxe compiler cannot start.
+	missing, stopped or hung test; 6 only when the Haxe compiler or PHP cannot
+	start; 7 when the node target has no browser SDK.
 **/
 class ProjectTests {
 	static inline final STAGE = "test";
@@ -47,51 +70,95 @@ class ProjectTests {
 	static final CLASS_NAME = ~/^[A-Z][A-Za-z0-9_]*$/;
 	static final SUMMARY = ~/^([0-9]+) passed, ([0-9]+) failed$/;
 
+	/** Not only at the start of a line: a test may print text without a line end before its result. */
+	static final PASSED = ~/✓ ([A-Za-z0-9_.]+)$/;
+
+	static final FAILED = ~/✗ ([A-Za-z0-9_.]+) \((.+?):([0-9]+)\): (.*)$/;
+
 	/** How the Haxe interpreter reports a call to a function that has no body in this compile. */
 	static final MISSING_BODY = ~/Field index for ([A-Za-z0-9_]+) not found on prototype ([A-Za-z0-9_.]+)/;
 
-	public static function run(context:ProjectContext, events:CliEventStream, json:Bool):Int {
+	public static function run(context:ProjectContext, events:CliEventStream, json:Bool, targets:Array<TestTarget>):Int {
 		events.stageStarted(STAGE, CliJson.object([]));
 		final classes = inTestStage(() -> testClasses(context));
 		final markupArguments = inTestStage(() -> CompilerRunner.serverArguments(context));
+		final genes = targets.contains(Node) ? inTestStage(() -> PluginEditorBuild.genesArguments()) : [];
 		final invocation = inTestStage(() -> PluginMacroRuntime.prepareTests(context));
 		final arguments = PluginMacroRuntime.compilerArguments(invocation).concat(markupArguments);
 		for (root in context.bootstrap.sourceRoots.concat(context.bootstrap.testRoots)) {
 			arguments.push("-cp");
 			arguments.push(root);
 		}
-		final result = TestProcess.spawnSync("haxe", arguments.concat([
+		for (argument in [
 			"-D",
 			"wordpress-hx",
 			"-D",
 			"wordpress-hx-test-classes=" + classes.join(","),
 			"-main",
-			"wordpresshx.TestRunner",
-			"--interp"
-		]), {
-			cwd: context.bootstrap.root,
-			encoding: "utf8",
-			timeout: TIMEOUT_MS,
-			maxBuffer: OUTPUT_LIMIT_BYTES,
-			stdio: ["ignore", "pipe", "pipe"]
-		});
-		PluginMacroRuntime.discard(invocation);
-		final error = result.error;
-		if (error != null) {
-			throw switch error.code {
-				case "ETIMEDOUT":
-					failedRun("the tests did not finish within 300 s", "Find the test that does not return and fix it.");
-				case "ENOBUFS":
-					failedRun("the tests printed more than 64 MiB", "Print less from the tests.");
-				case _:
-					new CliFailure("WPHX2001", "could not start the exact Haxe compiler", 6, STAGE, null,
-						["Run wphx doctor and restore the project-local Haxe/Lix installation."]);
-			};
+			"wordpresshx.TestRunner"
+		]) {
+			arguments.push(argument);
 		}
-		final output = result.stdout == null ? "" : result.stdout;
-		final errors = result.stderr == null ? "" : result.stderr;
-		if (result.status != 0 && result.status != RUNNER_FAILED_EXIT) {
-			throw haxeError(context, output + errors, errors, invocation.sourceRoot);
+		final runs:Array<TargetRun> = [];
+		try {
+			for (target in targets) {
+				if (!json && targets.length > 1) {
+					NodeGlobals.process().stdout.write(target + ":\n");
+				}
+				runs.push(runTarget(context, invocation, arguments, genes, target, runs.length == 0, targets.length > 1, json));
+			}
+		} catch (failure:CliFailure) {
+			PluginMacroRuntime.discard(invocation);
+			throw failure;
+		}
+		PluginMacroRuntime.discard(invocation);
+		final summary = runs.length == 1 ? runs[0].summary : [for (run in runs) run.target + ": " + run.summary].join("; ");
+		if (Lambda.exists(runs, run -> run.failed)) {
+			final errors = failures(runs);
+			final message = summary + ": " + [for (error in errors) error.message].join("; ");
+			throw new CliFailure("WPHX2003", message, 5, STAGE, null, [
+				"Fix the code or the test so that every test returns without throwing" + (runs.length == 1 ? "." : " on each target.")
+			], null, errors);
+		}
+		events.stageCompleted(STAGE, CliJson.object(["reason" => CliJson.text(summary)]));
+		return 0;
+	}
+
+	/** Compile the tests for one target and run them. The interpreter does both in one process. */
+	static function runTarget(context:ProjectContext, invocation:PluginMacroInvocation, common:Array<String>, genes:Array<String>, target:TestTarget,
+			first:Bool, several:Bool, json:Bool):TargetRun {
+		final directory = Path.join(Fs.realpathSync(Path.dirname(invocation.sourceRoot)), "tests-" + target);
+		final result = switch target {
+			case Interp:
+				spawn(context, "haxe", common.concat(["--interp"]));
+			case Php:
+				// As the private runtime compile (PluginPrivateRuntimeCompiler.compileStock), without its plugin checks.
+				compile(context, invocation, target, first, common.concat([
+					"-php",
+					directory,
+					"-dce",
+					"full",
+					"--macro",
+					"wordpresshx._internal.ReturnSwitchMacros.nameResults()"
+				]));
+				// A PHP error goes to stderr, whatever php.ini says, and never between the runner's lines.
+				spawn(context, "php", [
+					"-d",
+					"display_errors=stderr",
+					"-d",
+					"log_errors=0",
+					Path.join(directory, "index.php")
+				]);
+			case Node:
+				Fs.mkdirSync(directory, 0x1c0);
+				Fs.writeFileSync(Path.join(directory, "package.json"), '{"type": "module"}');
+				compile(context, invocation, target, first, genes.concat(common).concat(["-js", Path.join(directory, "index.js"), "-dce", "full"]));
+				spawn(context, NodeGlobals.process().execPath, [Path.join(directory, "index.js")]);
+		};
+		final output = result.stdout ?? "";
+		final errors = result.stderr ?? "";
+		if (target == Interp && result.status != 0 && result.status != RUNNER_FAILED_EXIT) {
+			throw haxeError(context, output + errors, errors, invocation.sourceRoot, target, first);
 		}
 		if (!json) {
 			NodeGlobals.process().stdout.write(output);
@@ -102,20 +169,124 @@ class ProjectTests {
 		final summarized = SUMMARY.match(last);
 		final passed = summarized ? Std.parseInt(SUMMARY.matched(1)) : null;
 		final failed = summarized ? Std.parseInt(SUMMARY.matched(2)) : null;
-		if (passed == null || failed == null || (result.status == 0) != (passed > 0 && failed == 0)) {
-			throw failedRun("the test run stopped before it finished" + (last.length == 0 ? "" : "; its last line was: " + last),
+		final on = several ? " on " + target : "";
+		if (passed == null || failed == null || result.status != (passed > 0 && failed == 0 ? 0 : RUNNER_FAILED_EXIT)) {
+			// PHP and Node say on stderr why they stopped, such as a full memory.
+			final reason = StringTools.trim(errors).length > 0 ? "; it said: " + StringTools.trim(errors) : last.length == 0 ? "" : "; its last line was: "
+				+ last;
+			throw failedRun("the test run stopped before it finished" + on + reason,
 				"A test may not end the process, for example with Sys.exit; let it return, or throw to fail.");
 		}
-		if (result.status == RUNNER_FAILED_EXIT) {
-			if (passed + failed == 0) {
-				throw failedRun("no tests: a test is a public static function without parameters in a *Test class",
-					"Add a public static function without parameters to a *Test class.");
-			}
-			final names = [for (line in lines) if (StringTools.startsWith(line, "✗ ")) line.substr(2)];
-			throw failedRun(last + ": " + names.join("; "), "Fix the code or the test so that every test returns without throwing.");
+		if (passed + failed == 0) {
+			throw failedRun("no tests: a test is a public static function without parameters in a *Test class" + on,
+				"Add a public static function without parameters to a *Test class.");
 		}
-		events.stageCompleted(STAGE, CliJson.object(["reason" => CliJson.text(last)]));
-		return 0;
+		final names:Array<String> = [];
+		final failures:Map<String, TestFailure> = [];
+		for (line in lines) {
+			if (PASSED.match(line)) {
+				names.push(PASSED.matched(1));
+			} else if (FAILED.match(line)) {
+				final name = FAILED.matched(1);
+				names.push(name);
+				final line = Std.parseInt(FAILED.matched(3));
+				final failure:TestFailure = {file: FAILED.matched(2), line: line == null ? 0 : line, message: FAILED.matched(4)};
+				failures.set(name, failure);
+			}
+		}
+		return {
+			target: target,
+			summary: last,
+			failed: failed > 0,
+			names: names,
+			failures: failures
+		};
+	}
+
+	static function compile(context:ProjectContext, invocation:PluginMacroInvocation, target:TestTarget, first:Bool, arguments:Array<String>):Void {
+		final result = spawn(context, "haxe", arguments);
+		if (result.status != 0) {
+			final errors = result.stderr ?? "";
+			throw haxeError(context, (result.stdout ?? "") + errors, errors, invocation.sourceRoot, target, first);
+		}
+	}
+
+	static function spawn(context:ProjectContext, command:String, arguments:Array<String>):TestProcessResult {
+		final result = TestProcess.spawnSync(command, arguments, {
+			cwd: context.bootstrap.root,
+			encoding: "utf8",
+			timeout: TIMEOUT_MS,
+			maxBuffer: OUTPUT_LIMIT_BYTES,
+			stdio: ["ignore", "pipe", "pipe"]
+		});
+		final error = result.error;
+		if (error != null) {
+			throw switch error.code {
+				case "ETIMEDOUT":
+					failedRun("the tests did not finish within 300 s", "Find the test that does not return and fix it.");
+				case "ENOBUFS":
+					failedRun("the tests printed more than 64 MiB", "Print less from the tests.");
+				case _ if (command == "php"):
+					new CliFailure("WPHX2001", "could not start php", 6, STAGE, null, ["Install PHP 8 or put it on PATH, or leave php out of --targets."]);
+				case _:
+					new CliFailure("WPHX2001", "could not start the exact Haxe compiler", 6, STAGE, null,
+						["Run wphx doctor and restore the project-local Haxe/Lix installation."]);
+			};
+		}
+		return result;
+	}
+
+	/**
+		One error for each test that failed on a target, at the statement that
+		failed there. With several targets, it says where the test passed and
+		where it failed. A test that a target does not have, because of an
+		`#if` around it, is neither.
+	**/
+	static function failures(runs:Array<TargetRun>):Array<HaxeError> {
+		final names:Array<String> = [];
+		for (run in runs) {
+			for (name in run.names) {
+				if (!names.contains(name)) {
+					names.push(name);
+				}
+			}
+		}
+		final errors:Array<HaxeError> = [];
+		for (name in names) {
+			final passed = [
+				for (run in runs)
+					if (run.names.contains(name) && !run.failures.exists(name)) run.target
+			];
+			final failed:Array<{targets:Array<TestTarget>, failure:TestFailure}> = [];
+			for (run in runs) {
+				final failure = run.failures[name];
+				if (failure != null) {
+					final same = Lambda.find(failed, other -> other.failure.message == failure.message);
+					if (same == null) {
+						failed.push({targets: [run.target], failure: failure});
+					} else {
+						same.targets.push(run.target);
+					}
+				}
+			}
+			if (failed.length > 0) {
+				final first = failed[0].failure;
+				final message = runs.length == 1 ? name + ": " + first.message : name
+					+ (passed.length == 0 ? " " : " passes on " + listed(passed) + ", but ")
+					+ [
+						for (group in failed)
+							"fails on " + listed(group.targets) + ": " + group.failure.message
+					].join("; ");
+				errors.push(new HaxeError(new SourcePosition(first.file, first.file, SourceOrigin.Project, first.line, null, first.line), message));
+			}
+		}
+		return errors;
+	}
+
+	/** `interp, php and node` */
+	static function listed(targets:Array<TestTarget>):String {
+		final last = targets[targets.length - 1];
+		return targets.length == 1 ? last : targets.slice(0, targets.length - 1).join(", ") + " and " + last;
 	}
 
 	/** `test/recipe/cards/SiteTest.hx` names the class `recipe.cards.SiteTest`. */
@@ -160,7 +331,7 @@ class ProjectTests {
 	}
 
 	/** A compile error, or an exception outside a test, such as in a static initializer. */
-	static function haxeError(context:ProjectContext, raw:String, stderr:String, apiRoot:String):CliFailure {
+	static function haxeError(context:ProjectContext, raw:String, stderr:String, apiRoot:String, target:TestTarget, first:Bool):CliFailure {
 		final paths = CompilerOutput.paths(context, [CompilerOutput.root(apiRoot, "<wphx-api>", SourceOrigin.Generated)]);
 		final redacted = StringTools.trim(CompilerOutput.transcript(context, raw));
 		if (MISSING_BODY.match(redacted)) {
@@ -174,8 +345,12 @@ class ProjectTests {
 					"Test only code that runs without WordPress and PHP; check this call in WordPress instead."
 				]);
 		}
+		final fix = first ? "Fix the reported Haxe error and rerun the command." : "The compile for "
+			+ target
+			+
+			" reports this, and those before it did not. Put a test that this target cannot run between `#if !js` or `#if !php` and `#end`, or leave the target out of --targets.";
 		return new CliFailure("WPHX2002", redacted.length == 0 ? "the tests did not compile or stopped before they finished" : redacted, 5, STAGE, null,
-			["Fix the reported Haxe error and rerun the command."], null, CompilerOutput.errors(paths, stderr, context.bootstrap.root), paths);
+			[fix], null, CompilerOutput.errors(paths, stderr, context.bootstrap.root), paths);
 	}
 
 	static function failedRun(message:String, remediation:String):CliFailure {

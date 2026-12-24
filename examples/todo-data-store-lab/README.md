@@ -105,8 +105,10 @@ lists every check. For this example it:
    plugin folder must hold exactly the main file, `includes/` and
    `editor/extensions.js` with `editor/extensions.asset.php`, and the script
    must depend on exactly `react-jsx-runtime`, `wp-components`, `wp-data`,
-   `wp-editor`, `wp-i18n` and `wp-plugins`; then runs `wphx test`, whose
-   three tests check that completing a task leaves one remaining and keeps
+   `wp-editor`, `wp-i18n` and `wp-plugins`; then runs
+   `wphx test --targets interp,php,node`, whose tests run on the Haxe
+   interpreter, as PHP and as JavaScript, which the editor runs. Three of
+   them check that completing a task leaves one remaining and keeps
    the old state unchanged, that review and priority change, and that a
    failed sync is followed by a recovered one;
 2. starts WordPress 7.0 with MySQL, installs the ZIP through `Plugin_Upgrader`
@@ -136,7 +138,8 @@ Every expected value in those scripts is written by hand. The WordPress site
 is removed when the script ends.
 
 To run only the tests: `node ../../packages/cli/build/wphx.js test` in this
-folder, after `npm --prefix packages/cli run build` from the repository root.
+folder, after `npm --prefix packages/cli run build` from the repository root. Add
+`--targets interp,php,node` to run them as PHP and as JavaScript too.
 
 To leave a local site running so you can click through the sidebar:
 
