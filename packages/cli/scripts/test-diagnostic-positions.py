@@ -342,6 +342,166 @@ final class Fine {
 	}
 }
 """
+# The same mistakes in the editor package, which the editor compile (Genes) types: a value in a function, a component that
+# returns nothing, props, texts and a test that comes too late.
+EDITOR_NULLS = """package recipe.cards.editor;
+
+import recipe.cards.Labels;
+import wordpress.hx.gutenberg.react.Hooks;
+
+final class EditorNulls {
+	public static function edit(props:EditProps<Recipe>):BrowserNode {
+		final title = props.className;
+		final pressed = useState((null : Null<Int>));
+		return <div {...BlockProps.edit({})}>
+			<p>{"Hello " + title}</p>
+			<p>{'Hello $title'}</p>
+			<p>{title.length}</p>
+			<Button className={title} onClick={_ -> pressed.set(3)}>{Labels.short("a")}</Button>
+			<EditorNulls.Note text={title} />
+			<PlainText onChange={next -> EditAttributes.set(props, {dish: next})} value={first(title)}/>
+		</div>;
+	}
+
+	static function first(names:String):String {
+		return names;
+	}
+
+	static function Note(props:{final text:String;}):BrowserNode {
+		if (props.text == "") {
+			return null;
+		}
+		return <p>{props.text}</p>;
+	}
+
+	@:nullSafety(Off) static function unchecked(title:Null<String>):String {
+		return title + first(title);
+	}
+}
+"""
+
+# A module outside the editor package whose browser code no server compile types.
+EDITOR_NULLS_HELPER = """package recipe.cards;
+
+final class Labels {
+	static final short_:Map<String, String> = ["a" => "A"];
+
+	public static function short(name:String):String {
+		#if js
+		return short_[name];
+		#else
+		return name;
+		#end
+	}
+}
+"""
+
+# Ordinary editor code with values that can be null, which must give no error.
+EDITOR_NULLS_HANDLED = """package recipe.cards.editor;
+
+import wordpress.hx.gutenberg.components.ButtonProps.ButtonVariant;
+import wordpress.hx.gutenberg.editor.CurrentPost;
+import wordpress.hx.gutenberg.editor.EntityProp;
+import wordpress.hx.gutenberg.editor.PostTypeName;
+import wordpress.hx.gutenberg.react.DomTypes;
+import wordpress.hx.gutenberg.react.Hooks;
+import wordpress.hx.gutenberg.react.ReactTypes;
+
+typedef BadgeProps = {
+	final label:String;
+	final ?hint:String;
+	@:optional final note:String;
+	@:optional final onPick:String->Void;
+}
+
+typedef MoreProps = {
+	final ?title:String;
+	final items:Array<String>;
+	final post:Null<{final id:Int; final ?slug:String;}>;
+}
+
+final class EditorFine {
+	static var timer:Null<Int> = null;
+	static final names:Map<String, String> = ["a" => "A"];
+
+	public static function edit(props:EditProps<Recipe>):BrowserNode {
+		final attributes = props.attributes;
+		return <div {...BlockProps.edit({className: props.className})}>
+			<PlainText onChange={next -> EditAttributes.set(props, {dish: next, minutes: attributes.minutes + 1})} value={attributes.dish}/>
+			<Button onClick={_ -> EditAttributes.set(props, saved -> saved.vegetarian, !attributes.vegetarian)}>{attributes.dish}</Button>
+			<EditorFine.Panel/>
+		</div>;
+	}
+
+	/** State and refs that start as null, optional children and props, a test in <if>, and a list. */
+	static function Panel():ReactNode {
+		final chosen = useState((null : Null<String>));
+		final open = useState(false);
+		final box = useRef((null : Null<HtmlButtonElement>));
+		final value = chosen.value;
+		useEffect(() -> {
+			final button = box.current;
+			if (button != null) button.focus();
+		}, []);
+		return <section>
+			{value}
+			<p>{value}</p>
+			<p>{value == null ? "none" : value}</p>
+			{open.value ? "yes" : null}
+			<if {value != null}><p id={value}>{value}</p></if>
+			<if {value != null && value.length > 3}>{value.toUpperCase()}</if>
+			<if {open.value}><p>open</p><else><p>closed</p></if>
+			<for {name in ["a", "b"]}><li key={name}>{names[name]}</li></for>
+			<EditorFine.Badge label="x" note={value} hint={value}/>
+			<EditorFine.Badge label={value ?? ""} onPick={next -> chosen.set(next)}/>
+			<Button ref={box} className={value ?? ""} variant={ButtonVariant.Primary} onClick={_ -> chosen.set(null)}>Clear</Button>
+			<TextControl __next40pxDefaultSize help={value} label="Name" onChange={next -> chosen.set(next)} value={value ?? ""}/>
+		</section>;
+	}
+
+	static function Badge(props:BadgeProps):BrowserNode {
+		final note = props.note;
+		return <Button
+			className={props.hint ?? ""}
+			onClick={_ -> {
+				final pick = props.onPick;
+				if (pick != null) pick(props.label);
+			}}
+		>{props.label}{props.note}{note == null ? "" : note}</Button>;
+	}
+
+	/** Entity data, asynchronous code, an early return of nothing, and texts. */
+	static function More(props:MoreProps):ReactNode {
+		final rows = useState(([] : Array<String>));
+		final title:Null<String> = EntityProp.ofPost(PostTypeName.literal("post"), "title").first;
+		final type = CurrentPost.typeName();
+		useEffect(() -> {
+			timer = js.Browser.window.setTimeout(() -> timer = null, 10);
+			load().then(text -> rows.set([text]));
+		}, []);
+		final post = props.post;
+		if (post == null) return null;
+		final slug = post.slug;
+		var label = "";
+		if (title != null) label += title;
+		label += props.items.length;
+		final line = 'Post ${post.id} ' + (slug == null ? "" : slug) + (type ?? "none");
+		return <div {...BlockProps.edit({className: props.title})}>
+			{line}{label}{props.items[0]}{post.slug}{maybe(title)}
+			<h2>{tr('Items of $label')}</h2>
+			<Notice onRemove={() -> rows.set([])}>{'${rows.value.length} rows'}</Notice>
+		</div>;
+	}
+
+	static function maybe(title:Null<String>):Null<BrowserNode> {
+		return title == null ? null : <p>{title}</p>;
+	}
+
+	static function load():js.lib.Promise<String> {
+		return js.Browser.window.fetch("/x").then(answer -> answer.text());
+	}
+}
+"""
 # Two classes of the markup package. The check of nulls in texts copies an initial value, and a copy is no code outside that package.
 NULLS_MARKUP = {
     "src/pos/check/markup/Words.hx": "package pos.check.markup;\n\nfinal class Words {\n\tpublic static final word:Null<String> = null;\n}\n",
@@ -1017,6 +1177,53 @@ class Checks:
             {"path": editor, "origin": "project", "line": 6, "column": 3, "endLine": 6, "endColumn": 29},
             [f"{editor}:6:3: wphx WPHX2002 [{STAGE}]: Int should be String", FIX],
             extra_files={views: package_line + "\nimport recipe.cards.editor.PositionProbe;\n" + views_source[len(package_line):]},
+        )
+        # The editor package has the same check, with the same fixes; the typing compile sees it as stubs, so the editor compile
+        # reports it. The browser code of a module outside the package is checked there too, and is not called server code.
+        nulls = "src/recipe/cards/editor/EditorNulls.hx"
+        cast_form = (
+            "This value can be null, and a type check `(value : Type)` takes no null; neither does a required prop, or a prop of an HTML "
+            "element or a WordPress component. Say what to use then, such as `value ?? other` or `className={value ?? \"\"}`, or test it "
+            "first, such as `if (value == null) return ...;` or `<if {value != null}>...</if>`."
+        )
+        helper = "src/recipe/cards/Labels.hx"
+        text_error = 'Cannot pass nullable value to not-nullable argument "value" of function "addToText".'
+        text_form = (
+            "This value can be null, and the text would then hold the word `null`. Say what to write then, such as `\"On \" + (value ?? \"\")` or "
+            "`'On ${value ?? \"\"}'`, or test it first, such as `if (value == null) return ...;`."
+        )
+        value_form = "This value can be null. Test it first, such as `if (value == null) return ...;`, or say what to use then: `value ?? other`."
+        found = (
+            (helper, "8:3", "Cannot return nullable value of Null<String> as String", value_form),
+            (nulls, "15:28", "Cannot cast nullable value to not nullable type.", cast_form),
+            (nulls, "16:87", 'Cannot pass nullable value to not-nullable argument "names" of function "first".', value_form),
+            (nulls, "13:8", 'Cannot access "length" of a nullable value.',
+             "The value before the dot can be null, as `Posts.find` gives for a post that is not there. Test it first, such as "
+             "`if (value == null) return ...;`, or say what to use then: `value?.field ?? other`."),
+            (nulls, "14:23", "Cannot cast nullable value to not nullable type.", cast_form),
+            (nulls, "26:4", "Cannot return nullable value of wordpress.hx.gutenberg.browser.BrowserNode as wordpress.hx.gutenberg.browser.BrowserNode",
+             "A `BrowserNode` is an element, never null. A component that can show nothing returns `ReactNode`, which includes null: "
+             "`static function Note(props:NoteProps):ReactNode`. An edit or save view returns an empty element: `<></>`."),
+            (nulls, "11:19", text_error, text_form),
+            (nulls, "12:16", text_error, text_form),
+        )  # fmt: skip
+        forms = list(dict.fromkeys(form for _file, _at, _message, form in found))
+        self.case(
+            "values that can be null in the editor package (Genes)",
+            self.example,
+            nulls,
+            EDITOR_NULLS,
+            {"path": helper, "origin": "project", "line": 8, "column": 3, "endLine": 8, "endColumn": 22},
+            [
+                f"{file}:{at}: " + (f"wphx WPHX2002 [{STAGE}]: " if index == 0 else "") + "Null safety: " + message
+                for index, (file, at, message, _form) in enumerate(found)
+            ] + ["  fix: " + form for form in forms],
+            expected_remediations=forms,
+            extra_files={
+                views: package_line + "\nimport recipe.cards.editor.EditorFine;\nimport recipe.cards.editor.EditorNulls;\n" + views_source[len(package_line):],
+                "src/recipe/cards/editor/EditorFine.hx": EDITOR_NULLS_HANDLED,
+                "src/recipe/cards/Labels.hx": EDITOR_NULLS_HELPER,
+            },
         )
         # PositionProbe.hx line 5 is "\toverride public function toString():Int {":
         # toString takes columns 27 to 34. tink_core 2.1.1's src/tink/core/Error.hx

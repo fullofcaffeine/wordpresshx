@@ -23,9 +23,11 @@ using haxe.macro.TypedExprTools;
 	`"On " + value` in the project, `"On " + addToText(value)` in the copy.
 
 	Haxe checks the copy with the original, and reports the value at its place
-	in the project's file. The copies are in classes that nothing uses, and
-	`WordPress.requireNullSafety` makes them in the typing compile only, which
-	writes no PHP or JavaScript.
+	in the project's file. The copies are in classes that nothing uses:
+	`WordPress.requireNullSafety` makes them in the typing compile, which
+	writes no PHP or JavaScript, and in the editor compiles, where Haxe's dead
+	code elimination (`-dce full`) removes them after its null safety check
+	and before Genes writes the scripts.
 
 	**Why a copy.** This macro could look for the null itself, but Haxe does
 	not tell a macro which values an `if (value == null) return` before the

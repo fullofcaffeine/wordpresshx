@@ -12836,11 +12836,12 @@ final class WordPress {
 
 	/**
 		Turn on Haxe's null safety (`Loose`) for every type in the project's
-		source roots, in the typing compile. Haxe itself lets a `Null<T>` stand
-		where a `T` is asked for, so one missing value in one record that a
-		loader returns, such as `Posts.renderedContent` of a post with a
-		password, left the whole block empty at run time, and one in a route's
-		answer gave a 500. Now that place is a compile error.
+		source roots, in the typing compile and in the editor compiles, since
+		the typing compile sees the editor package as stubs. Haxe itself lets a
+		`Null<T>` stand where a `T` is asked for, so one missing value in one
+		record that a loader returns, such as `Posts.renderedContent` of a post
+		with a password, left the whole block empty at run time, and one in a
+		route's answer gave a 500. Now that place is a compile error.
 
 		The tests are not checked: a null fails there by itself. The compile of
 		`wphx test` counts the test roots as source roots, so it does without

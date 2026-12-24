@@ -22,7 +22,7 @@ class CompilerOutput {
 	static final LIST_FIELD = ~/Array<wordpresshx\.api\.Post(Of<[^\n]*>)?> (has no field (posts|total|pages)\b|should be wordpresshx\.api\.PostList)/;
 
 	/** How Haxe starts each error of its null safety check, which `WordPress.requireNullSafety` turns on. */
-	static inline final NULL_SAFETY = " : Null safety: ";
+	public static inline final NULL_SAFETY = " : Null safety: ";
 
 	/** An error of that check that names the two types, which are the same when only Haxe's reading of the code makes the value nullable. */
 	static final NULL_TYPES = ~/nullable value of (.+) as (.+)$/;
@@ -37,6 +37,19 @@ class CompilerOutput {
 
 	static inline final NULL_CONTENT_FIX = "`Posts.renderedContent` is null for a post that this visitor may not see, such as one with a password. "
 		+ "Write `Posts.renderedContent(post) ?? Posts.noContent()` to show the post without its content, or leave the post out.";
+
+	/** The end of the error of a type check, which browser HXX also puts around the value of a prop and Haxe reports at the author's value. */
+	static inline final NULL_TYPE_CHECK = "nullable value to not nullable type.";
+
+	static inline final NULL_TYPE_CHECK_FIX = "This value can be null, and a type check `(value : Type)` takes no null; neither does a required prop, or a prop of an HTML element or a WordPress component. "
+		+
+		"Say what to use then, such as `value ?? other` or `className={value ?? \"\"}`, or test it first, such as `if (value == null) return ...;` or `<if {value != null}>...</if>`.";
+
+	/** The end of the error of a null where a function gives a `BrowserNode`, one element of the editor. */
+	static inline final NULL_ELEMENT = " as wordpress.hx.gutenberg.browser.BrowserNode";
+
+	static inline final NULL_ELEMENT_FIX = "A `BrowserNode` is an element, never null. A component that can show nothing returns `ReactNode`, which includes null: "
+		+ "`static function Note(props:NoteProps):ReactNode`. An edit or save view returns an empty element: `<></>`.";
 
 	public static function paths(context:ProjectContext, roots:Array<NamedRoot>):MachinePaths {
 		return new MachinePaths(context.bootstrap.root, context.bootstrap.stateRoot, roots);
@@ -130,6 +143,12 @@ class CompilerOutput {
 	static function nullFix(message:String):String {
 		if (StringTools.endsWith(message, NULL_IN_TEXT)) {
 			return NULL_IN_TEXT_FIX;
+		}
+		if (StringTools.endsWith(message, NULL_TYPE_CHECK)) {
+			return NULL_TYPE_CHECK_FIX;
+		}
+		if (StringTools.startsWith(message, "Cannot return ") && StringTools.endsWith(message, NULL_ELEMENT)) {
+			return NULL_ELEMENT_FIX;
 		}
 		if (StringTools.startsWith(message, "Cannot concatenate two nullable values")) {
 			return "Both values can be null. When a test before this line leaves out both, Haxe does not follow it here: "

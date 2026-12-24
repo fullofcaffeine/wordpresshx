@@ -15,10 +15,16 @@ private abstract ReactNodeList(Array<ReactNode>) from Array<ReactNode> {}
 @:genes.semanticOnly
 private typedef ReactNodeValue = EitherType<ReactNodeScalar, ReactNodeList>;
 
-/** Canonical React child boundary retained in generated TypeScript. */
+/**
+ * Canonical React child boundary retained in generated TypeScript.
+ *
+ * It includes null, as React's own type does: React shows nothing for it. So
+ * Haxe's null safety accepts a `Null<String>` as a child and `return null`
+ * from a component that returns `ReactNode`.
+ */
 @:ts.type("import('react').ReactNode")
 @:genes.jsxNode
-abstract ReactNode(ReactNodeValue) from String from Float from Bool from BrowserNode from ReactNodeList {
+abstract ReactNode(Null<ReactNodeValue>) from String from Float from Bool from BrowserNode from ReactNodeList {
 	@:from
 	public static inline function fromChildren(value:Array<ReactNode>):ReactNode {
 		final children:ReactNodeList = value;
