@@ -119,7 +119,7 @@ class LastEditorBundles {
 		} catch (_:Exception) {}
 	}
 
-	/** Add the path and the digest of each file below `directory`; the link to the bundler's packages stands for its target. */
+	/** Add the path and the digest of each file below `directory`; a link stands for its target. */
 	static function addTree(directory:String, relative:String, parts:Array<String>):Void {
 		final names = Fs.readdirSync(directory);
 		names.sort(Content.compareText);

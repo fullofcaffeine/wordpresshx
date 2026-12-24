@@ -402,7 +402,7 @@ class PluginEditorBuild {
 		the compile-time API and the editor entry below `apiRoot`, the source
 		roots, and what `WordPress.plugin` reads in this compile.
 	**/
-	static function laneArguments(context:ProjectContext, apiRoot:String, sourceRoots:Array<String>):Array<String> {
+	static function laneArguments(context:ProjectContext, apiRoot:String, projectRoot:String, sourceRoots:Array<String>):Array<String> {
 		final arguments = ["-cp", apiRoot];
 		for (sourceRoot in sourceRoots) {
 			arguments.push("-cp");
@@ -422,6 +422,8 @@ class PluginEditorBuild {
 			"-D",
 			"wordpress-hx-source-roots=" + sourceRoots.join(","),
 			"-D",
+			"wordpress-hx-project-root=" + projectRoot,
+			"-D",
 			"wordpress-hx-asset-roots=" + context.bootstrap.assetRoots.join(","),
 			// The markup package is server code: this compile sees it as stubs.
 			"--macro",
@@ -431,7 +433,9 @@ class PluginEditorBuild {
 			"wordpresshx.WordPress.retypeProjectSources()",
 			// The typing compile sees the editor package as stubs, and no `#if js` code, so both are checked here.
 			"--macro",
-			"wordpresshx.WordPress.requireNullSafety()"
+			"wordpresshx.WordPress.requireNullSafety()",
+			"--macro",
+			"wordpresshx._internal.TypeScriptFiles.check()"
 		]);
 	}
 
@@ -447,7 +451,7 @@ class PluginEditorBuild {
 	public static function ideArguments(context:ProjectContext, apiRoot:String, output:String):Array<String> {
 		final sdk = sdkRoot();
 		return IdeConfiguration.resolveLibraries(haxeShim(), Path.join(sdk, "packages/gutenberg"), sdkArguments(sdk))
-			.concat(laneArguments(context, apiRoot, context.bootstrap.sourceRoots))
+			.concat(laneArguments(context, apiRoot, ".", context.bootstrap.sourceRoots))
 			.concat(["--no-output", "-js", output]);
 	}
 
@@ -462,7 +466,7 @@ class PluginEditorBuild {
 				Path.resolve(context.bootstrap.root, root)
 		];
 		final arguments = connect.concat(sdkArguments(sdk))
-			.concat(laneArguments(context, apiRoot, sourceRoots))
+			.concat(laneArguments(context, apiRoot, context.bootstrap.root, sourceRoots))
 			.concat(defines)
 			.concat(["-js", tsxEntry]);
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(haxe, arguments, {
@@ -685,7 +689,7 @@ class PluginEditorBuild {
 		final tsxRoot = Path.join(compilation.root, part.directory, "tsx");
 		final bundleRoot = Path.join(compilation.root, part.directory, "bundle");
 		Fs.writeFileSync(Path.join(tsxRoot, "package.json"), Fs.readFileSync(Path.join(tooling, "package.json")));
-		Fs.symlinkSync(Path.join(tooling, "node_modules"), Path.join(tsxRoot, "node_modules"), "dir");
+		final typeScript = ProjectTypeScript.copy(context, tsxRoot);
 		final environment = bundlerEnvironment(Path.join(compilation.root, part.directory), tsxRoot);
 		final session = compilation.session;
 		final inputList = Path.join(compilation.root, part.directory, "bundle-inputs.json");
@@ -699,6 +703,11 @@ class PluginEditorBuild {
 			}
 			environment.set(INPUT_LIST_VARIABLE, inputList);
 		}
+		final paths = editorPaths(context, sdk, compilation.root);
+		if (typeScript) {
+			ProjectTypeScript.check(context, tooling, tsxRoot, part.entry + ".tsx", compilation.entryPath, paths);
+		}
+		Fs.symlinkSync(Path.join(tooling, "node_modules"), Path.join(tsxRoot, "node_modules"), "dir");
 		final startedAt = Date.now().getTime();
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(NodeGlobals.process().execPath, [
 			wpScripts,
@@ -716,7 +725,6 @@ class PluginEditorBuild {
 			stdio: ["ignore", "pipe", "pipe"]
 		});
 		if (result.error != null || result.status != 0) {
-			final paths = editorPaths(context, sdk, compilation.root);
 			final transcript = CompilerOutput.transcript(context, StringTools.trim(Std.string(result.stdout) + "\n" + Std.string(result.stderr)));
 			throw new CliFailure("WPHX3503", "the official WordPress editor bundle failed: " + transcript, 6, "asset-build", compilation.entryPath,
 				["Rerun wphx build; report the transcript if the generated TSX does not bundle."], null, null, paths);
@@ -1092,10 +1100,10 @@ class PluginEditorBuild {
 
 	/**
 		The script handles an editor bundle may depend on: the base catalog's
-		packages and its JSX runtime, and every handle that a catalog maps a
+		packages and its JSX runtime, React itself, and every handle that a catalog maps a
 		WordPress package request to (its `mappings`). The mappings are
 		written by hand; the profile checks only that each handle exists in
-		WordPress 7.0. For wp70-release these are react-jsx-runtime,
+		WordPress 7.0. For wp70-release these are react, react-jsx-runtime,
 		wp-block-editor, wp-blocks, wp-components, wp-data, wp-editor,
 		wp-element, wp-i18n, wp-plugins and wp-server-side-render, all
 		registered by WordPress 7.0.
@@ -1113,6 +1121,8 @@ class PluginEditorBuild {
 					}
 					// The base catalog admits the automatic JSX runtime's handle separately from packages.
 					admit(document.object("react", "WPHX3500").string("wordpressHandle", "WPHX3500"));
+					// WordPress's one copy of React, which wp-element uses too: a component in a .tsx file imports it by this name.
+					admit("react");
 				} else {
 					for (entry in document.array("mappings", "WPHX3500")) {
 						admit(JsonReader.from(entry, catalog + " mapping", "WPHX3500").string("handle", "WPHX3500"));

@@ -243,6 +243,11 @@ function normalizeEntryNames(entry) {
   return normalized;
 }
 
+// The project's own TypeScript files, which wphx copies below this folder of
+// the bundled one by their paths from the project root (ProjectTypeScript.hx).
+// An import such as "src/typed/news/editor/StarRating.tsx" is looked up there.
+const projectSources = path.join(process.cwd(), "project-sources");
+
 function enableExternalizedReport(configuration, inputList) {
   const plugins = configuration.plugins || [];
   const matches = plugins.filter(
@@ -259,6 +264,9 @@ function enableExternalizedReport(configuration, inputList) {
     ...configuration,
     devtool: "hidden-source-map",
     entry: normalizeEntryNames(configuration.entry),
+    ...(require("node:fs").existsSync(projectSources)
+      ? { resolve: { ...configuration.resolve, modules: [projectSources, "node_modules"] } }
+      : {}),
     module: {
       ...configuration.module,
       rules: (configuration.module?.rules || []).map((rule) =>
