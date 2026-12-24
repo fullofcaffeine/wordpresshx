@@ -177,6 +177,11 @@ All notable project changes will be recorded here once versioning policy is acce
   plugin's private PHP reached 512 MB of memory. It happened in a first build
   of a small plugin with a post type, while the WordPress stubs were not in
   the cache. The limit is now 768 MB, as for the public PHP.
+- **Breaking:** a value that can be null, in a text, is a compile error in the source roots of a
+  project: `"On " + value`, `text += value`, `'On $value'`. Before, the text held the word
+  `null`: `Posts.storedContent(task) + "<p>Done.</p>"` stored `null<p>Done.</p>` in a post that
+  the user may not edit. Say what to write then, `"On " + (value ?? "")`, or test the value
+  first. `@:nullSafety(Off)` turns this off too.
 
 ### Release status
 

@@ -29,6 +29,12 @@ class CompilerOutput {
 
 	static inline final NULL_FIX = "This value can be null. Test it first, such as `if (value == null) return ...;`, or say what to use then: `value ?? other`.";
 
+	/** The end of the error of a value in a text that can be null: `NullInText` passes a copy of the value to this function. */
+	static inline final NULL_IN_TEXT = "of function \"addToText\".";
+
+	static inline final NULL_IN_TEXT_FIX = "This value can be null, and the text would then hold the word `null`. Say what to write then, "
+		+ "such as `\"On \" + (value ?? \"\")` or `'On ${value ?? \"\"}'`, or test it first, such as `if (value == null) return ...;`.";
+
 	static inline final NULL_CONTENT_FIX = "`Posts.renderedContent` is null for a post that this visitor may not see, such as one with a password. "
 		+ "Write `Posts.renderedContent(post) ?? Posts.noContent()` to show the post without its content, or leave the post out.";
 
@@ -122,6 +128,9 @@ class CompilerOutput {
 		test, and the message alone does not say what to write instead.
 	**/
 	static function nullFix(message:String):String {
+		if (StringTools.endsWith(message, NULL_IN_TEXT)) {
+			return NULL_IN_TEXT_FIX;
+		}
 		if (StringTools.startsWith(message, "Cannot concatenate two nullable values")) {
 			return "Both values can be null. When a test before this line leaves out both, Haxe does not follow it here: "
 				+ "write a text with the two in it, such as `'$first$second'`. Otherwise say what to use for each: `(first ?? \"\") + (second ?? \"\")`.";

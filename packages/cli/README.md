@@ -4763,6 +4763,21 @@ src/recipe/box/Items.hx:11:10: wphx WPHX2002 [haxe-typing-and-plan]: Null safety
   fix: The value before the dot can be null, as `Posts.find` gives for a post that is not there. Test it first, such as `if (value == null) return ...;`, or say what to use then: `value?.field ?? other`.
 ```
 
+The same holds for a value that goes into a text, with `+`, `+=` or `'$value'`. Haxe itself
+would write the word `null` there:
+
+```haxe
+"On " + form.when                // an error: form.when can be null
+"On " + (form.when ?? "no date") // the parentheses are needed: + comes before ??
+'On ${form.when ?? "no date"}'
+```
+
+`wphx` adds this rule to Haxe's check, which has none for it. It follows the same tests for null, and
+its error reads `Cannot pass nullable value to not-nullable argument "value" of function "addToText"`:
+to get Haxe's answer, `wphx` gives it a copy of the function in which the value is passed to
+such a function. The copy is in no build. A few values, such as a `Null<Int>` after
+`+=`, get a second error from Haxe itself at the same place.
+
 ```haxe
 final recipe = Posts.find(Recipe, id);
 if (recipe == null) {
@@ -4813,9 +4828,12 @@ null in it, also one that you did not think of, so keep it to one small function
 **Nulls without an error.** Some nulls pass the check, and then the block is empty and
 the adapter reports it when `WP_DEBUG` is on, or the null goes into a text:
 
-- **A null in a text.** `"text" + value` and `'$value'` write the word `null`:
-  `Posts.storedContent(task) + "<p>Done.</p>"` writes `null<p>Done.</p>` into the post when the
-  user may not edit it. Test the value first.
+- **A text made by a function.** `Std.string(value)`, `names.join(", ")`, `buffer.add(value)` and
+  `trace(value)` write the word `null` for a null.
+- **A text of several hundred parts** in one expression, or a function with a chain of some two hundred `else if`: this
+  is too deep for the check of texts, which leaves the function out. Haxe's own check still reads it.
+- **A text in the markup package.** Only the initial values of its fields are checked: the
+  functions there compile apart, with checks of their own.
 - An item after the end of an array, such as `posts[9]`.
 - `Sys.getEnv("NAME")` and `haxe.Json.parse(text)`, whose types do not say `Null`, and a
   value from PHP through an extern of your own that does not say it.
@@ -7830,7 +7848,8 @@ return switch Posts.create(Post, {
   another post ([more](#the-date-of-a-post-postdate)). A text is `YYYY-MM-DDTHH:MM`,
   as a browser's `datetime-local` field sends it; any other text is
   `Refused(InvalidDate)`, also a date without a time, one with an offset (`+02:00`) and
-  an empty text. A null text gives a null date, which leaves the date
+  an empty text. A text that can be null is a compile error, so say what null
+  means: `form.when == null ? null : PostDate.site(form.when)`, where a null date leaves the date
   of the post as it is. A browser sends an empty text for a field that the user left empty
   or cleared, and only your code knows which it means: write
   `form.when == "" ? null : PostDate.site(form.when)` where empty is "no change". WordPress sets
