@@ -93,6 +93,27 @@ class PluginRestClient {
 		];
 	}
 
+	/**
+		The routes for the editor compiles (`-D wordpress-hx-editor-routes`),
+		where `Rest.use` and `Rest.call` name a route by its handler: a line
+		for each with the handler, a tab and the route's name.
+	**/
+	public static function handlers(plan:PluginPlan):String {
+		return [
+			for (entry in clientRoutes(plan.routes))
+				entry.route.handler.className
+				+ "."
+				+ entry.route.handler.methodName
+				+ "\t"
+				+ entry.name
+				+ "\n"].join("");
+	}
+
+	/** The module that sends the requests of `Rest.use` and `Rest.call`: the client above, through WordPress's apiFetch. */
+	public static function editorModule(plan:PluginPlan):String {
+		return table(clientRoutes(plan.routes)) + asset("wordpresshx-rest-client") + asset("wordpresshx-rest-editor");
+	}
+
 	static function clientRoutes(routes:Array<PluginRoute>):Array<ClientRoute> {
 		return [
 			for (route in routes) {

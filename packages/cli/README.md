@@ -2000,6 +2000,11 @@ own names; the error message fills it in.
 | <a id="wphx7241"></a>`WPHX7241` | `Capability.custom` names a role or a user level, not a capability. | Write `{capability}`. |
 | <a id="wphx7242"></a>`WPHX7242` | `Capability.custom` names a capability that is one letter or swap away from one of WordPress's own. | If you mean WordPress's, write `{capability}`; if it is a capability of your own, give it a more distinct name, such as `{example}`. |
 | <a id="wphx7243"></a>`WPHX7243` | Two routes with the same method differ only in the patterns of their path values, so the REST client would have one name for both. | Rename a value of `{path}` and its handler parameter in one of the two routes. |
+| <a id="wphx7244"></a>`WPHX7244` | `Rest.use` or `Rest.call` is in server code, but only the editor package sends requests. | Call `{handler}` itself, or move this code into the editor package. |
+| <a id="wphx7245"></a>`WPHX7245` | `Rest.use` or `Rest.call` names a method that serves no route of the plugin. | Add a route for `{handler}` to `routes` of `WordPress.plugin`, or name the handler of a route. |
+| <a id="wphx7246"></a>`WPHX7246` | `Rest.use` or `Rest.call` names a handler that serves more than one route. | Give the route that this code calls a handler of its own, which may call `{handler}`. |
+| <a id="wphx7247"></a>`WPHX7247` | `Rest.use` or `Rest.call` gives a value that the route does not take. | Rename `{value}` to {choice}, or remove it. |
+| <a id="wphx7248"></a>`WPHX7248` | `Rest.use` or `Rest.call` gives a value to a route that takes none. | Remove `{value}`, or give the handler a parameter for it. |
 | <a id="wphx7301"></a>`WPHX7301` | A settings class is listed twice in `settings`. | Remove this `{entry}` entry. |
 | <a id="wphx7302"></a>`WPHX7302` | A settings class after the first is named only `Settings`, so its page slug adds nothing to the plugin slug. | Rename `{class}` after what its page holds, such as `AdvancedSettings` for the page slug `{slug}`. |
 | <a id="wphx7303"></a>`WPHX7303` | A settings class's name gives a page slug with a character other than a lowercase letter, a digit or a hyphen. | Rename `{class}` to `{name}`. |
@@ -3432,6 +3437,76 @@ builds, and runs the client against hand-written answers.
 `scripts/examples/test-first-vertical.py` calls the routes of two plugins with
 it in WordPress 7.0, as a visitor and as a logged-in administrator.
 
+### Calling the routes from the block editor
+
+Haxe code of the editor package calls a route by the method that serves it.
+`Rest.use` reads, in an edit view, a sidebar or another component:
+
+```haxe
+import wordpresshx.WordPress.Rest;
+
+public static function edit(props:EditProps<RecipeLink>):BrowserNode {
+	return <div {...BlockProps.edit({})}>
+		{switch Rest.use(Recipes.find, {id: props.attributes.id}) {
+			case Loading: <p>Loading</p>;
+			case Failed(error): <p>{error.message}</p>;
+			case Loaded(null): <p>There is no such recipe.</p>;
+			case Loaded(recipe): <p>{recipe.title}</p>;
+		}}
+	</div>;
+}
+```
+
+`Rest.call` sends one request, from an event handler:
+
+```haxe
+final rename = () -> Rest.call(Recipes.rename, {id: id, title: title.value})
+	.then(recipe -> notice.set('Saved ${recipe.title}'), error -> notice.set(error.message));
+```
+
+The path, the method, the values and the answer's type all come from the
+route's declaration and its handler, so there is nothing to keep in step. The
+second argument is one record of the path values and the fields of `query` and
+`body`; leave it out when the handler needs none. A field that is optional
+there, or has a `@:default`, may be left out. A value of another type, a
+missing or unknown one, a wrong use of the answer, a state that the `switch`
+leaves out, and a `then` without its second function are compile errors.
+
+**`Rest.use` is a React hook.** Call it at the top of a component, not in a
+condition, a loop or a callback. It sends the request when the component first
+shows and again when a value changes, not at each render. The state is
+`Loading` until the answer for the present values comes: a late answer for
+earlier values, or for a component that is gone, is dropped. `Loaded(null)` is
+the route's own 404, which only a handler that returns `Null<Record>` has. The
+hook sends a request for every value, also for an `id` of 0 before the user
+has chosen one; the route then answers 404.
+
+**`Rest.call` is for writes**, and for a read that an event starts. It drops
+nothing: after two quick clicks both answers arrive, so disable the button
+while a write runs. After a write, show the record that it answers;
+`Rest.use` does not ask again by itself.
+
+**Errors.** `error.message` is a text to show. `error.kind` is `WordPress` (with
+WordPress's `status` and `code`), `Answer` or `Network`, as in the table of the
+TypeScript client, or `Value`: a path value is empty, `.` or `..`, or holds a
+slash that the route does not take, and nothing was sent.
+
+**What the script holds.** Naming the handler brings none of its code into the
+script, only the paths and types of the plugin's routes. The rules are those
+of the TypeScript client, by the same code (`assets/rest-client.js`), with
+WordPress's `apiFetch` to send: it knows the REST root, sends the user's nonce
+and renews an expired one. The script then also depends on `wp-api-fetch`. A
+plugin that uses neither function gets the same bytes as before.
+
+A handler of two routes cannot be named (`WPHX7246`), because the two may differ
+in their method and permission: give one route a method of its own that calls
+the other. Server code calls the handler itself (`WPHX7244`).
+
+`scripts/examples/test-rest-calls.py` compiles the block of
+`packages/cli/test/rest-calls`, and a mistake of each kind in it.
+`scripts/examples/test-editor-examples.py` uses the block in WordPress 7.0's
+editor.
+
 ## Blocks and editor assets
 
 A plugin declares its Gutenberg blocks in `WordPress.plugin`, beside its
@@ -3585,7 +3660,8 @@ catalog admits, or a private one, fails as `WPX3207` at the tag.
 The bundle may depend only on the script handles these catalogs admit: the
 base catalog's packages and JSX runtime, React, and every handle a catalog
 maps a WordPress package to. For `wp70-release` these are `react`, `react-jsx-runtime`,
-`wp-block-editor`, `wp-blocks`, `wp-components`, `wp-data`, `wp-editor`,
+`wp-api-fetch` (for `Rest.use` and `Rest.call`), `wp-block-editor`,
+`wp-blocks`, `wp-components`, `wp-data`, `wp-editor`,
 `wp-element`, `wp-i18n`, `wp-plugins` and `wp-server-side-render` (for
 `ServerPreview`); any other fails as `WPHX3504`.
 

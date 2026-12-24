@@ -1175,6 +1175,13 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         'the path, the permission and the handler as three arguments, such as `Rest.get("/todos/{id}", Public, '
         'NegativeTodos.show)`.',
     ),
+    # Only the editor package sends requests to the plugin's own routes.
+    "RestCallInServerCode": (
+        11,
+        "Rest.call(NegativeTodos.show, {id: 1})",
+        "WPHX7244: `Rest.call` is in code that runs on the server, where `negative.NegativeTodos.show` can be called "
+        "without a request. Fix: Call `negative.NegativeTodos.show` itself, or move this code into the editor package.",
+    ),
     "RouteParameterType": (
         7,
         "show",

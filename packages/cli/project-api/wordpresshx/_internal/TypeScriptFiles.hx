@@ -110,10 +110,11 @@ final class TypeScriptFiles {
 		return directory + "/" + (close == null ? ~/[^A-Za-z0-9_-]/g.replace(name, "") + ".tsx" : beside[names.indexOf(close)]);
 	}
 
-	/** `path` from the project root, which the editor compile names by its absolute path and an editor's configuration as `.`. */
+	/** `path` from the project root, which the editor compile names by its absolute path and an editor's configuration as `.`. A build names the SDK's own files relative to the SDK, where it runs. */
 	static function fromRoot(path:String, root:String):String {
 		final prefix = WordPress.portablePath(root) + "/";
-		return StringTools.startsWith(path, prefix) ? path.substr(prefix.length) : path;
+		return StringTools.startsWith(path,
+			prefix) ? path.substr(prefix.length) : Path.isAbsolute(root) ? WordPress.portablePath(FileSystem.absolutePath(path)) : path;
 	}
 }
 #end

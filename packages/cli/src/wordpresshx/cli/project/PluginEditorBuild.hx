@@ -145,6 +145,9 @@ class PluginEditorBuild {
 
 	public static inline final VIEW_ASSET = "view/view.asset.php";
 
+	/** The routes' client, which `wordpress.hx.gutenberg.rest.RouteCalls` imports; Genes writes that folder only for a script that calls a route. */
+	static inline final REST_MODULE = "wordpress/hx/gutenberg/rest/rest-client.js";
+
 	/** A block's stylesheet, beside its `block.json`, which names it as `file:./style.css`. */
 	public static inline final BLOCK_STYLE = "style.css";
 
@@ -295,7 +298,7 @@ class PluginEditorBuild {
 				final metadataRoot = Path.join(scriptRoot, "metadata");
 				final planPath = Path.join(scriptRoot, "static-block-plan.json");
 				Fs.mkdirSync(metadataRoot, 0x1c0);
-				compilePart(context, sdk, haxe, connect, root, apiRoot, BLOCK_SCRIPT, entry, [
+				compilePart(context, plan, sdk, haxe, connect, root, apiRoot, BLOCK_SCRIPT, entry, [
 					"-D",
 					"wordpress_hx_block_editor_script=" + EDITOR_SCRIPT,
 					"-D",
@@ -308,7 +311,7 @@ class PluginEditorBuild {
 			if (plan.editor.length > 0) {
 				final scriptRoot = newScriptRoot(root, EXTENSIONS);
 				final editorPlanPath = Path.join(scriptRoot, "editor-plan.txt");
-				compilePart(context, sdk, haxe, connect, root, apiRoot, EXTENSIONS, entry, [
+				compilePart(context, plan, sdk, haxe, connect, root, apiRoot, EXTENSIONS, entry, [
 					"-D",
 					"wordpress-hx-editor-extensions",
 					"-D",
@@ -320,7 +323,7 @@ class PluginEditorBuild {
 			if (viewScript) {
 				final scriptRoot = newScriptRoot(root, VIEW);
 				final viewPlanPath = Path.join(scriptRoot, "view-plan.txt");
-				compilePart(context, sdk, haxe, connect, root, apiRoot, VIEW, entry, [
+				compilePart(context, plan, sdk, haxe, connect, root, apiRoot, VIEW, entry, [
 					"-D",
 					"wordpress-hx-block-views",
 					"-D",
@@ -456,11 +459,13 @@ class PluginEditorBuild {
 	}
 
 	/** One Genes compile of the editor entry for one script, with that script's defines. */
-	static function compilePart(context:ProjectContext, sdk:String, haxe:String, connect:Array<String>, root:String, apiRoot:String, part:PluginEditorScript,
-			entry:Null<String>, defines:Array<String>):Void {
+	static function compilePart(context:ProjectContext, plan:PluginPlan, sdk:String, haxe:String, connect:Array<String>, root:String, apiRoot:String,
+			part:PluginEditorScript, entry:Null<String>, defines:Array<String>):Void {
 		final tsxRoot = Path.join(root, part.directory, "tsx");
 		Fs.mkdirSync(tsxRoot, 0x1c0);
 		final tsxEntry = Path.join(tsxRoot, part.entry + ".tsx");
+		final routes = Path.join(root, "editor-routes.txt");
+		CompileServerSession.writeIfChanged(routes, Buffer.from(PluginRestClient.handlers(plan), "utf8"));
 		final sourceRoots = [
 			for (root in context.bootstrap.sourceRoots)
 				Path.resolve(context.bootstrap.root, root)
@@ -468,7 +473,7 @@ class PluginEditorBuild {
 		final arguments = connect.concat(sdkArguments(sdk))
 			.concat(laneArguments(context, apiRoot, context.bootstrap.root, sourceRoots))
 			.concat(defines)
-			.concat(["-js", tsxEntry]);
+			.concat(["-D", "wordpress-hx-editor-routes=" + routes, "-js", tsxEntry]);
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(haxe, arguments, {
 			cwd: Path.join(sdk, "packages/gutenberg"),
 			encoding: "utf8",
@@ -502,6 +507,10 @@ class PluginEditorBuild {
 			throw new CliFailure("WPHX2002", "the editor compile wrote no " + part.entry + ".tsx", 6, "haxe-typing-and-plan", entry, [
 				"Rerun the command; wphx dev compiles directly when its compile server has stopped."
 			]);
+		}
+		final restModule = Path.join(tsxRoot, REST_MODULE);
+		if (Fs.existsSync(Path.dirname(restModule))) {
+			Fs.writeFileSync(restModule, PluginRestClient.editorModule(plan));
 		}
 	}
 
@@ -1109,7 +1118,7 @@ class PluginEditorBuild {
 		WordPress package request to (its `mappings`). The mappings are
 		written by hand; the profile checks only that each handle exists in
 		WordPress 7.0. For wp70-release these are react, react-jsx-runtime,
-		wp-block-editor, wp-blocks, wp-components, wp-data, wp-editor,
+		wp-api-fetch, wp-block-editor, wp-blocks, wp-components, wp-data, wp-editor,
 		wp-element, wp-i18n, wp-plugins and wp-server-side-render, all
 		registered by WordPress 7.0.
 	**/
@@ -1128,6 +1137,8 @@ class PluginEditorBuild {
 					admit(document.object("react", "WPHX3500").string("wordpressHandle", "WPHX3500"));
 					// WordPress's one copy of React, which wp-element uses too: a component in a .tsx file imports it by this name.
 					admit("react");
+					// The transport of Rest.use and Rest.call (assets/rest-editor.js).
+					admit("wp-api-fetch");
 				} else {
 					for (entry in document.array("mappings", "WPHX3500")) {
 						admit(JsonReader.from(entry, catalog + " mapping", "WPHX3500").string("handle", "WPHX3500"));

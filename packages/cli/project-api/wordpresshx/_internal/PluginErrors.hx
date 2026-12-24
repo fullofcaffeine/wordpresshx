@@ -514,6 +514,21 @@ final class PluginErrors {
 		"Two routes with the same method differ only in the patterns of their path values, so the REST client would have one name for both",
 		"Rename a value of `{path}` and its handler parameter in one of the two routes");
 
+	public static final RestCallOnServer = entry1("WPHX7244", "`Rest.use` or `Rest.call` is in server code, but only the editor package sends requests",
+		"Call `{handler}` itself, or move this code into the editor package");
+
+	public static final RestCallNoRoute = entry1("WPHX7245", "`Rest.use` or `Rest.call` names a method that serves no route of the plugin",
+		"Add a route for `{handler}` to `routes` of `WordPress.plugin`, or name the handler of a route");
+
+	public static final RestCallManyRoutes = entry1("WPHX7246", "`Rest.use` or `Rest.call` names a handler that serves more than one route",
+		"Give the route that this code calls a handler of its own, which may call `{handler}`");
+
+	public static final RestCallUnknownValue = entry2("WPHX7247", "`Rest.use` or `Rest.call` gives a value that the route does not take",
+		"Rename `{value}` to {choice}, or remove it");
+
+	public static final RestCallNoValues = entry1("WPHX7248", "`Rest.use` or `Rest.call` gives a value to a route that takes none",
+		"Remove `{value}`, or give the handler a parameter for it");
+
 	// WPHX73nn: settings pages.
 	public static final SettingsClassListedTwice = entry1("WPHX7301", "A settings class is listed twice in `settings`", "Remove this `{entry}` entry");
 

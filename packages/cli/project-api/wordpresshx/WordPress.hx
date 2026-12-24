@@ -20,6 +20,7 @@ import wordpresshx._internal.FireMacros;
 import wordpresshx._internal.NullCopies;
 import wordpresshx._internal.PluginError;
 import wordpresshx._internal.PluginErrors;
+import wordpresshx._internal.RestCallMacros;
 import wordpresshx.plan.PhpTargetRules;
 import wordpresshx.plan.PluginPlan;
 import wordpresshx.plan.PluginPlanCodec;
@@ -1206,6 +1207,53 @@ final class Rest {
 	**/
 	public static macro function delete(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>):ExprOf<RestRoute> {
 		return WordPress.collectRoute(RouteDelete, path, permission, handler);
+	}
+
+	/**
+		In an edit view, a sidebar or another component of the editor package:
+		the state of a request to the plugin's own route, named by the
+		handler that serves it. It is a React hook, so call it at the top of
+		the component, not in a condition, a loop or a callback.
+
+		```haxe
+		return switch Rest.use(Recipes.find, {id: attributes.id}) {
+			case Loading: <p>Loading</p>;
+			case Failed(error): <p>{error.message}</p>;
+			case Loaded(null): <p>There is no such recipe.</p>;
+			case Loaded(recipe): <p>{recipe.title}</p>;
+		}
+		```
+
+		`params` holds the path values and the fields of the handler's
+		`query` and `body` in one record. A field that is optional there, or
+		has a `@:default`, may be left out. The answer has the type that the
+		handler returns; null is the 404 of a handler that returns `Null`.
+
+		The request is sent again when a value changes, and only then. The
+		state is `Loading` until the answer for the new values comes: a late
+		answer for earlier ones, or for a view that is gone, is dropped.
+
+		Use it for reading. For a write, or anything that an event starts,
+		use `call`.
+	**/
+	public static macro function use(?handler:ExprOf<haxe.Constraints.Function>, ?params:Expr):Expr {
+		return RestCallMacros.request("use", handler, params);
+	}
+
+	/**
+		In an event handler of the editor package: one request to the
+		plugin's own route, such as a write, with the types of `use`.
+
+		```haxe
+		Rest.call(Recipes.rename, {id: 7, title: title}).then(recipe -> saved.set(recipe.title), error -> failed.set(error.message))
+		```
+
+		It sends one request each time it runs, so do not call it while a
+		component renders. The request carries the logged-in user's nonce,
+		and the route's permission decides.
+	**/
+	public static macro function call(?handler:ExprOf<haxe.Constraints.Function>, ?params:Expr):Expr {
+		return RestCallMacros.request("call", handler, params);
 	}
 }
 
