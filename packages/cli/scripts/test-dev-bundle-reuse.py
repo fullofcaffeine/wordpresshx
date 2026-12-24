@@ -3,10 +3,13 @@
 
 Run it after `npm --prefix packages/cli run build`:
 
-    python3 packages/cli/scripts/test-dev-bundle-reuse.py [<wphx executable>]
+    python3 packages/cli/scripts/test-dev-bundle-reuse.py [--part 1|2] [<wphx executable>]
 
-The default executable is packages/cli/build/wphx.js, run with node. CI runs
-this script in the dev-bundle lane of the haxe job.
+The default executable is packages/cli/build/wphx.js, run with node. The steps
+below are in two parts, each with a wphx dev session, project and bundler of
+its own: part 1 has steps 1 to 14, part 2 the others. Without --part both run,
+one after the other. In CI each part has a lane of the haxe job, dev-bundle-1
+and dev-bundle-2: one session for all steps took up to nine minutes.
 
 `wphx dev` does not run webpack again when everything the last bundle was
 made of has the same content (LastEditorBundles.hx). The test runs `wphx dev
@@ -14,7 +17,7 @@ made of has the same content (LastEditorBundles.hx). The test runs `wphx dev
 a time. For each step the test says by hand whether webpack must run, and
 reads what wphx dev did from the reason of the asset-build stage, and where
 the input changes the script it requires another script. Steps 1, 3, 4, 7, 8,
-9, 12, 22 and 32 also build the same source with a cold `wphx build`, which
+9, 12, 14, 22 and 32 also build the same source with a cold `wphx build`, which
 knows no last bundle, and require the same plugin folder and ZIP (`diff -r`,
 `cmp`; test-warm-editor.py lists what the comparison leaves out). Each cold
 build takes 13 seconds in CI, so the steps between them have none: what they
@@ -41,6 +44,9 @@ The steps, in order; "bundles" means that webpack must run:
     it: webpack fails, and wphx dev keeps its plugin, as the cold build fails.
     13. its fix: bundles, as the file was written again. 14. a new file that webpack
     takes instead of it: bundles.
+
+Part 2 starts with the view and the two JavaScript files as step 14 left them.
+
 15. to 17. another byte in the bundler's package-lock.json, in npm's record of
 the installed packages, and in package.json: each bundles, and the bytes
 stay the same.
@@ -77,6 +83,7 @@ After Ctrl-C no compile server may be left (Session.stop checks it).
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import shutil
@@ -91,6 +98,7 @@ warm_editor = import_module("test-warm-editor")
 
 REPOSITORY = warm_editor.REPOSITORY
 TOOLING = Path("packages/gutenberg/build-tooling")
+PARTS = (1, 2)
 SCRIPT = Path("build/wordpress") / warm_editor.DEV_SLUG / "editor/editor.js"
 
 CARD_STYLE = """			Blocks.dynamicBlock(LatestRecipes, {
@@ -206,15 +214,14 @@ class BundleChecks(warm_editor.DevChecks):
         else:
             print(f"✓ {name}", flush=True)
 
-    def run_steps(self, tooling: Path, outside: Path) -> None:
+    def run_steps(self, part: int, tooling: Path, outside: Path) -> None:
+        """The steps of one part, in one session of wphx dev. Each step stands in one branch below, so it runs in one part."""
         source = self.dev / "src/recipe/cards"
         view = source / "editor/LatestRecipesEditor.hx"
         assets = self.dev / "assets"
         outside.mkdir()
         helper = outside / "label.js"
         during = outside.with_name("during.js")
-        helper.write_text('export const label = () => "outside 1";\n', encoding="utf-8")
-        session = self.warm_server.Session(self.wphx, self.dev, self.environment)
         saves = 0
 
         def with_save(change):
@@ -241,118 +248,134 @@ class BundleChecks(warm_editor.DevChecks):
         def append(relative: str, text: str):
             return with_save(lambda: rewrite(tooling / relative, (tooling / relative).read_text(encoding="utf-8") + text))
 
+        if part == 1:
+            helper.write_text('export const label = () => "outside 1";\n', encoding="utf-8")
+        else:
+            helper.write_text('export const label = () => "outside 2";\n', encoding="utf-8")
+            (outside / "label.jsx").write_text('export const label = () => "outside 3";\n', encoding="utf-8")
+            use_helper()
+        session = self.warm_server.Session(self.wphx, self.dev, self.environment)
         try:
             session.wait_for(lambda value: value.get("event") == "watch-ready", 0)
-            self.save(session, "a constant in server code", lambda: edit(source / "Kitchen.hx", "FOOTER_LENGTH = 60;", "FOOTER_LENGTH = 61;"), False, cold=True)
-            self.save(session, "a text in a block view", lambda: edit(view, "Show one more", "Show another"), True, script_changes=True)
-            self.save(session, "the text back as it was", lambda: edit(view, "Show another", "Show one more"), True, script_changes=True, cold=True)
-            self.save(session, "a default in a class that PHP and the view share",
-                      lambda: edit(source / "LatestRecipes.hx", "count = 3;", "count = 4;"), True, cold=True)
-            self.save(session, "an asset added", with_save(lambda: None), False)
-            self.save(session, "a stylesheet for a block", add_style, False)
-            self.save(session, "another content of the stylesheet",
-                      lambda: self.warm_server.write(assets / "latest.css", ".latest { color: blue; }\n"), False, cold=True)
-            self.save(session, "a type error in a view, after a reused bundle",
-                      lambda: edit(view, "{count: attributes.count + 1}", "{count: attributes.counted + 1}"), False, fails="WPHX2002", cold=True)
-            self.save(session, "its fix", lambda: edit(view, "{count: attributes.counted + 1}", "{count: attributes.count + 1}"), False, cold=True)
-            self.save(session, "a view that uses a JavaScript file outside the generated code", use_helper, True, script_changes=True)
-            self.save(session, "another content of that file", with_save(lambda: edit(helper, "outside 1", "outside 2")), True, script_changes=True)
-            self.save(session, "a syntax error in that file", with_save(lambda: edit(helper, "() =>", "() =")), True,
-                      fails="WPHX3503", same_message=False, cold=True)
-            self.save(session, "its fix", with_save(lambda: edit(helper, "() =", "() =>")), True)
-            self.save(session, "a new file that webpack takes instead of it",
-                      with_save(lambda: (outside / "label.jsx").write_text(helper.read_text(encoding="utf-8").replace("outside 2", "outside 3"), encoding="utf-8")),
-                      True, script_changes=True)
-            for relative in ("package-lock.json", "node_modules/.package-lock.json", "package.json"):
-                self.save(session, f"another byte in the bundler's {relative}", append(relative, "\n"), True, script_changes=False)
-            self.save(session, "another setting in webpack.config.cjs",
-                      append("webpack.config.cjs", "\nmodule.exports.output = { ...module.exports.output, iife: false };\n"), True, script_changes=True)
-            dependency = tooling / "node_modules/@wordpress/scripts/config/webpack.config.js"
-            self.save(session, "another line in a package that the bundler loads",
-                      with_save(lambda: edit(dependency, "passes: 2,", "passes: 2, sequences: false,")), True, script_changes=True)
-            self.save(session, "another line in Terser", append(
-                "node_modules/terser/dist/bundle.min.js",
-                "\n;{ const minify = exports.minify; exports.minify = async (...given) => {"
-                " const result = await minify(...given); result.code += '/* changed */'; return result; }; }\n",
-            ), True, script_changes=True)
-            self.save(session, "the browsers in @wordpress/scripts' .browserslistrc", with_save(
-                lambda: rewrite(tooling / "node_modules/@wordpress/scripts/config/.browserslistrc", "ie 11\n")), True, script_changes=True)
-            self.save(session, "an asset again", with_save(lambda: None), False, cold=True)
+            if part == 1:
+                self.save(session, "a constant in server code", lambda: edit(source / "Kitchen.hx", "FOOTER_LENGTH = 60;", "FOOTER_LENGTH = 61;"), False, cold=True)
+                self.save(session, "a text in a block view", lambda: edit(view, "Show one more", "Show another"), True, script_changes=True)
+                self.save(session, "the text back as it was", lambda: edit(view, "Show another", "Show one more"), True, script_changes=True, cold=True)
+                self.save(session, "a default in a class that PHP and the view share",
+                          lambda: edit(source / "LatestRecipes.hx", "count = 3;", "count = 4;"), True, cold=True)
+                self.save(session, "an asset added", with_save(lambda: None), False)
+                self.save(session, "a stylesheet for a block", add_style, False)
+                self.save(session, "another content of the stylesheet",
+                          lambda: self.warm_server.write(assets / "latest.css", ".latest { color: blue; }\n"), False, cold=True)
+                self.save(session, "a type error in a view, after a reused bundle",
+                          lambda: edit(view, "{count: attributes.count + 1}", "{count: attributes.counted + 1}"), False, fails="WPHX2002", cold=True)
+                self.save(session, "its fix", lambda: edit(view, "{count: attributes.counted + 1}", "{count: attributes.count + 1}"), False, cold=True)
+                self.save(session, "a view that uses a JavaScript file outside the generated code", use_helper, True, script_changes=True)
+                self.save(session, "another content of that file", with_save(lambda: edit(helper, "outside 1", "outside 2")), True, script_changes=True)
+                self.save(session, "a syntax error in that file", with_save(lambda: edit(helper, "() =>", "() =")), True,
+                          fails="WPHX3503", same_message=False, cold=True)
+                self.save(session, "its fix", with_save(lambda: edit(helper, "() =", "() =>")), True)
+                self.save(session, "a new file that webpack takes instead of it",
+                          with_save(lambda: (outside / "label.jsx").write_text(helper.read_text(encoding="utf-8").replace("outside 2", "outside 3"), encoding="utf-8")),
+                          True, script_changes=True, cold=True)
+            else:
+                for relative in ("package-lock.json", "node_modules/.package-lock.json", "package.json"):
+                    self.save(session, f"another byte in the bundler's {relative}", append(relative, "\n"), True, script_changes=False)
+                self.save(session, "another setting in webpack.config.cjs",
+                          append("webpack.config.cjs", "\nmodule.exports.output = { ...module.exports.output, iife: false };\n"), True, script_changes=True)
+                dependency = tooling / "node_modules/@wordpress/scripts/config/webpack.config.js"
+                self.save(session, "another line in a package that the bundler loads",
+                          with_save(lambda: edit(dependency, "passes: 2,", "passes: 2, sequences: false,")), True, script_changes=True)
+                self.save(session, "another line in Terser", append(
+                    "node_modules/terser/dist/bundle.min.js",
+                    "\n;{ const minify = exports.minify; exports.minify = async (...given) => {"
+                    " const result = await minify(...given); result.code += '/* changed */'; return result; }; }\n",
+                ), True, script_changes=True)
+                self.save(session, "the browsers in @wordpress/scripts' .browserslistrc", with_save(
+                    lambda: rewrite(tooling / "node_modules/@wordpress/scripts/config/.browserslistrc", "ie 11\n")), True, script_changes=True)
+                self.save(session, "an asset again", with_save(lambda: None), False, cold=True)
 
-            configuration = tooling / "webpack.config.cjs"
-            rewrite(configuration, configuration.read_text(encoding="utf-8") + DURING_HOOK.replace("DURING", json.dumps(str(during))))
-            self.save(session, "a file removed while the bundler runs",
-                      with_save(lambda: during.write_text(f"fs.unlinkSync({json.dumps(str(outside / 'label.jsx'))});", encoding="utf-8")), True)
-            self.save(session, "an asset, after the file was removed", with_save(lambda: None), True, script_changes=True)
-            other = outside.with_name("other")
-            other.mkdir()
-            (other / "label.js").write_text('export const label = () => "outside 4";\n', encoding="utf-8")
+                configuration = tooling / "webpack.config.cjs"
+                rewrite(configuration, configuration.read_text(encoding="utf-8") + DURING_HOOK.replace("DURING", json.dumps(str(during))))
+                self.save(session, "a file removed while the bundler runs",
+                          with_save(lambda: during.write_text(f"fs.unlinkSync({json.dumps(str(outside / 'label.jsx'))});", encoding="utf-8")), True)
+                self.save(session, "an asset, after the file was removed", with_save(lambda: None), True, script_changes=True)
+                other = outside.with_name("other")
+                other.mkdir()
+                (other / "label.js").write_text('export const label = () => "outside 4";\n', encoding="utf-8")
 
-            def exchange_folders() -> None:
-                edit(helper, "outside 2", "outside 5")  # so that the bundler runs
-                moves = [(outside, outside.with_name("gone")), (other, outside)]
-                during.write_text("".join(f"fs.renameSync({json.dumps(str(old))}, {json.dumps(str(new))});" for old, new in moves), encoding="utf-8")
+                def exchange_folders() -> None:
+                    edit(helper, "outside 2", "outside 5")  # so that the bundler runs
+                    moves = [(outside, outside.with_name("gone")), (other, outside)]
+                    during.write_text("".join(f"fs.renameSync({json.dumps(str(old))}, {json.dumps(str(new))});" for old, new in moves), encoding="utf-8")
 
-            self.save(session, "a folder exchanged while the bundler runs", with_save(exchange_folders), True)
-            self.save(session, "an asset, after the folder was exchanged", with_save(lambda: None), True, script_changes=True)
+                self.save(session, "a folder exchanged while the bundler runs", with_save(exchange_folders), True)
+                self.save(session, "an asset, after the folder was exchanged", with_save(lambda: None), True, script_changes=True)
 
-            later = time.time() + 86400
-            self.save(session, "a file that webpack reads, dated tomorrow", with_save(lambda: os.utime(helper, (later, later))), True)
-            self.save(session, "an asset, while that file has its date", with_save(lambda: None), True)
-            os.utime(helper)
+                later = time.time() + 86400
+                self.save(session, "a file that webpack reads, dated tomorrow", with_save(lambda: os.utime(helper, (later, later))), True)
+                self.save(session, "an asset, while that file has its date", with_save(lambda: None), True)
+                os.utime(helper)
 
-            loader, note = outside / "loader.js", outside / "note.txt"
-            loader.write_text(NOTE_LOADER, encoding="utf-8")
-            note.write_text("note 1", encoding="utf-8")
-            time.sleep(2)  # so that the time of these files is no reason to bundle again
-            path = json.dumps(str(outside / "label"))
-            through = json.dumps(f"!!{loader}!{helper}")
-            self.save(session, "a file through another loader", lambda: edit(view, f"@:jsRequire({path})", f"@:jsRequire({through})"), True, script_changes=True)
-            self.save(session, "another note, which that loader reads without telling webpack",
-                      with_save(lambda: note.write_text("note 2", encoding="utf-8")), True, script_changes=True)
+                loader, note = outside / "loader.js", outside / "note.txt"
+                loader.write_text(NOTE_LOADER, encoding="utf-8")
+                note.write_text("note 1", encoding="utf-8")
+                time.sleep(2)  # so that the time of these files is no reason to bundle again
+                path = json.dumps(str(outside / "label"))
+                through = json.dumps(f"!!{loader}!{helper}")
+                self.save(session, "a file through another loader", lambda: edit(view, f"@:jsRequire({path})", f"@:jsRequire({through})"), True, script_changes=True)
+                self.save(session, "another note, which that loader reads without telling webpack",
+                          with_save(lambda: note.write_text("note 2", encoding="utf-8")), True, script_changes=True)
 
-            def add_sidebar() -> None:
-                self.warm_server.write(source / "editor/Pantry.hx", warm_editor.PANTRY)
-                edit(view, f"@:jsRequire({through})", f"@:jsRequire({path})")
-                edit(source / "Site.hx", "\t\tblocks: [", warm_editor.SIDEBAR_ENTRY)
+                def add_sidebar() -> None:
+                    self.warm_server.write(source / "editor/Pantry.hx", warm_editor.PANTRY)
+                    edit(view, f"@:jsRequire({through})", f"@:jsRequire({path})")
+                    edit(source / "Site.hx", "\t\tblocks: [", warm_editor.SIDEBAR_ENTRY)
 
-            self.save(session, "a sidebar, so a second script", add_sidebar, True,
-                      reason="@wordpress/scripts bundled editor/editor.js and editor/extensions.js")
-            self.save(session, "a text in the sidebar", lambda: edit(source / "editor/Pantry.hx", "Flour and salt", "Flour and yeast"), True,
-                      reason="@wordpress/scripts bundled editor/extensions.js with their asset files; reused the last bundle of editor/editor.js", cold=True)
+                self.save(session, "a sidebar, so a second script", add_sidebar, True,
+                          reason="@wordpress/scripts bundled editor/editor.js and editor/extensions.js")
+                self.save(session, "a text in the sidebar", lambda: edit(source / "editor/Pantry.hx", "Flour and salt", "Flour and yeast"), True,
+                          reason="@wordpress/scripts bundled editor/extensions.js with their asset files; reused the last bundle of editor/editor.js", cold=True)
 
-            # webpack takes the outside .js file for a strict module, where `require` means nothing; a .cjs file is CommonJS.
-            common = outside / "common.cjs"
-            (outside / "folder").mkdir()
-            (outside / "folder/index.js").write_text('export const name = "name 1";\n', encoding="utf-8")
-            common.write_text('exports.names = () => require("./folder").name;\n', encoding="utf-8")
-            self.save(session, "an import of a folder", with_save(lambda: rewrite(
-                helper, 'import { names } from "./common.cjs";\nexport const label = () => names();\n')), True, script_changes=True)
-            self.save(session, "an asset, with that import", with_save(lambda: None), False)
+                # webpack takes the outside .js file for a strict module, where `require` means nothing; a .cjs file is CommonJS.
+                common = outside / "common.cjs"
+                (outside / "folder").mkdir()
+                (outside / "folder/index.js").write_text('export const name = "name 1";\n', encoding="utf-8")
+                common.write_text('exports.names = () => require("./folder").name;\n', encoding="utf-8")
+                self.save(session, "an import of a folder", with_save(lambda: rewrite(
+                    helper, 'import { names } from "./common.cjs";\nexport const label = () => names();\n')), True, script_changes=True)
+                self.save(session, "an asset, with that import", with_save(lambda: None), False)
 
-            above = tooling
-            while above not in outside.parents:
-                above = above.parent
-            (above / "extra-1.js").write_text("", encoding="utf-8")
-            context = f"require.context({json.dumps(str(above))}, false, /extra-\\d\\.js$/)"
-            self.save(session, "the names in a folder above the bundler", with_save(
-                lambda: rewrite(common, f"exports.names = () => {context}.keys().join();\n")), True, script_changes=True)
-            self.save(session, "another name there", with_save(
-                lambda: (above / "extra-2.js").write_text("", encoding="utf-8")), True, script_changes=True)
+                above = tooling
+                while above not in outside.parents:
+                    above = above.parent
+                (above / "extra-1.js").write_text("", encoding="utf-8")
+                context = f"require.context({json.dumps(str(above))}, false, /extra-\\d\\.js$/)"
+                self.save(session, "the names in a folder above the bundler", with_save(
+                    lambda: rewrite(common, f"exports.names = () => {context}.keys().join();\n")), True, script_changes=True)
+                self.save(session, "another name there", with_save(
+                    lambda: (above / "extra-2.js").write_text("", encoding="utf-8")), True, script_changes=True)
         finally:
             print(f"  wphx dev exited with {session.stop()}", flush=True)
 
 
 def main() -> None:
-    argument = sys.argv[1] if len(sys.argv) > 1 else str(warm_editor.PACKAGE / "build/wphx.js")
+    parser = argparse.ArgumentParser(description="Check when wphx dev uses its last editor bundle again.")
+    parser.add_argument("--part", type=int, choices=PARTS, help="run only this part of the steps")
+    parser.add_argument("wphx", nargs="?", type=Path, default=warm_editor.PACKAGE / "build/wphx.js")
+    arguments = parser.parse_args()
     temporary_parent = Path(os.environ.get("TMPDIR", "/tmp")).resolve()
-    with tempfile.TemporaryDirectory(prefix="wordpresshx-bundle-reuse-", dir=temporary_parent) as raw:
-        scratch = Path(raw).resolve()
-        entry, tooling = private_runtime(Path(argument).resolve(), scratch)
-        checks = BundleChecks(["node", str(entry)], scratch)
-        checks.run_steps(tooling, scratch / "outside")
-    if checks.failures:
-        raise SystemExit("bundle reuse checks failed:\n" + "\n".join(checks.failures))
+    failures: list[str] = []
+    for part in PARTS if arguments.part is None else (arguments.part,):
+        print(f"part {part}", flush=True)
+        with tempfile.TemporaryDirectory(prefix="wordpresshx-bundle-reuse-", dir=temporary_parent) as raw:
+            scratch = Path(raw).resolve()
+            entry, tooling = private_runtime(arguments.wphx.resolve(), scratch)
+            checks = BundleChecks(["node", str(entry)], scratch)
+            checks.run_steps(part, tooling, scratch / "outside")
+        failures += checks.failures
+    if failures:
+        raise SystemExit("bundle reuse checks failed:\n" + "\n".join(failures))
     print("bundle reuse checks passed")
 
 

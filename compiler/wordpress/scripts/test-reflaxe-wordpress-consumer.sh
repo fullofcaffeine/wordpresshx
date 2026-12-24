@@ -67,7 +67,7 @@ with zipfile.ZipFile(archive_path) as archive:
     assert not any(name.endswith((".map", ".map.json", ".haxe-map.json", ".hx")) for name in names)
 PY
 
-if rg -n 'reflaxe\.php\.(ir|compiler)' "${authored_root}"; then
+if grep -rnE 'reflaxe\.php\.(ir|compiler)' "${authored_root}"; then
 	echo "WordPress consumer imports compiler implementation or PHP IR" >&2
 	exit 1
 fi
