@@ -76,20 +76,30 @@ return `String`. Untrusted macros and libraries that replace SDK modules
 are outside the claim (ADR-012).
 
 Every `ValidatedUrl` passes one URL rule
-(`wordpress.hx.output._internal.UrlRule`; ADR-012, amendments of 2026-12-18
-and 2026-12-21). The URL:
+(`wordpress.hx.output._internal.UrlRule`; ADR-012, amendments of 2026-12-18,
+2026-12-21 and 2026-12-24). The URL:
 
-- starts with `https://` or `http://` (in any letter case), a single `/`
-  (not `//`), or `#`;
-- holds only the bytes that WordPress's `esc_url` keeps: letters, digits,
-  `-~+_.?#=!&;,/:%@$|*'()[]`, and every byte from 0x80. So a space, a
-  control character, a backslash, `"`, `<`, `>`, `{`, `}`, `^` and a
-  backquote are refused;
+- starts with `https://`, `http://`, `mailto:`, `tel:` or `sms:` (in any
+  letter case), a single `/` (not `//`), `?` or `#`, or is a PHP file such as
+  `index.php?p=3`. Another relative URL, such as `recipes/`, is refused:
+  `esc_url` writes `http://` before it;
+- holds only spaces and the bytes that WordPress's `esc_url` keeps: letters,
+  digits, `-~+_.?#=!&;,/:%@$|*'()[]`, and every byte from 0x80. So a tab, a
+  line break or other control character, a backslash, `"`, `<`, `>`, `{`,
+  `}`, `^` and a backquote are refused. `esc_url` writes a space as `%20`.
+  The host of an `http(s)` URL has no space;
 - holds no `%0a` or `%0d` (in any letter case), which `esc_url` deletes;
 - holds no `&#`, which starts a character reference that a browser
   decodes, and no `&amp;#`, which the `esc_url` of WordPress 6.8 and
   earlier turns into `&#`;
-- is at most 4,096 bytes long.
+- is at most 8,192 bytes long.
+
+At run time, spaces, tabs and line breaks around a URL are taken away
+first, and markup prints exactly the rest. In a literal they are an error.
+
+A `mailto:`, `tel:` or `sms:` URL is for the `href` of an `<a>`. In `src`,
+`action` and `formaction` the PHP writes `""` for it, and a literal is error
+`WPXHXX2024`.
 
 `esc_url` and the browser cannot turn such a URL into a link to another
 site or another scheme. Without the rule, `esc_url` deletes the `"` of
@@ -100,7 +110,8 @@ any plugin's escaped URL: a `clean_url` filter, which can return any URL,
 and a plugin that adds names to WordPress's list of entity names
 (`$allowedentitynames`), which can make a browser decode a reference such
 as `&sol;`. `esc_url` can still empty an admitted URL: it gives `""` for most
-`#` URLs with a `:`, such as `#a:b`.
+URLs that start with `#`, `?` or a PHP file and have a `:`, such as `#a:b`
+or `?at=10:30`. Write that `:` as `%3A`.
 
 A URL literal, in `Url.literal` or in a URL attribute, is checked at
 compile time. A refused literal is error `WPXHXX2021` at the literal, which
