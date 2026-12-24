@@ -14,6 +14,7 @@ import sys.FileSystem;
 import sys.io.File;
 import sys.io.Process;
 import wordpresshx._internal.AdminPageMacros;
+import wordpresshx._internal.EditorNullErrors;
 import wordpresshx._internal.FireMacros;
 import wordpresshx._internal.NullCopies;
 import wordpresshx._internal.PluginError;
@@ -12963,6 +12964,9 @@ final class WordPress {
 		That check lets a null join a text, as in `"On " + value`, and does not
 		follow some code that Haxe inlines, so `NullCopies` shows it those
 		places of the same modules in another form.
+
+		Haxe also runs the check for an editor's diagnostics request, but its
+		answer lacks these errors, so `EditorNullErrors` adds them there.
 	**/
 	public static function requireNullSafety():Void {
 		if (Context.defined("wordpress-hx-test-classes")) {
@@ -12987,6 +12991,9 @@ final class WordPress {
 		// A request for the usages of a name would list the copies' too.
 		if (!isDisplayRequest()) {
 			NullCopies.check(modules);
+			if (Context.defined(IDE_DEFINE)) {
+				EditorNullErrors.show(modules);
+			}
 		}
 	}
 

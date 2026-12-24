@@ -1374,7 +1374,9 @@ wphx writes two things:
   `wordpress-hx-ide`, so that `WordPress.plugin` reports an error in one of
   its declarations as a diagnostic: without it, Haxe 4.3.7 answers the
   extension's diagnostics request with nothing when the error comes from
-  inside a macro that `WordPress.plugin` types.
+  inside a macro that `WordPress.plugin` types. The same define shows
+  [values that can be null](#values-that-can-be-null), which Haxe 4.3.7 finds
+  for that request but leaves out of its answer.
 
 Another editor that runs the Haxe language server (the server of the VS
 Code extension, which other editors also use) can load the same files: give
@@ -1401,6 +1403,13 @@ What works, checked with the requests that the extension sends:
   outside HXX markup, such as on a block view's `props` or a sidebar view's
   state, and no false diagnostics, also in a plugin with a sidebar and no
   block;
+- in server code and in the editor package: a value that can be null where
+  the type takes none, or in a text, at the place that `wphx check` reports,
+  with its fix. When a function has another error, it shows no null until that error is
+  gone: Haxe leaves the code with the error out, such as a test for null, and would then find a null
+  in correct code. The extension asks for these when a file is opened
+  or saved, not while you type. The editor can miss a null that `wphx check` reports, such as in a function that calls a
+  macro of your own as a statement;
 - in the markup package, through `markup.hxml`: hover outside HXX markup,
   and a mistake inside it, such as a field that the attributes class does
   not have, shown as Haxe's error at the field.
@@ -5115,6 +5124,9 @@ src/recipe/box/Items.hx:11:10: wphx WPHX2002 [haxe-typing-and-plan]: Null safety
   fix: The value before the dot can be null, as `Posts.find` gives for a post that is not there. Test it first, such as `if (value == null) return ...;`, or say what to use then: `value?.field ?? other`.
 ```
 
+VS Code shows the same error and fix at the same place when you save the file
+([Editor setup](#editor-setup)). In a project from an older `wphx`, run `wphx build` or `wphx dev` once first.
+
 The same holds for a value that goes into a text, with `+`, `+=` or `'$value'`. Haxe itself
 would write the word `null` there:
 
@@ -5226,7 +5238,8 @@ the adapter reports it when `WP_DEBUG` is on, the null goes into a text, or the 
   `final stored:Null<String> = js.Browser.window.localStorage.getItem("key");`.
 
 Checked by `scripts/test-diagnostic-positions.py` (the errors, their fixes, and that the code of
-this section compiles) and `scripts/test-warm-server.py` (the same errors in `wphx dev`). `scripts/test-warm-editor.py` checks that
+this section compiles), `scripts/test-display-requests.py` (the same errors in the editor, also beside code that
+is being written) and `scripts/test-warm-server.py` (the same errors in `wphx dev`). `scripts/test-warm-editor.py` checks that
 a compile server gives the errors of the editor package again, and that they go after the fix.
 
 ## Server HXX in the markup package
