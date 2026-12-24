@@ -68,7 +68,8 @@ class TestRunner {
 		a test that another test calls does not count.
 	**/
 	@:noCompletion public static function at(test:String, statement:Int):Void {
-		if (test == running) {
+		// The failure is where the test reached an extern, also when the code caught the error and went on.
+		if (test == running && ReachedExtern.message == null) {
 			line = statement;
 		}
 	}
@@ -92,6 +93,18 @@ class TestRunner {
 		#if js
 		NodeProcess.on("unhandledRejection", reject);
 		#end
+		final early = ReachedExtern.message;
+		if (early != null) {
+			// Also when the code caught the error: its tests could pass with a value that no extern gave.
+			final text = "the initial value of a static field reached an extern before the first test; read it in a function instead: " + early + "\n";
+			#if js
+			NodeProcess.stderr.write(text, () -> NodeProcess.exit(1));
+			return;
+			#else
+			Sys.stderr().writeString(text);
+			Sys.exit(1);
+			#end
+		}
 		final total = runAll();
 		if (total == 0) {
 			print("no tests: a test is a public static function without parameters in a *Test class");
@@ -120,16 +133,42 @@ class TestRunner {
 
 	static function check(name:String, file:String, test:() -> Void):Void {
 		running = name;
+		ReachedExtern.message = null;
+		var thrown:Null<String> = null;
 		try {
 			test();
+		} catch (error:haxe.Exception) {
+			#if php
+			caught(error);
+			#end
+			thrown = error.message;
+		}
+		final message = ReachedExtern.message ?? thrown;
+		if (message == null) {
 			results.add(name + "\n");
 			print("✓ " + name);
-		} catch (error:haxe.Exception) {
-			failures++;
-			results.add(name + "\t" + file + "\t" + Std.string(line) + "\n " + error.message.split("\n").join("\n ") + "\n");
-			print("✗ " + name + " (" + file + ":" + Std.string(line) + "): " + error.message);
+			return;
+		}
+		failures++;
+		results.add(name + "\t" + file + "\t" + Std.string(line) + "\n " + message.split("\n").join("\n ") + "\n");
+		print("✗ " + name + " (" + file + ":" + Std.string(line) + "): " + message);
+	}
+
+	#if php
+	/** `TestExterns` calls it first in each `catch` of the project: an error of PHP about a missing extern fails the test. */
+	@:noCompletion public static function caught<T>(thrown:T):Void {
+		if (!Std.isOfType(thrown, php.Throwable)) {
+			return;
+		}
+		final error:String = php.Syntax.code("{0}->getMessage()", thrown);
+		for (line in (haxe.Resource.getString("wordpress-hx-test-externs") ?? "").split("\n")) {
+			final fields = line.split("\t");
+			if (fields[0] == error) {
+				ReachedExtern.by(fields[1]);
+			}
 		}
 	}
+	#end
 
 	static function print(text:String):Void {
 		#if js

@@ -57,8 +57,11 @@ with expected values written by hand:
   chore whose day row holds an unknown word shows the default and keeps the
   row through a save of another field; both blocks' lists offer the same
   days, a choice shows in the editor, after a reload and on the public page,
-  and stored blocks with an unknown day are valid and show the default; and axe finds no fault in
-  the panels, whose controls the Tab key reaches in order;
+  and stored blocks with an unknown day are valid and show the default; and
+  axe finds no fault in the panels, whose controls the Tab key reaches in
+  order, each with a focus that a person can see.
+  accessibility-pages-playwright.mjs first tries that check on pages written
+  by hand, without WordPress;
 - what WordPress stored after the editor run: through get_post_meta, the
   stored rows and the REST API; and that each save answered 200 and sent
   every meta value of the task that the REST API read;
@@ -162,26 +165,31 @@ def without_sdk(shared_runtime: Path, evidence: Path) -> dict[str, object]:
     return {"withoutPanel": "built", "withPanel": codes[0]}
 
 
-def run_editor(site: Site, scratch: Path, adopted: int, largest: int, stored_days: int) -> dict[str, object]:
-    tooling = scratch / "tooling"
+def playwright(tooling: Path, script: Path, network: str, *arguments: str) -> None:
+    """Runs the script, which loads accessibility.mjs, in the Playwright image, with `tooling` as its directory."""
     tooling.mkdir()
-    script = "plugin-meta-panel-playwright.mjs"
-    for source in (SCRIPT_DIRECTORY / script, ROOT / "scripts/testing/accessibility.mjs"):
+    for source in (script, ROOT / "scripts/testing/accessibility.mjs"):
         shutil.copyfile(source, tooling / source.name)
     result = subprocess.run(
         [
-            "docker", "run", "--rm", "--network", f"{site.project}_default", "--ipc=host",
+            "docker", "run", "--rm", "--network", network, "--ipc=host",
             # node_modules sits beside the script's directory, so Docker makes no mount point in it.
             "--mount", f"type=bind,src={tooling},dst=/work/tooling",
             "--mount", f"type=bind,src={NODE_MODULES},dst=/work/node_modules,readonly",
             "-w", "/work/tooling", PLAYWRIGHT_IMAGE,
-            "node", script, f"http://{SERVICE}", "/work/tooling/evidence.json", str(adopted), str(largest), str(stored_days),
+            "node", script.name, *arguments,
         ],
         stdout=sys.stderr,
         stderr=sys.stderr,
         check=False,
     )  # fmt: skip
-    require(result.returncode == 0, f"the Playwright check exited {result.returncode} (137 means the container was killed)")
+    require(result.returncode == 0, f"{script.name} exited {result.returncode} (137 means the container was killed)")
+
+
+def run_editor(site: Site, scratch: Path, adopted: int, largest: int, stored_days: int) -> dict[str, object]:
+    tooling = scratch / "tooling"
+    script = SCRIPT_DIRECTORY / "plugin-meta-panel-playwright.mjs"
+    playwright(tooling, script, f"{site.project}_default", f"http://{SERVICE}", "/work/tooling/evidence.json", str(adopted), str(largest), str(stored_days))
     evidence = json.loads((tooling / "evidence.json").read_text())
     require(evidence.get("outcome") == "passed", f"the editor check failed: {evidence!r}")
     return evidence
@@ -412,16 +420,19 @@ def run(shared_runtime: Path) -> dict[str, object]:
     started = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="wordpresshx-meta-panel-") as raw:
         evidence = Path(raw).resolve()
+        # First, that the focus check, on which the editor run relies, tells a visible focus from an invisible one.
+        playwright(evidence / "focus-pages", ROOT / "scripts/testing/accessibility-pages-playwright.mjs", "none")
+        pages_seconds = round(time.monotonic() - started)
         sdk = without_sdk(shared_runtime, evidence)
         runtime = Runtime(blocks_lane.private_runtime(shared_runtime, evidence), plugin_production.exact_environment())
         plugin = build(runtime, evidence)
-        built_seconds = round(time.monotonic() - started)
+        built_seconds = round(time.monotonic() - started) - pages_seconds
         site = wordpress(plugin, evidence)
     return {
         "check": "wordpresshx-plugin-meta-panel-v1",
         "withoutSdk": sdk,
         "wordpress": site,
-        "seconds": {"build": built_seconds, "total": round(time.monotonic() - started)},
+        "seconds": {"focusPages": pages_seconds, "build": built_seconds, "total": round(time.monotonic() - started)},
         "outcome": "passed",
     }
 

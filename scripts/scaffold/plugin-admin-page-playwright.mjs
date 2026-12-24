@@ -93,20 +93,11 @@ try {
   await failsWhileBroken(due, "aria-label", "Date", 'the focus is on textbox "Date"', secondRow);
   await failsWhileBroken(notify, "tabindex", "-1", 'the focus is on button "Save", not on checkbox "Notify"', secondRow);
   await failsWhileBroken(notify, "role", "switch", 'the focus is on switch "Notify"', secondRow);
-  const plain = "outline: 0 !important; box-shadow: none !important; border-color: #000 !important; background: #fff !important";
+  const plain = "outline: 0 !important; box-shadow: none !important; border-color: #000 !important; background: #fff !important; color: #000 !important";
   await failsWhileBroken(save, "style", plain, 'nobody can see that button "Save" has the focus', secondRow);
   await failsWhileBroken(save, "style", "opacity: 0", 'nobody can see that button "Save" has the focus', secondRow);
   await failsWhileBroken(save, "style", "clip-path: inset(50%)", 'nobody can see that button "Save" has the focus', secondRow);
   assert.deepEqual(errors, []);
-
-  // The ring that the first control loses, also when its label shows it, is not the focus of the second.
-  await page.setContent(`<button>One</button><button style="${plain}">Two</button>`);
-  await tabThrough(page, ['button "One"']);
-  await assert.rejects(tabThrough(page, ['button "Two"']), /nobody can see that button "Two" has the focus/);
-  const ring = "<style>input:focus + label { outline: 2px solid blue }</style>";
-  await page.setContent(`${ring}<input type="checkbox" id="one"><label for="one">One</label><button style="${plain}">Two</button>`);
-  await tabThrough(page, ['checkbox "One"']);
-  await assert.rejects(tabThrough(page, ['button "Two"']), /nobody can see that button "Two" has the focus/);
 } finally {
   await browser.close();
 }

@@ -240,6 +240,10 @@ All notable project changes will be recorded here once versioning policy is acce
 - VS Code, and other editors that use the Haxe language server, show the errors of values that can be null when
   you save a file, in server code and in the editor package, with the fix that `wphx check` gives. Before, only `wphx check`,
   `build` and `dev` reported them. Run `wphx build` or `wphx dev` once in an existing project.
+- A block's edit view can use a React component from a `.tsx` file of the project:
+  `@:jsRequire("src/typed/news/editor/StarRating.tsx", "StarRating")` on a Haxe extern. `wphx check`, `build` and `dev`
+  run TypeScript when the project has `.ts` or `.tsx` files, and a Haxe type that does not fit the component is
+  `WPHX3509`. An `@:jsRequire` with a relative path (`WPHX7621`) or an npm package (`WPHX7622`) is now a compile error.
 - `ReactNode` includes null, as React's own type does: `{title}` as a child and `return null` need
   no test. For the check, a value of type `ReactNode` can therefore be null where your code reads it,
   such as in a text; passing it on needs nothing.

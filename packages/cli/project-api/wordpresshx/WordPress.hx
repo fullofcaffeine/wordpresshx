@@ -3350,10 +3350,11 @@ final class WordPress {
 		each name with its exact letter case: a file system that ignores case,
 		as macOS and Windows do by default, would accept `Card.css` for
 		`card.css`, which wphx's plan reader and a build on Linux then refuse.
+		A compile that runs elsewhere gives the project root as `root`.
 	**/
-	static function projectFile(path:String):Bool {
+	static function projectFile(path:String, root = "."):Bool {
 		final parts = path.split("/");
-		var current = ".";
+		var current = root;
 		for (index in 0...parts.length) {
 			if (!FileSystem.isDirectory(current) || FileSystem.readDirectory(current).indexOf(parts[index]) < 0) {
 				return false;
@@ -3387,9 +3388,9 @@ final class WordPress {
 		such file, or more than one, which a file system that tells case apart
 		can hold.
 	**/
-	static function namedOnDisk(path:String):Null<String> {
+	static function namedOnDisk(path:String, root = "."):Null<String> {
 		final named = [];
-		var current = ".";
+		var current = root;
 		for (part in path.split("/")) {
 			if (!FileSystem.isDirectory(current)) {
 				return null;
@@ -13210,7 +13211,8 @@ final class WordPress {
 		The tests are not checked: a null fails there by itself. The compile of
 		`wphx test` counts the test roots as source roots, so it does without
 		the check; `wphx check`, `build` and `dev` check the same source code. A
-		class with its own `@:nullSafety` keeps it.
+		class with its own `@:nullSafety` keeps it, except on the interpreter and
+		Node in `wphx test` (`TestExterns`).
 
 		Haxe compares the path part by part and takes in what is below it: the
 		other types of the module and, for `acme.api`, the package. The name

@@ -824,6 +824,14 @@ final class PluginErrors {
 	public static final ControlsNotObject = entry1("WPHX7620", "A meta panel's `controls` is not an object literal that maps fields to `Hidden` or a control",
 		"Write `controls` as an object literal, such as `{example}`");
 
+	public static final TypeScriptFile = entry1("WPHX7621",
+		"An `@:jsRequire` names a file by a relative path, or a file that is missing, is not TypeScript or is not in a source root",
+		"Write the path of the `.ts` or `.tsx` file from the project root, such as `@:jsRequire(\"{path}\", ...)`");
+
+	public static final NpmPackage = entry0("WPHX7622",
+		"An `@:jsRequire` names an npm package other than `react` or one of WordPress's own, `@wordpress/...`, or a webpack loader",
+		"Write the component in a `.tsx` file of the project, and name that file in `@:jsRequire` by its path from the project root");
+
 	// WPHX77nn: the markup package.
 	public static final MarkupUsedOutside = entry2("WPHX7701",
 		"Code outside the markup package uses a module of it, other than in a registration of `WordPress.plugin`",
@@ -903,6 +911,9 @@ final class PluginErrors {
 	// WPHX79nn: the program that wphx test runs.
 	public static final TestTypeNotClass = entry1("WPHX7901", "A test module's main type is not a class",
 		"Declare `{module}` as a class with public static test functions");
+
+	public static final TestExternValue = entry1("WPHX7902", "A test compile reads a value of an `extern enum abstract`, which the target does not have",
+		"Put the code that reads it between `#if !{target}` and `#end`");
 
 	// WPHX7920-7999: post types and their post meta.
 	public static final FindKeyForm = entry1("WPHX7920",

@@ -17,6 +17,10 @@ class EffectiveInputs {
 		"sdk.wordpress-hx",
 		"tool.lix"
 	];
+
+	/** The role of a TypeScript file in a source root, which the project's browser code can use (ProjectTypeScript). */
+	public static inline final TYPESCRIPT_ROLE = "typescript-source";
+
 	static final RESTART_FILE_ROLES = [
 		"haxe-config",
 		"hxml",
@@ -47,6 +51,9 @@ class EffectiveInputs {
 		for (root in bootstrap.sourceRoots) {
 			for (path in ProjectFiles.discover(bootstrap.root, root, [".hx", ".hxx"], "source root")) {
 				addFile(records, seen, bootstrap, path, "haxe-source", ["browser", "metadata", "php", "plan", "services"]);
+			}
+			for (path in ProjectFiles.discover(bootstrap.root, root, [".ts", ".tsx"], "source root")) {
+				addFile(records, seen, bootstrap, path, TYPESCRIPT_ROLE, ["browser"]);
 			}
 		}
 		for (root in bootstrap.testRoots) {
@@ -151,7 +158,7 @@ class EffectiveInputs {
 		for (root in bootstrap.sourceRoots) {
 			discoveryRoots.push(object([
 				"path" => root,
-				"includes" => ["**/*.hx", "**/*.hxx"],
+				"includes" => ["**/*.hx", "**/*.hxx", "**/*.ts", "**/*.tsx"],
 				"excludes" => [],
 				"targets" => ["browser", "metadata", "php", "plan", "services"]
 			]));
