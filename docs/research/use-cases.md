@@ -1,6 +1,6 @@
 # What the Haxe layer makes possible
 
-Research of 2026-12-23, not a list of features. Six independent explorers looked for uses of WordPressHx beyond "a typed way to write plugins", and checked each idea against the code. [What works today](../what-works.md) is the list of features.
+Research of 2026-12-23, not a list of features. Six AI agents looked for uses of WordPressHx beyond "a typed way to write plugins", and checked each idea against the code. [What works today](../what-works.md) is the list of features.
 
 **The short answer.** The strongest uses share one idea: **something that must be the same in PHP and in the browser is written once, and a compiler keeps both sides in step.** That is awkward in PHP plus TypeScript, where it is written twice. It is also where AI agents go wrong most easily, because no error tells them about the second copy.
 

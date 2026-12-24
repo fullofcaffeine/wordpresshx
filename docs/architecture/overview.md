@@ -55,4 +55,4 @@ Genes differential. Source correlation through the final official
 `@wordpress/scripts` entry also passes; remaining G2 follow-ups stay separately
 tracked, so G2 is not yet closed.
 
-See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the working agreement and [docs/]() for the documentation map.
+See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the working agreement and [the documentation map](../README.md).
