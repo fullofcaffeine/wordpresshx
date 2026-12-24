@@ -128,6 +128,6 @@ function post_data( WP_Post $post ): array {
 		'authorId'  => (int) $post->post_author,
 		'parentId'  => $post->post_parent,
 		'menuOrder' => $post->menu_order,
-		'modified'  => str_replace( ' ', 'T', $post->post_modified_gmt ) . 'Z',
+		'modified'  => get_gmt_from_date( $post->post_modified, 'Y-m-d\TH:i:s\Z' ),
 	);
 }

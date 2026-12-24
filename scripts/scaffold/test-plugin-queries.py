@@ -1056,7 +1056,7 @@ def check_stored_text(site, rest: Rest) -> int:
     stored_topic = {"id": topic["id"], "name": "Fish &amp; Chips", "slug": "fish-chips", "parentId": 0}
     status, core_topic, _headers = rest.core(f"/wp/v2/task_board_topic/{topic['id']}", "visitor")
     require(
-        status == 200 and {key: core_topic[key] for key in stored_topic} == stored_topic,
+        status == 200 and {key: core_topic["parent" if key == "parentId" else key] for key in stored_topic} == stored_topic,
         f"core REST gives the topic {status} {core_topic!r}, expected {stored_topic!r}",
     )
     # (user, typed title, stored title, core REST's rendered title). The author may not post

@@ -109,7 +109,7 @@ more, and kept that ratio. When `Posts.find` and `Posts.list` took the place of 
 shorter reads and the date became a `PostDate` (`wordpresshx-nz7j`,
 `wordpresshx-ssqf`), Haxe needed 17 more tokens and the twin 2 fewer, which kept the ratio at 0.70 to 0.75.
 The author, parent, menu order and last change of each post (`wordpresshx-gpzp`) cost
-the twin 36 tokens and Haxe none, since `Post` has them, and took the ratio to 0.69 to 0.74.
+the twin 32 tokens and Haxe none, since `Post` has them, and took the ratio to 0.69 to 0.74.
 The epic `wordpresshx-khj.1` tracks the work to make Haxe clearly shorter.
 
 What the built plugins cost a site (size, work per request, time) is on its
@@ -296,7 +296,7 @@ twin:
 | A `current_user_can` check at the top of the settings page callback (wphx writes the same check) | 12 |
 | `$schema` in `block.json` (wphx writes it too) | 4 |
 | In `posts/<id>`, the allow-list of types and statuses and the `read_post` check; in `drafts`, `'perm' => 'editable'` (`Posts.find` and `Posts.list` in `wordpresshx.api` do these) | 58 |
-| `post_data`, the eleven fields of a post (`wordpresshx.api.Post` is that record) | 114 |
+| `post_data`, the eleven fields of a post (`wordpresshx.api.Post` is that record) | 110 |
 | The 404 `WP_Error` of `posts/<id>` (the generated adapter answers 404 for a `Null<Post>` handler that returns null) | 23 |
 
 The other five `ABSPATH` guards (35 tokens) exist only because the twin has
@@ -449,14 +449,14 @@ is the twin as written; "one file" is the one-file layout.
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Action and filter | 106 | 93 | 1.14 | 78 | 1.36 |
 | REST routes | 169 | 270 | 0.63 | 242 | 0.70 |
-| WordPress data API | 183 | 457 | 0.40 | 419 | 0.44 |
+| WordPress data API | 183 | 453 | 0.40 | 415 | 0.44 |
 | Dynamic block | 457 | 553 | 0.83 | 534 | 0.86 |
 | Block with loaded data | 339 | 332 | 1.02 | 332 | 1.02 |
 | Settings page | 213 | 549 | 0.39 | 526 | 0.40 |
 | Plugin declaration | 130 | 51 | 2.55 | 23 | 5.65 |
 | Project config | 165 | 77 | 2.14 | 77 | 2.14 |
-| **Code (all but config)** | **1597** | **2305** | **0.69** | **2154** | **0.74** |
-| Total (with config) | 1762 | 2382 | 0.74 | 2231 | 0.79 |
+| **Code (all but config)** | **1597** | **2301** | **0.69** | **2150** | **0.74** |
+| Total (with config) | 1762 | 2378 | 0.74 | 2227 | 0.79 |
 
 | Lines | Haxe | Twin, files | Ratio | Twin, one file | Ratio |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -512,12 +512,12 @@ The same files under other rules (`count-density.py` prints this table):
 | Counting rule | Code: files | Code: one file | Total: files | Total: one file |
 | --- | ---: | ---: | ---: | ---: |
 | Tokens (the default rule) | 0.69 | 0.74 | 0.74 | 0.79 |
-| Non-whitespace characters | 0.55 | 0.57 | 0.60 | 0.61 |
-| Dotted names as one token | 0.61 | 0.65 | 0.66 | 0.71 |
-| Tokens without import lines | 0.68 | 0.72 | 0.73 | 0.77 |
+| Non-whitespace characters | 0.55 | 0.57 | 0.59 | 0.61 |
+| Dotted names as one token | 0.61 | 0.66 | 0.66 | 0.71 |
+| Tokens without import lines | 0.69 | 0.72 | 0.73 | 0.77 |
 
 The "WordPress data API" row under the same rules is 0.40 and 0.44 in tokens,
-0.28 in characters in both layouts, 0.38 and 0.42 with dotted names as one token,
+0.27 and 0.28 in characters, 0.38 and 0.42 with dotted names as one token,
 and 0.40 and 0.42 without import lines (files, then one file). The
 "Settings page" row is 0.39 and 0.40 in tokens, 0.28 and 0.27 in characters,
 0.35 and 0.37 with dotted names as one token, and 0.39 and 0.40 without
@@ -548,11 +548,11 @@ of token count.
   repeated its namespace and wrote the pattern as a PCRE, and the routes
   needed 0.78 to 0.87.
 - **The typed WordPress API is less than half as long as raw WordPress PHP
-  (0.40 to 0.44), and less than a third in characters (0.28).** The three
+  (0.40 to 0.44), and less than a third in characters (0.27 to 0.28).** The three
   `Rest.get` entries need 41 tokens against 101 for the twin's three
   `register_rest_route` calls. Each handler is one line: `Posts.list` and
   `Posts.find` return `Post` records, which the route sends as they are. The
-  twin maps each `WP_Post` to its fields (`post_data`, 114 tokens) and writes
+  twin maps each `WP_Post` to its fields (`post_data`, 110 tokens) and writes
   the 404 itself (23 tokens). `Posts.find` and `Posts.list` also apply the
   type and status allow-list, the `read_post` check and `perm` inside the
   SDK, where the twin writes them (58 tokens). The Haxe side spends 18 tokens

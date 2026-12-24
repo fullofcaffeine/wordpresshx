@@ -567,7 +567,11 @@ EXPECTED_ADAPTER_LINES = [
     "&& ( 'post' === $item['type'] || 'page' === $item['type'] ) "
     "&& ( 'publish' === $item['status'] || 'future' === $item['status'] || 'draft' === $item['status'] "
     "|| 'pending' === $item['status'] || 'private' === $item['status'] ) "
-    "&& \\is_string( $item['title'] ) && \\is_string( $item['slug'] ) && \\is_string( $item['link'] ) && \\is_string( $item['date'] ) ) ) {",
+    "&& \\is_string( $item['title'] ) && \\is_string( $item['slug'] ) && \\is_string( $item['link'] ) && \\is_string( $item['date'] ) "
+    "&& \\is_int( $item['authorId'] ) && $item['authorId'] >= -2147483648 && $item['authorId'] <= 2147483647 "
+    "&& \\is_int( $item['parentId'] ) && $item['parentId'] >= -2147483648 && $item['parentId'] <= 2147483647 "
+    "&& \\is_int( $item['menuOrder'] ) && $item['menuOrder'] >= -2147483648 && $item['menuOrder'] <= 2147483647 "
+    "&& \\is_string( $item['modified'] ) ) ) {",
     "\tpublic static function swatches(\\WP_REST_Request $request) {",
     "\tpublic static function faded(\\WP_REST_Request $request) {",
     "\t\t\tif ( ! ( \\is_string( $item['name'] ) && ( 'light' === $item['shade'] || 'dusk; late' === $item['shade'] ) ) ) {",
