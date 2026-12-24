@@ -4,7 +4,8 @@
 The test scaffolds a plugin project, declares ten GET routes and four write
 routes (POST, PUT, PATCH, DELETE, whose handlers take typed JSON bodies) in
 Haxe, three of them with typed query values, and declares a custom filter and a custom action with
-Hook.declareFilter and Hook.declareAction, with one callback each. It builds the project with wphx
+Hook.declareFilter and Hook.declareAction, with one callback each. The callbacks fire four more
+hooks of the plugin with apply and fire. It builds the project with wphx
 and checks the generated registration and adapter PHP against hand-written
 expectations. It checks the plugin ZIP that the build writes to
 dist/typed-rest.zip: one top-level typed-rest/ folder holding exactly the
@@ -29,7 +30,10 @@ a forged one, and with the `_method` override of a GET request. It captures the
 request that WordPress's plugin update check would send to WordPress.org and
 checks that the plugin goes out with `Update URI: false`. It fires the declared
 filter and action with apply_filters and do_action, as another plugin would,
-with matching and with wrongly typed arguments. It then deactivates and
+with matching and with wrongly typed arguments. plugin-rest-listener.php, a
+plugin written by hand in PHP, listens to the hooks that the Haxe callbacks
+fire: it receives their values, and answers with values of the declared type,
+of other types, with nothing and with an exception. It then deactivates and
 deletes the plugin as the Plugins screen does, and checks that the files and
 the routes are gone.
 
@@ -219,16 +223,26 @@ final class Todos {
 \t/** Other code fires `do_action( 'typed_rest_todo_saved', $todo_id, $done )`. */
 \tpublic static final todoSaved:ActionHook<(todoId:Int, done:Bool) -> Void> = Hook.declareAction("typed_rest_todo_saved");
 
+\t/** The plugin fires these four, for other plugins to listen to. */
+\tpublic static final titleText:FilterHook<(text:String, todoId:Int) -> String> = Hook.declareFilter("typed_rest_title_text");
+
+\tpublic static final saveStep:FilterHook<(step:Int, todoId:Int) -> Int> = Hook.declareFilter("typed_rest_save_step");
+\tpublic static final tellSaves:FilterHook<(tell:Bool, todoId:Int) -> Bool> = Hook.declareFilter("typed_rest_tell_saves");
+\tpublic static final savesCounted:ActionHook<(saves:Int, todoId:Int, many:Bool) -> Void> = Hook.declareAction("typed_rest_saves_counted");
+
 \tstatic var saves = 0;
 
 \tpublic static function titleWithSaves(title:String, todoId:Int):String {
-\t\treturn title + " #" + todoId + " (" + saves + " saves)";
+\t\treturn titleText.apply(title + " #" + todoId + " (" + saves + " saves)", todoId);
 \t}
 
 \t/** Takes the todo ID only: a prefix of the declared arguments. */
 \tpublic static function countSave(todoId:Int):Void {
 \t\tif (todoId > 0) {
-\t\t\tsaves++;
+\t\t\tsaves += saveStep.apply(1, todoId);
+\t\t\tif (tellSaves.apply(true, todoId)) {
+\t\t\t\tsavesCounted.fire(saves, todoId, saves > 8);
+\t\t\t}
 \t\t}
 \t}
 
@@ -1018,6 +1032,14 @@ def title_mismatch() -> dict[str, str]:
     }
 
 
+def result_mismatch(hook: str, found: str, expected: str) -> dict[str, str]:
+    return {
+        "function": "apply_filters",
+        "message": f"A callback of the filter {hook} returned a value of the type {found}, not {expected}. The value before the filter is used.",
+        "version": "",
+    }
+
+
 def save_mismatch() -> dict[str, str]:
     return {
         "function": BRIDGE + "::countSave",
@@ -1040,6 +1062,16 @@ def save_mismatch() -> dict[str, str]:
 # and no PHP error. A listener of doing_it_wrong_run that fires the filter
 # with a wrong value again gets that value back without a second report, and
 # the next mismatch reports again.
+#
+# titleWithSaves passes its text through the plugin's own filter
+# typed_rest_title_text, and countSave its step of 1 through
+# typed_rest_save_step before it fires typed_rest_saves_counted, unless
+# typed_rest_tell_saves turns its true into false. The steps up to
+# `listen` show that the filters give their own value while nothing listens.
+# After it, plugin-rest-listener.php answers by the todo ID. A text, and '5' for
+# an Int, reach Haxe with the declared type. An array, null, 'many' and an int
+# beyond the Haxe Int range, and 1 for a Bool, leave the plugin's value, each with one report. The
+# exception of a callback reaches the caller of the outer filter.
 EXPECTED_HOOKS = {
     "registrations": {
         "typed_rest_todo_title": {"priority": 10, "acceptedArgs": 2},
@@ -1061,8 +1093,49 @@ EXPECTED_HOOKS = {
         "saveWideId": {"value": None, "doingItWrong": [save_mismatch()]},
         # saveTextId counted a save; the wrong saves did not.
         "titleAfterWrongSaves": {"value": "Todo 7 #7 (3 saves)", "doingItWrong": []},
+        "listen": {"value": None, "doingItWrong": []},
+        "heardTitle": {"value": "<b>Todo 7 #7 (3 saves)</b> by a listener", "doingItWrong": []},
+        "heardTitleArray": {
+            "value": "Todo 8 #8 (3 saves)",
+            "doingItWrong": [result_mismatch("typed_rest_title_text", "array", "a string")],
+        },
+        "heardTitleNothing": {
+            "value": "Todo 9 #9 (3 saves)",
+            "doingItWrong": [result_mismatch("typed_rest_title_text", "NULL", "a string")],
+        },
+        "heardTitleThrows": {"error": "RuntimeException: the listener failed"},
+        "heardSaveText": {"value": None, "doingItWrong": []},
+        "heardSaveWord": {
+            "value": None,
+            "doingItWrong": [
+                result_mismatch("typed_rest_save_step", "string", "an int from -2147483648 to 2147483647"),
+                result_mismatch("typed_rest_tell_saves", "integer", "a bool"),
+            ],
+        },
+        "heardSaveWide": {
+            "value": None,
+            "doingItWrong": [result_mismatch("typed_rest_save_step", "integer", "an int from -2147483648 to 2147483647")],
+        },
+        # 3 saves, then 5, 1 and 1.
+        "heardTitleAfterSaves": {"value": "<b>Todo 7 #7 (10 saves)</b> by a listener", "doingItWrong": []},
     },
     "nested": ["Inside"],
+    "heard": [
+        ["typed_rest_title_text", "Todo 7 #7 (3 saves)", 7],
+        ["typed_rest_title_text", "Todo 8 #8 (3 saves)", 8],
+        ["typed_rest_title_text", "Todo 9 #9 (3 saves)", 9],
+        ["typed_rest_title_text", "Todo 10 #10 (3 saves)", 10],
+        ["typed_rest_save_step", 1, 7],
+        ["typed_rest_tell_saves", True, 7],
+        ["typed_rest_saves_counted", 8, 7, False],
+        ["typed_rest_save_step", 1, 8],
+        ["typed_rest_tell_saves", True, 8],
+        ["typed_rest_saves_counted", 9, 8, True],
+        # The listener's false keeps the action from being fired for todo 9.
+        ["typed_rest_save_step", 1, 9],
+        ["typed_rest_tell_saves", True, 9],
+        ["typed_rest_title_text", "Todo 7 #7 (10 saves)", 7],
+    ],
     "pluginErrors": [],
 }
 
@@ -1507,6 +1580,7 @@ class WordPressLane:
         self.run("cp", str(ROOT / "scripts/scaffold/plugin-zip-wordpress.php"), "wordpress-mariadb:/opt/wordpresshx/plugin-zip-wordpress.php", capture=False)
         self.run("cp", str(ROOT / "compiler/wordpress/runtime/activate-plugin.php"), "wordpress-mariadb:/opt/wordpresshx/activate-plugin.php", capture=False)
         self.run("cp", str(ROOT / "scripts/scaffold/plugin-rest-wordpress.php"), "wordpress-mariadb:/opt/wordpresshx/plugin-rest-wordpress.php", capture=False)
+        self.run("cp", str(ROOT / "scripts/scaffold/plugin-rest-listener.php"), "wordpress-mariadb:/opt/wordpresshx/plugin-rest-listener.php", capture=False)
         mu_plugin = scratch / "wordpresshx-rest-lane.php"
         mu_plugin.write_text(APPLICATION_PASSWORDS_MU_PLUGIN)
         self.run("exec", "--no-TTY", "wordpress-mariadb", "mkdir", "-p", "/var/www/html/wp-content/mu-plugins", capture=False)

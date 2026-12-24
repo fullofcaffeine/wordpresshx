@@ -220,7 +220,7 @@ BLOCKS_MEMBERS = {"dynamicBlock", "staticBlock", "deprecated"}
 # Fields of CoreHooks, picked by hand from WordPress 7.0 core hooks: the_content, save_post, excerpt_length and
 # wp_head, and two reviewed hooks of Hooks. The lists that the macro reads are private and `@:noCompletion`.
 CORE_HOOKS_SAMPLE = {"theContent", "savePost", "excerptLength", "wpHead", "theTitle", "init"}
-CORE_HOOKS_HIDDEN = {"refusedFilters", "overriddenFilters", "filtersWithoutContract", "actionsWithoutContract"}
+CORE_HOOKS_HIDDEN = {"refusedFilters", "overriddenFilters", "filtersWithoutContract", "actionsWithoutContract", "dynamicHooks"}
 # Seconds that completion after `CoreHooks.` may take. It took 1 to 2 s at a load average of 34 to 44 on a 12-core Mac;
 # the bound only has to tell that from no answer on a slow CI runner.
 CORE_HOOKS_BOUND = 60.0
