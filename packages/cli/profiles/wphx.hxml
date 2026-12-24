@@ -22,6 +22,7 @@
 -resource project-api/wordpresshx/_internal/AdminUrlMacros.hx@wordpresshx-project-api/wordpresshx/_internal/AdminUrlMacros.hx
 -resource project-api/wordpresshx/_internal/BlockWrapperRoot.hx@wordpresshx-project-api/wordpresshx/_internal/BlockWrapperRoot.hx
 -resource project-api/wordpresshx/_internal/ClosedSet.hx@wordpresshx-project-api/wordpresshx/_internal/ClosedSet.hx
+-resource project-api/wordpresshx/_internal/FireMacros.hx@wordpresshx-project-api/wordpresshx/_internal/FireMacros.hx
 -resource project-api/wordpresshx/_internal/PhpGettext.hx@wordpresshx-project-api/wordpresshx/_internal/PhpGettext.hx
 -resource project-api/wordpresshx/_internal/PluginError.hx@wordpresshx-project-api/wordpresshx/_internal/PluginError.hx
 -resource project-api/wordpresshx/_internal/PluginErrors.hx@wordpresshx-project-api/wordpresshx/_internal/PluginErrors.hx
@@ -66,6 +67,7 @@
 -resource project-api/wordpresshx/api/Term.hx@wordpresshx-project-api/wordpresshx/api/Term.hx
 -resource project-api/wordpresshx/api/Terms.hx@wordpresshx-project-api/wordpresshx/api/Terms.hx
 -resource project-api/wordpresshx/api/_internal/TypedReads.hx@wordpresshx-project-api/wordpresshx/api/_internal/TypedReads.hx
+-resource project-api/wordpresshx/api/_internal/FiredHooks.hx@wordpresshx-project-api/wordpresshx/api/_internal/FiredHooks.hx
 -resource project-api/wordpresshx/api/_internal/PostParts.hx@wordpresshx-project-api/wordpresshx/api/_internal/PostParts.hx
 -resource project-api/wordpresshx/api/_internal/TypedWrites.hx@wordpresshx-project-api/wordpresshx/api/_internal/TypedWrites.hx
 -resource project-api/wordpresshx/api/_php/MoreFields.hx@wordpresshx-project-api/wordpresshx/api/_php/MoreFields.hx
@@ -73,6 +75,7 @@
 -resource project-api/wordpresshx/api/_php/PhpAuthorField.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpAuthorField.hx
 -resource project-api/wordpresshx/api/_php/PhpDateField.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpDateField.hx
 -resource project-api/wordpresshx/api/_php/PhpExcerptField.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpExcerptField.hx
+-resource project-api/wordpresshx/api/_php/PhpHooks.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpHooks.hx
 -resource project-api/wordpresshx/api/_php/PhpImageField.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpImageField.hx
 -resource project-api/wordpresshx/api/_php/PhpParentField.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpParentField.hx
 -resource project-api/wordpresshx/api/_php/PhpPostContent.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpPostContent.hx

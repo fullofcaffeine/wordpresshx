@@ -1013,10 +1013,11 @@ final class TypedReadMacros {
 	/**
 		The post types and taxonomies this compile knows, or null while
 		`WordPress.plugin` has not been typed yet. A PHP compile is the
-		private compile, which reads them from the plan.
+		private compile, which reads them from the plan, except that of
+		`wphx test --targets php`, which types the declaration.
 	**/
 	static function view(position:Position):Null<ContentView> {
-		if (Context.defined("php")) {
+		if (Context.defined("php") && !Context.defined("wordpress-hx-test-classes")) {
 			return planned(position);
 		}
 		final plugin = WordPress.collected;
@@ -1222,9 +1223,9 @@ final class TypedReadMacros {
 					case CoreType(_) | CoreRecord: null;
 				};
 				final valueType = ClosedSet.complexType(set);
-				macro wordpresshx.api._internal.TypedReads.choiceMatch($v{field.key}, @:pos(value.pos) ($value : Null<$valueType>), ${ClosedSet.all(set,
-					value.pos)},
-					${ClosedSet.constant(set, fallback, value.pos)});
+				macro wordpresshx.api._internal.TypedReads.choiceMatch($v{field.key}, @:pos(value.pos) ($value : Null<$valueType>), ${
+					ClosedSet.all(set, value.pos)
+				}, ${ClosedSet.constant(set, fallback, value.pos)});
 		};
 	}
 

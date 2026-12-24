@@ -9,8 +9,8 @@ import haxe.macro.Expr;
 	Makes `Link` and `Html` values the way a downstream library's
 	compile-time macros make its checked-URL and trusted-HTML values:
 	it types the argument as
-	a `String` and gives that same typed expression the abstract's type, in
-	parentheses. No code is added, so on both targets the value is the
+	a `String` and gives that same typed expression the abstract's type, with
+	the metadata that reflaxe.php asks for. No code is added, so on both targets the value is the
 	string itself.
 **/
 class Brand {
@@ -28,7 +28,11 @@ class Brand {
 		if (!Context.unify(typed.t, Context.getType("String"))) {
 			Context.error("Brand takes a String", value.pos);
 		}
-		return Context.storeTypedExpr({expr: TParenthesis(typed), pos: value.pos, t: Context.getType(path)});
+		return Context.storeTypedExpr({
+			expr: TMeta({name: ":phpGivenType", params: [], pos: value.pos}, typed),
+			pos: value.pos,
+			t: Context.getType(path)
+		});
 	}
 	#end
 }

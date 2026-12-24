@@ -50,6 +50,10 @@ All notable project changes will be recorded here once versioning policy is acce
   name, the excerpt as a theme prints it, and the featured image to each post. The image has its
   `<img>` with `srcset` and `sizes`, and its URL, size and alternative text. A list reads the authors and the images with
   the same number of queries for any number of posts.
+- A plugin fires its own declared hooks: `Shop.orderShipped.fire(orderId, true)` and
+  `Shop.badge.apply("New", count)`, typed by the declaration that callbacks are registered on. The generated
+  PHP has ordinary `do_action` and `apply_filters` calls. A filter result of another type leaves the value and is
+  reported through `_doing_it_wrong()`.
 - `Posts.list` takes `author` and `parent`, and `orderBy: Modified`.
 - `Posts.list` takes `ids`, which gives these posts in this order, and `exclude`, which leaves posts out:
   `Posts.list(Recipe, {author: recipe.authorId, exclude: [recipe.id]})`. An empty list of `ids` gives no posts.

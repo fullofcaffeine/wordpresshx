@@ -20,6 +20,7 @@ class CliArguments {
 		var dryRun = false;
 		var fresh = false;
 		var services:Null<String> = null;
+		var targets:Null<Array<TestTarget>> = null;
 		var whyPath:Null<String> = null;
 		final positionals:Array<String> = [];
 		var index = 1;
@@ -44,7 +45,7 @@ class CliArguments {
 					}
 					fresh = true;
 					index++;
-				case "--project", "--profile", "--services":
+				case "--project", "--profile", "--services", "--targets":
 					if (index + 1 >= arguments.length) {
 						usage("missing value for " + option);
 					}
@@ -65,6 +66,8 @@ class CliArguments {
 								usage("--services currently accepts only none");
 							}
 							services = value;
+						case "--targets":
+							targets = readTargets(value, targets);
 						case _:
 					}
 					index += 2;
@@ -80,6 +83,9 @@ class CliArguments {
 						usage("--services currently accepts only none");
 					}
 					services = value;
+					index++;
+				case _ if (StringTools.startsWith(option, "--targets=")):
+					targets = readTargets(option.substr("--targets=".length), targets);
 					index++;
 				case _ if (StringTools.startsWith(option, "--")):
 					usage("unknown option: " + option);
@@ -97,6 +103,9 @@ class CliArguments {
 		if (fresh && (command != "dev" || services != null)) {
 			usage("--fresh is supported only by dev with its WordPress site, so not with --services=none");
 		}
+		if (targets != null && command != "test") {
+			usage("--targets is supported only by test");
+		}
 		if (command != "inspect" && positionals.length != 0) {
 			usage(command + " does not accept positional arguments");
 		}
@@ -107,12 +116,19 @@ class CliArguments {
 			positionals.push("provenance");
 			positionals.push(whyPath);
 		}
-		return new CliInvocation(command, projectPath, profile, json, dryRun, services, fresh, positionals);
+		return new CliInvocation(command, projectPath, profile, json, dryRun, services, fresh, targets ?? [Interp], positionals);
+	}
+
+	static function readTargets(value:String, earlier:Null<Array<TestTarget>>):Array<TestTarget> {
+		if (earlier != null) {
+			usage("--targets may be supplied only once");
+		}
+		return TestTarget.parse(value) ?? usage("--targets takes interp, php and node, each once, with commas between them");
 	}
 
 	static function usage<T>(message:String):T {
 		throw new CliFailure("WPHX0001", message, 2, "command", null, [
-			"Use: wphx <build|check|test|inspect|clean|doctor|dev> [--project <path>] [--profile <id>] [--json]; inspect also accepts --why <generated-path>; dev also accepts --services=none or --fresh."
+			"Use: wphx <build|check|test|inspect|clean|doctor|dev> [--project <path>] [--profile <id>] [--json]; test also accepts --targets interp,php,node; inspect also accepts --why <generated-path>; dev also accepts --services=none or --fresh."
 		]);
 	}
 }

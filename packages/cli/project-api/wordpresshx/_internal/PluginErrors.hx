@@ -286,8 +286,8 @@ final class PluginErrors {
 	public static final PriorityNotConstant = entry1("WPHX7103", "A hook priority is not an `Int` literal or a `Priority` constant",
 		"Replace `{priority}` with an `Int` literal or a `Priority` constant, such as `20` or `Priority.Late`");
 
-	public static final NotHookReference = entry2("WPHX7104", "A hook registration names its hook with something other than a hook field, such as a string",
-		"Replace `{hook}` with {reference}");
+	public static final NotHookReference = entry2("WPHX7104",
+		"A hook is registered or fired by something other than a hook field, such as a string or a local variable", "Replace `{hook}` with {reference}");
 
 	public static final HookFieldNotDeclared = entry2("WPHX7105",
 		"A hook field is not initialized with `Hook.declareAction` or `Hook.declareFilter` and a literal hook name",
@@ -307,7 +307,7 @@ final class PluginErrors {
 	public static final ReviewedHookDeclared = entry1("WPHX7109", "A declared hook already has a contract in `Hooks`",
 		"Use `{field}` in place of this declaration");
 
-	public static final HookDeclaredTwice = entry2("WPHX7110", "Two fields declare one hook", "Register this callback on `{first}` instead of `{second}`");
+	public static final HookDeclaredTwice = entry2("WPHX7110", "Two fields declare one hook", "Use `{first}` instead of `{second}`");
 
 	public static final ContractNotFunction = entry1("WPHX7111", "A hook contract is not a function type",
 		"Write the contract as a function type, such as `{example}`");
@@ -351,6 +351,16 @@ final class PluginErrors {
 	public static final FlagNamedOpposite = entry2("WPHX7123",
 		"A callback of `PostTypes.saved` or `PostTypes.afterSave` names its flag `creating`, or one of `PostTypes.restSaved` names it `update`, the flag of the other actions, which means the opposite",
 		"Rename `{name}` to {flag}");
+
+	public static final FiredArguments = entry1("WPHX7124", "A hook is fired with fewer or more arguments than its contract lists",
+		"Pass the arguments of the contract, `{arguments}`");
+
+	public static final ForeignHookFired = entry1("WPHX7125",
+		"The plugin fires a hook that is not its own: one of WordPress, or one whose name does not start with the plugin's slug",
+		"Declare a hook of the plugin {way}");
+
+	public static final HookFiredInEditor = entry0("WPHX7126", "Code in the editor package fires a hook, but that code runs in the browser",
+		"Fire the hook in server code, such as the handler of a route that the editor code calls");
 
 	// WPHX72nn: REST routes.
 	public static final RouteArgumentsObject = entry1("WPHX7201",
@@ -823,6 +833,10 @@ final class PluginErrors {
 	public static final DateInMarkupText = entry0("WPHX7705",
 		"A text in the markup package has a `PostDate` in it, which would show the visitor the date in UTC",
 		"Let the loader give the markup a text of the date, such as a field `day: post.date.formatDate()` in the record that it returns");
+
+	public static final HookFiredInMarkup = entry0("WPHX7706",
+		"Code in the markup package fires a hook, directly or through other project code, but markup only renders the values it is given",
+		"Fire the hook in a loader or a hook callback, and give the markup what a filter returns as a value of the loader's record");
 
 	// WPHX7800-7849: activation, deactivation and uninstall.
 	public static final KeepDataNotLiteral = entry0("WPHX7801", "`keepDataOnUninstall` is not the literal `true` or `false`",

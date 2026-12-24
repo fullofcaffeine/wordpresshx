@@ -1,8 +1,8 @@
 package wordpresshx._internal;
 
 /**
-	What `wordpresshx.I18n.tr` and `trn` give where no WordPress runs, such as
-	the Haxe interpreter of `wphx test`: the English text itself, with each
+	What `wordpresshx.I18n.tr` and `trn` give where no WordPress runs, as in
+	`wphx test`: the English text itself, with each
 	numbered placeholder (`%1$s`, `%2$d`) replaced by its value and `%%` by
 	`%`, and for `trn` the singular for a count of 1 and the plural otherwise,
 	as English plurals work.

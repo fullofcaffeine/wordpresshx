@@ -650,6 +650,29 @@ class PhpHaxeTypes {
 		}
 	}
 
+	/**
+		True when the PHP of a value does not show which of the two types it
+		has: both are text, an Int, a Bool, or arrays that sameArrayType calls
+		the same. `Null` counts as the type inside it.
+	**/
+	public static function samePhpValue(left:Type, right:Type):Bool {
+		final leftValue = withoutNull(left);
+		final rightValue = withoutNull(right);
+		return switch (classify(leftValue)) {
+			case HaxeString | HaxeInt | HaxeBool: classify(leftValue) == classify(rightValue);
+			case HaxeVoid: false;
+			case _: sameArrayType(leftValue, rightValue);
+		}
+	}
+
+	/** The type inside `Null`, however many times it is there. **/
+	static function withoutNull(type:Type):Type {
+		return switch (underlying(type)) {
+			case TAbstract(_.get() => abstractType, [inner]) if (isTopLevel(abstractType, "StdTypes", "Null")): withoutNull(inner);
+			case _: type;
+		}
+	}
+
 	static function sameRecordType(left:Type, right:Type):Bool {
 		final leftClass = recordClassOf(left);
 		final rightClass = recordClassOf(right);

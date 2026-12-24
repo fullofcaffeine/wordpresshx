@@ -92,6 +92,9 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 						Context.error("reflaxe.php does not support __init__, because the PHP file of a class only declares it; call a static method from the code that needs it",
 							startCode.pos);
 					}
+					if (classRef.get().meta.has(":structInit")) {
+						lowerer.checkRecordDefaults(classRef.get());
+					}
 					PhpHaxeTypes.recordClass(classRef.get());
 					switch (PhpHaxeTypes.enumImplementation(classRef.get())) {
 						case OpenEnumAbstract(reason):
@@ -146,6 +149,7 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 	}
 
 	override public function onCompileStart():Void {
+		lowerer.refuseTypeProblem();
 		loweredTypes = [];
 		generatedFiles = [];
 	}

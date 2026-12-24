@@ -838,6 +838,99 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "the hook's contract. Fix: Give the field the hook's contract as its type, such as `FilterHook<(html:String) -> "
         "String>`.",
     ),
+    # The plugin fires its own hooks: the contract types the arguments and the result.
+    "FireTooFewArguments": (
+        9,
+        'badge.apply("New")',
+        "WPHX7124: `FireTooFewArguments.badge.apply` is given 1 argument, but the contract of `hook_tracer_badge` has 2. "
+        "Fix: Pass the arguments of the contract, `(label:String, count:Int)`.",
+    ),
+    "FireTooManyArguments": (
+        9,
+        "sent.fire(7, true)",
+        "WPHX7124: `FireTooManyArguments.sent.fire` is given 2 arguments, but the contract of `hook_tracer_sent` has 1. "
+        "Fix: Pass the arguments of the contract, `(orderId:Int)`.",
+    ),
+    "FireArgumentType": (9, '"3"', "String should be Int"),
+    "FireNullArgument": (10, "Std.parseInt(text)", "Null safety: Cannot assign nullable value here."),
+    "FireResultType": (9, 'return badge.apply("New", 3)', "String should be Int"),
+    "FireResultAsMarkup": (11, 'return badge.apply("New", 3)', "String should be wordpress.hx.hxx.ServerMarkup"),
+    "FireActionAsFilter": (9, "apply", "wordpresshx.ActionHook<(orderId : Int) -> Void> has no field apply"),
+    "FireCoreHook": (
+        8,
+        "CoreHooks.theTitle",
+        "WPHX7125: `CoreHooks.theTitle.apply` fires `the_title`, a hook of WordPress. Fix: Declare a hook of the plugin "
+        'with `Hook.declareFilter("hook_tracer_the_title")`, and fire that one.',
+    ),
+    "FireCoreHookOwnPrefix": (
+        9,
+        "CoreHooks.savePost",
+        "WPHX7125: `CoreHooks.savePost.fire` fires `save_post`, a hook of WordPress. Fix: Declare a hook of the "
+        'plugin with `Hook.declareAction("save_own_post")`, and fire that one.',
+    ),
+    # WordPress builds these names when it fires them: "save_post_{$post->post_type}", "widget_{$this->id_base}_instance".
+    "FireDynamicCoreHook": (
+        10,
+        "product",
+        "WPHX7125: `FireDynamicCoreHook.product.fire` fires `save_post_product`, a hook that WordPress fires as "
+        "`save_post_*`, with its own values for `*`. Fix: Declare a hook of the plugin after you change `projectId` in "
+        "`wordpress-hx.json`, because WordPress can fire every name that starts with `save_post_`.",
+    ),
+    "FireDynamicCoreFilter": (
+        10,
+        "perPage",
+        "WPHX7125: `FireDynamicCoreFilter.perPage.apply` fires `widget_text_instance`, a hook that WordPress fires as "
+        "`widget_*_instance`, with its own values for `*`. Fix: Declare a hook of the plugin with "
+        '`Hook.declareFilter("widget_text_event")`, and fire that one.',
+    ),
+    "FireNameIsPrefix": (
+        9,
+        "sent",
+        "WPHX7125: `FireNameIsPrefix.sent.fire` fires `hook_tracer_`, which is only the prefix of this plugin's hooks, without "
+        'a name after it. Fix: Declare a hook of the plugin with `Hook.declareAction("hook_tracer_event")`, and fire that one.',
+    ),
+    "FireInEditor": (
+        10,
+        "opened.fire(7)",
+        "WPHX7126: `negative.editor.FiringPanel` fires `hook_tracer_opened`, but the editor package `negative.editor` runs in the "
+        "browser, where no PHP hook can run. Fix: Fire the hook in server code, such as the handler of a route that the editor "
+        "code calls.",
+    ),
+    # One name, two declarations: the second use in the source is refused, fired or registered.
+    "FireDeclaredTwice": (
+        11,
+        "sent",
+        "WPHX7110: `hook_tracer_sent` is declared twice, by `negative.FireDeclaredTwice.alsoSent` and "
+        "`negative.FireDeclaredTwice.sent`; one hook has one contract. Fix: Use `negative.FireDeclaredTwice.alsoSent` "
+        "instead of `negative.FireDeclaredTwice.sent`.",
+    ),
+    "FireAfterRegistration": (
+        14,
+        "alsoSent",
+        "WPHX7110: `hook_tracer_sent` is declared twice, by `negative.FireAfterRegistration.sent` and "
+        "`negative.FireAfterRegistration.alsoSent`; one hook has one contract. Fix: Use `negative.FireAfterRegistration.sent` "
+        "instead of `negative.FireAfterRegistration.alsoSent`.",
+    ),
+    "FireBeforeRegistration": (
+        14,
+        "sent",
+        "WPHX7110: `hook_tracer_sent` is declared twice, by `negative.FireBeforeRegistration.alsoSent` and "
+        "`negative.FireBeforeRegistration.sent`; one hook has one contract. Fix: Use `negative.FireBeforeRegistration.alsoSent` "
+        "instead of `negative.FireBeforeRegistration.sent`.",
+    ),
+    "FireOtherPluginHook": (
+        9,
+        "orderPaid",
+        "WPHX7125: `FireOtherPluginHook.orderPaid.fire` fires `woocommerce_payment_complete`, which does not start with "
+        "`hook_tracer_`, so it is not a hook of this plugin. Fix: Declare a hook of the plugin with "
+        '`Hook.declareAction("hook_tracer_woocommerce_payment_complete")`, and fire that one.',
+    ),
+    "FireLocalVariable": (
+        10,
+        "hook",
+        "WPHX7104: `apply` is called on `hook`, not on the static field that declares the hook, so its name is not known when "
+        "the plugin is built. Fix: Replace `hook` with the field that `Hook.declareFilter` initializes, such as `Shop.badge`.",
+    ),
     "DeclaredKindMismatch": (
         6,
         'Hook.declareAction("hook_tracer_badge")',
@@ -861,7 +954,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         10,
         "sameBadge",
         "WPHX7110: `hook_tracer_badge` is declared twice, by `negative.DeclaredTwice.badge` and "
-        "`negative.DeclaredTwice.sameBadge`; one hook has one contract. Fix: Register this callback on "
+        "`negative.DeclaredTwice.sameBadge`; one hook has one contract. Fix: Use "
         "`negative.DeclaredTwice.badge` instead of `negative.DeclaredTwice.sameBadge`.",
     ),
     # Generated core contracts (wordpresshx.CoreHooks): a plugin may replace
@@ -4507,6 +4600,9 @@ NEGATIVE_HELPERS = {"NegativeTitles", "NegativeTodo", "NegativeTodos", "Negative
 
 # Negative fixtures compiled under another project identity (the default is hook-tracer).
 PROJECT_IDS = {
+    "FireCoreHookOwnPrefix": "save",
+    "FireDynamicCoreHook": "save-post",
+    "FireDynamicCoreFilter": "widget-text",
     "SettingsCoreGroup": "media",
     "RouteDefaultNamespaceWp": "wp",
     "RouteDefaultNamespaceOembed": "oembed",
@@ -4522,6 +4618,7 @@ PROJECT_IDS = {
 
 # Negative fixtures whose error is in another file: the settings class they list.
 NEGATIVE_PATHS = {
+    "FireInEditor": "src/negative/editor/FiringPanel.hx",
     "ThemeRendersNarrowed": "src/fixture/markup/ThemeSingle.hx",
     "ThemeRendersKind": "src/fixture/markup/ThemeIndex.hx",
     "ThemeRendersRequest": "src/fixture/markup/ThemeArchive.hx",
@@ -4870,6 +4967,8 @@ final class {_case} {{
 
 # Defines that wphx would pass to the compile of these fixtures.
 FIXTURE_DEFINES = {
+    "negative.FireNullArgument": ["--macro", "wordpresshx.WordPress.requireNullSafety()"],
+    "negative.FireInEditor": ["-D", "wordpress-hx-editor", "-D", "wordpress-hx-entry-point=negative.Site"],
     "negative.PlannedSanitizeDropped": ["-D", "wordpress-hx-planned-settings=planned/sanitize-dropped.txt"],
     "negative.PlannedDefaultChanged": ["-D", "wordpress-hx-planned-settings=planned/default-changed.txt"],
     "negative.EntryPointElsewhere": ["-D", "wordpress-hx-entry-point=negative.Site"],
@@ -5584,6 +5683,13 @@ def check_markup_loaded_control(scratch: Path) -> None:
     result = compile_fixture("negative.MarkupLoadedNarrowed", scratch / "markup-loaded-control.json", defines=defines)
     if result.returncode != 0:
         raise SystemExit(f"the markup check refused the planned loaded entry it should accept:\n{result.stderr}")
+
+
+def check_fire_free_name(scratch: Path) -> None:
+    """FireDynamicCoreHook fails because of its slug: a name that WordPress's `user_*` fits by chance can be fired."""
+    result = compile_fixture("fixture.LongerPrefix", scratch / "longer-prefix.json", "user-role-editor")
+    if result.returncode != 0:
+        raise SystemExit(f"firing a hook of the plugin user-role-editor was refused:\n{result.stderr}")
 
 
 def check_markup_inline_control(scratch: Path) -> None:
@@ -10337,6 +10443,7 @@ def check_content(scratch: Path) -> str:
     check_loader_adapter_shapes(scratch)
     check_content_adapter(scratch)
     check_markup_loaded_control(scratch)
+    check_fire_free_name(scratch)
     check_markup_inline_control(scratch)
     check_theme_renders_control(scratch)
     block_root_errors = check_block_wrapper_roots(scratch)

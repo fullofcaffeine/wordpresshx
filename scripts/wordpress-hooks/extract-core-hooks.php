@@ -24,7 +24,8 @@
  * cannot be typed gets no contract. Nor does a hook with a dynamic name, a
  * name outside a-z, 0-9 and _, no docblock with @since, a docblock that says
  * @deprecated or @access private, a do_*_deprecated call, or calls only in a
- * deprecated.php file. overrides.json lists the five hooks that Hooks reviews
+ * deprecated.php file. The dynamic names are listed as patterns, with * for
+ * each part that WordPress fills in. overrides.json lists the five hooks that Hooks reviews
  * by hand, which become aliases, and can only remove or shorten a contract,
  * each time with the evidence from the source; an entry that changes nothing
  * fails the run.
@@ -327,7 +328,32 @@ function parse_docblock(string $doc): array
 	);
 }
 
-/** Every hook call in the tree: [name or null for a dynamic name, kind, function, file, line, argument count, docblock]. */
+/** A dynamic hook name with * for each part that is not a literal: "save_post_{$type}" and 'save_post_' . $type give save_post_*. */
+function name_pattern(array $tokens): string
+{
+	$pattern = '';
+	$depth = 0;
+	foreach ($tokens as $token) {
+		$text = token_text($token);
+		$opens = in_array($text, array('(', '[', '{', '${'), true);
+		if (in_array($text, array(')', ']', '}'), true)) {
+			$depth--;
+		} elseif ($depth === 0 && ($text === '"' || $text === '.')) {
+			continue;
+		} elseif ($depth === 0 && is_array($token) && $token[0] === T_ENCAPSED_AND_WHITESPACE) {
+			$pattern .= $text;
+			continue;
+		} elseif ($depth === 0 && is_array($token) && $token[0] === T_CONSTANT_ENCAPSED_STRING) {
+			$pattern .= substr($text, 1, -1);
+			continue;
+		}
+		$depth += $opens ? 1 : 0;
+		$pattern .= '*';
+	}
+	return (string) preg_replace('/\*+/', '*', $pattern);
+}
+
+/** Every hook call in the tree: [name or null for a dynamic name, its pattern then, kind, function, file, line, argument count, docblock]. */
 function hook_calls(string $root): array
 {
 	$calls = array();
@@ -353,6 +379,7 @@ function hook_calls(string $root): array
 			}
 			$calls[] = array(
 				'name' => $name,
+				'pattern' => $name === null ? name_pattern($first) : null,
 				'kind' => $kind,
 				'function' => $function,
 				'deprecated' => $deprecated,
@@ -454,14 +481,20 @@ function type_group(string $type): string
 $calls = hook_calls($root);
 $byName = array();
 $dynamic = 0;
+$dynamicHooks = array();
 foreach ($calls as $call) {
 	if ($call['name'] === null) {
 		$dynamic++;
+		// A name that starts with the filled part fits names of any plugin, and a hook reference takes only this alphabet.
+		if (preg_match('/^[a-z0-9_]+\*[a-z0-9_*]*$/', $call['pattern']) === 1) {
+			$dynamicHooks[$call['pattern']] = true;
+		}
 	} else {
 		$byName[$call['name']][] = $call;
 	}
 }
 ksort($byName, SORT_STRING);
+ksort($dynamicHooks, SORT_STRING);
 
 foreach (array_merge($overrides['reviewed'], array_keys($overrides['omit']), array_keys($overrides['narrow'])) as $name) {
 	if (!isset($byName[$name])) {
@@ -784,6 +817,17 @@ foreach (array('filter' => 'filtersWithoutContract', 'action' => 'actionsWithout
 	$out[] = "\t];";
 	$out[] = '';
 }
+$out[] = "\t/**";
+$out[] = "\t\tThe names that WordPress 7.0 builds when it fires a hook, with `*` for each";
+$out[] = "\t\tpart that it fills in. A plugin cannot fire them (`WPHX7125`). Names that";
+$out[] = "\t\tstart with such a part, such as `*_template`, are not listed.";
+$out[] = "\t**/";
+$out[] = "\t@:noCompletion static final dynamicHooks:Array<String> = [";
+foreach (array_keys($dynamicHooks) as $pattern) {
+	$out[] = "\t\t\"{$pattern}\",";
+}
+$out[] = "\t];";
+$out[] = '';
 $out[] = "\t// WordPress 7.0 hooks whose names have characters outside a-z, 0-9 and _,";
 $out[] = "\t// which a hook reference cannot name yet (wordpresshx-khj.1.31):";
 foreach ($outsideAlphabet as $name) {
