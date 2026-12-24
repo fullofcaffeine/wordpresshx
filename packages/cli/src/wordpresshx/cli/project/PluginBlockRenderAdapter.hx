@@ -67,7 +67,7 @@ class PluginBlockRenderAdapter {
 					}
 			]
 		};
-		return PluginLoaderAdapter.method(loader, PhpTargetRules.loadMethod(blockName), attributes, privateClass,
+		return PluginLoaderAdapter.method(loader, "block " + blockName, PhpTargetRules.loadMethod(blockName), attributes, privateClass,
 			parameter -> PluginSettingsAdapter.instance(plan, parameter, privateClass));
 	}
 
@@ -119,9 +119,10 @@ class PluginBlockRenderAdapter {
 		result after the attributes record. When the result does not match
 		its declared type, the block renders nothing and the adapter reports
 		it through `_doing_it_wrong()`, as for attributes that do not match.
-		The loader's result holds no brand type either (the macro refuses
-		every abstract but enum abstracts and a post's rendered content, which
-		`PluginLoaderAdapter.renderedMethod` proves or filters), so a value it read from WordPress,
+		The loader's result holds no brand type that the adapter does not prove (the macro refuses
+		every abstract but enum abstracts, a post's rendered content, which
+		`PluginLoaderAdapter.renderedMethod` proves or filters, and a link, which
+		`PluginLoaderAdapter.urlMethod` checks), so any other value it read from WordPress,
 		such as a post title, reaches markup only as String, and server HXX
 		escapes it where markup writes it.
 	**/

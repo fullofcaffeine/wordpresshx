@@ -6,7 +6,7 @@ package wordpress.hx.output;
 	Server HXX accepts a dynamic URL attribute value only of this type, and
 	still escapes it with WordPress `esc_url` at the final sink (ADR-012).
 	`Url.literal` creates one from a URL literal it checks at compile time,
-	with the rule below. There is no constructor and no conversion from
+	with the rule below. Markup has no constructor and no conversion from
 	`String`.
 
 	The SDK makes one more kind at run time, in generated PHP, from a URL
@@ -19,7 +19,15 @@ package wordpress.hx.output;
 	browser cannot turn into another kind of link: a URL that fails it, such
 	as a `javascript:` or `//host` URL from a filter, becomes `""`
 	(`wordpress.hx.output._internal.UrlRule`; ADR-012, amendments of
-	2026-12-18 and 2026-12-21). A run-time validator that application code
-	can call on any `String` is future work.
+	2026-12-18 and 2026-12-21).
+
+	The record that a plugin's loader gives to markup may hold one too, and
+	the loader gives it a `String`, such as `link: post.link`. That code is
+	outside the markup package, where the type proves nothing. The generated
+	adapter checks each one with the same rule before markup gets it, and
+	gives `""` for a URL that fails (ADR-012, amendment of 2026-12-23). So
+	only the compiles of that code, which `wphx` runs with
+	`wordpress-hx-markup-package`, have the conversion. The compile that
+	writes markup's PHP has none.
 **/
-abstract ValidatedUrl(String) {}
+abstract ValidatedUrl(String) #if (wordpress_hx_markup_package && !reflaxe) from String #end {}

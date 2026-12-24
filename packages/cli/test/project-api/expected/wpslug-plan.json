@@ -94,7 +94,7 @@
       "permission": {"kind": "public"}
     }
   ],
-  "schema": "wordpress-hx.plugin-plan.v27",
+  "schema": "wordpress-hx.plugin-plan.v28",
   "settingsPages": [],
   "slug": "wp-probe",
   "sourcePath": "src/fixture/wpslug/Site.hx",

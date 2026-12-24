@@ -720,7 +720,7 @@ final class PluginErrors {
 
 	// WPHX75nn: loaders.
 	public static final TrustedTypeInLoaderResult = entry2("WPHX7501",
-		"A loader's result holds an abstract other than an enum abstract, such as `ServerMarkup` or `ValidatedUrl`, which markup would trust without checking it again",
+		"A loader's result holds an abstract other than an enum abstract, such as `ServerMarkup` or `KsesHtml`, which markup would trust without checking it again",
 		"Change `{type}` to `{underlying}`");
 
 	public static final LoaderResultShape = entry2("WPHX7502",

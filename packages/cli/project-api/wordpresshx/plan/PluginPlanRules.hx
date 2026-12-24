@@ -350,8 +350,8 @@ final class PluginPlanRules {
 		Why a loader's result cannot be a markup function's parameter, or
 		null when it can. reflaxe.php takes a record whose fields are String,
 		Int, Bool, enum abstracts over String or Int (a REST answer's
-		scalar values), or a post's rendered content, an Array of such
-		records, and an Array<String>.
+		scalar values), a post's rendered content, or a link, an Array of
+		such records, and an Array<String>.
 		Nested records, arrays inside records, and a whole result that is a
 		scalar or an enum are refused, as reflaxe.php refuses them as
 		parameters.
@@ -360,16 +360,16 @@ final class PluginPlanRules {
 		return switch result {
 			case ResponseRecord(fields): flatRecord(fields);
 			case ResponseList(ResponseRecord(fields)): flatRecord(fields);
-			case ResponseList(ResponseValue(HookString) | ResponseRenderedContent): null;
+			case ResponseList(ResponseValue(HookString) | ResponseRenderedContent | ResponseUrl): null;
 			case ResponseList(_): "an Array holds records or String values";
-			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent: "a loader returns a record or an Array";
+			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent | ResponseUrl: "a loader returns a record or an Array";
 		};
 	}
 
 	static function flatRecord(fields:Array<PluginResponseField>):Null<String> {
 		for (field in fields) {
 			switch field.type {
-				case ResponseValue(HookString | HookInt | HookBool) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent:
+				case ResponseValue(HookString | HookInt | HookBool) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent | ResponseUrl:
 				case ResponseValue(_) | ResponseRecord(_) | ResponseList(_):
 					return "field " + field.name + " of a record is a record or an Array, and a record holds String, Int, Bool, and enum abstract values";
 			}
@@ -1467,6 +1467,7 @@ final class RestRules {
 				"String in " + PlanCodec.print(PlanArray([for (value in values) PlanString(value)])).split(";").join("\\u003b");
 			case ResponseIntEnum(values): "Int in [" + values.join(",") + "]";
 			case ResponseRenderedContent: "RenderedContent";
+			case ResponseUrl: "ValidatedUrl";
 			case ResponseList(item): "Array<" + responseSignature(item, false) + ">";
 			case ResponseRecord(fields):
 				final entries = [for (field in fields) field.name + ":" + responseSignature(field.type, false)];
@@ -1544,7 +1545,7 @@ final class RestRules {
 	public static function queryValueType(type:PluginResponse):Bool {
 		return switch type {
 			case ResponseValue(HookString | HookInt | HookBool) | ResponseStringEnum(_) | ResponseIntEnum(_): true;
-			case ResponseValue(_) | ResponseRenderedContent | ResponseRecord(_) | ResponseList(_): false;
+			case ResponseValue(_) | ResponseRenderedContent | ResponseUrl | ResponseRecord(_) | ResponseList(_): false;
 		};
 	}
 

@@ -69,7 +69,7 @@ final class Site {
 				style: "assets/post-shelf.css",
 				viewScript: Board.watch,
 				edit: NoteViews.edit,
-				load: ShelfLoader.newest,
+				load: ShelfLoader.linked,
 				render: ShelfView.inContext
 			})
 		]
