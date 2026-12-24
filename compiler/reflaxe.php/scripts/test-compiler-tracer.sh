@@ -39,7 +39,7 @@ python3 "${package_root}/scripts/verify-compiler-tracer.py" \
 	"${tracer_root}/src/tracer/Main.hx" \
 	"${first_output}"
 
-if rg -n 'reflaxe\.php\.(ir|compiler)' "${tracer_root}/src"; then
+if grep -rnE 'reflaxe\.php\.(ir|compiler)' "${tracer_root}/src"; then
 	echo "ordinary-Haxe tracer imports compiler implementation or PHP IR" >&2
 	exit 1
 fi

@@ -86,7 +86,7 @@ assert_negative "comment-not-literal" \
 assert_negative "comment-ends-comment" \
 	"reflaxe.php comment marker takes one literal line of text that cannot end a PHP block comment"
 
-if rg -n 'reflaxe\.php\.(ir|compiler)' "${authored_root}"; then
+if grep -rnE 'reflaxe\.php\.(ir|compiler)' "${authored_root}"; then
 	echo "native-global consumer imports compiler implementation or PHP IR" >&2
 	exit 1
 fi
