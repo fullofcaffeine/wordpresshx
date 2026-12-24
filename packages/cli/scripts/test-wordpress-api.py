@@ -43,7 +43,8 @@ test/wordpress-api/:
    apitest.Contents finds posts by a slug and a meta value, reads them without
    a permission check, and reads their content.
    apitest.Parts reads posts with their author, excerpt and featured image, and lists
-   posts by an author and a parent.
+   posts by an author and a parent. apitest.Lists reads posts by their IDs, without some
+   posts, without pages, and of several statuses.
    apitest.Writes writes meta with Posts.update: every check comes before the
    first write, the sanitize callback runs once for each value, and a value
    that WordPress did not store is told from one that was stored already.
@@ -344,6 +345,32 @@ EXPECTED_OUTPUT = [
     "own page <img 301 card>: true",
     "own page <img 301 card onerror>: false",
     "own page <p>Own <b>words</b></p>: false",
+] + [
+    # apitest.Lists, derived by hand from harness.php and PostListOptions: the IDs of the posts, then total/pages. The stand-in
+    # answers what harness.php gives for each query, so what a list asks for is in EXPECTED_LIST_CALLS.
+    "ids: 303, 301",
+    # - All of them are one page.
+    "ids, with the total: 303, 301 2/1",
+    "ids without some, a page: 301 5/5",
+    "without one: 302",
+    "without none: 303",
+    "ids by title: 302",
+    "no ids: ",
+    "no ids, all: ",
+    "no ids, unchecked: ",
+    "only ids of nothing: ",
+    "all of the ids left out: ",
+    "null ids: ",
+    "no status:  0/0",
+    "no status, unchecked: ",
+    "all: 301, 302, 303",
+    "all, unchecked: 301, 307",
+    "two statuses: 307, 301",
+    "two statuses, a visitor: 301",
+    "no public status, a visitor: ",
+    "three statuses, past the end:  4/1",
+    # - 17 is pending, and the user may not read it.
+    "all of two statuses: 307",
 ]
 
 
@@ -803,6 +830,98 @@ EXPECTED_PART_CALLS = [
     *RECORD_302,
 ]
 
+RECORD = {301: record(301), 302: RECORD_302, 303: record(303), 307: record(307)}
+# A list without pages.
+ALL = {"posts_per_page": -1, "nopaging": True, "paged": None}
+EDIT_OTHERS = ["current_user_can", ["edit_others_tasks"]]
+READ_PRIVATE = ["current_user_can", ["read_private_tasks"]]
+PAST_THREE = {"post_status": ["publish", "draft", "private"], "paged": 9}
+
+
+def only_own(statuses: str) -> list[object]:
+    """The filter of the conditions: of these statuses only the user's posts, and nothing for a query inside this one."""
+    return ["posts_where", [f" AND 1=1 AND (site_posts.post_author = 7 OR site_posts.post_status NOT IN ({statuses}))", " AND 2=2"]]
+
+
+# The calls of apitest.Lists, in order, after those of apitest.Parts.
+EXPECTED_LIST_CALLS = [
+    # Every ID, not only 10 of them, in the order given; 0 and -301 are no IDs.
+    TASK_TYPE,
+    task_query(**ALL, no_found_rows=True, orderby="post__in", post__in=[303, 301, 303]),
+    *RECORD[303],
+    *RECORD[301],
+    TASK_TYPE,
+    task_query(**ALL, orderby="post__in", post__in=[303, 301]),
+    *RECORD[303],
+    *RECORD[301],
+    # The IDs without those of `exclude`, in the pages that the call asks for.
+    TASK_TYPE,
+    task_query(posts_per_page=1, paged=2, orderby="post__in", post__in=[301, 302]),
+    *RECORD[301],
+    TASK_TYPE,
+    task_query(no_found_rows=True, post__not_in=[301]),
+    *RECORD[302],
+    TASK_TYPE,
+    task_query(no_found_rows=True),
+    *RECORD[303],
+    TASK_TYPE,
+    task_query(**ALL, no_found_rows=True, orderby={"title": "ASC", "ID": "ASC"}, post__in=[302]),
+    *RECORD[302],
+    # No query for a list of no IDs; for one of no status, only the type is looked up.
+    TASK_TYPE,
+    TASK_TYPE,
+    TASK_TYPE,
+    task_query(**ALL, no_found_rows=True, orderby={"menu_order": "ASC", "ID": "ASC"}, post_parent=0),
+    *RECORD[301],
+    *RECORD[302],
+    *RECORD[303],
+    TASK_TYPE,
+    unchecked(**ALL, post_status=["draft", "publish"]),
+    *RECORD[301],
+    *RECORD[307],
+    # A user who may edit the drafts of others needs no condition.
+    TASK_TYPE,
+    USER,
+    EDIT_OTHERS,
+    task_query(no_found_rows=True, post_status=["draft", "publish"]),
+    ["current_user_can", ["read_post", 307]],
+    *RECORD[307],
+    *RECORD[301],
+    # A visitor gets the published ones, and no query for drafts and pending posts.
+    TASK_TYPE,
+    USER,
+    task_query(no_found_rows=True),
+    *RECORD[301],
+    TASK_TYPE,
+    USER,
+    USER,
+    # The count of a page past the last has the same condition as the page.
+    TASK_TYPE,
+    USER,
+    USER,
+    EDIT_OTHERS,
+    READ_PRIVATE,
+    USER,
+    task_query(**PAST_THREE),
+    only_own("'private'"),
+    EDIT_OTHERS,
+    READ_PRIVATE,
+    USER,
+    task_query(**{**PAST_THREE, "posts_per_page": 1, "paged": None, "fields": "ids", "update_post_meta_cache": False, "update_post_term_cache": False}),
+    only_own("'private'"),
+    TASK_TYPE,
+    USER,
+    USER,
+    EDIT_OTHERS,
+    EDIT_OTHERS,
+    USER,
+    task_query(**ALL, no_found_rows=True, post_status=["draft", "pending"]),
+    only_own("'draft', 'pending'"),
+    ["current_user_can", ["read_post", 307]],
+    *RECORD[307],
+    ["current_user_can", ["read_post", 17]],
+]
+
 # The WordPress calls, in order. current_user_can runs only for a post whose
 # type and status are allowed and whose status is not publish.
 EXPECTED_CALLS = [
@@ -845,6 +964,7 @@ EXPECTED_CALLS = [
     *EXPECTED_CONTENT_CALLS,
     *EXPECTED_WRITE_CALLS,
     *EXPECTED_PART_CALLS,
+    *EXPECTED_LIST_CALLS,
 ]
 
 

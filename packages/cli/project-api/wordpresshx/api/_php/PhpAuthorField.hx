@@ -24,18 +24,18 @@ final class PhpAuthorField extends PhpPostField {
 	/** Writing meta to a new private post of another author also needs `edit_private_posts`, which WordPress asks only once the post is there. */
 	override public function allowed(write:PostWrite):Bool {
 		return author == Native.get_current_user_id()
-			|| (PhpTypedWrites.typeAllows(write.postType, "edit_others_posts")
+			|| (PhpTypedReads.typeAllows(write.postType, "edit_others_posts")
 				&& (write.postId > 0
 					|| write.status != Private
 					|| !write.meta
-					|| PhpTypedWrites.typeAllows(write.postType, "edit_private_posts")));
+					|| PhpTypedReads.typeAllows(write.postType, "edit_private_posts")));
 	}
 
 	override public function wrong(write:PostWrite):Null<PostRefusal> {
 		if (author < 1 || !Native.truthy(Native.get_userdata(author))) {
 			return WrongAuthor;
 		}
-		final capability = PhpTypedWrites.typeCapability(write.postType, "edit_posts");
+		final capability = PhpTypedReads.typeCapability(write.postType, "edit_posts");
 		return write.checked
 			&& author != Native.get_current_user_id()
 			&& (capability == "" || !Native.user_can(author, capability)) ? WrongAuthor : null;

@@ -1926,6 +1926,8 @@ own names; the error message fills it in.
 | <a id="wphx7926"></a>`WPHX7926` | The `with` of a read is not an array literal, so the compiler does not know which fields the posts have. | Write the list in the call, such as `with: [Author, FeaturedImage(Medium)]`. |
 | <a id="wphx7927"></a>`WPHX7927` | The `with` of a read lists something that is no `PostPart`, or a `FeaturedImage` without its size. | Replace `{part}` with {choice}. |
 | <a id="wphx7928"></a>`WPHX7928` | The `with` of a read lists a part twice. | Remove one `{part}`. |
+| <a id="wphx7929"></a>`WPHX7929` | `Posts.listAll` sets `perPage` or `page`, but it gives every post, not a page of them. | Remove `{option}`, or call `{list}` for one page. |
+| <a id="wphx7930"></a>`WPHX7930` | A list of `ids` sets `order` without `orderBy`, but such a list keeps the order of the IDs. | Remove `order`, or add what to sort by, such as `orderBy: Title`. |
 | <a id="wphx7950"></a>`WPHX7950` | `Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its password. | Remove `{field}`, or write it with a WordPress function that you declare as a Haxe extern. |
 | <a id="wphx7951"></a>`WPHX7951` | A post type or taxonomy class's name has a character other than a letter, or two capitals in a row. | Rename `{class}`, such as to `{name}`. |
 | <a id="wphx7952"></a>`WPHX7952` | The post type name that a post type class gives has more than 20 characters, which WordPress refuses. | Add `name: "{name}"` to the post type, a name of at most 20 characters that starts with a prefix of your own. |
@@ -7148,7 +7150,8 @@ What WordPress may return, and what plugin code gets:
   author's private post is kept only for a user who can read private posts.
   The database then returns only posts the user may read, and `perPage` counts
   them: an author asking for two drafts gets their own two, not two newer
-  drafts by others that the read check would drop. A filter can still remove
+  drafts by others that the read check would drop. The same holds for a list of
+  [several statuses](#several-statuses). A filter can still remove
   posts after the query, so a list can have fewer than `perPage` posts.
 - **Only the types and statuses the API lists.** `get_post()` returns any
   post: attachments, revisions, menu items, reusable blocks, templates,
@@ -7325,8 +7328,9 @@ whatever a cast makes of it.
 | `Posts.find(Page, {slug: "about"})`, `Posts.find(Task, {meta: {due: day}})` | the same: the oldest post with this slug or this value of one meta field, of any status, that the user may read |
 | `Posts.list(Task, ?options)` | `Array<PostOf<Task>>` |
 | `Posts.list(Post, ?options)`, `Posts.list(Page, ?options)` | `Array<Post>` |
+| `Posts.listAll(Task, ?options)`, and of `Post` or `Page` | the same arrays with [every post that matches](#every-post-of-a-list-listall), not a page of them |
 | `Posts.listWithTotal(Task, ?options)`, and of `Post` or `Page` | `PostList<PostOf<Task>>` or `PostList<Post>`: `posts`, `total`, `pages`; [one query more](#the-total-of-a-list) |
-| `Posts.findWithoutPermissionCheck(...)`, `Posts.listWithoutPermissionCheck(Task, {status: Draft})` | the same, [whoever may read the post](#code-without-a-user-an-import) |
+| `Posts.findWithoutPermissionCheck(...)`, `Posts.listWithoutPermissionCheck(Task, {status: Draft})`, `Posts.listAllWithoutPermissionCheck(Task, {status: Draft})` | the same, [whoever may read the post](#code-without-a-user-an-import) |
 | `Posts.storedContent(post)`, `Posts.renderedContent(post)` | `Null<String>`, `Null<RenderedContent>`: [the content](#the-content-of-a-post-storedcontent-and-renderedcontent) of a `PostOf<Task>` or a `Post` |
 | `Terms.forPost(Topic, post)` | `Null<Array<Term>>`; `post` is a `PostOf<Task>` or a `Post` |
 
@@ -7359,17 +7363,19 @@ author saved it, and as `Jo's Fish & Chips` when an editor saved it.
 - **A comparison sees the stored form.** `term.name == "Fish & Chips"` is
   false for that topic. Compare slugs, which hold no character references.
 
-`Posts.list` and `Posts.listWithTotal` take these options, each optional, a null value the same as
+`Posts.list` and `Posts.listWithTotal` take these options, and `Posts.listAll` takes them without `perPage` and `page`. Each is optional, a null value the same as
 none: a null `slug` is no term filter and a null `meta` value no meta
-filter. `author` and `parent` are different: an ID that can be null is a compile error, because a list
+filter. `author`, `parent`, `ids` and `exclude` are different: an ID or a list that can be null is a compile error, because a list
 that you ask for one author's posts must not give the posts of everybody. Test the ID first: `if (query.author == null) return [];`. An empty `slug`, as `?topic=` or an "All" choice sends it, is no
 term filter either:
 
 | Option | WP_Query arguments |
 | --- | --- |
 | always | `post_type`, `orderby` with `ID` in the same direction after the order the options name, `ignore_sticky_posts => true`, `no_found_rows => true` (`false` for `listWithTotal`), `suppress_filters => false` |
-| `status:PostStatus` (`Publish`) | `post_status`; for `Private`, `perm => 'readable'`, and for `Draft`, `Pending` and `Future`, `perm => 'editable'` |
+| `status:PostStatus` (`Publish`), or a list such as `[Draft, Pending]` | `post_status`; for `Private`, `perm => 'readable'`, and for `Draft`, `Pending` and `Future`, `perm => 'editable'`; for a list, [a condition of its own](#several-statuses) |
 | `perPage:Int` (10, from 1 to 100), `page:Int` (1, from 1) | `posts_per_page`, `paged` |
+| `ids:Array<Int>`, the posts to give, [in this order](#posts-by-their-ids-and-without-some) | `post__in`, `orderby => 'post__in'` |
+| `exclude:Array<Int>`, posts to leave out | `post__not_in`; with `ids`, they are taken out of `post__in` |
 | `orderBy:PostOrderBy` (`Date`, `Modified`, `Title` or `MenuOrder`), `order:SortOrder` (`Desc` or `Asc`) | `orderby => array( 'date' \| 'modified' \| 'title' \| 'menu_order' => 'DESC' \| 'ASC', 'ID' => ... )` |
 | `search:String` | `s` |
 | `author:Int`, the ID of a user | `author`; for an ID below 1 the list is empty. WP_Query would list the posts of everybody for 0, and of everybody but that author for a negative ID |
@@ -7385,6 +7391,54 @@ includes the posts of the term's child terms, as WordPress does. Ordering
 by a meta field is not supported yet (`wordpresshx-g4.3`): WordPress sorts
 a post without a stored value as NULL, first or last, where it reads as the
 field's default.
+
+<a id="posts-by-their-ids-and-without-some"></a>**Posts by their IDs, and without some.** More posts by the author of a
+recipe, and the related recipes whose IDs an editor wrote as `12,7,31` in the meta field `related`:
+
+```haxe
+final more = Posts.list(Recipe, {author: recipe.authorId, exclude: [recipe.id], perPage: 3});
+final related = Posts.list(Recipe, {ids: [for (id in recipe.meta.related.split(",")) Std.parseInt(id) ?? 0]});
+```
+
+The second line in PHP:
+
+```php
+$ids = array_filter( array_map( 'absint', explode( ',', get_post_meta( $recipe->ID, 'related', true ) ) ) );
+// Without this test, an empty list gives the newest recipes: WP_Query takes an empty post__in for no filter.
+$related = ! $ids ? array() : get_posts( array(
+    'post_type'      => 'recipe',
+    'post__in'       => $ids,
+    'orderby'        => 'post__in',
+    'posts_per_page' => -1,          // otherwise only 5
+) );
+```
+
+- `ids` gives the posts in the order of the IDs, each once, or in the order of `orderBy`. An `order` without `orderBy` is a compile error
+  (`WPHX7930`). Without `perPage` and `page` it gives all of them.
+- An empty list of `ids` gives no posts, and an empty `exclude` leaves none out. An ID below 1 is no post, so
+  `Std.parseInt(id) ?? 0` drops a text that is no number.
+- The other rules stay: an ID of another type, of a post in the trash, of another status than `status`, or of a post that
+  the user may not read is left out. So the list can be shorter than `ids`.
+- WordPress ignores `post__not_in` beside `post__in`. Here `ids` and `exclude` work together.
+
+<a id="every-post-of-a-list-listall"></a>**Every post of a list: `listAll`.** `Posts.list` gives 10 posts, or at most 100 with `perPage`. `Posts.listAll` gives every
+post that matches, with one query for the posts:
+
+```haxe
+final pages = Posts.listAll(Page, {orderBy: MenuOrder, order: Asc});
+```
+
+It has no limit and never cuts the list: a `pre_get_posts` action that sets a page size does not change it. Only the memory
+and the time of the request bound it, because the array holds every post. PHP stops the request with an error when they run out.
+So use it for lists that you know to be small, such as the
+pages of a site or the children of a page. For a list that grows with the site, show pages with `listWithTotal`.
+`perPage` or `page` in it is a compile error (`WPHX7929`).
+
+<a id="several-statuses"></a>**Several statuses.** `status: [Draft, Pending]` gives the posts of both in one list. It can be a variable of the type
+`Array<PostStatus>`. An empty list gives no posts. The rule for each status stays: `Posts.list(Task, {status: [Publish, Draft]})`
+gives a visitor the published tasks, an author these and their own drafts, and an editor everything, and `total` counts the
+same posts. WP_Query cannot do this: its `perm` is one rule for all the statuses, so `readable` lists, and counts, the drafts of others. The
+read adds a condition to its own query, with the filter `posts_where`: the user's own posts, or a status that the user may read from everybody.
 
 What WordPress may return, and what plugin code gets:
 
@@ -7419,7 +7473,7 @@ What WordPress may return, and what plugin code gets:
   all the pages, the database goes through every matching row, and WordPress runs
   one more query, or two for a page past the last. So `Posts.list` is the posts
   alone, and `.total` on it does not compile. Its `length` is the number of posts on
-  this page, at most `perPage`. Call `Posts.listWithTotal` where the code shows the total or links to
+  this page, at most `perPage`. `Posts.listAll` needs no count: its `length` is the total. Call `Posts.listWithTotal` where the code shows the total or links to
   the pages.
 - **Totals as core REST counts them.** `total` is `found_posts`, and
   `pages` is `total` divided by the page size, rounded up: the
@@ -7476,8 +7530,8 @@ written as a string or through a conversion (`WPHX7981`, `WPHX7990`), a
 (`WPHX7987`), a taxonomy that `taxonomies` does not declare (`WPHX7988`) or
 does not attach to the post type (`WPHX7989`), a post for `Terms.forPost`
 that no read returned (`WPHX7991`), a `find` by something other than one id,
-slug or meta field (`WPHX7920`), a `listWithoutPermissionCheck` without a
-`status` (`WPHX7062`), a `parent` for a post type that is not hierarchical (`WPHX7923`), an unknown option (`WPHX7007`),
+slug or meta field (`WPHX7920`), a `listWithoutPermissionCheck` or `listAllWithoutPermissionCheck` without a
+`status` (`WPHX7062`), a `perPage` or `page` in `listAll` (`WPHX7929`), an `order` of `ids` without `orderBy` (`WPHX7930`), a `parent` for a post type that is not hierarchical (`WPHX7923`), an unknown option (`WPHX7007`),
 the errors of [`with`](#the-author-excerpt-and-image-with), and Haxe's own error for a value of another type.
 
 Checked by `packages/cli/scripts/test-wordpress-api.py`, which compiles a
@@ -7503,7 +7557,9 @@ hand with `new WP_Query`; 14 single reads with their meta (one field whose
 default is true), link, date, and terms of both taxonomies, 7 of them also
 against core's own REST API for the same post; the terms of core posts; a
 page by id; and that a list of six posts runs as many queries as a list of
-one. Last, an editor creates the topic "Fish & Chips" through core REST,
+one. It also checks, against hand-written titles, lists by IDs (in another order, twice, of another type, in the trash, a draft, no ID at all), lists without
+some posts, lists of two and three statuses with their totals and pages for users of each role, and `listAll` for twelve
+pages, also while another plugin sets a page size. Last, an editor creates the topic "Fish & Chips" through core REST,
 and an author and the editor each publish a task with an apostrophe and `&`
 in its title. The lane compares, with hand-written values, core REST's
 stored and rendered titles, the plugin route's answer, and the markup of a
@@ -7512,7 +7568,7 @@ whose server HXX prints them as text and in attributes. It also checks that
 the text a browser shows from that markup is what the users typed.
 
 Limits: one term filter by slug, one `meta` filter by
-equality; no ordering by meta, no date, id list, offset or
+equality; no ordering by meta, no date, offset or
 other WP_Query argument, and no way to pass one: any raw argument could
 change what the typed result reads, so each waits for a typed option or a
 reviewed boundary (`wordpresshx-g4.4`); a post type class is not a REST answer
@@ -7563,7 +7619,7 @@ public static function newest(block:RecipesBlock):Array<RecipeCard> {
 | `RenderedExcerpt` | `renderedExcerpt` | `Null<RenderedContent>`: what a theme prints with `the_excerpt()` |
 | `FeaturedImage(size)` | `featuredImage` | `Null<PostImage>`: `html`, `url`, `alt`, `width`, `height` and `id` |
 
-`with` works in `find`, `list`, `listWithTotal` and the reads without a permission check. A read without it runs no
+`with` works in `find`, `list`, `listAll`, `listWithTotal` and the reads without a permission check. A read without it runs no
 query more, and its plugin gets no code for it. A field that the call did not ask for is a compile error where you use it.
 
 **The type of such a post** is `PostOf<Recipe> & WithAuthor`, or `Post & WithAuthor` for a post of WordPress, with
@@ -7602,7 +7658,7 @@ WordPress made a preview of it. The size is `Thumbnail`,
 queries, and all their images with two. What the blocks and shortcodes in a content ask the database comes on top. So does one query
 for each post of a deleted user with `RenderedExcerpt`, as in a theme.
 
-**A page tree** needs `parentId` and `menuOrder`, and all the pages, not only the first 100. The parent of a published page can
+**A page tree** needs `parentId` and `menuOrder`, and all the pages, not only the first 100, which [`Posts.listAll`](#every-post-of-a-list-listall) gives. The parent of a published page can
 be a draft or private, and is then not in the list, so this puts the page at the top:
 
 ```haxe
@@ -7614,17 +7670,7 @@ typedef PageRow = {
 
 /** Every published page below its parent. A page whose parent is not published is at the top. */
 public static function rows():Array<PageRow> {
-    final pages:Array<Post> = [];
-    var read = 0;
-    var last = 1;
-    while (read < last) {
-        read++;
-        final found = Posts.listWithTotal(Page, {orderBy: MenuOrder, order: Asc, perPage: 100, page: read});
-        last = found.pages;
-        for (page in found.posts) {
-            pages.push(page);
-        }
-    }
+    final pages = Posts.listAll(Page, {orderBy: MenuOrder, order: Asc});
     final listed = [for (page in pages) page.id => true];
     final children:Map<Int, Array<Post>> = [];
     for (page in pages) {
@@ -7645,7 +7691,7 @@ public static function rows():Array<PageRow> {
 }
 ```
 
-For the pages directly below one page, `Posts.list(Page, {parent: page.id, orderBy: MenuOrder, order: Asc})` is enough.
+For the pages directly below one page, `Posts.listAll(Page, {parent: page.id, orderBy: MenuOrder, order: Asc})` is enough.
 
 These are compile errors at the text that causes them: a `with` that is not written in the call as a list, since the
 compiler must know the fields (`WPHX7926`); a name that is no part, or `FeaturedImage` without a size (`WPHX7927`); a part
@@ -7795,7 +7841,8 @@ foreach ( $rows as $row ) {
   each row of a large import costs a search through that field's values.
 - **`Posts.listWithoutPermissionCheck(Item, {status: Draft})`** is `Posts.list`
   for the same kind of code, such as the cron job below. The `status` must be written, and is not a literal null (`WPHX7062`).
-  It leaves out a post of another status, whatever another plugin did to the query;
+  `Posts.listAllWithoutPermissionCheck` gives [every post](#every-post-of-a-list-listall) instead of a page.
+  It leaves out a post of a status that you did not name, whatever another plugin did to the query;
   check a `meta` filter again in the loop before you change or delete a post. It has no form with a
   total, and `Posts.listWithTotal` is none: without a user it finds no draft, and its total is 0. When the loop changes
   the status or deletes the posts, read page 1 again, not page 2. A `search`
@@ -7814,7 +7861,7 @@ alone would give everybody's drafts, also the unfinished text of a contributor w
 may not publish. So the import marks its posts with two fields of `Item` that have an
 `auth` too: `imported = false`, and `importedAt = ""`, in which it writes
 `PostDate.at(Date.now()).gmtText()` when it creates the post, and not when it updates one. A draft has no `date` of its own to ask, unless
-it was given one. The job asks for the oldest first, since a list has at most 100 posts, and leaves the
+it was given one. The job asks for the 100 oldest, so that a run after a large import stays short, and leaves the
 rest to its next run. A loop until no draft is left would not end when one of them
 stays a draft:
 

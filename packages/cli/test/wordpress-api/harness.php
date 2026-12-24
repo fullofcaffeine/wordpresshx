@@ -193,7 +193,28 @@ $GLOBALS['wordpresshx_queries'] = array(
     array(array(wordpresshx_part(305), wordpresshx_part(306)), 4),
     array(array(wordpresshx_part(307)), 0),
     array(array(wordpresshx_part(302)), 0),
+    // apitest.Lists, one for each query that it runs: the posts, and what WordPress counts of them.
+    array(array(wordpresshx_part(303), wordpresshx_part(301)), 0),
+    array(array(wordpresshx_part(303), wordpresshx_part(301)), 2),
+    array(array(wordpresshx_part(301)), 5),
+    array(array(wordpresshx_part(302)), 0),
+    array(array(wordpresshx_part(303)), 0),
+    array(array(wordpresshx_part(302)), 0),
+    array(array(wordpresshx_part(301), wordpresshx_part(302), wordpresshx_part(303)), 3),
+    array(array(wordpresshx_part(301), wordpresshx_part(307)), 0),
+    array(array(wordpresshx_part(307), wordpresshx_part(301)), 0),
+    array(array(wordpresshx_part(301)), 0),
+    array(array(), 0),
+    array(array(), 4),
+    array(array(wordpresshx_part(307), new WP_Post(17, 'api_test_task', 'pending', 'waiting', 'w')), 0),
 );
+
+/** The database; a site can have any prefix. */
+final class wpdb
+{
+    public $posts = 'site_posts';
+}
+$GLOBALS['wpdb'] = new wpdb();
 
 /** The posts of apitest.Parts, with the columns as WordPress gives them: the author as text, the others as numbers. */
 function wordpresshx_part($id)
@@ -272,11 +293,24 @@ final class WP_Query
 
     public function __construct($args)
     {
+        if (array() !== $args) {
+            $this->query($args);
+        }
+    }
+
+    public function query($args)
+    {
         wordpresshx_record('WP_Query', array($args));
+        // The conditions as the filters of a query that suppresses none leave them, and those of a query inside it.
+        foreach ($GLOBALS['wordpresshx_filters']['posts_where'] ?? array() as $filter) {
+            $inner = new WP_Query(array());
+            wordpresshx_record('posts_where', array($filter(' AND 1=1', $this), $filter(' AND 2=2', $inner)));
+        }
         $answer = array_shift($GLOBALS['wordpresshx_queries']);
         $this->posts = $answer[0];
         $this->found_posts = $answer[1];
         $this->query_vars = $answer[2] ?? $args;
+        return $this->posts;
     }
 }
 
@@ -672,6 +706,13 @@ function wordpresshx_type(string $type): string
     return $type;
 }
 
+/** Who asks from here on in apitest.Lists: the user, 0 for a visitor, and what current_user_can allows. */
+function wordpresshx_as(int $user, string $allowed): void
+{
+    $GLOBALS['wordpresshx_users'] = 7 === $user ? array() : array_fill(0, 20, $user);
+    $GLOBALS['wordpresshx_may'] = explode(' ', $allowed);
+}
+
 function wordpresshx_may(string $allowed): void
 {
     $GLOBALS['wordpresshx_first_seen'] = $GLOBALS['wordpresshx_first_seen'] ?? count($GLOBALS['wordpresshx_calls']);
@@ -787,7 +828,7 @@ function get_post_type_object($post_type)
 {
     // A post type with capability names of its own.
     return 'api_test_task' === $post_type
-        ? new WP_Post_Type(array('create_posts' => 'create_tasks', 'edit_posts' => 'edit_tasks', 'publish_posts' => 'publish_tasks', 'edit_published_posts' => 'publish_done_tasks', 'edit_others_posts' => 'edit_others_tasks', 'edit_private_posts' => 'edit_private_tasks'))
+        ? new WP_Post_Type(array('create_posts' => 'create_tasks', 'edit_posts' => 'edit_tasks', 'publish_posts' => 'publish_tasks', 'edit_published_posts' => 'publish_done_tasks', 'edit_others_posts' => 'edit_others_tasks', 'edit_private_posts' => 'edit_private_tasks', 'read_private_posts' => 'read_private_tasks'))
         : null;
 }
 

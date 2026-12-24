@@ -20,7 +20,18 @@ typedef ReadQuery = {
 	/** The post type name, such as `task_board_task`, or `post` or `page`. */
 	final postType:String;
 
-	final status:Null<PostStatus>;
+	/** The statuses; null for `Publish` alone. With an empty list, the list of posts is empty. */
+	final status:Null<Array<PostStatus>>;
+
+	/** The IDs of the posts that can be in the list; null for no filter. With an empty list, the list of posts is empty. */
+	final ids:Null<Array<Int>>;
+
+	/** The IDs of the posts to leave out; null for none. */
+	final exclude:Null<Array<Int>>;
+
+	/** Whether the list holds every post that matches. `perPage` and `page` are then null. */
+	final all:Bool;
+
 	final perPage:Null<Int>;
 	final page:Null<Int>;
 	final orderBy:Null<PostOrderBy>;
@@ -174,7 +185,7 @@ final class TypedReads {
 		#end
 	}
 
-	/* One page of posts of a post type of the plugin, whoever may read them. */
+	/* A list of posts of a post type of the plugin, whoever may read them. */
 	static function listUnchecked<T>(query:ReadQuery, meta:Int->T):Array<PostOf<T>> {
 		#if php
 		return wordpresshx.api._php.PhpTypedReads.listUnchecked(query, wordpresshx.api._php.PhpTypedReads.typedPost(meta));
@@ -183,7 +194,7 @@ final class TypedReads {
 		#end
 	}
 
-	/* One page of posts or pages, whoever may read them. */
+	/* A list of posts or pages, whoever may read them. */
 	static function listCoreUnchecked(query:ReadQuery):Array<Post> {
 		#if php
 		return wordpresshx.api._php.PhpTypedReads.listUnchecked(query, wordpresshx.api._php.PhpTypedReads.corePost);
@@ -192,7 +203,7 @@ final class TypedReads {
 		#end
 	}
 
-	/* One page of posts of a post type of the plugin. */
+	/* A list of posts of a post type of the plugin. */
 	static function list<T>(query:ReadQuery, meta:Int->T):Array<PostOf<T>> {
 		#if php
 		return wordpresshx.api._php.PhpTypedReads.list(query, meta);
@@ -201,7 +212,7 @@ final class TypedReads {
 		#end
 	}
 
-	/* One page of posts or pages. */
+	/* A list of posts or pages. */
 	static function listCore(query:ReadQuery):Array<Post> {
 		#if php
 		return wordpresshx.api._php.PhpTypedReads.listCore(query);
@@ -301,6 +312,20 @@ final class TypedReads {
 	public static function givenId(id:Int):Int {
 		final given:Null<Int> = id;
 		return given == null ? -1 : given;
+	}
+
+	/*
+		The IDs that a call gives for `ids` or `exclude`, without those below 1, which no post has: WordPress would read -7 as 7.
+		The argument is not null, as for `givenId`. A null that arrives all the same is no ID, so `ids` then finds nothing.
+	 */
+	public static function givenIds(ids:Array<Int>):Array<Int> {
+		final given:Null<Array<Int>> = ids;
+		return given == null ? [] : given.filter(id -> id >= 1);
+	}
+
+	/* The `status` of a call that names one, as a list; null for a null one, which is left out. */
+	public static function oneStatus(status:Null<PostStatus>):Null<Array<PostStatus>> {
+		return status == null ? null : [status];
 	}
 
 	/* `perPage`, from 1 to `Posts.MAX_PER_PAGE`; `DEFAULT_PER_PAGE` when null. */

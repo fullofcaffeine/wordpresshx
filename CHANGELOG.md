@@ -51,6 +51,12 @@ All notable project changes will be recorded here once versioning policy is acce
   `<img>` with `srcset` and `sizes`, and its URL, size and alternative text. A list reads the authors and the images with
   the same number of queries for any number of posts.
 - `Posts.list` takes `author` and `parent`, and `orderBy: Modified`.
+- `Posts.list` takes `ids`, which gives these posts in this order, and `exclude`, which leaves posts out:
+  `Posts.list(Recipe, {author: recipe.authorId, exclude: [recipe.id]})`. An empty list of `ids` gives no posts.
+- `Posts.listAll(Page, {orderBy: MenuOrder})` gives every post that matches, not a page of them, and
+  `Posts.listAllWithoutPermissionCheck` does the same without a permission check.
+- `status` of a list can be several: `{status: [Draft, Pending]}`. The posts and the total hold only what the current user
+  may read.
 - A loader's record can hold a link, a `ValidatedUrl`, which markup takes in `href` and
   `src`: write `link: post.link`. The generated PHP checks each link when the block renders. A
   `javascript:` URL, `//host` or any other text that the rule for links refuses becomes an empty link, and

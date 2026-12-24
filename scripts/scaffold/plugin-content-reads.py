@@ -747,7 +747,7 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
             visitor(0, {"slug": "", "number": ""}, "numberUnchecked"), ["No number"],
         ),
         (
-            "the status of an unchecked list", READS, r"\(\$post->status === \$status\)", "true",
+            "the status of an unchecked list", READS, r"\(\$statuses->indexOf\(\$post->status\) !== -1\)", "true",
             visitor(posts["private"], asked["private"], "draftsUnchecked", lane="any-status"), [1],
         ),
         ("the filter in the admin", "PrivateBridge.php", r"! \\is_admin\(\)", "true", shelf, filtered.format(UNSAFE)),
