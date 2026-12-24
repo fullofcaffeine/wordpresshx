@@ -10,6 +10,7 @@ import haxe.macro.PositionTools;
 import haxe.macro.Type.ClassType;
 import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypedExprTools;
+import wordpresshx._internal.PluginErrors;
 
 /**
 	Externs in the compile of `wphx test`. An extern declares code that a
@@ -154,8 +155,9 @@ class TestExterns {
 			return null;
 		}
 		final path = pathOf(type);
-		if (!(Context.definedValue("wordpress-hx-test-classes") ?? "").split(",").contains(path)) {
-			// `wphx check` checks the source for nulls. Here, the getters below would hide from Haxe that a value was tested.
+		// `wphx check` checks the source for nulls. Here, the getters below would hide from Haxe that a value was tested.
+		final checked = (Context.definedValue("wordpress-hx-test-classes") ?? "").split(",").contains(path);
+		if (!checked) {
 			type.meta.remove(":nullSafety");
 		}
 		final global = ofPhp || type.meta.has(":phpGlobal");
@@ -163,6 +165,9 @@ class TestExterns {
 		final fields:Array<Field> = [];
 		final standIn:Array<Field> = [];
 		for (field in Context.getBuildFields()) {
+			if (!checked) {
+				field.meta = field.meta?.filter(entry -> entry.name != ":nullSafety");
+			}
 			final access = field.access ?? [];
 			final isStatic = access.contains(AStatic);
 			final own = !type.isExtern && access.contains(AExtern) && !(Context.defined("js") && isOfNode(field.meta ?? []));
@@ -185,7 +190,7 @@ class TestExterns {
 					method.expr = field.name == "__init__" ? macro {} : fails;
 				case FVar(valueType, value) if (ofPhp && isStatic && value != null && !access.contains(AInline)):
 					// Runs before the first test, so it may not throw.
-					field.kind = FVar(valueType, macro try $value catch (_:haxe.Exception) null);
+					field.kind = FVar(valueType, macro wordpresshx.ReachedExtern.initial(() -> $value));
 				case FVar(valueType, null) | FProp("default", _, valueType, null) if (isStatic && (type.isExtern || own)):
 					// A value cannot throw, so reading it becomes a call of a getter.
 					final canSet = !access.contains(AFinal) && !field.kind.match(FProp(_, "never" | "null", _, _));
@@ -288,7 +293,8 @@ class TestExterns {
 		switch expression.expr {
 			case TField(_, FStatic(_.get() => owner, _.get() => field)) if (owner.isExtern && field.kind.match(FVar(_, _)) && bound.contains(pathOf(owner))):
 				final flag = Context.defined("js") ? "js" : "interp";
-				Context.error('${at(pathOf(owner) + "." + field.name, field.pos)} is a value of an extern, which the tests cannot read on this target. Put the code that reads it between `#if !$flag` and `#end`.',
+				PluginErrors.TestExternValue.fail(at(pathOf(owner) + "." + field.name, field.pos)
+					+ " is a value of an extern, which the tests cannot read on this target", flag,
 					expression.pos);
 			case _:
 				TypedExprTools.iter(expression, refuseValues);

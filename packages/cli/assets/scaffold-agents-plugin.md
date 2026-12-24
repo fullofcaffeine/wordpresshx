@@ -8,7 +8,7 @@ This is a WordPress plugin written in Haxe with WordPressHx. `wphx` checks the H
 
 1. Change the Haxe in `src/`.
 2. Run `wphx check --json` after each small change. It writes no files. Repair the first error, then run it again.
-3. Run `wphx test` when you changed plain logic. It runs `test/**/*Test.hx` without WordPress, so a test cannot call `Posts`, `SiteInfo`, the markup package or the editor package. For a rule that also runs in the browser, use `wphx test --targets interp,php,node`: PHP and JavaScript differ, such as on the length of an emoji.
+3. Run `wphx test` when you changed plain logic. It runs `test/**/*Test.hx` without WordPress, so a test cannot call an `extern`, `Posts`, `SiteInfo`, the markup package or the editor package. For a rule that also runs in the browser, use `wphx test --targets interp,php,node`: PHP and JavaScript differ, such as on the length of an emoji.
 4. Run `wphx build` when the task is done. It writes `build/wordpress/{{SLUG}}/` and `dist/{{SLUG}}.zip`.
 5. Run `wphx dev` to try the plugin in a local WordPress. It needs Docker, prints the address and the admin password, and rebuilds on each save until you stop it, so start it in the background. `wphx dev --services=none` only rebuilds.
 
@@ -433,7 +433,7 @@ A block view can use only these components of WordPress: `Button`, `Notice`, `Pa
 
 ### Code that WordPressHx has no API for
 
-Declare the PHP function in an `extern` class, and call it from one place.
+Declare the PHP function in an `extern` class, and call it from one place, never in a static field's initial value. A test that reaches it fails.
 
 ```haxe
 // src/{{PATH}}/WordPressFunctions.hx
@@ -446,11 +446,7 @@ package {{PACKAGE}};
 
 final class WordPressFunctions {
 	public static function forget(name:String):Bool {
-		#if interp // without this, no test of the project runs
-		return false;
-		#else
 		return Native.delete_transient(name);
-		#end
 	}
 }
 ```

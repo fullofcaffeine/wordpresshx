@@ -7,7 +7,6 @@ import wordpresshx.cli.CliEventStream;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.CliJson;
 import wordpresshx.cli.HaxeReport.HaxeError;
-import wordpresshx.cli.NodeGlobals;
 import wordpresshx.cli.SourcePosition;
 import wordpresshx.cli.TestTarget;
 
@@ -15,6 +14,12 @@ import wordpresshx.cli.TestTarget;
 @:jsRequire("child_process")
 private extern class TestProcess {
 	static function spawnSync(command:String, arguments:Array<String>, options:ChildProcessSpawnSyncOptions):TestProcessResult;
+}
+
+/** The part of Node's `module` that `wphx test` reads, which the pinned hxnodejs lacks. */
+@:jsRequire("module")
+private extern class NodeModule {
+	static final builtinModules:Array<String>;
 }
 
 private typedef TestProcessResult = {
@@ -92,7 +97,7 @@ class ProjectTests {
 			"-D",
 			"wordpress-hx-test-classes=" + classes.join(","),
 			"-D",
-			"wordpress-hx-test-node=" + NodeGlobals.names().join(","),
+			"wordpress-hx-test-node=" + nodeNames().join(","),
 			"-main",
 			"wordpresshx.TestRunner",
 			"--macro",
@@ -353,6 +358,11 @@ class ProjectTests {
 		}
 		classes.sort(ProjectJson.compareText);
 		return classes;
+	}
+
+	/** The objects and functions that this Node gives to every program, and its modules as `node:path`. */
+	static function nodeNames():Array<String> {
+		return js.lib.Object.getOwnPropertyNames(js.Node).concat([for (name in NodeModule.builtinModules) "node:" + name]);
 	}
 
 	/** A compile error, or an exception outside a test, such as in a static initializer. */

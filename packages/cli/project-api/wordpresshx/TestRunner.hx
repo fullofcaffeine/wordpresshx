@@ -93,6 +93,18 @@ class TestRunner {
 		#if js
 		NodeProcess.on("unhandledRejection", reject);
 		#end
+		final early = ReachedExtern.message;
+		if (early != null) {
+			// Also when the code caught the error: its tests could pass with a value that no extern gave.
+			final text = "the initial value of a static field reached an extern before the first test; read it in a function instead: " + early + "\n";
+			#if js
+			NodeProcess.stderr.write(text, () -> NodeProcess.exit(1));
+			return;
+			#else
+			Sys.stderr().writeString(text);
+			Sys.exit(1);
+			#end
+		}
 		final total = runAll();
 		if (total == 0) {
 			print("no tests: a test is a public static function without parameters in a *Test class");

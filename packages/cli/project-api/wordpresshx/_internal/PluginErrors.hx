@@ -885,6 +885,9 @@ final class PluginErrors {
 	public static final TestTypeNotClass = entry1("WPHX7901", "A test module's main type is not a class",
 		"Declare `{module}` as a class with public static test functions");
 
+	public static final TestExternValue = entry1("WPHX7902", "A test compile reads a value of an `extern enum abstract`, which the target does not have",
+		"Put the code that reads it between `#if !{target}` and `#end`");
+
 	// WPHX7920-7999: post types and their post meta.
 	public static final FindKeyForm = entry1("WPHX7920",
 		"`Posts.find` is not given exactly one thing to find a post by: its id, its slug or a post meta value", "Write an id, or one key such as `{example}`");

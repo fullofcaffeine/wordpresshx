@@ -316,6 +316,13 @@ final class Shop {
 \tpublic static function forSale(value:String):Bool {
 \t\treturn Std.isOfType(value, Sellable);
 \t}
+
+\t@:nullSafety public static function desk():Int {
+\t\tif (Desk.current != null) {
+\t\t\treturn Desk.current.number;
+\t\t}
+\t\treturn 0;
+\t}
 }
 
 @:nullSafety class Till {
@@ -481,6 +488,37 @@ final class Shop {
 
 @:native("Shop_Code") extern enum abstract Code(Int) to Int {
 \tvar Sent;
+}
+"""
+
+# The initial value of `most` hides the error of the extern, before any test runs.
+SHOP_START = """package unit.check;
+
+final class Shop {
+\tstatic final most:Int = read();
+
+\tstatic function read():Int {
+\t\treturn try Native.shop_limit() catch (_:haxe.Exception) 0;
+\t}
+
+\tpublic static function full(count:Int):Bool {
+\t\treturn count > most;
+\t}
+}
+
+@:phpGlobal private extern class Native {
+\tstatic function shop_limit():Int;
+}
+"""
+
+SHOP_START_TEST = """package unit.check;
+
+final class ShopTest {
+\tpublic static function full():Void {
+\t\tif (!Shop.full(1)) {
+\t\t\tthrow new haxe.Exception("expected true");
+\t\t}
+\t}
 }
 """
 
@@ -939,16 +977,31 @@ def main() -> None:
             plugin,
             {"src/unit/check/Shop.hx": SHOP_CODE, "test/unit/check/ShopTest.hx": "package unit.check;\n\nfinal class ShopTest {\n\tpublic static function sent():Void {\n\t\tShop.sent();\n\t}\n}\n"},
             5,
-            diagnostic="WPHX2002",
+            diagnostic="WPHX7902",
             message_parts=(
-                "unit.check.Shop.Code.Sent (src/unit/check/Shop.hx:10) is a value of an extern, which the tests cannot read on this target. "
-                "Put the code that reads it between `#if !js` and `#end`.",
+                "unit.check.Shop.Code.Sent (src/unit/check/Shop.hx:10) is a value of an extern, which the tests cannot read on this target",
+                "fix: Put the code that reads it between `#if !js` and `#end`",
             ),
             # "\t\treturn Code.Sent;"
             position="src/unit/check/Shop.hx:5:10",
             targets="node",
             modes=("human",),
         )
+        # Such an initial value stops the run on the targets where it runs before the first test.
+        for target, code in (("interp", "WPHX2002"), ("node", "WPHX2003")):
+            runner.case(
+                "extern-in-an-initial-value-" + target,
+                plugin,
+                {"src/unit/check/Shop.hx": SHOP_START, "test/unit/check/ShopTest.hx": SHOP_START_TEST},
+                5,
+                diagnostic=code,
+                message_parts=(
+                    "the initial value of a static field reached an extern before the first test; read it in a function instead: "
+                    "unit.check.Shop.Native.shop_limit (src/unit/check/Shop.hx:16) " + EXTERN_MESSAGE,
+                ),
+                targets=target,
+                modes=("human",),
+            )
         # The stand-ins keep the types: a wrong argument is still a compile error.
         runner.case(
             "wrong-call-of-an-extern",
