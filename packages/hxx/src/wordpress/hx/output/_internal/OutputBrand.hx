@@ -31,6 +31,9 @@ class OutputBrand {
 	/** The metadata with which a macro tells reflaxe.php that it gives an expression another type on purpose (PhpTypeConversions.GIVEN_TYPE). **/
 	static inline final GIVEN_TYPE = ":phpGivenType";
 
+	/** The metadata around the value itself, which has the type that the macro saw. **/
+	static inline final CHECKED_TYPE = ":phpCheckedType";
+
 	public static function relabel(typed:TypedExpr, contract:Type, position:Position):Expr {
 		if (identity(typed.t) != "String") {
 			Context.error('internal error: only a String expression can become ${describe(contract)}', position);
@@ -61,9 +64,15 @@ class OutputBrand {
 		declared to return ServerMarkup, and reject it. Parentheses would not
 		do: Haxe drops them, and the new type with them, where it inlines a
 		function.
+
+		A second metadata inside it keeps the type that the macro checked.
+		Haxe puts an argument of an inlined function in the place of `typed`,
+		and the argument can be a String where the parameter was ServerMarkup.
+		reflaxe.php then compares the two.
 	**/
 	static function wrap(typed:TypedExpr, type:Type, position:Position):Expr {
-		return Context.storeTypedExpr({expr: TMeta({name: GIVEN_TYPE, params: [], pos: position}, typed), pos: position, t: type});
+		final checked = {expr: TMeta({name: CHECKED_TYPE, params: [], pos: position}, typed), pos: position, t: typed.t};
+		return Context.storeTypedExpr({expr: TMeta({name: GIVEN_TYPE, params: [], pos: position}, checked), pos: position, t: type});
 	}
 
 	/**

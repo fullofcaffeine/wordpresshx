@@ -29,15 +29,18 @@ typedef PhpTypeProblem = {
 	- a parameter's default, from which Haxe drops the conversion;
 	- an inlined function. Haxe puts the argument in the place of the
 	  parameter, and the argument keeps its own type. When the parameter's type
-	  takes two types, as `EitherType<String, CheckedText>` does, a String can
-	  end where the function returned a CheckedText.
+	  takes more types, as `EitherType<String, CheckedText>` does, or a list
+	  of any values, a String can end where the function returned a
+	  CheckedText.
 
 	A value is accepted where Haxe accepts it without a conversion. So the one
 	that Haxe adds around an argument for a `Null<T>` parameter is accepted, and
 	nothing depends on where a conversion is written or who wrote it.
 
-	Only two types that are the same in PHP are compared. The lowering refuses
-	every other mix, such as an Int for a String.
+	Two types that are the same in PHP are compared. A value whose type does
+	not say what it is in PHP, such as EitherType, is refused where the code
+	asks for a type that does. The lowering refuses every other mix, such as an Int
+	for a String.
 **/
 class PhpTypeConversions {
 	#if macro
@@ -49,7 +52,14 @@ class PhpTypeConversions {
 	**/
 	public static inline final GIVEN_TYPE = ":phpGivenType";
 
-	/** The first value of each local, by its id. **/
+	/**
+		The first value of each local, by its id. `give` looks through a local
+		only when its type says nothing about the PHP value, such as
+		EitherType. The first value is then the only one that
+		matters, because the lowering refuses to keep such a local: it accepts
+		one only where Haxe made it for a single use and its value is put back.
+		**Code that lets such a local stay must also check its later values.**
+	**/
 	final initials:Map<Int, TypedExpr> = [];
 
 	/** The first value, other than a TCast, that has the wrong type. **/
@@ -76,16 +86,20 @@ class PhpTypeConversions {
 		return conversions.problem;
 	}
 
+	/** Checks the default of a record class's field, as `check` does. **/
+	public static function checkDefault(value:TypedExpr, type:Type):Null<PhpTypeProblem> {
+		final conversions = new PhpTypeConversions();
+		conversions.visit(value, type);
+		conversions.give(value, type);
+		return conversions.problem;
+	}
+
 	/** Checks each place in `code` where a value meets a type. `result` is what a `return` gives. **/
 	function visit(code:TypedExpr, result:Type):Void {
 		switch (code.expr) {
 			case TCast(inner, _):
 				if (changesType(inner.t, code.t)) {
-					Context.error("reflaxe.php refuses casts that change a type, and this one gives "
-						+ TypeTools.toString(inner.t)
-						+ " the type "
-						+ TypeTools.toString(code.t),
-						code.pos);
+					Context.error(wrongType(inner.t, code.t), code.pos);
 				}
 				give(inner, code.t);
 			case TVar(variable, value) if (value != null):
@@ -95,8 +109,8 @@ class PhpTypeConversions {
 				give(value, target.t);
 			case TReturn(value) if (value != null):
 				give(value, result);
-			case TCall({t: called}, arguments):
-				giveArguments(arguments, called);
+			case TCall(called, arguments):
+				giveArguments(arguments, calledType(called));
 			case TNew(classRef, parameters, arguments) if (classRef.get().constructor != null):
 				final classType = classRef.get();
 				giveArguments(arguments, TypeTools.applyTypeParameters(classType.constructor.get().type, classType.params, parameters));
@@ -108,6 +122,16 @@ class PhpTypeConversions {
 			case _:
 		}
 		TypedExprTools.iter(code, child -> visit(child, result));
+	}
+
+	/** The type of a called function. A method of a list takes what the list holds: see `realType`. **/
+	function calledType(called:TypedExpr):Type {
+		return switch (called.expr) {
+			case TField(list, FInstance(classRef, _, method)):
+				final element = PhpHaxeTypes.listElement(realType(list));
+				element == null ? called.t : TypeTools.applyTypeParameters(method.get().type, classRef.get().params, [element]);
+			case _: called.t;
+		}
 	}
 
 	function giveArguments(arguments:Array<TypedExpr>, called:Type):Void {
@@ -168,17 +192,52 @@ class PhpTypeConversions {
 				give(inner, type);
 			case TLocal(variable) if (initials.exists(variable.id) && !PhpHaxeTypes.hasPhpValue(variable.t)):
 				give(initials.get(variable.id), type);
-			case _ if (changesType(value.t, type)):
-				if (problem == null) {
-					problem = {message: "reflaxe.php needs the type "
-						+ TypeTools.toString(type)
-						+ " here, and this value has the type "
-						+ TypeTools.toString(value.t),
-						position: value.pos
-					};
+			case TConst(TNull):
+			case _ if (problem == null && PhpHaxeTypes.hasPhpValue(type)):
+				final from = realType(value);
+				if (!PhpHaxeTypes.hasPhpValue(from)) {
+					problem = {message: unknownType(from, type), position: value.pos};
+				} else if (changesType(from, type)) {
+					problem = {message: wrongType(from, type), position: value.pos};
 				}
 			case _:
 		}
+	}
+
+	/**
+		The type of a value. For an element it is what the list holds: where
+		Haxe puts an `Array<String>` in the place of a parameter `names` that
+		takes a list of any values, `names[0]` still has no type of its own.
+	**/
+	function realType(value:TypedExpr):Type {
+		return switch (value.expr) {
+			case TArray(list, _):
+				final element = PhpHaxeTypes.listElement(realType(list));
+				element == null ? value.t : element;
+			case TParenthesis(inner): realType(inner);
+			// Haxe's own `map` and `filter` keep the list in a local of the declared type.
+			case TLocal(variable) if (initials.exists(variable.id) && !PhpHaxeTypes.hasPhpValue(variable.t)): realType(initials.get(variable.id));
+			case _: value.t;
+		}
+	}
+
+	static function wrongType(from:Type, to:Type):String {
+		final wanted = TypeTools.toString(to);
+		return "reflaxe.php does not take "
+			+ TypeTools.toString(from)
+			+ " for "
+			+ wanted
+			+ ": casts, and functions that Haxe inlines with a parameter of another type, can hide this from Haxe; give a value that already is "
+			+ wanted
+			+ ", such as one that its library makes";
+	}
+
+	static function unknownType(from:Type, to:Type):String {
+		return "reflaxe.php cannot tell what this value is, because its type is "
+			+ TypeTools.toString(from)
+			+ ", and the code asks for "
+			+ TypeTools.toString(to)
+			+ "; give the parameter or list that it comes from an exact type";
 	}
 
 	/** Whether the two types are the same in PHP and Haxe does not take the first for the second. **/

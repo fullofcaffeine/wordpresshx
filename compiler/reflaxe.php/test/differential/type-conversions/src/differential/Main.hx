@@ -51,7 +51,9 @@ class Pages {
 	public static function entries(title:String, ready:Bool):String {
 		final entry:Entry = {text: home(), title: title};
 		final list:Array<Entry> = [entry, {text: ready ? home() : chosen(ready), title: "Last"}];
-		return [for (item in list) item.title + show(item.text)].join(", ") + show(chosen(ready)) + showAll([home(), chosen(false)]);
+		return bracketed(home())
+			+ bracketed(chosen(ready))
+			+ [for (item in list) item.title + show(item.text)].join(", ") + show(chosen(ready)) + showAll([home(), chosen(false)]);
 	}
 
 	static inline function home():Checked {
@@ -60,6 +62,10 @@ class Pages {
 
 	static inline function chosen(ready:Bool):Checked {
 		return ready ? Checks.of("/ready") : Checks.of("/waiting");
+	}
+
+	static inline function bracketed(text:Checked):String {
+		return "[" + Checks.text(text) + "]";
 	}
 
 	static function show(text:Checked, mark:Title = "!"):String {

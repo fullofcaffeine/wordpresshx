@@ -296,9 +296,11 @@ expect_compile_failure untyped_trust "reflaxe.php cannot lower trust: Haxe marke
 for trusted_type in wordpress.hx.output.ValidatedUrl wordpress.hx.hxx.ServerMarkup \
 	"wordpress.hx.output.KsesHtml<wordpress.hx.output.PostContentPolicy>" wordpress.hx.hxx.BlockContent \
 	wordpress.hx.hxx.PostContent wordpress.hx.hxx.TemplateTagHtml wordpresshx.api.RenderedContent; do
-	expect_compile_failure cast_in_record "Main.hx:16: characters 29-39 : reflaxe.php refuses casts that change a type, and this one gives String the type server_hxx.Trusted" "${rendered_content[@]}"
-	expect_compile_failure cast_as_default "reflaxe.php needs the type server_hxx.Trusted here, and this value has the type String" "${rendered_content[@]}"
+	expect_compile_failure cast_in_record "Main.hx:16: characters 29-39 : reflaxe.php does not take String for server_hxx.Trusted: casts" "${rendered_content[@]}"
+	expect_compile_failure cast_as_default "reflaxe.php does not take String for server_hxx.Trusted: casts" "${rendered_content[@]}"
 done
+# Nor does an inlined function around markup: the child is compared with the type that the markup checked.
+expect_compile_failure inlined_child "Main.hx:15: characters 15-20 : reflaxe.php does not take String for wordpress.hx.hxx.ServerMarkup: casts" "${server_hxx_enable[@]}"
 # The lowering macro is private, so markup is lowered only where the
 # declared return type is ServerMarkup.
 expect_compile_failure lower_called_directly "Cannot access private field lower" "${server_hxx_enable[@]}"

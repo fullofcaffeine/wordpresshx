@@ -479,17 +479,16 @@ assert_type_kept() {
 	assert_staged_compile_negative "type-conversions" "Main.hx:44: characters $1 : reflaxe.php $2" \
 		"	public static function page(text:String, ready:Bool, count:Int$3"
 }
-cast_refused="refuses casts that change a type, and this one gives"
-other_type="needs the type semantics.CheckedText here, and this value has the type String"
+other_type="does not take String for semantics.CheckedText: casts, and functions that Haxe inlines"
 # A cast in a record class's literal: the first, in any place that holds one, over a call or a choice, and in a literal that keeps a value in a local.
-assert_type_kept "96-105" "${cast_refused} String the type semantics.CheckedText" '):String return showCard({text: cast text, count: 1});'
-assert_type_kept "109-118" "${cast_refused} String the type semantics.CheckedText" '):String { final cards:Array<Card> = [{text: cast text, count: 1}]; for (card in cards) return show(card.text); return ""; }'
-assert_type_kept "96-107" "${cast_refused} String the type semantics.CheckedText" '):String return showCard({text: cast name(), count: 1});'
-assert_type_kept "96-120" "${cast_refused} String the type semantics.CheckedText" '):String return showCard({text: cast (ready ? text : ""), count: 1});'
-assert_type_kept "128-137" "${cast_refused} String the type semantics.CheckedText" '):String return showCard({count: Std.parseInt(text) ?? 0, text: cast text});'
+assert_type_kept "96-105" "${other_type}" '):String return showCard({text: cast text, count: 1});'
+assert_type_kept "109-118" "${other_type}" '):String { final cards:Array<Card> = [{text: cast text, count: 1}]; for (card in cards) return show(card.text); return ""; }'
+assert_type_kept "96-107" "${other_type}" '):String return showCard({text: cast name(), count: 1});'
+assert_type_kept "96-120" "${other_type}" '):String return showCard({text: cast (ready ? text : ""), count: 1});'
+assert_type_kept "128-137" "${other_type}" '):String return showCard({count: Std.parseInt(text) ?? 0, text: cast text});'
 # The other direction, an optional field, and an Int.
-assert_type_kept "162-176" "${cast_refused} semantics.CheckedText the type Null<String>" '):String return ""; static function plain(card:Card):String { final made:Plain = {count: 1, text: cast card.text}; return made.text; }'
-assert_type_kept "107-117" "${cast_refused} Int the type semantics.CheckedCount" '):String { final counted:Counted = {count: cast count}; return "x"; }'
+assert_type_kept "162-176" "does not take semantics.CheckedText for Null<String>:" '):String return ""; static function plain(card:Card):String { final made:Plain = {count: 1, text: cast card.text}; return made.text; }'
+assert_type_kept "107-117" "does not take Int for semantics.CheckedCount:" '):String { final counted:Counted = {count: cast count}; return "x"; }'
 # Haxe keeps only the constant of a default.
 assert_type_kept "93-96" "${other_type}" ', checked:CheckedText = cast "x"):String return show(checked);'
 # Haxe puts the argument of an inlined function in the place of its parameter, whose type takes a String.
@@ -498,6 +497,23 @@ assert_type_kept "156-160" "${other_type}" '):String { inline function pass(valu
 assert_type_kept "191-195" "${other_type}" '):String { inline function pass(value:TextOrChecked):String { final kept:CheckedText = value; return show(kept); } return pass(text); }'
 assert_type_kept "162-166" "${other_type}" '):String { inline function pass(value:TextOrChecked):String return showList([value]); return pass(text); }'
 assert_type_kept "175-181" "${other_type}" '):String { inline function pass(value:TextOrChecked):Card return {text: value, count: 1}; return showCard(pass(name())); }'
+# Every other place that takes such a value: a return, an assignment, a switch, a function literal, a constructor, an object literal and a choice in a block.
+assert_type_kept "261-265" "${other_type}" '):String return show(kept(text, ready)); static function kept(text:String, ready:Bool):CheckedText { inline function pass(value:TextOrChecked):CheckedText return ready ? value : value; return pass(text); }'
+assert_type_kept "277-281" "${other_type}" '):String return "x"; static function kept(text:String, ready:Bool, checked:CheckedText):String { inline function pass(value:TextOrChecked):CheckedText return ready ? value : value; var made = checked; made = pass(text); return show(made); }'
+assert_type_kept "216-220" "${other_type}" '):String { inline function pass(value:TextOrChecked):CheckedText return switch (count) { case 1: value; case _: value; }; final made:CheckedText = pass(text); return show(made); }'
+assert_type_kept "201-205" "${other_type}" '):String { inline function pass(value:TextOrChecked):CheckedText return ready ? value : value; return showList([1, 2].map(number -> pass(text))); }'
+assert_type_kept "192-196" "${other_type}" '):String { inline function pass(value:TextOrChecked):String { final made = new Holder(value); return made.show(); } return pass(text); } } class Holder { final text:CheckedText; public function new(text:CheckedText) this.text = text; public function show():String return "x";'
+assert_type_kept "186-190" "${other_type}" '):String { inline function pass(value:TextOrChecked):CheckedText return ready ? value : value; return showRow({text: pass(text), count: 1}); } static function showRow(row:Row):String return show(row.text); } typedef Row = { final text:CheckedText; final count:Int;'
+# An element of a list whose parameter says nothing about its elements: the list itself says what they are.
+assert_type_kept "204-215" "${other_type}" '):String { final texts = [text]; inline function pass(values:Array<Dynamic>):String return values.length > 0 ? show(values[0]) : ""; return pass(texts); }'
+assert_type_kept "264-275" "does not take String for Null<semantics.CheckedText>:" '):String return "x"; static function kept(text:String, checked:CheckedText):String { final texts = [text]; inline function pass(values:Array<Dynamic>):String return show(values[0] ?? checked); return pass(texts); }'
+assert_type_kept "238-249" "${other_type}" '):String { final texts = [text]; inline function pass(values:Array<Dynamic>):String return showList(values.map(function(value:CheckedText):CheckedText return value)); return pass(texts); }'
+assert_type_kept "217-228" "${other_type}" '):String { final texts = [text]; inline function pass(values:Array<Dynamic>):Void { for (index in 0...values.length) Sys.println(show(values[index])); } pass(texts); return "x"; }'
+assert_type_kept "256-266" "does not take semantics.Row for semantics.CheckedRow:" '):String { final rows:Array<Row> = [{text: text}]; inline function pass(values:Array<Dynamic>):String return showList(values.map(function(row:CheckedRow):CheckedText return row.text)); return pass(rows); } } typedef Row = { final text:String; } typedef CheckedRow = { final text:CheckedText;'
+assert_type_kept "242-253" "${other_type}" '):String return "x"; static function kept(text:String, checked:CheckedText):String { final texts = [checked]; inline function pass(values:Array<Dynamic>):Void values.push(text); pass(texts); return showList(texts); }'
+# The default of a record class's field.
+assert_type_kept "151-159" "${other_type}" '):String return "x"; } @:structInit final class Body { public final text:CheckedText = cast "x"; public final count:Int;'
+assert_type_kept "119-163" "cannot lower text: Haxe marked it :has_untyped" '):String return "x"; } @:structInit final class Body { public final text:CheckedText = untyped "x"; public final count:Int;'
 python3 "${repository_root}/scripts/lint/haxe-weak-type-guard.py" "${fixture_root}"
 
 echo "reflaxe.php numeric/local/control-flow/function-call/while/array/string/bool/instance-layout/closure/exception/null/runtime semantic slices passed"

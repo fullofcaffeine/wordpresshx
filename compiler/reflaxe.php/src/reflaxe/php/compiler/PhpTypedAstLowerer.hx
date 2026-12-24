@@ -506,6 +506,26 @@ class PhpTypedAstLowerer {
 		return null;
 	}
 
+	/**
+		Checks the defaults of a `@:structInit` class's fields. A record class
+		is not lowered as a class, so nothing else looks at how they are typed.
+	**/
+	public function checkRecordDefaults(classType:ClassType):Void {
+		for (field in classType.fields.get()) {
+			final value = field.kind.match(FVar(_, _)) ? field.expr() : null;
+			if (value != null) {
+				rejectUntypedCode(field);
+				keepTypeProblem(PhpTypeConversions.checkDefault(value, field.type));
+			}
+		}
+	}
+
+	function keepTypeProblem(problem:Null<PhpTypeProblem>):Void {
+		if (typeProblem == null) {
+			typeProblem = problem;
+		}
+	}
+
 	/** Stops the build at the first value that has another type than its place asks for (PhpTypeConversions.check). Call it when Haxe has found no error. **/
 	public function refuseTypeProblem():Void {
 		if (typeProblem != null) {
@@ -613,10 +633,7 @@ class PhpTypedAstLowerer {
 			return unreachableMethod(functionData);
 		}
 		rejectEnumImplementationUse(functionData.expr);
-		final problem = PhpTypeConversions.check(functionData);
-		if (typeProblem == null) {
-			typeProblem = problem;
-		}
+		keepTypeProblem(PhpTypeConversions.check(functionData));
 		methodLocalNames = [];
 		methodTryCount = 0;
 		methodNames = [];

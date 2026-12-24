@@ -362,12 +362,18 @@ The current admitted surface is deliberately bounded:
   PHP value, so the PHP cannot show that a `String` was passed off as one.
   reflaxe.php refuses it at compile time. `cast` never gives a value a type that
   Haxe would not give it without the cast, wherever the value goes; neither does
-  a parameter's default, nor an inlined function whose parameter takes two
-  types, such as `EitherType<String, CheckedText>`. The casts that Haxe adds
+  a default of a parameter or a record class's field, nor an inlined function
+  whose parameter takes more types, such as `EitherType<String, CheckedText>` or
+  `Array<Dynamic>`: an element then has the type that the list itself has for
+  its elements. Where nothing says what a value is, it is refused. The casts that Haxe adds
   itself, for an optional field of a record class, are accepted. A library's
   macro makes a value of its own abstract with a typed expression of the form
   `{expr: TMeta({name: ":phpGivenType", params: [], pos: pos}, value), pos: pos, t: abstractType}`.
-  Only a macro can build one: Haxe drops the metadata where source code has it. The semantic-matrix fixture
+  Only a macro can build one: Haxe drops the metadata where source code has it.
+  A macro that goes the other way, and writes a value of its abstract into a
+  `String`, puts a second metadata of any other name directly around `value`,
+  with the type that the macro checked. An inlined function can put another
+  value there, and reflaxe.php compares the two. The semantic-matrix fixture
   `type-conversions` has the refused routes, and the differential fixture
   `test/differential/type-conversions` has the accepted ones;
 - record classes, which those methods take like records: a `final`

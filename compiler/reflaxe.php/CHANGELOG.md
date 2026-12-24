@@ -13,7 +13,8 @@ has been authorized.
   abstract that only a library's macro makes, compiled as if the cast were one
   that Haxe added. So did a cast as a parameter's default, and an inlined
   function whose parameter takes two types, such as
-  `EitherType<String, CheckedLink>`. Each is now an error at the value. A macro
+  `EitherType<String, CheckedLink>` or `Array<Dynamic>`, and an `untyped`
+  default of a record class's field. Each is now an error at the value. A macro
   that gives an expression the type of its library's abstract must now use the
   metadata `:phpGivenType` for it (see the README), not parentheses. Haxe drops
   parentheses in an inlined function, so an inline function that returns such a
