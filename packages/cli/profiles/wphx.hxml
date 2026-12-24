@@ -4,6 +4,8 @@
 -cp project-api
 -main wordpresshx.cli.WphxMain
 -resource assets/development-reload-client.js@wordpresshx-development-reload-client
+-resource assets/rest-client.js@wordpresshx-rest-client
+-resource assets/rest-client.d.ts@wordpresshx-rest-client-types
 -resource assets/scaffold-agents-plugin.md@wordpresshx-agents-plugin
 -resource assets/scaffold-agents-theme.md@wordpresshx-agents-theme
 -resource ../gutenberg/dependency-lock.json@wordpresshx-genes-lock

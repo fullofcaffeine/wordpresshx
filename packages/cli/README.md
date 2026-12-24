@@ -2970,8 +2970,9 @@ apiFetch({path: '/my-plugin/v1/todos', method: 'POST', data: {title: 'x', tags: 
 ```
 
 A script without `apiFetch` must send the nonce that
-`wp_create_nonce('wp_rest')` gives in the `X-WP-Nonce` header. A typed
-client for the routes is `wordpresshx-khj.2.1`.
+`wp_create_nonce('wp_rest')` gives in the `X-WP-Nonce` header. Code in
+TypeScript can use [the typed client](#calling-the-routes-from-typescript)
+instead.
 
 **Answer.** The handler returns a record or an `Array`, and WordPress sends
 it as a JSON object or array with status 200. Inside it, a value is a
@@ -3195,7 +3196,112 @@ tree of records, is refused for now; a route answers 200 for success, never
 a field left out, so a `PATCH` cannot clear a value with `null`; a route
 whose handler takes `body` needs a JSON object in every request, at least
 `{}`, so `DELETE` options such as `force` belong in `query`; a JSON object with a key twice keeps the last value, as PHP's
-`json_decode` does; no typed browser client (`wordpresshx-khj.2.1`).
+`json_decode` does; Haxe editor code cannot use the typed client of the next
+section yet (`wordpresshx-khj.2.7`).
+
+### Calling the routes from TypeScript
+
+For a plugin with REST routes, `wphx build` and `wphx dev` also write a small
+npm package, `dist/<slug>-client/`: `index.js`, `index.d.ts` and
+`package.json`. Code outside the plugin calls the routes through it, with the
+types that the Haxe handlers have: a Next.js or React site, a Node script, or
+hand-written editor code. It is not part of the plugin's ZIP.
+
+```sh
+npm install ../recipe-cards/dist/recipe-cards-client
+```
+
+```ts
+import { createClient, RestError } from "recipe-cards-client";
+
+const cards = createClient({ url: "https://example.org/wp-json/" });
+
+const { ounces } = await cards.request("GET /convert/{grams}", { grams: 250 });
+const recipe = await cards.request("GET /recipes/{id}", { id: 7 }); // the record, or null for the route's 404
+await cards.request("POST /recipes", { title: "Soup", tags: [], course: "main" });
+```
+
+A route is named by its method and path, as in `Rest.get`. Path values, query
+values and body fields go into one object; the build already refuses a name
+that is in two of them. `tsc` reports a route that does not exist, a value of
+another type, a required value left out, and a field that the answer does not
+have. So when a handler's record changes, build the plugin again, and each
+caller that no longer fits stops compiling.
+
+Two routes may have the same method and path and differ only in a value's
+pattern. The first one then has the short name, and the later one has its
+patterns, as in `"GET /recipes/{id:[a-z-]+}"`.
+
+**Options.** `createClient` takes:
+
+- `url`: the site's REST root, as `rest_url()` gives it:
+  `https://example.org/wp-json/`, or `https://example.org/?rest_route=/` on a
+  site with plain permalinks;
+- `headers`: sent with every request;
+- `fetch`: a function to use in place of the global `fetch`.
+
+The third argument of `request` is that of `fetch`, without `method` and
+`body`: `signal`, `cache`, `headers`, or `next` in Next.js.
+
+**Who is calling.** The client holds no secret and knows no login. In a page
+of wp-admin, the browser sends the user's cookies, and the script passes the
+nonce: `headers: { "X-WP-Nonce": nonce }`. Without it, WordPress treats the
+request as a visitor's. A server passes an application password as
+`headers: { Authorization: "Basic ..." }`. Keep that on the server: anyone can
+read what a browser gets. `index.d.ts` shows which capability a route needs.
+
+**Errors.** `request` returns the answer or throws a `RestError`:
+
+| `kind` | When | `status` and `code` |
+| --- | --- | --- |
+| `wordpress` | WordPress or the plugin refused the request; `message` and `data` are its own | such as 401 and `rest_forbidden` |
+| `answer` | something answered, but not with the route's type: an HTML page, a missing field, a value outside a fixed set | the status; no code |
+| `network` | no whole answer came; a write may still have run | neither |
+
+The client checks every answer, because another plugin can change it on the
+site, and because a site may run another version of the plugin than the client
+was built from. The message names the first place that differs, such as
+`GET /latest: answer.posts[2].title is not a string`, and never the value.
+Fields that the route does not declare are left out. A request that the caller
+aborts throws the caller's own reason. A path value that is empty, `.` or
+`..`, or that holds a slash which the route's pattern cannot match, throws a
+`TypeError` before anything is sent, because it could reach another route. A
+write does not follow a redirect: `fetch` would repeat a `POST` as a `GET`.
+
+**Values.**
+
+| In Haxe | In TypeScript |
+| --- | --- |
+| `String`; a date is one too | `string`, as the route sends it |
+| `Int` | `number`; WordPress refuses one beyond 32 bits |
+| an enum abstract | its values, such as `"publish" \| "draft"` |
+| a record, an `Array` | an object type, `Array<...>` |
+| `Null<Record>` as the whole answer | `... \| null` |
+| an optional body field | `name?: ... \| null` |
+| an optional query value, or one with `@:default` | `name?: ...`, with the default in its comment |
+
+The client does not decode text. WordPress stores a title or a term name as
+HTML text, so `Fish &amp; Chips` arrives in that form when a route sends the
+stored title, and React would show `&amp;`. The build cannot tell such a field
+from plain text yet (`wordpresshx-khj.2.8`).
+
+**The package.** Its name is the plugin's slug and `-client`, its version is
+the plugin's, and two builds of the same source give the same bytes. It has no
+dependencies and needs `fetch`, so Node 18 or a current browser.
+`package.json` says `"private": true`, so that `npm publish` refuses it, and
+names the plugin's license (`wordpresshx-khj.2.9`).
+
+Limits: the records of an answer have no names of their own; write
+`type Recipe = Answer<"GET /recipes/{id}">`. A route cannot send paging headers
+such as `X-WP-Total`, so return the total in the record. Core's own routes
+(`/wp/v2/...`) are not in the client.
+
+`scripts/examples/test-rest-client.py` compiles a hand-written consumer with
+`tsc --strict`, with a mistake of each kind that must not compile, renames an
+answer's field and requires the unchanged consumer to break, compares two
+builds, and runs the client against hand-written answers.
+`scripts/examples/test-first-vertical.py` calls the routes of two plugins with
+it in WordPress 7.0, as a visitor and as a logged-in administrator.
 
 ## Blocks and editor assets
 
@@ -9648,6 +9754,8 @@ Everything that the plugin does not need at run time stays out:
 - the build state in `build/wordpress/.wphx/` and `_GeneratedFiles.json`;
 - the reproducibility report, which stays beside the ZIP as
   `dist/wordpress-hx-build.json`;
+- the [typed client](#calling-the-routes-from-typescript) of the REST routes,
+  in `dist/<slug>-client/`;
 - Haxe source and tests;
 - source maps and the source index, which ADR-014 keeps in a separate debug
   companion (not built yet); and

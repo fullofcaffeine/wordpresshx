@@ -1,6 +1,7 @@
 package wordpresshx.cli.project;
 
 import js.node.Buffer;
+import wordpresshx.cli.project.PluginRestClient.PluginRestClientFile;
 import wordpresshx.plan.PluginPlan;
 
 using wordpresshx.cli.project.PluginPlanTools;
@@ -32,13 +33,17 @@ class PluginEmission {
 	public final hasPrivateRuntime:Bool;
 
 	public final files:Array<PluginEmittedFile>;
+
+	/** The files of the npm package `<slug>-client`, published beside the ZIP and never in it; empty for a plugin without REST routes and for a theme. */
+	public final client:Array<PluginRestClientFile>;
+
 	public final planBytes:Buffer;
 	public final planSha256:String;
 	public final resultBytes:Buffer;
 	public final resultSha256:String;
 
 	public function new(kind:DeployableKind, slug:String, profile:String, sourcePath:String, hasPrivateRuntime:Bool, files:Array<PluginEmittedFile>,
-			planBytes:Buffer, resultBytes:Buffer) {
+			client:Array<PluginRestClientFile>, planBytes:Buffer, resultBytes:Buffer) {
 		this.kind = kind;
 		this.slug = slug;
 		this.profile = profile;
@@ -46,6 +51,7 @@ class PluginEmission {
 		this.hasPrivateRuntime = hasPrivateRuntime;
 		this.files = files.copy();
 		this.files.sort((left, right) -> compareText(left.relativePath, right.relativePath));
+		this.client = client.copy();
 		this.planBytes = planBytes;
 		this.planSha256 = wordpresshx.cli.ownership.OwnershipJson.digest(planBytes);
 		this.resultBytes = resultBytes;
@@ -54,7 +60,8 @@ class PluginEmission {
 
 	/** A plugin's emission. */
 	public static function ofPlugin(plan:PluginPlan, files:Array<PluginEmittedFile>, planBytes:Buffer, resultBytes:Buffer):PluginEmission {
-		return new PluginEmission(Plugin, plan.slug, plan.profile, plan.location.path, plan.hasPrivateRuntime(), files, planBytes, resultBytes);
+		return new PluginEmission(Plugin, plan.slug, plan.profile, plan.location.path, plan.hasPrivateRuntime(), files, PluginRestClient.files(plan),
+			planBytes, resultBytes);
 	}
 
 	static function compareText(left:String, right:String):Int {

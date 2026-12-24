@@ -17,6 +17,7 @@ import wordpresshx.cli.project.ProjectJson as OwnershipJson;
 import wordpresshx.cli.ownership.OwnershipResult;
 import wordpresshx.cli.ownership.StageSnapshot;
 import wordpresshx.cli.ownership.StageValidator;
+import wordpresshx.cli.project.PluginRestClient.PluginRestClientFile;
 import wordpresshx.plan.PluginPlan;
 
 using wordpresshx.cli.project.PluginPlanTools;
@@ -56,8 +57,8 @@ class PluginBuildPublisher {
 		checked against its manifest first (WPHX1032 when they differ).
 
 		The comparison covers what the build compiles: the plugin folder, its
-		ZIP, the plan and the emission record. It leaves out the files that
-		record the inputs, not the output: the effective inputs
+		ZIP, its REST client, the plan and the emission record. It leaves out
+		the files that record the inputs, not the output: the effective inputs
 		(`.wphx/effective-inputs.json`, with the source fingerprint), the
 		reproducibility report beside the ZIP, the PHP quality report and the
 		ownership manifest itself. `wphx dev` publishes nothing for an
@@ -100,6 +101,9 @@ class PluginBuildPublisher {
 			+ "-emission.json" => emission.resultSha256,
 			paths.archivePath => OwnershipJson.digest(ReproducibleBuild.create(context, zipPayloads(emission), false).archiveBytes)
 		];
+		for (file in emission.client) {
+			compiled.set(clientPath(context, emission, file), OwnershipJson.digest(file.bytes));
+		}
 		for (path => digest in compiled) {
 			if (liveFiles.get(path) != digest) {
 				return RecordsChanged;
@@ -117,6 +121,11 @@ class PluginBuildPublisher {
 	/** Where the plugin folder's files live in the ownership manifest: `<wordpress output root>/<slug>/`. */
 	public static function pluginPrefix(context:ProjectContext, slug:String):String {
 		return requiredRoot(context, "wordpress").path + "/" + slug + "/";
+	}
+
+	/** Where a file of the REST client is published: in `<distribution root>/<slug>-client/`, which npm installs as the package of that name. */
+	static function clientPath(context:ProjectContext, emission:PluginEmission, file:PluginRestClientFile):String {
+		return context.bootstrap.distributionRoot + "/" + emission.slug + "-client/" + file.path;
 	}
 
 	/**
@@ -145,7 +154,12 @@ class PluginBuildPublisher {
 				},
 				{
 					validatorId: "wphx.plugin-public-php",
-					run: root -> validatePluginStage(root, generation.pluginBase, emission)
+					run: root -> {
+						validatePluginStage(root, generation.pluginBase, emission);
+						for (file in emission.client) {
+							validateExact(root, clientPath(context, emission, file), file.bytes, "REST client file");
+						}
+					}
 				}
 			];
 			final checked = quality;
@@ -240,6 +254,16 @@ class PluginBuildPublisher {
 			projectionIds: ["emission/" + emission.kind],
 			validatorIds: ["wphx.plugin-public-php"]
 		});
+		for (file in emission.client) {
+			artifacts.push({
+				path: clientPath(context, emission, file),
+				rootId: paths.distributionRootId,
+				bytes: file.bytes,
+				kind: "package.rest-client." + file.path,
+				projectionIds: ["package/rest-client/" + file.path],
+				validatorIds: ["wphx.plugin-public-php"]
+			});
+		}
 		if (quality != null) {
 			artifacts.push({
 				path: qualityPath,

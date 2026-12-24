@@ -163,6 +163,7 @@ if selected_lane checks; then
 	"${package_root}/src/wordpresshx/cli/project/PluginPrivateRuntimeCompiler.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginPrivateRuntimeIdentity.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginRestAdapter.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginRestClient.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginSettingsAdapter.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginUninstallAdapter.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/DevelopmentPlan.hx" \

@@ -85,6 +85,10 @@ All notable project changes will be recorded here once versioning policy is acce
 - A function literal in `sort`, `map` and `filter` may have the form
   `if (...) return 1; else if (...) return -1; return 0;`, and may round a
   division of two numbers in the code, such as `Math.round(-1 / 2)`.
+- `wphx build` writes a typed client for a plugin's REST routes, the npm package `dist/<slug>-client/`.
+  A Next.js or React site or a Node script calls a route with
+  `client.request("GET /recipes/{id}", {id: 7})`; TypeScript checks what it sends and reads, and the
+  client checks each answer.
 
 ### Changed
 
