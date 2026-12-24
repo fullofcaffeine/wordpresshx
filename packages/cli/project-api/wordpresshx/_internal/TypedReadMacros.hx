@@ -975,10 +975,11 @@ final class TypedReadMacros {
 	/**
 		The post types and taxonomies this compile knows, or null while
 		`WordPress.plugin` has not been typed yet. A PHP compile is the
-		private compile, which reads them from the plan.
+		private compile, which reads them from the plan, except that of
+		`wphx test --targets php`, which types the declaration.
 	**/
 	static function view(position:Position):Null<ContentView> {
-		if (Context.defined("php")) {
+		if (Context.defined("php") && !Context.defined("wordpress-hx-test-classes")) {
 			return planned(position);
 		}
 		final plugin = WordPress.collected;

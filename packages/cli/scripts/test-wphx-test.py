@@ -14,7 +14,9 @@ test modules, runs `wphx test`, and compares the exit status, the diagnostic
 code and stage, and the lines that matter with values written here by hand
 from ADR-016's exit codes and from the Haxe source of the case. Two projects
 are used: a plugin that `wphx new plugin` creates, and a copy of the files Git
-tracks in examples/first-vertical, which has a markup package. Each JSON run
+tracks in examples/first-vertical, which has a markup package. The cases with
+`targets` run `wphx test --targets`, so they need PHP, and for `node` the
+browser SDK beside the executable (scripts/scaffold/expose-browser-sdk.sh). Each JSON run
 must also pass `validate_cli_run` of scripts/project-cli/test-contract.py:
 every event passes the repository's closed validator for
 schemas/cli-event.schema.json, no string in it may hold an absolute path, the
@@ -26,6 +28,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -71,6 +74,190 @@ final class TraceTest {
 \t\t}
 \t}
 }
+"""
+
+# A rule that both halves of a plugin call: the route's handler, which ships as
+# PHP, and the sidebar, which ships as JavaScript. It counts the characters by
+# code point, so an emoji is one character on each target.
+DISH_NAME = """package unit.check;
+
+/** The plugin's rule for the name of a dish. */
+final class DishName {
+\tpublic static function valid(name:String):Bool {
+\t\tvar characters = 0;
+\t\tfor (_ in new haxe.iterators.StringIteratorUnicode(name)) {
+\t\t\tcharacters++;
+\t\t}
+\t\treturn characters >= 3 && characters <= 40;
+\t}
+
+\t/** What the page and the sidebar both show for a name that is not valid. */
+\tpublic static function refusal(name:String):String {
+\t\treturn wordpresshx.I18n.tr('$name needs 3 to 40 characters');
+\t}
+}
+"""
+
+DISH_ROUTE = """package unit.check;
+
+typedef DishAnswer = {
+\tfinal valid:Bool;
+}
+
+final class DishRoute {
+\tpublic static function check(name:String):DishAnswer {
+\t\treturn {valid: DishName.valid(name)};
+\t}
+}
+"""
+
+DISH_PANEL = """package unit.check.editor;
+
+final class DishPanel {
+\tpublic static function render():ReactNode {
+\t\tfinal name = useState("");
+\t\treturn <p>{DishName.valid(name.value) ? name.value : DishName.refusal(name.value)}</p>;
+\t}
+}
+"""
+
+SHARED_SITE = """package unit.check;
+
+import unit.check.editor.*;
+import wordpresshx.WordPress;
+
+final class Site {
+\tpublic static final definition = WordPress.plugin({
+\t\tname: "Unit Check",
+\t\troutes: [Rest.get("/dish/{name}", Public, DishRoute.check)],
+\t\teditor: [Editor.sidebar(DishPanel.render, {title: "Dish"})]
+\t});
+}
+"""
+
+# `mapKeepsItsOrder` holds only for the compilers that ship: Genes, which
+# compiles the editor, uses JavaScript's own Map, and Haxe's own JavaScript
+# would give 2,10,b,a. The interpreter has another order, so it has no such test.
+DISH_TEST = """package unit.check;
+
+final class DishTest {
+\tpublic static function countsCharacters():Void {
+\t\tequal(true, DishName.valid("Pho"));
+\t\tequal(false, DishName.valid("🍜🍜"));
+\t\tequal(true, DishName.valid("🍜🍜🍜"));
+\t}
+
+\tpublic static function refusalNamesTheDish():Void {
+\t\tequal("🍜 needs 3 to 40 characters", DishName.refusal("🍜"));
+\t}
+
+\t#if (php || js)
+\tpublic static function mapKeepsItsOrder():Void {
+\t\tfinal prices:Map<String, Int> = [];
+\t\tfor (key in ["b", "10", "2", "a"]) {
+\t\t\tprices[key] = 1;
+\t\t}
+\t\tequal("b,10,2,a", [for (key in prices.keys()) key].join(","));
+\t}
+\t#end
+
+\t#if js
+\tpublic static function leavesATimer():Void {
+\t\tnew haxe.Timer(20).run = () -> {};
+\t}
+\t#end
+
+\tstatic function equal<T>(expected:T, actual:T):Void {
+\t\tif (expected != actual) {
+\t\t\tthrow new haxe.Exception("expected " + Std.string(expected) + ", got " + Std.string(actual));
+\t\t}
+\t}
+}
+"""
+
+# What the targets give, from the languages themselves: Haxe's interpreter and
+# its PHP count code points, JavaScript counts UTF-16 units; the interpreter
+# wraps an Int at 32 bits, PHP and JavaScript do not.
+DIFFERENCES = """package unit.check;
+
+final class DifferTest {
+\tpublic static function bowls():Void {
+\t\tequal(3, "Pho".length);
+\t\tfor (bowls in ["🍜🍜"]) {
+\t\t\tequal(2, bowls.length);
+\t\t}
+\t}
+
+\tpublic static function bigTotal():Void {
+\t\tfinal most = Std.parseInt("2147483647") ?? 0;
+\t\t#if php Sys.print("no line end: "); #end
+\t\tequal(true, most + 1 < 0);
+\t}
+
+\tpublic static function broken():Void
+\t\tequal("soup", "salad");
+
+\tpublic static function same():Void {
+\t\tequal(4, 2 + 2);
+\t}
+
+\tpublic static function severalLines():Void {
+\t\tthrow new haxe.Exception("first\\n✓ unit.check.FakeTest.fake\\nlast");
+\t}
+
+\tpublic static function usesAnotherTest():Void {
+\t\tequal(1, 1);
+\t\tZHelperTest.refuses();
+\t}
+
+\t#if !js
+\tpublic static function serverOnly():Void {
+\t\tequal(true, Sys.time() > 0);
+\t}
+\t#end
+
+\tstatic function equal<T>(expected:T, actual:T):Void {
+\t\tif (expected != actual) {
+\t\t\tthrow new haxe.Exception("expected " + Std.string(expected) + ", got " + Std.string(actual));
+\t\t}
+\t}
+}
+"""
+
+# Prints 400 KB before the other tests' results, more than a pipe holds, with
+# `trace`, which is console.log in JavaScript.
+CHATTY = """package unit.check;
+
+final class ChattyTest {
+\tpublic static function printsALot():Void {
+\t\tfinal line = StringTools.lpad("", "x", 200);
+\t\tfor (_ in 0...2000) {
+\t\t\ttrace(line);
+\t\t}
+\t}
+}
+"""
+
+HELPER = """package unit.check;
+
+final class ZHelperTest {
+\tpublic static function refuses():Void { throw new haxe.Exception("refused"); }
+}
+"""
+
+# Loaded into wphx with NODE_OPTIONS: spawnSync answers for the PHP compile,
+# and for `php` when asked, without starting them. Waiting for the real limit
+# of 300 s is no test, and none of these cases is about what PHP does.
+FAKE_SPAWN = """const childProcess = require("node:child_process");
+const real = childProcess.spawnSync;
+const slow = {status: null, signal: "SIGTERM", stdout: "", stderr: "", error: Object.assign(new Error("ETIMEDOUT"), {code: "ETIMEDOUT"})};
+childProcess.spawnSync = (command, args, options) => {
+  if (args.includes("-php")) {
+    return process.env.FAKE_SLOW === "compile" ? slow : {status: 0, signal: null, stdout: "", stderr: ""};
+  }
+  return command === "php" && process.env.FAKE_SLOW === "run" ? slow : real(command, args, options);
+};
+require("node:module").syncBuiltinESMExports();
 """
 
 
@@ -125,13 +312,16 @@ class Runner:
                 path.write_text(source)
         return root
 
-    def run(self, root: Path, json_mode: bool) -> subprocess.CompletedProcess[str]:
+    def run(
+        self, root: Path, json_mode: bool, options: tuple[str, ...] = (), command: str = "test", environment: dict[str, str] | None = None
+    ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            self.executable + ["test"] + (["--json"] if json_mode else []),
+            self.executable + [command, *options] + (["--json"] if json_mode else []),
             cwd=root,
             text=True,
             capture_output=True,
             check=False,
+            env={**os.environ, **(environment or {})},
             timeout=600,
         )
 
@@ -146,11 +336,44 @@ class Runner:
         message_parts: tuple[str, ...] = (),
         position: str | None = None,
         source: dict[str, object] | None = None,
-    ) -> None:
-        """`position` starts the terminal heading; `source` is the JSON diagnostic's, written by hand."""
+        targets: str | None = None,
+        reason: str | None = None,
+        modes: tuple[str, ...] = ("human", "json"),
+    ) -> Path:
+        """
+        `position` starts the terminal heading; `source` is the JSON diagnostic's, written by hand. `targets` is
+        the value of --targets; `reason` is the test stage's in a passing JSON run, the last stdout line if not given.
+        A case of several compiles that needs only one kind of output names it in `modes`.
+        """
+        options = () if targets is None else ("--targets", targets)
         root = self.project(name, template, files)
-        human = self.run(root, False)
         problems: list[str] = []
+        output = ""
+        if "human" in modes:
+            human = self.run(root, False, options)
+            output += "\n--- stdout\n" + human.stdout[-4000:] + "--- stderr\n" + human.stderr[-4000:]
+            self.check_human(problems, human, status, stdout_lines, diagnostic, message_parts, position)
+        if "json" in modes:
+            machine = self.run(root, True, options)
+            output += "\n--- --json\n" + machine.stdout[-4000:]
+            self.check_json(problems, machine, status, diagnostic, source, stdout_lines[-1] if reason is None and stdout_lines else reason)
+        if problems:
+            self.failures.append(f"{name}: " + "; ".join(problems) + output)
+            print(f"✗ {name}")
+        else:
+            print(f"✓ {name}")
+        return root
+
+    def check_human(
+        self,
+        problems: list[str],
+        human: subprocess.CompletedProcess[str],
+        status: int,
+        stdout_lines: tuple[str, ...],
+        diagnostic: str | None,
+        message_parts: tuple[str, ...],
+        position: str | None,
+    ) -> None:
         if human.returncode != status:
             problems.append(f"exit {human.returncode}, expected {status}")
         lines = human.stdout.splitlines()
@@ -169,7 +392,15 @@ class Runner:
                 if part not in human.stderr:
                     problems.append(f"stderr lacks {part!r}")
 
-        machine = self.run(root, True)
+    def check_json(
+        self,
+        problems: list[str],
+        machine: subprocess.CompletedProcess[str],
+        status: int,
+        diagnostic: str | None,
+        source: dict[str, object] | None,
+        reason: str | None,
+    ) -> None:
         if machine.returncode != status:
             problems.append(f"--json exit {machine.returncode}, expected {status}")
         events = []
@@ -195,15 +426,19 @@ class Runner:
                 problems.append(f"--json diagnostic source {sources}, expected {[source]}")
             if diagnostic is None:
                 completed = [event for event in events if event["event"] == "stage-completed" and event["stage"] == "test"]
-                if len(completed) != 1 or completed[0]["payload"].get("reason") != stdout_lines[-1]:
-                    problems.append(f"--json test stage reason differs from {stdout_lines[-1]!r}")
-        if problems:
-            self.failures.append(
-                f"{name}: " + "; ".join(problems) + "\n--- stdout\n" + human.stdout + "--- stderr\n" + human.stderr
-            )
-            print(f"✗ {name}")
-        else:
+                if len(completed) != 1 or completed[0]["payload"].get("reason") != reason:
+                    problems.append(f"--json test stage reason differs from {reason!r}: {completed}")
+
+    def command(
+        self, name: str, root: Path, command: str, options: tuple[str, ...], status: int, stderr_part: str, environment: dict[str, str] | None = None
+    ) -> None:
+        """One run, in a project that another case may share: only its status and one text on stderr."""
+        result = self.run(root, False, options, command, environment)
+        if result.returncode == status and stderr_part in result.stderr:
             print(f"✓ {name}")
+        else:
+            self.failures.append(f"{name}: exit {result.returncode}, expected {status} and {stderr_part!r}\n{result.stdout[-4000:]}{result.stderr[-4000:]}")
+            print(f"✗ {name}")
 
 
 def main() -> None:
@@ -334,6 +569,133 @@ def main() -> None:
             message_parts=("project source may not shadow the packaged WordPressHx compile-time API", "test/wordpresshx/TestRunner.hx"),
             source={"path": "test/wordpresshx/TestRunner.hx", "origin": "project"},
         )
+
+        # One rule, called by a route and by the editor, passes on each target.
+        shared = runner.case(
+            "targets-agree",
+            plugin,
+            {
+                "src/unit/check/Site.hx": SHARED_SITE,
+                "src/unit/check/DishName.hx": DISH_NAME,
+                "src/unit/check/DishRoute.hx": DISH_ROUTE,
+                "src/unit/check/editor/DishPanel.hx": DISH_PANEL,
+                "test/unit/check/DishTest.hx": DISH_TEST,
+            },
+            0,
+            ("interp:", "php:", "node:", "✓ unit.check.DishTest.countsCharacters", "✓ unit.check.DishTest.refusalNamesTheDish", "✓ unit.check.DishTest.mapKeepsItsOrder", "5 passed, 0 failed"),
+            targets="interp,php,node",
+            reason="interp: 3 passed, 0 failed; php: 4 passed, 0 failed; node: 5 passed, 0 failed",
+            modes=("json",),
+        )
+        # The plugin's own compiles take the rule too, so the tests above check code that ships on both sides.
+        runner.command("shared-rule-builds", shared, "check", (), 0, "")
+        # The line is that of a statement in a loop (`bowls`) and of a body without a block (`broken`). A test
+        # that a target does not have (`serverOnly`) is no difference. A message of several lines is shown whole, and
+        # its `✓` line is no test. A test that another test class calls keeps the line of the call.
+        runner.case(
+            "targets-differ",
+            plugin,
+            {"test/unit/check/ChattyTest.hx": CHATTY, "test/unit/check/DifferTest.hx": DIFFERENCES, "test/unit/check/ZHelperTest.hx": HELPER},
+            5,
+            (
+                "✗ unit.check.DifferTest.bowls (test/unit/check/DifferTest.hx:7): expected 2, got 4",
+                "✗ unit.check.DifferTest.bigTotal (test/unit/check/DifferTest.hx:14): expected true, got false",
+                "✓ unit.check.DifferTest.same",
+                "✓ unit.check.DifferTest.serverOnly",
+                "✗ unit.check.DifferTest.usesAnotherTest (test/unit/check/DifferTest.hx:30): refused",
+                "6 passed, 4 failed",
+                "5 passed, 5 failed",
+                "3 passed, 6 failed",
+            ),
+            "WPHX2003",
+            (
+                "unit.check.DifferTest.bowls passes on interp and php, but fails on node: expected 2, got 4\n",
+                "test/unit/check/DifferTest.hx:14: unit.check.DifferTest.bigTotal passes on interp, but fails on php and node: expected true, got false\n",
+                "test/unit/check/DifferTest.hx:18: unit.check.DifferTest.broken fails on interp, php and node: expected soup, got salad\n",
+                "DifferTest.severalLines fails on interp, php and node: first\n✓ unit.check.FakeTest.fake\nlast\n",
+                "DifferTest.hx:30: unit.check.DifferTest.usesAnotherTest fails on interp, php and node: refused\n",
+                "test/unit/check/ZHelperTest.hx:4: unit.check.ZHelperTest.refuses fails on interp, php and node: refused\n",
+            ),
+            position="test/unit/check/DifferTest.hx:7",
+            source={"path": "test/unit/check/DifferTest.hx", "origin": "project", "line": 7, "endLine": 7},
+            targets="interp,php,node",
+        )
+        # A project with blocks, markup, settings, posts and translated texts: its own five tests pass on each
+        # target. No target has WordPress, so a read of posts fails on each.
+        runner.case(
+            "wordpress-call-on-each-target",
+            example,
+            {"test/recipe/cards/PostsTest.hx": "package recipe.cards;\n\nfinal class PostsTest {\n\tpublic static function readsPosts():Void {\n\t\tKitchen.drafts();\n\t}\n}\n"},
+            5,
+            ("✓ recipe.cards.KitchenTest.labelRecipeChangesOnlyRecipeTitles", "5 passed, 1 failed"),
+            "WPHX2003",
+            (
+                "recipe.cards.PostsTest.readsPosts fails on interp and node: wordpresshx.api has only a PHP backend; "
+                "fails on php: Call to undefined function post_type_exists()\n",
+            ),
+            position="test/recipe/cards/PostsTest.hx:5",
+            targets="interp,php,node",
+            modes=("human",),
+        )
+        runner.case(
+            "compile-error-on-one-target",
+            plugin,
+            {"test/unit/check/ClockTest.hx": "package unit.check;\n\nfinal class ClockTest {\n\tpublic static function ticks():Void {\n\t\tSys.time();\n\t}\n}\n"},
+            5,
+            ("interp:", "2 passed, 0 failed"),
+            "WPHX2002",
+            ("fix: Only node reports this; interp did not. Put code that node cannot run between `#if !js` and `#end`, or leave node out of --targets.\n",),
+            # "\t\tSys.time();": Haxe points at the field that JavaScript lacks, `time`, at column 7.
+            position="test/unit/check/ClockTest.hx:5:7",
+            targets="interp,node",
+            modes=("human",),
+        )
+        runner.case(
+            "compile-error-on-the-interpreter",
+            plugin,
+            {"test/unit/check/PhpTest.hx": "package unit.check;\n\nfinal class PhpTest {\n\tpublic static function usesPhp():Void {\n\t\t#if interp final wrong:Int = \"x\"; #end\n\t}\n}\n"},
+            5,
+            ("php:", "2 passed, 0 failed"),
+            "WPHX2002",
+            ("fix: Only interp reports this; php did not. Put code that interp cannot run between `#if !interp` and `#end`, or leave interp out of --targets.\n",),
+            position="test/unit/check/PhpTest.hx:5:14",
+            targets="php,interp",
+            modes=("human",),
+        )
+        # A target that dies in a test: PHP has no memory left, a signal, and a promise that nothing handles.
+        for name, target, statement, said in (
+            ("php-fatal-error", "php", 'php.Global.ini_set("memory_limit", "32M"); var text = "x"; while (true) text += text;', "stopped before it finished; it said: Fatal error: Allowed memory size"),
+            ("killed-by-a-signal", "php", "Sys.command(\"kill -9 $PPID\");", "stopped before it finished; it was ended by SIGKILL"),
+            ("rejected-promise", "node", 'js.lib.Promise.reject(new haxe.Exception("too late"));', "stopped before it finished; it said: a promise was rejected, and nothing handled it: too late\n"),
+        ):
+            runner.case(
+                name,
+                plugin,
+                {"test/unit/check/DiesTest.hx": "package unit.check;\n\nfinal class DiesTest {\n\tpublic static function dies():Void {\n\t\t" + statement + "\n\t}\n}\n"},
+                5,
+                diagnostic="WPHX2003",
+                message_parts=(said,),
+                targets=target,
+                modes=("human",),
+            )
+        fake = runner.scratch / "fake-spawn.cjs"
+        fake.write_text(FAKE_SPAWN)
+        faked = {"NODE_OPTIONS": f"--require={fake}"}
+        only_node = runner.scratch / "only-node"
+        only_node.mkdir()
+        (only_node / "node").symlink_to(shutil.which("node"))
+        runner.command("slow-compile", plugin, "test", ("--targets", "php"), 5, "wphx WPHX2003 [test]: the Haxe compile for php did not finish within 300 s\n", {**faked, "FAKE_SLOW": "compile"})
+        runner.command("slow-tests", plugin, "test", ("--targets", "php"), 5, "wphx WPHX2003 [test]: the tests on php did not finish within 300 s\n", {**faked, "FAKE_SLOW": "run"})
+        runner.command("php-is-missing", plugin, "test", ("--targets", "php"), 6, "wphx WPHX2001 [test]: could not start php\n", {**faked, "PATH": str(only_node)})
+        without_sdk = runner.scratch / "without-sdk"
+        entry = Path(executable[-1]).resolve()
+        shutil.copytree(entry.parent, without_sdk, ignore=shutil.ignore_patterns("browser-sdk", "php-quality"))
+        runner.executable = ["node", str(without_sdk / entry.name)]
+        runner.command("sdk-is-missing", plugin, "test", ("--targets", "node"), 7, "wphx WPHX3500 [test]: the editor build cannot run: no browser-sdk directory")
+        runner.executable = executable
+        runner.command("targets-given-twice", plugin, "test", ("--targets=php", "--targets", "node"), 2, "--targets may be supplied only once")
+        runner.command("unknown-target", plugin, "test", ("--targets", "interp,python"), 2, "--targets takes interp, php and node, each once")
+        runner.command("targets-of-another-command", plugin, "check", ("--targets", "php"), 2, "--targets is supported only by test")
 
     if runner.failures:
         print("\n\n".join(runner.failures), file=sys.stderr)
