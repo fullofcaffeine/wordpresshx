@@ -58,15 +58,16 @@ SCAFFOLD = (
     "plugins-blocks",
     "plugins-nested",
     "plugins-supports",
+    "project-api",
     "scaffold-theme",
     "scaffold-editor",
 )
 # The plugin lanes' shared helpers (test-plugin-production.py,
 # test-plugin-blocks.py, test-plugin-settings.py and the WordPress and
 # Playwright files they load) are imported by every scaffold lane but
-# scaffold-editor, which runs only test-editor-entry.py, by the examples lane,
-# and through test-first-vertical.py by the plugin-costs job.
-PLUGIN_HELPER_USERS = tuple(lane for lane in SCAFFOLD if lane != "scaffold-editor") + ("examples", "plugin-costs")
+# scaffold-editor, which runs only test-editor-entry.py, and project-api, which
+# runs only test-project-api.py, by the examples lane, and through test-first-vertical.py by the plugin-costs job.
+PLUGIN_HELPER_USERS = tuple(lane for lane in SCAFFOLD if lane not in ("scaffold-editor", "project-api")) + ("examples", "plugin-costs")
 
 RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     # Every lane builds on these: the compilers, wphx's sources, its Haxe API
@@ -148,9 +149,9 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     ),
     # wphx's test projects. The scaffold lane checks the formatting of most of
     # them and scans them for untyped Haxe. test-project-api.py builds many:
-    # its hooks part in the scaffold lane, its content part in scaffold-theme.
+    # its hooks part in the scaffold lane, its content part in project-api.
     # The other lanes named here run them too.
-    (("packages/cli/test/project-api/**",), ("scaffold", "scaffold-theme", "examples")),
+    (("packages/cli/test/project-api/**",), ("scaffold", "project-api", "examples")),
     (("packages/cli/test/editor-entry/**",), ("scaffold", "scaffold-editor", "examples")),
     (("packages/cli/test/display-requests/**",), ("scaffold", "examples")),
     (
@@ -164,21 +165,21 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
         ),
         ("scaffold",),
     ),
-    (("packages/cli/test/content-adapter/**",), ("scaffold", "scaffold-theme")),
+    (("packages/cli/test/content-adapter/**",), ("scaffold", "project-api")),
     (
         (
             "packages/cli/test/block-roots/**",
             "packages/cli/test/i18n-fallback/**",
             "packages/cli/test/loader-adapter/**",
         ),
-        ("scaffold-theme",),
+        ("project-api",),
     ),
     (("packages/cli/test/plugin-blocks/**", "packages/cli/test/plugin-dynamic-block/**"), PLUGIN_HELPER_USERS),
     (("packages/cli/test/plugin-markup/**",), ("scaffold", "compiler")),
     (("packages/cli/test/plugin-inner-blocks/**",), ("scaffold", "plugins-nested", "plugins-supports")),
     (("packages/cli/test/plugin-block-supports/**",), ("scaffold", "plugins-supports")),
     (("packages/cli/test/plugin-meta-panel/**",), ("scaffold", "plugins-supports")),
-    (("packages/cli/test/theme/**",), ("scaffold", "scaffold-theme")),
+    (("packages/cli/test/theme/**",), ("scaffold", "project-api", "scaffold-theme")),
     (
         (
             "packages/cli/test/browser-source-correlation/**",
@@ -196,7 +197,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     # wphx's checks in packages/cli/scripts. build.sh, test-warm-server.py
     # (which most dev checks and test-plugin-production.py import) and the
     # other shared scripts there have no rule, so they run every lane.
-    (("packages/cli/scripts/test-project-api.py",), ("scaffold", "scaffold-theme")),
+    (("packages/cli/scripts/test-project-api.py",), ("scaffold", "project-api")),
     (
         (
             "packages/cli/scripts/test-admin-pages.py",

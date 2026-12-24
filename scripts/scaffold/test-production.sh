@@ -23,9 +23,9 @@ set -euo pipefail
 #             each in its own WordPress 7.0 site
 #   theme     the classic theme written in Haxe, in WordPress 7.0 and Chromium
 # With no argument every lane runs. CI runs "checks queries", "editor", "core",
-# "rest settings admin", "blocks agents", "markup", "content", "nested", "supports panel"
-# and "api-content theme" in ten parallel jobs, so each check runs exactly once
-# and no job nears its timeout. Each lane prints its start and its time.
+# "rest settings admin", "blocks agents", "markup", "content", "nested", "supports panel",
+# "api-content" and "theme" in eleven parallel jobs, so each check runs exactly
+# once and no job nears its timeout. Each lane prints its start and its time.
 usage="usage: test-production.sh [all|checks|api-content|agents|editor|core|plugins|rest|blocks|nested|supports|panel|settings|admin|markup|content|queries|theme]..."
 selected=" "
 for lane in "${@:-all}"; do

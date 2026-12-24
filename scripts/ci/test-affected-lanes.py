@@ -70,8 +70,8 @@ expect("theme script", lanes("scripts/scaffold/test-theme.py"), {"scaffold-theme
 expect("URL rule", lanes("scripts/scaffold/test-theme-url-rule.py"), {"scaffold", "scaffold-theme"})
 expect("URL rule browser script", lanes("scripts/scaffold/theme-url-rule-playwright.mjs"), {"scaffold-theme"})
 # test-project-api.py hooks runs in haxe (scaffold), test-project-api.py
-# content in haxe (scaffold-theme).
-expect("project API test", lanes("packages/cli/scripts/test-project-api.py"), {"scaffold", "scaffold-theme"})
+# content in haxe (project-api).
+expect("project API test", lanes("packages/cli/scripts/test-project-api.py"), {"scaffold", "project-api"})
 # haxe (scaffold-editor) runs test-editor-entry.py; test-display-requests.py,
 # in haxe (scaffold) and imported by the examples lane's checks, imports it.
 expect("editor entry test", lanes("packages/cli/scripts/test-editor-entry.py"), {"scaffold", "scaffold-editor", "examples", "plugin-costs"})
@@ -89,6 +89,7 @@ expect(
         "plugins-blocks",
         "plugins-nested",
         "plugins-supports",
+        "project-api",
         "scaffold-theme",
         "scaffold-editor",
     },
