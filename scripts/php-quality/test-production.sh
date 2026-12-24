@@ -98,6 +98,14 @@ changed = text.replace(needle, needle + "\t\teval( 'return true;' );\n")
 assert changed != text
 path.write_text(changed)
 
+for name, capability in (("custom-capability", "manage_board"), ("misspelt-capability", "manage_option")):
+    target = clone(name)
+    path = target / "includes/Bootstrap.php"
+    text = path.read_text()
+    changed = text.replace(needle, needle + f"\t\tif ( ! \\current_user_can( '{capability}' ) ) {{\n\t\t\treturn;\n\t\t}}\n")
+    assert changed != text
+    path.write_text(changed)
+
 target = clone("phpstan")
 path = target / "includes/Bootstrap.php"
 text = path.read_text()
@@ -157,13 +165,18 @@ PY
 
 php "${tool_root}/run.php" "${test_root}/mutations/author-choices" >/dev/null
 
+# The capabilities that the project declares pass, and only those.
+php "${tool_root}/run.php" "${test_root}/mutations/custom-capability" --custom-capabilities=edit_board,manage_board >/dev/null
+
+# expect_failure <mutation> <text of the failure> [<option of run.php>...]
 expect_failure() {
   local mutation="$1"
   local expected="$2"
+  shift 2
   local stdout_path="${test_root}/${mutation}.out"
   local stderr_path="${test_root}/${mutation}.err"
   set +e
-  php "${tool_root}/run.php" "${test_root}/mutations/${mutation}" >"${stdout_path}" 2>"${stderr_path}"
+  php "${tool_root}/run.php" "${test_root}/mutations/${mutation}" "$@" >"${stdout_path}" 2>"${stderr_path}"
   local status=$?
   set -e
   if (( status != 6 )); then
@@ -188,6 +201,9 @@ expect_failure() {
 expect_failure syntax "PHP syntax lint"
 expect_failure formatter "not formatter-stable"
 expect_failure wpcs-security "WordPress Coding Standards"
+expect_failure custom-capability 'Found unknown capability "manage_board"'
+expect_failure custom-capability 'Found unknown capability "manage_board"' --custom-capabilities=edit_board
+expect_failure misspelt-capability 'Found unknown capability "manage_option"' --custom-capabilities=manage_board
 expect_failure phpstan "PHPStan public level 6"
 expect_failure duplicate-symbol "duplicate PHP symbol"
 expect_failure author-choices-elsewhere "WordPress Coding Standards"

@@ -10,6 +10,8 @@ set -euo pipefail
 #   api-content
 #             the content part of the project API test: blocks, the editor,
 #             markup, themes, post types, reads and translations
+#   agents    the AGENTS.md of a new plugin and a new theme: its code examples
+#             built as projects, its commands, its word limit
 #   editor    the editor entry test, the editor half of WordPress.plugin
 #   core      site and plugin production checks, generated-output integration
 #   rest, blocks, nested, supports, panel, settings, admin, markup, content,
@@ -21,16 +23,16 @@ set -euo pipefail
 #             each in its own WordPress 7.0 site
 #   theme     the classic theme written in Haxe, in WordPress 7.0 and Chromium
 # With no argument every lane runs. CI runs "checks queries", "editor", "core",
-# "rest settings admin", "blocks", "markup", "content", "nested", "supports panel",
+# "rest settings admin", "blocks agents", "markup", "content", "nested", "supports panel",
 # "api-content" and "theme" in eleven parallel jobs, so each check runs exactly
 # once and no job nears its timeout. Each lane prints its start and its time.
-usage="usage: test-production.sh [all|checks|api-content|editor|core|plugins|rest|blocks|nested|supports|panel|settings|admin|markup|content|queries|theme]..."
+usage="usage: test-production.sh [all|checks|api-content|agents|editor|core|plugins|rest|blocks|nested|supports|panel|settings|admin|markup|content|queries|theme]..."
 selected=" "
 for lane in "${@:-all}"; do
   case "${lane}" in
-    all) selected+="checks api-content editor core rest blocks nested supports panel settings admin markup content queries theme " ;;
+    all) selected+="checks api-content agents editor core rest blocks nested supports panel settings admin markup content queries theme " ;;
     plugins) selected+="rest blocks nested supports panel settings admin markup content queries " ;;
-    checks | api-content | editor | core | rest | blocks | nested | supports | panel | settings | admin | markup | content | queries | theme) selected+="${lane} " ;;
+    checks | api-content | agents | editor | core | rest | blocks | nested | supports | panel | settings | admin | markup | content | queries | theme) selected+="${lane} " ;;
     *)
       echo "${usage}" >&2
       exit 2
@@ -245,6 +247,14 @@ fi
 if selected_lane api-content; then
   start_lane api-content
   python3 "${package_root}/scripts/test-project-api.py" content
+  finish_lane
+fi
+if selected_lane agents; then
+  start_lane agents
+  # A copy, because the shared runtime must not expose the browser SDK (test-plugin-blocks.py).
+  cp -RP "${test_root}/runtime-a" "${test_root}/runtime-agents"
+  bash "${repository_root}/scripts/scaffold/expose-browser-sdk.sh" "${test_root}/runtime-agents"
+  python3 "${package_root}/scripts/test-agent-instructions.py" "${test_root}/runtime-agents/index.js"
   finish_lane
 fi
 if selected_lane editor; then

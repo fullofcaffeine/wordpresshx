@@ -206,7 +206,9 @@ final class Site {
 
 It also writes an `import.hx` for the markup package and one for the editor
 package, so that their modules start without import lines (see
-[Project layout](#project-layout)).
+[Project layout](#project-layout)), and an `AGENTS.md` that teaches a coding
+agent the commands and the API (see
+[Instructions for coding agents](#instructions-for-coding-agents-agentsmd)).
 
 Haxe derives the slug, display name, description, text domain, PHP namespace,
 WordPress/PHP requirements, version, author, license, and `Update URI: false`
@@ -465,6 +467,8 @@ result in `.wphx/runtime/php-quality-reuse.json`, which the managed
 `.gitignore` already excludes. The record's key is made of:
 
 - the path and SHA-256 of each file the gate checks;
+- the custom capabilities that the plugin declares, which the coding
+  standards are told;
 - the policy and Composer lock digests;
 - the installed Composer tool graph (`vendor/composer/installed.json`);
 - what the `php` on the `PATH` reports about itself: its binary, version, ini
@@ -1331,6 +1335,52 @@ and the three examples use one `import.hx` for each lane. The load order,
 the wildcard precedence, the display server and the `wphx dev` rebuild were
 checked by hand on 2026-12-09, with scratch projects; no test covers them.
 
+### Instructions for coding agents: `AGENTS.md`
+
+`wphx new plugin` and `wphx new theme` write an `AGENTS.md` into the project,
+which many coding agents read when they start. It is for an agent, or a
+person, who knows PHP and TypeScript but little Haxe, and it replaces this
+README for ordinary work: at most 3,000 words, code included. It holds:
+
+- the loop of `wphx check --json`, `wphx test`, `wphx build` and `wphx dev`,
+  with an example of an error as JSON;
+- which package holds which code;
+- the public API as one small project, a file for each declaration;
+- the parts of Haxe that differ most from PHP and TypeScript;
+- what the compiler does not check, and the escape hatches to name in a review;
+- what WordPressHx cannot do yet, so that the agent stops instead of
+  inventing an API.
+
+A theme's file has the theme API only. `wphx new site` and `wphx init` write
+none, because a site has no API to teach yet.
+
+You own the file. Add your project's rules to it; no `wphx` command changes
+it, so a later wphx does not update it either. It is not in the ZIP. Its text
+is in [`assets/scaffold-agents-plugin.md`](assets/scaffold-agents-plugin.md) and
+[`assets/scaffold-agents-theme.md`](assets/scaffold-agents-theme.md), which wphx
+embeds, and `wphx new` fills in the project's name, slug and package, the
+version of wphx and the WordPress profile. Change them when the public API
+changes.
+
+Claude Code does not read `AGENTS.md` in two cases: when it is older than
+2.1.277, and when the project or a folder above it has a `CLAUDE.md`, a
+`.claude/CLAUDE.md` or a `CLAUDE.local.md`. In both cases, a `CLAUDE.md` in the
+project with the line `@AGENTS.md` makes it read the file. (Source:
+[Claude Code's documentation](https://code.claude.com/docs/en/memory), read on
+2026-12-23.)
+
+What checks it: `packages/cli/scripts/test-agent-instructions.py` makes a
+plugin and a theme with wphx and reads the file from the project. Every code
+block must be a whole file that names its path. The script writes these files
+into the project, which `wphx build` must accept without a warning and whose
+tests must pass, a plugin's on the interpreter, PHP and Node. A build does not
+compile an editor module that nothing in `Site.hx` leads to, so `Site.hx` must
+name each editor example. The script also compares the JSON example with what
+`wphx check --json` prints for that mistake, and checks that wphx knows each
+command, the word limit, and that a build leaves an edited `AGENTS.md` alone.
+It does not check the sentences, the short code inside them, or that an agent
+works better with the file.
+
 ### Editor setup
 
 `wphx new` sets up a new project for the VS Code Haxe extension
@@ -1881,6 +1931,8 @@ own names; the error message fills it in.
 | <a id="wphx7238"></a>`WPHX7238` | A route handler takes a record parameter beside `query`, but a request has one query string. | Move the fields of `{parameter}` into the record of `query`. |
 | <a id="wphx7239"></a>`WPHX7239` | A field of a route's JSON body has a `@:default`, or `@default` without the colon, which only a field of its `query` takes. | Remove the default of `{field}`. |
 | <a id="wphx7240"></a>`WPHX7240` | A field of a route's `query` has `@default` metadata without the colon of `@:default`, which WordPressHx does not read, so the field stays required. | Write `{metadata}`. |
+| <a id="wphx7241"></a>`WPHX7241` | `Capability.custom` names a role or a user level, not a capability. | Write `{capability}`. |
+| <a id="wphx7242"></a>`WPHX7242` | `Capability.custom` names a capability that is one letter or swap away from one of WordPress's own. | If you mean WordPress's, write `{capability}`; if it is a capability of your own, give it a more distinct name, such as `{example}`. |
 | <a id="wphx7301"></a>`WPHX7301` | A settings class is listed twice in `settings`. | Remove this `{entry}` entry. |
 | <a id="wphx7302"></a>`WPHX7302` | A settings class after the first is named only `Settings`, so its page slug adds nothing to the plugin slug. | Rename `{class}` after what its page holds, such as `AdvancedSettings` for the page slug `{slug}`. |
 | <a id="wphx7303"></a>`WPHX7303` | A settings class's name gives a page slug with a character other than a lowercase letter, a digit or a hyphen. | Rename `{class}` to `{name}`. |
@@ -2727,7 +2779,37 @@ with the roles that WordPress 7.0's `populate_roles()` gives it: `Read`,
 (`SettingsCapability` is now another name for it) and admit only
 `ManageOptions`, which `options.php` checks. A capability that the site or
 another plugin adds is `Capability.custom("manage_recipes")`, with a literal
-name of lowercase letters, digits and underscores.
+name of lowercase letters, digits and underscores. Routes, notices, admin
+pages, their actions and `auth` of post meta all take it.
+
+Nobody has a custom capability until something grants it, administrators
+included, so a page or route that asks for one is closed at first. The one
+exception is a network's super admin on a multisite, whom WordPress gives
+every capability except `do_not_allow`. So test it with an ordinary
+administrator. WordPressHx cannot add a capability to a role yet. Another
+plugin has to: the one whose capability it is, or a role editor; or run
+`wp cap add administrator manage_recipes` once on the site. WordPress stores
+the grant in the database, where it stays when the plugin is deleted.
+
+wphx tells the WordPress Coding Standards, which otherwise know only
+WordPress's own capabilities, the custom names that this plugin declares, for
+this plugin's check only. Two kinds of name are compile errors where they are
+written:
+
+- a role such as `editor`, or a user level such as `level_10`
+  ([`WPHX7241`](#wphx7241));
+- a name with one letter more, less or other than a WordPress capability that
+  needs no object, or with two neighbouring letters swapped, such as
+  `manage_option` ([`WPHX7242`](#wphx7242)). It can be a typing mistake or a
+  name of your own, such as `edit_hosts` beside `edit_posts`. A capability of
+  your own then needs a more distinct name, such as one with the plugin's name
+  in it. One of another plugin that is this close cannot be named.
+
+Other mistakes pass as custom names: two wrong letters, a misspelt
+WordPress name of one word (`read`, `export`, `import`, `customize`), and a
+name near one that WordPress checks for one object, such as `edit_comments`
+beside `edit_comment`. These fail closed: nobody has such a capability, so nobody
+gets in, except a network's super admin.
 
 **Query values.** The handler of a route of any method may take the values
 of the query string as a parameter named `query`, after its path values and
@@ -3029,7 +3111,9 @@ Compile errors, each at the line that causes it, with its code:
   WordPress turns into a primitive capability when it gets no object, the
   message names that capability and the fix requires it: `edit_users` for
   `edit_user` and the application password capabilities,
-  `activate_plugins` for `activate_plugin`;
+  `activate_plugins` for `activate_plugin`. A role or a user level is
+  [`WPHX7241`](#wphx7241), and a name one letter from a WordPress capability
+  that needs no object is [`WPHX7242`](#wphx7242);
 - a handler in the markup package ([`WPHX7020`](#wphx7020)), a parameter
   type other than `Int` and `String`, an enum abstract included
   ([`WPHX7041`](#wphx7041)), a nullable parameter ([`WPHX7039`](#wphx7039)),

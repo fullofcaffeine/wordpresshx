@@ -60,10 +60,10 @@ class PluginPhpQuality {
 		passing result when nothing it depends on has changed.
 
 		After a build publishes, `remember` stores the passing receipt with a key
-		made of the staged files' paths and SHA-256s, the policy and Composer lock
-		digests, the installed Composer tool graph, what the `php` on the PATH
-		reports about itself (PhpRuntimeProbe) and the running wphx's JavaScript. A
-		later build, check or `wphx dev` generation whose key is identical
+		made of the staged files' paths and SHA-256s, the custom capabilities, the
+		policy and Composer lock digests, the installed Composer tool graph, what
+		the `php` on the PATH reports about itself (PhpRuntimeProbe) and the
+		running wphx's JavaScript. A later build, check or `wphx dev` generation whose key is identical
 		decodes and validates that receipt again instead of running the tools.
 		Anything else (a changed key, a missing, unreadable or malformed record,
 		or a receipt that no longer fits the emission) runs the gate. Failing
@@ -89,7 +89,7 @@ class PluginPhpQuality {
 		final temporaryRoot = PrivateTemporaryDirectory.create(TEMPORARY_PREFIX);
 		try {
 			final pluginRoot = stage(temporaryRoot, emission);
-			final result = GateProcess.spawnSync("php", runArguments(context, gate, pluginRoot, useCache), {
+			final result = GateProcess.spawnSync("php", runArguments(context, emission, gate, pluginRoot, useCache), {
 				cwd: gate.toolRoot,
 				encoding: "utf8",
 				timeout: gate.timeoutSeconds * 1000,
@@ -185,7 +185,7 @@ class PluginPhpQuality {
 		for (name in ["TMPDIR", "TMP", "TEMP"]) {
 			environment.set(name, temporaryRoot);
 		}
-		final run = new DeferredPhpQualityRun(ChildProcess.spawn("php", runArguments(context, gate, pluginRoot, true), {
+		final run = new DeferredPhpQualityRun(ChildProcess.spawn("php", runArguments(context, emission, gate, pluginRoot, true), {
 			cwd: gate.toolRoot,
 			env: environment,
 			// Its own process group, so that a cancelled run stops the PHP tools that run.php starts too.
@@ -282,12 +282,19 @@ class PluginPhpQuality {
 		return parsed;
 	}
 
-	/** The arguments of run.php: the stage, and the project's gate cache when `useCache` and it can be used. */
-	static function runArguments(context:ProjectContext, gate:PluginPhpQualityGate, pluginRoot:String, useCache:Bool):Array<String> {
+	/**
+		The arguments of run.php: the stage, the project's gate cache when
+		`useCache` and it can be used, and the custom capabilities that the
+		plugin declares, which the coding standards then know in this run.
+	**/
+	static function runArguments(context:ProjectContext, emission:PluginEmission, gate:PluginPhpQualityGate, pluginRoot:String, useCache:Bool):Array<String> {
 		final arguments = [Path.join(gate.toolRoot, "run.php"), pluginRoot];
 		final cache = useCache ? cacheDirectory(context) : null;
 		if (cache != null) {
 			arguments.push("--cache=" + cache);
+		}
+		if (emission.customCapabilities.length > 0) {
+			arguments.push("--custom-capabilities=" + emission.customCapabilities.join(","));
 		}
 		return arguments;
 	}
@@ -519,6 +526,7 @@ class PluginPhpQuality {
 			}
 			return OwnershipJson.object([
 				"composerLockSha256" => composerLockSha256,
+				"customCapabilities" => emission.customCapabilities.join(","),
 				"installedToolsSha256" => OwnershipJson.digest(Fs.readFileSync(Path.join(toolRoot, "vendor/composer/installed.json"))),
 				"phpRuntimeSha256" => Content.digest(runtime),
 				"policySha256" => policySha256,
