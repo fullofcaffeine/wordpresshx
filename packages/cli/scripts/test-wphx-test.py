@@ -245,6 +245,288 @@ final class ZHelperTest {
 }
 """
 
+# Every way to declare what only WordPress or PHP has, beside a rule under
+# test, and a class of JavaScript, which Node has.
+SHOP_EXTERNS = """package unit.check;
+
+final class Shop {
+\tpublic static function total(price:Int, count:Int):Int {
+\t\treturn price * count;
+\t}
+
+\tpublic static function forget():Bool {
+\t\treturn Native.delete_transient("shop");
+\t}
+
+\tpublic static function forgetLater():String->Bool {
+\t\treturn Native.delete_transient;
+\t}
+
+\tpublic static function folder():String {
+\t\treturn Native.INCLUDES;
+\t}
+
+\tpublic static function dishes():Int {
+\t\tfinal query = new DishQuery("dish");
+\t\treturn query.have_posts() ? query.found_posts : 0;
+\t}
+
+\tpublic static function menu():String {
+\t\treturn new MenuWidget().title();
+\t}
+
+\tpublic static function phpList():Int {
+\t\tfinal list:php.NativeArray = php.Lib.toPhpArray(["soup", "salad"]);
+\t\treturn php.Global.count(list);
+\t}
+
+\tpublic static function phpCode():Int {
+\t\treturn php.Syntax.code("{0} <=> {1}", 2, 1);
+\t}
+
+\tpublic static function host(address:String):String {
+\t\treturn new Address(address).host;
+\t}
+
+\tpublic static function known(name:String):Bool {
+\t\treturn try Native.delete_transient(name) catch (_:haxe.Exception) false;
+\t}
+
+\tpublic static function validJson(text:String):Bool {
+\t\treturn try {
+\t\t\tphp.Global.json_decode(text, true, 512, 4194304);
+\t\t\ttrue;
+\t\t} catch (_:haxe.Exception) {
+\t\t\tfalse;
+\t\t}
+\t}
+
+\tpublic static function page():Bool {
+\t\treturn new Query("dish", 2, 20).have_posts();
+\t}
+
+\tpublic static function join(names:Array<String>):String {
+\t\treturn Lodash.join(names, ", ");
+\t}
+
+\tpublic static function reply(text:String):Response {
+\t\treturn new Response(text);
+\t}
+
+\tpublic static function forSale(value:String):Bool {
+\t\treturn Std.isOfType(value, Sellable);
+\t}
+
+\t@:nullSafety public static function desk():Int {
+\t\tif (Desk.current != null) {
+\t\t\treturn Desk.current.number;
+\t\t}
+\t\treturn 0;
+\t}
+}
+
+@:nullSafety class Till {
+\tpublic static function number():Int {
+\t\tif (Desk.current != null) {
+\t\t\treturn Desk.current.number;
+\t\t}
+\t\treturn 0;
+\t}
+}
+
+@:native("Shop_Desk") extern class Desk {
+\tstatic var current:Null<Desk>;
+\tfinal number:Int;
+}
+
+@:native("Shop_Sellable") extern interface Sellable {
+\tfunction price():Int;
+}
+
+@:jsRequire("lodash") extern class Lodash {
+\tstatic function join(parts:Array<String>, between:String):String;
+}
+
+extern class Response {
+\tfunction new(text:String);
+}
+
+@:phpGlobal private extern class Native {
+\tstatic function delete_transient(name:String):Bool;
+\t@:native("WPINC") static final INCLUDES:String;
+}
+
+@:native("WP_Query") extern class Query {
+\tfinal found_posts:Int;
+\t@:overload(function(type:String, page:Int, size:Int):Void {})
+\tfunction new(type:String);
+\tfunction have_posts():Bool;
+}
+
+@:native("Dish_Query") extern class DishQuery extends Query {}
+
+@:native("WP_Widget") extern class Widget {
+\tfunction new(id:String);
+}
+
+class MenuWidget extends Widget {
+\tpublic function new() {
+\t\tsuper("menu");
+\t}
+
+\tpublic function title():String {
+\t\treturn "Menu";
+\t}
+}
+
+@:native("URL") extern class Address {
+\tfinal host:String;
+\tfunction new(address:String);
+}
+"""
+
+SHOP_TEST = """package unit.check;
+
+final class ShopTest {
+\tpublic static function total():Void {
+\t\tequal(12, Shop.total(4, 3));
+\t}
+
+\tpublic static function forget():Void {
+\t\tShop.forget();
+\t}
+
+\tpublic static function forgetLater():Void {
+\t\tShop.forgetLater()("shop");
+\t}
+
+\tpublic static function folder():Void {
+\t\tShop.folder();
+\t}
+
+\tpublic static function dishes():Void {
+\t\tShop.dishes();
+\t}
+
+\tpublic static function menu():Void {
+\t\tShop.menu();
+\t}
+
+\tpublic static function phpList():Void {
+\t\tequal(2, Shop.phpList());
+\t}
+
+\tpublic static function phpCode():Void {
+\t\tequal(1, Shop.phpCode());
+\t}
+
+\tpublic static function host():Void {
+\t\tequal("example.org", Shop.host("https://example.org/menu"));
+\t}
+
+\tpublic static function known():Void {
+\t\tfinal known = Shop.known("shop");
+\t\tequal(false, known);
+\t}
+
+\tpublic static function validJson():Void {
+\t\tequal(false, Shop.validJson("{nope"));
+\t}
+
+\tpublic static function page():Void {
+\t\tShop.page();
+\t}
+
+\tpublic static function join():Void {
+\t\tShop.join(["soup", "salad"]);
+\t}
+
+\tpublic static function reply():Void {
+\t\tShop.reply("soup");
+\t}
+
+\tpublic static function forSale():Void {
+\t\tequal(false, Shop.forSale("soup"));
+\t}
+
+\tpublic static function till():Void {
+\t\tunit.check.Shop.Till.number();
+\t}
+
+\tstatic function equal<T>(expected:T, actual:T):Void {
+\t\tif (expected != actual) {
+\t\t\tthrow new haxe.Exception("expected " + Std.string(expected) + ", got " + Std.string(actual));
+\t\t}
+\t}
+}
+"""
+
+# Two forms that no stand-in can replace: a constant of an extern in a `case`, and the values of an extern abstract.
+SHOP_LIMIT = """package unit.check;
+
+final class Shop {
+\tpublic static function full(count:Int):Bool {
+\t\treturn switch count {
+\t\t\tcase Limits.MOST: true;
+\t\t\tcase _: false;
+\t\t};
+\t}
+}
+
+@:native("Shop_Limits") extern class Limits {
+\tstatic final MOST:Int;
+}
+"""
+
+SHOP_CODE = """package unit.check;
+
+final class Shop {
+\tpublic static function sent():Int {
+\t\treturn Code.Sent;
+\t}
+}
+
+@:native("Shop_Code") extern enum abstract Code(Int) to Int {
+\tvar Sent;
+}
+"""
+
+# The initial value of `most` hides the error of the extern, before any test runs.
+SHOP_START = """package unit.check;
+
+final class Shop {
+\tstatic final most:Int = read();
+
+\tstatic function read():Int {
+\t\treturn try Native.shop_limit() catch (_:haxe.Exception) 0;
+\t}
+
+\tpublic static function full(count:Int):Bool {
+\t\treturn count > most;
+\t}
+}
+
+@:phpGlobal private extern class Native {
+\tstatic function shop_limit():Int;
+}
+"""
+
+SHOP_START_TEST = """package unit.check;
+
+final class ShopTest {
+\tpublic static function full():Void {
+\t\tif (!Shop.full(1)) {
+\t\t\tthrow new haxe.Exception("expected true");
+\t\t}
+\t}
+}
+"""
+
+EXTERN_MESSAGE = (
+    "is an extern: its code is in WordPress or PHP, not in this test run. Move what you test into a function that does not use it, "
+    "and try the extern in WordPress, such as with `wphx dev`."
+)
+
 # Loaded into wphx with NODE_OPTIONS: spawnSync answers for the PHP compile,
 # and for `php` when asked, without starting them. Waiting for the real limit
 # of 300 s is no test, and none of these cases is about what PHP does.
@@ -556,8 +838,11 @@ def main() -> None:
             example,
             {"test/recipe/cards/EscapeTest.hx": "package recipe.cards;\n\nfinal class EscapeTest {\n\tpublic static function escapes():Void {\n\t\twordpress.hx.hxx._internal.ServerSinks.text(\"<b>\");\n\t}\n}\n"},
             5,
-            diagnostic="WPHX2002",
-            message_parts=("wordpress.hx.hxx._internal.ServerSinks.text", "has no body on the Haxe interpreter"),
+            ("✓ recipe.cards.KitchenTest.labelRecipeChangesOnlyRecipeTitles",),
+            "WPHX2003",
+            (f"recipe.cards.EscapeTest.escapes: wordpress.hx.hxx._internal.ServerSinks {EXTERN_MESSAGE}\n",),
+            position="test/recipe/cards/EscapeTest.hx:5",
+            source={"path": "test/recipe/cards/EscapeTest.hx", "origin": "project", "line": 5, "endLine": 5},
         )
         # The SDK owns the wordpresshx package, so a project module may not replace the runner.
         runner.case(
@@ -619,6 +904,115 @@ def main() -> None:
             position="test/unit/check/DifferTest.hx:7",
             source={"path": "test/unit/check/DifferTest.hx", "origin": "project", "line": 7, "endLine": 7},
             targets="interp,php,node",
+        )
+        # A test that reaches an extern fails alone, with the same words on each target, also when the extern is used
+        # as a value, has its constructor from a parent, or is the parent of a class, and when the code catches the error
+        # and gives what the test expects (`known`, `validJson`). The lines are those of the declarations in SHOP_EXTERNS.
+        lines = SHOP_EXTERNS.splitlines()
+
+        def at(declaration: str) -> str:
+            return "(src/unit/check/Shop.hx:" + str(next(number for number, text in enumerate(lines, 1) if declaration in text)) + ")"
+
+        def missing(test: str, name: str, declaration: str, message: str = EXTERN_MESSAGE) -> str:
+            return f"ShopTest.{test} fails on interp, php and node: unit.check.Shop.{name} {at(declaration)} {message}\n"
+
+        def php_only(test: str, name: str) -> str:
+            return f"ShopTest.{test} passes on php, but fails on interp and node: {name} is PHP's own, and this target is not PHP. Test it with `--targets php`, or move"
+
+        runner.case(
+            "externs-of-the-project",
+            plugin,
+            {"src/unit/check/Shop.hx": SHOP_EXTERNS, "test/unit/check/ShopTest.hx": SHOP_TEST},
+            5,
+            (
+                "✓ unit.check.ShopTest.total",
+                "✓ unit.check.ShopTest.forSale",
+                "✓ unit.check.SiteTest.targetIsTyped",
+                "3 passed, 14 failed",
+                "6 passed, 11 failed",
+                "4 passed, 13 failed",
+            ),
+            "WPHX2003",
+            (
+                missing("forget", "Native.delete_transient", "static function delete_transient"),
+                missing("forgetLater", "Native.delete_transient", "static function delete_transient"),
+                missing("folder", "Native.INCLUDES", "static final INCLUDES"),
+                missing("dishes", "DishQuery", "extern class DishQuery"),
+                missing("menu", "Widget", "extern class Widget"),
+                missing("known", "Native.delete_transient", "static function delete_transient"),
+                missing("page", "Query", "extern class Query"),
+                missing("till", "Desk", "extern class Desk"),
+                missing("reply", "Response", "extern class Response"),
+                missing(
+                    "join",
+                    "Lodash",
+                    "extern class Lodash",
+                    "is an extern of the JavaScript module `lodash`, which the tests do not load. Move what you test into a function "
+                    "that does not use it, and try the extern in the editor, such as with `wphx dev`.",
+                ),
+                php_only("phpList", "php.Lib.toPhpArray"),
+                php_only("phpCode", "php.Syntax.code"),
+                php_only("validJson", "php.Global.json_decode"),
+                f"ShopTest.host passes on node, but fails on interp and php: unit.check.Shop.Address {at('extern class Address')} is an extern of "
+                "JavaScript, and this target is not JavaScript. Test it with `--targets node`, or move",
+            ),
+            position="test/unit/check/ShopTest.hx:9",
+            targets="interp,php,node",
+            modes=("human",),
+        )
+        # A form without a stand-in is an error where the code uses it, and says what to do.
+        runner.case(
+            "extern-constant-in-a-case",
+            plugin,
+            {"src/unit/check/Shop.hx": SHOP_LIMIT, "test/unit/check/ShopTest.hx": "package unit.check;\n\nfinal class ShopTest {\n\tpublic static function full():Void {\n\t\tShop.full(1);\n\t}\n}\n"},
+            5,
+            diagnostic="WPHX2002",
+            message_parts=("Limits.MOST", "fix: If the pattern is a static field of an extern", "compare it with `==` in an `if`, or put the code between `#if !interp` and `#end`.\n"),
+            # "\t\t\tcase Limits.MOST: true;"
+            position="src/unit/check/Shop.hx:6:9",
+            modes=("human",),
+        )
+        runner.case(
+            "value-of-an-extern-abstract",
+            plugin,
+            {"src/unit/check/Shop.hx": SHOP_CODE, "test/unit/check/ShopTest.hx": "package unit.check;\n\nfinal class ShopTest {\n\tpublic static function sent():Void {\n\t\tShop.sent();\n\t}\n}\n"},
+            5,
+            diagnostic="WPHX7902",
+            message_parts=(
+                "unit.check.Shop.Code.Sent (src/unit/check/Shop.hx:10) is a value of an extern, which the tests cannot read on this target",
+                "fix: Put the code that reads it between `#if !js` and `#end`",
+            ),
+            # "\t\treturn Code.Sent;"
+            position="src/unit/check/Shop.hx:5:10",
+            targets="node",
+            modes=("human",),
+        )
+        # Such an initial value stops the run on the targets where it runs before the first test.
+        for target, code in (("interp", "WPHX2002"), ("node", "WPHX2003")):
+            runner.case(
+                "extern-in-an-initial-value-" + target,
+                plugin,
+                {"src/unit/check/Shop.hx": SHOP_START, "test/unit/check/ShopTest.hx": SHOP_START_TEST},
+                5,
+                diagnostic=code,
+                message_parts=(
+                    "the initial value of a static field reached an extern before the first test; read it in a function instead: "
+                    "unit.check.Shop.Native.shop_limit (src/unit/check/Shop.hx:16) " + EXTERN_MESSAGE,
+                ),
+                targets=target,
+                modes=("human",),
+            )
+        # The stand-ins keep the types: a wrong argument is still a compile error.
+        runner.case(
+            "wrong-call-of-an-extern",
+            plugin,
+            {"src/unit/check/Shop.hx": SHOP_EXTERNS.replace('delete_transient("shop")', "delete_transient(5)"), "test/unit/check/ShopTest.hx": SHOP_TEST},
+            5,
+            diagnostic="WPHX2002",
+            message_parts=("Int should be String",),
+            # "\t\treturn Native.delete_transient(5);": the argument is at column 34.
+            position="src/unit/check/Shop.hx:9:34",
+            modes=("human",),
         )
         # A project with blocks, markup, settings, posts and translated texts: its own five tests pass on each
         # target. No target has WordPress, so a read of posts fails on each.
