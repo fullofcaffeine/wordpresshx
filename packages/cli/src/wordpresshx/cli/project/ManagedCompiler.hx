@@ -108,7 +108,6 @@ class ManagedCompiler {
 			typeDirectly(context);
 			return;
 		}
-		current.requests.begin();
 		try {
 			CompilerRunner.typeProjectWithServer(context, current);
 		} catch (failure:CompileInterrupted) {
@@ -119,7 +118,7 @@ class ManagedCompiler {
 			// Most failures are the project's own errors, also from the markup or editor compile. The
 			// probe can go through the Lix shim, which can take a second on a busy machine, so a short
 			// timeout would abandon a working server and its cache.
-			if (!current.requests.lost && CompilerRunner.probeServer(context, current.haxe, current.port, POST_FAILURE_PROBE_TIMEOUT_MS)) {
+			if (CompilerRunner.probeServer(context, current.haxe, current.port, POST_FAILURE_PROBE_TIMEOUT_MS)) {
 				throw failure;
 			}
 			warning("the owned Haxe cache stopped responding; this build is using direct compilation");
@@ -290,7 +289,7 @@ class ManagedCompiler {
 					return;
 				}
 				try {
-					final requests = new RequestServers(context, client, warning, () -> updateLease());
+					final requests = new RequestServers(context, client, warning, wrong, () -> updateLease());
 					session = CompileServerSession.create(selected, client, lixServer, requests);
 				} catch (_:haxe.Exception) {
 					fallback(context, digest, callback, "could not create the private directory of the project Haxe cache");
@@ -463,12 +462,15 @@ class ManagedCompiler {
 			}
 			final servers = [
 				for (server in current.requests.running())
-					OwnershipJson.object(["port" => server.port, "serverPid" => server.pid])
+					OwnershipJson.object(["kind" => server.kind, "port" => server.port, "serverPid" => server.pid])
 			];
 			final document = OwnershipJson.setField(OwnershipJson.parseCanonical(written, "compiler server lease"), "requestServers",
 				OwnershipJson.array(servers));
 			final bytes = OwnershipJson.encodeDocument(document);
-			Fs.writeFileSync(path, bytes, {mode: 0x180});
+			// A rename: a wphx dev killed here leaves the old lease or the new one, never a part of one.
+			final next = path + ".next";
+			Fs.writeFileSync(next, bytes, {mode: 0x180});
+			Fs.renameSync(next, path);
 			cookieBytes = bytes;
 		} catch (_:haxe.Exception) {
 			warning("the lease of the project's compile servers could not be updated; a wphx dev that is killed may leave some of them running");

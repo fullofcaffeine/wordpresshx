@@ -846,10 +846,9 @@ checks the three cases. In every step of
 on PATH.
 
 `wphx dev` also sends a plugin's editor compiles, the Genes compiles of its
-block script and editor extensions script, to the same compile server. Their
+block script and editor extensions script, to compile servers. Their
 compile-time API, plans, `block.json` folder and TSX output stay in the
-server's private directory, so the server keeps their cache beside the typing
-compile's and a save types again only the project's modules. These requests
+session's private directory, so each server keeps its cache and a save types again only the project's modules. These requests
 go through the Lix shim (`haxe` next to `lix` on PATH), because the shim reads
 `-lib genes-ts` and `-lib tink_hxx` from the browser SDK's `haxe_libraries`
 exactly as a direct editor compile does; each costs one shim start. The shim
@@ -858,8 +857,7 @@ the shim reads, so the editor compiles use the server only when `haxe` on PATH
 is the Lix shim (or a script that starts it) and the browser SDK's `.haxerc`
 names the Haxe version of the project lock; otherwise they run directly, as in
 `wphx build`.
-When the server stops answering, the build compiles directly, like the other
-requests. `packages/cli/scripts/test-warm-editor.py --dev` runs `wphx dev` on
+When such a server stops answering, the build runs its compile directly. `packages/cli/scripts/test-warm-editor.py --dev` runs `wphx dev` on
 Recipe Cards and compares the published plugin and ZIP with a cold
 `wphx build` after each edit.
 
@@ -892,6 +890,11 @@ does not trust such a server:
   `wphx dev` publishes that, and still drops the server (`WPHX2100`),
   because its answer never showed that it compiled. A project without a
   plugin is never published over a live plugin on the server's word alone.
+- When the server of another kind of compile (the settings check, the private
+  PHP or an editor script) answers without the output of that compile,
+  `wphx dev` warns (`WPHX2104`), stops that server and runs the same compile
+  directly in the same build. When the server died, the same happens with
+  `WPHX2100`. The next build starts a new server for that kind.
 - When the server reports a typing error, `wphx dev` shows it at once, as
   before, and then checks it with a direct compile of the same source in the
   background, in a new temporary directory. If the direct compile passes,
@@ -907,6 +910,9 @@ have), removes the server's working directory (once alone, once with
 requires each of those builds to publish what a cold `wphx build` publishes
 and the build after it to start a new server; after each real typing error
 it waits for the background check, which must keep the server.
+`packages/cli/scripts/test-dev-request-servers.py` does the same for the
+servers of the other compiles, and checks a slow start of one and Ctrl-C
+during it.
 
 Before every build, wphx runs the checks of `wphx doctor`: `haxe`, `npm` and
 `lix` on PATH must report the versions of the project lock, and the published
@@ -1224,15 +1230,15 @@ again after a failure, and a change of the pinned WordPress or MariaDB image.
   until fseventsd has restarted the FSEvents stream, which took up to 2.9 s
   for each of the 17 subscriptions of a new plugin on a loaded Mac.
 - **Ctrl-C during a build.** A terminal's Ctrl-C also reaches the step of the
-  build that runs: a Haxe compile (typing, editor, markup or private PHP) or
-  `php -l`. The build stops at once with `WPHX2105`, which names that step,
+  build that runs: a Haxe compile (typing, editor, markup or private PHP), the
+  start of a compile server or `php -l`. The build stops at once with `WPHX2105`, which names that step,
   publishes nothing, and the shutdown follows. A build runs synchronously,
   so a signal sent to the `wphx dev` process alone (`kill -INT <pid>`) takes
   effect only when the running step ends; each step has a time limit (120 s
   for the typing compile).
 - **Ctrl-C during the shutdown** (or SIGTERM, for example a second Ctrl-C)
   stops every process that `wphx dev` started at once with SIGKILL: the
-  compile server's process group, each service's process tree, and a
+  process group of each compile server, each service's process tree, and a
   background PHP quality gate or typing check. It prints `WPHX2106` with what
   may still run, and exits. The shutdown can wait up to 3 s for a service
   that ignores SIGTERM, and up to 10 s for `docker compose down`. Only a
@@ -1240,19 +1246,21 @@ again after a failure, and a change of the pinned WordPress or MariaDB image.
   stops them. The next `wphx dev` in the project replaces the containers of a
   kept site. The containers and volumes of a `Dev.wordpress()` site remain
   until `docker compose --project-name <site> down --volumes`.
-- **The compile server** runs in a process group of its own outside Windows,
-  and every stop signals that whole group. `haxe` on PATH is often the Lix
-  shim: a Node program that listens on the server's port and starts the real
-  Haxe server as its own child, so stopping only the shim could leave that
-  child running. A terminal's Ctrl-C does not reach the server; `wphx dev`
-  stops it.
+- **The compile servers**: one for the typing compile, and one for each other
+  kind of compile (the settings check, the private PHP and each editor
+  script), started when a build first needs it. Each runs in a process group
+  of its own outside Windows, and every stop signals that whole group. `haxe`
+  on PATH is often the Lix shim: a Node program that listens on the server's
+  port and starts the real Haxe server as its own child, so stopping only the
+  shim could leave that child running. A terminal's Ctrl-C does not reach
+  these servers; `wphx dev` stops them.
 - **`kill -9` or a crash.** Nothing runs the shutdown. Each external service
   stops anyway, because its service host stops the service's process tree
-  when its connection to `wphx dev` closes. The compile server keeps running
-  until the next `wphx dev` in the project. That one finds it through the
-  lease and stops its process group with SIGKILL, but only while the group's
-  leader is still that server: the process the lease names, running with
-  `--wait <the lease's port>`. Once the server has ended, its process ID can
+  when its connection to `wphx dev` closes. The compile servers keep running
+  until the next `wphx dev` in the project. That one finds them through the
+  lease, which names each with its port, and stops each one's process group
+  with SIGKILL, but only while the group's leader is still that server: the
+  process the lease names, running with `--wait <that port>`. Once a server has ended, its process ID can
   name a group of another program; when such a group still holds a process
   that runs with `--wait`, `wphx dev` warns (`WPHX2100`) and gives the command
   to stop it instead. A background PHP quality gate that was running finishes

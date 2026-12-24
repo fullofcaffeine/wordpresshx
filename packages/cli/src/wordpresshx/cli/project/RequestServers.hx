@@ -1,17 +1,19 @@
 package wordpresshx.cli.project;
 
 import js.node.ChildProcess;
+import js.node.Fs;
 import js.node.child_process.ChildProcess as SpawnedProcess;
 import js.node.child_process.ChildProcess.ChildProcessEvent;
 import wordpresshx.cli.NodeGlobals;
 
-/** One further compile server and the sets of defines that its requests had. */
+/** One further compile server and the sets of defines that its requests had. `ready`: it has answered. */
 private typedef RequestServer = {
 	final process:SpawnedProcess;
 	final pid:Int;
 	final port:Int;
 	final defines:Array<String>;
 	var last:String;
+	var ready:Bool;
 	var exited:Bool;
 }
 
@@ -34,11 +36,17 @@ private typedef RequestServer = {
 **/
 class RequestServers {
 	static inline final START_TIMEOUT_MS = 3000;
-	static inline final START_PROBE_TIMEOUT_MS = 1000;
+	static inline final PROBE_TIMEOUT_MS = 1000;
 	static inline final FAILURE_PROBE_TIMEOUT_MS = 10000;
+
+	/** After so many builds without a server that answers, a kind compiles directly for the rest of the session. */
+	static inline final START_ATTEMPTS = 3;
 
 	/** Prints a free loopback port; Node only reports the port of its own socket later, and a build does not wait. */
 	static inline final PORT_SCRIPT = "const s = require('net').createServer(); s.listen(0, '127.0.0.1', () => { console.log(s.address().port); s.close(); });";
+
+	/** The pause between two probes: a process, so that a terminal's Ctrl-C ends it (CompileInterrupted) while the build blocks this one. */
+	static inline final PAUSE_SCRIPT = "setTimeout(() => {}, 50);";
 
 	final context:ProjectContext;
 
@@ -47,77 +55,83 @@ class RequestServers {
 
 	final warning:String->Void;
 
+	/** A warning that a server answered without compiling. */
+	final wrong:String->Void;
+
 	/** Called when a server was started or stopped, so that the lease names the running ones. */
 	final changed:Void->Void;
 
 	final servers = new Map<String, RequestServer>();
 
-	/** The kinds whose server did not start; they compile directly for the rest of the session. */
-	final direct:Array<String> = [];
+	/** For each kind, how many builds in a row found no server that answers. */
+	final attempts = new Map<String, Int>();
 
-	/** Whether a request of the current build found its server gone. */
-	public var lost(default, null) = false;
-
-	public function new(context:ProjectContext, client:String, warning:String->Void, changed:Void->Void) {
+	public function new(context:ProjectContext, client:String, warning:String->Void, wrong:String->Void, changed:Void->Void) {
 		this.context = context;
 		this.client = client;
 		this.warning = warning;
+		this.wrong = wrong;
 		this.changed = changed;
 	}
 
-	/** Start of a build: no request of it has failed yet. */
-	public function begin():Void {
-		lost = false;
-	}
-
 	/**
-		The arguments that send a compile with `arguments` to the server of
-		its `kind`, which is started when needed; empty when it does not start,
-		and the compile then runs directly.
+		Run one Haxe compile through the server of its `kind`. `sender` sends
+		it; `haxe` runs it when there is no server. `output` is a path that
+		only a complete compile of this kind leaves, and `clean` empties the
+		place of the compile's output.
+
+		A Haxe server can answer with status 0 without compiling: when its
+		working directory is gone, or when it dies during the request. So a
+		passing answer counts only with `output`. Without it, or when the
+		server is gone, the server is stopped, the same compile runs directly,
+		and the next build starts a new server. A compile that hit its time
+		limit also loses its server, but does not run again.
 	**/
-	public function connect(kind:String, arguments:Array<String>):Array<String> {
-		final defines = definesOf(arguments);
-		final current = servers.get(kind);
-		if (current != null) {
-			if (!current.exited && (current.last == defines || current.defines.indexOf(defines) < 0)) {
-				if (current.last != defines) {
-					current.defines.push(defines);
-					current.last = defines;
-				}
-				return ["--connect", Std.string(current.port)];
-			}
+	public function run(kind:String, sender:String, haxe:String, arguments:Array<String>, options:ChildProcessSpawnSyncOptions, output:String,
+			clean:Void->Void):ChildProcessSpawnSyncResult {
+		final port = connect(kind, arguments);
+		clean();
+		if (port == null) {
+			return ChildProcess.spawnSync(haxe, arguments, options);
+		}
+		final result = ChildProcess.spawnSync(sender, ["--connect", Std.string(port)].concat(arguments), options);
+		if (CompileInterrupted.signalOf(result) != null) {
+			return result;
+		}
+		if (result.error != null) {
 			drop(kind);
+			return result;
 		}
-		if (direct.indexOf(kind) >= 0) {
-			return [];
+		if (result.status == 0 && Fs.existsSync(output)) {
+			return result;
 		}
-		final started = start(kind, defines);
-		if (started == null) {
-			direct.push(kind);
-			warning("the compile server for the " + kind + " compile did not start; this development session runs that compile directly");
-			return [];
+		if (result.status == 0) {
+			wrong("the compile server answered the "
+				+ kind
+				+ " compile without compiling; this build runs that compile directly and the next build starts a new server for it");
+		} else if (version(port, FAILURE_PROBE_TIMEOUT_MS) == null) {
+			warning("the compile server for the "
+				+ kind
+				+ " compile stopped responding; this build runs that compile directly and the next build starts a new server for it");
+		} else {
+			// The project's own error.
+			return result;
 		}
-		return ["--connect", Std.string(started.port)];
+		// Stopped first: it may still write the output that the direct compile writes.
+		drop(kind);
+		clean();
+		return ChildProcess.spawnSync(haxe, arguments, options);
 	}
 
-	/** After a failed request: replace the server of `kind` when it no longer answers; most failures are the project's own errors. */
-	public function failed(kind:String):Void {
-		final current = servers.get(kind);
-		if (current != null && CompilerRunner.serverVersion(context, client, current.port, FAILURE_PROBE_TIMEOUT_MS) == null) {
-			lost = true;
-			drop(kind);
-		}
-	}
-
-	/** The process ID and port of each running server. */
-	public function running():Array<{final pid:Int; final port:Int;}> {
+	/** The kind, process ID and port of each running server. */
+	public function running():Array<{final kind:String; final pid:Int; final port:Int;}> {
 		final kinds = [for (kind in servers.keys()) kind];
 		kinds.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);
-		final found:Array<{final pid:Int; final port:Int;}> = [];
+		final found:Array<{final kind:String; final pid:Int; final port:Int;}> = [];
 		for (kind in kinds) {
 			final server = servers.get(kind);
 			if (server != null && !server.exited) {
-				found.push({pid: server.pid, port: server.port});
+				found.push({kind: kind, pid: server.pid, port: server.port});
 			}
 		}
 		return found;
@@ -131,6 +145,43 @@ class RequestServers {
 		servers.clear();
 	}
 
+	/** The port of the server for a compile of `kind` with `arguments`, started when needed; null when none answers. */
+	function connect(kind:String, arguments:Array<String>):Null<Int> {
+		final defines = definesOf(arguments);
+		final current = servers.get(kind);
+		if (current != null && (current.exited || (current.last != defines && current.defines.indexOf(defines) >= 0))) {
+			drop(kind);
+		}
+		final failures = attempts.exists(kind) ? attempts.get(kind) : 0;
+		if (failures != null && failures >= START_ATTEMPTS) {
+			return null;
+		}
+		// One that was too slow for the build before may answer by now.
+		var server = servers.get(kind);
+		if (server == null) {
+			server = spawn(kind);
+		}
+		if (server == null || !(server.ready || answers(server))) {
+			final failed = (failures == null ? 0 : failures) + 1;
+			attempts.set(kind, failed);
+			if (failed == START_ATTEMPTS) {
+				drop(kind);
+			}
+			warning("the compile server for the "
+				+ kind
+				+ " compile did not start in time; "
+				+ (failed == START_ATTEMPTS ? "this development session runs that compile directly" : "this build runs that compile directly"));
+			return null;
+		}
+		attempts.remove(kind);
+		server.ready = true;
+		if (server.last != defines) {
+			server.defines.push(defines);
+			server.last = defines;
+		}
+		return server.port;
+	}
+
 	function drop(kind:String):Void {
 		final server = servers.get(kind);
 		if (server != null) {
@@ -141,13 +192,8 @@ class RequestServers {
 		}
 	}
 
-	function start(kind:String, defines:String):Null<RequestServer> {
-		final reserved:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(NodeGlobals.process().execPath, ["-e", PORT_SCRIPT], {
-			encoding: "utf8",
-			timeout: FAILURE_PROBE_TIMEOUT_MS,
-			stdio: ["ignore", "pipe", "ignore"]
-		});
-		CompileInterrupted.check(reserved, "the start of a compile server", "haxe-typing-and-plan");
+	function spawn(kind:String):Null<RequestServer> {
+		final reserved = node(PORT_SCRIPT);
 		final port = Std.parseInt(StringTools.trim(Std.string(reserved.stdout)));
 		if (port == null) {
 			return null;
@@ -162,8 +208,9 @@ class RequestServers {
 			process: spawned,
 			pid: pid,
 			port: port,
-			defines: [defines],
-			last: defines,
+			defines: [],
+			last: "",
+			ready: false,
 			exited: false
 		};
 		spawned.once(ChildProcessEvent.Error, _ -> server.exited = true);
@@ -171,14 +218,56 @@ class RequestServers {
 		servers.set(kind, server);
 		// Before the wait for its answer: a wphx dev killed meanwhile leaves the server to the next start.
 		changed();
+		return server;
+	}
+
+	/** Wait until the server answers with the project's Haxe version and still runs; false after START_TIMEOUT_MS. */
+	function answers(server:RequestServer):Bool {
+		final expected = try LixHaxeBinary.lockedVersion(context) catch (_:haxe.Exception) return false;
 		final startedAt = Date.now().getTime();
-		while (Date.now().getTime() - startedAt < START_TIMEOUT_MS) {
-			if (CompilerRunner.serverVersion(context, client, port, START_PROBE_TIMEOUT_MS) != null) {
-				return server;
+		while (true) {
+			final reply = version(server.port, PROBE_TIMEOUT_MS);
+			if (reply != null) {
+				return reply == expected && runs(server);
 			}
+			if (Date.now().getTime() - startedAt >= START_TIMEOUT_MS) {
+				return false;
+			}
+			node(PAUSE_SCRIPT);
 		}
-		drop(kind);
-		return null;
+	}
+
+	/**
+		Whether the server's own process runs, so that another program's server
+		on the port is not taken for it. Its exit event comes only after the
+		build, and until then its process ID stays; `ps` tells an ended process
+		by its command line. Windows has no `ps`.
+	**/
+	static function runs(server:RequestServer):Bool {
+		if (NodeGlobals.process().platform == "win32") {
+			return true;
+		}
+		final members = ProcessLiveness.groupMembers(server.pid);
+		return members == null
+			|| Lambda.exists(members, member -> member.pid == server.pid
+				&& StringTools.endsWith(StringTools.rtrim(member.command), " --wait " + server.port));
+	}
+
+	/** The version that the server on `port` reports, or null; an interrupted question ends the build. */
+	function version(port:Int, timeout:Int):Null<String> {
+		final result = CompilerRunner.askVersion(context, client, port, timeout);
+		CompileInterrupted.check(result, "the start of a compile server", "haxe-typing-and-plan");
+		return CompilerRunner.versionOf(result);
+	}
+
+	static function node(script:String):ChildProcessSpawnSyncResult {
+		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(NodeGlobals.process().execPath, ["-e", script], {
+			encoding: "utf8",
+			timeout: FAILURE_PROBE_TIMEOUT_MS,
+			stdio: ["ignore", "pipe", "ignore"]
+		});
+		CompileInterrupted.check(result, "the start of a compile server", "haxe-typing-and-plan");
+		return result;
 	}
 
 	/** Haxe keeps one module cache for each set of defines. */

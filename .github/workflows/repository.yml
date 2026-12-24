@@ -585,6 +585,10 @@ jobs:
         if: matrix.lane == 'dev-saves'
         timeout-minutes: 5
         run: python3 packages/cli/scripts/test-dev-block-saves.py "$PWD/packages/cli/build/wphx.js"
+      - name: Check what wphx dev publishes when one of its compile servers breaks or starts slowly
+        if: matrix.lane == 'dev-saves'
+        timeout-minutes: 8
+        run: python3 packages/cli/scripts/test-dev-request-servers.py "$PWD/packages/cli/build/wphx.js"
 
       # dev-bundle-1 and dev-bundle-2 lanes: one check in two parts of about
       # four minutes. The lane's name ends with the part that it runs. Two
