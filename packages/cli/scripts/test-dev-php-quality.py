@@ -288,7 +288,7 @@ def main() -> None:
             found = re.search(r"// note (\d+)", text)
             assert found is not None
             number = int(found.group(1))
-            kitchen.write_text(text.replace(f"// note {number}", f"// note {number + 1}"))
+            warm.write(kitchen, text.replace(f"// note {number}", f"// note {number + 1}"))
 
         def slow_gate(after: int) -> tuple[int, Path]:
             """Wait until a gate that started after line `after` of the log waits in the formatter; its pid and stage."""
