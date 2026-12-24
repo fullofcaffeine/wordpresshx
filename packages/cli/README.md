@@ -1211,7 +1211,7 @@ again after a failure, and a change of the pinned WordPress or MariaDB image.
 - **Ctrl-C, SIGTERM, or closing the terminal.** `wphx dev` stops its
   services (each service's whole process tree; for the WordPress site,
   `docker compose down`, which keeps a kept site's volumes) and, at the same
-  time, its compile server. It removes the server's lease
+  time, its compile servers. It removes their lease
   (`.wphx/runtime/compiler-server.json`) and its temporary directories. It
   exits 130 after Ctrl-C (SIGINT, or Ctrl-Break on Windows), 143 after
   SIGTERM and 129 after SIGHUP. When a terminal closes, the shell sends SIGHUP

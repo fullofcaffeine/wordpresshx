@@ -153,22 +153,27 @@ class CompilerRunner {
 	}
 
 	/**
-		One Haxe compile run in `cwd`: through the compile server when `session`
-		is given, else directly. There is no direct retry: the server may still
+		One Haxe compile run in `cwd`: through the session's compile server for
+		this `kind` of compile when `session` is given, else directly. There is no direct retry: the server may still
 		be writing this compile's files after the client gave up. A server that
-		stopped fails only this build; `ManagedCompiler` replaces a server that
-		exited, or compiles directly when the next typing request finds it
-		silent.
+		stopped fails only this build; the next one starts another
+		(`RequestServers`).
 	**/
-	public static function compileHaxe(session:Null<CompileServerSession>, arguments:Array<String>, cwd:String, timeout:Int):ChildProcessSpawnSyncResult {
-		final haxe = session == null ? "haxe" : session.haxe;
-		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(haxe, session == null ? arguments : session.connect().concat(arguments), {
+	public static function compileHaxe(session:Null<CompileServerSession>, kind:String, arguments:Array<String>, cwd:String,
+			timeout:Int):ChildProcessSpawnSyncResult {
+		final connect = session == null ? [] : session.requests.connect(kind, arguments);
+		// A direct compile needs the environment that the Lix shim gives its binary.
+		final haxe = session == null || connect.length == 0 ? "haxe" : session.haxe;
+		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(haxe, connect.concat(arguments), {
 			cwd: cwd,
 			encoding: "utf8",
 			timeout: timeout,
 			stdio: ["ignore", "pipe", "pipe"]
 		});
 		CompileInterrupted.check(result, "a Haxe compile of this build", "haxe-typing-and-plan");
+		if (session != null && (result.error != null || result.status != 0)) {
+			session.requests.failed(kind);
+		}
 		return result;
 	}
 

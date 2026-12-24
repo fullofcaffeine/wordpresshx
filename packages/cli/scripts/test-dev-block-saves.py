@@ -8,13 +8,13 @@ Run it after `npm --prefix packages/cli run build`:
 The default executable is packages/cli/build/wphx.js, run with node.
 CI runs this script in the dev-saves lane of the haxe job.
 
-`wphx dev` sends every compile of a build to one Haxe compile server: the
-typing compile, the settings check, the private PHP and one for each editor
-script. Their defines differ, so they take turns in the server's macro
-interpreter, and Haxe then keeps the static variables of a macro class from
+A build of `wphx dev` has several Haxe compiles: the typing compile, the
+settings check, the private PHP and one for each editor script. Their defines
+differ. When they took turns on one compile server, they shared its macro
+interpreter, and Haxe then kept the static variables of a macro class from
 one build to the next. The block registry did: from the second or third save
 on, every build failed with "WPX6111: duplicate block registration".
-Each request now gets a new interpreter (CompileServerSession.connect).
+Each kind of compile now has a server of its own (RequestServers).
 
 The test takes the plugin of test-warm-server.py (a hook callback, a REST
 route and a settings page) and adds a static block and an `Editor.onLoad`
@@ -22,7 +22,7 @@ function that stands in the class of the block's views, so that both editor
 compiles run the block macros. It runs `wphx dev --services=none --json` and
 saves five times: a text in the block's view, an asset, another text, an
 asset, and the block's title in the entry point. After each save wphx dev must
-publish, on the same server, what a cold `wphx build` of the same source
+publish, on the same servers, what a cold `wphx build` of the same source
 publishes, compared as test-warm-server.py does.
 """
 
@@ -110,6 +110,8 @@ def main() -> None:
         warm.replace(site, "WordPress.plugin({\n", DECLARED)
         session = warm.Session(checks.executable, checks.dev, checks.environment)
 
+        running: list[int] = []
+
         def save(name: str, edit) -> None:
             start = len(session.events)
             edit()
@@ -118,6 +120,8 @@ def main() -> None:
             problems = []
             if any(value.get("event") == "compiler-server-ready" for value in events):
                 problems.append("wphx dev replaced its compile server, whose new cache would hide what the step checks")
+            if warm.compile_server_groups(checks.dev, session.process.pid) != running:
+                problems.append("wphx dev replaced the compile server of a request")
             if session.events[index].get("event") != "build-published":
                 failed = [value["payload"]["diagnostic"]["message"] for value in events if value.get("status") == "failed" and value.get("event") == "diagnostic"]
                 problems.append(f"wphx dev did not publish: {failed}")
@@ -133,6 +137,9 @@ def main() -> None:
             ready = session.wait_for(lambda value: value.get("event") == "watch-ready", 0)
             if not any(value.get("event") == "build-published" for value in session.events[:ready]):
                 raise SystemExit(f"the first build of wphx dev did not publish: {session.events[-10:]}")
+            # Typing, settings check, private PHP, block script and editor extensions.
+            running += warm.compile_server_groups(checks.dev, session.process.pid)
+            checks.check("each kind of compile has a server", [] if len(running) == 5 else [f"expected 5 compile servers, found {running}"])
             save("a text in the block's view", lambda: warm.replace(views, "Message 0", "Message 1"))
             save("an asset", lambda: warm.write(checks.dev / "assets/one.txt", "one\n"))
             save("another text in the view", lambda: warm.replace(views, "Message 1", "Message 2"))

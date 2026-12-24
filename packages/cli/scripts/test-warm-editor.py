@@ -16,9 +16,9 @@ script, and one for the editor extensions script (PluginEditorBuild). wphx
 dev sends these compiles to its `haxe --wait` server. A compile server reuses
 the typed module of a file
 whose modification time, in whole seconds, has not changed, and does not run
-that module's macros again; without `no-macro-cache`, which wphx dev defines
-and these requests do not, it also keeps the macro interpreter and resets only
-the static variables that have an initializer. The macros of the editor compile, WordPress.plugin in editor
+that module's macros again; between requests with the same arguments it keeps
+the macro interpreter and resets only the static variables that have an
+initializer. The macros of the editor compile, WordPress.plugin in editor
 mode, the block builder that writes the block plan and each `block.json`, the
 editor entry plan and the browser HXX lowering, must still write in every
 request what a compile without a server writes.

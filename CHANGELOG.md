@@ -247,7 +247,8 @@ All notable project changes will be recorded here once versioning policy is acce
 - An optional prop of a component of your own takes a value that can be null
   (`<Panel.Note text={title}/>`), as it took a written `null`.
 - `wphx dev` no longer fails with "WPX6111: duplicate block registration" from the second or third save on. Plugins
-  with a block failed when an editor entry used the class of the block's views, for example.
+  with a block failed when an editor entry used the class of the block's views, for example. Each kind of compile of a
+  build now has a compile server of its own, started when it is first needed.
 
 ### Release status
 

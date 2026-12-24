@@ -9,8 +9,9 @@ import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.NodeGlobals;
 
 /**
-	A ready project compile server (`haxe --wait`) and the private directory
-	whose fixed paths let it reuse its cache from one build to the next.
+	A ready project compile server (`haxe --wait`) for the typing compile, the
+	servers of the other compiles (`requests`), and the private directory whose
+	fixed paths let them reuse their caches from one build to the next.
 
 	Haxe 4.3.7 keeps one cache for each set of defines, and reuses the typed
 	module of a file whose time has not changed. A direct compile of
@@ -44,31 +45,26 @@ class CompileServerSession {
 	/** The last bundle of each editor script that this session's editor compiles wrote. */
 	public final bundles = new LastEditorBundles();
 
+	/** The servers of the requests that are not the typing compile; they stop with this session. */
+	public final requests:RequestServers;
+
 	final root:String;
 
-	function new(port:Int, haxe:String, lixServer:Bool, root:String) {
+	function new(port:Int, haxe:String, lixServer:Bool, requests:RequestServers, root:String) {
 		this.port = port;
 		this.haxe = haxe;
 		this.lixServer = lixServer;
+		this.requests = requests;
 		this.root = root;
 	}
 
-	public static function create(port:Int, haxe:String, lixServer:Bool):CompileServerSession {
-		return new CompileServerSession(port, haxe, lixServer, PrivateTemporaryDirectory.create(TEMPORARY_PREFIX));
+	public static function create(port:Int, haxe:String, lixServer:Bool, requests:RequestServers):CompileServerSession {
+		return new CompileServerSession(port, haxe, lixServer, requests, PrivateTemporaryDirectory.create(TEMPORARY_PREFIX));
 	}
 
-	/**
-		The first arguments of every compile sent to this server. The server
-		keeps its macro interpreter between requests unless `no-macro-cache`
-		is defined. Requests with different defines then replace each other's
-		copy of a macro class that both load, and Haxe resets the static
-		variables of the newest copy only, while a macro that was not replaced
-		uses an old one: the blocks of an earlier build were still registered
-		(`WPX6111`). A reset in our macros would reach only one copy too.
-		Haxe keeps the typed modules in either case.
-	**/
+	/** The first arguments of a typing compile sent to this server; the other kinds of request have servers of their own (`requests`). */
 	public function connect():Array<String> {
-		return ["--connect", Std.string(port), "-D", "no-macro-cache"];
+		return ["--connect", Std.string(port)];
 	}
 
 	/**
@@ -97,8 +93,9 @@ class CompileServerSession {
 		return path;
 	}
 
-	/** Remove the session's directory with everything below it; a directory that is no longer intact is not this process's to remove. */
+	/** Stop the servers in `requests` and remove the session's directory with everything below it; a directory that is no longer intact is not this process's to remove. */
 	public function remove():Void {
+		requests.stop();
 		if (!StringTools.startsWith(root, Path.join(Os.tmpdir(), TEMPORARY_PREFIX)) || !intact()) {
 			return;
 		}

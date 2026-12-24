@@ -376,14 +376,16 @@ seconds, has not changed, so:
   declared by two fields (`WPHX7110`): its macros collect the facts of one
   compile, and a reused module would add none. `check_warm_declarations` in
   `packages/cli/scripts/test-project-api.py` compares both kinds of compile;
-- every request defines `no-macro-cache` (`CompileServerSession.connect`), so
-  it starts with a new macro interpreter and new macro statics. Without it,
-  Haxe keeps the interpreter and resets the statics that have an initializer.
-  But when requests with different defines take turns and both load a macro
-  class, each replaces the other's copy; Haxe resets only the newest copy,
-  while macros that were not replaced still use an old one. One request
-  without the define is enough to keep an interpreter, so all have it.
-  `packages/cli/scripts/test-dev-block-saves.py` checks this;
+- each kind of request (typing, settings check, private PHP and each editor
+  script) has a compile server of its own (`RequestServers`), started when it
+  is first needed. A Haxe server has one macro interpreter, but one module
+  cache for each set of defines. When requests with different defines take
+  turns on one server and both load a macro class, each replaces the other's
+  copy. Haxe then resets the statics of the newest copy only, while macros
+  that were not replaced still use an old copy. The define `no-macro-cache`
+  avoids this too, but every request then builds a new interpreter, the server
+  keeps the old ones in memory, and Genes loses the state that it keeps
+  between requests. `packages/cli/scripts/test-dev-block-saves.py` checks this.
 
 A warm request therefore reuses the standard library, the compile-time API and
 the SDK libraries, and types only the project's own modules. `wphx check` and

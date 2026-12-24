@@ -108,6 +108,7 @@ class ManagedCompiler {
 			typeDirectly(context);
 			return;
 		}
+		current.requests.begin();
 		try {
 			CompilerRunner.typeProjectWithServer(context, current);
 		} catch (failure:CompileInterrupted) {
@@ -118,7 +119,7 @@ class ManagedCompiler {
 			// Most failures are the project's own errors, also from the markup or editor compile. The
 			// probe can go through the Lix shim, which can take a second on a busy machine, so a short
 			// timeout would abandon a working server and its cache.
-			if (CompilerRunner.probeServer(context, current.haxe, current.port, POST_FAILURE_PROBE_TIMEOUT_MS)) {
+			if (!current.requests.lost && CompilerRunner.probeServer(context, current.haxe, current.port, POST_FAILURE_PROBE_TIMEOUT_MS)) {
 				throw failure;
 			}
 			warning("the owned Haxe cache stopped responding; this build is using direct compilation");
@@ -224,13 +225,7 @@ class ManagedCompiler {
 	function spawnServer(context:ProjectContext, selected:Int, digest:String, callback:Bool->Bool->Void):Void {
 		var spawned:SpawnedProcess;
 		try {
-			spawned = ChildProcess.spawn("haxe", ["--wait", Std.string(selected)], {
-				cwd: context.bootstrap.root,
-				// Outside Windows the server leads a process group of its own (signalServer), and a terminal's
-				// Ctrl-C reaches only wphx dev and its build, which then stops the server.
-				detached: NodeGlobals.process().platform != "win32",
-				stdio: "ignore"
-			});
+			spawned = spawnWaiting(context, selected);
 		} catch (_:haxe.Exception) {
 			fallback(context, digest, callback, "could not start the exact project Haxe cache");
 			return;
@@ -295,7 +290,8 @@ class ManagedCompiler {
 					return;
 				}
 				try {
-					session = CompileServerSession.create(selected, client, lixServer);
+					final requests = new RequestServers(context, client, warning, () -> updateLease());
+					session = CompileServerSession.create(selected, client, lixServer, requests);
 				} catch (_:haxe.Exception) {
 					fallback(context, digest, callback, "could not create the private directory of the project Haxe cache");
 					return;
@@ -313,6 +309,17 @@ class ManagedCompiler {
 			Timer.delay(probe, 40);
 		};
 		Timer.delay(probe, 20);
+	}
+
+	/** Start `haxe --wait` for the project on `port`. */
+	public static function spawnWaiting(context:ProjectContext, port:Int):SpawnedProcess {
+		return ChildProcess.spawn("haxe", ["--wait", Std.string(port)], {
+			cwd: context.bootstrap.root,
+			// Outside Windows the server leads a process group of its own (signalServer), and a terminal's
+			// Ctrl-C reaches only wphx dev and its build, which then stops the server.
+			detached: NodeGlobals.process().platform != "win32",
+			stdio: "ignore"
+		});
 	}
 
 	/**
@@ -407,8 +414,16 @@ class ManagedCompiler {
 				warning("another live development command owns the project Haxe cache lease; this session will compile directly");
 				return false;
 			}
-			stopAbandonedServer(ProjectContract.integer(existing, "serverPid", "compiler server lease"),
-				ProjectContract.integer(existing, "port", "compiler server lease"));
+			final abandoned = [existing];
+			if (ProjectContract.has(existing, "requestServers", "compiler server lease")) {
+				for (server in ProjectContract.array(existing, "requestServers", "compiler server lease")) {
+					abandoned.push(server);
+				}
+			}
+			for (server in abandoned) {
+				stopAbandonedServer(ProjectContract.integer(server, "serverPid", "compiler server lease"),
+					ProjectContract.integer(server, "port", "compiler server lease"));
+			}
 			Fs.unlinkSync(cookiePath);
 			return true;
 		} catch (_:haxe.Exception) {
@@ -432,6 +447,32 @@ class ManagedCompiler {
 		]);
 		cookieBytes = OwnershipJson.encodeDocument(document);
 		Fs.writeFileSync(cookiePath, cookieBytes, {flag: "wx", mode: 0x180});
+	}
+
+	/** Name the running request servers in the lease too, so that the next start stops them when this wphx dev is killed. */
+	function updateLease():Void {
+		final current = session;
+		final path = cookiePath;
+		final written = cookieBytes;
+		if (current == null || path == null || written == null) {
+			return;
+		}
+		try {
+			if (Buffer.compareBuffers(Fs.readFileSync(path), written) != 0) {
+				return;
+			}
+			final servers = [
+				for (server in current.requests.running())
+					OwnershipJson.object(["port" => server.port, "serverPid" => server.pid])
+			];
+			final document = OwnershipJson.setField(OwnershipJson.parseCanonical(written, "compiler server lease"), "requestServers",
+				OwnershipJson.array(servers));
+			final bytes = OwnershipJson.encodeDocument(document);
+			Fs.writeFileSync(path, bytes, {mode: 0x180});
+			cookieBytes = bytes;
+		} catch (_:haxe.Exception) {
+			warning("the lease of the project's compile servers could not be updated; a wphx dev that is killed may leave some of them running");
+		}
 	}
 
 	function runtimeRoot(context:ProjectContext):String {
@@ -476,6 +517,10 @@ class ManagedCompiler {
 		final current = child;
 		final exited = childExited;
 		final directory = session;
+		if (directory != null) {
+			// Now, and not with the directory: forceStop does not wait for that.
+			directory.requests.stop();
+		}
 		session = null;
 		cleanupLease();
 		clearServer();
@@ -539,7 +584,7 @@ class ManagedCompiler {
 		can leave that child running. A group that is already gone is not an
 		error.
 	**/
-	static function signalServer(server:SpawnedProcess, signal:String):Void {
+	public static function signalServer(server:SpawnedProcess, signal:String):Void {
 		final pid:Null<Int> = server.pid;
 		try {
 			if (NodeGlobals.process().platform == "win32" || pid == null) {
