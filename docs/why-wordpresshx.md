@@ -140,7 +140,20 @@ public static final orderPaid:ActionHook<(orderId:Int) -> Void> = Hook.declareAc
 
 Callbacks registered on `orderPaid` get the same checks, against what the declaration says the hook passes rather than what WordPress was checked to pass. The compiler checks the declaration itself (the name's alphabet, `String`, `Int` or `Bool` arguments, a filter returning its first argument's type), but it cannot check the declaration against the PHP that fires the hook, so for these hooks the run-time check above is the only guard against a wrong contract. `scripts/scaffold/test-plugin-rest.py` fires a declared filter and action in WordPress 7.0 with matching and wrongly typed arguments.
 
-Limit today: five hooks reviewed against every caller, the rest of the core hooks from docblocks; no contract can take an object argument, so 804 core filters have none, and plugin code cannot fire its own hooks yet. A filter of another plugin declared by mistake with `Hook.declareAction` compiles, and because WordPress runs actions and filters alike, its action adapter makes `apply_filters` return null; core hooks declared as the wrong kind are refused. See [Direction](#6-direction).
+The same declaration fires a hook of the plugin's own. In PHP, the code that offers a filter repeats its name and has to doubt what comes back, because any callback can return anything:
+
+```php
+$badge = apply_filters( 'my_shop_badge', 'New', $count );
+$badge = is_string( $badge ) ? $badge : 'New';
+```
+
+```haxe
+final badge = Shop.badge.apply("New", count);
+```
+
+The arguments and the result have the types of the contract, so `apply("New", "3")` does not compile. A callback that returns another type, or forgets to return, leaves `"New"` and is reported through `_doing_it_wrong()`. The generated PHP is an ordinary `apply_filters` call with the literal name, so any PHP plugin can listen. `scripts/scaffold/test-plugin-rest.py` checks this in WordPress 7.0 with a PHP plugin written by hand.
+
+Limit today: five hooks reviewed against every caller, the rest of the core hooks from docblocks; no contract can take an object argument, so 804 core filters have none. A filter of another plugin declared by mistake with `Hook.declareAction` compiles, and because WordPress runs actions and filters alike, its action adapter makes `apply_filters` return null; core hooks declared as the wrong kind are refused. See [Direction](#6-direction).
 
 ### A route handler takes typed parameters
 
@@ -394,7 +407,7 @@ Everything in this section is planned work, not a current capability. The ids ar
 **More of WordPress.**
 
 - More typed WordPress API bindings after the first one, which reads posts, pages and the site's name and reaches markup through typed loaders (`wordpresshx-khj.1.24`); links and rich HTML in a loader's result, which need run-time checks.
-- Object arguments in declared hook contracts, and firing a plugin's own hooks from Haxe.
+- Object arguments in declared hook contracts.
 - Hook contracts for WordPress Core generated from Core's own docblocks, with a reviewed list of corrections (`wordpresshx-khj.1.14`).
 - Translatable display text (`wordpresshx-khj.1.9` follow-ups) and versioned upgrade routines for a plugin's stored data.
 - A typed browser client for a plugin's REST routes (`wordpresshx-sdk-054`).
