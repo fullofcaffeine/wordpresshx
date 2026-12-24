@@ -19,6 +19,7 @@ import reflaxe.php.compiler.PhpHaxeTypes.PhpRecordFieldType;
 import reflaxe.php.compiler.PhpHaxeTypes.PhpRecordType;
 import reflaxe.php.compiler.PhpRuntimeLibrary.PhpLibraryFunction;
 import reflaxe.php.compiler.PhpSemanticCapabilities.PhpSemanticCapabilityId;
+import reflaxe.php.compiler.PhpTypeConversions.PhpTypeProblem;
 import reflaxe.php.ir.PhpArrayEntry;
 import reflaxe.php.ir.PhpClass;
 import reflaxe.php.ir.PhpClassKind;
@@ -165,6 +166,9 @@ class PhpTypedAstLowerer {
 	// The namespace every generated class is declared in, or null for global
 	// classes (PhpCompilerConfig.namespace).
 	final namespace:Null<PhpQualifiedName>;
+
+	/** The first value of the program that has the wrong type (see refuseTypeProblem). **/
+	var typeProblem:Null<PhpTypeProblem> = null;
 
 	public function new(sources:PhpSourceRegistry, namespace:Null<PhpQualifiedName>) {
 		this.sources = sources;
@@ -502,6 +506,13 @@ class PhpTypedAstLowerer {
 		return null;
 	}
 
+	/** Stops the build at the first value that has another type than its place asks for (PhpTypeConversions.check). Call it when Haxe has found no error. **/
+	public function refuseTypeProblem():Void {
+		if (typeProblem != null) {
+			Context.error(typeProblem.message, typeProblem.position);
+		}
+	}
+
 	/** Lowered members are keyed by module and native path, which do not change when Haxe applies `@:native`. **/
 	static function classKey(classType:ClassType):String {
 		return classType.module + ":" + nativeClassPath(classType).join(".");
@@ -602,6 +613,10 @@ class PhpTypedAstLowerer {
 			return unreachableMethod(functionData);
 		}
 		rejectEnumImplementationUse(functionData.expr);
+		final problem = PhpTypeConversions.check(functionData);
+		if (typeProblem == null) {
+			typeProblem = problem;
+		}
 		methodLocalNames = [];
 		methodTryCount = 0;
 		methodNames = [];
@@ -3859,7 +3874,12 @@ class PhpTypedAstLowerer {
 		}
 	}
 
-	/** An argument without the conversion to `Null<T>` that Haxe adds for an optional parameter, when the value inside has the field's type. **/
+	/**
+		An argument without the conversion to `Null<T>` that Haxe adds for an
+		optional parameter, when the value inside is the field's type in PHP.
+		PhpTypeConversions has already refused one from a type that Haxe
+		does not take for the field's.
+	**/
 	static function withoutNullCast(argument:TypedExpr, type:PhpRecordFieldType):TypedExpr {
 		return switch (argument.expr) {
 			case TCast(inner, null) if (sameRecordFieldType(inner.t, type)): inner;

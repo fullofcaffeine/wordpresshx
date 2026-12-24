@@ -69,8 +69,9 @@ home URL, with the URL rule below.
 `ServerMarkup`), for a function that has nothing to show, such as a dynamic
 block's render function. That
 holds for programs reflaxe.php compiles, because reflaxe.php rejects every
-member Haxe marks `:has_untyped`, does not lower unchecked conversions, and
-rejects native extern calls used as values unless they are declared to
+member Haxe marks `:has_untyped`, refuses every `cast` or inlined function that
+would give a `String` one of these types, in a record or a parameter's default
+too, and rejects native extern calls used as values unless they are declared to
 return `String`. Untrusted macros and libraries that replace SDK modules
 are outside the claim (ADR-012).
 

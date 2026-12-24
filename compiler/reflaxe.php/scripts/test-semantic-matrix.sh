@@ -120,10 +120,12 @@ assert_compile_negative() {
 # tracked .hx files keeps its source as *.hx.in. This copies it into a
 # temporary source root as *.hx, then applies the same checks as
 # assert_compile_negative: valid under stock Haxe, rejected by reflaxe.php
-# with its source diagnostic, and no partial output.
+# with its source diagnostic, and no partial output. A third argument is the
+# text that replaces the line ROUTE of the fixture's Main.hx.
 assert_staged_compile_negative() {
 	local fixture="$1"
 	local expected_diagnostic="$2"
+	local route="${3:-}"
 	local staged_root="${temporary_root}/staged-${fixture}/src"
 	local negative_output="${temporary_root}/negative-${fixture}"
 	local negative_diagnostic
@@ -133,6 +135,9 @@ assert_staged_compile_negative() {
 	while IFS= read -r staged_file; do
 		mv -f "${staged_file}" "${staged_file%.in}"
 	done < <(find "${staged_root}" -type f -name '*.hx.in')
+	if [[ -n "${route}" ]]; then
+		ROUTE="${route}" perl -pi -e 's/^ROUTE$/$ENV{ROUTE}/' "${staged_root}/semantics/Main.hx"
+	fi
 	if ! (cd "${package_root}" && haxe -cp "${staged_root}" --run semantics.Main) >/dev/null 2>"${temporary_root}/stock-${fixture}.stderr" \
 		|| [[ -s "${temporary_root}/stock-${fixture}.stderr" ]]; then
 		cat "${temporary_root}/stock-${fixture}.stderr" >&2
@@ -467,6 +472,32 @@ assert_compile_negative "parse-int-local" "Main.hx:9: characters 3-36 : reflaxe.
 assert_compile_negative "ceil-negative-divisor" "Main.hx:9: characters 22-45 : reflaxe.php divides only Int values, by a number that surely is not 0, because Haxe and PHP do different things with 0; check it first, such as if (total == 0) return 0; or total > 0 ? Std.int(part / total) : 0, with a number that the method does not assign again; for floor, ceil and round, check that it is above 0"
 assert_compile_negative "float-max" "Main.hx:9: characters 34-37 : reflaxe.php supports Math.max and Math.min only for Int values, inside Std.int"
 assert_staged_compile_negative "enum-other-value" "Main.hx:20: characters 26-38 : reflaxe.php converts a value to an enum abstract only when it is one of the abstract's constants"
+# No route gives a value another type than Haxe gives it (PhpTypeConversions).
+# Each of these lines used to compile, and gave a String to code that asks for
+# CheckedText, or the like. The positive side is test/differential/type-conversions.
+assert_type_kept() {
+	assert_staged_compile_negative "type-conversions" "Main.hx:44: characters $1 : reflaxe.php $2" \
+		"	public static function page(text:String, ready:Bool, count:Int$3"
+}
+cast_refused="refuses casts that change a type, and this one gives"
+other_type="needs the type semantics.CheckedText here, and this value has the type String"
+# A cast in a record class's literal: the first, in any place that holds one, over a call or a choice, and in a literal that keeps a value in a local.
+assert_type_kept "96-105" "${cast_refused} String the type semantics.CheckedText" '):String return showCard({text: cast text, count: 1});'
+assert_type_kept "109-118" "${cast_refused} String the type semantics.CheckedText" '):String { final cards:Array<Card> = [{text: cast text, count: 1}]; for (card in cards) return show(card.text); return ""; }'
+assert_type_kept "96-107" "${cast_refused} String the type semantics.CheckedText" '):String return showCard({text: cast name(), count: 1});'
+assert_type_kept "96-120" "${cast_refused} String the type semantics.CheckedText" '):String return showCard({text: cast (ready ? text : ""), count: 1});'
+assert_type_kept "128-137" "${cast_refused} String the type semantics.CheckedText" '):String return showCard({count: Std.parseInt(text) ?? 0, text: cast text});'
+# The other direction, an optional field, and an Int.
+assert_type_kept "162-176" "${cast_refused} semantics.CheckedText the type Null<String>" '):String return ""; static function plain(card:Card):String { final made:Plain = {count: 1, text: cast card.text}; return made.text; }'
+assert_type_kept "107-117" "${cast_refused} Int the type semantics.CheckedCount" '):String { final counted:Counted = {count: cast count}; return "x"; }'
+# Haxe keeps only the constant of a default.
+assert_type_kept "93-96" "${other_type}" ', checked:CheckedText = cast "x"):String return show(checked);'
+# Haxe puts the argument of an inlined function in the place of its parameter, whose type takes a String.
+assert_type_kept "176-180" "${other_type}" '):String { inline function pass(value:TextOrChecked):CheckedText return ready ? value : value; return show(pass(text)); }'
+assert_type_kept "156-160" "${other_type}" '):String { inline function pass(value:TextOrChecked):String return show(value); return pass(text); }'
+assert_type_kept "191-195" "${other_type}" '):String { inline function pass(value:TextOrChecked):String { final kept:CheckedText = value; return show(kept); } return pass(text); }'
+assert_type_kept "162-166" "${other_type}" '):String { inline function pass(value:TextOrChecked):String return showList([value]); return pass(text); }'
+assert_type_kept "175-181" "${other_type}" '):String { inline function pass(value:TextOrChecked):Card return {text: value, count: 1}; return showCard(pass(name())); }'
 python3 "${repository_root}/scripts/lint/haxe-weak-type-guard.py" "${fixture_root}"
 
 echo "reflaxe.php numeric/local/control-flow/function-call/while/array/string/bool/instance-layout/closure/exception/null/runtime semantic slices passed"

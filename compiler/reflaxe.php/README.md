@@ -358,6 +358,18 @@ The current admitted surface is deliberately bounded:
   field of another record or a constructor parameter, and a String written directly in an object literal for a
   field typed as a plain abstract is rejected, because Haxe types that
   conversion as a cast;
+- the type of a value: a plain abstract over `String`, `Int` or `Bool` is that
+  PHP value, so the PHP cannot show that a `String` was passed off as one.
+  reflaxe.php refuses it at compile time. `cast` never gives a value a type that
+  Haxe would not give it without the cast, wherever the value goes; neither does
+  a parameter's default, nor an inlined function whose parameter takes two
+  types, such as `EitherType<String, CheckedText>`. The casts that Haxe adds
+  itself, for an optional field of a record class, are accepted. A library's
+  macro makes a value of its own abstract with a typed expression of the form
+  `{expr: TMeta({name: ":phpGivenType", params: [], pos: pos}, value), pos: pos, t: abstractType}`.
+  Only a macro can build one: Haxe drops the metadata where source code has it. The semantic-matrix fixture
+  `type-conversions` has the refused routes, and the differential fixture
+  `test/differential/type-conversions` has the accepted ones;
 - record classes, which those methods take like records: a `final`
   `@:structInit` class that extends and implements nothing, has no type
   parameters and no static members, keeps the constructor `@:structInit`

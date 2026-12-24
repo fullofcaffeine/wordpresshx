@@ -669,8 +669,9 @@ functions (`@:phpGlobalFunction` externs), so the links work only in the
 markup package. The three functions are refused outside it (`WPHX7703`): by
 the stock compiles, and by the reflaxe.php compile for the project code that
 markup calls. Application Haxe code still has no conversion from `String` to
-`ValidatedUrl`, and code that calls `CheckedUrl.of` gets the check with its
-value.
+`ValidatedUrl`: a `cast` that gives a `String` this or another output type is
+an error of reflaxe.php, in a record and as a parameter's default too. Code
+that calls `CheckedUrl.of` gets the check with its value.
 
 The theme template reader of the amendment above first checked a permalink
 with `Url.literal`'s rule alone, so the same `esc_url` and decoding gap

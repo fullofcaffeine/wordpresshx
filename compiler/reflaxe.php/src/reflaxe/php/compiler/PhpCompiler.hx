@@ -146,6 +146,7 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 	}
 
 	override public function onCompileStart():Void {
+		lowerer.refuseTypeProblem();
 		loweredTypes = [];
 		generatedFiles = [];
 	}

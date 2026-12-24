@@ -74,13 +74,15 @@ expect_compile_failure() {
 	fi
 	# A source that needs a keyword the repository's weak-type guard rejects in
 	# tracked .hx files is stored as *.hx.in and staged here as *.hx.
+	# TRUSTED_TYPE in it stands for the type that trusted_type names.
 	local source_root="${fixture_root}/negative/${fixture}"
 	if find "${source_root}" -type f -name '*.hx.in' -print -quit | grep -q .; then
 		local staged_root="${temporary_root}/negative/${fixture}"
 		mkdir -p "${staged_root}"
 		cp -R "${source_root}/." "${staged_root}/"
 		while IFS= read -r staged_file; do
-			mv -f "${staged_file}" "${staged_file%.in}"
+			sed "s/TRUSTED_TYPE/${trusted_type:-}/" "${staged_file}" >"${staged_file%.in}"
+			rm -f "${staged_file}"
 		done < <(find "${staged_root}" -type f -name '*.hx.in')
 		source_root="${staged_root}"
 	fi
@@ -289,6 +291,14 @@ expect_compile_failure attribute_literal_dollar "WPXHXX2023 attribute href has a
 # Code that skips type checking could make ServerMarkup from any string;
 # reflaxe.php rejects every member Haxe marks :has_untyped.
 expect_compile_failure untyped_trust "reflaxe.php cannot lower trust: Haxe marked it :has_untyped" "${server_hxx_enable[@]}"
+# A cast makes no trusted value either, in a record or as a parameter's default:
+# both used to compile, and markup wrote the string as trusted HTML or as a checked link.
+for trusted_type in wordpress.hx.output.ValidatedUrl wordpress.hx.hxx.ServerMarkup \
+	"wordpress.hx.output.KsesHtml<wordpress.hx.output.PostContentPolicy>" wordpress.hx.hxx.BlockContent \
+	wordpress.hx.hxx.PostContent wordpress.hx.hxx.TemplateTagHtml wordpresshx.api.RenderedContent; do
+	expect_compile_failure cast_in_record "Main.hx:16: characters 29-39 : reflaxe.php refuses casts that change a type, and this one gives String the type server_hxx.Trusted" "${rendered_content[@]}"
+	expect_compile_failure cast_as_default "reflaxe.php needs the type server_hxx.Trusted here, and this value has the type String" "${rendered_content[@]}"
+done
 # The lowering macro is private, so markup is lowered only where the
 # declared return type is ServerMarkup.
 expect_compile_failure lower_called_directly "Cannot access private field lower" "${server_hxx_enable[@]}"
