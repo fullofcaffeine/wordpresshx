@@ -91,10 +91,12 @@ class ProjectTests {
 			"wordpress-hx",
 			"-D",
 			"wordpress-hx-test-classes=" + classes.join(","),
+			"-D",
+			"wordpress-hx-test-node=" + NodeGlobals.names().join(","),
 			"-main",
 			"wordpresshx.TestRunner",
 			"--macro",
-			"wordpresshx.TestRunner.TestExterns.prepare()"
+			"wordpresshx.TestExterns.prepare()"
 		]) {
 			arguments.push(argument);
 		}
@@ -155,14 +157,8 @@ class ProjectTests {
 			case Node:
 				Fs.mkdirSync(directory, 0x1c0);
 				Fs.writeFileSync(Path.join(directory, "package.json"), '{"type": "module", "imports": {"#tests/*": "./*"}}');
-				compile(context, invocation, target, before, compileStep, genes.concat(arguments).concat([
-					"-js",
-					Path.join(directory, "index.js"),
-					"-dce",
-					"full",
-					"-D",
-					"wordpress-hx-test-node-globals=" + NodeGlobals.names().join(",")
-				]));
+				compile(context, invocation, target, before, compileStep,
+					genes.concat(arguments).concat(["-js", Path.join(directory, "index.js"), "-dce", "full"]));
 				spawn(context, NodeGlobals.process().execPath, [Path.join(directory, "index.js")], testStep, TEST_FIX);
 		};
 		final output = result.stdout ?? "";
@@ -370,8 +366,13 @@ class ProjectTests {
 		};
 		final fix = before.length == 0 ? "Fix the reported Haxe error and rerun the command." : 'Only $target reports this; ${listed(before)} did not. '
 			+ 'Put code that $target cannot run between `#if !$flag` and `#end`, or leave $target out of --targets.';
+		final fixes = [fix];
+		if (target != Php && ~/Unrecognized pattern|pattern variables must be lower-case/.match(redacted)) {
+			fixes.push('If the pattern is a static field of an extern, which a test on $target reads through a function, compare it with `==` in an `if`, '
+				+ 'or put the code between `#if !$flag` and `#end`.');
+		}
 		return new CliFailure("WPHX2002", redacted.length == 0 ? "the tests did not compile or stopped before they finished" : redacted, 5, STAGE, null,
-			[fix], null, CompilerOutput.errors(paths, stderr, context.bootstrap.root), paths);
+			fixes, null, CompilerOutput.errors(paths, stderr, context.bootstrap.root), paths);
 	}
 
 	static function failedRun(message:String, remediation:String):CliFailure {

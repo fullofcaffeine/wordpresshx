@@ -337,19 +337,32 @@ test/shop/CacheTest.hx:11: wphx WPHX2003 [test]: shop.CacheTest.forget: shop.Cac
   classes, for objects such as those of an extern `WP_Query`, whose message names the
   class, and for a class of yours that extends one. It holds on each target of
   `--targets`. On `php`, an extern that your PHP has, such as `strrev`, works.
+- The test fails also when your code catches the error, as in
+  `try Native.price(id) catch (_:haxe.Exception) 0`. Otherwise the test would pass for a
+  reason that has nothing to do with your code. On `php`, only a `catch` in the project's own
+  code counts, not one in a library.
 - PHP's own classes and functions in Haxe's `php` package, such as
   `php.NativeArray`, `php.Syntax` and `php.Global`, work on `php`. A test that
   reaches one on `interp` or `node` fails, and the message names it. Test such code with
   `wphx test --targets php`.
-- On `node`, an extern that has `@:jsRequire`, or whose name is a global of
-  Node, such as `@:native("URL")`, is JavaScript's own and works. One with
-  `@:phpGlobal` never does.
+- On `node`, two kinds of extern are JavaScript's own and work: a class with the
+  `@:native` name of a global of Node, such as `@:native("URL")`, and one with a
+  module of Node, such as `@:jsRequire("node:path")`. But a class of yours cannot extend
+  such a class. The tests load no other module: a test that
+  reaches an npm package or a file of yours through `@:jsRequire` fails.
 - Haxe checks each use of an extern as in a build, so a wrong argument is a
-  compile error. Nobody checks the declaration itself against the PHP.
+  compile error. Nobody checks the declaration itself against the PHP. For nulls, only
+  `wphx check` checks your source, also a class with its own `@:nullSafety`.
+
+Three uses of an extern still stop the whole run on `interp` and `node`. Put such
+code between `#if !interp` or `#if !js` and `#end`, or write it in another way:
+
 - The initial value of a static field, such as
-  `static final folder = Native.WPINC;`, runs before the first test on `interp` and
-  `node`, so an extern there still stops the run. The message names the extern. Read it
-  in a function instead.
+  `static final folder = Native.WPINC;`, runs before the first test. The message names
+  the extern. Read it in a function instead.
+- A static field of an extern in a `case`, such as `case Limits.MOST:`, is a compile
+  error. Compare it with `==` in an `if` instead.
+- Reading a value of an `extern enum abstract` is a compile error that names it.
 
 #### Run the tests on PHP and JavaScript too
 

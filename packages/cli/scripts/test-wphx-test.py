@@ -287,6 +287,61 @@ final class Shop {
 \tpublic static function host(address:String):String {
 \t\treturn new Address(address).host;
 \t}
+
+\tpublic static function known(name:String):Bool {
+\t\treturn try Native.delete_transient(name) catch (_:haxe.Exception) false;
+\t}
+
+\tpublic static function validJson(text:String):Bool {
+\t\treturn try {
+\t\t\tphp.Global.json_decode(text, true, 512, 4194304);
+\t\t\ttrue;
+\t\t} catch (_:haxe.Exception) {
+\t\t\tfalse;
+\t\t}
+\t}
+
+\tpublic static function page():Bool {
+\t\treturn new Query("dish", 2, 20).have_posts();
+\t}
+
+\tpublic static function join(names:Array<String>):String {
+\t\treturn Lodash.join(names, ", ");
+\t}
+
+\tpublic static function reply(text:String):Response {
+\t\treturn new Response(text);
+\t}
+
+\tpublic static function forSale(value:String):Bool {
+\t\treturn Std.isOfType(value, Sellable);
+\t}
+}
+
+@:nullSafety class Till {
+\tpublic static function number():Int {
+\t\tif (Desk.current != null) {
+\t\t\treturn Desk.current.number;
+\t\t}
+\t\treturn 0;
+\t}
+}
+
+@:native("Shop_Desk") extern class Desk {
+\tstatic var current:Null<Desk>;
+\tfinal number:Int;
+}
+
+@:native("Shop_Sellable") extern interface Sellable {
+\tfunction price():Int;
+}
+
+@:jsRequire("lodash") extern class Lodash {
+\tstatic function join(parts:Array<String>, between:String):String;
+}
+
+extern class Response {
+\tfunction new(text:String);
 }
 
 @:phpGlobal private extern class Native {
@@ -296,6 +351,7 @@ final class Shop {
 
 @:native("WP_Query") extern class Query {
 \tfinal found_posts:Int;
+\t@:overload(function(type:String, page:Int, size:Int):Void {})
 \tfunction new(type:String);
 \tfunction have_posts():Bool;
 }
@@ -357,17 +413,74 @@ final class ShopTest {
 \t\tequal(1, Shop.phpCode());
 \t}
 
-\t#if js
 \tpublic static function host():Void {
 \t\tequal("example.org", Shop.host("https://example.org/menu"));
 \t}
-\t#end
+
+\tpublic static function known():Void {
+\t\tfinal known = Shop.known("shop");
+\t\tequal(false, known);
+\t}
+
+\tpublic static function validJson():Void {
+\t\tequal(false, Shop.validJson("{nope"));
+\t}
+
+\tpublic static function page():Void {
+\t\tShop.page();
+\t}
+
+\tpublic static function join():Void {
+\t\tShop.join(["soup", "salad"]);
+\t}
+
+\tpublic static function reply():Void {
+\t\tShop.reply("soup");
+\t}
+
+\tpublic static function forSale():Void {
+\t\tequal(false, Shop.forSale("soup"));
+\t}
+
+\tpublic static function till():Void {
+\t\tTill.number();
+\t}
 
 \tstatic function equal<T>(expected:T, actual:T):Void {
 \t\tif (expected != actual) {
 \t\t\tthrow new haxe.Exception("expected " + Std.string(expected) + ", got " + Std.string(actual));
 \t\t}
 \t}
+}
+"""
+
+# Two forms that no stand-in can replace: a constant of an extern in a `case`, and the values of an extern abstract.
+SHOP_LIMIT = """package unit.check;
+
+final class Shop {
+\tpublic static function full(count:Int):Bool {
+\t\treturn switch count {
+\t\t\tcase Limits.MOST: true;
+\t\t\tcase _: false;
+\t\t};
+\t}
+}
+
+@:native("Shop_Limits") extern class Limits {
+\tstatic final MOST:Int;
+}
+"""
+
+SHOP_CODE = """package unit.check;
+
+final class Shop {
+\tpublic static function sent():Int {
+\t\treturn Code.Sent;
+\t}
+}
+
+@:native("Shop_Code") extern enum abstract Code(Int) to Int {
+\tvar Sent;
 }
 """
 
@@ -755,12 +868,18 @@ def main() -> None:
             targets="interp,php,node",
         )
         # A test that reaches an extern fails alone, with the same words on each target, also when the extern is used
-        # as a value, has its constructor from a parent, or is the parent of a class. The lines are those of the declarations in SHOP_EXTERNS.
+        # as a value, has its constructor from a parent, or is the parent of a class, and when the code catches the error
+        # and gives what the test expects (`known`, `validJson`). The lines are those of the declarations in SHOP_EXTERNS.
         lines = SHOP_EXTERNS.splitlines()
 
-        def missing(test: str, name: str, declaration: str) -> str:
-            line = next(number for number, text in enumerate(lines, 1) if declaration in text)
-            return f"ShopTest.{test} fails on interp, php and node: unit.check.Shop.{name} (src/unit/check/Shop.hx:{line}) {EXTERN_MESSAGE}\n"
+        def at(declaration: str) -> str:
+            return "(src/unit/check/Shop.hx:" + str(next(number for number, text in enumerate(lines, 1) if declaration in text)) + ")"
+
+        def missing(test: str, name: str, declaration: str, message: str = EXTERN_MESSAGE) -> str:
+            return f"ShopTest.{test} fails on interp, php and node: unit.check.Shop.{name} {at(declaration)} {message}\n"
+
+        def php_only(test: str, name: str) -> str:
+            return f"ShopTest.{test} passes on php, but fails on interp and node: {name} is PHP's own, and this target is not PHP. Test it with `--targets php`, or move"
 
         runner.case(
             "externs-of-the-project",
@@ -769,11 +888,11 @@ def main() -> None:
             5,
             (
                 "✓ unit.check.ShopTest.total",
+                "✓ unit.check.ShopTest.forSale",
                 "✓ unit.check.SiteTest.targetIsTyped",
-                "✓ unit.check.ShopTest.host",
-                "2 passed, 7 failed",
-                "4 passed, 5 failed",
-                "3 passed, 7 failed",
+                "3 passed, 14 failed",
+                "6 passed, 11 failed",
+                "4 passed, 13 failed",
             ),
             "WPHX2003",
             (
@@ -782,11 +901,52 @@ def main() -> None:
                 missing("folder", "Native.INCLUDES", "static final INCLUDES"),
                 missing("dishes", "DishQuery", "extern class DishQuery"),
                 missing("menu", "Widget", "extern class Widget"),
-                "ShopTest.phpList passes on php, but fails on interp and node: php.Lib.toPhpArray is PHP's own, and this target is not PHP.",
-                "ShopTest.phpCode passes on php, but fails on interp and node: php.Syntax.code is PHP's own, and this target is not PHP.",
+                missing("known", "Native.delete_transient", "static function delete_transient"),
+                missing("page", "Query", "extern class Query"),
+                missing("till", "Desk", "extern class Desk"),
+                missing("reply", "Response", "extern class Response"),
+                missing(
+                    "join",
+                    "Lodash",
+                    "extern class Lodash",
+                    "is an extern of the JavaScript module `lodash`, which the tests do not load. Move what you test into a function "
+                    "that does not use it, and try the extern in the editor, such as with `wphx dev`.",
+                ),
+                php_only("phpList", "php.Lib.toPhpArray"),
+                php_only("phpCode", "php.Syntax.code"),
+                php_only("validJson", "php.Global.json_decode"),
+                f"ShopTest.host passes on node, but fails on interp and php: unit.check.Shop.Address {at('extern class Address')} is an extern of "
+                "JavaScript, and this target is not JavaScript. Test it with `--targets node`, or move",
             ),
             position="test/unit/check/ShopTest.hx:9",
             targets="interp,php,node",
+            modes=("human",),
+        )
+        # A form without a stand-in is an error where the code uses it, and says what to do.
+        runner.case(
+            "extern-constant-in-a-case",
+            plugin,
+            {"src/unit/check/Shop.hx": SHOP_LIMIT, "test/unit/check/ShopTest.hx": "package unit.check;\n\nfinal class ShopTest {\n\tpublic static function full():Void {\n\t\tShop.full(1);\n\t}\n}\n"},
+            5,
+            diagnostic="WPHX2002",
+            message_parts=("Limits.MOST", "fix: If the pattern is a static field of an extern", "compare it with `==` in an `if`, or put the code between `#if !interp` and `#end`.\n"),
+            # "\t\t\tcase Limits.MOST: true;"
+            position="src/unit/check/Shop.hx:6:9",
+            modes=("human",),
+        )
+        runner.case(
+            "value-of-an-extern-abstract",
+            plugin,
+            {"src/unit/check/Shop.hx": SHOP_CODE, "test/unit/check/ShopTest.hx": "package unit.check;\n\nfinal class ShopTest {\n\tpublic static function sent():Void {\n\t\tShop.sent();\n\t}\n}\n"},
+            5,
+            diagnostic="WPHX2002",
+            message_parts=(
+                "unit.check.Shop.Code.Sent (src/unit/check/Shop.hx:10) is a value of an extern, which the tests cannot read on this target. "
+                "Put the code that reads it between `#if !js` and `#end`.",
+            ),
+            # "\t\treturn Code.Sent;"
+            position="src/unit/check/Shop.hx:5:10",
+            targets="node",
             modes=("human",),
         )
         # The stand-ins keep the types: a wrong argument is still a compile error.
