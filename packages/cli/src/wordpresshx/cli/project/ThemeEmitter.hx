@@ -110,7 +110,7 @@ class ThemeEmitter {
 					])
 			]))
 		]), false), "utf8");
-		return new PluginEmission(Theme, plan.slug, plan.profile, plan.location.path, false, [], files, planBytes, resultBytes);
+		return new PluginEmission(Theme, plan.slug, plan.profile, plan.location.path, false, [], files, [], planBytes, resultBytes);
 	}
 
 	/** Where the author's stylesheet goes in the theme: `css/` and its file name. */

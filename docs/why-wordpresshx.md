@@ -291,7 +291,7 @@ WPHX7314: Settings field `AcronymSettings.showURL` has two capitals in a row, wh
 
 Today this is true for block attributes: one Haxe class types the editor script, which runs in the browser, and the render function, which runs in PHP, and it produces `block.json` between them.
 
-It is not yet true for REST. A route's answer is typed on the server, but WordPressHx does not generate a typed browser client for it. That is planned (`wordpresshx-sdk-054`).
+It is also true for REST routes that TypeScript code calls: `wphx build` writes a typed client from the same declaration ([Calling the routes from TypeScript](../packages/cli/README.md#calling-the-routes-from-typescript)). Haxe editor code cannot use it yet (`wordpresshx-khj.2.7`).
 
 ### What about the size of the code?
 
@@ -410,7 +410,7 @@ Everything in this section is planned work, not a current capability. The ids ar
 - Object arguments in declared hook contracts.
 - Hook contracts for WordPress Core generated from Core's own docblocks, with a reviewed list of corrections (`wordpresshx-khj.1.14`).
 - Translatable display text (`wordpresshx-khj.1.9` follow-ups) and versioned upgrade routines for a plugin's stored data.
-- A typed browser client for a plugin's REST routes (`wordpresshx-sdk-054`).
+- The typed client for a plugin's REST routes in Haxe editor code (`wordpresshx-khj.2.7`).
 - Themes and complete sites (`wordpresshx-khj`).
 
 **A WordPress model that is separate from PHP.** Between your declarations and the generated files, the build holds a plan: this plugin has these hooks, routes, options, blocks and capabilities ([ADR-006](adr/006-semantic-plan-and-emitter-contract.md)). The long-term direction is to keep that plan a description of WordPress behavior only, and to keep everything about PHP in the step that writes PHP. Another backend, for example one that writes Rust or Go for a server that implements WordPress's behavior, could then read the same plan.

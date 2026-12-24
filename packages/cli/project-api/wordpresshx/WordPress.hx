@@ -2072,6 +2072,9 @@ private typedef RouteShape = {
 
 	final method:PluginRouteMethod;
 
+	/** The method and the path with only the names of its values, such as `GET /posts/{id}`: the route's name in the REST client. */
+	final clientName:String;
+
 	/** `RestRules.routeKey`: the same for two routes that match the same requests. */
 	final key:String;
 
@@ -9267,14 +9270,30 @@ final class WordPress {
 			PluginErrors.WordPressHxDefect.fail(shownPath + " gives the route pattern the groups `" + groups.join(", ") + "` for the values `"
 				+ names.join(", ") + "`", pathExpr.pos);
 		}
+		final namedPath = [
+			for (part in parts)
+				switch part {
+					case Literal(text):
+						text;
+					case Value(name, _):
+						"{" + name + "}";
+				}
+		].join("");
 		final shape:RouteShape = {
 			display: display,
 			method: method,
+			clientName: method + " " + namedPath,
 			key: RestRules.routeKey(restNamespace, path),
 			pattern: "/" + restNamespace + path,
 			segments: routeSegments(parts, handler.parameters)
 		};
 		checkRouteOrder(shape, route, position);
+		final sameName = Lambda.find(routeShapes, existing -> existing.clientName == shape.clientName);
+		if (sameName != null) {
+			PluginErrors.RouteNamedTwice.fail(route + " has the same method and value names as `" + sameName.display
+				+ "` above, so the REST client would have one name, `" + shape.clientName + "`, for both",
+				namedPath, position);
+		}
 		routeShapes.push(shape);
 		routes.push({
 			value: {
