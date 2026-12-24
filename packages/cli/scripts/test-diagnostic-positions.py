@@ -1052,6 +1052,24 @@ class Checks:
             expected_remediations=forms,
             extra_files={"src/pos/check/Fine.hx": NULLS_HANDLED} | NULLS_MARKUP,
         )
+        # An author that can be null would be no filter, so the fix names the option instead of only the null.
+        read_id_form = (
+            "This ID can be null, and `Posts.list` would then not know whose posts to give. Test it first, such as "
+            "`if (id == null) return [];`, or leave out the option for the posts of all."
+        )
+        self.case(
+            "a list by an author that can be null",
+            self.plugin,
+            site,
+            DATE_TEXT.replace("READ", '"" + Posts.list(Post, {author: Posts.find(Post, id)?.authorId}).length'),
+            {"path": site, "origin": "project", "line": 11, "column": 41, "endLine": 11, "endColumn": 71},
+            [
+                f"{site}:11:41: wphx WPHX2002 [{STAGE}]: Null safety: Cannot pass nullable value to not-nullable argument \"id\" of function "
+                '"givenId".',
+                "  fix: " + read_id_form,
+            ],
+            expected_remediations=[read_id_form],
+        )
         # `Posts.list` counts nothing, so a use of its total does not compile; line 11 is "\t\treturn Posts.list(Post).total;".
         list_form = (
             "An array of posts, as `Posts.list` gives it, holds the posts themselves: remove `.posts`. `Posts.listWithTotal` counts all "

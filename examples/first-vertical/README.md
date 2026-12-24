@@ -27,7 +27,7 @@ in the block editor, and removes the plugin again. See
 | Filter `the_title` | `Kitchen.labelRecipe` | A post titled `Recipe: Lemon pancakes` shows as `Lemon pancakes (recipe)`, with the suffix in the site's language. Other titles do not change. |
 | Public REST route | `Kitchen.convert` | `GET /wp-json/recipe-cards/v1/convert/250` answers `{"grams":250,"ounces":9}` to anyone. |
 | REST route for editors | `Kitchen.status` | `GET /wp-json/recipe-cards/v1/kitchen` answers `{"open":true}` to users who can `edit_posts`. WordPress answers 401 to visitors and 403 to other logged-in users. `open` is true because the `init` action ran first. |
-| Public REST route that reads posts | `Kitchen.latest` (`Posts.list`, `SiteInfo.name`) | `GET /wp-json/recipe-cards/v1/latest` answers the site title and the five newest published blog posts, newest first, each as `{"id", "type", "status", "title", "slug", "link", "date"}`, with the date in UTC. The titles are the raw stored ones, so the title filter does not label them. |
+| Public REST route that reads posts | `Kitchen.latest` (`Posts.list`, `SiteInfo.name`) | `GET /wp-json/recipe-cards/v1/latest` answers the site title and the five newest published blog posts, newest first, each as `{"id", "type", "status", "title", "slug", "link", "date", "authorId", "parentId", "menuOrder", "modified"}`, with the dates in UTC. The titles are the raw stored ones, so the title filter does not label them. |
 | REST route for editors that reads drafts | `Kitchen.drafts` (`Posts.list`) | `GET /wp-json/recipe-cards/v1/drafts` answers, to users who can `edit_posts`, the two newest drafts they may read, as a JSON array of posts. An author gets their own drafts; an administrator gets everyone's. |
 | Public REST route that reads one post | `Kitchen.post` (`Posts.find`) | `GET /wp-json/recipe-cards/v1/posts/<id>` answers a published post or page as one post object. A draft or a private post is found only for a user who may read it. `Kitchen.post` returns `Null<Post>`, so a trashed post, an attachment, a revision, a post of another type and a missing id answer 404 to everyone. |
 | Dynamic block "Recipe card" (`recipe-cards/recipe`) | `Site.hx` (`Blocks.dynamicBlock`), `Recipe.hx`, `editor/RecipeEditor.hx`, `markup/RecipeCard.hx` | The editor shows the Haxe edit view: a dish name field, an "Add 5 minutes" button and a "Vegetarian" switch (`ToggleControl` from `@wordpress/components`) for the vegetarian flag. The post stores only the attributes. On each page view, WordPress calls the server HXX function `RecipeCard.render` with the attributes as one `Recipe` and then the settings. It writes the card with every value escaped: the cooking time while "Show cooking time" is checked, and the card footer unless it is empty. |
@@ -335,7 +335,7 @@ from WordPress 7.0 behavior. In order, it:
   so the card is unstyled; the edit view's texts have no `translators:`
   comment yet (they need Genes' typed leading comment,
   `wordpresshx-khj.1.70`). The latest recipes block shows titles without
-  links, because a loader cannot pass a `ValidatedUrl` to markup yet, and the
+  links, and the
   empty state ("No recipes yet.") is not rendered by this check, since the
   site always has published posts by then.
 - The ZIP has no `readme.txt`, so it suits upload but not the WordPress.org

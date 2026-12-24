@@ -4,7 +4,8 @@ package wordpresshx.api;
 	The options of `Posts.list` that every post type takes. Each is optional,
 	and a null value is the same as leaving the option out. `Posts.list` also
 	takes `term` and `meta`, which name a taxonomy class and a post meta field
-	of the post type, so they are read where they are written.
+	of the post type, and `with`, a list of `PostPart`, so they are read where
+	they are written.
 **/
 typedef PostListOptions = {
 	/** The status; `PostStatus.Publish` when left out. */
@@ -21,6 +22,21 @@ typedef PostListOptions = {
 
 	/** The direction; `SortOrder.Desc` when left out, as in WordPress. */
 	final ?order:SortOrder;
+
+	/**
+		The ID of the author. For 0, such as the ID of a visitor who is not
+		logged in, the list is empty. An ID that can be null, as in an
+		optional field of a query, is a compile error: test it first.
+	**/
+	final ?author:Int;
+
+	/**
+		The ID of the post above, such as `task.id` for the posts right below
+		it; 0 for the posts at the top. An ID that can be null is a compile
+		error, as for `author`. Only for `Page` and a post type with
+		`hierarchical: true`.
+	**/
+	final ?parent:Int;
 
 	/**
 		Words to look for, as WordPress's search reads them (`s`): each word

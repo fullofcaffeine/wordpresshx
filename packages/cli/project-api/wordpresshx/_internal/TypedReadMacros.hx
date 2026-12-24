@@ -41,6 +41,19 @@ enum WrittenPostType {
 	PostTypeClass(reference:Ref<ClassType>);
 }
 
+/** One entry of `with`: a constructor of `PostPart`, with the size of a `FeaturedImage`. */
+private typedef ReadPart = {
+	final name:String;
+	final size:Null<Expr>;
+}
+
+/** What a read gives: one post or null, an array of posts, or a `PostList`. */
+private enum ReadResult {
+	OnePost;
+	SomePosts;
+	CountedPosts;
+}
+
 /** The post types and taxonomies a compile knows: those `WordPress.plugin` collected, or those of the plan in the private compile. */
 private typedef ContentView = {
 	final postTypes:Array<PostTypeLine>;
@@ -87,7 +100,46 @@ final class TypedReadMacros {
 	static var plannedView:Null<ContentView> = null;
 
 	/** The options of `Posts.list`. */
-	static final LIST_OPTIONS = ["status", "perPage", "page", "orderBy", "order", "search", "term", "meta"];
+	static final LIST_OPTIONS = [
+		"status",
+		"perPage",
+		"page",
+		"orderBy",
+		"order",
+		"search",
+		"author",
+		"parent",
+		"term",
+		"meta",
+		"with"
+	];
+
+	/** The constructors of `PostPart`, and the type that each adds to a post. */
+	static final PARTS:Map<String, ComplexType> = [
+		"Author" => macro :wordpresshx.api.WithAuthor,
+		"RenderedExcerpt" => macro :wordpresshx.api.WithRenderedExcerpt,
+		"FeaturedImage" => macro :wordpresshx.api.WithFeaturedImage
+	];
+
+	/** The parts as an author writes them. */
+	static final PART_FORMS = ["Author", "RenderedExcerpt", "FeaturedImage(Medium)"];
+
+	/** The fields of a `Post`, and those of a `PostOf<T>`, which a read `with` parts copies. */
+	static final CORE_FIELDS = [
+		"id",
+		"type",
+		"status",
+		"title",
+		"slug",
+		"link",
+		"date",
+		"authorId",
+		"parentId",
+		"menuOrder",
+		"modified"
+	];
+
+	static final OWN_FIELDS = CORE_FIELDS.filter(field -> field != "type").concat(["meta"]);
 
 	/** The type of each option of `Posts.list` that every post type takes. */
 	static final OPTION_TYPES:Map<String, ComplexType> = [
@@ -96,19 +148,22 @@ final class TypedReadMacros {
 		"page" => macro :Null<Int>,
 		"orderBy" => macro :Null<wordpresshx.api.PostOrderBy>,
 		"order" => macro :Null<wordpresshx.api.SortOrder>,
-		"search" => macro :Null<String>
+		"search" => macro :Null<String>,
+		"author" => macro :Int,
+		"parent" => macro :Int
 	];
 
 	static inline final ANY_POST_TYPE = "a post type class of the plugin, `Post` or `Page`";
 	static inline final TERM_EXAMPLE = "term: {taxonomy: Topic, slug: \"news\"}";
 
-	public static function find(postType:Null<Expr>, key:Null<Expr>, checked:Bool):Expr {
+	public static function find(postType:Null<Expr>, key:Null<Expr>, options:Null<Expr>, checked:Bool):Expr {
 		final position = Context.currentPos();
 		final name = shownName("find", checked);
 		if (quiet()) {
 			final reference = displayedReference(postType);
-			final record = reference.record;
-			return placeholder([reference.statement, key], macro :Null<$record>);
+			final parts = displayedParts(displayedWith(options));
+			final record = withTypes(reference.record, parts.names);
+			return placeholder([reference.statement, key, parts.statement], macro :Null<$record>);
 		}
 		WordPress.refuseEmptyCall(name, [postType, key], name + "(Task, id)");
 		requireArgument(postType, "`" + name + "` is called without a post type", name + "(Task, id)", position);
@@ -127,8 +182,10 @@ final class TypedReadMacros {
 		// The author's expression is evaluated outside the call, which alone may use the private functions of TypedReads.
 		final value = fields == null ? macro @:pos(key.pos) ($key : Int) : null;
 		final type = readType(postType, "`" + name + "` post type");
+		final given = readOptions(name, name + "(" + ExprTools.toString(postType) + ", id, {with: [Author]})", ["with"], options);
+		final parts = given.length == 0 ? [] : readParts(name, given[0].expr, type);
 		if (fields != null) {
-			return findBy(name, fields, key.pos, type, postType.pos, checked);
+			return withParts(findBy(name, fields, key.pos, type, postType.pos, checked), type, parts, OnePost, position);
 		}
 		final call = switch type {
 			case CoreType(coreName):
@@ -144,10 +201,10 @@ final class TypedReadMacros {
 					$reader) : macro @:pos(position) @:privateAccess
 				wordpresshx.api._internal.TypedReads.findUnchecked(wphxReadId, $v{typeName}, $reader);
 		};
-		return macro @:pos(position) {
+		return withParts(macro @:pos(position) {
 			final wphxReadId = $value;
 			$call;
-		};
+		}, type, parts, OnePost, position);
 	}
 
 	/** `Posts.find` by `{slug: value}` or `{meta: {field: value}}`. */
@@ -286,7 +343,7 @@ final class TypedReadMacros {
 		final example = checked ? "{perPage: 20}" : "{status: Draft}";
 		WordPress.refuseEmptyCall(name, [postType, options], name + "(Task, " + example + ")");
 		requireArgument(postType, "`" + name + "` is called without a post type", name + "(Task, " + example + ")", position);
-		final given = listOptions(name, example, options);
+		final given = readOptions(name, name + "(Task, " + example + ")", LIST_OPTIONS, options);
 		if (!checked) {
 			final status = Lambda.find(given, option -> option.field == "status");
 			requireArgument(status == null || WordPress.isNullLiteral(status.expr) ? null : status.expr, "`"
@@ -303,6 +360,7 @@ final class TypedReadMacros {
 		// The options in the order they are written, which is the order Haxe evaluates the record's fields in.
 		final fields:Array<ObjectField> = [{field: "postType", expr: macro $v{postTypeName(type)}}];
 		var taxonomy = "";
+		var parts:Array<ReadPart> = [];
 		for (option in given) {
 			final value = option.expr;
 			switch option.field {
@@ -312,13 +370,23 @@ final class TypedReadMacros {
 					fields.push({field: "term", expr: term.slug});
 				case "meta":
 					fields.push({field: "meta", expr: metaFilter(name, value, type)});
+				case "with":
+					parts = readParts(name, value, type);
+				case "author" | "parent":
+					if (option.field == "parent") {
+						requireParents(name, type, value.pos);
+					}
+					// A null one, such as a query value that a visitor left out, would be no filter, and the list would hold the
+					// posts of everybody. The argument of `givenId` is no `Null<Int>`, so Haxe's null safety refuses a value that can
+					// be null, unless the code tested it. wphx knows that error by the name of the function (`CompilerOutput.nullFix`).
+					fields.push({field: option.field, expr: macro @:pos(value.pos) wordpresshx.api._internal.TypedReads.givenId($value)});
 				case option:
 					final optionType = OPTION_TYPES.get(option);
 					fields.push({field: option, expr: macro @:pos(value.pos) ($value : $optionType)});
 			}
 		}
-		for (option in ["status", "perPage", "page", "orderBy", "order", "search", "term", "meta"]) {
-			if (!Lambda.exists(fields, field -> field.field == option)) {
+		for (option in LIST_OPTIONS) {
+			if (option != "with" && !Lambda.exists(fields, field -> field.field == option)) {
 				fields.push({field: option, expr: macro null});
 			}
 		}
@@ -334,10 +402,153 @@ final class TypedReadMacros {
 				final read = "list" + act;
 				macro @:pos(position) @:privateAccess wordpresshx.api._internal.TypedReads.$read(wphxReadQuery, $reader);
 		};
-		return macro @:pos(position) {
+		final read = macro @:pos(position) {
 			final wphxReadQuery:wordpresshx.api._internal.TypedReads.ReadQuery = $query;
 			$call;
 		};
+		return withParts(read, type, parts, withTotal ? CountedPosts : SomePosts, position);
+	}
+
+	/** Refuses the `parent` filter of a list of posts that have none. */
+	static function requireParents(name:String, type:ReadType, position:Position):Void {
+		final refuse = subject -> PluginErrors.ParentNotHierarchical.report("`" + name + "` sets `parent`, but " + subject + " is not hierarchical", position);
+		if (type.match(CoreType("post"))) {
+			refuse("the post type `Post`");
+		}
+		TypedWriteMacros.requireFeature(type, postType -> postType.hierarchical, className -> refuse("the post type `" + className + "`"));
+	}
+
+	/** The parts that `with` lists, each once. They change the type of the result, so the list must be written in the call. */
+	static function readParts(name:String, parts:Expr, type:ReadType):Array<ReadPart> {
+		if (WordPress.isNullLiteral(parts)) {
+			return [];
+		}
+		final found:Array<ReadPart> = [];
+		final items = switch WordPress.unwrapped(parts).expr {
+			case EArrayDecl([{expr: EFor(_, _) | EWhile(_, _, _)}]): null;
+			case EArrayDecl(items): items;
+			case _: null;
+		};
+		if (items == null) {
+			return PluginErrors.PartsNotListed.fail("`" + name + "` `with` is `" + PluginError.quote(ExprTools.toString(parts)) + "`, not an array literal",
+				parts.pos);
+		}
+		for (item in items) {
+			final part = readPart(item);
+			if (part == null) {
+				final written = PluginError.quote(ExprTools.toString(item));
+				final given = ~/\(.*$/s.replace(written, "");
+				final choice = given == "FeaturedImage" ? "`FeaturedImage(Medium)`, or another size" : PluginError.nameChoice(given, PART_FORMS);
+				PluginErrors.UnknownPart.fail("`"
+					+ name
+					+ "` `with` lists `"
+					+ written
+					+ "`, "
+					+ (given == "FeaturedImage" ? "without one size" : "which is no part of a post"),
+					written, choice, item.pos);
+				continue;
+			}
+			if (Lambda.exists(found, other -> other.name == part.name)) {
+				PluginErrors.PartTwice.fail("`" + name + "` `with` lists `" + part.name + "` twice", part.name, item.pos);
+			}
+			if (part.name == "FeaturedImage") {
+				TypedWriteMacros.requireFeature(type, postType -> postType.supports.contains(SupportsThumbnail),
+					className -> PluginErrors.ImageNotSupported.report("`" + name + "` asks for the featured image, but the post type `" + className
+						+ "` has none", WordPress.simpleName(className),
+						item.pos));
+			}
+			found.push(part);
+		}
+		return found;
+	}
+
+	/** One entry of `with`: `Author`, `PostPart.Author` or `FeaturedImage(size)`; null for any other expression. */
+	static function readPart(item:Expr):Null<ReadPart> {
+		final call = switch WordPress.unwrapped(item).expr {
+			case ECall(constructor, [size]): {constructor: constructor, size: size};
+			case ECall(_, _): return null;
+			case _: {constructor: item, size: null};
+		};
+		final name = switch WordPress.unwrapped(call.constructor).expr {
+			case EConst(CIdent(name)): name;
+			case EField({expr: EConst(CIdent("PostPart")) | EField(_, "PostPart")}, name): name;
+			case _: return null;
+		};
+		return PARTS.exists(name) && (call.size != null) == (name == "FeaturedImage") ? {name: name, size: call.size} : null;
+	}
+
+	/** The type of a post `with` these parts: `PostOf<Task> & WithAuthor`. */
+	static function withTypes(record:ComplexType, parts:Array<String>):ComplexType {
+		return parts.length == 0 ? record : TIntersection([record].concat([for (part in parts) PARTS[part]]));
+	}
+
+	/**
+		A read whose posts have the parts: each post is a new record of its
+		fields and the parts, whose names and types the compiler checks. For
+		several posts, the users and the images are read into WordPress's cache
+		first, so that their number does not change the number of queries.
+	**/
+	static function withParts(read:Expr, type:ReadType, parts:Array<ReadPart>, result:ReadResult, position:Position):Expr {
+		if (parts.length == 0) {
+			return read;
+		}
+		final record = switch type {
+			case PluginType(reference, _, _, _):
+				final ownerType = Context.toComplexType(TInst(reference, []));
+				macro :wordpresshx.api.PostOf<$ownerType>;
+			case CoreType(_) | CoreRecord: macro :wordpresshx.api.Post;
+		};
+		final names = type.match(PluginType(_, _, _, _)) ? OWN_FIELDS : CORE_FIELDS;
+		final extended = withTypes(record, [for (part in parts) part.name]);
+		final fields:Array<ObjectField> = [
+			for (name in names)
+				{field: name, expr: macro @:pos(position) wphxReadPost.$name}
+		];
+		final before:Array<Expr> = [];
+		final loads:Array<Expr> = [];
+		// WordPress reads the author of each post whose excerpt it renders.
+		if (Lambda.exists(parts, part -> part.name == "Author" || part.name == "RenderedExcerpt")) {
+			loads.push(macro @:pos(position) @:privateAccess
+				wordpresshx.api._internal.PostParts.loadAuthors([for (wphxReadPost in wphxReadPosts) wphxReadPost.authorId]));
+		}
+		for (part in parts) {
+			switch part.name {
+				case "Author":
+					fields.push({
+						field: "author",
+						expr: macro @:pos(position) @:privateAccess wordpresshx.api._internal.PostParts.author(wphxReadPost.authorId)
+					});
+				case "RenderedExcerpt":
+					fields.push({
+						field: "renderedExcerpt",
+						expr: macro @:pos(position) @:privateAccess wordpresshx.api._internal.PostParts.renderedExcerpt(wphxReadPost.id)
+					});
+				case _:
+					final size = part.size;
+					before.push(macro @:pos(size.pos) final wphxReadSize:wordpresshx.api.ImageSize = $size);
+					fields.push({
+						field: "featuredImage",
+						expr: macro @:pos(position) @:privateAccess wordpresshx.api._internal.PostParts.featuredImage(wphxReadPost.id, wphxReadSize)
+					});
+					loads.push(macro @:pos(position) @:privateAccess
+						wordpresshx.api._internal.PostParts.loadImages([for (wphxReadPost in wphxReadPosts) wphxReadPost.id]));
+			}
+		}
+		final post = {expr: EObjectDecl(fields), pos: position};
+		final posts = macro @:pos(position) ([for (wphxReadPost in wphxReadPosts) $post] : Array<$extended>);
+		final statements = before.concat(switch result {
+			case OnePost: [macro @:pos(position) final wphxReadPost = $read, macro @:pos(position) (wphxReadPost == null ? null : $post : Null<$extended>)];
+			case SomePosts: [macro @:pos(position) final wphxReadPosts = $read].concat(loads).concat([posts]);
+			case CountedPosts: [macro @:pos(position) final wphxReadFound = $read, macro @:pos(position) final wphxReadPosts = wphxReadFound.posts].concat(loads)
+					.concat([
+						macro @:pos(position) ({
+							posts: $posts,
+							total: wphxReadFound.total,
+							pages: wphxReadFound.pages
+						} : wordpresshx.api.PostList<$extended>)
+					]);
+		});
+		return {expr: EBlock(statements), pos: position};
 	}
 
 	public static function termsForPost(taxonomy:Null<Expr>, post:Null<Expr>):Expr {
@@ -442,6 +653,32 @@ final class TypedReadMacros {
 		};
 	}
 
+	/** The value of `with` in the options of a read that only an editor asks about. */
+	static function displayedWith(options:Null<Expr>):Null<Expr> {
+		return switch options == null ? null : WordPress.unwrapped(options).expr {
+			case EObjectDecl(fields):
+				final parts = Lambda.find(fields, field -> field.field == "with");
+				parts == null ? null : parts.expr;
+			case _: options;
+		};
+	}
+
+	/** The parts that `with` names so far, and the list typed as a statement, so that the editor completes its entries. */
+	static function displayedParts(parts:Null<Expr>):{names:Array<String>, statement:Null<Expr>} {
+		final items = switch parts == null ? null : WordPress.unwrapped(parts).expr {
+			case EArrayDecl(items): items;
+			case _: [];
+		};
+		final names:Array<String> = [];
+		for (item in items) {
+			final part = readPart(item);
+			if (part != null && !names.contains(part.name)) {
+				names.push(part.name);
+			}
+		}
+		return {names: names, statement: parts == null ? null : macro @:pos(parts.pos) ($parts : Array<wordpresshx.api.PostPart>)};
+	}
+
 	/** `Posts.list` or `Posts.listWithTotal` in a display request: the options typed with their types, then null with the result's type. */
 	static function displayedList(postType:Null<Expr>, options:Null<Expr>, withTotal:Bool):Expr {
 		final statements:Array<Expr> = [];
@@ -449,7 +686,12 @@ final class TypedReadMacros {
 		if (reference.statement != null) {
 			statements.push(reference.statement);
 		}
-		final record = reference.record;
+		final parts = displayedParts(options == null
+			|| !WordPress.unwrapped(options).expr.match(EObjectDecl(_)) ? null : displayedWith(options));
+		if (parts.statement != null) {
+			statements.push(parts.statement);
+		}
+		final record = withTypes(reference.record, parts.names);
 		final result = withTotal ? macro :wordpresshx.api.PostList<$record> : macro :Array<$record>;
 		switch options == null ? null : WordPress.unwrapped(options).expr {
 			case EObjectDecl(fields):
@@ -457,7 +699,7 @@ final class TypedReadMacros {
 				for (field in fields) {
 					if (OPTION_TYPES.exists(field.field)) {
 						common.push(field);
-					} else {
+					} else if (field.field != "with") {
 						statements.push(field.field == "term" ? displayedTerms(field.expr) : field.expr);
 					}
 				}
@@ -754,8 +996,8 @@ final class TypedReadMacros {
 		return macro @:pos(position) (postId:Int) -> ($record : $ownerType);
 	}
 
-	/** The options of a list in the order they are written, each once; none when they are left out. */
-	static function listOptions(name:String, example:String, options:Null<Expr>):Array<ObjectField> {
+	/** The options of a read in the order they are written, each once; none when they are left out. */
+	static function readOptions(name:String, example:String, known:Array<String>, options:Null<Expr>):Array<ObjectField> {
 		final values:Array<ObjectField> = [];
 		if (options == null || WordPress.isNullLiteral(options)) {
 			return values;
@@ -763,9 +1005,9 @@ final class TypedReadMacros {
 		switch WordPress.unwrapped(options).expr {
 			case EObjectDecl(fields):
 				for (field in fields) {
-					if (LIST_OPTIONS.indexOf(field.field) < 0) {
+					if (known.indexOf(field.field) < 0) {
 						PluginErrors.UnknownOption.fail("`" + name + "` has no option `" + field.field + "`", field.field,
-							PluginError.optionChoice(field.field, LIST_OPTIONS, name), field.expr.pos);
+							PluginError.optionChoice(field.field, known, name), field.expr.pos);
 					}
 					if (Lambda.exists(values, value -> value.field == field.field)) {
 						PluginErrors.OptionTwice.fail("`" + name + "` sets `" + field.field + "` twice", field.field, field.expr.pos);
@@ -773,9 +1015,8 @@ final class TypedReadMacros {
 					values.push(field);
 				}
 			case _:
-				PluginErrors.OptionsNotObject.fail("`" + name + "` options are `" + PluginError.quote(ExprTools.toString(options))
-					+ "`, not an object literal",
-					name + "(Task, " + example + ")", options.pos);
+				PluginErrors.OptionsNotObject.fail("`" + name + "` options are `" + PluginError.quote(ExprTools.toString(options)) +
+					"`, not an object literal", example, options.pos);
 		}
 		return values;
 	}
@@ -1021,6 +1262,13 @@ final class TypedReadMacros {
 						}
 					}
 					current = Context.follow(current, true);
+				case TAnonymous(_.get() => {status: AExtend(_.get() => bases)}):
+					// `PostOf<Task> & WithAuthor`: the post among the records that it joins.
+					final post = Lambda.find(bases, base -> TypedWriteMacros.recordOf(base) != null);
+					if (post == null) {
+						break;
+					}
+					current = post;
 				case TLazy(resolve):
 					current = resolve();
 				case TMono(reference) if (reference.get() != null):

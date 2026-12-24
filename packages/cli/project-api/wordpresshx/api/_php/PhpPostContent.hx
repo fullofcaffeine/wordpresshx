@@ -19,6 +19,7 @@ import wordpresshx.api._php.PhpTypedReads;
 	its password, if it has one (`post_password_required`).
 **/
 @:allow(wordpresshx.api._internal.TypedReads)
+@:allow(wordpresshx.api._internal.PostParts)
 @:access(wordpresshx.api._php.PhpTypedReads)
 final class PhpPostContent {
 	/**
@@ -47,7 +48,36 @@ final class PhpPostContent {
 	static function rendered(postId:Int, postTypes:Array<String>):Null<RenderedContent> {
 		final value = Native.get_post(postId);
 		final post = registered(PhpTypedReads.row(value, postTypes));
-		if (post == null || rendering.length >= MAX_DEPTH || rendering.contains(postId) || Native.post_password_required(postId)) {
+		if (post == null) {
+			return null;
+		}
+		final html = render(postId, value, () -> Native.apply_filters("the_content", content(post)));
+		if (html == null) {
+			return null;
+		}
+		PhpRenderedContent.add(html, PhpPosts.text(PhpPosts.field(post.fields, "post_type")));
+		return Native.renderedContent(html);
+	}
+
+	/**
+		The excerpt as core's REST answer renders it, of a post that a read
+		gave. For a post without an excerpt, a filter of WordPress renders the
+		content, so the limits are those of `rendered`.
+	**/
+	static function excerpt(postId:Int):Null<RenderedContent> {
+		final value = Native.get_post(postId);
+		final post = Std.downcast(value, WpPost);
+		if (post == null) {
+			return null;
+		}
+		final stored = PhpPosts.text(PhpPosts.field(Native.get_object_vars(post), "post_excerpt"));
+		final html = render(postId, value, () -> Native.apply_filters("the_excerpt", PhpPosts.text(Native.filterOfPost("get_the_excerpt", stored, value))));
+		return html == null ? null : Native.renderedContent(html);
+	}
+
+	/** What `filters` make of the post while it is the global one, or null where the post may not be rendered. */
+	static function render(postId:Int, value:NativeValue, filters:() -> NativeValue):Null<String> {
+		if (rendering.length >= MAX_DEPTH || rendering.contains(postId) || Native.post_password_required(postId)) {
 			return null;
 		}
 		rendering.push(postId);
@@ -56,14 +86,13 @@ final class PhpPostContent {
 		try {
 			SuperGlobal.GLOBALS["post"] = value;
 			Native.setup_postdata(value);
-			html = PhpPosts.text(Native.apply_filters("the_content", content(post)));
+			html = PhpPosts.text(filters());
 		} catch (error:php.Throwable) {
 			leave(outer);
 			throw error;
 		}
 		leave(outer);
-		PhpRenderedContent.add(html, PhpPosts.text(PhpPosts.field(post.fields, "post_type")));
-		return Native.renderedContent(html);
+		return html;
 	}
 
 	/** The outer post is the global one again, also after a block or a filter that throws. */

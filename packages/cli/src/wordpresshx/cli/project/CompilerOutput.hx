@@ -29,6 +29,12 @@ class CompilerOutput {
 
 	static inline final NULL_FIX = "This value can be null. Test it first, such as `if (value == null) return ...;`, or say what to use then: `value ?? other`.";
 
+	/** The end of the error of an `author` or `parent` of `Posts.list` that can be null: `TypedReadMacros` passes it to this function. */
+	static inline final NULL_READ_ID = "of function \"givenId\".";
+
+	static inline final NULL_READ_ID_FIX = "This ID can be null, and `Posts.list` would then not know whose posts to give. Test it first, such as "
+		+ "`if (id == null) return [];`, or leave out the option for the posts of all.";
+
 	/** The end of the error of a value in a text that can be null: `NullCopies` passes a copy of the value to this function. */
 	static inline final NULL_IN_TEXT = "of function \"addToText\".";
 
@@ -176,6 +182,9 @@ class CompilerOutput {
 			return "This text or list can be null; for a list, a loop, `map` and `filter` also read its `length` and its items. Test it first, such as "
 				+
 				"`if (value == null) return ...;`, or say what to use then: `value?.length ?? 0`, or an empty list, such as `(items ?? []).map(...)` or `<for {item in items ?? []}>`.";
+		}
+		if (StringTools.endsWith(message, NULL_READ_ID)) {
+			return NULL_READ_ID_FIX;
 		}
 		if (StringTools.startsWith(message, "Cannot access \"")) {
 			return "The value before the dot can be null, as `Posts.find` gives for a post that is not there. Test it first, such as "

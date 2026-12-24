@@ -430,14 +430,28 @@ NOT_FOUND = {"code": "wordpresshx_not_found", "message": "Not found.", "data": {
 TWIN_NOT_FOUND = {"code": "rest_post_invalid_id", "message": "Invalid post ID.", "data": {"status": 404}}
 
 
-def post(post_id: int, post_type: str, status: str, title: str, slug: str, day: int) -> dict[str, object]:
+def post(post_id: int, post_type: str, status: str, title: str, slug: str, day: int, author: int = 0) -> dict[str, object]:
     """A wordpresshx.api.Post as a route answers it: the enum abstracts type and status are their WordPress names. The site is on UTC.
 
     A draft that nobody gave a date has none: WordPress stores the date of its last save, and sets the date when it is published.
+    The helper runs without a user, so a post that it gives no author has the author 0. A new post was last saved on its own date.
     """
     # get_permalink on a site with plain permalinks; a page has its own query variable.
     link = f"http://{HOST}/?{'page_id' if post_type == 'page' else 'p'}={post_id}"
-    return {"id": post_id, "type": post_type, "status": status, "title": title, "slug": slug, "link": link, "date": "" if status == "draft" else f"2020-01-{day:02}T12:00:00Z"}
+    saved = f"2020-01-{day:02}T12:00:00Z"
+    return {
+        "id": post_id,
+        "type": post_type,
+        "status": status,
+        "title": title,
+        "slug": slug,
+        "link": link,
+        "date": "" if status == "draft" else saved,
+        "authorId": author,
+        "parentId": 0,
+        "menuOrder": 0,
+        "modified": saved,
+    }
 
 
 def check_wordpress_api(site: Site, sessions: dict[str | None, Session], not_found: dict[str, object]) -> dict[str, object]:
@@ -497,14 +511,14 @@ def check_wordpress_api(site: Site, sessions: dict[str | None, Session], not_fou
         "author": (
             200,
             [
-                post(ids["authorDrafts"][1], "post", "draft", "Draft: author's bread", "", 6),
-                post(ids["authorDrafts"][0], "post", "draft", "Draft: author's soup", "", 5),
+                post(ids["authorDrafts"][1], "post", "draft", "Draft: author's bread", "", 6, ids["authorId"]),
+                post(ids["authorDrafts"][0], "post", "draft", "Draft: author's soup", "", 5, ids["authorId"]),
             ],
         ),
         "admin": (
             200,
             [
-                post(ids["staffDraft"], "post", "draft", "Draft: staff menu", "", 10),
+                post(ids["staffDraft"], "post", "draft", "Draft: staff menu", "", 10, 1),
                 post(ids["draft"], "post", "draft", "Draft: tomorrow", "", 8),
             ],
         ),
@@ -522,9 +536,9 @@ def check_wordpress_api(site: Site, sessions: dict[str | None, Session], not_fou
         (ids["published"][5], post(ids["published"][5], "post", "publish", SEEDED_TITLES[5], SEEDED_SLUGS[5], 6), tuple(users)),
         (ids["published"][0], post(ids["published"][0], "post", "publish", SEEDED_TITLES[0], SEEDED_SLUGS[0], 1), tuple(users)),
         (ids["page"], post(ids["page"], "page", "publish", "About the kitchen", "about-the-kitchen", 12), tuple(users)),
-        (ids["authorDrafts"][1], post(ids["authorDrafts"][1], "post", "draft", "Draft: author's bread", "", 6), ("author", "admin")),
+        (ids["authorDrafts"][1], post(ids["authorDrafts"][1], "post", "draft", "Draft: author's bread", "", 6, ids["authorId"]), ("author", "admin")),
         (ids["draft"], post(ids["draft"], "post", "draft", "Draft: tomorrow", "", 8), ("admin",)),
-        (ids["staffDraft"], post(ids["staffDraft"], "post", "draft", "Draft: staff menu", "", 10), ("admin",)),
+        (ids["staffDraft"], post(ids["staffDraft"], "post", "draft", "Draft: staff menu", "", 10, 1), ("admin",)),
         (ids["private"], post(ids["private"], "post", "private", "Private: family recipe", "private-family-recipe", 9), ("admin",)),
     ]
     nobody = [ids["trashed"], ids["attachment"], ids["revision"], ids["custom"], 999999]

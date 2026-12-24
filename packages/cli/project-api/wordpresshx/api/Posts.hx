@@ -75,12 +75,16 @@ final class Posts {
 		type, such as one that other code stored before the plugin was
 		active. When a key has several stored rows, the first one is read.
 
+		`with` adds what costs more than the post itself, only to this read
+		(`PostPart`): `Posts.find(Task, id, {with: [Author]})` gives a
+		`PostOf<Task> & WithAuthor`, whose `author` has the name.
+
 		While the post type is not registered, such as in a callback of
 		`plugins_loaded` or `after_setup_theme`, which run before `init`
 		registers the plugin's post types, it is null.
 	**/
-	public static macro function find(?postType:Expr, ?key:Expr):Expr {
-		return wordpresshx._internal.TypedReadMacros.find(postType, key, true);
+	public static macro function find(?postType:Expr, ?key:Expr, ?options:Expr):Expr {
+		return wordpresshx._internal.TypedReadMacros.find(postType, key, options, true);
 	}
 
 	/**
@@ -107,8 +111,8 @@ final class Posts {
 		it also ignores the SQL filters with which another plugin hides posts
 		from the current user or language.
 	**/
-	public static macro function findWithoutPermissionCheck(?postType:Expr, ?key:Expr):Expr {
-		return wordpresshx._internal.TypedReadMacros.find(postType, key, false);
+	public static macro function findWithoutPermissionCheck(?postType:Expr, ?key:Expr, ?options:Expr):Expr {
+		return wordpresshx._internal.TypedReadMacros.find(postType, key, options, false);
 	}
 
 	/**
@@ -120,8 +124,10 @@ final class Posts {
 			perPage: 20, page: 2,                     // 10 and 1 by default
 			orderBy: Title, order: Asc,               // Date and Desc by default
 			search: query.search,                     // null: no search
+			author: userId, parent: 0,                // by the ID of the author, and of the post above
 			term: {taxonomy: Topic, slug: query.topic}, // a null slug: no topic filter
-			meta: {done: query.done}                  // one post meta field; null: no meta filter
+			meta: {done: query.done},                 // one post meta field; null: no meta filter
+			with: [Author, FeaturedImage(Medium)]     // task.author, task.featuredImage
 		});
 		```
 
@@ -133,6 +139,12 @@ final class Posts {
 		`find`; the result is an `Array<PostOf<Task>>`, or an
 		`Array<Post>`. Every option is optional (`PostListOptions` lists
 		the common ones), and a null value is the same as leaving it out.
+		`author` and `parent` take an ID that is never null, because a null
+		one would list the posts of everybody.
+		`with` adds the author's name, the rendered excerpt or the featured
+		image to each post (`PostPart`). The authors cost two queries for the
+		whole list, and so do the images; the excerpts cost none of their own,
+		but WordPress renders the content of each post without one.
 		`term` filters by one term of a taxonomy class that `taxonomies`
 		declares for this post type, by its slug; WordPress includes the
 		posts of its child terms. A null or empty slug (`?topic=`, an "All"

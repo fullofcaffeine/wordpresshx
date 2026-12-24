@@ -102,6 +102,10 @@ final class Notices {
 			slug: "",
 			link: "",
 			date: PostDate.none(),
+			authorId: 0,
+			parentId: 0,
+			menuOrder: 0,
+			modified: PostDate.none(),
 			meta: {}
 		};
 		return updated(switch body.act {
@@ -218,7 +222,11 @@ final class News {
 			title: "",
 			slug: "",
 			link: "",
-			date: PostDate.none()
+			date: PostDate.none(),
+			authorId: 0,
+			parentId: 0,
+			menuOrder: 0,
+			modified: PostDate.none()
 		};
 		return switch Posts.update(post, {title: body.title, terms: {taxonomy: Category, slugs: body.categories}}) {
 			case Updated(_): {result: "updated", id: id};

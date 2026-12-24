@@ -9,6 +9,9 @@ enum abstract PostOrderBy(String) {
 	/** The publication date (`post_date`), the site's local time. */
 	final Date = "date";
 
+	/** The date of the last save (`post_modified`), the site's local time. */
+	final Modified = "modified";
+
 	/** The raw stored title, in the database's collation order. */
 	final Title = "title";
 

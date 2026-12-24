@@ -13,11 +13,13 @@ declare(strict_types=1);
 //                            user (or as a visitor for "visitor")
 //   render <topic>           the plugin's block task-board/recent for the topic with
 //                            that slug, as do_blocks renders it for a visitor
+//   cards                    the plugin's block task-board/cards the same way, and
+//                            the <img> of Alpha's featured image from WordPress
 //
 // Each mode prints one JSON document.
 
-if ($argc < 2 || !in_array($argv[1], array('prepare', 'seed', 'oracle', 'render'), true)) {
-    fwrite(STDERR, "usage: plugin-queries-wordpress.php prepare|seed|oracle <case> <login>|render <topic>\n");
+if ($argc < 2 || !in_array($argv[1], array('prepare', 'seed', 'oracle', 'render', 'cards'), true)) {
+    fwrite(STDERR, "usage: plugin-queries-wordpress.php prepare|seed|oracle <case> <login>|render <topic>|cards\n");
     exit(2);
 }
 
@@ -57,6 +59,7 @@ if ($mode === 'prepare') {
             'user_login' => $login,
             'user_pass' => wp_generate_password(24),
             'user_email' => $login . '@example.invalid',
+            'display_name' => 'The ' . $name,
             'role' => $role,
         ));
         if (is_wp_error($user_id)) {
@@ -84,6 +87,10 @@ if ($mode === 'seed') {
             // A post without an author, as an import or WP-CLI can leave one.
             return 0;
         }
+        if ($name === 'deleted') {
+            // The ID of a user who was deleted outside WordPress, which keeps the posts.
+            return 987654;
+        }
         // The administrator that install.php creates is wordpresshx_admin.
         $found = get_user_by('login', 'wordpresshx_' . ($name === 'administrator' ? 'admin' : $name));
         if ($found === false) {
@@ -105,11 +112,11 @@ if ($mode === 'seed') {
     // Each post: title, post type, status, author, local date, menu order, password, and its terms.
     $posts = array(
         array('Alpha', $post_type, 'publish', 'administrator', '2026-01-01 10:00:00', 3, '', array('task_board_topic' => array($kitchen), 'task_board_label' => array($urgent))),
-        array('beta', $post_type, 'publish', 'administrator', '2026-01-02 10:00:00', 1, '', array('task_board_topic' => array($sink))),
-        array('Gamma', $post_type, 'publish', 'administrator', '2026-01-03 10:00:00', 2, '', array('task_board_topic' => array($garden))),
+        array('beta', $post_type, 'publish', 'author', '2026-01-02 10:00:00', 1, '', array('task_board_topic' => array($sink))),
+        array('Gamma', $post_type, 'publish', 'other', '2026-01-03 10:00:00', 2, '', array('task_board_topic' => array($garden))),
         // The date of Gamma: the order of the two comes from their ids.
-        array('Delta', $post_type, 'publish', 'administrator', '2026-01-03 10:00:00', 2, '', array()),
-        array('Epsilon', $post_type, 'publish', 'administrator', '2026-01-04 10:00:00', 0, '', array()),
+        array('Delta', $post_type, 'publish', 'deleted', '2026-01-03 10:00:00', 2, '', array()),
+        array('Epsilon', $post_type, 'publish', 'nobody', '2026-01-04 10:00:00', 0, '', array()),
         array('Zeta draft', $post_type, 'draft', 'author', '2026-01-05 10:00:00', 0, '', array('task_board_topic' => array($kitchen))),
         array('Mu draft', $post_type, 'draft', 'other', '2026-01-05 11:00:00', 0, '', array()),
         array('Nu orphan', $post_type, 'draft', 'nobody', '2026-01-05 12:00:00', 0, '', array()),
@@ -134,6 +141,7 @@ if ($mode === 'seed') {
             'menu_order' => $menu_order,
             'post_password' => $password,
             'post_content' => 'The text of ' . $title . '.',
+            'post_excerpt' => $title === 'Alpha' ? 'Own <b>words</b>' : '',
             'tax_input' => array(),
         ), true);
         if (is_wp_error($id)) {
@@ -147,6 +155,42 @@ if ($mode === 'seed') {
         }
         $ids[$title] = $id;
     }
+    // Pages below others: title, status, parent, menu order, day.
+    foreach (array(
+        array('History page', 'publish', 'About page', 1, 13),
+        array('Team page', 'publish', 'About page', 2, 14),
+        array('Hidden page', 'draft', '', 0, 15),
+        array('Orphan page', 'publish', 'Hidden page', 0, 16),
+    ) as $page) {
+        $ids[$page[0]] = wp_insert_post(array(
+            'post_title' => $page[0],
+            'post_type' => 'page',
+            'post_status' => $page[1],
+            'post_parent' => $page[2] === '' ? 0 : $ids[$page[2]],
+            'menu_order' => $page[3],
+            'post_date' => '2026-01-' . $page[4] . ' 10:00:00',
+        ));
+    }
+    // The files of the media library as WordPress records them after an upload; no request reads the files themselves.
+    $jam = wp_insert_attachment(array('post_title' => 'Jam', 'post_mime_type' => 'image/jpeg'), '2026/01/jam.jpg');
+    wp_update_attachment_metadata($jam, array(
+        'width' => 1600,
+        'height' => 1067,
+        'file' => '2026/01/jam.jpg',
+        'sizes' => array(
+            'medium' => array('file' => 'jam-300x200.jpg', 'width' => 300, 'height' => 200, 'mime-type' => 'image/jpeg'),
+            'large' => array('file' => 'jam-1024x683.jpg', 'width' => 1024, 'height' => 683, 'mime-type' => 'image/jpeg'),
+        ),
+    ));
+    update_post_meta($jam, '_wp_attachment_image_alt', 'A jar of jam');
+    $menu = wp_insert_attachment(array('post_title' => 'Menu', 'post_mime_type' => 'application/pdf'), '2026/01/menu.pdf');
+    foreach (array('Alpha' => $jam, 'Gamma' => $jam, 'beta' => $menu) as $title => $file) {
+        // Not set_post_thumbnail, which refuses the PDF.
+        update_post_meta($ids[$title], '_thumbnail_id', $file);
+    }
+    // Alpha was saved again on 20 January; WordPress would write the present time.
+    $wpdb->update($wpdb->posts, array('post_modified' => '2026-01-20 10:00:00', 'post_modified_gmt' => '2026-01-20 16:00:00'), array('ID' => $ids['Alpha']));
+    clean_post_cache($ids['Alpha']);
     // Meta through update_post_meta, which the generated sanitize callbacks store in their
     // canonical forms ('1' and '0' for a Bool, decimal text for an Int).
     $meta = array(
@@ -180,6 +224,7 @@ if ($mode === 'seed') {
     echo wp_json_encode(
         array(
             'ids' => $ids,
+            'image' => $jam,
             'terms' => array('kitchen' => $kitchen, 'sink' => $sink, 'garden' => $garden, 'urgent' => $urgent),
             'home' => home_url(),
             'storedRows' => (int) $wpdb->get_var(
@@ -195,6 +240,15 @@ if ($mode === 'render') {
     // The block as a post's content holds it; WordPress parses it and calls the block's render callback.
     $markup = '<!-- wp:task-board/recent ' . wp_json_encode(array('topic' => $argv[2] ?? '')) . ' /-->';
     echo wp_json_encode(array('html' => do_blocks($markup)), JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+if ($mode === 'cards') {
+    $alpha = get_page_by_path('alpha', OBJECT, $post_type);
+    echo wp_json_encode(
+        array('html' => do_blocks('<!-- wp:task-board/cards /-->'), 'image' => get_the_post_thumbnail($alpha, 'medium')),
+        JSON_UNESCAPED_SLASHES
+    ), "\n";
     exit(0);
 }
 
@@ -227,6 +281,7 @@ $cases = array(
     'default' => $base,
     'title' => array_merge($base, array('orderby' => array('title' => 'ASC', 'ID' => 'ASC'))),
     'menu order' => array_merge($base, array('orderby' => array('menu_order' => 'ASC', 'ID' => 'ASC'))),
+    'modified' => array_merge($base, array('orderby' => array('modified' => 'DESC', 'ID' => 'DESC'))),
     'page 2' => array_merge($base, array('posts_per_page' => 2, 'paged' => 2)),
     'page 4' => array_merge($base, array('posts_per_page' => 2, 'paged' => 4)),
     'search' => array_merge($base, array('s' => 'secret')),
