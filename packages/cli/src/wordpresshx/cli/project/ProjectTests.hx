@@ -75,9 +75,6 @@ class ProjectTests {
 	static final PACKAGE_SEGMENT = ~/^[a-z_][A-Za-z0-9_]*$/;
 	static final CLASS_NAME = ~/^[A-Z][A-Za-z0-9_]*$/;
 
-	/** How the Haxe interpreter reports a call to a function that has no body in this compile. */
-	static final MISSING_BODY = ~/Field index for ([A-Za-z0-9_]+) not found on prototype ([A-Za-z0-9_.]+)/;
-
 	public static function run(context:ProjectContext, events:CliEventStream, json:Bool, targets:Array<TestTarget>):Int {
 		events.stageStarted(STAGE, CliJson.object([]));
 		final classes = inTestStage(() -> testClasses(context));
@@ -95,7 +92,9 @@ class ProjectTests {
 			"-D",
 			"wordpress-hx-test-classes=" + classes.join(","),
 			"-main",
-			"wordpresshx.TestRunner"
+			"wordpresshx.TestRunner",
+			"--macro",
+			"wordpresshx.TestRunner.TestExterns.prepare()"
 		]) {
 			arguments.push(argument);
 		}
@@ -155,9 +154,15 @@ class ProjectTests {
 				], testStep, TEST_FIX);
 			case Node:
 				Fs.mkdirSync(directory, 0x1c0);
-				Fs.writeFileSync(Path.join(directory, "package.json"), '{"type": "module"}');
-				compile(context, invocation, target, before, compileStep,
-					genes.concat(arguments).concat(["-js", Path.join(directory, "index.js"), "-dce", "full"]));
+				Fs.writeFileSync(Path.join(directory, "package.json"), '{"type": "module", "imports": {"#tests/*": "./*"}}');
+				compile(context, invocation, target, before, compileStep, genes.concat(arguments).concat([
+					"-js",
+					Path.join(directory, "index.js"),
+					"-dce",
+					"full",
+					"-D",
+					"wordpress-hx-test-node-globals=" + NodeGlobals.names().join(",")
+				]));
 				spawn(context, NodeGlobals.process().execPath, [Path.join(directory, "index.js")], testStep, TEST_FIX);
 		};
 		final output = result.stdout ?? "";
@@ -358,17 +363,6 @@ class ProjectTests {
 	static function haxeError(context:ProjectContext, raw:String, stderr:String, apiRoot:String, target:TestTarget, before:Array<TestTarget>):CliFailure {
 		final paths = CompilerOutput.paths(context, [CompilerOutput.root(apiRoot, "<wphx-api>", SourceOrigin.Generated)]);
 		final redacted = StringTools.trim(CompilerOutput.transcript(context, raw));
-		if (MISSING_BODY.match(redacted)) {
-			return new CliFailure("WPHX2002",
-				"the tests call "
-				+ MISSING_BODY.matched(2)
-				+ "."
-				+ MISSING_BODY.matched(1)
-				+ ", which has no body on the Haxe interpreter; only the PHP build implements it",
-				5, STAGE, null, [
-					"Test only code that runs without WordPress and PHP; check this call in WordPress instead."
-				]);
-		}
 		final flag = switch target {
 			case Interp: "interp";
 			case Php: "php";
