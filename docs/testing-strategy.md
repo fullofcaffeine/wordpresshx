@@ -438,6 +438,7 @@ The rules, in the order the script applies them:
 | Changed path | Runs, beyond `repository`, `security` and `license-policy` |
 | --- | --- |
 | `compiler/`, `packages/cli/src`, `packages/cli/project-api`, `packages/cli/profiles`, `packages/hxx`, `packages/gutenberg/src`, `.github/`, `scripts/ci`, any `.haxerc`, `haxe_libraries`, `package.json` or lock file | every job and lane |
+| `docs/themes.md`, whose commands `test-theme.py` runs | `haxe (scaffold-theme)` |
 | `packages/cli/README.md`, whose table of error codes `test-project-api.py` checks | `haxe (scaffold)` |
 | one lane's own test scripts and fixtures | that lane, and every other lane that runs or imports them: `scripts/scaffold/test-theme.py` runs `haxe (scaffold-theme)`; `packages/cli/scripts/test-project-api.py` runs `haxe (scaffold)` and `haxe (project-api)`, which run its two parts; `scripts/examples/test-quick-start.sh` runs `haxe (cli)` and `node-range`; `packages/cli/scripts/test-dev-doctor.py` runs `haxe (dev-saves)` and `node-range`; `packages/cli/scripts/test-dev-bundle-reuse.py` runs `haxe (dev-bundle-1)` and `haxe (dev-bundle-2)` |
 | scripts that only the three jobs above run, such as `scripts/security` and `scripts/hooks` | nothing more |

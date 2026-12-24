@@ -113,7 +113,7 @@ argument builds it. The script then checks:
    - a theme whose only template, Index, is hand-written builds without a
      markup package into the files written below, and an empty or a
      Latin-1 hand-written file stops the build with nothing written.
-4. The README's "Write a classic theme" commands, run as they are written
+4. The commands of docs/themes.md, run as they are written
    with this wphx as `wphx` (`wphx new theme`, `wphx build`, `npm test`):
    the new theme installs, activates with the header values written below,
    and the hierarchy picks its index.php, single.php and page.php with
@@ -276,8 +276,7 @@ EXTERNAL_MARKER = "<!-- single.php of Quiet Press, written by hand in PHP -->"
 # The PHP files of the theme folder that the full PHP quality gate checks: every one but the hand-written copy.
 GATED_PHP = len([name for name in THEME_FILES if name.endswith(".php")]) - 1
 
-# The theme that the README's "Write a classic theme" commands make, written by hand from the scaffold.
-README_HEADING = "## Write a classic theme"
+# The theme that the commands of docs/themes.md make, written by hand from the scaffold.
 README_SLUG = "quiet-notes"
 LOUD = "media"  # also the handle of a stylesheet that WordPress registers itself
 README_MARKUP = "includes/markup/modules/5_quiet/5_notes/6_markup"
@@ -1284,19 +1283,18 @@ def check_external_source(cli: list[str], project: Path) -> dict[str, bool]:
 
 
 def readme_commands() -> str:
-    """The commands of the README's "Write a classic theme" section: its first bash block, as written."""
-    lines = (ROOT / "README.md").read_text(encoding="utf-8").splitlines()
-    require(lines.count(README_HEADING) == 1, f"README.md has no single {README_HEADING!r} section")
-    start = lines.index("```bash", lines.index(README_HEADING))
+    """The commands of docs/themes.md: its first bash block, as written."""
+    lines = (ROOT / "docs/themes.md").read_text(encoding="utf-8").splitlines()
+    start = lines.index("```bash")
     end = lines.index("```", start + 1)
     return "\n".join(lines[start + 1 : end]) + "\n"
 
 
 def check_readme_theme(site: Site, cli: list[str], scratch: Path, ids: dict[str, int]) -> dict[str, object]:
-    """The README's theme commands, run as written with this wphx on PATH, make a theme that installs, activates and
+    """The commands of docs/themes.md, run as written with this wphx on PATH, make a theme that installs, activates and
     renders its templates in WordPress 7.0."""
     commands = readme_commands()
-    require(re.match(rf"wphx new theme {README_SLUG}\b", commands) is not None, f"the README's theme commands start with {commands.splitlines()[0]!r}")
+    require(re.match(rf"wphx new theme {README_SLUG}\b", commands) is not None, f"the commands of docs/themes.md start with {commands.splitlines()[0]!r}")
     tools = scratch / "readme-bin"
     tools.mkdir()
     (tools / "wphx").write_text(f'#!/usr/bin/env bash\nexec {cli[0]} "{cli[1]}" "$@"\n', encoding="utf-8")
@@ -1305,19 +1303,19 @@ def check_readme_theme(site: Site, cli: list[str], scratch: Path, ids: dict[str,
     folder.mkdir()
     environment = {**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"}
     result = subprocess.run(["bash", "-euo", "pipefail", "-c", commands], cwd=folder, env=environment, text=True, capture_output=True, check=False)
-    require(result.returncode == 0, f"the README's theme commands failed ({result.returncode}):\n{result.stdout}\n{result.stderr}")
+    require(result.returncode == 0, f"the commands of docs/themes.md failed ({result.returncode}):\n{result.stdout}\n{result.stderr}")
     # npm test runs wphx test: the scaffold's one test passes.
     require("✓ quiet.notes.SiteTest.targetIsTyped" in result.stdout and "1 passed, 0 failed" in result.stdout, f"npm test printed:\n{result.stdout}")
     archive = folder / README_SLUG / "dist" / f"{README_SLUG}.zip"
-    require(archive.is_file(), "the README's theme commands wrote no theme ZIP")
+    require(archive.is_file(), "the commands of docs/themes.md wrote no theme ZIP")
     site.inner.copy(archive, f"/tmp/{README_SLUG}.zip")
     installed = site.php("install", f"/tmp/{README_SLUG}.zip", "ziparchive")
     require(
         installed == {"result": True, "error": None, "stylesheet": README_SLUG, "files": README_THEME_FILES, "outputBytes": 0},
-        f"installing the README's theme gave {installed!r}",
+        f"installing the theme of docs/themes.md gave {installed!r}",
     )
     loud = direct_php_requests(site, archive, README_SLUG)
-    require(loud == [], f"PHP files of the README's theme did not answer their URL with an empty page: {loud!r}")
+    require(loud == [], f"PHP files of the theme of docs/themes.md did not answer their URL with an empty page: {loud!r}")
     activated = site.php("activate", README_SLUG)
     require(
         activated
@@ -1335,7 +1333,7 @@ def check_readme_theme(site: Site, cli: list[str], scratch: Path, ids: dict[str,
             "requiresPHP": "7.4",
             "updateUri": "false",
         },
-        f"activating the README's theme gave {activated!r}",
+        f"activating the theme of docs/themes.md gave {activated!r}",
     )
     hello, two, about = ids["Hello & welcome"], ids["Two pages"], ids["About"]
     # The scaffold fills Index, Single and Page: WordPress's hierarchy falls back to index.php for the rest.
@@ -1345,30 +1343,30 @@ def check_readme_theme(site: Site, cli: list[str], scratch: Path, ids: dict[str,
         f'<main id="content" class="site-main"><section class="posts"><article class="post-summary post-{two} post type-post status-publish format-standard hentry category-uncategorized"><h2 class="post-summary__title"><a href="http://{HOST}/?p={two}">Two pages</a></h2>',
         '<nav class="navigation pagination"',
         '</section></main><footer class="site-footer"><p>',
-    ), "the README theme's front page")
+    ), "that theme's front page")
     # Its menu location has Quiet Press's name, primary, so switching themes kept the menu "Main" there, as WordPress maps
     # the locations of the theme it leaves (_wp_menus_changed): the header shows it, in a nav labelled as the location.
     contains(home, (
         '</a></p><nav class="menu-main-container" aria-label="Primary menu"><ul id="menu-main" class="menu">',
         f'<a href="http://{HOST}/?page_id={about}">About</a>',
-    ), "the README theme's header")
+    ), "that theme's header")
     contains(page(site, f"/?p={hello}", "single.php")[0], (
         f'<article class="entry post-{hello} post type-post status-publish format-standard hentry category-uncategorized"><h1 class="entry__title">Hello &#038; welcome</h1>',
         '<section id="comments" class="comments-area"><h2 class="comments-title">3 comments</h2>',
-    ), "the README theme's post")
+    ), "that theme's post")
     contains(page(site, f"/?page_id={about}", "page.php")[0], (
         f'<article class="page-entry post-{about} page type-page status-publish hentry"><h1 class="page-entry__title">About</h1><div class="page-entry__content"><p class="wp-block-paragraph">A page, which this theme shows with page.php.</p></div></article>',
-    ), "the README theme's page")
-    contains(page(site, "/?p=999999", "index.php", 404)[0], ('<section class="posts"><p>Nothing here yet.</p></section>',), "the README theme's 404 page")
+    ), "that theme's page")
+    contains(page(site, "/?p=999999", "index.php", 404)[0], ('<section class="posts"><p>Nothing here yet.</p></section>',), "that theme's 404 page")
     report = site.php("themecheck", README_SLUG)
     required = sorted(str(item["value"]) for item in report["messages"] if item["type"] == "REQUIRED")
-    require(required == sorted(THEME_CHECK_REQUIRED), "Theme Check's REQUIRED items for the README's theme differ:\n" + "\n".join(required))
+    require(required == sorted(THEME_CHECK_REQUIRED), "Theme Check's REQUIRED items for the theme of docs/themes.md differ:\n" + "\n".join(required))
     warnings = sorted(str(item["value"]) for item in report["messages"] if item["type"] == "WARNING")
-    require(warnings == sorted(THEME_CHECK_WARNINGS), "Theme Check's WARNING items for the README's theme differ:\n" + "\n".join(warnings))
+    require(warnings == sorted(THEME_CHECK_WARNINGS), "Theme Check's WARNING items for the theme of docs/themes.md differ:\n" + "\n".join(warnings))
     accessibility = run_playwright(site, scratch, hello, "readme-playwright", "readme-")
     activate(site)
     deleted = site.php("delete", README_SLUG)
-    require(deleted == {"result": True, "exists": False, "active": SLUG}, f"deleting the README's theme gave {deleted!r}")
+    require(deleted == {"result": True, "exists": False, "active": SLUG}, f"deleting the theme of docs/themes.md gave {deleted!r}")
     return {"commands": len([line for line in commands.splitlines() if line.strip()]), "pages": 4, "themeCheckRequired": len(required), "browser": accessibility["pages"]}
 
 
