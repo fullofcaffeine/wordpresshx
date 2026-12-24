@@ -50,6 +50,9 @@ test/wordpress-api/:
    apitest.PostWrites creates, changes and removes posts, for a post type and
    a taxonomy that name their own capabilities; post-writes.expected.txt has
    each answer with the WordPress calls behind it.
+   apitest.Fires fires the plugin's own hooks (wordpresshx.WordPress), whose
+   filters answer with values of every type, and the PHP of four of its
+   functions is written by hand below.
 6. Plans that differ from the source. apitest.PlannedRead is compiled for
    PHP with each plan of test/wordpress-api/planned, and with none; each
    fails at the read, by line, source text and message.
@@ -146,6 +149,18 @@ MARKUP_CASES: dict[str, tuple[int, str]] = {
         "WPHX7704: `acme.site.markup.SaveTask` writes to WordPress with `Posts`, but code in the markup package only "
         "renders the values it is given. Fix: Move the write out of the code that markup calls, to the action of a form, a "
         "write route or a hook callback.",
+    ),
+    "FiresHook": (
+        8,
+        "WPHX7706: `acme.site.markup.FiresHook` fires a hook, but code in the markup package only renders the values it is "
+        "given. Fix: Fire the hook in a loader or a hook callback, and give the markup what a filter returns as a value of the "
+        "loader's record.",
+    ),
+    "ViaLabels": (
+        6,
+        "WPHX7706: `acme.site.markup.ViaLabels` uses `acme.site.Labels`, which fires a hook at line 10 of `acme.site.Labels`, "
+        "but code in the markup package only renders the values it is given. Fix: Fire the hook in a loader or a hook "
+        "callback, and give the markup what a filter returns as a value of the loader's record.",
     ),
 }
 
@@ -344,7 +359,112 @@ EXPECTED_OUTPUT = [
     "own page <img 301 card>: true",
     "own page <img 301 card onerror>: false",
     "own page <p>Own <b>words</b></p>: false",
+    # The plugin's own filters: harness.php answers by the value. A result of another type leaves the value.
+    "caption unheard: unheard",
+    "caption html: <b>html</b>",
+    "caption null: null",
+    "caption int: int",
+    "caption array: array",
+    "caption object: object",
+    # 20, '-30' as its Int, then '040', ' 5', the largest Int, and values beyond it or of other types.
+    "limit 1: 1",
+    "limit 2: 20",
+    "limit 3: -30",
+    "limit 4: 4",
+    "limit 5: 5",
+    "limit 6: 2147483647",
+    "limit 7: 7",
+    "limit 8: 8",
+    "limit 9: 9",
+    "limit 10: 10",
+    "limit 11: 11",
+    "limit 12: 12",
+    # true became false; 0 is no Bool.
+    "visible: false false",
+    "nested: <b>html</b> after html 4 x",
+    "caption throws threw: a callback failed",
+    "caption report throws threw: an error handler threw",
+    "caption null: null",
 ]
+
+
+def fired(hook: str, *arguments: object) -> list[object]:
+    return ["apply_filters", [f"api_test_{hook}", *arguments]]
+
+
+def refused_result(hook: str, found: str, expected: str) -> list[object]:
+    message = f"A callback of the filter api_test_{hook} returned a value of the type {found}, not {expected}. The value before the filter is used."
+    return ["_doing_it_wrong", ["apply_filters", message, ""]]
+
+
+def refused_limit(value: int, found: str) -> list[list[object]]:
+    return [fired("limit", value), refused_result("limit", found, "an int from -2147483648 to 2147483647")]
+
+
+# The calls of apitest.Fires, written by hand: `price` passes twice its count. Inside the report of a null, a listener
+# fires the filter again, whose second null is not reported.
+EXPECTED_FIRE_CALLS = [
+    fired("caption", "unheard", 6, True),
+    fired("caption", "html", 6, True),
+    fired("caption", "null", 6, True),
+    refused_result("caption", "NULL", "a string"),
+    fired("caption", "null", 2, True),
+    ["inside", ["null"]],
+    fired("caption", "int", 6, True),
+    refused_result("caption", "integer", "a string"),
+    fired("caption", "array", 6, True),
+    refused_result("caption", "array", "a string"),
+    fired("caption", "object", 6, True),
+    refused_result("caption", "object", "a string"),
+    fired("limit", 1),
+    fired("limit", 2),
+    fired("limit", 3),
+    *refused_limit(4, "string"),
+    *refused_limit(5, "string"),
+    fired("limit", 6),
+    *refused_limit(7, "integer"),
+    *refused_limit(8, "string"),
+    *refused_limit(9, "double"),
+    *refused_limit(10, "boolean"),
+    *refused_limit(11, "NULL"),
+    *refused_limit(12, "string"),
+    fired("visibility", True),
+    fired("visibility", False),
+    refused_result("visibility", "integer", "a bool"),
+    ["do_action", ["api_test_saved", 7, "O'Neil \\ $id"]],
+    ["do_action", ["api_test_ready"]],
+    fired("caption", "html", 1, False),
+    fired("caption", "<b>html</b>", 4, True),
+    fired("caption", "throws", 0, True),
+    fired("caption", "report throws", 0, True),
+    refused_result("caption", "boolean", "a string"),
+    # The report that threw does not silence the next one.
+    fired("caption", "null", 0, True),
+    refused_result("caption", "NULL", "a string"),
+    fired("caption", "null", 2, True),
+    ["inside", ["null"]],
+]
+
+# What the PHP compile writes for the functions of apitest.Fires that only fire a hook, without comments: ordinary
+# calls of do_action and apply_filters with the literal name, and the check of the result around a filter.
+EXPECTED_FIRE_PHP = {
+    "price ($label, $count)": [
+        "$wphxValue = $label;",
+        'return PhpHooks::text("api_test_caption", $wphxValue, \\apply_filters("api_test_caption", $wphxValue, $count * 2, true));',
+    ],
+    "limited ($count)": [
+        "$wphxValue = $count;",
+        'return PhpHooks::integer("api_test_limit", $wphxValue, \\apply_filters("api_test_limit", $wphxValue));',
+    ],
+    "visible ($shown)": [
+        "$wphxValue = $shown;",
+        'return PhpHooks::flag("api_test_visibility", $wphxValue, \\apply_filters("api_test_visibility", $wphxValue));',
+    ],
+    "announce ($id)": [
+        '\\do_action("api_test_saved", $id, "O\'Neil \\\\ \\$id");',
+        '\\do_action("api_test_ready");',
+    ],
+}
 
 
 def task_query(**args: object) -> list[object]:
@@ -845,6 +965,7 @@ EXPECTED_CALLS = [
     *EXPECTED_CONTENT_CALLS,
     *EXPECTED_WRITE_CALLS,
     *EXPECTED_PART_CALLS,
+    *EXPECTED_FIRE_CALLS,
 ]
 
 
@@ -964,6 +1085,12 @@ def check_target_less_typing() -> None:
         require(result.returncode == 0, f"{module} does not type without a target:\n{result.stderr}")
 
 
+def check_unheard() -> None:
+    """Where no WordPress runs, as in `wphx test`, an action does nothing and a filter gives the value it got."""
+    result = haxe("-cp", str(API), "-cp", "src", *READ_DEFINES, "-main", "apitest.Fires", "--interp")
+    require(result.returncode == 0 and result.stdout == "html 4 true\n", f"hooks fired without WordPress give:\n{result.stdout}{result.stderr}")
+
+
 def first_error(result: subprocess.CompletedProcess[str], subject: str) -> re.Match[str]:
     require(result.returncode != 0, f"{subject}: compiled, but a positioned error was expected")
     first = result.stderr.strip().splitlines()[0] if result.stderr.strip() else ""
@@ -989,7 +1116,7 @@ def check_markup_refusal(module: str, line: int, message: str) -> None:
     result = haxe(
         "-cp", str(API), "-cp", "markup", "--no-output",
         "-D", "reflaxe_php", "-D", "reflaxe",
-        "-D", f"reflaxe_php_source_root={FIXTURES / 'markup'}",
+        "-D", f"reflaxe_php_source_root={FIXTURES / 'markup'}", *READ_DEFINES,
         "--macro", 'wordpresshx.WordPress.rejectApiInMarkup("acme.site.markup")',
         f"acme.site.markup.{module}",
     )  # fmt: skip
@@ -1074,6 +1201,15 @@ def php_images() -> list[str]:
     return [images["php74Floor"]["reference"], images["php84Cli"]["reference"]]
 
 
+def check_fire_php(source: str) -> None:
+    """Each function of EXPECTED_FIRE_PHP has these lines and no others; Haxe's position comments aside."""
+    for signature, expected in EXPECTED_FIRE_PHP.items():
+        body = re.search(re.escape(f"function {signature} {{") + r"\n(.*?)^\t}$", source, re.MULTILINE | re.DOTALL)
+        require(body is not None, f"apitest.Fires has no function {signature} in PHP:\n{source}")
+        lines = [line.strip() for line in body[1].splitlines() if not line.strip().startswith("#")]
+        require(lines == expected, f"the PHP of {signature} is:\n" + "\n".join(lines))
+
+
 def check_narrowing(scratch: Path) -> int:
     output = scratch / "driver"
     result = haxe(
@@ -1081,6 +1217,7 @@ def check_narrowing(scratch: Path) -> int:
         "-D", "php-prefix=wphx_internal.ptest", "-dce", "full", *READ_DEFINES, *PLANNED_CONTENT,
     )  # fmt: skip
     require(result.returncode == 0, f"apitest.Driver does not compile to PHP:\n{result.stderr}")
+    check_fire_php((output / "lib/wphx_internal/ptest/apitest/Fires.php").read_text(encoding="utf-8"))
     harness = scratch / "harness.php"
     harness.write_bytes((FIXTURES / "harness.php").read_bytes())
     runs = [["php", str(harness), str(output / "index.php")]]
@@ -1113,6 +1250,7 @@ def main() -> None:
         scratch = Path(raw)
         public = check_neutrality(scratch)
         check_target_less_typing()
+        check_unheard()
         for case, (line, token, message) in NEGATIVE_CASES.items():
             check_negative(case, line, token, message)
         for module, (line, message) in MARKUP_CASES.items():

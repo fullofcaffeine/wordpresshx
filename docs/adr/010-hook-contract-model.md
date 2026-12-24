@@ -190,8 +190,8 @@ action adapter returns nothing, so `apply_filters` on that hook returns null.
 Action adapters do not return their first argument to soften this. It would
 not help a callback that takes no arguments, which WordPress calls without the
 value, and it would make every action adapter return a value that WordPress
-discards. Dynamic pattern constructors, object arguments, and firing hooks
-from Haxe remain open.
+discards. Dynamic pattern constructors and object arguments remain open.
+The amendment of 2026-12-23 decides how a plugin fires its own hooks.
 
 ### Emission stays native and ordered
 
@@ -548,7 +548,7 @@ Open parts. This acceptance does not claim them:
   `PermanentListener`. Until then, anonymous callbacks are refused, and PHP
   code removes a callback by its generated name.
 - `wordpresshx-khj.1.30`: firing a plugin's own declared hooks from Haxe
-  (`do_action`, `apply_filters`).
+  (`do_action`, `apply_filters`); decided by the amendment of 2026-12-23.
 - `wordpresshx-khj.1.31`: object arguments, such as a `WP_Post`, and dynamic
   hook names (the typed pattern constructors of the decision above).
 - `wordpresshx-khj.1.50`: documented sentinel values, such as `string|false`
@@ -701,15 +701,53 @@ nested calls, a second callback, a throw) and
 creates a task and changes another runs once, and runs up to its own limit on a
 copy without the flag).
 
+## Amendment 2026-12-23: a plugin fires its own declared hooks
+
+Bead `wordpresshx-khj.1.30`. A declared contract served listening only, so a
+plugin written in Haxe could not offer extension points to other plugins.
+
+Decision:
+
+- The hook reference itself fires: `ActionHook.fire(...)` and
+  `FilterHook.apply(...)`. One declaration gives the name, the arguments and the
+  result for both sides. A second form in the style of a registration,
+  `Hook.fire(Shop.sent, id)`, was rejected: it is longer than the PHP call, and an
+  editor does not offer it on the field.
+- The author's method holds an ordinary `do_action` or `apply_filters` call with the
+  literal name. A shared helper that takes the name as a value was rejected,
+  because tools that look for hooks read literal names.
+- A plugin fires only hooks whose names start with its slug in snake case, and
+  no name that `CoreHooks` knows. Every declared hook was the other choice. It
+  would need no rule for names, but it lets a contract that was declared to listen
+  to another plugin send that plugin's event. The cost: a plugin with an older,
+  shorter hook prefix cannot fire those hooks yet.
+- The result of a filter gets the rules of the listening adapters: the declared
+  type, or the canonical decimal string of an `Int`. For any other value the
+  caller's own value is the result, and `_doing_it_wrong()` reports it once, not
+  again from inside that report. To throw would stop a visitor's page for the
+  mistake of another plugin. To return null or an `Option` would make every caller
+  handle a case for which it already gave the answer, the value itself.
+- An exception of a callback is not caught.
+- Without WordPress nothing listens: an action has no effect and a filter gives
+  its value. The compile of the markup package refuses both calls.
+
+The plugin plan does not record fired hooks: nothing outside the author's method
+is generated for them.
+
+Evidence: `packages/cli/scripts/test-project-api.py` (compile errors),
+`packages/cli/scripts/test-wordpress-api.py` (generated PHP, results of every
+type) and `scripts/scaffold/test-plugin-rest.py` (WordPress 7.0, with a listening
+plugin written in PHP).
+
 ## Follow-up beads
 
 - `wordpresshx-sdk-050`: prove same-priority registration order in WordPress
   7.0. The typed public API, inferred `accepted_args`, signed priorities and
   stable callback identity shipped; see the 2026-12-17 amendment.
 - `wordpresshx-rv8`: typed removal and `PermanentListener`.
-- `wordpresshx-khj.1.30`: fire declared hooks from Haxe.
 - `wordpresshx-khj.1.31`: object arguments and dynamic hook names.
 - `wordpresshx-khj.1.50`: `string|false` and `int|null` sentinel values.
+- `wordpresshx-khj.1.138`: fire hooks whose names do not start with the slug.
 - `wordpresshx-sdk-013`: extend exact profile generation with typed hook
   signature/return provenance and the required removal function capabilities;
   inventory alone remains insufficient.

@@ -14,6 +14,7 @@ import sys.FileSystem;
 import sys.io.File;
 import sys.io.Process;
 import wordpresshx._internal.AdminPageMacros;
+import wordpresshx._internal.FireMacros;
 import wordpresshx._internal.NullCopies;
 import wordpresshx._internal.PluginError;
 import wordpresshx._internal.PluginErrors;
@@ -678,11 +679,34 @@ final class Templates {
 	A WordPress action. `Callback` is the native argument list that WordPress
 	passes to listeners, written as a Haxe function type. `Hooks` holds the
 	reviewed actions, `CoreHooks` the WordPress 7.0 actions generated from core
-	docblocks; `Hook.declareAction` declares any other.
+	docblocks; `Hook.declareAction` declares any other. The plugin runs its own
+	actions with `fire`.
 **/
 abstract ActionHook<Callback>(String) {
 	@:allow(wordpresshx.Hooks) @:allow(wordpresshx.CoreHooks) function new(name:String) {
 		this = name;
+	}
+
+	/**
+		Run this action of the plugin, as `do_action` does, so that other
+		plugins can listen to it:
+
+		```haxe
+		public static final orderShipped:ActionHook<(orderId:Int, express:Bool) -> Void> = Hook.declareAction("my_shop_order_shipped");
+
+		Shop.orderShipped.fire(order.id, true);
+		```
+
+		The arguments are those of the hook's contract, each of its type, and
+		all of them: another number is the error `WPHX7124`. Only a hook of
+		the plugin itself can be fired, one whose name starts with the
+		plugin's slug in snake case, `my_shop_` for `my-shop`; another is the
+		error `WPHX7125`. An exception that a callback throws reaches the
+		code that fires, as in PHP. Where no WordPress runs, as in
+		`wphx test`, nothing listens. Markup cannot fire a hook (`WPHX7706`).
+	**/
+	public macro function fire(self:Expr, arguments:Array<Expr>):Expr {
+		return FireMacros.fire(self, arguments, false);
 	}
 }
 
@@ -691,11 +715,36 @@ abstract ActionHook<Callback>(String) {
 	the remaining parameters are the extra native arguments, and the return
 	type is the filtered value type. `Hooks` holds the reviewed filters,
 	`CoreHooks` the generated WordPress 7.0 filters; `Hook.declareFilter`
-	declares any other.
+	declares any other. The plugin runs its own filters with `apply`.
 **/
 abstract FilterHook<Callback>(String) {
 	@:allow(wordpresshx.Hooks) @:allow(wordpresshx.CoreHooks) function new(name:String) {
 		this = name;
+	}
+
+	/**
+		Pass a value through this filter of the plugin, as `apply_filters`
+		does, so that other plugins can change it:
+
+		```haxe
+		public static final badge:FilterHook<(label:String, count:Int) -> String> = Hook.declareFilter("my_shop_badge");
+
+		final label = Shop.badge.apply("New", 3);
+		```
+
+		The arguments are those of the hook's contract, the value first, and
+		the result has the value's type. It is the value itself when nothing
+		listens. What the last callback returned is checked: when it is not of
+		the declared type, `apply` gives the value that you passed, and
+		`_doing_it_wrong()` reports the filter when `WP_DEBUG` is on. An `Int`
+		may come back as its decimal text, such as `"5"`. A text that comes
+		back is text, not HTML: markup escapes it.
+
+		The rules for the arguments, the hook and exceptions are those of
+		`ActionHook.fire`.
+	**/
+	public macro function apply(self:Expr, arguments:Array<Expr>):Expr {
+		return FireMacros.fire(self, arguments, true);
 	}
 }
 
@@ -11586,6 +11635,9 @@ final class WordPress {
 	/** The class that the reads of `Posts` expand to a call of; an author wrote `Posts`. */
 	static inline final API_READS = "wordpresshx.api._internal.TypedReads";
 
+	/** The class that firing a hook expands to a call of, outside the PHP compile. */
+	static inline final API_FIRED = "wordpresshx.api._internal.FiredHooks";
+
 	static function writtenApi(path:String):String {
 		return path == API_READS ? "wordpresshx.api.Posts" : path;
 	}
@@ -11607,6 +11659,11 @@ final class WordPress {
 						+ "` writes to WordPress with `Posts`, but code in the markup package only renders the values it is given",
 						expression.pos);
 				}
+				if (usedPath == API_FIRED) {
+					PluginErrors.HookFiredInMarkup.fatal("`"
+						+ ownerPath
+						+ "` fires a hook, but code in the markup package only renders the values it is given", expression.pos);
+				}
 				PluginErrors.ApiInMarkup.fatal("`"
 					+ ownerPath
 					+ "` uses `"
@@ -11624,6 +11681,18 @@ final class WordPress {
 							+ "` uses `"
 							+ usedPath
 							+ "`, which writes to WordPress with `Posts` at line "
+							+ location.range.start.line
+							+ " of `"
+							+ use.owner
+							+ "`, but code in the markup package only renders the values it is given",
+							expression.pos);
+					}
+					if (use.api == API_FIRED) {
+						PluginErrors.HookFiredInMarkup.fatal("`"
+							+ ownerPath
+							+ "` uses `"
+							+ usedPath
+							+ "`, which fires a hook at line "
 							+ location.range.start.line
 							+ " of `"
 							+ use.owner

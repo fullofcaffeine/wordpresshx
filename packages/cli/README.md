@@ -1740,7 +1740,7 @@ own names; the error message fills it in.
 | <a id="wphx7101"></a>`WPHX7101` | A hook is registered or declared as an action when it is a filter, or as a filter when it is an action. | Replace `{used}` with `{other}`. |
 | <a id="wphx7102"></a>`WPHX7102` | One callback is registered twice on one hook at one priority. | Remove this registration of `{callback}`. |
 | <a id="wphx7103"></a>`WPHX7103` | A hook priority is not an `Int` literal or a `Priority` constant. | Replace `{priority}` with an `Int` literal or a `Priority` constant, such as `20` or `Priority.Late`. |
-| <a id="wphx7104"></a>`WPHX7104` | A hook registration names its hook with something other than a hook field, such as a string. | Replace `{hook}` with {reference}. |
+| <a id="wphx7104"></a>`WPHX7104` | A hook is registered or fired by something other than a hook field, such as a string or a local variable. | Replace `{hook}` with {reference}. |
 | <a id="wphx7105"></a>`WPHX7105` | A hook field is not initialized with `Hook.declareAction` or `Hook.declareFilter` and a literal hook name. | Initialize `{field}` with a declaration that names the hook in quotes, such as `{example}`. |
 | <a id="wphx7106"></a>`WPHX7106` | `Hook.declareAction` or `Hook.declareFilter` initializes a field whose type does not give the hook's contract. | Give the field the hook's contract as its type, such as `{example}`. |
 | <a id="wphx7107"></a>`WPHX7107` | A declared hook name is empty or has a character other than a lowercase letter, a digit or `_`. | Rename the hook to `{name}`. |
@@ -1760,6 +1760,8 @@ own names; the error message fills it in.
 | <a id="wphx7121"></a>`WPHX7121` | A hook registration names no callback. | Pass the public static method that WordPress calls as the second argument, such as `{example}`. |
 | <a id="wphx7122"></a>`WPHX7122` | A callback is registered on two hooks that pass its parameters from different places, or on `PostTypes.afterSave` and another hook, post type or lifecycle option, and the generated plugin calls each method in one way. | Register a second method on `{hook}`, such as {method}. |
 | <a id="wphx7123"></a>`WPHX7123` | A callback of `PostTypes.saved` or `PostTypes.afterSave` names its flag `creating`, or one of `PostTypes.restSaved` names it `update`, the flag of the other actions, which means the opposite. | Rename `{name}` to {flag}. |
+| <a id="wphx7124"></a>`WPHX7124` | A hook is fired with fewer or more arguments than its contract lists. | Pass the arguments of the contract, `{arguments}`. |
+| <a id="wphx7125"></a>`WPHX7125` | The plugin fires a hook that is not its own: one of WordPress, or one whose name does not start with the plugin's slug. | Declare a hook of the plugin with `{declaration}`, and fire that one. |
 | <a id="wphx7201"></a>`WPHX7201` | A route call, such as `Rest.get`, is given one object in place of its path, permission and handler. | Pass the path, the permission and the handler as three arguments, such as `{example}`. |
 | <a id="wphx7202"></a>`WPHX7202` | A route declares no permission, which WordPress requires of every route. | Pass `Public` or `UserCan` as the second argument, such as `{example}`. |
 | <a id="wphx7203"></a>`WPHX7203` | A route declares no handler. | Pass the public static method that serves the route as the third argument, such as `{example}`. |
@@ -1898,6 +1900,7 @@ own names; the error message fills it in.
 | <a id="wphx7703"></a>`WPHX7703` | `SettingsPage.url`, `PostTypes.listUrl` or `PostTypes.newUrl` is called outside the markup package, the only code that writes the link it gives into HTML. | Move this `{call}` call into a function of `{markup}`. |
 | <a id="wphx7704"></a>`WPHX7704` | Code in the markup package writes with `Posts`, directly or through other project code, but markup only renders the values it is given. | Move the write out of the code that markup calls, to the action of a form, a write route or a hook callback. |
 | <a id="wphx7705"></a>`WPHX7705` | A text in the markup package has a `PostDate` in it, which would show the visitor the date in UTC. | Let the loader give the markup a text of the date, such as a field `day: post.date.formatDate()` in the record that it returns. |
+| <a id="wphx7706"></a>`WPHX7706` | Code in the markup package fires a hook, directly or through other project code, but markup only renders the values it is given. | Fire the hook in a loader or a hook callback, and give the markup what a filter returns as a value of the loader's record. |
 | <a id="wphx7801"></a>`WPHX7801` | `keepDataOnUninstall` is not the literal `true` or `false`. | Write `keepDataOnUninstall: true` or `keepDataOnUninstall: false`. |
 | <a id="wphx7802"></a>`WPHX7802` | `keepDataOnUninstall` is set, but the plugin has no settings to keep. | Remove `keepDataOnUninstall`. |
 | <a id="wphx7803"></a>`WPHX7803` | The `onUninstall` callback takes parameters. | Remove the parameters of `{callback}`. |
@@ -2432,8 +2435,8 @@ Limits:
   and `PostTypes.afterSave` reads one's type.
 - A hook name with `/`, `-` or `.`, such as `acf/save_post`, is outside the
   alphabet. Write a dynamic hook name, such as `save_post_product`, in full.
-- Plugin code cannot fire its own hooks with `do_action` or `apply_filters`
-  yet.
+- A plugin fires only hooks whose names start with its slug (see
+  [Firing the plugin's own hooks](#firing-the-plugins-own-hooks)).
 
 `packages/cli/scripts/test-project-api.py` checks the recorded plan, each
 compile error above, and the adapter's guard against a nested report.
@@ -2445,6 +2448,93 @@ would: with matching arguments, with a decimal text ID (`'7'`, which the
 callbacks get as the `Int` 7), with a text ID with a leading zero, without
 the ID, with an integer outside the `Int` range, and from a
 `doing_it_wrong_run` listener while the adapter reports.
+
+### Firing the plugin's own hooks
+
+The declaration that a callback is registered on also fires the hook, so that
+other plugins can extend yours. An action has `fire`, and a filter has `apply`:
+
+```haxe
+final class Shop {
+    public static final orderShipped:ActionHook<(orderId:Int, express:Bool) -> Void> = Hook.declareAction("my_shop_order_shipped");
+    public static final badge:FilterHook<(label:String, count:Int) -> String> = Hook.declareFilter("my_shop_badge");
+
+    public static function ship(orderId:Int):Void {
+        orderShipped.fire(orderId, true);
+    }
+
+    public static function newBadge(count:Int):String {
+        return badge.apply("New", count);
+    }
+}
+```
+
+The generated PHP has the ordinary calls, with the name written out, so other
+plugins and tools find an ordinary hook (`PhpHooks` checks the result):
+
+```php
+\do_action("my_shop_order_shipped", $orderId, true);
+
+$wphxValue = "New";
+return PhpHooks::text("my_shop_badge", $wphxValue, \apply_filters("my_shop_badge", $wphxValue, $count));
+```
+
+`fire` and `apply` work in all server code outside the markup package: hook
+callbacks, route handlers, loaders, form actions and what they call. The hook
+does not have to be in `hooks` of `WordPress.plugin`; list it there only for a
+callback of your own. The rules:
+
+- **Arguments.** All of the contract's arguments, each of its type; another
+  number is [`WPHX7124`](#wphx7124), and a value of another type or one that
+  can be null is Haxe's own error at the argument. Each is evaluated once, the
+  filtered value first.
+- **Only the plugin's own hooks.** The hook's name must start with the slug in
+  snake case, `my_shop_` for `my-shop`, as WordPress's plugin handbook asks
+  for. A hook of WordPress or of another plugin is
+  [`WPHX7125`](#wphx7125): code that listens to `woocommerce_payment_complete`
+  would take your call for a paid order.
+- **The declaring field.** Call `fire` or `apply` on the static field itself. A
+  local variable that holds it is [`WPHX7104`](#wphx7104), since the name
+  would not be known in the build.
+- **Not in markup.** Markup only renders the values it is given
+  ([`WPHX7706`](#wphx7706)). Fire the hook in the loader.
+
+**The result of a filter** comes from code that Haxe has not seen, so it is
+checked as the arguments of a callback are. A value of the declared type is
+taken, and for an `Int` also its canonical decimal text, such as `'5'`. For any
+other value, such as the null of a callback that forgot to return, `apply`
+gives the value that you passed, and `_doing_it_wrong()` reports the filter,
+which WordPress shows only when `WP_DEBUG` is on. Nothing stops the
+visitor's page. When nothing listens, the result is the value too. Only the end
+of the chain is checked: a callback gets what the one before it returned, as
+always in WordPress.
+
+A `String` that comes back is text that anyone could have written. Markup
+escapes it like any other text, and it is no `ServerMarkup` or
+`RenderedContent`.
+
+**An exception** of a callback is not caught: it reaches the code that called
+`fire` or `apply`, as in PHP.
+
+**In `wphx test`** no WordPress runs and nothing listens: `fire` does nothing,
+and `apply` gives its first argument. So code that fires hooks can be tested.
+
+`packages/cli/scripts/test-project-api.py` checks the compile errors.
+`packages/cli/scripts/test-wordpress-api.py` compares the generated PHP with PHP
+written by hand and checks results of every type, a report inside a report, and
+exceptions. In WordPress 7.0, `scripts/scaffold/test-plugin-rest.py` lets a
+plugin written by hand in PHP (`plugin-rest-listener.php`) listen to an action
+and two filters that Haxe code fires.
+
+Limits:
+
+- A plugin whose existing hooks do not start with its slug, such as `edd_` for
+  `easy-digital-downloads`, cannot fire them (`wordpresshx-khj.1.138`). Nor can a plugin run a filter of
+  WordPress, such as `the_content`; `Posts.renderedContent` does that for a post.
+- Two fields that declare one hook are compared only where both are registered.
+  A field that is only fired is not compared with another.
+- The arguments and names have the limits of every
+  [declared contract](#declared-hooks): no objects, no arrays, and no `/`, `-` or `.`.
 
 ## REST routes
 

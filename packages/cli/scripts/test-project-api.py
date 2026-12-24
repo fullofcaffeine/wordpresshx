@@ -838,6 +838,49 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "the hook's contract. Fix: Give the field the hook's contract as its type, such as `FilterHook<(html:String) -> "
         "String>`.",
     ),
+    # The plugin fires its own hooks: the contract types the arguments and the result.
+    "FireTooFewArguments": (
+        9,
+        'badge.apply("New")',
+        "WPHX7124: `FireTooFewArguments.badge.apply` is given 1 argument, but the contract of `hook_tracer_badge` has 2. "
+        "Fix: Pass the arguments of the contract, `(label:String, count:Int)`.",
+    ),
+    "FireTooManyArguments": (
+        9,
+        "sent.fire(7, true)",
+        "WPHX7124: `FireTooManyArguments.sent.fire` is given 2 arguments, but the contract of `hook_tracer_sent` has 1. "
+        "Fix: Pass the arguments of the contract, `(orderId:Int)`.",
+    ),
+    "FireArgumentType": (9, '"3"', "String should be Int"),
+    "FireNullArgument": (10, "Std.parseInt(text)", "Null safety: Cannot assign nullable value here."),
+    "FireResultType": (9, 'return badge.apply("New", 3)', "String should be Int"),
+    "FireResultAsMarkup": (11, 'return badge.apply("New", 3)', "String should be wordpress.hx.hxx.ServerMarkup"),
+    "FireActionAsFilter": (9, "apply", "wordpresshx.ActionHook<(orderId : Int) -> Void> has no field apply"),
+    "FireCoreHook": (
+        8,
+        "CoreHooks.theTitle",
+        "WPHX7125: `CoreHooks.theTitle.apply` fires `the_title`, a hook of WordPress. Fix: Declare a hook of the plugin "
+        'with `Hook.declareFilter("hook_tracer_the_title")`, and fire that one.',
+    ),
+    "FireCoreHookOwnPrefix": (
+        9,
+        "CoreHooks.savePost",
+        "WPHX7125: `CoreHooks.savePost.fire` fires `save_post`, a hook of WordPress. Fix: Declare a hook of the "
+        'plugin with `Hook.declareAction("save_own_post")`, and fire that one.',
+    ),
+    "FireOtherPluginHook": (
+        9,
+        "orderPaid",
+        "WPHX7125: `FireOtherPluginHook.orderPaid.fire` fires `woocommerce_payment_complete`, which does not start with "
+        "`hook_tracer_`, so it is not a hook of this plugin. Fix: Declare a hook of the plugin with "
+        '`Hook.declareAction("hook_tracer_woocommerce_payment_complete")`, and fire that one.',
+    ),
+    "FireLocalVariable": (
+        10,
+        "hook",
+        "WPHX7104: `apply` is called on `hook`, not on the static field that declares the hook, so its name is not known when "
+        "the plugin is built. Fix: Replace `hook` with the field that `Hook.declareFilter` initializes, such as `Shop.badge`.",
+    ),
     "DeclaredKindMismatch": (
         6,
         'Hook.declareAction("hook_tracer_badge")',
@@ -4493,6 +4536,7 @@ NEGATIVE_HELPERS = {"NegativeTitles", "NegativeTodo", "NegativeTodos", "Negative
 
 # Negative fixtures compiled under another project identity (the default is hook-tracer).
 PROJECT_IDS = {
+    "FireCoreHookOwnPrefix": "save",
     "SettingsCoreGroup": "media",
     "RouteDefaultNamespaceWp": "wp",
     "RouteDefaultNamespaceOembed": "oembed",
@@ -4709,6 +4753,7 @@ final class {_case} {{
 
 # Defines that wphx would pass to the compile of these fixtures.
 FIXTURE_DEFINES = {
+    "negative.FireNullArgument": ["--macro", "wordpresshx.WordPress.requireNullSafety()"],
     "negative.PlannedSanitizeDropped": ["-D", "wordpress-hx-planned-settings=planned/sanitize-dropped.txt"],
     "negative.PlannedDefaultChanged": ["-D", "wordpress-hx-planned-settings=planned/default-changed.txt"],
     "negative.EntryPointElsewhere": ["-D", "wordpress-hx-entry-point=negative.Site"],

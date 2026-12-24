@@ -9,7 +9,9 @@ declare(strict_types=1);
 //   routes <bridge>   report the rest_api_init registration and the stored routes
 //   removal <bridge>  remove the registration before the REST server starts
 //   hooks <bridge>    fire the plugin's declared filter and action the way other
-//                     code does, with matching and with wrongly typed arguments
+//                     code does, with matching and with wrongly typed arguments;
+//                     its Haxe callbacks fire hooks of the plugin in turn, to
+//                     which plugin-rest-listener.php listens in the last steps
 
 if ($argc !== 3 || !in_array($argv[1], array('users', 'routes', 'removal', 'hooks'), true)) {
     fwrite(STDERR, "usage: plugin-rest-wordpress.php users|routes|removal|hooks <bridge-class>\n");
@@ -135,6 +137,18 @@ if ($mode === 'hooks') {
         'savePaddedTextId' => static fn () => do_action('typed_rest_todo_saved', '09', true),
         'saveWideId' => static fn () => do_action('typed_rest_todo_saved', 4294967301, true),
         'titleAfterWrongSaves' => static fn () => apply_filters('typed_rest_todo_title', 'Todo 7', 7),
+        // So far nothing listened to the hooks that the Haxe callbacks fire. Now another plugin does.
+        'listen' => static function (): void {
+            require '/opt/wordpresshx/plugin-rest-listener.php';
+        },
+        'heardTitle' => static fn () => apply_filters('typed_rest_todo_title', 'Todo 7', 7),
+        'heardTitleArray' => static fn () => apply_filters('typed_rest_todo_title', 'Todo 8', 8),
+        'heardTitleNothing' => static fn () => apply_filters('typed_rest_todo_title', 'Todo 9', 9),
+        'heardTitleThrows' => static fn () => apply_filters('typed_rest_todo_title', 'Todo 10', 10),
+        'heardSaveText' => static fn () => do_action('typed_rest_todo_saved', 7, true),
+        'heardSaveWord' => static fn () => do_action('typed_rest_todo_saved', 8, true),
+        'heardSaveWide' => static fn () => do_action('typed_rest_todo_saved', 9, true),
+        'heardTitleAfterSaves' => static fn () => apply_filters('typed_rest_todo_title', 'Todo 7', 7),
     );
     $results = array();
     foreach ($steps as $name => $step) {
@@ -153,6 +167,7 @@ if ($mode === 'hooks') {
         ),
         'steps' => $results,
         'nested' => $nested,
+        'heard' => $GLOBALS['typed_rest_heard'],
         'pluginErrors' => $plugin_errors,
     ), JSON_UNESCAPED_SLASHES), "\n";
     exit(0);

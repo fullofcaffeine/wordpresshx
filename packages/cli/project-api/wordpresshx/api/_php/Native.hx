@@ -1,6 +1,8 @@
 package wordpresshx.api._php;
 
 #if php
+import haxe.extern.EitherType;
+import haxe.extern.Rest;
 import php.NativeAssocArray;
 import php.NativeIndexedArray;
 import wordpresshx.api.RenderedContent;
@@ -95,6 +97,9 @@ extern class WpConstants {
 	and `array_merge` of one array with string keys.
 **/
 extern class QueryArg {}
+
+/** A value that a hook contract can pass. PHP gets it as it is. */
+typedef HookArgument = EitherType<String, EitherType<Int, Bool>>;
 
 /**
 	A callback of `update_post_metadata` or `add_post_metadata`: null, or the
@@ -219,6 +224,18 @@ extern class Native {
 
 	/** `apply_filters` of a text of a post, with the `WP_Post`. */
 	@:native("apply_filters") static function filterOfPost(hook:String, value:String, post:NativeValue):NativeValue;
+
+	/** `apply_filters` of the plugin's own filter, with the arguments that its contract lists, each checked against it (`FireMacros`). */
+	@:native("apply_filters") static function applyFilters(hook:String, arguments:Rest<HookArgument>):NativeValue;
+
+	/** `do_action` of the plugin's own action, as `applyFilters`. */
+	@:native("do_action") static function doAction(hook:String, arguments:Rest<HookArgument>):Void;
+
+	/** `_doing_it_wrong`: reports a mistake of the site's code when `WP_DEBUG` is on. WordPress leaves out an empty version. */
+	static function _doing_it_wrong(function_name:String, message:String, version:String):Void;
+
+	/** `gettype`: the name of the value's type, such as `array` or `NULL`. */
+	static function gettype(value:NativeValue):String;
 
 	/** Text that the filters of WordPress gave, the same string. What makes it safe to print is `PhpRenderedContent`, not this type. */
 	@:native("strval") static function renderedContent(html:String):RenderedContent;
