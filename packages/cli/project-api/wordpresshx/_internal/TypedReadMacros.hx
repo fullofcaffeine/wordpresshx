@@ -99,6 +99,19 @@ final class TypedReadMacros {
 	/** The plan's post types and taxonomies, read once per compile. */
 	static var plannedView:Null<ContentView> = null;
 
+	/** The option that does what an argument of `WP_Query` or `get_posts` does. By its letters, `include` would be `exclude`. */
+	static final WP_QUERY_OPTIONS = [
+		"include" => "ids",
+		"post__in" => "ids",
+		"post__not_in" => "exclude",
+		"post_status" => "status",
+		"post_parent" => "parent",
+		"posts_per_page" => "perPage",
+		"numberposts" => "perPage",
+		"paged" => "page",
+		"s" => "search"
+	];
+
 	/** The options of `Posts.list`. */
 	static final LIST_OPTIONS = [
 		"status",
@@ -1048,8 +1061,10 @@ final class TypedReadMacros {
 			case EObjectDecl(fields):
 				for (field in fields) {
 					if (known.indexOf(field.field) < 0) {
-						PluginErrors.UnknownOption.fail("`" + name + "` has no option `" + field.field + "`", field.field,
-							PluginError.optionChoice(field.field, known, name), field.expr.pos);
+						final option = WP_QUERY_OPTIONS.get(field.field);
+						PluginErrors.UnknownOption.fail("`" + name + "` has no option `" + field.field + "`",
+							field.field, option != null && known.contains(option) ? "`" + option + "`" : PluginError.optionChoice(field.field, known, name),
+							field.expr.pos);
 					}
 					if (Lambda.exists(values, value -> value.field == field.field)) {
 						PluginErrors.OptionTwice.fail("`" + name + "` sets `" + field.field + "` twice", field.field, field.expr.pos);

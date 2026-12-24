@@ -104,10 +104,12 @@ final class PhpTypedReads {
 
 	static function typedPosts<T>(fields:NativeAssocArray<NativeValue>, query:ReadQuery, meta:Int->T):Array<PostOf<T>> {
 		final posts:Array<PostOf<T>> = [];
+		final asked = statuses(query);
 		for (value in values(fields)) {
-			final post = typed(value, query.postType, meta);
-			if (post != null) {
-				posts.push(post);
+			final post = row(value, [query.postType]);
+			// A `pre_get_posts` action can change the status.
+			if (post != null && asked.contains(post.status)) {
+				posts.push(record(post, meta));
 			}
 		}
 		return posts;
@@ -115,9 +117,10 @@ final class PhpTypedReads {
 
 	static function corePosts(fields:NativeAssocArray<NativeValue>, query:ReadQuery):Array<Post> {
 		final posts:Array<Post> = [];
+		final asked = statuses(query);
 		for (value in values(fields)) {
 			final post = PhpPosts.read(value);
-			if (post != null && post.type.toString() == query.postType) {
+			if (post != null && post.type.toString() == query.postType && asked.contains(post.status)) {
 				posts.push(post);
 			}
 		}
@@ -437,30 +440,47 @@ final class PhpTypedReads {
 	/*
 		The properties of the WP_Query of a list for the current user, after it ran.
 
-		WP_Query has one `perm` for all statuses, so for several of them this adds the condition that `perm` makes for one:
-		of a status whose posts by others the user may not read, only the user's own. `statuses` are those of `readableStatuses`.
+		WP_Query has one `perm` for all statuses, so for several of them this adds a condition: a status whose posts the user
+		may read from everybody, or the user's own posts of another one that the list asks for. It names every status, so that
+		a `pre_get_posts` action that asks for more adds nothing to the total. Such an action can also suppress the filters.
+		Then the condition was not asked, the result can count posts that the user may not read, and this gives no property:
+		no posts, and the total 0. `statuses` are those of `readableStatuses`.
 	 */
 	static function fetchReadable(query:ReadQuery, statuses:Array<PostStatus>, withTotal:Bool, counting:Bool):NativeAssocArray<NativeValue> {
 		final args = args(query, statuses, withTotal, counting);
-		final own = statuses.length < 2 ? [] : [
-			for (status in statuses)
-				if (status != Publish
-					&& !typeAllows(query.postType, status == Private ? "read_private_posts" : "edit_others_posts")) status.toString()
-		];
-		if (own.length == 0) {
+		if (statuses.length < 2) {
 			return fetch(args);
 		}
-		final found = new WpQuery(new NativeAssocArray<QueryArg>());
+		final open:Array<String> = [];
+		final own:Array<String> = [];
+		for (status in statuses) {
+			final everybody = status == Publish
+				|| typeAllows(query.postType, status == Private ? "read_private_posts" : "edit_others_posts");
+			(everybody ? open : own).push(status.toString());
+		}
 		final global:NativeValue = SuperGlobal.GLOBALS["wpdb"];
 		final database = Std.downcast(global, WpDatabase);
 		final table = database == null ? "" : PhpPosts.text(database.posts);
-		final condition = ' AND ($table.post_author = ${Native.get_current_user_id()} OR $table.post_status NOT IN (\'${own.join("\', \'")}\'))';
+		final among = (names:Array<String>) -> '$table.post_status IN (\'${names.join("', '")}\')';
+		final allowed = open.length == 0 ? [] : [among(open)];
+		if (own.length > 0) {
+			allowed.push('($table.post_author = ${Native.get_current_user_id()} AND ${among(own)})');
+		}
+		final condition = ' AND (${allowed.join(" OR ")})';
+		final found = new WpQuery(new NativeAssocArray<QueryArg>());
+		var added = false;
 		// Another query can run inside this one, such as that of a `pre_get_posts` action.
-		final limit = (where:NativeValue, asked:NativeValue) -> asked == found ? Native.filteredText(PhpPosts.text(where) + condition) : where;
+		final limit = (where:NativeValue, asked:NativeValue) -> {
+			if (asked != found) {
+				return where;
+			}
+			added = true;
+			return Native.filteredText(PhpPosts.text(where) + condition);
+		};
 		Native.addWhereFilter("posts_where", limit, php.Const.PHP_INT_MAX, 2);
 		found.query(args);
 		Native.removeWhereFilter("posts_where", limit, php.Const.PHP_INT_MAX);
-		return Native.queryFields(found);
+		return added ? Native.queryFields(found) : new NativeAssocArray<NativeValue>();
 	}
 
 	/* Whether the current user has the capability that the post type names for `act`. */

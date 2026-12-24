@@ -168,7 +168,9 @@ final class Posts {
 		as for `find`, so a page can have fewer posts than `perPage` and not be
 		the last one. Of a status other than
 		`Publish`, the database finds only the
-		posts the user may read.
+		posts the user may read. For several statuses this needs the SQL
+		filters: when a `pre_get_posts` action suppresses them, the list is
+		empty and its total 0.
 
 		Before `init`, and for a visitor's list of another status than
 		`Publish`, the result is empty without a query; the CLI README says
@@ -189,8 +191,9 @@ final class Posts {
 		the same permission. It runs one query, so no post is missed or
 		doubled when somebody saves one meanwhile.
 
-		There is no upper limit, and no post is left out without a word: the
-		memory of the request must hold every post with its content. So use it
+		There is no upper limit: the memory of the request must hold every post
+		with its content. A `pre_get_posts` action that sets a page size does
+		not cut the list; one that turns off `nopaging` does. So use it
 		for lists whose size you know, such as pages, children or the choices of a
 		field, and `list` with a `page` for posts that keep coming.
 	**/

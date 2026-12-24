@@ -7439,7 +7439,7 @@ final related = Posts.list(Recipe, {ids: [for (id in recipe.meta.related.split("
 The second line in PHP:
 
 ```php
-$ids = array_filter( array_map( 'absint', explode( ',', get_post_meta( $recipe->ID, 'related', true ) ) ) );
+$ids = wp_parse_id_list( get_post_meta( $recipe->ID, 'related', true ) );
 // Without this test, an empty list gives the newest recipes: WP_Query takes an empty post__in for no filter.
 $related = ! $ids ? array() : get_posts( array(
     'post_type'      => 'recipe',
@@ -7452,7 +7452,7 @@ $related = ! $ids ? array() : get_posts( array(
 - `ids` gives the posts in the order of the IDs, each once, or in the order of `orderBy`. An `order` without `orderBy` is a compile error
   (`WPHX7930`). Without `perPage` and `page` it gives all of them.
 - An empty list of `ids` gives no posts, and an empty `exclude` leaves none out. An ID below 1 is no post, so
-  `Std.parseInt(id) ?? 0` drops a text that is no number.
+  `Std.parseInt(id) ?? 0` drops a text that is no number. The `?? 0` is needed, because `Std.parseInt` gives null for such a text.
 - The other rules stay: an ID of another type, of a post in the trash, of another status than `status`, or of a post that
   the user may not read is left out. So the list can be shorter than `ids`.
 - WordPress ignores `post__not_in` beside `post__in`. Here `ids` and `exclude` work together.
@@ -7464,8 +7464,10 @@ post that matches, with one query for the posts:
 final pages = Posts.listAll(Page, {orderBy: MenuOrder, order: Asc});
 ```
 
-It has no limit and never cuts the list: a `pre_get_posts` action that sets a page size does not change it. Only the memory
+It has no limit of its own. Only the memory
 and the time of the request bound it, because the array holds every post. PHP stops the request with an error when they run out.
+It passes `nopaging => true`, so a `pre_get_posts` action that sets a page size does not cut the list. An action can still
+change the query in another way, such as `nopaging => false` or a condition of its own, as it can for every `WP_Query`.
 So use it for lists that you know to be small, such as the
 pages of a site or the children of a page. For a list that grows with the site, show pages with `listWithTotal`.
 `perPage` or `page` in it is a compile error (`WPHX7929`).
@@ -7474,7 +7476,9 @@ pages of a site or the children of a page. For a list that grows with the site, 
 `Array<PostStatus>`. An empty list gives no posts. The rule for each status stays: `Posts.list(Task, {status: [Publish, Draft]})`
 gives a visitor the published tasks, an author these and their own drafts, and an editor everything, and `total` counts the
 same posts. WP_Query cannot do this: its `perm` is one rule for all the statuses, so `readable` lists, and counts, the drafts of others. The
-read adds a condition to its own query, with the filter `posts_where`: the user's own posts, or a status that the user may read from everybody.
+read adds a condition to its own query, with the filter `posts_where`: a status that the user may read from everybody, or the user's own posts of
+the other ones. If a `pre_get_posts` action of another plugin sets `suppress_filters`, WordPress does not ask this condition. The list is then empty and its total 0,
+for an administrator too, because the query could count posts that the user may not read. A list of one status does not need the condition.
 
 What WordPress may return, and what plugin code gets:
 

@@ -107,7 +107,7 @@ $GLOBALS['wordpresshx_queries'] = array(
             new WP_Post(16, 'post', 'trash', 'trashed', 't'),
             new WP_Post(18, 'wphx_book', 'publish', 'book', 'b'),
             new WP_Post(19, null, 'publish', 'no type', 'n'),
-            // A draft the user may not read, and a private post they may.
+            // A draft the user may not read, and a private post they may, for which this list of published posts did not ask.
             new WP_Post(17, 'post', 'draft', 'secret', 'd'),
             new WP_Post(9, 'post', 'private', 'mine', 'm'),
             // Items that are not WP_Post objects.
@@ -150,7 +150,7 @@ $GLOBALS['wordpresshx_queries'] = array(
     // The lists without a total: a task, and a page past the end, which is not counted.
     array(array(new WP_Post(59, 'api_test_task', 'publish', 'Fifty-nine', 'fifty-nine')), 0),
     array(array(), 0),
-    // list post: a post, a page, and a private post the user may read.
+    // list post: a post, a page, and a private post the user may read, in a list of published posts.
     array(
         array(
             new WP_Post(3, 'post', 'publish', 'Three', 'three'),
@@ -207,6 +207,14 @@ $GLOBALS['wordpresshx_queries'] = array(
     array(array(), 0),
     array(array(), 4),
     array(array(wordpresshx_part(307), new WP_Post(17, 'api_test_task', 'pending', 'waiting', 'w')), 0),
+    // - Queries whose filters another plugin suppressed: one with posts, and one past the last page with its count.
+    array(array(wordpresshx_part(301), wordpresshx_part(307)), 9, array('posts_per_page' => 10, 'suppress_filters' => true)),
+    array(array(), 0, array('posts_per_page' => 10, 'suppress_filters' => true)),
+    array(array(wordpresshx_part(301)), 9, array('posts_per_page' => 1, 'suppress_filters' => true)),
+    // - Queries whose status another plugin changed: 301 is published, 307 a draft, 13 a published page.
+    array(array(wordpresshx_part(301), wordpresshx_part(307)), 0),
+    array(array(wordpresshx_part(301), wordpresshx_part(307)), 0),
+    array(array(new WP_Post(13, 'page', 'publish', 'Shown', 's')), 0),
 );
 
 /** The database; a site can have any prefix. */
@@ -301,15 +309,17 @@ final class WP_Query
     public function query($args)
     {
         wordpresshx_record('WP_Query', array($args));
+        $answer = array_shift($GLOBALS['wordpresshx_queries']);
+        // A pre_get_posts action can change what was asked.
+        $asked = $answer[2] ?? $args;
         // The conditions as the filters of a query that suppresses none leave them, and those of a query inside it.
-        foreach ($GLOBALS['wordpresshx_filters']['posts_where'] ?? array() as $filter) {
+        foreach (empty($asked['suppress_filters']) ? $GLOBALS['wordpresshx_filters']['posts_where'] ?? array() : array() as $filter) {
             $inner = new WP_Query(array());
             wordpresshx_record('posts_where', array($filter(' AND 1=1', $this), $filter(' AND 2=2', $inner)));
         }
-        $answer = array_shift($GLOBALS['wordpresshx_queries']);
         $this->posts = $answer[0];
         $this->found_posts = $answer[1];
-        $this->query_vars = $answer[2] ?? $args;
+        $this->query_vars = $asked;
         return $this->posts;
     }
 }

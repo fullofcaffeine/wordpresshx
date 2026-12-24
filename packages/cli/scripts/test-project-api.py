@@ -6086,6 +6086,30 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         "`Posts.listAllWithoutPermissionCheck(Task, {status: Draft})`.",
         "return Posts.listAllWithoutPermissionCheck(Task, {status: [Draft, Pending]}).length == 0;",
     ),
+    "the name that get_posts gives to IDs": (
+        "return Posts.list(Task, {include: [7, 3]}).length == 0;",
+        "[7, 3]",
+        "WPHX7007: `Posts.list` has no option `include`. Fix: Rename `include` to `ids`, or remove it.",
+        "return Posts.list(Task, {ids: [7, 3]}).length == 0;",
+    ),
+    "the name that WP_Query gives to IDs": (
+        "return Posts.listAll(Task, {post__in: [7, 3]}).length == 0;",
+        "[7, 3]",
+        "WPHX7007: `Posts.listAll` has no option `post__in`. Fix: Rename `post__in` to `ids`, or remove it.",
+        "return Posts.listAll(Task, {ids: [7, 3]}).length == 0;",
+    ),
+    "the name that WP_Query gives to posts left out": (
+        "return Posts.list(Task, {post__not_in: [task.id]}).length == 0;",
+        "[task.id]",
+        "WPHX7007: `Posts.list` has no option `post__not_in`. Fix: Rename `post__not_in` to `exclude`, or remove it.",
+        "return Posts.list(Task, {exclude: [task.id]}).length == 0;",
+    ),
+    "the name that WP_Query gives to a page's size": (
+        "return Posts.list(Task, {posts_per_page: 5}).length == 0;",
+        "5",
+        "WPHX7007: `Posts.list` has no option `posts_per_page`. Fix: Rename `posts_per_page` to `perPage`, or remove it.",
+        "return Posts.list(Task, {perPage: 5}).length == 0;",
+    ),
     "a misspelt status in a list": (
         "return Posts.list(Task, {status: [Draft, Pendng]}).length == 0;",
         "Pendng",

@@ -172,7 +172,7 @@ MARKUP_CASES: dict[str, tuple[int, str]] = {
 # - name is the stored text; the tagline stand-in returns the int 42, read
 #   as "".
 EXPECTED_OUTPUT = [
-    'posts typed: [3|post|publish|Lemon <b>pancakes</b> & "syrup"|lemon||, 2147483647|post|publish|largest|l|https://example.test/?p=2147483647|, 5|post|publish|||https://example.test/?p=5|, 22|post|publish||y|https://example.test/?p=22|, 9|post|private|mine|m|https://example.test/?p=9|]',
+    'posts typed: [3|post|publish|Lemon <b>pancakes</b> & "syrup"|lemon||, 2147483647|post|publish|largest|l|https://example.test/?p=2147483647|, 5|post|publish|||https://example.test/?p=5|, 22|post|publish||y|https://example.test/?p=22|]',
     "pages draft over the limit: [30|page|draft|page draft|pd|https://example.test/?p=30|]",
     "posts private: [9|post|private|mine|m|https://example.test/?p=9|]",
     "find post 7: 7|post|publish|Seven|seven|https://example.test/?p=7|",
@@ -230,8 +230,8 @@ EXPECTED_OUTPUT = [
     "list note: 0 0/0",
     "list label: [] 0/0",
     "list visitor pending: [] 0/0",
-    # - list post: the page 6 is of another type; the private 9 is readable; 3 posts are 2 pages of 2.
-    "list post: [3|post, 9|post] 3/2",
+    # - list post: the page 6 is of another type; the private 9 is readable, but the list is of published posts; 3 posts are 2 pages of 2.
+    "list post: [3|post] 3/2",
     "find post 7: Seven",
     "find page 7: null",
     # - terms 50: the plain object is not a WP_Term, '7' is not an int id, an array name reads as "" and
@@ -371,6 +371,13 @@ EXPECTED_OUTPUT = [
     "three statuses, past the end:  4/1",
     # - 17 is pending, and the user may not read it.
     "all of two statuses: 307",
+    # - The stand-in counts 9, which must not be told.
+    "filters suppressed:  0/0",
+    "filters suppressed, past the end:  0/0",
+    # - The published 301 is not what the list asked for.
+    "another status: 307",
+    "another status than several: 307",
+    "a page of another status: ",
 ]
 
 
@@ -838,9 +845,16 @@ READ_PRIVATE = ["current_user_can", ["read_private_tasks"]]
 PAST_THREE = {"post_status": ["publish", "draft", "private"], "paged": 9}
 
 
-def only_own(statuses: str) -> list[object]:
-    """The filter of the conditions: of these statuses only the user's posts, and nothing for a query inside this one."""
-    return ["posts_where", [f" AND 1=1 AND (site_posts.post_author = 7 OR site_posts.post_status NOT IN ({statuses}))", " AND 2=2"]]
+def condition(sql: str) -> list[object]:
+    """The filter of the conditions adds this one, and nothing for a query inside this one."""
+    return ["posts_where", [f" AND 1=1 AND ({sql})", " AND 2=2"]]
+
+
+PAST_CONDITION = condition(
+    "site_posts.post_status IN ('publish', 'draft') OR (site_posts.post_author = 7 AND site_posts.post_status IN ('private'))"
+)
+OPEN_CONDITION = condition("(site_posts.post_author = 7 AND site_posts.post_status IN ('draft', 'pending'))")
+COUNTING = {"posts_per_page": 1, "paged": None, "fields": "ids", "update_post_meta_cache": False, "update_post_term_cache": False}
 
 
 # The calls of apitest.Lists, in order, after those of apitest.Parts.
@@ -879,11 +893,12 @@ EXPECTED_LIST_CALLS = [
     unchecked(**ALL, post_status=["draft", "publish"]),
     *RECORD[301],
     *RECORD[307],
-    # A user who may edit the drafts of others needs no condition.
+    # A user who may edit the drafts of others gets the posts of both statuses from everybody, and of no other status.
     TASK_TYPE,
     USER,
     EDIT_OTHERS,
     task_query(no_found_rows=True, post_status=["draft", "publish"]),
+    condition("site_posts.post_status IN ('draft', 'publish')"),
     ["current_user_can", ["read_post", 307]],
     *RECORD[307],
     *RECORD[301],
@@ -903,12 +918,12 @@ EXPECTED_LIST_CALLS = [
     READ_PRIVATE,
     USER,
     task_query(**PAST_THREE),
-    only_own("'private'"),
+    PAST_CONDITION,
     EDIT_OTHERS,
     READ_PRIVATE,
     USER,
-    task_query(**{**PAST_THREE, "posts_per_page": 1, "paged": None, "fields": "ids", "update_post_meta_cache": False, "update_post_term_cache": False}),
-    only_own("'private'"),
+    task_query(**{**PAST_THREE, **COUNTING}),
+    PAST_CONDITION,
     TASK_TYPE,
     USER,
     USER,
@@ -916,10 +931,44 @@ EXPECTED_LIST_CALLS = [
     EDIT_OTHERS,
     USER,
     task_query(**ALL, no_found_rows=True, post_status=["draft", "pending"]),
-    only_own("'draft', 'pending'"),
+    OPEN_CONDITION,
     ["current_user_can", ["read_post", 307]],
     *RECORD[307],
     ["current_user_can", ["read_post", 17]],
+    # Suppressed filters: the condition is not asked, and nothing is read of the posts.
+    TASK_TYPE,
+    USER,
+    EDIT_OTHERS,
+    USER,
+    task_query(post_status=["publish", "draft"]),
+    TASK_TYPE,
+    USER,
+    EDIT_OTHERS,
+    USER,
+    task_query(post_status=["publish", "draft"], paged=9),
+    EDIT_OTHERS,
+    USER,
+    task_query(post_status=["publish", "draft"], **COUNTING),
+    # A post of another status than the list asked for is not read either.
+    TASK_TYPE,
+    USER,
+    task_query(no_found_rows=True, post_status="draft", perm="editable"),
+    ["current_user_can", ["read_post", 307]],
+    *RECORD[307],
+    TASK_TYPE,
+    USER,
+    USER,
+    EDIT_OTHERS,
+    EDIT_OTHERS,
+    USER,
+    task_query(no_found_rows=True, post_status=["draft", "pending"]),
+    OPEN_CONDITION,
+    ["current_user_can", ["read_post", 307]],
+    *RECORD[307],
+    ["post_type_exists", ["page"]],
+    USER,
+    task_query(post_type="page", no_found_rows=True, post_status="draft", perm="editable"),
+    ["get_permalink", [13]],
 ]
 
 # The WordPress calls, in order. current_user_can runs only for a post whose

@@ -53,6 +53,15 @@ final class Lists {
 		count("three statuses, past the end", Posts.listWithTotal(Task, {status: [Publish, Draft, Private], page: 9}));
 		Harness.wordpresshx_as(7, "read_post:307");
 		show("all of two statuses", Posts.listAll(Task, {status: OPEN}));
+
+		// Without the condition of its own query, a list of several statuses could count the posts of others.
+		count("filters suppressed", Posts.listWithTotal(Task, {status: [Publish, Draft]}));
+		count("filters suppressed, past the end", Posts.listWithTotal(Task, {status: [Publish, Draft], page: 9}));
+
+		// A post of a status that the list did not ask for, although the user may read it.
+		show("another status", Posts.list(Task, {status: Draft}));
+		show("another status than several", Posts.list(Task, {status: OPEN}));
+		show("a page of another status", Posts.list(Page, {status: Draft}));
 	}
 
 	static function show(label:String, found:Array<{final id:Int;}>):Void {

@@ -26,7 +26,7 @@ typedef PostListOptions = {
 	/** What the posts are sorted by; when left out, the order of `ids`, or `PostOrderBy.Date` without `ids`. */
 	final ?orderBy:PostOrderBy;
 
-	/** The direction; `SortOrder.Desc` when left out, as in WordPress. */
+	/** The direction; `SortOrder.Desc` when left out, as in WordPress. It has no effect on `ids` whose `orderBy` is null: they keep their order. */
 	final ?order:SortOrder;
 
 	/**

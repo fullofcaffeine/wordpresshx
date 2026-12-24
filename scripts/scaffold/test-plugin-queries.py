@@ -668,11 +668,17 @@ add_filter( 'rest_post_dispatch', static function ( $response, $server, $request
 \t}
 \treturn $response;
 }, 10, 3 );
-// Another plugin that shows few posts on each page, for a request that asks for it.
-if ( isset( $_GET['small_pages'] ) ) {
-\tadd_action( 'pre_get_posts', static function ( $query ) {
-\t\t$query->set( 'posts_per_page', 3 );
-\t} );
+// Another plugin, for a request that asks for it, that shows few posts on each page, asks for every status, or suppresses the SQL filters.
+foreach ( array(
+\t'small_pages' => array( 'posts_per_page', 3 ),
+\t'every_status' => array( 'post_status', array( 'publish', 'future', 'draft', 'pending', 'private' ) ),
+\t'no_filters' => array( 'suppress_filters', true ),
+) as $asked => $change ) {
+\tif ( isset( $_GET[ $asked ] ) ) {
+\t\tadd_action( 'pre_get_posts', static function ( $query ) use ( $change ) {
+\t\t\t$query->set( $change[0], $change[1] );
+\t\t} );
+\t}
 }
 """
 
@@ -1152,6 +1158,17 @@ def check_chosen(site, rest: Rest, seed: dict[str, object]) -> dict[str, int]:
     same("/mixed", "wordpresshx_author", {"per_page": "2", "page": "9"}, found(total=7, pages=4))
     same("/mixed", "wordpresshx_other", {}, found(lambda_, "Eta private", "Mu draft", *older, total=8, pages=1))
     same("/mixed", "wordpresshx_editor", {}, found(*everybody, total=10, pages=1))
+    # Another plugin asks for the pending and scheduled posts too: neither the posts nor the total have more.
+    same("/mixed", "wordpresshx_author", {"every_status": "1"}, found(*own, total=7, pages=1))
+    same("/mixed", "wordpresshx_other", {"every_status": "1"}, found(lambda_, "Eta private", "Mu draft", *older, total=8, pages=1))
+    same("/mixed", "wordpresshx_editor", {"every_status": "1"}, found(*everybody, total=10, pages=1))
+    # A list of one status has only this status, although an editor may read all of them.
+    four = {"ids": text("Lambda secret", "Epsilon", "Delta", "Gamma"), "every_status": "1"}
+    same("/others", "wordpresshx_editor", four, {"titles": ["beta", "Alpha"]})
+    # Another plugin suppresses the filters, and with them the condition for several statuses: no post, and no count of hidden ones.
+    same("/mixed", "wordpresshx_author", {"no_filters": "1"}, nothing)
+    same("/mixed", "wordpresshx_author", {"no_filters": "1", "per_page": "2", "page": "9"}, nothing)
+    same("/mixed", "visitor", {"no_filters": "1"}, found(*PUBLISHED, total=6, pages=1))
     # Core's own REST API gives an editor the same ten.
     status, core, _headers = rest.core("/wp/v2/task_board_task", "wordpresshx_editor", {"status": "publish,draft,private", "context": "edit"})
     require(status == 200 and sorted(task["title"]["raw"] for task in core) == sorted(everybody), f"core REST of three statuses: {status} {core!r}")

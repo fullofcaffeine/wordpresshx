@@ -56,7 +56,9 @@ All notable project changes will be recorded here once versioning policy is acce
 - `Posts.listAll(Page, {orderBy: MenuOrder})` gives every post that matches, not a page of them, and
   `Posts.listAllWithoutPermissionCheck` does the same without a permission check.
 - `status` of a list can be several: `{status: [Draft, Pending]}`. The posts and the total hold only what the current user
-  may read.
+  may read. When another plugin suppresses the SQL filters of the query, which this needs, the list is empty.
+- A list leaves out a post whose status it did not ask for, when a `pre_get_posts` action of another plugin asked for more.
+- `include`, `post__in` and other argument names of `WP_Query` in `Posts.list` give a compile error that names the right option.
 - A loader's record can hold a link, a `ValidatedUrl`, which markup takes in `href` and
   `src`: write `link: post.link`. The generated PHP checks each link when the block renders. A
   `javascript:` URL, `//host` or any other text that the rule for links refuses becomes an empty link, and
