@@ -28,7 +28,7 @@ private typedef Typed = {
 
 	Haxe 4.3.7 runs that check for an editor's diagnostics request too, but it
 	adds the errors to the list of a compile, which that answer does not hold,
-	so the editor showed none. `Context.reportError` adds an error to the
+	so the editor showed none. An error that a macro reports is in the
 	answer. Haxe gives the errors to a macro in place of its own list, so none
 	is shown twice.
 
@@ -69,7 +69,7 @@ final class EditorNullErrors {
 				final key = Std.string(Context.getPosInfos(error.pos)) + fix;
 				if (!shown.exists(key) && !isInBrokenCode(error.pos, owners, broken)) {
 					shown[key] = true;
-					Context.reportError(error.msg + " Fix: " + fix, error.pos);
+					PluginError.reportFromHaxe(error.msg, fix, error.pos);
 				}
 			}
 		});
