@@ -141,11 +141,19 @@ Node to read it. test/project-api/codec/PlanRoundTrip.hx reads each
 hand-written plan and each plan the macro wrote, and writes it again; on both
 targets the result must be the macro's exact bytes.
 
+Some checks compare declarations in several modules: one name declared by two
+hook fields, and a read of a class that `postTypes` does not list. Their
+macros collect the facts of one compile, so on the compile server of wphx dev
+they need every project module typed again (WordPress.retypeProjectSources).
+WARM_STEPS edits a small plugin whose other modules stay as they are; after
+each edit the server and a compile without one must both give the
+hand-written result.
+
 The test has two parts, which CI runs in two lanes to keep each well inside
 its timeout. `test-project-api.py hooks` runs the hook, REST route, settings,
 notice, lifecycle and admin URL checks, the error codes and the twelve plugin
 plans; `test-project-api.py content` runs the block, editor, markup, theme,
-template, post type, read and translation checks. A negative case belongs to
+template, post type, read, translation and compile server checks. A negative case belongs to
 `content` when its name starts with one of CONTENT_CASES. With no argument,
 both parts run.
 """
@@ -155,11 +163,15 @@ from __future__ import annotations
 import html
 import importlib.util
 import json
+import os
 import re
 import shutil
+import signal
+import socket
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parents[1]
@@ -6447,6 +6459,146 @@ def check_sidebar_hint(scratch: Path) -> None:
             raise SystemExit(f"sidebar hint warning differs:\n  actual:   {covered} {match['message']}\n  expected: {token} {message}")
 
 
+# A plugin of small modules, written to a scratch folder: `Sender` and `Labels` can declare one hook name,
+# and `Reader` reads a post type that `Site` declares.
+WARM_SITE = """package warm;
+
+import wordpresshx.WordPress;
+
+final class Site {{
+\tpublic static final plugin = WordPress.plugin({{postTypes: [{post_types}]}});
+
+\tstatic function main():Void {{
+\t\t{calls}
+\t}}
+}}
+"""
+WARM_SENDER = """package warm;
+
+import wordpresshx.WordPress;
+
+final class Sender {{
+\tpublic static final sent:ActionHook<(id:Int) -> Void> = Hook.declareAction("{name}");
+
+\tpublic static function run():Void {{
+\t\tsent.fire({id});
+\t}}
+}}
+"""
+WARM_LABELS = """package warm;
+
+import wordpresshx.WordPress;
+
+final class Labels {{
+\tpublic static final label:FilterHook<(text:String) -> String> = Hook.declareFilter("{name}");
+
+\tpublic static function run():String {{
+\t\treturn label.apply("New");
+\t}}
+}}
+"""
+WARM_TASK = """package warm;
+
+import wordpresshx.WordPress;
+
+@:structInit
+final class Task {
+\t@:label("Due") public final due:String = "";
+}
+"""
+WARM_READER = """package warm;
+
+import wordpresshx.api.Posts;
+
+final class Reader {
+\tpublic static function run():Bool {
+\t\treturn Posts.find(Task, 1) != null;
+\t}
+}
+"""
+WARM_TWICE = (
+    "src/warm/Labels.hx:9: characters 10-15 : WPHX7110: `hook_tracer_sent` is declared twice, by `warm.Sender.sent` and "
+    "`warm.Labels.label`; one hook has one contract. Fix: Use `warm.Sender.sent` instead of `warm.Labels.label`."
+)
+WARM_UNDECLARED = (
+    "src/warm/Reader.hx:7: characters 21-25 : WPHX7980: `Posts.find` post type `Task` names the class `warm.Task`, which "
+    "`postTypes` of `WordPress.plugin` does not declare as a post type. Fix: Add `PostTypes.of(Task)` to `postTypes`, or "
+    "name `Post` or `Page`."
+)
+
+
+def warm_site(calls: str, post_types: str = "PostTypes.of(Task)") -> str:
+    return WARM_SITE.format(calls=calls, post_types=post_types)
+
+
+# (the edit, the files it writes, or None for one it deletes, and the error of the result, or "")
+WARM_STEPS: list[tuple[str, dict[str, str | None], str]] = [
+    (
+        "one declaration",
+        {
+            "Site": warm_site("Sender.run();"),
+            "Sender": WARM_SENDER.format(name="hook_tracer_sent", id=1),
+            "Task": WARM_TASK,
+            "Reader": WARM_READER,
+        },
+        "",
+    ),
+    (
+        "a second declaration, in a new module",
+        {"Site": warm_site("Sender.run(); Labels.run();"), "Labels": WARM_LABELS.format(name="hook_tracer_sent")},
+        WARM_TWICE,
+    ),
+    ("the first module edited", {"Sender": WARM_SENDER.format(name="hook_tracer_sent", id=2)}, WARM_TWICE),
+    ("the second declaration renamed", {"Labels": WARM_LABELS.format(name="hook_tracer_label")}, ""),
+    ("the second named as the first again", {"Labels": WARM_LABELS.format(name="hook_tracer_sent")}, WARM_TWICE),
+    ("the second module deleted", {"Site": warm_site("Sender.run(); Reader.run();"), "Labels": None}, ""),
+    ("the post type of a read no longer declared", {"Site": warm_site("Sender.run(); Reader.run();", "")}, WARM_UNDECLARED),
+    ("the post type declared again", {"Site": warm_site("Sender.run(); Reader.run();")}, ""),
+]
+
+
+def check_warm_declarations(scratch: Path) -> None:
+    """After each edit of WARM_STEPS, one compile server and a compile without it give the same hand-written result."""
+    project = scratch / "warm"
+    source = project / "src/warm"
+    source.mkdir(parents=True)
+    # What makes wphx's typing compile the same on a server as without one (PluginMacroRuntime.compilerArguments).
+    arguments = ["-cp", str(API), "-cp", "src", "warm.Site", "-D", "wordpress-hx-project-id=hook-tracer",
+                 "-D", "wordpress-hx-profile=wp70-release", "-D", "wordpress-hx-source-roots=src",
+                 "-D", f"wordpress-hx-plan-output={scratch / 'warm-plan.json'}",
+                 "--macro", "wordpresshx.WordPress.retypeProjectSources()", "--no-output"]  # fmt: skip
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = str(probe.getsockname()[1])
+    # The Lix shim runs the server as its child, so the server gets a process group of its own, which is stopped as one.
+    server = subprocess.Popen(
+        ["haxe", "--wait", port], cwd=project, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True
+    )
+    try:
+        for _ in range(300):
+            # The shim prints a failure to connect as text and still exits with 0.
+            answer = subprocess.run(["haxe", "--connect", port, "-version"], cwd=project, text=True, capture_output=True, check=False)
+            if (answer.stdout + answer.stderr).strip() == "4.3.7":
+                break
+            time.sleep(0.1)
+        else:
+            raise SystemExit("the Haxe compile server did not answer")
+        for name, files, expected in WARM_STEPS:
+            for module, text in files.items():
+                path = source / f"{module}.hx"
+                path.unlink() if text is None else path.write_text(text, encoding="utf-8")
+            for how, connect in (("on the compile server", ["--connect", port]), ("without a server", [])):
+                result = subprocess.run(["haxe", *connect, *arguments], cwd=project, text=True, capture_output=True, check=False)
+                printed = (result.stdout + result.stderr).strip()
+                if printed != expected or (result.returncode == 0) != (expected == ""):
+                    raise SystemExit(
+                        f"{name}, {how}: exit {result.returncode}\n  actual:   {printed or 'no error'}\n  expected: {expected or 'no error'}"
+                    )
+    finally:
+        os.killpg(server.pid, signal.SIGTERM)
+        server.wait(timeout=30)
+
+
 def check_contract_table() -> None:
     result = subprocess.run(
         ["haxe", "-cp", str(API), "-cp", "src", "-main", "contracts.PrintContracts", "--interp"],
@@ -10244,8 +10396,10 @@ def check_content(scratch: Path) -> str:
     updates = check_updates(scratch)
     check_sidebar_hint(scratch)
     check_stub_scan(scratch)
+    check_warm_declarations(scratch)
     return (
         "loader and post type adapter shapes, two theme plans, "
+        f"{len(WARM_STEPS)} edits checked alike on a compile server and without one, "
         f"{len(STUB_SCAN_CASES) + len(STUB_ORDER_CASES)} stub scan cases, "
         f"{updates} mistakes in a write of a post, each with a fix that compiles, "
         f"positioned warnings of a sidebar post type in quotes: {len(SIDEBAR_HINT_WARNINGS)}, "
