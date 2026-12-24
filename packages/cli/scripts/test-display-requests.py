@@ -343,6 +343,11 @@ UNFINISHED = (
         {(11, "5", "Int should be String\nFor function argument 'title'")},
     ),
     ("an unknown method", 'return "";', "title = Titles.brackets();", {(12, "brackets", "Missing field")}),
+    ("a class that is not written yet", 'return "";', "throw new Missing();", {(12, "Missing", "Unknown identifier")}),
+    ("a value of a class that is not written yet", 'return "";', "title = new Missing();", {(12, "Missing", "Unknown identifier")}),
+    ("a value of that class in a type check", 'return "";', "title = (new Missing() : String);", {(12, "Missing", "Unknown identifier")}),
+    ("a wrong new value", 'return "";', "title = new String(1);", {(12, "1", "Int should be String\nFor function argument 'string'")}),
+    ("a wrong argument of a new exception", 'return "";', "throw new haxe.Exception(1);", {(12, "1", "Int should be String\nFor function argument 'message'")}),
     (
         "a macro's error",
         "return title.toUpperCase();\n\t}\n\n\tpublic static function dated",
@@ -713,6 +718,16 @@ class Requests:
             self.errors(
                 compile, prefix + f"diagnostics: {name} in a function that tests for null", NOTES.replace(text, unfinished), NOTES_ERRORS | errors
             )
+        # Haxe counts places in the characters of a String, not in bytes. A byte order mark is one character.
+        accents = NOTES.replace('return "";', 'return "ñandú — 🦤";').replace("\tpublic static", "\t/** Até já, 日本 🦤 */\n\tpublic static", 1)
+        self.errors(
+            compile,
+            prefix + "diagnostics: values that can be null after accents and emoji",
+            accents,
+            {(line if line < 5 else line + 1, text, message) for line, text, message in NOTES_ERRORS if line != 23}
+            | {(24, "<lines 24-26>", message) for line, _, message in NOTES_ERRORS if line == 23},
+        )
+        self.errors(compile, prefix + "diagnostics: values that can be null after a byte order mark", "\ufeff" + NOTES, NOTES_ERRORS)
         handled = "package display.probe;\n\nfinal class Notes {\n\tpublic static function dated(day:Null<String>):String {\n\t\treturn day ?? \"\";\n\t}\n}\n"
         self.errors(compile, prefix + "diagnostics: no value that can be null is left", handled, set())
         compile.file.unlink()
@@ -892,6 +907,12 @@ def check_nulls(requests: Requests, scratch: Path) -> None:
         editor_entry.SOURCE / VIEWS_PATH,
     )
     requests.errors(view, "editor compile: diagnostics: a prop that can be null", VIEWS, VIEWS_ERRORS)
+    requests.errors(
+        view,
+        "editor compile: diagnostics: a prop that can be null after accents and emoji",
+        VIEWS.replace("final class", "/** Até já, 日本 🦤 */ final class"),
+        VIEWS_ERRORS,
+    )
     requests.errors(
         view,
         "editor compile: diagnostics: an unknown name in a view that tests for null",

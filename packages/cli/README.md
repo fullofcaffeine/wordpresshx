@@ -1342,7 +1342,8 @@ What works, checked with the requests that the extension sends:
   with its fix. When a function has another error, it shows no null until that error is
   gone: Haxe leaves the code with the error out, such as a test for null, and would then find a null
   in correct code. The extension asks for these when a file is opened
-  or saved, not while you type;
+  or saved, not while you type. The editor can miss a null that `wphx check` reports, such as in a function that calls a
+  macro of your own as a statement;
 - in the markup package, through `markup.hxml`: hover outside HXX markup,
   and a mistake inside it, such as a field that the attributes class does
   not have, shown as Haxe's error at the field.

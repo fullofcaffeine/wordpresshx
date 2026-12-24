@@ -16,7 +16,7 @@ private typedef NullError = {
 	final pos:Position;
 }
 
-/** The place of an expression that Haxe typed, in bytes, and whether it is `null`. */
+/** The place of an expression that Haxe typed, in characters from the start of the file, and whether it is `null`. */
 private typedef Typed = {
 	final min:Int;
 	final max:Int;
@@ -37,6 +37,9 @@ private typedef Typed = {
 	such as the `return` in `if (title == null) { retrun; }`. The check then
 	finds a null in correct code after it. So a function with such an error
 	shows no null until the error is gone.
+
+	Haxe 4.3.6 and later have the function that gives a macro these errors. Without it, each diagnostics
+	request would end with `Not_found`, and nothing here could catch that.
 **/
 final class EditorNullErrors {
 	/** Show the null errors of the classes of `modules` in the answer to a diagnostics request. */
@@ -59,11 +62,12 @@ final class EditorNullErrors {
 			// Haxe gives the last error first.
 			errors.reverse();
 			final shown:Map<String, Bool> = [];
+			final broken:Map<String, Bool> = [];
 			for (error in errors) {
 				final fix = NullFix.of(StringTools.replace(error.msg, "Null safety: ", ""));
 				// Haxe finds two errors in a loop over a list that can be null, at one place and with one fix. The first says it.
 				final key = Std.string(Context.getPosInfos(error.pos)) + fix;
-				if (!shown.exists(key) && !isInBrokenCode(error.pos, owners)) {
+				if (!shown.exists(key) && !isInBrokenCode(error.pos, owners, broken)) {
 					shown[key] = true;
 					Context.reportError(error.msg + " Fix: " + fix, error.pos);
 				}
@@ -71,8 +75,21 @@ final class EditorNullErrors {
 		});
 	}
 
-	/** Whether Haxe left out or replaced a part of the function or the initial value around `position`. */
-	static function isInBrokenCode(position:Position, owners:Array<ClassType>):Bool {
+	/**
+		Whether Haxe left out or replaced a part of the function or the initial value around `position`. `known` keeps the
+		answer for each field, because a function can have many errors.
+	**/
+	static function isInBrokenCode(position:Position, owners:Array<ClassType>, known:Map<String, Bool>):Bool {
+		function isKnownBroken(field:ClassField):Bool {
+			final key = Std.string(Context.getPosInfos(field.pos)) + field.name;
+			final before = known[key];
+			if (before != null) {
+				return before;
+			}
+			final broken = isBroken(field);
+			known[key] = broken;
+			return broken;
+		}
 		for (owner in owners) {
 			// Haxe makes the constructor of a `@:structInit` class, at the place of the class.
 			final constructor = owner.constructor == null
@@ -80,7 +97,7 @@ final class EditorNullErrors {
 			for (field in owner.statics.get().concat(owner.fields.get()).concat(constructor)) {
 				if (contains(field.pos, position)) {
 					// The constructor can be what gives a variable its value.
-					return isBroken(field) || field.kind.match(FVar(_, _)) && constructor.exists(isBroken);
+					return isKnownBroken(field) || field.kind.match(FVar(_, _)) && constructor.exists(isKnownBroken);
 				}
 			}
 		}
@@ -92,7 +109,7 @@ final class EditorNullErrors {
 		because of an error there. After an error, Haxe goes on
 
 		- without the statement;
-		- with a null in place of the value of a `return`, or of a macro's call;
+		- with a null in place of the value of a `return` or `throw`, of a `new`, or of a macro's call;
 		- with a name or a field that it does not know.
 
 		The source also does not parse when the editor sent code that is not saved
@@ -117,21 +134,43 @@ final class EditorNullErrors {
 					broken = true;
 				case TField(of, FDynamic(_)) if (!Context.follow(of.t).match(TDynamic(_))):
 					broken = true;
-				case TReturn({expr: TConst(TNull), pos: at}) if (contains(at, expression.pos)):
+				case TReturn({expr: TConst(TNull), pos: at}) | TThrow({expr: TConst(TNull), pos: at}) if (contains(at, expression.pos)):
 					broken = true;
 				case _:
 			}
 			expression.iter(read);
 		}
 		read(body);
+		typed.sort((left, right) -> left.min - right.min);
 		function within(written:Expr):Array<Typed> {
 			final place = Context.getPosInfos(written.pos);
-			return typed.filter(part -> place.min <= part.min && part.max <= place.max);
+			// The first part that starts in `written`; a long function has too many parts to read them all for each statement.
+			var first = 0;
+			var end = typed.length;
+			while (first < end) {
+				final middle = (first + end) >> 1;
+				if (typed[middle].min < place.min) {
+					first = middle + 1;
+				} else {
+					end = middle;
+				}
+			}
+			final parts:Array<Typed> = [];
+			while (first < typed.length && typed[first].min <= place.max) {
+				if (typed[first].max <= place.max) {
+					parts.push(typed[first]);
+				}
+				first++;
+			}
+			return parts;
 		}
 		function compare(written:Expr):Void {
 			switch written.expr {
 				case EBlock(statements):
 					broken = broken || statements.exists(statement -> within(statement).length == 0);
+				case ENew(_, _):
+					// Haxe can give the null the place of the code around it, so nothing at all is in the `new`.
+					broken = broken || within(written).foreach(part -> part.isNull);
 				case ECall(_, _) | EMeta({name: ":markup"}, _):
 					final parts = within(written);
 					broken = broken || parts.length > 0 && parts.foreach(part -> part.isNull);
@@ -150,7 +189,8 @@ final class EditorNullErrors {
 	/** The code at `position` as written, with the places that Haxe gives the typed code. */
 	static function source(position:Position):Expr {
 		final place = Context.getPosInfos(position);
-		return Context.parseInlineString(File.getBytes(place.file).getString(place.min, place.max - place.min), position);
+		// Haxe counts as its `String` does, not in bytes: `é` is one character, and an emoji is two.
+		return Context.parseInlineString(File.getContent(place.file).substr(place.min, place.max - place.min), position);
 	}
 
 	static function contains(outer:Position, inner:Position):Bool {
