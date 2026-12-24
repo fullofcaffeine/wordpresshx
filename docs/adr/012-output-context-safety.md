@@ -943,10 +943,10 @@ list can hold many links. A `""` from the loader means "no link", which is no fa
 
 **Where a `String` converts.** `ValidatedUrl` has `from String` only in the compiles that see markup as
 signatures (`wordpress-hx-markup-package` without `reflaxe`). The compile that writes markup's public PHP has no
-conversion, so a `String` that markup code gives to a link is a compile error. One way around is known: an explicit `cast`
-in a record (`{link: cast text}`) still compiles. That fault is older than this change and is not
-limited to links (Bead `wordpresshx-khj.1.122`). The conversion adds no power to the private
-runtime. Every link that goes from there to markup goes through a loader's adapter.
+conversion, so a `String` that markup code gives to a link is a compile error. An explicit `cast` is
+one too, also in a record (`{link: cast text}`), and for each of the other output types: reflaxe.php refuses
+it. The conversion adds no power to the private runtime. Every link that goes from there to markup goes
+through a loader's adapter.
 
 **Why the same type.** A second type for unchecked links would need a second name in every
 record and component, and markup would still take only one of them.

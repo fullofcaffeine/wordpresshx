@@ -365,9 +365,10 @@ The current admitted surface is deliberately bounded:
   a default of a parameter or a record class's field, nor an inlined function
   whose parameter takes more types, such as `EitherType<String, CheckedText>` or
   `Array<Dynamic>`: an element then has the type that the list itself has for
-  its elements. Where nothing says what a value is, it is refused. The casts that Haxe adds
-  itself, for an optional field of a record class, are accepted. A library's
-  macro makes a value of its own abstract with a typed expression of the form
+  its elements. The same holds for a record or an object that is passed off as
+  another. Where nothing says what a value is, it is refused. The casts that
+  Haxe adds itself, for an optional field of a record class, are accepted. A
+  library's macro makes a value of its own abstract with a typed expression of the form
   `{expr: TMeta({name: ":phpGivenType", params: [], pos: pos}, value), pos: pos, t: abstractType}`.
   Only a macro can build one: Haxe drops the metadata where source code has it.
   A macro that goes the other way, and writes a value of its abstract into a

@@ -37,10 +37,11 @@ typedef PhpTypeProblem = {
 	that Haxe adds around an argument for a `Null<T>` parameter is accepted, and
 	nothing depends on where a conversion is written or who wrote it.
 
-	Two types that are the same in PHP are compared. A value whose type does
-	not say what it is in PHP, such as EitherType, is refused where the code
-	asks for a type that does. The lowering refuses every other mix, such as an Int
-	for a String.
+	Two types that are the same in PHP are compared, and so are two records or
+	objects, because the fields of one can be checked text where those of the
+	other are not. A value whose type does not say what it is in PHP, such as
+	EitherType, is refused where the code asks for a type that does. The
+	lowering refuses every other mix, such as an Int for a String.
 **/
 class PhpTypeConversions {
 	#if macro
@@ -55,8 +56,8 @@ class PhpTypeConversions {
 	/**
 		The first value of each local, by its id. `give` looks through a local
 		only when its type says nothing about the PHP value, such as
-		EitherType. The first value is then the only one that
-		matters, because the lowering refuses to keep such a local: it accepts
+		EitherType. The first value is then the only one that matters, because
+		the lowering refuses to keep such a local: it accepts
 		one only where Haxe made it for a single use and its value is put back.
 		**Code that lets such a local stay must also check its later values.**
 	**/
@@ -116,6 +117,9 @@ class PhpTypeConversions {
 				giveArguments(arguments, TypeTools.applyTypeParameters(classType.constructor.get().type, classType.params, parameters));
 			case TMeta({name: GIVEN_TYPE}, inner):
 				give(inner, inner.t);
+			// Haxe took the type from the function that it inlined here, so each choice must really have it.
+			case TIf(_, _, _) | TSwitch(_, _, _) | TBlock(_):
+				give(code, code.t);
 			case TFunction(literal):
 				visit(literal.expr, literal.t);
 				return;
@@ -160,16 +164,8 @@ class PhpTypeConversions {
 					give(other, type);
 				}
 			case TBlock(statements) if (statements.length > 0):
-				for (statement in statements) {
-					switch (statement.expr) {
-						case TVar(variable, initial) if (initial != null): initials.set(variable.id, initial);
-						case _:
-					}
-				}
 				give(statements[statements.length - 1], type);
 			case TMeta({name: name}, inner) if (name != GIVEN_TYPE):
-				give(inner, type);
-			case TParenthesis(inner):
 				give(inner, type);
 			case TArrayDecl(values) if (PhpHaxeTypes.listElement(type) != null):
 				for (element in values) {
@@ -187,15 +183,12 @@ class PhpTypeConversions {
 						}
 					case _:
 				}
-			// A TCast to a type that may take both, or a local that Haxe made for an inlined parameter of such a type.
-			case TCast(inner, _) if (!PhpHaxeTypes.hasPhpValue(value.t)):
-				give(inner, type);
-			case TLocal(variable) if (initials.exists(variable.id) && !PhpHaxeTypes.hasPhpValue(variable.t)):
+			// A local that Haxe made for an inlined parameter of a type that takes more types.
+			case TLocal(variable) if (initials.exists(variable.id) && !isKnown(variable.t)):
 				give(initials.get(variable.id), type);
-			case TConst(TNull):
-			case _ if (problem == null && PhpHaxeTypes.hasPhpValue(type)):
+			case _ if (problem == null && isKnown(type)):
 				final from = realType(value);
-				if (!PhpHaxeTypes.hasPhpValue(from)) {
+				if (!isKnown(from)) {
 					problem = {message: unknownType(from, type), position: value.pos};
 				} else if (changesType(from, type)) {
 					problem = {message: wrongType(from, type), position: value.pos};
@@ -214,9 +207,8 @@ class PhpTypeConversions {
 			case TArray(list, _):
 				final element = PhpHaxeTypes.listElement(realType(list));
 				element == null ? value.t : element;
-			case TParenthesis(inner): realType(inner);
 			// Haxe's own `map` and `filter` keep the list in a local of the declared type.
-			case TLocal(variable) if (initials.exists(variable.id) && !PhpHaxeTypes.hasPhpValue(variable.t)): realType(initials.get(variable.id));
+			case TLocal(variable) if (initials.exists(variable.id) && !isKnown(variable.t)): realType(initials.get(variable.id));
 			case _: value.t;
 		}
 	}
@@ -242,7 +234,25 @@ class PhpTypeConversions {
 
 	/** Whether the two types are the same in PHP and Haxe does not take the first for the second. **/
 	static function changesType(from:Type, to:Type):Bool {
-		return PhpHaxeTypes.samePhpValue(from, to) && !Context.unify(from, to);
+		return (PhpHaxeTypes.samePhpValue(from, to) || (isStructured(from) && isStructured(to))) && !Context.unify(from, to);
+	}
+
+	/** Whether a type says what its values are in PHP. **/
+	static function isKnown(type:Type):Bool {
+		return PhpHaxeTypes.hasPhpValue(type) || isStructured(type) || switch (TypeTools.follow(type)) {
+			// An enum abstract, say. EitherType is over a type that says nothing.
+			case TAbstract(_.get() => definition, parameters) if (!definition.meta.has(":coreType")):
+				isKnown(TypeTools.applyTypeParameters(definition.type, definition.params, parameters));
+			case _: false;
+		}}
+
+	/** A record, or an object of a class. What its fields and methods give depends on which one it is. **/
+	static function isStructured(type:Type):Bool {
+		return switch (TypeTools.follow(type)) {
+			case TInst(_.get() => {kind: KTypeParameter(_)}, _): false;
+			case TInst(_, _): PhpHaxeTypes.listElement(type) == null && PhpHaxeTypes.classify(type) != HaxeString;
+			case _: PhpHaxeTypes.record(type).match(Record(_));
+		}
 	}
 	#end
 }
