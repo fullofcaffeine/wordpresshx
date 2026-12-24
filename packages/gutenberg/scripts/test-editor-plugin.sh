@@ -177,7 +177,7 @@ expect_compile_failure text_control_wrong_value "Int should be String"
 expect_compile_failure text_control_unknown_prop "WPX3226: unknown prop placeholder on <TextControl>."
 # A SelectControl offers the choices it is given: without them, or with a choice without its text, it does not compile.
 expect_compile_failure select_control_missing_options "WPX3216: <SelectControl> is missing required prop options"
-expect_compile_failure select_control_option_without_label "has no field label"
+expect_compile_failure select_control_option_without_label "Object requires field label"
 expect_compile_failure document_panel_missing_title "WPX3216: <PluginDocumentSettingPanel> is missing required prop title:String."
 
 cp -f "${package_root}/build-tooling/package.json" "${tooling_root}/package.json"

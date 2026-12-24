@@ -516,8 +516,10 @@ class PluginPlanCodec {
 	static final CHOICE_META:PlanRecord<{word:String, words:Array<String>}> = PlanRecord.sorted("plugin post meta kind",
 		(r:PlanFields<{word:String, words:Array<String>}>) -> {
 			r.constant("type", "string", META_KIND);
-			return {word: r.field("default", PlanCodec.text,
-				value -> value.word), words: r.field("enum", PlanCodec.list(PlanCodec.text), value -> value.words)};
+			return {
+				word: r.field("default", PlanCodec.text, value -> value.word),
+				words: r.field("enum", PlanCodec.list(PlanCodec.text), value -> value.words)
+			};
 		});
 
 	/**
