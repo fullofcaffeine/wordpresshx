@@ -167,8 +167,13 @@ class CompilerOutput {
 			return
 				"This value can be null, as an optional `?active:Bool` is when it was not given. Say that it must be true: `if (value == true)`, or `<if {value == true}>` in a view.";
 		}
-		if (StringTools.startsWith(message, "Cannot access \"length\"")) {
-			return "This text or list can be null; for a list, a loop, `map` and `filter` also read its `length`. Test it first, such as "
+		if (StringTools.endsWith(message, "not-nullable argument of function \"second\".")) {
+			return "This state takes no null, and the value that `set` gets can be null. Say what to set then, such as `state.set(value ?? \"\")`, "
+				+ "or let the state start as `useState((null : Null<String>))`, which takes one.";
+		}
+		if (StringTools.startsWith(message, "Cannot access \"length\"")
+			|| StringTools.startsWith(message, "Cannot perform array access")) {
+			return "This text or list can be null; for a list, a loop, `map` and `filter` also read its `length` and its items. Test it first, such as "
 				+
 				"`if (value == null) return ...;`, or say what to use then: `value?.length ?? 0`, or an empty list, such as `(items ?? []).map(...)` or `<for {item in items ?? []}>`.";
 		}

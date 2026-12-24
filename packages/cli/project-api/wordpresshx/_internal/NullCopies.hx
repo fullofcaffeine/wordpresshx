@@ -147,8 +147,8 @@ final class NullCopies {
 
 		- `items.map(f)` is a block that starts with `var _this = items`. The
 		  check accepts a null field there, and then says nothing about
-		  `_this.length`. Here the block starts with `items.length`, also for a
-		  local, whose error Haxe gives twice and over the whole call.
+		  `_this.length`. Here the block starts with `items.length`.
+		  For a local there is no `_this`, and the check finds the null itself.
 		- `state.value` is `state.first` with type conversions around the field
 		  and the local, and the check follows only a plain `state.first`.
 		- `state.set(next)` is `state.second(next)`, whose argument is a value or
@@ -179,10 +179,6 @@ final class NullCopies {
 									show(line);
 							}
 					]));
-				case TBlock(lines) if (nullableLocal(lines, expression.pos) != null):
-					changed = true;
-					final list = nullableLocal(lines, expression.pos);
-					same(TBlock([lengthOf(list)].concat([for (line in lines) show(withoutReceiver(line, list.pos))])));
 				case TVar(local, value) if (value != null && !isIn(file, expression.pos) && isIn(file, value.pos)):
 					written[local.id] = value.pos;
 					changed = changed || mayBeNull(value);
@@ -216,41 +212,15 @@ final class NullCopies {
 			case _: false;
 		}}
 
-	/**
-		The local that a method which Haxe inlined, or a loop, reads in
-		`lines`, when it may be null. Haxe makes no `_this` for a local, and
-		reports each `local.length` and `local[i]` of the library's code over
-		the whole call.
-	**/
-	static function nullableLocal(lines:Array<TypedExpr>, block:Position):Null<TypedExpr> {
-		if (lines.length == 0 || !lines[0].expr.match(TVar(_, _)) || !samePlace(lines[0].pos, block)) {
-			return null;
-		}
-		var found:Null<TypedExpr> = null;
-		function look(expression:TypedExpr):Void {
-			switch expression.expr {
-				case _ if (found != null):
-				case TField(value = {expr: TLocal(local)}, _) | TArray(value = {expr: TLocal(local)}, _)
-					if (isNullable(local.t) && samePlace(expression.pos, block) && !samePlace(value.pos, block)):
-					found = value;
-				case _:
-					expression.iter(look);
-			}
-		}
-		lines.iter(look);
-		return found;
-	}
-
-	/** `line` with an empty list for the local written at `place`, which `lengthOf` checks once. */
-	static function withoutReceiver(line:TypedExpr, place:Position):TypedExpr {
-		return switch line.expr {
-			case TLocal(_) if (samePlace(line.pos, place)): {expr: TArrayDecl([]), t: Context.follow(line.t), pos: line.pos};
-			case _: line.map(inner -> withoutReceiver(inner, place));
-		}
-	}
-
 	static function lengthOf(list:TypedExpr):TypedExpr {
 		return {expr: TField(list, FDynamic("length")), t: Context.getType("Int"), pos: list.pos};
+	}
+
+	/** Whether `whole` is a TCast that names no type, which ends with its value; `(value : Type)` ends after it, and a conversion that Haxe adds is at the value. */
+	static function isUntypedCast(value:Position, whole:Position):Bool {
+		final inner = Context.getPosInfos(value);
+		final outer = Context.getPosInfos(whole);
+		return inner.file == outer.file && outer.min < inner.min && outer.max == inner.max;
 	}
 
 	/** A local, `this`, or a field of one, whatever type conversions are around them. */
@@ -317,7 +287,14 @@ final class NullCopies {
 	static function withArguments(expression:TypedExpr):TypedExpr {
 		final joined = join(expression);
 		if (joined == null) {
-			return expression.map(withArguments);
+			return switch expression.expr {
+				// Haxe accepts a null in a TCast that names no type. It knows one by an open type, which a macro gets as the final type.
+				// TDynamic is a type that accepts a null too. Only the check reads it: no code of the copy runs.
+				case TCast(inner, null) if (isUntypedCast(inner.pos, expression.pos) && !isNullable(expression.t)):
+					{expr: TCast(withArguments(inner), null), t: TDynamic(null), pos: expression.pos};
+				case _:
+					expression.map(withArguments);
+			}
 		}
 		function same(changed:TypedExprDef):TypedExpr {
 			return {expr: changed, t: expression.t, pos: expression.pos};

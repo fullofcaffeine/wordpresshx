@@ -211,6 +211,10 @@ final class Nulls {
 		final all = names.map(name -> name.length);
 		return form.names.map(name -> name.length);
 	}
+
+	static function looped(form:{final ?names:Array<String>;}):Void {
+		for (name in form.names) counter += name.length;
+	}
 }
 """
 # What the README says to write instead, and code that needs nothing.
@@ -233,6 +237,7 @@ final class Fine {
 	static final labels:Map<PostStatus, String> = [Draft => "Draft"];
 
 	public var last:Null<String> = null;
+	public var list:Null<Array<String>> = null;
 
 	final name:String;
 	final sizes:Map<String, Int>;
@@ -343,6 +348,39 @@ final class Fine {
 		return names == null ? [] : names.map(name -> name.length);
 	}
 
+	/** Loops over a field after each form of a test, and an inline helper that tests its argument. */
+	static function looped(form:{final ?names:Array<String>;}, post:Null<Post>):Int {
+		var total = 0;
+		if (form.names != null) for (name in form.names) total += name.length;
+		if (form.names != null && form.names.length > 0) for (name in form.names) total += name.length;
+		final sizes = form.names == null ? [] : [for (name in form.names) name.length];
+		if (form.names == null) return sizes.length;
+		for (name in form.names) total += name.length;
+		return total + titleOf(post).length;
+	}
+
+	function own():Void {
+		if (list != null) for (name in list) add(name, 1);
+		if (list != null) add(list.map(name -> name + "!").join(""), 1);
+	}
+
+	static inline function titleOf(post:Null<Post>):String {
+		final none = "";
+		return post == null ? none : post.title;
+	}
+
+	/** `cast` turns the check off for one value, also beside code that is copied. */
+	static function forced(form:Form, names:{final ?all:Array<String>;}):String {
+		final note:String = cast form.note;
+		if (form.when != null) return "On " + form.when + (cast form.note : String);
+		return names.all == null ? note : names.all.map(name -> name + note).join("");
+	}
+
+	static function forcedText(form:Form):String {
+		final note:String = cast form.note;
+		return form.when == null ? note : "On " + form.when;
+	}
+
 	static function buffered(name:Null<String>):String {
 		final buffer = new StringBuf();
 		buffer.add(name);
@@ -379,7 +417,7 @@ final class EditorNulls {
 	}
 
 	/** Lists that have not loaded, and a state that takes no null. */
-	static function Listed(props:{final ?items:Array<String>; final ?active:Bool;}):ReactNode {
+	static function Listed(props:{final ?items:Array<String>; final ?active:Bool; final ?first:String;}):ReactNode {
 		final posts = useState((null : Null<Array<String>>));
 		final text = useState("a");
 		final local = props.items;
@@ -388,12 +426,22 @@ final class EditorNulls {
 		final same = local.map(item -> item);
 		text.set(props.items == null ? null : "b");
 		text.set(maybe(3));
+		final named = props.first;
+		text.set(named);
 		return <ul>
 			<for {post in posts.value}><li key={post}>{post}</li></for>
 			<for {item in props.items}><li key={item}>{item}</li></for>
 			<for {item in local}><li key={item}>{item}</li></for>
 			<if {props.active}><li>active</li></if>
 		</ul>;
+	}
+
+	static function cleared(items:Null<Array<String>>):Array<Int> {
+		if (items == null) return [];
+		return items.map(item -> {
+			items = null;
+			return item.length;
+		});
 	}
 
 	static function maybe(id:Int):Null<String> {
@@ -531,6 +579,27 @@ final class EditorFine {
 		</ul>;
 	}
 
+	/** Loops over a field after each form of a test, and an inline helper that tests its argument. */
+	static function looped(props:{final ?items:Array<String>;}, post:Null<{final name:String;}>):Int {
+		var total = 0;
+		if (props.items != null) for (item in props.items) total += item.length;
+		if (props.items != null && props.items.length > 0) for (item in props.items) total += item.length;
+		final sizes = props.items == null ? [] : [for (item in props.items) item.length];
+		if (props.items == null) return sizes.length;
+		for (item in props.items) total += item.length;
+		return total + nameOf(post).length;
+	}
+
+	static inline function nameOf(post:Null<{final name:String;}>):String {
+		final none = "";
+		return post == null ? none : post.name;
+	}
+
+	static function forced(props:{final ?items:Array<String>; final ?note:String;}):String {
+		final note:String = cast props.note;
+		return props.items == null ? note : props.items.map(item -> item + note).join("");
+	}
+
 	static function find(id:Int):Null<Int> {
 		return id == 3 ? null : id;
 	}
@@ -573,8 +642,9 @@ NULLS_MARKUP = {
     "src/pos/check/markup/Title.hx": "package pos.check.markup;\n\nfinal class Title {\n"
     '\tpublic static final text = "On " + (Words.word ?? "");\n}\n',
 }
+ITEM_ERROR = "Cannot perform array access on nullable value."
 LIST_FORM = (
-    "This text or list can be null; for a list, a loop, `map` and `filter` also read its `length`. Test it first, such as "
+    "This text or list can be null; for a list, a loop, `map` and `filter` also read its `length` and its items. Test it first, such as "
     "`if (value == null) return ...;`, or say what to use then: `value?.length ?? 0`, or an empty list, such as `(items ?? []).map(...)` "
     "or `<for {item in items ?? []}>`."
 )
@@ -955,6 +1025,9 @@ class Checks:
             ("41", "Cannot return nullable value of String as String",
              "A part of this value can be null. After `case null` in a `switch`, Haxe does not know that the other cases have a value: test "
              "with `if (value == null) return ...;` before it. For `map[key]`, say what to use then: `map[key] ?? other`."),
+            # A loop over a list that nobody tested has Haxe's two errors, with one fix.
+            ("65:3", ITEM_ERROR, LIST_FORM),
+            ("65:3", 'Cannot access "length" of a nullable value.', LIST_FORM),
             *((at, 'Cannot pass nullable value to not-nullable argument "value" of function "addToText".',
                "This value can be null, and the text would then hold the word `null`. Say what to write then, such as "
                "`\"On \" + (value ?? \"\")` or `'On ${value ?? \"\"}'`, or test it first, such as `if (value == null) return ...;`.")
@@ -1270,7 +1343,9 @@ class Checks:
         list_error = 'Cannot access "length" of a nullable value.'
         found = (
             (helper, "8:3", "Cannot return nullable value of Null<String> as String", value_form),
-            (nulls, "49:4", "Cannot return nullable value of wordpress.hx.gutenberg.browser.BrowserNode as wordpress.hx.gutenberg.browser.BrowserNode",
+            # A function that makes the list null while `map` reads it.
+            (nulls, "43", ITEM_ERROR, LIST_FORM),
+            (nulls, "59:4", "Cannot return nullable value of wordpress.hx.gutenberg.browser.BrowserNode as wordpress.hx.gutenberg.browser.BrowserNode",
              "A `BrowserNode` is an element, never null. A component that can show nothing returns `ReactNode`, which includes null: "
              "`static function Note(props:NoteProps):ReactNode`. An edit or save view returns an empty element: `<></>`."),
             (nulls, "16:28", "Cannot cast nullable value to not nullable type.", cast_form),
@@ -1279,16 +1354,21 @@ class Checks:
             (nulls, "13:16", text_error, text_form),
             (nulls, "14:8", list_error, LIST_FORM),
             (nulls, "15:23", "Cannot cast nullable value to not nullable type.", cast_form),
-            # One error for each list, at the list, not in the code of `map` and `filter` that Haxe inlines.
+            # At the list, not in the code of `map` and `filter` that Haxe inlines; a local has Haxe's own two errors, over the whole call.
             (nulls, "27:16", list_error, LIST_FORM),
             (nulls, "28:16", list_error, LIST_FORM),
+            (nulls, "28:16", ITEM_ERROR, LIST_FORM),
             # A state that takes no null, set to one: in a branch, and by a call, which Genes puts into a variable of its own.
             (nulls, "29:12", "Cannot assign nullable value here.", value_form),
             (nulls, "30:12", "Cannot assign nullable value here.", value_form),
-            (nulls, "32:18", list_error, LIST_FORM),
-            (nulls, "33:18", list_error, LIST_FORM),
+            (nulls, "32:12", 'Cannot pass nullable value to not-nullable argument of function "second".',
+             "This state takes no null, and the value that `set` gets can be null. Say what to set then, such as `state.set(value ?? \"\")`, "
+             "or let the state start as `useState((null : Null<String>))`, which takes one."),
             (nulls, "34:18", list_error, LIST_FORM),
-            (nulls, "35:9", 'Cannot use nullable value as condition in "if".',
+            (nulls, "35:18", list_error, LIST_FORM),
+            (nulls, "36:8", list_error, LIST_FORM),
+            (nulls, "36:8", ITEM_ERROR, LIST_FORM),
+            (nulls, "37:9", 'Cannot use nullable value as condition in "if".',
              "This value can be null, as an optional `?active:Bool` is when it was not given. Say that it must be true: `if (value == true)`, "
              "or `<if {value == true}>` in a view."),
             (nulls, "26:19", list_error, LIST_FORM),

@@ -4858,7 +4858,8 @@ to get Haxe's answer, `wphx` gives it a copy of the function in which the value 
 such a function. The copy is in no build. A few values, such as a `Null<Int>` after
 `+=`, get a second error from Haxe itself at the same place. `wphx` does the same for `items.map(...)` and
 `items.filter(...)`, whose code Haxe inlines and then misses a null list there. That error, as that of a loop over
-the list, reads `Cannot access "length" of a nullable value`: write `(items ?? []).map(...)`, or test `items` first.
+the list, reads `Cannot access "length" of a nullable value`; a list in a local, or in a loop, has a second one,
+`Cannot perform array access on nullable value`. Write `(items ?? []).map(...)`, or test `items` first.
 
 ```haxe
 final recipe = Posts.find(Recipe, id);
