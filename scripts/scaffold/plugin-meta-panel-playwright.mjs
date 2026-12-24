@@ -267,6 +267,45 @@ async function own(page, title) {
   return "[data-own-panel]";
 }
 
+/**
+ * What axe leaves undecided about the Day list, after a check of the same thing here. SelectControl draws its border on
+ * a transparent element that lies over the whole <select> (.components-input-control__backdrop), so axe does not decide
+ * which background the text has. It must be the nearest ancestor's with a color, and WCAG 1.4.3 asks for 4.5 to 1.
+ */
+async function undecidedDay(page) {
+  const { id, color, background, over } = await choreFields(page).day.evaluate((select) => {
+    const clear = (element) => getComputedStyle(element).backgroundColor === "rgba(0, 0, 0, 0)" && getComputedStyle(element).backgroundImage === "none";
+    let behind = select;
+    while (clear(behind)) behind = behind.parentElement;
+    const box = select.getBoundingClientRect();
+    const over = [...select.parentElement.querySelectorAll("*")].filter((element) => {
+      const other = element.getBoundingClientRect();
+      const apart = other.right <= box.left || other.left >= box.right || other.bottom <= box.top || other.top >= box.bottom;
+      return element !== select && !select.contains(element) && !apart && !clear(element);
+    });
+    return {
+      id: select.id,
+      color: getComputedStyle(select).color,
+      background: getComputedStyle(behind).backgroundColor,
+      over: over.map((element) => element.outerHTML),
+    };
+  });
+  assert.deepEqual(over, [], "an element with a background lies over the Day list");
+  const luminance = (value) => {
+    const channels = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(value);
+    assert.ok(channels !== null, `not an opaque color: ${value}`);
+    const [red, green, blue] = channels.slice(1).map((channel) => {
+      const part = Number(channel) / 255;
+      return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  };
+  const [light, dark] = [luminance(color), luminance(background)].sort((one, other) => other - one);
+  const ratio = (light + 0.05) / (dark + 0.05);
+  assert.ok(ratio >= 4.5, `the Day list has the contrast ${ratio.toFixed(2)}: ${color} on ${background}`);
+  return `color-contrast (undecided): #${id}`;
+}
+
 /** From the panel's header button through `stops` with the Tab key. */
 async function walk(page, title, stops) {
   await panelButton(page, title).focus();
@@ -499,6 +538,7 @@ await choreShows(admin, { room: "Kitchen", effort: 3, urgent: true, day: "weeken
 await expect(choreControls.note).toHaveText("");
 // axe leaves to a person whether "-" and "+" are words that the name must have. They are signs, so the names are right.
 assert.deepEqual(await axeViolations(admin, await own(admin, "Chore details")), [
+  await undecidedDay(admin),
   'label-content-name-mismatch (undecided): button[aria-label="One hour less"]',
   'label-content-name-mismatch (undecided): button[aria-label="One hour more"]',
 ]);
@@ -583,7 +623,7 @@ await expect(editorChoreControls.kitchen).toBeVisible();
 await expect(editorChoreControls.urgent).toBeChecked();
 await expect(editorChoreControls.effort).toHaveCount(0);
 await expect(editorChoreControls.archived).toHaveCount(0);
-assert.deepEqual(await axeViolations(editor, await own(editor, "Chore details")), []);
+assert.deepEqual(await axeViolations(editor, await own(editor, "Chore details")), [await undecidedDay(editor)]);
 
 assert.deepEqual(pageErrors, [], "the editor raised page errors");
 assert.deepEqual(consoleMessages, [], "the console logged errors or warnings");
