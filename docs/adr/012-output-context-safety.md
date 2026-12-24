@@ -964,3 +964,53 @@ Evidence: `packages/cli/scripts/test-project-api.py` runs every URL of the hand-
 the generated `checked_url()`. `scripts/scaffold/plugin-content-reads.py` shows 14 links in
 WordPress 7.0, with their reports, and takes the check out of a copy, where `//other.test/x` then reaches the page.
 `packages/hxx/scripts/test-server.sh` refuses a `String` as a link in markup.
+
+## Amendment 2026-12-24: ordinary links that the rule lost
+
+Bead `wordpresshx-khj.1.123`. The rule of the amendments above made ordinary, correct links empty that a
+hand-written `esc_url()` prints: a query, a PHP file, a mail or phone link, a link with a line break after it in an
+option. This amendment replaces what those amendments say about the starts, the spaces and the length. The aim is the same: no
+admitted text may become a link of another kind, by `esc_url` or by the browser. A browser takes control
+characters and spaces away from both ends of a URL, and tabs and line breaks from all of it.
+
+| Text | Decision |
+| --- | --- |
+| `?paged=2` | Admitted. A browser reads it on the page's own site, whatever follows the `?`. |
+| `index.php?p=3` | Admitted for one name of letters, digits and `-` with `.php`, at the end or before `/`, `?` or `#`. That is the test of `esc_url`, which writes `http://` before every other relative URL. The next character keeps `index.php:x`, a scheme, and `index.php;//host`, which `esc_url` writes as one, out. |
+| `recipes/`, `example.org/x` | Refused. `esc_url` itself writes `http://recipes/`, a link to another host. |
+| `mailto:`, `tel:`, `sms:` | Admitted, but markup writes them only in `href` (below). |
+| A space, tab or line break around a link | Taken away, from both ends. |
+| Another control character around a link | Refused. No ordinary text has one. |
+| A space inside a link | Admitted. `esc_url` writes `%20`, as a browser does, so nothing around it is joined: `/ /host` stays a path. |
+| A space in the host of an `http(s)` link | Refused. No browser opens it, and the report tells the author. |
+| A tab or line break inside a link | Refused. A browser deletes it, so `/<tab>/host` is `//host`. |
+| `{x}` in a path | Refused. `esc_url` deletes the brackets, so PHP prints another link, `/x`, and `/{/host` is `//host`. An author can write `%7Bx%7D`. |
+| `%0A`, `%0D` | Refused. `esc_url` deletes them, so PHP prints another link, and `/%0a/host` is `//host`. `esc_url` keeps them in `mailto:`, but there the rule refuses them too: a second list of bytes for one scheme is not worth it yet. |
+| More than 4,096 bytes | Admitted up to 8,192 bytes, with the white space. Common web servers refuse a longer request line, and a bound keeps the match within PCRE's limits. |
+
+**The printed value is the checked value.** One pattern still does all of it. In a refused text it matches everything. In
+an admitted text it matches only the white space around the URL, so `preg_replace` gives exactly the text between, which is what the
+pattern tested. A space inside goes to `esc_url` as it is.
+
+**Mail, phone and message links are for `href`.** A browser cannot load one as an image, and a form with such an `action` would
+hand what a visitor typed to another program. The place is known where markup is compiled, and only there. So for `src`,
+`action` and `formaction` server HXX writes `esc_url( preg_replace( '<UrlRule.CONTACT_PATTERN>', '', $url ) )`, which gives
+`""`, also for the `admin_url()` of a typed form. A literal there is the compile error `WPXHXX2024`. A second type, for links that only `href` takes, was
+rejected: every record, loader and component would have to choose between two names, and an author who chose `ValidatedUrl`
+would still lose the link. Limit: a loader's mail link in an image's field becomes `""` without a report, because the adapter does not
+know the place.
+
+**Literals.** `Url.literal` and a literal attribute use the same pattern. A literal is admitted when the
+pattern matches nothing in it, that is, when the run-time check would give it back unchanged. So white space around a
+literal is an error, which the author corrects once. In a literal attribute a space is written as `%20`.
+
+**Filters.** The change also holds for a permalink, the home URL and an admin link: a filter that returns `mailto:` or `?page=x`
+now gives that link, as in hand-written PHP.
+
+Evidence: hand-written tables, attacks included, with the exact result of each text
+(`scripts/scaffold/test-theme-url-rule.py`, `packages/cli/scripts/test-project-api.py`); `packages/hxx/scripts/test-server.sh` for the
+literals and the places; links in WordPress 7.0 in `scripts/scaffold/plugin-content-reads.py`, `test-plugin-settings.py` and
+`test-theme.py`, the last also in Chromium. Once, outside the repository, a program gave 35.7 million random, mutated and enumerated texts to the
+rule, to the `esc_url` of WordPress 7.0, 6.8 and 6.0, and to the WHATWG URL parser of Node. No admitted text changed its
+kind. With any one of six guards taken out, the program reported links that did. `esc_url` can still change the host of an `http(s)` link that has a `;` or a named character reference in
+its host, as before this change; it stays an `http(s)` link, of which the rule admits every host.

@@ -50,6 +50,9 @@ All notable project changes will be recorded here once versioning policy is acce
   `src`: write `link: post.link`. The generated PHP checks each link when the block renders. A
   `javascript:` URL, `//host` or any other text that the rule for links refuses becomes an empty link, and
   `_doing_it_wrong()` reports the field.
+- The rule for links takes more ordinary links, in a loader's result, a theme, an admin link and a literal: `?paged=2`,
+  `index.php?p=3`, `mailto:`, `tel:` and `sms:` (in `href` only), a space inside a link, and up to 8,192 bytes. White space and
+  line breaks around a link, such as in an option, are taken away.
 - Loops in the helper code of markup: `for` over a list, a range in an array
   comprehension, a loop over an array literal, `++` and `--` in the condition of
   a `while`, `do`-`while`, and a local that gets its value in a later branch.
