@@ -355,8 +355,8 @@ class PluginPlanTools {
 		The names besides WordPress's own that the plugin's generated PHP
 		checks as capabilities, sorted: of routes, settings pages, notices,
 		admin pages, their actions and post meta. The coding standards are
-		told to know them. A name that is a mistake
-		(`RestRules.customCapabilityMistake`) stays out, so they report it.
+		told to know them. A name that `Capability.custom` refuses
+		(`RestRules.customCapabilityRefusal`) stays out, so they report it.
 	**/
 	public static function customCapabilities(plan:PluginPlan):Array<String> {
 		final named:Array<Null<String>> = [for (name in capabilities(plan)) name];
@@ -382,7 +382,7 @@ class PluginPlanTools {
 			if (name != null
 				&& result.indexOf(name) < 0
 				&& !RestRules.coreCapability(name)
-				&& RestRules.customCapabilityMistake(name) == null) {
+				&& RestRules.customCapabilityRefusal(name) == null) {
 				result.push(name);
 			}
 		}

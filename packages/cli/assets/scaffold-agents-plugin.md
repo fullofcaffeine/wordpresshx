@@ -103,7 +103,7 @@ final class Site {
 
 Each function that `Site.hx` names is a `public static function` of a `final class` with the name of its file, never of an `enum abstract`.
 
-Settings pages appear under Settings, admin pages under Tools. The capabilities are `Read`, `EditPosts`, `PublishPosts`, `UploadFiles`, `EditOthersPosts`, `EditPages`, `ModerateComments`, `ManageCategories`, `ManageOptions`, `ListUsers`, `EditThemeOptions` and `ActivatePlugins`. Another is `Capability.custom("manage_tasks")`, which nobody has, administrators included, until another plugin or `wp cap add administrator manage_tasks` grants it.
+Settings pages appear under Settings, admin pages under Tools. The capabilities are `Read`, `EditPosts`, `PublishPosts`, `UploadFiles`, `EditOthersPosts`, `EditPages`, `ModerateComments`, `ManageCategories`, `ManageOptions`, `ListUsers`, `EditThemeOptions` and `ActivatePlugins`. Another is `Capability.custom("manage_tasks")`, which nobody but a multisite's super admin has until another plugin or `wp cap add administrator manage_tasks` grants it. Test it with an ordinary administrator.
 
 Names that WordPress stores come from class names and the slug: `Task` would be the post type `{{OPTION_PREFIX}}task`, at most 20 characters, unless `name` is given; `Note` is the block `{{SLUG}}/note`. Renaming such a class orphans stored data.
 

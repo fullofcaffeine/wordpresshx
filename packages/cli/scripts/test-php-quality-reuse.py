@@ -30,6 +30,8 @@ input:
 - a tool bundle whose vendor/composer/installed.json differs runs the tools;
 - a record stored under another policy digest runs the tools (the real policy
   is embedded in wphx, so a real policy change is also a wphx change);
+- a record stored for other custom capabilities (Capability.custom), but the
+  same PHP, runs the tools;
 - a record whose key matches but whose receipt contradicts the emission, and
   a corrupt record, run the tools and are replaced;
 - a failing gate run leaves the stored record as it was. It uses a `php`
@@ -280,6 +282,15 @@ class Checks:
         self.check(
             "the record names the current policy again",
             [] if self.load_record()["key"]["policySha256"] == policy else ["the stored policy digest was not replaced"],
+        )
+
+        record = self.load_record()
+        record["key"]["customCapabilities"] = "manage_board"
+        self.write_record(record)
+        self.expect_build("a record of other custom capabilities runs the PHP tools", RAN_LINE)
+        self.check(
+            "the record holds the plugin's custom capabilities again",
+            [] if self.load_record()["key"]["customCapabilities"] == "" else ["the stored custom capabilities were not replaced"],
         )
 
         record = self.load_record()

@@ -1824,8 +1824,17 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RouteCapabilityMisspelt": (
         8,
         'Capability.custom("manage_option")',
-        "WPHX7241: `Capability.custom` names `manage_option`, which is WordPress's own `manage_options` with a typing "
-        "mistake. Fix: Write `ManageOptions`.",
+        "WPHX7242: `Capability.custom` names `manage_option`, which is one letter or swap away from WordPress's `manage_options`. Fix: If you "
+        "mean WordPress's, write `ManageOptions`; if it is a capability of your own, give it a more distinct name, such as "
+        '`Capability.custom("hook_tracer_manage_option")`.',
+    ),
+    # A name that a plugin can really have: the message states no mistake, and says how to keep the plugin's own.
+    "RouteCapabilityNear": (
+        8,
+        'Capability.custom("edit_hosts")',
+        "WPHX7242: `Capability.custom` names `edit_hosts`, which is one letter or swap away from WordPress's `edit_posts`. Fix: If you "
+        "mean WordPress's, write `EditPosts`; if it is a capability of your own, give it a more distinct name, such as "
+        '`Capability.custom("hook_tracer_edit_hosts")`.',
     ),
     "RouteCapabilityRole": (
         8,
@@ -1835,14 +1844,16 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "NoticeCapabilityMisspelt": (
         9,
         'Capability.custom("isntall_plugins")',
-        "WPHX7241: `Capability.custom` names `isntall_plugins`, which is WordPress's own `install_plugins` with a typing "
-        'mistake. Fix: Write `Capability.custom("install_plugins")`.',
+        "WPHX7242: `Capability.custom` names `isntall_plugins`, which is one letter or swap away from WordPress's `install_plugins`. Fix: If you "
+        'mean WordPress\'s, write `Capability.custom("install_plugins")`; if it is a capability of your own, give it a more distinct name, such as '
+        '`Capability.custom("hook_tracer_isntall_plugins")`.',
     ),
     "ContentAuthMisspelt": (
         8,
         'Capability.custom("edit_theme_optoins")',
-        "WPHX7241: `Capability.custom` names `edit_theme_optoins`, which is WordPress's own `edit_theme_options` with a "
-        "typing mistake. Fix: Write `EditThemeOptions`.",
+        "WPHX7242: `Capability.custom` names `edit_theme_optoins`, which is one letter or swap away from WordPress's `edit_theme_options`. Fix: If you "
+        "mean WordPress's, write `EditThemeOptions`; if it is a capability of your own, give it a more distinct name, such as "
+        '`Capability.custom("hook_tracer_edit_theme_optoins")`.',
     ),
     "RouteMissingHandler": (
         7,

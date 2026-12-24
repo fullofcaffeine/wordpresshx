@@ -1919,7 +1919,8 @@ own names; the error message fills it in.
 | <a id="wphx7238"></a>`WPHX7238` | A route handler takes a record parameter beside `query`, but a request has one query string. | Move the fields of `{parameter}` into the record of `query`. |
 | <a id="wphx7239"></a>`WPHX7239` | A field of a route's JSON body has a `@:default`, or `@default` without the colon, which only a field of its `query` takes. | Remove the default of `{field}`. |
 | <a id="wphx7240"></a>`WPHX7240` | A field of a route's `query` has `@default` metadata without the colon of `@:default`, which WordPressHx does not read, so the field stays required. | Write `{metadata}`. |
-| <a id="wphx7241"></a>`WPHX7241` | `Capability.custom` names a role, a user level, or a WordPress capability with a typing mistake. | Write `{capability}`. |
+| <a id="wphx7241"></a>`WPHX7241` | `Capability.custom` names a role or a user level, not a capability. | Write `{capability}`. |
+| <a id="wphx7242"></a>`WPHX7242` | `Capability.custom` names a capability that is one letter or swap away from one of WordPress's own. | If you mean WordPress's, write `{capability}`; if it is a capability of your own, give it a more distinct name, such as `{example}`. |
 | <a id="wphx7301"></a>`WPHX7301` | A settings class is listed twice in `settings`. | Remove this `{entry}` entry. |
 | <a id="wphx7302"></a>`WPHX7302` | A settings class after the first is named only `Settings`, so its page slug adds nothing to the plugin slug. | Rename `{class}` after what its page holds, such as `AdvancedSettings` for the page slug `{slug}`. |
 | <a id="wphx7303"></a>`WPHX7303` | A settings class's name gives a page slug with a character other than a lowercase letter, a digit or a hyphen. | Rename `{class}` to `{name}`. |
@@ -2769,21 +2770,34 @@ another plugin adds is `Capability.custom("manage_recipes")`, with a literal
 name of lowercase letters, digits and underscores. Routes, notices, admin
 pages, their actions and `auth` of post meta all take it.
 
-Nobody has a custom capability until something grants it, not even an
-administrator, so a page or route that asks for one is closed to everybody at
-first. WordPressHx cannot add a capability to a role yet. Another plugin has
-to: the one whose capability it is, or a role editor; or run
+Nobody has a custom capability until something grants it, administrators
+included, so a page or route that asks for one is closed at first. The one
+exception is a network's super admin on a multisite, whom WordPress gives
+every capability except `do_not_allow`. So test it with an ordinary
+administrator. WordPressHx cannot add a capability to a role yet. Another
+plugin has to: the one whose capability it is, or a role editor; or run
 `wp cap add administrator manage_recipes` once on the site. WordPress stores
 the grant in the database, where it stays when the plugin is deleted.
 
 wphx tells the WordPress Coding Standards, which otherwise know only
 WordPress's own capabilities, the custom names that this plugin declares, for
-this plugin's check only. A name that is probably a mistake is a compile error
-where it is written ([`WPHX7241`](#wphx7241)): a role such as `editor`, a user
-level such as `level_10`, and a name with one letter more, less or other than
-a WordPress capability, or two letters swapped, such as `manage_option`. So
-`Capability.custom` cannot name a real capability that is that close to one of
-WordPress's own.
+this plugin's check only. Two kinds of name are compile errors where they are
+written:
+
+- a role such as `editor`, or a user level such as `level_10`
+  ([`WPHX7241`](#wphx7241));
+- a name with one letter more, less or other than a WordPress capability that
+  needs no object, or with two neighbouring letters swapped, such as
+  `manage_option` ([`WPHX7242`](#wphx7242)). It can be a typing mistake or a
+  name of your own, such as `edit_hosts` beside `edit_posts`. A capability of
+  your own then needs a more distinct name, such as one with the plugin's name
+  in it. One of another plugin that is this close cannot be named.
+
+Other mistakes pass as custom names: two wrong letters, a misspelt
+WordPress name of one word (`read`, `export`, `import`, `customize`), and a
+name near one that WordPress checks for one object, such as `edit_comments`
+beside `edit_comment`. These fail closed: nobody has such a capability, so nobody
+gets in, except a network's super admin.
 
 **Query values.** The handler of a route of any method may take the values
 of the query string as a parameter named `query`, after its path values and
@@ -3085,8 +3099,9 @@ Compile errors, each at the line that causes it, with its code:
   WordPress turns into a primitive capability when it gets no object, the
   message names that capability and the fix requires it: `edit_users` for
   `edit_user` and the application password capabilities,
-  `activate_plugins` for `activate_plugin`. A role, a user level or a
-  misspelt WordPress capability is [`WPHX7241`](#wphx7241);
+  `activate_plugins` for `activate_plugin`. A role or a user level is
+  [`WPHX7241`](#wphx7241), and a name one letter from a WordPress capability
+  that needs no object is [`WPHX7242`](#wphx7242);
 - a handler in the markup package ([`WPHX7020`](#wphx7020)), a parameter
   type other than `Int` and `String`, an enum abstract included
   ([`WPHX7041`](#wphx7041)), a nullable parameter ([`WPHX7039`](#wphx7039)),

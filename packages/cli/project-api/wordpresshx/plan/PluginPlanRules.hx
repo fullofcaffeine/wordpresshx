@@ -1341,16 +1341,16 @@ enum RestCapabilityRefusal {
 	PrimitiveWithoutObject(primitive:String);
 }
 
-/** Why a name given to `Capability.custom` is not one of a site's own capabilities; each has the capability to write instead. */
-enum CustomCapabilityMistake {
-	/** The name of a role that WordPress 7.0 creates. */
+/** Why `Capability.custom` refuses a name that looks like something of WordPress's own. */
+enum CustomCapabilityRefusal {
+	/** The name of a role that WordPress 7.0 creates; `instead` is a capability of that role. */
 	RoleName(instead:String);
 
 	/** A user level, `level_0` to `level_10`, which WordPress 3.0 deprecated. */
 	UserLevel(instead:String);
 
-	/** One letter more, less or other than the core capability `core`, or two letters of it swapped. */
-	Misspelt(core:String);
+	/** One letter more, less or other than the core capability `core`, or two neighbours swapped: a typing mistake, or a name that a plugin chose. */
+	NearCore(core:String);
 }
 
 /** WordPress REST route rules. */
@@ -1458,7 +1458,7 @@ final class RestRules {
 
 	/**
 		The capabilities of WordPress 7.0 that need no object and that
-		`Capability.custom` may name by mistake with a letter wrong. The
+		`Capability.custom` does not take with one letter changed. The
 		names of one word are apart, because other words are one letter away,
 		and the `_blocks` names, which are other names of the `_posts` ones,
 		are not listed.
@@ -1707,13 +1707,14 @@ final class RestRules {
 	}
 
 	/**
-		Why `name`, which `Capability.custom` gives, is probably not the
-		capability that its author means, or null. The coding standards know
-		only the capabilities of WordPress itself, so wphx tells them which
-		other names a plugin declares; this keeps a misspelt core name out of
-		them. A name that `capabilityRefusal` refuses has its own errors.
+		Why `Capability.custom` refuses `name`, or null. The coding standards
+		know only the capabilities of WordPress itself, so wphx tells them
+		which other names a plugin declares; this keeps a misspelt core name
+		out of them. A name that `capabilityRefusal` refuses has its own
+		errors. A name near one of those is not refused: `edit_terms` and
+		`edit_team`, near `edit_term`, are names that plugins use.
 	**/
-	public static function customCapabilityMistake(name:String):Null<CustomCapabilityMistake> {
+	public static function customCapabilityRefusal(name:String):Null<CustomCapabilityRefusal> {
 		switch name {
 			case "super_admin":
 				return RoleName("manage_network");
@@ -1737,7 +1738,7 @@ final class RestRules {
 		}
 		for (core in CORE_CAPABILITIES) {
 			if (oneEditApart(name, core)) {
-				return Misspelt(core);
+				return NearCore(core);
 			}
 		}
 		return null;
