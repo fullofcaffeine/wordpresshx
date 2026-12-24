@@ -1,5 +1,7 @@
 package wordpress.hx.gutenberg.editor;
 
+import wordpress.hx.gutenberg.components.SelectControl;
+import wordpress.hx.gutenberg.components.SelectControlProps.SelectOption;
 import wordpress.hx.gutenberg.components.TextControl;
 import wordpress.hx.gutenberg.components.TextControlProps.TextControlType;
 import wordpress.hx.gutenberg.components.ToggleControl;
@@ -32,6 +34,7 @@ private typedef PropertyWithoutValue = {
 private enum BoundField {
 	BoundText(key:String, label:String, value:String, set:String->Void);
 	BoundInt(key:String, label:String, value:Int, help:String, set:Int->Void);
+	BoundChoice(key:String, label:String, value:String, choices:Array<SelectOption>, set:String->Void);
 	BoundBool(key:String, label:String, value:Bool, set:Bool->Void);
 }
 
@@ -39,6 +42,14 @@ private typedef TextFieldProps = {
 	@:optional final key:ReactKey;
 	final label:String;
 	final value:String;
+	final set:String->Void;
+}
+
+private typedef ChoiceFieldProps = {
+	@:optional final key:ReactKey;
+	final label:String;
+	final value:String;
+	final choices:Array<SelectOption>;
 	final set:String->Void;
 }
 
@@ -82,7 +93,8 @@ private typedef KeyedProps = {
 	the user may write no field. Each field edits the post's meta through
 	core-data, so an edit is an undo level of the editor and is saved with
 	the post. A `String` is a text field, an `Int` a number field from
-	-2147483648 to 2147483647, and a `Bool` a toggle; with `controls`
+	-2147483648 to 2147483647, a `Bool` a toggle, and a `String` with
+	`choices` a list to choose from; with `controls`
 	(`registerWithControls`), a field may have no control instead, or a
 	component of the plugin's own that receives its `MetaControl`.
 **/
@@ -169,7 +181,7 @@ class PostMetaPanel {
 
 	static function keyOf<Meta>(field:PostMetaField<Meta>):String {
 		return switch field {
-			case TextMeta(key, _, _, _, _) | IntMeta(key, _, _, _, _, _) | BoolMeta(key, _, _, _, _): key;
+			case TextMeta(key, _, _, _, _) | IntMeta(key, _, _, _, _, _) | ChoiceMeta(key, _, _, _, _, _) | BoolMeta(key, _, _, _, _): key;
 		};
 	}
 
@@ -190,6 +202,10 @@ class PostMetaPanel {
 				final stored = read(record);
 				final shown = stored != null && Std.isOfType(stored, Int) ? stored : initial;
 				BoundInt(key, label, shown, help, value -> edit(NativeObject.assign({}, record, left, write(value))));
+			case ChoiceMeta(key, label, initial, choices, read, write):
+				final stored = read(record);
+				final shown = stored != null && Lambda.exists(choices, choice -> choice.value == stored) ? stored : initial;
+				BoundChoice(key, label, shown, choices, value -> edit(NativeObject.assign({}, record, left, write(value))));
 			case BoolMeta(key, label, initial, read, write):
 				final stored = read(record);
 				final shown = stored != null && Std.isOfType(stored, Bool) ? stored : initial;
@@ -200,7 +216,7 @@ class PostMetaPanel {
 	/**
 		The keys whose value `record` holds as null, each holding `undefined`.
 		The REST API reads a stored value that the meta's schema refuses, such
-		as an `Int` outside 32 bits, as null, and answers a save of that null
+		as an `Int` outside 32 bits or a word that is no choice, as null, and answers a save of that null
 		with 500 (`rest_invalid_stored_value`). core-data merges each edit of
 		`meta` with the record, so a key that an edit leaves out would come
 		back as null; a key that holds `undefined` stays, and JSON leaves it
@@ -213,6 +229,7 @@ class PostMetaPanel {
 			final unread = switch field {
 				case TextMeta(_, _, _, read, _): read(record) == null;
 				case IntMeta(_, _, _, _, read, _): read(record) == null;
+				case ChoiceMeta(_, _, _, _, read, _): read(record) == null;
 				case BoolMeta(_, _, _, read, _): read(record) == null;
 			};
 			if (unread) {
@@ -351,12 +368,17 @@ class PostMetaPanel {
 		return switch field {
 			case BoundText(key, label, value, set): <TextField key={key} label={label} value={value} set={set} />;
 			case BoundInt(key, label, value, help, set): <IntField key={key} label={label} value={value} help={help} set={set} />;
+			case BoundChoice(key, label, value, choices, set): <ChoiceField key={key} label={label} value={value} choices={choices} set={set} />;
 			case BoundBool(key, label, value, set): <BoolField key={key} label={label} value={value} set={set} />;
 		};
 	}
 
 	static function TextField(props:TextFieldProps):ReactNode {
 		return <TextControl __next40pxDefaultSize={true} label={props.label} value={props.value} onChange={props.set} />;
+	}
+
+	static function ChoiceField(props:ChoiceFieldProps):ReactNode {
+		return <SelectControl __next40pxDefaultSize={true} label={props.label} value={props.value} options={props.choices} onChange={props.set} />;
 	}
 
 	/**

@@ -371,6 +371,44 @@
           "sourcePath": "src/fixture/content/Task.hx",
           "startColumn": 25,
           "startLine": 8
+        },
+        {
+          "capability": null,
+          "endColumn": 38,
+          "endLine": 9,
+          "field": "state",
+          "key": "_hook_tracer_state",
+          "kind": {
+            "default": "in-review",
+            "enum": [
+              "open",
+              "in-review",
+              ""
+            ],
+            "type": "string"
+          },
+          "label": "State",
+          "namedKey": false,
+          "sanitize": {
+            "className": "fixture.content.Tasks",
+            "endColumn": 3,
+            "endLine": 27,
+            "methodName": "keepState",
+            "parameters": [
+              {
+                "name": "value",
+                "type": "String"
+              }
+            ],
+            "returnType": "String",
+            "settings": [],
+            "sourcePath": "src/fixture/content/Tasks.hx",
+            "startColumn": 2,
+            "startLine": 25
+          },
+          "sourcePath": "src/fixture/content/Task.hx",
+          "startColumn": 2,
+          "startLine": 9
         }
       ],
       "name": "hook_tracer_task",
@@ -412,7 +450,7 @@
   ],
   "profile": "wp70-release",
   "routes": [],
-  "schema": "wordpress-hx.plugin-plan.v28",
+  "schema": "wordpress-hx.plugin-plan.v29",
   "settingsPages": [],
   "slug": "hook-tracer",
   "sourcePath": "src/fixture/content/Site.hx",

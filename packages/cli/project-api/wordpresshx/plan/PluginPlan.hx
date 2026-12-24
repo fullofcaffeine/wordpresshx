@@ -675,6 +675,9 @@ enum PluginMetaKind {
 
 	/** An `Int`, the meta type `integer`, from -2147483648 to 2147483647. */
 	IntMeta(defaultValue:Int);
+
+	/** An enum abstract over `String`, the meta type `string` with the words of its constants, one of which is the default, as the schema's `enum`. */
+	ChoiceMeta(defaultWord:String, words:Array<String>);
 }
 
 /**

@@ -220,6 +220,13 @@ NEGATIVE_CASES = {
         "takes `MetaControl<String>`. Fix: Change `shop.editor.ErrandControls.place` to take "
         "`control:MetaControl<Int>` and return `BrowserNode`.",
     ),
+    "shop.ControlsSetSite": (
+        "shop/ControlsSetSite.hx",
+        11,
+        "WPHX7618: `Editor.metaPanel` control `shop.editor.ErrandControls.place` of the `Size` field `Errand.size` "
+        "takes `MetaControl<String>`. Fix: Change `shop.editor.ErrandControls.place` to take "
+        "`control:MetaControl<Size>` and return `BrowserNode`.",
+    ),
     "shop.ControlsShapeSite": (
         "shop/ControlsShapeSite.hx",
         11,
@@ -1823,6 +1830,7 @@ EXTENSIONS_CASES = {
     "shop.SiteOnLoadPrivate",
     "shop.SiteStoreType",
     "shop.ControlsTypeSite",
+    "shop.ControlsSetSite",
     "shop.ControlsShapeSite",
     "shop.ControlsUnadmittedSite",
 }
@@ -2110,7 +2118,8 @@ def check_meta_panel_controls(haxe: str, port: int, api: Path, scratch: Path) ->
     entry = (output / "tsx/wordpresshx/EditorEntry.tsx").read_text(encoding="utf-8")
     main = entry[entry.index("static main(): void {") : entry.index("static get __name__()")]
     # One field per field of `Errand`: the place and the minutes with the author's components, the urgent flag with
-    # the panel's own toggle (no entry in `controls`), and `archived` hidden, still read so that a save leaves out a
+    # the panel's own toggle (no entry in `controls`), the size, a closed set, with the panel's own list of the constants
+    # in the type's order, labelled with their names in words or their `@:label`, and `archived` hidden, still read so that a save leaves out a
     # stored value that the REST API reads as null. Each constructor call has the meta record as its TypeScript type
     # argument, `<{...}>`. The hidden field's label shows nowhere, so it is not translated; Haxe computes that entry
     # before the call, so only the others are checked in the call's order.
@@ -2124,6 +2133,8 @@ def check_meta_panel_controls(haxe: str, port: int, api: Path, scratch: Path) ->
         r"PostMetaControl\.OwnInt" + record + r'\("_shop_minutes", __\("Minutes", "shop"\), 0',
         r"ErrandControls\.minutes\)",
         r"PostMetaControl\.Generated" + record + r"\(PostMetaField\.BoolMeta" + record + r'\("_shop_urgent", __\("Urgent", "shop"\), false',
+        r"PostMetaControl\.Generated" + record + r"\(PostMetaField\.ChoiceMeta" + record + r'\("_shop_size", __\("Size", "shop"\), "small", '
+        r'\[\{"label": __\("Small bag", "shop"\), "value": "small"\}, \{"label": __\("By car", "shop"\), "value": "car"\}\]',
     ]
     call = main[main.index("PostMetaPanel.registerWithControls(") :]
     matches = [re.search(pattern, main if index == 0 else call) for index, pattern in enumerate(expected)]

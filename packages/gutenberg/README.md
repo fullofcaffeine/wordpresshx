@@ -1285,7 +1285,7 @@ behavior, a German title, and zero console/page errors).
 
 `PostMetaPanel.register` renders a `PluginDocumentSettingPanel` of the
 editor's Document settings for one post type, with a `TextControl`, a number
-`TextControl` or a `ToggleControl` per `PostMetaField`, bound to the post's
+`TextControl`, a `SelectControl` or a `ToggleControl` per `PostMetaField`, bound to the post's
 meta with core-data's `useEntityProp`. It shows only the fields that the
 plugin's PHP names as writable for the opened post in the editor settings,
 read with the `core/editor` selector `getEditorSettings`, and nothing when
@@ -1300,16 +1300,18 @@ as a call to it, with a record type of the class's meta keys. A panel with
 null rule above) or `OwnText`, `OwnInt` or `OwnBool` with the plugin's
 component, which receives the field's `MetaControl<T>` (`value`, `set` and
 `label`) and is rendered as its own component; its `set` writes only a value
-of the field's type, so for an `Int` only a whole number in 32 bits. A panel
+of the field's type, so for an `Int` only a whole number in 32 bits. A
+component for a closed set is wrapped with `MetaChoice.control`, which gives it
+the constants instead of their words. A panel
 without `controls` keeps the first call. The
 editor-plugin catalog admits these from the exact WordPress 7.0 sources, with
 their npm provenance: `PluginDocumentSettingPanel` (`@wordpress/editor`
-14.40.0), `TextControl` (`@wordpress/components` 32.2.0, which requires
-`__next40pxDefaultSize`: WordPress 7.0 logs a deprecation without it),
+14.40.0), `TextControl` and `SelectControl` (`@wordpress/components` 32.2.0,
+which require `__next40pxDefaultSize`: WordPress 7.0 logs a deprecation without it),
 `useEntityProp` (`@wordpress/core-data` 7.40.0, the script handle
 `wp-core-data`), and `getEditorSettings`. `scripts/test-editor-plugin.sh`
 checks a `TextControl` without its size, with a wrong value or an unknown
-prop, and a panel without a title, each refused at its line.
+prop, a `SelectControl` without its options or with one that has no label, and a panel without a title, each refused at its line.
 
 The editor overlay is selected explicitly with
 `-D wordpress_hx_browser_hxx_catalog=editor-plugin`. It composes with the

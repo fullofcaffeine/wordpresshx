@@ -47,6 +47,9 @@ private typedef PrivateEntryMethod = {
 
 	/** The planned return type of a hook or sanitize callback; null for a route handler or a loader, whose result its adapter checks. */
 	final result:Null<PluginHookValue>;
+
+	/** The words of the closed set that the sanitize callback of a post meta field takes and returns; absent for every other method. */
+	final ?choice:Null<Array<String>>;
 }
 
 private typedef PluginStockPhpFile = {
@@ -71,6 +74,7 @@ class PluginPrivateRuntimeCompiler {
 	static final EXPECTED_POLYFILLS = ["mb_chr", "mb_ord", "mb_scrub", "str_starts_with"];
 
 	public static function compile(context:ProjectContext, plan:PluginPlan):PluginPrivateRuntime {
+		final choices = choiceCallbacks(plan);
 		final callbacks:Array<PrivateEntryMethod> = [
 			for (callback in plan.privateCallbacks())
 				{
@@ -80,7 +84,8 @@ class PluginPrivateRuntimeCompiler {
 					query: false,
 					body: false,
 					settings: callback.settings,
-					result: callback.returnType
+					result: callback.returnType,
+					choice: choices.get(callback.className + "." + callback.methodName)
 				}
 		];
 		for (handler in plan.routeHandlers()) {
@@ -236,6 +241,22 @@ class PluginPrivateRuntimeCompiler {
 		// planned settings class, so the real methods must take exactly those parameters.
 		arguments.push("-D");
 		arguments.push("wordpress-hx-private-callbacks=" + [for (callback in callbacks) plannedEntry(callback)].join(";"));
+		// PHP passes the sanitize callback of a closed set one of its planned words, so the real
+		// method must take a set of exactly those.
+		final choices = [
+			for (callback in callbacks) {
+				final words = callback.choice;
+				if (words != null) callback.className
+					+ "."
+					+ callback.methodName
+					+ "="
+					+ RestRules.responseSignature(ResponseStringEnum(words), false);
+			}
+		];
+		if (choices.length > 0) {
+			arguments.push("-D");
+			arguments.push("wordpress-hx-private-choices=" + choices.join(";"));
+		}
 		// The REST adapters check each answer against its planned type, so the real
 		// handlers must return exactly that type, and read the query values and decode
 		// each JSON body into its planned record, so the real handlers must take exactly
@@ -783,6 +804,21 @@ class PluginPrivateRuntimeCompiler {
 					+ ", id);\n\t}\n"].join("\n") + "}\n";
 	}
 
+	/** The words of the closed set that the sanitize callback of a post meta field takes, for each such callback, by `<class>.<method>`. */
+	static function choiceCallbacks(plan:PluginPlan):Map<String, Array<String>> {
+		final result = new Map<String, Array<String>>();
+		for (postType in plan.postTypes) {
+			for (meta in postType.meta) {
+				switch meta.kind {
+					case ChoiceMeta(_, words) if (meta.sanitize != null):
+						result.set(meta.sanitize.className + "." + meta.sanitize.methodName, words);
+					case _:
+				}
+			}
+		}
+		return result;
+	}
+
 	static function entrySource(callbacks:Array<PrivateEntryMethod>, plan:PluginPlan):String {
 		// A form class has no defaults, so its object names each field.
 		final forms = [
@@ -799,26 +835,31 @@ class PluginPrivateRuntimeCompiler {
 				].join(", ") + "}"
 		];
 		final calls = [
-			for (callback in callbacks)
-				"\t\t"
-				+ callback.className
-				+ "."
-				+ callback.methodName
-				+ "("
-				+ [for (parameter in callback.parameters) placeholder(parameter.type)].concat(callback.query ? ["null"] : [])
-					.concat(callback.body ? ["null"] : [])
-					.concat([
-						// A settings class is a @:structInit class whose fields all have defaults.
-						for (setting in callback.settings)
-							forms.get(setting.className) ?? "{}"
-					])
-					.join(", ") + ");\n"];
+			for (callback in callbacks) // The plan has the words of a closed set, not its Haxe type, so its method is named, not called.
+				callback.choice != null ? "\t\tkeep("
+					+ callback.className
+					+ "."
+					+ callback.methodName
+					+ ");\n" : "\t\t"
+					+ callback.className
+					+ "."
+					+ callback.methodName
+					+ "("
+					+ [for (parameter in callback.parameters) placeholder(parameter.type)].concat(callback.query ? ["null"] : [])
+						.concat(callback.body ? ["null"] : [])
+						.concat([
+							// A settings class is a @:structInit class whose fields all have defaults.
+							for (setting in callback.settings)
+								forms.get(setting.className) ?? "{}"
+						])
+						.join(", ") + ");\n"];
 		return "package wordpresshx.privateentry;\n\n"
 			+ "/** Compiler-owned reachability root; the generated PHP file is discarded. */\n"
 			+ "final class Entry {\n"
 			+ "\tpublic static function main():Void {\n"
 			+ calls.join("")
-			+ "\t}\n"
+			+ "\t}\n\n"
+			+ "\tstatic function keep<T>(sanitize:T->T):Void {}\n"
 			+ "}\n";
 	}
 

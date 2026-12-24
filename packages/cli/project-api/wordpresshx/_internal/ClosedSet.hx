@@ -1,0 +1,94 @@
+package wordpresshx._internal;
+
+#if macro
+import haxe.macro.Context;
+import haxe.macro.Expr;
+import haxe.macro.Type;
+
+/** One constant of a closed set: its name in Haxe, the word that WordPress stores, and its declaration. */
+typedef ClosedSetConstant = {
+	final name:String;
+
+	/** The word; null when the constant's value is not a literal. */
+	final word:Null<String>;
+
+	final field:ClassField;
+}
+
+/**
+	Reads a closed set of words: an `enum abstract` over `String`, such as
+	`enum abstract Shelf(String) {final Fiction = "fiction";}`. A value is
+	its word on every target, so JSON, markup and `switch` take it as it is.
+
+	It only reads. Each declaration that takes a closed set reports with its
+	own words what it cannot take (`WordPress.closedSet` for post meta).
+**/
+final class ClosedSet {
+	/** The enum abstract over `String` that `type` is, through typedefs; null for another type, also for `Null<T>`. */
+	public static function of(type:Type):Null<Ref<AbstractType>> {
+		return switch type {
+			case TMono(_) | TLazy(_) | TType(_, _):
+				final next = Context.follow(type, true);
+				next == type ? null : of(next);
+			case TAbstract(reference, []) if (reference.get().meta.has(":enum")):
+				switch Context.follow(reference.get().type) {
+					case TInst(_.get() => {pack: [], name: "String"}, []): reference;
+					case _: null;
+				}
+			case _: null;
+		};
+	}
+
+	/** The closed set of the field `name` of the class `owner`, or null for a field of another type. */
+	public static function ofField(owner:ClassType, name:String):Null<Ref<AbstractType>> {
+		final field = Lambda.find(owner.fields.get(), candidate -> candidate.name == name);
+		return field == null ? null : of(field.type);
+	}
+
+	/** The constants, in declaration order. */
+	public static function constants(set:Ref<AbstractType>):Array<ClosedSetConstant> {
+		final impl = set.get().impl;
+		final fields = impl == null ? [] : impl.get().statics.get();
+		return [
+			for (field in fields)
+				if (field.meta.has(":enum")) {name: field.name, word: word(field.expr()), field: field}
+		];
+	}
+
+	/** The type as Haxe code writes it: its path. */
+	public static function path(set:Ref<AbstractType>):String {
+		final type = set.get();
+		return type.pack.concat([type.name]).join(".");
+	}
+
+	public static function complexType(set:Ref<AbstractType>):ComplexType {
+		return Context.toComplexType(TAbstract(set, []));
+	}
+
+	/** The constant whose word is `word`, as Haxe inlines it: the word with the type of the set. */
+	public static function constant(set:Ref<AbstractType>, word:String, position:Position):Expr {
+		return Context.storeTypedExpr({expr: TConst(TString(word)), t: TAbstract(set, []), pos: position});
+	}
+
+	/** Every constant, as an array literal. */
+	public static function all(set:Ref<AbstractType>, position:Position):Expr {
+		final items = [
+			for (entry in constants(set)) {
+				final known = entry.word;
+				if (known != null) {
+					constant(set, known, position);
+				}
+			}
+		];
+		return macro @:pos(position) [$a{items}];
+	}
+
+	static function word(value:Null<TypedExpr>):Null<String> {
+		return switch value == null ? null : value.expr {
+			case TConst(TString(text)): text;
+			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, null): word(inner);
+			case _: null;
+		};
+	}
+}
+#end

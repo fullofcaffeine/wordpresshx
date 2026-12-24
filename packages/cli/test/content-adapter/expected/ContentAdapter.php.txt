@@ -190,6 +190,38 @@ class PrivateBridge {
 			'sanitize_callback' => array( self::class, 'meta_sanitize_probe_task_reviewer' ),
 			'auth_callback'     => array( self::class, 'meta_auth_probe_task_reviewer' ),
 		) );
+		\register_post_meta( 'probe_task', '_probe_plugin_shelf', array(
+			'type'              => 'string',
+			'label'             => \__( 'Shelf', 'probe-plugin' ),
+			'single'            => true,
+			'default'           => 'fiction',
+			'show_in_rest'      => array(
+				'schema' => array(
+					'enum' => array(
+						'fiction',
+						'non-fiction',
+					),
+				),
+			),
+			'sanitize_callback' => array( self::class, 'meta_sanitize_probe_task_shelf' ),
+			'auth_callback'     => array( self::class, 'meta_auth_probe_task_shelf' ),
+		) );
+		\register_post_meta( 'probe_task', '_probe_plugin_desk', array(
+			'type'              => 'string',
+			'label'             => \__( 'Desk', 'probe-plugin' ),
+			'single'            => true,
+			'default'           => '',
+			'show_in_rest'      => array(
+				'schema' => array(
+					'enum' => array(
+						'',
+						'north',
+					),
+				),
+			),
+			'sanitize_callback' => array( self::class, 'meta_sanitize_probe_task_desk' ),
+			'auth_callback'     => array( self::class, 'meta_auth_probe_task_desk' ),
+		) );
 		\register_post_type( 'probe_note', array(
 			'labels'       => array(
 				'name'                     => \__( 'Field notes', 'probe-plugin' ),
@@ -499,7 +531,89 @@ class PrivateBridge {
 	}
 
 	/**
-	 * Leaves out of a REST update of a probe_task each value of _probe_plugin_estimate, _probe_plugin_owner, _probe_plugin_approved, _probe_plugin_reviewer that the user may not write and that would store the default of a post without a row.
+	 * Calls cleanShelf for one of its words given to the post meta _probe_plugin_shelf; otherwise stores its default.
+	 *
+	 * @param mixed $value Value to store for the post meta.
+	 */
+	public static function meta_sanitize_probe_task_shelf($value = null): string {
+		if ( \in_array( $value, array(
+			'fiction',
+			'non-fiction',
+		), true ) ) {
+			$sanitized = \Stock\probe\Tasks::cleanShelf( $value );
+			if ( \in_array( $sanitized, array(
+				'fiction',
+				'non-fiction',
+			), true ) ) {
+				return $sanitized;
+			}
+		}
+		if ( self::$reporting ) {
+			return 'fiction';
+		}
+		self::$reporting = true;
+		try {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::meta_sanitize_probe_task_shelf', 'Probe Plugin (probe-plugin): the post meta _probe_plugin_shelf of the post type probe_task was given a value that is not one of its words, or its sanitize method returned one; its default was stored.', '1.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
+		self::$reporting = false;
+		return 'fiction';
+	}
+
+	/**
+	 * Allows a user to add, change or delete the post meta _probe_plugin_shelf of a probe_task only when the user may edit the post.
+	 *
+	 * @param mixed $allowed Whether WordPress allows it so far; not read.
+	 * @param mixed $meta_key The meta key; not read.
+	 * @param mixed $object_id The post ID.
+	 * @param mixed $user_id The user ID.
+	 */
+	public static function meta_auth_probe_task_shelf($allowed = false, $meta_key = '', $object_id = 0, $user_id = 0): bool {
+		return ( ( \is_int( $user_id ) || ( \is_string( $user_id ) && (string) (int) $user_id === $user_id ) ) && (int) $user_id > 0 ) && ( ( \is_int( $object_id ) || ( \is_string( $object_id ) && (string) (int) $object_id === $object_id ) ) && (int) $object_id > 0 ) && \user_can( (int) $user_id, 'edit_post', (int) $object_id );
+	}
+
+	/**
+	 * Stores one of its words given to the post meta _probe_plugin_desk; otherwise stores its default.
+	 *
+	 * @param mixed $value Value to store for the post meta.
+	 */
+	public static function meta_sanitize_probe_task_desk($value = null): string {
+		if ( \in_array( $value, array(
+			'',
+			'north',
+		), true ) ) {
+			return $value;
+		}
+		if ( self::$reporting ) {
+			return '';
+		}
+		self::$reporting = true;
+		try {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::meta_sanitize_probe_task_desk', 'Probe Plugin (probe-plugin): the post meta _probe_plugin_desk of the post type probe_task was given a value that is not one of its words; its default was stored.', '1.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
+		self::$reporting = false;
+		return '';
+	}
+
+	/**
+	 * Allows a user to add, change or delete the post meta _probe_plugin_desk of a probe_task only when the user may edit the post and has the capability manage_options.
+	 *
+	 * @param mixed $allowed Whether WordPress allows it so far; not read.
+	 * @param mixed $meta_key The meta key; not read.
+	 * @param mixed $object_id The post ID.
+	 * @param mixed $user_id The user ID.
+	 */
+	public static function meta_auth_probe_task_desk($allowed = false, $meta_key = '', $object_id = 0, $user_id = 0): bool {
+		return ( ( \is_int( $user_id ) || ( \is_string( $user_id ) && (string) (int) $user_id === $user_id ) ) && (int) $user_id > 0 ) && ( ( \is_int( $object_id ) || ( \is_string( $object_id ) && (string) (int) $object_id === $object_id ) ) && (int) $object_id > 0 ) && \user_can( (int) $user_id, 'edit_post', (int) $object_id ) && \user_can( (int) $user_id, 'manage_options' );
+	}
+
+	/**
+	 * Leaves out of a REST update of a probe_task each value of _probe_plugin_estimate, _probe_plugin_owner, _probe_plugin_approved, _probe_plugin_reviewer, _probe_plugin_desk that the user may not write and that would store the default of a post without a row.
 	 *
 	 * @param mixed $prepared_post The post that the REST API prepared.
 	 * @param mixed $request The REST request.
@@ -546,6 +660,17 @@ class PrivateBridge {
 			unset( $meta['_probe_plugin_reviewer'] );
 			$unchanged = true;
 		}
+		$schema = array(
+			'type' => 'string',
+			'enum' => array(
+				'',
+				'north',
+			),
+		);
+		if ( \array_key_exists( '_probe_plugin_desk', $meta ) && ! \current_user_can( 'edit_post_meta', $post_id, '_probe_plugin_desk' ) && null === \get_metadata_raw( 'post', $post_id, '_probe_plugin_desk', false ) && '' === \get_post_meta( $post_id, '_probe_plugin_desk', true ) && true === \rest_validate_value_from_schema( $meta['_probe_plugin_desk'], $schema ) && (string) \sanitize_meta( '_probe_plugin_desk', \rest_sanitize_value_from_schema( $meta['_probe_plugin_desk'], $schema ), 'post', 'probe_task' ) === '' ) {
+			unset( $meta['_probe_plugin_desk'] );
+			$unchanged = true;
+		}
 		if ( $unchanged ) {
 			$request->set_param( 'meta', $meta );
 		}
@@ -559,7 +684,7 @@ declare(strict_types=1);
 \add_action( 'init', array( \Acme\Probe\PrivateBridge::class, 'register_taxonomies' ), 10, 0 );
 \add_action( 'init', array( \Acme\Probe\PrivateBridge::class, 'register_post_types' ), 10, 0 );
 \add_filter( 'rest_pre_insert_probe_task', array( \Acme\Probe\PrivateBridge::class, 'meta_rest_unchanged_probe_task' ), 10, 2 );
-// signatures: register_taxonomies():void, register_post_types():void, activate_post_types():void, deactivate_post_types():void, meta_sanitize_probe_task_due(string):string, meta_auth_probe_task_due(bool,string,int,int):bool, meta_sanitize_probe_task_done(bool):string, meta_auth_probe_task_done(bool,string,int,int):bool, meta_sanitize_probe_task_estimate(int):int, meta_auth_probe_task_estimate(bool,string,int,int):bool, meta_sanitize_probe_task_points(int):int, meta_auth_probe_task_points(bool,string,int,int):bool, meta_sanitize_probe_task_owner(string):string, meta_auth_probe_task_owner(bool,string,int,int):bool, meta_sanitize_probe_task_approved(bool):string, meta_auth_probe_task_approved(bool,string,int,int):bool, meta_sanitize_probe_task_reviewer(string):string, meta_auth_probe_task_reviewer(bool,string,int,int):bool, meta_rest_unchanged_probe_task(mixed,mixed):mixed
+// signatures: register_taxonomies():void, register_post_types():void, activate_post_types():void, deactivate_post_types():void, meta_sanitize_probe_task_due(string):string, meta_auth_probe_task_due(bool,string,int,int):bool, meta_sanitize_probe_task_done(bool):string, meta_auth_probe_task_done(bool,string,int,int):bool, meta_sanitize_probe_task_estimate(int):int, meta_auth_probe_task_estimate(bool,string,int,int):bool, meta_sanitize_probe_task_points(int):int, meta_auth_probe_task_points(bool,string,int,int):bool, meta_sanitize_probe_task_owner(string):string, meta_auth_probe_task_owner(bool,string,int,int):bool, meta_sanitize_probe_task_approved(bool):string, meta_auth_probe_task_approved(bool,string,int,int):bool, meta_sanitize_probe_task_reviewer(string):string, meta_auth_probe_task_reviewer(bool,string,int,int):bool, meta_sanitize_probe_task_shelf(string):string, meta_auth_probe_task_shelf(bool,string,int,int):bool, meta_sanitize_probe_task_desk(string):string, meta_auth_probe_task_desk(bool,string,int,int):bool, meta_rest_unchanged_probe_task(mixed,mixed):mixed
 
 // A plugin with a taxonomy and no post type
 

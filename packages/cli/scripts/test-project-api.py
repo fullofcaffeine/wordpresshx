@@ -110,14 +110,14 @@ behave as UNINSTALL_BEHAVIOR says against recording WordPress stand-ins.
 
 Post types are checked the same way: the positive fixture fixture.content.Site
 must produce test/project-api/expected/content-plan.json (a post type with
-four meta values of the three types, a label, a key of its own, a negative
+four meta values of the three types and a closed set, a label, a key of its own, a negative
 default, two sanitize methods and a capability, and a hierarchical one
 without meta and with a name of its own), and the post type generator must
 print the reviewed test/content-adapter/expected/ContentAdapter.php.txt.
 That PHP, run against recording stand-ins for the WordPress functions on the
 host's PHP and in the pinned PHP 7.4 and 8.4 images, must register what the
 plan says, flush the rewrite rules on activation and deactivation, store
-only values of each meta value's type (or WordPress's stored forms of a Bool,
+only values of each meta value's type (of a closed set, only its words; or WordPress's stored forms of a Bool,
 stored as '1' or '0', and the canonical text of an Int), and only an Int
 method's result within Haxe's range, and the default otherwise, reporting
 each other value once, even when a listener of the report writes another
@@ -3550,7 +3550,21 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         5,
         "public final ratio = 0.5;",
         "WPHX7056: Post meta field `RatioTask.ratio` has type `Float`, which post meta cannot hold here. Fix: Give `ratio` the "
-        "type `String`, `Int` or `Bool`.",
+        "type `String`, `Int`, `Bool` or an enum abstract over `String`.",
+    ),
+    # The sanitize method of a closed set takes and gives its constants, not text.
+    "ContentSetSanitizeText": (
+        8,
+        "Shelves.clean",
+        "WPHX7036: `ShelfTask.shelf` sanitize callback `negative.content.Shelves.clean` parameter `value` has type `String`, but "
+        "`ShelfTask.shelf` holds a `negative.content.Shelf`. Fix: Change the type of `value` to `negative.content.Shelf`.",
+    ),
+    "ContentSetSanitizeResult": (
+        8,
+        "Shelves.shorten",
+        "WPHX7322: `ShelfTask.shelf` sanitize callback `negative.content.Shelves.shorten` returns `String`, but "
+        "`ShelfTask.shelf` holds a `negative.content.Shelf`. Fix: Change the return type of `negative.content.Shelves.shorten` to "
+        "`negative.content.Shelf`.",
     ),
     # Who may write a meta value: `auth` adds a capability to edit_post on the post.
     "ContentAuthNotObject": (
@@ -3954,7 +3968,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         5,
         "public final ratio = 0.5;",
         "WPHX7056: Post meta field `RatioTask.ratio` has type `Float`, which post meta cannot hold here. Fix: Give `ratio` the "
-        "type `String`, `Int` or `Bool`.",
+        "type `String`, `Int`, `Bool` or an enum abstract over `String`.",
     ),
     "ReadUnknownTypeAfter": (
         12,
@@ -4661,6 +4675,153 @@ final class RouteCapabilityInlineCast {
 """,
     ),
 }
+
+def _closed_set(case: str, declaration: str, field: str = "public final shelf = Shelf.Fiction;") -> str:
+    """A post type class with one field and its closed set, with the plugin that declares it: `field` is line 7 and `declaration` starts at line 10."""
+    return f"""package negative;
+
+import wordpresshx.WordPress;
+import wordpresshx.api.*;
+
+@:structInit final class {case} {{
+\t{field}
+}}
+
+{declaration}
+
+final class {case}Site {{
+\tpublic static final definition = WordPress.plugin({{postTypes: [PostTypes.of({case}, {{name: "ht_book"}})]}});
+}}
+"""
+
+
+_SHELF = 'enum abstract Shelf(String) {\n\tfinal Fiction = "fiction";\n\tfinal Poetry = "poetry";\n}'
+_POSTS = """
+final class Books {
+\tpublic static function poems():Int
+\t\treturn POEMS;
+}"""
+
+# A closed set in post meta (WordPress.closedSet): an enum abstract over String, whose constants are literal,
+# different ASCII words, and which no conversion fills with another word.
+for _case, _line, _token, _message, _source in (
+    (
+        "ContentSetOfInts",
+        7,
+        "public final shelf = Shelf.Fiction;",
+        "WPHX7056: Post meta field `ContentSetOfInts.shelf` has type `negative.Shelf`, which post meta cannot hold here. Fix: Give "
+        "`shelf` the type `String`, `Int`, `Bool` or an enum abstract over `String`.",
+        ("enum abstract Shelf(Int) {\n\tfinal Fiction = 1;\n}",),
+    ),
+    (
+        "ContentSetOfEnum",
+        7,
+        "public final shelf = Shelf.Fiction;",
+        "WPHX7056: Post meta field `ContentSetOfEnum.shelf` has type `negative.Shelf`, which post meta cannot hold here. Fix: Give "
+        "`shelf` the type `String`, `Int`, `Bool` or an enum abstract over `String`.",
+        ("enum Shelf {\n\tFiction;\n}",),
+    ),
+    (
+        "ContentSetNullable",
+        7,
+        "public final shelf:Null<Shelf> = Shelf.Fiction;",
+        "WPHX7056: Post meta field `ContentSetNullable.shelf` has type `Null<negative.Shelf>`, which may be null. Fix: Give `shelf` "
+        "the type `negative.Shelf`.",
+        (_SHELF, "public final shelf:Null<Shelf> = Shelf.Fiction;"),
+    ),
+    (
+        "ContentSetFromString",
+        7,
+        "public final shelf = Shelf.Fiction;",
+        "WPHX7043: Post meta field `ContentSetFromString.shelf` has type `negative.Shelf`, an enum abstract that converts `from "
+        "String`, so it can hold a value that is none of its constants. Fix: Remove `from String` from `negative.Shelf`.",
+        ('enum abstract Shelf(String) from String {\n\tfinal Fiction = "fiction";\n}',),
+    ),
+    (
+        "ContentSetEmpty",
+        7,
+        "public final shelf:Shelf;",
+        "WPHX7045: Post meta field `ContentSetEmpty.shelf` has type `negative.Shelf`, an enum abstract without constants. Fix: Add a "
+        "constant to `negative.Shelf`.",
+        ("enum abstract Shelf(String) {}", "public final shelf:Shelf;"),
+    ),
+    (
+        "ContentSetNotLiteral",
+        12,
+        'final Poetry = "poe" + "try";',
+        "WPHX7044: Post meta field `ContentSetNotLiteral.shelf` has type `negative.Shelf`, whose constant `Poetry` has a value that is "
+        "not a literal. Fix: Write the value of `negative.Shelf.Poetry` as a literal, such as `final Poetry = \"poetry\";`.",
+        ('enum abstract Shelf(String) {\n\tfinal Fiction = "fiction";\n\tfinal Poetry = "poe" + "try";\n}',),
+    ),
+    (
+        "ContentSetWordTwice",
+        12,
+        'final Poetry = "fiction";',
+        "WPHX7065: `negative.Shelf.Fiction` and `negative.Shelf.Poetry` both have the value `fiction`, so WordPress stores the same "
+        "word for both. Fix: Give `negative.Shelf.Poetry` another value than `negative.Shelf.Fiction`, or remove it.",
+        ('enum abstract Shelf(String) {\n\tfinal Fiction = "fiction";\n\tfinal Poetry = "fiction";\n}',),
+    ),
+    (
+        "ContentSetWordNotAscii",
+        12,
+        'final Poetry = "poésie";',
+        "WPHX7066: The value of `negative.Shelf.Poetry` has the character `é`, which WordPressHx does not write into post meta yet. "
+        "Fix: Replace `é` in the value of `negative.Shelf.Poetry` with printable ASCII; the text that people read is its `@:label`.",
+        ('enum abstract Shelf(String) {\n\tfinal Fiction = "fiction";\n\tfinal Poetry = "poésie";\n}',),
+    ),
+    (
+        "ContentSetPrivate",
+        10,
+        "lines 10-13",
+        "WPHX7028: Post meta field `ContentSetPrivate.shelf` has the `private` type `Shelf`, which reads and writes of the post cannot "
+        "name. Fix: Remove `private` from the declaration of `Shelf`.",
+        ("private " + _SHELF,),
+    ),
+    (
+        "ContentSetDefaultNoConstant",
+        7,
+        'cast "drama"',
+        "WPHX7058: The default of post meta field `ContentSetDefaultNoConstant.shelf` is `cast \"drama\"`, not a constant of "
+        "`negative.Shelf`. Fix: Write the default of `shelf` as a literal, such as `Shelf.Fiction`.",
+        (_SHELF, 'public final shelf:Shelf = cast "drama";'),
+    ),
+    # Haxe's own check: a word is not a constant.
+    (
+        "ContentSetDefaultWord",
+        7,
+        'public final shelf:Shelf = "fiction";',
+        "String should be negative.Shelf",
+        (_SHELF, 'public final shelf:Shelf = "fiction";'),
+    ),
+    # Reads, writes and `switch` take the constants only.
+    (
+        "ReadSetWord",
+        16,
+        '"poetry"',
+        "String should be Null<negative.Shelf>",
+        (_SHELF + _POSTS.replace("POEMS", 'Posts.list(ReadSetWord, {meta: {shelf: "poetry"}}).length'),),
+    ),
+    (
+        "WriteSetWord",
+        16,
+        '"drama"',
+        "String should be Null<negative.Shelf>",
+        (_SHELF + _POSTS.replace("POEMS", 'Posts.create(WriteSetWord, {title: "a", meta: {shelf: "drama"}}).match(Created(_)) ? 1 : 0'),),
+    ),
+    (
+        "ReadSetOpenSwitch",
+        18,
+        "shelf",
+        "Unmatched patterns: Poetry",
+        (_SHELF + _POSTS.replace("POEMS", "[for (book in Posts.list(ReadSetOpenSwitch)) {\n\t\t\tfinal shelf = book.meta.shelf;\n\t\t\tswitch shelf {\n\t\t\t\tcase Fiction: 1;\n\t\t\t}\n\t\t}].length"),),
+    ),
+):
+    GENERATED_NEGATIVES[_case] = (
+        _line,
+        _token,
+        _message,
+        _closed_set(_case, *_source),
+    )
 
 # A type, capability or screen made with cast could be any value: each is refused at the cast.
 for _case, _option, _value, _message in (
@@ -8659,6 +8820,13 @@ namespace Stock\probe {
             return trim($value);
         }
 
+        // A constant of a closed set is its word; for one of them, this gives a text that is no word of the set.
+        public static function cleanShelf(string $value): string
+        {
+            self::$calls[] = 'cleanShelf(' . $value . ')';
+            return $value === 'non-fiction' ? 'Non-Fiction' : $value;
+        }
+
         public static function keepDone(bool $value): bool
         {
             self::$calls[] = 'keepDone(' . ($value ? 'true' : 'false') . ')';
@@ -8831,6 +8999,7 @@ namespace {
             '_probe_plugin_owner' => 'nobody',
             '_probe_plugin_approved' => true,
             '_probe_plugin_reviewer' => ' nobody ',
+            '_probe_plugin_desk' => '',
         );
         return array_key_exists($key, $GLOBALS['wphx_reads']) ? $GLOBALS['wphx_reads'][$key] : $defaults[$key];
     }
@@ -8849,7 +9018,7 @@ namespace {
     }
 
     /**
-     * As WordPress answers for the values below: the type, and an integer's range.
+     * As WordPress answers for the values below: the type, an integer's range, and a string's enum.
      *
      * @param mixed $value
      * @param array<string, mixed> $schema
@@ -8867,7 +9036,7 @@ namespace {
                     && (int) $value >= $schema['minimum'] && (int) $value <= $schema['maximum'];
                 break;
             default:
-                $valid = is_string($value);
+                $valid = is_string($value) && (!isset($schema['enum']) || in_array($value, $schema['enum'], true));
         }
         return $valid ? true : new WP_Error();
     }
@@ -8974,6 +9143,21 @@ namespace {
         'pointsBool' => array('meta_sanitize_probe_task_points', true),
         'pointsFloat' => array('meta_sanitize_probe_task_points', 7.0),
         'pointsNotInt' => array('meta_sanitize_probe_task_points', 'many'),
+        'shelfWord' => array('meta_sanitize_probe_task_shelf', 'fiction'),
+        'shelfResultNoWord' => array('meta_sanitize_probe_task_shelf', 'non-fiction'),
+        'shelfOtherWord' => array('meta_sanitize_probe_task_shelf', 'poetry'),
+        'shelfOtherCase' => array('meta_sanitize_probe_task_shelf', 'Fiction'),
+        'shelfSpace' => array('meta_sanitize_probe_task_shelf', 'fiction '),
+        'shelfEmpty' => array('meta_sanitize_probe_task_shelf', ''),
+        'shelfNull' => array('meta_sanitize_probe_task_shelf', null),
+        'shelfTrue' => array('meta_sanitize_probe_task_shelf', true),
+        'shelfArray' => array('meta_sanitize_probe_task_shelf', array('fiction')),
+        'deskWord' => array('meta_sanitize_probe_task_desk', 'north'),
+        'deskEmpty' => array('meta_sanitize_probe_task_desk', ''),
+        'deskOtherWord' => array('meta_sanitize_probe_task_desk', 'south'),
+        'deskNull' => array('meta_sanitize_probe_task_desk', null),
+        'deskZero' => array('meta_sanitize_probe_task_desk', 0),
+        'deskArray' => array('meta_sanitize_probe_task_desk', array('north')),
     );
     $sanitized = array();
     foreach ($cases as $name => $case) {
@@ -9075,6 +9259,9 @@ namespace {
         // The default ' nobody ' is one that the Haxe method trims, so no value stores it.
         'reviewerDefault' => $unchanged($post(10), $update(array('_probe_plugin_reviewer' => ' nobody '))),
         'reviewerTrimmed' => $unchanged($post(10), $update(array('_probe_plugin_reviewer' => 'nobody'))),
+        'deskDefault' => $unchanged($post(10), $update(array('_probe_plugin_desk' => ''))),
+        'deskChanged' => $unchanged($post(10), $update(array('_probe_plugin_desk' => 'north'))),
+        'deskOtherWord' => $unchanged($post(10), $update(array('_probe_plugin_desk' => 'south'))),
         'everyValue' => $unchanged($post(10), $update(array(
             '_probe_plugin_due' => 'soon',
             '_probe_plugin_done' => false,
@@ -9170,6 +9357,8 @@ CONTENT_REGISTRATIONS = [
     content_meta("_probe_plugin_owner", "string", "Owner", "nobody", "owner"),
     content_meta("_probe_plugin_approved", "boolean", "Approved", True, "approved"),
     content_meta("_probe_plugin_reviewer", "string", "Reviewer", " nobody ", "reviewer"),
+    content_meta("_probe_plugin_shelf", "string", "Shelf", "fiction", "shelf", {"schema": {"enum": ["fiction", "non-fiction"]}}),
+    content_meta("_probe_plugin_desk", "string", "Desk", "", "desk", {"schema": {"enum": ["", "north"]}}),
     # No editor feature: false, because WordPress gives an empty array title and editor.
     content_type("probe_note", True, False, "field-note", False, None, "Field notes", "Parent Field note:"),
 ]
@@ -9259,6 +9448,22 @@ CONTENT_BEHAVIOR = {
         "pointsBool": sanitized(0, 1),
         "pointsFloat": sanitized(0, 1),
         "pointsNotInt": sanitized(0, 1),
+        # A closed set takes exactly its words, in their letter case and without other spaces, from the plugin's method too.
+        "shelfWord": sanitized("fiction", calls=["cleanShelf(fiction)"]),
+        "shelfResultNoWord": sanitized("fiction", 1, ["cleanShelf(non-fiction)"]),
+        "shelfOtherWord": sanitized("fiction", 1),
+        "shelfOtherCase": sanitized("fiction", 1),
+        "shelfSpace": sanitized("fiction", 1),
+        "shelfEmpty": sanitized("fiction", 1),
+        "shelfNull": sanitized("fiction", 1),
+        "shelfTrue": sanitized("fiction", 1),
+        "shelfArray": sanitized("fiction", 1),
+        "deskWord": sanitized("north"),
+        "deskEmpty": sanitized(""),
+        "deskOtherWord": sanitized("", 1),
+        "deskNull": sanitized("", 1),
+        "deskZero": sanitized("", 1),
+        "deskArray": sanitized("", 1),
     },
     "reentered": {**sanitized(-1, 1), "nested": [-1]},
     "thrown": "report refused",
@@ -9312,6 +9517,8 @@ def compared(key: str) -> list[str]:
 
 
 ESTIMATE, OWNER, APPROVED, REVIEWER = "_probe_plugin_estimate", "_probe_plugin_owner", "_probe_plugin_approved", "_probe_plugin_reviewer"
+DESK = "_probe_plugin_desk"
+DESK_SCHEMA = {"type": "string", "enum": ["", "north"]}
 LEFT_OUT = ["set_param:meta"]
 
 # Hand-written from WordPress's rule for a REST meta update, which skips the
@@ -9357,6 +9564,10 @@ CONTENT_FILTERED = {
     "approvedDefault": kept([], compared(APPROVED) + LEFT_OUT, [{"type": "boolean"}]),
     "approvedDefaultText": kept([], compared(APPROVED) + LEFT_OUT, [{"type": "boolean"}]),
     "approvedChanged": kept({APPROVED: False}, compared(APPROVED), [{"type": "boolean"}]),
+    # A closed set is checked against its words, so another word stays, and the REST API answers 400 for it.
+    "deskDefault": kept([], compared(DESK) + LEFT_OUT, [DESK_SCHEMA]),
+    "deskChanged": kept({DESK: "north"}, compared(DESK), [DESK_SCHEMA]),
+    "deskOtherWord": kept({DESK: "south"}, read(DESK), [DESK_SCHEMA]),
     # Every value of the post, as the block editor sends them: only the unchanged values that need a capability are left out.
     "everyValue": kept(
         {"_probe_plugin_due": "soon", "_probe_plugin_done": False, "_probe_plugin_points": 0, APPROVED: False},

@@ -135,7 +135,7 @@ final class PluginErrors {
 	public static final CallbackNotPublic = entry1("WPHX7027", "A callback is not `public`", "Declare it as `public static function {name}`");
 
 	public static final CallbackModifier = entry2("WPHX7028",
-		"A callback, its class or a settings class has a modifier, such as `inline`, `private` or `@:native`, that keeps the generated PHP from using it by its name",
+		"A callback, its class, a settings class or an enum abstract in post meta has a modifier, such as `inline`, `private` or `@:native`, that keeps the generated code from using it by its name",
 		"Remove `{modifier}` from the declaration of `{declaration}`");
 
 	public static final CallbackClassNotMain = entry2("WPHX7029",
@@ -187,15 +187,15 @@ final class PluginErrors {
 		"Change the underlying type of `{abstract}` to `String` or `Int`");
 
 	public static final EnumAbstractFromUnderlying = entry2("WPHX7043",
-		"An enum abstract in a route's answer or a loader's result converts `from` another type, so it can hold a value that is none of its constants",
+		"An enum abstract in a route's answer, a loader's result or post meta converts `from` another type, so it can hold a value that is none of its constants",
 		"Remove `from {type}` from `{abstract}`");
 
 	public static final EnumConstantNotLiteral = entry2("WPHX7044",
-		"An enum abstract in a route's answer or a loader's result has a constant whose value is not a literal",
+		"An enum abstract in a route's answer, a loader's result or post meta has a constant whose value is not a literal",
 		"Write the value of `{constant}` as a literal, such as `{example}`");
 
-	public static final EnumAbstractWithoutConstants = entry1("WPHX7045", "An enum abstract in a route's answer or a loader's result has no constants",
-		"Add a constant to `{abstract}`");
+	public static final EnumAbstractWithoutConstants = entry1("WPHX7045",
+		"An enum abstract in a route's answer, a loader's result or post meta has no constants", "Add a constant to `{abstract}`");
 
 	public static final EmptyRecord = entry0("WPHX7046", "A record in a route's answer or body, or in a loader's result, has no fields",
 		"Add a field to the record");
@@ -267,6 +267,14 @@ final class PluginErrors {
 	public static final PathLetterCase = entry1("WPHX7064",
 		"A path from the project root names a file of the project with other letter case than the file's name on disk, which a build on Linux does not find",
 		"Write `\"{path}\"`");
+
+	public static final ClosedSetWordTwice = entry2("WPHX7065",
+		"Two constants of an enum abstract in post meta have one value, so WordPress stores the same word for both",
+		"Give `{constant}` another value than `{other}`, or remove it");
+
+	public static final ClosedSetWordNotAscii = entry2("WPHX7066",
+		"A constant of an enum abstract in post meta has a character outside printable ASCII in its value",
+		"Replace `{character}` in the value of `{constant}` with printable ASCII; the text that people read is its `@:label`");
 
 	// WPHX71nn: hooks.
 	public static final HookOtherKind = entry2("WPHX7101",

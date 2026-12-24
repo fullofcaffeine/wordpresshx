@@ -7,9 +7,12 @@
 // manage_options); the panel "Chore details" has Room (String, "", the plugin's
 // own control: a text field and a Kitchen button), Effort (Int, 1, needs
 // manage_options, the plugin's own control: one hour less, the hours, one hour
-// more), Urgent (Bool, false, the panel's toggle) and Archived (Bool, false,
-// hidden). Arguments: the site, the evidence file, the adopted task and the
-// archived chore whose effort is 2147483647.
+// more), Urgent (Bool, false, the panel's toggle), Archived (Bool, false,
+// hidden), Day (a closed set, "any", the panel's list) and Backup day (the same
+// set, "any", the plugin's own control: a button for the next day).
+// Arguments: the site, the evidence file, the adopted task and the
+// archived chore whose effort is 2147483647 and whose day row holds "sunday", no
+// word of the set.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import process from "node:process";
@@ -155,7 +158,15 @@ function meta(page) {
 function choreMeta(page) {
   return page.evaluate(() => {
     const value = window.wp.data.select("core/editor").getEditedPostAttribute("meta") ?? {};
-    return { room: value._task_panel_room, effort: value._task_panel_effort, urgent: value._task_panel_urgent, archived: value._task_panel_archived };
+    return {
+      room: value._task_panel_room,
+      effort: value._task_panel_effort,
+      urgent: value._task_panel_urgent,
+      archived: value._task_panel_archived,
+      // Null for a stored word that the set does not have; an edit of another field leaves the key out.
+      day: value._task_panel_day ?? null,
+      backup: value._task_panel_backup,
+    };
   });
 }
 
@@ -172,17 +183,26 @@ function choreFields(page) {
     hours: effort.locator(".task-panel-effort__hours"),
     urgent: page.getByRole("checkbox", { name: "Urgent", exact: true }),
     archived: page.getByRole("checkbox", { name: "Archived", exact: true }),
+    day: page.getByRole("combobox", { name: "Day", exact: true }),
+    backup: page.getByRole("group", { name: "Backup day", exact: true }).locator(".task-panel-backup__day"),
+    nextBackup: page.getByRole("button", { name: "Next backup day", exact: true }),
   };
 }
 
-/** The chore's edited meta is `want` (`archived` false unless it says otherwise), and its controls show it. */
+/** The chore's edited meta is `want` (`archived` false and both days "any" unless it says otherwise), and its controls show it. */
 async function choreShows(page, shown) {
-  const want = { archived: false, ...shown };
+  const want = { archived: false, day: "any", backup: "any", ...shown };
   await page
     .waitForFunction(
       (expected) => {
         const value = window.wp.data.select("core/editor").getEditedPostAttribute("meta") ?? {};
-        return value._task_panel_room === expected.room && value._task_panel_effort === expected.effort && value._task_panel_urgent === expected.urgent;
+        return (
+          value._task_panel_room === expected.room &&
+          value._task_panel_effort === expected.effort &&
+          value._task_panel_urgent === expected.urgent &&
+          (value._task_panel_day ?? null) === expected.day &&
+          value._task_panel_backup === expected.backup
+        );
       },
       want,
       { timeout: 15_000 },
@@ -193,6 +213,9 @@ async function choreShows(page, shown) {
   await expect(controls.room).toHaveValue(want.room);
   await expect(controls.hours).toHaveText(String(want.effort));
   await expect(controls.urgent).toBeChecked({ checked: want.urgent });
+  // A stored word that the set does not have reads as null through the REST API, and its list shows the default.
+  await expect(controls.day).toHaveValue(want.day ?? "any");
+  await expect(controls.backup).toHaveText({ any: "None", workday: "Monday", weekend: "Saturday" }[want.backup]);
 }
 
 function history(page) {
@@ -455,10 +478,23 @@ await redo.click();
 await redo.click();
 await choreShows(admin, { room: "Kitchen", effort: 3, urgent: true });
 assert.deepEqual(await history(admin), { undo: true, redo: false });
+// A closed set shows as a list of its constants, with their labels, in the type's order. Each choice is an undo level.
+assert.deepEqual(await choreControls.day.locator("option").allTextContents(), ["Any day", "Workday", "Weekend only"]);
+await choreControls.day.selectOption({ label: "Weekend only" });
+await choreShows(admin, { room: "Kitchen", effort: 3, urgent: true, day: "weekend" });
+// The plugin's own control of one reads and sets the constants.
+await choreControls.nextBackup.click();
+await choreShows(admin, { room: "Kitchen", effort: 3, urgent: true, day: "weekend", backup: "workday" });
+await undo.click();
+await undo.click();
+await choreShows(admin, { room: "Kitchen", effort: 3, urgent: true });
+await redo.click();
+await redo.click();
+await choreShows(admin, { room: "Kitchen", effort: 3, urgent: true, day: "weekend", backup: "workday" });
 await save(admin);
 await openEditor(admin, `/wp-admin/post.php?post=${chore.id}&action=edit`, "Chore");
 await expect(panelButton(admin, "Chore details")).toHaveAttribute("aria-expanded", "true");
-await choreShows(admin, { room: "Kitchen", effort: 3, urgent: true });
+await choreShows(admin, { room: "Kitchen", effort: 3, urgent: true, day: "weekend", backup: "workday" });
 // A new editor has a new control: its state starts again.
 await expect(choreControls.note).toHaveText("");
 // axe leaves to a person whether "-" and "+" are words that the name must have. They are signs, so the names are right.
@@ -472,6 +508,8 @@ await walk(admin, "Chore details", [
   'button "One hour less"',
   'button "One hour more"',
   'checkbox "Urgent"',
+  'combobox "Day"',
+  'button "Next backup day"',
 ]);
 
 // The effort's `set` writes only an Int in 32 bits: one hour more than 2147483647 writes nothing, so one hour less then
@@ -479,19 +517,19 @@ await walk(admin, "Chore details", [
 // save sends the value that the editor loaded.
 const largestChore = await openEditor(admin, `/wp-admin/post.php?post=${largest}&action=edit`, "Chore");
 assert.deepEqual(largestChore, { id: largest, type: CHORE });
-await choreShows(admin, { room: "", effort: 2147483647, urgent: false, archived: true });
+await choreShows(admin, { room: "", effort: 2147483647, urgent: false, archived: true, day: null });
 await expect(choreControls.archived).toHaveCount(0);
 await choreControls.more.click();
 await expect(choreControls.hours).toHaveText("2147483647");
 assert.deepEqual(await history(admin), { undo: false, redo: false }, "one hour more than 2147483647 made an edit");
 assert.equal(await admin.evaluate(() => window.wp.data.select("core/editor").isEditedPostDirty()), false);
 await choreControls.less.click();
-await choreShows(admin, { room: "", effort: 2147483646, urgent: false, archived: true });
+await choreShows(admin, { room: "", effort: 2147483646, urgent: false, archived: true, day: null });
 await undo.click();
-await choreShows(admin, { room: "", effort: 2147483647, urgent: false, archived: true });
+await choreShows(admin, { room: "", effort: 2147483647, urgent: false, archived: true, day: null });
 assert.deepEqual(await history(admin), { undo: false, redo: true }, "one hour more than 2147483647 left an undo level");
 await redo.click();
-await choreShows(admin, { room: "", effort: 2147483646, urgent: false, archived: true });
+await choreShows(admin, { room: "", effort: 2147483646, urgent: false, archived: true, day: null });
 await save(admin);
 
 // --- An editor, who may edit every task but not write its estimate.

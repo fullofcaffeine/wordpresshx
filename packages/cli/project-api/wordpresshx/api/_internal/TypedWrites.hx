@@ -184,6 +184,11 @@ final class TypedWrites {
 		return {key: key, text: value, capability: capability};
 	}
 
+	/* The value of a field that holds a closed set: its word. */
+	public static function choice<T>(key:String, value:Null<T>, capability:Null<String>):MetaValue {
+		return {key: key, text: value == null ? null : Std.string(value), capability: capability};
+	}
+
 	/* An `Int` field's value. */
 	public static function number(key:String, value:Null<Int>, capability:Null<String>):MetaValue {
 		return {key: key, text: value == null ? null : Std.string(value), capability: capability};

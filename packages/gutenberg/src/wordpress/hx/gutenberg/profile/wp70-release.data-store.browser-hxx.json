@@ -109,6 +109,22 @@
       }
     },
     {
+      "tag": "SelectControl",
+      "haxeType": "wordpress.hx.gutenberg.components.SelectControl",
+      "propsType": "wordpress.hx.gutenberg.components.SelectControlProps",
+      "children": "forbidden",
+      "request": "@wordpress/components",
+      "export": "SelectControl",
+      "source": {
+        "path": "packages/components/src/index.ts",
+        "blob": "07b1a6b7125c01bf2d3aca7fcddfa7956a364818",
+        "sha256": "314b658a422edb8132a87451fe663bd37d80d54d20023e20a10e0c99446c8d7d",
+        "propsPath": "packages/components/src/select-control/types.ts",
+        "propsBlob": "2af1bb56141fb032865958dacb6877b8b27f5fa7",
+        "propsSha256": "6217d47b5c2ad763ef4b5cffa53d20c923514630047ffd9c4eb95ad1cd8c1d79"
+      }
+    },
+    {
       "tag": "TextControl",
       "haxeType": "wordpress.hx.gutenberg.components.TextControl",
       "propsType": "wordpress.hx.gutenberg.components.TextControlProps",
