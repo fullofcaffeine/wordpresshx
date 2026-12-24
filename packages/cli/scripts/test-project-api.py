@@ -4778,7 +4778,7 @@ FIXTURE_DEFINES = {
         "-D",
         "wordpress-hx-block-renders=hook-tracer/card=fixture.markup.NegativeViews.loaded(card:negative.blocks.Card)",
         "-D",
-        'wordpress-hx-markup-loaded=block:hook-tracer/card=posts:Array<{date:String,id:Int,link:String,slug:String,status:String in ["publish"],title:String,type:String in ["post","page"]}>',
+        'wordpress-hx-markup-loaded=block:hook-tracer/card=posts:Array<{authorId:Int,date:String,id:Int,link:String,menuOrder:Int,modified:String,parentId:Int,slug:String,status:String in ["publish"],title:String,type:String in ["post","page"]}>',
         "--macro",
         "wordpresshx.WordPress.checkMarkupCallbacks()",
     ],
@@ -5500,6 +5500,7 @@ import wordpresshx.WordPress;
 import wordpresshx.api.Post;
 import wordpresshx.api.PostDate;
 import wordpresshx.api.PostOf;
+import wordpresshx.api.PostPart;
 import wordpresshx.api.Posts;
 
 /** One mistake in a write or a read of a post. */
@@ -5515,6 +5516,8 @@ CODE
 \t}
 }
 """
+# The case that the null safety of the source roots finds, which `wphx` turns on in its typing compile.
+NULLABLE_AUTHOR = "a list by an author that can be null"
 # The mistakes of the writes of Posts: (the statement, the text under the error, the message, the statement as the message's fix
 # or Haxe's own expected type says, which must compile).
 UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
@@ -5826,7 +5829,7 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
     "a featured image on a type without one": (
         "return Posts.create(Task, {featuredImage: 4}).match(Refused(_));",
         "4",
-        "WPHX7924: `Posts.create` sets `featuredImage`, but the post type `negative.content.Task` has no featured image. Fix: Remove `featuredImage`, or "
+        "WPHX7924: `Posts.create` sets `featuredImage`, but the post type `negative.content.Task` has no featured image. Fix: Remove the featured image, or "
         "add `Thumbnail` to the `supports` of `PostTypes.of(Task)`.",
         "return Posts.create(Job, {featuredImage: 4}).match(Refused(_));",
     ),
@@ -5956,6 +5959,84 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         "`Posts.listWithoutPermissionCheck(Task, {status: Draft})`.",
         "return Posts.listWithoutPermissionCheck(Task, {status: Private, perPage: 5}).length == 0;",
     ),
+    # What `with` adds is a part of the type, so the compiler must read the list.
+    "parts in a variable": (
+        "final parts = [PostPart.Author]; return Posts.list(Task, {with: parts}).length == 0;",
+        "parts",
+        "WPHX7926: `Posts.list` `with` is `parts`, not an array literal. Fix: Write the list in the call, such as "
+        "`with: [Author, FeaturedImage(Medium)]`.",
+        "return Posts.list(Task, {with: [Author]}).length == 0;",
+    ),
+    "a misspelt part": (
+        "return Posts.find(Task, 7, {with: [Autor]}) == null;",
+        "Autor",
+        "WPHX7927: `Posts.find` `with` lists `Autor`, which is no part of a post. Fix: Replace `Autor` with `Author`.",
+        "return Posts.find(Task, 7, {with: [Author]}) == null;",
+    ),
+    "a part that a read does not have": (
+        "return Posts.listWithTotal(Post, {with: [Author, Comments]}).total == 0;",
+        "Comments",
+        "WPHX7927: `Posts.listWithTotal` `with` lists `Comments`, which is no part of a post. Fix: Replace `Comments` with `Author`, "
+        "`RenderedExcerpt` or `FeaturedImage(Medium)`.",
+        "return Posts.listWithTotal(Post, {with: [Author, RenderedExcerpt]}).total == 0;",
+    ),
+    "an image without a size": (
+        "return Posts.list(Post, {with: [FeaturedImage]}).length == 0;",
+        "FeaturedImage",
+        "WPHX7927: `Posts.list` `with` lists `FeaturedImage`, without one size. Fix: Replace `FeaturedImage` with "
+        "`FeaturedImage(Medium)`, or another size.",
+        "return Posts.list(Post, {with: [FeaturedImage(Medium)]}).length == 0;",
+    ),
+    "a part twice": (
+        "return Posts.list(Job, {with: [FeaturedImage(Medium), FeaturedImage(Large)]}).length == 0;",
+        "FeaturedImage(Large)",
+        "WPHX7928: `Posts.list` `with` lists `FeaturedImage` twice. Fix: Remove one `FeaturedImage`.",
+        "return Posts.list(Job, {with: [FeaturedImage(Medium)]}).length == 0;",
+    ),
+    "an image of a type without one": (
+        "return Posts.find(Task, 7, {with: [FeaturedImage(Full)]}) == null;",
+        "FeaturedImage(Full)",
+        "WPHX7924: `Posts.find` asks for the featured image, but the post type `negative.content.Task` has none. Fix: Remove the "
+        "featured image, or add `Thumbnail` to the `supports` of `PostTypes.of(Task)`.",
+        "return Posts.find(Job, 7, {with: [FeaturedImage(Full)]}) == null;",
+    ),
+    "a part that was not asked for": (
+        "for (task in Posts.list(Task, {with: [RenderedExcerpt]})) return task.author == null; return false;",
+        "author",
+        "{ title : String, status : wordpresshx.api.PostStatus, slug : String, renderedExcerpt : "
+        "Null<wordpresshx.api.RenderedContent>, parentId : Int, modified : wordpresshx.api.PostDate, meta : negative.content.Task, "
+        "menuOrder : Int, link : String, id : Int, date : wordpresshx.api.PostDate, authorId : Int } has no field author "
+        "(Suggestion: authorId)",
+        "for (task in Posts.list(Task, {with: [Author]})) return task.author == null; return false;",
+    ),
+    "an option of a find": (
+        "return Posts.find(Task, 7, {status: Draft}) == null;",
+        "Draft",
+        "WPHX7007: `Posts.find` has no option `status`. Fix: Rename `status` to `with`, or remove it.",
+        "return Posts.find(Task, 7, {with: []}) == null;",
+    ),
+    "a list below a post of a flat type": (
+        "return Posts.list(Task, {parent: 7}).length == 0;",
+        "7",
+        "WPHX7923: `Posts.list` sets `parent`, but the post type `negative.content.Task` is not hierarchical. Fix: Remove `parent`; only a "
+        "`Page` has one, and a post type with `hierarchical: true` in its `PostTypes.of`.",
+        "return Posts.list(Job, {parent: 7}).length == 0;",
+    ),
+    # Every blog post is at the top, so `parent: 0` would say nothing.
+    "a list of the blog posts at the top": (
+        "return Posts.list(Post, {parent: 0}).length == 0;",
+        "0",
+        "WPHX7923: `Posts.list` sets `parent`, but the post type `Post` is not hierarchical. Fix: Remove `parent`; only a `Page` has one, "
+        "and a post type with `hierarchical: true` in its `PostTypes.of`.",
+        "return Posts.list(Page, {parent: 0}).length == 0;",
+    ),
+    # A null here would be no filter, and the list would hold the posts of everybody. A test before the call is enough.
+    NULLABLE_AUTHOR: (
+        "final query:{?author:Int} = {}; return Posts.list(Post, {author: query.author}).length == 0;",
+        "query.author",
+        'Null safety: Cannot pass nullable value to not-nullable argument "id" of function "givenId".',
+        "final query:{?author:Int} = {}; if (query.author == null) return true; return Posts.list(Post, {author: query.author}).length == 0;",
+    ),
     "content by an id": (
         "return Posts.storedContent(task.id) == null;",
         "task.id",
@@ -6015,8 +6096,9 @@ def check_updates(scratch: Path) -> int:
     # The post type classes that the source names.
     shutil.copytree(FIXTURES / "src/negative/content", root / "src/negative/content")
     for name, (code, token, message, fixed) in UPDATE_CASES.items():
+        defines = ["--macro", "wordpresshx.WordPress.requireNullSafety()"] if name == NULLABLE_AUTHOR else None
         path.write_text(UPDATE_SOURCE.replace("CODE", "\t\t" + code), encoding="utf-8")
-        result = compile_fixture("negative.Update", scratch / "update.json", root=root)
+        result = compile_fixture("negative.Update", scratch / "update.json", root=root, defines=defines)
         match = ERROR.match(result.stderr.splitlines()[0]) if result.returncode != 0 and result.stderr else None
         if match is None or int(match["line"]) != line or match["message"] != message:
             raise SystemExit(f"a write, {name}: expected line {line}: {message}\n{result.stderr}")
@@ -6024,7 +6106,7 @@ def check_updates(scratch: Path) -> int:
         if covered != token:
             raise SystemExit(f"a write, {name}: the error covers {covered!r}, expected {token!r}")
         path.write_text(UPDATE_SOURCE.replace("CODE", "\t\t" + fixed), encoding="utf-8")
-        result = compile_fixture("negative.Update", scratch / "update.json", root=root)
+        result = compile_fixture("negative.Update", scratch / "update.json", root=root, defines=defines)
         if result.returncode != 0:
             raise SystemExit(f"a write, {name}: the fix does not compile:\n{result.stderr}")
     return len(UPDATE_CASES)

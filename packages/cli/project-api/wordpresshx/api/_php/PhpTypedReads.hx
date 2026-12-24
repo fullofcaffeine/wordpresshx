@@ -337,6 +337,12 @@ final class PhpTypedReads {
 		if (query.search != null) {
 			args["s"] = Native.textArg(query.search);
 		}
+		if (query.author != null) {
+			args["author"] = Native.intArg(query.author);
+		}
+		if (query.parent != null) {
+			args["post_parent"] = Native.intArg(query.parent);
+		}
 		final term = query.term;
 		if (term != null && hasTerm(query)) {
 			final clause = new NativeAssocArray<QueryArg>();
@@ -381,9 +387,12 @@ final class PhpTypedReads {
 		return clause;
 	}
 
-	/* Whether the post type and the taxonomy of the term filter are registered. */
-	static inline function registered(query:ReadQuery):Bool {
-		return Native.post_type_exists(query.postType) && (!hasTerm(query) || Native.taxonomy_exists(query.taxonomy));
+	/* Whether a post can match: the post type and the taxonomy of the term filter are registered, and the author and the parent can be one. WP_Query takes the author 0 for no filter. */
+	static function registered(query:ReadQuery):Bool {
+		return (query.author == null || query.author > 0)
+			&& (query.parent == null || query.parent >= 0)
+			&& Native.post_type_exists(query.postType)
+			&& (!hasTerm(query) || Native.taxonomy_exists(query.taxonomy));
 	}
 
 	/* Whether a checked list runs a query at all. */
@@ -470,6 +479,10 @@ final class PhpTypedReads {
 			slug: PhpPosts.text(PhpPosts.field(post.fields, "post_name")),
 			link: PhpPosts.link(post.id),
 			date: PhpPosts.date(post.status, post.fields),
+			authorId: PhpPosts.whole(PhpPosts.field(post.fields, "post_author")),
+			parentId: PhpPosts.whole(PhpPosts.field(post.fields, "post_parent")),
+			menuOrder: PhpPosts.whole(PhpPosts.field(post.fields, "menu_order")),
+			modified: PhpPosts.modified(post.fields),
 			meta: meta(post.id)
 		};
 	}
@@ -520,7 +533,7 @@ final class PhpTypedReads {
 			id: id,
 			name: PhpPosts.text(PhpPosts.field(fields, "name")),
 			slug: PhpPosts.text(PhpPosts.field(fields, "slug")),
-			parent: parent >= 0 && parent <= INT_MAX ? parent : 0};
+			parentId: parent >= 0 && parent <= INT_MAX ? parent : 0};
 	}
 }
 #end

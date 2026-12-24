@@ -79,6 +79,10 @@ final class Todos {
 				slug: "pancakes",
 				link: "https://example.test/pancakes/",
 				date: wordpresshx.api.PostDate.gmt("2026-12-18T09:30:00"),
+				authorId: 2,
+				parentId: 0,
+				menuOrder: 0,
+				modified: wordpresshx.api.PostDate.gmt("2026-12-19T09:30:00"),
 				score: 3
 			}
 		];

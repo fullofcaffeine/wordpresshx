@@ -27,6 +27,12 @@ typedef ReadQuery = {
 	final order:Null<SortOrder>;
 	final search:Null<String>;
 
+	/** The ID of the author; null for no filter. No user has one below 1, so the list is then empty. */
+	final author:Null<Int>;
+
+	/** The ID of the parent, 0 for the posts at the top; null for no filter. With one below 0, the list is empty. */
+	final parent:Null<Int>;
+
 	/** The taxonomy name of the term filter; it applies only when `term` is neither null nor empty. */
 	final taxonomy:String;
 
@@ -285,6 +291,16 @@ final class TypedReads {
 	 */
 	public static function flagMatch(key:String, value:Null<Bool>, fallback:Bool):Null<MetaMatch> {
 		return value == null ? null : {key: key, values: value ? ["1"] : ["0", ""], orMissing: value == fallback};
+	}
+
+	/*
+		The ID that a call gives for `author` or `parent`. The argument is no `Null<Int>`, so that Haxe refuses a
+		value that can be null. A null can still arrive from code without null safety or from an extern. It must not read as no
+		filter, so it becomes an ID that nothing has.
+	 */
+	public static function givenId(id:Int):Int {
+		final given:Null<Int> = id;
+		return given == null ? -1 : given;
 	}
 
 	/* `perPage`, from 1 to `Posts.MAX_PER_PAGE`; `DEFAULT_PER_PAGE` when null. */

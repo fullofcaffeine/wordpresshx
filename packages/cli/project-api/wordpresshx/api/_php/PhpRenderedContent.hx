@@ -17,6 +17,10 @@ import php.NativeAssocArray;
 	(`is_post_type_viewable`) is in the list. The site then shows the same
 	HTML at the post's own address, so printing it adds no way to run a script.
 	Posts without a page, such as messages that visitors send, stay filtered.
+
+	The `<img>` of a featured image is in the list too (`PhpPostImages`): WordPress
+	made it from the media library, and every theme prints it as it is.
+	`wp_kses_post` would take out its `srcset` and `sizes`.
 **/
 @:allow(wordpresshx.api._php.PhpPostContent)
 final class PhpRenderedContent {
@@ -30,7 +34,7 @@ final class PhpRenderedContent {
 		}
 	}
 
-	/** Whether `html` is, byte for byte, the content of a post as its own page shows it. */
+	/** Whether `html` is, byte for byte, the content of a post as its own page shows it, or its featured image. */
 	public static function isOwnPage(html:String):Bool {
 		return Global.isset(texts[html]);
 	}

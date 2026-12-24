@@ -154,6 +154,7 @@ if ('posts' === $command && 4 === $argc) {
         $stored[$name] = get_post_field('post_type', $ids[$name], 'raw') . '/' . get_post_field('post_status', $ids[$name], 'raw');
     }
     $ids['stored'] = $stored;
+    $ids['authorId'] = $author;
     $ids['author'] = array('roles' => get_userdata($author)->roles, 'editPosts' => user_can($author, 'edit_posts'), 'editOthersPosts' => user_can($author, 'edit_others_posts'));
     $ids['titles'] = array_map(static function (int $id): string {
         return get_post_field('post_title', $id, 'raw');

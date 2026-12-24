@@ -1,10 +1,12 @@
 package fixture.reads;
 
+import wordpresshx.api.ImageSize;
 import wordpresshx.api.Post;
 import wordpresshx.api.PostCreate;
 import wordpresshx.api.PostDate;
 import wordpresshx.api.PostList;
 import wordpresshx.api.PostOf;
+import wordpresshx.api.PostPart;
 import wordpresshx.api.PostRemoval;
 import wordpresshx.api.PostStatus;
 import wordpresshx.api.PostUpdate;
@@ -12,6 +14,12 @@ import wordpresshx.api.Posts;
 import wordpresshx.api.RenderedContent;
 import wordpresshx.api.Term;
 import wordpresshx.api.Terms;
+import wordpresshx.api.WithAuthor;
+import wordpresshx.api.WithFeaturedImage;
+import wordpresshx.api.WithRenderedExcerpt;
+
+/** A name of the plugin for a post with its author. */
+private typedef Card = PostOf<Task> & WithAuthor;
 
 /**
 	Every form of the reads and writes of `Posts` and of `Terms.forPost`,
@@ -111,6 +119,38 @@ final class Board {
 	public static function link(id:Int):String {
 		final page = Posts.find(Page, id);
 		return page == null ? "" : page.link;
+	}
+
+	/** With each part, and with all of them; the type of each result is what its annotation names. */
+	public static function withParts(id:Int, size:ImageSize):Null<PostOf<Note> & WithAuthor & WithRenderedExcerpt & WithFeaturedImage> {
+		final task:Null<PostOf<Task> & WithAuthor> = Posts.find(Task, id, {with: [Author]});
+		final page:Null<Post & WithRenderedExcerpt> = Posts.findWithoutPermissionCheck(Page, {slug: "about"}, {with: [PostPart.RenderedExcerpt]});
+		final posts:Array<Post & WithFeaturedImage> = Posts.list(Post, {with: [FeaturedImage("recipe-card")]});
+		final counted:PostList<PostOf<Task> & WithAuthor> = Posts.listWithTotal(Task, {with: [Author], perPage: 5});
+		final drafts:Array<PostOf<Note> & WithAuthor> = Posts.listWithoutPermissionCheck(Note, {status: Draft, with: [Author]});
+		final plain:Array<PostOf<Task>> = Posts.list(Task, {with: []});
+		final line = task == null ? "" : byline(task) + due(task.id);
+		final image = posts.length == 0 ? null : posts[0].featuredImage;
+		if (line == "" && image == null && page == null && counted.posts.length + drafts.length + plain.length == 0) {
+			return null;
+		}
+		return Posts.find(Note, id, {with: [RenderedExcerpt, FeaturedImage(size), Author]});
+	}
+
+	/** A post with a part is a post for every function that takes one. */
+	public static function byline(task:PostOf<Task> & WithAuthor):String {
+		final stored = Posts.storedContent(task);
+		final topics = Terms.forPost(Topic, task) ?? [];
+		final card:Card = task;
+		final sent = Posts.update(card, {title: task.author?.name}).match(Updated(_));
+		return (stored ?? "") + topics.length + sent;
+	}
+
+	/** By who wrote them, by the post above, and by the last change. */
+	public static function under(note:PostOf<Note>, author:Null<Int>):Array<Post> {
+		final below = Posts.list(Note, {parent: note.id, author: note.authorId, orderBy: Modified});
+		final own = author == null ? [] : Posts.list(Post, {author: author});
+		return Posts.list(Page, {parent: 0, orderBy: MenuOrder}).concat(below.length == 0 ? own : []);
 	}
 
 	public static function topics(id:Int):Null<Array<Term>> {

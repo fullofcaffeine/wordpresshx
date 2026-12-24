@@ -30,6 +30,10 @@ final class WP_Post
     public $post_content = '';
     public $post_author = 7;
     public $post_parent = 0;
+    public $post_excerpt = '';
+    public $post_modified;
+    public $post_modified_gmt;
+    public $menu_order;
 
     public function __construct($id, $type, $status, $title, $name, $date_gmt = null, $date = null)
     {
@@ -184,7 +188,81 @@ $GLOBALS['wordpresshx_queries'] = array(
     array(array(new WP_Post(16, 'post', 'publish', 'public', 'p'), new WP_Post(17, 'post', 'private', 'secret', 'd'), new WP_Post(15, 'post', 'trash', 'gone', 'g')), 2),
     // The list with a status that is null when the code runs: published posts.
     array(array(new WP_Post(16, 'post', 'publish', 'public', 'p'), new WP_Post(17, 'post', 'private', 'secret', 'd')), 1),
+    // apitest.Parts: the tasks with every part; page 2 of the posts with their authors; the drafts with their images; the tasks below 301.
+    array(array(wordpresshx_part(301), wordpresshx_part(302), wordpresshx_part(303)), 0),
+    array(array(wordpresshx_part(305), wordpresshx_part(306)), 4),
+    array(array(wordpresshx_part(307)), 0),
+    array(array(wordpresshx_part(302)), 0),
 );
+
+/** The posts of apitest.Parts, with the columns as WordPress gives them: the author as text, the others as numbers. */
+function wordpresshx_part($id)
+{
+    $columns = array(
+        // type, status, author, parent, menu_order, excerpt, post_modified_gmt, post_modified
+        301 => array('api_test_task', 'publish', '7', 0, 3, 'Own <b>words</b>', '2026-12-20 10:00:00', '2026-12-20 04:00:00'),
+        // A user who was deleted; a password; a draft's zeros, for which the site's clock counts.
+        302 => array('api_test_task', 'publish', '99', 0, -2, 'locked', '0000-00-00 00:00:00', '2026-12-20 04:00:00'),
+        // No author, no excerpt of its own, no date at all.
+        303 => array('api_test_task', 'publish', '0', 0, 0, '', '0000-00-00 00:00:00', '0000-00-00 00:00:00'),
+        // A page without an excerpt, whose content has a block that shows its own excerpt.
+        304 => array('page', 'draft', '8', 12, 1, '', '2026-12-20 10:00:00', ''),
+        // Values that no column holds, as a filter can leave them.
+        305 => array('post', 'publish', '99999999999', array(1), 2.5, '', 5, null),
+        // A name that a filter made a number.
+        306 => array('post', 'publish', 8, 0, 0, '', '2026-12-20 10:00:00', ''),
+        307 => array('api_test_task', 'draft', '7', 0, 0, '', '2026-12-20 10:00:00', ''),
+    );
+    list($type, $status, $author, $parent, $order, $excerpt, $modified_gmt, $modified) = $columns[$id];
+    $post = new WP_Post($id, $type, $status, 'Part ' . $id, 'part-' . $id);
+    $post->post_author = $author;
+    $post->post_parent = $parent;
+    $post->menu_order = $order;
+    $post->post_excerpt = $excerpt;
+    $post->post_modified_gmt = $modified_gmt;
+    $post->post_modified = $modified;
+    return $post;
+}
+
+// The featured image of each of them: 90 is a picture, 91 a PDF, 92 an SVG, whose size WordPress does not know.
+function get_post_thumbnail_id($post)
+{
+    return array(301 => 90, 302 => 91, 307 => '92')[$post] ?? false;
+}
+
+function wp_get_attachment_image_src($attachment_id, $size)
+{
+    switch ($attachment_id) {
+        case 90:
+            return array('https://example.test/jam-' . $size . '.jpg', 300, 200, true);
+        case 92:
+            return array('https://example.test/drawing.svg', '', null, false);
+        default:
+            return false;
+    }
+}
+
+function get_the_post_thumbnail($post, $size)
+{
+    wordpresshx_record('get_the_post_thumbnail', array($post, $size));
+    return '<img ' . $post . ' ' . $size . '>';
+}
+
+function _prime_post_caches($ids, $update_term_cache, $update_meta_cache)
+{
+    wordpresshx_record('_prime_post_caches', array($ids, $update_term_cache, $update_meta_cache));
+}
+
+function cache_users($user_ids)
+{
+    wordpresshx_record('cache_users', array($user_ids));
+}
+
+function get_the_author_meta($field, $user_id)
+{
+    wordpresshx_record('get_the_author_meta', array($field, $user_id));
+    return 7 === $user_id ? 'Ada <b>L</b>' : 5;
+}
 
 final class WP_Query
 {
@@ -256,6 +334,9 @@ $GLOBALS['wordpresshx_meta'] = array(
     '59/_api_test_due' => ' Friday',
     '59/_api_test_done' => 0,
     '59/_api_test_estimate' => '+5',
+    '90/_wp_attachment_image_alt' => ' A <i>jar</i> of "jam" ',
+    // An import can leave a list.
+    '92/_wp_attachment_image_alt' => array('x'),
 );
 
 function get_metadata_raw($meta_type, $object_id, $meta_key = '', $single = false)
@@ -466,6 +547,9 @@ function wordpresshx_post($id)
         $post = $GLOBALS['wordpresshx_posts'][$id];
         return null === $post ? null : clone $post;
     }
+    if (300 < $id && 308 > $id) {
+        return wordpresshx_part($id);
+    }
     switch ($id) {
         case 7:
             return new WP_Post(7, 'post', 'publish', 'Seven', 'seven');
@@ -650,7 +734,7 @@ function sanitize_meta($meta_key, $meta_value, $object_type, $object_subtype)
 function post_password_required($post)
 {
     wordpresshx_record('post_password_required', array($post));
-    return 57 === $post;
+    return 57 === $post || 302 === $post;
 }
 
 /** Tasks have no page of their own; the posts and pages of WordPress do. */
@@ -670,6 +754,10 @@ function setup_postdata($post)
 function apply_filters($hook_name, $value)
 {
     wordpresshx_record('apply_filters', array($hook_name, $value, $GLOBALS['post']->ID));
+    if ('get_the_excerpt' === $hook_name) {
+        // WordPress makes an excerpt of the content for a post without one. A block in the content of 304 shows its excerpt.
+        return '' === $value ? 'words of ' . $GLOBALS['post']->ID . (304 === $GLOBALS['post']->ID ? ' [' . apitest_nested_part(304) . ']' : '') : $value;
+    }
     if (50 === $GLOBALS['post']->ID) {
         return $value . '[' . apitest_nested(50) . '|' . apitest_nested(7) . '|' . $GLOBALS['post']->ID . ']';
     }
@@ -824,6 +912,10 @@ function get_post_ancestors($post)
 
 function get_userdata($user_id)
 {
+    if (99 === $user_id) {
+        // WordPress asks the database each time for a user who was deleted.
+        wordpresshx_record('get_userdata', array($user_id));
+    }
     return in_array($user_id, array(7, 8, 9), true) ? new stdClass() : false;
 }
 
@@ -861,6 +953,11 @@ function wp_delete_post($post_id, $force_delete)
         $GLOBALS['wordpresshx_posts'][$post_id] = null;
     }
     return $post;
+}
+
+function apitest_nested_part(int $id): string
+{
+    return \wphx_internal\ptest\apitest\Parts::nested($id);
 }
 
 function apitest_nested(int $id): string
