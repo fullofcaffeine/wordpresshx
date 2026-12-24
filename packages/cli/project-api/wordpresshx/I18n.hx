@@ -40,8 +40,8 @@ import wordpresshx._internal.PluginErrors;
 	JSON files (block.json's `textdomain`, which wphx always sets to the slug,
 	for a block's script, and
 	`wp_set_script_translations` for the editor entries' script). React
-	prints the result as text. Where no WordPress runs, such as the Haxe
-	interpreter of `wphx test`, they give the English text.
+	prints the result as text. Where no WordPress runs, as in `wphx test`, on
+	each of its targets, they give the English text.
 
 	The text is a string literal. In a single-quoted string, `$name` and
 	`${a.b}` (a name or a chain of field reads) are values. Each becomes a
@@ -181,10 +181,12 @@ final class I18n {
 			final comment = parsedOptions.comment != null ? parsedOptions.comment : formatted ? translatorsComment(values) : null;
 			return markupCall(messages, countExpr, context, arguments, domain(label, position), comment == null ? null : "translators: " + comment);
 		}
-		if (Context.defined("php")) {
+		// `wphx test` runs without WordPress on each of its targets.
+		final testing = Context.defined("wordpress-hx-test-classes");
+		if (!testing && Context.defined("php")) {
 			return privateCall(messages, countExpr, context, arguments, domain(label, position));
 		}
-		if (Context.defined("js")) {
+		if (!testing && Context.defined("js")) {
 			return editorCall(messages, countExpr, context, [for (value in values) value.expr], domain(label, position), position);
 		}
 		// No WordPress: the English text, as English plurals choose it.

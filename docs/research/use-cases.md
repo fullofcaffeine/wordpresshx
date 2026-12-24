@@ -27,10 +27,10 @@ A price, a booking deadline or a form check can be one plain Haxe function. Both
 
 - the length of a text with emoji;
 - `\w`, `\d` and `.` in a regular expression on text that is not ASCII;
-- the order of the keys of a `Map`;
+- the order of the keys of a `Map`: the interpreter's differs from PHP's and the editor's, which agree;
 - a fraction written as text, and whole numbers above 2,147,483,647.
 
-So the next step is a test run that compares the interpreter, PHP and JavaScript, and names the input on which they differ. No other WordPress tool we know of offers that check.
+**Rules compared on PHP and JavaScript: works.** `wphx test --targets interp,php,node` runs a project's tests on all three and names the test, the target and the line where they differ ([how](../../packages/cli/README.md#run-the-tests-on-php-and-javascript-too)). It compares only what a test checks. No other WordPress tool we know of offers that check.
 
 ## One view on the server and in the browser
 
@@ -76,7 +76,7 @@ One small class of order rules became 2.5 KB of strict, typed PHP with `reflaxe.
 ## The order we recommend
 
 1. `AGENTS.md` in new projects, then the agent trial. They decide whether the main promise is true.
-2. Rules compared on PHP and JavaScript. Most of the ideas above rest on this.
+2. Rules compared on PHP and JavaScript. Most of the ideas above rest on this. (Done: `wphx test --targets`.)
 3. The typed client for a plugin's routes, then the workshop demo with Next.js.
 4. Abilities from typed routes, and React components from npm.
 5. The Interactivity API.

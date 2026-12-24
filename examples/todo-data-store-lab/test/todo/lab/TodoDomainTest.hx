@@ -7,7 +7,8 @@ import todo.lab.TodoDomain.TodoPriority;
 /**
 	`wphx test` (`npm test`) runs each public static function here on the
 	Haxe interpreter; a test fails when it throws. The editor script runs the
-	same reducer and selector as JavaScript in the block editor.
+	same reducer and selector as JavaScript in the block editor, and
+	`wphx test --targets interp,node` runs these tests as JavaScript too.
 **/
 final class TodoDomainTest {
 	public static function toggleCompletesATaskAndKeepsTheOldState():Void {

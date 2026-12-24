@@ -1162,6 +1162,15 @@ class PluginEditorBuild {
 		return root;
 	}
 
+	/**
+		The arguments that make a JavaScript compile a Genes compile, with the
+		Genes version of the editor compile, for `wphx test --targets node`.
+		Genes then writes JavaScript modules, which Node runs without a bundler.
+	**/
+	public static function genesArguments():Array<String> {
+		return IdeConfiguration.resolveLibraries(haxeShim(), Path.join(sdkRoot(), "packages/gutenberg"), ["-lib", "genes-ts"]);
+	}
+
 	/** The Haxe shim next to the active `lix`; it resolves the browser SDK's scoped Haxe libraries. */
 	static function haxeShim():String {
 		final shim = lixHaxeShim();

@@ -269,13 +269,18 @@ class. The command prints `✓` or `✗` and the test's name for each test, then
 
 ```text
 ✓ recipe.cards.KitchenTest.convertRoundsToWholeOunces
-✗ recipe.cards.KitchenTest.cleanFooterKeepsSixtyCharactersWithoutEdgeSpaces: expected 60, got 61
+✗ recipe.cards.KitchenTest.cleanFooterKeepsSixtyCharactersWithoutEdgeSpaces (test/recipe/cards/KitchenTest.hx:23): expected 60, got 61
 1 passed, 1 failed
-wphx WPHX2003 [test]: 1 passed, 1 failed: recipe.cards.KitchenTest.cleanFooterKeepsSixtyCharactersWithoutEdgeSpaces: expected 60, got 61
+test/recipe/cards/KitchenTest.hx:23: wphx WPHX2003 [test]: recipe.cards.KitchenTest.cleanFooterKeepsSixtyCharactersWithoutEdgeSpaces: expected 60, got 61
+  fix: Fix the code or the test so that every test returns without throwing.
 ```
 
+The line is that of the test's own statement that was running, also when a
+helper such as `equal` threw. [Run the tests on PHP and JavaScript
+too](#run-the-tests-on-php-and-javascript-too) describes `--targets`.
+
 Every failure exits with status 5, as ADR-016 gives to test failures, except
-that status 6 (`WPHX2001`) means the Haxe compiler could not start. Note that
+that status 6 (`WPHX2001`) means the Haxe compiler, or PHP, could not start. Note that
 `wphx check` still exits with 6 for a Haxe typing error.
 
 - `WPHX2003`: a test failed; no class has a test; a test ended the process,
@@ -291,15 +296,65 @@ that status 6 (`WPHX2001`) means the Haxe compiler could not start. Note that
   Haxe package and class name, or a test class is inside the markup package.
 
 With `--json`, the result is the `test` stage's `stage-completed` reason or
-the diagnostic. The compile uses the same `WordPress.plugin` macros and markup
+the diagnostic, whose `errors` list each failed test with its file and line. The compile uses the same `WordPress.plugin` macros and markup
 boundary as the build, so a test outside the markup package that calls it is a
 compile error at the call. A test class cannot be inside the markup package,
-because only reflaxe.php compiles that package (`WPHX2004`). Limits: the
-interpreter is not PHP, so a test checks the Haxe logic, not the PHP that
-reflaxe.php or the private runtime compiler emits, and not WordPress; tests
+because only reflaxe.php compiles that package (`WPHX2004`). Limits: tests
 cannot use the editor package or WordPress functions; there is no assertion
 library. `packages/cli/scripts/test-wphx-test.py` checks each of these results
-with a built `wphx`; the quick-start check runs it.
+with a built `wphx`, after the quick-start check in CI.
+
+#### Run the tests on PHP and JavaScript too
+
+A plain Haxe function, such as a check of a form, can serve a REST route as
+PHP and the editor as JavaScript. The two languages, and the interpreter, do
+not agree on everything:
+
+| Haxe code | interpreter | PHP | JavaScript |
+| --- | --- | --- | --- |
+| `"🍜🍜".length` | 2 | 2 | 4 |
+| `~/^\w+$/.match("café")`, and `\d` and `.` with such text | true | true | false |
+| `2147483647 + 1`, with a value known only at run time | -2147483648 | 2147483648 | 2147483648 |
+| `Std.string(0.1 + 0.2)` | 0.300000000000000044 | 0.3 | 0.30000000000000004 |
+| the keys of a `Map<String, _>` | in no useful order | as they were set | as they were set |
+
+`--targets` runs the same tests on each target that you name, in that order,
+and fails when a test fails on one of them:
+
+```sh
+wphx test --targets interp,php,node
+```
+
+```text
+test/shop/DishTest.hx:7: wphx WPHX2003 [test]: shop.DishTest.bowls passes on interp and php, but fails on node: expected 2, got 4
+  fix: Fix the code or the test so that every test returns without throwing on each target.
+```
+
+- `interp` is the Haxe interpreter, and what `wphx test` uses without
+  `--targets`.
+- `php` is Haxe's own PHP compiler, which also compiles your hook callbacks,
+  route handlers and loaders, run with the `php` on your PATH.
+- `node` is Genes, which also compiles the editor package, run with Node. It
+  needs the browser SDK, as a build with an editor package does (`WPHX3500`).
+  Leave it out for a plugin without editor code.
+
+Only what a test checks is compared: a rule whose test has no emoji passes on
+each target. Name the inputs that matter to you.
+
+A test that one target cannot run, such as one that calls `Sys`, which
+JavaScript does not have, is a compile error there. Put it between `#if !js`
+and `#end`; a test that is not there on a target is not a difference. `tr` and
+`trn` give the English text on each target. No target has WordPress: a test
+that calls `Posts` or `SiteInfo` fails on each.
+
+It is not the default because it takes longer and needs PHP. On a busy laptop,
+Recipe Cards' tests took about 2.3 s on the interpreter alone and 7.6 s on all
+three: PHP adds about 2 s and Node about 4 s, nearly all of it for the compile.
+
+What it does not cover: the markup package, which reflaxe.php compiles, and
+which wraps whole numbers at 32 bits as the interpreter does; the bundler and
+the browser, since Genes writes plain JavaScript here and TypeScript for the
+editor; and another PHP version or `php.ini` than yours.
 
 `inspect --why <generated-path>` is the concise form of
 `inspect provenance <generated-path>`. Both resolve one exact current manifest
@@ -7190,7 +7245,7 @@ the built editor script keeps them, as webpack writes an imported function:
   and each field label (`esc_html__()`, because WordPress prints them as they
   are), and the report of a value of the wrong type
   (`esc_html( sprintf( __( ... ) ) )`).
-- **Where no WordPress runs**, such as the Haxe interpreter of `wphx test`,
+- **Where no WordPress runs**, as in `wphx test`, on each of its targets,
   `tr` and `trn` give the English text with its values, and the English
   plural (the singular for a count of 1).
 - **Translations** come from translators: `wp i18n make-pot` on the built

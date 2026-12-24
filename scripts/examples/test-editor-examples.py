@@ -15,7 +15,7 @@ entry given as the first argument (packages/cli/build/wphx.js), this script:
    8.4 images (docker/images.lock.json);
    the editor-sidebar example's generated adapter must be the hand-reviewed
    scripts/examples/expected/todo-readiness-PrivateBridge.php, and
-   `wphx test` must pass in the data-store example;
+   `wphx test --targets interp,php,node` must pass in the data-store example;
    `wp i18n make-pot` (WP-CLI 2.12.0, wp_i18n.py) on the sidebar example's
    plugin must find exactly SIDEBAR_MESSAGES, its title and Runway's tr
    texts, in editor/extensions.js; the hand-written
@@ -267,8 +267,8 @@ def build(cli: Path, scratch: Path) -> dict[str, dict[str, object]]:
     adapter = (built["todo-readiness"]["plugin"] / "includes/PrivateBridge.php").read_text()
     expected = (ROOT / "scripts/examples/expected/todo-readiness-PrivateBridge.php").read_text()
     require(adapter == expected, f"the editor-sidebar adapter differs from the reviewed golden:\n{adapter}")
-    # wphx test exits with 0 only when every test passed.
-    runtime.command(built["todo-lab"]["project"], "test")
+    # wphx test exits with 0 only when every test passed, here on each target: the editor runs the reducer as JavaScript.
+    runtime.command(built["todo-lab"]["project"], "test", "--targets", "interp,php,node")
     return built
 
 

@@ -198,7 +198,7 @@ HAXE
     exit 1
   fi
   expect_lines "${test_output}" \
-    "✗ first.run.BrokenTest.fails: deliberate failure" \
+    "✗ first.run.BrokenTest.fails (test/first/run/BrokenTest.hx:5): deliberate failure" \
     "✓ first.run.SiteTest.targetIsTyped" \
     "1 passed, 1 failed"
 )
