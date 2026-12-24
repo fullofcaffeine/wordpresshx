@@ -50,7 +50,9 @@ The steps, in order:
   after which the test sets the file's modification time back: an edit within
   the same second; 5. a block's title in the entry point; 6. a default of an
   attributes class, a module outside the editor package; 7. a type error in a
-  block view, then 8. its fix;
+  block view, then 8. its fix; 9. values that can be null in that view (in a
+  text, a list and a text field), 10. the same source again, 11. an edit of
+  another module while they are there, and 12. their fix;
 - examples/editor-sidebar (one sidebar): 1. the first request; 2. the
   sidebar's title in the editor entry; 3. a text in the sidebar view, within
   the same second; 4. an editor entry that names a missing function, then 5.
@@ -133,6 +135,8 @@ class Step:
     edits: list[Edit] = field(default_factory=list)
     same_second: bool = False
     fails: bool = False
+    # How many error lines a step that fails has, when that matters.
+    errors: int | None = None
 
 
 @dataclass
@@ -145,6 +149,18 @@ RECIPE_EDITOR = "src/recipe/cards/editor/RecipeEditor.hx"
 RECIPE_SITE = "src/recipe/cards/Site.hx"
 SIDEBAR_SITE = "src/todo/readiness/Site.hx"
 LAB_SITE = "src/todo/lab/Site.hx"
+
+VIEW_START = "final attributes = props.attributes;"
+# Haxe's own check finds the last one; for the other two it reads a copy of the function (NullCopies).
+NULLS = """
+\t\tfinal words = wordpress.hx.gutenberg.react.Hooks.useState((null : Null<Array<String>>));
+\t\tfinal label = "a" + props.className;
+\t\tfinal long = words.value.map(word -> word.length);
+\t\tfinal name:String = props.className;"""
+NULLS_HANDLED = """
+\t\tfinal words = wordpress.hx.gutenberg.react.Hooks.useState((null : Null<Array<String>>));
+\t\tfinal label = "a" + (props.className ?? "");
+\t\tif (words.value != null) words.value.map(word -> word.length);"""
 
 EXAMPLES = [
     Example(
@@ -169,6 +185,16 @@ EXAMPLES = [
                 fails=True,
             ),
             Step("its fix", [Edit(RECIPE_EDITOR, "value={attributes.dishName}", "value={attributes.dish}")]),
+            Step("values that can be null in a block view", [Edit(RECIPE_EDITOR, VIEW_START, VIEW_START + NULLS)], fails=True, errors=3),
+            Step("the same nulls again", fails=True, errors=3),
+            Step(
+                "another module while the nulls are there",
+                [Edit("src/recipe/cards/Recipe.hx", 'public final dish = "A new dish";', 'public final dish = "Another dish";')],
+                fails=True,
+                errors=3,
+            ),
+            Step("the fix of the nulls", [Edit(RECIPE_EDITOR, NULLS, NULLS_HANDLED)]),
+            Step("the same source without nulls again"),
         ],
     ),
     Example(
@@ -374,6 +400,8 @@ def check_example(wphx: list[str], haxe: Path, example: Example, scratch: Path) 
                 elif error_lines(warm) != error_lines(cold):
                     problems.append("the error lines differ:\n  warm: " + "\n  warm: ".join(error_lines(warm))
                                     + "\n  cold: " + "\n  cold: ".join(error_lines(cold)))
+                elif step.errors is not None and len(error_lines(cold)) != step.errors:
+                    problems.append(f"expected {step.errors} error lines:\n  " + "\n  ".join(error_lines(cold)))
             elif warm.returncode != 0 or cold.returncode != 0:
                 problems.append(f"warm exit {warm.returncode}, cold exit {cold.returncode}:\n" + "\n".join(error_lines(warm) + error_lines(cold))[:3000])
             else:
