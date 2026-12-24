@@ -242,6 +242,8 @@ All notable project changes will be recorded here once versioning policy is acce
   such as in a text; passing it on needs nothing.
 - An optional prop of a component of your own takes a value that can be null
   (`<Panel.Note text={title}/>`), as it took a written `null`.
+- `wphx dev` no longer fails with "WPX6111: duplicate block registration" from the second or third save on. Plugins
+  with a block failed when an editor entry used the class of the block's views, for example.
 
 ### Release status
 

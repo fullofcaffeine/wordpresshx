@@ -377,10 +377,13 @@ seconds, has not changed, so:
   compile, and a reused module would add none. `check_warm_declarations` in
   `packages/cli/scripts/test-project-api.py` compares both kinds of compile;
 - every request defines `no-macro-cache` (`CompileServerSession.connect`), so
-  it starts with a new macro interpreter and new macro statics. Haxe otherwise
-  keeps the interpreter and resets the statics that have an initializer, but
-  not all of them when requests with different defines take turns: a plugin
-  with a block and an editor entry failed with `WPX6111` at the second save.
+  it starts with a new macro interpreter and new macro statics. Without it,
+  Haxe keeps the interpreter and resets the statics that have an initializer.
+  But when requests with different defines take turns and both load a macro
+  class, each replaces the other's copy; Haxe resets only the newest copy,
+  while macros that were not replaced still use an old one. One request
+  without the define is enough to keep an interpreter, so all have it.
+  `packages/cli/scripts/test-dev-block-saves.py` checks this;
 
 A warm request therefore reuses the standard library, the compile-time API and
 the SDK libraries, and types only the project's own modules. `wphx check` and

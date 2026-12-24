@@ -246,7 +246,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
         ),
         ("dev-saves", "node-range"),
     ),
-    (("packages/cli/scripts/test-dev-comment-saves.py",), ("dev-saves",)),
+    (("packages/cli/scripts/test-dev-comment-saves.py", "packages/cli/scripts/test-dev-block-saves.py"), ("dev-saves",)),
     (("packages/cli/scripts/test-dev-bundle-reuse.py",), ("dev-bundle-1", "dev-bundle-2")),
     (("packages/cli/scripts/test-dev-php-quality.py",), ("dev-php", "node-range")),
     (

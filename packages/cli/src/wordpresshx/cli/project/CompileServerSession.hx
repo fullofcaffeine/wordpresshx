@@ -60,10 +60,12 @@ class CompileServerSession {
 	/**
 		The first arguments of every compile sent to this server. The server
 		keeps its macro interpreter between requests unless `no-macro-cache`
-		is defined, and then does not reset every static variable when
-		requests with different defines take turns, as the compiles of a
-		plugin's two editor scripts do: the blocks of an earlier build were
-		still registered (`WPX6111`). Typed modules are cached all the same.
+		is defined. Requests with different defines then replace each other's
+		copy of a macro class that both load, and Haxe resets the static
+		variables of the newest copy only, while a macro that was not replaced
+		uses an old one: the blocks of an earlier build were still registered
+		(`WPX6111`). A reset in our macros would reach only one copy too.
+		Haxe keeps the typed modules in either case.
 	**/
 	public function connect():Array<String> {
 		return ["--connect", Std.string(port), "-D", "no-macro-cache"];
