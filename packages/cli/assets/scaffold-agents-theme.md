@@ -1,6 +1,6 @@
 # Working on {{NAME}}
 
-Instructions for coding agents, and a short guide for people. `wphx new theme {{SLUG}}` wrote this file once; it is yours to edit, and no `wphx` command changes it.
+`wphx new theme {{SLUG}}` wrote these instructions for coding agents, for `wphx` {{VERSION}} and the WordPress profile `{{PROFILE}}`. The file is yours: no command changes it.
 
 This is a classic WordPress theme written in Haxe with WordPressHx. The `wphx` command checks the Haxe and generates ordinary PHP templates, `functions.php`, `style.css` and a theme ZIP. Edit only the Haxe and `assets/`: a build replaces everything in `build/` and `dist/`.
 
@@ -24,7 +24,7 @@ This is a classic WordPress theme written in Haxe with WordPressHx. The `wphx` c
 }
 ```
 
-- `source` is where to edit.
+- `source` is where to edit. `WPHX3400` has none: it is about PHP, in a template that you wrote in PHP or in the generated files. For generated PHP, undo your last change, write it in another way, and report a defect of WordPressHx.
 - `remediations` holds the fix. Do that first, before you try an idea of your own.
 - `errors` lists every error, each with its own `source` and `fix`.
 - `reference` is a command, or one section of a very long README. Open only that section.
@@ -45,7 +45,7 @@ A theme holds the design only. Routes, settings, post types and blocks belong in
 
 ## API card
 
-`wphx` compiles these examples in its own tests, together with the other files of a new theme, so copy their shape. A name that is not on this card may not exist: check, do not guess.
+`wphx` compiles these examples in its own tests, together with the other files of a new theme, so copy their shape. For a name that is not on this card, search `.wphx/runtime/ide/api/wordpresshx/`: it is the source of the API, with a comment on each name. Do not guess.
 
 ### The declaration
 
@@ -77,6 +77,8 @@ final class Site {
 	});
 }
 ```
+
+Each function that `Site.hx` names is a `public static function` of a `final class` with the name of its file.
 
 Other fields: `name`, `version`, `author`, `license`, `namespace`, `updateUri`. The slots are `Index` (required), `Single`, `Page`, `Archive`, `FrontPage`, `Search` and `NotFound`. A request whose slot is empty ends at `Index`.
 

@@ -1,34 +1,34 @@
 # Working on {{NAME}}
 
-Instructions for coding agents, and a short guide for people. `wphx new plugin {{SLUG}}` wrote this file once; it is yours to edit, and no `wphx` command changes it.
+`wphx new plugin {{SLUG}}` wrote these instructions for coding agents, for `wphx` {{VERSION}} and the WordPress profile `{{PROFILE}}`. The file is yours: no command changes it.
 
-This is a WordPress plugin written in Haxe with WordPressHx. The `wphx` command checks the Haxe and generates ordinary PHP, JavaScript, `block.json` and a plugin ZIP. Edit only the Haxe: a build replaces everything in `build/` and `dist/`.
+This is a WordPress plugin written in Haxe with WordPressHx. `wphx` checks the Haxe and generates PHP, JavaScript, `block.json` and a plugin ZIP. Edit only the Haxe: a build replaces everything in `build/` and `dist/`.
 
 ## The loop
 
 1. Change the Haxe in `src/`.
 2. Run `wphx check --json` after each small change. It writes no files. Repair the first error, then run it again.
-3. Run `wphx test` when you changed plain logic. It runs `test/**/*Test.hx` without WordPress, so a test cannot call `Posts`, `SiteInfo`, the markup package or the editor package.
-4. Run `wphx build` when the task is done. It checks everything again, then writes `build/wordpress/{{SLUG}}/` and `dist/{{SLUG}}.zip`.
-5. Run `wphx dev` to try the plugin in a local WordPress. It needs Docker, prints the address and the admin password, rebuilds on each save, and runs until you stop it, so start it in the background. `wphx dev --services=none` only rebuilds.
+3. Run `wphx test` when you changed plain logic. It runs `test/**/*Test.hx` without WordPress, so a test cannot call `Posts`, `SiteInfo`, the markup package or the editor package. For a rule that also runs in the browser, use `wphx test --targets interp,php,node`: PHP and JavaScript differ, such as on the length of an emoji.
+4. Run `wphx build` when the task is done. It writes `build/wordpress/{{SLUG}}/` and `dist/{{SLUG}}.zip`.
+5. Run `wphx dev` to try the plugin in a local WordPress. It needs Docker, prints the address and the admin password, and rebuilds on each save until you stop it, so start it in the background. `wphx dev --services=none` only rebuilds.
 
-`wphx check --json` prints one JSON object per line. An error is the line with `"event": "diagnostic"`; its `payload.diagnostic` looks like this:
+`wphx check --json` prints one JSON object per line. An error has `"event": "diagnostic"`; its `payload.diagnostic` looks like this:
 
 ```json
 {
   "code": "WPHX7202",
-  "source": {"path": "src/{{PATH}}/Site.hx", "origin": "project", "line": 24, "column": 4, "endLine": 24, "endColumn": 34},
+  "source": {"path": "src/{{PATH}}/Site.hx", "origin": "project", "line": 23, "column": 4, "endLine": 23, "endColumn": 34},
   "problem": "`Rest.get` route `GET {{SLUG}}/v1/tasks` declares no permission.",
   "remediations": ["Pass `Public` or `UserCan` as the second argument, such as `Rest.get(\"/tasks\", UserCan(EditPosts), Tasks.list)`."],
   "reference": "https://github.com/fullofcaffeine/wordpresshx/blob/main/packages/cli/README.md#wphx7202"
 }
 ```
 
-- `source` is where to edit.
-- `remediations` holds the fix. Do that first, before you try an idea of your own.
+- `source` is where to edit. `WPHX3400` has none: the generated PHP failed a check. Undo your last change, write it in another way, and report a defect of WordPressHx.
+- `remediations` holds the fix. Try it before an idea of your own.
 - `errors` lists every error, each with its own `source` and `fix`.
-- `reference` is a command, or one section of a very long README. Open only that section.
-- An error with the code `WPHX2002` is the Haxe compiler's own message: a type error, a wrong name or a null.
+- `reference` is a command, or a section of a very long README. Open only that section.
+- `WPHX2002` is the Haxe compiler's own message: a type error, a wrong name or a null.
 
 Do not run `npm install`: the `wphx` package is not published yet. Do not edit `wordpress-hx.json`, `package.json` or `.wphx/`; `wphx` owns them.
 
@@ -43,19 +43,19 @@ Do not run `npm install`: the `wphx` package is not published yet. Do not edit `
 | `test/{{PATH}}/` | tests | the Haxe interpreter |
 | `assets/` | stylesheets | |
 
-Each package keeps to its lane, and the compiler refuses a mix:
+The compiler refuses a mix:
 
-- Markup cannot read WordPress. A loader in the server code reads, and passes records to the markup function.
+- Markup cannot read WordPress. A loader in the server code reads, and passes it records.
 - Server code cannot call markup or editor code. Only `Site.hx` names all three.
-- Every file starts with its package, such as `package {{PACKAGE}}.markup;`. Haxe finds a class of the parent package without an import. `markup/import.hx` and `editor/import.hx` hold the imports of their packages.
+- Every file starts with its package, such as `package {{PACKAGE}}.markup;`. Haxe finds a class of the parent package without an import, when its file has its name. `markup/import.hx` and `editor/import.hx` hold the imports of their packages.
 
 ## API card
 
-The examples are one plugin, a task board. Each first line names the file. `wphx` compiles all of them in its own tests, so copy their shape. A name that is not on this card may not exist: check, do not guess.
+The examples are one plugin, a task board. The tests of `wphx` compile them, so copy their shape. For a name that is not on this card, search `.wphx/runtime/ide/api/wordpresshx/`: it is the source of the API, with a comment on each name. Do not guess.
 
 ### The declaration
 
-`WordPress.plugin` takes one object. Every field is optional. Leave out what you do not need.
+Every field is optional.
 
 ```haxe
 // src/{{PATH}}/Site.hx
@@ -77,8 +77,7 @@ final class Site {
 		hooks: [
 			Hook.action(PostTypes.afterSave(Task), Tasks.onSave),
 			Hook.filter(CoreHooks.excerptLength, Tasks.excerptWords, Priority.of(20)),
-			Hook.filter(Hooks.theTitle, TitleBadge.decorate),
-			Hook.action(ShopHooks.paid, Tasks.onPaid)
+			Hook.action(BoardHooks.moved, Tasks.onMoved)
 		],
 		routes: [
 			Rest.get("/tasks", Public, Tasks.list),
@@ -102,13 +101,17 @@ final class Site {
 }
 ```
 
+Each function that `Site.hx` names is a `public static function` of a `final class` with the name of its file, never of an `enum abstract`.
+
+Settings pages appear under Settings, admin pages under Tools. The capabilities are `Read`, `EditPosts`, `PublishPosts`, `UploadFiles`, `EditOthersPosts`, `EditPages`, `ModerateComments`, `ManageCategories`, `ManageOptions`, `ListUsers`, `EditThemeOptions` and `ActivatePlugins`.
+
 Names that WordPress stores come from class names and the slug: `Task` would be the post type `{{OPTION_PREFIX}}task`, at most 20 characters, unless `name` is given; `Note` is the block `{{SLUG}}/note`. Renaming such a class orphans stored data.
 
 Other fields: `version`, `author`, `license`, `restNamespace`, `onActivate`, `onDeactivate`, `onUninstall`, `keepDataOnUninstall`. `editor` also takes `Editor.sidebar(MySidebar.render, {title: "..."})`.
 
 ### Settings
 
-One class is one page under Settings. Each field is one option: a `String` gives a text field, a `Bool` a checkbox. The initial value is the default. A route handler, hook callback, render function or notice gets the values when it takes the class as its last parameter.
+One class is one page. Each field is one option: a `String` gives a text field, a `Bool` a checkbox. A route handler, hook callback, render function or notice gets the values when it takes the class as its last parameter.
 
 ```haxe
 // src/{{PATH}}/BoardSettings.hx
@@ -122,7 +125,7 @@ package {{PACKAGE}};
 
 ### Post types, post meta and taxonomies
 
-Each field of the class is one meta value: `String`, `Int` or `Bool`. All meta of a published post is public in the REST API. `auth` names the capability that a field needs besides the right to edit the post. A taxonomy is an empty class. `Post`, `Page`, `Category` and `Tag` are WordPress's own.
+Each field of the class is one meta value: `String`, `Int` or `Bool`. For a closed set, store a `String` and parse it, as `Effort` below does. All meta of a published post is public in the REST API. `auth` names the capability that a field needs besides the right to edit the post. A taxonomy is an empty class. `Post`, `Page`, `Category` and `Tag` are WordPress's own.
 
 ```haxe
 // src/{{PATH}}/Task.hx
@@ -144,7 +147,7 @@ package {{PACKAGE}};
 
 ### Records and forms
 
-A record that crosses to the markup package is a `typedef` in a file of its own, with `String`, `Int` and `Bool` fields. A link is a `ValidatedUrl`; assign it a `String`, such as a post's `link`.
+A record for the markup package is a `typedef` in a file of its own, with `String`, `Int` and `Bool` fields. A link is a `ValidatedUrl`; assign it a post's `link`.
 
 ```haxe
 // src/{{PATH}}/TaskRow.hx
@@ -160,7 +163,7 @@ typedef TaskRow = {
 }
 ```
 
-A form of an admin page is a class whose fields have no defaults. `PostOf<Task>` is a post: before your code runs, the generated PHP checks that it exists and that this user may edit it. An `Int` ID gets no such check.
+A form of an admin page is a class whose fields have no defaults. `PostOf<Task>` is a post: the generated PHP first checks that it exists and that this user may edit it. An `Int` ID gets no such check. An `Int` field takes `<input type="number" required>`.
 
 ```haxe
 // src/{{PATH}}/Reschedule.hx
@@ -176,9 +179,21 @@ import wordpresshx.api.PostOf;
 
 ### Routes, hooks, loaders, reads and writes
 
-A route is at `/wp-json/{{SLUG}}/v1/...`. Its handler takes the path values by name, then `query`, then `body`, then settings. WordPress and the generated PHP refuse a wrong type with 400 before your code runs. An answer is a record or an `Array`; a null record answers 404. A handler cannot choose another status.
+A route is at `/wp-json/{{SLUG}}/v1/...`. Its handler takes the path values by name, then `query`, then `body`, then settings. WordPress and the generated PHP refuse a wrong type with 400 before your code runs. An answer is a record or an `Array`; a null record answers 404. For a list that can answer 404, return a nullable record that holds the list. A handler cannot choose another status.
 
-`Hooks` and `CoreHooks` hold the hooks of WordPress, in camel case: `save_post` is `CoreHooks.savePost`. A callback takes the first arguments that it needs. A filter returns the value's type. For a hook of another plugin, declare its contract as `ShopHooks` does below.
+`Hooks` and `CoreHooks` hold the hooks of WordPress, in camel case: `save_post` is `CoreHooks.savePost`. A callback takes the first arguments that it needs. Declare any other hook, of your own or of another plugin, as a typed field. Your own names start with the slug, and only those can be fired: an action with `fire`, a filter with `apply`, such as `label.apply("New")`. Compare the types of another plugin's hook with its PHP.
+
+```haxe
+// src/{{PATH}}/BoardHooks.hx
+package {{PACKAGE}};
+
+import wordpresshx.WordPress;
+
+final class BoardHooks {
+	/** For other plugins: a task has another due date. */
+	public static final moved:ActionHook<(taskId:Int, due:String) -> Void> = Hook.declareAction("{{OPTION_PREFIX}}moved");
+}
+```
 
 ```haxe
 // src/{{PATH}}/Tasks.hx
@@ -188,7 +203,7 @@ import wordpresshx.ActionResult;
 import wordpresshx.I18n.*;
 import wordpresshx.api.*;
 
-/** The query string of GET /tasks, such as ?page=2&topic=kitchen. */
+/** GET /tasks?page=2&topic=kitchen */
 typedef TaskQuery = {
 	@:default(1) final page:Int;
 	final ?topic:String;
@@ -200,7 +215,7 @@ typedef NewTask = {
 	final ?due:String;
 }
 
-/** One task in an answer. A link is a `String` here: an answer cannot hold a `ValidatedUrl`. */
+/** An answer cannot hold a `ValidatedUrl`. */
 typedef TaskAnswer = {
 	final id:Int;
 	final title:String;
@@ -241,7 +256,9 @@ final class Tasks {
 	/** Runs when the form of the admin page is sent. */
 	public static function reschedule(form:Reschedule):ActionResult {
 		return switch Posts.update(form.task, {meta: {due: form.due}}) {
-			case Updated(task): {type: Success, message: tr('${task.title} is due ${task.meta.due}.')};
+			case Updated(task):
+				BoardHooks.moved.fire(task.id, task.meta.due);
+				{type: Success, message: tr('${task.title} is due ${task.meta.due}.')};
 			case Refused(_) | Failed(_): {type: Error, message: tr("The task was not changed.")};
 		};
 	}
@@ -255,7 +272,7 @@ final class Tasks {
 		WordPressFunctions.forget("board_count");
 	}
 
-	public static function onPaid(orderId:Int):Void {
+	public static function onMoved(taskId:Int):Void {
 		WordPressFunctions.forget("board_count");
 	}
 
@@ -282,14 +299,16 @@ final class Tasks {
 }
 ```
 
-- Reads run as the current user: a visitor gets published posts only. The variants whose names end in `WithoutPermissionCheck` do not ask. Use one only in code without a user, such as an import.
-- `Posts.create`, `update`, `trash`, `restore` and `deletePermanently` check the user's rights and return an answer that you must use. In an update, a field that is left out or null stays as it is.
+- Reads run as the current user: a visitor gets published posts only. Use the variants that end in `WithoutPermissionCheck` only in code without a user, such as an import.
+- `Posts.create`, `update`, `trash`, `restore` and `deletePermanently` check the user's rights and return an answer that you must use. An update keeps a field that is left out or null.
+- Other options of a list: `status` (one, or several: `[Draft, Pending]`; default `Publish`), `orderBy` (`Date`, `Modified`, `Title`, `MenuOrder`; default `Date`), `order` (default `Desc`), `ids` (keeps their order), `exclude`, `author`, `parent`, `search`. `perPage` is at most 100, default 10.
+- `post.title` is the stored title, before the filters of `the_title`. So such a filter may read posts, and your routes and loaders add their own decoration.
 - Also: `Posts.listAll`, `Posts.listWithTotal`, `Posts.renderedContent(post)`, `Terms.forPost(Topic, post)`, `SiteInfo.name()`.
 - `tr("...")` and `trn(count, "one", "many")` translate. The text must be a literal; `'...${name}...'` is one.
 
 ### Admin pages and server HXX
 
-Server HXX is HTML in a function of the markup package that returns `ServerMarkup`. The compiler picks the escaping for each place.
+Server HXX is HTML in a function that returns `ServerMarkup`. The compiler picks the escaping for each place.
 
 ```haxe
 // src/{{PATH}}/markup/TaskPage.hx
@@ -319,22 +338,9 @@ final class TaskPage {
 - `{value}` takes a `String`, an `Int` or `ServerMarkup`. A `String` is always text; it can never become HTML.
 - `<if {test}>...<elseif {test}>...<else>...</if>` and `<for {item in items}>...</for>` are the control tags. The test is a `Bool`: write `text != ""`, not `text`.
 - `href` and `src` take a literal such as `"https://example.com/"`, or a `ValidatedUrl`.
-- Not accepted: `style`, `onclick`, `<script>`, `<textarea>`, `<select>`. Put CSS in a stylesheet in `assets/` and name it in the block's `style` field, such as `style: "assets/board.css"`.
+- Not accepted: `style`, `onclick`, `<script>`, `<textarea>`, `<select>`. Put CSS in `assets/` and name it in the block's `style` field: `style: "assets/board.css"`.
 - An `<input>` in a form needs a label, and an `<img>` an `alt`. A typed form has one control for each field of its class.
-- `Markup.empty()` is no output.
-
-A filter of a `String` may return markup too:
-
-```haxe
-// src/{{PATH}}/markup/TitleBadge.hx
-package {{PACKAGE}}.markup;
-
-final class TitleBadge {
-	public static function decorate(title:String, postId:Int):ServerMarkup {
-		return <span data-post={postId}>{title}</span>;
-	}
-}
-```
+- `Markup.empty()` is no output. A filter of a `String` may return markup: name a function of this package in `Hook.filter`.
 
 ### Blocks
 
@@ -382,12 +388,15 @@ final class TaskListEditor {
 		return <div {...BlockProps.edit({className: "task-list"})}>
 			<PlainText ariaLabel={tr("Heading")} value={attributes.heading} onChange={next -> EditAttributes.set(props, {heading: next})}/>
 			<Button onClick={_ -> EditAttributes.set(props, {count: attributes.count + 1})}>{tr("Show one more")}</Button>
+			{ServerPreview.of(props)}
 		</div>;
 	}
 }
 ```
 
-A static block saves its HTML in the post. Changing `save` makes the stored blocks invalid, unless you add the old form with `deprecations`. `save` may only read its props: no `tr`, no state.
+`ServerPreview` shows the HTML that `render` returns for the current attributes.
+
+A static block saves its HTML in the post. A change of `save` makes stored blocks invalid, unless `deprecations` has the old form. `save` may only read its props: no `tr`, no state.
 
 ```haxe
 // src/{{PATH}}/editor/Note.hx
@@ -420,11 +429,11 @@ final class NoteViews {
 }
 ```
 
-Of the components of WordPress, a block view can use only these six: `Button`, `Notice`, `PanelBody`, `PlainText`, `TextControl`, `ToggleControl`. HTML elements, your own components and React hooks work too.
+A block view can use only these components of WordPress: `Button`, `Notice`, `PanelBody`, `PlainText`, `TextControl`, `ToggleControl`. HTML, your own components and React hooks work too.
 
 ### Code that WordPressHx has no API for
 
-Declare the PHP function in an `extern` class, and call it from one place that `wphx test` leaves out. A hook of another plugin is a typed field.
+Declare the PHP function in an `extern` class, and call it from one place.
 
 ```haxe
 // src/{{PATH}}/WordPressFunctions.hx
@@ -437,7 +446,7 @@ package {{PACKAGE}};
 
 final class WordPressFunctions {
 	public static function forget(name:String):Bool {
-		#if interp // the tests have no WordPress; without this, no test of the project runs
+		#if interp // without this, no test of the project runs
 		return false;
 		#else
 		return Native.delete_transient(name);
@@ -446,21 +455,9 @@ final class WordPressFunctions {
 }
 ```
 
-```haxe
-// src/{{PATH}}/ShopHooks.hx
-package {{PACKAGE}};
-
-import wordpresshx.WordPress;
-
-final class ShopHooks {
-	/** WooCommerce: do_action( 'woocommerce_payment_complete', $order_id, ... ) */
-	public static final paid:ActionHook<(orderId:Int) -> Void> = Hook.declareAction("woocommerce_payment_complete");
-}
-```
-
 ### Tests
 
-A test is a public static function without parameters, in a class whose name ends with `Test`. It fails when it throws. There is no assertion library.
+A test is a public static function without parameters, in a class whose name ends with `Test`. It fails when it throws; there is no assertion library.
 
 ```haxe
 // test/{{PATH}}/TasksTest.hx
@@ -482,12 +479,11 @@ final class TasksTest {
 // src/{{PATH}}/Effort.hx
 package {{PACKAGE}};
 
-/** A closed set of texts, like a TypeScript union of strings. */
+/** Like a TypeScript union of strings. */
 enum abstract Effort(String) {
 	final Low = "low";
 	final High = "high";
 
-	/** A text from outside becomes an Effort only through a test like this one. */
 	public static function parse(text:String):Null<Effort> {
 		return switch text {
 			case "low": Low;
@@ -495,51 +491,34 @@ enum abstract Effort(String) {
 			case _: null;
 		};
 	}
-
-	public function label():String {
-		return switch abstract {
-			case Low: "Quick";
-			case High: "Takes a day";
-		};
-	}
-
-	public static function describe(text:Null<String>, count:Int):String {
-		if (text == null) {
-			return "Unknown";
-		}
-		final label = parse(text)?.label() ?? "Unknown";
-		return '$label (${count + 1})';
-	}
 }
 ```
 
-- **Null.** Only `Null<T>` and `?field` can be null, and the compiler refuses to use one untested. Test a local variable with `if (x == null) return ...;`, or write `x ?? other` or `x?.field`. A test that is stored in a variable does not count.
+- **Null.** Only `Null<T>` and `?field` can be null, and the compiler refuses to use one untested. Test a local variable with `if (x == null) return ...;`, or write `x ?? other` or `x?.field`. A test stored in a variable does not count.
 - **Text.** Only single quotes interpolate: `'$name'`, `'${a.b}'`. `"$name"` prints the dollar sign, without an error.
-- **Enum abstract.** Its constants need no prefix where the type is known: `status: Draft`. It does not mix with `String`.
-- **Record classes.** `@:structInit` lets you write `{count: 3}` where the class is expected; other fields keep their defaults. `final` fields never change: build a new value.
+- **Enum abstract.** Its constants need no prefix where the type is known: `status: Draft`. A `String` becomes one only through a function such as `parse`.
+- **Record classes.** `@:structInit` lets you write `{count: 3}` where the class is expected; other fields keep their defaults.
 - **Everything is an expression.** `switch` and `if` return values. `switch` has no `break`, and must name every case of an enum.
-- **No untyped code.** Do not write `Dynamic`, `Any`, `cast`, `untyped` or `Reflect`. They turn the checks off. Declare a `typedef` instead.
-- **Names.** Types start with a capital, packages are lowercase, and a type is found without an import only when its file has its name.
+- **No untyped code.** Do not write `Dynamic`, `Any`, `cast`, `untyped` or `Reflect`. Declare a `typedef` instead.
 - **Numbers.** `Int` has 32 bits, and `/` gives a `Float`: use `Std.int(a / b)`. `Std.parseInt` gives `Null<Int>`.
 
 ## What the compiler does not check
 
-- Whether a permission is the right one. `Public` compiles on any route.
-- What an `Int` ID stands for, and whether the user may touch it.
-- What a hook callback does after WordPress calls it, and your rules in general.
-- The signature of an `extern`, and what its function does or returns, null included.
-- The HTML in a post's rendered content, and SQL that you send through an extern.
-- How the plugin looks and works in WordPress. Only `wphx dev` shows that.
+- Whether a permission is the right one, and whether the user may touch what an `Int` ID stands for. `Public` compiles on any route.
+- What an `extern` takes and returns, null included, and the SQL that you send through one.
+- The HTML in a post's rendered content.
+- Your rules in general, and how the plugin looks and works. Only `wphx dev` shows that.
 
-**Name each escape hatch in your report or pull request**, with the reason: every new `Public` route, `extern`, `WithoutPermissionCheck` call, `@:nullSafety(Off)` and declared hook. A reviewer reads these first.
+**Name each escape hatch in your report or pull request, with its reason**: every new `Public` route, `extern`, `WithoutPermissionCheck` call, `@:nullSafety(Off)` and declared hook.
 
 ## What WordPressHx cannot do yet
 
-If a task needs one of these, stop and say so. Do not invent an API, and do not write PHP into `build/`. An extern may be a way; propose it first.
+If a task needs one of these, stop and say so. Do not invent an API or write PHP into `build/`. An extern may be a way; propose it first.
 
 - Write options, users, terms or comments, or read users and comments.
+- A capability of your own: `Capability.custom` compiles, but then the build fails with `WPHX3400`.
 - Scheduled events (cron), WP-CLI commands, roles, e-mail, HTTP requests, file uploads, SQL or custom tables.
-- Fire a hook of your own. Hooks whose filtered value is an array or an object.
+- Hooks whose filtered value is an array or an object. Firing a hook of WordPress or of another plugin.
 - A REST answer with a status of your choice, a `Float`, or a null field.
 - Settings other than a text or a checkbox. `<select>` and `<textarea>` in an admin form. Admin pages outside Tools.
 - Meta on WordPress's own posts and pages. Lists sorted or compared by meta, except equality of one field.

@@ -505,7 +505,7 @@ jobs:
       # A classic theme written in Haxe (wordpresshx-sdk-083): built, installed from its ZIP and read in
       # WordPress 7.0 and Chromium. The screenshots are for a reviewer to
       # look at; no step compares them. The theme lane also checks a hand-written
-      # single.php (Templates.external) and runs the root README's theme commands.
+      # single.php (Templates.external) and runs the theme commands of docs/themes.md.
       - name: Test the Haxe theme lane
         if: matrix.lane == 'scaffold-theme'
         timeout-minutes: 13

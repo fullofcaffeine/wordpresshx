@@ -1349,14 +1349,24 @@ You own the file. Add your project's rules to it; no `wphx` command changes
 it, so a later wphx does not update it either. It is not in the ZIP. Its text
 is in [`assets/scaffold-agents-plugin.md`](assets/scaffold-agents-plugin.md) and
 [`assets/scaffold-agents-theme.md`](assets/scaffold-agents-theme.md), which wphx
-embeds, and `wphx new` fills in the project's name, slug and package. Change
-them when the public API changes.
+embeds, and `wphx new` fills in the project's name, slug and package, the
+version of wphx and the WordPress profile. Change them when the public API
+changes.
+
+Claude Code does not read `AGENTS.md` in two cases: when it is older than
+2.1.277, and when the project or a folder above it has a `CLAUDE.md`, a
+`.claude/CLAUDE.md` or a `CLAUDE.local.md`. In both cases, a `CLAUDE.md` in the
+project with the line `@AGENTS.md` makes it read the file. (Source:
+[Claude Code's documentation](https://code.claude.com/docs/en/memory), read on
+2026-12-23.)
 
 What checks it: `packages/cli/scripts/test-agent-instructions.py` makes a
 plugin and a theme with wphx and reads the file from the project. Every code
-block must be a whole file that names its path. The script writes these files into the
-project, which `wphx build` must accept without a warning and whose tests
-`wphx test` must pass. It also compares the JSON example with what
+block must be a whole file that names its path. The script writes these files
+into the project, which `wphx build` must accept without a warning and whose
+tests must pass, a plugin's on the interpreter, PHP and Node. A build does not
+compile an editor module that nothing in `Site.hx` leads to, so `Site.hx` must
+name each editor example. The script also compares the JSON example with what
 `wphx check --json` prints for that mistake, and checks that wphx knows each
 command, the word limit, and that a build leaves an edited `AGENTS.md` alone.
 It does not check the sentences, the short code inside them, or that an agent

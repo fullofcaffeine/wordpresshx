@@ -16,10 +16,13 @@ reads the file that wphx wrote, never the template:
   accepts (run on a directory that does not exist, a known command fails for
   the directory, not for its name or options);
 - every code block is either the JSON sample or a whole file whose first line
-  names its path, so an example that nothing compiles cannot be added. The
-  script writes these files into the project, over those of the scaffold.
-  `wphx build` must build that project without a warning, and
-  `wphx test` must pass its tests. Nothing here repeats an example;
+  names its path. The script writes these files into the project, over those
+  of the scaffold. `wphx build` must build that project without a warning, and
+  `wphx test` must pass its tests, a plugin's on each target that the file
+  names. Nothing here repeats an example;
+- a build does not type a module of the editor package that no block and no
+  `editor` entry reaches, so a wrong example there would pass. Therefore
+  Site.hx must name the module of each editor example;
 - the JSON sample is what `wphx check --json` prints for the mistake below, so
   the field names, the code and the fix that the file shows are the real ones;
 - after the build, AGENTS.md is byte for byte the file that was there before,
@@ -49,6 +52,8 @@ MISTAKES = {
     "plugin": ('Rest.get("/tasks", Public, Tasks.list)', 'Rest.get("/tasks", Tasks.list)'),
     "theme": ("Templates.of(Archive, ArchiveView.render)", "Templates.of(Archiv, ArchiveView.render)"),
 }
+
+TESTS = {"plugin": ["test", "--targets", "interp,php,node"], "theme": ["test"]}
 
 
 def run(entry: Path, arguments: list[str], cwd: Path, expected: int | None = 0) -> subprocess.CompletedProcess[str]:
@@ -96,6 +101,14 @@ def examples(text: str) -> tuple[dict[str, str], dict]:
     return files, samples[0]
 
 
+def check_editor_examples_are_reached(files: dict[str, str]) -> None:
+    site = next(source for path, source in files.items() if path.endswith("/Site.hx"))
+    for path in files:
+        if "/editor/" in path:
+            module = Path(path).stem
+            assert re.search(rf"\b{module}\b", site), f"Site.hx does not name {module}, so no build would compile {path}"
+
+
 def check_kind(entry: Path, kind: str, scratch: Path) -> None:
     started = time.monotonic()
     run(entry, ["new", kind, SLUG, "--project", str(scratch)], scratch)
@@ -109,6 +122,7 @@ def check_kind(entry: Path, kind: str, scratch: Path) -> None:
     check_commands(entry, text, scratch)
 
     files, sample = examples(text)
+    check_editor_examples_are_reached(files)
     for path, source in files.items():
         target = project / path
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -130,9 +144,10 @@ def check_kind(entry: Path, kind: str, scratch: Path) -> None:
     instructions.write_text(owned, encoding="utf-8")
     built = run(entry, ["build", "--json"], project, None)
     assert built.returncode == 0 and not diagnostics(built), json.dumps(diagnostics(built), indent=2) + built.stderr
-    tested = run(entry, ["test"], project)
+    tested = run(entry, TESTS[kind], project)
     tests = sum(path.startswith("test/") for path in files)
-    assert tests > 0 and f"{tests + 1} passed, 0 failed" in tested.stdout.splitlines(), tested.stdout
+    targets = 3 if kind == "plugin" else 1
+    assert tests > 0 and tested.stdout.splitlines().count(f"{tests + 1} passed, 0 failed") == targets, tested.stdout
     assert instructions.read_text(encoding="utf-8") == owned, "wphx changed the owner's AGENTS.md"
     with zipfile.ZipFile(project / f"dist/{SLUG}.zip") as archive:
         assert not [name for name in archive.namelist() if name.endswith("AGENTS.md")], "the ZIP holds AGENTS.md"
