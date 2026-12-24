@@ -1999,6 +1999,7 @@ own names; the error message fills it in.
 | <a id="wphx7240"></a>`WPHX7240` | A field of a route's `query` has `@default` metadata without the colon of `@:default`, which WordPressHx does not read, so the field stays required. | Write `{metadata}`. |
 | <a id="wphx7241"></a>`WPHX7241` | `Capability.custom` names a role or a user level, not a capability. | Write `{capability}`. |
 | <a id="wphx7242"></a>`WPHX7242` | `Capability.custom` names a capability that is one letter or swap away from one of WordPress's own. | If you mean WordPress's, write `{capability}`; if it is a capability of your own, give it a more distinct name, such as `{example}`. |
+| <a id="wphx7243"></a>`WPHX7243` | Two routes with the same method differ only in the patterns of their path values, so the REST client would have one name for both. | Rename a value of `{path}` and its handler parameter in one of the two routes. |
 | <a id="wphx7301"></a>`WPHX7301` | A settings class is listed twice in `settings`. | Remove this `{entry}` entry. |
 | <a id="wphx7302"></a>`WPHX7302` | A settings class after the first is named only `Settings`, so its page slug adds nothing to the plugin slug. | Rename `{class}` after what its page holds, such as `AdvancedSettings` for the page slug `{slug}`. |
 | <a id="wphx7303"></a>`WPHX7303` | A settings class's name gives a page slug with a character other than a lowercase letter, a digit or a hyphen. | Rename `{class}` to `{name}`. |
@@ -3153,6 +3154,11 @@ Compile errors, each at the line that causes it, with its code:
   the names of their values (`/todos/{id}` and `/todos/{key}`); WordPress
   calls only the first. Two routes with one path and different methods are
   not duplicates;
+- two routes with the same method that differ only in the patterns of their
+  values, such as `/todos/{id:\d+}` and `/todos/{id:[a-z-]+}`
+  ([`WPHX7243`](#wphx7243)): [the typed client](#calling-the-routes-from-typescript)
+  names a route by its method, path and value names. Rename one value, such as
+  `/todos/{slug:[a-z-]+}`;
 - an unreachable route ([`WPHX7210`](#wphx7210)): one that an earlier route
   with the same method matches entirely, such as `/todos/latest` after
   `/todos/{name}`, or `/todos/7` after `/todos/{id}` with an `Int` id.
@@ -3336,20 +3342,25 @@ another type, a required value left out, and a field that the answer does not
 have. So when a handler's record changes, build the plugin again, and each
 caller that no longer fits stops compiling.
 
-Two routes may have the same method and path and differ only in a value's
-pattern. The first one then has the short name, and the later one has its
-patterns, as in `"GET /recipes/{id:[a-z-]+}"`.
+A route's name holds the names of its values and not their patterns, so
+`Rest.get("/recipes/{slug:[a-z-]+}", ...)` is `"GET /recipes/{slug}"`. It
+depends on that one declaration, so a new route never renames another.
 
 **Options.** `createClient` takes:
 
 - `url`: the site's REST root, as `rest_url()` gives it:
   `https://example.org/wp-json/`, or `https://example.org/?rest_route=/` on a
-  site with plain permalinks;
+  site with plain permalinks. It is the site's final address, not one that
+  redirects. `createClient` throws a `TypeError` for a relative address, for
+  one with a user name or password, and for one with another query or a
+  fragment;
 - `headers`: sent with every request;
 - `fetch`: a function to use in place of the global `fetch`.
 
 The third argument of `request` is that of `fetch`, without `method` and
-`body`: `signal`, `cache`, `headers`, or `next` in Next.js.
+`body`: `signal`, `cache`, `headers`, or `next` in Next.js. TypeScript knows
+`next: { revalidate: 60 }` only in a Next.js project, whose types add it. The
+client decides about redirects itself.
 
 **Who is calling.** The client holds no secret and knows no login. In a page
 of wp-admin, the browser sends the user's cookies, and the script passes the
@@ -3363,7 +3374,7 @@ read what a browser gets. `index.d.ts` shows which capability a route needs.
 | `kind` | When | `status` and `code` |
 | --- | --- | --- |
 | `wordpress` | WordPress or the plugin refused the request; `message` and `data` are its own | such as 401 and `rest_forbidden` |
-| `answer` | something answered, but not with the route's type: an HTML page, a missing field, a value outside a fixed set | the status; no code |
+| `answer` | something answered, but not with the route's type: an HTML page, a redirect, a missing field, a value outside a fixed set | the status, which a browser hides for a redirect; no code |
 | `network` | no whole answer came; a write may still have run | neither |
 
 The client checks every answer, because another plugin can change it on the
@@ -3373,15 +3384,20 @@ was built from. The message names the first place that differs, such as
 Fields that the route does not declare are left out. A request that the caller
 aborts throws the caller's own reason. A path value that is empty, `.` or
 `..`, or that holds a slash which the route's pattern cannot match, throws a
-`TypeError` before anything is sent, because it could reach another route. A
-write does not follow a redirect: `fetch` would repeat a `POST` as a `GET`.
+`TypeError` before anything is sent, because it could reach another route. So
+does a value whose name the route does not have, in a read or a write, because
+an object from elsewhere may hold more than the site should get.
+
+Only a read without `headers` follows a redirect. `fetch` would carry a nonce
+to the address that the redirect names, even on another site, and repeat a
+`POST` as a `GET`.
 
 **Values.**
 
 | In Haxe | In TypeScript |
 | --- | --- |
 | `String`; a date is one too | `string`, as the route sends it |
-| `Int` | `number`; WordPress refuses one beyond 32 bits |
+| `Int` | `number`. WordPress refuses a sent one beyond 32 bits; a returned one beyond 2^53 loses its last digits in JavaScript |
 | an enum abstract | its values, such as `"publish" \| "draft"` |
 | a record, an `Array` | an object type, `Array<...>` |
 | `Null<Record>` as the whole answer | `... \| null` |
@@ -3395,9 +3411,14 @@ from plain text yet (`wordpresshx-khj.2.8`).
 
 **The package.** Its name is the plugin's slug and `-client`, its version is
 the plugin's, and two builds of the same source give the same bytes. It has no
-dependencies and needs `fetch`, so Node 18 or a current browser.
+dependencies and needs `fetch`, so Node 18 or a current browser. It is an
+ES module only, so a CommonJS file loads it with `await import(...)`.
 `package.json` says `"private": true`, so that `npm publish` refuses it, and
 names the plugin's license (`wordpresshx-khj.2.9`).
+
+A fixed set is part of the contract: a client that is already deployed refuses
+an answer that holds a constant added later. Update the clients before the
+plugin sends the new value.
 
 Limits: the records of an answer have no names of their own; write
 `type Recipe = Answer<"GET /recipes/{id}">`. A route cannot send paging headers

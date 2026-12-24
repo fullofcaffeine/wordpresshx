@@ -3,6 +3,10 @@
 import { type Answer, createClient, type Params, RestError } from "workshop-desk-client";
 
 const desk = createClient({ url: "https://example.org/wp-json/" });
+export const editor = createClient({ url: "https://example.org/wp-json/", headers: { Authorization: "Basic eDp5" } });
+export const visitor = createClient({ url: "https://example.org/wp-json/", headers: new Headers([["X-Trace", "1"]]) });
+// @ts-expect-error A header is a text; a type that this project does not have would be `any` with skipLibCheck.
+export const wrong = createClient({ url: "https://example.org/wp-json/", headers: 7 });
 
 export async function freePlaces(id: number): Promise<number> {
   const sessions = await desk.request("GET /workshops/{id}/sessions", { id, from: "2027-03-01", level: "advanced" });
@@ -31,7 +35,7 @@ export async function title(id: number): Promise<string> {
 type Workshop = NonNullable<Answer<"GET /workshops/{id}">>;
 export const levels: Record<Workshop["level"], string> = { beginner: "First steps", advanced: "For the experienced" };
 export const booking: Params<"POST /workshops/{id}/bookings"> = { id: 7, name: "Ada", places: 1, note: null };
-export const bySlug: Promise<Workshop | null> = desk.request("GET /workshops/{id:[a-z-]+}", { id: "fish-and-chips" });
+export const bySlug: Promise<Workshop | null> = desk.request("GET /workshops/{slug}", { slug: "fish-and-chips" });
 
 export async function mistakes(): Promise<void> {
   // @ts-expect-error A path value of another type.

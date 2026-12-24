@@ -510,6 +510,10 @@ final class PluginErrors {
 		"`Capability.custom` names a capability that is one letter or swap away from one of WordPress's own",
 		"If you mean WordPress's, write `{capability}`; if it is a capability of your own, give it a more distinct name, such as `{example}`");
 
+	public static final RouteNamedTwice = entry1("WPHX7243",
+		"Two routes with the same method differ only in the patterns of their path values, so the REST client would have one name for both",
+		"Rename a value of `{path}` and its handler parameter in one of the two routes");
+
 	// WPHX73nn: settings pages.
 	public static final SettingsClassListedTwice = entry1("WPHX7301", "A settings class is listed twice in `settings`", "Remove this `{entry}` entry");
 

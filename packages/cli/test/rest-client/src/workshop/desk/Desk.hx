@@ -21,6 +21,7 @@ typedef SessionFilter = {
 	final from:String;
 	final ?level:Level;
 	@:default(1) final page:Int;
+	@:default("any */ all") final room:String;
 }
 
 typedef Session = {
@@ -45,6 +46,9 @@ typedef Booking = {
 
 typedef StoredFile = {
 	final path:String;
+
+	/** In a JavaScript literal, this name would set the prototype. */
+	final __proto__:String;
 }
 
 final class Desk {
@@ -77,11 +81,11 @@ final class Desk {
 		} : null;
 	}
 
-	public static function findBySlug(id:String):Null<Workshop> {
-		return id == "fish-and-chips" ? find(7) : null;
+	public static function findBySlug(slug:String):Null<Workshop> {
+		return slug == "fish-and-chips" ? find(7) : null;
 	}
 
 	public static function file(path:String):StoredFile {
-		return {path: path};
+		return {path: path, __proto__: "plain"};
 	}
 }

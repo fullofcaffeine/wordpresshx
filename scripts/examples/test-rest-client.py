@@ -70,10 +70,14 @@ def compile_consumer(project: Path, scratch: Path) -> str:
     shutil.copytree(project / "dist" / f"{SLUG}-client", site / "node_modules" / f"{SLUG}-client")
     (site / "package.json").write_text('{"type": "module"}\n')
     shutil.copyfile(FIXTURE / "consumer.ts", site / "consumer.ts")
-    return tsc(site, "consumer.ts")
+    # A project for a browser or for Next.js has the DOM types; one for Node has those of @types/node.
+    nodes = TSC.parents[2]
+    shutil.copytree(nodes / "@types/node", site / "node_modules/@types/node")
+    shutil.copytree(nodes / "undici-types", site / "node_modules/undici-types")
+    return tsc(site, "consumer.ts") + tsc(site, "consumer.ts", lib=["es2022"], types=["node"])
 
 
-def tsc(folder: Path, file: str) -> str:
+def tsc(folder: Path, file: str, lib: list[str] = ["es2022", "dom", "dom.iterable"], types: list[str] = []) -> str:
     """The errors that `tsc --strict` finds in one file, TypeScript or JavaScript, of a folder."""
     options = {
         "strict": True,
@@ -81,8 +85,8 @@ def tsc(folder: Path, file: str) -> str:
         "noUncheckedIndexedAccess": True,
         "module": "nodenext",
         "target": "es2022",
-        "lib": ["es2022", "dom", "dom.iterable"],
-        "types": [],
+        "lib": lib,
+        "types": types,
         "noEmit": True,
         "checkJs": True,
     }
@@ -127,7 +131,7 @@ def main() -> None:
         plugin_production.Runtime(cli.parent, plugin_production.exact_environment(), cli.name).command(second, "build")
         output = compile_consumer(second, scratch)
         line = (FIXTURE / "consumer.ts").read_text().split("session.free")[0].count("\n") + 1
-        assert output.startswith(f"consumer.ts({line},") and "Property 'free' does not exist" in output and output.count("error TS") == 1, output
+        assert output.count(f"consumer.ts({line},") == output.count("Property 'free' does not exist") == output.count("error TS") == 2, output
     print(json.dumps({"check": "wordpresshx-rest-client-v1", "files": sorted(files), "outcome": "passed"}, sort_keys=True))
 
 

@@ -94,17 +94,14 @@ class PluginRestClient {
 	}
 
 	static function clientRoutes(routes:Array<PluginRoute>):Array<ClientRoute> {
-		final taken = new Map<String, Bool>();
 		return [
 			for (route in routes) {
 				final groups = pathGroups(route.path);
-				final short = route.method + " " + template(route.path, groups, group -> group.name);
-				// Two routes may differ only in the pattern of a value; the later one is then named with its patterns.
-				final name = taken.exists(short) ? route.method + " " + template(route.path, groups, group -> group.name + ":" + group.pattern) : short;
-				taken.set(name, true);
+				final path = template(route.path, groups);
 				{
-					name: name,
-					path: "/" + route.namespace + template(route.path, groups, group -> group.name),
+					// No two routes have one name (WPHX7243).
+					name: route.method + " " + path,
+					path: "/" + route.namespace + path,
 					slashes: [
 						for (group in groups)
 							if (group.pattern != RestRules.STRING_PATTERN && !SLASHLESS.match(group.pattern)) group.name
@@ -165,13 +162,13 @@ class PluginRestClient {
 		return groups;
 	}
 
-	/** The path with each value written in braces, and its literal text without the escape of `.`. */
-	static function template(path:String, groups:Array<PathGroup>, write:PathGroup->String):String {
+	/** The path with the name of each value in braces, and its literal text without the escape of `.`. */
+	static function template(path:String, groups:Array<PathGroup>):String {
 		final result = new StringBuf();
 		var from = 0;
 		for (group in groups) {
 			result.add(path.substring(from, group.start).split("\\").join(""));
-			result.add("{" + write(group) + "}");
+			result.add("{" + group.name + "}");
 			from = group.end;
 		}
 		result.add(path.substr(from).split("\\").join(""));
@@ -261,8 +258,9 @@ class PluginRestClient {
 			if (query != null) {
 				fields.push({name: "query", value: PlanArray([for (field in query) PlanString(field.name)])});
 			}
-			if (handler.body != null) {
-				fields.push({name: "body", value: PlanBool(true)});
+			final body = handler.body;
+			if (body != null) {
+				fields.push({name: "body", value: PlanArray([for (field in body) PlanString(field.name)])});
 			}
 			if (handler.nullable) {
 				fields.push({name: "nullable", value: PlanBool(true)});
@@ -285,8 +283,9 @@ class PluginRestClient {
 					{name: "oneOf", value: PlanArray([for (value in values) PlanNumber(Std.string(value))])}
 				]);
 			case ResponseList(item): PlanObject([{name: "list", value: shape(item)}]);
+			// Pairs: in a JavaScript literal, a field named __proto__ would set the prototype.
 			case ResponseRecord(fields): PlanObject([
-					{name: "record", value: PlanObject([for (field in fields) {name: field.name, value: shape(field.type)}])}
+					{name: "record", value: PlanArray([for (field in fields) PlanArray([PlanString(field.name), shape(field.type)])])}
 				]);
 		};
 	}

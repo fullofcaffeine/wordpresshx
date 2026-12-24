@@ -29,7 +29,8 @@ if (plugin === "recipe-cards") {
   assert.deepEqual(await visitor.request("GET /workshops/{id}/sessions", { id: 7, from: day, level: "advanced" }), [
     { day, free: 1, stars: 2, host: { name: "Ada" } },
   ]);
-  assert.equal((await visitor.request("GET /workshops/{id:[a-z-]+}", { id: "fish-and-chips" }))?.id, 7);
+  assert.equal((await visitor.request("GET /workshops/{slug}", { slug: "fish-and-chips" }))?.id, 7);
   assert.equal(await visitor.request("GET /workshops/{id}", { id: 8 }), null);
-  assert.deepEqual(await visitor.request("GET /v1.0/files/{path}", { path: "a b/50%/é+.txt" }), { path: "a b/50%/é+.txt" });
+  const file = await visitor.request("GET /v1.0/files/{path}", { path: "a b/50%/é+.txt" });
+  assert.deepEqual(file, JSON.parse('{"path":"a b/50%/é+.txt","__proto__":"plain"}'));
 }

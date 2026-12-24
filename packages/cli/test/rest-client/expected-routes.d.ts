@@ -10,6 +10,8 @@ export interface Routes {
       level?: "beginner" | "advanced" | undefined;
       /** Left out, it is 1. */
       page?: number | undefined;
+      /** Left out, it is "any *\/ all". */
+      room?: string | undefined;
     };
     answer: Array<{ day: string; free: number; stars: 1 | 2; host: { name: string } }>;
   };
@@ -31,9 +33,9 @@ export interface Routes {
     answer: { id: number; title: string; level: "beginner" | "advanced"; online: boolean } | null;
   };
   /** Anyone may call it. */
-  "GET /workshops/{id:[a-z-]+}": {
+  "GET /workshops/{slug}": {
     params: {
-      id: string;
+      slug: string;
     };
     answer: { id: number; title: string; level: "beginner" | "advanced"; online: boolean } | null;
   };
@@ -42,6 +44,6 @@ export interface Routes {
     params: {
       path: string;
     };
-    answer: { path: string };
+    answer: { path: string; __proto__: string };
   };
 }
