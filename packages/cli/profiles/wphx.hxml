@@ -29,6 +29,7 @@
 -resource project-api/wordpresshx/_internal/PluginError.hx@wordpresshx-project-api/wordpresshx/_internal/PluginError.hx
 -resource project-api/wordpresshx/_internal/PluginErrors.hx@wordpresshx-project-api/wordpresshx/_internal/PluginErrors.hx
 -resource project-api/wordpresshx/_internal/TextFormat.hx@wordpresshx-project-api/wordpresshx/_internal/TextFormat.hx
+-resource project-api/wordpresshx/_internal/LibraryClasses.hx@wordpresshx-project-api/wordpresshx/_internal/LibraryClasses.hx
 -resource project-api/wordpresshx/_internal/ReturnSwitchMacros.hx@wordpresshx-project-api/wordpresshx/_internal/ReturnSwitchMacros.hx
 -resource project-api/wordpresshx/_internal/TypedReadMacros.hx@wordpresshx-project-api/wordpresshx/_internal/TypedReadMacros.hx
 -resource project-api/wordpresshx/_internal/TypedWriteMacros.hx@wordpresshx-project-api/wordpresshx/_internal/TypedWriteMacros.hx

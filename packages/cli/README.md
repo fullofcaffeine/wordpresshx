@@ -9812,8 +9812,9 @@ that anyone can read:
 - strings in the Haxe code that the build keeps, on the server and in the
   editor, and a value that a macro of yours reads from the environment or from
   a file and puts in the code;
-- the doc comments (`/** */`) of your server classes, their methods and fields
-  (those of Haxe's library and of `wordpresshx.api` stay out). `//`
+- the doc comments (`/** */`) of server classes, their methods and fields: yours,
+  and those of any other library in your source roots, which can hold a licence
+  notice. Those of Haxe's own library and of `wordpresshx.api` stay out. `//`
   and `/* */` comments, and all comments in editor and markup classes, stay
   out, except the `translators:` comments of `tr` and `trn`;
 - the stylesheets that `style` and `stylesheet` name, and the templates that
