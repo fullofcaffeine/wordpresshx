@@ -480,16 +480,27 @@ def without_quality_gate(manifest: dict[str, object]) -> dict[str, object]:
     return result
 
 
+def save(path: Path, content: bytes) -> None:
+    """Replace a file in one step. write_text empties it first, and wphx dev, which reads its inputs again as soon as a
+    build ends, could then build the empty file."""
+    # In the temporary directory, which also holds the project: a second file beside `path` would be a change of its own.
+    handle, partial = tempfile.mkstemp(prefix="wordpresshx-save-")
+    with os.fdopen(handle, "wb") as file:
+        file.write(content)
+    os.chmod(partial, path.stat().st_mode if path.exists() else 0o644)
+    os.replace(partial, path)
+
+
 def write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    save(path, text.encode("utf-8"))
 
 
 def replace(path: Path, old: str, new: str) -> None:
     text = path.read_text(encoding="utf-8")
     if text.count(old) != 1:
         raise SystemExit(f"edit anchor {old!r} is not in {path} exactly once")
-    path.write_text(text.replace(old, new), encoding="utf-8")
+    save(path, text.replace(old, new).encode("utf-8"))
 
 
 def tools(directory: Path, log: Path, calls: Path) -> Path:

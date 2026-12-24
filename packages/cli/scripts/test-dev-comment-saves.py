@@ -207,7 +207,7 @@ def main() -> None:
 
             def macro_to_conditional() -> None:
                 warm.replace(notes, MACRO, "")
-                notes.write_text(notes.read_text(encoding="utf-8") + CONDITIONAL, encoding="utf-8")
+                warm.write(notes, notes.read_text(encoding="utf-8") + CONDITIONAL)
 
             step("the macro replaced by a #if block", macro_to_conditional, "unchanged")
             step("a comment while a module has #if", lambda: warm.replace(kitchen, "// why 5", "// why 6"), "unchanged")
@@ -226,17 +226,17 @@ def main() -> None:
             step("wphx clean while wphx dev runs, then the string removed and a comment", clean_then_comment, "published")
 
             def latin1() -> None:
-                kitchen.write_bytes(kitchen.read_bytes().replace(b"// why 7", b"// why caf\xe9"))
+                warm.save(kitchen, kitchen.read_bytes().replace(b"// why 7", b"// why caf\xe9"))
 
             step("a byte that is not UTF-8 in a comment", latin1, "fails")
-            step("the comment restored", lambda: kitchen.write_bytes(kitchen.read_bytes().replace(b"// why caf\xe9", b"// why 7")), "unchanged")
+            step("the comment restored", lambda: warm.save(kitchen, kitchen.read_bytes().replace(b"// why caf\xe9", b"// why 7")), "unchanged")
 
             def replace_bytes(path: Path, old: bytes, new: bytes) -> None:
                 # Bytes, not text: Python's text mode would turn the lone \r into \n.
                 data = path.read_bytes()
                 if data.count(old) != 1:
                     raise SystemExit(f"edit anchor {old!r} is not in {path} exactly once")
-                path.write_bytes(data.replace(old, new))
+                warm.save(path, data.replace(old, new))
 
             step("a comment ended by a lone \\r", lambda: replace_bytes(site, b"final class Site {\n", b"final class Site {\n\t// lone 0\r"), "published")
             step("the text of that comment", lambda: replace_bytes(site, b"// lone 0\r", b"// lone 0, now longer\r"), "published")

@@ -29,8 +29,8 @@ add_action(
 add_action(
 	'wp_enqueue_scripts',
 	function () {
-		wp_enqueue_style( 'quiet-press', get_stylesheet_uri(), array(), '1.0.0' );
-		wp_enqueue_style( 'quiet-press-theme', get_theme_file_uri( 'css/theme.css' ), array( 'quiet-press' ), '1.0.0' );
+		wp_enqueue_style( 'wphx-quiet-press-base', get_stylesheet_uri(), array(), '1.0.0' );
+		wp_enqueue_style( 'wphx-quiet-press-theme', get_theme_file_uri( 'css/theme.css' ), array( 'wphx-quiet-press-base' ), '1.0.0' );
 		if ( is_singular() && comments_open() && get_option( 'thread_comments' ) ) {
 			wp_enqueue_script( 'comment-reply' );
 		}
