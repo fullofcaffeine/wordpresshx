@@ -204,6 +204,13 @@ final class Nulls {
 	static function dated(name:Null<String>, day:Null<Date>):String {
 		return name + day;
 	}
+
+	static function listed(form:{final ?names:Array<String>;}):Array<Int> {
+		final names = form.names;
+		final long = form.names.filter(name -> name.length > 3);
+		final all = names.map(name -> name.length);
+		return form.names.map(name -> name.length);
+	}
 }
 """
 # What the README says to write instead, and code that needs nothing.
@@ -329,6 +336,13 @@ final class Fine {
 		return "count: " + Std.string(value);
 	}
 
+	static function listed(form:{final ?names:Array<String>;}):Array<Int> {
+		if (form.names != null) return form.names.map(name -> name.length);
+		final long = (form.names ?? []).filter(name -> name.length > 3);
+		final names = form.names;
+		return names == null ? [] : names.map(name -> name.length);
+	}
+
 	static function buffered(name:Null<String>):String {
 		final buffer = new StringBuf();
 		buffer.add(name);
@@ -348,6 +362,7 @@ EDITOR_NULLS = """package recipe.cards.editor;
 
 import recipe.cards.Labels;
 import wordpress.hx.gutenberg.react.Hooks;
+import wordpress.hx.gutenberg.react.ReactTypes;
 
 final class EditorNulls {
 	public static function edit(props:EditProps<Recipe>):BrowserNode {
@@ -361,6 +376,28 @@ final class EditorNulls {
 			<EditorNulls.Note text={title} />
 			<PlainText onChange={next -> EditAttributes.set(props, {dish: next})} value={first(title)}/>
 		</div>;
+	}
+
+	/** Lists that have not loaded, and a state that takes no null. */
+	static function Listed(props:{final ?items:Array<String>; final ?active:Bool;}):ReactNode {
+		final posts = useState((null : Null<Array<String>>));
+		final text = useState("a");
+		final local = props.items;
+		final lengths = props.items.map(item -> item.length);
+		final long = posts.value.filter(item -> item.length > 3);
+		final same = local.map(item -> item);
+		text.set(props.items == null ? null : "b");
+		text.set(maybe(3));
+		return <ul>
+			<for {post in posts.value}><li key={post}>{post}</li></for>
+			<for {item in props.items}><li key={item}>{item}</li></for>
+			<for {item in local}><li key={item}>{item}</li></for>
+			<if {props.active}><li>active</li></if>
+		</ul>;
+	}
+
+	static function maybe(id:Int):Null<String> {
+		return id == 3 ? null : "a";
 	}
 
 	static function first(names:String):String {
@@ -470,6 +507,34 @@ final class EditorFine {
 		>{props.label}{props.note}{note == null ? "" : note}</Button>;
 	}
 
+	/** A state that takes null, set to values that can be null, and read after a test of `state.value` itself. */
+	static function States(props:{final ?items:Array<String>; final ?active:Bool; final flag:Bool; final next:String;}):ReactNode {
+		final num = useState((null : Null<Int>));
+		final text = useState((null : Null<String>));
+		final post = useState((null : Null<{final name:String;}>));
+		final posts = useState((null : Null<Array<{final name:String;}>>));
+		final found = find(3);
+		num.set(found);
+		num.set(find(3));
+		num.set(props.flag ? 1 : null);
+		text.set(props.next == "" ? null : props.next);
+		if (post.value != null) text.set(post.value.name);
+		final names = posts.value == null ? [] : posts.value.map(one -> one.name);
+		final local = props.items;
+		if (local != null) names.push(local.map(item -> item + "!").join(", "));
+		final long = (props.items ?? []).filter(item -> item.length > 3);
+		return <ul>
+			<if {post.value != null}><li>{post.value.name}</li></if>
+			<if {props.active == true}><li>{names[0]}{long[0]}</li></if>
+			<for {one in posts.value ?? []}><li key={one.name}>{one.name}</li></for>
+			<if {props.items != null}><for {item in props.items}><li key={item}>{item}</li></for></if>
+		</ul>;
+	}
+
+	static function find(id:Int):Null<Int> {
+		return id == 3 ? null : id;
+	}
+
 	/** Entity data, asynchronous code, an early return of nothing, and texts. */
 	static function More(props:MoreProps):ReactNode {
 		final rows = useState(([] : Array<String>));
@@ -508,6 +573,11 @@ NULLS_MARKUP = {
     "src/pos/check/markup/Title.hx": "package pos.check.markup;\n\nfinal class Title {\n"
     '\tpublic static final text = "On " + (Words.word ?? "");\n}\n',
 }
+LIST_FORM = (
+    "This text or list can be null; for a list, a loop, `map` and `filter` also read its `length`. Test it first, such as "
+    "`if (value == null) return ...;`, or say what to use then: `value?.length ?? 0`, or an empty list, such as `(items ?? []).map(...)` "
+    "or `<for {item in items ?? []}>`."
+)
 PARSE_ERROR = SITE_HEADER + (
     "\tpublic static final definition = WordPress.plugin();\n"
     "\n"
@@ -889,6 +959,10 @@ class Checks:
                "This value can be null, and the text would then hold the word `null`. Say what to write then, such as "
                "`\"On \" + (value ?? \"\")` or `'On ${value ?? \"\"}'`, or test it first, such as `if (value == null) return ...;`.")
               for at in ("48:25", "49:11", "50:23", "54:10", "54:17")),
+            # `map` and `filter` of a list, whose code Haxe inlines on the server too: one error each, at the list.
+            ("60:15", "Cannot assign nullable value here.",
+             "This value can be null. Test it first, such as `if (value == null) return ...;`, or say what to use then: `value ?? other`."),
+            *((at, 'Cannot access "length" of a nullable value.', LIST_FORM) for at in ("61:10", "59:16")),
         )  # fmt: skip
         # A fix that several errors share is shown once.
         forms = list(dict.fromkeys(form for _at, _message, form in found))
@@ -1193,19 +1267,31 @@ class Checks:
             "`'On ${value ?? \"\"}'`, or test it first, such as `if (value == null) return ...;`."
         )
         value_form = "This value can be null. Test it first, such as `if (value == null) return ...;`, or say what to use then: `value ?? other`."
+        list_error = 'Cannot access "length" of a nullable value.'
         found = (
             (helper, "8:3", "Cannot return nullable value of Null<String> as String", value_form),
-            (nulls, "15:28", "Cannot cast nullable value to not nullable type.", cast_form),
-            (nulls, "16:87", 'Cannot pass nullable value to not-nullable argument "names" of function "first".', value_form),
-            (nulls, "13:8", 'Cannot access "length" of a nullable value.',
-             "The value before the dot can be null, as `Posts.find` gives for a post that is not there. Test it first, such as "
-             "`if (value == null) return ...;`, or say what to use then: `value?.field ?? other`."),
-            (nulls, "14:23", "Cannot cast nullable value to not nullable type.", cast_form),
-            (nulls, "26:4", "Cannot return nullable value of wordpress.hx.gutenberg.browser.BrowserNode as wordpress.hx.gutenberg.browser.BrowserNode",
+            (nulls, "49:4", "Cannot return nullable value of wordpress.hx.gutenberg.browser.BrowserNode as wordpress.hx.gutenberg.browser.BrowserNode",
              "A `BrowserNode` is an element, never null. A component that can show nothing returns `ReactNode`, which includes null: "
              "`static function Note(props:NoteProps):ReactNode`. An edit or save view returns an empty element: `<></>`."),
-            (nulls, "11:19", text_error, text_form),
-            (nulls, "12:16", text_error, text_form),
+            (nulls, "16:28", "Cannot cast nullable value to not nullable type.", cast_form),
+            (nulls, "17:87", 'Cannot pass nullable value to not-nullable argument "names" of function "first".', value_form),
+            (nulls, "12:19", text_error, text_form),
+            (nulls, "13:16", text_error, text_form),
+            (nulls, "14:8", list_error, LIST_FORM),
+            (nulls, "15:23", "Cannot cast nullable value to not nullable type.", cast_form),
+            # One error for each list, at the list, not in the code of `map` and `filter` that Haxe inlines.
+            (nulls, "27:16", list_error, LIST_FORM),
+            (nulls, "28:16", list_error, LIST_FORM),
+            # A state that takes no null, set to one: in a branch, and by a call, which Genes puts into a variable of its own.
+            (nulls, "29:12", "Cannot assign nullable value here.", value_form),
+            (nulls, "30:12", "Cannot assign nullable value here.", value_form),
+            (nulls, "32:18", list_error, LIST_FORM),
+            (nulls, "33:18", list_error, LIST_FORM),
+            (nulls, "34:18", list_error, LIST_FORM),
+            (nulls, "35:9", 'Cannot use nullable value as condition in "if".',
+             "This value can be null, as an optional `?active:Bool` is when it was not given. Say that it must be true: `if (value == true)`, "
+             "or `<if {value == true}>` in a view."),
+            (nulls, "26:19", list_error, LIST_FORM),
         )  # fmt: skip
         forms = list(dict.fromkeys(form for _file, _at, _message, form in found))
         self.case(

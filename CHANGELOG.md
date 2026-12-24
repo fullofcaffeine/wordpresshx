@@ -192,7 +192,12 @@ All notable project changes will be recorded here once versioning policy is acce
   | --- | --- |
   | `<Button className={title}>` | `<Button className={title ?? ""}>` |
   | `return null` from a component that returns `BrowserNode` | return `ReactNode`; in an edit or save view, `return <></>` |
+  | `<for {item in props.items}>` with an optional `?items` | `<for {item in props.items ?? []}>` |
+  | `<if {props.active}>` with an optional `?active:Bool` | `<if {props.active == true}>` |
 
+- **Breaking:** `items.map(...)` and `items.filter(...)` of a list that can be null are compile errors, on the
+  server and in the editor: write `(items ?? []).map(...)`, or test `items` first. Haxe's own check misses a
+  list that is a field, such as `form.names`, and the code then stopped with an error when it ran.
 - `ReactNode` includes null, as React's own type does: `{title}` as a child and `return null` need
   no test. For the check, a value of type `ReactNode` can therefore be null where your code reads it,
   such as in a text; passing it on needs nothing.

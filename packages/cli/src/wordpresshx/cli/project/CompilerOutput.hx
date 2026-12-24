@@ -29,7 +29,7 @@ class CompilerOutput {
 
 	static inline final NULL_FIX = "This value can be null. Test it first, such as `if (value == null) return ...;`, or say what to use then: `value ?? other`.";
 
-	/** The end of the error of a value in a text that can be null: `NullInText` passes a copy of the value to this function. */
+	/** The end of the error of a value in a text that can be null: `NullCopies` passes a copy of the value to this function. */
 	static inline final NULL_IN_TEXT = "of function \"addToText\".";
 
 	static inline final NULL_IN_TEXT_FIX = "This value can be null, and the text would then hold the word `null`. Say what to write then, "
@@ -162,6 +162,15 @@ class CompilerOutput {
 		}
 		if (message.indexOf("until all instance fields are initialized") >= 0) {
 			return "Set every field in the constructor first, and call methods or pass `this` on after that.";
+		}
+		if (StringTools.startsWith(message, "Cannot use nullable value as condition")) {
+			return
+				"This value can be null, as an optional `?active:Bool` is when it was not given. Say that it must be true: `if (value == true)`, or `<if {value == true}>` in a view.";
+		}
+		if (StringTools.startsWith(message, "Cannot access \"length\"")) {
+			return "This text or list can be null; for a list, a loop, `map` and `filter` also read its `length`. Test it first, such as "
+				+
+				"`if (value == null) return ...;`, or say what to use then: `value?.length ?? 0`, or an empty list, such as `(items ?? []).map(...)` or `<for {item in items ?? []}>`.";
 		}
 		if (StringTools.startsWith(message, "Cannot access \"")) {
 			return "The value before the dot can be null, as `Posts.find` gives for a post that is not there. Test it first, such as "

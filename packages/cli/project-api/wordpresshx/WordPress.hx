@@ -14,7 +14,7 @@ import sys.FileSystem;
 import sys.io.File;
 import sys.io.Process;
 import wordpresshx._internal.AdminPageMacros;
-import wordpresshx._internal.NullInText;
+import wordpresshx._internal.NullCopies;
 import wordpresshx._internal.PluginError;
 import wordpresshx._internal.PluginErrors;
 import wordpresshx.plan.PhpTargetRules;
@@ -12854,8 +12854,9 @@ final class WordPress {
 		small one, so only a file that is no module, such as `acme/api.hx` or
 		`import.hx`, could name a package, which can be one of a library or the tests.
 
-		That check lets a null join a text, as in `"On " + value`, so
-		`NullInText` checks those places in the same modules.
+		That check lets a null join a text, as in `"On " + value`, and does not
+		follow some code that Haxe inlines, so `NullCopies` shows it those
+		places of the same modules in another form.
 	**/
 	public static function requireNullSafety():Void {
 		if (Context.defined("wordpress-hx-test-classes")) {
@@ -12879,7 +12880,7 @@ final class WordPress {
 		}
 		// A request for the usages of a name would list the copies' too.
 		if (!isDisplayRequest()) {
-			NullInText.check(modules);
+			NullCopies.check(modules);
 		}
 	}
 
