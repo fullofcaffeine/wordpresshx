@@ -41,11 +41,11 @@ The server HXX notice links to the greeting page, and the intro to the
 signature page, with SettingsPage.url: admin_url() of
 options-general.php?page=<slug>, which the generated PHP keeps only when it
 passes the run-time rule of a typed link (ADR-012). An admin_url filter (a
-must-use plugin) that returns a javascript:, mailto: or ?page= URL, a
+must-use plugin) that returns a javascript: URL, a
 protocol-relative URL, a URL that starts with a backslash, a URL with a byte
 that esc_url deletes, %0a or a numeric character reference that would make
 the link //other.test, a URL with a quote and a script, or null gives the
-link an empty href; one that returns another http or https URL keeps it. With
+link an empty href; one that returns a mailto:, ?page=, http or https URL keeps it. With
 WordPress served from /blog/ (the same files through a symbolic link, home
 and siteurl set to http://wordpresshx.test/blog), the links start with
 http://wordpresshx.test/blog/wp-admin/, and each opens its settings page.
@@ -1414,16 +1414,16 @@ add_filter(
 """
 
 # Each value that the admin_url probe returns, and the notice's href it gives, written from the run-time rule
-# (UrlRule.PATTERN) and WordPress 7.0's esc_url and wp_kses_post. A value that does not start with https://,
-# http://, a single / or #, that holds a byte esc_url deletes, %0a or %0d, &# or &amp;#, gives "". esc_url alone would
-# already empty the javascript: URL; it would keep mailto:, ?page= and //other.test, and would turn the `"`, %0a,
+# (UrlRule.PATTERN) and WordPress 7.0's esc_url and wp_kses_post. A value that does not start with https://, http://,
+# mailto:, tel:, sms:, a single /, ? or #, or a PHP file's name, or that holds a byte esc_url deletes, %0a or %0d, &# or
+# &amp;#, gives "". esc_url alone would already empty the javascript: URL; it would keep //other.test, and would turn the `"`, %0a,
 # &#47; and &#9; values into links that a browser follows to //other.test. A filter that returns null gives "" too,
 # without a TypeError. An admitted URL still goes through esc_url, which writes `&` as `&#038;`, and
 # wp_kses_post, which prints the notice, writes that as `&amp;`.
 ADMIN_URL_PROBES = (
     ("javascript:alert(1)", ""),
-    ("mailto:greeting@example.test", ""),
-    ("?page=greeting-settings", ""),
+    ("mailto:greeting@example.test", "mailto:greeting@example.test"),
+    ("?page=greeting-settings", "?page=greeting-settings"),
     ("//other.test/greeting", ""),
     ("/\\other.test/greeting", ""),
     ('/"/other.test/greeting', ""),

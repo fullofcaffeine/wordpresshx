@@ -866,14 +866,22 @@ def check_reader(site, plugin: Path, scratch: Path, users, base_url: str, rest, 
     return [*SHOWN, "attempt", "secret", "private", *(name for name, *_ in checks), *links]
 
 
-# What the author of a block writes as its link, and the `href` and `src` that a page then has. WordPress writes `&` in a
-# link as `&#038;`; the rule for links keeps http, https, a path of this site and a fragment, and nothing that a browser or
-# esc_url turns into something else.
+# What the author of a block writes as its link, and the `href` that a page then has. WordPress writes `&` in a link as
+# `&#038;` and a space as `%20`. The rule for links keeps http, https, mailto, tel and sms, a path or a query of this site
+# and a fragment, without the white space around them, and nothing that a browser or esc_url turns into something else.
 LINKS = (
     ("https://example.org/a?b=1&c=2", "https://example.org/a?b=1&#038;c=2"),
     ("/jam/", "/jam/"),
     ("#jam", "#jam"),
     ("//other.test/x", ""),
+    ("?paged=2", "?paged=2"),
+    ("index.php?p=3", "index.php?p=3"),
+    (" \n/jam/\n", "/jam/"),
+    ("/my jam.pdf", "/my%20jam.pdf"),
+    ("mailto:cook@example.org?subject=Jam today", "mailto:cook@example.org?subject=Jam%20today"),
+    ("tel:+1-555-0100", "tel:+1-555-0100"),
+    ("sms:+15550100", "sms:+15550100"),
+    ("\n//other.test/x", ""),
     ("/&#47;other.test/x", ""),
     ("/\\other.test/x", ""),
     ('/"/other.test/x', ""),
@@ -881,15 +889,20 @@ LINKS = (
     ("/\n/other.test/x", ""),
     ("javascript:alert(5)", ""),
     ("data:text/html,<script>alert(5)</script>", ""),
-    ("mailto:cook@example.org", ""),
     ("jam", ""),
     ("", ""),
 )
 # The report of a refused link, after the name of the plugin. It does not hold the link.
 REFUSED_LINK = (
     "the loader gave a text that is not an allowed link for the field link of block recipe-box/links; the link is empty. An allowed link "
-    "starts with https://, http://, one / or #, and has no space, line break or double quote."
+    "starts with https://, http://, mailto:, tel:, sms:, one /, ? or #, or is a PHP file such as index.php, and has no line break or double "
+    "quote in it."
 )
+
+
+def image(href: str) -> str:
+    """The `src` that markup writes for the URL of an `href`: a browser cannot load a mail, phone or message link."""
+    return "" if href.startswith(("mailto:", "tel:", "sms:")) else href
 
 
 def check_links(site, plugin: Path, scratch: Path, users, base_url: str, rest, post: int) -> list[str]:
@@ -923,7 +936,7 @@ def check_links(site, plugin: Path, scratch: Path, users, base_url: str, rest, p
     for number, (link, wanted) in enumerate(LINKS):
         # An author who wrote no link made no mistake.
         reports = [REFUSED_LINK] if link != "" and wanted == "" else []
-        same(shown(number), ([(own, "drawing", own), (wanted, "Source", wanted)], reports), f"the block with the link {link!r}")
+        same(shown(number), ([(own, "drawing", own), (wanted, "Source", image(wanted))], reports), f"the block with the link {link!r}")
     # The recipe's own link comes from a filter that any plugin may use.
     moved = [("", "drawing", ""), ("/jam/", "Source", "/jam/")]
     same(shown(1, "moves-links"), (moved, [REFUSED_LINK]), "the block while a plugin changes the links")
