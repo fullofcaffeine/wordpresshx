@@ -14,6 +14,7 @@ import sys.FileSystem;
 import sys.io.File;
 import sys.io.Process;
 import wordpresshx._internal.AdminPageMacros;
+import wordpresshx._internal.ClosedSet;
 import wordpresshx._internal.EditorNullErrors;
 import wordpresshx._internal.FireMacros;
 import wordpresshx._internal.NullCopies;
@@ -313,8 +314,9 @@ final class Editor {
 		The panel has one control per field, in the class's order, labelled
 		with the field's label: a text field for a `String`, a number field
 		for an `Int`, which writes only a whole number from -2147483648 to
-		2147483647 and says so while its text is anything else, and a toggle
-		for a `Bool`. Each shows the post's value, or the field's default when
+		2147483647 and says so while its text is anything else, a toggle for a
+		`Bool`, and a list to choose from for an enum abstract over `String`,
+		labelled with its constants' names in words or their `@:label`. Each shows the post's value, or the field's default when
 		the post stores none, and edits the post as the block editor edits
 		it, so an edit is an undo level and is saved with the post.
 
@@ -1003,7 +1005,16 @@ enum abstract Capability(String) to String {
 		checks. It refuses `exist`, which every user has, `do_not_allow`,
 		which nobody has, and the meta capabilities that WordPress 7.0 checks
 		for one object, such as `edit_post`, whose ID a route's permission
-		check does not pass.
+		check does not pass; a role, such as `editor`; and a name one letter
+		away from a WordPress capability that needs no object, such as
+		`manage_option`.
+
+		Until something gives the capability to a role or a user, nobody has
+		it, administrators included. Only a network's super admin on a
+		multisite has every capability, so test with an ordinary
+		administrator. WordPressHx cannot add it to a role yet: the plugin
+		that owns the capability does, or a role editor plugin, or once
+		`wp cap add administrator manage_recipes`.
 	**/
 	public static function custom(name:String):Capability {
 		return new Capability(name);
@@ -1562,7 +1573,8 @@ final class PostTypes {
 		```
 
 		A post type class is a `final` `@:structInit` class whose fields are
-		the type's post meta, each `public final`, `String`, `Int` or `Bool`,
+		the type's post meta, each `public final`, `String`, `Int`, `Bool` or
+		an enum abstract over `String`, whose constants are all it may hold,
 		with a constant initializer, its default: the value of a post that
 		has none stored. It may have no fields. It extends and implements
 		nothing and has no type parameters, static members, constructor, or
@@ -1936,6 +1948,14 @@ private typedef PlannedMarkupFunction = {
 		null when it takes none, and for every other function.
 	**/
 	final body:Null<String>;
+
+	/**
+		The `RestRules.responseSignature` of the closed set that the
+		sanitize callback of a post meta field takes and returns, whose words
+		the plan passes and expects as `HookString`; null for every other
+		function.
+	**/
+	final choice:Null<String>;
 }
 
 private typedef LoadedParameter = {
@@ -4512,8 +4532,8 @@ final class WordPress {
 		final controls = options.controls == null ? new Map<String, MetaPanelChoice>() : metaPanelControls(options.controls, fields, owner.name,
 			label + "(" + written + ")");
 		if (isEditorCompile()) {
-			final registration = Lambda.count(controls) == 0 ? metaPanelRegistration(pluginName, name, title, fields, slug,
-				postTypeExpr.pos) : controlledPanelRegistration(pluginName, name, title, fields, controls, owner.name, slug, postTypeExpr.pos);
+			final registration = Lambda.count(controls) == 0 ? metaPanelRegistration(pluginName, name, title, fields, owner, slug,
+				postTypeExpr.pos) : controlledPanelRegistration(pluginName, name, title, fields, controls, owner, slug, postTypeExpr.pos);
 			editorEntries.push(Context.storeTypedExpr(Context.typeExpr(registration)));
 			editorPlan.push(MetaPanel + " " + name);
 		}
@@ -4775,14 +4795,15 @@ final class WordPress {
 
 	/**
 		In the editor compile, refuse a control of the field `field` of
-		`className` that is not a component taking the field's
+		the class `owner` that is not a component taking the field's
 		`MetaControl<T>` and returning a node: `checkMetaControl` names what
 		it takes or returns instead.
 	**/
-	static function checkMetaControl(target:Expr, path:String, field:PluginPostMeta, className:String):Void {
-		final valueType = metaValueType(field.kind);
-		final typeName = switch field.kind {
-			case StringMeta(_): "String";
+	static function checkMetaControl(target:Expr, path:String, field:PluginPostMeta, owner:ClassType):Void {
+		final set = ClosedSet.ofField(owner, field.field);
+		final valueType = set == null ? metaValueType(field.kind) : ClosedSet.complexType(set);
+		final typeName = set != null ? set.get().name : switch field.kind {
+			case StringMeta(_) | ChoiceMeta(_, _): "String";
 			case IntMeta(_): "Int";
 			case BoolMeta(_): "Bool";
 		};
@@ -4800,7 +4821,7 @@ final class WordPress {
 			case TFun(arguments, _): "takes " + arguments.length + " arguments";
 			case other: "is `" + shownType(other) + "`, not a function";
 		};
-		PluginErrors.MetaControlType.fail("`Editor.metaPanel` control `" + path + "` of the `" + typeName + "` field `" + className + "." + field.field
+		PluginErrors.MetaControlType.fail("`Editor.metaPanel` control `" + path + "` of the `" + typeName + "` field `" + owner.name + "." + field.field
 			+ "` " + found, path, typeName,
 			target.pos);
 	}
@@ -4813,10 +4834,10 @@ final class WordPress {
 		};
 	}
 
-	/** The Haxe type of a post meta value. */
+	/** The Haxe type of a post meta value in the editor's meta record, which holds the word of a closed set. */
 	static function metaValueType(kind:PluginMetaKind):ComplexType {
 		return switch kind {
-			case StringMeta(_): macro :String;
+			case StringMeta(_) | ChoiceMeta(_, _): macro :String;
 			case IntMeta(_): macro :Int;
 			case BoolMeta(_): macro :Bool;
 		};
@@ -4831,9 +4852,12 @@ final class WordPress {
 		(`metaRecordType`).
 	**/
 	static function metaPanelRegistration(pluginName:String, postType:String, title:{text:String, position:Position}, fields:Array<PluginPostMeta>,
-			slug:String, position:Position):Expr {
+			owner:ClassType, slug:String, position:Position):Expr {
 		final metaType = metaRecordType(fields, position);
-		final controls:Array<Expr> = [for (field in fields) metaFieldExpr(field, metaType, slug, position, true)];
+		final controls:Array<Expr> = [
+			for (field in fields)
+				metaFieldExpr(field, owner, metaType, slug, position, true)
+		];
 		return macro @:pos(position) wordpress.hx.gutenberg.editor.PostMetaPanel.register(wordpress.hx.gutenberg.editor.PluginName.literal($v{pluginName}),
 			wordpress.hx.gutenberg.editor.PostTypeName.literal($v{postType}), @:pos(title.position) wordpress.hx.gutenberg.i18n.I18n.__($v{title.text},
 				$v{slug}),
@@ -4847,26 +4871,33 @@ final class WordPress {
 		class's order: `Generated` for a field that `controls` leaves out,
 		`Omitted` for a hidden one, and `OwnText`, `OwnInt` or `OwnBool` with
 		the component for a field with one, which `checkMetaControl` checks
-		first. A hidden field shows no label, so its label is not translated.
+		first. A control of a closed set takes its constants, not their words
+		(`MetaChoice`). A hidden field shows no label, so its label is not
+		translated.
 	**/
 	static function controlledPanelRegistration(pluginName:String, postType:String, title:{text:String, position:Position}, fields:Array<PluginPostMeta>,
-			controls:Map<String, MetaPanelChoice>, className:String, slug:String, position:Position):Expr {
+			controls:Map<String, MetaPanelChoice>, owner:ClassType, slug:String, position:Position):Expr {
 		final metaType = metaRecordType(fields, position);
 		final entries:Array<Expr> = [
 			for (field in fields) {
 				switch controls.get(field.field) {
 					case null:
-						macro wordpress.hx.gutenberg.editor.PostMetaControl.Generated(${metaFieldExpr(field, metaType, slug, position, true)});
+						macro wordpress.hx.gutenberg.editor.PostMetaControl.Generated(${metaFieldExpr(field, owner, metaType, slug, position, true)});
 					case HiddenField:
-						macro wordpress.hx.gutenberg.editor.PostMetaControl.Omitted(${metaFieldExpr(field, metaType, slug, position, false)});
+						macro wordpress.hx.gutenberg.editor.PostMetaControl.Omitted(${metaFieldExpr(field, owner, metaType, slug, position, false)});
 					case OwnControl(target, member):
-						checkMetaControl(target, member.path, field, className);
+						checkMetaControl(target, member.path, field, owner);
 						final read = metaFieldReader(field, metaType, position);
 						final write = metaFieldWriter(field, metaType, position);
 						final label = metaFieldLabel(field, slug, true);
 						switch field.kind {
 							case StringMeta(text):
 								macro wordpress.hx.gutenberg.editor.PostMetaControl.OwnText($v{field.key}, $label, $v{text}, $read, $write, $target);
+							case ChoiceMeta(word, _):
+								final set = ClosedSet.ofField(owner, field.field);
+								final view = macro wordpress.hx.gutenberg.editor.MetaChoice.control(${ClosedSet.all(set, position)},
+									${ClosedSet.constant(set, word, position)}, $target);
+								macro wordpress.hx.gutenberg.editor.PostMetaControl.OwnText($v{field.key}, $label, $v{word}, $read, $write, $view);
 							case IntMeta(number):
 								macro wordpress.hx.gutenberg.editor.PostMetaControl.OwnInt($v{field.key}, $label, $v{number}, $read, $write, $target);
 							case BoolMeta(flag):
@@ -4924,9 +4955,10 @@ final class WordPress {
 	/**
 		One field of a meta panel as a `PostMetaField`. `shown` is false for a
 		hidden field, whose label is not translated and whose number field's
-		help text is empty: neither shows.
+		help text is empty: neither shows. The choices of a closed set have
+		the labels of its constants in the class `owner`, translated too.
 	**/
-	static function metaFieldExpr(field:PluginPostMeta, metaType:ComplexType, slug:String, position:Position, shown:Bool):Expr {
+	static function metaFieldExpr(field:PluginPostMeta, owner:ClassType, metaType:ComplexType, slug:String, position:Position, shown:Bool):Expr {
 		final key = field.key;
 		final label = metaFieldLabel(field, slug, shown);
 		final read = metaFieldReader(field, metaType, position);
@@ -4934,6 +4966,16 @@ final class WordPress {
 		return switch field.kind {
 			case StringMeta(text):
 				macro wordpress.hx.gutenberg.editor.PostMetaField.TextMeta($v{key}, $label, $v{text}, $read, $write);
+			case ChoiceMeta(word, _):
+				final set = ClosedSet.ofField(owner, field.field);
+				final constants = shown ? ClosedSet.constants(set) : [];
+				final choices:Array<Expr> = [
+					for (constant in constants) {
+						final text = constantLabel(constant, ClosedSet.path(set) + "." + constant.name);
+						macro {label: wordpress.hx.gutenberg.i18n.I18n.__($v{text}, $v{slug}), value: $v{constant.word}};
+					}
+				];
+				macro wordpress.hx.gutenberg.editor.PostMetaField.ChoiceMeta($v{key}, $label, $v{word}, [$a{choices}], $read, $write);
 			case IntMeta(number):
 				final help = shown ? macro wordpress.hx.gutenberg.i18n.I18n.__("Enter a whole number from -2147483648 to 2147483647.", $v{slug}) : macro "";
 				macro wordpress.hx.gutenberg.editor.PostMetaField.IntMeta($v{key}, $label, $v{number}, $help, $read, $write);
@@ -5947,7 +5989,8 @@ final class WordPress {
 					namedKey: field.namedKey,
 					label: field.label,
 					kind: field.kind,
-					sanitize: sanitizeExpr == null ? null : sanitizer(sanitizeExpr, owner.name + "." + field.field, PluginPlanRules.metaValue(field.kind)),
+					sanitize: sanitizeExpr == null ? null : sanitizer(sanitizeExpr, owner.name + "." + field.field, PluginPlanRules.metaValue(field.kind),
+						ClosedSet.ofField(owner, field.field)),
 					capability: capabilityExpr == null ? null : authCapability(capabilityExpr, owner.name + "." + field.field),
 					location: field.location
 				};
@@ -6331,6 +6374,7 @@ final class WordPress {
 						suggestedCapability(literal),
 						expression.pos);
 				}
+				refuseCustomCapability(literal, expression.pos);
 				literal;
 			case _: null;
 		};
@@ -6373,13 +6417,27 @@ final class WordPress {
 			}
 			final derived = PluginPlanRules.metaKey(pluginSlug, field.name);
 			checkSettingFieldName(field, role, "a post meta field name", "the meta key `" + PluginError.quote(derived) + "`");
-			final type = metaType(field.type, role, name, field.pos);
-			final example = type == HookBool ? "false" : type == HookInt ? "0" : "\"\"";
+			final set = ClosedSet.of(field.type);
+			final words = set == null ? [] : closedSet(set, role, field.pos);
+			final type = set == null ? metaType(field.type, role, name, field.pos) : HookString;
+			final example = set != null ? set.get()
+				.name + "." + ClosedSet.constants(set)[0].name : type == HookBool ? "false" : type == HookInt ? "0" : "\"\"";
 			final initializer = field.expr();
 			if (initializer == null) {
 				PluginErrors.RecordFieldWithoutDefault.fail(role + " has no default", "public final " + name + " = " + example + ";", field.pos);
 			}
 			final kind = switch [unwrap(initializer).expr, type] {
+				case [TConst(TString(text)), HookString] if (words.indexOf(text) >= 0): ChoiceMeta(text, words);
+				case _ if (set != null):
+					final shown = PluginError.quote(TypedExprTools.toString(initializer, true));
+					final problem = "The default of post meta field `"
+						+ shownField
+						+ "` is `"
+						+ shown
+						+ "`, not a constant of `"
+						+ ClosedSet.path(set)
+						+ "`";
+					PluginErrors.RecordDefaultNotConstant.fail(problem, name, example, initializer.pos);
 				case [TConst(TString(text)), HookString] if (!PluginPlanRules.printableAscii(text)):
 					final character = firstNonAscii(text);
 					final problem = "The default of post meta field `" + shownField + "` has the character `" + character
@@ -6492,6 +6550,110 @@ final class WordPress {
 		return candidate;
 	}
 
+	/**
+		The words of a closed set (`ClosedSet`) that a post meta field holds,
+		in declaration order. Each word is another one, and no conversion
+		makes a value that is none of them, so that Haxe code never holds
+		one. `role` names the field, at `position`.
+	**/
+	static function closedSet(set:Ref<AbstractType>, role:String, position:Position):Array<String> {
+		requirePublicSet(set, role);
+		final path = ClosedSet.path(set);
+		final subject = role + " has type `" + path + "`";
+		for (conversion in set.get().from) {
+			if (conversion.field == null) {
+				final from = PluginError.typeText(conversion.t);
+				PluginErrors.EnumAbstractFromUnderlying.fail(subject + ", an enum abstract that converts `from " + from
+					+ "`, so it can hold a value that is none of its constants", from, path,
+					position);
+			}
+		}
+		final constants = ClosedSet.constants(set);
+		if (constants.length == 0) {
+			PluginErrors.EnumAbstractWithoutConstants.fail(subject + ", an enum abstract without constants", path, position);
+		}
+		final words:Array<String> = [];
+		for (constant in constants) {
+			final shown = path + "." + constant.name;
+			final word = constant.word;
+			if (word == null) {
+				PluginErrors.EnumConstantNotLiteral.fail(subject + ", whose constant `" + constant.name + "` has a value that is not a literal", shown,
+					constantExample(constant.name), constant.field.pos);
+			}
+			if (constant.unwritten) {
+				PluginErrors.EnumConstantNotLiteral.fail(subject
+					+ ", whose constant `"
+					+ constant.name
+					+ "` has no value, so posts would store its name, and a new name would lose them", shown,
+					constantExample(constant.name), constant.field.pos);
+			}
+			if (!PluginPlanRules.printableAscii(word)) {
+				final character = firstNonAscii(word);
+				PluginErrors.ClosedSetWordNotAscii.fail("The value of `" + shown + "` has the character `" + character
+					+ "`, which WordPressHx does not write into post meta yet", character,
+					shown, constant.field.pos);
+			}
+			final trimmed = StringTools.trim(word);
+			if (trimmed != word) {
+				PluginErrors.ClosedSetWordSpace.fail("The value of `"
+					+ shown
+					+ "` starts or ends with a space, which a form or an import that trims text removes", shown,
+					PluginError.quote(trimmed), constant.field.pos);
+			}
+			final same = [for (known in words) known.toLowerCase()].indexOf(word.toLowerCase());
+			if (same >= 0) {
+				final other = path + "." + constants[same].name;
+				final problem = words[same] == word ? "both have the value `" + PluginError.quote(word) +
+					"`, so WordPress stores the same word for both" : "have the values `"
+					+ PluginError.quote(words[same])
+					+ "` and `"
+					+ PluginError.quote(word)
+					+ "`, which differ only in letter case, so a plain WordPress query for one finds both";
+				PluginErrors.ClosedSetWordTwice.fail("`" + other + "` and `" + shown + "` " + problem, shown, other, constant.field.pos);
+			}
+			constantLabel(constant, shown);
+			words.push(word);
+		}
+		return words;
+	}
+
+	/** The declaration of a constant with its word, for a fix. */
+	static function constantExample(name:String, ?word:String):String {
+		return "final " + name + " = \"" + (word ?? ClosedSet.wordOf(name)) + "\";";
+	}
+
+	/** The closed set to write in place of a Haxe `enum`, with the words of its `@:wpValue`s, for a fix. */
+	static function closedSetExample(type:EnumType):String {
+		final constants = [
+			for (name in type.names)
+				constantExample(name, switch type.constructs.get(name)?.meta.extract(":wpValue") {
+					case [{params: [{expr: EConst(CString(word))}]}]: word;
+					case _: null;
+				})
+		];
+		return "enum abstract " + type.name + "(String) {" + constants.join(" ") + "}";
+	}
+
+	/** Reads and writes in other modules convert values to the type, and Haxe finds no `private` type there. */
+	static function requirePublicSet(set:Ref<AbstractType>, role:String):Void {
+		if (set.get().isPrivate) {
+			PluginErrors.CallbackModifier.fail(role + " has the `private` type `" + set.get().name + "`, which reads and writes of the post cannot name",
+				"private", set.get().name, set.get().pos);
+		}
+	}
+
+	/** The text that people read for a constant of a closed set: its `@:label`, or its name in words, such as "Non fiction" for `NonFiction`. */
+	static function constantLabel(constant:ClosedSetConstant, shown:String):String {
+		final spaced = ~/([a-z0-9])([A-Z])/g.map(constant.name, words -> words.matched(1) + " " + words.matched(2).toLowerCase());
+		final derived = StringTools.trim(StringTools.replace(spaced, "_", " "));
+		final label = metaText(constant.field, ":label", "The constant `" + shown + "`", "@:label(\"" + derived + "\")") ?? derived;
+		if (!PluginPlanRules.validDisplayText(label)) {
+			PluginErrors.DisplayTextNotPlain.fail("The label `" + PluginError.quote(label) + "` of `" + shown + "` " + displayRule(label),
+				plainText(label, derived), metaPosition(constant.field, ":label"));
+		}
+		return label;
+	}
+
 	/** The types that a post meta value holds. */
 	static final META_TYPES = [HookString, HookInt, HookBool];
 
@@ -6501,16 +6663,27 @@ final class WordPress {
 		seen before it is unwrapped.
 	**/
 	static function metaType(type:Type, role:String, field:String, position:Position):PluginHookValue {
-		final choices = listed([for (value in META_TYPES) "`" + value + "`"], "or");
+		final choices = listed([for (value in META_TYPES) "`" + value + "`"].concat(["an enum abstract over `String`"]), "or");
 		return switch type {
 			case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
-				final known = knownValueType(inner);
+				final set = ClosedSet.of(inner);
+				final known = set == null ? knownValueType(inner) : null;
 				PluginErrors.RecordFieldType.fail(role + " has type `" + PluginError.typeText(type) + "`, which may be null", field,
-					known == null ? choices : "`" + known + "`", position);
+					set != null ? "`" + ClosedSet.path(set) + "`" : known == null ? choices : "`" + known + "`", position);
 			case TMono(reference):
 				final bound = reference.get();
 				bound == null ? PluginErrors.RecordFieldType.fail(role + " has a type that Haxe has not inferred yet", field, choices,
 					position) : metaType(bound, role, field, position);
+			case TEnum(reference, _):
+				PluginErrors.RecordFieldType.fail(role
+					+ " has type `"
+					+ PluginError.typeText(type)
+					+ "`, a Haxe `enum`, whose values are objects that post meta cannot hold", field,
+					"`"
+					+ reference.get().name
+					+ "`, declared as `"
+					+ closedSetExample(reference.get())
+					+ "`", position);
 			case TLazy(resolve):
 				metaType(resolve(), role, field, position);
 			case TType(_, _):
@@ -8465,8 +8638,17 @@ final class WordPress {
 		return staticMethod(expression, "`SettingsPage.of` intro").arguments[1].name;
 	}
 
-	/** A sanitize callback has the shape `(value:T) -> T`, with T the type of the settings field `field`. */
-	static function sanitizer(expression:Expr, field:String, type:PluginHookValue):PluginHookCallback {
+	/**
+		A sanitize callback has the shape `(value:T) -> T`, with T the type of
+		the settings or post meta field `field`: `set` for a field that holds
+		a closed set, whose words PHP passes as text (`type`).
+	**/
+	static function sanitizer(expression:Expr, field:String, type:PluginHookValue, ?set:Ref<AbstractType>):PluginHookCallback {
+		final typeName:String = set == null ? type : ClosedSet.path(set);
+		final isType = (found:Type, known:Null<PluginHookValue>) -> {
+			final other = ClosedSet.of(found);
+			set == null ? known == type : other != null && ClosedSet.path(other) == typeName;
+		};
 		final role = "`" + field + "` sanitize callback";
 		final method = staticMethod(expression, role);
 		final subject = role + " `" + method.display + "`";
@@ -8476,7 +8658,7 @@ final class WordPress {
 				expression.pos);
 		}
 		if (method.arguments.length == 0) {
-			PluginErrors.SanitizeWithoutValue.fail(subject + " takes no parameters, but WordPress passes it the submitted value", "value:" + type,
+			PluginErrors.SanitizeWithoutValue.fail(subject + " takes no parameters, but WordPress passes it the submitted value", "value:" + typeName,
 				method.display, expression.pos);
 		}
 		if (method.arguments.length > 1) {
@@ -8494,13 +8676,13 @@ final class WordPress {
 				+ "`, which PHP does not allow as a parameter name", argument.name,
 				StringTools.replace(argument.name, "_", "").toLowerCase(), expression.pos);
 		}
-		final holds = "`" + field + "` holds " + article(type) + " `" + type + "`";
-		if (sanitizeType(argument.t, found -> parameter + " has type `" + found + "`", method.display, expression.pos) != type) {
-			PluginErrors.ParameterTypeDiffers.fail(parameter + " has type `" + PluginError.typeText(argument.t) + "`, but " + holds, argument.name, type,
+		final holds = "`" + field + "` holds " + article(typeName) + " `" + typeName + "`";
+		if (!isType(argument.t, sanitizeType(argument.t, found -> parameter + " has type `" + found + "`", method.display, expression.pos))) {
+			PluginErrors.ParameterTypeDiffers.fail(parameter + " has type `" + PluginError.typeText(argument.t) + "`, but " + holds, argument.name, typeName,
 				expression.pos);
 		}
-		if (sanitizeType(method.result, found -> subject + " returns `" + found + "`", method.display, expression.pos) != type) {
-			PluginErrors.SanitizeResultType.fail(subject + " returns `" + PluginError.typeText(method.result) + "`, but " + holds, method.display, type,
+		if (!isType(method.result, sanitizeType(method.result, found -> subject + " returns `" + found + "`", method.display, expression.pos))) {
+			PluginErrors.SanitizeResultType.fail(subject + " returns `" + PluginError.typeText(method.result) + "`, but " + holds, method.display, typeName,
 				expression.pos);
 		}
 		return {
@@ -9437,6 +9619,7 @@ final class WordPress {
 						"Capability.custom(\"manage_recipes\")", custom.pos);
 				}
 				checkCapabilityName("`Capability.custom` names `" + PluginError.quote(literal) + "`", literal, argument.pos);
+				refuseCustomCapability(literal, argument.pos);
 				literal;
 			case _:
 				PluginErrors.PermissionNotInPlace.fail("The capability of `UserCan` is `"
@@ -9468,7 +9651,7 @@ final class WordPress {
 					+ ", which WordPress checks for one object, whose ID a route's permission check does not pass, so the check always fails",
 					"`UserCan` with a capability that needs no object, such as `UserCan(EditPosts)`", position);
 			case PrimitiveWithoutObject(primitive):
-				final required = capabilityConstants().get(primitive) ?? "Capability.custom(\"" + primitive + "\")";
+				final required = writtenCapability(primitive);
 				PluginErrors.CapabilityRefused.fail(subject
 					+ ", which WordPress checks for one object; without an object ID it checks `"
 					+ primitive
@@ -9477,6 +9660,28 @@ final class WordPress {
 					+ required
 					+ ")`", position);
 		}
+	}
+
+	/** Refuse a `Capability.custom` name that is a role or a user level, or that is almost a WordPress capability (`RestRules.customCapabilityRefusal`). */
+	static function refuseCustomCapability(name:String, position:Position):Void {
+		final subject = "`Capability.custom` names `" + name + "`, which is ";
+		switch RestRules.customCapabilityRefusal(name) {
+			case null:
+			case RoleName(instead):
+				PluginErrors.CustomCapabilityMistaken.fail(subject + "a role, not a capability", writtenCapability(instead), position);
+			case UserLevel(instead):
+				PluginErrors.CustomCapabilityMistaken.fail(subject + "a user level, which WordPress 3.0 replaced with capabilities",
+					writtenCapability(instead), position);
+			case NearCore(core):
+				final slug = Context.definedValue("wordpress-hx-project-id") ?? "plugin";
+				PluginErrors.CustomCapabilityNear.fail(subject + "one letter or swap away from WordPress's `" + core + "`", writtenCapability(core),
+					writtenCapability(suggestedCapability(slug + "_" + name)), position);
+		}
+	}
+
+	/** How an author writes the capability `name`: its `Capability` constant, or `Capability.custom`. */
+	static function writtenCapability(name:String):String {
+		return capabilityConstants().get(name) ?? "Capability.custom(\"" + name + "\")";
 	}
 
 	/** Which rule of a capability name `name` breaks: lowercase letters, digits and underscores that start with a letter. */
@@ -11571,7 +11776,8 @@ final class WordPress {
 			result: planned.result,
 			loaded: loaded.get(loadedKey(planned.caller)),
 			query: null,
-			body: null
+			body: null,
+			choice: null
 		};
 	}
 
@@ -11877,7 +12083,8 @@ final class WordPress {
 					},
 					loaded: null,
 					query: null,
-					body: null
+					body: null,
+					choice: null
 				};
 			}
 		];
@@ -11923,7 +12130,7 @@ final class WordPress {
 			if (index < parameters.length) {
 				same = same
 					&& argument.name == parameters[index].name
-					&& exactly(argument.t, type -> markupParameterType(type) == parameters[index].type);
+					&& exactly(argument.t, type -> plannedValueType(type, planned) == parameters[index].type);
 			} else {
 				// A record or settings class, or the type of a block's inner content (`BlockContent`), an abstract.
 				final setting = settings[index - parameters.length];
@@ -12094,9 +12301,15 @@ final class WordPress {
 			for (entry in plannedResponses("wordpress-hx-private-bodies"))
 				entry.handler => entry.answer
 		];
+		final choices = [
+			for (entry in plannedResponses("wordpress-hx-private-choices"))
+				entry.handler => entry.answer
+		];
 		final planned = [
-			for (entry in plannedMarkupFunctions("wordpress-hx-private-callbacks", null, _ -> HookCaller, true))
-				withRecords(entry, queries.get(entry.className + "." + entry.methodName), bodies.get(entry.className + "." + entry.methodName))
+			for (entry in plannedMarkupFunctions("wordpress-hx-private-callbacks", null, _ -> HookCaller, true)) {
+				final method = entry.className + "." + entry.methodName;
+				withRecords(entry, queries.get(method), bodies.get(method), choices.get(method));
+			}
 		];
 		final responses = plannedResponses("wordpress-hx-private-responses");
 		final loaderResults = plannedResponses("wordpress-hx-private-loader-results");
@@ -12118,10 +12331,11 @@ final class WordPress {
 
 	/**
 		A planned function with the query signature that
-		`wordpress-hx-private-queries` gives its handler and the body
-		signature that `wordpress-hx-private-bodies` gives it, or none.
+		`wordpress-hx-private-queries` gives its handler, the body signature
+		that `wordpress-hx-private-bodies` gives it, and the closed set that
+		`wordpress-hx-private-choices` gives a sanitize callback, or none.
 	**/
-	static function withRecords(planned:PlannedMarkupFunction, query:Null<String>, body:Null<String>):PlannedMarkupFunction {
+	static function withRecords(planned:PlannedMarkupFunction, query:Null<String>, body:Null<String>, choice:Null<String>):PlannedMarkupFunction {
 		return {
 			caller: planned.caller,
 			className: planned.className,
@@ -12131,7 +12345,8 @@ final class WordPress {
 			result: planned.result,
 			loaded: planned.loaded,
 			query: query,
-			body: body
+			body: body,
+			choice: choice
 		};
 	}
 
@@ -12230,7 +12445,8 @@ final class WordPress {
 		}
 		final result = planned.result;
 		final returns = switch Context.follow(field.type) {
-			case TFun(_, type): result == null || (result == HookVoid ? isVoid(type) : exactly(type, candidate -> markupParameterType(candidate) == result));
+			case TFun(_, type): result == null || (result == HookVoid ? isVoid(type) : exactly(type,
+					candidate -> plannedValueType(candidate, planned) == result));
 			case _: false;
 		};
 		if (!returns) {
@@ -12322,6 +12538,16 @@ final class WordPress {
 			case _:
 				test(type);
 		};
+	}
+
+	/** The native type of a value that the planned function takes or returns: text also for the planned closed set, and for no other one. */
+	static function plannedValueType(type:Type, planned:PlannedMarkupFunction):Null<PluginHookValue> {
+		final set = planned.choice == null ? null : ClosedSet.of(type);
+		if (set == null) {
+			return planned.choice == null ? markupParameterType(type) : null;
+		}
+		final words = [for (constant in ClosedSet.constants(set)) constant.word ?? ""];
+		return RestRules.responseSignature(ResponseStringEnum(words), false) == planned.choice ? HookString : null;
 	}
 
 	static function markupParameterType(type:Type):Null<PluginHookValue> {

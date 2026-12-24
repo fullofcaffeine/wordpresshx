@@ -94,6 +94,8 @@ fi
     -s "${package_root}/src/wordpress/hx/gutenberg/components/PanelBodyProps.hx" \
     -s "${package_root}/src/wordpress/hx/gutenberg/components/ToggleControl.hx" \
     -s "${package_root}/src/wordpress/hx/gutenberg/components/ToggleControlProps.hx" \
+    -s "${package_root}/src/wordpress/hx/gutenberg/components/SelectControl.hx" \
+    -s "${package_root}/src/wordpress/hx/gutenberg/components/SelectControlProps.hx" \
     -s "${package_root}/src/wordpress/hx/gutenberg/components/TextControl.hx" \
     -s "${package_root}/src/wordpress/hx/gutenberg/components/TextControlProps.hx" \
     -s "${package_root}/src/wordpress/hx/gutenberg/hxx/_internal/BrowserHxxProfile.hx" \
@@ -173,6 +175,9 @@ expect_compile_failure wrong_identity_kind "PluginName"
 expect_compile_failure text_control_missing_size "WPX3216: <TextControl> is missing required prop __next40pxDefaultSize:Bool."
 expect_compile_failure text_control_wrong_value "Int should be String"
 expect_compile_failure text_control_unknown_prop "WPX3226: unknown prop placeholder on <TextControl>."
+# A SelectControl offers the choices it is given: without them, or with a choice without its text, it does not compile.
+expect_compile_failure select_control_missing_options "WPX3216: <SelectControl> is missing required prop options"
+expect_compile_failure select_control_option_without_label "Object requires field label"
 expect_compile_failure document_panel_missing_title "WPX3216: <PluginDocumentSettingPanel> is missing required prop title:String."
 
 cp -f "${package_root}/build-tooling/package.json" "${tooling_root}/package.json"

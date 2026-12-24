@@ -467,6 +467,8 @@ result in `.wphx/runtime/php-quality-reuse.json`, which the managed
 `.gitignore` already excludes. The record's key is made of:
 
 - the path and SHA-256 of each file the gate checks;
+- the custom capabilities that the plugin declares, which the coding
+  standards are told;
 - the policy and Composer lock digests;
 - the installed Composer tool graph (`vendor/composer/installed.json`);
 - what the `php` on the `PATH` reports about itself: its binary, version, ini
@@ -1823,7 +1825,7 @@ own names; the error message fills it in.
 | <a id="wphx7025"></a>`WPHX7025` | A declaration call is outside the `WordPress.plugin` option that lists it. | Move this `{call}` call into the `{option}` array of `WordPress.plugin`. |
 | <a id="wphx7026"></a>`WPHX7026` | A callback is an anonymous function, a variable, a method of an `extern` class or another expression instead of a named static method. | Declare the callback as a named `public static function` and pass its name. |
 | <a id="wphx7027"></a>`WPHX7027` | A callback is not `public`. | Declare it as `public static function {name}`. |
-| <a id="wphx7028"></a>`WPHX7028` | A callback, its class or a settings class has a modifier, such as `inline`, `private` or `@:native`, that keeps the generated PHP from using it by its name. | Remove `{modifier}` from the declaration of `{declaration}`. |
+| <a id="wphx7028"></a>`WPHX7028` | A callback, its class, a settings class or an enum abstract in post meta has a modifier, such as `inline`, `private` or `@:native`, that keeps the generated code from using it by its name. | Remove `{modifier}` from the declaration of `{declaration}`. |
 | <a id="wphx7029"></a>`WPHX7029` | The class of a callback, or a settings class, is not the main class of its module, the class named after its file. | Move the class `{class}` into its own file, `{file}`. |
 | <a id="wphx7030"></a>`WPHX7030` | A callback, or its class, has type parameters. | Remove the type parameters from `{declaration}`. |
 | <a id="wphx7031"></a>`WPHX7031` | A callback has the name of a method that the generated PHP declares itself, in any letter case, or a name that starts with `__`. | Rename `{method}`, such as to `{name}`. |
@@ -1838,9 +1840,9 @@ own names; the error message fills it in.
 | <a id="wphx7040"></a>`WPHX7040` | A callback's parameter or return type is not written, and Haxe has not inferred it yet. | Write the parameter types and the return type of `{callback}`. |
 | <a id="wphx7041"></a>`WPHX7041` | A value that WordPress passes to a callback, or takes back from it, has a type that the generated PHP cannot pass. | Change `{type}` to {choices}. |
 | <a id="wphx7042"></a>`WPHX7042` | An enum abstract in a route's answer or a loader's result is over another type than `String` or `Int`. | Change the underlying type of `{abstract}` to `String` or `Int`. |
-| <a id="wphx7043"></a>`WPHX7043` | An enum abstract in a route's answer or a loader's result converts `from` another type, so it can hold a value that is none of its constants. | Remove `from {type}` from `{abstract}`. |
-| <a id="wphx7044"></a>`WPHX7044` | An enum abstract in a route's answer or a loader's result has a constant whose value is not a literal. | Write the value of `{constant}` as a literal, such as `{example}`. |
-| <a id="wphx7045"></a>`WPHX7045` | An enum abstract in a route's answer or a loader's result has no constants. | Add a constant to `{abstract}`. |
+| <a id="wphx7043"></a>`WPHX7043` | An enum abstract in a route's answer, a loader's result or post meta converts `from` another type, so it can hold a value that is none of its constants. | Remove `from {type}` from `{abstract}`. |
+| <a id="wphx7044"></a>`WPHX7044` | An enum abstract in a route's answer, a loader's result or post meta has a constant whose value is not a literal, or one in post meta has a constant without a value. | Write the value of `{constant}` as a literal, such as `{example}`. |
+| <a id="wphx7045"></a>`WPHX7045` | An enum abstract in a route's answer, a loader's result or post meta has no constants. | Add a constant to `{abstract}`. |
 | <a id="wphx7046"></a>`WPHX7046` | A record in a route's answer or body, or in a loader's result, has no fields. | Add a field to the record. |
 | <a id="wphx7047"></a>`WPHX7047` | A record in a route's answer or a loader's result, or a record nested in a route's body, has an optional field. | Remove the `?` or `@:optional` of `{field}`. |
 | <a id="wphx7048"></a>`WPHX7048` | A record in a route's answer or a loader's result has a property or a method. | Declare `{field}` as a plain `var` or `final` field. |
@@ -1860,6 +1862,9 @@ own names; the error message fills it in.
 | <a id="wphx7062"></a>`WPHX7062` | A declaration, such as `Hook.filter` or `Blocks.dynamicBlock`, is called without arguments. | Complete the call, such as `{example}`. |
 | <a id="wphx7063"></a>`WPHX7063` | A declaration that takes options, such as a block or a sidebar, is called without them. | Pass the options as an object literal, such as `{example}`. |
 | <a id="wphx7064"></a>`WPHX7064` | A path from the project root names a file of the project with other letter case than the file's name on disk, which a build on Linux does not find. | Write `"{path}"`. |
+| <a id="wphx7065"></a>`WPHX7065` | Two constants of an enum abstract in post meta have one value, or values that differ only in letter case. | Give `{constant}` another word than `{other}`, or remove it. |
+| <a id="wphx7066"></a>`WPHX7066` | A constant of an enum abstract in post meta has a character outside printable ASCII in its value. | Replace `{character}` in the value of `{constant}` with printable ASCII; its `@:label` is ASCII too, and a translation of the label gives the text with `{character}`. |
+| <a id="wphx7067"></a>`WPHX7067` | A constant of an enum abstract in post meta has a value that starts or ends with a space. | Write the value of `{constant}` as `"{word}"`. |
 | <a id="wphx7101"></a>`WPHX7101` | A hook is registered or declared as an action when it is a filter, or as a filter when it is an action. | Replace `{used}` with `{other}`. |
 | <a id="wphx7102"></a>`WPHX7102` | One callback is registered twice on one hook at one priority. | Remove this registration of `{callback}`. |
 | <a id="wphx7103"></a>`WPHX7103` | A hook priority is not an `Int` literal or a `Priority` constant. | Replace `{priority}` with an `Int` literal or a `Priority` constant, such as `20` or `Priority.Late`. |
@@ -1926,6 +1931,8 @@ own names; the error message fills it in.
 | <a id="wphx7238"></a>`WPHX7238` | A route handler takes a record parameter beside `query`, but a request has one query string. | Move the fields of `{parameter}` into the record of `query`. |
 | <a id="wphx7239"></a>`WPHX7239` | A field of a route's JSON body has a `@:default`, or `@default` without the colon, which only a field of its `query` takes. | Remove the default of `{field}`. |
 | <a id="wphx7240"></a>`WPHX7240` | A field of a route's `query` has `@default` metadata without the colon of `@:default`, which WordPressHx does not read, so the field stays required. | Write `{metadata}`. |
+| <a id="wphx7241"></a>`WPHX7241` | `Capability.custom` names a role or a user level, not a capability. | Write `{capability}`. |
+| <a id="wphx7242"></a>`WPHX7242` | `Capability.custom` names a capability that is one letter or swap away from one of WordPress's own. | If you mean WordPress's, write `{capability}`; if it is a capability of your own, give it a more distinct name, such as `{example}`. |
 | <a id="wphx7301"></a>`WPHX7301` | A settings class is listed twice in `settings`. | Remove this `{entry}` entry. |
 | <a id="wphx7302"></a>`WPHX7302` | A settings class after the first is named only `Settings`, so its page slug adds nothing to the plugin slug. | Rename `{class}` after what its page holds, such as `AdvancedSettings` for the page slug `{slug}`. |
 | <a id="wphx7303"></a>`WPHX7303` | A settings class's name gives a page slug with a character other than a lowercase letter, a digit or a hyphen. | Rename `{class}` to `{name}`. |
@@ -2774,7 +2781,37 @@ with the roles that WordPress 7.0's `populate_roles()` gives it: `Read`,
 (`SettingsCapability` is now another name for it) and admit only
 `ManageOptions`, which `options.php` checks. A capability that the site or
 another plugin adds is `Capability.custom("manage_recipes")`, with a literal
-name of lowercase letters, digits and underscores.
+name of lowercase letters, digits and underscores. Routes, notices, admin
+pages, their actions and `auth` of post meta all take it.
+
+Nobody has a custom capability until something grants it, administrators
+included, so a page or route that asks for one is closed at first. The one
+exception is a network's super admin on a multisite, whom WordPress gives
+every capability except `do_not_allow`. So test it with an ordinary
+administrator. WordPressHx cannot add a capability to a role yet. Another
+plugin has to: the one whose capability it is, or a role editor; or run
+`wp cap add administrator manage_recipes` once on the site. WordPress stores
+the grant in the database, where it stays when the plugin is deleted.
+
+wphx tells the WordPress Coding Standards, which otherwise know only
+WordPress's own capabilities, the custom names that this plugin declares, for
+this plugin's check only. Two kinds of name are compile errors where they are
+written:
+
+- a role such as `editor`, or a user level such as `level_10`
+  ([`WPHX7241`](#wphx7241));
+- a name with one letter more, less or other than a WordPress capability that
+  needs no object, or with two neighbouring letters swapped, such as
+  `manage_option` ([`WPHX7242`](#wphx7242)). It can be a typing mistake or a
+  name of your own, such as `edit_hosts` beside `edit_posts`. A capability of
+  your own then needs a more distinct name, such as one with the plugin's name
+  in it. One of another plugin that is this close cannot be named.
+
+Other mistakes pass as custom names: two wrong letters, a misspelt
+WordPress name of one word (`read`, `export`, `import`, `customize`), and a
+name near one that WordPress checks for one object, such as `edit_comments`
+beside `edit_comment`. These fail closed: nobody has such a capability, so nobody
+gets in, except a network's super admin.
 
 **Query values.** The handler of a route of any method may take the values
 of the query string as a parameter named `query`, after its path values and
@@ -3076,7 +3113,9 @@ Compile errors, each at the line that causes it, with its code:
   WordPress turns into a primitive capability when it gets no object, the
   message names that capability and the fix requires it: `edit_users` for
   `edit_user` and the application password capabilities,
-  `activate_plugins` for `activate_plugin`;
+  `activate_plugins` for `activate_plugin`. A role or a user level is
+  [`WPHX7241`](#wphx7241), and a name one letter from a WordPress capability
+  that needs no object is [`WPHX7242`](#wphx7242);
 - a handler in the markup package ([`WPHX7020`](#wphx7020)), a parameter
   type other than `Int` and `String`, an enum abstract included
   ([`WPHX7041`](#wphx7041)), a nullable parameter ([`WPHX7039`](#wphx7039)),
@@ -3547,8 +3586,11 @@ final class Site {
   that heads the panel and names it in the editor's Preferences. The panel
   has one control per field, in the class's order, labelled with the
   field's label: a text field (`TextControl`) for a `String`, a number field
-  (`TextControl` of type number) for an `Int`, and a toggle
-  (`ToggleControl`) for a `Bool`. Each shows the post's value, or the
+  (`TextControl` of type number) for an `Int`, a toggle
+  (`ToggleControl`) for a `Bool`, and a list to choose from
+  (`SelectControl`) for
+  [an enum abstract](#a-meta-field-with-a-fixed-set-of-values), whose
+  constants the labels name. Each shows the post's value, or the
   field's default when the post stores none, and edits the post through
   core-data's `useEntityProp`, as the editor edits a post: an edit is an
   undo level, marks the post as changed, and is saved with it. An edit
@@ -6607,7 +6649,7 @@ What wphx derives:
 | Labels | Made from `singular` (the class name in words) and `plural` (`singular` and `s`), as WordPress makes its own from "Post" and "Posts" | "Tasks", "Add Task", "No tasks found.", and 22 more |
 | Editor features | `supports`, or `[Title, Editor]`; `custom-fields` is added when the type has meta | `title`, `editor`, `custom-fields` |
 | Meta key | `_`, the option prefix, then the field in snake case; `@:key("...")` names another one | `_task_board_due`, `_task_board_done`, `_task_board_estimate` |
-| Meta type and default | `String`, `Bool` or `Int`, and the initializer, a literal or an inline constant | `string` `""`, `boolean` `false`, `integer` `1` |
+| Meta type and default | `String`, `Bool`, `Int` or [an enum abstract over `String`](#a-meta-field-with-a-fixed-set-of-values), and the initializer, a literal or an inline constant | `string` `""`, `boolean` `false`, `integer` `1` |
 | Meta label | `@:label("...")`, or the field name in words | "Due date", "Done", "Estimate" |
 
 The name is stored in every post. Renaming the class, or the plugin slug,
@@ -6648,8 +6690,8 @@ The generated plugin:
 - registers each meta value with `register_post_meta` for that type only:
   single, with its type, label and default, in the type's REST API with the
   schema of its type (an `Int` also with Haxe's range, so the REST API
-  answers 400 `rest_out_of_bounds` for a larger number), a sanitize callback
-  and an auth callback;
+  answers 400 `rest_out_of_bounds` for a larger number; a closed set also
+  with its words), a sanitize callback and an auth callback;
 - registers the types and flushes the rewrite rules when the plugin is
   activated (WordPress activates a plugin after `init`), and unregisters
   them and flushes again when it is deactivated, so the URLs work at once
@@ -6734,6 +6776,7 @@ on PHP). So the method only ever gets a value of its own type:
 | `Bool` | `true`, `1`, `'1'` | `true` |
 | `Bool` | `false`, `0`, `'0'`, `''` | `false` |
 | `Int` | an int from -2147483648 to 2147483647, or its canonical decimal text | that `Int` |
+| enum abstract | the word of one of its constants, exactly | that constant |
 | any | anything else, such as `null`, an array, a float, or a `Bool` for an `Int` | nothing; the default is stored |
 
 WordPress does not pass the post to a sanitize callback, so the
@@ -6760,7 +6803,7 @@ read a post may read its meta: the meta of a published post is public.
 These are compile errors at the line that causes them: a post type class
 that is not a `@:structInit final class` with only `public final` fields, a
 class name with digits or two capitals in a row, a field of another type
-than `String`, `Int` or `Bool`, a default that is not a constant, unknown
+than `String`, `Int`, `Bool` or an enum abstract over `String`, a default that is not a constant, unknown
 field metadata, a derived name longer than 20 characters, a `name` that is
 not a lowercase letter followed by lowercase letters, digits and `_`, a name
 or URL slug that WordPress uses itself (its post types, taxonomies and query
@@ -6782,8 +6825,8 @@ classes, options and callbacks ([Codes](#codes-of-the-compile-time-checks)).
 
 Limits: one type per class, public and in the REST API, with the
 capabilities of posts; meta of the plugin's own types only (none on `post`
-or `page`), single values of `String`, `Int` or `Bool` only, all in the REST
-API; no rewrite slug of your own;
+or `page`), single values of `String`, `Int`, `Bool` or an enum abstract over
+`String` only, all in the REST API; no rewrite slug of your own;
 a meta panel in the block editor only, with one control per field, chosen by
 its type or given in `controls`; plugin code reads the posts and their meta with
 `Posts.find` and `Posts.list` ([The plugin's post types](#the-plugins-post-types-postsfind-postslist-and-termsforpost))
@@ -6797,6 +6840,11 @@ hand-written one, compares the generated methods with a reviewed copy and
 runs them against stand-ins for the WordPress functions on PHP 7.4 and 8.4:
 every sanitize rule, a Haxe method's `Int` result outside the range, and the
 auth answers, also for user and post IDs that are not positive integers.
+It gives the sanitize callback of a closed set `null`, an array, an unknown
+word, another letter case and a trailing space. `scripts/scaffold/test-plugin-meta-panel.py`
+checks a closed set in WordPress 7.0: core's REST API refuses an unknown word,
+the plugin's own code reads one that is left in the database as the default,
+lists it under the default and writes over it, and the panel shows the list.
 `scripts/scaffold/test-plugin-content.py` builds a plugin with `wphx build`,
 refuses thirteen rewritten plans about its post type, installs it in WordPress 7.0 with pretty
 permalinks and checks over HTTP: the registered type and meta, the stored
@@ -6816,6 +6864,101 @@ characters, as a contributor through the REST API and with
 `update_post_meta`, and checks what is stored and what the settings page then
 shows an administrator; a copy of the plugin without its protections fails
 each of these checks.
+
+### A meta field with a fixed set of values
+
+An enum abstract over `String` names every value that a field may hold. A
+constant is its word in PHP, in the database and in JSON, and Haxe code uses
+the names:
+
+```haxe
+enum abstract Shelf(String) {
+    final Fiction = "fiction";
+    @:label("Non-fiction") final NonFiction = "non-fiction";
+    final Reference = "reference";
+}
+
+@:structInit final class Book {
+    public final author = "";
+    public final shelf = Shelf.Fiction;   // the default
+}
+```
+
+```haxe
+final shelved = Posts.list(Book, {meta: {shelf: Reference}});
+Posts.update(book, {meta: {shelf: NonFiction}});
+final room = switch book.meta.shelf {     // a constant left out is a compile error
+    case Fiction | NonFiction: "main hall";
+    case Reference: "reading room";
+};
+```
+
+Written by hand, the words are in the registration, in the sanitize callback,
+in each read and again, with their labels, in the editor's JavaScript:
+
+```php
+register_post_meta( 'library_book', '_library_shelf', array(
+    'type'              => 'string',
+    'single'            => true,
+    'default'           => 'fiction',
+    'show_in_rest'      => array( 'schema' => array( 'enum' => array( 'fiction', 'non-fiction', 'reference' ) ) ),
+    'sanitize_callback' => 'library_sanitize_shelf',   // in_array( $value, array( ... ), true ), or the default
+    'auth_callback'     => 'library_may_edit_book',
+) );
+$shelf = get_post_meta( $post_id, '_library_shelf', true );   // any word that the database holds
+```
+
+What the type gives:
+
+- the REST schema's `enum`, so WordPress's REST API answers 400
+  `rest_not_in_enum` for another word;
+- the sanitize callback, which stores only a word of the set. A `sanitize`
+  method takes and gives the type, `Shelf -> Shelf`;
+- reads that always give a constant. A stored word that the set does not
+  have (written before you removed the constant, or past WordPress's
+  functions; `Fiction` and `fiction ` are not `fiction` either) reads as the
+  field's default, and stays in the database until something writes the field.
+  WordPress's REST API gives `null` for it;
+- filters that agree with the reads: `{shelf: Fiction}`, the default, also
+  finds the posts that store no word or an unknown one. `Posts.find` takes no
+  default: as for every other field, it finds nothing by it, also not a post
+  that stores the word, because the default tells no post from another;
+- a list to choose from in
+  [`Editor.metaPanel`](#editor-entries-sidebars-stores-and-code-that-runs-when-the-editor-loads),
+  with the constants in the type's order. A choice is labelled with the constant's name
+  in words ("Reference"), or with its `@:label`, translated with the plugin's
+  slug.
+
+**Make the default the safest constant**: `Closed`, `Private` or `Draft`, never
+`Open` or `Public`. An unknown stored word reads as the default, and when
+another plugin writes a word that the set does not have, the sanitize callback
+stores the default in place of the word that was there.
+
+Which spelling goes where today:
+
+| Place | A closed set is |
+| --- | --- |
+| Post meta | an enum abstract over `String` |
+| A route's `query`, body and answer ([REST routes](#rest-routes)), and a loader's result | an enum abstract over `String` or `Int` |
+| An attribute of a static block | a Haxe `enum` with `@:wpValue("...")` on each constructor |
+| An attribute of a dynamic block, a field of a settings class | not possible yet: a `String` that your code checks |
+
+A Haxe `enum` is not a meta type: its values are PHP objects, so each word
+would need a conversion. The compile error shows the same set as an enum
+abstract.
+
+Compile errors: an enum abstract over another type and a Haxe `enum`
+([`WPHX7056`](#wphx7056)), one without constants ([`WPHX7045`](#wphx7045)),
+with a constant that is not a literal or has no value, such as `final Fiction;`,
+whose word would change with its name ([`WPHX7044`](#wphx7044)), with two
+constants of one value or of values that differ only in letter case
+([`WPHX7065`](#wphx7065)), with a value outside printable ASCII
+([`WPHX7066`](#wphx7066)) or with a space at one end ([`WPHX7067`](#wphx7067)), one that converts `from String`,
+through which any text could enter ([`WPHX7043`](#wphx7043)), a `private` one
+([`WPHX7028`](#wphx7028)), and a default that is no constant of it
+([`WPHX7058`](#wphx7058)). To rename a constant, keep its value: a post stores the
+value, and a changed one no longer matches it. A label is printable ASCII too;
+its translation may hold any text.
 
 ### Taxonomies
 
@@ -9455,7 +9598,7 @@ its site; this is not tested.
 ## The plugin plan
 
 `WordPress.plugin` runs in the stock Haxe typing compile and writes what it
-collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v28`).
+collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v29`).
 `wphx` reads the plan, checks it again, and emits the PHP from it. The
 packaged compile-time API holds the shared parts, so the macro and the reader
 cannot drift apart:

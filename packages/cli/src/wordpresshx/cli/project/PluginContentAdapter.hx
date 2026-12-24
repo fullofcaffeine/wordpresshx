@@ -33,7 +33,8 @@ import wordpresshx.plan.PluginPlanRules;
 	core translates its own, its URL slug as the rewrite slug, and its
 	editor features. Then `register_post_meta` for each of its meta values:
 	single, with its type, label and default, in the type's REST API with
-	the schema of its type (an `Int` also with Haxe's range), and with a
+	the schema of its type (an `Int` also with Haxe's range, a closed set
+	also with its words as the `enum`), and with a
 	generated sanitize callback and a generated auth callback.
 
 	The plugin's main file registers `activate_post_types` and
@@ -51,7 +52,8 @@ import wordpresshx.plan.PluginPlanRules;
 	method, in the private runtime, or is stored as it is. A `Bool` also
 	takes the forms WordPress stores and copies (`'1'`, `''`, `'0'`, `1`,
 	`0`) and is stored as `'1'` or `'0'`, and an `Int` takes its canonical
-	decimal text, as for a hook argument. WordPress does not pass the post
+	decimal text, as for a hook argument. A closed set takes only its words.
+	WordPress does not pass the post
 	to a sanitize callback, so the stored value cannot be kept: any other
 	value, and an `Int` method's result outside Haxe's range, is stored as
 	the field's default, and `_doing_it_wrong()` reports it. So every
@@ -128,7 +130,7 @@ class PluginContentAdapter {
 				// The value's type, and what the callback stores: a Bool as '1' or '0'.
 				final stored = switch meta.kind {
 					case BoolMeta(_): "string";
-					case StringMeta(_) | IntMeta(_): phpTypeName(meta.kind);
+					case StringMeta(_) | IntMeta(_) | ChoiceMeta(_, _): phpTypeName(meta.kind);
 				};
 				result.push(PhpTargetRules.metaSanitizeMethod(postType.name, meta.field) + "(" + phpTypeName(meta.kind) + "):" + stored);
 				result.push(PhpTargetRules.metaAuthMethod(postType.name, meta.field) + "(bool,string,int,int):bool");
@@ -252,21 +254,31 @@ class PluginContentAdapter {
 		return PhpLongArray(entries);
 	}
 
-	/** The REST exposure of a meta value: its type's schema, which for an `Int` also holds Haxe's range. */
+	/** The REST exposure of a meta value: its type's schema, which for an `Int` also holds Haxe's range, and for a closed set its words. */
 	static function restExposure(kind:PluginMetaKind):PhpExpr {
-		final range = schemaRange(kind);
-		return range.length == 0 ? PhpBool(true) : PhpLongArray([entry("schema", PhpLongArray(range))]);
+		final limits = schemaLimits(kind);
+		return limits.length == 0 ? PhpBool(true) : PhpLongArray([entry("schema", PhpLongArray(limits))]);
 	}
 
-	/** What `restExposure` adds to the schema that WordPress makes from the meta's type: Haxe's range for an `Int`. */
-	static function schemaRange(kind:PluginMetaKind):Array<PhpArrayEntry> {
+	/** What `restExposure` adds to the schema that WordPress makes from the meta's type: Haxe's range for an `Int`, the words of a closed set. */
+	static function schemaLimits(kind:PluginMetaKind):Array<PhpArrayEntry> {
 		return switch kind {
 			case IntMeta(_): [
 					entry("minimum", PhpInt(PluginPlanRules.MIN_META_INT)),
 					entry("maximum", PhpInt(PluginPlanRules.MAX_META_INT))
 				];
+			case ChoiceMeta(_, words): [entry("enum", wordList(words))];
 			case StringMeta(_) | BoolMeta(_): [];
 		};
+	}
+
+	static function wordList(words:Array<String>):PhpExpr {
+		return PhpLongArray([for (word in words) {key: null, value: PhpString(word)}]);
+	}
+
+	/** A PHP condition that holds when `value` is exactly one of `words`: a string in the same letter case, without other spaces. */
+	static function isWord(value:PhpExpr, words:Array<String>):PhpExpr {
+		return PhpFunctionCall("\\in_array", [value, wordList(words), PhpBool(true)]);
 	}
 
 	/**
@@ -314,14 +326,21 @@ class PluginContentAdapter {
 						PhpIf(haxeIntResultCheck(PhpVar(SANITIZED)), [PhpReturn(PhpVar(SANITIZED))])
 					])
 				];
+			case ChoiceMeta(_, words): [
+					PhpIf(isWord(value, words), haxeMethod == null ? [PhpReturn(value)] : [
+						PhpLocal(SANITIZED, call(value)),
+						PhpIf(isWord(PhpVar(SANITIZED), words), [PhpReturn(PhpVar(SANITIZED))])
+					])
+				];
 		};
 		final kind = switch meta.kind {
 			case StringMeta(_): "text";
 			case BoolMeta(_): "a Bool";
 			case IntMeta(_): "an Int from -2147483648 to 2147483647";
+			case ChoiceMeta(_, _): "one of its words";
 		};
 		final returned = switch meta.kind {
-			case IntMeta(_) if (haxeMethod != null): ", or its sanitize method returned one";
+			case IntMeta(_) | ChoiceMeta(_, _) if (haxeMethod != null): ", or its sanitize method returned one";
 			case _: "";
 		};
 		final message = plan.name + " (" + plan.slug + "): the post meta " + meta.key + " of the post type " + postType.name
@@ -367,7 +386,7 @@ class PluginContentAdapter {
 		]);
 	}
 
-	/** The local that holds the result of a field's Haxe sanitize method for an `Int`. */
+	/** The local that holds the result of a field's Haxe sanitize method for an `Int` or a closed set. */
 	static inline final SANITIZED = "sanitized";
 
 	/**
@@ -478,10 +497,10 @@ class PluginContentAdapter {
 
 	/**
 		The part of a meta value's REST schema that WordPress validates a value
-		against: its type, and what `restExposure` registers (`schemaRange`).
+		against: its type, and what `restExposure` registers (`schemaLimits`).
 	**/
 	static function restSchema(kind:PluginMetaKind):PhpExpr {
-		return PhpLongArray([entry("type", PhpString(metaType(kind)))].concat(schemaRange(kind)));
+		return PhpLongArray([entry("type", PhpString(metaType(kind)))].concat(schemaLimits(kind)));
 	}
 
 	/**
@@ -491,7 +510,7 @@ class PluginContentAdapter {
 	**/
 	static function defaultText(kind:PluginMetaKind):String {
 		return switch kind {
-			case StringMeta(text): text;
+			case StringMeta(text) | ChoiceMeta(text, _): text;
 			case BoolMeta(value): value ? "1" : "0";
 			case IntMeta(value): Std.string(value);
 		};
@@ -506,7 +525,7 @@ class PluginContentAdapter {
 	/** The PHP type that a sanitize callback returns: a `Bool` is stored as `'1'` or `'0'`. */
 	static function storedType(kind:PluginMetaKind):PhpType {
 		return switch kind {
-			case StringMeta(_) | BoolMeta(_): PhpStringType;
+			case StringMeta(_) | BoolMeta(_) | ChoiceMeta(_, _): PhpStringType;
 			case IntMeta(_): PhpIntType;
 		};
 	}
@@ -515,13 +534,13 @@ class PluginContentAdapter {
 	static function storedDefault(kind:PluginMetaKind):PhpExpr {
 		return switch kind {
 			case BoolMeta(value): PhpString(value ? "1" : "0");
-			case StringMeta(_) | IntMeta(_): defaultValue(kind);
+			case StringMeta(_) | IntMeta(_) | ChoiceMeta(_, _): defaultValue(kind);
 		};
 	}
 
 	static function metaType(kind:PluginMetaKind):String {
 		return switch kind {
-			case StringMeta(_): "string";
+			case StringMeta(_) | ChoiceMeta(_, _): "string";
 			case BoolMeta(_): "boolean";
 			case IntMeta(_): "integer";
 		};
@@ -529,7 +548,7 @@ class PluginContentAdapter {
 
 	static function phpTypeName(kind:PluginMetaKind):String {
 		return switch kind {
-			case StringMeta(_): "string";
+			case StringMeta(_) | ChoiceMeta(_, _): "string";
 			case BoolMeta(_): "bool";
 			case IntMeta(_): "int";
 		};
@@ -537,7 +556,7 @@ class PluginContentAdapter {
 
 	static function defaultValue(kind:PluginMetaKind):PhpExpr {
 		return switch kind {
-			case StringMeta(text): PhpString(text);
+			case StringMeta(text) | ChoiceMeta(text, _): PhpString(text);
 			case BoolMeta(value): PhpBool(value);
 			case IntMeta(value): PhpInt(value);
 		};

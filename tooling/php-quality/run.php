@@ -41,20 +41,29 @@ try {
 	if (PHP_VERSION_ID < 70400) {
 		throw new RuntimeException('the PHP quality runner requires PHP 7.4 or newer');
 	}
-	$usage = 'usage: php run.php <complete-plugin-stage> [--cache=<directory>]';
-	if (($argc !== 2 && $argc !== 3) || !is_string($argv[1]) || $argv[1] === '') {
+	$usage = 'usage: php run.php <complete-plugin-stage> [--cache=<directory>] [--custom-capabilities=<name>,...]';
+	$options = array('cache' => null, 'custom-capabilities' => null);
+	foreach (array_slice($argv, 2) as $argument) {
+		if (preg_match('/^--(cache|custom-capabilities)=(.+)$/Ds', $argument, $option) !== 1 || $options[$option[1]] !== null) {
+			throw new RuntimeException($usage);
+		}
+		$options[$option[1]] = $option[2];
+	}
+	if ($argc < 2 || $argv[1] === '') {
 		throw new RuntimeException($usage);
 	}
 	$stage_root = resolve_directory($argv[1], 'complete plugin stage');
 	$cache_option = null;
-	if ($argc === 3) {
-		if (!is_string($argv[2]) || strpos($argv[2], '--cache=') !== 0 || strlen($argv[2]) === strlen('--cache=')) {
+	if ($options['cache'] !== null) {
+		// A cache directory that is not there (or not a real directory) only means no cache.
+		$cache_option = is_dir($options['cache']) && !is_link($options['cache']) ? realpath($options['cache']) : false;
+		$cache_option = is_string($cache_option) ? $cache_option : null;
+	}
+	$custom_capabilities = $options['custom-capabilities'] === null ? array() : explode(',', $options['custom-capabilities']);
+	foreach ($custom_capabilities as $capability) {
+		if (preg_match('/^[a-z][a-z0-9_]*$/D', $capability) !== 1) {
 			throw new RuntimeException($usage);
 		}
-		// A cache directory that is not there (or not a real directory) only means no cache.
-		$cache_path = substr($argv[2], strlen('--cache='));
-		$cache_option = is_dir($cache_path) && !is_link($cache_path) ? realpath($cache_path) : false;
-		$cache_option = is_string($cache_option) ? $cache_option : null;
 	}
 	$toolchain_path = $tool_root . '/toolchain.json';
 	$toolchain = read_json_object($toolchain_path, 'PHP quality toolchain');
@@ -153,9 +162,13 @@ try {
 
 	$phpcs = $tool_root . '/vendor/bin/phpcs';
 	require_exact_file($phpcs, 'PHPCS executable');
+	$public_standard = $tool_root . '/phpcs-public.xml';
+	if (count($custom_capabilities) > 0) {
+		$public_standard = write_custom_capabilities_standard($temporary_root, $public_standard, $custom_capabilities);
+	}
 	run_command(
 		array_merge(
-			array(PHP_BINARY, $phpcs, '--no-colors', '--report=full', '--standard=' . $tool_root . '/phpcs-public.xml', '--basepath=' . $stage_root),
+			array(PHP_BINARY, $phpcs, '--no-colors', '--report=full', '--standard=' . $public_standard, '--basepath=' . $stage_root),
 			array_values($public_files)
 		),
 		$tool_root,
@@ -693,6 +706,31 @@ function next_named_token(array $tokens, int $index): ?string
 		}
 	}
 	return null;
+}
+
+/**
+ * `$standard` with the names that WordPress.WP.Capabilities then knows besides
+ * WordPress's own: the custom capabilities that this project declares. The
+ * sniff still reports every other unknown capability.
+ *
+ * @param list<string> $capabilities
+ */
+function write_custom_capabilities_standard(string $temporary_root, string $standard, array $capabilities): string
+{
+	$path = $temporary_root . '/phpcs-public-custom-capabilities.xml';
+	$elements = '';
+	foreach ($capabilities as $capability) {
+		$elements .= '<element value="' . $capability . '"/>';
+	}
+	write_private_file(
+		$path,
+		'<?xml version="1.0"?><ruleset name="WordPressHx generated public PHP with custom capabilities">'
+		. '<rule ref="' . htmlspecialchars($standard, ENT_QUOTES | ENT_XML1) . '"/>'
+		. '<rule ref="WordPress.WP.Capabilities"><properties><property name="custom_capabilities" type="array">'
+		. $elements
+		. '</property></properties></rule></ruleset>'
+	);
+	return $path;
 }
 
 function write_phpstan_autoload(string $temporary_root, string $classmap_path): string

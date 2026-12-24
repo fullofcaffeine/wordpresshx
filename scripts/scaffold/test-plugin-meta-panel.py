@@ -5,10 +5,11 @@ The project packages/cli/test/plugin-meta-panel declares, in `task.panel.Site`,
 three post types: tasks, whose class has a due date (String), a done flag (Bool)
 and an estimate (Int) that needs manage_options; reviews, whose one field, a
 score (Int), needs it too; and chores, with a room (String), an effort (Int)
-that needs manage_options, an urgent flag and an archived flag (Bool); and an
-`Editor.metaPanel` for each. The chore panel has `controls`: the room and the
-effort in the plugin's own components (editor/ChoreControls.hx), and
-`archived` hidden. One `wphx build` must compile them, and the test checks,
+that needs manage_options, an urgent flag and an archived flag (Bool), and a
+day and a backup day (the closed set Day); and an
+`Editor.metaPanel` for each. The chore panel has `controls`: the room, the
+effort and the backup day in the plugin's own components
+(editor/ChoreControls.hx), and `archived` hidden. One `wphx build` must compile them, and the test checks,
 with expected values written by hand:
 
 - that the shared CLI runtime, which has no browser SDK, builds the same task
@@ -25,6 +26,10 @@ with expected values written by hand:
   an editor every field but the estimate and the score; the site editor,
   which opens no post, and a core post get nothing, other settings survive,
   and arguments that WordPress does not pass come back unchanged;
+- in the same site, that core's REST API refuses a word that the closed set does
+  not have, and that a word left in the database, also one in other letter case
+  or with a space, reads as the default in the plugin's own code, is listed
+  under the default, and is replaced by a write;
 - in the editor, with SCRIPT_DEBUG on and no console error or warning,
   everything plugin-meta-panel-playwright.mjs describes: each user's panel
   starts closed (both users' preferences are removed first), each control
@@ -43,7 +48,10 @@ with expected values written by hand:
   own controls show, edit and save the room and the effort as undo levels,
   the room's control keeps state of its own (a hook) while the panel renders
   again, the effort's control cannot write one hour more than 2147483647,
-  and an editor sees no effort control; and axe finds no fault in
+  and an editor sees no effort control; the panel's list offers the days with
+  their labels, the plugin's own control reads and sets the backup day, and a
+  chore whose day row holds an unknown word shows the default and keeps the
+  row through a save of another field; and axe finds no fault in
   the panels, whose controls the Tab key reaches in order;
 - what WordPress stored after the editor run: through get_post_meta, the
   stored rows and the REST API; and that each save answered 200 and sent
@@ -85,10 +93,11 @@ SLUG = "task-panel"
 HELPER = "/opt/wordpresshx/plugin-meta-panel-wordpress.php"
 DUE, DONE, ESTIMATE, SCORE = "_task_panel_due", "_task_panel_done", "_task_panel_estimate", "_task_panel_score"
 ROOM, EFFORT, URGENT, ARCHIVED = "_task_panel_room", "_task_panel_effort", "_task_panel_urgent", "_task_panel_archived"
+DAY, BACKUP = "_task_panel_day", "_task_panel_backup"
 TASK_KEYS = sorted([DUE, DONE, ESTIMATE])
-CHORE_KEYS = sorted([ROOM, EFFORT, URGENT, ARCHIVED])
+CHORE_KEYS = sorted([ROOM, EFFORT, URGENT, ARCHIVED, DAY, BACKUP])
 # The plugin's sources below src/task/panel: the entry point, the post type classes, and the chore panel's controls.
-SOURCES = ("Site.hx", "Task.hx", "Review.hx", "Chore.hx", "editor/ChoreControls.hx")
+SOURCES = ("Site.hx", "Task.hx", "Review.hx", "Chore.hx", "Chores.hx", "Day.hx", "editor/ChoreControls.hx")
 # The dependency file that @wordpress/scripts writes for the extensions script, which WordPress reads to enqueue it.
 EXTENSIONS_ASSET = re.compile(r"<\?php return array\('dependencies' => array\((?P<deps>'[a-z0-9-]+'(?:, '[a-z0-9-]+')*)\), 'version' => '[0-9a-f]{20}'\);\n")
 
@@ -202,6 +211,26 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
         # A chore whose effort is the largest Int, so that one hour more is outside the range, and which is archived.
         largest = site.php(HELPER, "chore")
         require(largest["rows"] == ["2147483647"] and largest["archived"] == ["1"], f"unexpected chore: {largest!r}")
+        # A closed set: core's REST API takes only its words (rest_validate_enum: 'rest_not_in_enum') and shows null for a
+        # stored word that is none of them (WP_REST_Meta_Fields::prepare_value). The plugin's own code reads such a word as
+        # the default, as it reads a post without a row, so the filter by the default lists them all.
+        days = site.php(HELPER, "days")
+        refused = [400, "rest_not_in_enum"]
+        require(
+            days
+            == {
+                "core": {"unset": "any", "weekend": "weekend", "case": None, "space": None, "gone": None, "empty": None, "array": None},
+                "refused": {"sunday": refused, "Weekend": refused, "weekend ": refused, "": refused},
+                "plan": {
+                    "any": [200, [f"{title} on any day" for title in ("array", "case", "empty", "gone", "space", "unset")]],
+                    "workday": [200, []],
+                    "weekend": [200, ["weekend at the weekend"]],
+                },
+                "written": [200, ["gone now on a workday"]],
+                "stored": ["workday"],
+            },
+            "unexpected days of chores:\n" + json.dumps(days, indent=2),
+        )
         registered = site.php(HELPER, "registered")
         require(
             registered
@@ -224,7 +253,8 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
         # meta value of the post that the REST API read: the administrator's edits, also the hidden archived flag of a
         # chore, and the editor's changed due date with the done flag and the estimate it read, the default 1 of a
         # task without a stored estimate. The adopted task's estimate, which the REST API reads as null, is not sent
-        # with the due date, and is sent once it is set.
+        # with the due date, and is sent once it is set; nor is the day of the archived chore, whose row holds an
+        # unknown word.
         require(
             editor["saves"]
             == [
@@ -233,7 +263,7 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
                 {"user": "wordpresshx_admin", "postType": "task_panel_task", "post": adopted["post"], "status": 200, "metaKeys": [DONE, DUE]},
                 {"user": "wordpresshx_admin", "postType": "task_panel_task", "post": adopted["post"], "status": 200, "metaKeys": TASK_KEYS},
                 {"user": "wordpresshx_admin", "postType": "task_panel_chore", "post": chore, "status": 200, "metaKeys": CHORE_KEYS},
-                {"user": "wordpresshx_admin", "postType": "task_panel_chore", "post": largest["post"], "status": 200, "metaKeys": CHORE_KEYS},
+                {"user": "wordpresshx_admin", "postType": "task_panel_chore", "post": largest["post"], "status": 200, "metaKeys": [key for key in CHORE_KEYS if key != DAY]},
                 {"user": "wordpresshx_editor", "postType": "task_panel_task", "post": editor_task, "status": 200, "metaKeys": TASK_KEYS},
             ],
             f"unexpected saves: {editor['saves']!r}",
@@ -290,6 +320,8 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
                         EFFORT: value(["3"], "3", 3),
                         URGENT: value(["1"], "1", True),
                         ARCHIVED: value(["0"], "0", False),
+                        DAY: value(["weekend"], "weekend", "weekend"),
+                        BACKUP: value(["workday"], "workday", "workday"),
                     },
                 },
                 # One hour more than 2147483647 wrote nothing; one hour less then wrote 2147483646. The save also
@@ -303,6 +335,8 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
                         EFFORT: value(["2147483646"], "2147483646", 2147483646),
                         URGENT: value(["0"], "0", False),
                         ARCHIVED: value(["1"], "1", True),
+                        DAY: value(["sunday"], "sunday", None),
+                        BACKUP: value(["any"], "any", "any"),
                     },
                 },
             },
@@ -328,8 +362,8 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
                 "adminReview": {"panel": {"postId": review, "writable": [SCORE]}, "otherKept": True},
                 "editorReview": {"panel": {"postId": editor_review, "writable": []}, "otherKept": True},
                 # The hidden field is writable too: `Hidden` leaves out its control, not the capability.
-                "adminChore": {"panel": {"postId": chore, "writable": [ROOM, EFFORT, URGENT, ARCHIVED]}, "otherKept": True},
-                "editorChore": {"panel": {"postId": chore, "writable": [ROOM, URGENT, ARCHIVED]}, "otherKept": True},
+                "adminChore": {"panel": {"postId": chore, "writable": [ROOM, EFFORT, URGENT, ARCHIVED, DAY, BACKUP]}, "otherKept": True},
+                "editorChore": {"panel": {"postId": chore, "writable": [ROOM, URGENT, ARCHIVED, DAY, BACKUP]}, "otherKept": True},
                 "siteEditor": {"panel": None, "otherKept": True},
                 "corePost": {"panel": None, "otherKept": True},
             },

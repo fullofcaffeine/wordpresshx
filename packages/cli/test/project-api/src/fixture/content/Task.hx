@@ -6,4 +6,5 @@ package fixture.content;
 	public final done = false;
 	public final estimate = 1;
 	@:key("task_priority") public final priority = -2;
+	public final state = State.InReview;
 }
