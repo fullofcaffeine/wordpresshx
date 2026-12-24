@@ -75,12 +75,16 @@ final class Posts {
 		type, such as one that other code stored before the plugin was
 		active. When a key has several stored rows, the first one is read.
 
+		`with` adds what costs more than the post itself, only to this read
+		(`PostPart`): `Posts.find(Task, id, {with: [Author]})` gives a
+		`PostOf<Task> & WithAuthor`, whose `author` has the name.
+
 		While the post type is not registered, such as in a callback of
 		`plugins_loaded` or `after_setup_theme`, which run before `init`
 		registers the plugin's post types, it is null.
 	**/
-	public static macro function find(?postType:Expr, ?key:Expr):Expr {
-		return wordpresshx._internal.TypedReadMacros.find(postType, key, true);
+	public static macro function find(?postType:Expr, ?key:Expr, ?options:Expr):Expr {
+		return wordpresshx._internal.TypedReadMacros.find(postType, key, options, true);
 	}
 
 	/**
@@ -107,8 +111,8 @@ final class Posts {
 		it also ignores the SQL filters with which another plugin hides posts
 		from the current user or language.
 	**/
-	public static macro function findWithoutPermissionCheck(?postType:Expr, ?key:Expr):Expr {
-		return wordpresshx._internal.TypedReadMacros.find(postType, key, false);
+	public static macro function findWithoutPermissionCheck(?postType:Expr, ?key:Expr, ?options:Expr):Expr {
+		return wordpresshx._internal.TypedReadMacros.find(postType, key, options, false);
 	}
 
 	/**
@@ -116,23 +120,36 @@ final class Posts {
 
 		```haxe
 		final tasks = Posts.list(Task, {
-			status: Publish,                         // the default
+			status: Publish,                         // the default; or several: [Draft, Pending]
 			perPage: 20, page: 2,                     // 10 and 1 by default
 			orderBy: Title, order: Asc,               // Date and Desc by default
 			search: query.search,                     // null: no search
+			author: userId, parent: 0,                // by the ID of the author, and of the post above
+			exclude: [task.id],                       // not this one
 			term: {taxonomy: Topic, slug: query.topic}, // a null slug: no topic filter
-			meta: {done: query.done}                  // one post meta field; null: no meta filter
+			meta: {done: query.done},                 // one post meta field; null: no meta filter
+			with: [Author, FeaturedImage(Medium)]     // task.author, task.featuredImage
 		});
 		```
 
 		The `length` of the result is the number of posts on this page, at
-		most `perPage`. `listWithTotal` takes the same options and also gives
+		most `perPage`. `listAll` gives all of them. `listWithTotal` takes the same options and also gives
 		the number of all the posts that match, for page links.
+
+		`ids` reads the posts that you name, in your order, all of them unless the
+		call has a `perPage` or a `page`: `Posts.list(Task, {ids: [7, 3]})`. An empty list
+		gives no posts.
 
 		The post type is a post type class or `Post` or `Page`, as for
 		`find`; the result is an `Array<PostOf<Task>>`, or an
 		`Array<Post>`. Every option is optional (`PostListOptions` lists
 		the common ones), and a null value is the same as leaving it out.
+		`author`, `parent`, `ids` and `exclude` take a value that is never null, because a null
+		one would list the posts of everybody.
+		`with` adds the author's name, the rendered excerpt or the featured
+		image to each post (`PostPart`). The authors cost two queries for the
+		whole list, and so do the images; the excerpts cost none of their own,
+		but WordPress renders the content of each post without one.
 		`term` filters by one term of a taxonomy class that `taxonomies`
 		declares for this post type, by its slug; WordPress includes the
 		posts of its child terms. A null or empty slug (`?topic=`, an "All"
@@ -149,9 +166,11 @@ final class Posts {
 		user may not read, those of
 		another type and those with another status are left out afterwards,
 		as for `find`, so a page can have fewer posts than `perPage` and not be
-		the last one. A status other than
-		`Publish` passes WP_Query's `perm`, so the database finds only the
-		posts the user may read.
+		the last one. Of a status other than
+		`Publish`, the database finds only the
+		posts the user may read. For several statuses this needs the SQL
+		filters: when a `pre_get_posts` action suppresses them, the list is
+		empty and its total 0.
 
 		Before `init`, and for a visitor's list of another status than
 		`Publish`, the result is empty without a query; the CLI README says
@@ -159,6 +178,27 @@ final class Posts {
 	**/
 	public static macro function list(?postType:Expr, ?options:Expr):Expr {
 		return wordpresshx._internal.TypedReadMacros.list(postType, options, true);
+	}
+
+	/**
+		Every post of one post type that `list` would give on all its pages together:
+
+		```haxe
+		final children = Posts.listAll(Page, {parent: page.id, orderBy: MenuOrder, order: Asc});
+		```
+
+		It takes the options of `list` without `perPage` and `page`, and asks
+		the same permission. It runs one query, so no post is missed or
+		doubled when somebody saves one meanwhile.
+
+		There is no upper limit: the memory of the request must hold every post
+		with its content. A `pre_get_posts` action that sets a page size does
+		not cut the list; one that turns off `nopaging` does. So use it
+		for lists whose size you know, such as pages, children or the choices of a
+		field, and `list` with a `page` for posts that keep coming.
+	**/
+	public static macro function listAll(?postType:Expr, ?options:Expr):Expr {
+		return wordpresshx._internal.TypedReadMacros.list(postType, options, true, false, true);
 	}
 
 	/**
@@ -201,6 +241,16 @@ final class Posts {
 	**/
 	public static macro function listWithoutPermissionCheck(?postType:Expr, ?options:Expr):Expr {
 		return wordpresshx._internal.TypedReadMacros.list(postType, options, false);
+	}
+
+	/**
+		`listAll` without asking whether the current user may read the posts,
+		as `listWithoutPermissionCheck`, for a cron job that looks at every
+		draft. `status` must be written here too. A loop can change or
+		delete the posts, because the list was read before it starts.
+	**/
+	public static macro function listAllWithoutPermissionCheck(?postType:Expr, ?options:Expr):Expr {
+		return wordpresshx._internal.TypedReadMacros.list(postType, options, false, false, true);
 	}
 
 	/**

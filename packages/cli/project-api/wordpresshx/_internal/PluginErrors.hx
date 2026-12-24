@@ -882,13 +882,29 @@ final class PluginErrors {
 	public static final DateNotPostDate = entry1("WPHX7922",
 		"The `date` of a write is a text or a Haxe `Date`, and not a `PostDate`, which says whose clock it is on", "Write {choice}");
 
-	public static final ParentNotHierarchical = entry0("WPHX7923", "A write sets the `parent` of a post whose post type is not hierarchical",
+	public static final ParentNotHierarchical = entry0("WPHX7923",
+		"A write sets the `parent` of a post, or a list asks for one, but the post type is not hierarchical",
 		"Remove `parent`; only a `Page` has one, and a post type with `hierarchical: true` in its `PostTypes.of`");
 
-	public static final ImageNotSupported = entry1("WPHX7924", "A write sets the `featuredImage` of a post whose post type has none",
-		"Remove `featuredImage`, or add `Thumbnail` to the `supports` of `PostTypes.of({class})`");
+	public static final ImageNotSupported = entry1("WPHX7924", "A write sets the featured image of a post, or a read asks for it, but the post type has none",
+		"Remove the featured image, or add `Thumbnail` to the `supports` of `PostTypes.of({class})`");
 
 	public static final RemovedRead = entry1("WPHX7925", "`Posts.get` or `Posts.query` is called, which `Posts.find` and `Posts.list` replace", "Write {read}");
+
+	public static final PartsNotListed = entry0("WPHX7926",
+		"The `with` of a read is not an array literal, so the compiler does not know which fields the posts have",
+		"Write the list in the call, such as `with: [Author, FeaturedImage(Medium)]`");
+
+	public static final UnknownPart = entry2("WPHX7927", "The `with` of a read lists something that is no `PostPart`, or a `FeaturedImage` without its size",
+		"Replace `{part}` with {choice}");
+
+	public static final PartTwice = entry1("WPHX7928", "The `with` of a read lists a part twice", "Remove one `{part}`");
+
+	public static final PageOfAll = entry2("WPHX7929", "`Posts.listAll` sets `perPage` or `page`, but it gives every post, not a page of them",
+		"Remove `{option}`, or call `{list}` for one page");
+
+	public static final OrderOfIds = entry0("WPHX7930", "A list of `ids` sets `order` without `orderBy`, but such a list keeps the order of the IDs",
+		"Remove `order`, or add what to sort by, such as `orderBy: Title`");
 
 	public static final PostFieldNotWritten = entry1("WPHX7950",
 		"`Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its password",

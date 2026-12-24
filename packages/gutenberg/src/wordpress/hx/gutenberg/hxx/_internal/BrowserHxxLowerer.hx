@@ -267,7 +267,8 @@ class BrowserHxxLowerer {
 					warnExplicitOverride(spreadNames, resolved.haxeName, contract.displayName, name.pos);
 					rejectNull(value, name.value, prop, contract);
 					present[resolved.haxeName] = true;
-					explicit.push(NamedProperty(resolved.targetName, checked(value, prop.type, !prop.required), name.pos));
+					explicit.push(NamedProperty(resolved.targetName, checked(value, prop.type, !prop.required && !takesNullWhenOptional(prop, contract)),
+						name.pos));
 			}
 		}
 
@@ -353,11 +354,16 @@ class BrowserHxxLowerer {
 		};
 	}
 
+	/**
+	 * The condition has no type check around it: Haxe's null safety would no
+	 * longer see a test in it, such as `title != null`, and refuse
+	 * `title.length` in the branch. Haxe reports a condition that is no Bool
+	 * at the position of the whole conditional, so that is the condition's.
+	 */
 	private function lowerIf(condition:Expr, consequent:HxxSyntaxChildren, alternative:Null<HxxSyntaxChildren>, position:Position):Expr {
-		final checkedCondition = checked(condition, Context.getType("Bool"));
 		final yes = group(lowerChildren(consequent), consequent.pos);
 		final no = alternative == null ? at(macro null, position) : group(lowerChildren(alternative), alternative.pos);
-		return at(macro $checkedCondition ? $yes : $no, position);
+		return at(macro(${at(macro $condition ? $yes : $no, condition.pos)}), position);
 	}
 
 	private function lowerFor(head:Expr, body:HxxSyntaxChildren, position:Position):Expr {
@@ -529,7 +535,12 @@ class BrowserHxxLowerer {
 			return true;
 		}
 		final supplied = prop.required ? prop.type : withoutOptionalNull(prop.type);
-		return isNullType(supplied) || isReactNode(supplied) || (!prop.required && contract.optionalPropsAcceptNull && !prop.tsOptional);
+		return isNullType(supplied) || isReactNode(supplied) || (!prop.required && takesNullWhenOptional(prop, contract));
+	}
+
+	/** Whether Genes writes the prop, when it is optional, as `prop?: T | null`, so that a `Null<T>` value is as good as none. */
+	private static function takesNullWhenOptional(prop:PropContract, contract:ComponentContract):Bool {
+		return contract.optionalPropsAcceptNull && !prop.tsOptional;
 	}
 
 	/** Whether a typedef on the way to this props type names its TypeScript type with `@:ts.type`. */

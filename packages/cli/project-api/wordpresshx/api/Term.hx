@@ -20,5 +20,5 @@ typedef Term = {
 	final slug:String;
 
 	/** The parent term's id in a hierarchical taxonomy, `0` for a term without a parent. */
-	final parent:Int;
+	final parentId:Int;
 }

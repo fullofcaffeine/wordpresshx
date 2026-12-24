@@ -1920,9 +1920,14 @@ own names; the error message fills it in.
 | <a id="wphx7920"></a>`WPHX7920` | `Posts.find` is not given exactly one thing to find a post by: its id, its slug or a post meta value. | Write an id, or one key such as `{example}`. |
 | <a id="wphx7921"></a>`WPHX7921` | `Category` or `Tag`, a taxonomy of WordPress's posts, is named with another post type, which does not have it. | Declare a taxonomy for `{postType}` with `Taxonomies.of`, and name its class. |
 | <a id="wphx7922"></a>`WPHX7922` | The `date` of a write is a text or a Haxe `Date`, and not a `PostDate`, which says whose clock it is on. | Write {choice}. |
-| <a id="wphx7923"></a>`WPHX7923` | A write sets the `parent` of a post whose post type is not hierarchical. | Remove `parent`; only a `Page` has one, and a post type with `hierarchical: true` in its `PostTypes.of`. |
-| <a id="wphx7924"></a>`WPHX7924` | A write sets the `featuredImage` of a post whose post type has none. | Remove `featuredImage`, or add `Thumbnail` to the `supports` of `PostTypes.of({class})`. |
+| <a id="wphx7923"></a>`WPHX7923` | A write sets the `parent` of a post, or a list asks for one, but the post type is not hierarchical. | Remove `parent`; only a `Page` has one, and a post type with `hierarchical: true` in its `PostTypes.of`. |
+| <a id="wphx7924"></a>`WPHX7924` | A write sets the featured image of a post, or a read asks for it, but the post type has none. | Remove the featured image, or add `Thumbnail` to the `supports` of `PostTypes.of({class})`. |
 | <a id="wphx7925"></a>`WPHX7925` | `Posts.get` or `Posts.query` is called, which `Posts.find` and `Posts.list` replace. | Write {read}. |
+| <a id="wphx7926"></a>`WPHX7926` | The `with` of a read is not an array literal, so the compiler does not know which fields the posts have. | Write the list in the call, such as `with: [Author, FeaturedImage(Medium)]`. |
+| <a id="wphx7927"></a>`WPHX7927` | The `with` of a read lists something that is no `PostPart`, or a `FeaturedImage` without its size. | Replace `{part}` with {choice}. |
+| <a id="wphx7928"></a>`WPHX7928` | The `with` of a read lists a part twice. | Remove one `{part}`. |
+| <a id="wphx7929"></a>`WPHX7929` | `Posts.listAll` sets `perPage` or `page`, but it gives every post, not a page of them. | Remove `{option}`, or call `{list}` for one page. |
+| <a id="wphx7930"></a>`WPHX7930` | A list of `ids` sets `order` without `orderBy`, but such a list keeps the order of the IDs. | Remove `order`, or add what to sort by, such as `orderBy: Title`. |
 | <a id="wphx7950"></a>`WPHX7950` | `Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its password. | Remove `{field}`, or write it with a WordPress function that you declare as a Haxe extern. |
 | <a id="wphx7951"></a>`WPHX7951` | A post type or taxonomy class's name has a character other than a letter, or two capitals in a row. | Rename `{class}`, such as to `{name}`. |
 | <a id="wphx7952"></a>`WPHX7952` | The post type name that a post type class gives has more than 20 characters, which WordPress refuses. | Add `name: "{name}"` to the post type, a name of at most 20 characters that starts with a prefix of your own. |
@@ -4789,7 +4794,9 @@ before markup gets it. The rule keeps:
   without a report.
 
 Spaces, tabs and line breaks before and after a link are taken away, so a text that an author typed with a line break after it
-still works. A space inside a link is written as `%20`. Every other text becomes `""`:
+still works. A space inside a link is written as `%20`. Most links that start with `?`, `#` or a PHP file and have a `:`, such as
+`?at=10:30`, pass the rule, but `esc_url` then empties them without a report, as in hand-written PHP: write that `:` as `%3A`.
+Every other text becomes `""`:
 
 - `javascript:`, `data:` and all other URLs with a scheme;
 - `//host/path`, which leads to another site, and each spelling that a browser or `esc_url` would turn into one,
@@ -4865,7 +4872,10 @@ would write the word `null` there:
 its error reads `Cannot pass nullable value to not-nullable argument "value" of function "addToText"`:
 to get Haxe's answer, `wphx` gives it a copy of the function in which the value is passed to
 such a function. The copy is in no build. A few values, such as a `Null<Int>` after
-`+=`, get a second error from Haxe itself at the same place.
+`+=`, get a second error from Haxe itself at the same place. `wphx` does the same for `items.map(...)` and
+`items.filter(...)`, whose code Haxe inlines and then misses a null list there. That error, as that of a loop over
+the list, reads `Cannot access "length" of a nullable value`; a list in a local, or in a loop, has a second one,
+`Cannot perform array access on nullable value`. Write `(items ?? []).map(...)`, or test `items` first.
 
 ```haxe
 final recipe = Posts.find(Recipe, id);
@@ -4879,9 +4889,8 @@ return {
 ```
 
 The rule is the same for every type and every function of the code in the source roots, not only
-for loaders. Two places are not checked: a project's tests, since a null
-fails there by itself (`wphx test` checks no code for nulls), and the editor package, since `wphx` compiles it apart, to JavaScript,
-where no adapter leaves a whole block out for one null. The compiler of the markup package has checks
+for loaders, and in the editor package too (see below). A project's tests are not checked, since a null
+fails there by itself (`wphx test` checks no code for nulls). The compiler of the markup package has checks
 of its own.
 
 **What passes without a word.** Haxe follows a test for null, `if (value == null) return`, a
@@ -4914,8 +4923,36 @@ null in it, also one that you did not think of, so keep it to one small function
 }
 ```
 
+**In the editor package.** `wphx` compiles that code apart, to JavaScript, with the same check and the same
+fixes, so a helper moves from the editor to the server without new errors. State and refs that start as null,
+entity data that has not loaded, and `props.className` are `Null<...>` there.
+
+React shows nothing for a null, so a null is fine as a child and as the result of a component that returns
+`ReactNode`:
+
+```haxe
+static function Note(props:{final ?text:String;}):ReactNode {
+    if (props.text == null) return null;
+    return <p>{props.text}</p>;
+}
+// in a view:
+<Panel.Note text={note.value}/>             // an optional prop of your own component takes a null
+<p>{note.value}</p>                         // empty while it is null
+<if {title != null}>{title.length}</if>     // <if> is a test that Haxe follows
+<if {post.value != null}>{post.value.name}</if>   // also of a state's value
+<for {item in posts.value ?? []}><li key={item.id}>{item.name}</li></for>   // no items until they have loaded
+```
+
+| Refused in the editor | Write |
+| --- | --- |
+| `<p id={title}>`, `<Button className={title}>`: a prop of an HTML element or a WordPress component | `className={title ?? ""}`, or `<if {title != null}>` around the element |
+| `<if {props.active}>` with an optional `?active:Bool` | `<if {props.active == true}>` |
+| `<for {item in props.items}>` with an optional `?items`, or a state that starts as null | `<for {item in props.items ?? []}>`, or `<if {props.items != null}>` around it |
+| a required prop of your own component, `<Panel.Badge label={title}/>` | `label={title ?? ""}`, or declare it `final label:Null<String>` |
+| `return null` in a function that returns `BrowserNode`, which is one element | return `ReactNode`; in an edit or save view, `return <></>` |
+
 **Nulls without an error.** Some nulls pass the check, and then the block is empty and
-the adapter reports it when `WP_DEBUG` is on, or the null goes into a text:
+the adapter reports it when `WP_DEBUG` is on, the null goes into a text, or the browser's console has the error:
 
 - **A text made by a function.** `Std.string(value)`, `names.join(", ")`, `buffer.add(value)` and
   `trace(value)` write the word `null` for a null.
@@ -4923,12 +4960,18 @@ the adapter reports it when `WP_DEBUG` is on, or the null goes into a text:
   is too deep for the check of texts, which leaves the function out. Haxe's own check still reads it.
 - **A text in the markup package.** Only the initial values of its fields are checked: the
   functions there compile apart, with checks of their own.
+- `items.map(...)` and `items.filter(...)` of a null list in a constructor or in the initial value of a field.
 - An item after the end of an array, such as `posts[9]`.
 - `Sys.getEnv("NAME")` and `haxe.Json.parse(text)`, whose types do not say `Null`, and a
-  value from PHP through an extern of your own that does not say it.
+  value from PHP or JavaScript through an extern of your own that does not say it.
+- In the editor, functions and fields of the browser, such as `document.getElementById("id")`, `querySelector(...)`,
+  `closest(...)`, `parentElement`, `getAttribute("name")` and `localStorage.getItem("key")`:
+  Haxe's types of the browser do not say that they can give null. Write the type yourself:
+  `final stored:Null<String> = js.Browser.window.localStorage.getItem("key");`.
 
 Checked by `scripts/test-diagnostic-positions.py` (the errors, their fixes, and that the code of
-this section compiles) and `scripts/test-warm-server.py` (the same errors in `wphx dev`).
+this section compiles) and `scripts/test-warm-server.py` (the same errors in `wphx dev`). `scripts/test-warm-editor.py` checks that
+a compile server gives the errors of the editor package again, and that they go after the fix.
 
 ## Server HXX in the markup package
 
@@ -7109,7 +7152,10 @@ A route answers a `Post` as a JSON object with its `type` and `status` as
 their WordPress names and its `date` as text in UTC, such as
 `{"id":12,"type":"post","status":"publish",
 "title":"Pancake basics","slug":"pancake-basics",
-"link":"https://example.org/pancake-basics/","date":"2026-01-05T10:00:00Z"}`; see [REST routes](#rest-routes).
+"link":"https://example.org/pancake-basics/","date":"2026-01-05T10:00:00Z",
+"authorId":3,"parentId":0,"menuOrder":0,"modified":"2026-01-06T08:30:00Z"}`; see [REST routes](#rest-routes).
+A `Public` route that answers a `Post` publishes the author's user ID, as core REST does. Answer a record of your own to
+leave it out.
 
 | Function | Returns |
 | --- | --- |
@@ -7118,8 +7164,9 @@ their WordPress names and its `date` as text in UTC, such as
 | `SiteInfo.name()`, `SiteInfo.description()` | `String`: the site title and the tagline (options `blogname` and `blogdescription`). |
 
 A `Post` has `id:Int`, `type:PostType`, `status:PostStatus`, `title:String`,
-`slug:String`, `link:String` (`get_permalink`) and `date:PostDate`
-([dates](#the-date-of-a-post-postdate)). A draft, a pending and a
+`slug:String`, `link:String` (`get_permalink`), `date:PostDate`
+([dates](#the-date-of-a-post-postdate)), `authorId:Int`, `parentId:Int`, `menuOrder:Int` (each `0` for none) and
+`modified:PostDate`, the last save. A draft, a pending and a
 scheduled post have the plain link `?p=12`, or `?page_id=12` for a page, which opens only for a user who may
 read the post, and so does a private post for anyone else. In a callback of
 `plugins_loaded` the link is `""`, since WordPress cannot make one before its
@@ -7152,7 +7199,8 @@ What WordPress may return, and what plugin code gets:
   author's private post is kept only for a user who can read private posts.
   The database then returns only posts the user may read, and `perPage` counts
   them: an author asking for two drafts gets their own two, not two newer
-  drafts by others that the read check would drop. A filter can still remove
+  drafts by others that the read check would drop. The same holds for a list of
+  [several statuses](#several-statuses). A filter can still remove
   posts after the query, so a list can have fewer than `perPage` posts.
 - **Only the types and statuses the API lists.** `get_post()` returns any
   post: attachments, revisions, menu items, reusable blocks, templates,
@@ -7239,8 +7287,7 @@ revision and a post of a custom type. It then checks the answers for a
 visitor, a subscriber, an author, an administrator, and the administrator's
 cookies without a REST nonce, which WordPress treats as a visitor.
 
-Limits: a post has its id, type, status, title, slug, link and date (no excerpt
-or author); two site options; no users or comments; and `wphx dev` with the API is untested.
+Limits: two site options; no users or comments; and `wphx dev` with the API is untested.
 The plugin's own post types, their post meta and their terms have the reads
 of the next section.
 
@@ -7325,19 +7372,22 @@ whatever a cast makes of it.
 | Call | Returns |
 | --- | --- |
 | `Posts.find(Task, id)` | `Null<PostOf<Task>>` |
+| `Posts.find(Task, id, {with: [Author]})`, `Posts.list(Task, {with: [Author]})` | the same posts with their [author, excerpt or featured image](#the-author-excerpt-and-image-with) |
 | `Posts.find(Post, id)`, `Posts.find(Page, id)` | `Null<Post>` |
 | `Posts.find(Page, {slug: "about"})`, `Posts.find(Task, {meta: {due: day}})` | the same: the oldest post with this slug or this value of one meta field, of any status, that the user may read |
 | `Posts.list(Task, ?options)` | `Array<PostOf<Task>>` |
 | `Posts.list(Post, ?options)`, `Posts.list(Page, ?options)` | `Array<Post>` |
+| `Posts.listAll(Task, ?options)`, and of `Post` or `Page` | the same arrays with [every post that matches](#every-post-of-a-list-listall), not a page of them |
 | `Posts.listWithTotal(Task, ?options)`, and of `Post` or `Page` | `PostList<PostOf<Task>>` or `PostList<Post>`: `posts`, `total`, `pages`; [one query more](#the-total-of-a-list) |
-| `Posts.findWithoutPermissionCheck(...)`, `Posts.listWithoutPermissionCheck(Task, {status: Draft})` | the same, [whoever may read the post](#code-without-a-user-an-import) |
+| `Posts.findWithoutPermissionCheck(...)`, `Posts.listWithoutPermissionCheck(Task, {status: Draft})`, `Posts.listAllWithoutPermissionCheck(Task, {status: Draft})` | the same, [whoever may read the post](#code-without-a-user-an-import) |
 | `Posts.storedContent(post)`, `Posts.renderedContent(post)` | `Null<String>`, `Null<RenderedContent>`: [the content](#the-content-of-a-post-storedcontent-and-renderedcontent) of a `PostOf<Task>` or a `Post` |
 | `Terms.forPost(Topic, post)` | `Null<Array<Term>>`; `post` is a `PostOf<Task>` or a `Post` |
 
 `PostOf<Task>` has `id:Int`, `status:PostStatus`, `title:String` (the raw
 stored title, as for `Post`), `slug:String`, `link:String`
-(`get_permalink`), `date:PostDate` ([the next section](#the-date-of-a-post-postdate))
-and `meta:Task`. A `Term` has `id`, `name`, `slug` and `parent` (`0` without one).
+(`get_permalink`), `date:PostDate` ([dates](#the-date-of-a-post-postdate)),
+`authorId:Int`, `parentId:Int`, `menuOrder:Int` (each `0` for none), `modified:PostDate`
+and `meta:Task`. A `Term` has `id`, `name`, `slug` and `parentId` (`0` without one).
 
 A title and a term name are text that WordPress stores as HTML. WordPress
 filters a term name with KSES on every save. It filters a title only when
@@ -7362,18 +7412,24 @@ author saved it, and as `Jo's Fish & Chips` when an editor saved it.
 - **A comparison sees the stored form.** `term.name == "Fish & Chips"` is
   false for that topic. Compare slugs, which hold no character references.
 
-`Posts.list` and `Posts.listWithTotal` take these options, each optional, a null value the same as
+`Posts.list` and `Posts.listWithTotal` take these options, and `Posts.listAll` takes them without `perPage` and `page`. Each is optional, a null value the same as
 none: a null `slug` is no term filter and a null `meta` value no meta
-filter. An empty `slug`, as `?topic=` or an "All" choice sends it, is no
+filter. `author`, `parent`, `ids` and `exclude` are different: an ID or a list that can be null is a compile error, because a list
+that you ask for one author's posts must not give the posts of everybody. Test the ID first: `if (query.author == null) return [];`. An empty `slug`, as `?topic=` or an "All" choice sends it, is no
 term filter either:
 
 | Option | WP_Query arguments |
 | --- | --- |
 | always | `post_type`, `orderby` with `ID` in the same direction after the order the options name, `ignore_sticky_posts => true`, `no_found_rows => true` (`false` for `listWithTotal`), `suppress_filters => false` |
-| `status:PostStatus` (`Publish`) | `post_status`; for `Private`, `perm => 'readable'`, and for `Draft`, `Pending` and `Future`, `perm => 'editable'` |
+| `status:PostStatus` (`Publish`), or a list such as `[Draft, Pending]` | `post_status`; for `Private`, `perm => 'readable'`, and for `Draft`, `Pending` and `Future`, `perm => 'editable'`; for a list, [a condition of its own](#several-statuses) |
 | `perPage:Int` (10, from 1 to 100), `page:Int` (1, from 1) | `posts_per_page`, `paged` |
-| `orderBy:PostOrderBy` (`Date`, `Title` or `MenuOrder`), `order:SortOrder` (`Desc` or `Asc`) | `orderby => array( 'date' \| 'title' \| 'menu_order' => 'DESC' \| 'ASC', 'ID' => ... )` |
+| `ids:Array<Int>`, the posts to give, [in this order](#posts-by-their-ids-and-without-some) | `post__in`, `orderby => 'post__in'` |
+| `exclude:Array<Int>`, posts to leave out | `post__not_in`; with `ids`, they are taken out of `post__in` |
+| `orderBy:PostOrderBy` (`Date`, `Modified`, `Title` or `MenuOrder`), `order:SortOrder` (`Desc` or `Asc`) | `orderby => array( 'date' \| 'modified' \| 'title' \| 'menu_order' => 'DESC' \| 'ASC', 'ID' => ... )` |
 | `search:String` | `s` |
+| `author:Int`, the ID of a user | `author`; for an ID below 1 the list is empty. WP_Query would list the posts of everybody for 0, and of everybody but that author for a negative ID |
+| `parent:Int`, of a `Page` or a hierarchical post type; 0 for the posts at the top | `post_parent` |
+| `with: [Author, RenderedExcerpt, FeaturedImage(Medium)]` | none: [what each post has besides its fields](#the-author-excerpt-and-image-with) |
 | `term: {taxonomy: Topic, slug: s}` | `tax_query => array( array( 'taxonomy' => ..., 'field' => 'slug', 'terms' => array( s ) ) )` |
 | `meta: {field: value}`, one field of the post type class | `meta_query` with `'compare' => 'IN'` and `'type' => 'BINARY'` over the stored forms of `value` (the text; an `Int`'s decimal text; `'1'` for true, `'0'` and `''` for false), and with `'relation' => 'OR'` a `'NOT EXISTS'` clause when `value` is the field's default |
 
@@ -7384,6 +7440,58 @@ includes the posts of the term's child terms, as WordPress does. Ordering
 by a meta field is not supported yet (`wordpresshx-g4.3`): WordPress sorts
 a post without a stored value as NULL, first or last, where it reads as the
 field's default.
+
+<a id="posts-by-their-ids-and-without-some"></a>**Posts by their IDs, and without some.** More posts by the author of a
+recipe, and the related recipes whose IDs an editor wrote as `12,7,31` in the meta field `related`:
+
+```haxe
+final more = Posts.list(Recipe, {author: recipe.authorId, exclude: [recipe.id], perPage: 3});
+final related = Posts.list(Recipe, {ids: [for (id in recipe.meta.related.split(",")) Std.parseInt(id) ?? 0]});
+```
+
+The second line in PHP:
+
+```php
+$ids = wp_parse_id_list( get_post_meta( $recipe->ID, 'related', true ) );
+// Without this test, an empty list gives the newest recipes: WP_Query takes an empty post__in for no filter.
+$related = ! $ids ? array() : get_posts( array(
+    'post_type'      => 'recipe',
+    'post__in'       => $ids,
+    'orderby'        => 'post__in',
+    'posts_per_page' => -1,          // otherwise only 5
+) );
+```
+
+- `ids` gives the posts in the order of the IDs, each once, or in the order of `orderBy`. An `order` without `orderBy` is a compile error
+  (`WPHX7930`). Without `perPage` and `page` it gives all of them.
+- An empty list of `ids` gives no posts, and an empty `exclude` leaves none out. An ID below 1 is no post, so
+  `Std.parseInt(id) ?? 0` drops a text that is no number. The `?? 0` is needed, because `Std.parseInt` gives null for such a text.
+- The other rules stay: an ID of another type, of a post in the trash, of another status than `status`, or of a post that
+  the user may not read is left out. So the list can be shorter than `ids`.
+- WordPress ignores `post__not_in` beside `post__in`. Here `ids` and `exclude` work together.
+
+<a id="every-post-of-a-list-listall"></a>**Every post of a list: `listAll`.** `Posts.list` gives 10 posts, or at most 100 with `perPage`. `Posts.listAll` gives every
+post that matches, with one query for the posts:
+
+```haxe
+final pages = Posts.listAll(Page, {orderBy: MenuOrder, order: Asc});
+```
+
+It has no limit of its own. Only the memory
+and the time of the request bound it, because the array holds every post. PHP stops the request with an error when they run out.
+It passes `nopaging => true`, so a `pre_get_posts` action that sets a page size does not cut the list. An action can still
+change the query in another way, such as `nopaging => false` or a condition of its own, as it can for every `WP_Query`.
+So use it for lists that you know to be small, such as the
+pages of a site or the children of a page. For a list that grows with the site, show pages with `listWithTotal`.
+`perPage` or `page` in it is a compile error (`WPHX7929`).
+
+<a id="several-statuses"></a>**Several statuses.** `status: [Draft, Pending]` gives the posts of both in one list. It can be a variable of the type
+`Array<PostStatus>`. An empty list gives no posts. The rule for each status stays: `Posts.list(Task, {status: [Publish, Draft]})`
+gives a visitor the published tasks, an author these and their own drafts, and an editor everything, and `total` counts the
+same posts. WP_Query cannot do this: its `perm` is one rule for all the statuses, so `readable` lists, and counts, the drafts of others. The
+read adds a condition to its own query, with the filter `posts_where`: a status that the user may read from everybody, or the user's own posts of
+the other ones. If a `pre_get_posts` action of another plugin sets `suppress_filters`, WordPress does not ask this condition. The list is then empty and its total 0,
+for an administrator too, because the query could count posts that the user may not read. A list of one status does not need the condition.
 
 What WordPress may return, and what plugin code gets:
 
@@ -7418,7 +7526,7 @@ What WordPress may return, and what plugin code gets:
   all the pages, the database goes through every matching row, and WordPress runs
   one more query, or two for a page past the last. So `Posts.list` is the posts
   alone, and `.total` on it does not compile. Its `length` is the number of posts on
-  this page, at most `perPage`. Call `Posts.listWithTotal` where the code shows the total or links to
+  this page, at most `perPage`. `Posts.listAll` needs no count: its `length` is the total. Call `Posts.listWithTotal` where the code shows the total or links to
   the pages.
 - **Totals as core REST counts them.** `total` is `found_posts`, and
   `pages` is `total` divided by the page size, rounded up: the
@@ -7475,9 +7583,9 @@ written as a string or through a conversion (`WPHX7981`, `WPHX7990`), a
 (`WPHX7987`), a taxonomy that `taxonomies` does not declare (`WPHX7988`) or
 does not attach to the post type (`WPHX7989`), a post for `Terms.forPost`
 that no read returned (`WPHX7991`), a `find` by something other than one id,
-slug or meta field (`WPHX7920`), a `listWithoutPermissionCheck` without a
-`status` (`WPHX7062`), an unknown option (`WPHX7007`), and Haxe's
-own error for a value of another type.
+slug or meta field (`WPHX7920`), a `listWithoutPermissionCheck` or `listAllWithoutPermissionCheck` without a
+`status` (`WPHX7062`), a `perPage` or `page` in `listAll` (`WPHX7929`), an `order` of `ids` without `orderBy` (`WPHX7930`), a `parent` for a post type that is not hierarchical (`WPHX7923`), an unknown option (`WPHX7007`),
+the errors of [`with`](#the-author-excerpt-and-image-with), and Haxe's own error for a value of another type.
 
 Checked by `packages/cli/scripts/test-wordpress-api.py`, which compiles a
 driver with the stock PHP target and a hand-written plan and runs it against
@@ -7502,7 +7610,9 @@ hand with `new WP_Query`; 14 single reads with their meta (one field whose
 default is true), link, date, and terms of both taxonomies, 7 of them also
 against core's own REST API for the same post; the terms of core posts; a
 page by id; and that a list of six posts runs as many queries as a list of
-one. Last, an editor creates the topic "Fish & Chips" through core REST,
+one. It also checks, against hand-written titles, lists by IDs (in another order, twice, of another type, in the trash, a draft, no ID at all), lists without
+some posts, lists of two and three statuses with their totals and pages for users of each role, and `listAll` for twelve
+pages, also while another plugin sets a page size. Last, an editor creates the topic "Fish & Chips" through core REST,
 and an author and the editor each publish a task with an apostrophe and `&`
 in its title. The lane compares, with hand-written values, core REST's
 stored and rendered titles, the plugin route's answer, and the markup of a
@@ -7511,13 +7621,142 @@ whose server HXX prints them as text and in attributes. It also checks that
 the text a browser shows from that markup is what the users typed.
 
 Limits: one term filter by slug, one `meta` filter by
-equality; no ordering by meta, no author, date, id list, parent, offset or
+equality; no ordering by meta, no date, offset or
 other WP_Query argument, and no way to pass one: any raw argument could
 change what the typed result reads, so each waits for a typed option or a
-reviewed boundary (`wordpresshx-g4.4`); no excerpt, author, parent or featured image of a post; a post type class is not a REST answer
+reviewed boundary (`wordpresshx-g4.4`); a post type class is not a REST answer
 or a loader result yet (`wordpresshx-khj.1.88`), so a route or a loader
 copies the fields it needs into a record of its own, as the examples do;
 and `wphx dev` with these reads is untested.
+
+### The author, excerpt and image: `with`
+
+A post has the ID of its author, and no more about the author, its excerpt or its featured image, because each of them costs
+queries or work. `with` names the ones that you want. The posts then have a field for each:
+
+```haxe
+// RecipeCard.hx
+typedef RecipeCard = {
+    final title:String;
+    final link:ValidatedUrl;
+    final date:String;
+    final author:String;
+    final excerpt:RenderedContent;
+    final hasImage:Bool;
+    final image:RenderedContent;
+}
+
+// Recipes.hx, with `load: Recipes.newest` in the block
+public static function newest(block:RecipesBlock):Array<RecipeCard> {
+    return [
+        for (recipe in Posts.list(Recipe, {perPage: block.count, with: [Author, RenderedExcerpt, FeaturedImage(Medium)]}))
+            {
+                title: recipe.title,
+                link: recipe.link,
+                date: recipe.date.formatDate(),
+                author: recipe.author?.name ?? "",
+                excerpt: recipe.renderedExcerpt ?? Posts.noContent(),
+                hasImage: recipe.featuredImage != null,
+                image: recipe.featuredImage?.html ?? Posts.noContent()
+            }
+    ];
+}
+
+// markup/RecipeCards.hx
+<section><h3><a href={card.link}>{card.title}</a></h3><p>{card.date} {card.author}</p><div>{card.excerpt}</div><if {card.hasImage}><div>{card.image}</div></if></section>
+```
+
+| Part | Field | Type of the field |
+| --- | --- | --- |
+| `Author` | `author` | `Null<PostAuthor>`: `id` and `name`, the name that the user chose to show |
+| `RenderedExcerpt` | `renderedExcerpt` | `Null<RenderedContent>`: what a theme prints with `the_excerpt()` |
+| `FeaturedImage(size)` | `featuredImage` | `Null<PostImage>`: `html`, `url`, `alt`, `width`, `height` and `id` |
+
+`with` works in `find`, `list`, `listAll`, `listWithTotal` and the reads without a permission check. A read without it runs no
+query more, and its plugin gets no code for it. A field that the call did not ask for is a compile error where you use it.
+
+**The type of such a post** is `PostOf<Recipe> & WithAuthor`, or `Post & WithAuthor` for a post of WordPress, with
+`WithRenderedExcerpt` and `WithFeaturedImage` for the others. You need it only for a parameter, such as
+`function byline(recipe:PostOf<Recipe> & WithAuthor):String`. The
+writes of `Posts` take such a post too, and `Updated(post)` gives the plain post, without these fields.
+
+**The author.** `author` is null for a post without one and for a user who was deleted. The login name and the e-mail
+address are not in it. But WordPress shows the login name as the name of a user who never chose another one.
+
+**The excerpt** comes in a `<p>`, so put it in a `<div>`: a browser ends a `<p>` where another one starts.
+
+- For a post without an excerpt of its own, WordPress renders the whole content and takes the first 55 words.
+  A list of 20 such posts renders 20 contents, with what their blocks cost.
+- It is null for a post with a password, until the visitor gives it. An administrator is no exception, and neither
+  is a read without a permission check.
+- A block in a post can show the excerpts of other posts. The limits are those of
+  [`renderedContent`](#the-content-of-a-post-storedcontent-and-renderedcontent): null for the post that is being rendered,
+  and below two posts inside each other.
+
+**The image.** `featuredImage` is null for a post without one, and when WordPress has no image for the file. A PDF has one when
+WordPress made a preview of it. The size is `Thumbnail`,
+`Medium`, `MediumLarge`, `Large`, `Full`, or the name of a size that your plugin or theme registered with
+`add_image_size`: `FeaturedImage("recipe-card")`. WordPress takes the full image for a name that it does not know.
+
+- `html` is the `<img>` that a theme prints: with `srcset` and `sizes`, from which a phone loads a small file, and with
+  WordPress's `loading` and `decoding`. A page prints it as it is. An admin page and the editor's preview of a block filter
+  it with `wp_kses_post`, which removes `srcset`, `sizes` and `decoding`.
+- For an `<img>` of your own, give `url` to a `ValidatedUrl` field of the loader's record,
+  as you do with `link` ([links](#links-in-a-loaders-result)): `{image: recipe.featuredImage?.url ?? ""}`. The type of `url` is
+  `String`, because plugin code without markup has no `ValidatedUrl`.
+- `alt` is the alternative text of the media library, `""` without one. `width` and `height` are 0 when WordPress does
+  not know them, as for an SVG.
+
+**The number of queries does not grow with the list.** Before it makes the posts, a list reads all their authors with two
+queries, and all their images with two. What the blocks and shortcodes in a content ask the database comes on top. So does one query
+for each post of a deleted user with `RenderedExcerpt`, as in a theme.
+
+**A page tree** needs `parentId` and `menuOrder`, and all the pages, not only the first 100, which [`Posts.listAll`](#every-post-of-a-list-listall) gives. The parent of a published page can
+be a draft or private, and is then not in the list, so this puts the page at the top:
+
+```haxe
+typedef PageRow = {
+    final title:String;
+    final link:String;
+    final level:Int;
+}
+
+/** Every published page below its parent. A page whose parent is not published is at the top. */
+public static function rows():Array<PageRow> {
+    final pages = Posts.listAll(Page, {orderBy: MenuOrder, order: Asc});
+    final listed = [for (page in pages) page.id => true];
+    final children:Map<Int, Array<Post>> = [];
+    for (page in pages) {
+        final parent = listed.exists(page.parentId) ? page.parentId : 0;
+        final siblings = children[parent] ?? [];
+        siblings.push(page);
+        children[parent] = siblings;
+    }
+    final rows:Array<PageRow> = [];
+    function add(parent:Int, level:Int):Void {
+        for (page in children[parent] ?? []) {
+            rows.push({title: page.title, link: page.link, level: level});
+            add(page.id, level + 1);
+        }
+    }
+    add(0, 0);
+    return rows;
+}
+```
+
+For the pages directly below one page, `Posts.listAll(Page, {parent: page.id, orderBy: MenuOrder, order: Asc})` is enough.
+
+These are compile errors at the text that causes them: a `with` that is not written in the call as a list, since the
+compiler must know the fields (`WPHX7926`); a name that is no part, or `FeaturedImage` without a size (`WPHX7927`); a part
+twice (`WPHX7928`); and `FeaturedImage` for a post type class without `Thumbnail` in its `supports` (`WPHX7924`).
+
+Checked by `packages/cli/scripts/test-project-api.py` (each compile error, and that its fix compiles), by
+`packages/cli/scripts/test-wordpress-api.py` (the values and the order of the WordPress calls, against stand-ins) and in
+WordPress 7.0 by `scripts/scaffold/test-plugin-queries.py`: the parts against core's REST answer, the
+`<img>` of a block against WordPress's own, the number of queries for two posts and for six, and the page tree.
+
+Limits: no stored excerpt, no avatar or other field of a user, one image size for a read, no gallery and no other image
+than the featured one. A route's answer can hold the strings and numbers of a part, not `renderedExcerpt` or `html`.
 
 ### The date of a post: `PostDate`
 
@@ -7655,7 +7894,8 @@ foreach ( $rows as $row ) {
   each row of a large import costs a search through that field's values.
 - **`Posts.listWithoutPermissionCheck(Item, {status: Draft})`** is `Posts.list`
   for the same kind of code, such as the cron job below. The `status` must be written, and is not a literal null (`WPHX7062`).
-  It leaves out a post of another status, whatever another plugin did to the query;
+  `Posts.listAllWithoutPermissionCheck` gives [every post](#every-post-of-a-list-listall) instead of a page.
+  It leaves out a post of a status that you did not name, whatever another plugin did to the query;
   check a `meta` filter again in the loop before you change or delete a post. It has no form with a
   total, and `Posts.listWithTotal` is none: without a user it finds no draft, and its total is 0. When the loop changes
   the status or deletes the posts, read page 1 again, not page 2. A `search`
@@ -7674,7 +7914,7 @@ alone would give everybody's drafts, also the unfinished text of a contributor w
 may not publish. So the import marks its posts with two fields of `Item` that have an
 `auth` too: `imported = false`, and `importedAt = ""`, in which it writes
 `PostDate.at(Date.now()).gmtText()` when it creates the post, and not when it updates one. A draft has no `date` of its own to ask, unless
-it was given one. The job asks for the oldest first, since a list has at most 100 posts, and leaves the
+it was given one. The job asks for the 100 oldest, so that a run after a large import stays short, and leaves the
 rest to its next run. A loop until no draft is left would not end when one of them
 stays a draft:
 
@@ -7822,7 +8062,7 @@ arguments and the order of the WordPress calls against stand-ins, and
 `packages/cli/scripts/test-project-api.py` the compile errors, and that the fix of each
 compiles.
 
-Limits: no excerpt; no rendered content without a permission check; no
+Limits: no stored excerpt; no rendered content without a permission check; no
 rendering of text that is not a post's; and the content of a revision or an
 autosave cannot be read.
 

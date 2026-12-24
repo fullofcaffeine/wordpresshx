@@ -26,6 +26,8 @@ final class Driver {
 		Reads.run();
 		Contents.run();
 		Writes.run();
+		Parts.run();
+		Lists.run();
 		PostWrites.run();
 		PostFields.run();
 	}

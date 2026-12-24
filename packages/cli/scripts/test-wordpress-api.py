@@ -3,7 +3,7 @@
 
 The API lives in project-api/wordpresshx/api/. Its public modules (Posts,
 Post, PostDate, PostType, PostStatus, SiteInfo, and for the plugin's own
-post types PostOf, PostList, PostListOptions, PostOrderBy, PostCreate, PostUpdate, PostRemoval, PostRefusal,
+post types PostOf, PostList, PostListOptions, PostOrderBy, PostPart with its records, PostCreate, PostUpdate, PostRemoval, PostRefusal,
 SortOrder, Term and Terms) use only Haxe types; the PHP backend is in wordpresshx.api._php,
 compiled only for the PHP target. This script checks, with fixtures in
 test/wordpress-api/:
@@ -42,6 +42,9 @@ test/wordpress-api/:
    runtime; the WP_Query arguments of each option are written by hand below.
    apitest.Contents finds posts by a slug and a meta value, reads them without
    a permission check, and reads their content.
+   apitest.Parts reads posts with their author, excerpt and featured image, and lists
+   posts by an author and a parent. apitest.Lists reads posts by their IDs, without some
+   posts, without pages, and of several statuses.
    apitest.Writes writes meta with Posts.update: every check comes before the
    first write, the sanitize callback runs once for each value, and a value
    that WordPress did not store is told from one that was stored already.
@@ -169,7 +172,7 @@ MARKUP_CASES: dict[str, tuple[int, str]] = {
 # - name is the stored text; the tagline stand-in returns the int 42, read
 #   as "".
 EXPECTED_OUTPUT = [
-    'posts typed: [3|post|publish|Lemon <b>pancakes</b> & "syrup"|lemon||, 2147483647|post|publish|largest|l|https://example.test/?p=2147483647|, 5|post|publish|||https://example.test/?p=5|, 22|post|publish||y|https://example.test/?p=22|, 9|post|private|mine|m|https://example.test/?p=9|]',
+    'posts typed: [3|post|publish|Lemon <b>pancakes</b> & "syrup"|lemon||, 2147483647|post|publish|largest|l|https://example.test/?p=2147483647|, 5|post|publish|||https://example.test/?p=5|, 22|post|publish||y|https://example.test/?p=22|]',
     "pages draft over the limit: [30|page|draft|page draft|pd|https://example.test/?p=30|]",
     "posts private: [9|post|private|mine|m|https://example.test/?p=9|]",
     "find post 7: 7|post|publish|Seven|seven|https://example.test/?p=7|",
@@ -227,8 +230,8 @@ EXPECTED_OUTPUT = [
     "list note: 0 0/0",
     "list label: [] 0/0",
     "list visitor pending: [] 0/0",
-    # - list post: the page 6 is of another type; the private 9 is readable; 3 posts are 2 pages of 2.
-    "list post: [3|post, 9|post] 3/2",
+    # - list post: the page 6 is of another type; the private 9 is readable, but the list is of published posts; 3 posts are 2 pages of 2.
+    "list post: [3|post] 3/2",
     "find post 7: Seven",
     "find page 7: null",
     # - terms 50: the plain object is not a WP_Term, '7' is not an int id, an array name reads as "" and
@@ -314,6 +317,67 @@ EXPECTED_OUTPUT = [
     "two requests: updated|52|draft|soon|true|1|false",
     "no post: refused",
     "not registered: refused",
+] + [
+    # apitest.Parts, derived by hand from harness.php, PostPart and PostListOptions. A task prints as
+    # id|author|parent|order|modified|due, a post as id|type|author|parent|order|modified, an image as id, URL, alt, size, HTML.
+    # - 301: an excerpt of its own; the alternative text without tags, as wp_get_attachment_image reads it.
+    'with all: 301|7|0|3|2026-12-20T10:00:00Z|soon by 7 Ada <b>L</b>, <p>Own <b>words</b></p>, '
+    '90 https://example.test/jam-card.jpg A jar of "jam" 300x200 <img 301 card>',
+    # - 302: a deleted user, a password that nobody gave, and a PDF; the last save on the site's clock, six hours behind UTC.
+    "with all: 302|99|0|-2|2026-12-20T10:00:00Z|soon by nobody, no excerpt, no image",
+    "with all: 303|0|0|0||soon by nobody, <p>words of 303</p>, no image",
+    # - 305: numbers outside Haxe's Int or of other types read as 0; 306: a name that is no text.
+    "with a total: 305|post|0|0|0| by nobody, 306|post|8|0|0|2026-12-20T10:00:00Z by 8  4/2",
+    "drafts: soon 92 https://example.test/drawing.svg  0x0 <img 307 large>",
+    "find 301: 301|7|0|3|2026-12-20T10:00:00Z|soon by 7 Ada <b>L</b>, "
+    '90 https://example.test/jam-full.jpg A jar of "jam" 300x200 <img 301 full>',
+    "find 55: null",
+    # - 304: the excerpt inside its own content is null.
+    "find 304: 304|page|8|12|1|2026-12-20T10:00:00Z <p>words of 304 [no excerpt]</p>",
+    # - a null ID, and an author whom nobody can be, find nothing, without a query.
+    "no author: 0",
+    "no parent: 0",
+    "no author, unchecked: 0",
+    "the author 0: 0",
+    "below 301: 302|99|0|-2|2026-12-20T10:00:00Z|soon no excerpt",
+    "find 302: 302|99|0|-2|2026-12-20T10:00:00Z|soon by nobody",
+    # - markup may print the image that WordPress made, but no other text, and it filters an excerpt.
+    "own page <img 301 card>: true",
+    "own page <img 301 card onerror>: false",
+    "own page <p>Own <b>words</b></p>: false",
+] + [
+    # apitest.Lists, derived by hand from harness.php and PostListOptions: the IDs of the posts, then total/pages. The stand-in
+    # answers what harness.php gives for each query, so what a list asks for is in EXPECTED_LIST_CALLS.
+    "ids: 303, 301",
+    # - All of them are one page.
+    "ids, with the total: 303, 301 2/1",
+    "ids without some, a page: 301 5/5",
+    "without one: 302",
+    "without none: 303",
+    "ids by title: 302",
+    "no ids: ",
+    "no ids, all: ",
+    "no ids, unchecked: ",
+    "only ids of nothing: ",
+    "all of the ids left out: ",
+    "null ids: ",
+    "no status:  0/0",
+    "no status, unchecked: ",
+    "all: 301, 302, 303",
+    "all, unchecked: 301, 307",
+    "two statuses: 307, 301",
+    "two statuses, a visitor: 301",
+    "no public status, a visitor: ",
+    "three statuses, past the end:  4/1",
+    # - 17 is pending, and the user may not read it.
+    "all of two statuses: 307",
+    # - The stand-in counts 9, which must not be told.
+    "filters suppressed:  0/0",
+    "filters suppressed, past the end:  0/0",
+    # - The published 301 is not what the list asked for.
+    "another status: 307",
+    "another status than several: 307",
+    "a page of another status: ",
 ]
 
 
@@ -693,6 +757,220 @@ EXPECTED_WRITE_CALLS = [
     ["post_type_exists", ["api_test_linked"]],
 ]
 
+
+def image(post_id: int, attachment_id: int, size: str) -> list[list[object]]:
+    """The calls for one featured image: its tag, and its alternative text."""
+    return [["get_the_post_thumbnail", [post_id, size]], ["get_metadata_raw", ["post", attachment_id, "_wp_attachment_image_alt", True]]]
+
+
+def excerpt(post_id: int, stored: str, rendered: str) -> list[list[object]]:
+    """The calls that render one excerpt; the content of a post without one is WordPress's own affair."""
+    return [
+        ["get_post", [post_id]],
+        ["post_password_required", [post_id]],
+        ["setup_postdata", [post_id]],
+        ["apply_filters", ["get_the_excerpt", stored, post_id]],
+        ["apply_filters", ["the_excerpt", rendered, post_id]],
+    ]
+
+
+RECORD_302 = [["get_permalink", [302]], ["get_gmt_from_date", ["2026-12-20 04:00:00"]], *meta_reads(302)]
+NAME_OF_7 = ["get_the_author_meta", ["display_name", 7]]
+# The calls of apitest.Parts, in order, after those of apitest.Writes.
+EXPECTED_PART_CALLS = [
+    TASK_TYPE,
+    task_query(author=7, post_parent=0, no_found_rows=True, orderby={"modified": "DESC", "ID": "DESC"}),
+    *record(301),
+    *RECORD_302,
+    *record(303),
+    # The users of all the posts at once, and their images at once; 303 has neither.
+    ["cache_users", [[7, 99]]],
+    ["_prime_post_caches", [[90, 91], False, True]],
+    NAME_OF_7,
+    *excerpt(301, "Own <b>words</b>", "Own <b>words</b>"),
+    *image(301, 90, "card"),
+    ["get_userdata", [99]],
+    ["get_post", [302]],
+    ["post_password_required", [302]],
+    *excerpt(303, "", "words of 303"),
+    CORE_POST,
+    task_query(post_type="post", posts_per_page=2, paged=2),
+    ["get_permalink", [305]],
+    ["get_permalink", [306]],
+    # An ID outside Haxe's Int is no user.
+    ["cache_users", [[8]]],
+    ["get_the_author_meta", ["display_name", 8]],
+    TASK_TYPE,
+    unchecked(post_status="draft"),
+    *record(307),
+    ["_prime_post_caches", [[92], False, True]],
+    *image(307, 92, "large"),
+    # One post needs nothing read before.
+    TASK_TYPE,
+    ["get_post", [301]],
+    *record(301),
+    *image(301, 90, "full"),
+    NAME_OF_7,
+    TASK_TYPE,
+    ["get_post", [55]],
+    ["post_type_exists", ["page"]],
+    ["get_post", [304]],
+    ["get_permalink", [304]],
+    *excerpt(304, "", "words of 304 [no excerpt]")[:4],
+    # The block in the content of 304.
+    ["post_type_exists", ["page"]],
+    ["get_post", [304]],
+    ["get_permalink", [304]],
+    ["get_post", [304]],
+    excerpt(304, "", "words of 304 [no excerpt]")[4],
+    # No query for a null ID or the author 0.
+    TASK_TYPE,
+    task_query(post_parent=301, no_found_rows=True),
+    *RECORD_302,
+    # WordPress reads the author of a post whose excerpt it renders.
+    ["cache_users", [[99]]],
+    ["get_post", [302]],
+    ["post_password_required", [302]],
+    # No second get_userdata for a user who is gone.
+    TASK_TYPE,
+    ["get_post", [302]],
+    *RECORD_302,
+]
+
+RECORD = {301: record(301), 302: RECORD_302, 303: record(303), 307: record(307)}
+# A list without pages.
+ALL = {"posts_per_page": -1, "nopaging": True, "paged": None}
+EDIT_OTHERS = ["current_user_can", ["edit_others_tasks"]]
+READ_PRIVATE = ["current_user_can", ["read_private_tasks"]]
+PAST_THREE = {"post_status": ["publish", "draft", "private"], "paged": 9}
+
+
+def condition(sql: str) -> list[object]:
+    """The filter of the conditions adds this one, and nothing for a query inside this one."""
+    return ["posts_where", [f" AND 1=1 AND ({sql})", " AND 2=2"]]
+
+
+PAST_CONDITION = condition(
+    "site_posts.post_status IN ('publish', 'draft') OR (site_posts.post_author = 7 AND site_posts.post_status IN ('private'))"
+)
+OPEN_CONDITION = condition("(site_posts.post_author = 7 AND site_posts.post_status IN ('draft', 'pending'))")
+COUNTING = {"posts_per_page": 1, "paged": None, "fields": "ids", "update_post_meta_cache": False, "update_post_term_cache": False}
+
+
+# The calls of apitest.Lists, in order, after those of apitest.Parts.
+EXPECTED_LIST_CALLS = [
+    # Every ID, not only 10 of them, in the order given; 0 and -301 are no IDs.
+    TASK_TYPE,
+    task_query(**ALL, no_found_rows=True, orderby="post__in", post__in=[303, 301, 303]),
+    *RECORD[303],
+    *RECORD[301],
+    TASK_TYPE,
+    task_query(**ALL, orderby="post__in", post__in=[303, 301]),
+    *RECORD[303],
+    *RECORD[301],
+    # The IDs without those of `exclude`, in the pages that the call asks for.
+    TASK_TYPE,
+    task_query(posts_per_page=1, paged=2, orderby="post__in", post__in=[301, 302]),
+    *RECORD[301],
+    TASK_TYPE,
+    task_query(no_found_rows=True, post__not_in=[301]),
+    *RECORD[302],
+    TASK_TYPE,
+    task_query(no_found_rows=True),
+    *RECORD[303],
+    TASK_TYPE,
+    task_query(**ALL, no_found_rows=True, orderby={"title": "ASC", "ID": "ASC"}, post__in=[302]),
+    *RECORD[302],
+    # No query for a list of no IDs; for one of no status, only the type is looked up.
+    TASK_TYPE,
+    TASK_TYPE,
+    TASK_TYPE,
+    task_query(**ALL, no_found_rows=True, orderby={"menu_order": "ASC", "ID": "ASC"}, post_parent=0),
+    *RECORD[301],
+    *RECORD[302],
+    *RECORD[303],
+    TASK_TYPE,
+    unchecked(**ALL, post_status=["draft", "publish"]),
+    *RECORD[301],
+    *RECORD[307],
+    # A user who may edit the drafts of others gets the posts of both statuses from everybody, and of no other status.
+    TASK_TYPE,
+    USER,
+    EDIT_OTHERS,
+    task_query(no_found_rows=True, post_status=["draft", "publish"]),
+    condition("site_posts.post_status IN ('draft', 'publish')"),
+    ["current_user_can", ["read_post", 307]],
+    *RECORD[307],
+    *RECORD[301],
+    # A visitor gets the published ones, and no query for drafts and pending posts.
+    TASK_TYPE,
+    USER,
+    task_query(no_found_rows=True),
+    *RECORD[301],
+    TASK_TYPE,
+    USER,
+    USER,
+    # The count of a page past the last has the same condition as the page.
+    TASK_TYPE,
+    USER,
+    USER,
+    EDIT_OTHERS,
+    READ_PRIVATE,
+    USER,
+    task_query(**PAST_THREE),
+    PAST_CONDITION,
+    EDIT_OTHERS,
+    READ_PRIVATE,
+    USER,
+    task_query(**{**PAST_THREE, **COUNTING}),
+    PAST_CONDITION,
+    TASK_TYPE,
+    USER,
+    USER,
+    EDIT_OTHERS,
+    EDIT_OTHERS,
+    USER,
+    task_query(**ALL, no_found_rows=True, post_status=["draft", "pending"]),
+    OPEN_CONDITION,
+    ["current_user_can", ["read_post", 307]],
+    *RECORD[307],
+    ["current_user_can", ["read_post", 17]],
+    # Suppressed filters: the condition is not asked, and nothing is read of the posts.
+    TASK_TYPE,
+    USER,
+    EDIT_OTHERS,
+    USER,
+    task_query(post_status=["publish", "draft"]),
+    TASK_TYPE,
+    USER,
+    EDIT_OTHERS,
+    USER,
+    task_query(post_status=["publish", "draft"], paged=9),
+    EDIT_OTHERS,
+    USER,
+    task_query(post_status=["publish", "draft"], **COUNTING),
+    # A post of another status than the list asked for is not read either.
+    TASK_TYPE,
+    USER,
+    task_query(no_found_rows=True, post_status="draft", perm="editable"),
+    ["current_user_can", ["read_post", 307]],
+    *RECORD[307],
+    TASK_TYPE,
+    USER,
+    USER,
+    EDIT_OTHERS,
+    EDIT_OTHERS,
+    USER,
+    task_query(no_found_rows=True, post_status=["draft", "pending"]),
+    OPEN_CONDITION,
+    ["current_user_can", ["read_post", 307]],
+    *RECORD[307],
+    ["post_type_exists", ["page"]],
+    USER,
+    task_query(post_type="page", no_found_rows=True, post_status="draft", perm="editable"),
+    ["get_permalink", [13]],
+]
+
 # The WordPress calls, in order. current_user_can runs only for a post whose
 # type and status are allowed and whose status is not publish.
 EXPECTED_CALLS = [
@@ -734,6 +1012,8 @@ EXPECTED_CALLS = [
     *EXPECTED_READ_CALLS,
     *EXPECTED_CONTENT_CALLS,
     *EXPECTED_WRITE_CALLS,
+    *EXPECTED_PART_CALLS,
+    *EXPECTED_LIST_CALLS,
 ]
 
 

@@ -59,13 +59,24 @@ extern class WpError extends NativeValue {
 }
 
 /**
-	WordPress's `WP_Query`, which runs the query in its constructor. Its
+	WordPress's `WP_Query`, which runs the query in its constructor or, when
+	that gets no argument, in `query`. Its
 	public properties, which a `pre_get_posts` action or a filter can change,
 	are read through `get_object_vars`.
 **/
 @:native("WP_Query")
-extern class WpQuery {
+extern class WpQuery extends NativeValue {
 	function new(args:NativeAssocArray<QueryArg>);
+
+	/** Runs the query, and gives its posts. */
+	function query(args:NativeAssocArray<QueryArg>):NativeValue;
+}
+
+/** WordPress's database, `$wpdb`. */
+@:native("wpdb")
+extern class WpDatabase extends NativeValue {
+	/** The name of the table of posts, with the site's prefix. */
+	final posts:NativeValue;
 }
 
 /** WordPress's `WP_Post_Type`, only for the `instanceof` check, as for `WpPost`. */
@@ -102,6 +113,9 @@ extern class QueryArg {}
 	meta key; and the sanitized value.
 **/
 typedef MetaWriteFilter = (check:Null<NativeValue>, objectId:NativeValue, metaKey:NativeValue, value:NativeValue) -> Null<NativeValue>;
+
+/** A callback of `posts_where`: the conditions of a query in SQL, and the `WP_Query` that they are for. */
+typedef WhereFilter = (where:NativeValue, query:NativeValue) -> NativeValue;
 
 /** The PHP and WordPress functions the PHP backend calls, as global PHP functions. */
 @:phpGlobal
@@ -151,6 +165,27 @@ extern class Native {
 	/** `get_userdata`: the user, or false. */
 	static function get_userdata(userId:Int):NativeValue;
 
+	/** `cache_users`: reads the users and their meta into the cache, those that it does not have yet. */
+	static function cache_users(userIds:NativeIndexedArray<Int>):Void;
+
+	/** `get_the_author_meta`: one field of a user, as the template tags print it. */
+	static function get_the_author_meta(field:String, userId:Int):NativeValue;
+
+	/** `_prime_post_caches`: reads the posts into the cache, those that it does not have yet, with their terms and meta when asked. */
+	static function _prime_post_caches(ids:NativeIndexedArray<Int>, terms:Bool, meta:Bool):Void;
+
+	/** `get_post_thumbnail_id`: the ID of the featured image, 0 for none, or false. */
+	static function get_post_thumbnail_id(postId:Int):NativeValue;
+
+	/** `get_the_post_thumbnail`: the `<img>` of the featured image, as a theme prints it. */
+	static function get_the_post_thumbnail(postId:Int, size:String):NativeValue;
+
+	/** `wp_get_attachment_image_src`: the URL, the width and the height of an image in this size, or false. */
+	static function wp_get_attachment_image_src(attachmentId:Int, size:String):NativeValue;
+
+	/** PHP's `strip_tags`. */
+	static function strip_tags(text:String):String;
+
 	/** `user_can`: whether the user has the capability; false for a user who does not exist. */
 	static function user_can(userId:Int, capability:String):Bool;
 
@@ -196,7 +231,10 @@ extern class Native {
 	/** `apply_filters` of a text. */
 	static function apply_filters(hook:String, value:String):NativeValue;
 
-	/** Text that the `the_content` filters gave, the same string. What makes it safe to print is `PhpRenderedContent`, not this type. */
+	/** `apply_filters` of a text of a post, with the `WP_Post`. */
+	@:native("apply_filters") static function filterOfPost(hook:String, value:String, post:NativeValue):NativeValue;
+
+	/** Text that the filters of WordPress gave, the same string. What makes it safe to print is `PhpRenderedContent`, not this type. */
 	@:native("strval") static function renderedContent(html:String):RenderedContent;
 
 	/** `did_action`: how often the action has run. */
@@ -222,6 +260,12 @@ extern class Native {
 
 	/** `remove_filter` of the same function value. */
 	static function remove_filter(hook:String, callback:MetaWriteFilter, priority:Int):Bool;
+
+	/** `add_filter` of `posts_where`. */
+	@:native("add_filter") static function addWhereFilter(hook:String, callback:WhereFilter, priority:Int, acceptedArgs:Int):Bool;
+
+	/** `remove_filter` of the same function value. */
+	@:native("remove_filter") static function removeWhereFilter(hook:String, callback:WhereFilter, priority:Int):Bool;
 
 	/** The object's public properties that are set, by name. */
 	static function get_object_vars(object:WpPost):NativeAssocArray<NativeValue>;
@@ -323,6 +367,9 @@ extern class Native {
 	static function is_string(value:NativeValue):Bool;
 	static function is_int(value:NativeValue):Bool;
 	static function is_array(value:NativeValue):Bool;
+
+	/** The text that a filter returns, the same string. */
+	@:native("strval") static function filteredText(value:String):NativeValue;
 
 	/** The string itself; call it only after `is_string`. */
 	static function strval(value:NativeValue):String;

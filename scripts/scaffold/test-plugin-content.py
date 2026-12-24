@@ -390,6 +390,10 @@ final class TaskWrites {
 \t\t\tslug: "",
 \t\t\tlink: "",
 \t\t\tdate: PostDate.none(),
+\t\t\tauthorId: 0,
+\t\t\tparentId: 0,
+\t\t\tmenuOrder: 0,
+\t\t\tmodified: PostDate.none(),
 \t\t\tmeta: {}
 \t\t};
 \t\treturn switch body.act {
@@ -1357,7 +1361,7 @@ REFUSED_WRITES = (
     ),
     (
         "no create_posts of the post type",
-        (WRITES, r'!PhpTypedWrites::typeAllows\(\$postType, "create_posts"\)', "false"),
+        (WRITES, r'!PhpTypedReads::typeAllows\(\$postType, "create_posts"\)', "false"),
         (
             ("subscriber", TASK, {"title": "Mine"}, ""),
             (None, TASK, {"title": "Nobody's"}, ""),
@@ -1367,7 +1371,7 @@ REFUSED_WRITES = (
     ),
     (
         "no publish_posts for a new post",
-        (WRITES, r'!PhpTypedWrites::typeAllows\(\$postType, "publish_posts"\)', "false"),
+        (WRITES, r'!PhpTypedReads::typeAllows\(\$postType, "publish_posts"\)', "false"),
         (
             ("writer", TASK, {"title": "Mine", "status": "publish"}, ""),
             ("writer", TASK, {"title": "Mine", "status": "private"}, ""),
@@ -1376,7 +1380,7 @@ REFUSED_WRITES = (
     ),
     (
         "no edit_published_posts, for one that becomes published, with meta",
-        (WRITES, r'PhpTypedWrites::typeAllows\(\$postType, "edit_published_posts"\)', "true"),
+        (WRITES, r'PhpTypedReads::typeAllows\(\$postType, "edit_published_posts"\)', "true"),
         (
             ("administrator", TASK, {"title": "Half", "status": "publish", "due": "2030-01-01"}, "publish-only"),
             ("administrator", TASK + "/{draft}", {"status": "publish", "due": "2030-01-01"}, "publish-only"),

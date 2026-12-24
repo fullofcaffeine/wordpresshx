@@ -274,9 +274,10 @@ final class PhpTypedWrites {
 			return true;
 		}
 		if (status != Publish && status != Future) {
-			return typeAllows(postType, "edit_posts");
+			return PhpTypedReads.typeAllows(postType, "edit_posts");
 		}
-		return typeCapability(postType, "edit_published_posts") == "" || typeAllows(postType, "edit_published_posts");
+		return PhpTypedReads.typeCapability(postType, "edit_published_posts") == ""
+			|| PhpTypedReads.typeAllows(postType, "edit_published_posts");
 	}
 
 	static function writesMeta(meta:Array<MetaValue>):Bool {
@@ -285,8 +286,8 @@ final class PhpTypedWrites {
 
 	/* Whether the current user may create this post of `postType`, but for its terms. */
 	static function mayCreate(postType:String, status:PostStatus, values:PostValues):Bool {
-		if (!typeAllows(postType, "create_posts")
-			|| (needsPublish(status, status, values.slug) && !typeAllows(postType, "publish_posts"))) {
+		if (!PhpTypedReads.typeAllows(postType, "create_posts")
+			|| (needsPublish(status, status, values.slug) && !PhpTypedReads.typeAllows(postType, "publish_posts"))) {
 			return false;
 		}
 		if (!mayEditNew(postType, status, values.meta)) {
@@ -344,28 +345,10 @@ final class PhpTypedWrites {
 		return checked && !Native.current_user_can("delete_post", postId) ? NotAllowed : null;
 	}
 
-	/* Whether the current user has the capability that the post type names for `act`. */
-	static function typeAllows(postType:String, act:String):Bool {
-		final capability = typeCapability(postType, act);
-		return capability != "" && Native.currentUserCanAll(capability);
-	}
-
-	/* The capability that the post type names for `act`, or `""`. */
-	static function typeCapability(postType:String, act:String):String {
-		final type = Std.downcast(Native.get_post_type_object(postType), WpPostType);
-		return type == null ? "" : capabilityFor(Native.typeFields(type), act);
-	}
-
 	/* Whether the current user has the capability that a taxonomy names for `act` in its `cap`; without one, nobody has. */
 	static function mayAll(properties:NativeAssocArray<NativeValue>, act:String):Bool {
-		final capability = capabilityFor(properties, act);
+		final capability = PhpTypedReads.capabilityFor(properties, act);
 		return capability != "" && Native.currentUserCanAll(capability);
-	}
-
-	/* The capability that a post type or taxonomy names for `act` in its `cap`, or `""`. */
-	static function capabilityFor(properties:NativeAssocArray<NativeValue>, act:String):String {
-		final names = Std.downcast(PhpPosts.field(properties, "cap"), WpCapabilities);
-		return names == null ? "" : PhpPosts.text(PhpPosts.field(Native.capabilityFields(names), act));
 	}
 
 	/*
