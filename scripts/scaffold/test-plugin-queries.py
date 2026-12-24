@@ -46,6 +46,13 @@ post it finds, so each post's meta and terms cost no query of their own.
 And it counts those of the same list with and without its total:
 `Posts.list` must not run the query that counts the matching posts.
 
+The parts of `with` (the author, the rendered excerpt and the featured image)
+are compared with core's REST answer for the same post, and with the `<img>`
+that WordPress's get_the_post_thumbnail gives, which the block
+`task-board/cards` must print whole, with its srcset. Their queries are
+counted for two posts and for six. The route `/tree` is the page tree of the
+CLI's README, read two pages at a time.
+
 Last, it checks text that WordPress stores as HTML. Through core's REST API,
 an editor creates the topic "Fish & Chips", and an author and the editor each
 publish a task with an apostrophe and "&" in its title and that topic.
@@ -66,6 +73,7 @@ from __future__ import annotations
 import base64
 import html.parser
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -90,13 +98,14 @@ NAMESPACE = "/task-board/v1"
 SITE_SOURCE = """package task.board;
 
 import task.board.editor.RecentEditor;
+import task.board.markup.CardList;
 import task.board.markup.RecentTasks;
 import wordpresshx.WordPress;
 
 /** A task board whose routes and block read its tasks, their meta and their topics. */
 final class Site {
 \tpublic static final definition = WordPress.plugin({
-\t\tpostTypes: [PostTypes.of(Task, {plural: "Tasks", supports: [Title, Editor, Author, PageAttributes]})],
+\t\tpostTypes: [PostTypes.of(Task, {plural: "Tasks", supports: [Title, Editor, Author, Excerpt, Thumbnail, PageAttributes]})],
 \t\ttaxonomies: [
 \t\t\tTaxonomies.of(Topic, {postTypes: [Task, Post], hierarchical: true}),
 \t\t\tTaxonomies.of(Label, {postTypes: [Task]})
@@ -108,7 +117,11 @@ final class Site {
 \t\t\tRest.get("/posts", Public, Board.posts),
 \t\t\tRest.get("/posts/{id}/topics", Public, Board.postTopics),
 \t\t\tRest.get("/pages", Public, Board.pages),
-\t\t\tRest.get("/pages/{id}", Public, Board.page)
+\t\t\tRest.get("/pages/{id}", Public, Board.page),
+\t\t\tRest.get("/cards", Public, Cards.cards),
+\t\t\tRest.get("/by", Public, Cards.by),
+\t\t\tRest.get("/below", Public, Cards.below),
+\t\t\tRest.get("/tree", Public, PageTree.rows)
 \t\t],
 \t\tblocks: [
 \t\t\tBlocks.dynamicBlock(Recent, {
@@ -117,6 +130,14 @@ final class Site {
 \t\t\t\tedit: RecentEditor.edit,
 \t\t\t\tload: Board.recent,
 \t\t\t\trender: RecentTasks.render
+\t\t\t}),
+\t\t\tBlocks.dynamicBlock(CardBlock, {
+\t\t\t\tname: "task-board/cards",
+\t\t\t\ttitle: "Task cards",
+\t\t\t\tcategory: Widgets,
+\t\t\t\tedit: RecentEditor.cards,
+\t\t\t\tload: Cards.shown,
+\t\t\t\trender: CardList.render
 \t\t\t})
 \t\t]
 \t});
@@ -147,6 +168,10 @@ final class RecentEditor {
 \tpublic static function edit(props:EditProps<Recent>):BrowserNode {
 \t\treturn <p {...BlockProps.edit({})}>Recent tasks: {props.attributes.topic}</p>;
 \t}
+
+\tpublic static function cards(props:EditProps<CardBlock>):BrowserNode {
+\t\treturn <p {...BlockProps.edit({})}>Task cards: {props.attributes.count}</p>;
+\t}
 }
 """
 
@@ -157,6 +182,181 @@ RECENT_TASKS_SOURCE = """package task.board.markup;
 final class RecentTasks {
 \tpublic static function render(block:Recent, tasks:Array<TaskLine>):ServerMarkup {
 \t\treturn <ul class="task-board-recent"><for {task in tasks}><li data-title={task.title} title={task.topics}>{task.title} <small>{task.topics}</small></li></for></ul>;
+\t}
+}
+"""
+
+CARD_BLOCK_SOURCE = """package task.board;
+
+/** The attributes of the block task-board/cards: how many tasks it shows. */
+@:structInit final class CardBlock {
+\tpublic final count = 10;
+}
+"""
+
+CARD_LINE_SOURCE = """package task.board;
+
+import wordpresshx.api.RenderedContent;
+
+/** One task of the block task-board/cards. */
+typedef CardLine = {
+\tfinal title:String;
+\tfinal author:String;
+\tfinal excerpt:RenderedContent;
+\tfinal hasImage:Bool;
+\tfinal image:RenderedContent;
+}
+"""
+
+CARD_LIST_SOURCE = """package task.board.markup;
+
+/** The front end of the block task-board/cards. */
+final class CardList {
+\tpublic static function render(block:CardBlock, cards:Array<CardLine>):ServerMarkup {
+\t\treturn <div class="task-board-cards"><for {card in cards}><section><h3>{card.title}</h3><p>{card.author}</p><div>{card.excerpt}</div><if {card.hasImage}><div>{card.image}</div></if></section></for></div>;
+\t}
+}
+"""
+
+# A read with every part, for a route and for a block, and the lists by an author.
+CARDS_SOURCE = """package task.board;
+
+import wordpresshx.api.PostDate;
+import wordpresshx.api.PostOf;
+import wordpresshx.api.Posts;
+import wordpresshx.api.WithAuthor;
+import wordpresshx.api.WithFeaturedImage;
+import wordpresshx.api.WithRenderedExcerpt;
+
+typedef CardQuery = {
+\t@:default(10) final per_page:Int;
+\t@:default(1) final page:Int;
+}
+
+typedef CardView = {
+\tfinal title:String;
+\tfinal authorId:Int;
+\tfinal author:String;
+\tfinal excerpt:String;
+\tfinal imageId:Int;
+\tfinal image:String;
+\tfinal alt:String;
+\tfinal size:String;
+\tfinal parentId:Int;
+\tfinal menuOrder:Int;
+\tfinal modified:PostDate;
+}
+
+typedef CardViews = {
+\tfinal cards:Array<CardView>;
+}
+
+typedef IdQuery = {
+\tfinal id:Int;
+}
+
+typedef Titles = {
+\tfinal titles:Array<String>;
+}
+
+final class Cards {
+\tpublic static function cards(query:CardQuery):CardViews {
+\t\tfinal found = Posts.list(Task, {
+\t\t\tperPage: query.per_page,
+\t\t\tpage: query.page,
+\t\t\twith: [Author, RenderedExcerpt, FeaturedImage(Medium)]
+\t\t});
+\t\treturn {cards: [for (task in found) view(task)]};
+\t}
+
+\tpublic static function by(query:IdQuery):Titles {
+\t\treturn {titles: [for (task in Posts.list(Task, {author: query.id})) task.title]};
+\t}
+
+\tpublic static function below(query:IdQuery):Titles {
+\t\treturn {titles: [for (page in Posts.list(Page, {parent: query.id})) page.title]};
+\t}
+
+\t/** The loader of the block task-board/cards. */
+\tpublic static function shown(block:CardBlock):Array<CardLine> {
+\t\treturn [
+\t\t\tfor (task in Posts.list(Task, {perPage: block.count, with: [Author, RenderedExcerpt, FeaturedImage(Medium)]}))
+\t\t\t\t{
+\t\t\t\t\ttitle: task.title,
+\t\t\t\t\tauthor: byline(task),
+\t\t\t\t\texcerpt: task.renderedExcerpt ?? Posts.noContent(),
+\t\t\t\t\thasImage: task.featuredImage != null,
+\t\t\t\t\timage: task.featuredImage?.html ?? Posts.noContent()
+\t\t\t\t}
+\t\t];
+\t}
+
+\tstatic function byline(task:PostOf<Task> & WithAuthor):String {
+\t\treturn task.author == null ? "nobody" : task.author.name;
+\t}
+
+\tstatic function view(task:PostOf<Task> & WithAuthor & WithRenderedExcerpt & WithFeaturedImage):CardView {
+\t\tfinal image = task.featuredImage;
+\t\treturn {
+\t\t\ttitle: task.title,
+\t\t\tauthorId: task.authorId,
+\t\t\tauthor: byline(task),
+\t\t\texcerpt: task.renderedExcerpt == null ? "none" : Std.string(task.renderedExcerpt),
+\t\t\timageId: image == null ? 0 : image.id,
+\t\t\timage: image == null ? "none" : image.url,
+\t\t\talt: image == null ? "" : image.alt,
+\t\t\tsize: image == null ? "" : image.width + "x" + image.height,
+\t\t\tparentId: task.parentId,
+\t\t\tmenuOrder: task.menuOrder,
+\t\t\tmodified: task.modified
+\t\t};
+\t}
+}
+"""
+
+# The page tree of packages/cli/README.md, which reads 100 pages at a time.
+PAGE_TREE_SOURCE = """package task.board;
+
+import wordpresshx.api.Post;
+import wordpresshx.api.Posts;
+
+typedef PageRow = {
+\tfinal title:String;
+\tfinal link:String;
+\tfinal level:Int;
+}
+
+final class PageTree {
+\t/** Every published page below its parent. A page whose parent is not published is at the top. */
+\tpublic static function rows():Array<PageRow> {
+\t\tfinal pages:Array<Post> = [];
+\t\tvar read = 0;
+\t\tvar last = 1;
+\t\twhile (read < last) {
+\t\t\tread++;
+\t\t\tfinal found = Posts.listWithTotal(Page, {orderBy: MenuOrder, order: Asc, perPage: 2, page: read});
+\t\t\tlast = found.pages;
+\t\t\tfor (page in found.posts) {
+\t\t\t\tpages.push(page);
+\t\t\t}
+\t\t}
+\t\tfinal listed = [for (page in pages) page.id => true];
+\t\tfinal children:Map<Int, Array<Post>> = [];
+\t\tfor (page in pages) {
+\t\t\tfinal parent = listed.exists(page.parentId) ? page.parentId : 0;
+\t\t\tfinal siblings = children[parent] ?? [];
+\t\t\tsiblings.push(page);
+\t\t\tchildren[parent] = siblings;
+\t\t}
+\t\tfinal rows:Array<PageRow> = [];
+\t\tfunction add(parent:Int, level:Int):Void {
+\t\t\tfor (page in children[parent] ?? []) {
+\t\t\t\trows.push({title: page.title, link: page.link, level: level});
+\t\t\t\tadd(page.id, level + 1);
+\t\t\t}
+\t\t}
+\t\tadd(0, 0);
+\t\treturn rows;
 \t}
 }
 """
@@ -412,6 +612,8 @@ LIST_CASES: list[tuple[str, str, dict[str, str], list[str], int, int]] = [
     ("title", "visitor", {"order_by": "title", "order": "ASC"}, ["Alpha", "beta", "Delta", "Epsilon", "Gamma", "Lambda secret"], 6, 1),
     # Menu orders 0, 0, 1, 2, 2, 3; the lower id first within each.
     ("menu order", "visitor", {"order_by": "menu_order", "order": "ASC"}, ["Epsilon", "Lambda secret", "beta", "Gamma", "Delta", "Alpha"], 6, 1),
+    # Alpha, the oldest, was saved again after all the others.
+    ("modified", "visitor", {"order_by": "modified"}, ["Alpha", "Lambda secret", "Epsilon", "Delta", "Gamma", "beta"], 6, 1),
     ("page 2", "visitor", {"per_page": "2", "page": "2"}, ["Delta", "Gamma"], 6, 3),
     # Past the last page: no posts, and the total of all of them.
     ("page 4", "visitor", {"per_page": "2", "page": "4"}, [], 6, 3),
@@ -459,7 +661,7 @@ NATIVE_DIFFERS: dict[tuple[str, str], dict[str, object]] = {("draft", "visitor")
 POST_CASES: list[tuple[str, dict[str, str], list[str], int, int]] = [
     ("posts kitchen", {"type": "post", "topic": "kitchen-bath"}, ["News post"], 1, 1),
     ("posts", {"type": "post"}, ["Other post", "News post"], 2, 1),
-    ("pages", {"type": "page"}, ["About page"], 1, 1),
+    ("pages", {"type": "page"}, ["Orphan page", "Team page", "History page", "About page"], 4, 1),
 ]
 
 
@@ -499,6 +701,11 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
         ("TaskLine", TASK_LINE_SOURCE),
         ("editor/RecentEditor", RECENT_EDITOR_SOURCE),
         ("markup/RecentTasks", RECENT_TASKS_SOURCE),
+        ("CardBlock", CARD_BLOCK_SOURCE),
+        ("CardLine", CARD_LINE_SOURCE),
+        ("Cards", CARDS_SOURCE),
+        ("PageTree", PAGE_TREE_SOURCE),
+        ("markup/CardList", CARD_LIST_SOURCE),
     ):
         (source_root / f"{name}.hx").write_text(source, encoding="utf-8")
     result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
@@ -595,10 +802,10 @@ def check_lists(site, rest: Rest) -> int:
 
 def check_reads(site, rest: Rest, seed: dict[str, object]) -> int:
     ids, terms, home = seed["ids"], seed["terms"], seed["home"]
-    kitchen = {"id": terms["kitchen"], "name": "Kitchen &amp; bath", "slug": "kitchen-bath", "parent": 0}
-    sink = {"id": terms["sink"], "name": "Sink", "slug": "sink", "parent": terms["kitchen"]}
-    garden = {"id": terms["garden"], "name": "Garden", "slug": "garden", "parent": 0}
-    urgent = {"id": terms["urgent"], "name": "Urgent", "slug": "urgent", "parent": 0}
+    kitchen = {"id": terms["kitchen"], "name": "Kitchen &amp; bath", "slug": "kitchen-bath", "parentId": 0}
+    sink = {"id": terms["sink"], "name": "Sink", "slug": "sink", "parentId": terms["kitchen"]}
+    garden = {"id": terms["garden"], "name": "Garden", "slug": "garden", "parentId": 0}
+    urgent = {"id": terms["urgent"], "name": "Urgent", "slug": "urgent", "parentId": 0}
     link = lambda slug: f"{home}/task/{slug}/"  # noqa: E731
     draft_link = lambda title: f"{home}/?post_type=task_board_task&p={ids[title]}"  # noqa: E731
     # The site is in America/Chicago, six hours behind UTC in January: 10:00 there is 16:00 UTC.
@@ -689,6 +896,10 @@ def check_reads(site, rest: Rest, seed: dict[str, object]) -> int:
             "slug": "about-page",
             "link": f"{seed['home']}/about-page/",
             "date": "2026-01-12T16:00:00Z",
+            "authorId": rest.users["wordpresshx_admin"]["id"],
+            "parentId": 0,
+            "menuOrder": 0,
+            "modified": "2026-01-12T16:00:00Z",
         },
         f"/pages/About page: {status} {answer!r}",
     )
@@ -723,6 +934,99 @@ def check_query_counts(rest: Rest) -> dict[str, int]:
     return counts
 
 
+# What seed gives the published tasks, newest first: (title, author, excerpt, image). A password that nobody gave hides the
+# excerpt; "nobody" is no author, or a user who is gone; WordPress takes an excerpt from the content of a task without one.
+# The image of beta is a PDF.
+CARDS = [
+    ("Lambda secret", "wordpresshx_admin", "none", ""),
+    ("Epsilon", "nobody", "<p>The text of Epsilon.</p>\n", ""),
+    ("Delta", "nobody", "<p>The text of Delta.</p>\n", ""),
+    ("Gamma", "The other", "<p>The text of Gamma.</p>\n", "jam"),
+    ("beta", "The author", "<p>The text of beta.</p>\n", ""),
+    ("Alpha", "wordpresshx_admin", "<p>Own <b>words</b></p>\n", "jam"),
+]
+
+
+def check_parts(site, rest: Rest, seed: dict[str, object]) -> dict[str, int]:
+    """The author, the excerpt and the image of `with`, in a route and in a block, and what they cost."""
+    ids, image = seed["ids"], seed["image"]
+    uploads = f"{seed['home']}/wp-content/uploads/2026/01"
+    status, answer, headers = rest.get("/cards", "visitor")
+    require(status == 200, f"/cards: {status} {answer!r}")
+    seen = [(card["title"], card["author"], card["excerpt"], card["image"], card["alt"], card["size"]) for card in answer["cards"]]
+    expected = [
+        (title, author, excerpt, *((f"{uploads}/jam-300x200.jpg", "A jar of jam", "300x200") if shown else ("none", "", "")))
+        for title, author, excerpt, shown in CARDS
+    ]
+    require(seen == expected, f"/cards:\n  actual:   {seen!r}\n  expected: {expected!r}")
+    # The same through core's own REST API. It hides a protected excerpt as "", and names the file that is no image.
+    for card in answer["cards"]:
+        status, core, _headers = rest.core(f"/wp/v2/task_board_task/{ids[card['title']]}", "visitor")
+        require(status == 200, f"core REST of {card['title']}: {status} {core!r}")
+        want = {
+            "authorId": core["author"],
+            "menuOrder": core["menu_order"],
+            "modified": core["modified_gmt"] + "Z",
+            "excerpt": "none" if core["excerpt"]["protected"] else core["excerpt"]["rendered"],
+            "imageId": 0 if card["title"] == "beta" else core["featured_media"],
+            "parentId": 0,
+        }
+        require({key: card[key] for key in want} == want, f"{card['title']}: core REST gives {want!r}, the typed read {card!r}")
+    require([card["imageId"] for card in answer["cards"] if card["title"] == "Alpha"] == [image], f"the image of Alpha: {answer!r}")
+    # The password hides the excerpt from an administrator too, who may edit the post: it was not given.
+    status, hidden, _headers = rest.get("/cards", "wordpresshx_admin", {"per_page": "1"})
+    require(status == 200 and hidden["cards"][0]["excerpt"] == "none", f"the protected excerpt for an administrator: {status} {hidden!r}")
+
+    # Two tasks (Delta and Gamma: a user who is gone, one who is not, a text to render, an image), and all six.
+    two = rest.get("/cards", "visitor", {"per_page": "2", "page": "2"})
+    require([card["title"] for card in two[1]["cards"]] == ["Delta", "Gamma"], f"two cards: {two[1]!r}")
+    counts = {"two cards": int(two[2]["X-WordPressHx-Queries"]), "six cards": int(headers["X-WordPressHx-Queries"])}
+    require(counts["two cards"] == counts["six cards"], f"the parts of six posts ran more queries than those of two: {counts!r}")
+
+    # The tasks of one author, and the pages below one page. No user has the ID 0, although Epsilon has no author. WP_Query would
+    # read the author 0 as everybody, and a negative one as everybody but that author. For it, the parent -7 is the parent 7.
+    author, other, editor = (rest.users[f"wordpresshx_{name}"]["id"] for name in ("author", "other", "editor"))
+    for route, post_id, titles in (
+        ("/by", author, ["beta"]),
+        ("/by", other, ["Gamma"]),
+        ("/by", editor, []),
+        ("/by", 0, []),
+        ("/by", -author, []),
+        ("/below", ids["About page"], ["Team page", "History page"]),
+        ("/below", 0, ["About page"]),
+        ("/below", -ids["About page"], []),
+    ):
+        status, answer, _headers = rest.get(route, "visitor", {"id": str(post_id)})
+        require((status, answer) == (200, {"titles": titles}), f"{route} {post_id}: {status} {answer!r}")
+
+    # The page tree: Orphan's parent is a draft, so Orphan is at the top.
+    status, answer, _headers = rest.get("/tree", "visitor")
+    tree = [(row["title"], row["level"]) for row in answer] if status == 200 else answer
+    require(tree == [("About page", 0), ("History page", 1), ("Team page", 1), ("Orphan page", 0)], f"/tree: {status} {tree!r}")
+
+    # The block prints the <img> of WordPress as it is. wp_kses_post would take its srcset, and a phone would load the large file.
+    rendered = probe(site, "cards")
+    images = re.findall(r"<img [^>]*>", rendered["html"])
+    require(len(images) == 2, f"the block shows {len(images)} images: {rendered['html']!r}")
+
+    def settled(tag: str) -> str:
+        """Without what WordPress decides from the number of images before this one."""
+        return re.sub(r' (?:loading|fetchpriority)="[a-z]+"|(?<=sizes=")auto, ', "", tag)
+
+    for tag in images:
+        require(settled(tag) == settled(rendered["image"]), f"the block's image:\n  actual:   {tag}\n  expected: {rendered['image']}")
+        srcset = re.search(r'srcset="([^"]*)"', tag)
+        files = sorted(srcset.group(1).split(", ")) if srcset else []
+        require(
+            files == [f"{uploads}/jam-1024x683.jpg 1024w", f"{uploads}/jam-300x200.jpg 300w", f"{uploads}/jam.jpg 1600w"],
+            f"the files of the block's image: {tag}",
+        )
+        require('decoding="async"' in tag and '(max-width: 300px) 100vw, 300px"' in tag, f"the attributes of the block's image: {tag}")
+    require("<div><p>Own <b>words</b></p>\n</div>" in rendered["html"], f"the block's excerpts: {rendered['html']!r}")
+    require("text of Lambda" not in rendered["html"], f"the block shows a protected text: {rendered['html']!r}")
+    return counts
+
+
 class ShownItems(html.parser.HTMLParser):
     """The text and the attributes of each `<li>`, as a browser reads them: character references decoded."""
 
@@ -749,10 +1053,10 @@ def check_stored_text(site, rest: Rest) -> int:
     # writes the bare & as &amp;.
     status, topic, _headers = rest.core("/wp/v2/task_board_topic", "wordpresshx_editor", body={"name": "Fish & Chips"})
     require(status == 201, f"the editor's topic: {status} {topic!r}")
-    stored_topic = {"id": topic["id"], "name": "Fish &amp; Chips", "slug": "fish-chips", "parent": 0}
+    stored_topic = {"id": topic["id"], "name": "Fish &amp; Chips", "slug": "fish-chips", "parentId": 0}
     status, core_topic, _headers = rest.core(f"/wp/v2/task_board_topic/{topic['id']}", "visitor")
     require(
-        status == 200 and {key: core_topic[key] for key in stored_topic} == stored_topic,
+        status == 200 and {key: core_topic["parent" if key == "parentId" else key] for key in stored_topic} == stored_topic,
         f"core REST gives the topic {status} {core_topic!r}, expected {stored_topic!r}",
     )
     # (user, typed title, stored title, core REST's rendered title). The author may not post
@@ -829,6 +1133,7 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     lists = check_lists(site, rest)
     reads = check_reads(site, rest, seed)
     counts = check_query_counts(rest)
+    counts.update(check_parts(site, rest, seed))
     stored_text = check_stored_text(site, rest)
     return {"wordpress": "7.0", "lists": lists, "reads": reads, "listQueries": counts, "storedText": stored_text}
 

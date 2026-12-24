@@ -197,6 +197,22 @@
               {
                 "name": "date",
                 "type": "String"
+              },
+              {
+                "name": "authorId",
+                "type": "Int"
+              },
+              {
+                "name": "parentId",
+                "type": "Int"
+              },
+              {
+                "name": "menuOrder",
+                "type": "Int"
+              },
+              {
+                "name": "modified",
+                "type": "String"
               }
             ]
           },

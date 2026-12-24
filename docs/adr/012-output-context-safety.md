@@ -971,3 +971,27 @@ Evidence: `packages/cli/scripts/test-project-api.py` runs every URL of the hand-
 the generated `checked_url()`. `scripts/scaffold/plugin-content-reads.py` shows 14 links in
 WordPress 7.0, with their reports, and takes the check out of a copy, where `//other.test/x` then reaches the page.
 `packages/hxx/scripts/test-server.sh` refuses a `String` as a link in markup.
+
+## Amendment 2026-12-23: a post's featured image prints as WordPress made it
+
+`with: [FeaturedImage(size)]` of a read gives the `<img>` of a post's featured image as a `RenderedContent`.
+`wp_kses_post` would keep that `<img>`, but remove `srcset`, `sizes`, `decoding` and `fetchpriority`. A
+phone would then load the large file, which a theme's `the_post_thumbnail()` avoids.
+
+**The proof is the one of rendered content.** `PhpPostImages` puts the text that WordPress's `get_the_post_thumbnail()`
+gives into the list of `PhpRenderedContent`, so `rendered_content()` prints exactly this text as it is, in this request, outside
+the admin and the REST API. Every other text is filtered as before.
+
+**Why it is safe to print.** WordPress builds the tag itself and escapes each attribute: the URL, the alternative text and the
+classes. What a filter of an installed plugin adds, the theme prints too. Unlike a post's content, the text holds nothing that a user
+wrote as HTML. So the list takes it for each post type, also one without pages of its own.
+
+**The baseline** was a list of allowed attributes for one `<img>` in `wp_kses`. It would be a second rule beside the proof, and
+must follow each attribute that a new WordPress adds.
+
+**The rendered excerpt is not in the list.** `with: [RenderedExcerpt]` gives a `RenderedContent` that `wp_kses_post`
+always filters. An excerpt is a paragraph of text, from which the filter takes nothing that a reader misses.
+
+Evidence: `scripts/scaffold/test-plugin-queries.py` compares the `<img>` of a block with WordPress's own in WordPress 7.0,
+with the files of its `srcset`. `packages/cli/scripts/test-wordpress-api.py` checks that the list has the image and neither a
+changed image nor the excerpt.

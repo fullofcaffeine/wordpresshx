@@ -254,6 +254,10 @@ final class TypedWriteMacros {
 				}
 			case TType(_.get() => {module: "wordpresshx.api.Post", name: "Post"}, []): CorePost;
 			case TType(_, _): recordOf(Context.follow(type, true));
+			// `PostOf<Task> & WithAuthor`: the post among the records that it joins.
+			case TAnonymous(_.get() => {status: AExtend(_.get() => bases)}):
+				final post = Lambda.find(bases, base -> recordOf(base) != null);
+				post == null ? null : recordOf(post);
 			case TLazy(resolve): recordOf(resolve());
 			case TMono(_.get() => bound) if (bound != null): recordOf(bound);
 			case _: null;

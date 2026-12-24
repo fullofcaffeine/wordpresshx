@@ -233,20 +233,24 @@ function recipe_cards_rest_post( WP_REST_Request $request ) {
 }
 
 /**
- * The fields a route answers for one post: its id, type, status, stored title and slug, its URL and its date in UTC, empty for a draft that has none yet.
+ * The fields a route answers for one post: its id, type, status, stored title and slug, its URL, its date in UTC, empty for a draft that has none yet, its author, parent and menu order, and its last change in UTC.
  *
  * @param WP_Post $post The post.
  * @return array<string, int|string>
  */
 function recipe_cards_post_data( WP_Post $post ): array {
 	return array(
-		'id'      => $post->ID,
-		'type'    => $post->post_type,
-		'status'  => $post->post_status,
-		'title'   => $post->post_title,
-		'slug'    => $post->post_name,
-		'link'    => (string) get_permalink( $post ),
-		'date'    => '0000-00-00 00:00:00' === $post->post_date_gmt ? '' : str_replace( ' ', 'T', $post->post_date_gmt ) . 'Z',
+		'id'        => $post->ID,
+		'type'      => $post->post_type,
+		'status'    => $post->post_status,
+		'title'     => $post->post_title,
+		'slug'      => $post->post_name,
+		'link'      => (string) get_permalink( $post ),
+		'date'      => '0000-00-00 00:00:00' === $post->post_date_gmt ? '' : str_replace( ' ', 'T', $post->post_date_gmt ) . 'Z',
+		'authorId'  => (int) $post->post_author,
+		'parentId'  => $post->post_parent,
+		'menuOrder' => $post->menu_order,
+		'modified'  => get_gmt_from_date( $post->post_modified, 'Y-m-d\TH:i:s\Z' ),
 	);
 }
 
