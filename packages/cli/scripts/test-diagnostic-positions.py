@@ -1071,7 +1071,7 @@ class Checks:
             expected_remediations=[read_id_form],
         )
         read_ids_form = (
-            "This list of IDs can be null. Test it first, such as `if (id == null) return [];`, or say what to use then: "
+            "This list of IDs can be null. Test it first, such as `if (ids == null) return [];`, or say what to use then: "
             "`exclude: ids ?? []` leaves no post out, and `ids: ids ?? []` finds none."
         )
         self.case(
