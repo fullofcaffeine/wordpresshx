@@ -1341,6 +1341,18 @@ enum RestCapabilityRefusal {
 	PrimitiveWithoutObject(primitive:String);
 }
 
+/** Why a name given to `Capability.custom` is not one of a site's own capabilities; each has the capability to write instead. */
+enum CustomCapabilityMistake {
+	/** The name of a role that WordPress 7.0 creates. */
+	RoleName(instead:String);
+
+	/** A user level, `level_0` to `level_10`, which WordPress 3.0 deprecated. */
+	UserLevel(instead:String);
+
+	/** One letter more, less or other than the core capability `core`, or two letters of it swapped. */
+	Misspelt(core:String);
+}
+
 /** WordPress REST route rules. */
 final class RestRules {
 	static final NAMESPACE = ~/^[a-z0-9]+(?:-[a-z0-9]+)*\/v[0-9]+$/;
@@ -1443,6 +1455,100 @@ final class RestRules {
 		"delete_app_passwords" => "edit_users",
 		"delete_app_password" => "edit_users"
 	];
+
+	/**
+		The capabilities of WordPress 7.0 that need no object and that
+		`Capability.custom` may name by mistake with a letter wrong. The
+		names of one word are apart, because other words are one letter away,
+		and the `_blocks` names, which are other names of the `_posts` ones,
+		are not listed.
+	**/
+	static final CORE_CAPABILITIES:Array<String> = [
+		"activate_plugins",
+		"add_users",
+		"assign_categories",
+		"assign_post_tags",
+		"create_sites",
+		"create_users",
+		"deactivate_plugins",
+		"delete_categories",
+		"delete_others_pages",
+		"delete_others_posts",
+		"delete_pages",
+		"delete_plugins",
+		"delete_post_tags",
+		"delete_posts",
+		"delete_private_pages",
+		"delete_private_posts",
+		"delete_published_pages",
+		"delete_published_posts",
+		"delete_site",
+		"delete_sites",
+		"delete_themes",
+		"delete_users",
+		"edit_categories",
+		"edit_css",
+		"edit_dashboard",
+		"edit_files",
+		"edit_others_pages",
+		"edit_others_posts",
+		"edit_pages",
+		"edit_plugins",
+		"edit_post_tags",
+		"edit_posts",
+		"edit_private_pages",
+		"edit_private_posts",
+		"edit_published_pages",
+		"edit_published_posts",
+		"edit_theme_options",
+		"edit_themes",
+		"edit_users",
+		"erase_others_personal_data",
+		"export_others_personal_data",
+		"install_languages",
+		"install_plugins",
+		"install_themes",
+		"list_users",
+		"manage_categories",
+		"manage_links",
+		"manage_network",
+		"manage_network_options",
+		"manage_network_plugins",
+		"manage_network_themes",
+		"manage_network_users",
+		"manage_options",
+		"manage_post_tags",
+		"manage_privacy_options",
+		"manage_sites",
+		"moderate_comments",
+		"promote_users",
+		"publish_pages",
+		"publish_posts",
+		"read_private_pages",
+		"read_private_posts",
+		"remove_users",
+		"resume_plugins",
+		"resume_themes",
+		"setup_network",
+		"switch_themes",
+		"unfiltered_html",
+		"unfiltered_upload",
+		"update_core",
+		"update_https",
+		"update_languages",
+		"update_php",
+		"update_plugins",
+		"update_themes",
+		"upgrade_network",
+		"upload_files",
+		"upload_plugins",
+		"upload_themes",
+		"view_site_health_checks"
+	];
+
+	static final CORE_CAPABILITIES_OF_ONE_WORD:Array<String> = ["customize", "export", "import", "read"];
+
+	static final USER_LEVEL = ~/^level_(?:10|[0-9])$/;
 
 	/** A plugin namespace: lowercase words joined by hyphens, a `/`, and a version such as `v1`, as in `todo/v1`. */
 	public static function validNamespace(namespace:String):Bool {
@@ -1593,6 +1699,62 @@ final class RestRules {
 		}
 		final primitive = PRIMITIVE_CAPABILITIES.get(name);
 		return primitive == null ? null : PrimitiveWithoutObject(primitive);
+	}
+
+	/** Whether `name` is a capability of WordPress 7.0 that needs no object. */
+	public static function coreCapability(name:String):Bool {
+		return CORE_CAPABILITIES.indexOf(name) >= 0 || CORE_CAPABILITIES_OF_ONE_WORD.indexOf(name) >= 0;
+	}
+
+	/**
+		Why `name`, which `Capability.custom` gives, is probably not the
+		capability that its author means, or null. The coding standards know
+		only the capabilities of WordPress itself, so wphx tells them which
+		other names a plugin declares; this keeps a misspelt core name out of
+		them. A name that `capabilityRefusal` refuses has its own errors.
+	**/
+	public static function customCapabilityMistake(name:String):Null<CustomCapabilityMistake> {
+		switch name {
+			case "super_admin":
+				return RoleName("manage_network");
+			case "administrator":
+				return RoleName("manage_options");
+			case "editor":
+				return RoleName("edit_others_posts");
+			case "author":
+				return RoleName("publish_posts");
+			case "contributor":
+				return RoleName("edit_posts");
+			case "subscriber":
+				return RoleName("read");
+			case _:
+		}
+		if (PluginPlanRules.whole(USER_LEVEL, name)) {
+			return UserLevel("manage_options");
+		}
+		if (coreCapability(name) || capabilityRefusal(name) != null) {
+			return null;
+		}
+		for (core in CORE_CAPABILITIES) {
+			if (oneEditApart(name, core)) {
+				return Misspelt(core);
+			}
+		}
+		return null;
+	}
+
+	/** Whether one letter added, removed or changed, or two neighbours swapped, makes `left` into the different text `right`. */
+	static function oneEditApart(left:String, right:String):Bool {
+		var start = 0;
+		while (start < left.length && start < right.length && left.charAt(start) == right.charAt(start)) {
+			start++;
+		}
+		final leftRest = left.substr(start);
+		final rightRest = right.substr(start);
+		return leftRest.substr(1) == rightRest.substr(1)
+			|| leftRest.substr(1) == rightRest
+			|| leftRest == rightRest.substr(1)
+			|| (leftRest.length > 1 && leftRest.charAt(1) + leftRest.charAt(0) + leftRest.substr(2) == rightRest);
 	}
 
 	/** `capabilityRefusal` in words that follow "is refused: ", or null. */

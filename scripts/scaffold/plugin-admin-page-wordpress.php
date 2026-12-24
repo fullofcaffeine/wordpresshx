@@ -6,7 +6,8 @@ declare(strict_types=1);
 // container:
 //
 //   setup       create an editor, an author and a reviewer, and the tasks
-//               and other posts below; print their IDs
+//               and other posts below, and give the editor and the
+//               administrator the plugin's own capabilities; print the IDs
 //   task <id>   print the task's stored due date and notify value
 //   reset <id>  give the task the due date 2026-01-01 and no notify value
 
@@ -49,6 +50,11 @@ if ('setup' === $command) {
         'role' => 'contributor',
     )));
     get_user_by('id', $users['reviewer'])->add_cap('edit_others_posts');
+    // What the plugin asks for with Capability.custom. No role has these until something grants them.
+    foreach (array('view_totals', 'count_tasks', 'read_reminders', 'estimate_tasks') as $capability) {
+        get_user_by('id', $users['editor'])->add_cap($capability);
+    }
+    get_user_by('id', 1)->add_cap('clear_dates');
     // A title with markup, as an administrator with unfiltered_html can store it.
     kses_remove_filters();
     $tasks = array();

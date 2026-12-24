@@ -1820,6 +1820,30 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "permission check does not pass, so the check always fails. Fix: Change the permission to `UserCan` with a "
         "capability that needs no object, such as `UserCan(EditPosts)`.",
     ),
+    # A name that an author did not mean as a capability of the site: each is an error in every place that takes one.
+    "RouteCapabilityMisspelt": (
+        8,
+        'Capability.custom("manage_option")',
+        "WPHX7241: `Capability.custom` names `manage_option`, which is WordPress's own `manage_options` with a typing "
+        "mistake. Fix: Write `ManageOptions`.",
+    ),
+    "RouteCapabilityRole": (
+        8,
+        'Capability.custom("editor")',
+        "WPHX7241: `Capability.custom` names `editor`, which is a role, not a capability. Fix: Write `EditOthersPosts`.",
+    ),
+    "NoticeCapabilityMisspelt": (
+        9,
+        'Capability.custom("isntall_plugins")',
+        "WPHX7241: `Capability.custom` names `isntall_plugins`, which is WordPress's own `install_plugins` with a typing "
+        'mistake. Fix: Write `Capability.custom("install_plugins")`.',
+    ),
+    "ContentAuthMisspelt": (
+        8,
+        'Capability.custom("edit_theme_optoins")',
+        "WPHX7241: `Capability.custom` names `edit_theme_optoins`, which is WordPress's own `edit_theme_options` with a "
+        "typing mistake. Fix: Write `EditThemeOptions`.",
+    ),
     "RouteMissingHandler": (
         7,
         'Rest.get("/todos/{id}", Public)',

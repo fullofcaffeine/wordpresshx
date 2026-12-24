@@ -1002,7 +1002,13 @@ enum abstract Capability(String) to String {
 		checks. It refuses `exist`, which every user has, `do_not_allow`,
 		which nobody has, and the meta capabilities that WordPress 7.0 checks
 		for one object, such as `edit_post`, whose ID a route's permission
-		check does not pass.
+		check does not pass; a role, such as `editor`; and a name one letter
+		away from a WordPress capability, such as `manage_option`.
+
+		Until a role or a user is given the capability, nobody has it, not
+		even an administrator. WordPressHx cannot add it to a role yet: the
+		plugin that owns the capability does, or a role editor plugin, or
+		once `wp cap add administrator manage_recipes`.
 	**/
 	public static function custom(name:String):Capability {
 		return new Capability(name);
@@ -6329,6 +6335,7 @@ final class WordPress {
 						suggestedCapability(literal),
 						expression.pos);
 				}
+				refuseMistakenCapability(literal, expression.pos);
 				literal;
 			case _: null;
 		};
@@ -9435,6 +9442,7 @@ final class WordPress {
 						"Capability.custom(\"manage_recipes\")", custom.pos);
 				}
 				checkCapabilityName("`Capability.custom` names `" + PluginError.quote(literal) + "`", literal, argument.pos);
+				refuseMistakenCapability(literal, argument.pos);
 				literal;
 			case _:
 				PluginErrors.PermissionNotInPlace.fail("The capability of `UserCan` is `"
@@ -9474,6 +9482,20 @@ final class WordPress {
 					"`UserCan("
 					+ required
 					+ ")`", position);
+		}
+	}
+
+	/** Refuse a `Capability.custom` name that is a role, a user level or a misspelt WordPress capability (`RestRules.customCapabilityMistake`). */
+	static function refuseMistakenCapability(name:String, position:Position):Void {
+		final found = switch RestRules.customCapabilityMistake(name) {
+			case null: null;
+			case RoleName(instead): {reason: "a role, not a capability", instead: instead};
+			case UserLevel(instead): {reason: "a user level, which WordPress 3.0 replaced with capabilities", instead: instead};
+			case Misspelt(core): {reason: "WordPress's own `" + core + "` with a typing mistake", instead: core};
+		};
+		if (found != null) {
+			PluginErrors.CustomCapabilityMistaken.fail("`Capability.custom` names `" + name + "`, which is " + found.reason,
+				capabilityConstants().get(found.instead) ?? "Capability.custom(\"" + found.instead + "\")", position);
 		}
 	}
 

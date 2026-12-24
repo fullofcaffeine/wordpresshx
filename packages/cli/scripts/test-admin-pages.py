@@ -79,6 +79,20 @@ MISTAKES: dict[str, tuple[Edit, str, int, str, str, Edit]] = {
         "`capability: EditOthersPosts`.",
         (SITE, 'Capability.custom("edit_post")', "EditOthersPosts"),
     ),
+    "a misspelt capability of WordPress": (
+        (SITE, "capability: EditOthersPosts", 'capability: Capability.custom("edit_other_posts")'),
+        SITE, 21, 'Capability.custom("edit_other_posts")',
+        "WPHX7241: `Capability.custom` names `edit_other_posts`, which is WordPress's own `edit_others_posts` with a typing "
+        "mistake. Fix: Write `EditOthersPosts`.",
+        (SITE, 'Capability.custom("edit_other_posts")', "EditOthersPosts"),
+    ),
+    "a user level as the capability of an action": (
+        (SITE, "ManageOptions", 'Capability.custom("level_10")'),
+        SITE, 23, 'Capability.custom("level_10")',
+        "WPHX7241: `Capability.custom` names `level_10`, which is a user level, which WordPress 3.0 replaced with "
+        "capabilities. Fix: Write `ManageOptions`.",
+        (SITE, 'Capability.custom("level_10")', "ManageOptions"),
+    ),
     "an unknown option": (
         (SITE, LOAD, "laod: Tasks.open,"),
         SITE, 22, "Tasks.open",

@@ -460,6 +460,8 @@ result in `.wphx/runtime/php-quality-reuse.json`, which the managed
 `.gitignore` already excludes. The record's key is made of:
 
 - the path and SHA-256 of each file the gate checks;
+- the custom capabilities that the plugin declares, which the coding
+  standards are told;
 - the policy and Composer lock digests;
 - the installed Composer tool graph (`vendor/composer/installed.json`);
 - what the `php` on the `PATH` reports about itself: its binary, version, ini
@@ -1910,6 +1912,7 @@ own names; the error message fills it in.
 | <a id="wphx7238"></a>`WPHX7238` | A route handler takes a record parameter beside `query`, but a request has one query string. | Move the fields of `{parameter}` into the record of `query`. |
 | <a id="wphx7239"></a>`WPHX7239` | A field of a route's JSON body has a `@:default`, or `@default` without the colon, which only a field of its `query` takes. | Remove the default of `{field}`. |
 | <a id="wphx7240"></a>`WPHX7240` | A field of a route's `query` has `@default` metadata without the colon of `@:default`, which WordPressHx does not read, so the field stays required. | Write `{metadata}`. |
+| <a id="wphx7241"></a>`WPHX7241` | `Capability.custom` names a role, a user level, or a WordPress capability with a typing mistake. | Write `{capability}`. |
 | <a id="wphx7301"></a>`WPHX7301` | A settings class is listed twice in `settings`. | Remove this `{entry}` entry. |
 | <a id="wphx7302"></a>`WPHX7302` | A settings class after the first is named only `Settings`, so its page slug adds nothing to the plugin slug. | Rename `{class}` after what its page holds, such as `AdvancedSettings` for the page slug `{slug}`. |
 | <a id="wphx7303"></a>`WPHX7303` | A settings class's name gives a page slug with a character other than a lowercase letter, a digit or a hyphen. | Rename `{class}` to `{name}`. |
@@ -2756,7 +2759,24 @@ with the roles that WordPress 7.0's `populate_roles()` gives it: `Read`,
 (`SettingsCapability` is now another name for it) and admit only
 `ManageOptions`, which `options.php` checks. A capability that the site or
 another plugin adds is `Capability.custom("manage_recipes")`, with a literal
-name of lowercase letters, digits and underscores.
+name of lowercase letters, digits and underscores. Routes, notices, admin
+pages, their actions and `auth` of post meta all take it.
+
+Nobody has a custom capability until something grants it, not even an
+administrator, so a page or route that asks for one is closed to everybody at
+first. WordPressHx cannot add a capability to a role yet. Another plugin has
+to: the one whose capability it is, or a role editor; or run
+`wp cap add administrator manage_recipes` once on the site. WordPress stores
+the grant in the database, where it stays when the plugin is deleted.
+
+wphx tells the WordPress Coding Standards, which otherwise know only
+WordPress's own capabilities, the custom names that this plugin declares, for
+this plugin's check only. A name that is probably a mistake is a compile error
+where it is written ([`WPHX7241`](#wphx7241)): a role such as `editor`, a user
+level such as `level_10`, and a name with one letter more, less or other than
+a WordPress capability, or two letters swapped, such as `manage_option`. So
+`Capability.custom` cannot name a real capability that is that close to one of
+WordPress's own.
 
 **Query values.** The handler of a route of any method may take the values
 of the query string as a parameter named `query`, after its path values and
@@ -3058,7 +3078,8 @@ Compile errors, each at the line that causes it, with its code:
   WordPress turns into a primitive capability when it gets no object, the
   message names that capability and the fix requires it: `edit_users` for
   `edit_user` and the application password capabilities,
-  `activate_plugins` for `activate_plugin`;
+  `activate_plugins` for `activate_plugin`. A role, a user level or a
+  misspelt WordPress capability is [`WPHX7241`](#wphx7241);
 - a handler in the markup package ([`WPHX7020`](#wphx7020)), a parameter
   type other than `Int` and `String`, an enum abstract included
   ([`WPHX7041`](#wphx7041)), a nullable parameter ([`WPHX7039`](#wphx7039)),

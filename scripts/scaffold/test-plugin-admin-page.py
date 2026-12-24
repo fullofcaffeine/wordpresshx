@@ -23,8 +23,15 @@ In WordPress 7.0, over HTTP, as an editor (who has edit_others_posts):
 - a task that is missing, deleted or in the trash, a post of another type,
   and a task that the user may not edit all get the same 403, byte for byte,
   and change nothing;
-- the button that needs manage_options answers 403 to the editor and works
-  for the administrator.
+- the button that needs a capability of its own, clear_dates, answers 403 to
+  the editor and works for the administrator, whom the lane gave it.
+
+The plugin names a custom capability (Capability.custom) in every place that
+takes one: that button, a second page, a REST route, a notice and a post
+meta field. So its build shows that the PHP quality gate knows them, and
+CUSTOM_CAPABILITIES are the places where a user who has the capability gets
+in and one who does not is refused. A plan whose route has a misspelt
+WordPress capability instead still fails the gate.
 
 ATTACKS lists what must not work: a missing and a forged nonce, a user
 without the capability who has a right nonce, a value of another type, each
@@ -82,18 +89,22 @@ SOURCES = {
     "Site.hx": """package task.board;
 
 import task.board.markup.TaskPage;
+import task.board.markup.TaskTotals;
 import wordpresshx.WordPress;
 
 final class Site {
 \tpublic static final definition = WordPress.plugin({
-\t\tpostTypes: [PostTypes.of(Task)],
+\t\tpostTypes: [PostTypes.of(Task, {auth: {estimate: Capability.custom("estimate_tasks")}})],
+\t\troutes: [Rest.get("/totals", UserCan(Capability.custom("count_tasks")), Tasks.totals)],
+\t\tnotices: [AdminNotice.of(Tasks.reminder, {capability: Capability.custom("read_reminders"), screens: [Dashboard]})],
 \t\tadminPages: [
 \t\t\tAdminPage.of(TaskPage.render, {
 \t\t\t\ttitle: "Task review",
 \t\t\t\tcapability: EditOthersPosts,
 \t\t\t\tload: Tasks.open,
-\t\t\t\tactions: [Tasks.reschedule, {run: Tasks.clear, capability: ManageOptions}]
-\t\t\t})
+\t\t\t\tactions: [Tasks.reschedule, {run: Tasks.clear, capability: Capability.custom("clear_dates")}]
+\t\t\t}),
+\t\t\tAdminPage.of(TaskTotals.render, {title: "Task totals", capability: Capability.custom("view_totals"), load: Tasks.totals})
 \t\t]
 \t});
 }
@@ -104,6 +115,7 @@ final class Site {
 @:structInit final class Task {
 \tpublic final due = "";
 \tpublic final notify = false;
+\tpublic final estimate = 0;
 }
 """,
     "Reschedule.hx": """package task.board;
@@ -136,6 +148,13 @@ typedef TaskRow = {
 \tfinal notify:Bool;
 }
 """,
+    "TaskTotal.hx": """package task.board;
+
+/** What the totals page and the REST route show. */
+typedef TaskTotal = {
+\tfinal count:Int;
+}
+""",
     "Tasks.hx": """package task.board;
 
 import wordpresshx.ActionResult;
@@ -148,6 +167,14 @@ private enum Change {
 
 /** What the task review reads and changes. Its functions end in a complete `switch` in each way that `wphx build` once refused (wordpresshx-7x6j). */
 final class Tasks {
+\tpublic static function totals():TaskTotal {
+\t\treturn {count: Posts.list(Task, {perPage: 20}).length};
+\t}
+
+\tpublic static function reminder():String {
+\t\treturn "Review the tasks before Friday.";
+\t}
+
 \tpublic static function open():Array<TaskRow> {
 \t\tfinal found = Posts.list(Task, {perPage: 20, orderBy: Title, order: Asc});
 \t\treturn [
@@ -189,6 +216,18 @@ final class Tasks {
 \t\t\t\treturn error.message;
 \t\t\t}
 \t\t}
+\t}
+}
+""",
+    "markup/TaskTotals.hx": """package task.board.markup;
+
+import task.board.TaskTotal;
+import wordpress.hx.hxx.ServerMarkup;
+
+/** Tools > Task totals. */
+final class TaskTotals {
+\tpublic static function render(totals:TaskTotal):ServerMarkup {
+\t\treturn <p>{totals.count} tasks in all</p>;
 \t}
 }
 """,
@@ -276,12 +315,14 @@ PLAN_TAMPERING = (
     # The same class with the posts of another plugin.
     ('"name":"task_board_task","namedType":false', '"name":"product","namedType":true', "WPHX7005",
      "checks admin pages with `task.board.Task=product`, but `WordPress.plugin` declares `task.board.Task=task_board_task`"),
-    ('"capability":"manage_options"', '"capability":"exist"', "WPHX3301",
+    ('"capability":"clear_dates"', '"capability":"exist"', "WPHX3301",
      "plugin admin action task-board-clear-date capability exist is not one that some users have"),
-    ('"capability":"manage_options"', '"capability":null', "WPHX7005",
-     "checks admin pages with `task-board-clear-date=-`, but `WordPress.plugin` declares `task-board-clear-date=manage_options`"),
+    ('"capability":"clear_dates"', '"capability":null', "WPHX7005",
+     "checks admin pages with `task-board-clear-date=-`, but `WordPress.plugin` declares `task-board-clear-date=clear_dates`"),
     ('"capability":"edit_others_posts"', '"capability":"read"', "WPHX7005",
      "checks admin pages with `task-board-task-page=read`, but `WordPress.plugin` declares `task-board-task-page=edit_others_posts`"),
+    # The gate knows the names that the plugin declares, and not a misspelt WordPress capability.
+    ('"capability":"count_tasks"', '"capability":"manage_option"', "WPHX3400", 'Found unknown capability "manage_option"'),
     ('"methodName":"reschedule"', '"methodName":"open"', "WPHX7005", "The plugin plan calls `task.board.Tasks.open("),
 )
 
@@ -485,7 +526,7 @@ ATTACKS = (
     (post_of_another_type, READS, ' || ($postTypes->indexOf(PhpPosts::text(PhpPosts::field($fields, "post_type"))) < 0)', "", 1),
     (post_in_the_trash, READS, " || ($status === null) || ($postTypes", " || ($postTypes", 1),
     (deleted_post, BRIDGE, "if ( null === $post_task ) {", "if ( false ) {", 2),
-    (action_without_its_capability, BRIDGE, " || ! \\current_user_can( 'manage_options' )", "", 1),
+    (action_without_its_capability, BRIDGE, " || ! \\current_user_can( 'clear_dates' )", "", 1),
     (hostile_title, TASK_PAGE, "\\esc_html( $task['title'] )", "$task['title']", 1),
     (hostile_notice, BRIDGE, "\\esc_html( $result['message'] )", "$result['message']", 1),
 )
@@ -544,7 +585,7 @@ def check_action(lane: Lane) -> None:
     # The published task through core's own REST API, as a visitor.
     status, _location, content = Browser(lane.site.port()).request("GET", f"/?rest_route=/wp/v2/task_board_task/{lane.hostile}")
     require(
-        status == 200 and json.loads(content)["meta"] == {"_task_board_due": due, "_task_board_notify": True},
+        status == 200 and json.loads(content)["meta"] == {"_task_board_due": due, "_task_board_notify": True, "_task_board_estimate": 0},
         f"core REST answered {status}: {content[:500]}",
     )
     # The answer waits for the editor, not for the next user who opens the page.
@@ -582,6 +623,43 @@ def check_action(lane: Lane) -> None:
     _status, _location, content = lane.admin.request("GET", PAGE)
     require(notice("success", "Paint the fence was due 2026-01-01.") in content, "the page does not show the answer of Clear")
     lane.reset(lane.own)
+
+
+def opens_totals(lane: Lane, browser: Browser) -> bool:
+    status, _location, content = browser.request("GET", "/wp-admin/tools.php?page=task-board-task-totals")
+    require((status == 200) == (" tasks in all</p>" in content) and status in (200, 403), f"the totals page answered {status}")
+    return status == 200
+
+
+def reads_route(lane: Lane, browser: Browser) -> bool:
+    status, _location, content = browser.request("GET", f"/?rest_route=/task-board/v1/totals&_wpnonce={lane.nonce(browser, 'wp_rest')}")
+    require(status == 403 or (status == 200 and json.loads(content)["count"] > 0), f"the route answered {status}: {content[:300]}")
+    return status == 200
+
+
+def sees_notice(_lane: Lane, browser: Browser) -> bool:
+    status, _location, content = browser.request("GET", "/wp-admin/index.php")
+    require(status == 200, f"the dashboard answered {status}")
+    return "Review the tasks before Friday." in content
+
+
+def writes_estimate(lane: Lane, browser: Browser) -> bool:
+    # The author and the editor may both edit this task.
+    path = f"/?rest_route=/wp/v2/task_board_task/{lane.own}&_wpnonce={lane.nonce(browser, 'wp_rest')}"
+    status, _location, content = browser.request("POST", path, [("meta[_task_board_estimate]", "3")])
+    require(status == 403 or (status == 200 and json.loads(content)["meta"]["_task_board_estimate"] == 3), f"core REST answered {status}: {content[:300]}")
+    return status == 200
+
+
+# The places that need a custom capability which the lane gave the editor and nobody else; check_action and
+# check_refusals show the fifth, the Clear button.
+CUSTOM_CAPABILITIES = (opens_totals, reads_route, sees_notice, writes_estimate)
+
+
+def check_custom_capabilities(lane: Lane) -> None:
+    for allowed in CUSTOM_CAPABILITIES:
+        require(not allowed(lane, lane.author), f"{allowed.__name__}: the author, who does not have the capability, was not refused")
+        require(allowed(lane, lane.editor), f"{allowed.__name__}: the editor, who has the capability, was refused")
 
 
 def check_refusals(lane: Lane) -> None:
@@ -659,6 +737,7 @@ def main() -> None:
             lane = Lane(site, plugin, scratch)
             check_page(lane)
             check_action(lane)
+            check_custom_capabilities(lane)
             check_refusals(lane)
             attacks = check_attacks(lane)
             run_browser(lane)

@@ -10,8 +10,8 @@ this script in the cli lane of the haxe job, after the README quick start,
 with the wphx that the quick start builds.
 
 After a build publishes, wphx stores the passing PHP quality receipt in
-.wphx/runtime/php-quality-reuse.json with a key: the staged files, the policy
-and Composer lock digests, the installed Composer tools, what the `php` on the
+.wphx/runtime/php-quality-reuse.json with a key: the staged files, the custom
+capabilities, the policy and Composer lock digests, the installed Composer tools, what the `php` on the
 PATH reports about itself, and the running wphx's JavaScript. A later build
 with the same key reuses the receipt and says so; anything else runs the PHP
 tools. Each case runs `wphx build` in one plugin that `wphx new plugin`
@@ -65,6 +65,7 @@ REUSED_REASON = "reused the last passing PHP quality result (same generated PHP,
 REUSED_LINE = f"{RAN_LINE}: {REUSED_REASON}"
 KEY_FIELDS = [
     "composerLockSha256",
+    "customCapabilities",
     "installedToolsSha256",
     "phpRuntimeSha256",
     "policySha256",
