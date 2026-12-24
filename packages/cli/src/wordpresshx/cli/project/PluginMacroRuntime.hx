@@ -20,10 +20,8 @@ class PluginMacroRuntime {
 	/** The package that the compile-time API owns; no project module may live in it. */
 	static inline final API_PACKAGE = "wordpresshx";
 
-	/** The runner that `wphx test` compiles, packaged outside the API prefix so that builds do not write it. */
-	static inline final TEST_RUNNER_RESOURCE_ID = "wordpresshx-test-runner";
-
-	static inline final TEST_RUNNER_MODULE = "wordpresshx/TestRunner.hx";
+	/** The modules that only `wphx test` compiles, packaged as those of the API but apart, so that builds do not write them. */
+	static inline final TEST_RESOURCE_PREFIX = "wordpresshx-test-api/";
 
 	/** The editor compile's main, packaged outside the API prefix so that only that compile writes it. */
 	static inline final EDITOR_ENTRY_RESOURCE_ID = "wordpresshx-editor-entry";
@@ -117,9 +115,12 @@ class PluginMacroRuntime {
 		final sourceRoot = Path.join(temporaryRoot, "source");
 		writeProjectApi(sourceRoot);
 		if (withTestRunner) {
-			final runnerPath = Path.join(sourceRoot, TEST_RUNNER_MODULE);
-			ensureDirectory(Path.dirname(runnerPath));
-			Fs.writeFileSync(runnerPath, packaged(TEST_RUNNER_RESOURCE_ID, "packaged Haxe test runner resource is missing"), {flag: "wx", mode: 0x1a4});
+			for (name in Resource.listNames()) {
+				if (StringTools.startsWith(name, TEST_RESOURCE_PREFIX)) {
+					final path = Path.join(sourceRoot, name.substr(TEST_RESOURCE_PREFIX.length));
+					Fs.writeFileSync(path, packaged(name, "packaged Haxe test runner resource is missing"), {flag: "wx", mode: 0x1a4});
+				}
+			}
 		}
 		return {
 			temporaryRoot: temporaryRoot,

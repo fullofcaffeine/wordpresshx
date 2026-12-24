@@ -290,9 +290,7 @@ that status 6 (`WPHX2001`) means the Haxe compiler, or PHP, could not start. Not
 - `WPHX2002`: Haxe reported an error: a compile error, or an exception outside
   a test, such as in a static initializer. The message is Haxe's, and the
   diagnostic points at its first error's file, line and column (see
-  [Diagnostics and source positions](#diagnostics-and-source-positions)). A call to a
-  function that has no body on the interpreter, such as an SDK function that
-  only the PHP build implements, is named as such.
+  [Diagnostics and source positions](#diagnostics-and-source-positions)).
 - `WPHX2004`: a test root has no `*Test.hx` module, a module path is not a
   Haxe package and class name, or a test class is inside the markup package.
 
@@ -301,9 +299,76 @@ the diagnostic, whose `errors` list each failed test with its file and line. The
 boundary as the build, so a test outside the markup package that calls it is a
 compile error at the call. A test class cannot be inside the markup package,
 because only reflaxe.php compiles that package (`WPHX2004`). Limits: tests
-cannot use the editor package or WordPress functions; there is no assertion
+cannot use the editor package, and a test that reaches a WordPress function
+fails (see [Externs in tests](#externs-in-tests)); there is no assertion
 library. `packages/cli/scripts/test-wphx-test.py` checks each of these results
 with a built `wphx`, after the quick-start check in CI.
+
+#### Externs in tests
+
+When the API lacks a function of WordPress, you declare it as a Haxe extern.
+The tests run without WordPress, so the extern has no code there. Any
+function of your source may call it: only a test that reaches the call fails, and the
+other tests run, also those of rules in the same class. No `#if interp` is needed.
+
+```haxe
+package shop;
+
+final class Cache {
+	public static function key(id:Int):String {
+		return 'shop_$id';
+	}
+
+	public static function forget(id:Int):Bool {
+		return Native.delete_transient(key(id));
+	}
+}
+
+@:phpGlobal private extern class Native {
+	static function delete_transient(name:String):Bool;
+}
+```
+
+A test of `Cache.key` passes. A test that calls `Cache.forget` fails:
+
+```text
+test/shop/CacheTest.hx:11: wphx WPHX2003 [test]: shop.CacheTest.forget: shop.Cache.Native.delete_transient (src/shop/Cache.hx:14) is an extern: its code is in WordPress or PHP, not in this test run. Move what you test into a function that does not use it, and try the extern in WordPress, such as with `wphx dev`.
+```
+
+- This holds for functions and constants of `@:phpGlobal` extern
+  classes, for objects such as those of an extern `WP_Query`, whose message names the
+  class, and for a class of yours that extends one. It holds on each target of
+  `--targets`. On `php`, an extern that your PHP has, such as `strrev`, works.
+- The test fails also when your code catches the error, as in
+  `try Native.price(id) catch (_:haxe.Exception) 0`. Otherwise the test would pass for a
+  reason that has nothing to do with your code. On `php`, only a `catch` in the project's own
+  code counts, not one in a library. When a static field keeps the value that your code
+  gives after such an error, only the first test that reaches the extern fails.
+- PHP's own classes and functions in Haxe's `php` package, such as
+  `php.NativeArray`, `php.Syntax` and `php.Global`, work on `php`. A test that
+  reaches one on `interp` or `node` fails, and the message names it. Test such code with
+  `wphx test --targets php`. `catch (error:php.Throwable)` catches nothing there: the test
+  fails with the error that was thrown.
+- On `node`, two kinds of extern are JavaScript's own and work: a class with the
+  `@:native` name of a global of Node, such as `@:native("URL")`, and one with a
+  module of Node, such as `@:jsRequire("node:path")`. But a class of yours cannot extend
+  such a class. The tests load no other module: a test that
+  reaches an npm package or a file of yours through `@:jsRequire` fails.
+- Haxe checks each use of an extern as in a build, so a wrong argument is a
+  compile error. Nobody checks the declaration itself against the PHP. On `interp` and
+  `node`, the tests do not check your source for nulls, also not a class or a function
+  with its own `@:nullSafety`; `wphx check` does.
+
+Three uses of an extern still stop the whole run on `interp` and `node`. Put such
+code between `#if !interp` or `#if !js` and `#end`, or write it in another way:
+
+- The initial value of a static field, such as
+  `static final folder = Native.WPINC;`, runs before the first test. The run stops
+  also when your code catches the error, and the message names the extern. Read it in a
+  function instead.
+- A static field of an extern in a `case`, such as `case Limits.MOST:`, is a compile
+  error. Compare it with `==` in an `if` instead.
+- Reading a value of an `extern enum abstract` is a compile error that names it.
 
 #### Run the tests on PHP and JavaScript too
 
@@ -346,7 +411,8 @@ A test that one target cannot run, such as one that calls `Sys`, which
 JavaScript does not have, is a compile error there. Put it between `#if !js`
 and `#end`; a test that is not there on a target is not a difference. `tr` and
 `trn` give the English text on each target. No target has WordPress: a test
-that calls `Posts` or `SiteInfo` fails on each.
+that calls `Posts`, `SiteInfo` or [an extern of WordPress](#externs-in-tests)
+fails on each.
 
 Tests are synchronous: the result of a test is known when its function
 returns. A check inside a promise or a timer that runs later is not part of
@@ -2051,6 +2117,7 @@ own names; the error message fills it in.
 | <a id="wphx7864"></a>`WPHX7864` | A static block's save view translates its text. | Make the text the default of a block attribute, and print that attribute in the save view. |
 | <a id="wphx7865"></a>`WPHX7865` | A value in a translated text is HTML or a URL. | Print `{value}` in the markup outside the translated text, such as `{example}`. |
 | <a id="wphx7901"></a>`WPHX7901` | A test module's main type is not a class. | Declare `{module}` as a class with public static test functions. |
+| <a id="wphx7902"></a>`WPHX7902` | A test compile reads a value of an `extern enum abstract`, which the target does not have. | Put the code that reads it between `#if !{target}` and `#end`. |
 | <a id="wphx7920"></a>`WPHX7920` | `Posts.find` is not given exactly one thing to find a post by: its id, its slug or a post meta value. | Write an id, or one key such as `{example}`. |
 | <a id="wphx7921"></a>`WPHX7921` | `Category` or `Tag`, a taxonomy of WordPress's posts, is named with another post type, which does not have it. | Declare a taxonomy for `{postType}` with `Taxonomies.of`, and name its class. |
 | <a id="wphx7922"></a>`WPHX7922` | The `date` of a write is a text or a Haxe `Date`, and not a `PostDate`, which says whose clock it is on. | Write {choice}. |

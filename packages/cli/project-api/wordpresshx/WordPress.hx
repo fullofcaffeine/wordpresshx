@@ -13178,7 +13178,8 @@ final class WordPress {
 		The tests are not checked: a null fails there by itself. The compile of
 		`wphx test` counts the test roots as source roots, so it does without
 		the check; `wphx check`, `build` and `dev` check the same source code. A
-		class with its own `@:nullSafety` keeps it.
+		class with its own `@:nullSafety` keeps it, except on the interpreter and
+		Node in `wphx test` (`TestExterns`).
 
 		Haxe compares the path part by part and takes in what is below it: the
 		other types of the module and, for `acme.api`, the package. The name
