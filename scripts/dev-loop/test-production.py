@@ -69,6 +69,19 @@ def owned_bytes(project: Path) -> dict[str, bytes]:
     return {path.as_posix(): (project / path).read_bytes() for path in OWNED_PATHS}
 
 
+def save(project: Path, relative: str, content: bytes) -> None:
+    """Replace a file of the project in one step, while wphx dev runs.
+
+    write_text empties the file first and writes it after that. wphx dev reads
+    its inputs again as soon as a build ends, so a write right after a build
+    could be read in between: it then builds the empty file first.
+    """
+    # Next to the project, where wphx dev does not look.
+    partial = project.parent / "save.partial"
+    partial.write_bytes(content)
+    os.replace(partial, project / relative)
+
+
 def make_tools(evidence: Path) -> Path:
     tools = evidence / "tools"
     tools.mkdir()
@@ -2091,7 +2104,8 @@ def run_wordpress_service_case(
         session.run_node(
             "const fs=require('fs');"
             "const path='src/acme/site/Site.hx';"
-            "fs.writeFileSync(path,fs.readFileSync(path,'utf8').replace('// BROKEN_HAXE\\n','// wordpress reload\\n'));"
+            "fs.writeFileSync('../save.partial',fs.readFileSync(path,'utf8').replace('// BROKEN_HAXE\\n','// wordpress reload\\n'));"
+            "fs.renameSync('../save.partial',path);"
         )
         published_index, _ = session.wait_for(
             "build-published",
@@ -2205,7 +2219,8 @@ def run(runtime: Path, browser_tooling: Path) -> dict[str, object]:
             assert (project / ".wphx/runtime/compiler-server.json").is_file()
 
             burst_start = len(session.events)
-            source = project / "src/acme/site/Site.hx"
+            site = "src/acme/site/Site.hx"
+            source = project / site
             session.run_node(
                 "const fs=require('fs');"
                 "fs.appendFileSync('src/acme/site/Site.hx','\\n// burst source\\n');"
@@ -2234,7 +2249,7 @@ def run(runtime: Path, browser_tooling: Path) -> dict[str, object]:
             generation_two_owned = owned_bytes(project)
 
             failed_start = len(session.events)
-            source.write_text("// BROKEN_HAXE\n" + source.read_text())
+            save(project, site, b"// BROKEN_HAXE\n" + source.read_bytes())
             _, diagnostic = session.wait_for(
                 "diagnostic",
                 after=failed_start,
@@ -2262,11 +2277,15 @@ def run(runtime: Path, browser_tooling: Path) -> dict[str, object]:
             }, diagnostic
 
             repair_start = len(session.events)
-            source.write_text(source.read_text().replace("// BROKEN_HAXE\n", "", 1))
+            save(project, site, source.read_bytes().replace(b"// BROKEN_HAXE\n", b"", 1))
             nested = project / "src/acme/site/components"
             nested.mkdir()
             added = nested / "Added.hxx"
-            added.write_text("package acme.site.components;\nclass Added {}\n")
+            save(
+                project,
+                "src/acme/site/components/Added.hxx",
+                b"package acme.site.components;\nclass Added {}\n",
+            )
             _, generation_three = session.wait_for(
                 "build-published",
                 after=repair_start,
@@ -2302,7 +2321,7 @@ def run(runtime: Path, browser_tooling: Path) -> dict[str, object]:
 
             lock_bytes = (project / ".wphx/project.lock.json").read_bytes()
             lock_failure_start = len(session.events)
-            (project / ".wphx/project.lock.json").write_bytes(lock_bytes + b" ")
+            save(project, ".wphx/project.lock.json", lock_bytes + b" ")
             session.wait_for(
                 "change-detected",
                 after=lock_failure_start,
@@ -2313,7 +2332,7 @@ def run(runtime: Path, browser_tooling: Path) -> dict[str, object]:
             lock_retained = owned_bytes(project)
             time.sleep(0.2)
             lock_repair_start = len(session.events)
-            (project / ".wphx/project.lock.json").write_bytes(lock_bytes)
+            save(project, ".wphx/project.lock.json", lock_bytes)
             session.wait_for(
                 "change-detected",
                 after=lock_repair_start,
@@ -2328,9 +2347,9 @@ def run(runtime: Path, browser_tooling: Path) -> dict[str, object]:
             assert owned_bytes(project) == lock_retained
 
             restart_start = len(session.events)
-            hxml = project / ".wphx/bootstrap/project.hxml"
-            hxml_source = hxml.read_text()
-            hxml.write_text(hxml_source + "# compiler identity change\n")
+            hxml = ".wphx/bootstrap/project.hxml"
+            hxml_source = (project / hxml).read_bytes()
+            save(project, hxml, hxml_source + b"# compiler identity change\n")
             _, replacement_server = session.wait_for(
                 "compiler-server-ready", after=restart_start
             )
@@ -2356,7 +2375,7 @@ def run(runtime: Path, browser_tooling: Path) -> dict[str, object]:
             )
 
             projection_repair_start = len(session.events)
-            hxml.write_text(hxml_source)
+            save(project, hxml, hxml_source)
             _, restored_server = session.wait_for(
                 "compiler-server-ready", after=projection_repair_start
             )
@@ -2370,11 +2389,13 @@ def run(runtime: Path, browser_tooling: Path) -> dict[str, object]:
             )
 
             stability_start = len(session.events)
-            source.write_text(source.read_text() + "\n// SLOW_HAXE first snapshot\n")
+            save(project, site, source.read_bytes() + b"\n// SLOW_HAXE first snapshot\n")
             session.wait_for("rebuild-scheduled", after=stability_start)
             time.sleep(0.12)
-            source.write_text(
-                source.read_text().replace("first snapshot", "second snapshot")
+            save(
+                project,
+                site,
+                source.read_bytes().replace(b"first snapshot", b"second snapshot"),
             )
             session.wait_for(
                 "diagnostic",

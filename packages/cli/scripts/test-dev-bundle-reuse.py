@@ -224,12 +224,12 @@ class BundleChecks(warm_editor.DevChecks):
                 nonlocal saves
                 saves += 1
                 change()
-                (assets / f"save-{saves}.txt").write_text("a save\n", encoding="utf-8")
+                self.warm_server.write(assets / f"save-{saves}.txt", "a save\n")
 
             return apply
 
         def add_style() -> None:
-            (assets / "latest.css").write_text(".latest { color: red; }\n", encoding="utf-8")
+            self.warm_server.write(assets / "latest.css", ".latest { color: red; }\n")
             edit(source / "Site.hx", "\t\t\tBlocks.dynamicBlock(LatestRecipes, {", CARD_STYLE)
 
         def use_helper() -> None:
@@ -251,7 +251,7 @@ class BundleChecks(warm_editor.DevChecks):
             self.save(session, "an asset added", with_save(lambda: None), False)
             self.save(session, "a stylesheet for a block", add_style, False)
             self.save(session, "another content of the stylesheet",
-                      lambda: (assets / "latest.css").write_text(".latest { color: blue; }\n", encoding="utf-8"), False, cold=True)
+                      lambda: self.warm_server.write(assets / "latest.css", ".latest { color: blue; }\n"), False, cold=True)
             self.save(session, "a type error in a view, after a reused bundle",
                       lambda: edit(view, "{count: attributes.count + 1}", "{count: attributes.counted + 1}"), False, fails="WPHX2002", cold=True)
             self.save(session, "its fix", lambda: edit(view, "{count: attributes.counted + 1}", "{count: attributes.count + 1}"), False, cold=True)
@@ -312,7 +312,7 @@ class BundleChecks(warm_editor.DevChecks):
                       with_save(lambda: note.write_text("note 2", encoding="utf-8")), True, script_changes=True)
 
             def add_sidebar() -> None:
-                (source / "editor/Pantry.hx").write_text(warm_editor.PANTRY, encoding="utf-8")
+                self.warm_server.write(source / "editor/Pantry.hx", warm_editor.PANTRY)
                 edit(view, f"@:jsRequire({through})", f"@:jsRequire({path})")
                 edit(source / "Site.hx", "\t\tblocks: [", warm_editor.SIDEBAR_ENTRY)
 

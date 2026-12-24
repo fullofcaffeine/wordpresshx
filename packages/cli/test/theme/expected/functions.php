@@ -41,8 +41,8 @@ function setup(): void {
  * replied to.
  */
 function enqueue(): void {
-	wp_enqueue_style( 'quiet-press', get_parent_theme_file_uri( 'style.css' ), array(), '1.0.0' );
-	wp_enqueue_style( 'quiet-press-theme', get_parent_theme_file_uri( 'css/theme.css' ), array( 'quiet-press' ), '1.0.0' );
+	wp_enqueue_style( 'wphx-quiet-press-base', get_parent_theme_file_uri( 'style.css' ), array(), '1.0.0' );
+	wp_enqueue_style( 'wphx-quiet-press-theme', get_parent_theme_file_uri( 'css/theme.css' ), array( 'wphx-quiet-press-base' ), '1.0.0' );
 	if ( is_singular() && comments_open() && get_option( 'thread_comments' ) ) {
 		wp_enqueue_script( 'comment-reply' );
 	}

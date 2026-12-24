@@ -8128,11 +8128,20 @@ options; `terms` only by slug; no write that puts a meta
 field back to having no stored value; the last write wins when two requests
 change one post; a meta key with several stored rows gets the value in all of
 them, as with `update_post_meta`; and an `Int` that arithmetic took outside 32
-bits is stored as the field's default, which `_doing_it_wrong()` reports. Write
-`return switch Posts.update(...) { ... }` in a function with a declared
-result type, or use the `switch` as a statement that does not return: `wphx
-build` still refuses a function that ends in a `switch` statement whose
-cases each `return` (`wordpresshx-7x6j`).
+bits is stored as the field's default, which `_doing_it_wrong()` reports.
+
+A function with a declared result type may end in a `switch` that covers every
+case and returns from each, also inside its last `if` or `try`. Without a
+declared result type, `wphx build` refuses that ending with `WPHX3400`, because
+the PHP that Haxe writes has no `return` at the end: declare the result type.
+Known endings that it refuses also with a declared type:
+
+- a `return` whose `switch` is inside `c ? "x" : switch ...`, a `try`
+  expression, a `cast` or `untyped`: give the value to a `final` variable with a
+  type, and return that;
+- a case that returns only from a `while (true)`: leave the loop with `break`,
+  and return after the `switch`;
+- an enum abstract matched by its raw values, `case 1:`: name its constants.
 
 ## Classic themes: `WordPress.theme`
 
@@ -8765,7 +8774,8 @@ Limits:
 - CSS is hand-written: no design tokens or generated CSS
   (`wordpresshx-sdk-084`);
 - `functions.php` enqueues the parent theme's `style.css`, so a child theme
-  enqueues its own;
+  enqueues its own. The handles to depend on are `wphx-<slug>-base` for
+  `style.css` and `wphx-<slug>-theme` for the theme's `stylesheet`;
 - there is no `get_template_part()`: templates share markup through ordinary
   Haxe functions of the markup package, which the compiler checks like any
   other call, instead of a file name and an untyped `$args` array;
