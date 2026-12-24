@@ -304,7 +304,7 @@ class ServerHxxLowerer {
 				emit(EscapedValue(OutputBrand.asString(typed, value.pos)));
 			case "wordpress.hx.output.KsesHtml":
 				requirePostContentPolicy(typed.t, value.pos);
-				emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.postContent($e{Context.storeTypedExpr(typed)})));
+				emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.postContent($e{OutputBrand.child(typed, typed.t, value.pos)})));
 			default:
 				fail('WPXHXX2040 element text accepts String, Int, ServerMarkup, BlockContent, PostContent, TemplateTagHtml, RenderedContent, or KsesHtml<PostContentPolicy>, found ${OutputBrand.describe(typed.t)}',
 					value.pos);
@@ -473,9 +473,9 @@ class ServerHxxLowerer {
 		final fixed = fixedString(typed);
 		final url = if (fixed != null) {
 			rejectContact(element, name, fixed, value.pos);
-			Context.storeTypedExpr(typed);
+			OutputBrand.child(typed, typed.t, value.pos);
 		} else if (name.value == "href") {
-			Context.storeTypedExpr(typed);
+			OutputBrand.child(typed, typed.t, value.pos);
 		} else {
 			withoutContact(typed, value.pos);
 		}
