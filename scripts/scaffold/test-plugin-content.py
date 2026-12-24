@@ -1021,6 +1021,17 @@ PLAN_TAMPERING = (
         "plugin hook contract rest_after_insert_task_board_task passes an argument that no callback takes, but is not the contract "
         "of a saved post",
     ),
+    # Nothing checks a link in a route's answer or in a request's body, so only a loader's result may hold one.
+    (
+        '{"name":"note","type":"String"}',
+        '{"name":"note","type":"ValidatedUrl"}',
+        "only a loader's result holds rendered content or a link",
+    ),
+    (
+        '{"name":"act","optional":true,"type":"String"}',
+        '{"name":"act","optional":true,"type":"ValidatedUrl"}',
+        "only a loader's result holds rendered content or a link",
+    ),
     # PHP method names ignore case: dUe would share the generated methods of due.
     (
         '"field":"done"',

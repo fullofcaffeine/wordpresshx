@@ -367,6 +367,13 @@ enum PluginResponse {
 	**/
 	ResponseRenderedContent;
 
+	/**
+		A URL that markup writes into `href` or `src`, a `ValidatedUrl`, only
+		in a loader's result. The generated adapter checks each one with the
+		rule of `Url.literal` (`PluginLoaderAdapter.urlMethod`).
+	**/
+	ResponseUrl;
+
 	/** An object with these fields, in declaration order; never empty, because PHP would send an empty array as `[]`. */
 	ResponseRecord(fields:Array<PluginResponseField>);
 

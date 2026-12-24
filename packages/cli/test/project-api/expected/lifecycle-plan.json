@@ -74,7 +74,7 @@
   "postTypes": [],
   "profile": "wp70-release",
   "routes": [],
-  "schema": "wordpress-hx.plugin-plan.v27",
+  "schema": "wordpress-hx.plugin-plan.v28",
   "settingsPages": [
     {
       "capability": "manage_options",

@@ -70,6 +70,9 @@ final class PhpTargetRules {
 	/** The function of `RENDERED_CLASS` that says whether WordPress rendered a text. */
 	public static inline final RENDERED_FUNCTION = "isOwnPage";
 
+	/** The private adapter method that checks a URL before markup writes it as a link. */
+	public static inline final URL_METHOD = "checked_url";
+
 	/** The adapter's helper that gives a dynamic block's root element core's block wrapper attributes. */
 	public static inline final BLOCK_WRAPPER_METHOD = "block_wrapper";
 
@@ -81,6 +84,7 @@ final class PhpTargetRules {
 		"editorpostmetasettings",
 		ITEMS_METHOD,
 		RENDERED_METHOD,
+		URL_METHOD,
 		BLOCK_WRAPPER_METHOD
 	];
 

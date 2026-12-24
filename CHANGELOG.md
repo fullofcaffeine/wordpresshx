@@ -46,6 +46,10 @@ All notable project changes will be recorded here once versioning policy is acce
   has it; any other change is a compile error with advice.
 - A loader can return an `Array<String>` to a block, a settings page intro or an
   admin page.
+- A loader's record can hold a link, a `ValidatedUrl`, which markup takes in `href` and
+  `src`: write `link: post.link`. The generated PHP checks each link when the block renders. A
+  `javascript:` URL, `//host` or any other text that the rule for links refuses becomes an empty link, and
+  `_doing_it_wrong()` reports the field.
 - Loops in the helper code of markup: `for` over a list, a range in an array
   comprehension, a loop over an array literal, `++` and `--` in the condition of
   a `while`, `do`-`while`, and a local that gets its value in a later branch.

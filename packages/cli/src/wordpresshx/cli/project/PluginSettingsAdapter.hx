@@ -158,8 +158,8 @@ class PluginSettingsAdapter {
 			methods.push(renderPage(plan, page, renderMethod, markupClass));
 			final introLoader = page.introLoader;
 			if (introLoader != null) {
-				methods.push(PluginLoaderAdapter.method(introLoader, PhpTargetRules.introLoadMethod(page.slug), null, privateClass,
-					parameter -> instance(plan, parameter, privateClass)));
+				methods.push(PluginLoaderAdapter.method(introLoader, "the intro of the settings page " + page.slug, PhpTargetRules.introLoadMethod(page.slug),
+					null, privateClass, parameter -> instance(plan, parameter, privateClass)));
 			}
 			for (setting in page.settings) {
 				final fieldMethod = "field_" + setting.name;

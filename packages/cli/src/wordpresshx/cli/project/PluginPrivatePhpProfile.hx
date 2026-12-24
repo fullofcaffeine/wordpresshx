@@ -72,8 +72,11 @@ class PluginPrivatePhpProfile {
 			if (PluginRestAdapter.answersArrays(plan)) {
 				methods.push(PluginRestAdapter.itemsMethod("\\" + runtime.identity.phpClass(PluginRestAdapter.ARRAY_CLASS), pluginSource(plan)));
 			}
-			if (PluginLoaderAdapter.returnsRendered(plan)) {
+			if (PluginLoaderAdapter.returns(plan, ResponseRenderedContent)) {
 				methods.push(PluginLoaderAdapter.renderedMethod(plan, runtime.identity.phpClass));
+			}
+			if (PluginLoaderAdapter.returns(plan, ResponseUrl)) {
+				methods.push(PluginLoaderAdapter.urlMethod(plan));
 			}
 			for (method in PluginSettingsAdapter.methods(plan, runtime.identity.phpClass, className -> markupClass(markup, className))) {
 				methods.push(method);
