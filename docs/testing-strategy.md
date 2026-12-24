@@ -542,9 +542,13 @@ page WordPress moves the notices into that part, so its own are inside.
   label, which takes the click too.
 - **The keyboard**: the lane goes from WordPress's skip link through every
   control with Tab. A hand-written list says which role and name each stop has.
-  At each stop the control must be in view and must look different from the
-  same control without the focus. This does not measure how clear the
-  difference is.
+  At each stop the control must be in view, and a person must see that it has
+  the focus: two pictures of the control and the 8 pixels around it, with and
+  without the focus, must differ. The text cursor and the selected text do not
+  count. For the second picture the check takes the focus away for a moment, so
+  the page gets a `blur` and a `focus` event. This does not measure how clear
+  the difference is. `scripts/testing/accessibility-pages-playwright.mjs`, in
+  the `plugins-supports` lane, tries the check on small pages written by hand.
 - **Messages**: the notice after a form has the role `status` or `alert`. This
   does not show that a screen reader says it.
 

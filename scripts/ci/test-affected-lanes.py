@@ -147,6 +147,7 @@ expect(
     lanes("scripts/testing/accessibility.mjs"),
     {"plugins-rest-settings", "plugins-supports", "examples", "scaffold-theme"},
 )
+expect("the pages that try them", lanes("scripts/testing/accessibility-pages-playwright.mjs"), {"plugins-supports"})
 expect("the settings lane's browser script", lanes("scripts/scaffold/plugin-settings-playwright.mjs"), {"plugins-rest-settings"})
 expect("other testing scripts", lanes("scripts/testing/reproduce-json-plan-red.sh"), EVERYTHING)
 expect("admin page compile errors", lanes("packages/cli/scripts/test-admin-pages.py"), {"scaffold"})
