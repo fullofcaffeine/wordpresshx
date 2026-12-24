@@ -911,6 +911,12 @@ final class PluginErrors {
 
 	public static final PartTwice = entry1("WPHX7928", "The `with` of a read lists a part twice", "Remove one `{part}`");
 
+	public static final PageOfAll = entry2("WPHX7929", "`Posts.listAll` sets `perPage` or `page`, but it gives every post, not a page of them",
+		"Remove `{option}`, or call `{list}` for one page");
+
+	public static final OrderOfIds = entry0("WPHX7930", "A list of `ids` sets `order` without `orderBy`, but such a list keeps the order of the IDs",
+		"Remove `order`, or add what to sort by, such as `orderBy: Title`");
+
 	public static final PostFieldNotWritten = entry1("WPHX7950",
 		"`Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its password",
 		"Remove `{field}`, or write it with a WordPress function that you declare as a Haxe extern");

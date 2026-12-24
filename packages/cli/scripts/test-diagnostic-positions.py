@@ -1070,6 +1070,23 @@ class Checks:
             ],
             expected_remediations=[read_id_form],
         )
+        read_ids_form = (
+            "This list of IDs can be null. Test it first, such as `if (id == null) return [];`, or say what to use then: "
+            "`exclude: ids ?? []` leaves no post out, and `ids: ids ?? []` finds none."
+        )
+        self.case(
+            "a list of IDs that can be null",
+            self.plugin,
+            site,
+            DATE_TEXT.replace("READ", '"" + Posts.list(Post, {exclude: id > 0 ? [id] : null}).length'),
+            {"path": site, "origin": "project", "line": 11, "column": 42, "endLine": 11, "endColumn": 62},
+            [
+                f"{site}:11:42: wphx WPHX2002 [{STAGE}]: Null safety: Cannot pass nullable value to not-nullable argument \"ids\" of function "
+                '"givenIds".',
+                "  fix: " + read_ids_form,
+            ],
+            expected_remediations=[read_ids_form],
+        )
         # `Posts.list` counts nothing, so a use of its total does not compile; line 11 is "\t\treturn Posts.list(Post).total;".
         list_form = (
             "An array of posts, as `Posts.list` gives it, holds the posts themselves: remove `.posts`. `Posts.listWithTotal` counts all "

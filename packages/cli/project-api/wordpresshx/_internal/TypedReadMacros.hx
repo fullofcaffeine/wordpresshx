@@ -99,6 +99,19 @@ final class TypedReadMacros {
 	/** The plan's post types and taxonomies, read once per compile. */
 	static var plannedView:Null<ContentView> = null;
 
+	/** The option that does what an argument of `WP_Query` or `get_posts` does. By its letters, `include` would be `exclude`. */
+	static final WP_QUERY_OPTIONS = [
+		"include" => "ids",
+		"post__in" => "ids",
+		"post__not_in" => "exclude",
+		"post_status" => "status",
+		"post_parent" => "parent",
+		"posts_per_page" => "perPage",
+		"numberposts" => "perPage",
+		"paged" => "page",
+		"s" => "search"
+	];
+
 	/** The options of `Posts.list`. */
 	static final LIST_OPTIONS = [
 		"status",
@@ -106,6 +119,8 @@ final class TypedReadMacros {
 		"page",
 		"orderBy",
 		"order",
+		"ids",
+		"exclude",
 		"search",
 		"author",
 		"parent",
@@ -150,7 +165,9 @@ final class TypedReadMacros {
 		"order" => macro :Null<wordpresshx.api.SortOrder>,
 		"search" => macro :Null<String>,
 		"author" => macro :Int,
-		"parent" => macro :Int
+		"parent" => macro :Int,
+		"ids" => macro :Array<Int>,
+		"exclude" => macro :Array<Int>
 	];
 
 	static inline final ANY_POST_TYPE = "a post type class of the plugin, `Post` or `Page`";
@@ -333,14 +350,15 @@ final class TypedReadMacros {
 		};
 	}
 
-	public static function list(postType:Null<Expr>, options:Null<Expr>, checked:Bool, withTotal = false):Expr {
+	/** `Posts.list`, `Posts.listWithTotal`, and with `all` `Posts.listAll`, which has no pages. */
+	public static function list(postType:Null<Expr>, options:Null<Expr>, checked:Bool, withTotal = false, all = false):Expr {
 		final position = Context.currentPos();
-		final name = shownName(withTotal ? "listWithTotal" : "list", checked);
+		final name = shownName(all ? "listAll" : withTotal ? "listWithTotal" : "list", checked);
 		if (quiet()) {
 			return displayedList(postType, options, withTotal);
 		}
 		// Without a check, every status can come back, so the author names the one that they want.
-		final example = checked ? "{perPage: 20}" : "{status: Draft}";
+		final example = checked ? all ? "{orderBy: Title}" : "{perPage: 20}" : "{status: Draft}";
 		WordPress.refuseEmptyCall(name, [postType, options], name + "(Task, " + example + ")");
 		requireArgument(postType, "`" + name + "` is called without a post type", name + "(Task, " + example + ")", position);
 		final given = readOptions(name, name + "(Task, " + example + ")", LIST_OPTIONS, options);
@@ -355,6 +373,16 @@ final class TypedReadMacros {
 				+ ", "
 				+ example
 				+ ")", position);
+		}
+		final written = (option:String) -> Lambda.exists(given, field -> field.field == option && !WordPress.isNullLiteral(field.expr));
+		for (option in given) {
+			if (all && (option.field == "perPage" || option.field == "page")) {
+				PluginErrors.PageOfAll.fail("`" + name + "` sets `" + option.field + "`, but it gives every post", option.field, shownName("list", checked),
+					option.expr.pos);
+			}
+			if (option.field == "order" && written("order") && written("ids") && !written("orderBy")) {
+				PluginErrors.OrderOfIds.fail("`" + name + "` sets `order` for a list of `ids`, which keeps the order of the IDs", option.expr.pos);
+			}
 		}
 		final type = readType(postType, "`" + name + "` post type");
 		// The options in the order they are written, which is the order Haxe evaluates the record's fields in.
@@ -380,6 +408,13 @@ final class TypedReadMacros {
 					// posts of everybody. The argument of `givenId` is no `Null<Int>`, so Haxe's null safety refuses a value that can
 					// be null, unless the code tested it. wphx knows that error by the name of the function (`CompilerOutput.nullFix`).
 					fields.push({field: option.field, expr: macro @:pos(value.pos) wordpresshx.api._internal.TypedReads.givenId($value)});
+				case "ids" | "exclude":
+					// As for an author: a null list would be no filter.
+					fields.push({field: option.field, expr: macro @:pos(value.pos) wordpresshx.api._internal.TypedReads.givenIds($value)});
+				case "status":
+					final several = isStatusList(value);
+					final one = macro @:pos(value.pos) wordpresshx.api._internal.TypedReads.oneStatus(($value : Null<wordpresshx.api.PostStatus>));
+					fields.push({field: "status", expr: several ? macro @:pos(value.pos) ($value : Null<Array<wordpresshx.api.PostStatus>>) : one});
 				case option:
 					final optionType = OPTION_TYPES.get(option);
 					fields.push({field: option, expr: macro @:pos(value.pos) ($value : $optionType)});
@@ -391,6 +426,9 @@ final class TypedReadMacros {
 			}
 		}
 		fields.push({field: "taxonomy", expr: macro $v{taxonomy}});
+		// The IDs are the author's own number of posts, so the usual page of 10 would cut them without a word.
+		final every = all || (written("ids") && !written("perPage") && !written("page"));
+		fields.push({field: "all", expr: macro $v{every}});
 		final query = {expr: EObjectDecl(fields), pos: position};
 		final act = checked ? withTotal ? "WithTotal" : "" : "Unchecked";
 		final call = switch type {
@@ -407,6 +445,21 @@ final class TypedReadMacros {
 			$call;
 		};
 		return withParts(read, type, parts, withTotal ? CountedPosts : SomePosts, position);
+	}
+
+	/** Whether the `status` of a list is a list of statuses, such as `[Draft, Pending]`, and not one. */
+	static function isStatusList(status:Expr):Bool {
+		if (WordPress.unwrapped(status).expr.match(EArrayDecl(_))) {
+			return true;
+		}
+		final types = (expected:Expr) -> try {
+			Context.typeExpr(expected);
+			true;
+		} catch (error:haxe.macro.Expr.Error) {
+			false;
+		};
+		return !types(macro @:pos(status.pos) ($status : Null<wordpresshx.api.PostStatus>))
+			&& types(macro @:pos(status.pos) ($status : Null<Array<wordpresshx.api.PostStatus>>));
 	}
 
 	/** Refuses the `parent` filter of a list of posts that have none. */
@@ -679,7 +732,7 @@ final class TypedReadMacros {
 		return {names: names, statement: parts == null ? null : macro @:pos(parts.pos) ($parts : Array<wordpresshx.api.PostPart>)};
 	}
 
-	/** `Posts.list` or `Posts.listWithTotal` in a display request: the options typed with their types, then null with the result's type. */
+	/** `Posts.list`, `Posts.listAll` or `Posts.listWithTotal` in a display request: the options typed with their types, then null with the result's type. */
 	static function displayedList(postType:Null<Expr>, options:Null<Expr>, withTotal:Bool):Expr {
 		final statements:Array<Expr> = [];
 		final reference = displayedReference(postType);
@@ -697,7 +750,9 @@ final class TypedReadMacros {
 			case EObjectDecl(fields):
 				final common:Array<ObjectField> = [];
 				for (field in fields) {
-					if (OPTION_TYPES.exists(field.field)) {
+					if (field.field == "status" && isStatusList(field.expr)) {
+						statements.push(macro @:pos(field.expr.pos) (${field.expr} : Null<Array<wordpresshx.api.PostStatus>>));
+					} else if (OPTION_TYPES.exists(field.field)) {
 						common.push(field);
 					} else if (field.field != "with") {
 						statements.push(field.field == "term" ? displayedTerms(field.expr) : field.expr);
@@ -1006,8 +1061,10 @@ final class TypedReadMacros {
 			case EObjectDecl(fields):
 				for (field in fields) {
 					if (known.indexOf(field.field) < 0) {
-						PluginErrors.UnknownOption.fail("`" + name + "` has no option `" + field.field + "`", field.field,
-							PluginError.optionChoice(field.field, known, name), field.expr.pos);
+						final option = WP_QUERY_OPTIONS.get(field.field);
+						PluginErrors.UnknownOption.fail("`" + name + "` has no option `" + field.field + "`",
+							field.field, option != null && known.contains(option) ? "`" + option + "`" : PluginError.optionChoice(field.field, known, name),
+							field.expr.pos);
 					}
 					if (Lambda.exists(values, value -> value.field == field.field)) {
 						PluginErrors.OptionTwice.fail("`" + name + "` sets `" + field.field + "` twice", field.field, field.expr.pos);

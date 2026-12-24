@@ -275,14 +275,15 @@ final class TemplateLocals {
 	/**
 	 * A URL that WordPress made, or what a filter returned in its place, kept for a link only when it
 	 * passes the run-time rule of ValidatedUrl, which typed admin links use too: it starts with
-	 * https://, http://, a single / or #, holds only bytes that esc_url() keeps and no %0a, %0d, &#
-	 * or &amp;#, and is at most 4,096 bytes long. Anything else, such as a javascript: URL, a
-	 * protocol-relative //host URL or null, is the empty string. esc_url() still runs where the
-	 * markup writes it.
+	 * https://, http://, mailto:, tel:, sms:, a single /, ? or #, or is a PHP file such as index.php;
+	 * it holds only spaces and bytes that esc_url() keeps and no %0a, %0d, &# or &amp;#; and it is at
+	 * most 8,192 bytes long. White space around it is taken away. Anything else, such as a
+	 * javascript: URL, a protocol-relative //host URL or null, is the empty string. esc_url() still
+	 * runs where the markup writes it.
 	 *
 	 * @param mixed $value The URL, or what a filter returned in its place.
 	 */
 	private static function url( $value ): string {
-		return preg_replace( '~^(?!(?=.{0,4096}\\z)(?:https?://|/(?!/)|#)(?:[-a-z0-9\\x7e+_.?#=!;,/:@$|*\'()\\[\\]\\x80-\\xff]|&(?!#|amp;#)|%(?!0[ad]))*+\\z).*\\z~is', '', strval( $value ) ) ?? '';
+		return preg_replace( '~^(?!(?=.{0,8192}\\z)[ \\t\\r\\n]*+(?:https?://(?![^/?#]* [^ \\t\\r\\n])|/(?!/)|[?#]|[a-z0-9-]+\\.php(?=[/?#]|[ \\t\\r\\n]*+\\z)|(?:mailto|tel|sms):)(?:[-a-z0-9\\x7e+_.?#=!;,/:@$|*\'()\\[\\]\\x80-\\xff]|&(?!#|amp;#)|%(?!0[ad])| ++(?![\\t\\r\\n]|\\z))*+[ \\t\\r\\n]*+\\z).*\\z|^[ \\t\\r\\n]++|(?<![ \\t\\r\\n])[ \\t\\r\\n]++\\z~is', '', strval( $value ) ) ?? '';
 	}
 }

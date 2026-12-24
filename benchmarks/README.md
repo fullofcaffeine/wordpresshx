@@ -184,7 +184,8 @@ The three routes that read posts (`latest`, `drafts` and `posts/<id>`) came
 later, after the Haxe example gained them. They were written the same way:
 from their assertions in `test-first-vertical.py`, the posts that the helper
 `first-vertical-wordpress.php` stores, the example's README, and the
-`wordpresshx.api` sections of the [root README](../README.md) and
+`wordpresshx.api` sections of the root README (now in
+[What works today](../docs/what-works.md)) and
 [`packages/cli/README.md`](../packages/cli/README.md). Their author did not
 open `examples/first-vertical/src/` until both layouts passed the WordPress
 check and the routes were committed. The Haxe parts of the count were mapped

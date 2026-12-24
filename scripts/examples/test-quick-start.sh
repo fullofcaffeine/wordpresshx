@@ -338,7 +338,7 @@ if [[ "${volumes_after}" != "${volumes_before}" ]]; then
   exit 1
 fi
 if ((quick_start_seconds > budget_seconds)); then
-  echo "the README commands took ${quick_start_seconds} s, more than the ${budget_seconds} s the README promises" >&2
+  echo "the README commands took ${quick_start_seconds} s, more than the ${budget_seconds} s that docs/quick-start.md promises" >&2
   exit 1
 fi
 echo "quick start passed in ${quick_start_seconds} s of README commands: wphx built and linked; Recipe Cards built and tested; a new plugin's tests run and fail when a test throws; Recipe Cards served by wphx dev at ${site_url}, its settings page loaded as the printed admin, and its containers stopped and its volumes kept on Ctrl-C"

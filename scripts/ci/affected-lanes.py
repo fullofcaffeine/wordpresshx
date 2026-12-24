@@ -92,9 +92,9 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     ),
     # A Markdown file that a test reads: the table of error codes in
     # packages/cli/README.md, which test-project-api.py checks, and the theme
-    # commands of the root README, which test-theme.py runs as they are written.
+    # commands of docs/themes.md, which test-theme.py runs as they are written.
     (("packages/cli/README.md",), ("scaffold",)),
-    (("README.md",), ("scaffold-theme",)),
+    (("docs/themes.md",), ("scaffold-theme",)),
     # scripts/scaffold/test-production.sh runs the scaffold lanes, and each
     # lane runs its own scripts.
     (("scripts/scaffold/test-production.sh",), SCAFFOLD),

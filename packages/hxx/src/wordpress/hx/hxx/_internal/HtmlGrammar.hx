@@ -8,7 +8,7 @@ enum HtmlAttributeKind {
 	/** Ordinary text, escaped with the attribute escaper at the final sink. **/
 	TextValue;
 
-	/** A URL position: a dynamic value must be a `ValidatedUrl` and is escaped with the URL escaper. **/
+	/** A URL position: a dynamic value must be a `ValidatedUrl` and is escaped with the URL escaper. Only `href` takes a `mailto:`, `tel:` or `sms:` URL. **/
 	UrlValue;
 
 	/** Present or absent, with no value. **/
