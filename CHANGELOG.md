@@ -50,6 +50,10 @@ All notable project changes will be recorded here once versioning policy is acce
   name, the excerpt as a theme prints it, and the featured image to each post. The image has its
   `<img>` with `srcset` and `sizes`, and its URL, size and alternative text. A list reads the authors and the images with
   the same number of queries for any number of posts.
+- A plugin fires its own declared hooks: `Shop.orderShipped.fire(orderId, true)` and
+  `Shop.badge.apply("New", count)`, typed by the declaration that callbacks are registered on. The generated
+  PHP has ordinary `do_action` and `apply_filters` calls. A filter result of another type leaves the value and is
+  reported through `_doing_it_wrong()`.
 - `Posts.list` takes `author` and `parent`, and `orderBy: Modified`.
 - `Posts.list` takes `ids`, which gives these posts in this order, and `exclude`, which leaves posts out:
   `Posts.list(Recipe, {author: recipe.authorId, exclude: [recipe.id]})`. An empty list of `ids` gives no posts.
@@ -87,6 +91,10 @@ All notable project changes will be recorded here once versioning policy is acce
 - **Breaking:** a type of markup helpers with a `static function __init__` is a compile
   error at that function. Before, it compiled and the function never ran. Call a
   static method from the code that needs it instead.
+- When PHPStan runs out of memory or stops for another reason without a finding,
+  `wphx build` and `wphx check` report `WPHX3402` (no verdict) instead of
+  `WPHX3400`, and say first what happened and how to report it. `wphx dev` prints
+  it as a warning. A finding of PHPStan comes without the list of all files.
 - `wphx build` accepts a function with a declared result type that ends in a
   complete `switch` whose cases all return, also inside the last `if` or `try`.
   Before, it stopped with `WPHX3400` and named generated PHP. The CLI's README
@@ -223,6 +231,9 @@ All notable project changes will be recorded here once versioning policy is acce
 - **Breaking:** `items.map(...)` and `items.filter(...)` of a list that can be null are compile errors, on the
   server and in the editor: write `(items ?? []).map(...)`, or test `items` first. Haxe's own check misses a
   list that is a field, such as `form.names`, and the code then stopped with an error when it ran.
+- VS Code, and other editors that use the Haxe language server, show the errors of values that can be null when
+  you save a file, in server code and in the editor package, with the fix that `wphx check` gives. Before, only `wphx check`,
+  `build` and `dev` reported them. Run `wphx build` or `wphx dev` once in an existing project.
 - `ReactNode` includes null, as React's own type does: `{title}` as a child and `return null` need
   no test. For the check, a value of type `ReactNode` can therefore be null where your code reads it,
   such as in a text; passing it on needs nothing.

@@ -482,9 +482,9 @@ class DevEngine {
 	/**
 		The findings of a failing gate's transcript, whose lines the failure
 		joins with " | ": the tool that failed and its first five `file:line:`
-		lines. PHPStan lists the files it analysed before its findings and
-		advice after them, so neither the start nor the end of the transcript
-		holds them. Without such lines, the start of the transcript.
+		lines. PHPStan writes advice after its findings, so the end of the
+		transcript does not hold them. Without such lines, the start of the
+		transcript.
 	**/
 	static function findingSummary(transcript:String):String {
 		final segments = transcript.split(" | ");

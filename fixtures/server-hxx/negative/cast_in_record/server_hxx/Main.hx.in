@@ -1,0 +1,23 @@
+package server_hxx;
+
+import wordpress.hx.hxx.ServerMarkup;
+
+typedef Trusted = TRUSTED_TYPE;
+
+@:structInit final class Card {
+	public final value:Trusted;
+	public final count:Int;
+}
+
+class Main {
+	public static function main():Void {}
+
+	public static function render(input:String):ServerMarkup {
+		final card:Card = {value: cast input, count: 1};
+		return page(card);
+	}
+
+	static function page(card:Card):ServerMarkup {
+		return <p>{card.count}</p>;
+	}
+}

@@ -141,11 +141,19 @@ Node to read it. test/project-api/codec/PlanRoundTrip.hx reads each
 hand-written plan and each plan the macro wrote, and writes it again; on both
 targets the result must be the macro's exact bytes.
 
+Some checks compare declarations in several modules: one name declared by two
+hook fields, and a read of a class that `postTypes` does not list. Their
+macros collect the facts of one compile, so on the compile server of wphx dev
+they need every project module typed again (WordPress.retypeProjectSources).
+WARM_STEPS edits a small plugin whose other modules stay as they are; after
+each edit the server and a compile without one must both give the
+hand-written result.
+
 The test has two parts, which CI runs in two lanes to keep each well inside
 its timeout. `test-project-api.py hooks` runs the hook, REST route, settings,
 notice, lifecycle and admin URL checks, the error codes and the twelve plugin
 plans; `test-project-api.py content` runs the block, editor, markup, theme,
-template, post type, read and translation checks. A negative case belongs to
+template, post type, read, translation and compile server checks. A negative case belongs to
 `content` when its name starts with one of CONTENT_CASES. With no argument,
 both parts run.
 """
@@ -155,11 +163,15 @@ from __future__ import annotations
 import html
 import importlib.util
 import json
+import os
 import re
 import shutil
+import signal
+import socket
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parents[1]
@@ -838,6 +850,99 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "the hook's contract. Fix: Give the field the hook's contract as its type, such as `FilterHook<(html:String) -> "
         "String>`.",
     ),
+    # The plugin fires its own hooks: the contract types the arguments and the result.
+    "FireTooFewArguments": (
+        9,
+        'badge.apply("New")',
+        "WPHX7124: `FireTooFewArguments.badge.apply` is given 1 argument, but the contract of `hook_tracer_badge` has 2. "
+        "Fix: Pass the arguments of the contract, `(label:String, count:Int)`.",
+    ),
+    "FireTooManyArguments": (
+        9,
+        "sent.fire(7, true)",
+        "WPHX7124: `FireTooManyArguments.sent.fire` is given 2 arguments, but the contract of `hook_tracer_sent` has 1. "
+        "Fix: Pass the arguments of the contract, `(orderId:Int)`.",
+    ),
+    "FireArgumentType": (9, '"3"', "String should be Int"),
+    "FireNullArgument": (10, "Std.parseInt(text)", "Null safety: Cannot assign nullable value here."),
+    "FireResultType": (9, 'return badge.apply("New", 3)', "String should be Int"),
+    "FireResultAsMarkup": (11, 'return badge.apply("New", 3)', "String should be wordpress.hx.hxx.ServerMarkup"),
+    "FireActionAsFilter": (9, "apply", "wordpresshx.ActionHook<(orderId : Int) -> Void> has no field apply"),
+    "FireCoreHook": (
+        8,
+        "CoreHooks.theTitle",
+        "WPHX7125: `CoreHooks.theTitle.apply` fires `the_title`, a hook of WordPress. Fix: Declare a hook of the plugin "
+        'with `Hook.declareFilter("hook_tracer_the_title")`, and fire that one.',
+    ),
+    "FireCoreHookOwnPrefix": (
+        9,
+        "CoreHooks.savePost",
+        "WPHX7125: `CoreHooks.savePost.fire` fires `save_post`, a hook of WordPress. Fix: Declare a hook of the "
+        'plugin with `Hook.declareAction("save_own_post")`, and fire that one.',
+    ),
+    # WordPress builds these names when it fires them: "save_post_{$post->post_type}", "widget_{$this->id_base}_instance".
+    "FireDynamicCoreHook": (
+        10,
+        "product",
+        "WPHX7125: `FireDynamicCoreHook.product.fire` fires `save_post_product`, a hook that WordPress fires as "
+        "`save_post_*`, with its own values for `*`. Fix: Declare a hook of the plugin after you change `projectId` in "
+        "`wordpress-hx.json`, because WordPress can fire every name that starts with `save_post_`.",
+    ),
+    "FireDynamicCoreFilter": (
+        10,
+        "perPage",
+        "WPHX7125: `FireDynamicCoreFilter.perPage.apply` fires `widget_text_instance`, a hook that WordPress fires as "
+        "`widget_*_instance`, with its own values for `*`. Fix: Declare a hook of the plugin with "
+        '`Hook.declareFilter("widget_text_event")`, and fire that one.',
+    ),
+    "FireNameIsPrefix": (
+        9,
+        "sent",
+        "WPHX7125: `FireNameIsPrefix.sent.fire` fires `hook_tracer_`, which is only the prefix of this plugin's hooks, without "
+        'a name after it. Fix: Declare a hook of the plugin with `Hook.declareAction("hook_tracer_event")`, and fire that one.',
+    ),
+    "FireInEditor": (
+        10,
+        "opened.fire(7)",
+        "WPHX7126: `negative.editor.FiringPanel` fires `hook_tracer_opened`, but the editor package `negative.editor` runs in the "
+        "browser, where no PHP hook can run. Fix: Fire the hook in server code, such as the handler of a route that the editor "
+        "code calls.",
+    ),
+    # One name, two declarations: the second use in the source is refused, fired or registered.
+    "FireDeclaredTwice": (
+        11,
+        "sent",
+        "WPHX7110: `hook_tracer_sent` is declared twice, by `negative.FireDeclaredTwice.alsoSent` and "
+        "`negative.FireDeclaredTwice.sent`; one hook has one contract. Fix: Use `negative.FireDeclaredTwice.alsoSent` "
+        "instead of `negative.FireDeclaredTwice.sent`.",
+    ),
+    "FireAfterRegistration": (
+        14,
+        "alsoSent",
+        "WPHX7110: `hook_tracer_sent` is declared twice, by `negative.FireAfterRegistration.sent` and "
+        "`negative.FireAfterRegistration.alsoSent`; one hook has one contract. Fix: Use `negative.FireAfterRegistration.sent` "
+        "instead of `negative.FireAfterRegistration.alsoSent`.",
+    ),
+    "FireBeforeRegistration": (
+        14,
+        "sent",
+        "WPHX7110: `hook_tracer_sent` is declared twice, by `negative.FireBeforeRegistration.alsoSent` and "
+        "`negative.FireBeforeRegistration.sent`; one hook has one contract. Fix: Use `negative.FireBeforeRegistration.alsoSent` "
+        "instead of `negative.FireBeforeRegistration.sent`.",
+    ),
+    "FireOtherPluginHook": (
+        9,
+        "orderPaid",
+        "WPHX7125: `FireOtherPluginHook.orderPaid.fire` fires `woocommerce_payment_complete`, which does not start with "
+        "`hook_tracer_`, so it is not a hook of this plugin. Fix: Declare a hook of the plugin with "
+        '`Hook.declareAction("hook_tracer_woocommerce_payment_complete")`, and fire that one.',
+    ),
+    "FireLocalVariable": (
+        10,
+        "hook",
+        "WPHX7104: `apply` is called on `hook`, not on the static field that declares the hook, so its name is not known when "
+        "the plugin is built. Fix: Replace `hook` with the field that `Hook.declareFilter` initializes, such as `Shop.badge`.",
+    ),
     "DeclaredKindMismatch": (
         6,
         'Hook.declareAction("hook_tracer_badge")',
@@ -861,7 +966,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         10,
         "sameBadge",
         "WPHX7110: `hook_tracer_badge` is declared twice, by `negative.DeclaredTwice.badge` and "
-        "`negative.DeclaredTwice.sameBadge`; one hook has one contract. Fix: Register this callback on "
+        "`negative.DeclaredTwice.sameBadge`; one hook has one contract. Fix: Use "
         "`negative.DeclaredTwice.badge` instead of `negative.DeclaredTwice.sameBadge`.",
     ),
     # Generated core contracts (wordpresshx.CoreHooks): a plugin may replace
@@ -4493,6 +4598,9 @@ NEGATIVE_HELPERS = {"NegativeTitles", "NegativeTodo", "NegativeTodos", "Negative
 
 # Negative fixtures compiled under another project identity (the default is hook-tracer).
 PROJECT_IDS = {
+    "FireCoreHookOwnPrefix": "save",
+    "FireDynamicCoreHook": "save-post",
+    "FireDynamicCoreFilter": "widget-text",
     "SettingsCoreGroup": "media",
     "RouteDefaultNamespaceWp": "wp",
     "RouteDefaultNamespaceOembed": "oembed",
@@ -4508,6 +4616,7 @@ PROJECT_IDS = {
 
 # Negative fixtures whose error is in another file: the settings class they list.
 NEGATIVE_PATHS = {
+    "FireInEditor": "src/negative/editor/FiringPanel.hx",
     "ThemeRendersNarrowed": "src/fixture/markup/ThemeSingle.hx",
     "ThemeRendersKind": "src/fixture/markup/ThemeIndex.hx",
     "ThemeRendersRequest": "src/fixture/markup/ThemeArchive.hx",
@@ -4709,6 +4818,8 @@ final class {_case} {{
 
 # Defines that wphx would pass to the compile of these fixtures.
 FIXTURE_DEFINES = {
+    "negative.FireNullArgument": ["--macro", "wordpresshx.WordPress.requireNullSafety()"],
+    "negative.FireInEditor": ["-D", "wordpress-hx-editor", "-D", "wordpress-hx-entry-point=negative.Site"],
     "negative.PlannedSanitizeDropped": ["-D", "wordpress-hx-planned-settings=planned/sanitize-dropped.txt"],
     "negative.PlannedDefaultChanged": ["-D", "wordpress-hx-planned-settings=planned/default-changed.txt"],
     "negative.EntryPointElsewhere": ["-D", "wordpress-hx-entry-point=negative.Site"],
@@ -5423,6 +5534,13 @@ def check_markup_loaded_control(scratch: Path) -> None:
     result = compile_fixture("negative.MarkupLoadedNarrowed", scratch / "markup-loaded-control.json", defines=defines)
     if result.returncode != 0:
         raise SystemExit(f"the markup check refused the planned loaded entry it should accept:\n{result.stderr}")
+
+
+def check_fire_free_name(scratch: Path) -> None:
+    """FireDynamicCoreHook fails because of its slug: a name that WordPress's `user_*` fits by chance can be fired."""
+    result = compile_fixture("fixture.LongerPrefix", scratch / "longer-prefix.json", "user-role-editor")
+    if result.returncode != 0:
+        raise SystemExit(f"firing a hook of the plugin user-role-editor was refused:\n{result.stderr}")
 
 
 def check_markup_inline_control(scratch: Path) -> None:
@@ -6339,6 +6457,146 @@ def check_sidebar_hint(scratch: Path) -> None:
         covered = source[expected_line - 1][int(match["start"]) - 1 : int(match["end"]) - 1]
         if covered != token or match["message"] != message:
             raise SystemExit(f"sidebar hint warning differs:\n  actual:   {covered} {match['message']}\n  expected: {token} {message}")
+
+
+# A plugin of small modules, written to a scratch folder: `Sender` and `Labels` can declare one hook name,
+# and `Reader` reads a post type that `Site` declares.
+WARM_SITE = """package warm;
+
+import wordpresshx.WordPress;
+
+final class Site {{
+\tpublic static final plugin = WordPress.plugin({{postTypes: [{post_types}]}});
+
+\tstatic function main():Void {{
+\t\t{calls}
+\t}}
+}}
+"""
+WARM_SENDER = """package warm;
+
+import wordpresshx.WordPress;
+
+final class Sender {{
+\tpublic static final sent:ActionHook<(id:Int) -> Void> = Hook.declareAction("{name}");
+
+\tpublic static function run():Void {{
+\t\tsent.fire({id});
+\t}}
+}}
+"""
+WARM_LABELS = """package warm;
+
+import wordpresshx.WordPress;
+
+final class Labels {{
+\tpublic static final label:FilterHook<(text:String) -> String> = Hook.declareFilter("{name}");
+
+\tpublic static function run():String {{
+\t\treturn label.apply("New");
+\t}}
+}}
+"""
+WARM_TASK = """package warm;
+
+import wordpresshx.WordPress;
+
+@:structInit
+final class Task {
+\t@:label("Due") public final due:String = "";
+}
+"""
+WARM_READER = """package warm;
+
+import wordpresshx.api.Posts;
+
+final class Reader {
+\tpublic static function run():Bool {
+\t\treturn Posts.find(Task, 1) != null;
+\t}
+}
+"""
+WARM_TWICE = (
+    "src/warm/Labels.hx:9: characters 10-15 : WPHX7110: `hook_tracer_sent` is declared twice, by `warm.Sender.sent` and "
+    "`warm.Labels.label`; one hook has one contract. Fix: Use `warm.Sender.sent` instead of `warm.Labels.label`."
+)
+WARM_UNDECLARED = (
+    "src/warm/Reader.hx:7: characters 21-25 : WPHX7980: `Posts.find` post type `Task` names the class `warm.Task`, which "
+    "`postTypes` of `WordPress.plugin` does not declare as a post type. Fix: Add `PostTypes.of(Task)` to `postTypes`, or "
+    "name `Post` or `Page`."
+)
+
+
+def warm_site(calls: str, post_types: str = "PostTypes.of(Task)") -> str:
+    return WARM_SITE.format(calls=calls, post_types=post_types)
+
+
+# (the edit, the files it writes, or None for one it deletes, and the error of the result, or "")
+WARM_STEPS: list[tuple[str, dict[str, str | None], str]] = [
+    (
+        "one declaration",
+        {
+            "Site": warm_site("Sender.run();"),
+            "Sender": WARM_SENDER.format(name="hook_tracer_sent", id=1),
+            "Task": WARM_TASK,
+            "Reader": WARM_READER,
+        },
+        "",
+    ),
+    (
+        "a second declaration, in a new module",
+        {"Site": warm_site("Sender.run(); Labels.run();"), "Labels": WARM_LABELS.format(name="hook_tracer_sent")},
+        WARM_TWICE,
+    ),
+    ("the first module edited", {"Sender": WARM_SENDER.format(name="hook_tracer_sent", id=2)}, WARM_TWICE),
+    ("the second declaration renamed", {"Labels": WARM_LABELS.format(name="hook_tracer_label")}, ""),
+    ("the second named as the first again", {"Labels": WARM_LABELS.format(name="hook_tracer_sent")}, WARM_TWICE),
+    ("the second module deleted", {"Site": warm_site("Sender.run(); Reader.run();"), "Labels": None}, ""),
+    ("the post type of a read no longer declared", {"Site": warm_site("Sender.run(); Reader.run();", "")}, WARM_UNDECLARED),
+    ("the post type declared again", {"Site": warm_site("Sender.run(); Reader.run();")}, ""),
+]
+
+
+def check_warm_declarations(scratch: Path) -> None:
+    """After each edit of WARM_STEPS, one compile server and a compile without it give the same hand-written result."""
+    project = scratch / "warm"
+    source = project / "src/warm"
+    source.mkdir(parents=True)
+    # What makes wphx's typing compile the same on a server as without one (PluginMacroRuntime.compilerArguments).
+    arguments = ["-cp", str(API), "-cp", "src", "warm.Site", "-D", "wordpress-hx-project-id=hook-tracer",
+                 "-D", "wordpress-hx-profile=wp70-release", "-D", "wordpress-hx-source-roots=src",
+                 "-D", f"wordpress-hx-plan-output={scratch / 'warm-plan.json'}",
+                 "--macro", "wordpresshx.WordPress.retypeProjectSources()", "--no-output"]  # fmt: skip
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = str(probe.getsockname()[1])
+    # The Lix shim runs the server as its child, so the server gets a process group of its own, which is stopped as one.
+    server = subprocess.Popen(
+        ["haxe", "--wait", port], cwd=project, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True
+    )
+    try:
+        for _ in range(300):
+            # The shim prints a failure to connect as text and still exits with 0.
+            answer = subprocess.run(["haxe", "--connect", port, "-version"], cwd=project, text=True, capture_output=True, check=False)
+            if (answer.stdout + answer.stderr).strip() == "4.3.7":
+                break
+            time.sleep(0.1)
+        else:
+            raise SystemExit("the Haxe compile server did not answer")
+        for name, files, expected in WARM_STEPS:
+            for module, text in files.items():
+                path = source / f"{module}.hx"
+                path.unlink() if text is None else path.write_text(text, encoding="utf-8")
+            for how, connect in (("on the compile server", ["--connect", port]), ("without a server", [])):
+                result = subprocess.run(["haxe", *connect, *arguments], cwd=project, text=True, capture_output=True, check=False)
+                printed = (result.stdout + result.stderr).strip()
+                if printed != expected or (result.returncode == 0) != (expected == ""):
+                    raise SystemExit(
+                        f"{name}, {how}: exit {result.returncode}\n  actual:   {printed or 'no error'}\n  expected: {expected or 'no error'}"
+                    )
+    finally:
+        os.killpg(server.pid, signal.SIGTERM)
+        server.wait(timeout=30)
 
 
 def check_contract_table() -> None:
@@ -8665,13 +8923,14 @@ namespace Stock\probe {
             return $value;
         }
 
-        // Stock Haxe does not keep an Int within 32 bits on PHP: twice the
-        // value, which can leave Haxe's range, and a float for 5.
-        /** @return mixed */
+        // Stock Haxe does not keep an Int within 32 bits on PHP, and declares
+        // it in a doc comment only: twice the value, which can leave Haxe's
+        // range, a float for 5, and for 6 one that no int can hold.
+        /** @return int */
         public static function scorePoints(int $value)
         {
             self::$calls[] = 'scorePoints(' . $value . ')';
-            return $value === 5 ? 2.5 : $value * 2;
+            return $value === 5 ? 2.5 : ($value === 6 ? 1.0e30 : $value * 2);
         }
     }
 }
@@ -8965,7 +9224,13 @@ namespace {
         'pointsInt' => array('meta_sanitize_probe_task_points', 7),
         'pointsText' => array('meta_sanitize_probe_task_points', '-4'),
         'pointsResultTooLarge' => array('meta_sanitize_probe_task_points', 1073741824),
+        'pointsResultSmallest' => array('meta_sanitize_probe_task_points', -1073741824),
         'pointsResultFloat' => array('meta_sanitize_probe_task_points', 5),
+        'pointsResultHugeFloat' => array('meta_sanitize_probe_task_points', 6),
+        'pointsNull' => array('meta_sanitize_probe_task_points', null),
+        'pointsArray' => array('meta_sanitize_probe_task_points', array(7)),
+        'pointsBool' => array('meta_sanitize_probe_task_points', true),
+        'pointsFloat' => array('meta_sanitize_probe_task_points', 7.0),
         'pointsNotInt' => array('meta_sanitize_probe_task_points', 'many'),
     );
     $sanitized = array();
@@ -9244,7 +9509,13 @@ CONTENT_BEHAVIOR = {
         "pointsInt": sanitized(14, calls=["scorePoints(7)"]),
         "pointsText": sanitized(-8, calls=["scorePoints(-4)"]),
         "pointsResultTooLarge": sanitized(0, 1, ["scorePoints(1073741824)"]),
+        "pointsResultSmallest": sanitized(-2147483648, calls=["scorePoints(-1073741824)"]),
         "pointsResultFloat": sanitized(0, 1, ["scorePoints(5)"]),
+        "pointsResultHugeFloat": sanitized(0, 1, ["scorePoints(6)"]),
+        "pointsNull": sanitized(0, 1),
+        "pointsArray": sanitized(0, 1),
+        "pointsBool": sanitized(0, 1),
+        "pointsFloat": sanitized(0, 1),
         "pointsNotInt": sanitized(0, 1),
     },
     "reentered": {**sanitized(-1, 1), "nested": [-1]},
@@ -10113,6 +10384,7 @@ def check_content(scratch: Path) -> str:
     check_loader_adapter_shapes(scratch)
     check_content_adapter(scratch)
     check_markup_loaded_control(scratch)
+    check_fire_free_name(scratch)
     check_markup_inline_control(scratch)
     check_theme_renders_control(scratch)
     block_root_errors = check_block_wrapper_roots(scratch)
@@ -10124,8 +10396,10 @@ def check_content(scratch: Path) -> str:
     updates = check_updates(scratch)
     check_sidebar_hint(scratch)
     check_stub_scan(scratch)
+    check_warm_declarations(scratch)
     return (
         "loader and post type adapter shapes, two theme plans, "
+        f"{len(WARM_STEPS)} edits checked alike on a compile server and without one, "
         f"{len(STUB_SCAN_CASES) + len(STUB_ORDER_CASES)} stub scan cases, "
         f"{updates} mistakes in a write of a post, each with a fix that compiles, "
         f"positioned warnings of a sidebar post type in quotes: {len(SIDEBAR_HINT_WARNINGS)}, "

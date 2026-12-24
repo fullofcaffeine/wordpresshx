@@ -49,6 +49,13 @@ SAMPLE = "\n".join(
         "$old = apply_filters_deprecated( 'sample_old', array( $old ), '2.0.0' );",
         doc("Fires for a type.", "string $type The type."),
         'do_action( "sample_{$type}_saved", $type );',
+        doc("Filters the value of an option.", "string $value The value."),
+        "$value = apply_filters( 'sample_option_' . get_name( 'x' ), $value );",
+        '$value = apply_filters( "sample_option_{$names[\'x\']}", $value );',
+        doc("Fires where the name starts or ends otherwise."),
+        'do_action( "{$type}_sample" );',
+        'do_action( "sample-{$type}" );',
+        "do_action( $hook );",
         doc("Fires with a hyphen.", "string $name The name."),
         "do_action( 'sample-hyphen', $name );",
         doc("Filters the class name.", "string $class The class."),
@@ -138,6 +145,9 @@ EXPECTED_ACTIONS_WITHOUT_CONTRACT = [
     "// scripts/wordpress-hooks/overrides.json: a test removes it.:",
     '"sample_removed",',
 ]
+# Hand-written: the names that are built when they are fired, once each, with * for what fills them. A name that starts
+# with it, and one outside the alphabet, are left out.
+EXPECTED_DYNAMIC_HOOKS = ['"sample_*_saved",', '"sample_option_*",']
 
 # Hand-written: the explanation each cut contract carries.
 EXPECTED_NOTES = [
@@ -196,6 +206,9 @@ def check_positive(scratch: Path) -> None:
     actions = section(lines, "\t@:noCompletion static final actionsWithoutContract:Array<String> = [")
     if filters != EXPECTED_FILTERS_WITHOUT_CONTRACT or actions != EXPECTED_ACTIONS_WITHOUT_CONTRACT:
         raise SystemExit("hooks without a contract differ:\n" + "\n".join(filters + ["--"] + actions))
+    dynamic = section(lines, "\t@:noCompletion static final dynamicHooks:Array<String> = [")
+    if dynamic != EXPECTED_DYNAMIC_HOOKS:
+        raise SystemExit("dynamic hook names differ:\n" + "\n".join(dynamic))
     text = unwrapped(result.stdout)
     for note in EXPECTED_NOTES:
         if note not in text:

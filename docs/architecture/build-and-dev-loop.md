@@ -371,12 +371,17 @@ seconds, has not changed, so:
   again (`WordPress.retypeProjectSources`). A file saved twice within one
   second keeps its time, `WordPress.plugin` writes the plugin plan only while
   Haxe types the entry point, and the boundary check makes the markup
-  package's classes extern after typing; a reused module would miss all three;
+  package's classes extern after typing; a reused module would miss all three.
+  So would each check that compares several modules, such as one hook name
+  declared by two fields (`WPHX7110`): its macros collect the facts of one
+  compile, and a reused module would add none. `check_warm_declarations` in
+  `packages/cli/scripts/test-project-api.py` compares both kinds of compile;
 - every macro static that holds one compile's state has an initializer; the
   server resets only those statics between requests.
 
 A warm request therefore reuses the standard library, the compile-time API and
-the SDK libraries, and types only the project's own modules.
+the SDK libraries, and types only the project's own modules. `wphx check` and
+`wphx build` never use a compile server.
 `packages/cli/scripts/test-warm-server.py` edits a plugin step by step under
 `wphx dev` and requires the published plugin to equal a cold `wphx build` of
 the same source after every step.

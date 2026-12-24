@@ -14,6 +14,8 @@ import sys.FileSystem;
 import sys.io.File;
 import sys.io.Process;
 import wordpresshx._internal.AdminPageMacros;
+import wordpresshx._internal.EditorNullErrors;
+import wordpresshx._internal.FireMacros;
 import wordpresshx._internal.NullCopies;
 import wordpresshx._internal.PluginError;
 import wordpresshx._internal.PluginErrors;
@@ -678,11 +680,34 @@ final class Templates {
 	A WordPress action. `Callback` is the native argument list that WordPress
 	passes to listeners, written as a Haxe function type. `Hooks` holds the
 	reviewed actions, `CoreHooks` the WordPress 7.0 actions generated from core
-	docblocks; `Hook.declareAction` declares any other.
+	docblocks; `Hook.declareAction` declares any other. The plugin runs its own
+	actions with `fire`.
 **/
 abstract ActionHook<Callback>(String) {
 	@:allow(wordpresshx.Hooks) @:allow(wordpresshx.CoreHooks) function new(name:String) {
 		this = name;
+	}
+
+	/**
+		Run this action of the plugin, as `do_action` does, so that other
+		plugins can listen to it:
+
+		```haxe
+		public static final orderShipped:ActionHook<(orderId:Int, express:Bool) -> Void> = Hook.declareAction("my_shop_order_shipped");
+
+		Shop.orderShipped.fire(order.id, true);
+		```
+
+		The arguments are those of the hook's contract, each of its type, and
+		all of them: another number is the error `WPHX7124`. Only a hook of
+		the plugin itself can be fired, one whose name starts with the
+		plugin's slug in snake case, `my_shop_` for `my-shop`; another is the
+		error `WPHX7125`. An exception that a callback throws reaches the
+		code that fires, as in PHP. Where no WordPress runs, as in
+		`wphx test`, nothing listens. Markup cannot fire a hook (`WPHX7706`).
+	**/
+	public macro function fire(self:Expr, arguments:Array<Expr>):Expr {
+		return FireMacros.fire(self, arguments, false);
 	}
 }
 
@@ -691,11 +716,36 @@ abstract ActionHook<Callback>(String) {
 	the remaining parameters are the extra native arguments, and the return
 	type is the filtered value type. `Hooks` holds the reviewed filters,
 	`CoreHooks` the generated WordPress 7.0 filters; `Hook.declareFilter`
-	declares any other.
+	declares any other. The plugin runs its own filters with `apply`.
 **/
 abstract FilterHook<Callback>(String) {
 	@:allow(wordpresshx.Hooks) @:allow(wordpresshx.CoreHooks) function new(name:String) {
 		this = name;
+	}
+
+	/**
+		Pass a value through this filter of the plugin, as `apply_filters`
+		does, so that other plugins can change it:
+
+		```haxe
+		public static final badge:FilterHook<(label:String, count:Int) -> String> = Hook.declareFilter("my_shop_badge");
+
+		final label = Shop.badge.apply("New", 3);
+		```
+
+		The arguments are those of the hook's contract, the value first, and
+		the result has the value's type. It is the value itself when nothing
+		listens. What the last callback returned is checked: when it is not of
+		the declared type, `apply` gives the value that you passed, and
+		`_doing_it_wrong()` reports the filter when `WP_DEBUG` is on. An `Int`
+		may come back as its decimal text, such as `"5"`. A text that comes
+		back is text, not HTML: markup escapes it.
+
+		The rules for the arguments, the hook and exceptions are those of
+		`ActionHook.fire`.
+	**/
+	public macro function apply(self:Expr, arguments:Array<Expr>):Expr {
+		return FireMacros.fire(self, arguments, true);
 	}
 }
 
@@ -1930,6 +1980,16 @@ private typedef HookReference = {
 }
 
 /** A declared contract in the plan, and the `<class>.<field>` that declares it. */
+/** What `WordPress.coreHookIndex` reads from `CoreHooks`; `source` is the file it read. */
+private typedef CoreHookIndex = {
+	final source:String;
+	final fields:Map<String, ClassField>;
+	final withoutContract:Map<String, Bool>;
+	final refused:Map<String, String>;
+	final overridden:Map<String, String>;
+	final dynamicHooks:Array<String>;
+}
+
 private typedef DeclaredContract = {
 	final contract:PluginHookContract;
 	final declaration:String;
@@ -2081,6 +2141,9 @@ final class WordPress {
 
 	/** The declared contracts of the registered hooks, one per hook name, in first-registration order. */
 	static var declaredContracts:Array<DeclaredContract> = [];
+
+	/** The field that declares each hook that the compile has registered or fired so far, by hook name. */
+	static var usedDeclarations:Map<String, String> = [];
 
 	/**
 		For each hook callback, by `<class>.<method>`, where its first
@@ -11000,13 +11063,71 @@ final class WordPress {
 		bytes, and a new server gets a new directory, so another file means
 		another `CoreHooks`.
 	**/
-	static var coreIndex:Null<{
-		source:String,
-		fields:Map<String, ClassField>,
-		withoutContract:Map<String, Bool>,
-		refused:Map<String, String>,
-		overridden:Map<String, String>
-	}>;
+	static var coreIndex:Null<CoreHookIndex>;
+
+	/**
+		The names that WordPress 7.0 builds when it fires a hook, with `*` for
+		each part that it fills in, such as `save_post_*`. The generator leaves
+		out names that start with such a part (`*_template`): they fit names of
+		any plugin.
+	**/
+	static function dynamicCoreHooks():Array<String> {
+		return coreHookIndex().dynamicHooks;
+	}
+
+	/** The lists and fields of `CoreHooks`, read once. */
+	static function coreHookIndex():CoreHookIndex {
+		// An abstract, for editor completion (CoreHooks.hx says why): its static fields are its implementation class's.
+		final implementation = switch Context.getType("wordpresshx.CoreHooks") {
+			case TAbstract(reference, _): reference.get().impl;
+			case _: null;
+		};
+		final core = implementation == null ? PluginErrors.WordPressHxDefect.fail("`wordpresshx.CoreHooks` is not an abstract with static fields",
+			Context.currentPos()) : implementation.get();
+		final source = Context.getPosInfos(core.pos).file;
+		final cached = coreIndex;
+		return if (cached != null && cached.source == source) {
+			cached;
+		} else {
+			final fields = new Map<String, ClassField>();
+			final withoutContract = new Map<String, Bool>();
+			final refused = new Map<String, String>();
+			final overridden = new Map<String, String>();
+			final dynamicHooks:Array<String> = [];
+			for (field in core.statics.get()) {
+				fields.set(field.name, field);
+				final reasons = field.name == "refusedFilters" ? refused : field.name == "overriddenFilters" ? overridden : null;
+				final kinds = field.name == "filtersWithoutContract" || field.name == "actionsWithoutContract";
+				final patterns = field.name == "dynamicHooks";
+				final initializer = reasons != null || kinds || patterns ? field.expr() : null;
+				switch initializer == null ? null : initializer.expr {
+					case TArrayDecl(names):
+						for (listed in names) {
+							switch listed.expr {
+								case TConst(TString(value)) if (reasons != null):
+									// "<hook>: <reason>"
+									final colon = value.indexOf(": ");
+									reasons.set(value.substr(0, colon), value.substr(colon + 2));
+								case TConst(TString(value)) if (patterns):
+									dynamicHooks.push(value);
+								case TConst(TString(value)):
+									withoutContract.set(value, field.name == "filtersWithoutContract");
+								case _:
+							}
+						}
+					case _:
+				}
+			}
+			coreIndex = {
+				source: source,
+				fields: fields,
+				withoutContract: withoutContract,
+				refused: refused,
+				overridden: overridden,
+				dynamicHooks: dynamicHooks
+			};
+		};
+	}
 
 	/**
 		What `CoreHooks` knows of a WordPress 7.0 hook: the field of its
@@ -11024,51 +11145,7 @@ final class WordPress {
 		refusal:Null<String>,
 		caution:Null<String>
 	}> {
-		// An abstract, for editor completion (CoreHooks.hx says why): its static fields are its implementation class's.
-		final implementation = switch Context.getType("wordpresshx.CoreHooks") {
-			case TAbstract(reference, _): reference.get().impl;
-			case _: null;
-		};
-		final core = implementation == null ? PluginErrors.WordPressHxDefect.fail("`wordpresshx.CoreHooks` is not an abstract with static fields",
-			Context.currentPos()) : implementation.get();
-		final source = Context.getPosInfos(core.pos).file;
-		final cached = coreIndex;
-		final index = if (cached != null && cached.source == source) {
-			cached;
-		} else {
-			final fields = new Map<String, ClassField>();
-			final withoutContract = new Map<String, Bool>();
-			final refused = new Map<String, String>();
-			final overridden = new Map<String, String>();
-			for (field in core.statics.get()) {
-				fields.set(field.name, field);
-				final reasons = field.name == "refusedFilters" ? refused : field.name == "overriddenFilters" ? overridden : null;
-				final kinds = field.name == "filtersWithoutContract" || field.name == "actionsWithoutContract";
-				final initializer = reasons != null || kinds ? field.expr() : null;
-				switch initializer == null ? null : initializer.expr {
-					case TArrayDecl(names):
-						for (listed in names) {
-							switch listed.expr {
-								case TConst(TString(value)) if (reasons != null):
-									// "<hook>: <reason>"
-									final colon = value.indexOf(": ");
-									reasons.set(value.substr(0, colon), value.substr(colon + 2));
-								case TConst(TString(value)):
-									withoutContract.set(value, field.name == "filtersWithoutContract");
-								case _:
-							}
-						}
-					case _:
-				}
-			}
-			coreIndex = {
-				source: source,
-				fields: fields,
-				withoutContract: withoutContract,
-				refused: refused,
-				overridden: overridden
-			};
-		};
+		final index = coreHookIndex();
 		final refusal = index.refused.get(name);
 		final caution = index.overridden.get(name);
 		if (refusal != null || caution != null) {
@@ -11143,19 +11220,25 @@ final class WordPress {
 	}
 
 	/**
-		Add a declared contract to the plan once. Two fields that declare one
-		hook could give it two contracts, so the second is refused.
+		Two fields that declare one hook could give it two contracts, so the
+		second one that a registration or a call of `fire` or `apply` uses is
+		refused.
 	**/
+	static function requireOneDeclaration(name:String, declaration:String, position:Position):Void {
+		final first = usedDeclarations.get(name);
+		if (first == null) {
+			usedDeclarations.set(name, declaration);
+		} else if (first != declaration) {
+			PluginErrors.HookDeclaredTwice.fail("`" + name + "` is declared twice, by `" + first + "` and `" + declaration + "`; one hook has one contract",
+				first, declaration, position);
+		}
+	}
+
+	/** Add a declared contract to the plan once. **/
 	static function recordContract(contract:HookContract, declaration:String, position:Position):Void {
-		for (existing in declaredContracts) {
-			if (existing.contract.hookName == contract.name) {
-				if (existing.declaration != declaration) {
-					PluginErrors.HookDeclaredTwice.fail("`" + contract.name + "` is declared twice, by `" + existing.declaration + "` and `" + declaration
-						+ "`; one hook has one contract",
-						existing.declaration, declaration, position);
-				}
-				return;
-			}
+		requireOneDeclaration(contract.name, declaration, position);
+		if (Lambda.exists(declaredContracts, existing -> existing.contract.hookName == contract.name)) {
+			return;
 		}
 		declaredContracts.push({
 			declaration: declaration,
@@ -11586,6 +11669,9 @@ final class WordPress {
 	/** The class that the reads of `Posts` expand to a call of; an author wrote `Posts`. */
 	static inline final API_READS = "wordpresshx.api._internal.TypedReads";
 
+	/** The class that firing a hook expands to a call of, outside the PHP compile. */
+	static inline final API_FIRED = "wordpresshx.api._internal.FiredHooks";
+
 	static function writtenApi(path:String):String {
 		return path == API_READS ? "wordpresshx.api.Posts" : path;
 	}
@@ -11607,6 +11693,11 @@ final class WordPress {
 						+ "` writes to WordPress with `Posts`, but code in the markup package only renders the values it is given",
 						expression.pos);
 				}
+				if (usedPath == API_FIRED) {
+					PluginErrors.HookFiredInMarkup.fatal("`"
+						+ ownerPath
+						+ "` fires a hook, but code in the markup package only renders the values it is given", expression.pos);
+				}
 				PluginErrors.ApiInMarkup.fatal("`"
 					+ ownerPath
 					+ "` uses `"
@@ -11624,6 +11715,18 @@ final class WordPress {
 							+ "` uses `"
 							+ usedPath
 							+ "`, which writes to WordPress with `Posts` at line "
+							+ location.range.start.line
+							+ " of `"
+							+ use.owner
+							+ "`, but code in the markup package only renders the values it is given",
+							expression.pos);
+					}
+					if (use.api == API_FIRED) {
+						PluginErrors.HookFiredInMarkup.fatal("`"
+							+ ownerPath
+							+ "` uses `"
+							+ usedPath
+							+ "`, which fires a hook at line "
 							+ location.range.start.line
 							+ " of `"
 							+ use.owner
@@ -12861,6 +12964,9 @@ final class WordPress {
 		That check lets a null join a text, as in `"On " + value`, and does not
 		follow some code that Haxe inlines, so `NullCopies` shows it those
 		places of the same modules in another form.
+
+		Haxe also runs the check for an editor's diagnostics request, but its
+		answer lacks these errors, so `EditorNullErrors` adds them there.
 	**/
 	public static function requireNullSafety():Void {
 		if (Context.defined("wordpress-hx-test-classes")) {
@@ -12885,6 +12991,9 @@ final class WordPress {
 		// A request for the usages of a name would list the copies' too.
 		if (!isDisplayRequest()) {
 			NullCopies.check(modules);
+			if (Context.defined(IDE_DEFINE)) {
+				EditorNullErrors.show(modules);
+			}
 		}
 	}
 

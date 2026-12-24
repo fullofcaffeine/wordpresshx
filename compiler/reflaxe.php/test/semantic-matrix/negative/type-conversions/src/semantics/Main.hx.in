@@ -1,0 +1,45 @@
+package semantics;
+
+import haxe.extern.EitherType;
+
+/** Text that only a macro of its library makes. Nothing converts a String to it. **/
+abstract CheckedText(String) {}
+
+abstract CheckedCount(Int) {}
+typedef TextOrChecked = EitherType<String, CheckedText>;
+
+@:structInit final class Card {
+	public final text:CheckedText;
+	public final count:Int;
+}
+
+@:structInit final class Plain {
+	public final count:Int;
+	public final text:String = "none";
+}
+
+@:structInit final class Counted {
+	public final count:CheckedCount;
+}
+
+class Main {
+	public static function main():Void {
+		Sys.println(Render.page("a", true, 1));
+	}
+}
+
+class Render {
+	static function show(text:CheckedText):String
+		return "text";
+
+	static function showCard(card:Card):String
+		return show(card.text);
+
+	static function showList(texts:Array<CheckedText>):String
+		return "list";
+
+	static function name():String
+		return "b";
+
+ROUTE
+}

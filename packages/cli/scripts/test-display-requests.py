@@ -97,6 +97,13 @@ extensions script's compile, and a hover on a control finds the component
 with its `MetaControl<Int>` in the editor extensions script's compile, and
 nothing in the server compile, which types no control.
 
+Values that can be null are errors in the editor too, each once, with the
+words and the fix of `wphx check`: in server code (NOTES) and in a view of the
+editor package (VIEWS). A function with another error, such as a test for null
+that is being written, shows only that error. These requests are about a
+saved file, as the extension's are. The hooks plugin's configuration and the
+compile server below answer the same.
+
 With the wphx entry as its argument (packages/cli/build/wphx.js, or the
 build in scripts/scaffold/test-production.sh), it also asks about the hooks
 plugin through only the editor configuration that wphx writes
@@ -213,7 +220,7 @@ BLOCKS_MEMBERS = {"dynamicBlock", "staticBlock", "deprecated"}
 # Fields of CoreHooks, picked by hand from WordPress 7.0 core hooks: the_content, save_post, excerpt_length and
 # wp_head, and two reviewed hooks of Hooks. The lists that the macro reads are private and `@:noCompletion`.
 CORE_HOOKS_SAMPLE = {"theContent", "savePost", "excerptLength", "wpHead", "theTitle", "init"}
-CORE_HOOKS_HIDDEN = {"refusedFilters", "overriddenFilters", "filtersWithoutContract", "actionsWithoutContract"}
+CORE_HOOKS_HIDDEN = {"refusedFilters", "overriddenFilters", "filtersWithoutContract", "actionsWithoutContract", "dynamicHooks"}
 # Seconds that completion after `CoreHooks.` may take. It took 1 to 2 s at a load average of 34 to 44 on a 12-core Mac;
 # the bound only has to tell that from no answer on a slow CI runner.
 CORE_HOOKS_BOUND = 60.0
@@ -258,6 +265,116 @@ EMPTY_ENTRY_MESSAGE = (
     "WPHX7062: `Hook.filter` is called without arguments. Fix: Complete the call, such as "
     "`Hook.filter(Hooks.theTitle, Titles.decorate)`."
 )
+# Values that can be null: the author must see each in the editor, at the place and with the words and the fix of `wphx check`.
+# `tested` tests its value, so it has no error.
+NOTES_PATH = "src/display/probe/Notes.hx"
+NOTES = """package display.probe;
+
+@:structInit final class Notes {
+	public final label:String = latest();
+
+	public static function shout(title:Null<String>):String {
+		return title.toUpperCase();
+	}
+
+	public static function tested(title:Null<String>):String {
+		if (title == null) {
+			return "";
+		}
+		return title.toUpperCase();
+	}
+
+	public static function dated(day:Null<String>):String {
+		return "On " + day;
+	}
+
+	public static function longest(names:Null<Array<String>>):Int {
+		var most = 0;
+		for (name in names) {
+			most = name.length > most ? name.length : most;
+		}
+		return most;
+	}
+
+	static function latest():Null<String> {
+		return null;
+	}
+}
+"""
+NULL_FIELD = (
+    'Null safety: Cannot access "toUpperCase" of a nullable value. Fix: The value before the dot can be null, as `Posts.find` gives for a post '
+    "that is not there. Test it first, such as `if (value == null) return ...;`, or say what to use then: `value?.field ?? other`."
+)
+NULL_IN_TEXT = (
+    'Null safety: Cannot pass nullable value to not-nullable argument "value" of function "addToText". Fix: This value can be null, and the text '
+    "would then hold the word `null`. Say what to write then, such as `\"On \" + (value ?? \"\")` or `'On ${value ?? \"\"}'`, or test it first, "
+    "such as `if (value == null) return ...;`."
+)
+NULL_LIST = (
+    "Fix: This text or list can be null; for a list, a loop, `map` and `filter` also read its `length` and its items. Test it first, such as "
+    "`if (value == null) return ...;`, or say what to use then: `value?.length ?? 0`, or an empty list, such as `(items ?? []).map(...)` or "
+    "`<for {item in items ?? []}>`."
+)
+NULL_INITIAL = (
+    'Null safety: Cannot set nullable initial value for not-nullable field "label". Fix: This value can be null. Test it first, such as '
+    "`if (value == null) return ...;`, or say what to use then: `value ?? other`."
+)
+NULL_PROP = (
+    "Null safety: Cannot cast nullable value to not nullable type. Fix: This value can be null, and a type check `(value : Type)` takes no null; "
+    "neither does a required prop, or a prop of an HTML element or a WordPress component. Say what to use then, such as `value ?? other` or "
+    '`className={value ?? \"\"}`, or test it first, such as `if (value == null) return ...;` or `<if {value != null}>...</if>`.'
+)
+NOTES_ERRORS = {
+    (4, "public final label:String = latest();", NULL_INITIAL),
+    (7, "title.toUpperCase", NULL_FIELD),
+    (18, "day", NULL_IN_TEXT),
+    # Haxe finds a second error at this place, `Cannot access "length" of a nullable value`, with the same fix.
+    (23, "<lines 23-25>", "Null safety: Cannot perform array access on nullable value. " + NULL_LIST),
+}
+# Code of `tested` that is being written: what replaces a text of NOTES, and the error that it has. Haxe
+# leaves the code with the error out, and would then find a null in the correct last line, or in what it put in its place.
+UNFINISHED = (
+    ("an unknown name", "if (title == null) {", "if (titel == null) {", {(11, "titel", "Unknown identifier")}),
+    ("a wrong return", 'return "";', 'return Titles.bracket("", 5);', {(12, "5", "Too many arguments")}),
+    (
+        "a test with an error",
+        "if (title == null) {",
+        "if (title == null || Titles.bracket(5) == title) {",
+        {(11, "5", "Int should be String\nFor function argument 'title'")},
+    ),
+    ("an unknown method", 'return "";', "title = Titles.brackets();", {(12, "brackets", "Missing field")}),
+    ("a class that is not written yet", 'return "";', "throw new Missing();", {(12, "Missing", "Unknown identifier")}),
+    ("a value of a class that is not written yet", 'return "";', "title = new Missing();", {(12, "Missing", "Unknown identifier")}),
+    ("a value of that class in a type check", 'return "";', "title = (new Missing() : String);", {(12, "Missing", "Unknown identifier")}),
+    ("a wrong new value", 'return "";', "title = new String(1);", {(12, "1", "Int should be String\nFor function argument 'string'")}),
+    ("a wrong argument of a new exception", 'return "";', "throw new haxe.Exception(1);", {(12, "1", "Int should be String\nFor function argument 'message'")}),
+    (
+        "a macro's error",
+        "return title.toUpperCase();\n\t}\n\n\tpublic static function dated",
+        'return wordpresshx.api.Posts.find(wordpresshx.api.Post, "x")?.title ?? title;\n\t}\n\n\tpublic static function dated',
+        {(14, '"x"', 'WPHX7920: `Posts.find` is given a text, not an id. Fix: Write an id, or one key such as `{slug: "x"}`.')},
+    ),
+)
+# Views of the editor package; `tag` tests its value.
+VIEWS_PATH = "shop/editor/NullViews.hx"
+VIEWS = """package shop.editor;
+
+import wordpress.hx.gutenberg.browser.BrowserNode;
+
+final class NullViews {
+	public static function note(text:Null<String>):BrowserNode {
+		return <p id={text}>{text}</p>;
+	}
+
+	public static function tag(text:Null<String>):BrowserNode {
+		if (text == null) {
+			return <></>;
+		}
+		return <p id={text}>{text.toUpperCase()}</p>;
+	}
+}
+"""
+VIEWS_ERRORS = {(7, "text", NULL_PROP)}
 ERROR = re.compile(r"^(?P<path>[^:]+\.hx):(?P<line>\d+): characters (?P<start>\d+)-(?P<end>\d+) : (?P<message>.*)$")
 Location = tuple[str, int, str]
 
@@ -570,6 +687,51 @@ class Requests:
         text = lines[line - 1][int(first["start"]) - 1 : int(first["end"]) - 1]
         return ((compile.cwd / first["path"]).resolve().relative_to(cwd).as_posix(), line, text, first["message"]), ""
 
+    def errors(self, compile: Compile, name: str, contents: str, expected: set[tuple[int, str, str]]) -> None:
+        """
+        Every error that a diagnostics request reports once `contents` is saved in the file asked about, as (line, the
+        text it covers, message). The VS Code Haxe extension asks when a file is opened or saved, without its contents.
+        Haxe gives no words for a name that it does not know, and a list of fields for a missing one.
+        """
+        compile.file.write_text(contents, encoding="utf-8")
+        result, output = self.rpc(compile, "display/diagnostics")
+        actual = None
+        if isinstance(result, list):
+            words = {1: "Unknown identifier", 7: "Missing field"}
+            found = [
+                (*covered(entry["file"], item["range"])[1:], words.get(item["kind"], item["args"]))
+                for entry in result
+                for item in entry["diagnostics"]
+                if item["severity"] == 1
+            ]
+            # For an unknown name in a class, Haxe also offers to add a field of that name.
+            found = [item for item in found if item[2] != "Missing field" or (*item[:2], "Unknown identifier") not in found]
+            actual = sorted(found)
+        self.expect(name, actual, sorted(expected), output)
+
+    def nulls(self, compile: Compile, prefix: str = "") -> None:
+        """The errors of values that can be null; `compile` asks about Notes.hx, which this writes and removes."""
+        self.errors(compile, prefix + "diagnostics: values that can be null", NOTES, NOTES_ERRORS)
+        for name, text, unfinished, errors in UNFINISHED:
+            if NOTES.count(text) != 1:
+                raise SystemExit(f"NOTES must hold {text!r} once")
+            self.errors(
+                compile, prefix + f"diagnostics: {name} in a function that tests for null", NOTES.replace(text, unfinished), NOTES_ERRORS | errors
+            )
+        # Haxe counts places in the characters of a String, not in bytes. A byte order mark is one character.
+        accents = NOTES.replace('return "";', 'return "ñandú — 🦤";').replace("\tpublic static", "\t/** Até já, 日本 🦤 */\n\tpublic static", 1)
+        self.errors(
+            compile,
+            prefix + "diagnostics: values that can be null after accents and emoji",
+            accents,
+            {(line if line < 5 else line + 1, text, message) for line, text, message in NOTES_ERRORS if line != 23}
+            | {(24, "<lines 24-26>", message) for line, _, message in NOTES_ERRORS if line == 23},
+        )
+        self.errors(compile, prefix + "diagnostics: values that can be null after a byte order mark", "\ufeff" + NOTES, NOTES_ERRORS)
+        handled = "package display.probe;\n\nfinal class Notes {\n\tpublic static function dated(day:Null<String>):String {\n\t\treturn day ?? \"\";\n\t}\n}\n"
+        self.errors(compile, prefix + "diagnostics: no value that can be null is left", handled, set())
+        compile.file.unlink()
+
     def diagnostics(self, compile: Compile, prefix: str = "") -> None:
         result, output = self.rpc(compile, "display/diagnostics")
         self.expect(prefix + "diagnostics: the plugin has no problem", result, [], output)
@@ -604,6 +766,7 @@ def main() -> None:
         scratch = Path(raw).resolve()
         plan = scratch / "plugin-plan.json"
         check_hooks(requests, Compile("haxe", lambda retype: typing_arguments(plan, retype), ROOT, SITE), plan)
+        check_nulls(requests, scratch)
         check_blocks(requests, scratch)
         check_meta_panel_controls(requests, scratch)
         if wphx is not None:
@@ -716,6 +879,52 @@ def check_hooks(requests: Requests, probe: Compile, plan: Path, prefix: str = ""
     exists = plan.exists()
     requests.expect(prefix + "no display request writes the plugin plan", exists, False, "")
     requests.diagnostics(probe, prefix)
+
+
+def check_nulls(requests: Requests, scratch: Path) -> None:
+    """
+    Values that can be null, in the typing compile of the hooks plugin and in the block script's compile of
+    test/editor-entry, each as the editor configuration gives it (`-D wordpress-hx-ide`), in copies of their sources.
+    """
+    project = scratch / "nulls"
+    shutil.copytree(ROOT, project)
+    LOCATIONS[:0] = [(project, "")]
+    ide = ["-D", "wordpress-hx-ide", "--macro", "wordpresshx.WordPress.requireNullSafety()"]
+    requests.nulls(Compile("haxe", lambda retype: [*ide, *typing_arguments(scratch / "nulls-plan.json", retype)], project, project / NOTES_PATH))
+
+    editor_entry = load_editor_entry_test()
+    editor_entry.SOURCE = scratch / "nulls-shop"
+    shutil.copytree(SHOP / "src", editor_entry.SOURCE)
+    api = scratch / "nulls-api"
+    shutil.copytree(API, api)
+    output = scratch / "nulls-editor"
+    (output / "tsx").mkdir(parents=True)
+    (output / "metadata").mkdir()
+    view = Compile(
+        editor_entry.lix_haxe(),
+        lambda retype: [*editor_entry.arguments("shop.Site", api, output, False), "-D", "wordpress-hx-ide"],
+        GUTENBERG,
+        editor_entry.SOURCE / VIEWS_PATH,
+    )
+    requests.errors(view, "editor compile: diagnostics: a prop that can be null", VIEWS, VIEWS_ERRORS)
+    requests.errors(
+        view,
+        "editor compile: diagnostics: a prop that can be null after accents and emoji",
+        VIEWS.replace("final class", "/** Até já, 日本 🦤 */ final class"),
+        VIEWS_ERRORS,
+    )
+    requests.errors(
+        view,
+        "editor compile: diagnostics: an unknown name in a view that tests for null",
+        VIEWS.replace("if (text == null) {", "if (txt == null) {"),
+        VIEWS_ERRORS | {(11, "txt", "Unknown identifier")},
+    )
+    requests.errors(
+        view,
+        "editor compile: diagnostics: an unknown element in a view that tests for null",
+        VIEWS.replace("return <></>;", "return <nope/>;"),
+        VIEWS_ERRORS | {(12, "nope", "WPX3205: unknown browser HXX intrinsic <nope>.")},
+    )
 
 
 def check_meta_panel_controls(requests: Requests, scratch: Path) -> None:
@@ -941,6 +1150,7 @@ def check_generated(requests: Requests, project: Path) -> None:
         last = (project / f".wphx/runtime/ide/{lane}.hxml").read_text(encoding="utf-8").splitlines()[-1]
         requests.expect(prefix + f"{lane}.hxml includes server.hxml while its package has no module", last, SERVER_HXML, "")
     check_hooks(requests, Compile("haxe", lambda retype: [SERVER_HXML], project, project / SITE_PATH), project / ".wphx/runtime/ide/plugin-plan.json", prefix)
+    requests.nulls(Compile("haxe", lambda retype: [SERVER_HXML], project, project / NOTES_PATH), prefix)
 
 
 def free_port() -> int:
@@ -967,6 +1177,7 @@ def check_compile_server(requests: Requests, project: Path) -> None:
             raise SystemExit("the Haxe compile server did not start")
         compile = Compile("haxe", lambda retype: ["--connect", str(port), SERVER_HXML], project, project / SITE_PATH)
         requests.diagnostics(compile, prefix)
+        requests.nulls(Compile("haxe", compile.arguments, project, project / NOTES_PATH), prefix)
         requests.hover(compile, prefix + "hover after the mistake", at(ENTRY_3, "bracket", 3), ("bracket", "(title:String) -> String"))
         result, output = requests.rpc(compile, "display/diagnostics")
         requests.expect(prefix + "diagnostics: nothing again once the mistake is not in the editor", result, [], output)

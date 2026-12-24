@@ -45,13 +45,20 @@ written below by hand, and the run without a cache must give the same one:
    would read as a parameter: the run uses no cache there and passes;
 7. a cache whose stage cannot be replaced (its directory is read-only): the
    run uses no cache, passes, and writes nothing to standard error, which
-   wphx would take for a failure.
+   wphx would take for a failure;
+8. PHPStan stops before it has a verdict, in a copy of the gate's folder:
+   with a memory limit that is too small, and with a configuration that
+   PHPStan refuses. run.php then exits 7 with WPHX3402, says so first, and
+   names no file of the plugin.
+
+A finding never comes with the list of files that PHPStan read.
 """
 
 from __future__ import annotations
 
 import fcntl
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -185,8 +192,8 @@ class Checks:
         self.cache.mkdir(mode=0o700)
         self.temporary.mkdir()
 
-    def gate(self, cached: bool, cache: Path | None = None) -> subprocess.CompletedProcess[str]:
-        command = ["php", str(RUNNER), str(self.stage)] + ([f"--cache={cache or self.cache}"] if cached else [])
+    def gate(self, cached: bool, cache: Path | None = None, runner: Path = RUNNER) -> subprocess.CompletedProcess[str]:
+        command = ["php", str(runner), str(self.stage)] + ([f"--cache={cache or self.cache}"] if cached else [])
         # Each run gets the same TMPDIR, so the run without a cache keeps PHPStan's default tmpDir warm too.
         environment = {**os.environ, "TMPDIR": str(self.temporary)}
         return subprocess.run(command, cwd=ROOT, env=environment, text=True, capture_output=True, check=False, timeout=900)
@@ -206,6 +213,8 @@ class Checks:
         check, message = expected
         if result.returncode != 6 or check not in result.stderr or message not in result.stderr:
             return [f"{label}: expected {check!r} with {message!r}, got exit {result.returncode}: {(result.stderr + result.stdout).strip()[:600]}"]
+        if re.search(r"\.php \|", result.stderr):
+            return [f"{label}: the message lists files without a finding: {result.stderr.strip()[:600]}"]
         return []
 
     def expect(self, name: str, expected: tuple[str, str] | None, compare: bool = True) -> subprocess.CompletedProcess[str]:
@@ -315,6 +324,41 @@ class Checks:
         if result.stderr.strip():
             problems.append(f"the run wrote to standard error: {result.stderr.strip()[:400]}")
         self.check("a cache that cannot be written is not used, and the run writes nothing to standard error", problems)
+
+        self.expect_no_verdict(
+            "PHPStan at its memory limit",
+            "run.php",
+            "const PHPSTAN_MEMORY_LIMIT = '768M';",
+            "const PHPSTAN_MEMORY_LIMIT = '128M';",
+            "WPHX3402 PHPStan public level 6 needed more than the 128M of memory that wphx allows it, so it stopped without a verdict. "
+            "This is a limit of wphx, not a mistake in the project, and php.ini does not change it.\n",
+        )
+        self.expect_no_verdict(
+            "a configuration that PHPStan refuses",
+            "phpstan-private.neon",
+            "    level: 0\n",
+            "    level: 0\n    noSuchParameter: 1\n",
+            "WPHX3402 PHPStan private level 0 stopped without a verdict (exit status 1). "
+            "This is a fault of wphx, its installation or this machine, not a finding about the project. PHPStan wrote: Invalid configuration:",
+        )
+
+    def expect_no_verdict(self, name: str, changed: str, old: str, new: str, message: str) -> None:
+        """Run the gate, with the cache and without it, from a copy of its folder in which one file is changed."""
+        tools = Path(tempfile.mkdtemp(dir=self.stage.parent))
+        for path in RUNNER.parent.iterdir():
+            if path.is_file():
+                shutil.copy(path, tools)
+        (tools / "vendor").symlink_to(RUNNER.parent / "vendor")
+        text = (tools / changed).read_text()
+        if text.count(old) != 1:
+            raise SystemExit(f"{changed} does not contain {old!r} exactly once")
+        (tools / changed).write_text(text.replace(old, new))
+        problems = []
+        for label, cached in (("with the cache", True), ("without a cache", False)):
+            result = self.gate(cached, runner=tools / "run.php")
+            if result.returncode != 7 or not result.stderr.startswith(message) or "includes/" in result.stderr or "private/" in result.stderr:
+                problems.append(f"{label}: expected exit 7 with {message!r}, got exit {result.returncode}: {result.stderr.strip()[:900]}")
+        self.check(f"{name}: no verdict, said first, without a list of files", problems)
 
 
 def main() -> None:

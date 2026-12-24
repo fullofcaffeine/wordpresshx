@@ -802,8 +802,64 @@ function setup_postdata($post)
 }
 
 /** the_content: a block in the content of 50 renders 50 again, and 7, whose content it shows. */
-function apply_filters($hook_name, $value)
+/** What the callbacks of other plugins make of the plugin's own filters (apitest.Fires): the value itself, unless the case names another. */
+function wordpresshx_heard(string $hook_name, $value)
 {
+    if ('throws' === $value) {
+        throw new RuntimeException('a callback failed');
+    }
+    $answers = array(
+        'api_test_caption' => array(
+            'html' => '<b>html</b>',
+            'null' => null,
+            'int' => 5,
+            'array' => array('x'),
+            'object' => new stdClass(),
+            'report throws' => false,
+        ),
+        // 1 stays as it is.
+        'api_test_limit' => array(
+            2 => 20,
+            3 => '-30',
+            4 => '040',
+            5 => ' 5',
+            6 => 2147483647,
+            7 => 2147483648,
+            8 => '-2147483649',
+            9 => 9.0,
+            10 => true,
+            11 => null,
+            12 => '99999999999999999999',
+        ),
+        'api_test_visibility' => array(1 => false, 0 => 0),
+    );
+    $key = is_bool($value) ? (int) $value : $value;
+    return array_key_exists($key, $answers[$hook_name]) ? $answers[$hook_name][$key] : $value;
+}
+
+function do_action($hook_name, ...$arguments)
+{
+    wordpresshx_record('do_action', array($hook_name, ...$arguments));
+}
+
+function _doing_it_wrong($function_name, $message, $version)
+{
+    wordpresshx_record('_doing_it_wrong', array($function_name, $message, $version));
+    if (false !== strpos($message, 'boolean, not a string')) {
+        throw new RuntimeException('an error handler threw');
+    }
+    if (false !== strpos($message, 'NULL, not a string')) {
+        // Another plugin listens to the report, and leads back to the filter.
+        wordpresshx_record('inside', array(\wphx_internal\ptest\apitest\Fires::inside()));
+    }
+}
+
+function apply_filters($hook_name, $value, ...$arguments)
+{
+    if (0 === strpos($hook_name, 'api_test_')) {
+        wordpresshx_record('apply_filters', array($hook_name, $value, ...$arguments));
+        return wordpresshx_heard($hook_name, $value);
+    }
     wordpresshx_record('apply_filters', array($hook_name, $value, $GLOBALS['post']->ID));
     if ('get_the_excerpt' === $hook_name) {
         // WordPress makes an excerpt of the content for a post without one. A block in the content of 304 shows its excerpt.

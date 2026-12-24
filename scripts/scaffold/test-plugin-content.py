@@ -3,8 +3,8 @@
 
 The plugin source is Haxe only: a WordPress.plugin declaration with one post
 type from the post type class Task, whose three fields are its post meta (a
-String with a label, a Bool and an Int), a typed sanitize method for the
-String, and a capability that writing the Int needs; two taxonomies from
+String with a label, a Bool and an Int), a typed sanitize method for each
+of them, and a capability that writing the Int needs; two taxonomies from
 empty classes, the hierarchical Topic on tasks and core's posts and the flat
 Label on tasks, each naming its post types by class or as `Post`; a
 callback on `PostTypes.saved(Task)` that counts the saves of a request, a
@@ -165,7 +165,7 @@ final class Site {
 \t\t\t\tplural: "Tasks",
 \t\t\t\tmenuIcon: "list-view",
 \t\t\t\thasArchive: true,
-\t\t\t\tsanitize: {due: Tasks.cleanDue},
+\t\t\t\tsanitize: {due: Tasks.cleanDue, done: Tasks.keepDone, estimate: Tasks.cleanEstimate},
 \t\t\t\tauth: {estimate: ManageOptions}
 \t\t\t})
 \t\t],
@@ -174,7 +174,7 @@ final class Site {
 \t\t\tTaxonomies.of(Label, {postTypes: [Task]})
 \t\t],
 \t\tsettings: [
-\t\t\tSettingsPage.of(BoardSettings, {intro: DueList.intro, load: Drafts.due})
+\t\t\tSettingsPage.of(BoardSettings, {sanitize: {compact: Tasks.keepDone}, intro: DueList.intro, load: Drafts.due})
 \t\t],
 \t\troutes: [
 \t\t\tRest.post("/tasks", Public, TaskWrites.add),
@@ -290,6 +290,16 @@ final class Tasks {
 \tstatic function due(postId:Int):String {
 \t\tfinal task = Posts.find(Task, postId);
 \t\treturn task == null ? "unreadable" : task.meta.due == "" ? "none" : StringTools.replace(task.meta.due, "-", "");
+\t}
+
+\t/** A Bool as it is, for the task meta and the settings: a sanitize method for each type of field goes through the PHP quality gate of `wphx build`. */
+\tpublic static function keepDone(value:Bool):Bool {
+\t\treturn value;
+\t}
+
+\t/** A client that knows no estimate sends -1; it is stored as 0. */
+\tpublic static function cleanEstimate(value:Int):Int {
+\t\treturn value == -1 ? 0 : value;
 \t}
 }
 """
@@ -520,6 +530,7 @@ BOARD_SETTINGS_SOURCE = """package task.board;
 /** The plugin's settings page. */
 @:structInit final class BoardSettings {
 \tpublic final heading = "Drafts";
+\tpublic final compact = false;
 }
 """
 
@@ -814,7 +825,7 @@ def reported(key: str, field: str, kind: str) -> list[dict[str, str]]:
     ]
 
 
-INT_KIND = "an Int from -2147483648 to 2147483647"
+INT_KIND = "an Int from -2147483648 to 2147483647, or its sanitize method returned one"
 
 # What add_post_meta stores, and what the generated sanitize callback reports.
 EXPECTED_WRITES = {
@@ -826,10 +837,20 @@ EXPECTED_WRITES = {
     "doneTrue": {"added": True, "stored": stored("1"), "doingItWrong": []},
     "doneStoredOne": {"added": True, "stored": stored("1"), "doingItWrong": []},
     "doneZeroText": {"added": True, "stored": stored("0"), "doingItWrong": []},
+    "doneFalse": {"added": True, "stored": stored("0"), "doingItWrong": []},
+    "doneNull": {"added": True, "stored": stored("0"), "doingItWrong": reported("_task_board_done", "done", "a Bool")},
+    "doneArray": {"added": True, "stored": stored("0"), "doingItWrong": reported("_task_board_done", "done", "a Bool")},
     "doneYes": {"added": True, "stored": stored("0"), "doingItWrong": reported("_task_board_done", "done", "a Bool")},
     "estimateInt": {"added": True, "stored": stored("8"), "doingItWrong": []},
     "estimateText": {"added": True, "stored": stored("13"), "doingItWrong": []},
     "estimateNegativeText": {"added": True, "stored": stored("-3"), "doingItWrong": []},
+    # The Haxe method turns -1 into 0, without a report.
+    "estimateUnknown": {"added": True, "stored": stored("0"), "doingItWrong": []},
+    "estimateUnknownText": {"added": True, "stored": stored("0"), "doingItWrong": []},
+    # WordPress passes anything to a sanitize callback; what is no Int never reaches the Haxe method.
+    "estimateNull": {"added": True, "stored": stored("1"), "doingItWrong": reported("_task_board_estimate", "estimate", INT_KIND)},
+    "estimateArray": {"added": True, "stored": stored("1"), "doingItWrong": reported("_task_board_estimate", "estimate", INT_KIND)},
+    "estimateTrue": {"added": True, "stored": stored("1"), "doingItWrong": reported("_task_board_estimate", "estimate", INT_KIND)},
     "estimatePadded": {"added": True, "stored": stored("1"), "doingItWrong": reported("_task_board_estimate", "estimate", INT_KIND)},
     "estimateWide": {"added": True, "stored": stored("1"), "doingItWrong": reported("_task_board_estimate", "estimate", INT_KIND)},
     "estimateFloat": {"added": True, "stored": stored("1"), "doingItWrong": reported("_task_board_estimate", "estimate", INT_KIND)},
@@ -1279,13 +1300,14 @@ WEAKENINGS = (
         r"(function text .*?\$value = )(\\get_metadata_raw\([^;]*\));",
         r"\1\\maybe_unserialize(\2);",
     ),
-    # The due date is stored without its sanitize method, and the other two values with PHP's casts.
+    # The due date is stored without its sanitize method, and the other two values with PHP's casts, the estimate also
+    # without the check of what its method returned.
     ("/includes/PrivateBridge.php", r"\\wphx_internal\\[a-z0-9]+\\task\\board\\Tasks::cleanDue\( \$value \)", "$value"),
     ("/includes/PrivateBridge.php", re.escape("if ( true === $value || '1' === $value || 1 === $value ) {"), "if ( (bool) $value ) {"),
     (
         "/includes/PrivateBridge.php",
-        r"if \( [^\n]*\) \{(?=\n\t\t\treturn \(int\) \$value;)",
-        "if ( true ) {",
+        r"if \( [^\n]*\) \{(\n\t\t\t\$sanitized = [^\n]*::cleanEstimate\( \(int\) \$value \);\n\t\t\t)if \( [^\n]*\) \{",
+        r"if ( true ) {\1if ( true ) {",
     ),
 )
 
