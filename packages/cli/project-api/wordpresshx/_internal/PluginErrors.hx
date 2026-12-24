@@ -299,7 +299,7 @@ final class PluginErrors {
 	public static final ReviewedHookDeclared = entry1("WPHX7109", "A declared hook already has a contract in `Hooks`",
 		"Use `{field}` in place of this declaration");
 
-	public static final HookDeclaredTwice = entry2("WPHX7110", "Two fields declare one hook", "Register this callback on `{first}` instead of `{second}`");
+	public static final HookDeclaredTwice = entry2("WPHX7110", "Two fields declare one hook", "Use `{first}` instead of `{second}`");
 
 	public static final ContractNotFunction = entry1("WPHX7111", "A hook contract is not a function type",
 		"Write the contract as a function type, such as `{example}`");
@@ -349,7 +349,10 @@ final class PluginErrors {
 
 	public static final ForeignHookFired = entry1("WPHX7125",
 		"The plugin fires a hook that is not its own: one of WordPress, or one whose name does not start with the plugin's slug",
-		"Declare a hook of the plugin with `{declaration}`, and fire that one");
+		"Declare a hook of the plugin {way}");
+
+	public static final HookFiredInEditor = entry0("WPHX7126", "Code in the editor package fires a hook, but that code runs in the browser",
+		"Fire the hook in server code, such as the handler of a route that the editor code calls");
 
 	// WPHX72nn: REST routes.
 	public static final RouteArgumentsObject = entry1("WPHX7201",

@@ -1979,6 +1979,16 @@ private typedef HookReference = {
 }
 
 /** A declared contract in the plan, and the `<class>.<field>` that declares it. */
+/** What `WordPress.coreHookIndex` reads from `CoreHooks`; `source` is the file it read. */
+private typedef CoreHookIndex = {
+	final source:String;
+	final fields:Map<String, ClassField>;
+	final withoutContract:Map<String, Bool>;
+	final refused:Map<String, String>;
+	final overridden:Map<String, String>;
+	final dynamicHooks:Array<String>;
+}
+
 private typedef DeclaredContract = {
 	final contract:PluginHookContract;
 	final declaration:String;
@@ -2130,6 +2140,9 @@ final class WordPress {
 
 	/** The declared contracts of the registered hooks, one per hook name, in first-registration order. */
 	static var declaredContracts:Array<DeclaredContract> = [];
+
+	/** The field that declares each hook that the compile has registered or fired so far, by hook name. */
+	static var usedDeclarations:Map<String, String> = [];
 
 	/**
 		For each hook callback, by `<class>.<method>`, where its first
@@ -11049,13 +11062,71 @@ final class WordPress {
 		bytes, and a new server gets a new directory, so another file means
 		another `CoreHooks`.
 	**/
-	static var coreIndex:Null<{
-		source:String,
-		fields:Map<String, ClassField>,
-		withoutContract:Map<String, Bool>,
-		refused:Map<String, String>,
-		overridden:Map<String, String>
-	}>;
+	static var coreIndex:Null<CoreHookIndex>;
+
+	/**
+		The names that WordPress 7.0 builds when it fires a hook, with `*` for
+		each part that it fills in, such as `save_post_*`. The generator leaves
+		out names that start with such a part (`*_template`): they fit names of
+		any plugin.
+	**/
+	static function dynamicCoreHooks():Array<String> {
+		return coreHookIndex().dynamicHooks;
+	}
+
+	/** The lists and fields of `CoreHooks`, read once. */
+	static function coreHookIndex():CoreHookIndex {
+		// An abstract, for editor completion (CoreHooks.hx says why): its static fields are its implementation class's.
+		final implementation = switch Context.getType("wordpresshx.CoreHooks") {
+			case TAbstract(reference, _): reference.get().impl;
+			case _: null;
+		};
+		final core = implementation == null ? PluginErrors.WordPressHxDefect.fail("`wordpresshx.CoreHooks` is not an abstract with static fields",
+			Context.currentPos()) : implementation.get();
+		final source = Context.getPosInfos(core.pos).file;
+		final cached = coreIndex;
+		return if (cached != null && cached.source == source) {
+			cached;
+		} else {
+			final fields = new Map<String, ClassField>();
+			final withoutContract = new Map<String, Bool>();
+			final refused = new Map<String, String>();
+			final overridden = new Map<String, String>();
+			final dynamicHooks:Array<String> = [];
+			for (field in core.statics.get()) {
+				fields.set(field.name, field);
+				final reasons = field.name == "refusedFilters" ? refused : field.name == "overriddenFilters" ? overridden : null;
+				final kinds = field.name == "filtersWithoutContract" || field.name == "actionsWithoutContract";
+				final patterns = field.name == "dynamicHooks";
+				final initializer = reasons != null || kinds || patterns ? field.expr() : null;
+				switch initializer == null ? null : initializer.expr {
+					case TArrayDecl(names):
+						for (listed in names) {
+							switch listed.expr {
+								case TConst(TString(value)) if (reasons != null):
+									// "<hook>: <reason>"
+									final colon = value.indexOf(": ");
+									reasons.set(value.substr(0, colon), value.substr(colon + 2));
+								case TConst(TString(value)) if (patterns):
+									dynamicHooks.push(value);
+								case TConst(TString(value)):
+									withoutContract.set(value, field.name == "filtersWithoutContract");
+								case _:
+							}
+						}
+					case _:
+				}
+			}
+			coreIndex = {
+				source: source,
+				fields: fields,
+				withoutContract: withoutContract,
+				refused: refused,
+				overridden: overridden,
+				dynamicHooks: dynamicHooks
+			};
+		};
+	}
 
 	/**
 		What `CoreHooks` knows of a WordPress 7.0 hook: the field of its
@@ -11073,51 +11144,7 @@ final class WordPress {
 		refusal:Null<String>,
 		caution:Null<String>
 	}> {
-		// An abstract, for editor completion (CoreHooks.hx says why): its static fields are its implementation class's.
-		final implementation = switch Context.getType("wordpresshx.CoreHooks") {
-			case TAbstract(reference, _): reference.get().impl;
-			case _: null;
-		};
-		final core = implementation == null ? PluginErrors.WordPressHxDefect.fail("`wordpresshx.CoreHooks` is not an abstract with static fields",
-			Context.currentPos()) : implementation.get();
-		final source = Context.getPosInfos(core.pos).file;
-		final cached = coreIndex;
-		final index = if (cached != null && cached.source == source) {
-			cached;
-		} else {
-			final fields = new Map<String, ClassField>();
-			final withoutContract = new Map<String, Bool>();
-			final refused = new Map<String, String>();
-			final overridden = new Map<String, String>();
-			for (field in core.statics.get()) {
-				fields.set(field.name, field);
-				final reasons = field.name == "refusedFilters" ? refused : field.name == "overriddenFilters" ? overridden : null;
-				final kinds = field.name == "filtersWithoutContract" || field.name == "actionsWithoutContract";
-				final initializer = reasons != null || kinds ? field.expr() : null;
-				switch initializer == null ? null : initializer.expr {
-					case TArrayDecl(names):
-						for (listed in names) {
-							switch listed.expr {
-								case TConst(TString(value)) if (reasons != null):
-									// "<hook>: <reason>"
-									final colon = value.indexOf(": ");
-									reasons.set(value.substr(0, colon), value.substr(colon + 2));
-								case TConst(TString(value)):
-									withoutContract.set(value, field.name == "filtersWithoutContract");
-								case _:
-							}
-						}
-					case _:
-				}
-			}
-			coreIndex = {
-				source: source,
-				fields: fields,
-				withoutContract: withoutContract,
-				refused: refused,
-				overridden: overridden
-			};
-		};
+		final index = coreHookIndex();
 		final refusal = index.refused.get(name);
 		final caution = index.overridden.get(name);
 		if (refusal != null || caution != null) {
@@ -11192,19 +11219,25 @@ final class WordPress {
 	}
 
 	/**
-		Add a declared contract to the plan once. Two fields that declare one
-		hook could give it two contracts, so the second is refused.
+		Two fields that declare one hook could give it two contracts, so the
+		second one that a registration or a call of `fire` or `apply` uses is
+		refused.
 	**/
+	static function requireOneDeclaration(name:String, declaration:String, position:Position):Void {
+		final first = usedDeclarations.get(name);
+		if (first == null) {
+			usedDeclarations.set(name, declaration);
+		} else if (first != declaration) {
+			PluginErrors.HookDeclaredTwice.fail("`" + name + "` is declared twice, by `" + first + "` and `" + declaration + "`; one hook has one contract",
+				first, declaration, position);
+		}
+	}
+
+	/** Add a declared contract to the plan once. **/
 	static function recordContract(contract:HookContract, declaration:String, position:Position):Void {
-		for (existing in declaredContracts) {
-			if (existing.contract.hookName == contract.name) {
-				if (existing.declaration != declaration) {
-					PluginErrors.HookDeclaredTwice.fail("`" + contract.name + "` is declared twice, by `" + existing.declaration + "` and `" + declaration
-						+ "`; one hook has one contract",
-						existing.declaration, declaration, position);
-				}
-				return;
-			}
+		requireOneDeclaration(contract.name, declaration, position);
+		if (Lambda.exists(declaredContracts, existing -> existing.contract.hookName == contract.name)) {
+			return;
 		}
 		declaredContracts.push({
 			declaration: declaration,

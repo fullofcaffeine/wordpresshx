@@ -717,10 +717,16 @@ Decision:
   literal name. A shared helper that takes the name as a value was rejected,
   because tools that look for hooks read literal names.
 - A plugin fires only hooks whose names start with its slug in snake case, and
-  no name that `CoreHooks` knows. Every declared hook was the other choice. It
+  no name that `CoreHooks` knows. The generator of `CoreHooks` also lists the
+  names that WordPress builds, such as `save_post_*`. Such a pattern refuses a
+  name when it has a fixed end, or when its fixed start covers the plugin's
+  prefix. To refuse each name that fits would leave the plugin
+  `user-role-editor` without any hook, because of WordPress's `user_*`. Every declared hook was the other choice. It
   would need no rule for names, but it lets a contract that was declared to listen
   to another plugin send that plugin's event. The cost: a plugin with an older,
   shorter hook prefix cannot fire those hooks yet.
+- One name has one declaration in a plugin. The second field that a
+  registration or a call uses is refused, whether it is registered or fired.
 - The result of a filter gets the rules of the listening adapters: the declared
   type, or the canonical decimal string of an `Int`. For any other value the
   caller's own value is the result, and `_doing_it_wrong()` reports it once, not
@@ -729,7 +735,10 @@ Decision:
   handle a case for which it already gave the answer, the value itself.
 - An exception of a callback is not caught.
 - Without WordPress nothing listens: an action has no effect and a filter gives
-  its value. The compile of the markup package refuses both calls.
+  its value. The compile of the markup package refuses both calls, and so does
+  the browser compile in a class of the editor package. Elsewhere the browser
+  compile accepts them, because it also types server code that the browser never
+  calls; there the call throws.
 
 The plugin plan does not record fired hooks: nothing outside the author's method
 is generated for them.

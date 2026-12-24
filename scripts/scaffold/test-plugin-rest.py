@@ -4,7 +4,7 @@
 The test scaffolds a plugin project, declares ten GET routes and four write
 routes (POST, PUT, PATCH, DELETE, whose handlers take typed JSON bodies) in
 Haxe, three of them with typed query values, and declares a custom filter and a custom action with
-Hook.declareFilter and Hook.declareAction, with one callback each. The callbacks fire three more
+Hook.declareFilter and Hook.declareAction, with one callback each. The callbacks fire four more
 hooks of the plugin with apply and fire. It builds the project with wphx
 and checks the generated registration and adapter PHP against hand-written
 expectations. It checks the plugin ZIP that the build writes to
@@ -223,10 +223,11 @@ final class Todos {
 \t/** Other code fires `do_action( 'typed_rest_todo_saved', $todo_id, $done )`. */
 \tpublic static final todoSaved:ActionHook<(todoId:Int, done:Bool) -> Void> = Hook.declareAction("typed_rest_todo_saved");
 
-\t/** The plugin fires these three, for other plugins to listen to. */
+\t/** The plugin fires these four, for other plugins to listen to. */
 \tpublic static final titleText:FilterHook<(text:String, todoId:Int) -> String> = Hook.declareFilter("typed_rest_title_text");
 
 \tpublic static final saveStep:FilterHook<(step:Int, todoId:Int) -> Int> = Hook.declareFilter("typed_rest_save_step");
+\tpublic static final tellSaves:FilterHook<(tell:Bool, todoId:Int) -> Bool> = Hook.declareFilter("typed_rest_tell_saves");
 \tpublic static final savesCounted:ActionHook<(saves:Int, todoId:Int, many:Bool) -> Void> = Hook.declareAction("typed_rest_saves_counted");
 
 \tstatic var saves = 0;
@@ -239,7 +240,9 @@ final class Todos {
 \tpublic static function countSave(todoId:Int):Void {
 \t\tif (todoId > 0) {
 \t\t\tsaves += saveStep.apply(1, todoId);
-\t\t\tsavesCounted.fire(saves, todoId, saves > 8);
+\t\t\tif (tellSaves.apply(true, todoId)) {
+\t\t\t\tsavesCounted.fire(saves, todoId, saves > 8);
+\t\t\t}
 \t\t}
 \t}
 
@@ -1062,11 +1065,12 @@ def save_mismatch() -> dict[str, str]:
 #
 # titleWithSaves passes its text through the plugin's own filter
 # typed_rest_title_text, and countSave its step of 1 through
-# typed_rest_save_step before it fires typed_rest_saves_counted. The steps up to
-# `listen` show that both filters give their own value while nothing listens.
+# typed_rest_save_step before it fires typed_rest_saves_counted, unless
+# typed_rest_tell_saves turns its true into false. The steps up to
+# `listen` show that the filters give their own value while nothing listens.
 # After it, plugin-rest-listener.php answers by the todo ID. A text, and '5' for
 # an Int, reach Haxe with the declared type. An array, null, 'many' and an int
-# beyond the Haxe Int range leave the plugin's value, each with one report. The
+# beyond the Haxe Int range, and 1 for a Bool, leave the plugin's value, each with one report. The
 # exception of a callback reaches the caller of the outer filter.
 EXPECTED_HOOKS = {
     "registrations": {
@@ -1103,7 +1107,10 @@ EXPECTED_HOOKS = {
         "heardSaveText": {"value": None, "doingItWrong": []},
         "heardSaveWord": {
             "value": None,
-            "doingItWrong": [result_mismatch("typed_rest_save_step", "string", "an int from -2147483648 to 2147483647")],
+            "doingItWrong": [
+                result_mismatch("typed_rest_save_step", "string", "an int from -2147483648 to 2147483647"),
+                result_mismatch("typed_rest_tell_saves", "integer", "a bool"),
+            ],
         },
         "heardSaveWide": {
             "value": None,
@@ -1119,11 +1126,14 @@ EXPECTED_HOOKS = {
         ["typed_rest_title_text", "Todo 9 #9 (3 saves)", 9],
         ["typed_rest_title_text", "Todo 10 #10 (3 saves)", 10],
         ["typed_rest_save_step", 1, 7],
+        ["typed_rest_tell_saves", True, 7],
         ["typed_rest_saves_counted", 8, 7, False],
         ["typed_rest_save_step", 1, 8],
+        ["typed_rest_tell_saves", True, 8],
         ["typed_rest_saves_counted", 9, 8, True],
+        # The listener's false keeps the action from being fired for todo 9.
         ["typed_rest_save_step", 1, 9],
-        ["typed_rest_saves_counted", 10, 9, True],
+        ["typed_rest_tell_saves", True, 9],
         ["typed_rest_title_text", "Todo 7 #7 (10 saves)", 7],
     ],
     "pluginErrors": [],

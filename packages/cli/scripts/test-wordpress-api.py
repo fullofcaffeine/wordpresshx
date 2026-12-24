@@ -383,6 +383,7 @@ EXPECTED_OUTPUT = [
     # true became false; 0 is no Bool.
     "visible: false false",
     "nested: <b>html</b> after html 4 x",
+    "nested later: <b>html</b>",
     "caption throws threw: a callback failed",
     "caption report throws threw: an error handler threw",
     "caption null: null",
@@ -469,6 +470,10 @@ EXPECTED_FIRE_CALLS = [
     ["do_action", ["api_test_ready"]],
     fired("caption", "html", 1, False),
     fired("caption", "<b>html</b>", 4, True),
+    # The arguments' own filters first: 20 for 2, false for true.
+    fired("limit", 2),
+    fired("visibility", True),
+    fired("caption", "html", 20, False),
     fired("caption", "throws", 0, True),
     fired("caption", "report throws", 0, True),
     refused_result("caption", "boolean", "a string"),

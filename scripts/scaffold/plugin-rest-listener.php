@@ -42,6 +42,16 @@ add_filter(
     2
 );
 
+add_filter(
+    'typed_rest_tell_saves',
+    static function ($tell, $todo_id) {
+        $GLOBALS['typed_rest_heard'][] = array('typed_rest_tell_saves', $tell, $todo_id);
+        return array(7 => true, 8 => 1, 9 => false)[$todo_id];
+    },
+    10,
+    2
+);
+
 add_action(
     'typed_rest_saves_counted',
     static function ($saves, $todo_id, $many) {

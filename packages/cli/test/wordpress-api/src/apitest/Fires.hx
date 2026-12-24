@@ -54,6 +54,8 @@ final class Fires {
 		// Each argument once, the value first; a filter inside the value of another.
 		final nested = caption.apply(caption.apply(step("html"), 1, false), Std.parseInt(step("4")) ?? 0, step("x") == "x");
 		Sys.println("nested: " + nested + " after " + steps.join(" "));
+		// A filter inside another argument than the value, whose own value must survive it.
+		Sys.println("nested later: " + caption.apply("html", limit.apply(2), visibility.apply(true)));
 		// An exception of a callback, and one of the report itself, which must not silence the next report.
 		for (label in ["throws", "report throws", "null"]) {
 			try {
