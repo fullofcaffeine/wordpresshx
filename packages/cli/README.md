@@ -1374,7 +1374,9 @@ wphx writes two things:
   `wordpress-hx-ide`, so that `WordPress.plugin` reports an error in one of
   its declarations as a diagnostic: without it, Haxe 4.3.7 answers the
   extension's diagnostics request with nothing when the error comes from
-  inside a macro that `WordPress.plugin` types.
+  inside a macro that `WordPress.plugin` types. The same define shows
+  [values that can be null](#values-that-can-be-null), which Haxe 4.3.7 finds
+  for that request but leaves out of its answer.
 
 Another editor that runs the Haxe language server (the server of the VS
 Code extension, which other editors also use) can load the same files: give
@@ -1401,6 +1403,13 @@ What works, checked with the requests that the extension sends:
   outside HXX markup, such as on a block view's `props` or a sidebar view's
   state, and no false diagnostics, also in a plugin with a sidebar and no
   block;
+- in server code and in the editor package: a value that can be null where
+  the type takes none, or in a text, at the place that `wphx check` reports,
+  with its fix. When a function has another error, it shows no null until that error is
+  gone: Haxe leaves the code with the error out, such as a test for null, and would then find a null
+  in correct code. The extension asks for these when a file is opened
+  or saved, not while you type. The editor can miss a null that `wphx check` reports, such as in a function that calls a
+  macro of your own as a statement;
 - in the markup package, through `markup.hxml`: hover outside HXX markup,
   and a mistake inside it, such as a field that the attributes class does
   not have, shown as Haxe's error at the field.
@@ -1782,7 +1791,7 @@ own names; the error message fills it in.
 | <a id="wphx7041"></a>`WPHX7041` | A value that WordPress passes to a callback, or takes back from it, has a type that the generated PHP cannot pass. | Change `{type}` to {choices}. |
 | <a id="wphx7042"></a>`WPHX7042` | An enum abstract in a route's answer or a loader's result is over another type than `String` or `Int`. | Change the underlying type of `{abstract}` to `String` or `Int`. |
 | <a id="wphx7043"></a>`WPHX7043` | An enum abstract in a route's answer, a loader's result or post meta converts `from` another type, so it can hold a value that is none of its constants. | Remove `from {type}` from `{abstract}`. |
-| <a id="wphx7044"></a>`WPHX7044` | An enum abstract in a route's answer, a loader's result or post meta has a constant whose value is not a literal. | Write the value of `{constant}` as a literal, such as `{example}`. |
+| <a id="wphx7044"></a>`WPHX7044` | An enum abstract in a route's answer, a loader's result or post meta has a constant whose value is not a literal, or one in post meta has a constant without a value. | Write the value of `{constant}` as a literal, such as `{example}`. |
 | <a id="wphx7045"></a>`WPHX7045` | An enum abstract in a route's answer, a loader's result or post meta has no constants. | Add a constant to `{abstract}`. |
 | <a id="wphx7046"></a>`WPHX7046` | A record in a route's answer or body, or in a loader's result, has no fields. | Add a field to the record. |
 | <a id="wphx7047"></a>`WPHX7047` | A record in a route's answer or a loader's result, or a record nested in a route's body, has an optional field. | Remove the `?` or `@:optional` of `{field}`. |
@@ -1803,8 +1812,9 @@ own names; the error message fills it in.
 | <a id="wphx7062"></a>`WPHX7062` | A declaration, such as `Hook.filter` or `Blocks.dynamicBlock`, is called without arguments. | Complete the call, such as `{example}`. |
 | <a id="wphx7063"></a>`WPHX7063` | A declaration that takes options, such as a block or a sidebar, is called without them. | Pass the options as an object literal, such as `{example}`. |
 | <a id="wphx7064"></a>`WPHX7064` | A path from the project root names a file of the project with other letter case than the file's name on disk, which a build on Linux does not find. | Write `"{path}"`. |
-| <a id="wphx7065"></a>`WPHX7065` | Two constants of an enum abstract in post meta have one value, so WordPress stores the same word for both. | Give `{constant}` another value than `{other}`, or remove it. |
-| <a id="wphx7066"></a>`WPHX7066` | A constant of an enum abstract in post meta has a character outside printable ASCII in its value. | Replace `{character}` in the value of `{constant}` with printable ASCII; the text that people read is its `@:label`. |
+| <a id="wphx7065"></a>`WPHX7065` | Two constants of an enum abstract in post meta have one value, or values that differ only in letter case. | Give `{constant}` another word than `{other}`, or remove it. |
+| <a id="wphx7066"></a>`WPHX7066` | A constant of an enum abstract in post meta has a character outside printable ASCII in its value. | Replace `{character}` in the value of `{constant}` with printable ASCII; its `@:label` is ASCII too, and a translation of the label gives the text with `{character}`. |
+| <a id="wphx7067"></a>`WPHX7067` | A constant of an enum abstract in post meta has a value that starts or ends with a space. | Write the value of `{constant}` as `"{word}"`. |
 | <a id="wphx7101"></a>`WPHX7101` | A hook is registered or declared as an action when it is a filter, or as a filter when it is an action. | Replace `{used}` with `{other}`. |
 | <a id="wphx7102"></a>`WPHX7102` | One callback is registered twice on one hook at one priority. | Remove this registration of `{callback}`. |
 | <a id="wphx7103"></a>`WPHX7103` | A hook priority is not an `Int` literal or a `Priority` constant. | Replace `{priority}` with an `Int` literal or a `Priority` constant, such as `20` or `Priority.Late`. |
@@ -5039,6 +5049,9 @@ src/recipe/box/Items.hx:11:10: wphx WPHX2002 [haxe-typing-and-plan]: Null safety
   fix: The value before the dot can be null, as `Posts.find` gives for a post that is not there. Test it first, such as `if (value == null) return ...;`, or say what to use then: `value?.field ?? other`.
 ```
 
+VS Code shows the same error and fix at the same place when you save the file
+([Editor setup](#editor-setup)). In a project from an older `wphx`, run `wphx build` or `wphx dev` once first.
+
 The same holds for a value that goes into a text, with `+`, `+=` or `'$value'`. Haxe itself
 would write the word `null` there:
 
@@ -5150,7 +5163,8 @@ the adapter reports it when `WP_DEBUG` is on, the null goes into a text, or the 
   `final stored:Null<String> = js.Browser.window.localStorage.getItem("key");`.
 
 Checked by `scripts/test-diagnostic-positions.py` (the errors, their fixes, and that the code of
-this section compiles) and `scripts/test-warm-server.py` (the same errors in `wphx dev`). `scripts/test-warm-editor.py` checks that
+this section compiles), `scripts/test-display-requests.py` (the same errors in the editor, also beside code that
+is being written) and `scripts/test-warm-server.py` (the same errors in `wphx dev`). `scripts/test-warm-editor.py` checks that
 a compile server gives the errors of the editor package again, and that they go after the fix.
 
 ## Server HXX in the markup package
@@ -6731,28 +6745,45 @@ What the type gives:
   field's default, and stays in the database until something writes the field.
   WordPress's REST API gives `null` for it;
 - filters that agree with the reads: `{shelf: Fiction}`, the default, also
-  finds the posts that store no word or an unknown one, except in
-  `Posts.find`, which finds only a stored value;
+  finds the posts that store no word or an unknown one. `Posts.find` takes no
+  default: as for every other field, it finds nothing by it, also not a post
+  that stores the word, because the default tells no post from another;
 - a list to choose from in
   [`Editor.metaPanel`](#editor-entries-sidebars-stores-and-code-that-runs-when-the-editor-loads),
   with the constants in the type's order. A choice is labelled with the constant's name
   in words ("Reference"), or with its `@:label`, translated with the plugin's
   slug.
 
-The same type can be a field of a route's `query`, body or answer
-([REST routes](#rest-routes)) and of a loader's result. A Haxe
-`enum` is not a meta type: its values are PHP objects, so each word would need
-a conversion.
+**Make the default the safest constant**: `Closed`, `Private` or `Draft`, never
+`Open` or `Public`. An unknown stored word reads as the default, and when
+another plugin writes a word that the set does not have, the sanitize callback
+stores the default in place of the word that was there.
+
+Which spelling goes where today:
+
+| Place | A closed set is |
+| --- | --- |
+| Post meta | an enum abstract over `String` |
+| A route's `query`, body and answer ([REST routes](#rest-routes)), and a loader's result | an enum abstract over `String` or `Int` |
+| An attribute of a static block | a Haxe `enum` with `@:wpValue("...")` on each constructor |
+| An attribute of a dynamic block, a field of a settings class | not possible yet: a `String` that your code checks |
+
+A Haxe `enum` is not a meta type: its values are PHP objects, so each word
+would need a conversion. The compile error shows the same set as an enum
+abstract.
 
 Compile errors: an enum abstract over another type and a Haxe `enum`
 ([`WPHX7056`](#wphx7056)), one without constants ([`WPHX7045`](#wphx7045)),
-with a constant that is not a literal ([`WPHX7044`](#wphx7044)), with two
-constants of one value ([`WPHX7065`](#wphx7065)), with a value outside
-printable ASCII ([`WPHX7066`](#wphx7066)), one that converts `from String`,
+with a constant that is not a literal or has no value, such as `final Fiction;`,
+whose word would change with its name ([`WPHX7044`](#wphx7044)), with two
+constants of one value or of values that differ only in letter case
+([`WPHX7065`](#wphx7065)), with a value outside printable ASCII
+([`WPHX7066`](#wphx7066)) or with a space at one end ([`WPHX7067`](#wphx7067)), one that converts `from String`,
 through which any text could enter ([`WPHX7043`](#wphx7043)), a `private` one
 ([`WPHX7028`](#wphx7028)), and a default that is no constant of it
 ([`WPHX7058`](#wphx7058)). To rename a constant, keep its value: a post stores the
-value, and a changed one no longer matches it.
+value, and a changed one no longer matches it. A label is printable ASCII too;
+its translation may hold any text.
 
 ### Taxonomies
 

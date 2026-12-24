@@ -3,10 +3,13 @@
 
 Run it after `npm --prefix packages/cli run build`:
 
-    python3 packages/cli/scripts/test-warm-server.py [<wphx executable>]
+    python3 packages/cli/scripts/test-warm-server.py [--part 1|2] [<wphx executable>]
 
-The default executable is packages/cli/build/wphx.js, run with node. CI runs
-this script in the dev-warm lane of the haxe job.
+The default executable is packages/cli/build/wphx.js, run with node. The steps
+below are in two parts, each with a new plugin and a wphx dev session of its
+own: part 1 has steps 1 to 15, part 2 the others. Without --part both run, one
+after the other. CI runs each part as its own step of the dev-warm lane of the
+haxe job: one session for all steps took up to nine minutes.
 
 `wphx dev --services=none` types the plugin, checks its settings and compiles
 its private PHP through one `haxe --wait` server for the whole session. Haxe
@@ -62,8 +65,11 @@ The steps, in order:
     the first read that Haxe types adds the function that all of them share;
 13. a comment in a test (unchanged), 14. a type error in it, then 15. its fix
     (unchanged);
+
+Part 2 starts with the plugin as `wphx new plugin` and the test made it:
+
 16. a markup package with a server HXX hook callback;
-17. an asset again (unchanged). A server that reused the markup class would
+17. an asset (unchanged). A server that reused the markup class would
     find it extern, which the boundary check made it after the earlier
     typing, and would refuse it as a hook callback;
 18. an error in the markup function's body, which only the reflaxe.php compile
@@ -120,13 +126,14 @@ them), except a request whose defines changed in that step, which starts a new
 cache: the private PHP compile when the planned callbacks change, all three
 when the markup package appears, and all after the server is stopped. In the
 two asset steps the typing request must type again exactly the project's
-modules. After Ctrl-C, no private directory of the six servers may remain. The
-script prints, for each step, how long `wphx dev` took and how many classes
-each server request typed.
+modules. After Ctrl-C, no private directory of a session's servers (one in
+part 1, six in part 2) may remain. The script prints, for each step, how long
+`wphx dev` took and how many classes each server request typed.
 """
 
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import json
 import os
@@ -143,6 +150,7 @@ from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parents[1]
 REPOSITORY = PACKAGE.parents[1]
+PARTS = (1, 2)
 SLUG = "warm-check"
 SOURCE = Path("src/warm/check")
 OUTPUT = Path("build/wordpress")
@@ -856,7 +864,8 @@ class Checks:
                 raise SystemExit("the compile server did not stop")
             time.sleep(0.2)
 
-    def run(self) -> None:
+    def run(self, part: int) -> None:
+        """The steps of one part, in one session of wphx dev. Each step stands in one branch below, so it runs in one part."""
         session = Session(self.executable, self.dev, self.environment)
         try:
             ready = session.wait_for(lambda value: value.get("event") == "watch-ready", 0)
@@ -870,182 +879,183 @@ class Checks:
             self.check("wphx dev starts its compile server and publishes", problems)
             if problems:
                 return
-            cold = self.cold_build()
-            self.check(
-                "the initial build matches a cold wphx build",
-                [f"the cold build exited {cold.returncode}: {cold.stderr.strip()[:2000]}"] if cold.returncode != 0 else self.compare(False),
-            )
             source = self.dev / SOURCE
-            self.step(session, "an asset only", lambda: write(self.dev / "assets/brand.txt", "brand 1\n"), exact=True, unchanged=True)
-            self.step(session, "a comment", lambda: replace(source / "Kitchen.hx", "// note 0", "// note 1"), unchanged=True, comments_only=True)
-            self.step(
-                session, "a module the entry point does not import", lambda: replace(source / "Notes.hx", "return 1;", "return 2;"), unchanged=True
-            )
-            self.step(session, "a code change", lambda: replace(source / "Kitchen.hx", 'return "[" + title + "]";', 'return "(" + title + ")";'))
-
-            def same_second() -> None:
-                path = source / "Kitchen.hx"
-                kept = path.stat()
-                replace(path, 'return "(" + title + ")";', 'return "<" + title + ">";')
-                os.utime(path, ns=(kept.st_atime_ns, kept.st_mtime_ns))
-
-            self.step(session, "a code change that keeps the file's time", same_second)
-            self.step(session, "a code change in a helper that only Kitchen uses", lambda: replace(source / "Counter.hx", "items * 1", "items * 2"))
-
-            def helper_same_second() -> None:
-                path = source / "Counter.hx"
-                kept = path.stat()
-                replace(path, "items * 2", "items * 3")
-                os.utime(path, ns=(kept.st_atime_ns, kept.st_mtime_ns))
-
-            self.step(session, "a change in that helper that keeps the file's time", helper_same_second)
-
-            def add_hook() -> None:
-                replace(source / "Kitchen.hx", "\t}\n}\n", "\t}\n" + OPEN_METHOD + "}\n")
-                replace(source / "Site.hx", "Hook.filter(Hooks.theTitle, Kitchen.label)", "Hook.filter(Hooks.theTitle, Kitchen.label), " + SECOND_HOOK)
-
-            def remove_hook() -> None:
-                replace(source / "Site.hx", ", " + SECOND_HOOK, "")
-                replace(source / "Kitchen.hx", OPEN_METHOD, "")
-
-            self.step(session, "a second hook", add_hook, fresh=("private PHP",))
-            self.step(session, "the second hook removed", remove_hook)
-            self.step(session, "a settings default", lambda: replace(source / "Shelf.hx", '= "Fresh";', '= "Ripe";'))
-            self.step(session, "a settings label", lambda: replace(source / "Shelf.hx", '@:label("Shelf label")', '@:label("Shelf name")'))
-            self.step(
-                session,
-                "a settings field",
-                lambda: replace(source / "Shelf.hx", '= "Ripe";\n', '= "Ripe";\n\n\t@:label("Shelf stocked") public final stocked = true;\n'),
-            )
-
-            def add_reads() -> None:
-                write(source / "Jam.hx", JAM)
-                replace(source / "Site.hx", "\t\thooks: [", "\t\tpostTypes: [PostTypes.of(Jam)],\n\t\thooks: [")
-                replace(source / "Kitchen.hx", "Counter.scale(items)}", f"Counter.scale(items) + ({JAM_READ})}}")
-                replace(source / "Counter.hx", "items * 3", f"items * 3 + ({JAM_READ})")
-
-            def swap_reads() -> None:
-                replace(source / "Kitchen.hx", "Counter.scale(items)}", f"Counter.scale(items) + ({JAM_READ})}}")
-                replace(source / "Counter.hx", f" + ({JAM_READ})", "")
-
-            # Haxe types the call of either module first, and that call adds the function that both use: each module once without its call.
-            self.step(session, "a post type that two modules read", add_reads)
-            self.step(session, "the read in Kitchen removed", lambda: replace(source / "Kitchen.hx", f" + ({JAM_READ})", ""))
-            self.step(session, "the read in Counter removed, that in Kitchen back", swap_reads)
-            test = self.dev / "test/warm/check/SiteTest.hx"
-            self.step(
-                session, "a comment in a test", lambda: replace(test, "package warm.check;\n", "package warm.check;\n\n// test note\n"), unchanged=True
-            )
-            test_error = 'public static function targetIsTyped():Void {\n\t\tfinal broken:Int = "test";'
-            self.step(
-                session,
-                "an error in a test",
-                lambda: replace(test, "public static function targetIsTyped():Void {", test_error),
-                fails=True,
-                only_typing=True,
-                checked=True,
-            )
-            self.step(
-                session, "the test error fixed", lambda: replace(test, test_error, "public static function targetIsTyped():Void {"), unchanged=True
-            )
-
-            def add_markup() -> None:
-                write(source / "markup/Badge.hx", BADGE)
-                replace(source / "Site.hx", "import wordpresshx.WordPress;", "import warm.check.markup.Badge;\nimport wordpresshx.WordPress;")
-                replace(source / "Site.hx", "Hook.filter(Hooks.theTitle, Kitchen.label)", "Hook.filter(Hooks.theTitle, Kitchen.label), " + MARKUP_HOOK)
-
-            self.step(session, "a markup package", add_markup, fresh=REQUEST_KINDS)
-            self.step(
-                session, "an asset only, with a markup package", lambda: write(self.dev / "assets/brand.txt", "brand 2\n"), exact=True, unchanged=True
-            )
-            # Stock typing reads only the signature of a markup function; reflaxe.php types its body.
-            self.step(
-                session,
-                "an error in a markup function",
-                lambda: replace(source / "markup/Badge.hx", MARKUP_RETURN, "return 1;"),
-                fails=True,
-                only_typing=True,
-            )
-            self.step(session, "the markup error fixed", lambda: replace(source / "markup/Badge.hx", "return 1;", MARKUP_RETURN), unchanged=True)
-
-            def rename() -> None:
-                text = (source / "Kitchen.hx").read_text(encoding="utf-8").replace("class Kitchen", "class Pantry")
-                write(source / "Pantry.hx", text)
-                site = (source / "Site.hx").read_text(encoding="utf-8")
-                write(source / "Site.hx", site.replace("Kitchen.", "Pantry."))
-                (source / "Kitchen.hx").unlink()
-
-            self.step(session, "the callback class renamed", rename, fresh=("private PHP",))
-            self.step(session, "a type error", lambda: replace(source / "Pantry.hx", 'return "<" + title + ">";', "return 1;"), fails=True, checked=True)
-            self.step(session, "the type error fixed", lambda: replace(source / "Pantry.hx", "return 1;", 'return "<" + title + ">";'), unchanged=True)
-
-            def add_null() -> None:
-                write(source / "Jar.hx", NULL_JAR)
-                replace(source / "Pantry.hx", 'return "<" + title + ">";', "final first:String = Jar.first([title]);\n\t\treturn first;")
-
-            def fix_null() -> None:
-                write(source / "Jar.hx", NULL_JAR.replace("return first(texts);", 'return first(texts) ?? "";'))
-                replace(source / "Pantry.hx", "final first:String = Jar.first([title]);\n\t\treturn first;", 'return "<" + Jar.text([title]) + ">";')
-
-            self.step(session, "a null in a new file and in a file that the server has typed before", add_null, fails=True, checked=True)
-            self.step(session, "both nulls handled", fix_null)
-
-            wrong_session = self.session_root()
-
-            def break_plan_folder() -> None:
-                # The server's typing compile can no longer write its plan, so it fails with an error that the source does
-                # not have; a direct compile writes its plan in a new temporary directory and passes.
-                (wrong_session / "typing").chmod(0o500)
-                # A space before the comment, outside it: wphx dev compiles the save (a comment's text alone it would not).
-                replace(source / "Pantry.hx", "// note 1", " // note 2")
-
-            self.step(session, "the server reports a typing error the source does not have", break_plan_folder, dropped="WPHX2104", wrong=True, unchanged=True)
-            # wphx dev could not remove that read-only folder with the dropped server's directory; that is the test's doing.
-            (wrong_session / "typing").chmod(0o700)
-            shutil.rmtree(wrong_session, ignore_errors=True)
-            self.step(session, "a space on a new compile server", lambda: replace(source / "Pantry.hx", "// note 2", " // note 3"), fresh=REQUEST_KINDS, new_server=True, unchanged=True)
-
-            def break_working_directory() -> None:
-                # The private PHP compile, the last request of each build, leaves the server's working directory here.
-                # Without it, Haxe 4.3.7 answers every request with status 0 and no output: the typing request then
-                # writes no plan, as if the project had no plugin.
-                shutil.rmtree(self.session_root() / "private/work")
-                replace(source / "Pantry.hx", "// note 3", " // note 4")
-
-            self.step(session, "the server's working directory removed, then a space", break_working_directory, dropped="WPHX2104", unchanged=True)
-            self.step(session, "a space on another new compile server", lambda: replace(source / "Pantry.hx", "// note 4", " // note 5"), fresh=REQUEST_KINDS, new_server=True, unchanged=True)
-
-            with_plugin = (source / "Site.hx").read_text(encoding="utf-8")
-
-            def break_and_remove_plugin() -> None:
-                # The direct compile agrees that there is no plugin, but the server never showed that it compiled: it
-                # must be dropped too, or a later type error would publish as a success.
-                shutil.rmtree(self.session_root() / "private/work")
-                write(source / "Site.hx", NO_PLUGIN_SITE)
-
-            self.step(
-                session, "the server's working directory and WordPress.plugin removed in one save", break_and_remove_plugin, dropped="WPHX2100", archive=PROJECT_ZIP
-            )
-            self.step(session, "WordPress.plugin restored, on a new compile server", lambda: write(source / "Site.hx", with_plugin), fresh=REQUEST_KINDS, new_server=True)
-
-            def remove_session() -> None:
-                shutil.rmtree(self.session_root())
-                replace(source / "Pantry.hx", "// note 5", " // note 6")
-
-            self.step(session, "the server's private directory removed, then a space", remove_session, dropped="WPHX2100", unchanged=True)
-            self.step(session, "a space on a fourth compile server", lambda: replace(source / "Pantry.hx", "// note 6", " // note 7"), fresh=REQUEST_KINDS, new_server=True, unchanged=True)
-
-            started = len(session.events)
-
-            def stop_then_edit() -> None:
-                self.stop_server()
-                # wphx dev reports the exit (WPHX2100) before the edit, so the rebuild starts a new server.
-                session.wait_for(
-                    lambda value: value.get("event") == "diagnostic" and value["payload"].get("diagnostic", {}).get("code") == "WPHX2100", started
+            if part == 1:
+                cold = self.cold_build()
+                self.check(
+                    "the initial build matches a cold wphx build",
+                    [f"the cold build exited {cold.returncode}: {cold.stderr.strip()[:2000]}"] if cold.returncode != 0 else self.compare(False),
                 )
-                replace(source / "Pantry.hx", "// note 7", " // note 8")
+                self.step(session, "an asset only", lambda: write(self.dev / "assets/brand.txt", "brand 1\n"), exact=True, unchanged=True)
+                self.step(session, "a comment", lambda: replace(source / "Kitchen.hx", "// note 0", "// note 1"), unchanged=True, comments_only=True)
+                self.step(
+                    session, "a module the entry point does not import", lambda: replace(source / "Notes.hx", "return 1;", "return 2;"), unchanged=True
+                )
+                self.step(session, "a code change", lambda: replace(source / "Kitchen.hx", 'return "[" + title + "]";', 'return "(" + title + ")";'))
 
-            self.step(session, "a space after the compile server stopped", stop_then_edit, fresh=REQUEST_KINDS, new_server=True, unchanged=True)
+                def same_second() -> None:
+                    path = source / "Kitchen.hx"
+                    kept = path.stat()
+                    replace(path, 'return "(" + title + ")";', 'return "<" + title + ">";')
+                    os.utime(path, ns=(kept.st_atime_ns, kept.st_mtime_ns))
+
+                self.step(session, "a code change that keeps the file's time", same_second)
+                self.step(session, "a code change in a helper that only Kitchen uses", lambda: replace(source / "Counter.hx", "items * 1", "items * 2"))
+
+                def helper_same_second() -> None:
+                    path = source / "Counter.hx"
+                    kept = path.stat()
+                    replace(path, "items * 2", "items * 3")
+                    os.utime(path, ns=(kept.st_atime_ns, kept.st_mtime_ns))
+
+                self.step(session, "a change in that helper that keeps the file's time", helper_same_second)
+
+                def add_hook() -> None:
+                    replace(source / "Kitchen.hx", "\t}\n}\n", "\t}\n" + OPEN_METHOD + "}\n")
+                    replace(source / "Site.hx", "Hook.filter(Hooks.theTitle, Kitchen.label)", "Hook.filter(Hooks.theTitle, Kitchen.label), " + SECOND_HOOK)
+
+                def remove_hook() -> None:
+                    replace(source / "Site.hx", ", " + SECOND_HOOK, "")
+                    replace(source / "Kitchen.hx", OPEN_METHOD, "")
+
+                self.step(session, "a second hook", add_hook, fresh=("private PHP",))
+                self.step(session, "the second hook removed", remove_hook)
+                self.step(session, "a settings default", lambda: replace(source / "Shelf.hx", '= "Fresh";', '= "Ripe";'))
+                self.step(session, "a settings label", lambda: replace(source / "Shelf.hx", '@:label("Shelf label")', '@:label("Shelf name")'))
+                self.step(
+                    session,
+                    "a settings field",
+                    lambda: replace(source / "Shelf.hx", '= "Ripe";\n', '= "Ripe";\n\n\t@:label("Shelf stocked") public final stocked = true;\n'),
+                )
+
+                def add_reads() -> None:
+                    write(source / "Jam.hx", JAM)
+                    replace(source / "Site.hx", "\t\thooks: [", "\t\tpostTypes: [PostTypes.of(Jam)],\n\t\thooks: [")
+                    replace(source / "Kitchen.hx", "Counter.scale(items)}", f"Counter.scale(items) + ({JAM_READ})}}")
+                    replace(source / "Counter.hx", "items * 3", f"items * 3 + ({JAM_READ})")
+
+                def swap_reads() -> None:
+                    replace(source / "Kitchen.hx", "Counter.scale(items)}", f"Counter.scale(items) + ({JAM_READ})}}")
+                    replace(source / "Counter.hx", f" + ({JAM_READ})", "")
+
+                # Haxe types the call of either module first, and that call adds the function that both use: each module once without its call.
+                self.step(session, "a post type that two modules read", add_reads)
+                self.step(session, "the read in Kitchen removed", lambda: replace(source / "Kitchen.hx", f" + ({JAM_READ})", ""))
+                self.step(session, "the read in Counter removed, that in Kitchen back", swap_reads)
+                test = self.dev / "test/warm/check/SiteTest.hx"
+                self.step(
+                    session, "a comment in a test", lambda: replace(test, "package warm.check;\n", "package warm.check;\n\n// test note\n"), unchanged=True
+                )
+                test_error = 'public static function targetIsTyped():Void {\n\t\tfinal broken:Int = "test";'
+                self.step(
+                    session,
+                    "an error in a test",
+                    lambda: replace(test, "public static function targetIsTyped():Void {", test_error),
+                    fails=True,
+                    only_typing=True,
+                    checked=True,
+                )
+                self.step(
+                    session, "the test error fixed", lambda: replace(test, test_error, "public static function targetIsTyped():Void {"), unchanged=True
+                )
+            else:
+                def add_markup() -> None:
+                    write(source / "markup/Badge.hx", BADGE)
+                    replace(source / "Site.hx", "import wordpresshx.WordPress;", "import warm.check.markup.Badge;\nimport wordpresshx.WordPress;")
+                    replace(source / "Site.hx", "Hook.filter(Hooks.theTitle, Kitchen.label)", "Hook.filter(Hooks.theTitle, Kitchen.label), " + MARKUP_HOOK)
+
+                self.step(session, "a markup package", add_markup, fresh=REQUEST_KINDS)
+                self.step(
+                    session, "an asset only, with a markup package", lambda: write(self.dev / "assets/brand.txt", "brand 2\n"), exact=True, unchanged=True
+                )
+                # Stock typing reads only the signature of a markup function; reflaxe.php types its body.
+                self.step(
+                    session,
+                    "an error in a markup function",
+                    lambda: replace(source / "markup/Badge.hx", MARKUP_RETURN, "return 1;"),
+                    fails=True,
+                    only_typing=True,
+                )
+                self.step(session, "the markup error fixed", lambda: replace(source / "markup/Badge.hx", "return 1;", MARKUP_RETURN), unchanged=True)
+
+                def rename() -> None:
+                    text = (source / "Kitchen.hx").read_text(encoding="utf-8").replace("class Kitchen", "class Pantry")
+                    write(source / "Pantry.hx", text)
+                    site = (source / "Site.hx").read_text(encoding="utf-8")
+                    write(source / "Site.hx", site.replace("Kitchen.", "Pantry."))
+                    (source / "Kitchen.hx").unlink()
+
+                self.step(session, "the callback class renamed", rename, fresh=("private PHP",))
+                self.step(session, "a type error", lambda: replace(source / "Pantry.hx", 'return "[" + title + "]";', "return 1;"), fails=True, checked=True)
+                self.step(session, "the type error fixed", lambda: replace(source / "Pantry.hx", "return 1;", 'return "[" + title + "]";'), unchanged=True)
+
+                def add_null() -> None:
+                    write(source / "Jar.hx", NULL_JAR)
+                    replace(source / "Pantry.hx", 'return "[" + title + "]";', "final first:String = Jar.first([title]);\n\t\treturn first;")
+
+                def fix_null() -> None:
+                    write(source / "Jar.hx", NULL_JAR.replace("return first(texts);", 'return first(texts) ?? "";'))
+                    replace(source / "Pantry.hx", "final first:String = Jar.first([title]);\n\t\treturn first;", 'return "[" + Jar.text([title]) + "]";')
+
+                self.step(session, "a null in a new file and in a file that the server has typed before", add_null, fails=True, checked=True)
+                self.step(session, "both nulls handled", fix_null)
+
+                wrong_session = self.session_root()
+
+                def break_plan_folder() -> None:
+                    # The server's typing compile can no longer write its plan, so it fails with an error that the source does
+                    # not have; a direct compile writes its plan in a new temporary directory and passes.
+                    (wrong_session / "typing").chmod(0o500)
+                    # A space before the comment, outside it: wphx dev compiles the save (a comment's text alone it would not).
+                    replace(source / "Pantry.hx", "// note 0", " // note 1")
+
+                self.step(session, "the server reports a typing error the source does not have", break_plan_folder, dropped="WPHX2104", wrong=True, unchanged=True)
+                # wphx dev could not remove that read-only folder with the dropped server's directory; that is the test's doing.
+                (wrong_session / "typing").chmod(0o700)
+                shutil.rmtree(wrong_session, ignore_errors=True)
+                self.step(session, "a space on a new compile server", lambda: replace(source / "Pantry.hx", "// note 1", " // note 2"), fresh=REQUEST_KINDS, new_server=True, unchanged=True)
+
+                def break_working_directory() -> None:
+                    # The private PHP compile, the last request of each build, leaves the server's working directory here.
+                    # Without it, Haxe 4.3.7 answers every request with status 0 and no output: the typing request then
+                    # writes no plan, as if the project had no plugin.
+                    shutil.rmtree(self.session_root() / "private/work")
+                    replace(source / "Pantry.hx", "// note 2", " // note 3")
+
+                self.step(session, "the server's working directory removed, then a space", break_working_directory, dropped="WPHX2104", unchanged=True)
+                self.step(session, "a space on another new compile server", lambda: replace(source / "Pantry.hx", "// note 3", " // note 4"), fresh=REQUEST_KINDS, new_server=True, unchanged=True)
+
+                with_plugin = (source / "Site.hx").read_text(encoding="utf-8")
+
+                def break_and_remove_plugin() -> None:
+                    # The direct compile agrees that there is no plugin, but the server never showed that it compiled: it
+                    # must be dropped too, or a later type error would publish as a success.
+                    shutil.rmtree(self.session_root() / "private/work")
+                    write(source / "Site.hx", NO_PLUGIN_SITE)
+
+                self.step(
+                    session, "the server's working directory and WordPress.plugin removed in one save", break_and_remove_plugin, dropped="WPHX2100", archive=PROJECT_ZIP
+                )
+                self.step(session, "WordPress.plugin restored, on a new compile server", lambda: write(source / "Site.hx", with_plugin), fresh=REQUEST_KINDS, new_server=True)
+
+                def remove_session() -> None:
+                    shutil.rmtree(self.session_root())
+                    replace(source / "Pantry.hx", "// note 4", " // note 5")
+
+                self.step(session, "the server's private directory removed, then a space", remove_session, dropped="WPHX2100", unchanged=True)
+                self.step(session, "a space on a fourth compile server", lambda: replace(source / "Pantry.hx", "// note 5", " // note 6"), fresh=REQUEST_KINDS, new_server=True, unchanged=True)
+
+                started = len(session.events)
+
+                def stop_then_edit() -> None:
+                    self.stop_server()
+                    # wphx dev reports the exit (WPHX2100) before the edit, so the rebuild starts a new server.
+                    session.wait_for(
+                        lambda value: value.get("event") == "diagnostic" and value["payload"].get("diagnostic", {}).get("code") == "WPHX2100", started
+                    )
+                    replace(source / "Pantry.hx", "// note 6", " // note 7")
+
+                self.step(session, "a space after the compile server stopped", stop_then_edit, fresh=REQUEST_KINDS, new_server=True, unchanged=True)
         finally:
             # A request names the directory as written (/var/...) and as its working directory (/private/var/... on macOS).
             directories = sorted(
@@ -1058,8 +1068,9 @@ class Checks:
             problems = []
             if status != 130:
                 problems.append(f"wphx dev exited {status} after SIGINT, expected 130")
-            if len(directories) != 6:
-                problems.append(f"expected the private directories of six servers, found {directories}")
+            servers = 1 if part == 1 else 6
+            if len(directories) != servers:
+                problems.append(f"expected the private directories of {servers} servers, found {directories}")
             left = [directory for directory in directories if Path(directory).exists()]
             if left:
                 problems.append(f"private directories still there after shutdown: {left}")
@@ -1067,19 +1078,27 @@ class Checks:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Check that wphx dev builds what a cold wphx build builds.")
+    parser.add_argument("--part", type=int, choices=PARTS, help="run only this part of the steps")
+    parser.add_argument("wphx", nargs="?")
+    arguments = parser.parse_args()
     # wphx runs in the test's projects, so a path relative to the current directory is made absolute.
-    argument = sys.argv[1] if len(sys.argv) > 1 else None
+    argument = arguments.wphx
     executable = (
         ["node", str(PACKAGE / "build/wphx.js")]
         if argument is None
         else [str(Path(argument).resolve()) if os.sep in argument else argument]
     )
     temporary_parent = Path(os.environ.get("TMPDIR", "/tmp")).resolve()
-    with tempfile.TemporaryDirectory(prefix="wordpresshx-warm-server-", dir=temporary_parent) as directory:
-        checks = Checks(executable, Path(directory).resolve())
-        checks.run()
-    if checks.failures:
-        raise SystemExit("warm compile server checks failed:\n" + "\n".join(checks.failures))
+    failures: list[str] = []
+    for part in PARTS if arguments.part is None else (arguments.part,):
+        print(f"part {part}", flush=True)
+        with tempfile.TemporaryDirectory(prefix="wordpresshx-warm-server-", dir=temporary_parent) as directory:
+            checks = Checks(executable, Path(directory).resolve())
+            checks.run(part)
+        failures += checks.failures
+    if failures:
+        raise SystemExit("warm compile server checks failed:\n" + "\n".join(failures))
     print("warm compile server checks passed")
 
 

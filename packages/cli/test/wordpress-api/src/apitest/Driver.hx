@@ -29,6 +29,7 @@ final class Driver {
 		Parts.run();
 		Fires.run();
 		Lists.run();
+		Choices.run();
 		PostWrites.run();
 		PostFields.run();
 	}

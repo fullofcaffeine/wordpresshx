@@ -420,6 +420,17 @@ EXPECTED_OUTPUT = [
     "another status: 307",
     "another status than several: 307",
     "a page of another status: ",
+] + [
+    # apitest.Choices: a stored word reads as its constant when it is exactly that word. Other letter case, a space, an array,
+    # an empty text, an unknown word, no row (407) and a bool read as the default. The lists after the first show the posts
+    # that harness.php gives, so what each asks for is in EXPECTED_CHOICE_CALLS.
+    "level read: 401 High Book, 402 Low Book, 403 Low Book, 404 Low Book, 405 Low Book, 406 Low Book, 407 Low Book, 408 Middle Book, 409 Low Book",
+    "level low: 407 Low Book",
+    "level high: 401 High Book",
+    "level null: 408 Middle Book",
+    "the only kind: 409 Low Book",
+    # - The default is no key, as for the other fields.
+    "found by the default level: null",
 ]
 
 
@@ -1096,6 +1107,48 @@ EXPECTED_LIST_CALLS = [
     ["get_permalink", [13]],
 ]
 
+LOAN_TYPE = ["post_type_exists", ["api_test_loan"]]
+
+
+def loans(meta_query: object = None) -> list[object]:
+    """The WP_Query of Posts.list for api_test_loan."""
+    return task_query(post_type="api_test_loan", no_found_rows=True, meta_query=meta_query)
+
+
+def loan_record(post_id: int) -> list[list[object]]:
+    return [["get_permalink", [post_id]], stored(post_id, "_api_test_level"), stored(post_id, "_api_test_kind")]
+
+
+# The calls of apitest.Choices, in order.
+EXPECTED_CHOICE_CALLS = [
+    LOAN_TYPE,
+    loans(),
+    *[call for post_id in range(401, 410) for call in loan_record(post_id)],
+    # The default: the posts that store none of the other words, so an unknown word too, and those without a row.
+    LOAN_TYPE,
+    loans(
+        {
+            "relation": "OR",
+            "0": {"key": "_api_test_level", "value": ["middle", "high"], "compare": "NOT IN", "type": "BINARY"},
+            "1": {"key": "_api_test_level", "compare": "NOT EXISTS"},
+        }
+    ),
+    *loan_record(407),
+    LOAN_TYPE,
+    loans([{"key": "_api_test_level", "value": ["high"], "compare": "IN", "type": "BINARY"}]),
+    *loan_record(401),
+    # Null is no filter. Every post reads as the only constant of a set, so that is none either.
+    LOAN_TYPE,
+    loans(),
+    *loan_record(408),
+    LOAN_TYPE,
+    loans(),
+    *loan_record(409),
+    # No query for the default.
+    LOAN_TYPE,
+    ["sanitize", ["_api_test_level", "low"]],
+]
+
 # The WordPress calls, in order. current_user_can runs only for a post whose
 # type and status are allowed and whose status is not publish.
 EXPECTED_CALLS = [
@@ -1140,6 +1193,7 @@ EXPECTED_CALLS = [
     *EXPECTED_PART_CALLS,
     *EXPECTED_FIRE_CALLS,
     *EXPECTED_LIST_CALLS,
+    *EXPECTED_CHOICE_CALLS,
 ]
 
 

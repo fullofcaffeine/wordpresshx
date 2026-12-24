@@ -278,7 +278,7 @@ jobs:
           python3 scripts/ci/check-advisories.py ${{ github.event_name == 'pull_request' && '--changed-since HEAD^1' || '' }}
 
   haxe:
-    # Seventeen lanes run in parallel. Each lane keeps its steps in their original
+    # Nineteen lanes run in parallel. Each lane keeps its steps in their original
     # order and builds its own inputs, so no lane needs another lane's output.
     # The PHP trace CLI test used to rely on the compiler lane having pulled the
     # PHP Docker image first (wordpresshx-4uh.13); it now pulls the image itself.
@@ -295,7 +295,7 @@ jobs:
       fail-fast: false
       matrix:
         exclude: ${{ fromJSON(needs.affected.outputs.haxe-exclude) }}
-        lane: [compiler, examples, cli, scaffold, scaffold-core, plugins-rest-settings, plugins-blocks, plugins-nested, plugins-supports, project-api, scaffold-theme, scaffold-editor, gutenberg, editor-dev, dev-warm, dev-saves, dev-bundle, dev-php]
+        lane: [compiler, examples, cli, scaffold, scaffold-core, plugins-rest-settings, plugins-blocks, plugins-nested, plugins-supports, project-api, scaffold-theme, scaffold-editor, gutenberg, editor-dev, dev-warm, dev-saves, dev-bundle-1, dev-bundle-2, dev-php]
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -525,7 +525,7 @@ jobs:
       # their own project folders, so each step passes its absolute path. The
       # node-range job runs six of these checks on the newer Node lines too.
       - name: Build wphx with the README's build command
-        if: matrix.lane == 'editor-dev' || matrix.lane == 'dev-warm' || matrix.lane == 'dev-saves' || matrix.lane == 'dev-bundle' || matrix.lane == 'dev-php'
+        if: matrix.lane == 'editor-dev' || matrix.lane == 'dev-warm' || matrix.lane == 'dev-saves' || startsWith(matrix.lane, 'dev-bundle-') || matrix.lane == 'dev-php'
         run: npm --prefix packages/cli run build
 
       # editor-dev lane: the editor (Genes) compiles on a warm compile server.
@@ -544,11 +544,16 @@ jobs:
 
       # dev-warm lane: the warm compile server of wphx dev. After each of a
       # series of edits under wphx dev, it must publish exactly what a cold
-      # wphx build publishes.
-      - name: Check that warm wphx dev builds match cold wphx builds
+      # wphx build publishes. The edits are in two parts of about four
+      # minutes, each a step with a limit of its own.
+      - name: Check that warm wphx dev builds match cold wphx builds, part 1
         if: matrix.lane == 'dev-warm'
-        timeout-minutes: 10
-        run: python3 packages/cli/scripts/test-warm-server.py "$PWD/packages/cli/build/wphx.js"
+        timeout-minutes: 7
+        run: python3 packages/cli/scripts/test-warm-server.py --part 1 "$PWD/packages/cli/build/wphx.js"
+      - name: Check that warm wphx dev builds match cold wphx builds, part 2
+        if: matrix.lane == 'dev-warm'
+        timeout-minutes: 7
+        run: python3 packages/cli/scripts/test-warm-server.py --part 2 "$PWD/packages/cli/build/wphx.js"
       - name: Check which haxe sends the compile-server requests of wphx dev
         if: matrix.lane == 'dev-warm'
         run: python3 packages/cli/scripts/test-haxe-client.py "$PWD/packages/cli/build/wphx.js"
@@ -575,11 +580,15 @@ jobs:
         if: matrix.lane == 'dev-saves'
         run: python3 packages/cli/scripts/test-dev-watch-start.py "$PWD/packages/cli/build/wphx.js"
 
-      # dev-bundle lane: one check, which takes about eight minutes.
+      # dev-bundle-1 and dev-bundle-2 lanes: one check in two parts of about
+      # four minutes. The lane's name ends with the part that it runs. Two
+      # parts must not run at the same time on one checkout.
       - name: Check when wphx dev uses its last editor bundle again
-        if: matrix.lane == 'dev-bundle'
+        if: startsWith(matrix.lane, 'dev-bundle-')
         timeout-minutes: 9
-        run: python3 packages/cli/scripts/test-dev-bundle-reuse.py "$PWD/packages/cli/build/wphx.js"
+        env:
+          LANE: ${{ matrix.lane }}
+        run: python3 packages/cli/scripts/test-dev-bundle-reuse.py --part "${LANE#dev-bundle-}" "$PWD/packages/cli/build/wphx.js"
 
       # dev-php lane: the PHP quality gate in wphx dev.
       - name: Check that wphx dev lints PHP before publishing and runs the PHP quality gate after

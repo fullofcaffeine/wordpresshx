@@ -57,7 +57,9 @@ class IdeConfiguration {
 	/**
 		Tells `WordPress.plugin` that an editor runs the compile (WordPress.hx,
 		`IDE_DEFINE`): it then reports an error from inside its declarations
-		so that Haxe 4.3.7 lists it among the editor's diagnostics.
+		so that Haxe 4.3.7 lists it among the editor's diagnostics. The errors
+		of values that can be null are listed for the same reason
+		(`WordPress.requireNullSafety`).
 	**/
 	static final IDE_DEFINE = ["-D", "wordpress-hx-ide"];
 

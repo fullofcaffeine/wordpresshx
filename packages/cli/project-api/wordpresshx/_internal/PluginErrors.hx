@@ -191,7 +191,7 @@ final class PluginErrors {
 		"Remove `from {type}` from `{abstract}`");
 
 	public static final EnumConstantNotLiteral = entry2("WPHX7044",
-		"An enum abstract in a route's answer, a loader's result or post meta has a constant whose value is not a literal",
+		"An enum abstract in a route's answer, a loader's result or post meta has a constant whose value is not a literal, or one in post meta has a constant without a value",
 		"Write the value of `{constant}` as a literal, such as `{example}`");
 
 	public static final EnumAbstractWithoutConstants = entry1("WPHX7045",
@@ -269,12 +269,15 @@ final class PluginErrors {
 		"Write `\"{path}\"`");
 
 	public static final ClosedSetWordTwice = entry2("WPHX7065",
-		"Two constants of an enum abstract in post meta have one value, so WordPress stores the same word for both",
-		"Give `{constant}` another value than `{other}`, or remove it");
+		"Two constants of an enum abstract in post meta have one value, or values that differ only in letter case",
+		"Give `{constant}` another word than `{other}`, or remove it");
 
 	public static final ClosedSetWordNotAscii = entry2("WPHX7066",
 		"A constant of an enum abstract in post meta has a character outside printable ASCII in its value",
-		"Replace `{character}` in the value of `{constant}` with printable ASCII; the text that people read is its `@:label`");
+		"Replace `{character}` in the value of `{constant}` with printable ASCII; its `@:label` is ASCII too, and a translation of the label gives the text with `{character}`");
+
+	public static final ClosedSetWordSpace = entry2("WPHX7067", "A constant of an enum abstract in post meta has a value that starts or ends with a space",
+		"Write the value of `{constant}` as `\"{word}\"`");
 
 	// WPHX71nn: hooks.
 	public static final HookOtherKind = entry2("WPHX7101",
