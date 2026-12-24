@@ -5034,10 +5034,12 @@ ADMIN_URL_NEGATIVE = {
         "a function of `adminurls.markup`.",
     ),
 }
-# (URL, kept), each what an `admin_url` filter returns, written from the run-time rule of UrlRule.PATTERN: a URL
-# is kept when it starts with https://, http:// (in any letter case), a single / (not //) or #, holds only the bytes
-# that esc_url keeps (letters, digits, -~+_.?#=!&;,/:%@$|*'()[] and bytes from 0x80) and no %0a, %0d, &# or
-# &amp;#, and is at most 4,096 bytes long. A refused one must reach esc_url as "".
+# (text, kept), each what an `admin_url` filter or a loader returns, written from the run-time rule of
+# UrlRule.PATTERN: a URL is kept when it starts with https://, http://, mailto:, tel:, sms: (in any letter case), a
+# single / (not //), ? or #, or is a PHP file such as index.php, holds only the bytes that esc_url keeps (letters,
+# digits, -~+_.?#=!&;,/:%@$|*'()[] and bytes from 0x80) and, outside the host, spaces, but no %0a, %0d, &# or &amp;#,
+# and is at most 8,192 bytes long. A refused one must reach esc_url as "". A text in the place of `kept` is the URL that
+# is left when the white space around it is taken away; Url.literal refuses such a literal.
 URL_RULE_CASES = [
     ("http://example.test/wp-admin/options-general.php?page=link-board", True),
     ("https://example.test/blog/wp-admin/edit.php?post_type=link_board_task", True),
@@ -5060,22 +5062,36 @@ URL_RULE_CASES = [
     ("javascript:alert(1)", False),
     ("JaVaScRiPt:alert(1)", False),
     ("data:text/html,x", False),
-    ("mailto:a@example.test", False),
-    ("?page=link-board", False),
-    ("options-general.php?page=link-board", False),
+    ("mailto:a@example.test?subject=Hi there", True),
+    ("tel:+1 555 0100", True),
+    ("sms:+15550100", True),
+    ("?page=link-board", True),
+    ("options-general.php?page=link-board", True),
+    ("options-general.php:alert(1)", False),
+    ("options_general.php", False),
     ("example.test/x", False),
     ("ftp://example.test", False),
-    ("?paged=2", False),
-    ("index.php?p=3", False),
-    ("/x ", False),
+    ("?paged=2", True),
+    ("index.php?p=3", True),
+    ("/x ", "/x"),
+    ("/x y", True),
+    ("/ /other.test/x", True),
     ("/{x}", False),
     ("/x%0Ay", False),
     ("https://a b", False),
     ("https://a\tb", False),
-    ("http://example.test/wp-admin/\n", False),
+    ("http://example.test/wp-admin/\n", "http://example.test/wp-admin/"),
     ("http://example.test/wp-admin/\r\njavascript:alert(1)", False),
-    (" /x", False),
-    (" /x", False),  # NO-BREAK SPACE first: none of the four starts
+    (" /x", "/x"),
+    ("\u00a0/x", False),  # NO-BREAK SPACE first: none of the starts
+    ("\t\r\n /x", "/x"),
+    (" //other.test/x", False),
+    ("\n/\\other.test/x", False),
+    ("\t javascript:alert(1)", False),
+    ("/\t/other.test/x", False),
+    ("/\n/other.test/x", False),
+    ("/ \r/other.test/x", False),
+    (" ", False),
     ("\x00/x", False),
     ("/x\x00", False),
     ("/x\x1f", False),
@@ -5095,8 +5111,8 @@ URL_RULE_CASES = [
     # The esc_url of WordPress 6.8 and earlier decodes &amp; before a numeric reference, so &amp;#47; became &#047;.
     ("/&amp;#47;other.test/x", False),
     ("/&AMP;#x2f;other.test/x", False),
-    ("/" + "a" * 4095, True),
-    ("/" + "a" * 4096, False),
+    ("/" + "a" * 8191, True),
+    ("/" + "a" * 8192, False),
 ]
 # Values that Haxe strings cannot hold, run in PHP only: bytes that are not UTF-8, which PCRE without the `u` flag
 # reads as bytes, so they neither make preg_replace fail (null) nor are refused for that; and a value of 2 MB, which
@@ -5107,6 +5123,13 @@ URL_RULE_BYTE_CASES = [
     (b"/" + b"a" * 2_000_000, False),
     (b"/" + b"a" * 2_000_000 + b" ", False),
 ]
+
+
+def url_results() -> list[str]:
+    """What the generated check must give for each text of both tables, as `u` and its hex, which the PHP runners print."""
+    results = [(url if kept is True else kept or "").encode("utf-8") for url, kept in URL_RULE_CASES]
+    results += [url if kept else b"" for url, kept in URL_RULE_BYTE_CASES]
+    return ["u" + result.hex() for result in results]
 
 
 def write_url_cases(directory: Path) -> None:
@@ -5142,7 +5165,7 @@ namespace {
         return htmlspecialchars($text, ENT_QUOTES);
     }
 
-    /** What reaches esc_url for the eight links, when admin_url() returns $value: one verdict. */
+    /** What reaches esc_url for the eight links, when admin_url() returns $value: one URL, as hex. */
     function verdict($value): string {
         $links = 'Link\\Board\\Markup\\Hx_9_adminurls_6_markup_5_Links';
         $GLOBALS['admin_filtering'] = true;
@@ -5155,7 +5178,7 @@ namespace {
         if (count($GLOBALS['escaped_urls']) !== 8 || count($seen) !== 1) {
             return 'mixed';
         }
-        return '' === $seen[0] ? 'rejected' : ($value === $seen[0] ? 'kept' : 'changed');
+        return 'u' . bin2hex($seen[0]);
     }
 
     require $argv[1];
@@ -5262,8 +5285,8 @@ def check_admin_urls(scratch: Path) -> int:
     if probe.returncode != 0 or len(literal) != len(URL_RULE_CASES):
         raise SystemExit(f"the Url.literal probe failed:\n{probe.stdout}{probe.stderr}")
     for (url, kept), verdict in zip(URL_RULE_CASES, literal):
-        if verdict != ("kept" if kept else "rejected"):
-            raise SystemExit(f"{url[:40]!r}: written {'kept' if kept else 'rejected'}, Url.literal {verdict}")
+        if verdict != ("kept" if kept is True else "rejected"):
+            raise SystemExit(f"{url[:40]!r}: written {'kept' if kept is True else 'rejected'}, Url.literal {verdict}")
     write_url_cases(cases)
     (cases / "Links.php").write_bytes(generated.read_bytes())
     (cases / "run-links.php").write_text(ADMIN_URL_RUNNER, encoding="utf-8")
@@ -5294,8 +5317,8 @@ def check_admin_urls(scratch: Path) -> int:
             ],
             "paths": paths,
             "subdirectory": [subdirectory + path for path in paths],
-            "verdicts": ["kept" if kept else "rejected" for _, kept in URL_RULE_CASES + URL_RULE_BYTE_CASES],
-            "notStrings": ["rejected", "rejected", "rejected", "rejected"],
+            "verdicts": url_results(),
+            "notStrings": ["u", "u", "u", "u"],
         },
         "the admin URL markup",
     )
@@ -7793,7 +7816,7 @@ namespace {
         $GLOBALS['reports'] = array();
         $result['titles'][$mode] = array('html' => \Acme\Probe\PrivateBridge::renderTitles(array()), 'reports' => count($GLOBALS['reports']));
     }
-    // What markup gets for each URL of the file as the first record's link: the URL as it is, or "" in a record
+    // What markup gets for each URL of the file as the first record's link, as hex: the URL, or "" in a record
     // that still has its title, before a second record that is whole. A value that is no string refuses the list.
     // The reports of refused links, which come once for each field, are kept apart.
     $refusals = array();
@@ -7810,7 +7833,7 @@ namespace {
         if (array('first', array('title' => 'second', 'link' => '/second', 'image' => '')) !== array($posts[0]['title'], $posts[1])) {
             return 'mixed';
         }
-        return '' === $posts[0]['link'] ? 'rejected' : ($link === $posts[0]['link'] ? 'kept' : 'changed');
+        return 'u' . bin2hex($posts[0]['link']);
     };
     $linked('');
     $linked('/x');
@@ -7822,8 +7845,8 @@ namespace {
     $result['linkReports']['links'] = $refusals;
     \Acme\Probe\Runtime\Shelves::$image = 'javascript:alert(1)';
     $refusals = array();
-    $linked('mailto:a@example.test');
-    $linked('mailto:a@example.test');
+    $linked('//other.test/x');
+    $linked('//other.test/x');
     $result['linkReports']['images'] = $refusals;
     \Acme\Probe\Runtime\Shelves::$image = '';
     $result['linksNotStrings'] = array($linked(null), $linked(false), $linked(7), $linked(array('/x')));
@@ -7869,8 +7892,8 @@ def wrapped_shelf(text: str) -> str:
 def link_report(field: str) -> str:
     return (
         "Acme\\Probe\\PrivateBridge::checked_url 1.0.0: Probe Plugin (probe-plugin): the loader gave a text that is not an allowed link for "
-        f"the field {field} of block probe-plugin/links; the link is empty. An allowed link starts with https://, http://, one / or #, "
-        "and has no space, line break or double quote."
+        f"the field {field} of block probe-plugin/links; the link is empty. An allowed link starts with https://, http://, mailto:, "
+        "tel:, sms:, one /, ? or #, or is a PHP file such as index.php, and has no line break or double quote in it."
     )
 
 
@@ -7927,7 +7950,7 @@ LOADER_ADAPTER_BEHAVIOR = {
         "empty": {"html": "<p>[]</p>", "reports": 0},
         **{mode: {"html": "", "reports": 1} for mode in ("null-item", "number", "markup-object", "plain-array")},
     },
-    "links": ["kept" if kept else "rejected" for _, kept in URL_RULE_CASES + URL_RULE_BYTE_CASES],
+    "links": url_results(),
     # An allowed link and "" give no report. All the refused links of one field give one report, without their text; two
     # items of a list whose images are refused give one for that field.
     "linkReports": {"allowed": [], "links": [link_report("link")], "images": [link_report("image")]},

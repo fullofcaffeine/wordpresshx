@@ -109,8 +109,8 @@ class PluginLoaderAdapter {
 		result goes before markup writes it into `href` or `src`. The type is
 		no proof there, since stock Haxe takes any `String` for one, so this is
 		where the rule of `Url.literal` is checked (`UrlRule.PATTERN`), as a
-		theme's template reader checks a permalink. A URL that the rule refuses
-		becomes `""`, which leaves the rest of the block as it is, and
+		theme's template reader checks a permalink. White space around a URL is
+		taken away. A URL that the rule refuses becomes `""`, which leaves the rest of the block as it is, and
 		`_doing_it_wrong()` reports it, so that the author of the plugin learns
 		why a link is empty. The report comes once in a request for each
 		`place`, the field and the block or page, because a list can hold many.
@@ -145,7 +145,7 @@ class PluginLoaderAdapter {
 					PhpBinop(".",
 						PhpBinop(".", PhpString(plan.name + " (" + plan.slug + "): the loader gave a text that is not an allowed link for "),
 							PhpFunctionCall("\\esc_html", [place])),
-						PhpString("; the link is empty. An allowed link starts with https://, http://, one / or #, and has no space, line break or double quote.")),
+						PhpString("; the link is empty. An allowed link starts with https://, http://, mailto:, tel:, sms:, one /, ? or #, or is a PHP file such as index.php, and has no line break or double quote in it.")),
 					PhpString(plan.version)
 				]))
 			]),

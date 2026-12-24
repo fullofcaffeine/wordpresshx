@@ -17,10 +17,12 @@ class Url {
 
 		The literal must pass the rule that generated PHP applies to a URL
 		known only at run time (`wordpress.hx.output._internal.UrlRule`): it
-		starts with `https://`, `http://`, a single `/`, or `#`; it holds only
-		the bytes that WordPress's `esc_url` keeps, and no `%0a`, `%0d`, `&#`
-		or `&amp;#`; and it is at most 4,096 bytes long. Anything else is a
-		compile error at the literal.
+		starts with `https://`, `http://`, a single `/`, `?`, `#`, `mailto:`,
+		`tel:` or `sms:`, or is a PHP file such as `index.php?p=3`; it holds
+		only spaces and the bytes that WordPress's `esc_url` keeps, and no
+		`%0a`, `%0d`, `&#` or `&amp;#`; and it is at most 8,192 bytes long. At run
+		time the rule takes away white space around a URL; in a literal that
+		is an error. Anything else is a compile error at the literal.
 	**/
 	public static macro function literal(value:ExprOf<String>):ExprOf<ValidatedUrl> {
 		final validatedUrl = Context.getType("wordpress.hx.output.ValidatedUrl");
@@ -47,6 +49,14 @@ class Url {
 	static final refused = new EReg(UrlRule.PATTERN.substring(1, delimiter), flags);
 	static final start = new EReg("^" + UrlRule.START, flags);
 	static final units = new EReg("^" + UrlRule.UNIT + "*+", flags);
+	static final around = new EReg("^" + UrlRule.AROUND + "++", flags);
+	static final contact = new EReg("^" + UrlRule.CONTACT, flags);
+	static final wrongStart = "must start with https://, http://, mailto:, tel:, sms:, a single /, ? or #, or be a PHP file such as index.php";
+
+	/** Whether an admitted URL opens a mail, phone or message program, which only the `href` of a link does. **/
+	public static function isContact(url:String):Bool {
+		return contact.match(url);
+	}
 
 	/**
 		Why a URL literal is not admitted, or null when it is.
@@ -65,15 +75,15 @@ class Url {
 		if (!refused.match(url)) {
 			return null;
 		}
-		// The first byte that is not one of the rule's units, if there is one.
+		// The first byte that is not one of the rule's units, if there is one, or the white space that starts the URL.
 		units.match(url);
-		final at = units.matchedPos().len;
+		final at = around.match(url) ? 0 : units.matchedPos().len;
 		final refusedByte = at < url.length ? url.fastCodeAt(at) : -1;
 		// A wrong start is named first, unless the first byte is a refused
 		// byte, which can only be removed: no URL that the rule admits starts
 		// with one.
 		if (!start.match(url) && (at > 0 || refusedByte == -1 || refusedByte == "%".code || refusedByte == "&".code)) {
-			return "must start with https://, http://, a single /, or #";
+			return ~/^https?:\/\/[^\/?#]* /i.match(url) ? "contains a space in its host, which the URL rule refuses; remove it" : wrongStart;
 		}
 		if (bytes.length > UrlRule.MAX_BYTES) {
 			return 'is ${bytes.length} bytes long, more than the ${UrlRule.MAX_BYTES} that the URL rule admits; shorten it';
@@ -98,11 +108,12 @@ class Url {
 					}
 					// The rule refuses some percent-encoded bytes too (%0A, %0D).
 					final encoded = "%" + byte.hex(2);
-					final fix = at == 0 || refused.match("/" + encoded) ? "remove it" : 'write it as $encoded';
+					final ends = around.match(url.substr(at)) && around.matchedRight() == "";
+					final fix = at == 0 || ends || refused.match("/" + encoded) ? "remove it" : 'write it as $encoded';
 					'contains $name $position, which the URL rule refuses; $fix';
 			}
 		}
-		return "must start with https://, http://, a single /, or #";
+		return wrongStart;
 	}
 
 	/**

@@ -147,13 +147,13 @@ expect_compile_failure url_literal_encoded_reference 'Main.hx:10: characters 31-
 expect_compile_failure url_literal_line_feed 'Main.hx:10: characters 31-38 : WPXHXX2021 URL literal "/x\x0Ay" contains the control character U+000A at byte 3, which the URL rule refuses; remove it' "${server_hxx_enable[@]}"
 # A wrong start is named before a refused byte after it: writing the quote as
 # %22 would not make this URL one that the rule admits.
-expect_compile_failure url_literal_scheme_and_quote 'Main.hx:10: characters 31-56 : WPXHXX2021 URL literal "javascript:alert(\"x\")" must start with https://, http://, a single /, or #' "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_scheme_and_quote 'Main.hx:10: characters 31-56 : WPXHXX2021 URL literal "javascript:alert(\"x\")" must start with https://, http://, mailto:, tel:, sms:, a single /, ? or #, or be a PHP file such as index.php' "${server_hxx_enable[@]}"
 # A reference at byte 1 is a wrong start too: removing it would not help.
-expect_compile_failure url_literal_leading_reference 'Main.hx:10: characters 31-50 : WPXHXX2021 URL literal "&#47;other.test/x" must start with https://, http://, a single /, or #' "${server_hxx_enable[@]}"
-# "/" and 2,048 times "é" (2 bytes each in UTF-8): 4,097 bytes, but 2,049
+expect_compile_failure url_literal_leading_reference 'Main.hx:10: characters 31-50 : WPXHXX2021 URL literal "&#47;other.test/x" must start with https://, http://, mailto:, tel:, sms:, a single /, ? or #, or be a PHP file such as index.php' "${server_hxx_enable[@]}"
+# "/" and 4,096 times "é" (2 bytes each in UTF-8): 8,193 bytes, but 4,097
 # characters, which is what Haxe counts in a position.
-url_literal_too_long="/$(printf 'é%.0s' $(seq 2048))"
-expect_compile_failure url_literal_too_long "Main.hx:11: characters 25-2076 : WPXHXX2021 URL literal \"${url_literal_too_long}\" is 4097 bytes long, more than the 4096 that the URL rule admits; shorten it" "${server_hxx_enable[@]}"
+url_literal_too_long="/$(printf 'é%.0s' $(seq 4096))"
+expect_compile_failure url_literal_too_long "Main.hx:11: characters 25-4124 : WPXHXX2021 URL literal \"${url_literal_too_long}\" is 8193 bytes long, more than the 8192 that the URL rule admits; shorten it" "${server_hxx_enable[@]}"
 expect_compile_failure text_child_type "WPXHXX2040 element text accepts String, Int, ServerMarkup, BlockContent, PostContent, TemplateTagHtml, RenderedContent, or KsesHtml<PostContentPolicy>, found wordpress.hx.output.ValidatedUrl" "${server_hxx_enable[@]}"
 expect_compile_failure markup_in_attribute "WPXHXX2030 attribute title accepts String or Int, found wordpress.hx.hxx.ServerMarkup" "${server_hxx_enable[@]}"
 # A block's inner content is written as it is in element text only, and it is
@@ -192,6 +192,14 @@ expect_compile_failure url_protocol_relative 'WPXHXX2021 URL literal "//evil.tes
 # that the rule admits starts with it.
 expect_compile_failure url_attribute_whitespace 'Main.hx:9: characters 19-26 : WPXHXX2021 URL literal " /todos" for href on <a> contains a space at byte 1, which the URL rule refuses; remove it' "${server_hxx_enable[@]}"
 expect_compile_failure url_attribute_backslash 'Main.hx:9: characters 19-31 : WPXHXX2021 URL literal "/\\evil.test/" for href on <a> contains \ at byte 2, which the URL rule refuses; write it as %5C' "${server_hxx_enable[@]}"
+# A space can stand in a URL, but not in a host or around the URL. An author
+# writes a literal once, so nothing takes away the space around it.
+expect_compile_failure url_literal_space_in_host 'Main.hx:10: characters 31-50 : WPXHXX2021 URL literal "https://a b.test/" contains a space in its host, which the URL rule refuses; remove it' "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_space_after 'Main.hx:10: characters 31-36 : WPXHXX2021 URL literal "/x " contains a space at byte 3, which the URL rule refuses; remove it' "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_relative_path 'Main.hx:10: characters 31-41 : WPXHXX2021 URL literal "recipes/" must start with' "${server_hxx_enable[@]}"
+# A mailto:, tel: or sms: URL is for a link: a browser cannot load it or send a form to it.
+expect_compile_failure url_attribute_contact_in_src 'WPXHXX2024 URL literal "mailto:a@example.test" opens a mail, phone or message program, so src on <img> cannot use it; only the href of an <a> can' "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_contact_in_action 'WPXHXX2024 URL literal "tel:+15550100" opens a mail, phone or message program, so action on <form> cannot use it; only the href of an <a> can' "${server_hxx_enable[@]}"
 expect_compile_failure url_literal_not_literal "WPXHXX2022 Url.literal requires a string literal" "${server_hxx_enable[@]}"
 expect_compile_failure url_literal_interpolated "WPXHXX2022 Url.literal requires a string literal without interpolation" "${server_hxx_enable[@]}"
 expect_compile_failure duplicate_attribute "WPXHXX2012 duplicate attribute class on <div>" "${server_hxx_enable[@]}"
@@ -271,14 +279,35 @@ fi
 # URLs that the URL rule admits still compile, and reach esc_url as written.
 url_admitted_output="${temporary_root}/positive-url_literal_admitted"
 server_hxx_compile "${fixture_root}/positive/url_literal_admitted" "${url_admitted_output}" "${server_hxx_enable[@]}"
-for admitted_url in "https://example.test/a?b=c#d" "/path" "#top" "HTTP://EXAMPLE.TEST/A" "/a?b=1&c=2&amp;d=%20%0b" "/café/ünïcödé"; do
+for admitted_url in "https://example.test/a?b=c#d" "/path" "#top" "HTTP://EXAMPLE.TEST/A" "/a?b=1&c=2&amp;d=%20%0b" "/café/ünïcödé" \
+	"?paged=2" "index.php?p=3" "mailto:a@example.test?subject=Hi there"; do
 	if ! grep -rqF "\\esc_url( '${admitted_url}' )" "${url_admitted_output}" --include='*.php'; then
 		echo "server HXX did not write the admitted URL literal ${admitted_url} through esc_url" >&2
 		exit 1
 	fi
 done
-if ! grep -rqF 'href="/todos?view=all&amp;sort=new#done"' "${url_admitted_output}" --include='*.php'; then
-	echo "server HXX did not write the admitted literal URL attribute" >&2
+# A literal attribute has its space as esc_url writes it.
+for admitted_href in 'href="/todos?view=all&amp;sort=new#done"' 'href="tel:+1%20555%200100"'; do
+	if ! grep -rqF "${admitted_href}" "${url_admitted_output}" --include='*.php'; then
+		echo "server HXX did not write the admitted literal URL attribute ${admitted_href}" >&2
+		exit 1
+	fi
+done
+# A mailto:, tel: or sms: URL that only PHP knows reaches esc_url in href, and is empty in action and src.
+contact_urls="$(php -d error_reporting=-1 -d display_errors=1 -r '
+	function esc_html( $text ) { return $text; }
+	function esc_attr( $text ) { return $text; }
+	function esc_url( $url ) { echo "<", $url, ">"; return $url; }
+	require $argv[1] . "/bootstrap.php";
+	foreach ( array( "mailto:a@example.test", "TEL:+1 555", "sms:+1", "/tel:1", "?mailto:a" ) as $url ) {
+		Hx_10_server_hxx_8_TodoCard::page( "class", "title", $url );
+		Hx_10_server_hxx_8_TodoCard::photoForm( $url, $url, "caption", "state" );
+		echo "\n";
+	}
+' "${first_graph}")"
+if [[ "${contact_urls}" != $'<mailto:a@example.test><><>\n<TEL:+1 555><><>\n<sms:+1><><>\n</tel:1></tel:1></tel:1>\n<?mailto:a><?mailto:a><?mailto:a>' ]]; then
+	printf '%s\n' "${contact_urls}" >&2
+	echo "server HXX did not keep mail, phone and message links to href" >&2
 	exit 1
 fi
 # A conditional cannot make a String into markup: each branch must be ServerMarkup.
