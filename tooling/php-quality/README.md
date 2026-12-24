@@ -41,6 +41,10 @@ cache does not hold them yet. Measured on PHP 8.4:
 
 The earlier limit of 512M was too low for both.
 
+When PHPStan fails without a finding, because it reached that limit, refused
+its configuration, crashed or was stopped, there is no verdict: `run.php` exits
+with 7 instead of 6, and the CLI reports `WPHX3402` instead of `WPHX3400`.
+
 `php run.php <stage>` runs PHPStan with the system's temporary directory.
 `wphx build` and `wphx dev` call
 `php run.php <stage> --cache=<project>/.wphx/runtime/php-quality`. Then the

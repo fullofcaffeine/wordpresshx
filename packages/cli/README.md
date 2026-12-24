@@ -378,8 +378,9 @@ save wait for it would make a one-line change cost that long:
   that PHP.
 - **When the gate does not finish:** if it runs past its time limit (see
   [The PHP quality cache and time limit](#the-php-quality-cache-and-time-limit)),
-  or `php` cannot start, there is no verdict. wphx prints `WPHX3402` as a
-  warning, not as a finding, and runs the gate again after the next build.
+  if `php` cannot start, or if PHPStan stops by itself, for example at the
+  memory limit that wphx gives it, there is no verdict. wphx prints `WPHX3402`
+  as a warning, not as a finding, and runs the gate again after the next build.
 - **When a newer publish replaces the PHP while a gate still runs:** wphx
   stops that run and its PHP processes (SIGTERM, then SIGKILL after 3 s). A
   stopped run, or one whose PHP is no longer live, stores nothing and reports
@@ -535,7 +536,10 @@ on a busy CI runner. A run past the limit is stopped and gives no verdict,
 which is not a finding about the PHP. `wphx build` and `wphx check` then fail
 with `WPHX3402` (exit 6) and publish nothing; `wphx dev` prints `WPHX3402` as a
 warning and runs the gate again after the next build. The message names the
-limit and the variable. An invalid value fails with `WPHX3403` (exit 2),
+limit and the variable. When PHPStan stops without a verdict, for example
+because it needs more than the 768M of memory that wphx allows it, the result
+is the same, and the message says why. An author cannot change that limit:
+report the message at https://github.com/fullofcaffeine/wordpresshx/issues. An invalid value fails with `WPHX3403` (exit 2),
 also when the build would reuse a stored result. When
 the limit stops the gate of `wphx build` or `wphx check`, wphx stops
 `run.php`, but the PHP tool that `run.php` was running at that moment goes on
