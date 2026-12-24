@@ -168,7 +168,8 @@ class StaticBlockBuilder {
 		final edit = fields.get("edit");
 		validateView(edit, "wordpress.hx.gutenberg.block.EditProps", owner, "edit", "WPX6112");
 		addPlan(name, metadata, attributes, [], [], true, owner, "", options.pos);
-		return macro @:pos(options.pos) wordpress.hx.gutenberg.block._internal.DynamicBlockRuntime.register($v{name}, $edit);
+		final nativeEdit = EnumAttributeValues.has(attributes) ? readingView(edit, attributes, true, edit.pos) : edit;
+		return macro @:pos(options.pos) wordpress.hx.gutenberg.block._internal.DynamicBlockRuntime.register($v{name}, $nativeEdit);
 	}
 
 	/** One block per name. */
@@ -196,7 +197,8 @@ class StaticBlockBuilder {
 
 	/**
 		A dynamic block keeps its attributes in its block comment, and the
-		server function receives each one as a String, Int, or Bool.
+		server function receives each one as a String, Int, or Bool, or as a
+		constant of a closed set, which is its word.
 	**/
 	static function requireServerAttributes(owner:ClassType, attributes:Array<BlockAttribute>):Void {
 		for (attribute in attributes) {
@@ -205,11 +207,24 @@ class StaticBlockBuilder {
 				Context.error('WPX6121: dynamic block attribute ${attribute.name} cannot use @:wpSource; a dynamic block saves no HTML to read it from.',
 					position);
 			}
-			if (attribute.enumValues.length > 0 || !DYNAMIC_TYPES.contains(attribute.typeName)) {
-				Context.error('WPX6121: dynamic block attribute ${attribute.name} must be String, Int, or Bool, the types its server render function takes.',
-					position);
+			switch Context.follow(attribute.fieldType) {
+				case TEnum(_.get().name => name, _):
+					Context.error('WPX6121: dynamic block attribute ${attribute.name} has the Haxe enum ${name}, whose values the server render function cannot take. Fix: Declare `enum abstract ${name}(String) {${enumConstants(attribute)}}`.',
+						position);
+				case _ if (!DYNAMIC_TYPES.contains(attribute.typeName)):
+					Context.error('WPX6121: dynamic block attribute ${attribute.name} must be String, Int, Bool, or an enum abstract over String, the types its server render function takes.',
+						position);
+				case _:
 			}
 		}
+	}
+
+	/** The constants of the enum abstract that takes the place of an enum attribute's type, with the same stored words. */
+	static function enumConstants(attribute:BlockAttribute):String {
+		return [
+			for (name in EnumAttributeValues.names(EnumAttributeValues.choiceOf(attribute.fieldType)))
+				'final ${name} = "${attribute.enumNames.get(name)}";'
+		].join(" ");
 	}
 
 	static function fieldPosition(owner:ClassType, name:String):Position {

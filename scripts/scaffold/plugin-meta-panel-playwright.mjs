@@ -10,9 +10,11 @@
 // more), Urgent (Bool, false, the panel's toggle), Archived (Bool, false,
 // hidden), Day (a closed set, "any", the panel's list) and Backup day (the same
 // set, "any", the plugin's own control: a button for the next day).
-// Arguments: the site, the evidence file, the adopted task and the
+// The plugin's two blocks, Day note (static, "any") and Day badge (dynamic,
+// "workday"), have an attribute of the same set, and a list of it in the block.
+// Arguments: the site, the evidence file, the adopted task, the
 // archived chore whose effort is 2147483647 and whose day row holds "sunday", no
-// word of the set.
+// word of the set, and the post whose blocks hold "sunday" too.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import process from "node:process";
@@ -21,11 +23,13 @@ import { chromium } from "playwright";
 
 import { axeReports, axeViolations, expect, failsWhileBroken, tabThrough } from "./accessibility.mjs";
 
-const [baseUrl, evidencePath, adoptedArgument, largestArgument] = process.argv.slice(2);
+const [baseUrl, evidencePath, adoptedArgument, largestArgument, storedDaysArgument] = process.argv.slice(2);
 // A draft task of the administrator whose estimate row holds 3000000000 (plugin-meta-panel-wordpress.php adopt).
 const adopted = Number(adoptedArgument);
 // A draft chore of the administrator whose effort is 2147483647 and which is archived (plugin-meta-panel-wordpress.php chore).
 const largest = Number(largestArgument);
+// A published post whose day blocks hold words that are not in the set (plugin-meta-panel-wordpress.php day-blocks).
+const storedDays = Number(storedDaysArgument);
 assert.match(baseUrl, /^http:\/\/[a-z0-9-]+(?::[0-9]+)?$/);
 assert.ok(evidencePath, "the evidence path is required");
 
@@ -572,6 +576,46 @@ await redo.click();
 await choreShows(admin, { room: "", effort: 2147483646, urgent: false, archived: true, day: null });
 await save(admin);
 
+// The same closed set as an attribute of two blocks: each block's list offers its constants with their labels.
+const canvas = admin.frameLocator('iframe[name="editor-canvas"]');
+const DAYS = ["Any day", "Workday", "Weekend only"];
+/** The blocks of the editor, all valid, as [name, day], and what each shows. */
+async function dayBlocks(want) {
+  const read = () =>
+    admin.evaluate(() => window.wp.data.select("core/block-editor").getBlocks().map((block) => [block.name, block.attributes.day, block.isValid]));
+  await expect.poll(read).toEqual(want.map(([name, day]) => [`task-panel/${name}`, day, true]));
+  await expect(canvas.locator("p.day-note, p.day-badge")).toHaveText(want.map(([, , text]) => text));
+}
+const dayPost = await openEditor(admin, "/wp-admin/post-new.php", "Post");
+await admin.evaluate(() => {
+  const { createBlock } = window.wp.blocks;
+  window.wp.data.dispatch("core/editor").editPost({ title: "Days" });
+  window.wp.data.dispatch("core/block-editor").insertBlocks([createBlock("task-panel/day-note"), createBlock("task-panel/day-badge")]);
+});
+await dayBlocks([["day-note", "any", "Whenever"], ["day-badge", "workday", "Monday to Friday"]]);
+const noteDay = canvas.getByRole("combobox", { name: "Day of the note", exact: true });
+const badgeDay = canvas.getByRole("combobox", { name: "Day of the badge", exact: true });
+assert.deepEqual(await noteDay.locator("option").allTextContents(), DAYS);
+assert.deepEqual(await badgeDay.locator("option").allTextContents(), DAYS);
+await expect(badgeDay).toHaveValue("workday");
+await noteDay.selectOption({ label: "Workday" });
+await badgeDay.selectOption({ label: "Weekend only" });
+const chosenDays = [["day-note", "workday", "Monday to Friday"], ["day-badge", "weekend", "Saturday or Sunday"]];
+await dayBlocks(chosenDays);
+await admin.evaluate(() => window.wp.data.dispatch("core/editor").editPost({ status: "publish" }));
+await save(admin);
+await openEditor(admin, `/wp-admin/post.php?post=${dayPost.id}&action=edit`, "Post");
+await dayBlocks(chosenDays);
+await expect(noteDay).toHaveValue("workday");
+await expect(badgeDay).toHaveValue("weekend");
+// A stored day that is no word of the set is the default, and the blocks stay valid.
+await openEditor(admin, `/wp-admin/post.php?post=${storedDays}&action=edit`, "Post");
+const badgeDefault = ["day-badge", "workday", "Monday to Friday"];
+await dayBlocks([["day-note", "any", "Whenever"], ["day-badge", "weekend", "Saturday or Sunday"], badgeDefault, badgeDefault, badgeDefault]);
+await admin.goto(`${baseUrl}/?p=${dayPost.id}`, { waitUntil: "domcontentloaded" });
+await expect(admin.locator("p.day-note")).toHaveText("Monday to Friday");
+await expect(admin.locator("p.day-badge")).toHaveText("Open at the weekend");
+
 // --- An editor, who may edit every task but not write its estimate.
 const editor = await session("wordpresshx_editor");
 await openEditor(editor, `/wp-admin/post.php?post=${task.id}&action=edit`, "Task");
@@ -642,6 +686,7 @@ fs.writeFileSync(
       chore: chore.id,
       largest,
       corePost: corePost.id,
+      dayPost: dayPost.id,
       saves,
       invalidInt,
       hiddenBy,

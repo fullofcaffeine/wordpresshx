@@ -516,7 +516,14 @@ fi
 # (scripts/scaffold/test-plugin-dynamic-block.py).
 dynamic_arguments=(-cp test/dynamic-block-fixture/src)
 expect_compile_failure dynamic_source_attribute "WPX6121: dynamic block attribute title cannot use @:wpSource" "${dynamic_arguments[@]}"
-expect_compile_failure dynamic_float_attribute "WPX6121: dynamic block attribute ratio must be String, Int, or Bool" "${dynamic_arguments[@]}"
+expect_compile_failure dynamic_float_attribute "WPX6121: dynamic block attribute ratio must be String, Int, Bool, or an enum abstract over String" "${dynamic_arguments[@]}"
+expect_compile_failure dynamic_enum_attribute 'test-negative-static-block/dynamic_enum_attribute/Main.hx:13: characters 2-32 : WPX6121: dynamic block attribute tone has the Haxe enum Tone, whose values the server render function cannot take. Fix: Declare `enum abstract Tone(String) {final Info = "info"; final Warning = "warning";}`.' "${dynamic_arguments[@]}"
+
+# A closed set, an enum abstract over String, as an attribute.
+expect_compile_failure update_set_string 'WPX6103: attribute tone expects Tone, found String. Fix: Write one of its constants, `Info` or `Warning`.'
+expect_compile_failure set_from_string "WPX6016: block attribute enum abstract Tone converts from another type, so it can hold a value that is none of its constants"
+expect_compile_failure set_duplicate_word "WPX6016: duplicate block attribute enum wire value info"
+expect_compile_failure choice_not_a_set "WPX6106: EditAttributes.choice lists the constants of an enum abstract over String, and attribute title is a String"
 expect_compile_failure dynamic_with_save "WPX6120: unknown field save." "${dynamic_arguments[@]}"
 
 # A field initializer gives an attribute's type and default; it must be a

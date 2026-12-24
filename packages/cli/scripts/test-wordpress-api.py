@@ -76,6 +76,8 @@ from pathlib import Path
 PACKAGE = Path(__file__).resolve().parents[1]
 REPOSITORY = PACKAGE.parents[1]
 API = PACKAGE / "project-api"
+# The class paths of the compile-time API: its own modules, and the reader of closed sets, which wphx packages from packages/build.
+API_PATHS = ("-cp", str(API), "-cp", str(PACKAGE.parent / "build/src"))
 FIXTURES = PACKAGE / "test/wordpress-api"
 ERROR = re.compile(r"^(?P<path>[^:]+\.hx):(?P<line>\d+): characters (?P<start>\d+)-(?P<end>\d+) : (?P<message>.*)$")
 
@@ -1279,7 +1281,7 @@ def check_neutrality(scratch: Path) -> int:
     # An empty working directory, so include() finds no module outside the class paths.
     work = scratch / "neutrality"
     work.mkdir()
-    result = haxe("-cp", str(API), "--interp", "--no-output", "--macro", "include('wordpresshx.api')", cwd=work)
+    result = haxe(*API_PATHS, "--interp", "--no-output", "--macro", "include('wordpresshx.api')", cwd=work)
     require(result.returncode == 0, f"wordpresshx.api does not type for the Haxe interpreter:\n{result.stderr}")
     leak = haxe("-cp", "leak", "--interp", "--no-output", "leak.LeakyApi")
     require(
@@ -1287,10 +1289,10 @@ def check_neutrality(scratch: Path) -> int:
         f"a public signature that names a PHP type typed for the interpreter:\n{leak.stderr}",
     )
     include = "include('wordpresshx.api', true, ['wordpresshx.api._php'])"
-    target_less = haxe("-cp", str(API), "--no-output", "--macro", include, "-xml", str(scratch / "target-less.xml"), cwd=work)
+    target_less = haxe(*API_PATHS, "--no-output", "--macro", include, "-xml", str(scratch / "target-less.xml"), cwd=work)
     require(target_less.returncode == 0, f"wordpresshx.api does not type without a target:\n{target_less.stderr}")
     php = haxe(
-        "-cp", str(API), "-php", str(scratch / "xml-php"), "--no-output", "--macro", include, "-xml", str(scratch / "php.xml"), cwd=work
+        *API_PATHS, "-php", str(scratch / "xml-php"), "--no-output", "--macro", include, "-xml", str(scratch / "php.xml"), cwd=work
     )  # fmt: skip
     require(php.returncode == 0, f"wordpresshx.api does not type for PHP:\n{php.stderr}")
     expected, actual = public_types(scratch / "target-less.xml"), public_types(scratch / "php.xml")
@@ -1309,13 +1311,13 @@ PLANNED_CONTENT = ["-D", f"wordpress-hx-planned-content={FIXTURES / 'planned-con
 
 def check_target_less_typing() -> None:
     for module in ("apitest.Driver", "acme.site.Site"):
-        result = haxe("-cp", str(API), "-cp", "src", *READ_DEFINES, "--no-output", module)
+        result = haxe(*API_PATHS, "-cp", "src", *READ_DEFINES, "--no-output", module)
         require(result.returncode == 0, f"{module} does not type without a target:\n{result.stderr}")
 
 
 def check_unheard() -> None:
     """Where no WordPress runs, as in `wphx test`, an action does nothing and a filter gives the value it got."""
-    result = haxe("-cp", str(API), "-cp", "src", *READ_DEFINES, "-main", "apitest.Fires", "--interp")
+    result = haxe(*API_PATHS, "-cp", "src", *READ_DEFINES, "-main", "apitest.Fires", "--interp")
     require(result.returncode == 0 and result.stdout == "html 4 true\n", f"hooks fired without WordPress give:\n{result.stdout}{result.stderr}")
 
 
@@ -1328,7 +1330,7 @@ def first_error(result: subprocess.CompletedProcess[str], subject: str) -> re.Ma
 
 
 def check_negative(case: str, line: int, token: str, message: str) -> None:
-    match = first_error(haxe("-cp", str(API), "-cp", "src", "--no-output", f"negative.{case}"), case)
+    match = first_error(haxe(*API_PATHS, "-cp", "src", "--no-output", f"negative.{case}"), case)
     path = f"src/negative/{case}.hx"
     require(match["path"] == path and int(match["line"]) == line, f"{case}: error at {match['path']}:{match['line']}, expected {path}:{line}")
     source_line = (FIXTURES / path).read_text(encoding="utf-8").splitlines()[line - 1]
@@ -1342,7 +1344,7 @@ def check_markup_refusal(module: str, line: int, message: str) -> None:
     # the project's source root as reflaxe_php_source_root, the markup package,
     # and reflaxe.php's own define, under which `php` is not defined.
     result = haxe(
-        "-cp", str(API), "-cp", "markup", "--no-output",
+        *API_PATHS, "-cp", "markup", "--no-output",
         "-D", "reflaxe_php", "-D", "reflaxe",
         "-D", f"reflaxe_php_source_root={FIXTURES / 'markup'}", *READ_DEFINES,
         "--macro", 'wordpresshx.WordPress.rejectApiInMarkup("acme.site.markup")',
@@ -1358,7 +1360,7 @@ def check_return_switches(scratch: Path) -> None:
     """The private PHP compile gives a complete `return switch` one return at the end, which PHPStan needs, with the same result."""
     output = scratch / "returns"
     result = haxe(
-        "-cp", str(API), "-cp", "returns", "-main", "Returns", "-php", str(output), "-dce", "full",
+        *API_PATHS, "-cp", "returns", "-main", "Returns", "-php", str(output), "-dce", "full",
         "-D", "wordpress-hx-source-roots=returns", "--macro", "wordpresshx._internal.ReturnSwitchMacros.nameResults()",
     )  # fmt: skip
     require(result.returncode == 0, f"a complete return switch does not compile:\n{result.stderr}")
@@ -1377,7 +1379,7 @@ def check_return_switches(scratch: Path) -> None:
     for name, macros in (("plain", []), ("closed", returns), ("safe", [*returns, *safe])):
         output = scratch / f"endings-{name}"
         result = haxe(
-            "-cp", str(API), "-cp", "returns", "-main", "Endings", "-php", str(output), "-dce", "full",
+            *API_PATHS, "-cp", "returns", "-main", "Endings", "-php", str(output), "-dce", "full",
             "-D", "wordpress-hx-source-roots=returns", *macros,
         )  # fmt: skip
         require(result.returncode == 0, f"the endings do not compile ({name}):\n{result.stderr}")
@@ -1403,7 +1405,7 @@ def check_return_switches(scratch: Path) -> None:
         ([], "Incomplete.hx:19: characters 10-16 : Unmatched patterns: _"),
     ):
         result = haxe(
-            "-cp", str(API), "-cp", "returns-incomplete", "-main", "Incomplete", "-php", str(scratch / "incomplete"), *defines,
+            *API_PATHS, "-cp", "returns-incomplete", "-main", "Incomplete", "-php", str(scratch / "incomplete"), *defines,
             "-D", "wordpress-hx-source-roots=returns-incomplete", "--macro", "wordpresshx._internal.ReturnSwitchMacros.nameResults()",
         )  # fmt: skip
         require(result.returncode != 0 and error in result.stderr, f"an incomplete switch: expected {error!r}, got:\n{result.stderr}")
@@ -1413,7 +1415,7 @@ def check_private_case(scratch: Path, case: str, plan: str | None, line: int, to
     planned = [] if plan is None else ["-D", f"wordpress-hx-planned-content={FIXTURES / 'planned' / plan}"]
     output = scratch / ("private-" + case.replace(" ", "-"))
     result = haxe(
-        "-cp", str(API), "-cp", "private", "-cp", "src", "-main", "apitest.PlannedRead", "-php", str(output), *READ_DEFINES, *planned
+        *API_PATHS, "-cp", "private", "-cp", "src", "-main", "apitest.PlannedRead", "-php", str(output), *READ_DEFINES, *planned
     )  # fmt: skip
     match = first_error(result, case)
     path = "private/apitest/PlannedRead.hx"
@@ -1441,7 +1443,7 @@ def check_fire_php(source: str) -> None:
 def check_narrowing(scratch: Path) -> int:
     output = scratch / "driver"
     result = haxe(
-        "-cp", str(API), "-cp", "src", "-main", "apitest.Driver", "-php", str(output),
+        *API_PATHS, "-cp", "src", "-main", "apitest.Driver", "-php", str(output),
         "-D", "php-prefix=wphx_internal.ptest", "-dce", "full", *READ_DEFINES, *PLANNED_CONTENT,
     )  # fmt: skip
     require(result.returncode == 0, f"apitest.Driver does not compile to PHP:\n{result.stderr}")

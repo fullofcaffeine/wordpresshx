@@ -1344,6 +1344,31 @@ def check_registrations(entry_point: str, output: Path) -> None:
 # Negative fixtures that use cast or untyped, written by this script into a scratch source root at run time: the
 # repository's weak-type guard refuses both words in every tracked Haxe file. (entry point: (line, message, source))
 GENERATED_NEGATIVES: dict[str, tuple[int, str, str]] = {
+    # The attributes class of a static block, read only here: its closed set has the rules of one in post meta, also as
+    # the items of an array.
+    "shop.StaticSetSpace": (
+        16,
+        "WPHX7067: The value of `shop.Aisle.Back` starts or ends with a space, which a form or an import that trims text removes. "
+        'Fix: Write the value of `shop.Aisle.Back` as `"back"`.',
+        """package shop;
+
+import shop.editor.GaugeViews;
+import wordpresshx.WordPress;
+
+/** A block with a list of constants. **/
+@:structInit final class StaticSetSpace {
+\tpublic final aisles:Array<Aisle> = [];
+\tpublic static final definition = WordPress.plugin({
+\t\tblocks: [Blocks.staticBlock(StaticSetSpace, {title: "Aisles", category: Widgets, edit: GaugeViews.edit, save: GaugeViews.save})]
+\t});
+}
+
+enum abstract Aisle(String) {
+\tfinal Front = "front";
+\tfinal Back = "back ";
+}
+""",
+    ),
     # A type conversion inside an array would let a string into the gauge's Array<Int> marks.
     "shop.VariationsConversion": (
         18,

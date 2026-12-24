@@ -5,6 +5,7 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
+import wordpress.hx.build._internal.ClosedSet;
 import wordpress.hx.build._internal.JsonValue;
 import wordpress.hx.gutenberg.block._internal.BlockInputs.fail;
 import wordpress.hx.gutenberg.block._internal.BlockModel.AttributeDefault;
@@ -14,7 +15,7 @@ private typedef AttributeType = {
 	final typeName:String;
 	final enumValues:Array<String>;
 
-	/** For an enum, or an array of enum values, the `@:wpValue` string of each constructor, by name. */
+	/** For an enum, or an array of enum values, the stored word of each constructor or constant, by name. */
 	final enumNames:Map<String, String>;
 }
 
@@ -97,6 +98,7 @@ class BlockAttributeDeriver {
 
 	static function deriveType(type:Type, position:Position):AttributeType {
 		return switch Context.follow(type) {
+			case TAbstract(_, _) if (ClosedSet.of(type) != null): setType(ClosedSet.of(type), position);
 			case TAbstract(reference, _):
 				switch reference.get().name {
 					case "Bool": basic("boolean");
@@ -117,12 +119,13 @@ class BlockAttributeDeriver {
 		};
 	}
 
-	/** Checks the type of an array attribute's items; for enum items, gives the `@:wpValue` string of each constructor, by name. */
+	/** Checks the type of an array attribute's items; for enum items, gives the stored word of each constructor or constant, by name. */
 	static function arrayItemNames(type:Type, position:Position):Map<String, String> {
 		return switch Context.follow(type) {
 			case TAbstract(reference, _) if (["Bool", "Int", "Float"].contains(reference.get().name)): [];
 			case TInst(reference, _) if (reference.get().name == "String"): [];
 			case TEnum(reference, _): enumType(reference.get(), position).enumNames;
+			case TAbstract(_, _) if (ClosedSet.of(type) != null): setType(ClosedSet.of(type), position).enumNames;
 			case other: fail("WPX6015", "block array attributes require scalar or enum items, found " + TypeTools.toString(other), position);
 		};
 	}
@@ -154,7 +157,38 @@ class BlockAttributeDeriver {
 		return {typeName: "string", enumValues: values, enumNames: names};
 	}
 
-	/** The `@:wpValue` string of each constructor of the enum attribute `field`, by name. */
+	/**
+		A closed set, an enum abstract over `String`, whose constants are the
+		stored words. A value that is none of them must not type as the set.
+		`WordPress.plugin` checks more of a set before
+		(`WordPress.closedSet`), such as that no word starts with a space.
+	**/
+	static function setType(set:Ref<AbstractType>, position:Position):AttributeType {
+		final name = ClosedSet.path(set);
+		if (Lambda.exists(set.get().from, conversion -> conversion.field == null)) {
+			fail("WPX6016", "block attribute enum abstract " + name + " converts from another type, so it can hold a value that is none of its constants",
+				position);
+		}
+		final values:Array<String> = [];
+		final names:Map<String, String> = [];
+		for (constant in ClosedSet.constants(set)) {
+			final word = constant.word;
+			if (word == null || constant.unwritten) {
+				fail("WPX6016", "block attribute constant " + name + "." + constant.name + " needs a string literal as its value", constant.field.pos);
+			}
+			if (values.contains(word)) {
+				fail("WPX6016", "duplicate block attribute enum wire value " + word, constant.field.pos);
+			}
+			values.push(word);
+			names.set(constant.name, word);
+		}
+		if (values.length == 0) {
+			fail("WPX6016", "block attribute enum abstract " + name + " has no constants", position);
+		}
+		return {typeName: "string", enumValues: values, enumNames: names};
+	}
+
+	/** The stored word of each constructor or constant of the enum attribute `field`, by name. */
 	public static function enumNames(field:ClassField):Map<String, String> {
 		return deriveType(field.type, field.pos).enumNames;
 	}
@@ -202,6 +236,8 @@ class BlockAttributeDeriver {
 	static function initializerValue(name:String, expression:TypedExpr, attributeType:AttributeType):JsonValue {
 		return switch expression.expr {
 			case TParenthesis(inner) | TMeta(_, inner): initializerValue(name, inner, attributeType);
+			// Haxe inlines a constant of a closed set as its word converted to the set.
+			case TCast({expr: TConst(TString(word))}, null) if (Lambda.has(attributeType.enumNames, word)): StringValue(word);
 			case TConst(TString(value)): StringValue(value);
 			case TConst(TInt(value)): NumberValue(Std.string(value));
 			case TConst(TFloat(value)): floatValue(name, value, expression.pos);
@@ -221,7 +257,8 @@ class BlockAttributeDeriver {
 		The JSON of a value typed against an attribute, such as one that a
 		block variation sets: a literal or an inline constant, which Haxe
 		replaces with its literal value, a negative number, an array of them,
-		or an enum constructor, as its `@:wpValue` string (`enumNames`). Null
+		or an enum constructor, as its `@:wpValue` string (`enumNames`), or a
+		constant of a closed set, which Haxe replaces with its word. Null
 		for another expression, or a number that JSON cannot hold.
 	**/
 	public static function literalJson(expression:TypedExpr, enumNames:Map<String, String>):Null<JsonValue> {

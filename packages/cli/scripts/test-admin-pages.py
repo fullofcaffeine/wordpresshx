@@ -748,7 +748,7 @@ def check_adapter(scratch: Path) -> None:
         [
             "haxe",
             *("-cp", str(api.PACKAGE / "src")),
-            *("-cp", str(api.API)),
+            *api.API_PATHS,
             *("-cp", str(api.REPOSITORY / "compiler/reflaxe.php/src")),
             *("-cp", str(api.REPOSITORY / "compiler/wordpress/src")),
             *("-cp", str(api.REPOSITORY / "packages/hxx/src")),

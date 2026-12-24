@@ -257,6 +257,63 @@ class PrivateBridge {
 	}
 
 	/**
+	 * Renders the block probe-plugin/picked-shelf with probe.markup.ShelfView.render when its attributes match (int $size, string $label); otherwise renders nothing.
+	 *
+	 * @param mixed $block_attributes Block attributes passed by WordPress.
+	 */
+	public static function renderPickedShelf($block_attributes = null): string {
+		if ( \is_array( $block_attributes ) ) {
+			$size = $block_attributes['size'] ?? 3;
+			$label = $block_attributes['label'] ?? 'Top';
+			$label = \in_array( $label, array(
+				'Low',
+				'Top',
+			), true ) ? $label : 'Top';
+			if ( \is_int( $size ) && $size >= -2147483648 && $size <= 2147483647 ) {
+				$loaded_data = self::loadPickedShelf( $size, $label );
+				if ( null !== $loaded_data ) {
+					return self::block_wrapper( \Acme\Probe\Markup\ShelfView::render( array(
+						'size'  => $size,
+						'label' => $label,
+					), $loaded_data ), 'probe-plugin/picked-shelf' );
+				}
+				\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::renderPickedShelf', 'Probe Plugin (probe-plugin): block probe-plugin/picked-shelf received a value from its loader probe.Shelves.newest that does not match a list of {id:Int,status:String in ["publish","draft"],title:String}; it rendered nothing.', '1.0.0' );
+				return '';
+			}
+		}
+		\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::renderPickedShelf', 'Probe Plugin (probe-plugin): block probe-plugin/picked-shelf received attributes that do not match (int $size, string $label); it rendered nothing.', '1.0.0' );
+		return '';
+	}
+
+	/**
+	 * Calls probe.Shelves.newest and rebuilds its result, Array<{id:Int,status:String in ["publish","draft"],title:String}>, as plain PHP; null when a value does not match its declared type.
+	 *
+	 * @return array<int, array{id: int, status: string, title: string}>|null The rebuilt result, or null.
+	 */
+	private static function loadPickedShelf(int $attribute_size, string $attribute_label): ?array {
+		$result = \Acme\Probe\Runtime\Shelves::newest( new \Acme\Probe\Runtime\Shelf( $attribute_size, $attribute_label ) );
+		$items = self::haxe_items( $result );
+		if ( null === $items ) {
+			return null;
+		}
+		$list = array();
+		foreach ( $items as $item ) {
+			$item = (array) $item;
+			$item = array(
+				'id'     => $item['id'] ?? null,
+				'title'  => $item['title'] ?? null,
+				'status' => $item['status'] ?? null,
+			);
+			if ( ! ( \is_int( $item['id'] ) && $item['id'] >= -2147483648 && $item['id'] <= 2147483647 && \is_string( $item['title'] ) && ( 'publish' === $item['status'] || 'draft' === $item['status'] ) ) ) {
+				return null;
+			}
+			$list[] = $item;
+		}
+		$result = $list;
+		return $result;
+	}
+
+	/**
 	 * The items of a Haxe Array from the private runtime, or null for any other value.
 	 *
 	 * @param mixed $value A value that a route handler or a loader returned, or a part of it.

@@ -951,7 +951,7 @@ class PluginEditorBuild {
 		for (field in block.fields) {
 			final attribute = Lambda.find(attributes, candidate -> candidate.name == field.name);
 			final type = attribute == null ? null : switch attribute.value {
-				case BlockString(_): HookString;
+				case BlockString(_) | BlockChoice(_, _): HookString;
 				case BlockInt(_): HookInt;
 				case BlockBool(_): HookBool;
 			};
@@ -990,9 +990,12 @@ class PluginEditorBuild {
 		for (field in fields) {
 			final attribute = JsonReader.from(field.value, "block.json attribute " + field.name, "WPHX3501");
 			final type = attribute.string("type", "WPHX3501");
-			attribute.exact(attribute.has("role") ? ["default", "role", "type"] : ["default", "type"], "WPHX3501");
+			attribute.exact(["default", "type"].concat([for (key in ["enum", "role"]) if (attribute.has(key)) key]), "WPHX3501");
+			final words = attribute.has("enum") ? attribute.strings("enum", "WPHX3501") : null;
 			final value:PluginBlockValue = switch [type, attribute.value("default", "WPHX3501")] {
-				case ["string", StringValue(text)]: BlockString(text);
+				case ["string", StringValue(text)] if (words == null): BlockString(text);
+				case ["string", StringValue(text)] if (words.indexOf(text) >= 0): BlockChoice(text, words);
+				case _ if (words != null): throw invalidRender(name, "attribute " + field.name + " has an enum without its default", entry);
 				case ["boolean", BoolValue(flag)]: BlockBool(flag);
 				case ["integer", NumberValue(source)] if (int32(source) != null): BlockInt(int32(source));
 				case _: throw invalidRender(name, "attribute " + field.name + " is not a string, integer, or boolean with a default of its type", entry);

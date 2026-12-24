@@ -158,8 +158,8 @@ class PhpHaxeTypes {
 		declared.sort((left, right) -> compareText(left.name, right.name));
 		final fields:Array<PhpRecordField> = [];
 		for (field in declared) {
-			final problem = recordFieldProblem(field, true);
-			final fieldType = recordFieldType(field.type, true);
+			final problem = recordFieldProblem(field);
+			final fieldType = recordFieldType(field.type);
 			if (problem != null || fieldType == null) {
 				return RejectedRecord(problem == null ? "field " + field.name + " has an unsupported type" : problem, field.pos);
 			}
@@ -177,7 +177,7 @@ class PhpHaxeTypes {
 		parameters and no static members, and keeps the constructor that
 		`@:structInit` generates, which only sets the fields. Each field is
 		public, final, and `String`, `Int`, or `Bool` (also through typedefs
-		and plain abstracts), and its initializer, when it has one, is a
+		and plain abstracts) or a closed enum abstract, and its initializer, when it has one, is a
 		constant: the value a literal that leaves the field out gives it.
 
 		NotRecord for any other class, and a reason for a `@:structInit`
@@ -259,7 +259,7 @@ class PhpHaxeTypes {
 		final fields:Array<PhpRecordField> = [];
 		for (field in declared) {
 			final fieldProblem = recordClassFieldProblem(field);
-			final fieldType = recordFieldType(field.type, false);
+			final fieldType = recordFieldType(field.type);
 			if (fieldProblem != null || fieldType == null) {
 				return RejectedRecord(fieldProblem == null ? "field " + field.name + " has an unsupported type" : fieldProblem, field.pos);
 			}
@@ -370,7 +370,7 @@ class PhpHaxeTypes {
 			case _ if (!field.isPublic):
 				"field " + name + " is private, and every field of a record class is public";
 			case FVar(AccNormal, AccCtor | AccNever) if (field.isFinal):
-				recordFieldProblem(field, false);
+				recordFieldProblem(field);
 			case FVar(AccNormal, _):
 				"field " + name + " is not final; declare it final, because a record is read-only";
 			case FVar(_, _):
@@ -378,7 +378,7 @@ class PhpHaxeTypes {
 		}
 	}
 
-	/** A literal of the record field type, as Haxe types a constant initializer (a negative Int is negated). **/
+	/** A literal of the record field type, as Haxe types a constant initializer (a negative Int is negated), or a constant of its enum abstract. **/
 	static function isConstant(expression:TypedExpr, type:PhpRecordFieldType):Bool {
 		return switch [expression.expr, type] {
 			case [TParenthesis(inner) | TMeta(_, inner), _]: isConstant(inner, type);
@@ -386,24 +386,24 @@ class PhpHaxeTypes {
 			case [TConst(TInt(_)), RecordInt]: true;
 			case [TUnop(OpNeg, false, {expr: TConst(TInt(_))}), RecordInt]: true;
 			case [TConst(TBool(_)), RecordBool]: true;
+			case [_, RecordStringEnum(_, values)]: final text = enumStringConstant(expression); text != null && values.contains(text);
+			case [_, RecordIntEnum(_, values)]: final number = enumIntConstant(expression); number != null && values.contains(number);
 			case _: false;
 		}
 	}
 
 	/**
-		The record field type of an admitted scalar, or, when `enums` allows
-		it, of a closed enum abstract; null for any other type. Only a
-		structure's fields may be enum abstracts: a record class holds
-		String, Int, and Bool fields.
+		The record field type of an admitted scalar or of a closed enum
+		abstract; null for any other type.
 	**/
-	static function recordFieldType(type:Type, enums:Bool):Null<PhpRecordFieldType> {
+	static function recordFieldType(type:Type):Null<PhpRecordFieldType> {
 		return switch (classify(type)) {
 			case HaxeString: RecordString;
 			case HaxeInt: RecordInt;
 			case HaxeBool: RecordBool;
 			case HaxeVoid | HaxeNullableString | HaxeIntArray | HaxeStringArray: null;
 			case HaxeOtherType:
-				switch (enums ? enumAbstract(type) : NotEnumAbstract) {
+				switch (enumAbstract(type)) {
 					case ClosedEnumAbstract(fieldType): fieldType;
 					case NotEnumAbstract | OpenEnumAbstract(_): null;
 				}
@@ -720,10 +720,9 @@ class PhpHaxeTypes {
 
 	/**
 		Why a field cannot be a record field, or null when it can. A final
-		class field is written in its constructor. `enums` admits closed enum
-		abstracts, as for a structure's fields (see recordFieldType).
+		class field is written in its constructor.
 	**/
-	static function recordFieldProblem(field:ClassField, enums:Bool):Null<String> {
+	static function recordFieldProblem(field:ClassField):Null<String> {
 		final name = field.name;
 		if (!RECORD_FIELD_NAME.match(name)) {
 			return "field " + name + " is not named by a plain identifier";
@@ -738,12 +737,12 @@ class PhpHaxeTypes {
 			case FMethod(_):
 				"field " + name + " is a method, and a record holds only final fields";
 			case FVar(AccNormal, AccNever | AccCtor) if (field.isFinal):
-				if (recordFieldType(field.type, enums) != null) {
+				if (recordFieldType(field.type) != null) {
 					null;
 				} else if (classify(field.type) == HaxeNullableString) {
 					"field " + name + " is Null<String>, and a record field cannot hold null";
 				} else {
-					switch (enums ? enumAbstract(field.type) : NotEnumAbstract) {
+					switch (enumAbstract(field.type)) {
 						case OpenEnumAbstract(reason):
 							"field " + name + " has type " + TypeTools.toString(field.type) + ": " + reason;
 						case NotEnumAbstract | ClosedEnumAbstract(_):
@@ -751,8 +750,7 @@ class PhpHaxeTypes {
 							+ name
 							+ " has type "
 							+ TypeTools.toString(field.type)
-							+ ", and a record field must be String, Int, or Bool"
-							+ (enums ? ", or an enum abstract over String or Int whose values are its constants" : "");
+							+ ", and a record field must be String, Int, or Bool, or an enum abstract over String or Int whose values are its constants";
 					}
 				}
 			case FVar(AccNormal, _):

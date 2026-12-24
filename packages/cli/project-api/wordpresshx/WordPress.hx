@@ -13,8 +13,8 @@ import haxe.macro.TypedExprTools;
 import sys.FileSystem;
 import sys.io.File;
 import sys.io.Process;
+import wordpress.hx.build._internal.ClosedSet;
 import wordpresshx._internal.AdminPageMacros;
-import wordpresshx._internal.ClosedSet;
 import wordpresshx._internal.EditorNullErrors;
 import wordpresshx._internal.FireMacros;
 import wordpresshx._internal.NullCopies;
@@ -3148,6 +3148,9 @@ final class WordPress {
 				// The block script does not run it, but its type is checked where the block declares it.
 				Context.typeExpr(macro @:pos(viewExpr.pos) ($viewExpr : () -> Void));
 			}
+			if (!isDynamic) {
+				checkAttributeSets(owner);
+			}
 			editorBlocks.push(editorRegistration(isDynamic, name, attributesExpr, nameExpr, fields, optionsExpr, context));
 		} else if (isDynamic) {
 			attributes = recordFields(owner);
@@ -3655,15 +3658,15 @@ final class WordPress {
 	/**
 		A dynamic block's attributes as the record its render function takes:
 		a `final` `@:structInit` class whose fields are the attributes, each
-		`public final` `String`, `Int` or `Bool` with a constant initializer,
-		its default. The editor writes only public fields to `block.json`,
+		`public final` `String`, `Int`, `Bool` or closed set (`closedSet`) with
+		a constant initializer, its default. The editor writes only public fields to `block.json`,
 		the generated adapter fills every field from the stored attributes,
 		and in the browser `props.attributes` is a plain object, so anything
 		else (a private field, a method, a value that WordPress input cannot
 		safely fill) is refused here, at the declaration.
 
 		A block's context class follows the same rules (`classNoun` and
-		`fieldNoun` name it in a report). Its values are keys of an array in
+		`fieldNoun` name it in a report), but takes no closed set. Its values are keys of an array in
 		the generated PHP, not PHP variables (`locals` false), so only an
 		attributes class's field names must not be the names of the adapter's
 		own variables.
@@ -3741,27 +3744,45 @@ final class WordPress {
 					+ "` that the generated PHP of the render function uses itself", name,
 					variableName(field.name), field.pos);
 			}
-			final type = markupParameterType(field.type);
-			if (type == null || !exactly(field.type, candidate -> markupParameterType(candidate) == type)) {
-				PluginErrors.RecordFieldType.fail(role
-					+ " has type `"
-					+ PluginError.typeText(field.type)
-					+
-					(locals ? "`, which the server cannot check in what a post stores" : "`, which the server cannot check in what WordPress gives the block"),
-					name, passedTypes(), field.pos);
+			final set = locals ? ClosedSet.of(field.type) : null;
+			final words = set == null ? null : closedSet(set, role, field.pos);
+			final type = set == null ? markupParameterType(field.type) : HookString;
+			if (type == null || (set == null && !exactly(field.type, candidate -> markupParameterType(candidate) == type))) {
+				final problem = role + " has type `" + PluginError.typeText(field.type) + "`, ";
+				switch Context.follow(field.type) {
+					case TEnum(reference, _) if (locals):
+						PluginErrors.RecordFieldType.fail(problem
+							+ "a Haxe `enum`, whose values are objects that a post cannot store", name,
+							"`"
+							+ reference.get().name
+							+ "`, declared as `"
+							+ closedSetExample(reference.get())
+							+ "`", field.pos);
+					case _:
+						PluginErrors.RecordFieldType.fail(problem
+							+
+							(locals ? "which the server cannot check in what a post stores" : "which the server cannot check in what WordPress gives the block"),
+							name, locals ? passedTypes(["an enum abstract over `String`"]) : passedTypes(), field.pos);
+				}
 			}
 			// A default of the field's type, for a fix.
-			final example = type == HookBool ? "false" : type == HookInt ? "0" : "\"\"";
+			final example = set != null ? constantExpression(set) : type == HookBool ? "false" : type == HookInt ? "0" : "\"\"";
 			final initializer = field.expr();
 			if (initializer == null) {
 				PluginErrors.RecordFieldWithoutDefault.fail(role + " has no default", "public final " + name + " = " + example + ";", field.pos);
 			}
 			switch unwrap(initializer).expr {
-				case TConst(TString(_) | TInt(_) | TBool(_)):
+				case TConst(TString(word)) if (words == null || words.indexOf(word) >= 0):
+				case TConst(TInt(_) | TBool(_)):
 				case _:
 					final written = PluginError.quote(TypedExprTools.toString(initializer, true));
 					final subjectField = fieldNoun.toLowerCase() + " `" + PluginError.quote(owner.name + "." + field.name) + "`";
-					PluginErrors.RecordDefaultNotConstant.fail("The default of " + subjectField + " is `" + written + "`, not a literal or an inline constant",
+					PluginErrors.RecordDefaultNotConstant.fail("The default of "
+						+ subjectField
+						+ " is `"
+						+ written
+						+ "`, not "
+						+ (set == null ? "a literal or an inline constant" : "a constant of `" + ClosedSet.path(set) + "`"),
 						name, example, initializer.pos);
 			}
 			attributes.push({name: field.name, type: type});
@@ -3770,6 +3791,23 @@ final class WordPress {
 			PluginErrors.RecordClassEmpty.fail(subject + " has no fields", path, locals ? "public final title = \"\";" : "public final postId = 0;", owner.pos);
 		}
 		return attributes;
+	}
+
+	/**
+		The closed sets among the attributes of a static block, whose class
+		only the editor compile reads, have the rules of `closedSet`, as an
+		attribute or as the items of an array.
+	**/
+	static function checkAttributeSets(owner:ClassType):Void {
+		for (field in owner.fields.get()) {
+			final set = ClosedSet.of(switch Context.follow(field.type) {
+				case TInst(_.get() => {pack: [], name: "Array"}, [item]): item;
+				case _: field.type;
+			});
+			if (set != null) {
+				closedSet(set, "Attribute `" + PluginError.quote(owner.name + "." + field.name) + "`", field.pos);
+			}
+		}
 	}
 
 	/**
@@ -6419,8 +6457,7 @@ final class WordPress {
 			final set = ClosedSet.of(field.type);
 			final words = set == null ? [] : closedSet(set, role, field.pos);
 			final type = set == null ? metaType(field.type, role, name, field.pos) : HookString;
-			final example = set != null ? set.get()
-				.name + "." + ClosedSet.constants(set)[0].name : type == HookBool ? "false" : type == HookInt ? "0" : "\"\"";
+			final example = set != null ? constantExpression(set) : type == HookBool ? "false" : type == HookInt ? "0" : "\"\"";
 			final initializer = field.expr();
 			if (initializer == null) {
 				PluginErrors.RecordFieldWithoutDefault.fail(role + " has no default", "public final " + name + " = " + example + ";", field.pos);
@@ -6550,8 +6587,8 @@ final class WordPress {
 	}
 
 	/**
-		The words of a closed set (`ClosedSet`) that a post meta field holds,
-		in declaration order. Each word is another one, and no conversion
+		The words of a closed set (`ClosedSet`) that a post meta field or a
+		block attribute holds, in declaration order. Each word is another one, and no conversion
 		makes a value that is none of them, so that Haxe code never holds
 		one. `role` names the field, at `position`.
 	**/
@@ -6589,8 +6626,8 @@ final class WordPress {
 			if (!PluginPlanRules.printableAscii(word)) {
 				final character = firstNonAscii(word);
 				PluginErrors.ClosedSetWordNotAscii.fail("The value of `" + shown + "` has the character `" + character
-					+ "`, which WordPressHx does not write into post meta yet", character,
-					shown, constant.field.pos);
+					+ "`, which a closed set does not hold yet", character, shown,
+					constant.field.pos);
 			}
 			final trimmed = StringTools.trim(word);
 			if (trimmed != word) {
@@ -6614,6 +6651,11 @@ final class WordPress {
 			words.push(word);
 		}
 		return words;
+	}
+
+	/** The first constant of a closed set as code writes it, such as `Shelf.Fiction`, for a fix. */
+	static function constantExpression(set:Ref<AbstractType>):String {
+		return set.get().name + "." + ClosedSet.constants(set)[0].name;
 	}
 
 	/** The declaration of a constant with its word, for a fix. */
@@ -6643,8 +6685,7 @@ final class WordPress {
 
 	/** The text that people read for a constant of a closed set: its `@:label`, or its name in words, such as "Non fiction" for `NonFiction`. */
 	static function constantLabel(constant:ClosedSetConstant, shown:String):String {
-		final spaced = ~/([a-z0-9])([A-Z])/g.map(constant.name, words -> words.matched(1) + " " + words.matched(2).toLowerCase());
-		final derived = StringTools.trim(StringTools.replace(spaced, "_", " "));
+		final derived = ClosedSet.derivedLabel(constant.name);
 		final label = metaText(constant.field, ":label", "The constant `" + shown + "`", "@:label(\"" + derived + "\")") ?? derived;
 		if (!PluginPlanRules.validDisplayText(label)) {
 			PluginErrors.DisplayTextNotPlain.fail("The label `" + PluginError.quote(label) + "` of `" + shown + "` " + displayRule(label),
@@ -9751,10 +9792,8 @@ final class WordPress {
 		final constants = new Map<String, String>();
 		switch Context.getType("wordpresshx.WordPress.Capability") {
 			case TAbstract(reference, _):
-				final impl = reference.get().impl;
-				final statics = impl == null ? [] : impl.get().statics.get();
-				for (field in statics) {
-					final value = field.meta.has(":enum") ? field.expr() : null;
+				for (field in ClosedSet.constantFields(reference.get())) {
+					final value = field.expr();
 					final name = value == null ? null : constantString(value);
 					if (name != null) {
 						constants.set(name, field.name);
@@ -10231,9 +10270,7 @@ final class WordPress {
 					case TAbstract(reference, _): reference.get();
 					case _: PluginErrors.WordPressHxDefect.fail(subject + " is an enum abstract that the build cannot read again", position);
 				};
-				final impl = enumType.impl;
-				final statics:Array<ClassField> = impl == null ? [] : impl.get().statics.get();
-				final constants = [for (constant in statics) if (constant.meta.has(":enum")) constant];
+				final constants = ClosedSet.constantFields(enumType);
 				final named = written == null ? null : constantName(written, enumType);
 				final constant = named == null ? null : Lambda.find(constants, candidate -> candidate.name == named);
 				final expression = constant == null ? null : constant.expr();
@@ -10617,13 +10654,8 @@ final class WordPress {
 	**/
 	static function enumConstants<T>(enumType:AbstractType, literal:TypedExpr->Null<T>, subject:String, position:Position):Array<T> {
 		final values:Array<T> = [];
-		final impl = enumType.impl;
-		final statics = impl == null ? [] : impl.get().statics.get();
 		final abstractName = enumType.pack.concat([enumType.name]).join(".");
-		for (field in statics) {
-			if (!field.meta.has(":enum")) {
-				continue;
-			}
+		for (field in ClosedSet.constantFields(enumType)) {
 			final expression = field.expr();
 			final value = expression == null ? null : literal(expression);
 			if (value == null) {
@@ -12984,8 +13016,8 @@ final class WordPress {
 	}
 
 	/** The value types that nativeType admits, for a fix: "`String`, `Int` or `Bool`". */
-	static function passedTypes():String {
-		return listed([for (value in [HookString, HookInt, HookBool]) "`" + value + "`"], "or");
+	static function passedTypes(?more:Array<String>):String {
+		return listed([for (value in [HookString, HookInt, HookBool]) "`" + value + "`"].concat(more ?? []), "or");
 	}
 
 	/** `items` in one phrase: `a`, `a and b`, or `a, b and c`, with `conjunction` in place of "and". */

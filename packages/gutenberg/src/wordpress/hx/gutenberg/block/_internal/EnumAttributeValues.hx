@@ -4,16 +4,27 @@ package wordpress.hx.gutenberg.block._internal;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
+import haxe.macro.TypeTools;
+import wordpress.hx.build._internal.ClosedSet;
 import wordpress.hx.build._internal.JsonValue;
 import wordpress.hx.gutenberg.block._internal.BlockInputs.fail;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockAttribute;
 
+/** The type of an attribute that holds one of a fixed set of values, or of the items of an array attribute. */
+enum ChoiceType {
+	/** A Haxe `enum`: WordPress stores the `@:wpValue` string of a constructor. */
+	Constructors(reference:Ref<EnumType>);
+
+	/** An enum abstract over `String` (`ClosedSet`): a constant is the word that WordPress stores. */
+	Words(set:Ref<AbstractType>);
+}
+
 /** The two sides of one enum's mapping, as array literals whose items at the same index belong together. */
 typedef EnumMapping = {
-	/** The `@:wpValue` strings, which WordPress stores. */
+	/** The strings that WordPress stores. */
 	final wires:Expr;
 
-	/** The constructors, which Haxe code reads and writes. */
+	/** The constructors or constants, which Haxe code reads and writes. */
 	final constructors:Expr;
 }
 
@@ -29,44 +40,78 @@ typedef EnumMapping = {
 	transform return is written by `writer`. `EditAttributes.set` and
 	`Template.block` write single values with `stored`, and `isEligible` reads
 	single values (`CommentAttributeReads`).
+
+	A constant of a closed set is its word already, so it is written as it
+	is. It is read as a constructor is: WordPress checks a word when it
+	parses a post, but not one that a script writes into the editor's store,
+	nor the items of an array.
 **/
 class EnumAttributeValues {
-	/** The enum of an attribute of type `type`, or of the items of an array attribute; null for another type. */
-	public static function enumOf(type:Type):Null<Ref<EnumType>> {
+	/** The set of values of an attribute of type `type`, or of the items of an array attribute; null for another type. */
+	public static function choiceOf(type:Type):Null<ChoiceType> {
 		return switch Context.follow(type) {
-			case TEnum(reference, _): reference;
-			case TInst(_.get() => {pack: [], name: "Array"}, [item]):
-				switch Context.follow(item) {
-					case TEnum(reference, _): reference;
-					case _: null;
-				}
-			case _: null;
+			case TInst(_.get() => {pack: [], name: "Array"}, [item]): singleChoice(item);
+			case followed: singleChoice(followed);
 		};
+	}
+
+	static function singleChoice(type:Type):Null<ChoiceType> {
+		return switch Context.follow(type) {
+			case TEnum(reference, _): Constructors(reference);
+			case followed:
+				final set = ClosedSet.of(followed);
+				set == null ? null : Words(set);
+		};
+	}
+
+	/** The names of the constructors or constants, in declaration order. */
+	public static function names(choice:ChoiceType):Array<String> {
+		return switch choice {
+			case Constructors(reference): reference.get().names;
+			case Words(set): [for (constant in ClosedSet.constants(set)) constant.name];
+		};
+	}
+
+	/** Text for a fix: `one of its constructors, A and B`, or `an array of ...` for an array attribute; null for another attribute. */
+	public static function choiceFix(type:Type):Null<String> {
+		final choice = choiceOf(type);
+		if (choice == null) {
+			return null;
+		}
+		final noun = choice.match(Words(_)) ? "constants" : "constructors";
+		return (isArray(type) ? "an array" : "one") + ' of its ${noun}, ${BlockVariations.listed(names(choice))}';
+	}
+
+	/** Whether Haxe code holds constructors where WordPress stores strings, so that a value is converted when it is written. */
+	public static function isConverted(type:Type):Bool {
+		final choice = choiceOf(type);
+		return choice != null && choice.match(Constructors(_));
 	}
 
 	public static function isArray(type:Type):Bool {
 		return Context.follow(type).match(TInst(_.get() => {pack: [], name: "Array"}, [_]));
 	}
 
-	public static function mapping(reference:Ref<EnumType>, enumNames:Map<String, String>, position:Position):EnumMapping {
-		final names = reference.get().names;
+	public static function mapping(choice:ChoiceType, enumNames:Map<String, String>, position:Position):EnumMapping {
+		final names = names(choice);
 		return {
 			wires: array([for (name in names) macro @:pos(position) $v{enumNames.get(name)}], position),
-			constructors: constructors(reference, names, position)
+			constructors: array([for (name in names) constructor(choice, name, enumNames, position)], position)
 		};
 	}
 
-	/** The attribute's default as Haxe code: a constructor, or an array of them. */
-	public static function defaultValue(attribute:BlockAttribute, reference:Ref<EnumType>, position:Position):Expr {
+	/** The attribute's default as Haxe code: a constructor or constant, or an array of them. */
+	public static function defaultValue(attribute:BlockAttribute, choice:ChoiceType, position:Position):Expr {
+		final single = (value:JsonValue) -> constructor(choice, defaultConstructor(attribute, value, position), attribute.enumNames, position);
 		return switch attribute.defaultValue.value {
-			case ArrayValue(values): constructors(reference, [for (value in values) defaultConstructor(attribute, value, position)], position);
-			case value: constructor(reference, defaultConstructor(attribute, value, position), position);
+			case ArrayValue(values): array([for (value in values) single(value)], position);
+			case value: single(value);
 		};
 	}
 
-	/** Whether a function that takes or returns these attributes needs a conversion. */
+	/** Whether a function that takes these attributes needs them read by `reader`. */
 	public static function has(attributes:Array<BlockAttribute>):Bool {
-		return Lambda.exists(attributes, attribute -> enumOf(attribute.fieldType) != null);
+		return Lambda.exists(attributes, attribute -> choiceOf(attribute.fieldType) != null);
 	}
 
 	/**
@@ -81,7 +126,7 @@ class EnumAttributeValues {
 		final lists:Array<Var> = [];
 		final fields:Array<ObjectField> = [];
 		for (attribute in attributes) {
-			if (enumOf(attribute.fieldType) == null) {
+			if (choiceOf(attribute.fieldType) == null) {
 				continue;
 			}
 			if (remembered && isArray(attribute.fieldType)) {
@@ -118,8 +163,7 @@ class EnumAttributeValues {
 		final fields:Array<ObjectField> = [
 			for (attribute in attributes) {
 				final name = attribute.name;
-				final reference = enumOf(attribute.fieldType);
-				if (reference != null) {
+				if (isConverted(attribute.fieldType)) {
 					{
 						field: name,
 						expr: stored(macro @:pos(position) attributes.$name, attribute.fieldType, attribute.enumNames, position)
@@ -154,15 +198,20 @@ class EnumAttributeValues {
 		`value`, a constructor of the attribute type `type` or an array of
 		them, as WordPress stores it. The constructors come first in the call,
 		so that Haxe types `value` against their enum, without its path, which
-		may be private to another module.
+		may be private to another module. A constant of a closed set stays as
+		it is, typed as the set.
 	**/
 	public static function stored(value:Expr, type:Type, enumNames:Map<String, String>, position:Position):Expr {
-		final sides = mapping(enumOf(type), enumNames, position);
+		final choice = choiceOf(type);
+		if (!isConverted(type)) {
+			return {expr: ECheckType(value, TypeTools.toComplexType(type)), pos: position};
+		}
+		final sides = mapping(choice, enumNames, position);
 		final name = isArray(type) ? "strings" : "string";
 		return macro @:pos(position) wordpress.hx.gutenberg.block._internal.StoredAttributes.$name(${sides.wires}, ${sides.constructors}, $value);
 	}
 
-	/** The name of the enum constructor whose `@:wpValue` string is the default `value`. */
+	/** The name of the constructor or constant whose stored string is the default `value`. */
 	static function defaultConstructor(attribute:BlockAttribute, value:JsonValue, position:Position):String {
 		for (name => wire in attribute.enumNames) {
 			if (value.match(StringValue(_ == wire => true))) {
@@ -176,16 +225,16 @@ class EnumAttributeValues {
 		return {expr: EArrayDecl(values), pos: position};
 	}
 
-	static function constructors(reference:Ref<EnumType>, names:Array<String>, position:Position):Expr {
-		return array([for (name in names) constructor(reference, name, position)], position);
-	}
-
 	/**
-		The enum constructor `name`, as typed code: a path would be resolved where the
+		The constructor or constant `name`, as typed code: a path would be resolved where the
 		author reads the attribute, where the enum may be private to another module or a
 		local may have the name of its package.
 	**/
-	static function constructor(reference:Ref<EnumType>, name:String, position:Position):Expr {
+	static function constructor(choice:ChoiceType, name:String, enumNames:Map<String, String>, position:Position):Expr {
+		final reference = switch choice {
+			case Constructors(reference): reference;
+			case Words(set): return ClosedSet.constant(set, enumNames.get(name), position);
+		};
 		final field = reference.get().constructs.get(name);
 		// Haxe types the enum itself as an AEnumStatics structure, which a macro cannot make; the constructor carries the type that is used.
 		final owner:TypedExpr = {expr: TTypeExpr(TEnumDecl(reference)), pos: position, t: TEnum(reference, [])};
