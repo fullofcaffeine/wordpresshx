@@ -725,7 +725,12 @@ class PluginEditorBuild {
 			stdio: ["ignore", "pipe", "pipe"]
 		});
 		if (result.error != null || result.status != 0) {
-			final transcript = CompilerOutput.transcript(context, StringTools.trim(Std.string(result.stdout) + "\n" + Std.string(result.stderr)));
+			final output = StringTools.trim(Std.string(result.stdout) + "\n" + Std.string(result.stderr));
+			final refused = typeScript ? ProjectTypeScript.refusedImports(context, output, compilation.entryPath, paths) : null;
+			if (refused != null) {
+				throw refused;
+			}
+			final transcript = CompilerOutput.transcript(context, output);
 			throw new CliFailure("WPHX3503", "the official WordPress editor bundle failed: " + transcript, 6, "asset-build", compilation.entryPath,
 				["Rerun wphx build; report the transcript if the generated TSX does not bundle."], null, null, paths);
 		}

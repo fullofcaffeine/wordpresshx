@@ -2020,7 +2020,7 @@ own names; the error message fills it in.
 | <a id="wphx7619"></a>`WPHX7619` | A meta panel's `controls` hides every field, so the panel would show nothing. | Remove this `{entry}` entry. |
 | <a id="wphx7620"></a>`WPHX7620` | A meta panel's `controls` is not an object literal that maps fields to `Hidden` or a control. | Write `controls` as an object literal, such as `{example}`. |
 | <a id="wphx7621"></a>`WPHX7621` | An `@:jsRequire` names a file by a relative path, or a file that is missing, is not TypeScript or is not in a source root. | Write the path of the `.ts` or `.tsx` file from the project root, such as `@:jsRequire("{path}", ...)`. |
-| <a id="wphx7622"></a>`WPHX7622` | An `@:jsRequire` names an npm package other than `react` or one of WordPress's own, `@wordpress/...`. | Write the component in a `.tsx` file of the project, such as `{path}`, and name that file in `@:jsRequire`. |
+| <a id="wphx7622"></a>`WPHX7622` | An `@:jsRequire` names an npm package other than `react` or one of WordPress's own, `@wordpress/...`, or a webpack loader. | Write the component in a `.tsx` file of the project, and name that file in `@:jsRequire` by its path from the project root. |
 | <a id="wphx7701"></a>`WPHX7701` | Code outside the markup package uses a module of it, other than in a registration of `WordPress.plugin`. | Use `{module}` only in a `WordPress.plugin` registration, or move what this code needs out of `{markup}`. |
 | <a id="wphx7702"></a>`WPHX7702` | Code in the markup package uses `wordpresshx.api`, directly or through other project code, but markup only renders the values it is given. | Call `{api}` in a loader instead, and take what it returns as a parameter of the render function or intro. |
 | <a id="wphx7703"></a>`WPHX7703` | `SettingsPage.url`, `PostTypes.listUrl` or `PostTypes.newUrl` is called outside the markup package, the only code that writes the link it gives into HTML. | Move this `{call}` call into a function of `{markup}`. |
@@ -3392,20 +3392,22 @@ does, and then the name of the export. A plain `.ts` file of functions works
 the same way.
 
 **Both sides are checked.** A view that passes a wrong or unknown prop is a
-Haxe error at that prop. `wphx build` and `wphx dev` then run TypeScript
+Haxe error at that prop. `wphx check`, `build` and `dev` then run TypeScript
 (`strict`) on the generated code and your file, so a Haxe type that does not
-fit the component fails as `WPHX3509` at the line of the view that uses it:
+fit the component fails as `WPHX3509` in the view that uses it:
 
 ```text
 src/typed/news/editor/NoteViews.hx:15: wphx WPHX3509 [asset-build]: TS2741: Property 'size' is missing in type '{ stars: number; label: string; ... }' but required in type 'StarRatingProps'.
   fix: Make the two agree: correct the Haxe type beside the `@:jsRequire`, the code that uses it, or the TypeScript file.
 ```
 
-A mistake inside the `.tsx` file is reported at its own line and column. A
+The report has the line when only one tag of that name is in the view's file.
+Otherwise, and for a function of a `.ts` file, it names the file alone, because
+the generated code does not always have the order of your code. A mistake
+inside the `.tsx` file is reported at its own line and column. A
 `@:jsRequire` path that names no TypeScript file of a source root is
-`WPHX7621`, one in the wrong letter case `WPHX7064`. `wphx check` finds these
-Haxe errors, but does not run TypeScript. A project without `.ts` and `.tsx`
-files does not run it at all.
+`WPHX7621`, one in the wrong letter case `WPHX7064`. `wphx check` finds the
+same errors. A project without `.ts` and `.tsx` files does not run TypeScript.
 
 **React is WordPress's own copy.** The component's `import ... from "react"`
 becomes `window.React`, and `editor.asset.php` names the handle `react`, so
@@ -3417,7 +3419,9 @@ hooks and context work across your component and WordPress's.
 project, by a relative path. The limits:
 
 - npm packages are not bundled yet: `@:jsRequire("chart-kit")` is `WPHX7622`,
-  and an import of one in the `.tsx` file is `WPHX3509`.
+  and an import of one in the `.tsx` file is `WPHX3509`, also with
+  `@ts-ignore`, `require` or `import()`. The same goes for a `@wordpress`
+  package that WordPress has no script for, such as `@wordpress/icons`.
 - A CSS import is `WPHX3509` too. Put the CSS in the block's `style`
   stylesheet, which WordPress loads in the editor and on the page.
 - A static block's `save` view cannot use the component (`WPX6122`), because
@@ -3425,6 +3429,12 @@ project, by a relative path. The limits:
 - TypeScript compares only what a view uses. An extern that no view uses, or
   an optional prop of the component that the Haxe type lacks, is no error.
   `any` and `@ts-ignore` in your file turn the check off there, as always.
+- A generic component, such as `extern function List<T>(props:ListProps<T>)`,
+  fails as `WPX3225`. Declare it for the one type that you use.
+- A prop that takes a function which returns markup needs a named function,
+  not a lambda.
+- A Haxe value that can be null does not fit an optional prop: write
+  `tone={tone ?? "calm"}`.
 - `.js` and `.jsx` files have no types to check, so they are refused.
 - wphx writes no `tsconfig.json` or React types into the project, so your
   editor may mark `import ... from "react"` until you set those up yourself.

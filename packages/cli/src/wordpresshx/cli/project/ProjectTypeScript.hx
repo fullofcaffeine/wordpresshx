@@ -11,6 +11,8 @@ import wordpresshx.cli.MachinePaths;
 import wordpresshx.cli.NodeGlobals;
 import wordpresshx.cli.SourcePosition;
 import wordpresshx.cli.SourcePosition.SourceOrigin;
+import wordpresshx.cli.closedjson.JsonParser;
+import wordpresshx.cli.closedjson.JsonValue;
 
 /**
 	The TypeScript files in a project's source roots, such as a React
@@ -50,7 +52,10 @@ class ProjectTypeScript {
 	/** TypeScript's errors for the name of a type that is not declared, which Genes writes only for a type of a package. */
 	static final UNDECLARED = ~/^TS(?:2304|2694): /;
 
-	static inline final IMPORT_FIX = "Import only `react`, WordPress's packages (`@wordpress/...`) and the project's own `.ts` and `.tsx` files: wphx bundles no other npm package yet. "
+	/** An import that the bundler refused: `["<file from the project root>","<request>"]`. */
+	static final REFUSED = ~/wphx-project-import (\["(?:[^"\\]|\\.)*","(?:[^"\\]|\\.)*"\])/;
+
+	static inline final IMPORT_FIX = "Import only `react`, the `@wordpress/...` packages that WordPress loads as scripts, and the project's own `.ts` and `.tsx` files: wphx bundles no other npm package yet. "
 		+ "Put CSS in the stylesheet that the block's `style` names.";
 	static inline final COMPONENT_FIX = "Make the two agree: correct the Haxe type beside the `@:jsRequire`, the code that uses it, or the TypeScript file.";
 	static inline final FILE_FIX = "Correct the TypeScript file; wphx checks it with TypeScript's `strict` rules.";
@@ -156,14 +161,7 @@ class ProjectTypeScript {
 					"Install the bundler again: bash packages/gutenberg/scripts/install-build-tooling.sh in the WordPressHx checkout."
 				], null, null, paths);
 		}
-		final lines = [
-			for (error in errors) {
-				final place = error.position;
-				[place == null ? error.message : place.label() + ": " + error.message].concat([for (note in error.notes) "  " + note.message]).join("\n");
-			}
-		];
-		throw new CliFailure("WPHX3509", "the project's TypeScript and its Haxe code do not agree:\n" + lines.join("\n"), 6, "asset-build", entryPath, fixes,
-			null, errors, paths);
+		throw failure("the project's TypeScript and its Haxe code do not agree:", errors, fixes, entryPath, paths);
 	}
 
 	/**
@@ -179,27 +177,26 @@ class ProjectTypeScript {
 
 	/**
 		The place in the project's Haxe code of an error in the TSX that Genes
-		wrote for it: Genes writes one file for each module. In an import, it
-		is the `@:jsRequire` that names the file. Elsewhere, it is the line of
-		the component: the error is at its tag or in one of its props, and
-		the tags of one name are in the same order in both files. When their
-		numbers differ, as when Haxe left out a function that nothing calls,
-		it is the file alone.
+		wrote for it: Genes writes one file for each module. It has a line
+		only where that line is certain, as Genes writes inlined functions
+		where they are used and static fields where they are initialized, so
+		the order of two uses can differ:
+
+		- in an import, the one `@:jsRequire` with that file and export;
+		- at a component's tag or one of its props, when both files have one
+		  tag of that name.
+
+		Anywhere else, such as at a function's argument, it is the file.
 	**/
 	static function haxePosition(context:ProjectContext, tsxRoot:String, file:String, line:Int, column:Int):Null<SourcePosition> {
 		final generated = Fs.readFileSync(Path.join(tsxRoot, file)).toString("utf8");
 		final lines = generated.split("\n");
 		final text = lines[line - 1];
+		final name = NAME.match(text.substr(column - 1)) ? NAME.matched(0) : "";
 		if (IMPORTED.match(text)) {
-			final request = "@:jsRequire(\"" + IMPORTED.matched(1) + "\"";
-			for (input in ProjectContract.array(context.effectiveInputs, "files", "effective inputs")) {
-				final path = ProjectContract.string(input, "path", "effective input");
-				if (StringTools.endsWith(path, ".hx")) {
-					final before = read(context, path).split(request);
-					if (before.length > 1) {
-						return position(path, before[0].split("\n").length);
-					}
-				}
+			final place = externPosition(context, IMPORTED.matched(1), name);
+			if (place != null) {
+				return place;
 			}
 		}
 		final module = file.substr(0, file.length - Path.extname(file).length) + ".hx";
@@ -208,29 +205,96 @@ class ProjectTypeScript {
 		if (source == null) {
 			return null;
 		}
-		final name = NAME.match(text.substr(column - 1)) ? NAME.matched(0) : "";
-		final before = lines.slice(0, line - 1).concat([text.substr(0, column - 1) + name]).join("\n");
-		final tags = tagOffsets(before, ~/<([A-Z][A-Za-z0-9_$]*)/);
-		if (tags.length == 0) {
-			return position(source);
+		final before = lines.slice(0, line - 1).concat([text.substr(0, column - 1)]).join("\n");
+		final tag = tagAt(before, name, ~/^=[^=>]/.match(text.substr(column - 1 + name.length)));
+		if (tag != null) {
+			final haxe = read(context, source);
+			final written = haxe.split("<" + tag);
+			final same = new EReg("<" + tag + "(?![A-Za-z0-9_$.])", "g");
+			if (written.length == 2 && !inComment(written[0]) && same.split(haxe).length == 2 && same.split(generated).length == 2) {
+				return position(source, written[0].split("\n").length);
+			}
 		}
-		final tag = tags[tags.length - 1].name;
-		final same = new EReg("<(?:[A-Za-z0-9_]+\\.)*(" + tag + ")(?![A-Za-z0-9_])", "");
-		final haxe = read(context, source);
-		final written = tagOffsets(haxe, same);
-		return written.length == tagOffsets(generated,
-			same).length ? position(source, haxe.substr(0, written[tagOffsets(before, same).length - 1].offset).split("\n").length) : position(source);
+		return position(source);
 	}
 
-	static function tagOffsets(text:String, tag:EReg):Array<{name:String, offset:Int}> {
-		final found:Array<{name:String, offset:Int}> = [];
-		var start = 0;
-		while (tag.matchSub(text, start)) {
-			final at = tag.matchedPos();
-			found.push({name: tag.matched(1), offset: at.pos});
-			start = at.pos + at.len;
+	/** The tag whose name, or whose attribute, starts after `before`; null when that is not certain. */
+	static function tagAt(before:String, name:String, assigned:Bool):Null<String> {
+		if (StringTools.endsWith(before, "<")) {
+			return name;
 		}
-		return found;
+		final opened = before.substr(before.lastIndexOf("<") + 1);
+		return assigned
+			&& opened != before
+			&& NAME.match(opened)
+			&& ~/\s$/.match(opened)
+			&& StringTools.replace(opened, "=>", "").indexOf(">") < 0 ? NAME.matched(0) : null;
+	}
+
+	/** Whether the text after `before` is in a comment; a comment's start in a string counts too, so then no line is given. */
+	static function inComment(before:String):Bool {
+		return before.lastIndexOf("/*") > before.lastIndexOf("*/") || before.substr(before.lastIndexOf("\n") + 1).indexOf("//") >= 0;
+	}
+
+	/** The `@:jsRequire` of `name` in the TypeScript file `request`, or of the file when none has the name; its line only when it is the only one. */
+	static function externPosition(context:ProjectContext, request:String, name:String):Null<SourcePosition> {
+		final found:Array<{name:Null<String>, path:String, line:Int}> = [];
+		for (input in ProjectContract.array(context.effectiveInputs, "files", "effective inputs")) {
+			final path = ProjectContract.string(input, "path", "effective input");
+			if (!StringTools.endsWith(path, ".hx")) {
+				continue;
+			}
+			final parts = read(context, path).split("@:jsRequire(\"" + request + "\"");
+			for (index in 1...parts.length) {
+				final export = ~/^\s*,\s*"([^"]*)"/;
+				found.push({name: export.match(parts[index]) ? export.matched(1) : null, path: path, line: parts.slice(0, index).join("").split("\n").length});
+			}
+		}
+		final named = found.filter(place -> place.name == name);
+		final places = named.length > 0 ? named : found;
+		return if (places.length == 0 || Lambda.exists(places, place -> place.path != places[0].path)) {
+			null;
+		} else {
+			position(places[0].path, places.length == 1 ? places[0].line : null);
+		}
+	}
+
+	/**
+		The imports that the bundler refused in the project's TypeScript files
+		(ProjectImportReport in webpack.config.cjs), from its output: those that
+		TypeScript did not check, such as one after `@ts-ignore`, and a
+		WordPress package that WordPress has no script for. Null when there are none.
+	**/
+	public static function refusedImports(context:ProjectContext, output:String, entryPath:Null<String>, paths:MachinePaths):Null<CliFailure> {
+		final errors:Array<HaxeError> = [];
+		final seen:Array<String> = [];
+		for (line in output.split("\n")) {
+			if (!REFUSED.match(line) || seen.indexOf(REFUSED.matched(1)) >= 0) {
+				continue;
+			}
+			seen.push(REFUSED.matched(1));
+			switch JsonParser.parse(REFUSED.matched(1)) {
+				case ArrayValue([StringValue(file), StringValue(request)]):
+					// The request as written, in quotes, stands once in most files; else the file alone.
+					final parts = ~/["'`]/g.split(read(context, file));
+					final at = [for (index in 1...parts.length) if (parts[index] == request) index];
+					final line = at.length == 1 ? parts.slice(0, at[0]).join("").split("\n").length : null;
+					errors.push(new HaxeError(position(file, line),
+						"`" + request + "` is not a script that WordPress loads or a TypeScript file of the project, and wphx does not bundle it"));
+				case _:
+			}
+		}
+		return errors.length == 0 ? null : failure("the project's TypeScript imports code that wphx does not bundle:", errors, [IMPORT_FIX], entryPath, paths);
+	}
+
+	static function failure(title:String, errors:Array<HaxeError>, fixes:Array<String>, entryPath:Null<String>, paths:MachinePaths):CliFailure {
+		final lines = [
+			for (error in errors) {
+				final place = error.position;
+				[place == null ? error.message : place.label() + ": " + error.message].concat([for (note in error.notes) "  " + note.message]).join("\n");
+			}
+		];
+		return new CliFailure("WPHX3509", title + "\n" + lines.join("\n"), 6, "asset-build", entryPath, fixes, null, errors, paths);
 	}
 
 	static function position(path:String, ?line:Int, ?column:Int):SourcePosition {

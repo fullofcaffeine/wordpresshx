@@ -39,7 +39,8 @@ The steps, in order; "bundles" means that webpack must run:
    the position of the cold build. 9. its fix: reuses, as the last bundle was
    made of the same source.
    9a. a React component in a .tsx file of the project: bundles. 9b. another
-   text in that file alone: bundles. 9c. the component removed: bundles.
+   text in that file alone: bundles. 9c. an asset: reuses. 9d. the component
+   removed: bundles.
 10. a view that uses a function of a JavaScript file outside the generated
     code (`@:jsRequire` with a path): bundles. 11. another content of that
     file, with no change of the project's Haxe: bundles. 12. a syntax error in
@@ -296,6 +297,7 @@ class BundleChecks(warm_editor.DevChecks):
                 self.save(session, "its fix", lambda: edit(view, "{count: attributes.counted + 1}", "{count: attributes.count + 1}"), False, cold=True)
                 self.save(session, "a view that uses a React component in a .tsx file", use_component, True, script_changes=True)
                 self.save(session, "another text in that file", lambda: edit(component, "badge 1", "badge 2"), True, script_changes=True, cold=True)
+                self.save(session, "an asset, with that component", with_save(lambda: None), False)
                 self.save(session, "the component removed", remove_component, True, script_changes=True)
                 self.save(session, "a view that uses a JavaScript file outside the generated code", use_helper, True, script_changes=True)
                 self.save(session, "another content of that file", with_save(lambda: edit(helper, "outside 1", "outside 2")), True, script_changes=True)

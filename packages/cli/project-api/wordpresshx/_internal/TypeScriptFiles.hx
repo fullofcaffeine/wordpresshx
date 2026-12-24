@@ -25,8 +25,10 @@ final class TypeScriptFiles {
 	/**
 		Check each `@:jsRequire` in the project's source roots, after typing:
 		it names a `.ts` or `.tsx` file of a source root that exists, React,
-		or a WordPress package. An absolute path and a webpack loader request
-		(`!!loader!file`) are left to the bundler.
+		or a WordPress package. A JavaScript file of this machine, named by
+		its absolute path, also through a loader named so (`!!/loader!/file`),
+		is left to the bundler: `test-dev-bundle-reuse.py` changes such files
+		while `wphx dev` runs.
 	**/
 	public static function check():Void {
 		final root = Context.definedValue("wordpress-hx-project-root");
@@ -62,7 +64,8 @@ final class TypeScriptFiles {
 			case _: return;
 		};
 		final position = parameter.pos;
-		if (~/^(?:\/|[A-Za-z]:[\/\\])|!/.match(request) || ~/^(?:@wordpress\/[a-z0-9-]+|react|react\/jsx-runtime)$/.match(request)) {
+		if (~/^(?:!*(?:\/|[A-Za-z]:[\/\\])[^!]*)+$/.match(request)
+			|| ~/^(?:@wordpress\/[a-z0-9-]+|react|react\/jsx-runtime)$/.match(request)) {
 			return;
 		}
 		final problem = "`@:jsRequire` names `" + PluginError.quote(request) + "`, ";
@@ -86,7 +89,7 @@ final class TypeScriptFiles {
 				}
 			}
 		} else {
-			PluginErrors.NpmPackage.report(problem + "a package that wphx does not bundle", example, position);
+			PluginErrors.NpmPackage.report(problem + "a package or loader that wphx does not bundle", position);
 		}
 	}
 

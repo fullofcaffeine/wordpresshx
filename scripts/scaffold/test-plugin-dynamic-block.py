@@ -465,8 +465,9 @@ def expect_view_refusal(runtime: Runtime, project: Path) -> str:
     return message
 
 
-# case: (code, (file in the editor package, old, new) edits, (line's text in the edited file, message) reports). The messages of
-# TypeScript itself are pinned only as far as they name the mistake.
+# case: (code, (file in the editor package, old, new) edits, (file, line's text in the edited file, message) reports). An edit
+# without an old text writes a new file. A report without a line's text names the file alone, as no line is certain there. The
+# messages of TypeScript itself are pinned only as far as they name the mistake.
 COMPONENT_CASES: dict[str, tuple[str, tuple[tuple[str, str, str], ...], tuple[tuple[str, str, str], ...]]] = {
     "the view passes a prop that the extern lacks": (
         "WPHX2002",
@@ -484,13 +485,52 @@ COMPONENT_CASES: dict[str, tuple[str, tuple[tuple[str, str, str], ...], tuple[tu
         (
             ("CardEditor.hx", "<CountStars", "Property 'size' is missing in type"),
             ("CountStars.tsx", 'from "clsx"', "Cannot find module 'clsx'"),
-            ("CountStars.tsx", '"./stars.css"', "Cannot find module"),
+            ("CountStars.tsx", '"./stars.css"', "Cannot find module './stars.css'"),
         ),
     ),
-    "the extern names an export that the component lacks": (
+    # A wrong call has no line, whatever tag stands before it. Two tags have none either: Genes writes the inlined one first.
+    # Of several externs for one file, the one with the wrong export has the line.
+    "the extern names an export that the component lacks, and mistakes whose line is not certain": (
         "WPHX3509",
-        (("CountStars.hx", '.tsx", "CountStars")', '.tsx", "CountStar")'),),
-        (("CountStars.hx", "@:jsRequire", "has no exported member named 'CountStar'"),),
+        (
+            ("CountStars.hx", "extern function CountStars(props:CountStarsProps):BrowserNode;\n",
+             "extern function CountStars(props:CountStarsProps):BrowserNode;\n"
+             '\n@:jsRequire("src/typed/cards/editor/CountStars.tsx", "starText")\nextern function starText(count:String):String;\n'
+             '\n@:jsRequire("src/typed/cards/editor/CountStars.tsx", "Memoo")\nextern function Memo(props:CountStarsProps):BrowserNode;\n'),
+            ("CountStars.tsx", "  label: string;\n", "  label: string;\n  size: number;\n"),
+            ("CountStars.tsx", 'import { useState } from "react";\n',
+             'import { useState } from "react";\nexport const starText = (count: number) => "★".repeat(count);\n'),
+            ("CardEditor.hx", "\t\t\t{ServerPreview.of(props)}\n", "\t\t\t{more()}\n"
+             '\t\t\t{starText("3")}\n\t\t\t<Memo count={1} label="Memo" onCount={_ -> {}} />\n\t\t\t{ServerPreview.of(props)}\n'),
+            ("CardEditor.hx", ">Typed cards sidebar</p>;\n\t}\n",
+             '>Typed cards sidebar</p>;\n\t}\n'
+             '\n\tstatic inline function more():BrowserNode {\n'
+             '\t\treturn <CountStars count={2} label="More" onCount={_ -> {}} />;\n\t}\n'),
+        ),
+        (
+            ("CountStars.hx", '"Memoo"', "has no exported member"),
+            ("CardEditor.hx", "", "Argument of type 'string' is not assignable to parameter of type 'number'"),
+            ("CardEditor.hx", "", "Property 'size' is missing in type"),
+        ),
+    ),
+    # What TypeScript does not refuse, the bundler does, also in a file that only the component imports.
+    "the component gets an npm package past TypeScript": (
+        "WPHX3509",
+        (
+            ("CountStars.tsx", 'import { useState } from "react";\n',
+             'import { useState } from "react";\n// @ts-ignore\nimport deepmerge from "deepmerge";\nimport { parts } from "./parts";\n'
+             'console.log(deepmerge, parts);\n'),
+            ("parts.ts", "",
+             'import { check } from "@wordpress/icons";\ndeclare const require: (name: string) => unknown;\n'
+             'export const parts = [\n  check,\n  require("clsx"),\n  // @ts-ignore\n  import("colord"),\n  require("!!babel-loader!./parts"),\n];\n'),
+        ),
+        (
+            ("CountStars.tsx", 'from "deepmerge"', "`deepmerge` is not a script that WordPress loads"),
+            ("parts.ts", 'from "@wordpress/icons"', "`@wordpress/icons` is not a script that WordPress loads"),
+            ("parts.ts", '"clsx"', "`clsx` is not a script that WordPress loads"),
+            ("parts.ts", '"colord"', "`colord` is not a script that WordPress loads"),
+            ("parts.ts", '"!!babel-loader', "`!!babel-loader!./parts` is not a script that WordPress loads"),
+        ),
     ),
     "@:jsRequire names no file of the project": (
         "WPHX7621",
@@ -512,7 +552,7 @@ COMPONENT_CASES: dict[str, tuple[str, tuple[tuple[str, str, str], ...], tuple[tu
             ("CountStars.hx", "function Missing", "WPHX7621: `@:jsRequire` names `src/typed/cards/editor/CountStar.tsx`, which is not a file."),
             ("CountStars.hx", "function Lower", "WPHX7064: `@:jsRequire` names `src/typed/cards/editor/countStars.tsx`, which is named "
              "`src/typed/cards/editor/CountStars.tsx` on disk."),
-            ("CountStars.hx", "function Package", "WPHX7622: `@:jsRequire` names `chart-kit`, a package that wphx does not bundle."),
+            ("CountStars.hx", "function Package", "WPHX7622: `@:jsRequire` names `chart-kit`, a package or loader that wphx does not bundle."),
         ),
     ),
 }
@@ -528,6 +568,9 @@ def expect_component_refusals(runtime: Runtime, project: Path) -> dict[str, str]
     for case, (code, edits, reports) in COMPONENT_CASES.items():
         edited = dict(good)
         for name, old, new in edits:
+            if not old:
+                edited[name] = new
+                continue
             assert edited[name].count(old) == 1, (case, old)
             edited[name] = edited[name].replace(old, new)
         try:
@@ -535,14 +578,21 @@ def expect_component_refusals(runtime: Runtime, project: Path) -> dict[str, str]
                 (package / name).write_text(text)
             failure = diagnostic(runtime.command(project, "build", expected=6))
         finally:
-            for name, text in good.items():
-                (package / name).write_text(text)
+            for name in edited:
+                if name in good:
+                    (package / name).write_text(good[name])
+                else:
+                    (package / name).unlink(missing_ok=True)
         message = str(failure["message"])
         assert failure["code"] == code, (case, failure)
         for name, locate, expected in reports:
-            line = edited[name][: edited[name].index(locate)].count("\n") + 1
-            found = [entry for entry in message.splitlines() if entry.startswith(f"src/typed/cards/editor/{name}:{line}:")]
-            assert any(expected in entry for entry in found), (case, name, line, expected, message)
+            place = f"src/typed/cards/editor/{name}:"
+            if locate:
+                place += str(edited[name][: edited[name].index(locate)].count("\n") + 1) + ":"
+            else:
+                place += " "
+            found = [entry for entry in message.splitlines() if expected in entry]
+            assert found and all(entry.startswith(place) for entry in found), (case, place, expected, message)
         assert str(project) not in message and "/Users/" not in message, (case, message)
         assert output_snapshot(project) == before, f"{case} changed the generated output"
         runtime.no_write += 1
