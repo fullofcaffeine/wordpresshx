@@ -20,9 +20,9 @@ import haxe.macro.TypeTools;
 	itself.
 
 	The guarantee holds for programs reflaxe.php compiles: it rejects every
-	member Haxe marks `:has_untyped`, refuses a value whose type Haxe
-	would not accept without a conversion, and rejects a native extern call used as a value unless the
-	extern is declared to return `String`. This class is public so the SDK's
+	member Haxe marks `:has_untyped`, refuses a value whose real
+	type is not the one that its place asks for, and rejects a native extern
+	call used as a value unless the extern is declared to return `String`. This class is public so the SDK's
 	macros can share it; an application macro could call it too, and is,
 	like a library that replaces an SDK module on the class path, outside
 	the guarantee (ADR-012).
@@ -31,14 +31,27 @@ class OutputBrand {
 	/** The metadata with which a macro tells reflaxe.php that it gives an expression another type on purpose (PhpTypeConversions.GIVEN_TYPE). **/
 	static inline final GIVEN_TYPE = ":phpGivenType";
 
-	/** The metadata around the value itself, which has the type that the macro saw. **/
+	/** The metadata around a value that keeps the type which the macro saw. **/
 	static inline final CHECKED_TYPE = ":phpCheckedType";
 
+	/**
+		The typed expression inside metadata that carries the contract type.
+		The expression itself keeps its own type, so a later pass still sees
+		what it really is: reflaxe.php must still see that an extern call was
+		declared to return ServerMarkup, and reject it. Haxe keeps the type of
+		metadata where it inlines a function, so an inlined function can
+		return markup or a checked URL. What it was made from is a String,
+		which was escaped or checked as one, whichever String it is.
+	**/
 	public static function relabel(typed:TypedExpr, contract:Type, position:Position):Expr {
 		if (identity(typed.t) != "String") {
 			Context.error('internal error: only a String expression can become ${describe(contract)}', position);
 		}
 		return wrap(typed, contract, position);
+	}
+
+	static function wrap(typed:TypedExpr, type:Type, position:Position):Expr {
+		return Context.storeTypedExpr({expr: TMeta({name: GIVEN_TYPE, params: [], pos: position}, typed), pos: position, t: type});
 	}
 
 	/**
@@ -52,27 +65,26 @@ class OutputBrand {
 		return Context.storeTypedExpr({expr: TConst(TString("")), pos: position, t: contract});
 	}
 
-	/** The same typed expression, typed as `String`: a contract value written into markup that the lowerer already escaped. **/
+	/** A contract value that markup writes as text: the lowerer or the value's own producer already escaped it. **/
 	public static function asString(typed:TypedExpr, position:Position):Expr {
-		return wrap(typed, Context.getType("String"), position);
+		return child(typed, Context.getType("String"), position);
 	}
 
 	/**
-		The typed expression inside metadata that carries the new type. The
-		expression itself keeps its own type, so a later pass still sees what
-		it really is: reflaxe.php must still see that an extern call was
-		declared to return ServerMarkup, and reject it. Parentheses would not
-		do: Haxe drops them, and the new type with them, where it inlines a
-		function.
+		A contract value where markup takes it, typed as `type`.
 
-		A second metadata inside it keeps the type that the macro checked.
-		Haxe puts an argument of an inlined function in the place of `typed`,
-		and the argument can be a String where the parameter was ServerMarkup.
-		reflaxe.php then compares the two.
+		Haxe can inline the function around this markup, and then puts an
+		argument in the place of the value that was checked here. Two layers
+		inside the metadata let reflaxe.php see that:
+
+		- The parentheses have the type String only until Haxe inlines them.
+		  Then reflaxe.php refuses the markup, with a message.
+		- The second metadata keeps the contract type, which the value must
+		  still have.
 	**/
-	static function wrap(typed:TypedExpr, type:Type, position:Position):Expr {
+	public static function child(typed:TypedExpr, type:Type, position:Position):Expr {
 		final checked = {expr: TMeta({name: CHECKED_TYPE, params: [], pos: position}, typed), pos: position, t: typed.t};
-		return Context.storeTypedExpr({expr: TMeta({name: GIVEN_TYPE, params: [], pos: position}, checked), pos: position, t: type});
+		return wrap({expr: TParenthesis(checked), pos: position, t: Context.getType("String")}, type, position);
 	}
 
 	/**

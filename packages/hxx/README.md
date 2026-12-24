@@ -71,7 +71,9 @@ home URL, with the URL rule below. Outside markup, a plugin's loader gives its r
 block's render function. That
 holds for programs reflaxe.php compiles, because reflaxe.php rejects every
 member Haxe marks `:has_untyped`, refuses every `cast` or inlined function that
-would give a `String` one of these types, in a record or a default too, and
+would give a `String` one of these types, in a record or a default too, refuses
+markup with a trusted child or link in an `inline` function (make that function
+not inline), and
 rejects native extern calls used as values unless they are declared to
 return `String`. Untrusted macros and libraries that replace SDK modules
 are outside the claim (ADR-012).

@@ -672,7 +672,11 @@ markup calls. Application Haxe code still has no conversion from `String` to
 `ValidatedUrl`: a `cast` that gives a `String` this or another output type is
 an error of reflaxe.php, in a record and as a default too, and so is an
 `untyped` default. An inlined function whose parameter takes more types, such
-as `EitherType` or `Array<Dynamic>`, gives no conversion either. Code that
+as `EitherType` or `Array<Dynamic>`, gives no conversion either: a field, a
+method or an element has the type of the value it is really read from. Nor does
+an application's own abstract that converts to or from `Dynamic`. Markup takes no
+output type (a trusted child, a checked URL or KSES HTML) in a function that
+Haxe inlines: that is an error, and the function must not be inline. Code that
 calls `CheckedUrl.of` gets the check with its value.
 
 The theme template reader of the amendment above first checked a permalink

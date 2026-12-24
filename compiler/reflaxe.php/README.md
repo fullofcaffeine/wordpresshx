@@ -360,22 +360,28 @@ The current admitted surface is deliberately bounded:
   conversion as a cast;
 - the type of a value: a plain abstract over `String`, `Int` or `Bool` is that
   PHP value, so the PHP cannot show that a `String` was passed off as one.
-  reflaxe.php refuses it at compile time. `cast` never gives a value a type that
-  Haxe would not give it without the cast, wherever the value goes; neither does
-  a default of a parameter or a record class's field, nor an inlined function
-  whose parameter takes more types, such as `EitherType<String, CheckedText>` or
-  `Array<Dynamic>`: an element then has the type that the list itself has for
-  its elements. The same holds for a record or an object that is passed off as
-  another. Where nothing says what a value is, it is refused. The casts that
-  Haxe adds itself, for an optional field of a record class, are accepted. A
-  library's macro makes a value of its own abstract with a typed expression of the form
+  reflaxe.php refuses it at compile time: the type of each expression must
+  follow from the types of its parts. So `cast` never gives a value a type that
+  Haxe would not give it without the cast, and neither does a default of a
+  parameter or a record class's field. Nor does an inlined function whose
+  parameter takes more types, such as `EitherType<String, CheckedText>` or
+  `Array<Dynamic>`: a field, a method or an element has the type that its real
+  owner gives it, not the one that the function was written for. An abstract
+  that converts to or from `Dynamic` gives no conversion by that: what is inside
+  it must fit, too. Where nothing
+  says what a value is, it is refused. The casts that Haxe adds itself, for an
+  optional field of a record class, are accepted.
+  A library's macro makes a value of its own abstract with a typed expression of
+  the form
   `{expr: TMeta({name: ":phpGivenType", params: [], pos: pos}, value), pos: pos, t: abstractType}`.
   Only a macro can build one: Haxe drops the metadata where source code has it.
   A macro that goes the other way, and writes a value of its abstract into a
-  `String`, puts a second metadata of any other name directly around `value`,
-  with the type that the macro checked. An inlined function can put another
-  value there, and reflaxe.php compares the two. The semantic-matrix fixture
-  `type-conversions` has the refused routes, and the differential fixture
+  `String`, puts two layers directly around `value`, inside that metadata:
+  `TParenthesis` with the type `String`, and in it a `TMeta` of any other name
+  with the type that the macro checked. Haxe resets the type of the parentheses
+  where it inlines the function around them. Another value can be there then, so
+  reflaxe.php refuses it. The semantic-matrix fixture `type-conversions` has the
+  refused routes, and the differential fixture
   `test/differential/type-conversions` has the accepted ones;
 - record classes, which those methods take like records: a `final`
   `@:structInit` class that extends and implements nothing, has no type

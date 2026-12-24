@@ -302,8 +302,13 @@ for trusted_type in wordpress.hx.output.ValidatedUrl wordpress.hx.hxx.ServerMark
 	expect_compile_failure cast_in_record "Main.hx:16: characters 29-39 : reflaxe.php does not take String for server_hxx.Trusted: casts" "${rendered_content[@]}"
 	expect_compile_failure cast_as_default "reflaxe.php does not take String for server_hxx.Trusted: casts" "${rendered_content[@]}"
 done
-# Nor does an inlined function around markup: the child is compared with the type that the markup checked.
-expect_compile_failure inlined_child "Main.hx:15: characters 15-20 : reflaxe.php does not take String for wordpress.hx.hxx.ServerMarkup: casts" "${server_hxx_enable[@]}"
+# Markup takes no trusted child in a function that Haxe inlines: another value can be there than the one that was checked.
+# The first gives the right value; the others gave text of the request in its place.
+expect_compile_failure inlined_child "Main.hx:13: characters 10-19 : reflaxe.php does not take wordpress.hx.hxx.ServerMarkup here, because Haxe inlines the function around it" "${server_hxx_enable[@]}"
+expect_compile_failure inlined_field "Main.hx:25: characters 10-20 : reflaxe.php does not take wordpress.hx.hxx.ServerMarkup here, because Haxe inlines the function around it" "${server_hxx_enable[@]}"
+expect_compile_failure inlined_list "Main.hx:18: characters 10-22 : reflaxe.php does not take slice of Array<String> as " "${server_hxx_enable[@]}"
+expect_compile_failure inlined_link "Main.hx:17: characters 10-22 : reflaxe.php does not take wordpress.hx.output.ValidatedUrl here, because Haxe inlines the function around it" "${server_hxx_enable[@]}"
+expect_compile_failure inlined_method "Main.hx:35: characters 10-20 : reflaxe.php does not take wordpress.hx.hxx.ServerMarkup here, because Haxe inlines the function around it" "${server_hxx_enable[@]}"
 # The lowering macro is private, so markup is lowered only where the
 # declared return type is ServerMarkup.
 expect_compile_failure lower_called_directly "Cannot access private field lower" "${server_hxx_enable[@]}"

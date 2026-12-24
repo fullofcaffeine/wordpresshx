@@ -665,11 +665,6 @@ class PhpHaxeTypes {
 		}
 	}
 
-	/** True for a type whose values reflaxe.php can keep: text, an Int, a Bool, a list or a record, each also as `Null`. **/
-	public static function hasPhpValue(type:Type):Bool {
-		return samePhpValue(type, type);
-	}
-
 	/** The type inside `Null`, however many times it is there. **/
 	static function withoutNull(type:Type):Type {
 		return switch (underlying(type)) {
