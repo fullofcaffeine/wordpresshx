@@ -8,7 +8,7 @@ This is a WordPress plugin written in Haxe with WordPressHx. `wphx` checks the H
 
 1. Change the Haxe in `src/`.
 2. Run `wphx check --json` after each small change. It writes no files. Repair the first error, then run it again.
-3. Run `wphx test` when you changed plain logic. It runs `test/**/*Test.hx` without WordPress, so a test cannot call `Posts`, `SiteInfo`, the markup package or the editor package. For a rule that also runs in the browser, use `wphx test --targets interp,php,node`: PHP and JavaScript differ, such as on the length of an emoji.
+3. Run `wphx test` when you changed plain logic. It runs `test/**/*Test.hx` without WordPress, so a test cannot call an `extern`, `Posts`, `SiteInfo`, the markup package or the editor package. For a rule that also runs in the browser, use `wphx test --targets interp,php,node`: PHP and JavaScript differ, such as on the length of an emoji.
 4. Run `wphx build` when the task is done. It writes `build/wordpress/{{SLUG}}/` and `dist/{{SLUG}}.zip`.
 5. Run `wphx dev` to try the plugin in a local WordPress. It needs Docker, prints the address and the admin password, and rebuilds on each save until you stop it, so start it in the background. `wphx dev --services=none` only rebuilds.
 
@@ -103,7 +103,7 @@ final class Site {
 
 Each function that `Site.hx` names is a `public static function` of a `final class` with the name of its file, never of an `enum abstract`.
 
-Settings pages appear under Settings, admin pages under Tools. The capabilities are `Read`, `EditPosts`, `PublishPosts`, `UploadFiles`, `EditOthersPosts`, `EditPages`, `ModerateComments`, `ManageCategories`, `ManageOptions`, `ListUsers`, `EditThemeOptions` and `ActivatePlugins`.
+Settings pages appear under Settings, admin pages under Tools. The capabilities are `Read`, `EditPosts`, `PublishPosts`, `UploadFiles`, `EditOthersPosts`, `EditPages`, `ModerateComments`, `ManageCategories`, `ManageOptions`, `ListUsers`, `EditThemeOptions` and `ActivatePlugins`. Another is `Capability.custom("manage_tasks")`, which nobody but a multisite's super admin has until another plugin or `wp cap add administrator manage_tasks` grants it. Test it with an ordinary administrator.
 
 Names that WordPress stores come from class names and the slug: `Task` would be the post type `{{OPTION_PREFIX}}task`, at most 20 characters, unless `name` is given; `Note` is the block `{{SLUG}}/note`. Renaming such a class orphans stored data.
 
@@ -433,7 +433,7 @@ A block view can use only these components of WordPress: `Button`, `Notice`, `Pa
 
 ### Code that WordPressHx has no API for
 
-Declare the PHP function in an `extern` class, and call it from one place.
+Declare the PHP function in an `extern` class, and call it from one place, never in a static field's initial value. A test that reaches it fails.
 
 ```haxe
 // src/{{PATH}}/WordPressFunctions.hx
@@ -446,11 +446,7 @@ package {{PACKAGE}};
 
 final class WordPressFunctions {
 	public static function forget(name:String):Bool {
-		#if interp // without this, no test of the project runs
-		return false;
-		#else
 		return Native.delete_transient(name);
-		#end
 	}
 }
 ```
@@ -516,7 +512,6 @@ enum abstract Effort(String) {
 If a task needs one of these, stop and say so. Do not invent an API or write PHP into `build/`. An extern may be a way; propose it first.
 
 - Write options, users, terms or comments, or read users and comments.
-- A capability of your own: `Capability.custom` compiles, but then the build fails with `WPHX3400`.
 - Scheduled events (cron), WP-CLI commands, roles, e-mail, HTTP requests, file uploads, SQL or custom tables.
 - Hooks whose filtered value is an array or an object. Firing a hook of WordPress or of another plugin.
 - A REST answer with a status of your choice, a `Float`, or a null field.

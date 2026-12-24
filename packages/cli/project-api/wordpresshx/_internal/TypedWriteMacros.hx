@@ -7,6 +7,7 @@ import haxe.macro.ExprTools;
 import haxe.macro.Type;
 import haxe.macro.TypedExprTools;
 import wordpresshx.WordPress;
+import wordpresshx._internal.ClosedSet;
 import wordpresshx._internal.PluginError;
 import wordpresshx._internal.PluginErrors;
 import wordpresshx._internal.TypedReadMacros;
@@ -112,8 +113,9 @@ final class TypedWriteMacros {
 		final position = Context.currentPos();
 		final name = TypedReadMacros.shownName("update", checked);
 		if (TypedReadMacros.quiet()) {
-			final record = displayedRecord(post);
-			return displayed([post], fields, macro :wordpresshx.api.PostUpdate<$record>);
+			final owner = displayedOwner(post);
+			final record = displayedRecord(owner);
+			return displayed([post], fields, owner, macro :wordpresshx.api.PostUpdate<$record>);
 		}
 		WordPress.refuseEmptyCall(name, [post, fields], name + "(task, " + EXAMPLE_VALUES + ")");
 		final target = writtenPost(name, post, name + "(task, " + EXAMPLE_VALUES + ")", position);
@@ -142,7 +144,7 @@ final class TypedWriteMacros {
 		if (TypedReadMacros.quiet()) {
 			final reference = TypedReadMacros.displayedReference(postType);
 			final record = reference.record;
-			return displayed([reference.statement], fields, macro :wordpresshx.api.PostCreate<$record>);
+			return displayed([reference.statement], fields, reference.owner, macro :wordpresshx.api.PostCreate<$record>);
 		}
 		final example = name + "(Task, " + EXAMPLE_VALUES + ")";
 		WordPress.refuseEmptyCall(name, [postType, fields], example);
@@ -314,8 +316,13 @@ final class TypedWriteMacros {
 				case field:
 					final ownMeta = Lambda.find(meta, own -> own.field == field);
 					if (ownMeta != null) {
-						PluginErrors.MetaFieldOutsideMeta.fail("`" + name + "` names the post meta field `" + field + "` beside the post's own fields",
-							"meta: " + exampleMeta(ownMeta), value.pos);
+						PluginErrors.MetaFieldOutsideMeta.fail("`"
+							+ name
+							+ "` names the post meta field `"
+							+ field
+							+ "` beside the post's own fields",
+							"meta: "
+							+ exampleMeta(ownMeta, type), value.pos);
 					}
 					// `dateGmt`, as `PostOf` spells it, is `date_gmt`.
 					final column = ~/[A-Z]/g.map(field, letter -> "_" + letter.matched(0).toLowerCase());
@@ -469,14 +476,19 @@ final class TypedWriteMacros {
 		return "terms: {taxonomy: " + (type.match(CoreRecord | CoreType("post")) ? core : "Topic") + ", slugs: [\"news\"]}";
 	}
 
-	static function exampleMeta(field:PluginPostMeta):String {
-		return "{" + field.field + ": " + TypedReadMacros.exampleValue(field) + "}";
+	static function exampleMeta(field:PluginPostMeta, type:ReadType):String {
+		return "{" + field.field + ": " + TypedReadMacros.exampleValue(field, type) + "}";
 	}
 
 	/** `meta`: each field given, in the order they are written, as a call of the `TypedWrites` function of its type. */
 	static function metaValues(name:String, fields:Expr, type:ReadType):Expr {
 		final owner = switch type {
-			case PluginType(_, className, postType, meta) if (meta != null): {className: className, postType: postType, meta: meta};
+			case PluginType(reference, className, postType, meta) if (meta != null): {
+					type: reference,
+					className: className,
+					postType: postType,
+					meta: meta
+				};
 			case _: null;
 		};
 		if (owner == null || WordPress.isNullLiteral(fields)) {
@@ -490,7 +502,7 @@ final class TypedWriteMacros {
 		final view = TypedReadMacros.view(fields.pos);
 		final declared = view == null ? null : Lambda.find(view.postTypes, line -> line.className == owner.className);
 		final values = [
-			for (item in givenFields("`" + name + "` `meta` is given", fields, "meta: " + exampleMeta(owner.meta[0]))) {
+			for (item in givenFields("`" + name + "` `meta` is given", fields, "meta: " + exampleMeta(owner.meta[0], type))) {
 				final value = item.expr;
 				final field = Lambda.find(owner.meta, known -> known.field == item.field);
 				if (field == null) {
@@ -507,26 +519,35 @@ final class TypedWriteMacros {
 						macro @:pos(value.pos) wordpresshx.api._internal.TypedWrites.number($v{field.key}, ($value : Null<Int>), $v{capability});
 					case BoolMeta(_):
 						macro @:pos(value.pos) wordpresshx.api._internal.TypedWrites.flag($v{field.key}, ($value : Null<Bool>), $v{capability});
+					case ChoiceMeta(_, _):
+						final valueType = ClosedSet.complexType(ClosedSet.ofField(owner.type.get(), field.field));
+						macro @:pos(value.pos) wordpresshx.api._internal.TypedWrites.choice($v{field.key}, ($value : Null<$valueType>), $v{capability});
 				}
 			}
 		];
 		return macro $a{values};
 	}
 
-	/** The record of the post in an editor's request, or in the browser script's compile. */
-	static function displayedRecord(post:Null<Expr>):ComplexType {
+	/** The post type class of the post in an editor's request, or in the browser script's compile; null for a `Post`. */
+	static function displayedOwner(post:Null<Expr>):Null<Ref<ClassType>> {
 		final typed = post == null
 			|| WordPress.isNullLiteral(post) ? null : try Context.typeExpr(post) catch (error:haxe.macro.Expr.Error) null;
 		return switch typed == null ? null : recordOf(typed.t) {
-			case OwnPost(owner):
-				final record = Context.toComplexType(TInst(owner, []));
-				macro :wordpresshx.api.PostOf<$record>;
-			case CorePost | null: macro :wordpresshx.api.Post;
+			case OwnPost(owner): owner;
+			case CorePost | null: null;
 		};
 	}
 
+	static function displayedRecord(owner:Null<Ref<ClassType>>):ComplexType {
+		if (owner == null) {
+			return macro :wordpresshx.api.Post;
+		}
+		final record = Context.toComplexType(TInst(owner, []));
+		return macro :wordpresshx.api.PostOf<$record>;
+	}
+
 	/** An editor's request, or the browser script's compile: the arguments typed, each value of a field on its own, then a throw with the result's type. */
-	static function displayed(arguments:Array<Null<Expr>>, fields:Null<Expr>, result:ComplexType):Expr {
+	static function displayed(arguments:Array<Null<Expr>>, fields:Null<Expr>, owner:Null<Ref<ClassType>>, result:ComplexType):Expr {
 		final statements = arguments.copy();
 		switch fields == null ? null : WordPress.unwrapped(fields).expr {
 			case EObjectDecl(given):
@@ -535,6 +556,7 @@ final class TypedWriteMacros {
 					statements.push(switch field.field {
 						case "status": macro @:pos(value.pos) ($value : Null<wordpresshx.api.PostStatus>);
 						case "terms": TypedReadMacros.displayedTerms(value);
+						case "meta": TypedReadMacros.displayedMeta(owner, value);
 						case _: value;
 					});
 				}

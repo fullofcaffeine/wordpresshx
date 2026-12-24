@@ -243,7 +243,7 @@
   ],
   "profile": "wp70-release",
   "routes": [],
-  "schema": "wordpress-hx.plugin-plan.v28",
+  "schema": "wordpress-hx.plugin-plan.v29",
   "settingsPages": [
     {
       "capability": "manage_options",

@@ -7,6 +7,7 @@ import haxe.macro.ExprTools;
 import haxe.macro.Type;
 import sys.io.File;
 import wordpresshx.WordPress;
+import wordpresshx._internal.ClosedSet;
 import wordpresshx._internal.PluginError;
 import wordpresshx._internal.PluginErrors;
 import wordpresshx.plan.PluginPlan;
@@ -180,7 +181,7 @@ final class TypedReadMacros {
 			final reference = displayedReference(postType);
 			final parts = displayedParts(displayedWith(options));
 			final record = withTypes(reference.record, parts.names);
-			return placeholder([reference.statement, key, parts.statement], macro :Null<$record>);
+			return placeholder([reference.statement, displayedKey(reference.owner, key), parts.statement], macro :Null<$record>);
 		}
 		WordPress.refuseEmptyCall(name, [postType, key], name + "(Task, id)");
 		requireArgument(postType, "`" + name + "` is called without a post type", name + "(Task, id)", position);
@@ -229,7 +230,7 @@ final class TypedReadMacros {
 		final example = switch type {
 			case PluginType(_, _, _, meta) if (meta != null && meta.length > 0): "{meta: {" + meta[0].field
 					+ ": "
-					+ exampleValue(meta[0])
+					+ exampleValue(meta[0], type)
 					+ "}}";
 			case _: "{slug: \"about\"}";
 		};
@@ -266,7 +267,7 @@ final class TypedReadMacros {
 			case [EObjectDecl([{field: name}]), PluginType(_, _, _, meta)] if (meta != null):
 				final field = Lambda.find(meta, known -> known.field == name);
 				field == null ? null : switch field.kind {
-					case StringMeta(fallback): fallback;
+					case StringMeta(fallback) | ChoiceMeta(fallback, _): fallback;
 					case IntMeta(fallback): Std.string(fallback);
 					case BoolMeta(fallback): fallback ? "1" : "0";
 				};
@@ -658,26 +659,54 @@ final class TypedReadMacros {
 		The post type that a read names, without checking it: the record the
 		read returns (`PostOf<C>` for a class `C`, else `Post`), and the
 		reference typed as a statement, so that the editor can answer about
-		it. A display request or the browser script's compile types the code
-		around the read with them.
+		it, with the class. A display request or the browser script's compile
+		types the code around the read with them.
 	**/
-	static function displayedReference(postType:Null<Expr>):{record:ComplexType, statement:Null<Expr>} {
+	static function displayedReference(postType:Null<Expr>):{record:ComplexType, statement:Null<Expr>, owner:Null<Ref<ClassType>>} {
 		if (postType == null || WordPress.isNullLiteral(postType)) {
-			return {record: macro :wordpresshx.api.Post, statement: null};
+			return {record: macro :wordpresshx.api.Post, statement: null, owner: null};
 		}
 		final core = macro @:pos(postType.pos) ($postType : wordpresshx.CorePostType);
 		final asCore = try Context.typeExpr(core) catch (error:haxe.macro.Expr.Error) null;
 		final coreName = asCore == null ? null : WordPress.constantString(asCore);
 		if (coreName == "post" || coreName == "page") {
-			return {record: macro :wordpresshx.api.Post, statement: core};
+			return {record: macro :wordpresshx.api.Post, statement: core, owner: null};
 		}
 		final reference = try Context.typeExpr(postType) catch (error:haxe.macro.Expr.Error) null;
 		return switch reference == null ? null : WordPress.unwrap(reference).expr {
 			case TTypeExpr(TClassDecl(owner)):
 				final ownerType = Context.toComplexType(TInst(owner, []));
-				{record: macro :wordpresshx.api.PostOf<$ownerType>, statement: postType};
+				{record: macro :wordpresshx.api.PostOf<$ownerType>, statement: postType, owner: owner};
 			case _:
-				{record: macro :wordpresshx.api.Post, statement: postType};
+				{record: macro :wordpresshx.api.Post, statement: postType, owner: null};
+		};
+	}
+
+	/** `meta` of a read or write that is not checked: each constant of a closed set typed as one, so that `{shelf: Fiction}` names it. */
+	static function displayedMeta(owner:Null<Ref<ClassType>>, meta:Expr):Expr {
+		return switch meta.expr {
+			case EObjectDecl(fields) if (owner != null):
+				{
+					expr: EObjectDecl([
+						for (field in fields) {
+							final set = ClosedSet.ofField(owner.get(), field.field);
+							final value = field.expr;
+							final type = set == null ? null : ClosedSet.complexType(set);
+							{field: field.field, expr: type == null ? value : macro @:pos(value.pos) ($value : Null<$type>), quotes: field.quotes};
+						}
+					]),
+					pos: meta.pos
+				};
+			case _: meta;
+		};
+	}
+
+	/** What `Posts.find` finds by, with the `meta` in it as `displayedMeta` gives it. */
+	static function displayedKey(owner:Null<Ref<ClassType>>, key:Null<Expr>):Null<Expr> {
+		return switch key == null ? null : key.expr {
+			case EObjectDecl([{field: "meta", expr: meta}]):
+				{expr: EObjectDecl([{field: "meta", expr: displayedMeta(owner, meta)}]), pos: key.pos};
+			case _: key;
 		};
 	}
 
@@ -755,7 +784,11 @@ final class TypedReadMacros {
 					} else if (OPTION_TYPES.exists(field.field)) {
 						common.push(field);
 					} else if (field.field != "with") {
-						statements.push(field.field == "term" ? displayedTerms(field.expr) : field.expr);
+						statements.push(switch field.field {
+							case "term": displayedTerms(field.expr);
+							case "meta": displayedMeta(reference.owner, field.expr);
+							case _: field.expr;
+						});
 					}
 				}
 				final record = {expr: EObjectDecl(common), pos: options.pos};
@@ -877,8 +910,8 @@ final class TypedReadMacros {
 		declaration yet, for the expansion's types only: each field with the
 		type of its value and an empty key and default, which only the private
 		compile, which knows the declaration, writes into PHP. Null for a
-		class that is not a final `@:structInit` class of `String`, `Int` and
-		`Bool` fields: no post type class has that shape, and the check after
+		class that is not a final `@:structInit` class of `String`, `Int`,
+		`Bool` and closed set fields: no post type class has that shape, and the check after
 		typing reports it, as not declared, or with the error that its
 		declaration gives.
 	**/
@@ -896,6 +929,11 @@ final class TypedReadMacros {
 				case [FVar(_, _), TInst(_.get() => {pack: [], name: "String"}, [])]: StringMeta("");
 				case [FVar(_, _), TAbstract(_.get() => {pack: [], name: "Int"}, [])]: IntMeta(0);
 				case [FVar(_, _), TAbstract(_.get() => {pack: [], name: "Bool"}, [])]: BoolMeta(false);
+				case [FVar(_, _), _] if (ClosedSet.of(field.type) != null):
+					final set = ClosedSet.of(field.type);
+					WordPress.requirePublicSet(set, "Post meta field `" + owner.name + "." + field.name + "`");
+					final words = [for (constant in ClosedSet.constants(set)) constant.word ?? ""];
+					ChoiceMeta(words.length == 0 ? "" : words[0], words);
 				case _: return null;
 			};
 			meta.push({
@@ -1045,6 +1083,10 @@ final class TypedReadMacros {
 						case StringMeta(fallback): macro wordpresshx.api._internal.TypedReads.text(postId, $v{field.key}, $v{fallback});
 						case IntMeta(fallback): macro wordpresshx.api._internal.TypedReads.number(postId, $v{field.key}, $v{fallback});
 						case BoolMeta(fallback): macro wordpresshx.api._internal.TypedReads.flag(postId, $v{field.key}, $v{fallback});
+						case ChoiceMeta(fallback, _):
+							final set = ClosedSet.ofField(reference.get(), field.field);
+							macro wordpresshx.api._internal.TypedReads.choice(postId, $v{field.key}, ${ClosedSet.all(set, position)},
+								${ClosedSet.constant(set, fallback, position)});
 					}
 				}
 		];
@@ -1105,11 +1147,19 @@ final class TypedReadMacros {
 		return {taxonomy: resolved.name, slug: macro @:pos(slug.pos) ($slug : Null<String>)};
 	}
 
-	static function exampleValue(field:PluginPostMeta):String {
+	/** A value of the field to show in a fix. */
+	static function exampleValue(field:PluginPostMeta, type:ReadType):String {
 		return switch field.kind {
 			case StringMeta(_): "\"\"";
 			case IntMeta(_): "0";
 			case BoolMeta(_): "false";
+			case ChoiceMeta(word, _):
+				final set = switch type {
+					case PluginType(owner, _, _, _): ClosedSet.ofField(owner.get(), field.field);
+					case CoreType(_) | CoreRecord: null;
+				};
+				final constant = Lambda.find(ClosedSet.constants(set), constant -> constant.word == word);
+				set.get().name + "." + constant.name;
 		};
 	}
 
@@ -1140,7 +1190,7 @@ final class TypedReadMacros {
 		if (meta.length == 0) {
 			PluginErrors.MetaFilterWithoutMeta.fail("`" + name + "` of " + shownType + " sets `meta`, but " + shownType + " has no post meta", filter.pos);
 		}
-		final example = "meta: {" + meta[0].field + ": " + exampleValue(meta[0]) + "}";
+		final example = "meta: {" + meta[0].field + ": " + exampleValue(meta[0], type) + "}";
 		final fields = switch WordPress.unwrapped(filter).expr {
 			case EObjectDecl(fields): fields;
 			case _:
@@ -1167,6 +1217,15 @@ final class TypedReadMacros {
 				macro wordpresshx.api._internal.TypedReads.numberMatch($v{field.key}, @:pos(value.pos) ($value : Null<Int>), $v{fallback});
 			case BoolMeta(fallback):
 				macro wordpresshx.api._internal.TypedReads.flagMatch($v{field.key}, @:pos(value.pos) ($value : Null<Bool>), $v{fallback});
+			case ChoiceMeta(fallback, _):
+				final set = switch type {
+					case PluginType(owner, _, _, _): ClosedSet.ofField(owner.get(), field.field);
+					case CoreType(_) | CoreRecord: null;
+				};
+				final valueType = ClosedSet.complexType(set);
+				macro wordpresshx.api._internal.TypedReads.choiceMatch($v{field.key}, @:pos(value.pos) ($value : Null<$valueType>), ${
+					ClosedSet.all(set, value.pos)
+				}, ${ClosedSet.constant(set, fallback, value.pos)});
 		};
 	}
 

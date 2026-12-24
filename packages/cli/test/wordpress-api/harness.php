@@ -215,7 +215,18 @@ $GLOBALS['wordpresshx_queries'] = array(
     array(array(wordpresshx_part(301), wordpresshx_part(307)), 0),
     array(array(wordpresshx_part(301), wordpresshx_part(307)), 0),
     array(array(new WP_Post(13, 'page', 'publish', 'Shown', 's')), 0),
+    // apitest.Choices: one list of every loan, then the lists with a filter, whose posts the stand-in does not choose.
+    array(array_map('wordpresshx_loan', range(401, 409)), 0),
+    array(array(wordpresshx_loan(407)), 0),
+    array(array(wordpresshx_loan(401)), 0),
+    array(array(wordpresshx_loan(408)), 0),
+    array(array(wordpresshx_loan(409)), 0),
 );
+
+function wordpresshx_loan($id)
+{
+    return new WP_Post($id, 'api_test_loan', 'publish', 'Loan ' . $id, 'loan-' . $id);
+}
 
 /** The database; a site can have any prefix. */
 final class wpdb
@@ -379,6 +390,17 @@ $GLOBALS['wordpresshx_meta'] = array(
     '59/_api_test_done' => 0,
     '59/_api_test_estimate' => '+5',
     '90/_wp_attachment_image_alt' => ' A <i>jar</i> of "jam" ',
+    // Words of a closed set, and what other code can leave in its place. 407 has no row.
+    '401/_api_test_level' => 'high',
+    '402/_api_test_level' => 'High',
+    '403/_api_test_level' => 'high ',
+    '404/_api_test_level' => array('high'),
+    '405/_api_test_level' => '',
+    '406/_api_test_level' => 'top',
+    '408/_api_test_level' => 'middle',
+    '409/_api_test_level' => true,
+    '401/_api_test_kind' => 'book',
+    '402/_api_test_kind' => 'film',
     // An import can leave a list.
     '92/_wp_attachment_image_alt' => array('x'),
 );
@@ -775,7 +797,8 @@ function sanitize_title($title)
 
 function sanitize_meta($meta_key, $meta_value, $object_type, $object_subtype)
 {
-    if ('post' !== $object_type || 'api_test_task' !== $object_subtype) {
+    $owner = in_array($meta_key, array('_api_test_level', '_api_test_kind'), true) ? 'api_test_loan' : 'api_test_task';
+    if ('post' !== $object_type || $owner !== $object_subtype) {
         fwrite(STDERR, "sanitize_meta of another post type\n");
         exit(3);
     }

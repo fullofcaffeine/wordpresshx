@@ -79,6 +79,38 @@ MISTAKES: dict[str, tuple[Edit, str, int, str, str, Edit]] = {
         "`capability: EditOthersPosts`.",
         (SITE, 'Capability.custom("edit_post")', "EditOthersPosts"),
     ),
+    "a misspelt capability of WordPress": (
+        (SITE, "capability: EditOthersPosts", 'capability: Capability.custom("edit_other_posts")'),
+        SITE, 21, 'Capability.custom("edit_other_posts")',
+        "WPHX7242: `Capability.custom` names `edit_other_posts`, which is one letter or swap away from WordPress's `edit_others_posts`. Fix: If you "
+        "mean WordPress's, write `EditOthersPosts`; if it is a capability of your own, give it a more distinct name, such as "
+        '`Capability.custom("hook_tracer_edit_other_posts")`.',
+        (SITE, 'Capability.custom("edit_other_posts")', "EditOthersPosts"),
+    ),
+    "a capability of the plugin's own, one letter from WordPress's": (
+        (SITE, "capability: EditOthersPosts", 'capability: Capability.custom("edit_hosts")'),
+        SITE, 21, 'Capability.custom("edit_hosts")',
+        "WPHX7242: `Capability.custom` names `edit_hosts`, which is one letter or swap away from WordPress's `edit_posts`. Fix: If you "
+        "mean WordPress's, write `EditPosts`; if it is a capability of your own, give it a more distinct name, such as "
+        '`Capability.custom("hook_tracer_edit_hosts")`.',
+        (SITE, 'custom("edit_hosts")', 'custom("hook_tracer_edit_hosts")'),
+    ),
+    # edit_notes is two letters from edit_posts, so it passes as the plugin's own.
+    "a capability of an action one letter from WordPress's": (
+        (SITE, "ManageOptions", 'Capability.custom("edit_costs")'),
+        SITE, 23, 'Capability.custom("edit_costs")',
+        "WPHX7242: `Capability.custom` names `edit_costs`, which is one letter or swap away from WordPress's `edit_posts`. Fix: If you "
+        "mean WordPress's, write `EditPosts`; if it is a capability of your own, give it a more distinct name, such as "
+        '`Capability.custom("hook_tracer_edit_costs")`.',
+        (SITE, "edit_costs", "edit_notes"),
+    ),
+    "a user level as the capability of an action": (
+        (SITE, "ManageOptions", 'Capability.custom("level_10")'),
+        SITE, 23, 'Capability.custom("level_10")',
+        "WPHX7241: `Capability.custom` names `level_10`, which is a user level, which WordPress 3.0 replaced with "
+        "capabilities. Fix: Write `ManageOptions`.",
+        (SITE, 'Capability.custom("level_10")', "ManageOptions"),
+    ),
     "an unknown option": (
         (SITE, LOAD, "laod: Tasks.open,"),
         SITE, 22, "Tasks.open",

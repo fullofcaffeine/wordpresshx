@@ -57,7 +57,8 @@ typedef PostRow = {
 	with the rules of the generated sanitize callbacks: a `String` field
 	takes a string; an `Int` field an int, or its canonical decimal text,
 	from -2147483648 to 2147483647; a `Bool` field `true`, `'1'` or `1`, and
-	`false`, `''`, `'0'` or `0`. Every other value, and none, reads as the
+	`false`, `''`, `'0'` or `0`; a closed set exactly the word of one of its
+	constants (`TypedReads.choice`). Every other value, and none, reads as the
 	field's default.
  */
 @:allow(wordpresshx.api._internal.TypedReads)
@@ -195,7 +196,7 @@ final class PhpTypedReads {
 			// Not `name`, with which WP_Query looks for one page of the site.
 			args["post_name__in"] = Native.listArg(items([Native.textArg(slug)]));
 		} else {
-			args["meta_query"] = Native.listArg(items([Native.mapArg(stores(meta.key, values))]));
+			args["meta_query"] = Native.listArg(items([Native.mapArg(stores(meta.key, values, "IN"))]));
 		}
 		final posts = PhpPosts.field(Native.queryFields(new WpQuery(args)), "posts");
 		if (posts != null && Native.is_array(posts)) {
@@ -370,7 +371,8 @@ final class PhpTypedReads {
 		}
 		final meta = query.meta;
 		if (meta != null) {
-			final values = stores(meta.key, meta.values);
+			final others = meta.others;
+			final values = others == null ? stores(meta.key, meta.values, "IN") : stores(meta.key, others, "NOT IN");
 			if (meta.orMissing) {
 				final missing = new NativeAssocArray<QueryArg>();
 				missing["key"] = Native.textArg(meta.key);
@@ -392,14 +394,14 @@ final class PhpTypedReads {
 		return args;
 	}
 
-	/* The clause of a `meta_query` for the posts that store one of `values` under `key`. */
-	static inline function stores(key:String, values:Array<String>):NativeAssocArray<QueryArg> {
+	/* The clause of a `meta_query` for the posts that store one of `values` under `key`, or with `NOT IN` none of them. */
+	static inline function stores(key:String, values:Array<String>, compare:String):NativeAssocArray<QueryArg> {
 		final clause = new NativeAssocArray<QueryArg>();
 		clause["key"] = Native.textArg(key);
 		clause["value"] = Native.listArg(items([for (value in values) Native.textArg(value)]));
 		// IN keeps each value as it is: WordPress trims a value compared with `=`. BINARY compares
 		// bytes, as Haxe compares strings, not in the collation's case-insensitive order.
-		clause["compare"] = Native.textArg("IN");
+		clause["compare"] = Native.textArg(compare);
 		clause["type"] = Native.textArg("BINARY");
 		return clause;
 	}

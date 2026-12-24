@@ -32,6 +32,9 @@ class PluginEmission {
 	/** Whether the files include a plugin's private Haxe runtime (ADR-018); a theme has none. */
 	public final hasPrivateRuntime:Bool;
 
+	/** The capabilities besides WordPress's own that the generated PHP checks (`PluginPlanTools.customCapabilities`); a theme has none. */
+	public final customCapabilities:Array<String>;
+
 	public final files:Array<PluginEmittedFile>;
 
 	/** The files of the npm package `<slug>-client`, published beside the ZIP and never in it; empty for a plugin without REST routes and for a theme. */
@@ -42,13 +45,14 @@ class PluginEmission {
 	public final resultBytes:Buffer;
 	public final resultSha256:String;
 
-	public function new(kind:DeployableKind, slug:String, profile:String, sourcePath:String, hasPrivateRuntime:Bool, files:Array<PluginEmittedFile>,
-			client:Array<PluginRestClientFile>, planBytes:Buffer, resultBytes:Buffer) {
+	public function new(kind:DeployableKind, slug:String, profile:String, sourcePath:String, hasPrivateRuntime:Bool, customCapabilities:Array<String>,
+			files:Array<PluginEmittedFile>, client:Array<PluginRestClientFile>, planBytes:Buffer, resultBytes:Buffer) {
 		this.kind = kind;
 		this.slug = slug;
 		this.profile = profile;
 		this.sourcePath = sourcePath;
 		this.hasPrivateRuntime = hasPrivateRuntime;
+		this.customCapabilities = customCapabilities;
 		this.files = files.copy();
 		this.files.sort((left, right) -> compareText(left.relativePath, right.relativePath));
 		this.client = client.copy();
@@ -60,8 +64,8 @@ class PluginEmission {
 
 	/** A plugin's emission. */
 	public static function ofPlugin(plan:PluginPlan, files:Array<PluginEmittedFile>, planBytes:Buffer, resultBytes:Buffer):PluginEmission {
-		return new PluginEmission(Plugin, plan.slug, plan.profile, plan.location.path, plan.hasPrivateRuntime(), files, PluginRestClient.files(plan),
-			planBytes, resultBytes);
+		return new PluginEmission(Plugin, plan.slug, plan.profile, plan.location.path, plan.hasPrivateRuntime(), plan.customCapabilities(), files,
+			PluginRestClient.files(plan), planBytes, resultBytes);
 	}
 
 	static function compareText(left:String, right:String):Int {

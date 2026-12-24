@@ -57,12 +57,15 @@ typedef ReadQuery = {
 /**
 	A post meta filter: the posts that store one of `values` under `key`,
 	and with `orMissing` also those that store nothing under it, which read
-	as the field's default.
+	as the field's default. A closed set reads every other word as its default
+	too, so the filter by it gives `others`, the set's other words, and matches
+	the posts that store none of them.
 **/
 typedef MetaMatch = {
 	final key:String;
 	final values:Array<String>;
 	final orMissing:Bool;
+	final others:Null<Array<String>>;
 }
 
 /**
@@ -281,18 +284,39 @@ final class TypedReads {
 		#end
 	}
 
+	/* The constant of a closed set whose word the post stores exactly, or `fallback`, one of `constants` too. */
+	static function choice<T>(postId:Int, key:String, constants:Array<T>, fallback:T):T {
+		final stored = text(postId, key, Std.string(fallback));
+		for (constant in constants) {
+			if (Std.string(constant) == stored) {
+				return constant;
+			}
+		}
+		return fallback;
+	}
+
 	/*
 		The filter for a `String` field equal to `value`: the stored text
 		itself. A post with no stored value reads as `fallback`, so it matches
 		when `value` is `fallback`. Null for no filter.
 	 */
 	public static function textMatch(key:String, value:Null<String>, fallback:String):Null<MetaMatch> {
-		return value == null ? null : {key: key, values: [value], orMissing: value == fallback};
+		return value == null ? null : {
+			key: key,
+			values: [value],
+			orMissing: value == fallback,
+			others: null
+		};
 	}
 
 	/* The filter for an `Int` field equal to `value`: its canonical decimal text, as the generated sanitize callback stores it. */
 	public static function numberMatch(key:String, value:Null<Int>, fallback:Int):Null<MetaMatch> {
-		return value == null ? null : {key: key, values: [Std.string(value)], orMissing: value == fallback};
+		return value == null ? null : {
+			key: key,
+			values: [Std.string(value)],
+			orMissing: value == fallback,
+			others: null
+		};
 	}
 
 	/*
@@ -301,7 +325,30 @@ final class TypedReads {
 		and `""`, which WordPress stores for false without it.
 	 */
 	public static function flagMatch(key:String, value:Null<Bool>, fallback:Bool):Null<MetaMatch> {
-		return value == null ? null : {key: key, values: value ? ["1"] : ["0", ""], orMissing: value == fallback};
+		return value == null ? null : {
+			key: key,
+			values: value ? ["1"] : ["0", ""],
+			orMissing: value == fallback,
+			others: null
+		};
+	}
+
+	/*
+		The filter for a closed set equal to `value`: its word. Every post whose value is none of the other `constants` reads as
+		`fallback`, so the filter by it matches them all. With one constant every post does, so there is no filter.
+	 */
+	public static function choiceMatch<T>(key:String, value:Null<T>, constants:Array<T>, fallback:T):Null<MetaMatch> {
+		if (value == null || constants.length == 1) {
+			return null;
+		}
+		final word = Std.string(value);
+		final isFallback = word == Std.string(fallback);
+		return {
+			key: key,
+			values: [word],
+			orMissing: isFallback,
+			others: isFallback ? [for (constant in constants) Std.string(constant)].filter(other -> other != word) : null
+		};
 	}
 
 	/*

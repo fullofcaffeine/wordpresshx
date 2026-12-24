@@ -4,7 +4,7 @@ import haxe.Exception;
 import wordpresshx.plan.PluginPlan;
 
 /**
-	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v28`, defined once
+	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v29`, defined once
 	for both directions. The `WordPress.plugin` macro writes a plan with
 	`write` (in the Haxe macro interpreter), and `wphx` reads it back with
 	`read` (in Node).
@@ -23,7 +23,7 @@ import wordpresshx.plan.PluginPlan;
 	`r.field(...)` line to its record here.
 **/
 class PluginPlanCodec {
-	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v28";
+	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v29";
 
 	/** The plan as one line of JSON, without the final line feed. */
 	public static function write(plan:PluginPlan):String {
@@ -117,16 +117,22 @@ class PluginPlanCodec {
 		`boolean:true`, `integer:-2`, or `string:` followed by the default's
 		characters as two hexadecimal digits each (a default is printable
 		ASCII, which `WordPress.plugin` checks), so that it holds no space.
+		A closed set is `choice:` with its default and then each of its words.
 	**/
 	public static function metaKind(kind:PluginMetaKind):String {
 		return switch kind {
-			case StringMeta(text): "string:" + [
-					for (index in 0...text.length)
-						StringTools.hex(StringTools.fastCodeAt(text, index), 2)
-				].join("");
+			case StringMeta(text): "string:" + hex(text);
+			case ChoiceMeta(text, words): ["choice", hex(text)].concat([for (word in words) hex(word)]).join(":");
 			case BoolMeta(value): "boolean:" + (value ? "true" : "false");
 			case IntMeta(value): "integer:" + value;
 		};
+	}
+
+	static function hex(text:String):String {
+		return [
+			for (index in 0...text.length)
+				StringTools.hex(StringTools.fastCodeAt(text, index), 2)
+		].join("");
 	}
 
 	/** The post types and taxonomies of `contentText`, or null when the text is not what it writes. */
@@ -507,18 +513,33 @@ class PluginPlanCodec {
 		return r.field("default", PlanCodec.integer, value -> value);
 	});
 
+	static final CHOICE_META:PlanRecord<{word:String, words:Array<String>}> = PlanRecord.sorted("plugin post meta kind",
+		(r:PlanFields<{word:String, words:Array<String>}>) -> {
+			r.constant("type", "string", META_KIND);
+			return {
+				word: r.field("default", PlanCodec.text, value -> value.word),
+				words: r.field("enum", PlanCodec.list(PlanCodec.text), value -> value.words)
+			};
+		});
+
 	/**
 		A post meta value's type, as `register_post_meta` names it, and its
 		default: `{"default": "", "type": "string"}`, `{"default": false,
-		"type": "boolean"}` or `{"default": 0, "type": "integer"}`.
+		"type": "boolean"}` or `{"default": 0, "type": "integer"}`; a closed
+		set of words also has them, as its REST schema does:
+		`{"default": "a", "enum": ["a", "b"], "type": "string"}`.
 	**/
 	static final META_KIND_CODEC:PlanCodec<PluginMetaKind> = new PlanCodec((kind:PluginMetaKind) -> switch kind {
 		case StringMeta(value): STRING_META.codec.write(value);
 		case BoolMeta(value): BOOL_META.codec.write(value);
 		case IntMeta(value): INT_META.codec.write(value);
+		case ChoiceMeta(word, words): CHOICE_META.codec.write({word: word, words: words});
 	}, (json:PlanJson, field:String) -> switch json {
 		case PlanObject(fields):
 			switch Lambda.find(fields, candidate -> candidate.name == "type") {
+				case {value: PlanString("string")} if (Lambda.exists(fields, candidate -> candidate.name == "enum")):
+					final choice = CHOICE_META.codec.read(json, field);
+					ChoiceMeta(choice.word, choice.words);
 				case {value: PlanString("string")}: StringMeta(STRING_META.codec.read(json, field));
 				case {value: PlanString("boolean")}: BoolMeta(BOOL_META.codec.read(json, field));
 				case {value: PlanString("integer")}: IntMeta(INT_META.codec.read(json, field));
