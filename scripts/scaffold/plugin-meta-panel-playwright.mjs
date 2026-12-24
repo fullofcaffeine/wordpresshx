@@ -75,7 +75,7 @@ async function session(login) {
   await page.goto(`${baseUrl}/wp-login.php`, { waitUntil: "domcontentloaded" });
   await page.locator("#user_login").fill(login);
   await page.locator("#user_pass").fill(PASSWORD);
-  await Promise.all([page.waitForURL(/\/wp-admin\//, { timeout: 120_000 }), page.locator("#wp-submit").click()]);
+  await Promise.all([page.waitForURL(/\/wp-admin\//, { waitUntil: "commit", timeout: 120_000 }), page.locator("#wp-submit").click()]);
   return page;
 }
 

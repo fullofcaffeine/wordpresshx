@@ -26,7 +26,7 @@ page.on("pageerror", (error) => pageErrors.push(error.message));
 await page.goto(`${baseUrl}/wp-login.php`, { waitUntil: "domcontentloaded" });
 await page.locator("#user_login").fill("wordpresshx_admin");
 await page.locator("#user_pass").fill("wordpresshx-test-only");
-await Promise.all([page.waitForURL(/\/wp-admin\//, { timeout: 120_000 }), page.locator("#wp-submit").click()]);
+await Promise.all([page.waitForURL(/\/wp-admin\//, { waitUntil: "commit", timeout: 120_000 }), page.locator("#wp-submit").click()]);
 
 /** Opens a new post and inserts the block with the keyboard; gives the editor canvas's frame. */
 async function insert(title, search, name) {
