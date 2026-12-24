@@ -91,3 +91,37 @@ bd dep cycles
 Later beads add strict Haxe, PHP floor/runtime/static analysis, strict TypeScript, real WordPress, editor/browser, security, accessibility, determinism, and packaging gates. A snapshot or mock is not a substitute for a required native-runtime check.
 
 Before ending a work session, follow the session-completion steps in [AGENTS.md](AGENTS.md): file Beads for remaining work, run the quality gates, update issue status, push the branch and open its pull request, merge it once CI passes, publish Beads state with `bash scripts/beads/push-safe.sh`, clean up, check that `main` contains the merged work, and hand off.
+
+## Plans and checks
+
+The current plan lives in the repository's Beads database. The project goal is the epic `wordpresshx-khj`; M1 is `wordpresshx-sdk-plan.5`:
+
+```bash
+bd ready
+bd show wordpresshx-khj
+```
+
+The original product requirements, with the exact-profile MVP, feasibility gates, risk register and evidence contract, are in [docs/product/wordpress-hx-sdk-product-requirements.md](docs/product/wordpress-hx-sdk-product-requirements.md).
+
+[`.github/workflows/repository.yml`](.github/workflows/repository.yml) decides what CI runs. The main checks, from the repository root:
+
+```bash
+bash scripts/examples/test-first-vertical.sh             # M1: Recipe Cards in WordPress 7.0 and the block editor
+bash scripts/examples/test-quick-start.sh                # the README quick start, through wphx dev
+bash scripts/scaffold/test-production.sh                 # wphx new/build/check/dev: hooks, routes, blocks, settings, markup
+bash compiler/reflaxe.php/scripts/test-semantic-matrix.sh  # Haxe-to-PHP semantics: Haxe interpreter versus generated PHP
+bash scripts/check-repository.sh                         # repository checks that the pre-commit hook also runs
+```
+
+[docs/testing-strategy.md](docs/testing-strategy.md) describes the test layers.
+
+## Local safety hooks
+
+Install and verify the tracked hooks in every clone or worktree:
+
+```bash
+bash scripts/hooks/install.sh
+bash scripts/hooks/test.sh
+```
+
+They pin Haxe Formatter 1.18.0 and Gitleaks 8.30.0, format staged Haxe, reject machine-local paths, scan staged changes, and scan complete reachable history before push. Synchronize Beads through `bash scripts/beads/push-safe.sh` so decoded issue state and history are scanned before the separate Dolt ref is published.

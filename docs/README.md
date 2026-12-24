@@ -2,7 +2,12 @@
 
 The repository is still establishing its durable documentation structure.
 
+- [Quick start, with every step and version](quick-start.md)
+- [What works today and what does not yet, each with its check](what-works.md)
+- [Write a classic theme](themes.md)
+- [Direction and architecture](architecture/overview.md)
 - [Why WordPressHx: the case against hand-written PHP plus JavaScript, with evidence and tradeoffs](why-wordpresshx.md)
+- [Research: what the Haxe layer makes possible, for agents, React, shared code and Next.js (2026-12-23)](research/use-cases.md)
 - [Research: a TypeScript edition via genes-ts, and a Haxe port of WordPress (2026-12-03, research only)](research/typescript-edition-and-wordpress-port.md)
 - [Product authority](product/README.md)
 - [ADR process and template](adr/README.md)

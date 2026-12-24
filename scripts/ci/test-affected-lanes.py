@@ -122,11 +122,12 @@ for path in (
 
 # Markdown that is not documentation. The error-code table in
 # packages/cli/README.md is checked by test-project-api.py, in the scaffold
-# lane, and the theme commands of the root README run in the scaffold-theme lane. A README inside a test fixture, a compiler package or the HXX package
+# lane, and the commands of docs/themes.md run in the scaffold-theme lane. A README inside a test fixture, a compiler package or the HXX package
 # is test or package data, so it runs every lane.
 expect("packages/cli/README.md", lanes("packages/cli/README.md"), {"scaffold"})
-# The root README's "Write a classic theme" commands run as written in test-theme.py, in haxe (scaffold-theme).
-expect("root README", lanes("README.md"), {"scaffold-theme"})
+# The commands of docs/themes.md run as written in test-theme.py, in haxe (scaffold-theme).
+expect("theme page", lanes("docs/themes.md"), {"scaffold-theme"})
+expect("root README", lanes("README.md"), set())
 expect("fixture README", lanes("packages/gutenberg/test/block-metadata-fixture/README.md"), EVERYTHING)
 expect("compiler README", lanes("compiler/reflaxe.php/README.md"), EVERYTHING)
 expect("hxx README", lanes("packages/hxx/README.md"), EVERYTHING)
