@@ -1,0 +1,12 @@
+package server_hxx;
+
+import wordpress.hx.hxx.ServerMarkup;
+
+class Main {
+	public static function main():Void {}
+
+	public static function render(input:String):ServerMarkup {
+		final own:own.ServerMarkup = input;
+		return own;
+	}
+}

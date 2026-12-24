@@ -8,6 +8,21 @@ has been authorized.
 
 ## Unreleased
 
+- A cast can no longer change the type of a value silently. A cast in a
+  record class's literal, such as `{link: cast text}` where `link` is an
+  abstract that only a library's macro makes, compiled as if the cast were one
+  that Haxe added. So did a cast as a parameter's default, and an inlined
+  function whose parameter takes two types, such as
+  `EitherType<String, CheckedLink>` or `Array<Dynamic>`, and an `untyped`
+  default of a record class's field. A field, a method or a list element that an
+  inlined function reads from another record, object or list than the one it was
+  written for compiled, too, and so did a value
+  that reached another type through an abstract that converts to or from `Dynamic`.
+  Each is now an error at the value. A macro that gives an expression the type
+  of its library's abstract must now use the metadata `:phpGivenType` for it
+  (see the README), not parentheses. Haxe drops the type of parentheses in an
+  inlined function, so an inline function that returns such a value now works,
+  too.
 - Added the everyday functions of Haxe's standard library: `names[index]`,
   `contains`, `indexOf`, `concat`, `slice`, `map`, `filter`, `reverse` and `sort`
   of lists, and `haxe.ds.ArraySort.sort`; `toUpperCase`, `toLowerCase`, `charAt`,
