@@ -178,11 +178,7 @@ final class Notices {
 			result: result,
 			id: 0,
 			status: "",
-			date: PostDate.none(),
-			authorId: 0,
-			parentId: 0,
-			menuOrder: 0,
-			modified: PostDate.none()
+			date: PostDate.none()
 		};
 	}
 }
