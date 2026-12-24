@@ -284,8 +284,9 @@ that status 6 (`WPHX2001`) means the Haxe compiler, or PHP, could not start. Not
 `wphx check` still exits with 6 for a Haxe typing error.
 
 - `WPHX2003`: a test failed; no class has a test; a test ended the process,
-  for example with `Sys.exit`, so the run stopped before its last line; the
-  tests ran longer than 300 s; or they printed more than 64 MiB.
+  for example with `Sys.exit`, so the run stopped before its last line; a
+  compile or a run of the tests took longer than 300 s, which each step has
+  for itself; or the tests printed more than 64 MiB.
 - `WPHX2002`: Haxe reported an error: a compile error, or an exception outside
   a test, such as in a static initializer. The message is Haxe's, and the
   diagnostic points at its first error's file, line and column (see
@@ -346,6 +347,12 @@ JavaScript does not have, is a compile error there. Put it between `#if !js`
 and `#end`; a test that is not there on a target is not a difference. `tr` and
 `trn` give the English text on each target. No target has WordPress: a test
 that calls `Posts` or `SiteInfo` fails on each.
+
+Tests are synchronous: the result of a test is known when its function
+returns. A check inside a promise or a timer that runs later is not part of
+the test. On Node, a promise that is already rejected when the last test
+returns, and that nothing handles, fails the run (`WPHX2003`) with its reason, without naming
+the test; an error in a timer is not seen.
 
 It is not the default because it takes longer and needs PHP. On a busy laptop,
 Recipe Cards' tests took about 2.3 s on the interpreter alone and 7.6 s on all
