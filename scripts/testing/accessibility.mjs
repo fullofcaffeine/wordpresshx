@@ -94,34 +94,12 @@ export async function failsWhileBroken(locator, attribute, value, message, check
 
 const FOCUSABLE = "a[href], button, input, select, textarea, [tabindex]";
 
-/** Keeps how each element and the parts around it look without the focus, for `hiddenFocus`. */
-function rememberLooks(selector) {
-  // The parts of the look that WordPress and browsers use to show the focus.
-  window.wphxLook ??= (part) => {
-    const style = getComputedStyle(part);
-    const outline = style.outlineStyle === "none" || style.outlineWidth === "0px" ? "none" : style.outline;
-    return [outline, style.boxShadow, style.borderColor, style.backgroundColor, style.textDecorationLine].join();
-  };
-  window.wphxLooks ??= new WeakMap();
-  const active = document.activeElement;
-  const around = (element) => [element.parentElement, element.previousElementSibling, element.nextElementSibling];
-  for (const element of document.querySelectorAll(selector)) {
-    if (element === active) continue;
-    // A component may draw the focus on a neighbour or the parent, as ToggleControl does. A part that has or shows
-    // the focus of the active element now changes when that loses it, which says nothing about `element`.
-    const calm = around(element).filter(
-      (part) => part !== null && (active === document.body || !(part.contains(active) || around(active).includes(part)))
-    );
-    window.wphxLooks.set(element, new Map([element, ...calm].map((part) => [part, window.wphxLook(part)])));
-  }
-}
-
 /**
- * Why a person cannot see that the element has the focus, or null. Waits up to two seconds: a CSS transition may still
- * have to start, and during the view transition between two pages of wp-admin nothing is found at any point. A control
- * that is clipped away and leaves its focus to its label is refused too, although a person can see that focus.
+ * Why no part of the element can be seen where it is, or null. Waits up to two seconds, because during the view
+ * transition between two pages of wp-admin nothing is found at any point. A control that is clipped away and leaves its
+ * focus to its label is refused too, although a person can see that focus.
  */
-async function hiddenFocus(element) {
+async function outOfView(element) {
   const reason = () => {
     // The first line of a link that wraps.
     const box = element.getClientRects()[0] ?? element.getBoundingClientRect();
@@ -129,37 +107,62 @@ async function hiddenFocus(element) {
     const y = box.top + box.height / 2;
     if (box.width === 0 || box.height === 0 || x < 0 || y < 0 || x > innerWidth || y > innerHeight) return "it is outside the window";
     const top = document.elementFromPoint(x, y);
-    if (!element.contains(top)) return `it is behind ${top?.outerHTML.slice(0, 80)}`;
-    const before = window.wphxLooks.get(element);
-    if (before === undefined) return "its look without the focus is unknown";
-    const changed = ([part, look]) =>
-      part.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && window.wphxLook(part) !== look;
-    return [...before].some(changed) ? null : "it looks the same as without the focus";
+    return element.contains(top) ? null : `it is behind ${top?.outerHTML.slice(0, 80)}`;
   };
   for (let wait = 0; wait < 40 && reason() !== null; wait += 1) await new Promise((done) => setTimeout(done, 50));
   return reason();
 }
 
+// How far around a control its focus may show, in CSS pixels. The widest ring of WordPress's own controls ends 4 pixels
+// outside the control.
+const MARGIN = 8;
+// The text cursor (which Playwright hides) and the selected text are in a field, not around it: an empty field shows no
+// selection, and the cursor blinks. Neither counts as a visible focus.
+const NO_SELECTION = "::selection { background: transparent !important; color: inherit !important; }";
+
+/**
+ * Whether a person can see that the element has the focus: two pictures of its box and the MARGIN around it, one with
+ * the focus and one without, must differ. How the page draws the focus, and on which element, does not matter. A third
+ * picture, with the focus again, must be the same as the first; otherwise something else changed the page meanwhile.
+ * Playwright ends the CSS transitions and stops the animations for each picture. A page that is still settling gets two
+ * seconds.
+ */
+async function showsFocus(page, element) {
+  const end = Date.now() + 2_000;
+  do {
+    const box = await element.boundingBox();
+    const clip = { x: box.x - MARGIN, y: box.y - MARGIN, width: box.width + 2 * MARGIN, height: box.height + 2 * MARGIN };
+    const picture = () => page.screenshot({ clip, animations: "disabled", caret: "hide", style: NO_SELECTION });
+    const focused = await picture();
+    await element.evaluate((target) => target.blur());
+    const plain = await picture();
+    await element.evaluate((target) => target.focus({ preventScroll: true }));
+    if (!plain.equals(focused) && focused.equals(await picture())) return true;
+  } while (Date.now() < end);
+  return false;
+}
+
 /**
  * The element with the focus must have the role and name `expected`, such as `button "Save"`, as Playwright computes
- * them, and must look different from the same element without the focus.
+ * them, and a person must see that it has the focus.
  */
-async function focusIsOn(frame, expected) {
+async function focusIsOn(page, frame, expected) {
   const focused = frame.locator(":focus");
   let found = (await focused.count()) === 1 ? (await focused.ariaSnapshot()).split("\n")[0].replace(/^- /, "") : "nothing";
   // The snapshot is YAML, which quotes a name with a special character.
   const quoted = /^'((?:[^']|'')*)'/.exec(found);
   if (quoted !== null) found = quoted[1].replaceAll("''", "'");
   assert.ok(found === expected || found.startsWith(`${expected}:`) || found.startsWith(`${expected} [`), `the focus is on ${found}, not on ${expected}`);
-  assert.equal(await focused.evaluate(hiddenFocus), null, `nobody can see that ${expected} has the focus`);
+  const element = await focused.elementHandle();
+  const hidden = (await element.evaluate(outOfView)) ?? ((await showsFocus(page, element)) ? null : "it looks the same as without the focus");
+  assert.equal(hidden, null, `nobody can see that ${expected} has the focus`);
 }
 
 /** Presses Tab (or `key`) once for each expected stop, and checks that stop. */
 export async function tabThrough(page, expected, { frame = page, key = "Tab" } = {}) {
   for (const stop of expected) {
-    await frame.evaluate(rememberLooks, FOCUSABLE);
     await page.keyboard.press(key);
-    await focusIsOn(frame, stop);
+    await focusIsOn(page, frame, stop);
   }
 }
 
