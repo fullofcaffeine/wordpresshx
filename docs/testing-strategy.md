@@ -330,7 +330,7 @@ A pull request skips the jobs and lanes that its changed files cannot affect,
 and each push to `main` still runs every one of them. [Which jobs a pull
 request runs](#which-jobs-a-pull-request-runs) states the rule and its cost.
 
-The `haxe` job in `repository.yml` runs eighteen lanes in parallel, each with
+The `haxe` job in `repository.yml` runs nineteen lanes in parallel, each with
 a 15-minute timeout; on a slow runner each should still finish in about 11
 minutes. Each check runs once, in one lane. Eleven lanes share
 `scripts/scaffold/test-production.sh`, which takes lane names (`checks`,
@@ -370,11 +370,14 @@ repeats the shared setup (tools, downloads and one `wphx` build, about one
 minute). When one of these jobs nears its timeout, pair the lanes again from
 the printed times before raising the timeout. `haxe (examples)` builds the
 example plugins with `wphx` and checks them in WordPress. `haxe (editor-dev)`,
-`haxe (dev-warm)`, `haxe (dev-saves)`, `haxe (dev-bundle)` and `haxe (dev-php)`
-build `wphx` once each and run the checks of `wphx dev` that need no Docker.
-`haxe (dev-bundle)` runs only `test-dev-bundle-reuse.py`, which takes about
-eight minutes: with the other checks of saves, `haxe (dev-saves)` took 13.6 of
-its 15 minutes (wordpresshx-4uh.21). `haxe (gutenberg)`
+`haxe (dev-warm)`, `haxe (dev-saves)`, `haxe (dev-bundle-1)`,
+`haxe (dev-bundle-2)` and `haxe (dev-php)` build `wphx` once each and run the checks of `wphx dev` that need no Docker.
+`haxe (dev-bundle-1)` and `haxe (dev-bundle-2)` each run one part of
+`test-dev-bundle-reuse.py`, about four minutes. In one session the check took up
+to nine minutes, its step's limit, and once ran into it on a slow runner
+(wordpresshx-khj.1.157). `haxe (dev-warm)` runs the two parts of
+`test-warm-server.py` one after the other, each with a step limit of its own.
+Without `--part`, either script runs both parts. `haxe (gutenberg)`
 runs the HXX, browser profile and React checks. The `block.json`, static block
 and i18n scripts of `packages/gutenberg` run once, in the `wordpress-runtime`
 job: their compile checks first, then WordPress 7.0. `--skip-wordpress` leaves
@@ -436,7 +439,7 @@ The rules, in the order the script applies them:
 | --- | --- |
 | `compiler/`, `packages/cli/src`, `packages/cli/project-api`, `packages/cli/profiles`, `packages/hxx`, `packages/gutenberg/src`, `.github/`, `scripts/ci`, any `.haxerc`, `haxe_libraries`, `package.json` or lock file | every job and lane |
 | `packages/cli/README.md`, whose table of error codes `test-project-api.py` checks | `haxe (scaffold)` |
-| one lane's own test scripts and fixtures | that lane, and every other lane that runs or imports them: `scripts/scaffold/test-theme.py` runs `haxe (scaffold-theme)`; `packages/cli/scripts/test-project-api.py` runs `haxe (scaffold)` and `haxe (project-api)`, which run its two parts; `scripts/examples/test-quick-start.sh` runs `haxe (cli)` and `node-range`; `packages/cli/scripts/test-dev-doctor.py` runs `haxe (dev-saves)` and `node-range` |
+| one lane's own test scripts and fixtures | that lane, and every other lane that runs or imports them: `scripts/scaffold/test-theme.py` runs `haxe (scaffold-theme)`; `packages/cli/scripts/test-project-api.py` runs `haxe (scaffold)` and `haxe (project-api)`, which run its two parts; `scripts/examples/test-quick-start.sh` runs `haxe (cli)` and `node-range`; `packages/cli/scripts/test-dev-doctor.py` runs `haxe (dev-saves)` and `node-range`; `packages/cli/scripts/test-dev-bundle-reuse.py` runs `haxe (dev-bundle-1)` and `haxe (dev-bundle-2)` |
 | scripts that only the three jobs above run, such as `scripts/security` and `scripts/hooks` | nothing more |
 | `benchmarks/`, but for its Markdown, `count-density.py`, the one-file twin and the twin's full WordPress check, which run nothing more | `plugin-costs` |
 | `fixtures/`, `examples/<project>/`, `profiles/`, `generated/`, `LICENSES/`, `manifests/`, `schemas/`, `tooling/` and the test folders of `packages/`, where no earlier rule names them | every job and lane; Markdown there is test data too |
