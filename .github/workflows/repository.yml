@@ -470,10 +470,12 @@ jobs:
       - name: Test plugin REST, settings and admin page lanes
         if: matrix.lane == 'plugins-rest-settings'
         run: bash scripts/scaffold/test-production.sh rest settings admin
-      # The block lane takes five to seven minutes on its own.
-      - name: Test the plugin block lane
+      # The block lane takes five to seven minutes on its own. The AGENTS.md
+      # check after it, one to two minutes, is in this job because it is the
+      # shortest one that runs test-production.sh.
+      - name: Test the plugin block lane and the AGENTS.md of new projects
         if: matrix.lane == 'plugins-blocks'
-        run: bash scripts/scaffold/test-production.sh blocks
+        run: bash scripts/scaffold/test-production.sh blocks agents
       # The compiler lane has room for the markup lane only: with the post type
       # lane it once ran into its timeout on a slow runner. That one runs in
       # the gutenberg lane, whose own steps take about four minutes.
@@ -503,7 +505,7 @@ jobs:
       # A classic theme written in Haxe (wordpresshx-sdk-083): built, installed from its ZIP and read in
       # WordPress 7.0 and Chromium. The screenshots are for a reviewer to
       # look at; no step compares them. The theme lane also checks a hand-written
-      # single.php (Templates.external) and runs the root README's theme commands.
+      # single.php (Templates.external) and runs the theme commands of docs/themes.md.
       - name: Test the Haxe theme lane
         if: matrix.lane == 'scaffold-theme'
         timeout-minutes: 13
