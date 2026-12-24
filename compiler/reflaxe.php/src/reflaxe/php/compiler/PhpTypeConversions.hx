@@ -372,7 +372,7 @@ class PhpTypeConversions {
 		return switch [from, to] {
 			// A class given as another one, such as its superclass or an interface,
 			// does not get its type parameters compared. That is safe only while
-			// the lowering refuses inheritance (wordpresshx-khj.1.136).
+			// the lowering refuses inheritance.
 			case [TInst(_.get() => left, given), TInst(_.get() => right, wanted)] if (isSame(left, right) && given.length == wanted.length):
 				allFit(given, wanted, depth);
 			case [TFun(given, gives), TFun(wanted, wants)]: allFit([for (parameter in wanted) parameter.t], [for (parameter in given) parameter.t],
