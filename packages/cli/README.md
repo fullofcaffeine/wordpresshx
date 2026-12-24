@@ -6574,7 +6574,17 @@ the forms that WordPress stores and copies count too (`'1'`, `''`, `'0'`,
 `Int`, its canonical decimal text (`'42'`, not `'042'`) within Haxe's range
 counts too, as for a hook argument, and the Haxe method's result must be
 within that range as well (stock Haxe does not keep an `Int` within 32 bits
-on PHP). WordPress does not pass the post to a sanitize callback, so the
+on PHP). So the method only ever gets a value of its own type:
+
+| Field | WordPress passes | The Haxe method gets |
+| --- | --- | --- |
+| `String` | text | that text |
+| `Bool` | `true`, `1`, `'1'` | `true` |
+| `Bool` | `false`, `0`, `'0'`, `''` | `false` |
+| `Int` | an int from -2147483648 to 2147483647, or its canonical decimal text | that `Int` |
+| any | anything else, such as `null`, an array, a float, or a `Bool` for an `Int` | nothing; the default is stored |
+
+WordPress does not pass the post to a sanitize callback, so the
 stored value cannot be kept: any other value is stored as the field's
 default, and `_doing_it_wrong()` reports it, once for each call; WordPress
 calls the callback twice when `update_post_meta` adds a key that the post

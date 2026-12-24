@@ -327,13 +327,21 @@ if ($mode === 'direct') {
         'doneTrue' => array('_task_board_done', true),
         'doneStoredOne' => array('_task_board_done', '1'),
         'doneZeroText' => array('_task_board_done', '0'),
+        'doneFalse' => array('_task_board_done', false),
         'doneYes' => array('_task_board_done', 'yes'),
+        'doneNull' => array('_task_board_done', null),
+        'doneArray' => array('_task_board_done', array(true)),
         'estimateInt' => array('_task_board_estimate', 8),
         'estimateText' => array('_task_board_estimate', '13'),
         'estimateNegativeText' => array('_task_board_estimate', '-3'),
+        'estimateUnknown' => array('_task_board_estimate', -1),
+        'estimateUnknownText' => array('_task_board_estimate', '-1'),
         'estimatePadded' => array('_task_board_estimate', '013'),
         'estimateWide' => array('_task_board_estimate', 4294967296),
         'estimateFloat' => array('_task_board_estimate', 2.5),
+        'estimateNull' => array('_task_board_estimate', null),
+        'estimateArray' => array('_task_board_estimate', array(8)),
+        'estimateTrue' => array('_task_board_estimate', true),
     );
     $results = array();
     foreach ($writes as $name => $write) {

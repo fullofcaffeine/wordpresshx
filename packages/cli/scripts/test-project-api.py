@@ -8771,13 +8771,14 @@ namespace Stock\probe {
             return $value;
         }
 
-        // Stock Haxe does not keep an Int within 32 bits on PHP: twice the
-        // value, which can leave Haxe's range, and a float for 5.
-        /** @return mixed */
+        // Stock Haxe does not keep an Int within 32 bits on PHP, and declares
+        // it in a doc comment only: twice the value, which can leave Haxe's
+        // range, a float for 5, and for 6 one that no int can hold.
+        /** @return int */
         public static function scorePoints(int $value)
         {
             self::$calls[] = 'scorePoints(' . $value . ')';
-            return $value === 5 ? 2.5 : $value * 2;
+            return $value === 5 ? 2.5 : ($value === 6 ? 1.0e30 : $value * 2);
         }
     }
 }
@@ -9071,7 +9072,13 @@ namespace {
         'pointsInt' => array('meta_sanitize_probe_task_points', 7),
         'pointsText' => array('meta_sanitize_probe_task_points', '-4'),
         'pointsResultTooLarge' => array('meta_sanitize_probe_task_points', 1073741824),
+        'pointsResultSmallest' => array('meta_sanitize_probe_task_points', -1073741824),
         'pointsResultFloat' => array('meta_sanitize_probe_task_points', 5),
+        'pointsResultHugeFloat' => array('meta_sanitize_probe_task_points', 6),
+        'pointsNull' => array('meta_sanitize_probe_task_points', null),
+        'pointsArray' => array('meta_sanitize_probe_task_points', array(7)),
+        'pointsBool' => array('meta_sanitize_probe_task_points', true),
+        'pointsFloat' => array('meta_sanitize_probe_task_points', 7.0),
         'pointsNotInt' => array('meta_sanitize_probe_task_points', 'many'),
     );
     $sanitized = array();
@@ -9350,7 +9357,13 @@ CONTENT_BEHAVIOR = {
         "pointsInt": sanitized(14, calls=["scorePoints(7)"]),
         "pointsText": sanitized(-8, calls=["scorePoints(-4)"]),
         "pointsResultTooLarge": sanitized(0, 1, ["scorePoints(1073741824)"]),
+        "pointsResultSmallest": sanitized(-2147483648, calls=["scorePoints(-1073741824)"]),
         "pointsResultFloat": sanitized(0, 1, ["scorePoints(5)"]),
+        "pointsResultHugeFloat": sanitized(0, 1, ["scorePoints(6)"]),
+        "pointsNull": sanitized(0, 1),
+        "pointsArray": sanitized(0, 1),
+        "pointsBool": sanitized(0, 1),
+        "pointsFloat": sanitized(0, 1),
         "pointsNotInt": sanitized(0, 1),
     },
     "reentered": {**sanitized(-1, 1), "nested": [-1]},

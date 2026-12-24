@@ -360,7 +360,7 @@ class PrivateBridge {
 	public static function meta_sanitize_probe_task_points($value = null): int {
 		if ( ( \is_int( $value ) || ( \is_string( $value ) && (string) (int) $value === $value ) ) && (int) $value >= -2147483648 && (int) $value <= 2147483647 ) {
 			$sanitized = \Stock\probe\Tasks::scorePoints( (int) $value );
-			if ( \is_int( $sanitized ) && $sanitized >= -2147483648 && $sanitized <= 2147483647 ) {
+			if ( $sanitized >= -2147483648 && $sanitized <= 2147483647 && (int) $sanitized === $sanitized ) {
 				return $sanitized;
 			}
 		}
