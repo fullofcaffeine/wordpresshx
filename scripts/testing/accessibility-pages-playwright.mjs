@@ -31,6 +31,15 @@ const select = (ring) => `<style>
 
 const styled = (css, body) => `<style>#control { outline: 0; border: 1px solid #949494; background: #fff } ${css}</style>${body}`;
 
+// Beside the control, a digit that changes all the time, and an edge that is drawn in two ways, a few steps of color
+// apart, as the browser drew the round edge of a ToggleControl below a button (wordpresshx-khj.1.174).
+const always = (work) => `<script>{ const work = () => { ${work}; requestAnimationFrame(work) }; work() }</script>`;
+const COUNTER = `<output>0</output>${always('const output = document.querySelector("output"); output.value = (Number(output.value) + 1) % 10')}`;
+const EDGE = `<hr style="border: 0; height: 2px; margin: 4px 0; width: 32px">${always(
+  'document.querySelector("hr").style.background = Math.random() < 0.5 ? "rgb(174 186 246)" : "rgb(180 192 247)"'
+)}`;
+const RING = "#control:focus { box-shadow: 0 0 0 2px #2271b1 }";
+
 const SEEN = {
   "the browser's own ring": BUTTON,
   "a ring on the control": styled("#control:focus { box-shadow: 0 0 0 2px #2271b1 }", BUTTON),
@@ -46,6 +55,20 @@ const SEEN = {
   ),
   "another background": styled("#control:focus { background: #dbe9f5 }", BUTTON),
   "a ring that a script draws": styled("", BUTTON.replace(">", ` onfocus="this.style.outline = '2px solid #2271b1'" onblur="this.style.outline = ''">`)),
+  "a ring beside a neighbor that changes all the time": styled(RING, `${BUTTON}${COUNTER}`),
+  "a ring beside an edge that is drawn in two ways": styled(RING, `${BUTTON}${EDGE}`),
+  "a ring on a control that moves for three seconds": styled(
+    RING,
+    `${BUTTON}<script>{
+      const start = performance.now();
+      const move = () => {
+        const time = Math.min(performance.now() - start, 3000);
+        document.querySelector("#control").style.marginLeft = time / 10 + "px";
+        if (time < 3000) requestAnimationFrame(move);
+      };
+      move();
+    }</script>`
+  ),
   "a SelectControl": select("border-color: #3858e9; box-shadow: 0 0 0 0.5px #3858e9"),
 };
 
@@ -57,25 +80,20 @@ const HIDDEN = {
   "a shadow with an alpha of 0": styled("#control:focus { box-shadow: 0 0 0 2px rgb(34 113 177 / 0) }", BUTTON),
   "a ring in the color of the page": styled("body { background: #fff } #control:focus { box-shadow: 0 0 0 2px #fff }", BUTTON),
   "a change elsewhere on the page": styled("p { margin-top: 60px } #control:focus ~ p { background: #2271b1 }", `${BUTTON}<p>Elsewhere</p>`),
-  "a neighbor that changes all the time": styled(
-    "",
-    `${BUTTON}<output>0</output><script>
-      const output = document.querySelector("output");
-      const count = () => { output.value = Number(output.value) + 1; requestAnimationFrame(count) };
-      count();
-    </script>`
-  ),
+  "an edge that is drawn in two ways": styled("", `${BUTTON}${EDGE}`),
   // The ring that "Before" loses, on itself or on its label, is not the focus of the control.
   "only the ring that the control before it loses": styled("#before:focus, #before:focus + label { outline: 2px solid #2271b1 }", BUTTON),
   "a SelectControl without its ring": select(""),
 };
+
+const CHANGING = { "a neighbor that changes all the time": styled("", `${BUTTON}${COUNTER}`) };
 
 const browser = await chromium.launch({ headless: true });
 const wrong = [];
 try {
   const page = await browser.newPage({ viewport: { width: 640, height: 320 } });
   const role = (body) => (body.includes("<select") ? "combobox" : body.includes("<input") ? "textbox" : "button");
-  const check = async (name, body, seen) => {
+  const check = async (name, body, hidden) => {
     const stop = `${role(body)} "Control"`;
     await page.setContent(`<!doctype html><div style="margin-bottom: 4px"><input type="checkbox" id="before"><label for="before">Before</label></div>${body}`);
     await tabThrough(page, ['checkbox "Before"']);
@@ -83,8 +101,8 @@ try {
       () => null,
       (error) => error.message
     );
-    const hidden = message?.startsWith(`nobody can see that ${stop} has the focus`) ?? false;
-    if (seen ? message !== null : !hidden) wrong.push(`${name}: ${message ?? "the check saw a focus"}`);
+    const right = hidden === null ? message === null : message?.startsWith(`nobody can see that ${stop} has the focus: ${hidden}`);
+    if (!right) wrong.push(`${name}: ${message?.slice(0, 200) ?? "the check saw a focus"}`);
     // The check takes the focus away for a moment. It must come back, with the text that Tab selected.
     const [active, selected] = await page.evaluate(() => {
       const element = document.activeElement;
@@ -92,10 +110,12 @@ try {
     });
     if (!active || (selected !== null && selected !== "Some text".length)) wrong.push(`${name}: the check did not put the focus back`);
   };
-  for (const [name, body] of Object.entries(SEEN)) await check(name, body, true);
-  for (const [name, body] of Object.entries(HIDDEN)) await check(name, body, false);
+  for (const [name, body] of Object.entries(SEEN)) await check(name, body, null);
+  for (const [name, body] of Object.entries(HIDDEN)) await check(name, body, "it looks the same as without the focus");
+  for (const [name, body] of Object.entries(CHANGING)) await check(name, body, "the page did not stop changing");
 } finally {
   await browser.close();
 }
 assert.deepEqual(wrong, []);
-console.log(`the focus check is right about ${Object.keys(SEEN).length} pages with a visible focus and ${Object.keys(HIDDEN).length} without`);
+const [seen, unseen] = [SEEN, { ...HIDDEN, ...CHANGING }].map((pages) => Object.keys(pages).length);
+console.log(`the focus check is right about ${seen} pages with a visible focus and ${unseen} without`);
