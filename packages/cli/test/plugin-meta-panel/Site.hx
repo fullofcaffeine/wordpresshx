@@ -8,7 +8,8 @@ import wordpresshx.WordPress;
 	which needs `manage_options`, reviews, whose one value needs it too, and
 	chores, whose effort needs it, each with a panel of the block editor's
 	Document settings for its meta. The chore panel has controls of the
-	plugin's own for two fields and hides one.
+	plugin's own for three fields and hides one. A route plans a chore for a
+	day and lists the chores of that day.
 **/
 final class Site {
 	public static final definition = WordPress.plugin({
@@ -22,8 +23,14 @@ final class Site {
 			Editor.metaPanel(Review, {title: "Review"}),
 			Editor.metaPanel(Chore, {
 				title: "Chore details",
-				controls: {room: ChoreControls.room, effort: ChoreControls.effort, archived: Hidden}
+				controls: {
+					room: ChoreControls.room,
+					effort: ChoreControls.effort,
+					archived: Hidden,
+					backup: ChoreControls.backup
+				}
 			})
-		]
+		],
+		routes: [Rest.post("/chores/{id}", UserCan(EditPosts), Chores.plan)]
 	});
 }

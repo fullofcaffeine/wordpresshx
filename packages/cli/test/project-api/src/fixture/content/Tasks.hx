@@ -21,4 +21,8 @@ final class Tasks {
 	public static function countPostSave():Void {}
 
 	public static function onAnySave(postId:Int):Void {}
+
+	public static function keepState(value:State):State {
+		return value == State.Done ? State.Open : value;
+	}
 }

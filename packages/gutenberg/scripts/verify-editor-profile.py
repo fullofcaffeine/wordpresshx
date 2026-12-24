@@ -147,6 +147,7 @@ def verify_metadata(profile: dict[str, object]) -> None:
         "PluginDocumentSettingPanel",
         "PluginSidebar",
         "PluginSidebarMoreMenuItem",
+        "SelectControl",
         "TextControl",
         "ToggleControl",
     ]
@@ -155,6 +156,7 @@ def verify_metadata(profile: dict[str, object]) -> None:
         "required",
         "required",
         "required",
+        "forbidden",
         "forbidden",
         "forbidden",
     ]
@@ -181,7 +183,7 @@ def verify_metadata(profile: dict[str, object]) -> None:
         item["capabilityId"] for item in profile["admittedCapabilities"]
     ]
     assert capability_ids == sorted(capability_ids)
-    assert len(capability_ids) == len(set(capability_ids)) == 17
+    assert len(capability_ids) == len(set(capability_ids)) == 18
     assert all(
         item["classification"] == "public"
         and item["evidenceStatus"] == "source-verified"
@@ -307,6 +309,9 @@ def verify_sources(profile: dict[str, object]) -> None:
     assert "const PluginDocumentSettingPanel = ( {" in text[
         "packages/editor/src/components/plugin-document-setting-panel/index.js"
     ]
+    assert "export { default as SelectControl } from './select-control';" in text[
+        "packages/components/src/index.ts"
+    ]
     assert "export { default as TextControl } from './text-control';" in text[
         "packages/components/src/index.ts"
     ]
@@ -352,8 +357,8 @@ def main() -> None:
     if not args.metadata_only:
         verify_sources(profile)
     print(
-        "SDK-063 exact editor profile passed: 6 components, "
-        "17 public capabilities, 77 exact WordPress npm packages"
+        "SDK-063 exact editor profile passed: 7 components, "
+        "18 public capabilities, 77 exact WordPress npm packages"
     )
 
 

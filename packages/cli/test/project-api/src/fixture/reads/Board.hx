@@ -57,6 +57,30 @@ final class Board {
 		return Posts.list(Task, {meta: {due: due}, status: null});
 	}
 
+	/** A closed set takes and gives its constants: by name, in a variable that may be null, and in a switch that names them all. */
+	public static function byStage(stage:Null<Stage>, id:Int):Array<Null<PostOf<Task>>> {
+		final open = Posts.list(Task, {meta: {stage: Started}, orderBy: Title}).concat(Posts.list(Task, {meta: {stage: stage}}));
+		return open.length > 0 ? [for (task in open) task] : [Posts.find(Task, {meta: {stage: Finished}}), advance(Posts.find(Task, id))];
+	}
+
+	public static function next(stage:Stage):Stage {
+		return switch stage {
+			case Planned: Started;
+			case Started | Finished: Finished;
+		};
+	}
+
+	public static function advance(task:Null<PostOf<Task>>):Null<PostOf<Task>> {
+		return switch Posts.update(task, {meta: {stage: next(task == null ? Planned : task.meta.stage)}}) {
+			case Updated(saved): saved;
+			case Refused(_) | Failed(_): null;
+		};
+	}
+
+	public static function addStarted(title:String):Bool {
+		return Posts.create(Task, {title: title, meta: {stage: Started}}).match(Created({meta: {stage: Started}}));
+	}
+
 	public static function notes(label:String):Array<PostOf<Note>> {
 		return Posts.list(Note, {term: {taxonomy: Label, slug: label}});
 	}

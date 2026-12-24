@@ -787,7 +787,7 @@ final class PluginPlanRules {
 	/** The adapter value type of a post meta value's kind. */
 	public static function metaValue(kind:PluginMetaKind):PluginHookValue {
 		return switch kind {
-			case StringMeta(_): HookString;
+			case StringMeta(_) | ChoiceMeta(_, _): HookString;
 			case BoolMeta(_): HookBool;
 			case IntMeta(_): HookInt;
 		};

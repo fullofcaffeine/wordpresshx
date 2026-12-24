@@ -81,6 +81,7 @@
     }
   ],
   "admittedCapabilities": [
+    {"capabilityId": "gutenberg.export.@wordpress/components.SelectControl", "classification": "public", "evidenceStatus": "source-verified"},
     {"capabilityId": "gutenberg.export.@wordpress/components.TextControl", "classification": "public", "evidenceStatus": "source-verified"},
     {"capabilityId": "gutenberg.export.@wordpress/core-data.useEntityProp", "classification": "public", "evidenceStatus": "source-verified"},
     {"capabilityId": "gutenberg.export.@wordpress/data.useSelect", "classification": "public", "evidenceStatus": "source-verified"},
@@ -162,6 +163,22 @@
         "propsPath": "packages/editor/src/components/plugin-sidebar-more-menu-item/index.js",
         "propsBlob": "379a0720dc8a91004f34009eee563658c0d44395",
         "propsSha256": "ebe43ab70ddc9e5b71b4f7ad485bdeb25005b1ab6fa618fd219bbaa365a7dd4a"
+      }
+    },
+    {
+      "tag": "SelectControl",
+      "haxeType": "wordpress.hx.gutenberg.components.SelectControl",
+      "propsType": "wordpress.hx.gutenberg.components.SelectControlProps",
+      "children": "forbidden",
+      "request": "@wordpress/components",
+      "export": "SelectControl",
+      "source": {
+        "path": "packages/components/src/index.ts",
+        "blob": "07b1a6b7125c01bf2d3aca7fcddfa7956a364818",
+        "sha256": "314b658a422edb8132a87451fe663bd37d80d54d20023e20a10e0c99446c8d7d",
+        "propsPath": "packages/components/src/select-control/types.ts",
+        "propsBlob": "2af1bb56141fb032865958dacb6877b8b27f5fa7",
+        "propsSha256": "6217d47b5c2ad763ef4b5cffa53d20c923514630047ffd9c4eb95ad1cd8c1d79"
       }
     },
     {

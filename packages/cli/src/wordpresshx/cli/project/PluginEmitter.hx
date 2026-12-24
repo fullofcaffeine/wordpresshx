@@ -295,6 +295,11 @@ class PluginEmitter {
 										ScaffoldJson.field("type", ScaffoldJson.text("string")),
 										ScaffoldJson.field("default", ScaffoldJson.text(value))
 									]);
+								case ChoiceMeta(value, words): ScaffoldJson.object([
+										ScaffoldJson.field("type", ScaffoldJson.text("string")),
+										ScaffoldJson.field("enum", ScaffoldJson.array([for (word in words) ScaffoldJson.text(word)])),
+										ScaffoldJson.field("default", ScaffoldJson.text(value))
+									]);
 								case BoolMeta(value): ScaffoldJson.object([
 										ScaffoldJson.field("type", ScaffoldJson.text("boolean")),
 										ScaffoldJson.field("default", ScaffoldJson.boolean(value))

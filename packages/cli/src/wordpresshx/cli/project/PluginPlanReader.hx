@@ -1007,6 +1007,15 @@ class PluginPlanReader {
 				switch meta.kind {
 					case StringMeta(text) if (!PluginPlanRules.printableAscii(text)):
 						invalid(metaLabel + " default must use printable ASCII in the current profile");
+					case ChoiceMeta(word, words):
+						for (index in 0...words.length) {
+							if (!PluginPlanRules.printableAscii(words[index]) || words.indexOf(words[index]) != index) {
+								invalid(metaLabel + " words must be printable ASCII, each once");
+							}
+						}
+						if (words.indexOf(word) < 0) {
+							invalid(metaLabel + " default must be one of its words");
+						}
 					case _:
 				}
 				final sanitize = meta.sanitize;

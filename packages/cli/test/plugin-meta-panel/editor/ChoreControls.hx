@@ -1,9 +1,10 @@
 package task.panel.editor;
 
+import task.panel.Day;
 import wordpress.hx.gutenberg.components.ButtonProps.ButtonVariant;
 
 /**
-	The chore panel's controls of the room and the effort. Each is a component
+	The chore panel's controls of the room, the effort and the backup day. Each is a component
 	that receives its field's `MetaControl`: the value, the function that
 	edits it, and the field's label.
 **/
@@ -36,6 +37,19 @@ final class ChoreControls {
 			<Button ariaLabel={tr("One hour less")} onClick={_ -> control.set(control.value - 1)} variant={ButtonVariant.Secondary}>-</Button>
 			<span ariaAtomic={true} ariaLive="polite" className="task-panel-effort__hours">{Std.string(control.value)}</span>
 			<Button ariaLabel={tr("One hour more")} onClick={_ -> control.set(control.value + 1)} variant={ButtonVariant.Secondary}>+</Button>
+		</div>;
+	}
+
+	/** The backup day, a closed set, whose constants the control reads and sets: a button for the next one. */
+	public static function backup(control:MetaControl<Day>):BrowserNode {
+		final next = switch control.value {
+			case AnyDay: Workday;
+			case Workday: Weekend;
+			case Weekend: AnyDay;
+		};
+		return <div ariaLabel={control.label} className="task-panel-backup" role="group">
+			<span ariaLive="polite" className="task-panel-backup__day">{control.value == Weekend ? tr("Saturday") : control.value == Workday ? tr("Monday") : tr("None")}</span>
+			<Button onClick={_ -> control.set(next)} variant={ButtonVariant.Secondary}>{tr("Next backup day")}</Button>
 		</div>;
 	}
 }

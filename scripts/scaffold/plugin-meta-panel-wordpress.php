@@ -13,7 +13,11 @@ declare(strict_types=1);
 //                            key adopted with @:key may hold from before
 //   chore                    a draft chore of the administrator whose effort is
 //                            2147483647, the largest Int, and which is archived
-//                            (the field that its panel hides)
+//                            (the field that its panel hides); its day row holds
+//                            'sunday', none of the field's words
+//   days                     published chores whose day rows hold words that the
+//                            field does not have, and what the REST API and the
+//                            plugin's own reads and writes make of them
 //   registered               the plugin's filters of the editor settings and of
 //                            its post types' REST updates
 //   settings <login> <post>  the plugin's key of the block editor settings that
@@ -25,8 +29,8 @@ declare(strict_types=1);
 //   edges                    what the generated settings filter returns when
 //                            WordPress's arguments are not what it passes
 
-if ($argc < 2 || !in_array($argv[1], array('prepare', 'adopt', 'chore', 'registered', 'settings', 'read', 'edges'), true)) {
-    fwrite(STDERR, "usage: plugin-meta-panel-wordpress.php prepare|adopt|chore|registered|settings <login> <post>|read <post>|edges\n");
+if ($argc < 2 || !in_array($argv[1], array('prepare', 'adopt', 'chore', 'days', 'registered', 'settings', 'read', 'edges'), true)) {
+    fwrite(STDERR, "usage: plugin-meta-panel-wordpress.php prepare|adopt|chore|days|registered|settings <login> <post>|read <post>|edges\n");
     exit(2);
 }
 
@@ -43,10 +47,16 @@ $mode = $argv[1];
 $keys = array(
     'task_panel_task' => array('_task_panel_due', '_task_panel_done', '_task_panel_estimate'),
     'task_panel_review' => array('_task_panel_score'),
-    'task_panel_chore' => array('_task_panel_room', '_task_panel_effort', '_task_panel_urgent', '_task_panel_archived'),
+    'task_panel_chore' => array('_task_panel_room', '_task_panel_effort', '_task_panel_urgent', '_task_panel_archived', '_task_panel_day', '_task_panel_backup'),
 );
 $settingsKey = 'wphx_task_panel_post_meta';
 $bridge = 'Task\\Panel\\PrivateBridge';
+
+// A chore's day row, written past the plugin's sanitize callback, as an earlier version of the plugin may have left it.
+$leaveDay = static function (int $postId, string $word): void {
+    $GLOBALS['wpdb']->insert($GLOBALS['wpdb']->postmeta, array('post_id' => $postId, 'meta_key' => '_task_panel_day', 'meta_value' => $word));
+    wp_cache_delete($postId, 'post_meta');
+};
 
 if ($mode === 'prepare') {
     $editor = get_user_by('login', 'wordpresshx_editor');
@@ -121,6 +131,7 @@ if ($mode === 'chore') {
     // Through the plugin's sanitize callbacks, which keep a value in the Int range and store a Bool as '1' or '0'.
     update_post_meta($postId, '_task_panel_effort', 2147483647);
     update_post_meta($postId, '_task_panel_archived', true);
+    $leaveDay($postId, 'sunday');
     echo wp_json_encode(
         array(
             'post' => $postId,
@@ -129,6 +140,51 @@ if ($mode === 'chore') {
         ),
         JSON_UNESCAPED_SLASHES
     ), "\n";
+    exit(0);
+}
+
+if ($mode === 'days') {
+    wp_set_current_user(get_user_by('login', 'wordpresshx_admin')->ID);
+    $posts = array();
+    foreach (array('unset' => null, 'weekend' => 'weekend', 'case' => 'Weekend', 'space' => 'weekend ', 'gone' => 'sunday', 'empty' => '', 'array' => serialize(array('weekend'))) as $title => $word) {
+        $posts[$title] = wp_insert_post(array('post_type' => 'task_panel_chore', 'post_title' => $title, 'post_status' => 'publish'));
+        if ($word !== null) {
+            $leaveDay($posts[$title], $word);
+        }
+    }
+    $send = static function (string $method, string $path, array $body = array()) {
+        $request = new WP_REST_Request($method, $path);
+        $request->set_body_params($body);
+        $request->set_header('Content-Type', 'application/json');
+        $request->set_body(wp_json_encode($body));
+        $response = rest_do_request($request);
+        return array($response->get_status(), $response->get_data());
+    };
+    $day = static function (int $postId) use ($send) {
+        return $send('GET', "/wp/v2/task_panel_chore/{$postId}")[1]['meta']['_task_panel_day'];
+    };
+    $result = array('core' => array_map($day, $posts), 'refused' => array(), 'plan' => array());
+    foreach (array('sunday', 'Weekend', 'weekend ', '') as $word) {
+        list($status, $data) = $send('POST', "/wp/v2/task_panel_chore/{$posts['unset']}", array('meta' => array('_task_panel_day' => $word)));
+        $result['refused'][$word] = array($status, $data['code'] ?? null);
+    }
+    $plan = static function (int $postId, string $word) use ($send) {
+        $answer = $send('POST', "/task-panel/v1/chores/{$postId}", array('day' => $word));
+        if (is_array($answer[1])) {
+            sort($answer[1]);
+        }
+        return $answer;
+    };
+    foreach (array('any', 'workday', 'weekend') as $word) {
+        $result['plan'][$word] = $plan(0, $word);
+    }
+    // A write through the plugin's own Haxe code replaces the unknown word.
+    $result['written'] = $plan($posts['gone'], 'workday');
+    $result['stored'] = get_metadata_raw('post', $posts['gone'], '_task_panel_day');
+    foreach ($posts as $postId) {
+        wp_delete_post($postId, true);
+    }
+    echo wp_json_encode($result, JSON_UNESCAPED_SLASHES), "\n";
     exit(0);
 }
 
