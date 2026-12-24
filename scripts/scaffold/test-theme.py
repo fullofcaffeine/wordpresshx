@@ -926,6 +926,7 @@ def check_url_rule(site: Site, scratch: Path) -> dict[str, int]:
     """Each URL that the URL rule admits, written by WordPress's own esc_url into an href and resolved by Chromium, is
     the kind of link written by hand in test-theme-url-rule.py; the check reports the URLs of WRONGLY_ADMITTED."""
     admitted = [(url.encode("utf-8"), kind) for url, kind in url_rule.CASES if kind] + [(url, kind) for url, kind in url_rule.BYTE_CASES if kind]
+    admitted += [(url.encode("utf-8"), kind) for _, url, kind in url_rule.TRIMMED]
     cases = admitted + [(url, url_rule.PATH) for url in WRONGLY_ADMITTED]
     urls = scratch / "admitted-urls.hex"
     urls.write_text("".join("u" + url.hex() + "\n" for url, _ in cases), encoding="ascii")

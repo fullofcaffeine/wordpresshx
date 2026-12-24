@@ -11,6 +11,7 @@ import wordpress.hx.hxx._internal.HxxSyntax.HxxSyntaxName;
 import wordpress.hx.hxx._internal.HxxSyntax.HxxSyntaxNode;
 import wordpress.hx.output.Url;
 import wordpress.hx.output._internal.OutputBrand;
+import wordpress.hx.output._internal.UrlRule;
 
 using StringTools;
 
@@ -61,7 +62,7 @@ private class ServerHxxFailure extends haxe.Exception {
 	- an ordinary attribute: `String` through `esc_attr`, and `Int` as its
 	  decimal text through `esc_attr`;
 	- a URL attribute: `ValidatedUrl` through `esc_url`, or a literal checked
-	  at compile time;
+	  at compile time, but a `mailto:`, `tel:` or `sms:` URL only in `href`;
 	- the `action` of a `<form>` may also be a `FormAction`: the form then
 	  posts to `admin-post.php` with the action's name and nonce, which are
 	  written here, and `TypedForm` checks its controls.
@@ -437,7 +438,13 @@ class ServerHxxLowerer {
 		emit(StaticMarkup('"'));
 	}
 
-	/** Writes a URL attribute; returns the value when it is the `FormAction` of a `<form>`, else null. **/
+	/**
+		Writes a URL attribute; returns the value when it is the `FormAction`
+		of a `<form>`, else null. Only `href` takes a `mailto:`, `tel:` or
+		`sms:` URL. A browser loads `src` and sends a form to `action` and
+		`formaction`, so there the PHP writes `""` for such a URL, and one
+		that is known here is an error.
+	**/
 	function urlAttribute(element:String, name:HxxSyntaxName, value:Expr):Null<TypedExpr> {
 		final literal = literalString(name, value);
 		if (literal != null) {
@@ -445,13 +452,16 @@ class ServerHxxLowerer {
 			if (rejection != null) {
 				fail('WPXHXX2021 URL literal "${Url.printable(literal)}" for ${name.value} on <$element> $rejection', value.pos);
 			}
-			emit(StaticMarkup(' ${name.value}="${escapeAttribute(literal)}"'));
+			rejectContact(element, name, literal, value.pos);
+			// A space as `esc_url` writes it.
+			emit(StaticMarkup(' ${name.value}="${escapeAttribute(literal.replace(" ", "%20"))}"'));
 			return null;
 		}
 		final typed = Context.typeExpr(value);
 		if (element == "form" && OutputBrand.identity(typed.t) == "wordpress.hx.hxx.FormAction") {
 			emit(StaticMarkup(' method="post" action="'));
-			emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.url(wordpress.hx.output._internal.CheckedUrl.of(wordpress.hx.hxx._internal.ServerSinks.adminUrl("admin-post.php")))));
+			final target = Context.typeExpr(macro @:pos(value.pos) wordpress.hx.output._internal.CheckedUrl.of(wordpress.hx.hxx._internal.ServerSinks.adminUrl("admin-post.php")));
+			emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.url($e{withoutContact(target, value.pos)})));
 			emit(StaticMarkup('"'));
 			return typed;
 		}
@@ -460,10 +470,43 @@ class ServerHxxLowerer {
 				+ "use Url.literal for a fixed URL",
 				value.pos);
 		}
+		final fixed = fixedString(typed);
+		final url = if (fixed != null) {
+			rejectContact(element, name, fixed, value.pos);
+			OutputBrand.child(typed, typed.t, value.pos);
+		} else if (name.value == "href") {
+			OutputBrand.child(typed, typed.t, value.pos);
+		} else {
+			withoutContact(typed, value.pos);
+		}
 		emit(StaticMarkup(' ${name.value}="'));
-		emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.url($e{OutputBrand.child(typed, typed.t, value.pos)})));
+		emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.url($url)));
 		emit(StaticMarkup('"'));
 		return null;
+	}
+
+	/** A `ValidatedUrl` known only at run time, or `""` when it is a `mailto:`, `tel:` or `sms:` URL. **/
+	static function withoutContact(url:TypedExpr, position:Position):Expr {
+		final text = OutputBrand.asString(url, position);
+		final web = macro @:pos(position) wordpress.hx.output._internal.UrlCheck.replace($v{UrlRule.CONTACT_PATTERN}, "", $text);
+		return OutputBrand.relabel(Context.typeExpr(web), url.t, position);
+	}
+
+	static function rejectContact(element:String, name:HxxSyntaxName, url:String, position:Position):Void {
+		if (name.value != "href" && Url.isContact(url)) {
+			fail('WPXHXX2024 URL literal "${Url.printable(url)}" opens a mail, phone or message program, so ${name.value} on <$element> cannot use it; '
+				+ "only the href of an <a> can",
+				position);
+		}
+	}
+
+	/** The text of a `Url.literal` that stands in the attribute itself, or null for a value known only at run time. **/
+	static function fixedString(typed:TypedExpr):Null<String> {
+		return switch typed.expr {
+			case TParenthesis(inner) | TMeta(_, inner): fixedString(inner);
+			case TConst(TString(text)): text;
+			default: null;
+		}
 	}
 
 	function booleanAttribute(element:String, name:HxxSyntaxName, value:Expr):Void {

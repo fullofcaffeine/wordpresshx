@@ -51,10 +51,21 @@ All notable project changes will be recorded here once versioning policy is acce
   `<img>` with `srcset` and `sizes`, and its URL, size and alternative text. A list reads the authors and the images with
   the same number of queries for any number of posts.
 - `Posts.list` takes `author` and `parent`, and `orderBy: Modified`.
+- `Posts.list` takes `ids`, which gives these posts in this order, and `exclude`, which leaves posts out:
+  `Posts.list(Recipe, {author: recipe.authorId, exclude: [recipe.id]})`. An empty list of `ids` gives no posts.
+- `Posts.listAll(Page, {orderBy: MenuOrder})` gives every post that matches, not a page of them, and
+  `Posts.listAllWithoutPermissionCheck` does the same without a permission check.
+- `status` of a list can be several: `{status: [Draft, Pending]}`. The posts and the total hold only what the current user
+  may read. When another plugin suppresses the SQL filters of the query, which this needs, the list is empty.
+- A list leaves out a post whose status it did not ask for, when a `pre_get_posts` action of another plugin asked for more.
+- `include`, `post__in` and other argument names of `WP_Query` in `Posts.list` give a compile error that names the right option.
 - A loader's record can hold a link, a `ValidatedUrl`, which markup takes in `href` and
   `src`: write `link: post.link`. The generated PHP checks each link when the block renders. A
   `javascript:` URL, `//host` or any other text that the rule for links refuses becomes an empty link, and
   `_doing_it_wrong()` reports the field.
+- The rule for links takes more ordinary links, in a loader's result, a theme, an admin link and a literal: `?paged=2`,
+  `index.php?p=3`, `mailto:`, `tel:` and `sms:` (in `href` only), a space inside a link, and up to 8,192 bytes. White space and
+  line breaks around a link, such as in an option, are taken away.
 - Loops in the helper code of markup: `for` over a list, a range in an array
   comprehension, a loop over an array literal, `++` and `--` in the condition of
   a `while`, `do`-`while`, and a local that gets its value in a later branch.
@@ -196,6 +207,27 @@ All notable project changes will be recorded here once versioning policy is acce
   `null`: `Posts.storedContent(task) + "<p>Done.</p>"` stored `null<p>Done.</p>` in a post that
   the user may not edit. Say what to write then, `"On " + (value ?? "")`, or test the value
   first. `@:nullSafety(Off)` turns this off too.
+- **Breaking:** the editor package of a project has the same check for values that can be null as its
+  server code, with the same fixes: a value where the type takes none, and a value in a text. Before,
+  the editor showed `null` or stopped with an error in the browser, and a helper that moved
+  from the editor to the server got new errors. The check also refuses a value that can be null as a prop of an HTML
+  element or a WordPress component, as a written `null` already was:
+
+  | Before | After |
+  | --- | --- |
+  | `<Button className={title}>` | `<Button className={title ?? ""}>` |
+  | `return null` from a component that returns `BrowserNode` | return `ReactNode`; in an edit or save view, `return <></>` |
+  | `<for {item in props.items}>` with an optional `?items` | `<for {item in props.items ?? []}>` |
+  | `<if {props.active}>` with an optional `?active:Bool` | `<if {props.active == true}>` |
+
+- **Breaking:** `items.map(...)` and `items.filter(...)` of a list that can be null are compile errors, on the
+  server and in the editor: write `(items ?? []).map(...)`, or test `items` first. Haxe's own check misses a
+  list that is a field, such as `form.names`, and the code then stopped with an error when it ran.
+- `ReactNode` includes null, as React's own type does: `{title}` as a child and `return null` need
+  no test. For the check, a value of type `ReactNode` can therefore be null where your code reads it,
+  such as in a text; passing it on needs nothing.
+- An optional prop of a component of your own takes a value that can be null
+  (`<Panel.Note text={title}/>`), as it took a written `null`.
 
 ### Release status
 

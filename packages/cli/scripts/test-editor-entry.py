@@ -1890,6 +1890,8 @@ def arguments(entry_point: str, api: Path, output: Path, extensions: bool) -> li
         "wordpresshx.WordPress.stubPackage('shop.markup')",
         "--macro",
         "wordpresshx.WordPress.retypeProjectSources()",
+        "--macro",
+        "wordpresshx.WordPress.requireNullSafety()",
         *part,
         "-js",
         str(output / ("tsx/extensions.tsx" if extensions else "tsx/editor.tsx")),

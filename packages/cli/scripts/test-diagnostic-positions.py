@@ -204,6 +204,17 @@ final class Nulls {
 	static function dated(name:Null<String>, day:Null<Date>):String {
 		return name + day;
 	}
+
+	static function listed(form:{final ?names:Array<String>;}):Array<Int> {
+		final names = form.names;
+		final long = form.names.filter(name -> name.length > 3);
+		final all = names.map(name -> name.length);
+		return form.names.map(name -> name.length);
+	}
+
+	static function looped(form:{final ?names:Array<String>;}):Void {
+		for (name in form.names) counter += name.length;
+	}
 }
 """
 # What the README says to write instead, and code that needs nothing.
@@ -226,6 +237,7 @@ final class Fine {
 	static final labels:Map<PostStatus, String> = [Draft => "Draft"];
 
 	public var last:Null<String> = null;
+	public var list:Null<Array<String>> = null;
 
 	final name:String;
 	final sizes:Map<String, Int>;
@@ -329,6 +341,46 @@ final class Fine {
 		return "count: " + Std.string(value);
 	}
 
+	static function listed(form:{final ?names:Array<String>;}):Array<Int> {
+		if (form.names != null) return form.names.map(name -> name.length);
+		final long = (form.names ?? []).filter(name -> name.length > 3);
+		final names = form.names;
+		return names == null ? [] : names.map(name -> name.length);
+	}
+
+	/** Loops over a field after each form of a test, and an inline helper that tests its argument. */
+	static function looped(form:{final ?names:Array<String>;}, post:Null<Post>):Int {
+		var total = 0;
+		if (form.names != null) for (name in form.names) total += name.length;
+		if (form.names != null && form.names.length > 0) for (name in form.names) total += name.length;
+		final sizes = form.names == null ? [] : [for (name in form.names) name.length];
+		if (form.names == null) return sizes.length;
+		for (name in form.names) total += name.length;
+		return total + titleOf(post).length;
+	}
+
+	function own():Void {
+		if (list != null) for (name in list) add(name, 1);
+		if (list != null) add(list.map(name -> name + "!").join(""), 1);
+	}
+
+	static inline function titleOf(post:Null<Post>):String {
+		final none = "";
+		return post == null ? none : post.title;
+	}
+
+	/** `cast` turns the check off for one value, also beside code that is copied. */
+	static function forced(form:Form, names:{final ?all:Array<String>;}):String {
+		final note:String = cast form.note;
+		if (form.when != null) return "On " + form.when + (cast form.note : String);
+		return names.all == null ? note : names.all.map(name -> name + note).join("");
+	}
+
+	static function forcedText(form:Form):String {
+		final note:String = cast form.note;
+		return form.when == null ? note : "On " + form.when;
+	}
+
 	static function buffered(name:Null<String>):String {
 		final buffer = new StringBuf();
 		buffer.add(name);
@@ -342,12 +394,260 @@ final class Fine {
 	}
 }
 """
+# The same mistakes in the editor package, which the editor compile (Genes) types: a value in a function, a component that
+# returns nothing, props, texts and a test that comes too late.
+EDITOR_NULLS = """package recipe.cards.editor;
+
+import recipe.cards.Labels;
+import wordpress.hx.gutenberg.react.Hooks;
+import wordpress.hx.gutenberg.react.ReactTypes;
+
+final class EditorNulls {
+	public static function edit(props:EditProps<Recipe>):BrowserNode {
+		final title = props.className;
+		final pressed = useState((null : Null<Int>));
+		return <div {...BlockProps.edit({})}>
+			<p>{"Hello " + title}</p>
+			<p>{'Hello $title'}</p>
+			<p>{title.length}</p>
+			<Button className={title} onClick={_ -> pressed.set(3)}>{Labels.short("a")}</Button>
+			<EditorNulls.Note text={title} />
+			<PlainText onChange={next -> EditAttributes.set(props, {dish: next})} value={first(title)}/>
+		</div>;
+	}
+
+	/** Lists that have not loaded, and a state that takes no null. */
+	static function Listed(props:{final ?items:Array<String>; final ?active:Bool; final ?first:String;}):ReactNode {
+		final posts = useState((null : Null<Array<String>>));
+		final text = useState("a");
+		final local = props.items;
+		final lengths = props.items.map(item -> item.length);
+		final long = posts.value.filter(item -> item.length > 3);
+		final same = local.map(item -> item);
+		text.set(props.items == null ? null : "b");
+		text.set(maybe(3));
+		final named = props.first;
+		text.set(named);
+		return <ul>
+			<for {post in posts.value}><li key={post}>{post}</li></for>
+			<for {item in props.items}><li key={item}>{item}</li></for>
+			<for {item in local}><li key={item}>{item}</li></for>
+			<if {props.active}><li>active</li></if>
+		</ul>;
+	}
+
+	static function cleared(items:Null<Array<String>>):Array<Int> {
+		if (items == null) return [];
+		return items.map(item -> {
+			items = null;
+			return item.length;
+		});
+	}
+
+	static function maybe(id:Int):Null<String> {
+		return id == 3 ? null : "a";
+	}
+
+	static function first(names:String):String {
+		return names;
+	}
+
+	static function Note(props:{final text:String;}):BrowserNode {
+		if (props.text == "") {
+			return null;
+		}
+		return <p>{props.text}</p>;
+	}
+
+	@:nullSafety(Off) static function unchecked(title:Null<String>):String {
+		return title + first(title);
+	}
+}
+"""
+
+# A module outside the editor package whose browser code no server compile types.
+EDITOR_NULLS_HELPER = """package recipe.cards;
+
+final class Labels {
+	static final short_:Map<String, String> = ["a" => "A"];
+
+	public static function short(name:String):String {
+		#if js
+		return short_[name];
+		#else
+		return name;
+		#end
+	}
+}
+"""
+
+# Ordinary editor code with values that can be null, which must give no error.
+EDITOR_NULLS_HANDLED = """package recipe.cards.editor;
+
+import wordpress.hx.gutenberg.components.ButtonProps.ButtonVariant;
+import wordpress.hx.gutenberg.editor.CurrentPost;
+import wordpress.hx.gutenberg.editor.EntityProp;
+import wordpress.hx.gutenberg.editor.PostTypeName;
+import wordpress.hx.gutenberg.react.DomTypes;
+import wordpress.hx.gutenberg.react.Hooks;
+import wordpress.hx.gutenberg.react.ReactTypes;
+
+typedef BadgeProps = {
+	final label:String;
+	final ?hint:String;
+	@:optional final note:String;
+	@:optional final onPick:String->Void;
+}
+
+typedef MoreProps = {
+	final ?title:String;
+	final items:Array<String>;
+	final post:Null<{final id:Int; final ?slug:String;}>;
+}
+
+final class EditorFine {
+	static var timer:Null<Int> = null;
+	static final names:Map<String, String> = ["a" => "A"];
+
+	public static function edit(props:EditProps<Recipe>):BrowserNode {
+		final attributes = props.attributes;
+		return <div {...BlockProps.edit({className: props.className})}>
+			<PlainText onChange={next -> EditAttributes.set(props, {dish: next, minutes: attributes.minutes + 1})} value={attributes.dish}/>
+			<Button onClick={_ -> EditAttributes.set(props, saved -> saved.vegetarian, !attributes.vegetarian)}>{attributes.dish}</Button>
+			<EditorFine.Panel/>
+		</div>;
+	}
+
+	/** State and refs that start as null, optional children and props, a test in <if>, and a list. */
+	static function Panel():ReactNode {
+		final chosen = useState((null : Null<String>));
+		final open = useState(false);
+		final box = useRef((null : Null<HtmlButtonElement>));
+		final value = chosen.value;
+		useEffect(() -> {
+			final button = box.current;
+			if (button != null) button.focus();
+		}, []);
+		return <section>
+			{value}
+			<p>{value}</p>
+			<p>{value == null ? "none" : value}</p>
+			{open.value ? "yes" : null}
+			<if {value != null}><p id={value}>{value}</p></if>
+			<if {value != null && value.length > 3}>{value.toUpperCase()}</if>
+			<if {open.value}><p>open</p><else><p>closed</p></if>
+			<for {name in ["a", "b"]}><li key={name}>{names[name]}</li></for>
+			<EditorFine.Badge label="x" note={value} hint={value}/>
+			<EditorFine.Badge label={value ?? ""} onPick={next -> chosen.set(next)}/>
+			<Button ref={box} className={value ?? ""} variant={ButtonVariant.Primary} onClick={_ -> chosen.set(null)}>Clear</Button>
+			<TextControl __next40pxDefaultSize help={value} label="Name" onChange={next -> chosen.set(next)} value={value ?? ""}/>
+		</section>;
+	}
+
+	static function Badge(props:BadgeProps):BrowserNode {
+		final note = props.note;
+		return <Button
+			className={props.hint ?? ""}
+			onClick={_ -> {
+				final pick = props.onPick;
+				if (pick != null) pick(props.label);
+			}}
+		>{props.label}{props.note}{note == null ? "" : note}</Button>;
+	}
+
+	/** A state that takes null, set to values that can be null, and read after a test of `state.value` itself. */
+	static function States(props:{final ?items:Array<String>; final ?active:Bool; final flag:Bool; final next:String;}):ReactNode {
+		final num = useState((null : Null<Int>));
+		final text = useState((null : Null<String>));
+		final post = useState((null : Null<{final name:String;}>));
+		final posts = useState((null : Null<Array<{final name:String;}>>));
+		final found = find(3);
+		num.set(found);
+		num.set(find(3));
+		num.set(props.flag ? 1 : null);
+		text.set(props.next == "" ? null : props.next);
+		if (post.value != null) text.set(post.value.name);
+		final names = posts.value == null ? [] : posts.value.map(one -> one.name);
+		final local = props.items;
+		if (local != null) names.push(local.map(item -> item + "!").join(", "));
+		final long = (props.items ?? []).filter(item -> item.length > 3);
+		return <ul>
+			<if {post.value != null}><li>{post.value.name}</li></if>
+			<if {props.active == true}><li>{names[0]}{long[0]}</li></if>
+			<for {one in posts.value ?? []}><li key={one.name}>{one.name}</li></for>
+			<if {props.items != null}><for {item in props.items}><li key={item}>{item}</li></for></if>
+		</ul>;
+	}
+
+	/** Loops over a field after each form of a test, and an inline helper that tests its argument. */
+	static function looped(props:{final ?items:Array<String>;}, post:Null<{final name:String;}>):Int {
+		var total = 0;
+		if (props.items != null) for (item in props.items) total += item.length;
+		if (props.items != null && props.items.length > 0) for (item in props.items) total += item.length;
+		final sizes = props.items == null ? [] : [for (item in props.items) item.length];
+		if (props.items == null) return sizes.length;
+		for (item in props.items) total += item.length;
+		return total + nameOf(post).length;
+	}
+
+	static inline function nameOf(post:Null<{final name:String;}>):String {
+		final none = "";
+		return post == null ? none : post.name;
+	}
+
+	static function forced(props:{final ?items:Array<String>; final ?note:String;}):String {
+		final note:String = cast props.note;
+		return props.items == null ? note : props.items.map(item -> item + note).join("");
+	}
+
+	static function find(id:Int):Null<Int> {
+		return id == 3 ? null : id;
+	}
+
+	/** Entity data, asynchronous code, an early return of nothing, and texts. */
+	static function More(props:MoreProps):ReactNode {
+		final rows = useState(([] : Array<String>));
+		final title:Null<String> = EntityProp.ofPost(PostTypeName.literal("post"), "title").first;
+		final type = CurrentPost.typeName();
+		useEffect(() -> {
+			timer = js.Browser.window.setTimeout(() -> timer = null, 10);
+			load().then(text -> rows.set([text]));
+		}, []);
+		final post = props.post;
+		if (post == null) return null;
+		final slug = post.slug;
+		var label = "";
+		if (title != null) label += title;
+		label += props.items.length;
+		final line = 'Post ${post.id} ' + (slug == null ? "" : slug) + (type ?? "none");
+		return <div {...BlockProps.edit({className: props.title})}>
+			{line}{label}{props.items[0]}{post.slug}{maybe(title)}
+			<h2>{tr('Items of $label')}</h2>
+			<Notice onRemove={() -> rows.set([])}>{'${rows.value.length} rows'}</Notice>
+		</div>;
+	}
+
+	static function maybe(title:Null<String>):Null<BrowserNode> {
+		return title == null ? null : <p>{title}</p>;
+	}
+
+	static function load():js.lib.Promise<String> {
+		return js.Browser.window.fetch("/x").then(answer -> answer.text());
+	}
+}
+"""
 # Two classes of the markup package. The check of nulls in texts copies an initial value, and a copy is no code outside that package.
 NULLS_MARKUP = {
     "src/pos/check/markup/Words.hx": "package pos.check.markup;\n\nfinal class Words {\n\tpublic static final word:Null<String> = null;\n}\n",
     "src/pos/check/markup/Title.hx": "package pos.check.markup;\n\nfinal class Title {\n"
     '\tpublic static final text = "On " + (Words.word ?? "");\n}\n',
 }
+ITEM_ERROR = "Cannot perform array access on nullable value."
+LIST_FORM = (
+    "This text or list can be null; for a list, a loop, `map` and `filter` also read its `length` and its items. Test it first, such as "
+    "`if (value == null) return ...;`, or say what to use then: `value?.length ?? 0`, or an empty list, such as `(items ?? []).map(...)` "
+    "or `<for {item in items ?? []}>`."
+)
 PARSE_ERROR = SITE_HEADER + (
     "\tpublic static final definition = WordPress.plugin();\n"
     "\n"
@@ -725,10 +1025,17 @@ class Checks:
             ("41", "Cannot return nullable value of String as String",
              "A part of this value can be null. After `case null` in a `switch`, Haxe does not know that the other cases have a value: test "
              "with `if (value == null) return ...;` before it. For `map[key]`, say what to use then: `map[key] ?? other`."),
+            # A loop over a list that nobody tested has Haxe's two errors, with one fix.
+            ("65:3", ITEM_ERROR, LIST_FORM),
+            ("65:3", 'Cannot access "length" of a nullable value.', LIST_FORM),
             *((at, 'Cannot pass nullable value to not-nullable argument "value" of function "addToText".',
                "This value can be null, and the text would then hold the word `null`. Say what to write then, such as "
                "`\"On \" + (value ?? \"\")` or `'On ${value ?? \"\"}'`, or test it first, such as `if (value == null) return ...;`.")
               for at in ("48:25", "49:11", "50:23", "54:10", "54:17")),
+            # `map` and `filter` of a list, whose code Haxe inlines on the server too: one error each, at the list.
+            ("60:15", "Cannot assign nullable value here.",
+             "This value can be null. Test it first, such as `if (value == null) return ...;`, or say what to use then: `value ?? other`."),
+            *((at, 'Cannot access "length" of a nullable value.', LIST_FORM) for at in ("61:10", "59:16")),
         )  # fmt: skip
         # A fix that several errors share is shown once.
         forms = list(dict.fromkeys(form for _at, _message, form in found))
@@ -762,6 +1069,23 @@ class Checks:
                 "  fix: " + read_id_form,
             ],
             expected_remediations=[read_id_form],
+        )
+        read_ids_form = (
+            "This list of IDs can be null. Test it first, such as `if (id == null) return [];`, or say what to use then: "
+            "`exclude: ids ?? []` leaves no post out, and `ids: ids ?? []` finds none."
+        )
+        self.case(
+            "a list of IDs that can be null",
+            self.plugin,
+            site,
+            DATE_TEXT.replace("READ", '"" + Posts.list(Post, {exclude: id > 0 ? [id] : null}).length'),
+            {"path": site, "origin": "project", "line": 11, "column": 42, "endLine": 11, "endColumn": 62},
+            [
+                f"{site}:11:42: wphx WPHX2002 [{STAGE}]: Null safety: Cannot pass nullable value to not-nullable argument \"ids\" of function "
+                '"givenIds".',
+                "  fix: " + read_ids_form,
+            ],
+            expected_remediations=[read_ids_form],
         )
         # `Posts.list` counts nothing, so a use of its total does not compile; line 11 is "\t\treturn Posts.list(Post).total;".
         list_form = (
@@ -1035,6 +1359,72 @@ class Checks:
             {"path": editor, "origin": "project", "line": 6, "column": 3, "endLine": 6, "endColumn": 29},
             [f"{editor}:6:3: wphx WPHX2002 [{STAGE}]: Int should be String", FIX],
             extra_files={views: package_line + "\nimport recipe.cards.editor.PositionProbe;\n" + views_source[len(package_line):]},
+        )
+        # The editor package has the same check, with the same fixes; the typing compile sees it as stubs, so the editor compile
+        # reports it. The browser code of a module outside the package is checked there too, and is not called server code.
+        nulls = "src/recipe/cards/editor/EditorNulls.hx"
+        cast_form = (
+            "This value can be null, and a type check `(value : Type)` takes no null; neither does a required prop, or a prop of an HTML "
+            "element or a WordPress component. Say what to use then, such as `value ?? other` or `className={value ?? \"\"}`, or test it "
+            "first, such as `if (value == null) return ...;` or `<if {value != null}>...</if>`."
+        )
+        helper = "src/recipe/cards/Labels.hx"
+        text_error = 'Cannot pass nullable value to not-nullable argument "value" of function "addToText".'
+        text_form = (
+            "This value can be null, and the text would then hold the word `null`. Say what to write then, such as `\"On \" + (value ?? \"\")` or "
+            "`'On ${value ?? \"\"}'`, or test it first, such as `if (value == null) return ...;`."
+        )
+        value_form = "This value can be null. Test it first, such as `if (value == null) return ...;`, or say what to use then: `value ?? other`."
+        list_error = 'Cannot access "length" of a nullable value.'
+        found = (
+            (helper, "8:3", "Cannot return nullable value of Null<String> as String", value_form),
+            # A function that makes the list null while `map` reads it.
+            (nulls, "43", ITEM_ERROR, LIST_FORM),
+            (nulls, "59:4", "Cannot return nullable value of wordpress.hx.gutenberg.browser.BrowserNode as wordpress.hx.gutenberg.browser.BrowserNode",
+             "A `BrowserNode` is an element, never null. A component that can show nothing returns `ReactNode`, which includes null: "
+             "`static function Note(props:NoteProps):ReactNode`. An edit or save view returns an empty element: `<></>`."),
+            (nulls, "16:28", "Cannot cast nullable value to not nullable type.", cast_form),
+            (nulls, "17:87", 'Cannot pass nullable value to not-nullable argument "names" of function "first".', value_form),
+            (nulls, "12:19", text_error, text_form),
+            (nulls, "13:16", text_error, text_form),
+            (nulls, "14:8", list_error, LIST_FORM),
+            (nulls, "15:23", "Cannot cast nullable value to not nullable type.", cast_form),
+            # At the list, not in the code of `map` and `filter` that Haxe inlines; a local has Haxe's own two errors, over the whole call.
+            (nulls, "27:16", list_error, LIST_FORM),
+            (nulls, "28:16", list_error, LIST_FORM),
+            (nulls, "28:16", ITEM_ERROR, LIST_FORM),
+            # A state that takes no null, set to one: in a branch, and by a call, which Genes puts into a variable of its own.
+            (nulls, "29:12", "Cannot assign nullable value here.", value_form),
+            (nulls, "30:12", "Cannot assign nullable value here.", value_form),
+            (nulls, "32:12", 'Cannot pass nullable value to not-nullable argument of function "second".',
+             "This state takes no null, and the value that `set` gets can be null. Say what to set then, such as `state.set(value ?? \"\")`, "
+             "or let the state start as `useState((null : Null<String>))`, which takes one."),
+            (nulls, "34:18", list_error, LIST_FORM),
+            (nulls, "35:18", list_error, LIST_FORM),
+            (nulls, "36:8", list_error, LIST_FORM),
+            (nulls, "36:8", ITEM_ERROR, LIST_FORM),
+            (nulls, "37:9", 'Cannot use nullable value as condition in "if".',
+             "This value can be null, as an optional `?active:Bool` is when it was not given. Say that it must be true: `if (value == true)`, "
+             "or `<if {value == true}>` in a view."),
+            (nulls, "26:19", list_error, LIST_FORM),
+        )  # fmt: skip
+        forms = list(dict.fromkeys(form for _file, _at, _message, form in found))
+        self.case(
+            "values that can be null in the editor package (Genes)",
+            self.example,
+            nulls,
+            EDITOR_NULLS,
+            {"path": helper, "origin": "project", "line": 8, "column": 3, "endLine": 8, "endColumn": 22},
+            [
+                f"{file}:{at}: " + (f"wphx WPHX2002 [{STAGE}]: " if index == 0 else "") + "Null safety: " + message
+                for index, (file, at, message, _form) in enumerate(found)
+            ] + ["  fix: " + form for form in forms],
+            expected_remediations=forms,
+            extra_files={
+                views: package_line + "\nimport recipe.cards.editor.EditorFine;\nimport recipe.cards.editor.EditorNulls;\n" + views_source[len(package_line):],
+                "src/recipe/cards/editor/EditorFine.hx": EDITOR_NULLS_HANDLED,
+                "src/recipe/cards/Labels.hx": EDITOR_NULLS_HELPER,
+            },
         )
         # PositionProbe.hx line 5 is "\toverride public function toString():Int {":
         # toString takes columns 27 to 34. tink_core 2.1.1's src/tink/core/Error.hx

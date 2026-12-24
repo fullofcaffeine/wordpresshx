@@ -5,9 +5,9 @@ A theme's generated template reader (`includes/TemplateLocals.php`) gives a
 template record's `link` and `homeUrl` only when the URL, or what a
 `post_link` or `home_url` filter returned in its place, passes the run-time
 rule of `UrlRule.PATTERN`, the rule of the SDK's typed admin URLs too
-(ADR-012, amendments of 2026-12-18). This check runs that PHP, from the
+(ADR-012, amendments of 2026-12-18 and 2026-12-24). This check runs that PHP, from the
 reviewed golden that scripts/scaffold/test-theme.py requires the build to
-equal, over the URLs and other values below, and requires the verdicts
+equal, over the URLs and other values below, and requires the exact results
 written by hand there. `Url.literal` checks a URL literal with the same rule
 at compile time, so it also runs `Url.literalRejection` in the Haxe macro
 interpreter (packages/cli/test/admin-urls/probe/UrlRuleProbe.hx) and
@@ -27,14 +27,15 @@ ROOT = Path(__file__).resolve().parents[2]
 READER = ROOT / "packages/cli/test/theme/expected/includes/TemplateLocals.php"
 PROBE = ROOT / "packages/cli/test/admin-urls/probe"
 
-# The kinds of link that an admitted URL can be, as a browser follows it from a page of the site: a path of the same
-# site, a fragment of the same page, or an http(s) URL, written as the origin it goes to. "https://" alone, which
-# has no host, is "no link".
+# The kinds of link that an admitted URL can be, as a browser follows it from a page of the site: a path or a query of
+# the same site, a fragment of the same page, an http(s) URL, written as the origin it goes to, or a mail, phone or
+# message link, written as its scheme. "https://" alone, which has no host, is "no link".
 PATH = "path"
 FRAGMENT = "fragment"
-# (URL, kind), written from the documented run-time rule: a URL is kept when it starts with https://, http://
-# (in any letter case), a single / (not //) or #, holds only the bytes that esc_url keeps (letters, digits,
-# -~+_.?#=!&;,/:%@$|*'()[] and bytes from 0x80) and no %0a, %0d, &# or &amp;#, and is at most 4,096 bytes long.
+# (URL, kind), written from the documented run-time rule: a URL is kept when it starts with https://, http://, mailto:,
+# tel:, sms: (in any letter case), a single / (not //), ? or #, or is a PHP file such as index.php, holds only the bytes
+# that esc_url keeps (letters, digits, -~+_.?#=!&;,/:%@$|*'()[] and bytes from 0x80) and, outside the host, spaces, but
+# no %0a, %0d, &# or &amp;#, and is at most 8,192 bytes long.
 # The kind of a kept URL is written from the URL Standard; that of a refused one is False. This file checks only which
 # URLs are kept. scripts/scaffold/test-theme.py gives the kept ones to WordPress 7.0's esc_url and compares their
 # kinds with the links that Chromium resolves.
@@ -61,7 +62,28 @@ CASES = [
     ("/&quot;/other.test/x", PATH),
     ("/;//other.test/x", PATH),
     ("/.//other.test/x", PATH),
-    ("/" + "a" * 4095, PATH),
+    ("/" + "a" * 8191, PATH),
+    # A query or a PHP file is relative to the page. The name is one that esc_url knows: it writes http:// before others.
+    ("?paged=2", PATH),
+    ("?", PATH),
+    ("?//other.test/x", PATH),
+    ("index.php", PATH),
+    ("index.php?p=3", PATH),
+    ("index.php#top", PATH),
+    ("index.php//other.test/x", PATH),
+    ("Admin-Post.PHP/x", PATH),
+    ("mailto:a@example.test?subject=Hi there&body=b", "mailto:"),
+    ("MailTo:a@example.test", "mailto:"),
+    ("mailto:javascript:alert(1)", "mailto:"),
+    ("mailto:;//other.test/x", "mailto:"),
+    ("tel:+1 (555) 0100", "tel:"),
+    ("sms:+15550100?body=hi", "sms:"),
+    # A space, which esc_url and a browser write as %20, so it does not join what is around it.
+    ("/my file.pdf", PATH),
+    ("/ /other.test/x", PATH),
+    ("/  //other.test/x", PATH),
+    ("https://example.test/a b?c d#e f", "https://example.test"),
+    ("#a b", FRAGMENT),
     ("", False),
     ("//other.test/x", False),
     ("/\\other.test", False),
@@ -69,21 +91,54 @@ CASES = [
     ("javascript:alert(1)", False),
     ("JaVaScRiPt:alert(1)", False),
     ("data:text/html,x", False),
-    ("mailto:a@example.test", False),
-    ("?query=1", False),
+    ("mailto :a@example.test", False),
+    ("mailto", False),
+    ("mailto:a?body=b%0Ac", False),
+    ("tel:1\n2", False),
+    ("mailto&colon;a@example.test", False),
     ("example.test/x", False),
+    ("recipes/", False),
+    # A start that is not only the name of a PHP file: a scheme, a second dot, or a byte that esc_url's own test refuses.
+    ("index.php:alert(1)", False),
+    ("index.php;//other.test/x", False),
+    ("index.phpx", False),
+    ("index.php other", False),
+    ("other.test.php", False),
+    ("a_b.php", False),
+    (".php", False),
+    ("java script:alert(1)", False),
+    ("java\tscript:alert(1)", False),
+    ("vbscript:x", False),
+    ("feed:javascript:alert(1)", False),
     ("ftp://example.test", False),
     ("https://a b", False),
     ("https://a\tb", False),
     ("https://a\nb", False),
-    (" /x", False),
-    ("\u00a0/x", False),  # NO-BREAK SPACE first: none of the four starts
+    ("https://a /b", False),  # a space in the host, which no browser can open
+    ("https://a b.test/", False),
+    # What is around a URL is taken away before the check, so what is left must pass it. A browser takes away more, and
+    # tabs and line breaks in a URL too: each of these is a link to other.test or a script there.
+    (" //other.test/x", False),
+    ("\n//other.test/x\n", False),
+    ("\t/\\other.test/x", False),
+    (" \\\\other.test/x", False),
+    ("\r\n javascript:alert(1)", False),
+    ("\x01javascript:alert(1)", False),
+    ("\x01/x", False),
+    ("\x0c/x", False),
+    ("/\t/other.test/x", False),
+    ("/\n/other.test/x", False),
+    ("/\r/other.test/x", False),
+    ("/ \n/other.test/x", False),
+    ("/x \t y", False),
+    (" ", False),
+    ("\u00a0/x", False),  # NO-BREAK SPACE first: none of the starts
     ("\x00/x", False),
     ("/x\x00", False),
     ("/x\x1f", False),
     ("/x\x7f", False),
     # esc_url deletes a byte such as the quote or the %0a, or the browser decodes the reference, so that the link
-    # would go to //other.test/x. The last is longer than 4,096 bytes.
+    # would go to //other.test/x. The last is longer than 8,192 bytes.
     ('/"/other.test/x', False),
     ("/%0a/other.test/x", False),
     ("/&#47;other.test/x", False),
@@ -97,7 +152,23 @@ CASES = [
     ("/{/other.test/x", False),
     ("/^/other.test/x", False),
     ("/`/other.test/x", False),
-    ("/" + "a" * 4096, False),
+    ("/{x}", False),  # esc_url would write /x
+    ("/x%0Ay", False),  # esc_url would write /xy
+    ("/" + "a" * 8192, False),
+]
+# (text, URL, kind): white space around a URL, such as in an option, is taken away, and the rest is the URL that the
+# rule checked. In a literal it is an error.
+TRIMMED = [
+    (" /x", "/x", PATH),
+    ("/x ", "/x", PATH),
+    ("\r\n\t https://example.test/a b \n", "https://example.test/a b", "https://example.test"),
+    ("https://example.test\n", "https://example.test", "https://example.test"),
+    ("https://example.test ", "https://example.test", "https://example.test"),
+    ("index.php \n", "index.php", PATH),
+    (" ?paged=2 ", "?paged=2", PATH),
+    ("\nmailto:a@example.test\n", "mailto:a@example.test", "mailto:"),
+    (" / /other.test/x ", "/ /other.test/x", PATH),
+    ("/" + "a" * 8190 + " ", "/" + "a" * 8190, PATH),
 ]
 # Values that Haxe strings cannot hold, run in PHP only: bytes that are not UTF-8, which the rule reads as bytes,
 # and a value of 2 MB, which the length bound refuses.
@@ -115,33 +186,35 @@ require $argv[1];
 $url = new ReflectionMethod('Quiet\Press_Theme\TemplateLocals', 'url');
 foreach (file($argv[2], FILE_IGNORE_NEW_LINES) as $line) {
 	$value = (string) hex2bin(substr($line, 1));
-	$kept = $url->invoke(null, $value);
-	// The empty result is what a refused URL gives, also for the empty URL itself.
-	echo $kept === '' ? 'rejected' : ($kept === $value ? 'kept' : 'changed'), "\n";
+	echo 'u', bin2hex($url->invoke(null, $value)), "\n";
 }
 foreach (array(null, false, 7, 1.5) as $value) {
-	echo $url->invoke(null, $value) === '' ? 'rejected' : 'kept', "\n";
+	echo 'u', bin2hex($url->invoke(null, $value)), "\n";
 }
 """
 
 
 def main() -> None:
-    expected = ["kept" if kept else "rejected" for _, kept in CASES + BYTE_CASES] + ["rejected"] * len(NOT_STRINGS)
-    names = [repr(url[:40]) for url, _ in CASES + BYTE_CASES] + NOT_STRINGS
+    # (what the filter returned, what the reader gives): the empty text for a refused URL.
+    texts = [(url.encode("utf-8"), url.encode("utf-8") if kind else b"") for url, kind in CASES]
+    texts += [(text.encode("utf-8"), url.encode("utf-8")) for text, url, _ in TRIMMED]
+    texts += [(url, url if kind else b"") for url, kind in BYTE_CASES]
+    expected = [result for _, result in texts] + [b""] * len(NOT_STRINGS)
+    names = [repr(text[:40]) for text, _ in texts] + NOT_STRINGS
+    literals = [(url, bool(kind)) for url, kind in CASES] + [(text, False) for text, _, _ in TRIMMED]
     with tempfile.TemporaryDirectory(prefix="wordpresshx-url-rule-") as raw:
         scratch = Path(raw)
         # One line per URL, "u" and its hex, so that the empty URL is a line too.
         inputs = scratch / "urls.hex"
-        values = [url.encode("utf-8") for url, _ in CASES] + [url for url, _ in BYTE_CASES]
-        inputs.write_text("".join("u" + value.hex() + "\n" for value in values), encoding="ascii")
+        inputs.write_text("".join("u" + text.hex() + "\n" for text, _ in texts), encoding="ascii")
         probe = scratch / "probe.php"
         probe.write_text(PHP, encoding="utf-8")
         php = subprocess.run(["php", str(probe), str(READER), str(inputs)], text=True, capture_output=True, check=False)
         if php.returncode != 0 or php.stderr:
             raise SystemExit(f"the PHP probe failed ({php.returncode}):\n{php.stdout}\n{php.stderr}")
-        php_verdicts = php.stdout.splitlines()
+        results = [bytes.fromhex(line[1:]) for line in php.stdout.splitlines()]
         literal_inputs = scratch / "literal.hex"
-        literal_inputs.write_text("".join("u" + url.encode("utf-8").hex() + "\n" for url, _ in CASES), encoding="ascii")
+        literal_inputs.write_text("".join("u" + url.encode("utf-8").hex() + "\n" for url, _ in literals), encoding="ascii")
         haxe = subprocess.run(
             ["haxe", "-cp", str(ROOT / "packages/hxx/src"), "-cp", str(PROBE), "--macro", f"UrlRuleProbe.run('{literal_inputs}')"],
             text=True,
@@ -151,17 +224,17 @@ def main() -> None:
         if haxe.returncode != 0:
             raise SystemExit(f"the Haxe probe failed ({haxe.returncode}):\n{haxe.stdout}\n{haxe.stderr}")
         literal_verdicts = haxe.stdout.splitlines()
-    if len(php_verdicts) != len(expected) or len(literal_verdicts) != len(CASES):
-        raise SystemExit("a probe gave another number of verdicts than values")
-    for name, written, verdict in zip(names, expected, php_verdicts):
-        if verdict != written:
-            raise SystemExit(f"{name}: written {written}, the reader's PHP {verdict}")
-    for (url, kept), verdict in zip(CASES, literal_verdicts):
+    if len(results) != len(expected) or len(literal_verdicts) != len(literals):
+        raise SystemExit("a probe gave another number of results than values")
+    for name, written, result in zip(names, expected, results):
+        if result != written:
+            raise SystemExit(f"{name}: written {written[:60]!r}, the reader's PHP {result[:60]!r}")
+    for (url, kept), verdict in zip(literals, literal_verdicts):
         if verdict != ("kept" if kept else "rejected"):
             raise SystemExit(f"{url[:40]!r}: written {'kept' if kept else 'rejected'}, Url.literal {verdict}")
     print(
-        f"theme URL rule: the reader's PHP gives the written verdicts for {len(CASES) + len(BYTE_CASES)} URLs and "
-        f"{len(NOT_STRINGS)} values that are not strings, and Url.literal gives them for the {len(CASES)} URLs"
+        f"theme URL rule: the reader's PHP gives the written results for {len(texts)} URLs and "
+        f"{len(NOT_STRINGS)} values that are not strings, and Url.literal gives the written verdicts for {len(literals)} URLs"
     )
 
 

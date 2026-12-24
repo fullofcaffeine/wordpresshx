@@ -9,6 +9,9 @@ package wordpress.hx.output;
 	with the rule below. Markup has no constructor and no conversion from
 	`String`.
 
+	It may be a `mailto:`, `tel:` or `sms:` URL, which only the `href` of an
+	`<a>` can use: `src`, `action` and `formaction` get `""` for it.
+
 	The SDK makes one more kind at run time, in generated PHP, from a URL
 	that WordPress makes and that a filter can change. `SettingsPage.url`,
 	`PostTypes.listUrl` and `PostTypes.newUrl` give the URL of one admin
@@ -19,7 +22,7 @@ package wordpress.hx.output;
 	browser cannot turn into another kind of link: a URL that fails it, such
 	as a `javascript:` or `//host` URL from a filter, becomes `""`
 	(`wordpress.hx.output._internal.UrlRule`; ADR-012, amendments of
-	2026-12-18 and 2026-12-21).
+	2026-12-18, 2026-12-21 and 2026-12-24).
 
 	The record that a plugin's loader gives to markup may hold one too, and
 	the loader gives it a `String`, such as `link: post.link`. That code is

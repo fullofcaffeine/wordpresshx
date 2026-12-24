@@ -16,5 +16,5 @@ extern class EditProps<Attributes> {
 	public final isSelected:Bool;
 	public final className:Null<String>;
 
-	private function setAttributes(update:{}):Void;
+	private function setAttributes<Update:{}>(update:Update):Void;
 }

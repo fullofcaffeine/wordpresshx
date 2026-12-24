@@ -14,7 +14,7 @@ import sys.FileSystem;
 import sys.io.File;
 import sys.io.Process;
 import wordpresshx._internal.AdminPageMacros;
-import wordpresshx._internal.NullInText;
+import wordpresshx._internal.NullCopies;
 import wordpresshx._internal.PluginError;
 import wordpresshx._internal.PluginErrors;
 import wordpresshx.plan.PhpTargetRules;
@@ -1274,8 +1274,8 @@ final class SettingsPage {
 		that the registration uses, so the link follows the slug and works on
 		a site served from a subdirectory.
 
-		If an `admin_url` filter returns anything but a plain `http(s)://`,
-		`/` or `#` URL, the link is `href=""` and opens the current page. The
+		If an `admin_url` filter returns a text that is no safe
+		link, such as `javascript:` or `//host`, the link is `href=""` and opens the current page. The
 		generated PHP checks the URL when the page is made, and `esc_url`
 		still escapes it.
 
@@ -1736,7 +1736,7 @@ final class PostTypes {
 		`ValidatedUrl` from WordPress's `admin_url()` with the path
 		`edit.php?post_type=<name>` (`edit.php` for `Post`), made and checked
 		as `SettingsPage.url` makes it: if an `admin_url` filter returns
-		anything but a plain `http(s)://`, `/` or `#` URL, the link is
+		a text that is no safe link, such as `//host`, the link is
 		`href=""` and opens the current page.
 
 		The link does not check that the viewer may open the screen (the list
@@ -12839,11 +12839,12 @@ final class WordPress {
 
 	/**
 		Turn on Haxe's null safety (`Loose`) for every type in the project's
-		source roots, in the typing compile. Haxe itself lets a `Null<T>` stand
-		where a `T` is asked for, so one missing value in one record that a
-		loader returns, such as `Posts.renderedContent` of a post with a
-		password, left the whole block empty at run time, and one in a route's
-		answer gave a 500. Now that place is a compile error.
+		source roots, in the typing compile and in the editor compiles, since
+		the typing compile sees the editor package as stubs. Haxe itself lets a
+		`Null<T>` stand where a `T` is asked for, so one missing value in one
+		record that a loader returns, such as `Posts.renderedContent` of a post
+		with a password, left the whole block empty at run time, and one in a
+		route's answer gave a 500. Now that place is a compile error.
 
 		The tests are not checked: a null fails there by itself. The compile of
 		`wphx test` counts the test roots as source roots, so it does without
@@ -12856,8 +12857,9 @@ final class WordPress {
 		small one, so only a file that is no module, such as `acme/api.hx` or
 		`import.hx`, could name a package, which can be one of a library or the tests.
 
-		That check lets a null join a text, as in `"On " + value`, so
-		`NullInText` checks those places in the same modules.
+		That check lets a null join a text, as in `"On " + value`, and does not
+		follow some code that Haxe inlines, so `NullCopies` shows it those
+		places of the same modules in another form.
 	**/
 	public static function requireNullSafety():Void {
 		if (Context.defined("wordpress-hx-test-classes")) {
@@ -12881,7 +12883,7 @@ final class WordPress {
 		}
 		// A request for the usages of a name would list the copies' too.
 		if (!isDisplayRequest()) {
-			NullInText.check(modules);
+			NullCopies.check(modules);
 		}
 	}
 
