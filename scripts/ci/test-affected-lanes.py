@@ -130,6 +130,10 @@ expect("fixture README", lanes("packages/gutenberg/test/block-metadata-fixture/R
 expect("compiler README", lanes("compiler/reflaxe.php/README.md"), EVERYTHING)
 expect("hxx README", lanes("packages/hxx/README.md"), EVERYTHING)
 
+# The AGENTS.md of new projects is Markdown whose examples test-agent-instructions.py builds, in haxe (plugins-blocks).
+for path in ("packages/cli/assets/scaffold-agents-plugin.md", "packages/cli/scripts/test-agent-instructions.py"):
+    expect(path, lanes(path), {"plugins-blocks"})
+
 # One lane's own scripts. The README quick start runs in the cli lane and in
 # node-range; the plugin lanes' shared helpers run in every scaffold lane and
 # in examples, which imports them.

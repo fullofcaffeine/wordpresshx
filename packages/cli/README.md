@@ -206,7 +206,9 @@ final class Site {
 
 It also writes an `import.hx` for the markup package and one for the editor
 package, so that their modules start without import lines (see
-[Project layout](#project-layout)).
+[Project layout](#project-layout)), and an `AGENTS.md` that teaches a coding
+agent the commands and the API (see
+[Instructions for coding agents](#instructions-for-coding-agents-agentsmd)).
 
 Haxe derives the slug, display name, description, text domain, PHP namespace,
 WordPress/PHP requirements, version, author, license, and `Update URI: false`
@@ -1264,6 +1266,42 @@ the other lane would read passes `wphx check`, and fails in its own lane);
 and the three examples use one `import.hx` for each lane. The load order,
 the wildcard precedence, the display server and the `wphx dev` rebuild were
 checked by hand on 2026-12-09, with scratch projects; no test covers them.
+
+### Instructions for coding agents: `AGENTS.md`
+
+`wphx new plugin` and `wphx new theme` write an `AGENTS.md` into the project,
+which many coding agents read when they start. It is for an agent, or a
+person, who knows PHP and TypeScript but little Haxe, and it replaces this
+README for ordinary work: at most 3,000 words, code included. It holds:
+
+- the loop of `wphx check --json`, `wphx test`, `wphx build` and `wphx dev`,
+  with an example of an error as JSON;
+- which package holds which code;
+- the public API as one small project, a file for each declaration;
+- the parts of Haxe that differ most from PHP and TypeScript;
+- what the compiler does not check, and the escape hatches to name in a review;
+- what WordPressHx cannot do yet, so that the agent stops instead of
+  inventing an API.
+
+A theme's file has the theme API only. `wphx new site` and `wphx init` write
+none, because a site has no API to teach yet.
+
+You own the file. Add your project's rules to it; no `wphx` command changes
+it, so a later wphx does not update it either. It is not in the ZIP. Its text
+is in [`assets/scaffold-agents-plugin.md`](assets/scaffold-agents-plugin.md) and
+[`assets/scaffold-agents-theme.md`](assets/scaffold-agents-theme.md), which wphx
+embeds, and `wphx new` fills in the project's name, slug and package. Change
+them when the public API changes.
+
+What checks it: `packages/cli/scripts/test-agent-instructions.py` makes a
+plugin and a theme with wphx and reads the file from the project. Every code
+block must be a whole file that names its path. The script writes these files into the
+project, which `wphx build` must accept without a warning and whose tests
+`wphx test` must pass. It also compares the JSON example with what
+`wphx check --json` prints for that mistake, and checks that wphx knows each
+command, the word limit, and that a build leaves an edited `AGENTS.md` alone.
+It does not check the sentences, the short code inside them, or that an agent
+works better with the file.
 
 ### Editor setup
 

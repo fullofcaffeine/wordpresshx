@@ -1,5 +1,6 @@
 package wordpresshx.cli.scaffold;
 
+import haxe.Resource;
 import js.node.Buffer;
 import js.node.Fs;
 import js.node.Path;
@@ -86,10 +87,12 @@ class ScaffoldRenderer {
 				// One import.hx per lane: Haxe adds its imports to every module of the package, so the
 				// plugin's markup and editor modules start without import lines.
 				final packagePath = "src/" + packageName.split(".").join("/");
+				files.push(new ScaffoldFile("AGENTS.md", agentInstructions("wordpresshx-agents-plugin", projectId), Authored, Create));
 				files.push(new ScaffoldFile("assets/.gitkeep", "", Authored, Create));
 				files.push(new ScaffoldFile(packagePath + "/editor/import.hx", EDITOR_IMPORTS, Authored, Create));
 				files.push(new ScaffoldFile(packagePath + "/markup/import.hx", MARKUP_IMPORTS, Authored, Create));
 			case Theme:
+				files.push(new ScaffoldFile("AGENTS.md", agentInstructions("wordpresshx-agents-theme", projectId), Authored, Create));
 				// The stylesheet in the asset root, and the markup package's import.hx and templates.
 				for (file in ScaffoldTheme.files(packageName)) {
 					files.push(file);
@@ -313,6 +316,29 @@ class ScaffoldRenderer {
 			+ "\t\t}\n"
 			+ "\t}\n"
 			+ "}\n";
+	}
+
+	/**
+		A new project's AGENTS.md: the text of `packages/cli/assets/scaffold-agents-<kind>.md`,
+		which wphx.hxml embeds, with the project's names in it. `packages/cli/scripts/test-agent-instructions.py`
+		compiles every example of the written file.
+	**/
+	static function agentInstructions(resource:String, projectId:String):String {
+		final text = Resource.getString(resource);
+		if (text == null) {
+			throw new CliFailure("WPHX3300", "this wphx build lacks the agent instructions of a new project", 70, "scaffold-plan");
+		}
+		final packageName = ScaffoldIdentity.packageName(projectId);
+		return text.split("{{NAME}}")
+			.join(ScaffoldIdentity.displayName(projectId))
+			.split("{{SLUG}}")
+			.join(projectId)
+			.split("{{OPTION_PREFIX}}")
+			.join(projectId.split("-").join("_") + "_")
+			.split("{{PACKAGE}}")
+			.join(packageName)
+			.split("{{PATH}}")
+			.join(packageName.split(".").join("/"));
 	}
 
 	/** The README's editor setup, which `vscodeSettings` configures. */

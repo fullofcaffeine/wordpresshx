@@ -334,7 +334,7 @@ The `haxe` job in `repository.yml` runs seventeen lanes in parallel, each with
 a 15-minute timeout; on a slow runner each should still finish in about 11
 minutes. Each check runs once, in one lane. Ten lanes share
 `scripts/scaffold/test-production.sh`, which takes lane names (`checks`,
-`api-content`, `editor`, `core`, `rest`, `blocks`, `nested`, `supports`,
+`api-content`, `agents`, `editor`, `core`, `rest`, `blocks`, `nested`, `supports`,
 `panel`, `settings`, `admin`, `markup`, `content`, `queries`, `theme`; no name runs
 all of them) and prints the setup time and each lane's time. `haxe
 (scaffold)` runs `checks queries`: the checks include the `hooks` part of
@@ -345,7 +345,9 @@ PHP of admin pages).
 `haxe (scaffold-editor)` runs `editor`, the editor entry test, which takes
 about six minutes on its own, `haxe (scaffold-core)` runs `core`, `haxe
 (plugins-rest-settings)` runs `rest settings admin`, `haxe (plugins-blocks)` runs
-`blocks`, which takes five to seven minutes on its own, `haxe (compiler)`
+`blocks agents`: the block lane, which takes five to seven minutes on its own,
+then `packages/cli/scripts/test-agent-instructions.py`, which builds the examples in
+the `AGENTS.md` of a new plugin and a new theme, `haxe (compiler)`
 runs `markup` after its compiler checks, `haxe (gutenberg)` runs `content`
 after its own, `haxe (plugins-nested)` runs
 `nested`, the blocks that hold blocks, which take about seven minutes on
