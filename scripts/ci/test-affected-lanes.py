@@ -19,6 +19,7 @@ the table. The cases:
 - the skip list and the matrix exclusions, on a small hand-written workflow;
 - the table and the real repository.yml name the same lanes, and a lane
   missing from either side fails the script;
+- CI runs every part of the two wphx dev checks that are split into parts;
 - a push to main skips nothing.
 """
 
@@ -26,6 +27,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -189,12 +191,12 @@ expect(
     },
 )
 expect("dev check", lanes("packages/cli/scripts/test-dev-watch-start.py"), {"dev-saves", "node-range"})
-expect("editor bundle check", lanes("packages/cli/scripts/test-dev-bundle-reuse.py"), {"dev-bundle"})
-expect("editor project helper", lanes("packages/cli/scripts/test-warm-editor.py"), {"editor-dev", "dev-bundle", "plugin-costs"})
+expect("editor bundle check", lanes("packages/cli/scripts/test-dev-bundle-reuse.py"), {"dev-bundle-1", "dev-bundle-2"})
+expect("editor project helper", lanes("packages/cli/scripts/test-warm-editor.py"), {"editor-dev", "dev-bundle-1", "dev-bundle-2", "plugin-costs"})
 expect(
     "Recipe Cards",
     lanes("examples/first-vertical/src/recipe/cards/Site.hx"),
-    {"examples", "cli", "editor-dev", "dev-bundle", "node-range", "cross-platform", "plugin-costs"},
+    {"examples", "cli", "editor-dev", "dev-bundle-1", "dev-bundle-2", "node-range", "cross-platform", "plugin-costs"},
 )
 # The plugin-costs job builds the twin and starts the site of test-first-vertical.py; the density count and the page
 # about it need no job of their own.
@@ -247,6 +249,12 @@ def refused(text: str) -> str:
 
 real = (ROOT / ".github/workflows/repository.yml").read_text(encoding="utf-8")
 expect("real workflow", refused(real), "")
+# Each part of a split check runs once: the bundle check's in the lane named after it, the warm check's in a step of its own.
+sys.path.insert(0, str(ROOT / "packages/cli/scripts"))
+bundle_parts = importlib.import_module("test-dev-bundle-reuse").PARTS
+expect("bundle check parts", [lane for lane in HAXE if lane.startswith("dev-bundle")], [f"dev-bundle-{part}" for part in bundle_parts])
+warm_parts = importlib.import_module("test-warm-server").PARTS
+expect("warm check parts", re.findall(r"test-warm-server\.py --part (\d+)", real), [str(part) for part in warm_parts])
 with_new_lane = real.replace("lane: [compiler,", "lane: [brand-new, compiler,", 1)
 expect("lane without a rule", "repository.yml has the lane brand-new, which no rule names" in refused(with_new_lane), True)
 without_dev_php = real.replace(", dev-php]", "]", 1)
