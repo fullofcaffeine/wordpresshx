@@ -41,18 +41,18 @@ PHPStan, linters and TypeScript each see one side of this. WordPressHx checks th
 
 ## Built for AI engineering
 
-AI agents write plausible WordPress code fast. The hard part is knowing whether it is right. WordPressHx turns that question into a loop an agent can run by itself:
+AI agents write plausible WordPress code fast. The hard part is knowing whether it still fits together after the tenth change: the hook, the route, the permission, `block.json`, the editor and the PHP. Plain WordPress answers in a browser, or not at all. WordPressHx answers in a loop that an agent can run by itself:
 
 ```text
 write Haxe  ->  wphx check --json  ->  code, file, line, column, fix  ->  repair  ->  wphx build  ->  plugin ZIP
 ```
 
 - **Errors made to be acted on.** More than 300 mistakes have [their own code and fix](packages/cli/README.md#codes-of-the-compile-time-checks), as JSON for tools and as text for people. No WordPress site has to run to find them.
-- **The unsafe shortcut does not compile.** A route without a permission, a plain string as HTML or as a link, a filter that returns the wrong type: an agent in a hurry cannot leave them behind for your review.
+- **The unsafe shortcut does not compile.** A route without a permission, a plain string as HTML or as a link, a filter that returns the wrong type: an agent in a hurry cannot leave them behind for your review. A public route has to say `Public`, a word you can search for.
 - **Less to write and keep in step.** One declaration gives the PHP registration, `block.json`, REST schema and permission checks. In the one plugin we measured, Haxe needs [about 0.7 times the code](benchmarks/README.md) of its hand-written twin, and 0.4 times for the settings page.
 - **Output you can review.** The generated WordPress code is readable PHP with ordinary `add_filter` and `register_rest_route` calls. Two builds of the same source give the same bytes, so a diff shows what the agent changed.
 
-We have not yet measured agents with WordPressHx against agents with plain PHP. That trial is planned, and until then we claim the checks, not a success rate.
+We have not yet measured agents with WordPressHx against agents with plain PHP. That trial is planned, and until then we claim the checks, not a success rate. Hand-written templates and PHP functions that you declare yourself stay outside the checks.
 
 ## A whole plugin, declared once
 
