@@ -118,7 +118,7 @@ if [[ "${floor_lane}" == "true" ]]; then
     "${floor_image}" >/dev/null
   # The floor WordPress is replaced below; only its complete wp-config.php is kept.
   wait_for_wordpress 120 runtime_exec
-  floor_source_json="$(bash "${repository_root}/scripts/ci/fetch.sh" python3 "${package_root}/scripts/prepare-wordpress-floor.py")"
+  floor_source_json="$(python3 "${package_root}/scripts/prepare-wordpress-floor.py")"
   floor_source="$(jq -er '.path' <<<"${floor_source_json}")"
   runtime_exec cp -f -- /var/www/html/wp-config.php /tmp/wordpresshx-wp-config.php
   runtime_exec find /var/www/html -mindepth 1 -maxdepth 1 -exec rm -rf -- '{}' +

@@ -7,16 +7,17 @@ import argparse
 import hashlib
 import json
 import re
-import shutil
 import subprocess
+import sys
 import tempfile
-import urllib.request
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/lib"))
+import upstream_download  # noqa: E402
 LOCK_PATH = (
     ROOT / "profiles" / "gutenberg-forward-23.4" / "source.lock.json"
 )
@@ -65,10 +66,7 @@ def fetch_commit(repository_url: str, commit: str, destination: Path) -> None:
 
 
 def download(url: str, destination: Path) -> None:
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=180) as response:
-        with destination.open("wb") as output:
-            shutil.copyfileobj(response, output)
+    destination.write_bytes(upstream_download.download(url, USER_AGENT, timeout=180))
 
 
 def archive_path(value: str) -> str:
