@@ -16,7 +16,8 @@ has been authorized.
   `EitherType<String, CheckedLink>` or `Array<Dynamic>`, and an `untyped`
   default of a record class's field. A field, a method or a list element that an
   inlined function reads from another record, object or list than the one it was
-  written for compiled, too, and so did an abstract that converts to or from `Dynamic`.
+  written for compiled, too, and so did a value
+  that reached another type through an abstract that converts to or from `Dynamic`.
   Each is now an error at the value. A macro that gives an expression the type
   of its library's abstract must now use the metadata `:phpGivenType` for it
   (see the README), not parentheses. Haxe drops the type of parentheses in an

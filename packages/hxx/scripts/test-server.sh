@@ -309,6 +309,11 @@ expect_compile_failure inlined_field "Main.hx:25: characters 10-20 : reflaxe.php
 expect_compile_failure inlined_list "Main.hx:18: characters 10-22 : reflaxe.php does not take slice of Array<String> as " "${server_hxx_enable[@]}"
 expect_compile_failure inlined_link "Main.hx:17: characters 10-22 : reflaxe.php does not take wordpress.hx.output.ValidatedUrl here, because Haxe inlines the function around it" "${server_hxx_enable[@]}"
 expect_compile_failure inlined_method "Main.hx:35: characters 10-20 : reflaxe.php does not take wordpress.hx.hxx.ServerMarkup here, because Haxe inlines the function around it" "${server_hxx_enable[@]}"
+# An application's abstract converts to a type that says nothing about the text inside it.
+expect_compile_failure abstract_record "Main.hx:22: characters 21-27 : reflaxe.php does not take server_hxx.Middle for server_hxx.Card:" "${server_hxx_enable[@]}"
+expect_compile_failure abstract_link "Main.hx:23: characters 21-27 : reflaxe.php does not take server_hxx.Middle for server_hxx.Card:" "${server_hxx_enable[@]}"
+# It can even have the name of the trusted type.
+expect_compile_failure own_server_markup "Main.hx:10: characters 10-13 : reflaxe.php does not take own.ServerMarkup for wordpress.hx.hxx.ServerMarkup:" "${server_hxx_enable[@]}"
 # The lowering macro is private, so markup is lowered only where the
 # declared return type is ServerMarkup.
 expect_compile_failure lower_called_directly "Cannot access private field lower" "${server_hxx_enable[@]}"

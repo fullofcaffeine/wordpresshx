@@ -1,9 +1,13 @@
 package differential;
 
 import differential.Checked.Checks;
+import haxe.extern.EitherType;
 
 /** Converts to String by itself, so it goes where a String is asked for. **/
 abstract Title(String) from String to String {}
+
+/** Converts to String, and also to a type that says nothing about its value. **/
+abstract Slug(String) from String to EitherType<String, Int> to String {}
 
 @:structInit final class Options {
 	public final size:Int;
@@ -27,6 +31,7 @@ class Main {
 		Sys.println(Pages.options("Soup", 4, false));
 		Sys.println(Pages.entries("Stew", true));
 		Sys.println(Pages.entries("Rice", false));
+		Sys.println(Pages.slugs("rice-soup"));
 	}
 }
 
@@ -54,6 +59,20 @@ class Pages {
 		return bracketed(home())
 			+ bracketed(chosen(ready))
 			+ [for (item in list) item.title + show(item.text)].join(", ") + show(chosen(ready)) + showAll([home(), chosen(false)]);
+	}
+
+	public static function slugs(text:String):String {
+		final slug:Slug = text;
+		final plain:String = slug;
+		return name(slug) + " " + plain + " " + inlined(slug) + " " + joined([slug, "last"]);
+	}
+
+	static function joined(texts:Array<String>):String {
+		return texts.join(",");
+	}
+
+	static inline function inlined(text:String):String {
+		return name(text);
 	}
 
 	static inline function home():Checked {

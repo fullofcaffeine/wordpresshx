@@ -370,24 +370,34 @@ class PhpTypeConversions {
 
 	static function partsFit(from:Type, to:Type, depth:Int):Bool {
 		return switch [from, to] {
-			case [TInst(_.get() => left, given), TInst(_.get() => right, wanted)] if (left.name == right.name && given.length == wanted.length):
+			// A class given as another one, such as its superclass or an interface,
+			// does not get its type parameters compared. That is safe only while
+			// the lowering refuses inheritance (wordpresshx-khj.1.136).
+			case [TInst(_.get() => left, given), TInst(_.get() => right, wanted)] if (isSame(left, right) && given.length == wanted.length):
 				allFit(given, wanted, depth);
 			case [TFun(given, gives), TFun(wanted, wants)]: allFit([for (parameter in wanted) parameter.t], [for (parameter in given) parameter.t],
 					depth) && fits(gives, wants, depth);
-			case [_, TAnonymous(_.get() => {fields: fields})]:
+			case [_, TAnonymous(_.get() => {fields: fields})] if (!isWrapper(from)):
 				Lambda.foreach(fields, field -> {
 					final real = fieldType(from, field.name);
 					real == null
 					|| fits(real, field.type, depth);
 				});
-			case [TAbstract(_.get() => left, given), TAbstract(_.get() => right, wanted)] if (left.name == right.name && given.length == wanted.length):
+			case [TAbstract(_.get() => left, given), TAbstract(_.get() => right, wanted)] if (isSame(left, right) && given.length == wanted.length):
 				allFit(given, wanted, depth);
 			case [TAbstract(_.get() => definition, given), _]
-				if (Lambda.exists(definition.to, conversion -> isOpen(TypeTools.applyTypeParameters(conversion.t, definition.params, given)))): false;
+				if (Lambda.exists(definition.to, conversion -> isOpen(TypeTools.applyTypeParameters(conversion.t, definition.params, given)))):
+				// Haxe takes it for every type, so only what is inside it counts.
+				fits(underlying(from), to, depth);
 			case _: // An abstract is what is inside it, whatever it says that it converts from and to.
 				final wraps = isWrapper(from); final wrapped = isWrapper(to); (!wraps && !wrapped) || (wraps && fits(underlying(from), to,
 					depth)) || (wrapped && fits(from, underlying(to), depth));
 		}
+	}
+
+	/** Whether two definitions are one. Another package can have a type of the same name. **/
+	static function isSame(left:BaseType, right:BaseType):Bool {
+		return left.module == right.module && left.name == right.name;
 	}
 
 	static function allFit(given:Array<Type>, wanted:Array<Type>, depth:Int):Bool {
