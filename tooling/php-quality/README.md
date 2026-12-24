@@ -59,6 +59,12 @@ cannot be written, a run uses no cache. The CLI README describes the cache,
 and `scripts/php-quality/test-cache.py` checks that it never changes a
 verdict.
 
+`--custom-capabilities=<name>,...` holds the capabilities that the plugin
+declares with `Capability.custom`. The runner then checks the public PHP with
+a ruleset of this run that includes `phpcs-public.xml` and sets the
+`custom_capabilities` property of `WordPress.WP.Capabilities`. The rule stays
+on: it still reports any other unknown capability, a role and a user level.
+
 Generated-code exceptions are versioned in `toolchain.json` and implemented by
 the three narrow rulesets, except `server-hxx-settings-intro`, which is a
 fixed inline annotation that the CLI writes before one generated statement.

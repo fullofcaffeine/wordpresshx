@@ -351,6 +351,45 @@ class PluginPlanTools {
 		return result;
 	}
 
+	/**
+		The names besides WordPress's own that the plugin's generated PHP
+		checks as capabilities, sorted: of routes, settings pages, notices,
+		admin pages, their actions and post meta. The coding standards are
+		told to know them. A name that `Capability.custom` refuses
+		(`RestRules.customCapabilityRefusal`) stays out, so they report it.
+	**/
+	public static function customCapabilities(plan:PluginPlan):Array<String> {
+		final named:Array<Null<String>> = [for (name in capabilities(plan)) name];
+		for (page in plan.settingsPages) {
+			named.push(page.capability);
+		}
+		for (notice in plan.notices) {
+			named.push(notice.capability);
+		}
+		for (page in plan.adminPages) {
+			named.push(page.capability);
+			for (action in page.actions) {
+				named.push(action.capability);
+			}
+		}
+		for (postType in plan.postTypes) {
+			for (meta in postType.meta) {
+				named.push(meta.capability);
+			}
+		}
+		final result:Array<String> = [];
+		for (name in named) {
+			if (name != null
+				&& result.indexOf(name) < 0
+				&& !RestRules.coreCapability(name)
+				&& RestRules.customCapabilityRefusal(name) == null) {
+				result.push(name);
+			}
+		}
+		result.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);
+		return result;
+	}
+
 	/** The named groups of a route's path, in pattern order; each is one handler parameter. */
 	public static function groups(route:PluginRoute):Array<String> {
 		return switch RestRules.check(route.path) {

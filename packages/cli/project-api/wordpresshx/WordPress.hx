@@ -1003,7 +1003,16 @@ enum abstract Capability(String) to String {
 		checks. It refuses `exist`, which every user has, `do_not_allow`,
 		which nobody has, and the meta capabilities that WordPress 7.0 checks
 		for one object, such as `edit_post`, whose ID a route's permission
-		check does not pass.
+		check does not pass; a role, such as `editor`; and a name one letter
+		away from a WordPress capability that needs no object, such as
+		`manage_option`.
+
+		Until something gives the capability to a role or a user, nobody has
+		it, administrators included. Only a network's super admin on a
+		multisite has every capability, so test with an ordinary
+		administrator. WordPressHx cannot add it to a role yet: the plugin
+		that owns the capability does, or a role editor plugin, or once
+		`wp cap add administrator manage_recipes`.
 	**/
 	public static function custom(name:String):Capability {
 		return new Capability(name);
@@ -6330,6 +6339,7 @@ final class WordPress {
 						suggestedCapability(literal),
 						expression.pos);
 				}
+				refuseCustomCapability(literal, expression.pos);
 				literal;
 			case _: null;
 		};
@@ -9436,6 +9446,7 @@ final class WordPress {
 						"Capability.custom(\"manage_recipes\")", custom.pos);
 				}
 				checkCapabilityName("`Capability.custom` names `" + PluginError.quote(literal) + "`", literal, argument.pos);
+				refuseCustomCapability(literal, argument.pos);
 				literal;
 			case _:
 				PluginErrors.PermissionNotInPlace.fail("The capability of `UserCan` is `"
@@ -9467,7 +9478,7 @@ final class WordPress {
 					+ ", which WordPress checks for one object, whose ID a route's permission check does not pass, so the check always fails",
 					"`UserCan` with a capability that needs no object, such as `UserCan(EditPosts)`", position);
 			case PrimitiveWithoutObject(primitive):
-				final required = capabilityConstants().get(primitive) ?? "Capability.custom(\"" + primitive + "\")";
+				final required = writtenCapability(primitive);
 				PluginErrors.CapabilityRefused.fail(subject
 					+ ", which WordPress checks for one object; without an object ID it checks `"
 					+ primitive
@@ -9476,6 +9487,28 @@ final class WordPress {
 					+ required
 					+ ")`", position);
 		}
+	}
+
+	/** Refuse a `Capability.custom` name that is a role or a user level, or that is almost a WordPress capability (`RestRules.customCapabilityRefusal`). */
+	static function refuseCustomCapability(name:String, position:Position):Void {
+		final subject = "`Capability.custom` names `" + name + "`, which is ";
+		switch RestRules.customCapabilityRefusal(name) {
+			case null:
+			case RoleName(instead):
+				PluginErrors.CustomCapabilityMistaken.fail(subject + "a role, not a capability", writtenCapability(instead), position);
+			case UserLevel(instead):
+				PluginErrors.CustomCapabilityMistaken.fail(subject + "a user level, which WordPress 3.0 replaced with capabilities",
+					writtenCapability(instead), position);
+			case NearCore(core):
+				final slug = Context.definedValue("wordpress-hx-project-id") ?? "plugin";
+				PluginErrors.CustomCapabilityNear.fail(subject + "one letter or swap away from WordPress's `" + core + "`", writtenCapability(core),
+					writtenCapability(suggestedCapability(slug + "_" + name)), position);
+		}
+	}
+
+	/** How an author writes the capability `name`: its `Capability` constant, or `Capability.custom`. */
+	static function writtenCapability(name:String):String {
+		return capabilityConstants().get(name) ?? "Capability.custom(\"" + name + "\")";
 	}
 
 	/** Which rule of a capability name `name` breaks: lowercase letters, digits and underscores that start with a letter. */

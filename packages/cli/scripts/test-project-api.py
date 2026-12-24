@@ -1832,6 +1832,41 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "permission check does not pass, so the check always fails. Fix: Change the permission to `UserCan` with a "
         "capability that needs no object, such as `UserCan(EditPosts)`.",
     ),
+    # A name that an author did not mean as a capability of the site: each is an error in every place that takes one.
+    "RouteCapabilityMisspelt": (
+        8,
+        'Capability.custom("manage_option")',
+        "WPHX7242: `Capability.custom` names `manage_option`, which is one letter or swap away from WordPress's `manage_options`. Fix: If you "
+        "mean WordPress's, write `ManageOptions`; if it is a capability of your own, give it a more distinct name, such as "
+        '`Capability.custom("hook_tracer_manage_option")`.',
+    ),
+    # A name that a plugin can really have: the message states no mistake, and says how to keep the plugin's own.
+    "RouteCapabilityNear": (
+        8,
+        'Capability.custom("edit_hosts")',
+        "WPHX7242: `Capability.custom` names `edit_hosts`, which is one letter or swap away from WordPress's `edit_posts`. Fix: If you "
+        "mean WordPress's, write `EditPosts`; if it is a capability of your own, give it a more distinct name, such as "
+        '`Capability.custom("hook_tracer_edit_hosts")`.',
+    ),
+    "RouteCapabilityRole": (
+        8,
+        'Capability.custom("editor")',
+        "WPHX7241: `Capability.custom` names `editor`, which is a role, not a capability. Fix: Write `EditOthersPosts`.",
+    ),
+    "NoticeCapabilityMisspelt": (
+        9,
+        'Capability.custom("isntall_plugins")',
+        "WPHX7242: `Capability.custom` names `isntall_plugins`, which is one letter or swap away from WordPress's `install_plugins`. Fix: If you "
+        'mean WordPress\'s, write `Capability.custom("install_plugins")`; if it is a capability of your own, give it a more distinct name, such as '
+        '`Capability.custom("hook_tracer_isntall_plugins")`.',
+    ),
+    "ContentAuthMisspelt": (
+        8,
+        'Capability.custom("edit_theme_optoins")',
+        "WPHX7242: `Capability.custom` names `edit_theme_optoins`, which is one letter or swap away from WordPress's `edit_theme_options`. Fix: If you "
+        "mean WordPress's, write `EditThemeOptions`; if it is a capability of your own, give it a more distinct name, such as "
+        '`Capability.custom("hook_tracer_edit_theme_optoins")`.',
+    ),
     "RouteMissingHandler": (
         7,
         'Rest.get("/todos/{id}", Public)',

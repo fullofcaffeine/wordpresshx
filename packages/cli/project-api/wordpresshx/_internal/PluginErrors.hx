@@ -492,6 +492,13 @@ final class PluginErrors {
 		"A field of a route's `query` has `@default` metadata without the colon of `@:default`, which WordPressHx does not read, so the field stays required",
 		"Write `{metadata}`");
 
+	public static final CustomCapabilityMistaken = entry1("WPHX7241", "`Capability.custom` names a role or a user level, not a capability",
+		"Write `{capability}`");
+
+	public static final CustomCapabilityNear = entry2("WPHX7242",
+		"`Capability.custom` names a capability that is one letter or swap away from one of WordPress's own",
+		"If you mean WordPress's, write `{capability}`; if it is a capability of your own, give it a more distinct name, such as `{example}`");
+
 	// WPHX73nn: settings pages.
 	public static final SettingsClassListedTwice = entry1("WPHX7301", "A settings class is listed twice in `settings`", "Remove this `{entry}` entry");
 

@@ -103,7 +103,7 @@ final class Site {
 
 Each function that `Site.hx` names is a `public static function` of a `final class` with the name of its file, never of an `enum abstract`.
 
-Settings pages appear under Settings, admin pages under Tools. The capabilities are `Read`, `EditPosts`, `PublishPosts`, `UploadFiles`, `EditOthersPosts`, `EditPages`, `ModerateComments`, `ManageCategories`, `ManageOptions`, `ListUsers`, `EditThemeOptions` and `ActivatePlugins`.
+Settings pages appear under Settings, admin pages under Tools. The capabilities are `Read`, `EditPosts`, `PublishPosts`, `UploadFiles`, `EditOthersPosts`, `EditPages`, `ModerateComments`, `ManageCategories`, `ManageOptions`, `ListUsers`, `EditThemeOptions` and `ActivatePlugins`. Another is `Capability.custom("manage_tasks")`, which nobody but a multisite's super admin has until another plugin or `wp cap add administrator manage_tasks` grants it. Test it with an ordinary administrator.
 
 Names that WordPress stores come from class names and the slug: `Task` would be the post type `{{OPTION_PREFIX}}task`, at most 20 characters, unless `name` is given; `Note` is the block `{{SLUG}}/note`. Renaming such a class orphans stored data.
 
@@ -516,7 +516,6 @@ enum abstract Effort(String) {
 If a task needs one of these, stop and say so. Do not invent an API or write PHP into `build/`. An extern may be a way; propose it first.
 
 - Write options, users, terms or comments, or read users and comments.
-- A capability of your own: `Capability.custom` compiles, but then the build fails with `WPHX3400`.
 - Scheduled events (cron), WP-CLI commands, roles, e-mail, HTTP requests, file uploads, SQL or custom tables.
 - Hooks whose filtered value is an array or an object. Firing a hook of WordPress or of another plugin.
 - A REST answer with a status of your choice, a `Float`, or a null field.

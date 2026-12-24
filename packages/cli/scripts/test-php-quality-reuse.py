@@ -10,8 +10,8 @@ this script in the cli lane of the haxe job, after the README quick start,
 with the wphx that the quick start builds.
 
 After a build publishes, wphx stores the passing PHP quality receipt in
-.wphx/runtime/php-quality-reuse.json with a key: the staged files, the policy
-and Composer lock digests, the installed Composer tools, what the `php` on the
+.wphx/runtime/php-quality-reuse.json with a key: the staged files, the custom
+capabilities, the policy and Composer lock digests, the installed Composer tools, what the `php` on the
 PATH reports about itself, and the running wphx's JavaScript. A later build
 with the same key reuses the receipt and says so; anything else runs the PHP
 tools. Each case runs `wphx build` in one plugin that `wphx new plugin`
@@ -30,6 +30,8 @@ input:
 - a tool bundle whose vendor/composer/installed.json differs runs the tools;
 - a record stored under another policy digest runs the tools (the real policy
   is embedded in wphx, so a real policy change is also a wphx change);
+- a record stored for other custom capabilities (Capability.custom), but the
+  same PHP, runs the tools;
 - a record whose key matches but whose receipt contradicts the emission, and
   a corrupt record, run the tools and are replaced;
 - a failing gate run leaves the stored record as it was. It uses a `php`
@@ -65,6 +67,7 @@ REUSED_REASON = "reused the last passing PHP quality result (same generated PHP,
 REUSED_LINE = f"{RAN_LINE}: {REUSED_REASON}"
 KEY_FIELDS = [
     "composerLockSha256",
+    "customCapabilities",
     "installedToolsSha256",
     "phpRuntimeSha256",
     "policySha256",
@@ -279,6 +282,15 @@ class Checks:
         self.check(
             "the record names the current policy again",
             [] if self.load_record()["key"]["policySha256"] == policy else ["the stored policy digest was not replaced"],
+        )
+
+        record = self.load_record()
+        record["key"]["customCapabilities"] = "manage_board"
+        self.write_record(record)
+        self.expect_build("a record of other custom capabilities runs the PHP tools", RAN_LINE)
+        self.check(
+            "the record holds the plugin's custom capabilities again",
+            [] if self.load_record()["key"]["customCapabilities"] == "" else ["the stored custom capabilities were not replaced"],
         )
 
         record = self.load_record()
