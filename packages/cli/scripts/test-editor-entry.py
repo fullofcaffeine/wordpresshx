@@ -1369,6 +1369,52 @@ enum abstract Aisle(String) {
 }
 """,
     ),
+    # An attribute of a static block cannot hold a number of an enum abstract, nor a word that is none of its constants.
+    "shop.StaticSetInt": (
+        8,
+        'WPX6015: block attribute aisle has type `shop.IntAisle`, which a block cannot store. Fix: Declare `enum abstract IntAisle(String) '
+        '{final Front = "front"; final Back = "back";}`.',
+        """package shop;
+
+import shop.editor.GaugeViews;
+import wordpresshx.WordPress;
+
+/** A block with an enum abstract over Int. **/
+@:structInit final class StaticSetInt {
+\tpublic final aisle = IntAisle.Front;
+\tpublic static final definition = WordPress.plugin({
+\t\tblocks: [Blocks.staticBlock(StaticSetInt, {title: "Aisle", category: Widgets, edit: GaugeViews.edit, save: GaugeViews.save})]
+\t});
+}
+
+enum abstract IntAisle(Int) {
+\tfinal Front = 1;
+\tfinal Back = 2;
+}
+""",
+    ),
+    "shop.StaticSetCast": (
+        8,
+        "WPX6019: the initializer of block attribute aisle must be one of its constants, `Front` or `Back`",
+        """package shop;
+
+import shop.editor.GaugeViews;
+import wordpresshx.WordPress;
+
+/** A block whose default is no constant. **/
+@:structInit final class StaticSetCast {
+\tpublic final aisle:CastAisle = cast "gone";
+\tpublic static final definition = WordPress.plugin({
+\t\tblocks: [Blocks.staticBlock(StaticSetCast, {title: "Aisle", category: Widgets, edit: GaugeViews.edit, save: GaugeViews.save})]
+\t});
+}
+
+enum abstract CastAisle(String) {
+\tfinal Front = "front";
+\tfinal Back = "back";
+}
+""",
+    ),
     # A type conversion inside an array would let a string into the gauge's Array<Int> marks.
     "shop.VariationsConversion": (
         18,

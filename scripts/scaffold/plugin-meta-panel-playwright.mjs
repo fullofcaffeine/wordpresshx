@@ -612,6 +612,24 @@ await expect(badgeDay).toHaveValue("weekend");
 await openEditor(admin, `/wp-admin/post.php?post=${storedDays}&action=edit`, "Post");
 const badgeDefault = ["day-badge", "workday", "Monday to Friday"];
 await dayBlocks([["day-note", "any", "Whenever"], ["day-badge", "weekend", "Saturday or Sunday"], badgeDefault, badgeDefault, badgeDefault]);
+// A save that changes no block keeps the post's text, unknown words too. One that changes any block writes them all
+// again, without the unknown words: a block with the default has no attribute.
+const storedText = () =>
+  admin.evaluate((post) => window.wp.apiFetch({ path: `/wp/v2/posts/${post}?context=edit` }).then((found) => found.content.raw), storedDays);
+const textBefore = await storedText();
+assert.equal(textBefore.split('"sunday"').length, 3);
+await admin.evaluate(() => window.wp.data.dispatch("core/editor").editPost({ title: "Stored days, renamed" }));
+await save(admin);
+assert.equal(await storedText(), textBefore, "a save that changes no block wrote the blocks");
+await badgeDay.first().selectOption({ label: "Any day" });
+await save(admin);
+assert.deepEqual((await storedText()).match(/<!-- wp:.*?-->/g), [
+  "<!-- wp:task-panel/day-note -->",
+  '<!-- wp:task-panel/day-badge {"day":"any"} /-->',
+  "<!-- wp:task-panel/day-badge /-->",
+  "<!-- wp:task-panel/day-badge /-->",
+  "<!-- wp:task-panel/day-badge /-->",
+]);
 await admin.goto(`${baseUrl}/?p=${dayPost.id}`, { waitUntil: "domcontentloaded" });
 await expect(admin.locator("p.day-note")).toHaveText("Monday to Friday");
 await expect(admin.locator("p.day-badge")).toHaveText("Open at the weekend");

@@ -100,7 +100,7 @@ def raw_calls(path: Path, text: str) -> list[str]:
 
 def registry() -> tuple[list[tuple[str, str, str]], list[str]]:
     printed = subprocess.run(
-        ["haxe", "-cp", str(API), "-cp", str(PACKAGE / "test/project-api/codes"), "-main", "PrintErrorCodes", "--interp"],
+        ["haxe", "-cp", str(API), "-cp", str(PACKAGE.parent / "build/src"), "-cp", str(PACKAGE / "test/project-api/codes"), "-main", "PrintErrorCodes", "--interp"],
         text=True,
         capture_output=True,
         check=False,

@@ -66,17 +66,20 @@ class EditAttributesBuilder {
 		return apply(props, attributesType, [{field: selected.name, expr: checkValue(attributesType, field, values[0])}], selector.pos);
 	}
 
-	/** `EditAttributes.choice`: the props of a `SelectControl` for the attribute of a closed set that `selector` names. */
-	public static function choice(props:Expr, selector:Expr):Expr {
+	/** `EditAttributes.selectControl`: the props of a `SelectControl` for the attribute, of an enum abstract over `String`, that `selector` names. */
+	public static function selectControl(props:Expr, selector:Expr):Expr {
 		final attributesType = editAttributesType(Context.follow(Context.typeof(props)), props.pos);
 		final selected = selectedField(selector);
 		final field = classField(attributesType, selected.name, selected.position);
+		// An attribute type that no block takes is the first thing to fix.
+		final words = BlockAttributeDeriver.enumNames(field);
 		final set = ClosedSet.of(field.type);
 		if (set == null) {
-			Context.error('WPX6106: EditAttributes.choice lists the constants of an enum abstract over String, and attribute ${field.name} is ${article(TypeTools.toString(field.type))} ${TypeTools.toString(field.type)}. Fix: Give ${field.name} a type such as `enum abstract ${field.name.charAt(0).toUpperCase() + field.name.substr(1)}(String) {final First = "first";}`, or write the options of the SelectControl.',
+			final type = TypeTools.toString(field.type);
+			final fix = EnumAttributeValues.isArray(field.type) ? 'Write the control yourself, such as one ToggleControl for each value, and set the whole array with `EditAttributes.set(props, {${field.name}: next})`.' : 'Give ${field.name} a type such as `enum abstract ${field.name.charAt(0).toUpperCase() + field.name.substr(1)}(String) {final First = "first";}`, or write the options of the SelectControl.';
+			Context.error('WPX6106: EditAttributes.selectControl edits one value of an enum abstract over String, and attribute ${field.name} is ${article(type)} ${type}. Fix: ${fix}',
 				selected.position);
 		}
-		final words = BlockAttributeDeriver.enumNames(field);
 		// A plugin's text domain is its slug, as in block.json (BlockOptions).
 		final textDomain = Context.definedValue("wordpress-hx-project-id");
 		final items:Array<Expr> = [
@@ -470,7 +473,7 @@ class EditAttributesBuilder {
 		return ~/^[AEIOUaeiou]/.match(typeName) ? "an" : "a";
 	}
 
-	/** Whether the attribute holds a value of an enum or a closed set, or an array of them. */
+	/** Whether the attribute holds a value of an enum or an enum abstract, or an array of them. */
 	static function containsEnum(type:Type):Bool {
 		return EnumAttributeValues.choiceOf(type) != null;
 	}

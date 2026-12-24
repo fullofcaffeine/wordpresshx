@@ -89,7 +89,7 @@ All notable project changes will be recorded here once versioning policy is acce
   the only values that the plugin stores, reads and filters by, and a list to choose from in `Editor.metaPanel`. A stored
   value that is none of them reads as the field's default.
 - An attribute of a static or dynamic block can hold a closed set too, with the same type. `block.json` gets its
-  `enum`, `EditAttributes.choice` gives a `SelectControl` its options, and a stored value that is none of them reads as
+  `enum`, `EditAttributes.selectControl` gives a `SelectControl` its options, and a stored value that is none of them reads as
   the attribute's default.
 
 ### Changed

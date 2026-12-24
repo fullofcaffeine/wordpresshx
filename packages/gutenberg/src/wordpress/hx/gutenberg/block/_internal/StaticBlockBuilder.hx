@@ -198,7 +198,7 @@ class StaticBlockBuilder {
 	/**
 		A dynamic block keeps its attributes in its block comment, and the
 		server function receives each one as a String, Int, or Bool, or as a
-		constant of a closed set, which is its word.
+		constant of an enum abstract, which is its word.
 	**/
 	static function requireServerAttributes(owner:ClassType, attributes:Array<BlockAttribute>):Void {
 		for (attribute in attributes) {

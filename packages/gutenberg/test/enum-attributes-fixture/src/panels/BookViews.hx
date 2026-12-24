@@ -10,7 +10,7 @@ import wordpress.hx.gutenberg.browser.BrowserNode;
 final class BookViews {
 	/** The edit view uses no hook, so the runtime check calls it outside the editor. */
 	public static function edit(props:EditProps<Book>):BrowserNode {
-		final choice = EditAttributes.choice(props, attributes -> attributes.shelf);
+		final choice = EditAttributes.selectControl(props, attributes -> attributes.shelf);
 		return <div className="book">
 			<span>{describe(props.attributes)}</span>
 			<p>{[for (option in choice.options) option.value + " " + option.label].join(", ")}</p>

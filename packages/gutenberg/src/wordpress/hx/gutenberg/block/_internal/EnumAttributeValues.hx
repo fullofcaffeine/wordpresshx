@@ -41,13 +41,13 @@ typedef EnumMapping = {
 	`Template.block` write single values with `stored`, and `isEligible` reads
 	single values (`CommentAttributeReads`).
 
-	A constant of a closed set is its word already, so it is written as it
+	A constant of an enum abstract is its word already, so it is written as it
 	is. It is read as a constructor is: WordPress checks a word when it
 	parses a post, but not one that a script writes into the editor's store,
 	nor the items of an array.
 **/
 class EnumAttributeValues {
-	/** The set of values of an attribute of type `type`, or of the items of an array attribute; null for another type. */
+	/** The type that lists the values of an attribute of type `type`, or of the items of an array attribute; null for another type. */
 	public static function choiceOf(type:Type):Null<ChoiceType> {
 		return switch Context.follow(type) {
 			case TInst(_.get() => {pack: [], name: "Array"}, [item]): singleChoice(item);
@@ -198,8 +198,8 @@ class EnumAttributeValues {
 		`value`, a constructor of the attribute type `type` or an array of
 		them, as WordPress stores it. The constructors come first in the call,
 		so that Haxe types `value` against their enum, without its path, which
-		may be private to another module. A constant of a closed set stays as
-		it is, typed as the set.
+		may be private to another module. A constant of an enum abstract
+		stays as it is, typed as the enum abstract.
 	**/
 	public static function stored(value:Expr, type:Type, enumNames:Map<String, String>, position:Position):Expr {
 		final choice = choiceOf(type);

@@ -3,7 +3,13 @@ package wordpress.hx.gutenberg.block._internal;
 import wordpress.hx.gutenberg.block.EditProps;
 import wordpress.hx.gutenberg.components.SelectControlProps.SelectOption;
 
-/** What `EditAttributes.choice` gives a `SelectControl`: every required prop but the label. */
+/**
+	What `EditAttributes.selectControl` gives a `SelectControl`: every
+	required prop but the label. The TypeScript type is written out, because
+	Genes gives a structure with a field that starts with `__` the type `any`
+	(wordpresshx-khj.1.175).
+**/
+@:ts.type("{readonly __next40pxDefaultSize: boolean, readonly onChange: (value: string) => void, readonly options: {readonly label: string, readonly value: string}[], readonly value: string}")
 typedef ChoiceProps = {
 	final __next40pxDefaultSize:Bool;
 	final onChange:String->Void;
@@ -11,14 +17,14 @@ typedef ChoiceProps = {
 	final value:String;
 }
 
-/** One constant of a closed set in a list: its translated label, its word and itself. */
+/** One constant of an enum abstract in a list: its translated label, its word and itself. */
 typedef ChoiceItem<Value> = {
 	final label:String;
 	final word:String;
 	final constant:Value;
 }
 
-/** The run time of `EditAttributes.choice`, whose macro writes the items from the attribute's type. */
+/** The run time of `EditAttributes.selectControl`, whose macro writes the items from the attribute's type. */
 class AttributeChoice {
 	public static function props<Attributes, Value>(props:EditProps<Attributes>, items:Array<ChoiceItem<Value>>, read:Attributes->Value,
 			write:(EditProps<Attributes>, Value) -> Void):ChoiceProps {

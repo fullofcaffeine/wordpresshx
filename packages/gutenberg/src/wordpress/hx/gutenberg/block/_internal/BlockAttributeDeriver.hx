@@ -60,7 +60,7 @@ class BlockAttributeDeriver {
 			}
 			validateMetadata(field);
 			final initializer = field.expr();
-			final attributeType = deriveType(field.type, field.pos);
+			final attributeType = deriveType(field);
 			final source = metadataChoice(field, ":wpSource", ["attribute", "text", "rich-text", "html", "raw"], "WPX6012");
 			final selector = metadataString(field, ":wpSelector", "WPX6013");
 			final htmlAttribute = metadataString(field, ":wpAttribute", "WPX6013");
@@ -96,7 +96,9 @@ class BlockAttributeDeriver {
 		return attributes;
 	}
 
-	static function deriveType(type:Type, position:Position):AttributeType {
+	static function deriveType(field:ClassField):AttributeType {
+		final type = field.type;
+		final position = field.pos;
 		return switch Context.follow(type) {
 			case TAbstract(_, _) if (ClosedSet.of(type) != null): setType(ClosedSet.of(type), position);
 			case TAbstract(reference, _):
@@ -104,30 +106,66 @@ class BlockAttributeDeriver {
 					case "Bool": basic("boolean");
 					case "Int": basic("integer");
 					case "Float": basic("number");
-					case other: fail("WPX6015", "unsupported abstract block attribute type " + other, position);
+					case _: unsupported(field);
 				};
 			case TInst(reference, parameters):
 				final instance = reference.get();
 				switch instance.name {
 					case "String" if (parameters.length == 0): basic("string");
 					case "Array" if (parameters.length == 1):
-						{typeName: "array", enumValues: [], enumNames: arrayItemNames(parameters[0], position)};
-					case other: fail("WPX6015", "unsupported class block attribute type " + other, position);
+						{typeName: "array", enumValues: [], enumNames: arrayItemNames(parameters[0], field)};
+					case _: unsupported(field);
 				};
 			case TEnum(reference, _): enumType(reference.get(), position);
-			case other: fail("WPX6015", "unsupported block attribute type " + TypeTools.toString(other), position);
+			case _: unsupported(field);
 		};
 	}
 
 	/** Checks the type of an array attribute's items; for enum items, gives the stored word of each constructor or constant, by name. */
-	static function arrayItemNames(type:Type, position:Position):Map<String, String> {
+	static function arrayItemNames(type:Type, field:ClassField):Map<String, String> {
+		final position = field.pos;
 		return switch Context.follow(type) {
 			case TAbstract(reference, _) if (["Bool", "Int", "Float"].contains(reference.get().name)): [];
 			case TInst(reference, _) if (reference.get().name == "String"): [];
 			case TEnum(reference, _): enumType(reference.get(), position).enumNames;
 			case TAbstract(_, _) if (ClosedSet.of(type) != null): setType(ClosedSet.of(type), position).enumNames;
-			case other: fail("WPX6015", "block array attributes require scalar or enum items, found " + TypeTools.toString(other), position);
+			case _: unsupported(field);
 		};
+	}
+
+	/** Refuses the type of an attribute, or of the items of an array attribute, as the author wrote it. */
+	static function unsupported<T>(field:ClassField):T {
+		final array = switch Context.follow(field.type) {
+			case TInst(_.get() => {pack: [], name: "Array"}, [item]): item;
+			case _: null;
+		};
+		final fix = switch array ?? field.type {
+			case TAbstract(_.get() => {pack: [], name: "Null"}, [inner]):
+				final plain = TypeTools.toString(inner);
+				"Remove `Null`, as in `" + (array == null ? plain : "Array<" + plain + ">") + "`: an attribute that a post does not store has its default";
+			case value:
+				switch Context.follow(value) {
+					case TAbstract(_.get() => type, []) if (type.meta.has(":enum")):
+						final constants = [
+							for (constant in ClosedSet.constantFields(type))
+								"final " + constant.name + " = \"" + ClosedSet.wordOf(constant.name) + "\";"
+						];
+						"Declare `enum abstract "
+						+ type.name
+						+ "(String) {"
+						+ constants.join(" ")
+						+ "}`";
+					case _: "Use `String`, `Int`, `Float`, `Bool`, an enum abstract over `String`, or an `Array` of one of them";
+				}
+		};
+		return fail("WPX6015",
+			"block attribute "
+			+ field.name
+			+ " has type `"
+			+ TypeTools.toString(field.type)
+			+ "`, which a block cannot store. Fix: "
+			+ fix
+			+ ".", field.pos);
 	}
 
 	static function enumType(type:EnumType, position:Position):AttributeType {
@@ -158,8 +196,8 @@ class BlockAttributeDeriver {
 	}
 
 	/**
-		A closed set, an enum abstract over `String`, whose constants are the
-		stored words. A value that is none of them must not type as the set.
+		An enum abstract over `String`, whose constants are the stored words.
+		A value that is none of them must not have its type.
 		`WordPress.plugin` checks more of a set before
 		(`WordPress.closedSet`), such as that no word starts with a space.
 	**/
@@ -190,7 +228,7 @@ class BlockAttributeDeriver {
 
 	/** The stored word of each constructor or constant of the enum attribute `field`, by name. */
 	public static function enumNames(field:ClassField):Map<String, String> {
-		return deriveType(field.type, field.pos).enumNames;
+		return deriveType(field).enumNames;
 	}
 
 	static function basic(typeName:String):AttributeType {
@@ -211,7 +249,7 @@ class BlockAttributeDeriver {
 				return fail("WPX6017", "attribute " + field.name + " has an initializer and @:wpDefault; remove @:wpDefault, the initializer is the default",
 					entries[0].pos);
 			}
-			return {value: initializerValue(field.name, initializer, attributeType), position: initializer.pos};
+			return {value: initializerValue(field, initializer, attributeType), position: initializer.pos};
 		}
 		if (entries.length == 0) {
 			return null;
@@ -233,22 +271,25 @@ class BlockAttributeDeriver {
 		return {value: defaultValue(expression, attributeType), position: expression.pos};
 	}
 
-	static function initializerValue(name:String, expression:TypedExpr, attributeType:AttributeType):JsonValue {
+	static function initializerValue(field:ClassField, expression:TypedExpr, attributeType:AttributeType):JsonValue {
 		return switch expression.expr {
-			case TParenthesis(inner) | TMeta(_, inner): initializerValue(name, inner, attributeType);
-			// Haxe inlines a constant of a closed set as its word converted to the set.
+			case TParenthesis(inner) | TMeta(_, inner): initializerValue(field, inner, attributeType);
+			// Haxe inlines a constant of an enum abstract as its word converted to the type.
 			case TCast({expr: TConst(TString(word))}, null) if (Lambda.has(attributeType.enumNames, word)): StringValue(word);
 			case TConst(TString(value)): StringValue(value);
 			case TConst(TInt(value)): NumberValue(Std.string(value));
-			case TConst(TFloat(value)): floatValue(name, value, expression.pos);
+			case TConst(TFloat(value)): floatValue(field.name, value, expression.pos);
 			case TConst(TBool(value)): BoolValue(value);
-			case TArrayDecl(values): ArrayValue([for (value in values) initializerValue(name, value, attributeType)]);
+			case TArrayDecl(values): ArrayValue([for (value in values) initializerValue(field, value, attributeType)]);
 			case TField(_, FEnum(_, constructor)) if (attributeType.enumNames.exists(constructor.name)):
 				StringValue(attributeType.enumNames.get(constructor.name));
 			case _:
 				fail("WPX6019",
-					"the initializer of block attribute " + name +
-					" must be a literal or an inline constant: a string, number, Bool, enum constructor, or an array of these",
+					"the initializer of block attribute "
+					+ field.name
+					+ " must be "
+					+
+					(EnumAttributeValues.choiceFix(field.type) ?? "a literal or an inline constant: a string, number, Bool, enum constructor, or an array of these"),
 					expression.pos);
 		};
 	}
@@ -258,7 +299,7 @@ class BlockAttributeDeriver {
 		block variation sets: a literal or an inline constant, which Haxe
 		replaces with its literal value, a negative number, an array of them,
 		or an enum constructor, as its `@:wpValue` string (`enumNames`), or a
-		constant of a closed set, which Haxe replaces with its word. Null
+		constant of an enum abstract, which Haxe replaces with its word. Null
 		for another expression, or a number that JSON cannot hold.
 	**/
 	public static function literalJson(expression:TypedExpr, enumNames:Map<String, String>):Null<JsonValue> {

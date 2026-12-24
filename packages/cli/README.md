@@ -4627,7 +4627,7 @@ function read constants:
 
 ```haxe
 // editor/BookViews.hx
-<SelectControl {...EditAttributes.choice(props, attributes -> attributes.shelf)} label={tr("Shelf")} />
+<SelectControl {...EditAttributes.selectControl(props, attributes -> attributes.shelf)} label={tr("Shelf")} />
 
 // markup/BookCardView.hx
 final room = switch card.shelf {          // a constant left out is a compile error
@@ -4646,16 +4646,24 @@ edit view, and in each comparison in the edit view and in PHP:
 ```
 
 - `block.json` gets the words as the attribute's `enum`.
-- `EditAttributes.choice` gives a `SelectControl` its value, its options, in the
+- `EditAttributes.selectControl` gives a `SelectControl` its value, its options, in the
   type's order with the labels of a meta panel's list, and the function that
   writes the choice. `EditAttributes.set(props, {shelf: NonFiction})` writes a
   constant from any other control.
 - A stored word that the set does not have, from another version of the plugin
   or an edit by hand, is the attribute's default in the views and in the render
-  function, and stays in the post until something writes the block. WordPress
-  does the same when it parses or renders the block; the plugin also does it
-  where WordPress does not check: a word that a script writes into the editor,
-  an array of constants, and other PHP code that calls the render callback.
+  function. WordPress does the same when it parses or renders the block; the
+  plugin also does it where WordPress does not check: a word that a script
+  writes into the editor, an array of constants, and other PHP code that calls
+  the render callback.
+- **The editor loses such a word without a notice.** When somebody changes any
+  block of the post and saves, WordPress writes every block again, and the
+  default takes the place of the unknown word in all of them. A save that
+  changes no block, such as one of the title, keeps the post's text as it is.
+  So do not remove a constant while posts may hold its word.
+- One unknown item in an array of constants makes the whole array read as its
+  default. The stored array stays, also when the post is saved, until code sets
+  the attribute; what is set then replaces all of it.
 - A static block stores the HTML of its save view, so when you remove a
   constant, a post that stores its word also holds HTML that the save view no
   longer writes. WordPress then calls the block invalid, as after any change of
@@ -4672,8 +4680,8 @@ local: give it the attributes, as in `room(card)`, and read `card.shelf` there.
 
 `scripts/scaffold/test-plugin-meta-panel.py` uses one set for a meta field, a
 static and a dynamic block in WordPress 7.0: it chooses a day in each block,
-saves, reloads and reads the public page, and opens blocks with an unknown
-stored day.
+saves, reloads and reads the public page, opens blocks with an unknown stored
+day, and saves their post without and with a change of a block.
 
 ### Block styles
 

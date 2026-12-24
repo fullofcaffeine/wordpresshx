@@ -41,7 +41,7 @@ haxe -cp "${package_root}/src" -cp "${package_root}/test/supported-toolchain/src
 # Where wphx dev finds line comments in Haxe source, against hand-written expectations.
 haxe -cp "${package_root}/src" -cp "${package_root}/test/line-comments/src" -main linecomments.CheckLineComments --interp
 # The PHP namespace a plugin or a theme gets from its slug, and the namespaces PHP accepts, against hand-written ones.
-haxe -cp "${package_root}/project-api" -cp "${package_root}/test/php-namespace/src" -main phpnamespace.CheckNamespaces --interp
+haxe -cp "${package_root}/project-api" -cp "${package_root}/../build/src" -cp "${package_root}/test/php-namespace/src" -main phpnamespace.CheckNamespaces --interp
 (
   cd "${package_root}"
   bash "${repository_root}/scripts/ci/fetch.sh" lix --silent download

@@ -144,7 +144,7 @@ def build(runtime: Runtime, evidence: Path) -> Path:
 
 def without_sdk(shared_runtime: Path, evidence: Path) -> dict[str, object]:
     """The shared runtime has no browser SDK. A plugin whose post types have no meta panel builds with it, as an
-    install without the SDK builds such a plugin; the panel plugin, whose editor entries are browser code, stops."""
+    install without the SDK builds such a plugin; with a meta panel, an editor entry in browser code, it stops."""
     require(not (shared_runtime / "browser-sdk").exists(), "the shared CLI runtime exposes the browser SDK")
     runtime = Runtime(shared_runtime, plugin_production.exact_environment())
     parent = evidence / "without-sdk"
@@ -156,12 +156,13 @@ def without_sdk(shared_runtime: Path, evidence: Path) -> dict[str, object]:
     documents = runtime.command(plain, "build")
     require(any(value.get("event") == "build-published" for value in documents), "the plugin without a panel did not build without the SDK")
     require(not (plain / "build/wordpress/task-plain/editor").exists(), "the plugin without a panel has an editor script")
-    runtime.scaffold(["new", "plugin", SLUG, "--project", str(parent)])
-    panel = parent / SLUG
-    copy_sources(panel / "src/task/panel")
-    refused = runtime.command(panel, "build", expected=7)
+    # The same plugin with a panel, and no block: the server markup of a block would need the SDK before the panel does.
+    site = plain / "src/task/plain/Site.hx"
+    source = site.read_text(encoding="utf-8")
+    site.write_text(source.replace("\t\tpostTypes: [", '\t\teditor: [Editor.metaPanel(Task, {title: "Task details"})],\n\t\tpostTypes: ['), encoding="utf-8")
+    refused = runtime.command(plain, "build", expected=7)
     codes = [value["payload"]["diagnostic"]["code"] for value in refused if value.get("event") == "diagnostic"]
-    require(codes == ["WPHX3500"], f"the panel plugin without the SDK reported {codes}")
+    require(codes == ["WPHX3500"], f"the plugin with a panel reported {codes} without the SDK")
     return {"withoutPanel": "built", "withPanel": codes[0]}
 
 

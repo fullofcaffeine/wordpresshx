@@ -14,13 +14,13 @@ enum abstract Tone(String) {
 
 class ToneAttributes {
 	public final tone = Tone.Info;
-	public final title = "";
+	public final tones:Array<Tone> = [Info];
 }
 
 class Main {
 	static function edit(props:EditProps<ToneAttributes>):BrowserNode {
 		return <div {...BlockProps.edit({})}>
-			<PlainText ariaLabel="Tone" onChange={next -> EditAttributes.choice(props, attributes -> attributes.title).onChange(next)} value="tone"/>
+			<PlainText ariaLabel="Tone" onChange={next -> EditAttributes.selectControl(props, attributes -> attributes.tones).onChange(next)} value="tone"/>
 		</div>;
 	}
 
@@ -30,7 +30,7 @@ class Main {
 
 	static function main():Void {
 		StaticBlock.register(ToneAttributes, {
-			name: "wordpresshx/choice-not-a-set",
+			name: "wordpresshx/select-control-array",
 			title: "Negative fixture",
 			category: BlockCategory.Text,
 			edit: edit,

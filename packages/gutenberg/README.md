@@ -311,7 +311,7 @@ is an attribute, and its initializer gives the attribute's type and default:
 `public final count = 6;` is an `integer` attribute whose default is `6`. No
 constructor is needed, the fields stay read-only, and user code cannot
 construct the class. The initializer must be a literal or an inline constant: a
-string, finite number, `Bool`, enum constructor, or an array of these
+string, finite number, `Bool`, enum constructor or constant, or an array of these
 (`WPX6019`, reported at the initializer).
 Where Haxe allows no initializer, in an extern class or for a final field that a
 hand-written constructor sets, `@:wpDefault(...)` gives the default instead; a
@@ -452,7 +452,7 @@ public final shelf = Shelf.Fiction;
 A constant is its word, so nothing is converted when it is written. Reads,
 defaults, `EditAttributes.set`, transforms, migrations and variations work as
 the rest of this section says for an enum, and an unknown word reads as the
-default. `EditAttributes.choice(props, attributes -> attributes.shelf)` gives
+default. `EditAttributes.selectControl(props, attributes -> attributes.shelf)` gives
 the props of a `SelectControl` for it: the value, `onChange` and one option per
 constant, labelled with its `@:label` or its name in words, and translated in a
 plugin's build. An attribute of another type is `WPX6106`. The type must not

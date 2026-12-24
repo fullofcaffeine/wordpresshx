@@ -8,7 +8,7 @@ import task.panel.DayNote;
 final class DayViews {
 	public static function editNote(props:EditProps<DayNote>):BrowserNode {
 		return <div {...BlockProps.edit({})}>
-			<SelectControl {...EditAttributes.choice(props, attributes -> attributes.day)} label={tr("Day of the note")} />
+			<SelectControl {...EditAttributes.selectControl(props, attributes -> attributes.day)} label={tr("Day of the note")} />
 			<p className="day-note">{text(props.attributes.day)}</p>
 		</div>;
 	}
@@ -19,7 +19,7 @@ final class DayViews {
 
 	public static function editBadge(props:EditProps<DayBadge>):BrowserNode {
 		return <div {...BlockProps.edit({})}>
-			<SelectControl {...EditAttributes.choice(props, attributes -> attributes.day)} label={tr("Day of the badge")} />
+			<SelectControl {...EditAttributes.selectControl(props, attributes -> attributes.day)} label={tr("Day of the badge")} />
 			<p className="day-badge">{text(props.attributes.day)}</p>
 		</div>;
 	}

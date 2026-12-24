@@ -32,14 +32,14 @@ class EditAttributes {
 	 * abstract over `String`, which a direct selector names:
 	 *
 	 * ```haxe
-	 * <SelectControl {...EditAttributes.choice(props, attributes -> attributes.shelf)} label={tr("Shelf")} />
+	 * <SelectControl {...EditAttributes.selectControl(props, attributes -> attributes.shelf)} label={tr("Shelf")} />
 	 * ```
 	 *
 	 * The list offers the constants in the order of the type, each with its
 	 * `@:label` or its name in words, which a plugin's build translates with
 	 * the plugin's text domain.
 	 */
-	public static macro function choice(props:Expr, selector:Expr):Expr {
-		return wordpress.hx.gutenberg.block._internal.EditAttributesBuilder.choice(props, selector);
+	public static macro function selectControl(props:Expr, selector:Expr):Expr {
+		return wordpress.hx.gutenberg.block._internal.EditAttributesBuilder.selectControl(props, selector);
 	}
 }
