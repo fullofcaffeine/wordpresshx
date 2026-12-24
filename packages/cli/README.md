@@ -8455,8 +8455,8 @@ theme: declaring both is `WPHX8001`. `wphx new theme <name>` writes a theme
 project: `Site.hx` with a stylesheet, one menu location (`primary`), a header,
 a footer and templates for `Index`, `Single` and `Page`, whose markup
 functions are in the markup package, each next to the record of the values
-it reads, and a test. The root README's
-[Write a classic theme](../../README.md#write-a-classic-theme) runs it.
+it reads, and a test. The page
+[Write a classic theme](../../docs/themes.md) runs it.
 
 ```haxe
 final class Site {
@@ -9040,8 +9040,8 @@ In WordPress 7.0 `test-theme.py`:
   `wphx clean`; and builds a theme whose only template, `Index`, is
   hand-written, without a markup package, into a folder written by hand, and
   refuses an empty and a Latin-1 hand-written file with `WPHX3301`;
-- runs the commands of the root README's
-  [Write a classic theme](../../README.md#write-a-classic-theme) as they are
+- runs the commands of the page
+  [Write a classic theme](../../docs/themes.md) as they are
   written, with this wphx as `wphx` (`wphx new theme`, `wphx build`, `npm
   test`); installs the new theme's ZIP, activates it with the header values
   written in the test, and checks that the hierarchy picks its `index.php`,
