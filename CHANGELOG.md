@@ -212,6 +212,9 @@ All notable project changes will be recorded here once versioning policy is acce
 - **Breaking:** `items.map(...)` and `items.filter(...)` of a list that can be null are compile errors, on the
   server and in the editor: write `(items ?? []).map(...)`, or test `items` first. Haxe's own check misses a
   list that is a field, such as `form.names`, and the code then stopped with an error when it ran.
+- VS Code, and other editors that use the Haxe language server, show the errors of values that can be null when
+  you save a file, in server code and in the editor package, with the fix that `wphx check` gives. Before, only `wphx check`,
+  `build` and `dev` reported them. Run `wphx build` or `wphx dev` once in an existing project.
 - `ReactNode` includes null, as React's own type does: `{title}` as a child and `return null` need
   no test. For the check, a value of type `ReactNode` can therefore be null where your code reads it,
   such as in a text; passing it on needs nothing.
