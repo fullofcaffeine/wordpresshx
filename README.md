@@ -120,6 +120,15 @@ It takes about two minutes, plus the first Docker download. `wphx new plugin my-
 - **A larger plugin.** The Recipe Cards ZIP is 50 KB, and its hand-written twin 10 KB. Both make the same number of database queries, and request times show [no difference above one millisecond](benchmarks/costs.md).
 - **A young project.** If your trouble is ordinary PHP type errors in an existing plugin, PHPStan helps you today.
 
+## Where this can go
+
+These are directions, not features. We checked each one against the code in [What the Haxe layer makes possible](docs/research/use-cases.md).
+
+- **One rule for PHP and the browser**, with a test that names any input on which the two differ.
+- **React both ways:** npm components inside HXX, and React blocks ported by an agent and judged by the original's own behaviour.
+- **Plugins that agents can use:** WordPress abilities made from typed REST routes.
+- **WordPress and Next.js in one app:** staff work in wp-admin, customers in Next.js, and both share one set of types and rules.
+
 ## Learn more
 
 - [Why WordPressHx](docs/why-wordpresshx.md): each problem before and after, and the comparison with PHPStan and TypeScript
