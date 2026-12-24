@@ -57,7 +57,10 @@ class WphxMain {
 			}
 			final invocation = CliArguments.parse(arguments);
 			final status = ProjectCommands.run(invocation);
-			if (status != 0) {
+			if (invocation.command == "test") {
+				// Tests can print more than a pipe holds, and `exit` would drop what is not written yet. Nothing else still runs here.
+				nodeProcess.exitCode = status;
+			} else if (status != 0) {
 				nodeProcess.exit(status);
 			}
 		} catch (failure:CliFailure) {

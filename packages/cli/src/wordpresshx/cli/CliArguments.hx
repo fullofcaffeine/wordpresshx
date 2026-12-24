@@ -67,11 +67,7 @@ class CliArguments {
 							}
 							services = value;
 						case "--targets":
-							final parsed = TestTarget.parse(value);
-							if (targets != null || parsed == null) {
-								usage("--targets takes interp, php and node, each once, with commas between them");
-							}
-							targets = parsed;
+							targets = readTargets(value, targets);
 						case _:
 					}
 					index += 2;
@@ -87,6 +83,9 @@ class CliArguments {
 						usage("--services currently accepts only none");
 					}
 					services = value;
+					index++;
+				case _ if (StringTools.startsWith(option, "--targets=")):
+					targets = readTargets(option.substr("--targets=".length), targets);
 					index++;
 				case _ if (StringTools.startsWith(option, "--")):
 					usage("unknown option: " + option);
@@ -118,6 +117,13 @@ class CliArguments {
 			positionals.push(whyPath);
 		}
 		return new CliInvocation(command, projectPath, profile, json, dryRun, services, fresh, targets ?? [Interp], positionals);
+	}
+
+	static function readTargets(value:String, earlier:Null<Array<TestTarget>>):Array<TestTarget> {
+		if (earlier != null) {
+			usage("--targets may be supplied only once");
+		}
+		return TestTarget.parse(value) ?? usage("--targets takes interp, php and node, each once, with commas between them");
 	}
 
 	static function usage<T>(message:String):T {
