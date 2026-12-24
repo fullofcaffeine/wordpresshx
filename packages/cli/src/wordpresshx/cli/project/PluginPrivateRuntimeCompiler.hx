@@ -401,7 +401,8 @@ class PluginPrivateRuntimeCompiler {
 			}
 			validateDeclaration(file, className);
 			classmap.set(className, file.relativePath);
-			packaged.push(stopWithoutWordPress(file, className));
+			final shipped = stopWithoutWordPress(file, className);
+			packaged.push(isProjectClass(context, file.relativePath.substr(identity.prefixPath.length + 1)) ? shipped : withoutDocComments(shipped));
 		}
 		var callbacksObserved = true;
 		for (relative in callbackFiles.keys()) {
@@ -686,7 +687,52 @@ class PluginPrivateRuntimeCompiler {
 		if (parts.length != 2) {
 			invalid("stock Haxe file has no empty line after its namespace: " + file.relativePath);
 		}
-		final source = parts.join(declaration + "if (!\\defined('ABSPATH')) return;\n");
+		return changedFile(file, parts.join(declaration + "if (!\\defined('ABSPATH')) return;\n"));
+	}
+
+	/**
+		Whether the file holds a class of the project, not of Haxe's library
+		or `wordpresshx.api`: a source root has the package's directory, or,
+		for a class without a package, the class's module.
+	**/
+	static function isProjectClass(context:ProjectContext, relativePath:String):Bool {
+		final directory = Path.dirname(relativePath);
+		final source = directory == "." ? relativePath.substr(0, relativePath.length - 4) + ".hx" : directory;
+		return Lambda.exists(context.bootstrap.sourceRoots, root -> Fs.existsSync(Path.resolve(context.bootstrap.root, root, source)));
+	}
+
+	/**
+		The class file of a library without its doc comments. Haxe copies
+		them into the PHP, where they were a third of a plugin's private
+		files, and none is about the plugin. The author's classes keep
+		theirs. Haxe writes such a comment on lines of its own, whose first
+		and last have only its marks, and no text in the PHP has a line
+		break. The first comment, which names Haxe, is before the namespace
+		and stays.
+	**/
+	static function withoutDocComments(file:PluginStockPhpFile):PluginStockPhpFile {
+		var inside = false;
+		var namespaced = false;
+		final kept:Array<String> = [];
+		for (line in file.source.split("\n")) {
+			final text = StringTools.ltrim(line);
+			namespaced = namespaced || StringTools.startsWith(line, "namespace ");
+			if (namespaced && text == "/**") {
+				inside = true;
+			}
+			if (!inside) {
+				kept.push(line);
+			} else if (text == "*/") {
+				inside = false;
+			}
+		}
+		if (inside) {
+			invalid("stock Haxe file has a doc comment without an end: " + file.relativePath);
+		}
+		return changedFile(file, kept.join("\n"));
+	}
+
+	static function changedFile(file:PluginStockPhpFile, source:String):PluginStockPhpFile {
 		final bytes = Buffer.from(source, "utf8");
 		return {
 			relativePath: file.relativePath,

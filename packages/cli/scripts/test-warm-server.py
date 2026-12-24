@@ -58,6 +58,8 @@ The steps, in order:
    change in it within the same second;
 8. a second hook; 9. that hook removed again;
 10. the settings class: a default, 11. a label, 12. a new field;
+    Then a post type that two modules read, and each module without its read:
+    the first read that Haxe types adds the function that all of them share;
 13. a comment in a test (unchanged), 14. a type error in it, then 15. its fix
     (unchanged);
 16. a markup package with a server HXX hook callback;
@@ -247,6 +249,16 @@ final class Jar {
 	}
 }
 """
+
+# A post type whose posts two modules read. The private PHP has one function that reads the post meta, for every call.
+JAM = """package warm.check;
+
+/** A jam, the post type `warm_check_jam`. */
+@:structInit final class Jam {
+	public final fruit = "plum";
+}
+"""
+JAM_READ = "wordpresshx.api.Posts.find(Jam, items) == null ? 0 : 1"
 
 MARKUP_RETURN = 'return <span class="warm-badge">{title}</span>;'
 REQUEST_KINDS = ("typing", "settings check", "private PHP")
@@ -905,6 +917,21 @@ class Checks:
                 "a settings field",
                 lambda: replace(source / "Shelf.hx", '= "Ripe";\n', '= "Ripe";\n\n\t@:label("Shelf stocked") public final stocked = true;\n'),
             )
+
+            def add_reads() -> None:
+                write(source / "Jam.hx", JAM)
+                replace(source / "Site.hx", "\t\thooks: [", "\t\tpostTypes: [PostTypes.of(Jam)],\n\t\thooks: [")
+                replace(source / "Kitchen.hx", "Counter.scale(items)}", f"Counter.scale(items) + ({JAM_READ})}}")
+                replace(source / "Counter.hx", "items * 3", f"items * 3 + ({JAM_READ})")
+
+            def swap_reads() -> None:
+                replace(source / "Kitchen.hx", "Counter.scale(items)}", f"Counter.scale(items) + ({JAM_READ})}}")
+                replace(source / "Counter.hx", f" + ({JAM_READ})", "")
+
+            # Haxe types the call of either module first, and that call adds the function that both use: each module once without its call.
+            self.step(session, "a post type that two modules read", add_reads)
+            self.step(session, "the read in Kitchen removed", lambda: replace(source / "Kitchen.hx", f" + ({JAM_READ})", ""))
+            self.step(session, "the read in Counter removed, that in Kitchen back", swap_reads)
             test = self.dev / "test/warm/check/SiteTest.hx"
             self.step(
                 session, "a comment in a test", lambda: replace(test, "package warm.check;\n", "package warm.check;\n\n// test note\n"), unchanged=True

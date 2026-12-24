@@ -1523,6 +1523,13 @@ def exercise_private_runtime(
             or path.name == "Entry.php"
             for path in files
         )
+        # Haxe's library comes without its doc comments, and the author's class with them.
+        for path in (plugin / "private/wordpresshx/runtime").rglob("*.php"):
+            comments = path.read_text().split("\nnamespace ")[-1].count("/**")
+            if path.name == "Site.php":
+                assert comments > 0, path
+            elif path.name != "_polyfills.php":
+                assert comments == 0, path
         root_bytes = str(project).encode()
         assert all(root_bytes not in path.read_bytes() for path in files)
         manifest = json.loads(
