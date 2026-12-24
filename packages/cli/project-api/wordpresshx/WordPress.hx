@@ -14,6 +14,7 @@ import sys.FileSystem;
 import sys.io.File;
 import sys.io.Process;
 import wordpresshx._internal.AdminPageMacros;
+import wordpresshx._internal.NullInText;
 import wordpresshx._internal.PluginError;
 import wordpresshx._internal.PluginErrors;
 import wordpresshx.plan.PhpTargetRules;
@@ -4000,7 +4001,7 @@ final class WordPress {
 				case ResponseList(_):
 					PluginErrors.LoaderResultShape.fail(returned + ", an `Array` whose items are neither records nor `String` values", method.display,
 						example, position);
-				case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent:
+				case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent | ResponseUrl:
 					PluginErrors.LoaderResultShape.fail(returned + ", one value rather than a record, an `Array` of records or an `Array<String>`",
 						method.display, example, position);
 			}
@@ -9977,7 +9978,7 @@ final class WordPress {
 						final abstractName = enumType.pack.concat([enumType.name]).join(".");
 						refuse("is not the name of a constant of `" + abstractName + "`", constants.length == 0 ? enumType.name : constants[0].name);
 				}
-			case ResponseValue(_) | ResponseRenderedContent | ResponseRecord(_) | ResponseList(_):
+			case ResponseValue(_) | ResponseRenderedContent | ResponseUrl | ResponseRecord(_) | ResponseList(_):
 				PluginErrors.WordPressHxDefect.fail(subject + " has a type that a query string cannot carry", position);
 		};
 	}
@@ -10193,7 +10194,7 @@ final class WordPress {
 				final response = handlerResponse(inner, role, handler, position, written, true, stack);
 				switch response {
 					case ResponseRecord(_):
-					case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent | ResponseList(_):
+					case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent | ResponseUrl | ResponseList(_):
 						PluginErrors.NullableValue.fail(role + " returns `" + written + "`, but only a record may be null, which answers 404", written,
 							PluginError.typeText(inner), position);
 				}
@@ -10220,7 +10221,7 @@ final class WordPress {
 		return switch response {
 			case ResponseRecord(_) | ResponseList(_):
 				response;
-			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent:
+			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent | ResponseUrl:
 				// A record with one field named after the method, which holds the value.
 				final field = "{" + handler.substr(handler.lastIndexOf(".") + 1) + ":" + PluginError.typeText(result) + "}";
 				PluginErrors.ResultNotRecordOrArray.fail(role + " returns `" + written + "`, not a record or an `Array`", handler,
@@ -10230,6 +10231,9 @@ final class WordPress {
 
 	/** The type of `Posts.renderedContent`: text in a route's answer, and `ResponseRenderedContent` in a loader's result. */
 	static inline final RENDERED_CONTENT = "wordpresshx.api.RenderedContent";
+
+	/** The type of a link in markup, which a loader's record may hold: the generated adapter checks each one. */
+	static inline final VALIDATED_URL = "wordpress.hx.output.ValidatedUrl";
 
 	/** A post's date: its text in UTC, in a route's answer and in a loader's result. */
 	static inline final POST_DATE = "wordpresshx.api.PostDate";
@@ -10379,12 +10383,11 @@ final class WordPress {
 		with messages about markup. The result comes from the private runtime,
 		which stock Haxe compiles, where an unchecked conversion can turn any
 		String into any abstract over String. So no abstract other than an
-		enum abstract, `PostDate` and `RenderedContent` may be in it: markup
-		takes no date as text, and the generated adapter filters each
-		`RenderedContent` that WordPress did not render in the same request.
-		Markup trusts `ServerMarkup` as escaped
-		HTML and `ValidatedUrl` as a checked URL, and would trust a loader's
-		value just as much. Untrusted text, such as a post title, reaches
+		enum abstract, `PostDate`, `RenderedContent` and `ValidatedUrl` may be
+		in it: markup takes no date as text, and the generated adapter filters
+		each `RenderedContent` that WordPress did not render in the same
+		request, and checks each `ValidatedUrl`. Markup trusts `ServerMarkup`
+		as escaped HTML, and would trust a loader's value just as much. Untrusted text, such as a post title, reaches
 		markup as String, which server HXX escapes where it is written.
 		`role` names the loader, or the markup function's parameter that takes
 		the result when `parameter` is true, in a report; `callback` is the
@@ -10458,6 +10461,8 @@ final class WordPress {
 				ResponseValue(HookString);
 			case TAbstract(_.get() => {module: RENDERED_CONTENT}, []):
 				ResponseRenderedContent;
+			case TAbstract(_.get() => {module: VALIDATED_URL}, []):
+				ResponseUrl;
 			case TAbstract(reference, _) if (!reference.get().meta.has(":coreType")):
 				final abstractType = reference.get();
 				PluginErrors.TrustedTypeInLoaderResult.fail(subject + ", " + trustedReason(abstractType), PluginError.typeText(type),
@@ -10480,7 +10485,6 @@ final class WordPress {
 	static function trustedReason(abstractType:AbstractType):String {
 		return switch abstractType.pack.concat([abstractType.name]).join(".") {
 			case "wordpress.hx.hxx.ServerMarkup": "which markup would print without escaping it again";
-			case "wordpress.hx.output.ValidatedUrl": "which markup would write as a URL without the check that `Url.literal` makes";
 			case "wordpress.hx.output.KsesHtml": "which markup would trust as HTML for its KSES policy";
 			case "wordpress.hx.hxx.BlockContent": "which markup would print as HTML that WordPress rendered, without escaping it";
 			case "wordpress.hx.hxx.PostContent": "which markup would print as a post's content that WordPress rendered, without escaping it";
@@ -12851,11 +12855,15 @@ final class WordPress {
 		of a module starts with a capital letter and that of a package with a
 		small one, so only a file that is no module, such as `acme/api.hx` or
 		`import.hx`, could name a package, which can be one of a library or the tests.
+
+		That check lets a null join a text, as in `"On " + value`, so
+		`NullInText` checks those places in the same modules.
 	**/
 	public static function requireNullSafety():Void {
 		if (Context.defined("wordpress-hx-test-classes")) {
 			return;
 		}
+		final modules:Map<String, Bool> = [];
 		for (root in (Context.definedValue("wordpress-hx-source-roots") ?? "").split(",")) {
 			if (root.length == 0 || !FileSystem.exists(root) || !FileSystem.isDirectory(root)) {
 				continue;
@@ -12867,8 +12875,13 @@ final class WordPress {
 				if (~/^_*[A-Z]/.match(haxe.io.Path.withoutDirectory(file))) {
 					final module = haxe.io.Path.withoutExtension(file.substr(start)).split("/").join(".");
 					Compiler.addGlobalMetadata(module, "@:nullSafety(Loose)");
+					modules[module] = true;
 				}
 			}
+		}
+		// A request for the usages of a name would list the copies' too.
+		if (!isDisplayRequest()) {
+			NullInText.check(modules);
 		}
 	}
 

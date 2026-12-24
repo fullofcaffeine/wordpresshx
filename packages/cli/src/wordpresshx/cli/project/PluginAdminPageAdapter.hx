@@ -102,12 +102,14 @@ class PluginAdminPageAdapter {
 			result.push(show(plan, page, markupClass));
 			final loader = page.loader;
 			if (loader != null) {
-				result.push(PluginLoaderAdapter.method(loader, PhpTargetRules.adminPageLoadMethod(page.slug), null, privateClass, settingsObject));
+				result.push(PluginLoaderAdapter.method(loader, "the admin page " + page.slug, PhpTargetRules.adminPageLoadMethod(page.slug), null,
+					privateClass, settingsObject));
 			}
 			for (action in page.actions) {
 				result.push(run(plan, page, action, privateClass));
 				final form = {className: privateClass(action.form), fields: [for (field in action.fields) {name: field.name, type: phpType(field)}]};
-				result.push(PluginLoaderAdapter.method(action.handler, PhpTargetRules.adminActionRunMethod(action.name), form, privateClass, settingsObject));
+				result.push(PluginLoaderAdapter.method(action.handler, "the action " + action.name, PhpTargetRules.adminActionRunMethod(action.name), form,
+					privateClass, settingsObject));
 			}
 		}
 		for (postType in plan.formPostTypes()) {

@@ -1208,12 +1208,14 @@ class PluginPlanReader {
 			case ResponseList(_) if (!handler.nullable):
 			case ResponseList(_):
 				invalid("plugin route handler response may be null only when it is a record");
-			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent:
+			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent | ResponseUrl:
 				invalid("plugin route handler response must be a record or an array");
 		}
-		if (PluginLoaderAdapter.holdsRendered(handler.response)
-			|| Lambda.exists(handler.body ?? [], field -> PluginLoaderAdapter.holdsRendered(field.type))) {
-			invalid("only a loader's result holds rendered content");
+		for (kind in [ResponseRenderedContent, ResponseUrl]) {
+			if (PluginLoaderAdapter.holds(handler.response, kind)
+				|| Lambda.exists(handler.body ?? [], field -> PluginLoaderAdapter.holds(field.type, kind))) {
+				invalid("only a loader's result holds rendered content or a link");
+			}
 		}
 		checkResponse(handler.response);
 		final body = handler.body;
@@ -1243,7 +1245,7 @@ class PluginPlanReader {
 	**/
 	static function checkResponse(response:PluginResponse):Void {
 		switch response {
-			case ResponseValue(_) | ResponseRenderedContent:
+			case ResponseValue(_) | ResponseRenderedContent | ResponseUrl:
 			case ResponseStringEnum(values):
 				checkEnumValues(values.length, Lambda.count([for (value in values) value => true]));
 			case ResponseIntEnum(values):
@@ -1290,7 +1292,7 @@ class PluginPlanReader {
 	static function sameResponse(left:PluginResponse, right:PluginResponse):Bool {
 		return switch [left, right] {
 			case [ResponseValue(a), ResponseValue(b)]: a == b;
-			case [ResponseRenderedContent, ResponseRenderedContent]: true;
+			case [ResponseRenderedContent, ResponseRenderedContent] | [ResponseUrl, ResponseUrl]: true;
 			case [ResponseStringEnum(a), ResponseStringEnum(b)]: sameValues(a, b);
 			case [ResponseIntEnum(a), ResponseIntEnum(b)]: sameValues(a, b);
 			case [ResponseList(a), ResponseList(b)]: sameResponse(a, b);

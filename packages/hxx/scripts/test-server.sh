@@ -127,6 +127,9 @@ expect_compile_failure raw_html_attribute "WPXHXX2011 attribute dangerouslySetIn
 expect_compile_failure raw_html_string_return "String should be wordpress.hx.hxx.ServerMarkup" "${server_hxx_enable[@]}"
 expect_compile_failure script_element "WPXHXX2001 <script> is not admitted" "${server_hxx_enable[@]}"
 expect_compile_failure url_from_string "WPXHXX2020 href on <a> is a URL position and accepts ValidatedUrl, found String" "${server_hxx_enable[@]}"
+# A String converts to a ValidatedUrl only outside markup, where a loader gives its record a link that the generated
+# adapter checks. Here nothing would check it.
+expect_compile_failure url_local_from_string "String should be wordpress.hx.output.ValidatedUrl" "${server_hxx_enable[@]}"
 expect_compile_failure url_literal_scheme 'WPXHXX2021 URL literal "javascript:alert(1)"' "${server_hxx_enable[@]}"
 expect_compile_failure url_literal_backslash 'Main.hx:10: characters 31-46 : WPXHXX2021 URL literal "/\\evil.test/" contains \ at byte 2, which the URL rule refuses; write it as %5C' "${server_hxx_enable[@]}"
 # Url.literal applies the run-time rule (UrlRule.PATTERN): esc_url would delete

@@ -64,7 +64,8 @@ conversion from `String`; only the compile-time macros create them.
 `BlockContent`, `PostContent`, `TemplateTagHtml` and `RenderedContent` have none either: generated WordPress PHP
 passes them in: a plugin's adapters, and a theme's template reader,
 which also makes a `ValidatedUrl` at run time for a post's permalink and the
-home URL, with the URL rule below.
+home URL, with the URL rule below. Outside markup, a plugin's loader gives its record a
+`String` as a `ValidatedUrl`, and the generated adapter checks it with that rule.
 `Markup.empty()` is markup that renders nothing (an empty
 `ServerMarkup`), for a function that has nothing to show, such as a dynamic
 block's render function. That
@@ -111,8 +112,8 @@ fix. The message quotes the literal as a Haxe string:
 WPXHXX2021 URL literal "/\"/other.test/x" contains " at byte 2, which the URL rule refuses; write it as %22
 ```
 
-Two kinds of `ValidatedUrl` are made at run time, and checked there: the
-URL of one of a plugin's own admin screens, from WordPress's `admin_url()`
+Three kinds of `ValidatedUrl` are made at run time, and checked there: a link
+in the result of a plugin's loader, the URL of one of a plugin's own admin screens, from WordPress's `admin_url()`
 (`SettingsPage.url`, `PostTypes.listUrl` and `PostTypes.newUrl` in the
 WordPressHx project API), and a theme template's permalink and home URL
 (`WordPress.theme`). The generated PHP keeps such a URL only when it passes

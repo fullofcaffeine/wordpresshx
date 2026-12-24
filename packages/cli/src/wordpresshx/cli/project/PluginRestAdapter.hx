@@ -76,7 +76,7 @@ class PluginRestAdapter {
 		final pathParameters = handler.parameters;
 		final isRecord = switch handler.response {
 			case ResponseRecord(_): true;
-			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent | ResponseList(_): false;
+			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent | ResponseUrl | ResponseList(_): false;
 		};
 		if (handler.nullable && !isRecord) {
 			throw new wordpresshx.cli.CliFailure("WPHX5200", "only a route handler that returns a record may return null", 6, "private-php-emission");
@@ -89,7 +89,7 @@ class PluginRestAdapter {
 			result.push(PhpComment(NULL_RECORD));
 			result.push(PhpIf(PhpBinop("===", PhpLongArray([]), top), [PhpReturn(error("wordpresshx_not_found", "Not found.", 404))]));
 		}
-		final converted = convert(handler.response, top, true, 1, null, invalidResponse());
+		final converted = convert(handler.response, top, true, 1, null, invalidResponse(), "");
 		final success = PhpReturn(PhpNew("\\WP_REST_Response", [top, PhpInt(200)]));
 		final respond:Array<PhpStmt> = result.concat(converted.prepare).concat(switch converted.check {
 			case null: [success];
@@ -316,7 +316,7 @@ class PluginRestAdapter {
 					statements.push(PhpIf(PhpBinop("&&", PhpBinop("!==", PhpNull, present), PhpNot(grouped(valueCheck(field.type, read)))),
 						[PhpReturn(failure)]));
 					entries.push(entry(field.name, PhpNullCoalesce(read, PhpNull)));
-				case ResponseRenderedContent | ResponseRecord(_) | ResponseList(_):
+				case ResponseRenderedContent | ResponseUrl | ResponseRecord(_) | ResponseList(_):
 					final variable = "value_" + temporaries.next++;
 					statements.push(PhpLocal(variable, field.optional ? PhpNullCoalesce(read, PhpNull) : read));
 					final decode = decodeInto(field.type, variable, failure, privateClass, temporaries);
@@ -344,7 +344,7 @@ class PluginRestAdapter {
 	static function decodeInto(type:PluginResponse, variable:String, failure:PhpExpr, privateClass:String->String, temporaries:{next:Int}):Array<PhpStmt> {
 		final value = PhpVar(variable);
 		return switch type {
-			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent:
+			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent | ResponseUrl:
 				[PhpIf(PhpNot(grouped(valueCheck(type, value))), [PhpReturn(failure)])];
 			case ResponseRecord(fields):
 				var refused = PhpBinop("!==", PhpLongArray([]), PhpFunctionCall("\\array_diff_key", [value, declaredKeys([for (field in fields) field.name])]));
@@ -363,7 +363,7 @@ class PluginRestAdapter {
 						case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_):
 							refused = PhpBinop("||", refused, PhpNot(grouped(valueCheck(field.type, read))));
 							entries.push(entry(field.name, read));
-						case ResponseRenderedContent | ResponseRecord(_) | ResponseList(_):
+						case ResponseRenderedContent | ResponseUrl | ResponseRecord(_) | ResponseList(_):
 							final inner = "value_" + temporaries.next++;
 							nested.push(PhpLocal(inner, read));
 							for (statement in decodeInto(field.type, inner, failure, privateClass, temporaries)) {
@@ -400,7 +400,7 @@ class PluginRestAdapter {
 			case ResponseValue(scalar): PluginHookAdapter.typeCheck(null, scalar, value);
 			case ResponseStringEnum(values): oneOf(value, [for (constant in values) PhpString(constant)]);
 			case ResponseIntEnum(values): oneOf(value, [for (constant in values) PhpInt(constant)]);
-			case ResponseRenderedContent | ResponseRecord(_) | ResponseList(_):
+			case ResponseRenderedContent | ResponseUrl | ResponseRecord(_) | ResponseList(_):
 				throw new wordpresshx.cli.CliFailure("WPHX5200", "a record, a list or rendered content in a JSON body has no scalar check", 6,
 					"private-php-emission");
 		};
@@ -491,7 +491,7 @@ class PluginRestAdapter {
 			case ResponseValue(HookBool): RestBoolean;
 			case ResponseStringEnum(values): RestStringEnum(values);
 			case ResponseIntEnum(values): RestIntEnum(values);
-			case ResponseValue(HookVoid | HookMarkup) | ResponseRenderedContent | ResponseRecord(_) | ResponseList(_):
+			case ResponseValue(HookVoid | HookMarkup) | ResponseRenderedContent | ResponseUrl | ResponseRecord(_) | ResponseList(_):
 				throw new wordpresshx.cli.CliFailure("WPHX5200", "a REST query value must be a String, Int, Bool or enum abstract value", 6,
 					"private-php-emission");
 		};
@@ -533,10 +533,11 @@ class PluginRestAdapter {
 		runtime's `Array_hx` and null for any other value, such as null from a
 		handler that returns `Array<T>` without null safety; the items are
 		converted into a new PHP list. `depth` numbers the variables of nested
-		arrays.
+		arrays. `place` names the value for the report of a refused link, such as
+		`the field link of block my-plugin/recipes`; a route's answer holds no link.
 	**/
-	public static function convert(type:PluginResponse, target:PhpExpr, read:Bool, depth:Int, chain:Null<PhpExpr>,
-			failure:PhpExpr):{prepare:Array<PhpStmt>, check:Null<PhpExpr>} {
+	public static function convert(type:PluginResponse, target:PhpExpr, read:Bool, depth:Int, chain:Null<PhpExpr>, failure:PhpExpr,
+			place:String):{prepare:Array<PhpStmt>, check:Null<PhpExpr>} {
 		return switch type {
 			case ResponseValue(value):
 				{prepare: [], check: PluginHookAdapter.typeCheck(chain, value, target)};
@@ -549,6 +550,13 @@ class PluginRestAdapter {
 					prepare: [assign(target, PhpStaticCall("self", PhpTargetRules.RENDERED_METHOD, [target]))],
 					check: PluginHookAdapter.typeCheck(chain, HookString, target)
 				};
+			case ResponseUrl:
+				{
+					prepare: [
+						assign(target, PhpStaticCall("self", PhpTargetRules.URL_METHOD, [target, PhpString(place)]))
+					],
+					check: PluginHookAdapter.typeCheck(chain, HookString, target)
+				};
 			case ResponseRecord(fields):
 				final prepare:Array<PhpStmt> = read ? [] : [assign(target, PhpCastArray(target))];
 				prepare.push(assign(target, PhpLongArray([
@@ -557,7 +565,11 @@ class PluginRestAdapter {
 				])));
 				var check = chain;
 				for (field in fields) {
-					final converted = convert(field.type, PhpArrayRead(target, PhpString(field.name)), false, depth, check, failure);
+					final converted = convert(field.type, PhpArrayRead(target, PhpString(field.name)), false, depth, check, failure,
+						"the field "
+						+ field.name
+						+ " of "
+						+ place);
 					for (statement in converted.prepare) {
 						prepare.push(statement);
 					}
@@ -569,7 +581,7 @@ class PluginRestAdapter {
 				final items = PhpVar("items" + suffix);
 				final list = PhpVar("list" + suffix);
 				final element = PhpVar("item" + suffix);
-				final converted = convert(item, element, false, depth + 1, null, failure);
+				final converted = convert(item, element, false, depth + 1, null, failure, place);
 				final loop:Array<PhpStmt> = converted.prepare.copy();
 				final itemCheck = converted.check;
 				if (itemCheck != null) {
@@ -610,7 +622,7 @@ class PluginRestAdapter {
 
 	public static function containsList(response:PluginResponse):Bool {
 		return switch response {
-			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent: false;
+			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent | ResponseUrl: false;
 			case ResponseList(_): true;
 			case ResponseRecord(fields): Lambda.exists(fields, field -> containsList(field.type));
 		};

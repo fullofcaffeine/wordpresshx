@@ -923,3 +923,47 @@ post's own page in WordPress 7.0, and takes each condition of `rendered_content(
 list out of a copy, where the script or the drawing then shows.
 `packages/hxx/scripts/test-server.sh` refuses six ways to make or misplace one in markup.
 `packages/cli/scripts/test-wordpress-api.py` checks the list.
+
+## Amendment 2026-12-23: a link from a plugin's loader
+
+A loader's record may now hold a `ValidatedUrl`, which server HXX takes in `href` and `src`.
+Before, a block could show a post's title but not link to it.
+
+**The type proves nothing here.** A loader is code of the private runtime, where an unchecked
+conversion can make any `String` a `ValidatedUrl`. So the generated adapter checks the value at run time,
+as it does for rendered content, and the author writes `link: post.link` without a call that would
+look like a check. `PrivateBridge::checked_url()` keeps a string that passes `UrlRule.PATTERN`,
+the one rule for links, and makes every other string `""`, as a theme's template reader does. A
+value that is no string does not match the declared type, and the block then renders nothing.
+
+**A refused link is reported.** `<a href="">` on a page does not say why. So `checked_url()` calls `_doing_it_wrong()`,
+as the adapter does for attributes that do not match. The report names the field and the block or page, and never holds
+the text, which a visitor may have written. Each field of a block or page reports once in a request, because a
+list can hold many links. A `""` from the loader means "no link", which is no fault.
+
+**Where a `String` converts.** `ValidatedUrl` has `from String` only in the compiles that see markup as
+signatures (`wordpress-hx-markup-package` without `reflaxe`). The compile that writes markup's public PHP has no
+conversion, so a `String` that markup code gives to a link is a compile error. One way around is known: an explicit `cast`
+in a record (`{link: cast text}`) still compiles. That fault is older than this change and is not
+limited to links (Bead `wordpresshx-khj.1.122`). The conversion adds no power to the private
+runtime. Every link that goes from there to markup goes through a loader's adapter.
+
+**Why the same type.** A second type for unchecked links would need a second name in every
+record and component, and markup would still take only one of them.
+
+**What an attacker can try.** The link may be a block attribute, which any author writes, post meta, an
+option, or a permalink that another plugin filters. `javascript:` and `data:` URLs, `//host`, `/\host`,
+`/&#47;host`, an encoded or a real line break, and a quote that would end the attribute all give `""`.
+`esc_url` still runs where markup writes the link; alone, it keeps `//host`.
+
+**Limits.** An `https:` URL of any host passes: the rule is about the kind of a link, not about whom it
+leads to. Markup also takes a `ValidatedUrl` in `action` and `formaction`, where such a host gets what a
+visitor types into the form. Only the author of the plugin can prevent that, so the CLI's README says it. As for the other
+types, PHP code that calls a generated markup function directly is trusted.
+
+A route's answer still refuses a `ValidatedUrl`, because nothing checks it there.
+
+Evidence: `packages/cli/scripts/test-project-api.py` runs every URL of the hand-written table for the rule through
+the generated `checked_url()`. `scripts/scaffold/plugin-content-reads.py` shows 14 links in
+WordPress 7.0, with their reports, and takes the check out of a copy, where `//other.test/x` then reaches the page.
+`packages/hxx/scripts/test-server.sh` refuses a `String` as a link in markup.
