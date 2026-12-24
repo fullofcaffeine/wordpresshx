@@ -1,6 +1,7 @@
 {
-  "dependencies": ["react-jsx-runtime", "wp-block-editor", "wp-blocks", "wp-components", "wp-i18n", "wp-server-side-render"],
+  "dependencies": ["react", "react-jsx-runtime", "wp-block-editor", "wp-blocks", "wp-components", "wp-i18n", "wp-server-side-render"],
   "reasons": {
+    "react": "CountStars.tsx imports useState from react, which is WordPress's own copy (window.React), not one in the bundle.",
     "react-jsx-runtime": "Genes emits TSX that @wordpress/scripts compiles with the automatic React JSX runtime (react/jsx-runtime).",
     "wp-block-editor": "CardEditor.hx and NoteViews.hx use BlockProps (useBlockProps) and PlainText from @wordpress/block-editor, and the card, a dynamic block, saves InnerBlocks.Content.",
     "wp-blocks": "The editor script registers both blocks with registerBlockType from @wordpress/blocks.",

@@ -17,7 +17,7 @@ made of has the same content (LastEditorBundles.hx). The test runs `wphx dev
 a time. For each step the test says by hand whether webpack must run, and
 reads what wphx dev did from the reason of the asset-build stage, and where
 the input changes the script it requires another script. Steps 1, 3, 4, 7, 8,
-9, 12, 14, 22 and 32 also build the same source with a cold `wphx build`, which
+9, 9b, 12, 14, 22 and 32 also build the same source with a cold `wphx build`, which
 knows no last bundle, and require the same plugin folder and ZIP (`diff -r`,
 `cmp`; test-warm-editor.py lists what the comparison leaves out). Each cold
 build takes 13 seconds in CI, so the steps between them have none: what they
@@ -38,6 +38,9 @@ The steps, in order; "bundles" means that webpack must run:
 8. a type error in a view, after a reused bundle: fails with the message and
    the position of the cold build. 9. its fix: reuses, as the last bundle was
    made of the same source.
+   9a. a React component in a .tsx file of the project: bundles. 9b. another
+   text in that file alone: bundles. 9c. an asset: reuses. 9d. the component
+   removed: bundles.
 10. a view that uses a function of a JavaScript file outside the generated
     code (`@:jsRequire` with a path): bundles. 11. another content of that
     file, with no change of the project's Haxe: bundles. 12. a syntax error in
@@ -103,6 +106,17 @@ SCRIPT = Path("build/wordpress") / warm_editor.DEV_SLUG / "editor/editor.js"
 
 CARD_STYLE = """			Blocks.dynamicBlock(LatestRecipes, {
 				style: "assets/latest.css","""
+
+
+# A React component of the project, and the extern that gives it to the view.
+BADGE = """export function Badge({ text }: { text: string }) {
+  return <em>{text}: badge 1</em>;
+}
+"""
+BADGE_EXTERN = """
+@:jsRequire("src/recipe/cards/editor/Badge.tsx", "Badge")
+extern function Badge(props:{text:String}):BrowserNode;
+"""
 
 
 # For the private webpack.config.cjs: run the code of the file DURING once, after webpack has read every file.
@@ -218,6 +232,7 @@ class BundleChecks(warm_editor.DevChecks):
         """The steps of one part, in one session of wphx dev. Each step stands in one branch below, so it runs in one part."""
         source = self.dev / "src/recipe/cards"
         view = source / "editor/LatestRecipesEditor.hx"
+        component = source / "editor/Badge.tsx"
         assets = self.dev / "assets"
         outside.mkdir()
         helper = outside / "label.js"
@@ -245,6 +260,16 @@ class BundleChecks(warm_editor.DevChecks):
             with view.open("a", encoding="utf-8") as file:
                 file.write(f'\n@:jsRequire({path})\nextern class Outside {{\n\tstatic function label():String;\n}}\n')
 
+        def use_component() -> None:
+            component.write_text(BADGE, encoding="utf-8")
+            edit(view, "<Button onClick", '<Badge text="Recipes" /><Button onClick')
+            rewrite(view, view.read_text(encoding="utf-8") + BADGE_EXTERN)
+
+        def remove_component() -> None:
+            edit(view, '<Badge text="Recipes" />', "")
+            edit(view, BADGE_EXTERN, "")
+            component.unlink()
+
         def append(relative: str, text: str):
             return with_save(lambda: rewrite(tooling / relative, (tooling / relative).read_text(encoding="utf-8") + text))
 
@@ -270,6 +295,10 @@ class BundleChecks(warm_editor.DevChecks):
                 self.save(session, "a type error in a view, after a reused bundle",
                           lambda: edit(view, "{count: attributes.count + 1}", "{count: attributes.counted + 1}"), False, fails="WPHX2002", cold=True)
                 self.save(session, "its fix", lambda: edit(view, "{count: attributes.counted + 1}", "{count: attributes.count + 1}"), False, cold=True)
+                self.save(session, "a view that uses a React component in a .tsx file", use_component, True, script_changes=True)
+                self.save(session, "another text in that file", lambda: edit(component, "badge 1", "badge 2"), True, script_changes=True, cold=True)
+                self.save(session, "an asset, with that component", with_save(lambda: None), False)
+                self.save(session, "the component removed", remove_component, True, script_changes=True)
                 self.save(session, "a view that uses a JavaScript file outside the generated code", use_helper, True, script_changes=True)
                 self.save(session, "another content of that file", with_save(lambda: edit(helper, "outside 1", "outside 2")), True, script_changes=True)
                 self.save(session, "a syntax error in that file", with_save(lambda: edit(helper, "() =>", "() =")), True,

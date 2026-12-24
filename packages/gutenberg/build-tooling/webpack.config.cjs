@@ -61,6 +61,61 @@ function missingPackageAdvice(name) {
   );
 }
 
+// The project's own TypeScript files, which wphx copies below this folder of
+// the bundled one by their paths from the project root (ProjectTypeScript.hx).
+// An import such as "src/typed/news/editor/StarRating.tsx" is looked up there.
+const projectSources = path.join(process.cwd(), "project-sources");
+
+function inProjectSources(file) {
+  return typeof file === "string" && `${file}${path.sep}`.startsWith(projectSources + path.sep);
+}
+
+// A project's TypeScript file may load only the project's own files and what
+// WordPress loads (webpack's externals). Any other request would bundle a
+// package that is installed for the bundler, so it is an error, however the
+// file asks: an import, a dynamic import, require, require.context or a
+// loader. TypeScript refuses most of them earlier, but not one after
+// `@ts-ignore` or with a declared `require`. wphx reads these errors
+// (ProjectTypeScript.refusedImports). Babel adds the @babel/runtime imports.
+class ProjectImportReport {
+  apply(compiler) {
+    const name = "WordPressHxProjectImports";
+    compiler.hooks.thisCompilation.tap(name, (compilation) => {
+      const refuse = (file, request) => {
+        const from = path.relative(projectSources, file).split(path.sep).join("/");
+        compilation.errors.push(
+          new compiler.webpack.WebpackError(`wphx-project-import ${JSON.stringify([from, request])}`)
+        );
+      };
+      compilation.hooks.finishModules.tap(name, (modules) => {
+        for (const module of modules) {
+          // A context module (require.context, import(`./${name}`)) stands for a folder.
+          const target = module.resource ?? module.options?.resource;
+          if (target === undefined) {
+            continue;
+          }
+          for (const { originModule, dependency } of compilation.moduleGraph.getIncomingConnections(module)) {
+            const request = String(dependency?.request ?? target);
+            if (
+              inProjectSources(originModule?.resource) &&
+              !request.startsWith("@babel/runtime/") &&
+              (request.includes("!") || ![].concat(target).every(inProjectSources))
+            ) {
+              refuse(originModule.resource, request);
+            }
+          }
+        }
+        for (const error of [...compilation.errors]) {
+          const match = /Can't resolve '([^']+)'/.exec(String(error.message));
+          if (error.name === "ModuleNotFoundError" && match && inProjectSources(error.module?.resource)) {
+            refuse(error.module.resource, match[1]);
+          }
+        }
+      });
+    });
+  }
+}
+
 class MissingBuildPackageReport {
   apply(compiler) {
     compiler.hooks.afterCompile.tap("WordPressHxMissingBuildPackage", (compilation) => {
@@ -259,6 +314,9 @@ function enableExternalizedReport(configuration, inputList) {
     ...configuration,
     devtool: "hidden-source-map",
     entry: normalizeEntryNames(configuration.entry),
+    ...(require("node:fs").existsSync(projectSources)
+      ? { resolve: { ...configuration.resolve, modules: [projectSources, "node_modules"] } }
+      : {}),
     module: {
       ...configuration.module,
       rules: (configuration.module?.rules || []).map((rule) =>
@@ -272,6 +330,7 @@ function enableExternalizedReport(configuration, inputList) {
           : plugin
       ),
       new MissingBuildPackageReport(),
+      new ProjectImportReport(),
       ...(inputList ? [new WordPressHxBundleInputs(inputList)] : []),
     ],
   };

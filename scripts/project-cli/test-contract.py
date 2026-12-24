@@ -748,7 +748,7 @@ def build_effective(
             },
             {
                 "path": "src",
-                "includes": ["**/*.hx", "**/*.hxx"],
+                "includes": ["**/*.hx", "**/*.hxx", "**/*.ts", "**/*.tsx"],
                 "excludes": [],
                 "targets": ["browser", "metadata", "php", "plan", "services"],
             },

@@ -188,6 +188,7 @@
             "project-lock",
             "haxe-config",
             "haxe-source",
+            "typescript-source",
             "hxml",
             "asset",
             "package-manifest",
