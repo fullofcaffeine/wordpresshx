@@ -351,12 +351,12 @@ REFUSED = (
     ),
     (
         "no publish_posts for the date of a new post",
-        (DATE, r'PhpTypedWrites::typeAllows\(\$write->postType, "publish_posts"\)', "true"),
+        (DATE, r'PhpTypedReads::typeAllows\(\$write->postType, "publish_posts"\)', "true"),
         (("writer", "", {"title": "Mine", "date": "2026-01-05T09:00"}, "", "NotAllowed", "created"),),
     ),
     (
         "no edit_others_posts for another author",
-        (AUTHOR, r'PhpTypedWrites::typeAllows\(\$write->postType, "edit_others_posts"\)', "true"),
+        (AUTHOR, r'PhpTypedReads::typeAllows\(\$write->postType, "edit_others_posts"\)', "true"),
         (
             # Which user exists is not told either.
             ("writer", "draft", {"author": 99999}, "", "NotAllowed", "WrongAuthor"),
@@ -366,7 +366,7 @@ REFUSED = (
     ),
     (
         "no edit_private_posts for the meta of another author's private post",
-        (AUTHOR, r'PhpTypedWrites::typeAllows\(\$write->postType, "edit_private_posts"\)', "true"),
+        (AUTHOR, r'PhpTypedReads::typeAllows\(\$write->postType, "edit_private_posts"\)', "true"),
         # The post is there and its meta is not.
         (("editor", "", {"title": "Half", "status": "private", "author": "{writer}", "room": "a"}, "no-private", "NotAllowed", "failed"),),
     ),

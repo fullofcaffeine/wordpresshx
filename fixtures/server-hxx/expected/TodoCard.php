@@ -59,7 +59,7 @@ class Hx_10_server_hxx_8_TodoCard {
 	}
 
 	public static function photoForm(string $formUrl, string $photoUrl, string $caption, string $state): string {
-		return '<form class="photo" action="' . \esc_url( $formUrl ) . '" method="post" data-state="' . \esc_attr( $state ) . '"><img src="' . \esc_url( $photoUrl ) . '" alt="' . \esc_attr( $caption ) . '"><button type="submit" aria-label="' . \esc_attr( $caption ) . '">Save</button></form>';
+		return '<form class="photo" action="' . \esc_url( \preg_replace( '~^(?:mailto|tel|sms):.*\\z~is', '', $formUrl ) ) . '" method="post" data-state="' . \esc_attr( $state ) . '"><img src="' . \esc_url( \preg_replace( '~^(?:mailto|tel|sms):.*\\z~is', '', $photoUrl ) ) . '" alt="' . \esc_attr( $caption ) . '"><button type="submit" aria-label="' . \esc_attr( $caption ) . '">Save</button></form>';
 	}
 
 	public static function withNote(string $title, string $note): string {

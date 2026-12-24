@@ -59,13 +59,24 @@ extern class WpError extends NativeValue {
 }
 
 /**
-	WordPress's `WP_Query`, which runs the query in its constructor. Its
+	WordPress's `WP_Query`, which runs the query in its constructor or, when
+	that gets no argument, in `query`. Its
 	public properties, which a `pre_get_posts` action or a filter can change,
 	are read through `get_object_vars`.
 **/
 @:native("WP_Query")
-extern class WpQuery {
+extern class WpQuery extends NativeValue {
 	function new(args:NativeAssocArray<QueryArg>);
+
+	/** Runs the query, and gives its posts. */
+	function query(args:NativeAssocArray<QueryArg>):NativeValue;
+}
+
+/** WordPress's database, `$wpdb`. */
+@:native("wpdb")
+extern class WpDatabase extends NativeValue {
+	/** The name of the table of posts, with the site's prefix. */
+	final posts:NativeValue;
 }
 
 /** WordPress's `WP_Post_Type`, only for the `instanceof` check, as for `WpPost`. */
@@ -102,6 +113,9 @@ extern class QueryArg {}
 	meta key; and the sanitized value.
 **/
 typedef MetaWriteFilter = (check:Null<NativeValue>, objectId:NativeValue, metaKey:NativeValue, value:NativeValue) -> Null<NativeValue>;
+
+/** A callback of `posts_where`: the conditions of a query in SQL, and the `WP_Query` that they are for. */
+typedef WhereFilter = (where:NativeValue, query:NativeValue) -> NativeValue;
 
 /** The PHP and WordPress functions the PHP backend calls, as global PHP functions. */
 @:phpGlobal
@@ -247,6 +261,12 @@ extern class Native {
 	/** `remove_filter` of the same function value. */
 	static function remove_filter(hook:String, callback:MetaWriteFilter, priority:Int):Bool;
 
+	/** `add_filter` of `posts_where`. */
+	@:native("add_filter") static function addWhereFilter(hook:String, callback:WhereFilter, priority:Int, acceptedArgs:Int):Bool;
+
+	/** `remove_filter` of the same function value. */
+	@:native("remove_filter") static function removeWhereFilter(hook:String, callback:WhereFilter, priority:Int):Bool;
+
 	/** The object's public properties that are set, by name. */
 	static function get_object_vars(object:WpPost):NativeAssocArray<NativeValue>;
 
@@ -347,6 +367,9 @@ extern class Native {
 	static function is_string(value:NativeValue):Bool;
 	static function is_int(value:NativeValue):Bool;
 	static function is_array(value:NativeValue):Bool;
+
+	/** The text that a filter returns, the same string. */
+	@:native("strval") static function filteredText(value:String):NativeValue;
 
 	/** The string itself; call it only after `is_string`. */
 	static function strval(value:NativeValue):String;

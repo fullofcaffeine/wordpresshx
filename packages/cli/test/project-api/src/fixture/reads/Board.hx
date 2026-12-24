@@ -153,6 +153,27 @@ final class Board {
 		return Posts.list(Page, {parent: 0, orderBy: MenuOrder}).concat(below.length == 0 ? own : []);
 	}
 
+	static final OPEN = [Draft, PostStatus.Pending];
+
+	/** Without some posts, by their IDs, without pages, and of one or several statuses, written or in a variable. */
+	public static function chosen(note:PostOf<Note>, related:String, status:PostStatus):Array<Post> {
+		final others = Posts.list(Note, {author: note.authorId, exclude: [note.id]});
+		final named:Array<PostOf<Note> & WithAuthor> = Posts.list(Note, {
+			ids: [for (id in related.split(",")) Std.parseInt(id) ?? 0],
+			exclude: [for (other in others) other.id],
+			with: [Author]
+		});
+		final waiting = Posts.listWithTotal(Task, {
+			status: OPEN,
+			ids: [for (one in named) one.id],
+			orderBy: Title,
+			order: Asc
+		});
+		final below = Posts.listAll(Note, {parent: note.id, status: status, term: {taxonomy: Label, slug: null}});
+		final drafts:Array<PostOf<Task> & WithAuthor> = Posts.listAllWithoutPermissionCheck(Task, {status: [Draft, Private], with: [Author]});
+		return below.length + drafts.length == waiting.total ? [] : Posts.listAll(Page, {orderBy: MenuOrder, order: Asc});
+	}
+
 	public static function topics(id:Int):Null<Array<Term>> {
 		return Terms.forPost(Topic, Posts.find(Task, id));
 	}

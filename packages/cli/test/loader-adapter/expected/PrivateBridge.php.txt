@@ -278,10 +278,10 @@ class PrivateBridge {
 			return null;
 		}
 		static $reported = array();
-		$checked = \preg_replace( '~^(?!(?=.{0,4096}\\z)(?:https?://|/(?!/)|#)(?:[-a-z0-9\\x7e+_.?#=!;,/:@$|*\'()\\[\\]\\x80-\\xff]|&(?!#|amp;#)|%(?!0[ad]))*+\\z).*\\z~is', '', $url ) ?? '';
+		$checked = \preg_replace( '~^(?!(?=.{0,8192}\\z)[ \\t\\r\\n]*+(?:https?://(?![^/?#]* [^ \\t\\r\\n])|/(?!/)|[?#]|[a-z0-9-]+\\.php(?=[/?#]|[ \\t\\r\\n]*+\\z)|(?:mailto|tel|sms):)(?:[-a-z0-9\\x7e+_.?#=!;,/:@$|*\'()\\[\\]\\x80-\\xff]|&(?!#|amp;#)|%(?!0[ad])| ++(?![\\t\\r\\n]|\\z))*+[ \\t\\r\\n]*+\\z).*\\z|^[ \\t\\r\\n]++|(?<![ \\t\\r\\n])[ \\t\\r\\n]++\\z~is', '', $url ) ?? '';
 		if ( '' === $checked && '' !== $url && ! isset( $reported[ $place ] ) ) {
 			$reported[ $place ] = true;
-			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::checked_url', 'Probe Plugin (probe-plugin): the loader gave a text that is not an allowed link for ' . \esc_html( $place ) . '; the link is empty. An allowed link starts with https://, http://, one / or #, and has no space, line break or double quote.', '1.0.0' );
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::checked_url', 'Probe Plugin (probe-plugin): the loader gave a text that is not an allowed link for ' . \esc_html( $place ) . '; the link is empty. An allowed link starts with https://, http://, mailto:, tel:, sms:, one /, ? or #, or is a PHP file such as index.php, and has no line break or double quote in it.', '1.0.0' );
 		}
 		return $checked;
 	}

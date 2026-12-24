@@ -1275,8 +1275,8 @@ final class SettingsPage {
 		that the registration uses, so the link follows the slug and works on
 		a site served from a subdirectory.
 
-		If an `admin_url` filter returns anything but a plain `http(s)://`,
-		`/` or `#` URL, the link is `href=""` and opens the current page. The
+		If an `admin_url` filter returns a text that is no safe
+		link, such as `javascript:` or `//host`, the link is `href=""` and opens the current page. The
 		generated PHP checks the URL when the page is made, and `esc_url`
 		still escapes it.
 
@@ -1737,7 +1737,7 @@ final class PostTypes {
 		`ValidatedUrl` from WordPress's `admin_url()` with the path
 		`edit.php?post_type=<name>` (`edit.php` for `Post`), made and checked
 		as `SettingsPage.url` makes it: if an `admin_url` filter returns
-		anything but a plain `http(s)://`, `/` or `#` URL, the link is
+		a text that is no safe link, such as `//host`, the link is
 		`href=""` and opens the current page.
 
 		The link does not check that the viewer may open the screen (the list

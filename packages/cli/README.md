@@ -1934,6 +1934,8 @@ own names; the error message fills it in.
 | <a id="wphx7926"></a>`WPHX7926` | The `with` of a read is not an array literal, so the compiler does not know which fields the posts have. | Write the list in the call, such as `with: [Author, FeaturedImage(Medium)]`. |
 | <a id="wphx7927"></a>`WPHX7927` | The `with` of a read lists something that is no `PostPart`, or a `FeaturedImage` without its size. | Replace `{part}` with {choice}. |
 | <a id="wphx7928"></a>`WPHX7928` | The `with` of a read lists a part twice. | Remove one `{part}`. |
+| <a id="wphx7929"></a>`WPHX7929` | `Posts.listAll` sets `perPage` or `page`, but it gives every post, not a page of them. | Remove `{option}`, or call `{list}` for one page. |
+| <a id="wphx7930"></a>`WPHX7930` | A list of `ids` sets `order` without `orderBy`, but such a list keeps the order of the IDs. | Remove `order`, or add what to sort by, such as `orderBy: Title`. |
 | <a id="wphx7950"></a>`WPHX7950` | `Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its password. | Remove `{field}`, or write it with a WordPress function that you declare as a Haxe extern. |
 | <a id="wphx7951"></a>`WPHX7951` | A post type or taxonomy class's name has a character other than a letter, or two capitals in a row. | Rename `{class}`, such as to `{name}`. |
 | <a id="wphx7952"></a>`WPHX7952` | The post type name that a post type class gives has more than 20 characters, which WordPress refuses. | Add `name: "{name}"` to the post type, a name of at most 20 characters that starts with a prefix of your own. |
@@ -4791,18 +4793,29 @@ public static function render(block:LatestRecipes, recipes:Array<RecipeLink>):Se
 
 The link may come from anywhere: a plugin can filter `post.link`, and an author can type a block
 attribute. So the generated adapter checks each one, with [the rule of a theme's links](#classic-themes-wordpresstheme),
-before markup gets it. The rule keeps `http://` and `https://` URLs, a path of the site
-such as `/recipes/`, and a fragment such as `#steps`. Every other text becomes `""`:
+before markup gets it. The rule keeps:
 
-- `javascript:`, `data:`, `mailto:` and `tel:` URLs;
+- `http://` and `https://` URLs;
+- a path of the site, such as `/recipes/`, a query, such as `?paged=2`, a fragment, such as `#steps`, and a PHP file, such
+  as `index.php?p=3`;
+- `mailto:`, `tel:` and `sms:` URLs, but only for `href`. In `src`, `action` and `formaction` markup writes `""` for them,
+  without a report.
+
+Spaces, tabs and line breaks before and after a link are taken away, so a text that an author typed with a line break after it
+still works. A space inside a link is written as `%20`. Most links that start with `?`, `#` or a PHP file and have a `:`, such as
+`?at=10:30`, pass the rule, but `esc_url` then empties them without a report, as in hand-written PHP: write that `:` as `%3A`.
+Every other text becomes `""`:
+
+- `javascript:`, `data:` and all other URLs with a scheme;
 - `//host/path`, which leads to another site, and each spelling that a browser or `esc_url` would turn into one,
   such as `/\host` or `/&#47;host`;
-- a relative URL: `recipes/`, `index.php?p=3`, or a query alone, such as `?paged=2`;
-- a host without `https://`, such as `example.org/recipes`;
-- a URL with a space or a line break in it, or before or after it, so trim a text that an author typed;
-- a URL with `"`, `<`, `>`, `{`, `}`, `^`, a backslash or a backquote, such as `/{x}`; `'` is allowed;
-- a URL with an encoded line break, `%0A` or `%0D`;
-- a URL of more than 4,096 bytes.
+- another relative URL, such as `recipes/`, and a host without `https://`, such as `example.org/recipes`. `esc_url` would
+  write `http://` before both, so write `/recipes/` or `https://example.org/recipes`;
+- a URL with a tab or a line break in it, or an `http(s)` URL with a space in its host;
+- a URL with `"`, `<`, `>`, `{`, `}`, `^`, a backslash or a backquote, such as `/{x}`: `esc_url` would delete the character. Write
+  it encoded, such as `/%7Bx%7D`; `'` is allowed;
+- a URL with an encoded line break, `%0A` or `%0D`, also in the text of a `mailto:` URL;
+- a URL of more than 8,192 bytes.
 
 The rest of the block stays: the page then has `<a href="">Soup</a>`, a link to the page itself. WordPress's
 `_doing_it_wrong()` reports it, which you see with `WP_DEBUG` on:
@@ -4836,7 +4849,7 @@ Three limits. An `Array<ValidatedUrl>` can be a loader's result, but `<for>` rea
 in a record. A route's answer holds a link as `String` (`WPHX7041`). And a `String` becomes a `ValidatedUrl` only
 outside the markup package; inside it, that is a compile error, because nothing there would check it.
 
-`scripts/scaffold/plugin-content-reads.py` shows 14 links from a block attribute in WordPress 7.0, among them
+`scripts/scaffold/plugin-content-reads.py` shows 21 links from a block attribute in WordPress 7.0, among them
 these attacks, with the report of each refused one, and a permalink that another plugin changed to `//other.test/x`. With the check taken out
 of the built plugin, that link reaches the page.
 
@@ -6151,9 +6164,9 @@ The generated PHP writes the link as:
 - `admin_url()` makes the absolute URL of the screen in the current site's
   admin, from the site's `siteurl` option, so the link works on a site
   served from a subdirectory.
-- If an `admin_url` filter returns anything but a plain `http(s)://`, `/`
-  or `#` URL, the link is `href=""` and opens the current page (the exact
-  rule is below).
+- If an `admin_url` filter returns a text that the rule for links refuses,
+  such as `javascript:` or `//host`, the link is `href=""` and opens the
+  current page (the exact rule is below).
 - The link does not check that the viewer may open the screen (a settings
   page needs `manage_options`). Write it where they can, such as in a
   notice with `capability: ManageOptions`.
@@ -6162,11 +6175,12 @@ The generated PHP writes the link as:
   option.
 - The `admin_url` filter can return anything, so the PHP keeps its result
   only when it passes a run-time rule: it starts with `https://`, `http://`,
-  a single `/` or `#`; it holds only bytes that `esc_url` keeps (letters,
-  digits, `-~+_.?#=!&;,/:%@$|*'()[]` and bytes from 0x80); it holds no
-  `%0a`, `%0d`, `&#` or `&amp;#`; and it is at most 4,096 bytes long.
-  Anything else gives `href=""`: a `javascript:`, `mailto:` or `?page=`
-  URL, a protocol-relative `//host` URL, and a value such as `/"/host` or
+  `mailto:`, `tel:`, `sms:`, a single `/`, `?` or `#`, or is a PHP file such
+  as `index.php`; it holds only spaces and bytes that `esc_url` keeps
+  (letters, digits, `-~+_.?#=!&;,/:%@$|*'()[]` and bytes from 0x80); it holds
+  no `%0a`, `%0d`, `&#` or `&amp;#`; and it is at most 8,192 bytes long.
+  White space around it is taken away. Anything else gives `href=""`: a
+  `javascript:` URL, a protocol-relative `//host` URL, and a value such as `/"/host` or
   `/&#47;host` that `esc_url` or the browser would turn into `//host`.
   `strval` makes a filter result that is not a string, such as `null`, an
   empty link instead of a `TypeError`.
@@ -6174,12 +6188,13 @@ The generated PHP writes the link as:
   source at compile time. The pattern is `UrlRule.PATTERN`
   (`wordpress.hx.output._internal`), which a theme's template reader uses
   too; it matches the whole of a refused value, so the result is the empty
-  string, and nothing in an admitted one.
+  string, and only the white space around an admitted one.
 - `esc_url` still escapes the result where markup writes it.
 
 ADR-012's amendment of 2026-12-18 records this run-time producer of
 `ValidatedUrl` and why it needs this rule; the amendment of 2026-12-21
-gives `Url.literal` the same rule.
+gives `Url.literal` the same rule, and the amendment of 2026-12-24 is about
+the ordinary links that it takes.
 
 The checks:
 
@@ -6223,15 +6238,15 @@ for project code outside the package that markup calls, and a compile
 without the plan's names), and compiles a fixture through reflaxe.php, whose
 PHP must equal the reviewed `test/admin-urls/expected/Links.php`. It runs
 that PHP with stand-ins for `admin_url`, `esc_url` and `esc_html` on the
-host's PHP and in the pinned PHP 7.4 and 8.4 images. For 51 `admin_url`
+host's PHP and in the pinned PHP 7.4 and 8.4 images. For 70 `admin_url`
 results, 4 byte strings (2 that are not UTF-8, 2 of 2 MB) and 4 values that
-are not strings, each link must be the result or `""`, as verdicts written
-by hand say, and `Url.literalRejection` must give the same verdicts for
-the 51 URLs. `scripts/scaffold/test-plugin-settings.py` checks in WordPress 7.0
+are not strings, each link must be exactly the text written
+by hand: the result, the result without the white space around it, or `""`.
+`Url.literalRejection` must admit exactly the URLs that stay unchanged. `scripts/scaffold/test-plugin-settings.py` checks in WordPress 7.0
 an admin notice's link and a settings page intro's link; `admin_url`
-filters that return `javascript:`, `mailto:`, `?page=`, `//host`, `/\host`,
+filters that return `javascript:`, `//host`, `/\host`,
 `/"/host`, `/%0a/host`, `/&#47;host` and `/&#9;/host` URLs, a URL with a
-quote and a script, `null`, and two `http` and `https` URLs; and the links
+quote and a script, `null`, and `mailto:`, `?page=`, `http` and `https` URLs, which it keeps; and the links
 with WordPress served from `/blog/`, which open their pages.
 `scripts/scaffold/test-plugin-content.py` checks an admin footer's links to
 a post type's list and its Add New screen, and to core's Posts and Pages and
@@ -7196,7 +7211,8 @@ What WordPress may return, and what plugin code gets:
   author's private post is kept only for a user who can read private posts.
   The database then returns only posts the user may read, and `perPage` counts
   them: an author asking for two drafts gets their own two, not two newer
-  drafts by others that the read check would drop. A filter can still remove
+  drafts by others that the read check would drop. The same holds for a list of
+  [several statuses](#several-statuses). A filter can still remove
   posts after the query, so a list can have fewer than `perPage` posts.
 - **Only the types and statuses the API lists.** `get_post()` returns any
   post: attachments, revisions, menu items, reusable blocks, templates,
@@ -7373,8 +7389,9 @@ whatever a cast makes of it.
 | `Posts.find(Page, {slug: "about"})`, `Posts.find(Task, {meta: {due: day}})` | the same: the oldest post with this slug or this value of one meta field, of any status, that the user may read |
 | `Posts.list(Task, ?options)` | `Array<PostOf<Task>>` |
 | `Posts.list(Post, ?options)`, `Posts.list(Page, ?options)` | `Array<Post>` |
+| `Posts.listAll(Task, ?options)`, and of `Post` or `Page` | the same arrays with [every post that matches](#every-post-of-a-list-listall), not a page of them |
 | `Posts.listWithTotal(Task, ?options)`, and of `Post` or `Page` | `PostList<PostOf<Task>>` or `PostList<Post>`: `posts`, `total`, `pages`; [one query more](#the-total-of-a-list) |
-| `Posts.findWithoutPermissionCheck(...)`, `Posts.listWithoutPermissionCheck(Task, {status: Draft})` | the same, [whoever may read the post](#code-without-a-user-an-import) |
+| `Posts.findWithoutPermissionCheck(...)`, `Posts.listWithoutPermissionCheck(Task, {status: Draft})`, `Posts.listAllWithoutPermissionCheck(Task, {status: Draft})` | the same, [whoever may read the post](#code-without-a-user-an-import) |
 | `Posts.storedContent(post)`, `Posts.renderedContent(post)` | `Null<String>`, `Null<RenderedContent>`: [the content](#the-content-of-a-post-storedcontent-and-renderedcontent) of a `PostOf<Task>` or a `Post` |
 | `Terms.forPost(Topic, post)` | `Null<Array<Term>>`; `post` is a `PostOf<Task>` or a `Post` |
 
@@ -7407,17 +7424,19 @@ author saved it, and as `Jo's Fish & Chips` when an editor saved it.
 - **A comparison sees the stored form.** `term.name == "Fish & Chips"` is
   false for that topic. Compare slugs, which hold no character references.
 
-`Posts.list` and `Posts.listWithTotal` take these options, each optional, a null value the same as
+`Posts.list` and `Posts.listWithTotal` take these options, and `Posts.listAll` takes them without `perPage` and `page`. Each is optional, a null value the same as
 none: a null `slug` is no term filter and a null `meta` value no meta
-filter. `author` and `parent` are different: an ID that can be null is a compile error, because a list
+filter. `author`, `parent`, `ids` and `exclude` are different: an ID or a list that can be null is a compile error, because a list
 that you ask for one author's posts must not give the posts of everybody. Test the ID first: `if (query.author == null) return [];`. An empty `slug`, as `?topic=` or an "All" choice sends it, is no
 term filter either:
 
 | Option | WP_Query arguments |
 | --- | --- |
 | always | `post_type`, `orderby` with `ID` in the same direction after the order the options name, `ignore_sticky_posts => true`, `no_found_rows => true` (`false` for `listWithTotal`), `suppress_filters => false` |
-| `status:PostStatus` (`Publish`) | `post_status`; for `Private`, `perm => 'readable'`, and for `Draft`, `Pending` and `Future`, `perm => 'editable'` |
+| `status:PostStatus` (`Publish`), or a list such as `[Draft, Pending]` | `post_status`; for `Private`, `perm => 'readable'`, and for `Draft`, `Pending` and `Future`, `perm => 'editable'`; for a list, [a condition of its own](#several-statuses) |
 | `perPage:Int` (10, from 1 to 100), `page:Int` (1, from 1) | `posts_per_page`, `paged` |
+| `ids:Array<Int>`, the posts to give, [in this order](#posts-by-their-ids-and-without-some) | `post__in`, `orderby => 'post__in'` |
+| `exclude:Array<Int>`, posts to leave out | `post__not_in`; with `ids`, they are taken out of `post__in` |
 | `orderBy:PostOrderBy` (`Date`, `Modified`, `Title` or `MenuOrder`), `order:SortOrder` (`Desc` or `Asc`) | `orderby => array( 'date' \| 'modified' \| 'title' \| 'menu_order' => 'DESC' \| 'ASC', 'ID' => ... )` |
 | `search:String` | `s` |
 | `author:Int`, the ID of a user | `author`; for an ID below 1 the list is empty. WP_Query would list the posts of everybody for 0, and of everybody but that author for a negative ID |
@@ -7433,6 +7452,58 @@ includes the posts of the term's child terms, as WordPress does. Ordering
 by a meta field is not supported yet (`wordpresshx-g4.3`): WordPress sorts
 a post without a stored value as NULL, first or last, where it reads as the
 field's default.
+
+<a id="posts-by-their-ids-and-without-some"></a>**Posts by their IDs, and without some.** More posts by the author of a
+recipe, and the related recipes whose IDs an editor wrote as `12,7,31` in the meta field `related`:
+
+```haxe
+final more = Posts.list(Recipe, {author: recipe.authorId, exclude: [recipe.id], perPage: 3});
+final related = Posts.list(Recipe, {ids: [for (id in recipe.meta.related.split(",")) Std.parseInt(id) ?? 0]});
+```
+
+The second line in PHP:
+
+```php
+$ids = wp_parse_id_list( get_post_meta( $recipe->ID, 'related', true ) );
+// Without this test, an empty list gives the newest recipes: WP_Query takes an empty post__in for no filter.
+$related = ! $ids ? array() : get_posts( array(
+    'post_type'      => 'recipe',
+    'post__in'       => $ids,
+    'orderby'        => 'post__in',
+    'posts_per_page' => -1,          // otherwise only 5
+) );
+```
+
+- `ids` gives the posts in the order of the IDs, each once, or in the order of `orderBy`. An `order` without `orderBy` is a compile error
+  (`WPHX7930`). Without `perPage` and `page` it gives all of them.
+- An empty list of `ids` gives no posts, and an empty `exclude` leaves none out. An ID below 1 is no post, so
+  `Std.parseInt(id) ?? 0` drops a text that is no number. The `?? 0` is needed, because `Std.parseInt` gives null for such a text.
+- The other rules stay: an ID of another type, of a post in the trash, of another status than `status`, or of a post that
+  the user may not read is left out. So the list can be shorter than `ids`.
+- WordPress ignores `post__not_in` beside `post__in`. Here `ids` and `exclude` work together.
+
+<a id="every-post-of-a-list-listall"></a>**Every post of a list: `listAll`.** `Posts.list` gives 10 posts, or at most 100 with `perPage`. `Posts.listAll` gives every
+post that matches, with one query for the posts:
+
+```haxe
+final pages = Posts.listAll(Page, {orderBy: MenuOrder, order: Asc});
+```
+
+It has no limit of its own. Only the memory
+and the time of the request bound it, because the array holds every post. PHP stops the request with an error when they run out.
+It passes `nopaging => true`, so a `pre_get_posts` action that sets a page size does not cut the list. An action can still
+change the query in another way, such as `nopaging => false` or a condition of its own, as it can for every `WP_Query`.
+So use it for lists that you know to be small, such as the
+pages of a site or the children of a page. For a list that grows with the site, show pages with `listWithTotal`.
+`perPage` or `page` in it is a compile error (`WPHX7929`).
+
+<a id="several-statuses"></a>**Several statuses.** `status: [Draft, Pending]` gives the posts of both in one list. It can be a variable of the type
+`Array<PostStatus>`. An empty list gives no posts. The rule for each status stays: `Posts.list(Task, {status: [Publish, Draft]})`
+gives a visitor the published tasks, an author these and their own drafts, and an editor everything, and `total` counts the
+same posts. WP_Query cannot do this: its `perm` is one rule for all the statuses, so `readable` lists, and counts, the drafts of others. The
+read adds a condition to its own query, with the filter `posts_where`: a status that the user may read from everybody, or the user's own posts of
+the other ones. If a `pre_get_posts` action of another plugin sets `suppress_filters`, WordPress does not ask this condition. The list is then empty and its total 0,
+for an administrator too, because the query could count posts that the user may not read. A list of one status does not need the condition.
 
 What WordPress may return, and what plugin code gets:
 
@@ -7467,7 +7538,7 @@ What WordPress may return, and what plugin code gets:
   all the pages, the database goes through every matching row, and WordPress runs
   one more query, or two for a page past the last. So `Posts.list` is the posts
   alone, and `.total` on it does not compile. Its `length` is the number of posts on
-  this page, at most `perPage`. Call `Posts.listWithTotal` where the code shows the total or links to
+  this page, at most `perPage`. `Posts.listAll` needs no count: its `length` is the total. Call `Posts.listWithTotal` where the code shows the total or links to
   the pages.
 - **Totals as core REST counts them.** `total` is `found_posts`, and
   `pages` is `total` divided by the page size, rounded up: the
@@ -7524,8 +7595,8 @@ written as a string or through a conversion (`WPHX7981`, `WPHX7990`), a
 (`WPHX7987`), a taxonomy that `taxonomies` does not declare (`WPHX7988`) or
 does not attach to the post type (`WPHX7989`), a post for `Terms.forPost`
 that no read returned (`WPHX7991`), a `find` by something other than one id,
-slug or meta field (`WPHX7920`), a `listWithoutPermissionCheck` without a
-`status` (`WPHX7062`), a `parent` for a post type that is not hierarchical (`WPHX7923`), an unknown option (`WPHX7007`),
+slug or meta field (`WPHX7920`), a `listWithoutPermissionCheck` or `listAllWithoutPermissionCheck` without a
+`status` (`WPHX7062`), a `perPage` or `page` in `listAll` (`WPHX7929`), an `order` of `ids` without `orderBy` (`WPHX7930`), a `parent` for a post type that is not hierarchical (`WPHX7923`), an unknown option (`WPHX7007`),
 the errors of [`with`](#the-author-excerpt-and-image-with), and Haxe's own error for a value of another type.
 
 Checked by `packages/cli/scripts/test-wordpress-api.py`, which compiles a
@@ -7551,7 +7622,9 @@ hand with `new WP_Query`; 14 single reads with their meta (one field whose
 default is true), link, date, and terms of both taxonomies, 7 of them also
 against core's own REST API for the same post; the terms of core posts; a
 page by id; and that a list of six posts runs as many queries as a list of
-one. Last, an editor creates the topic "Fish & Chips" through core REST,
+one. It also checks, against hand-written titles, lists by IDs (in another order, twice, of another type, in the trash, a draft, no ID at all), lists without
+some posts, lists of two and three statuses with their totals and pages for users of each role, and `listAll` for twelve
+pages, also while another plugin sets a page size. Last, an editor creates the topic "Fish & Chips" through core REST,
 and an author and the editor each publish a task with an apostrophe and `&`
 in its title. The lane compares, with hand-written values, core REST's
 stored and rendered titles, the plugin route's answer, and the markup of a
@@ -7560,7 +7633,7 @@ whose server HXX prints them as text and in attributes. It also checks that
 the text a browser shows from that markup is what the users typed.
 
 Limits: one term filter by slug, one `meta` filter by
-equality; no ordering by meta, no date, id list, offset or
+equality; no ordering by meta, no date, offset or
 other WP_Query argument, and no way to pass one: any raw argument could
 change what the typed result reads, so each waits for a typed option or a
 reviewed boundary (`wordpresshx-g4.4`); a post type class is not a REST answer
@@ -7611,7 +7684,7 @@ public static function newest(block:RecipesBlock):Array<RecipeCard> {
 | `RenderedExcerpt` | `renderedExcerpt` | `Null<RenderedContent>`: what a theme prints with `the_excerpt()` |
 | `FeaturedImage(size)` | `featuredImage` | `Null<PostImage>`: `html`, `url`, `alt`, `width`, `height` and `id` |
 
-`with` works in `find`, `list`, `listWithTotal` and the reads without a permission check. A read without it runs no
+`with` works in `find`, `list`, `listAll`, `listWithTotal` and the reads without a permission check. A read without it runs no
 query more, and its plugin gets no code for it. A field that the call did not ask for is a compile error where you use it.
 
 **The type of such a post** is `PostOf<Recipe> & WithAuthor`, or `Post & WithAuthor` for a post of WordPress, with
@@ -7650,7 +7723,7 @@ WordPress made a preview of it. The size is `Thumbnail`,
 queries, and all their images with two. What the blocks and shortcodes in a content ask the database comes on top. So does one query
 for each post of a deleted user with `RenderedExcerpt`, as in a theme.
 
-**A page tree** needs `parentId` and `menuOrder`, and all the pages, not only the first 100. The parent of a published page can
+**A page tree** needs `parentId` and `menuOrder`, and all the pages, not only the first 100, which [`Posts.listAll`](#every-post-of-a-list-listall) gives. The parent of a published page can
 be a draft or private, and is then not in the list, so this puts the page at the top:
 
 ```haxe
@@ -7662,17 +7735,7 @@ typedef PageRow = {
 
 /** Every published page below its parent. A page whose parent is not published is at the top. */
 public static function rows():Array<PageRow> {
-    final pages:Array<Post> = [];
-    var read = 0;
-    var last = 1;
-    while (read < last) {
-        read++;
-        final found = Posts.listWithTotal(Page, {orderBy: MenuOrder, order: Asc, perPage: 100, page: read});
-        last = found.pages;
-        for (page in found.posts) {
-            pages.push(page);
-        }
-    }
+    final pages = Posts.listAll(Page, {orderBy: MenuOrder, order: Asc});
     final listed = [for (page in pages) page.id => true];
     final children:Map<Int, Array<Post>> = [];
     for (page in pages) {
@@ -7693,7 +7756,7 @@ public static function rows():Array<PageRow> {
 }
 ```
 
-For the pages directly below one page, `Posts.list(Page, {parent: page.id, orderBy: MenuOrder, order: Asc})` is enough.
+For the pages directly below one page, `Posts.listAll(Page, {parent: page.id, orderBy: MenuOrder, order: Asc})` is enough.
 
 These are compile errors at the text that causes them: a `with` that is not written in the call as a list, since the
 compiler must know the fields (`WPHX7926`); a name that is no part, or `FeaturedImage` without a size (`WPHX7927`); a part
@@ -7843,7 +7906,8 @@ foreach ( $rows as $row ) {
   each row of a large import costs a search through that field's values.
 - **`Posts.listWithoutPermissionCheck(Item, {status: Draft})`** is `Posts.list`
   for the same kind of code, such as the cron job below. The `status` must be written, and is not a literal null (`WPHX7062`).
-  It leaves out a post of another status, whatever another plugin did to the query;
+  `Posts.listAllWithoutPermissionCheck` gives [every post](#every-post-of-a-list-listall) instead of a page.
+  It leaves out a post of a status that you did not name, whatever another plugin did to the query;
   check a `meta` filter again in the loop before you change or delete a post. It has no form with a
   total, and `Posts.listWithTotal` is none: without a user it finds no draft, and its total is 0. When the loop changes
   the status or deletes the posts, read page 1 again, not page 2. A `search`
@@ -7862,7 +7926,7 @@ alone would give everybody's drafts, also the unfinished text of a contributor w
 may not publish. So the import marks its posts with two fields of `Item` that have an
 `auth` too: `imported = false`, and `importedAt = ""`, in which it writes
 `PostDate.at(Date.now()).gmtText()` when it creates the post, and not when it updates one. A draft has no `date` of its own to ask, unless
-it was given one. The job asks for the oldest first, since a list has at most 100 posts, and leaves the
+it was given one. The job asks for the 100 oldest, so that a run after a large import stays short, and leaves the
 rest to its next run. A loop until no draft is left would not end when one of them
 stays a draft:
 
@@ -8630,9 +8694,10 @@ record declares, inside WordPress's own Loop. A template whose record has no
 - **Links are checked at run time.** WordPress makes the URL, but a filter
   such as `post_link` can return anything. The reader keeps a URL only when
   it passes the rule of typed admin links and `Url.literal`
-  (`UrlRule.PATTERN`): it starts with `https://`, `http://`, a single `/` or
-  `#`; it holds only the bytes that `esc_url` keeps, and no `%0a`, `%0d`,
-  `&#` or `&amp;#`; and it is at most 4,096 bytes long. Anything else is `""`: `javascript:alert(1)`,
+  (`UrlRule.PATTERN`): it starts with `https://`, `http://`, `mailto:`,
+  `tel:`, `sms:`, a single `/`, `?` or `#`, or is a PHP file such as
+  `index.php`; it holds only spaces and the bytes that `esc_url` keeps, and no `%0a`, `%0d`,
+  `&#` or `&amp;#`; and it is at most 8,192 bytes long. White space around it is taken away. Anything else is `""`: `javascript:alert(1)`,
   `//other.test/x`, a value such as `/"/other.test/x` or
   `/&#47;other.test/x` that `esc_url` or the browser would turn into
   `//other.test/x`, and a filter result that is not a string, such as
@@ -8909,10 +8974,10 @@ markup and requires `WPHX7327` and `WPHX7980`: a theme has no settings pages
 or post types of its own. The
 reflaxe.php compile's check of a rewritten plan is a compile-negative case of
 `test-project-api.py` (`WPHX7005`). `scripts/scaffold/test-theme-url-rule.py`
-runs the generated reader's URL check in PHP over 58 URLs and 4 values that
-are not strings, and requires the verdicts written by hand;
-`Url.literalRejection`, in Haxe, must give them for the 55 URLs that a Haxe
-string can hold.
+runs the generated reader's URL check in PHP over 119 URLs and 4 values that
+are not strings, and requires the results written by hand;
+`Url.literalRejection`, in Haxe, must admit, of the 116 that a Haxe
+string can hold, exactly those that stay unchanged.
 In WordPress 7.0 `test-theme.py`:
 
 - installs the ZIP with `Theme_Upgrader`, with ZipArchive and with PclZip;
