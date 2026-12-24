@@ -823,6 +823,14 @@ final class PluginErrors {
 	public static final ControlsNotObject = entry1("WPHX7620", "A meta panel's `controls` is not an object literal that maps fields to `Hidden` or a control",
 		"Write `controls` as an object literal, such as `{example}`");
 
+	public static final TypeScriptFile = entry1("WPHX7621",
+		"An `@:jsRequire` names a file by a relative path, or a file that is missing, is not TypeScript or is not in a source root",
+		"Write the path of the `.ts` or `.tsx` file from the project root, such as `@:jsRequire(\"{path}\", ...)`");
+
+	public static final NpmPackage = entry0("WPHX7622",
+		"An `@:jsRequire` names an npm package other than `react` or one of WordPress's own, `@wordpress/...`, or a webpack loader",
+		"Write the component in a `.tsx` file of the project, and name that file in `@:jsRequire` by its path from the project root");
+
 	// WPHX77nn: the markup package.
 	public static final MarkupUsedOutside = entry2("WPHX7701",
 		"Code outside the markup package uses a module of it, other than in a registration of `WordPress.plugin`",

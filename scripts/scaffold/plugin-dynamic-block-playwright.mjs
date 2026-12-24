@@ -345,9 +345,28 @@ assert.equal(await canvas.locator('[data-type="typed-cards/card"] section.typed-
 await canvas.getByLabel("Card title").fill(secondTitle);
 await previewShows(canvas, secondTitle, postId);
 await canvas.getByRole("button", { name: "Add item" }).click();
+// CountStars.tsx, a React component in TypeScript inside the Haxe view. A star under the pointer
+// shows in the component's own useState, without changing the block; a click sets the attribute.
+const stars = canvas.getByRole("group", { name: "Item count" });
+const shownStars = async (text) =>
+  assert.equal((await stars.getByRole("button").allTextContents()).join(""), text);
+await shownStars("★★★☆☆");
+await stars.getByRole("button", { name: "5 items" }).hover();
+await stars.getByText("★").nth(4).waitFor({ state: "visible" });
+const countAttribute = () =>
+  page.evaluate(() => window.wp.data.select("core/block-editor").getBlocks()[0].attributes.count);
+assert.equal(await countAttribute(), 3);
+await stars.getByRole("button", { name: "5 items" }).click();
+assert.equal(await countAttribute(), 5);
+assert.equal(await stars.getByRole("button", { name: "5 items" }).getAttribute("aria-pressed"), "true");
+// Back to the default count, which the stored comment leaves out; the server's markup follows it.
+await stars.getByRole("button", { name: "3 items" }).click();
+assert.equal(await countAttribute(), 3);
 // The ToggleControl, with a label translated through @wordpress/i18n (wp-i18n, which only the
 // editor-plugin and data-store catalogs map).
 await canvas.getByLabel("Highlighted").click();
+// The highlighted card gave the component its "loud" tone; now it has the "calm" one.
+await canvas.locator(".count-stars.is-calm").waitFor({ state: "visible" });
 const edited = await page.evaluate(() => {
   const [block] = window.wp.data.select("core/block-editor").getBlocks();
   return { title: block.attributes.title, count: block.attributes.count, highlighted: block.attributes.highlighted };
