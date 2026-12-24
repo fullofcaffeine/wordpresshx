@@ -496,7 +496,12 @@ function run_phpstan_process(array $command, string $cwd, string $label, ?array 
 			return trim($line) !== '' && !is_file(trim($line));
 		}
 	);
-	$transcript = trim(implode("\n", $lines) . "\n" . $stderr);
+	// Where PHP has Xdebug, PHPStan first writes a note about it, in a block of lines that start with `!`. It is not the reason.
+	$transcript = trim((string) preg_replace(
+		'/^\h*!\h+\[NOTE\] The Xdebug PHP extension.*(?:\R\h*!.*)*/m',
+		'',
+		implode("\n", $lines) . "\n" . $stderr
+	));
 	// `?:?:<message>` is an error that belongs to no file.
 	if (count(preg_grep('/^(?!\?:).+:\d+:/', $lines)) > 0) {
 		throw new RuntimeException($label . ' failed: ' . $transcript);
