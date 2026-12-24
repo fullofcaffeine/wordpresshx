@@ -189,7 +189,7 @@ final class EditorNullErrors {
 	/** The code at `position` as written, with the places that Haxe gives the typed code. */
 	static function source(position:Position):Expr {
 		final place = Context.getPosInfos(position);
-		// Haxe counts as its `String` does, not in bytes: `é` is one character, and an emoji is two.
+		// Haxe counts characters, not bytes, as a macro's `String` does: `é` and an emoji are one each.
 		return Context.parseInlineString(File.getContent(place.file).substr(place.min, place.max - place.min), position);
 	}
 
