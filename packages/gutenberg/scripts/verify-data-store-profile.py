@@ -7,13 +7,15 @@ import argparse
 import hashlib
 import json
 import re
+import sys
 import urllib.parse
-import urllib.request
 from pathlib import Path
 
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY_ROOT = PACKAGE_ROOT.parents[1]
+sys.path.insert(0, str(REPOSITORY_ROOT / "scripts/lib"))
+import upstream_download  # noqa: E402
 PROFILE_PATH = (
     PACKAGE_ROOT
     / "src/wordpress/hx/gutenberg/profile/"
@@ -182,13 +184,12 @@ def verify_metadata(profile: dict[str, object]) -> None:
 
 def download(commit: str, path: str) -> bytes:
     encoded_path = urllib.parse.quote(path, safe="/")
-    request = urllib.request.Request(
+    return upstream_download.download(
         "https://raw.githubusercontent.com/WordPress/"
         f"gutenberg/{commit}/{encoded_path}",
-        headers={"User-Agent": "wordpresshx-sdk-064-evidence/1"},
+        "wordpresshx-sdk-064-evidence/1",
+        timeout=90,
     )
-    with urllib.request.urlopen(request, timeout=90) as response:
-        return response.read()
 
 
 def verify_sources(profile: dict[str, object]) -> None:
