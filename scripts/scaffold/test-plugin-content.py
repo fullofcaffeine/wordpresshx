@@ -1093,6 +1093,10 @@ HIDDEN_TAMPERING = (
         )
         for feature in ("comments", "trackbacks")
     ),
+    (
+        (HIDDEN, ('"namedType":false', '"namedSlug":true,"namedType":false')),
+        "plugin post type task.board.Task is hidden from visitors but has a URL slug of its own",
+    ),
     ((HIDDEN,), "plugin hook contract rest_after_insert_task_board_task is for a REST save of a post type that is not in the REST API"),
     (
         (

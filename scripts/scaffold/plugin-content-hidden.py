@@ -379,11 +379,11 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
     require(MESSAGE not in index and REASON not in index, f"the sitemap has the messages: {index}")
 
     # Two plugins with a post type class `Notice`, each with a notice at its own address.
-    for post_type, address, title in ((OTHER_NOTICE, "/notice/", "Board koala"), (NOTICE, "/front-desk-notices/", "Desk koala")):
-        link = asked("POST", f"/wp/v2/{post_type}", admin, {"title": title, "slug": "koala", "status": "publish"}, 201)["link"]
-        same(link, f"http://wordpresshx.test{address}koala/", f"the link of {title}")
-        status, html = visit("visitor", f"{address}koala/")
-        require(status == 200 and title in html, f"{address}koala/ answered {status} without {title!r}")
+    for post_type, path, title in ((OTHER_NOTICE, "/notice/board-koala/", "Board koala"), (NOTICE, "/front-desk-notices/desk-koala/", "Desk koala")):
+        link = asked("POST", f"/wp/v2/{post_type}", admin, {"title": title, "status": "publish"}, 201)["link"]
+        same(link, f"http://wordpresshx.test{path}", f"the link of {title}")
+        status, html = visit("visitor", path)
+        require(status == 200 and title in html, f"{path} answered {status} without {title!r}")
     status, html = visit("visitor", "/front-desk-notices/")
     require(status == 200 and "Desk koala" in html, f"the archive of the front desk's notices answered {status} without its notice")
 
@@ -493,9 +493,9 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
     terms = bridge(r"'assign_terms'\s+=> 'edit_others_posts'", "'assign_terms' => 'edit_posts'", 1, lambda: looked_up("writer"))
     same(terms, TERM, "looking up a term as a contributor, of a taxonomy with the capability of posts")
     # An update that changes the address, before anybody flushes the rewrite rules: the new address is not in them yet, and
-    # the old one still is.
+    # the old one still is. The slug is of this notice only: WordPress sends a 404 on to any post with the slug that it asks for.
     moved = bridge("'front-desk-notices'", "'front-desk-news'", 1, lambda: [
-        visit("visitor", f"/{slug}/koala/")[0] for slug in ("front-desk-news", "front-desk-notices")
+        visit("visitor", f"/{slug}/desk-koala/")[0] for slug in ("front-desk-news", "front-desk-notices")
     ])  # fmt: skip
     same(moved, [404, 200], "the new and the old address after an update without a flush")
     # Posts.find with the rule for other post types: every published post is for everybody.
