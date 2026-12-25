@@ -7,7 +7,7 @@ the author sent, and for a pending one of the author. Every expected answer is w
 
 - no URL of the site shows them: not the message's page, an archive, a search, a feed, a sitemap or a query for the type;
 - the REST API has neither the messages nor the type;
-- the same addresses do show a notice, a post of a public type of the same plugin with a taxonomy and an archive, or a post
+- the same addresses do show a bulletin, a post of a public type of the same plugin with a taxonomy and an archive, or a post
   of WordPress, so each one is an address where a post can appear;
 - in wp-admin only the editor and the administrator get the list, the edit screens and the menu entry, and the author opens
   no edit screen of their own message;
@@ -28,7 +28,7 @@ from pathlib import Path
 SLUG = "front-desk"
 MESSAGE = "front_desk_message"
 REASON = "front_desk_reason"
-NOTICE = "front_desk_notice"
+BULLETIN = "front_desk_bulletin"
 SUBJECT = "front_desk_subject"
 
 SITE = """package front.desk;
@@ -42,11 +42,11 @@ final class Site {
 	public static final definition = WordPress.plugin({
 		postTypes: [
 			PostTypes.of(Message, {hiddenFromVisitors: true, menuIcon: "email"}),
-			PostTypes.of(Notice, {hasArchive: true})
+			PostTypes.of(Bulletin, {hasArchive: true})
 		],
 		taxonomies: [
 			Taxonomies.of(Reason, {postTypes: [Message], hierarchical: true}),
-			Taxonomies.of(Subject, {postTypes: [Notice], hierarchical: true})
+			Taxonomies.of(Subject, {postTypes: [Bulletin], hierarchical: true})
 		],
 		blocks: [
 			Blocks.dynamicBlock(Inbox, {
@@ -82,15 +82,15 @@ REASON_SOURCE = """package front.desk;
 @:structInit final class Reason {}
 """
 
-NOTICE_SOURCE = """package front.desk;
+BULLETIN_SOURCE = """package front.desk;
 
-/** What the front desk tells everybody, the post type `front_desk_notice`. */
-@:structInit final class Notice {}
+/** What the front desk tells everybody, the post type `front_desk_bulletin`. */
+@:structInit final class Bulletin {}
 """
 
 SUBJECT_SOURCE = """package front.desk;
 
-/** What a notice is about, the taxonomy `front_desk_subject`. */
+/** What a bulletin is about, the taxonomy `front_desk_subject`. */
 @:structInit final class Subject {}
 """
 
@@ -216,7 +216,7 @@ SOURCES = {
     "Site.hx": SITE,
     "Message.hx": MESSAGE_SOURCE,
     "Reason.hx": REASON_SOURCE,
-    "Notice.hx": NOTICE_SOURCE,
+    "Bulletin.hx": BULLETIN_SOURCE,
     "Subject.hx": SUBJECT_SOURCE,
     "Inbox.hx": INBOX_SOURCE,
     "Shown.hx": SHOWN_SOURCE,
@@ -250,7 +250,7 @@ HELD_TITLE = "Ibis question"
 TITLES = (VISITOR_TITLE, HELD_TITLE, OWN_TITLE, TITLE)
 TERM = "Refund request"
 # What everybody may read.
-NOTICE_TITLE = "Wombat notice"
+BULLETIN_TITLE = "Wombat bulletin"
 POST_TITLE = "Numbat post"
 SUBJECT_TERM = "Office hours"
 PUBLIC_TEXT = "<p>All quokkas are asleep.</p>"
@@ -314,9 +314,9 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
     asked("POST", "/wp/v2/pages", admin, inbox, 201)
 
     subject = asked("POST", f"/wp/v2/{SUBJECT}", admin, {"name": SUBJECT_TERM}, 201)["id"]
-    shown = {"title": NOTICE_TITLE, "content": PUBLIC_TEXT, SUBJECT: [subject]}
-    notice = asked("POST", f"/wp/v2/{NOTICE}", admin, {**shown, "status": "publish"}, 201)["id"]
-    waiting = asked("POST", f"/wp/v2/{NOTICE}", admin, {**shown, "status": "pending"}, 201)["id"]
+    shown = {"title": BULLETIN_TITLE, "content": PUBLIC_TEXT, SUBJECT: [subject]}
+    bulletin = asked("POST", f"/wp/v2/{BULLETIN}", admin, {**shown, "status": "publish"}, 201)["id"]
+    waiting = asked("POST", f"/wp/v2/{BULLETIN}", admin, {**shown, "status": "pending"}, 201)["id"]
     post = asked("POST", "/wp/v2/posts", admin, {"title": POST_TITLE, "content": PUBLIC_TEXT, "status": "publish"}, 201)["id"]
 
     def visit(name: str, path: str) -> tuple[int, str]:
@@ -326,32 +326,32 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
             status, _location, html = browsers[name].request("GET", location.removeprefix("http://wordpresshx.test"))
         return status, html
 
-    # The site's pages: the address of a message, its status, and the same address of the notice, or of a post of WordPress
+    # The site's pages: the address of a message, its status, and the same address of the bulletin, or of a post of WordPress
     # where the site shows no other type, with a text that it shows. WordPress leaves a query for a type without pages out,
     # and shows the home page.
     pages = (
-        ("/message/zebra-question/", 404, "/notice/wombat-notice/", NOTICE_TITLE),
-        ("/message/", 404, "/notice/", NOTICE_TITLE),
+        ("/message/zebra-question/", 404, "/bulletin/wombat-bulletin/", BULLETIN_TITLE),
+        ("/message/", 404, "/bulletin/", BULLETIN_TITLE),
         # WordPress answers every such address with a feed, also one of a name that nothing has.
-        ("/message/feed/", 200, "/notice/feed/", NOTICE_TITLE),
-        ("/reason/refund-request/", 404, "/subject/office-hours/", NOTICE_TITLE),
-        (f"/?p={published}", 404, f"/?p={notice}", NOTICE_TITLE),
-        (f"/?p={published}&post_type={MESSAGE}", 404, f"/?p={notice}&post_type={NOTICE}", NOTICE_TITLE),
-        (f"/?p={own}&post_type={MESSAGE}", 404, f"/?p={notice}&post_type={NOTICE}", NOTICE_TITLE),
-        (f"/?p={held}&post_type={MESSAGE}&preview=true", 404, f"/?p={waiting}&post_type={NOTICE}&preview=true", NOTICE_TITLE),
-        (f"/?post_type={MESSAGE}", 200, f"/?post_type={NOTICE}", NOTICE_TITLE),
-        (f"/?{MESSAGE}=zebra-question", 200, f"/?{NOTICE}=wombat-notice", NOTICE_TITLE),
-        (f"/?{REASON}=refund-request", 200, f"/?{SUBJECT}=office-hours", NOTICE_TITLE),
-        ("/?s=quokka", 200, "/?s=quokka", NOTICE_TITLE),
-        (f"/?s=quokka&post_type={MESSAGE}", 200, f"/?s=quokka&post_type={NOTICE}", NOTICE_TITLE),
+        ("/message/feed/", 200, "/bulletin/feed/", BULLETIN_TITLE),
+        ("/reason/refund-request/", 404, "/subject/office-hours/", BULLETIN_TITLE),
+        (f"/?p={published}", 404, f"/?p={bulletin}", BULLETIN_TITLE),
+        (f"/?p={published}&post_type={MESSAGE}", 404, f"/?p={bulletin}&post_type={BULLETIN}", BULLETIN_TITLE),
+        (f"/?p={own}&post_type={MESSAGE}", 404, f"/?p={bulletin}&post_type={BULLETIN}", BULLETIN_TITLE),
+        (f"/?p={held}&post_type={MESSAGE}&preview=true", 404, f"/?p={waiting}&post_type={BULLETIN}&preview=true", BULLETIN_TITLE),
+        (f"/?post_type={MESSAGE}", 200, f"/?post_type={BULLETIN}", BULLETIN_TITLE),
+        (f"/?{MESSAGE}=zebra-question", 200, f"/?{BULLETIN}=wombat-bulletin", BULLETIN_TITLE),
+        (f"/?{REASON}=refund-request", 200, f"/?{SUBJECT}=office-hours", BULLETIN_TITLE),
+        ("/?s=quokka", 200, "/?s=quokka", BULLETIN_TITLE),
+        (f"/?s=quokka&post_type={MESSAGE}", 200, f"/?s=quokka&post_type={BULLETIN}", BULLETIN_TITLE),
         ("/feed/", 200, "/feed/", POST_TITLE),
-        ("/?s=quokka&feed=rss2", 200, "/?s=quokka&feed=rss2", NOTICE_TITLE),
-        (f"/feed/?post_type={MESSAGE}", 200, f"/feed/?post_type={NOTICE}", NOTICE_TITLE),
-        (f"/wp-sitemap-posts-{MESSAGE}-1.xml", 404, f"/wp-sitemap-posts-{NOTICE}-1.xml", "/notice/wombat-notice/"),
+        ("/?s=quokka&feed=rss2", 200, "/?s=quokka&feed=rss2", BULLETIN_TITLE),
+        (f"/feed/?post_type={MESSAGE}", 200, f"/feed/?post_type={BULLETIN}", BULLETIN_TITLE),
+        (f"/wp-sitemap-posts-{MESSAGE}-1.xml", 404, f"/wp-sitemap-posts-{BULLETIN}-1.xml", "/bulletin/wombat-bulletin/"),
         (f"/wp-sitemap-taxonomies-{REASON}-1.xml", 404, f"/wp-sitemap-taxonomies-{SUBJECT}-1.xml", "/subject/office-hours/"),
     )
     for path, wanted, partner, text in pages:
-        # Only who may edit the notice that waits sees its preview.
+        # Only who may edit the bulletin that waits sees its preview.
         status, html = visit("administrator" if "preview" in partner else "visitor", partner)
         require(status == 200 and text in html, f"{partner} answered {status} without {text!r}, so {path} proves nothing")
         for name in ROLES:
@@ -360,25 +360,25 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
             for mark in (*TITLES, MARKS[1], TERM):
                 require(mark not in html, f"{path} shows {name} a message: {mark!r}")
     status, _location, index = browsers["visitor"].request("GET", "/wp-sitemap.xml")
-    require(status == 200 and NOTICE in index and SUBJECT in index, f"the sitemap has no notices: {status} {index}")
+    require(status == 200 and BULLETIN in index and SUBJECT in index, f"the sitemap has no bulletins: {status} {index}")
     require(MESSAGE not in index and REASON not in index, f"the sitemap has the messages: {index}")
 
     # The REST API.
     for name in ROLES:
         user = people[name]
         for path, partner in (
-            (f"/wp/v2/{MESSAGE}", f"/wp/v2/{NOTICE}"),
-            (f"/wp/v2/{MESSAGE}/{published}", f"/wp/v2/{NOTICE}/{notice}"),
+            (f"/wp/v2/{MESSAGE}", f"/wp/v2/{BULLETIN}"),
+            (f"/wp/v2/{MESSAGE}/{published}", f"/wp/v2/{BULLETIN}/{bulletin}"),
             (f"/wp/v2/{REASON}", f"/wp/v2/{SUBJECT}"),
         ):
             same(asked("GET", path, user, None, 404)["code"], "rest_no_route", f"{path} for {name}")
             asked("GET", partner, user, None, 200)
         refused = 401 if user is None else 403
         same(asked("GET", f"/wp/v2/types/{MESSAGE}", user, None, refused)["code"], "rest_cannot_read_type", f"the type for {name}")
-        same(asked("GET", f"/wp/v2/types/{NOTICE}", user, None, 200)["slug"], NOTICE, f"the type of the notices for {name}")
+        same(asked("GET", f"/wp/v2/types/{BULLETIN}", user, None, 200)["slug"], BULLETIN, f"the type of the bulletins for {name}")
         found = {item["id"] for item in asked("GET", "/wp/v2/search?search=quokka", user, None, 200)}
-        same(found, {notice, post}, f"the REST search for {name}")
-        for path, hidden, public in (("types", MESSAGE, NOTICE), ("taxonomies", REASON, SUBJECT)):
+        same(found, {bulletin, post}, f"the REST search for {name}")
+        for path, hidden, public in (("types", MESSAGE, BULLETIN), ("taxonomies", REASON, SUBJECT)):
             names = asked("GET", f"/wp/v2/{path}", user, None, 200)
             same((hidden in names, public in names), (False, True), f"the {path} for {name}")
 
@@ -418,9 +418,9 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
             status, _location, html = browsers[name].request("GET", "/wp-admin/profile.php")
             same((status, entry in html), (200, name in MANAGERS), f"the menu entry for {name}")
         if name in ("writer", "author"):
-            status, _location, listed = browsers[name].request("GET", f"/wp-admin/edit.php?post_type={NOTICE}")
-            menu = f"edit.php?post_type={NOTICE}" in html
-            same((status, NOTICE_TITLE in listed, menu), (200, True, True), f"the list and the menu entry of the notices for {name}")
+            status, _location, listed = browsers[name].request("GET", f"/wp-admin/edit.php?post_type={BULLETIN}")
+            menu = f"edit.php?post_type={BULLETIN}" in html
+            same((status, BULLETIN_TITLE in listed, menu), (200, True, True), f"the list and the menu entry of the bulletins for {name}")
 
     def trashed(message: int) -> str:
         return asked("POST", f"{send}/{message}/trash", people["author"], {}, 200)["answer"]
