@@ -31,7 +31,10 @@ import wordpresshx.plan.PluginPlan;
 	has no meta. The taxonomy `probe_topic` is hierarchical and attached to
 	`probe_task` and core's posts, and `probe_label` is flat and attached to
 	`probe_note`. Then the same for a plugin whose only content is the
-	taxonomy `probe_topic`, attached to core's posts. After each, the
+	taxonomy `probe_topic`, attached to core's posts. Then a plugin with
+	`probe_message`, a type that is hidden from visitors, whose meta value
+	needs `manage_options`; the taxonomy `probe_reason` is attached to it
+	only, and `probe_topic` also to core's posts. After each, the
 	methods' signatures for the private runtime manifest.
 **/
 final class PrintContent {
@@ -46,6 +49,7 @@ final class PrintContent {
 			supports: [SupportsTitle, SupportsEditor, SupportsCustomFields],
 			hierarchical: false,
 			hasArchive: true,
+			hiddenFromVisitors: false,
 			menuIcon: "list-view",
 			meta: [
 				meta("due", "_probe_plugin_due", "Due date", StringMeta(""), callback("cleanDue", HookString, 4), null, 4),
@@ -71,6 +75,7 @@ final class PrintContent {
 			supports: [],
 			hierarchical: true,
 			hasArchive: false,
+			hiddenFromVisitors: false,
 			menuIcon: "",
 			meta: [],
 			location: range("src/probe/Site.hx", 10, 4, 10, 60)
@@ -109,6 +114,49 @@ final class PrintContent {
 				singular: topic.singular,
 				plural: topic.plural,
 				postTypes: ["post"],
+				hierarchical: topic.hierarchical,
+				location: topic.location
+			}
+		]));
+		Sys.print("\n// A plugin with a post type that is hidden from visitors\n\n");
+		print(probePlan([
+			{
+				className: "probe.Message",
+				name: "probe_message",
+				namedType: true,
+				slug: "message",
+				singular: "Message",
+				plural: "Messages",
+				supports: [SupportsTitle, SupportsEditor, SupportsCustomFields],
+				hierarchical: false,
+				hasArchive: false,
+				hiddenFromVisitors: true,
+				menuIcon: "email",
+				meta: [
+					meta("sender", "_probe_plugin_sender", "Sender", StringMeta(""), null, "manage_options", 4)
+				],
+				location: range("src/probe/Site.hx", 6, 4, 6, 50)
+			}
+		], [
+			{
+				className: "probe.Reason",
+				name: "probe_reason",
+				namedTaxonomy: true,
+				slug: "reason",
+				singular: "Reason",
+				plural: "Reasons",
+				postTypes: ["probe_message"],
+				hierarchical: true,
+				location: range("src/probe/Site.hx", 7, 4, 7, 60)
+			},
+			{
+				className: topic.className,
+				name: topic.name,
+				namedTaxonomy: topic.namedTaxonomy,
+				slug: topic.slug,
+				singular: topic.singular,
+				plural: topic.plural,
+				postTypes: ["probe_message", "post"],
 				hierarchical: topic.hierarchical,
 				location: topic.location
 			}

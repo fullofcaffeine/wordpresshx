@@ -6,16 +6,16 @@
   "editor": [
     {
       "endColumn": 25,
-      "endLine": 43,
+      "endLine": 44,
       "kind": "metaPanel",
       "name": "hook_tracer_task",
       "sourcePath": "src/fixture/content/Site.hx",
       "startColumn": 21,
-      "startLine": 43
+      "startLine": 44
     }
   ],
   "endColumn": 4,
-  "endLine": 48,
+  "endLine": 49,
   "hookContracts": [
     {
       "hook": "save_post_hook_tracer_task",
@@ -87,7 +87,7 @@
       "callback": {
         "className": "fixture.content.Tasks",
         "endColumn": 51,
-        "endLine": 13,
+        "endLine": 16,
         "methodName": "onSave",
         "parameters": [
           {
@@ -99,7 +99,7 @@
         "settings": [],
         "sourcePath": "src/fixture/content/Tasks.hx",
         "startColumn": 2,
-        "startLine": 13
+        "startLine": 16
       },
       "hook": "save_post_hook_tracer_task",
       "kind": "action",
@@ -110,7 +110,7 @@
       "callback": {
         "className": "fixture.content.Tasks",
         "endColumn": 51,
-        "endLine": 13,
+        "endLine": 16,
         "methodName": "onSave",
         "parameters": [
           {
@@ -122,7 +122,7 @@
         "settings": [],
         "sourcePath": "src/fixture/content/Tasks.hx",
         "startColumn": 2,
-        "startLine": 13
+        "startLine": 16
       },
       "hook": "save_post_page",
       "kind": "action",
@@ -133,7 +133,7 @@
       "callback": {
         "className": "fixture.content.Tasks",
         "endColumn": 66,
-        "endLine": 15,
+        "endLine": 18,
         "methodName": "noteSave",
         "parameters": [
           {
@@ -149,7 +149,7 @@
         "settings": [],
         "sourcePath": "src/fixture/content/Tasks.hx",
         "startColumn": 2,
-        "startLine": 15
+        "startLine": 18
       },
       "hook": "save_post_hook_tracer_task",
       "kind": "action",
@@ -160,7 +160,7 @@
       "callback": {
         "className": "fixture.content.Tasks",
         "endColumn": 70,
-        "endLine": 17,
+        "endLine": 20,
         "methodName": "onRestSave",
         "parameters": [
           {
@@ -176,7 +176,7 @@
         "settings": [],
         "sourcePath": "src/fixture/content/Tasks.hx",
         "startColumn": 2,
-        "startLine": 17
+        "startLine": 20
       },
       "hook": "rest_after_insert_hook_tracer_task",
       "kind": "action",
@@ -187,7 +187,7 @@
       "callback": {
         "className": "fixture.content.Tasks",
         "endColumn": 69,
-        "endLine": 19,
+        "endLine": 22,
         "methodName": "onAfterSave",
         "parameters": [
           {
@@ -203,7 +203,7 @@
         "settings": [],
         "sourcePath": "src/fixture/content/Tasks.hx",
         "startColumn": 2,
-        "startLine": 19
+        "startLine": 22
       },
       "hook": "wp_after_insert_post",
       "kind": "action",
@@ -214,14 +214,14 @@
       "callback": {
         "className": "fixture.content.Tasks",
         "endColumn": 48,
-        "endLine": 21,
+        "endLine": 24,
         "methodName": "countPostSave",
         "parameters": [],
         "returnType": "Void",
         "settings": [],
         "sourcePath": "src/fixture/content/Tasks.hx",
         "startColumn": 2,
-        "startLine": 21
+        "startLine": 24
       },
       "hook": "wp_after_insert_post",
       "kind": "action",
@@ -232,7 +232,7 @@
       "callback": {
         "className": "fixture.content.Tasks",
         "endColumn": 54,
-        "endLine": 23,
+        "endLine": 26,
         "methodName": "onAnySave",
         "parameters": [
           {
@@ -244,7 +244,7 @@
         "settings": [],
         "sourcePath": "src/fixture/content/Tasks.hx",
         "startColumn": 2,
-        "startLine": 23
+        "startLine": 26
       },
       "hook": "wp_after_insert_post",
       "kind": "action",
@@ -287,7 +287,7 @@
           "sanitize": {
             "className": "fixture.content.Tasks",
             "endColumn": 3,
-            "endLine": 7,
+            "endLine": 10,
             "methodName": "cleanDue",
             "parameters": [
               {
@@ -299,7 +299,7 @@
             "settings": [],
             "sourcePath": "src/fixture/content/Tasks.hx",
             "startColumn": 2,
-            "startLine": 5
+            "startLine": 8
           },
           "sourcePath": "src/fixture/content/Task.hx",
           "startColumn": 22,
@@ -337,7 +337,7 @@
           "sanitize": {
             "className": "fixture.content.Tasks",
             "endColumn": 3,
-            "endLine": 11,
+            "endLine": 14,
             "methodName": "clampEstimate",
             "parameters": [
               {
@@ -349,7 +349,7 @@
             "settings": [],
             "sourcePath": "src/fixture/content/Tasks.hx",
             "startColumn": 2,
-            "startLine": 9
+            "startLine": 12
           },
           "sourcePath": "src/fixture/content/Task.hx",
           "startColumn": 2,
@@ -392,7 +392,7 @@
           "sanitize": {
             "className": "fixture.content.Tasks",
             "endColumn": 3,
-            "endLine": 27,
+            "endLine": 37,
             "methodName": "keepState",
             "parameters": [
               {
@@ -404,7 +404,7 @@
             "settings": [],
             "sourcePath": "src/fixture/content/Tasks.hx",
             "startColumn": 2,
-            "startLine": 25
+            "startLine": 35
           },
           "sourcePath": "src/fixture/content/Task.hx",
           "startColumn": 2,
@@ -446,6 +446,47 @@
         "title",
         "editor"
       ]
+    },
+    {
+      "className": "fixture.content.Message",
+      "endColumn": 53,
+      "endLine": 28,
+      "hasArchive": false,
+      "hiddenFromVisitors": true,
+      "hierarchical": false,
+      "menuIcon": "",
+      "meta": [
+        {
+          "capability": null,
+          "endColumn": 27,
+          "endLine": 5,
+          "field": "sender",
+          "key": "_hook_tracer_sender",
+          "kind": {
+            "default": "",
+            "type": "string"
+          },
+          "label": "Sender",
+          "namedKey": false,
+          "sanitize": null,
+          "sourcePath": "src/fixture/content/Message.hx",
+          "startColumn": 2,
+          "startLine": 5
+        }
+      ],
+      "name": "hook_tracer_message",
+      "namedType": false,
+      "plural": "Messages",
+      "singular": "Message",
+      "slug": "message",
+      "sourcePath": "src/fixture/content/Site.hx",
+      "startColumn": 4,
+      "startLine": 28,
+      "supports": [
+        "title",
+        "editor",
+        "custom-fields"
+      ]
     }
   ],
   "profile": "wp70-release",
@@ -460,7 +501,7 @@
     {
       "className": "fixture.content.Topic",
       "endColumn": 89,
-      "endLine": 30,
+      "endLine": 31,
       "hierarchical": true,
       "name": "hook_tracer_topic",
       "namedTaxonomy": false,
@@ -473,12 +514,12 @@
       "slug": "topic",
       "sourcePath": "src/fixture/content/Site.hx",
       "startColumn": 4,
-      "startLine": 30
+      "startLine": 31
     },
     {
       "className": "fixture.content.Label",
       "endColumn": 63,
-      "endLine": 31,
+      "endLine": 32,
       "hierarchical": false,
       "name": "ht_label",
       "namedTaxonomy": true,
@@ -490,7 +531,7 @@
       "slug": "label",
       "sourcePath": "src/fixture/content/Site.hx",
       "startColumn": 4,
-      "startLine": 31
+      "startLine": 32
     }
   ],
   "updateUri": "false",

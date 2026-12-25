@@ -178,7 +178,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     ),
     (("packages/cli/test/plugin-blocks/**", "packages/cli/test/plugin-dynamic-block/**"), PLUGIN_HELPER_USERS),
     (("packages/cli/test/plugin-markup/**",), ("scaffold", "compiler")),
-    (("packages/cli/test/rest-client/**", "packages/cli/assets/rest-client.*"), ("examples",)),
+    (("packages/cli/test/rest-client/**", "packages/cli/test/rest-calls/**", "packages/cli/assets/rest-*"), ("examples",)),
     (("packages/cli/test/plugin-inner-blocks/**",), ("scaffold", "plugins-nested", "plugins-supports")),
     (("packages/cli/test/plugin-block-supports/**",), ("scaffold", "plugins-supports")),
     (("packages/cli/test/plugin-meta-panel/**",), ("scaffold", "plugins-supports")),

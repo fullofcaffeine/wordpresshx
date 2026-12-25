@@ -5,6 +5,7 @@
 -main wordpresshx.cli.WphxMain
 -resource assets/development-reload-client.js@wordpresshx-development-reload-client
 -resource assets/rest-client.js@wordpresshx-rest-client
+-resource assets/rest-editor.js@wordpresshx-rest-editor
 -resource assets/rest-client.d.ts@wordpresshx-rest-client-types
 -resource assets/scaffold-agents-plugin.md@wordpresshx-agents-plugin
 -resource assets/scaffold-agents-theme.md@wordpresshx-agents-theme
@@ -21,6 +22,7 @@
 -resource project-api/wordpresshx/TemplateSlot.hx@wordpresshx-project-api/wordpresshx/TemplateSlot.hx
 -resource project-api/wordpresshx/ThemeSupport.hx@wordpresshx-project-api/wordpresshx/ThemeSupport.hx
 -resource project-api/wordpresshx/MenuFallback.hx@wordpresshx-project-api/wordpresshx/MenuFallback.hx
+-resource project-api/wordpresshx/_internal/AbilityMacros.hx@wordpresshx-project-api/wordpresshx/_internal/AbilityMacros.hx
 -resource project-api/wordpresshx/_internal/AdminPageMacros.hx@wordpresshx-project-api/wordpresshx/_internal/AdminPageMacros.hx
 -resource project-api/wordpresshx/_internal/AdminUrl.hx@wordpresshx-project-api/wordpresshx/_internal/AdminUrl.hx
 -resource project-api/wordpresshx/_internal/AdminUrlMacros.hx@wordpresshx-project-api/wordpresshx/_internal/AdminUrlMacros.hx
@@ -31,6 +33,7 @@
 -resource project-api/wordpresshx/_internal/PluginError.hx@wordpresshx-project-api/wordpresshx/_internal/PluginError.hx
 -resource project-api/wordpresshx/_internal/PluginErrors.hx@wordpresshx-project-api/wordpresshx/_internal/PluginErrors.hx
 -resource project-api/wordpresshx/_internal/TextFormat.hx@wordpresshx-project-api/wordpresshx/_internal/TextFormat.hx
+-resource project-api/wordpresshx/_internal/RestCallMacros.hx@wordpresshx-project-api/wordpresshx/_internal/RestCallMacros.hx
 -resource project-api/wordpresshx/_internal/LibraryClasses.hx@wordpresshx-project-api/wordpresshx/_internal/LibraryClasses.hx
 -resource project-api/wordpresshx/_internal/ReturnSwitchMacros.hx@wordpresshx-project-api/wordpresshx/_internal/ReturnSwitchMacros.hx
 -resource project-api/wordpresshx/_internal/TypedReadMacros.hx@wordpresshx-project-api/wordpresshx/_internal/TypedReadMacros.hx

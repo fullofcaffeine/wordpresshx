@@ -429,7 +429,18 @@ class PluginPlanCodec {
 	static final METHOD:PlanCodec<PluginRouteMethod> = PlanCodec.closed(PluginRouteMethod.ALL, method -> method,
 		"plugin route method must be GET, POST, PUT, PATCH, or DELETE");
 
+	static final ABILITY:PlanRecord<PluginAbility> = PlanRecord.sorted("plugin route ability", (r:PlanFields<PluginAbility>) -> {
+		description: r.field("description", PlanCodec.text, ability -> ability.description),
+		destructive: r.field("destructive", PlanCodec.nullable(PlanCodec.boolean), ability -> ability.destructive),
+		idempotent: r.field("idempotent", PlanCodec.nullable(PlanCodec.boolean), ability -> ability.idempotent),
+		label: r.field("label", PlanCodec.text, ability -> ability.label),
+		name: r.field("name", PlanCodec.text, ability -> ability.name),
+		showInMcp: r.field("showInMcp", PlanCodec.boolean, ability -> ability.showInMcp),
+		showInRest: r.field("showInRest", PlanCodec.boolean, ability -> ability.showInRest)
+	});
+
 	static final ROUTE:PlanRecord<PluginRoute> = PlanRecord.sorted("plugin compiler plan route", (r:PlanFields<PluginRoute>) -> {
+		ability: r.present("ability", ABILITY.codec, route -> route.ability),
 		handler: r.field("handler", HANDLER.codec, route -> route.handler),
 		method: r.field("method", METHOD, route -> route.method),
 		namespace: r.field("namespace", PlanCodec.text, route -> route.namespace),
@@ -566,6 +577,7 @@ class PluginPlanCodec {
 	static final POST_TYPE:PlanRecord<PluginPostType> = PlanRecord.sorted("plugin post type", (r:PlanFields<PluginPostType>) -> {
 		className: r.field("className", PlanCodec.text, postType -> postType.className),
 		hasArchive: r.field("hasArchive", PlanCodec.boolean, postType -> postType.hasArchive),
+		hiddenFromVisitors: r.flag("hiddenFromVisitors", postType -> postType.hiddenFromVisitors),
 		hierarchical: r.field("hierarchical", PlanCodec.boolean, postType -> postType.hierarchical),
 		location: r.merged(RANGE, postType -> postType.location),
 		menuIcon: r.field("menuIcon", PlanCodec.text, postType -> postType.menuIcon),
@@ -1035,6 +1047,33 @@ final class PlanFields<T> {
 				result;
 			case Read:
 				codec.read(take(name), name);
+		};
+	}
+
+	/** A field that the object leaves out when its value is null, so a plan that does not use it keeps its bytes. */
+	public function present<F>(name:String, codec:PlanCodec<F>, get:T->Null<F>):Null<F> {
+		return switch mode {
+			case Write(value):
+				final result = get(value);
+				if (result != null) {
+					fields.push({name: name, value: codec.write(result)});
+				}
+				result;
+			case Read:
+				Lambda.exists(fields, field -> field.name == name) ? codec.read(take(name), name) : null;
+		};
+	}
+
+	/** A `Bool` that is written only when it is true, so that a plan without it stays as it was. */
+	public function flag(name:String, get:T->Bool):Bool {
+		return switch mode {
+			case Write(value):
+				final result = get(value);
+				if (result) {
+					fields.push({name: name, value: PlanBool(true)});
+				}
+				result;
+			case Read: Lambda.exists(fields, field -> field.name == name) && PlanCodec.boolean.read(take(name), name);
 		};
 	}
 

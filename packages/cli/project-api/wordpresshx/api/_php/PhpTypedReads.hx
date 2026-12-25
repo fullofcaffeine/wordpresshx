@@ -31,6 +31,10 @@ typedef PostRow = {
 	`new WP_Query`, `get_metadata_raw` and `get_the_terms`, with every value
 	narrowed (see `NativeValue`) before it becomes a typed value.
 
+	A published post of a type with `hiddenFromVisitors` is for its author
+	and for who may `edit_post` it (`mayReadHidden`): `read_post` would give it to everybody. Only a
+	plugin that has such a type is compiled with these checks (`hidden`).
+
 	A post is kept only when it is a `WP_Post` with an `ID` from 1 to
 	2147483647, the expected post type, a status in `PostStatus`, and, for a
 	status other than `publish`, `current_user_can('read_post', id)`. A list
@@ -344,7 +348,7 @@ final class PhpTypedReads {
 		args["no_found_rows"] = Native.boolArg(!withTotal);
 		args["suppress_filters"] = Native.boolArg(false);
 		// The database returns only the posts the user may read, so a page holds them. For several statuses, `fetchReadable` sees to it.
-		if (statuses.length == 1 && statuses[0] != Publish) {
+		if (statuses.length == 1 && (statuses[0] != Publish || hidden(query.postType))) {
 			args["perm"] = Native.textArg(statuses[0] == Private ? "readable" : "editable");
 		}
 		if (ids != null) {
@@ -436,7 +440,8 @@ final class PhpTypedReads {
 
 	/* The same without those of which a visitor can read no post; none when no post can match. A checked list without one runs no query. */
 	static function readableStatuses(query:ReadQuery):Array<PostStatus> {
-		return registered(query) ? statuses(query).filter(status -> status == PostStatus.Publish || Native.get_current_user_id() != 0) : [];
+		return registered(query) ? statuses(query).filter(status -> (status == PostStatus.Publish && !hidden(query.postType))
+			|| Native.get_current_user_id() != 0) : [];
 	}
 
 	/*
@@ -456,7 +461,7 @@ final class PhpTypedReads {
 		final open:Array<String> = [];
 		final own:Array<String> = [];
 		for (status in statuses) {
-			final everybody = status == Publish
+			final everybody = (status == Publish && !hidden(query.postType))
 				|| typeAllows(query.postType, status == Private ? "read_private_posts" : "edit_others_posts");
 			(everybody ? open : own).push(status.toString());
 		}
@@ -590,9 +595,38 @@ final class PhpTypedReads {
 		};
 	}
 
+	/*
+		Whether `postType` is one of the plugin's with `hiddenFromVisitors`. wphx gives their names to the compile of a
+		plugin that has one. For every other plugin this is `false` when it is compiled, and leaves nothing in the PHP.
+	 */
+	static inline function hidden(postType:String):Bool {
+		#if wordpress_hx_hidden_post_types
+		return haxe.macro.Compiler.getDefine("wordpress-hx-hidden-post-types").split(",").contains(postType);
+		#else
+		return false;
+		#end
+	}
+
+	#if wordpress_hx_hidden_post_types
+	/* Whether the user may read a published post of a hidden type: its author, or who may edit it. No visitor (user 0) is the author of a post without one. */
+	static function mayReadHidden(post:PostRow):Bool {
+		final user = Native.get_current_user_id();
+		return user != 0
+			&& (user == PhpPosts.whole(PhpPosts.field(post.fields, "post_author")) || Native.current_user_can("edit_post", post.id));
+	}
+	#end
+
 	/* The post that `value` holds when it is one of `postTypes` that the user may read, or null. */
 	static function row(value:NativeValue, postTypes:Array<String>):Null<PostRow> {
 		final post = known(value, postTypes);
+		#if wordpress_hx_hidden_post_types
+		if (post != null
+			&& post.status == Publish
+			&& hidden(PhpPosts.text(PhpPosts.field(post.fields, "post_type")))
+			&& !mayReadHidden(post)) {
+			return null;
+		}
+		#end
 		return post == null || (post.status != PostStatus.Publish && !Native.current_user_can("read_post", post.id)) ? null : post;
 	}
 

@@ -101,7 +101,7 @@ export function createClient({ url, headers, fetch: send }) {
         value = JSON.parse(text);
       } catch (cause) {
         const problem =
-          status >= 500 ? `the site answered with status ${status} and no JSON` : `the answer with status ${status} is not JSON; is the client's url the site's REST root?`;
+          text === "" ? `the answer with status ${status} is empty` : status >= 500 ? `the site answered with status ${status} and no JSON` : `the answer with status ${status} is not JSON; is the client's url the site's REST root?`;
         throw new RestError("answer", `${name}: ${problem}`, { status, cause });
       }
       if (!response.ok) {

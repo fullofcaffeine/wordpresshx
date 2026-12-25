@@ -278,6 +278,36 @@ typedef PluginRoute = {
 	final path:String;
 	final permission:PluginRoutePermission;
 	final handler:PluginRouteHandler;
+
+	/** What the route adds as a WordPress ability; null, and left out of the JSON, for a route that is not one. */
+	final ?ability:PluginAbility;
+}
+
+/**
+	A route that WordPress code and AI agents may also call as an ability,
+	registered with `wp_register_ability`. Its input, its answer, its
+	permission and whether it only reads are the route's own; this holds only
+	what the route does not say.
+**/
+typedef PluginAbility = {
+	/** The name after the plugin's slug and `/`: lowercase words joined by hyphens, such as `find-todo`. */
+	final name:String;
+
+	/** The label and the description, by which a person or an agent chooses the ability; the generated plugin translates both. */
+	final label:String;
+
+	final description:String;
+
+	/** Whether WordPress lists and runs the ability under `/wp-abilities/v1`. */
+	final showInRest:Bool;
+
+	/** Whether the MCP adapter's default server offers the ability to agents. */
+	final showInMcp:Bool;
+
+	/** What the author said about a write; null when the author said nothing. */
+	final destructive:Null<Bool>;
+
+	final idempotent:Null<Bool>;
 }
 
 /**
@@ -503,7 +533,7 @@ enum PluginSettingKind {
 /**
 	One custom post type, registered with `register_post_type` on `init`,
 	public and shown in the REST API and the block editor, with the
-	`post` capabilities. Its post meta are the fields of its post type
+	`post` capabilities, unless it is hidden from visitors. Its post meta are the fields of its post type
 	class, each registered with `register_post_meta` for this type only.
 **/
 typedef PluginPostType = {
@@ -542,6 +572,13 @@ typedef PluginPostType = {
 
 	/** Whether the type has an archive page at its slug. */
 	final hasArchive:Bool;
+
+	/**
+		Whether the type has no pages and is not in the REST API, and only
+		users who may edit the posts of others manage its posts. Such a type
+		has no archive, and supports no comments and no trackbacks.
+	**/
+	final hiddenFromVisitors:Bool;
 
 	/** The Dashicons icon of the admin menu entry without `dashicons-`, such as `list-view`; empty for WordPress's default icon. */
 	final menuIcon:String;

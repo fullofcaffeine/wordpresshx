@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 // Observe a generated REST plugin inside WordPress 7.0 through public APIs only.
 //
-//   users <bridge>    create an author and a subscriber with application passwords
+//   users <bridge>    create an administrator, an author and a subscriber with application passwords
 //                     and the password each logs in with at wp-login.php
 //   routes <bridge>   report the rest_api_init registration and the stored routes
 //   removal <bridge>  remove the registration before the REST server starts
@@ -12,9 +12,13 @@ declare(strict_types=1);
 //                     code does, with matching and with wrongly typed arguments;
 //                     its Haxe callbacks fire hooks of the plugin in turn, to
 //                     which plugin-rest-listener.php listens in the last steps
+//   abilities <bridge> <cases>
+//                     report the plugin's abilities, and call them as PHP code
+//                     of another plugin does: <cases> is a JSON list of
+//                     {user, ability, input}
 
-if ($argc !== 3 || !in_array($argv[1], array('users', 'routes', 'removal', 'hooks'), true)) {
-    fwrite(STDERR, "usage: plugin-rest-wordpress.php users|routes|removal|hooks <bridge-class>\n");
+if ($argc !== (($argv[1] ?? '') === 'abilities' ? 4 : 3) || !in_array($argv[1], array('users', 'routes', 'removal', 'hooks', 'abilities'), true)) {
+    fwrite(STDERR, "usage: plugin-rest-wordpress.php users|routes|removal|hooks <bridge-class>, or abilities <bridge-class> <cases>\n");
     exit(2);
 }
 
@@ -46,7 +50,7 @@ $plugin_routes = static function () use ($prefix): array {
 
 if ($mode === 'users') {
     $credentials = array();
-    foreach (array('author' => 'wordpresshx_author', 'subscriber' => 'wordpresshx_subscriber') as $role => $login) {
+    foreach (array('administrator' => 'wordpresshx_administrator', 'author' => 'wordpresshx_author', 'subscriber' => 'wordpresshx_subscriber') as $role => $login) {
         $login_password = wp_generate_password(24, false);
         $user_id = wp_insert_user(array(
             'user_login' => $login,
@@ -169,6 +173,43 @@ if ($mode === 'hooks') {
         'nested' => $nested,
         'heard' => $GLOBALS['typed_rest_heard'],
         'pluginErrors' => $plugin_errors,
+    ), JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+if ($mode === 'abilities') {
+    $wrong = array();
+    add_action('doing_it_wrong_run', static function ($function, $message) use (&$wrong): void {
+        $wrong[] = array('function' => $function, 'message' => $message);
+    }, 10, 2);
+    add_filter('doing_it_wrong_trigger_error', '__return_false');
+    $abilities = array();
+    foreach (wp_get_abilities() as $name => $ability) {
+        if (strpos($name, 'typed-rest/') !== 0) {
+            continue;
+        }
+        $abilities[$name] = array(
+            'category' => $ability->get_category(),
+            'showInRest' => $ability->get_meta_item('show_in_rest'),
+            'annotations' => $ability->get_meta_item('annotations'),
+            'mcp' => $ability->get_meta_item('mcp'),
+        );
+    }
+    $results = array();
+    foreach (json_decode($argv[3], true) as $case) {
+        $user = $case['user'] === null ? null : get_user_by('login', 'wordpresshx_' . $case['user']);
+        wp_set_current_user($user === null ? 0 : $user->ID);
+        $value = wp_get_ability($case['ability'])->execute($case['input']);
+        $results[] = is_wp_error($value)
+            ? array('error' => $value->get_error_code(), 'status' => $value->get_error_data()['status'] ?? null)
+            : array('value' => $value);
+    }
+    $category = wp_get_ability_category('typed-rest');
+    echo wp_json_encode(array(
+        'category' => array('label' => $category->get_label(), 'described' => $category->get_description() !== ''),
+        'abilities' => $abilities,
+        'doingItWrong' => $wrong,
+        'results' => $results,
     ), JSON_UNESCAPED_SLASHES), "\n";
     exit(0);
 }

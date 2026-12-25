@@ -54,6 +54,10 @@ All notable project changes will be recorded here once versioning policy is acce
   `Shop.badge.apply("New", count)`, typed by the declaration that callbacks are registered on. The generated
   PHP has ordinary `do_action` and `apply_filters` calls. A filter result of another type leaves the value and is
   reported through `_doing_it_wrong()`.
+- `PostTypes.of(Message, {hiddenFromVisitors: true})` declares a post type for what visitors send, such as messages and
+  bookings: no pages, and not in the site's search, feeds, sitemaps or REST API. Users with `edit_others_posts` manage the
+  posts in wp-admin. `Posts.find` and `Posts.list` give such a post, also a published one, only to its author and to who may
+  edit it. Options that contradict it are compile errors (`WPHX7931` to `WPHX7933`, `WPHX7623`).
 - `Posts.list` takes `author` and `parent`, and `orderBy: Modified`.
 - `Posts.list` takes `ids`, which gives these posts in this order, and `exclude`, which leaves posts out:
   `Posts.list(Recipe, {author: recipe.authorId, exclude: [recipe.id]})`. An empty list of `ids` gives no posts.
@@ -90,6 +94,13 @@ All notable project changes will be recorded here once versioning policy is acce
   `client.request("GET /recipes/{id}", {id: 7})`; TypeScript checks what it sends and reads, and the
   client checks each answer. Two routes with one method that differ only in the patterns of their values now
   stop the build (`WPHX7243`): the client would have one name for both, so rename a value.
+- Haxe editor code calls the plugin's own REST routes by their handlers: `Rest.use(Recipes.find, {id: id})` in a
+  view, with the states loading, failed and loaded, and `Rest.call` for a write. The values and the answer have
+  the handler's types.
+- A typed route can also be a WordPress ability, which other plugins and AI agents find and call:
+  `Rest.get("/recipes/{id}", UserCan(EditPosts), Recipes.find, {ability: {name: "find-recipe", label: "...", description: "..."}})`.
+  The plugin registers it with the route's own input, output and permission. Only PHP code can call it
+  until `showInRest` or `showInMcp` is true, and neither compiles on a `Public` route.
 - A post meta field can hold a closed set, an `enum abstract` over `String`: its constants are the REST schema's `enum`,
   the only values that the plugin stores, reads and filters by, and a list to choose from in `Editor.metaPanel`. A stored
   value that is none of them reads as the field's default.
