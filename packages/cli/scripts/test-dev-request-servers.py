@@ -161,7 +161,18 @@ class RequestServerChecks:
         os.killpg(pid, signal.SIGKILL)
 
     def kill_and_edit(self, kind: str) -> None:
-        os.killpg(self.before[kind][0], signal.SIGKILL)
+        """Kill the server of `kind`, and save once wphx dev has seen that it ended: an ended child keeps its process ID until then."""
+        pid = self.before[kind][0]
+        os.killpg(pid, signal.SIGKILL)
+
+        def gone() -> bool:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return True
+            return False
+
+        wait_until(gone, f"wphx dev has seen the end of the {kind} server")
         self.edit()
 
     def run(self) -> None:
