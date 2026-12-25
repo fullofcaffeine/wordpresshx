@@ -313,7 +313,7 @@ class PluginContentAdapter {
 	}
 
 	/** A PHP condition that holds when `value` is exactly one of `words`: a string in the same letter case, without other spaces. */
-	static function isWord(value:PhpExpr, words:Array<String>):PhpExpr {
+	public static function isWord(value:PhpExpr, words:Array<String>):PhpExpr {
 		return PhpFunctionCall("\\in_array", [value, wordList(words), PhpBool(true)]);
 	}
 

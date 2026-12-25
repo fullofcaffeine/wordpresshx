@@ -38,6 +38,11 @@ const COUNTER = `<output>0</output>${always('const output = document.querySelect
 const EDGE = `<hr style="border: 0; height: 2px; margin: 4px 0; width: 32px">${always(
   'document.querySelector("hr").style.background = Math.random() < 0.5 ? "rgb(174 186 246)" : "rgb(180 192 247)"'
 )}`;
+// Beside the control, a box that changes its color for every picture that the check takes, as a counter can that is as
+// fast as the check.
+const IN_STEP = `<hr style="border: 0; height: 12px; margin: 4px 0; width: 32px"><script>
+  window.beforePicture = (number) => { document.querySelector("hr").style.background = number % 2 === 0 ? "#2271b1" : "#fff" };
+</script>`;
 const RING = "#control:focus { box-shadow: 0 0 0 2px #2271b1 }";
 
 const SEEN = {
@@ -56,6 +61,7 @@ const SEEN = {
   "another background": styled("#control:focus { background: #dbe9f5 }", BUTTON),
   "a ring that a script draws": styled("", BUTTON.replace(">", ` onfocus="this.style.outline = '2px solid #2271b1'" onblur="this.style.outline = ''">`)),
   "a ring beside a neighbor that changes all the time": styled(RING, `${BUTTON}${COUNTER}`),
+  "a ring beside a neighbor that changes in step with the pictures": styled(RING, `${BUTTON}${IN_STEP}`),
   "a ring beside an edge that is drawn in two ways": styled(RING, `${BUTTON}${EDGE}`),
   "a ring on a control that moves for three seconds": styled(
     RING,
@@ -86,22 +92,39 @@ const HIDDEN = {
   "a SelectControl without its ring": select(""),
 };
 
-const CHANGING = { "a neighbor that changes all the time": styled("", `${BUTTON}${COUNTER}`) };
+const SAME = "it looks the same as without the focus";
+const CHANGES = "the page did not stop changing";
+// A busy browser can leave the digit standing in all pictures of a round. Then the check saw no change, and says so
+// rightly. It must not see a focus.
+const COUNTING = { "a neighbor that changes all the time": styled("", `${BUTTON}${COUNTER}`) };
+const CHANGING = {
+  "a neighbor that changes in step with the pictures": styled("", `${BUTTON}${IN_STEP}`),
+};
 
 const browser = await chromium.launch({ headless: true });
 const wrong = [];
 try {
   const page = await browser.newPage({ viewport: { width: 640, height: 320 } });
+  let pictures = 0;
+  const screenshot = page.screenshot.bind(page);
+  page.screenshot = async (options) => {
+    pictures += 1;
+    await page.evaluate((number) => window.beforePicture?.(number), pictures);
+    return screenshot(options);
+  };
   const role = (body) => (body.includes("<select") ? "combobox" : body.includes("<input") ? "textbox" : "button");
-  const check = async (name, body, hidden) => {
+  // `reasons`: what the check may say when it finds no visible focus; none if it must find one.
+  const check = async (name, body, reasons) => {
     const stop = `${role(body)} "Control"`;
+    // setContent keeps the window, and so the script of the page before.
+    await page.evaluate(() => delete window.beforePicture);
     await page.setContent(`<!doctype html><div style="margin-bottom: 4px"><input type="checkbox" id="before"><label for="before">Before</label></div>${body}`);
     await tabThrough(page, ['checkbox "Before"']);
     const message = await tabThrough(page, [stop]).then(
       () => null,
       (error) => error.message
     );
-    const right = hidden === null ? message === null : message?.startsWith(`nobody can see that ${stop} has the focus: ${hidden}`);
+    const right = reasons.length === 0 ? message === null : reasons.some((reason) => message?.startsWith(`nobody can see that ${stop} has the focus: ${reason}`));
     if (!right) wrong.push(`${name}: ${message?.slice(0, 200) ?? "the check saw a focus"}`);
     // The check takes the focus away for a moment. It must come back, with the text that Tab selected.
     const [active, selected] = await page.evaluate(() => {
@@ -110,12 +133,13 @@ try {
     });
     if (!active || (selected !== null && selected !== "Some text".length)) wrong.push(`${name}: the check did not put the focus back`);
   };
-  for (const [name, body] of Object.entries(SEEN)) await check(name, body, null);
-  for (const [name, body] of Object.entries(HIDDEN)) await check(name, body, "it looks the same as without the focus");
-  for (const [name, body] of Object.entries(CHANGING)) await check(name, body, "the page did not stop changing");
+  for (const [name, body] of Object.entries(SEEN)) await check(name, body, []);
+  for (const [name, body] of Object.entries(HIDDEN)) await check(name, body, [SAME]);
+  for (const [name, body] of Object.entries(COUNTING)) await check(name, body, [SAME, CHANGES]);
+  for (const [name, body] of Object.entries(CHANGING)) await check(name, body, [CHANGES]);
 } finally {
   await browser.close();
 }
 assert.deepEqual(wrong, []);
-const [seen, unseen] = [SEEN, { ...HIDDEN, ...CHANGING }].map((pages) => Object.keys(pages).length);
+const [seen, unseen] = [SEEN, { ...HIDDEN, ...COUNTING, ...CHANGING }].map((pages) => Object.keys(pages).length);
 console.log(`the focus check is right about ${seen} pages with a visible focus and ${unseen} without`);

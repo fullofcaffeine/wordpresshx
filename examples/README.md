@@ -16,6 +16,14 @@ they are small capability proofs, not yet the complete Todo Studio flagship:
 | Editor sidebar | Tier B: capability showcase | A plugin whose `WordPress.plugin` declares one `Editor.sidebar` builds with `wphx build`, installs from its ZIP in WordPress 7.0, and its sidebar registers through Gutenberg's own plugin API, shows only on posts, works with the keyboard and the mouse, and shows its title in German for a German-speaking user. | [`editor-sidebar/README.md`](editor-sidebar/README.md) |
 | Todo data-store lab | Tier B: capability showcase | A plugin that declares a typed store (`Editor.store`), a subscription (`Editor.onLoad`) and a sidebar builds with `wphx build` and installs from its ZIP; the store runs in WordPress's own `@wordpress/data` registry and drives the sidebar: tasks completed, a failed sync and its retry, checked in WordPress 7.0. `wphx test` runs its reducer's tests. | [`todo-data-store-lab/README.md`](todo-data-store-lab/README.md) |
 
+<p>
+  <img src="../docs/assets/editor-sidebar-panel.png" width="250" align="top" alt="The editor sidebar example in the WordPress block editor, titled Todo Studio readiness, with a review switch and a publishing pace.">
+  &nbsp;
+  <img src="../docs/assets/data-store-panel.png" width="250" align="top" alt="The data store example in the WordPress block editor: a task list with two of three tasks done, a review switch, a priority and a sync button.">
+</p>
+
+The sidebars of the second and the third example, in the WordPress 7.0 editor.
+
 Hidden test-only APIs and unsupported capability demonstrations remain
 forbidden. Each guide identifies what is production-shaped and what is still
 deliberately deferred, so a compiler proof is not mistaken for a complete app.

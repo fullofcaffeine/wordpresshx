@@ -177,6 +177,8 @@ from pathlib import Path
 PACKAGE = Path(__file__).resolve().parents[1]
 REPOSITORY = PACKAGE.parents[1]
 API = PACKAGE / "project-api"
+# The class paths of the compile-time API: its own modules, and the reader of closed sets, which wphx packages from packages/build.
+API_PATHS = ("-cp", str(API), "-cp", str(PACKAGE.parent / "build/src"))
 FIXTURES = PACKAGE / "test/project-api"
 ERROR = re.compile(
     r"^(?P<path>[^:]+\.hx):(?P<line>\d+): "
@@ -3098,19 +3100,19 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         7,
         "public final html:ServerMarkup;",
         "WPHX7056: Attribute `MarkupFieldCard.html` has type `ServerMarkup`, which the server cannot check in "
-        "what a post stores. Fix: Give `html` the type `String`, `Int` or `Bool`.",
+        "what a post stores. Fix: Give `html` the type `String`, `Int`, `Bool` or an enum abstract over `String`.",
     ),
     "BlocksAttributesAliasField": (
         9,
         "public final html:Html;",
         "WPHX7056: Attribute `AliasFieldCard.html` has type `negative.blocks.Html`, which the server cannot check "
-        "in what a post stores. Fix: Give `html` the type `String`, `Int` or `Bool`.",
+        "in what a post stores. Fix: Give `html` the type `String`, `Int`, `Bool` or an enum abstract over `String`.",
     ),
     "BlocksAttributesAbstractField": (
         7,
         "public final headline:Headline;",
         "WPHX7056: Attribute `AbstractFieldCard.headline` has type `negative.blocks.Headline`, which the server "
-        "cannot check in what a post stores. Fix: Give `headline` the type `String`, `Int` or `Bool`.",
+        "cannot check in what a post stores. Fix: Give `headline` the type `String`, `Int`, `Bool` or an enum abstract over `String`.",
     ),
     "BlocksAttributesPrivateField": (
         7,
@@ -3132,8 +3134,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "BlocksAttributesEnumField": (
         10,
         "public final tone = Tone.Info;",
-        "WPHX7056: Attribute `EnumFieldCard.tone` has type `negative.blocks.Tone`, which the server cannot check "
-        "in what a post stores. Fix: Give `tone` the type `String`, `Int` or `Bool`.",
+        "WPHX7056: Attribute `EnumFieldCard.tone` has type `negative.blocks.Tone`, a Haxe `enum`, whose values are objects that a "
+        "post cannot store. Fix: Give `tone` the type `Tone`, declared as `enum abstract Tone(String) {final Info = \"info\"; final Warning = \"warn\";}`.",
     ),
     "BlocksAttributesNotStructInit": (
         4,
@@ -5001,7 +5003,7 @@ for _case, _line, _token, _message, _source in (
         "ContentSetWordNotAscii",
         12,
         'final Poetry = "poésie";',
-        "WPHX7066: The value of `negative.Shelf.Poetry` has the character `é`, which WordPressHx does not write into post meta yet. "
+        "WPHX7066: The value of `negative.Shelf.Poetry` has the character `é`, which a closed set does not hold yet. "
         "Fix: Replace `é` in the value of `negative.Shelf.Poetry` with printable ASCII; its `@:label` is ASCII too, and a translation of the "
         "label gives the text with `é`.",
         ('enum abstract Shelf(String) {\n\tfinal Fiction = "fiction";\n\tfinal Poetry = "poésie";\n}',),
@@ -5059,6 +5061,67 @@ for _case, _line, _token, _message, _source in (
         _message,
         _closed_set(_case, *_source),
     )
+
+
+
+def _set_block(case: str, declaration: str, field: str = "public final shelf = Shelf.Fiction;") -> str:
+    """A dynamic block whose one attribute, `field` in line 7, is of the closed set that `declaration` declares from line 10. The
+    attributes class is checked before the views, which do not exist."""
+    return f"""package negative;
+
+import wordpresshx.WordPress;
+
+/** The block's attributes. */
+@:structInit final class {case} {{
+\t{field}
+}}
+
+{declaration}
+
+final class {case}Site {{
+\tpublic static final definition = WordPress.plugin({{
+\t\tblocks: [Blocks.dynamicBlock({case}, {{title: "Book", category: Widgets, edit: Views.edit, render: Views.render}})]
+\t}});
+}}
+"""
+
+
+# A closed set as a block attribute has the rules that it has as post meta.
+for _case, _line, _token, _message, _source in (
+    (
+        "BlockSetDefaultCast",
+        7,
+        'cast "drama"',
+        "WPHX7058: The default of attribute `BlockSetDefaultCast.shelf` is `cast \"drama\"`, not a constant of `negative.Shelf`. Fix: "
+        "Write the default of `shelf` as a literal, such as `Shelf.Fiction`.",
+        (_SHELF, 'public final shelf:Shelf = cast "drama";'),
+    ),
+    (
+        "BlockSetNoDefault",
+        7,
+        "public final shelf:Shelf;",
+        "WPHX7057: Attribute `BlockSetNoDefault.shelf` has no default. Fix: Write its default as the initializer, such as `public final "
+        "shelf = Shelf.Fiction;`.",
+        (_SHELF, "public final shelf:Shelf;"),
+    ),
+    (
+        "BlockSetFromString",
+        7,
+        "public final shelf = Shelf.Fiction;",
+        "WPHX7043: Attribute `BlockSetFromString.shelf` has type `negative.Shelf`, an enum abstract that converts `from String`, so it "
+        "can hold a value that is none of its constants. Fix: Remove `from String` from `negative.Shelf`.",
+        ('enum abstract Shelf(String) from String {\n\tfinal Fiction = "fiction";\n}',),
+    ),
+    (
+        "BlockSetSameWord",
+        12,
+        'final Poetry = "fiction";',
+        "WPHX7065: `negative.Shelf.Fiction` and `negative.Shelf.Poetry` both have the value `fiction`, so WordPress stores the same "
+        "word for both. Fix: Give `negative.Shelf.Poetry` another word than `negative.Shelf.Fiction`, or remove it.",
+        ('enum abstract Shelf(String) {\n\tfinal Fiction = "fiction";\n\tfinal Poetry = "fiction";\n}',),
+    ),
+):
+    GENERATED_NEGATIVES[_case] = (_line, _token, _message, _set_block(_case, *_source))
 
 # A type, capability or screen made with cast could be any value: each is refused at the cast.
 for _case, _option, _value, _message in (
@@ -5221,8 +5284,7 @@ def compile_fixture(
     return subprocess.run(
         [
             "haxe",
-            "-cp",
-            str(API),
+            *API_PATHS,
             "-cp",
             "src",
             module,
@@ -5321,8 +5383,7 @@ def compile_block_root(haxe: str, name: str, generated: Path) -> subprocess.Comp
             "tink_hxx",
             "-cp",
             "src",
-            "-cp",
-            str(API),
+            *API_PATHS,
             "-cp",
             str(BLOCK_ROOTS),
             "-cp",
@@ -5607,7 +5668,7 @@ def admin_url_haxe(arguments: list[str], sources: Path = ADMIN_URLS / "src") -> 
     """Haxe with the HXX parser, as the compile of a markup package runs it, with `sources` on the class path."""
     lix = subprocess.run(["bash", "-c", "command -v lix"], text=True, capture_output=True, check=True).stdout.strip()
     return subprocess.run(
-        [str(Path(lix).parent / "haxe"), "-lib", "tink_hxx", "-cp", "src", "-cp", str(API), "-cp", str(sources), *arguments],
+        [str(Path(lix).parent / "haxe"), "-lib", "tink_hxx", "-cp", "src", *API_PATHS, "-cp", str(sources), *arguments],
         cwd=REPOSITORY / "packages/hxx",
         text=True,
         capture_output=True,
@@ -5888,7 +5949,7 @@ def check_reads_fixture(scratch: Path) -> None:
         plan = scratch / ("reads-" + order[0].rsplit(".", 1)[1] + ".json")
         result = subprocess.run(
             [
-                "haxe", "-cp", str(API), "-cp", "src", *order,
+                "haxe", *API_PATHS, "-cp", "src", *order,
                 "-D", "wordpress-hx-project-id=hook-tracer", "-D", "wordpress-hx-profile=wp70-release",
                 "-D", "wordpress-hx-source-roots=src", "-D", f"wordpress-hx-plan-output={plan}", "--no-output",
             ],
@@ -5903,7 +5964,7 @@ def check_reads_fixture(scratch: Path) -> None:
     # the record it returns, so the code around it types and completes: `task.meta.due` is a String.
     board = FIXTURES / "src/fixture/reads/Board.hx"
     editor = subprocess.run(
-        ["haxe", "-cp", str(API), "-cp", "src", "fixture.reads.Board", "-D", "wordpress-hx-editor", "-D", "wordpress-hx-project-id=hook-tracer", "--no-output"],
+        ["haxe", *API_PATHS, "-cp", "src", "fixture.reads.Board", "-D", "wordpress-hx-editor", "-D", "wordpress-hx-project-id=hook-tracer", "--no-output"],
         cwd=FIXTURES,
         text=True,
         capture_output=True,
@@ -5913,7 +5974,7 @@ def check_reads_fixture(scratch: Path) -> None:
         raise SystemExit(f"the reads of fixture.reads.Board do not type in the browser script's compile:\n{editor.stderr}")
     offset = board.read_bytes().index(b"task.meta.due") + len(b"task.meta.")
     hover = subprocess.run(
-        ["haxe", "-cp", str(API), "-cp", "src", "--display", f"src/fixture/reads/Board.hx@{offset}@type", "-D", "wordpress-hx-project-id=hook-tracer"],
+        ["haxe", *API_PATHS, "-cp", "src", "--display", f"src/fixture/reads/Board.hx@{offset}@type", "-D", "wordpress-hx-project-id=hook-tracer"],
         cwd=FIXTURES,
         text=True,
         capture_output=True,
@@ -6623,7 +6684,7 @@ def check_updates(scratch: Path) -> int:
 
 def check_codec_round_trip(scratch: Path) -> None:
     """Both targets of the plan codec must read and write every plan as the macro wrote it."""
-    arguments = ["-cp", str(PACKAGE / "src"), "-cp", str(API), "-cp", str(FIXTURES / "codec"), "-main", "PlanRoundTrip"]
+    arguments = ["-cp", str(PACKAGE / "src"), *API_PATHS, "-cp", str(FIXTURES / "codec"), "-main", "PlanRoundTrip"]
     for name in POSITIVE_PLANS:
         arguments += ["-resource", f"{FIXTURES / 'expected' / (name + '-plan.json')}@expected/{name}"]
         arguments += ["-resource", f"{scratch / (name + '-plan.json')}@macro/{name}"]
@@ -6648,7 +6709,7 @@ def check_codec_round_trip(scratch: Path) -> None:
 def check_core_contracts() -> None:
     """Every CoreHooks field passes a registration's checks; hand-picked rows and absences hold."""
     result = subprocess.run(
-        ["haxe", "-cp", str(API), "-cp", "src", "-main", "contracts.PrintCoreContracts", "--interp"],
+        ["haxe", *API_PATHS, "-cp", "src", "-main", "contracts.PrintCoreContracts", "--interp"],
         cwd=FIXTURES,
         text=True,
         capture_output=True,
@@ -6852,7 +6913,7 @@ def check_warm_declarations(scratch: Path) -> None:
     source = project / "src/warm"
     source.mkdir(parents=True)
     # What makes wphx's typing compile the same on a server as without one (PluginMacroRuntime.compilerArguments).
-    arguments = ["-cp", str(API), "-cp", "src", "warm.Site", "-D", "wordpress-hx-project-id=hook-tracer",
+    arguments = [*API_PATHS, "-cp", "src", "warm.Site", "-D", "wordpress-hx-project-id=hook-tracer",
                  "-D", "wordpress-hx-profile=wp70-release", "-D", "wordpress-hx-source-roots=src",
                  "-D", f"wordpress-hx-plan-output={scratch / 'warm-plan.json'}",
                  "--macro", "wordpresshx.WordPress.retypeProjectSources()", "--no-output"]  # fmt: skip
@@ -6890,7 +6951,7 @@ def check_warm_declarations(scratch: Path) -> None:
 
 def check_contract_table() -> None:
     result = subprocess.run(
-        ["haxe", "-cp", str(API), "-cp", "src", "-main", "contracts.PrintContracts", "--interp"],
+        ["haxe", *API_PATHS, "-cp", "src", "-main", "contracts.PrintContracts", "--interp"],
         cwd=FIXTURES,
         text=True,
         capture_output=True,
@@ -7302,8 +7363,7 @@ def check_adapter_shapes(scratch: Path) -> None:
             "haxe",
             "-cp",
             str(PACKAGE / "src"),
-            "-cp",
-            str(API),
+            *API_PATHS,
             "-cp",
             str(REPOSITORY / "compiler/reflaxe.php/src"),
             "-cp",
@@ -8134,8 +8194,7 @@ def check_rest_adapter_shapes(scratch: Path) -> None:
             "haxe",
             "-cp",
             str(PACKAGE / "src"),
-            "-cp",
-            str(PACKAGE / "project-api"),
+            *API_PATHS,
             "-cp",
             str(REPOSITORY / "compiler/reflaxe.php/src"),
             "-cp",
@@ -8488,6 +8547,13 @@ namespace {
     \Acme\Probe\Runtime\Shelves::$calls = array();
     \Acme\Probe\PrivateBridge::renderShelf(array());
     $result['defaults'] = \Acme\Probe\Runtime\Shelves::$calls;
+    // A closed set (Low, Top): one of its words is taken as it is; anything else is the default, before the loader runs.
+    foreach (array('word' => 'Low', 'default' => 'Top', 'unknown' => 'Text', 'case' => 'low', 'int' => 0, 'true' => true, 'null' => null, 'list' => array('Low')) as $name => $label) {
+        \Acme\Probe\Runtime\Shelves::$calls = array();
+        $GLOBALS['reports'] = array();
+        $html = \Acme\Probe\PrivateBridge::renderPickedShelf(array('size' => 2, 'label' => $label));
+        $result['picked'][$name] = array(false !== strpos($html, '&quot;label&quot;:&quot;Low&quot;'), \Acme\Probe\Runtime\Shelves::$calls, $GLOBALS['reports']);
+    }
     // The report of a loader whose result does not match.
     \Acme\Probe\Runtime\Shelves::$mode = 'null';
     $GLOBALS['reports'] = array();
@@ -8632,6 +8698,10 @@ LOADER_ADAPTER_BEHAVIOR = {
         ],
     },
     "defaults": ["newest(3,Shelf)"],
+    "picked": {
+        name: [name == "word", ["newest(2,Low)" if name == "word" else "newest(2,Top)"], []]
+        for name in ("word", "default", "unknown", "case", "int", "true", "null", "list")
+    },
     "loaderReport": [
         "Acme\\Probe\\PrivateBridge::renderShelf 1.0.0: Probe Plugin (probe-plugin): block probe-plugin/shelf received a value from its "
         # No angle brackets: WordPress passes the message through wp_kses.
@@ -8699,8 +8769,7 @@ def check_loader_adapter_shapes(scratch: Path) -> None:
             "haxe",
             "-cp",
             str(PACKAGE / "src"),
-            "-cp",
-            str(PACKAGE / "project-api"),
+            *API_PATHS,
             "-cp",
             str(REPOSITORY / "compiler/reflaxe.php/src"),
             "-cp",
@@ -9977,8 +10046,7 @@ def check_content_adapter(scratch: Path) -> None:
             "haxe",
             "-cp",
             str(PACKAGE / "src"),
-            "-cp",
-            str(API),
+            *API_PATHS,
             "-cp",
             str(REPOSITORY / "compiler/reflaxe.php/src"),
             "-cp",
@@ -10023,8 +10091,7 @@ def check_settings_adapter(scratch: Path) -> None:
             "haxe",
             "-cp",
             str(PACKAGE / "src"),
-            "-cp",
-            str(API),
+            *API_PATHS,
             "-cp",
             str(REPOSITORY / "compiler/reflaxe.php/src"),
             "-cp",
@@ -10172,8 +10239,7 @@ def check_notice_adapter(scratch: Path) -> None:
             "haxe",
             "-cp",
             str(PACKAGE / "src"),
-            "-cp",
-            str(API),
+            *API_PATHS,
             "-cp",
             str(REPOSITORY / "compiler/reflaxe.php/src"),
             "-cp",
@@ -10432,8 +10498,7 @@ def check_uninstall_adapter(scratch: Path) -> None:
             "haxe",
             "-cp",
             str(PACKAGE / "src"),
-            "-cp",
-            str(API),
+            *API_PATHS,
             "-cp",
             str(REPOSITORY / "compiler/reflaxe.php/src"),
             "-cp",
@@ -10509,8 +10574,7 @@ def compile_stub_fixture(
     return subprocess.run(
         [
             "haxe",
-            "-cp",
-            str(API),
+            *API_PATHS,
             "-cp",
             class_path[0],
             "-cp",
@@ -10580,7 +10644,7 @@ I18N_FALLBACK_OUTPUT = (
 def check_i18n_fallback() -> None:
     """tr and trn on the Haxe interpreter give the English text as I18N_FALLBACK_OUTPUT says; compiled to JavaScript, tr writes __."""
     result = subprocess.run(
-        ["haxe", "-cp", str(API), "-cp", str(PACKAGE / "test/i18n-fallback/src"), "-main", "i18nfallback.Main", "--interp"],
+        ["haxe", *API_PATHS, "-cp", str(PACKAGE / "test/i18n-fallback/src"), "-main", "i18nfallback.Main", "--interp"],
         text=True,
         capture_output=True,
         check=False,
@@ -10592,7 +10656,7 @@ def check_i18n_fallback() -> None:
     with tempfile.TemporaryDirectory(prefix="wordpresshx-i18n-js-") as scratch:
         output = Path(scratch) / "browser.js"
         browser = subprocess.run(
-            ["haxe", "-cp", str(API), "-cp", str(PACKAGE.parent / "gutenberg/src"), "-cp", str(PACKAGE / "test/i18n-fallback/src"),
+            ["haxe", *API_PATHS, "-cp", str(PACKAGE.parent / "gutenberg/src"), "-cp", str(PACKAGE / "test/i18n-fallback/src"),
              "-main", "i18nfallback.Browser", "-D", "wordpress-hx-project-id=hook-tracer", "-js", str(output)],
             text=True,
             capture_output=True,

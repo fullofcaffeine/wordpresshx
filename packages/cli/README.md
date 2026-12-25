@@ -1891,7 +1891,7 @@ own names; the error message fills it in.
 | <a id="wphx7025"></a>`WPHX7025` | A declaration call is outside the `WordPress.plugin` option that lists it. | Move this `{call}` call into the `{option}` array of `WordPress.plugin`. |
 | <a id="wphx7026"></a>`WPHX7026` | A callback is an anonymous function, a variable, a method of an `extern` class or another expression instead of a named static method. | Declare the callback as a named `public static function` and pass its name. |
 | <a id="wphx7027"></a>`WPHX7027` | A callback is not `public`. | Declare it as `public static function {name}`. |
-| <a id="wphx7028"></a>`WPHX7028` | A callback, its class, a settings class or an enum abstract in post meta has a modifier, such as `inline`, `private` or `@:native`, that keeps the generated code from using it by its name. | Remove `{modifier}` from the declaration of `{declaration}`. |
+| <a id="wphx7028"></a>`WPHX7028` | A callback, its class, a settings class or an enum abstract in post meta or a block attribute has a modifier, such as `inline`, `private` or `@:native`, that keeps the generated code from using it by its name. | Remove `{modifier}` from the declaration of `{declaration}`. |
 | <a id="wphx7029"></a>`WPHX7029` | The class of a callback, or a settings class, is not the main class of its module, the class named after its file. | Move the class `{class}` into its own file, `{file}`. |
 | <a id="wphx7030"></a>`WPHX7030` | A callback, or its class, has type parameters. | Remove the type parameters from `{declaration}`. |
 | <a id="wphx7031"></a>`WPHX7031` | A callback has the name of a method that the generated PHP declares itself, in any letter case, or a name that starts with `__`. | Rename `{method}`, such as to `{name}`. |
@@ -1906,9 +1906,9 @@ own names; the error message fills it in.
 | <a id="wphx7040"></a>`WPHX7040` | A callback's parameter or return type is not written, and Haxe has not inferred it yet. | Write the parameter types and the return type of `{callback}`. |
 | <a id="wphx7041"></a>`WPHX7041` | A value that WordPress passes to a callback, or takes back from it, has a type that the generated PHP cannot pass. | Change `{type}` to {choices}. |
 | <a id="wphx7042"></a>`WPHX7042` | An enum abstract in a route's answer or a loader's result is over another type than `String` or `Int`. | Change the underlying type of `{abstract}` to `String` or `Int`. |
-| <a id="wphx7043"></a>`WPHX7043` | An enum abstract in a route's answer, a loader's result or post meta converts `from` another type, so it can hold a value that is none of its constants. | Remove `from {type}` from `{abstract}`. |
-| <a id="wphx7044"></a>`WPHX7044` | An enum abstract in a route's answer, a loader's result or post meta has a constant whose value is not a literal, or one in post meta has a constant without a value. | Write the value of `{constant}` as a literal, such as `{example}`. |
-| <a id="wphx7045"></a>`WPHX7045` | An enum abstract in a route's answer, a loader's result or post meta has no constants. | Add a constant to `{abstract}`. |
+| <a id="wphx7043"></a>`WPHX7043` | An enum abstract in a route's answer, a loader's result, post meta or a block attribute converts `from` another type, so it can hold a value that is none of its constants. | Remove `from {type}` from `{abstract}`. |
+| <a id="wphx7044"></a>`WPHX7044` | An enum abstract in a route's answer, a loader's result, post meta or a block attribute has a constant whose value is not a literal, or one in post meta or a block attribute has a constant without a value. | Write the value of `{constant}` as a literal, such as `{example}`. |
+| <a id="wphx7045"></a>`WPHX7045` | An enum abstract in a route's answer, a loader's result, post meta or a block attribute has no constants. | Add a constant to `{abstract}`. |
 | <a id="wphx7046"></a>`WPHX7046` | A record in a route's answer or body, or in a loader's result, has no fields. | Add a field to the record. |
 | <a id="wphx7047"></a>`WPHX7047` | A record in a route's answer or a loader's result, or a record nested in a route's body, has an optional field. | Remove the `?` or `@:optional` of `{field}`. |
 | <a id="wphx7048"></a>`WPHX7048` | A record in a route's answer or a loader's result has a property or a method. | Declare `{field}` as a plain `var` or `final` field. |
@@ -1928,9 +1928,9 @@ own names; the error message fills it in.
 | <a id="wphx7062"></a>`WPHX7062` | A declaration, such as `Hook.filter` or `Blocks.dynamicBlock`, is called without arguments. | Complete the call, such as `{example}`. |
 | <a id="wphx7063"></a>`WPHX7063` | A declaration that takes options, such as a block or a sidebar, is called without them. | Pass the options as an object literal, such as `{example}`. |
 | <a id="wphx7064"></a>`WPHX7064` | A path from the project root names a file of the project with other letter case than the file's name on disk, which a build on Linux does not find. | Write `"{path}"`. |
-| <a id="wphx7065"></a>`WPHX7065` | Two constants of an enum abstract in post meta have one value, or values that differ only in letter case. | Give `{constant}` another word than `{other}`, or remove it. |
-| <a id="wphx7066"></a>`WPHX7066` | A constant of an enum abstract in post meta has a character outside printable ASCII in its value. | Replace `{character}` in the value of `{constant}` with printable ASCII; its `@:label` is ASCII too, and a translation of the label gives the text with `{character}`. |
-| <a id="wphx7067"></a>`WPHX7067` | A constant of an enum abstract in post meta has a value that starts or ends with a space. | Write the value of `{constant}` as `"{word}"`. |
+| <a id="wphx7065"></a>`WPHX7065` | Two constants of an enum abstract in post meta or a block attribute have one value, or values that differ only in letter case. | Give `{constant}` another word than `{other}`, or remove it. |
+| <a id="wphx7066"></a>`WPHX7066` | A constant of an enum abstract in post meta or a block attribute has a character outside printable ASCII in its value. | Replace `{character}` in the value of `{constant}` with printable ASCII; its `@:label` is ASCII too, and a translation of the label gives the text with `{character}`. |
+| <a id="wphx7067"></a>`WPHX7067` | A constant of an enum abstract in post meta or a block attribute has a value that starts or ends with a space. | Write the value of `{constant}` as `"{word}"`. |
 | <a id="wphx7101"></a>`WPHX7101` | A hook is registered or declared as an action when it is a filter, or as a filter when it is an action. | Replace `{used}` with `{other}`. |
 | <a id="wphx7102"></a>`WPHX7102` | One callback is registered twice on one hook at one priority. | Remove this registration of `{callback}`. |
 | <a id="wphx7103"></a>`WPHX7103` | A hook priority is not an `Int` literal or a `Priority` constant. | Replace `{priority}` with an `Int` literal or a `Priority` constant, such as `20` or `Priority.Late`. |
@@ -3480,7 +3480,8 @@ final class Site {
   to `blocks/<the name after the slash>/`. `wphx build` reports the names it
   registers in the `browser-emission` stage.
 - **The attributes class.** Each public field is one attribute, and its
-  initializer gives the type and the default. A static block's class may live
+  initializer gives the type and the default. A field may hold
+  [a fixed set of values](#a-block-attribute-with-a-fixed-set-of-values). A static block's class may live
   in the editor package, because only the editor compile reads its fields; a
   dynamic block's is read by the server too (see
   [Dynamic blocks](#dynamic-blocks)), so it lives outside the editor and markup
@@ -4066,11 +4067,13 @@ final class CardView {
 The attributes class of a dynamic block is a record, as a settings class is: a
 `@:structInit final class` that extends and implements nothing, with no type
 parameters and no static members, whose fields are each `public final`
-`String`, `Int`, or `Bool` with a constant initializer, its default. The editor
+`String`, `Int`, `Bool` or
+[an enum abstract over `String`](#a-block-attribute-with-a-fixed-set-of-values)
+with a constant initializer, its default. The editor
 writes only public fields to `block.json`, the adapter fills every field of the
 record, and in the editor `props.attributes` is a plain object, so a private
-field, a method, a field without a default, and a field of another type (an
-enum, an abstract over `String`, or `ServerMarkup`, also through a typedef) are
+field, a method, a field without a default, and a field of another type (a
+Haxe `enum`, another abstract over `String`, or `ServerMarkup`, also through a typedef) are
 compile errors at the field. Stored attributes can never fill a field of a
 brand type such as `ServerMarkup`. The render adapter keeps each attribute in a
 PHP variable of the attribute's name, so a field named like a PHP superglobal
@@ -4351,7 +4354,8 @@ public static function render(card:Card, context:CardContext, content:BlockConte
 A block without these options gets none of them: no `usesContext`, `style`
 or `viewScript` in its `block.json`, no file, and the one-parameter adapter.
 
-Limits: `String`, `Int`, and `Bool` attributes and context values only; the
+Limits: `String`, `Int`, `Bool` and enum abstract attributes, and `String`,
+`Int` and `Bool` context values only; the
 limits of each part above; and no test covers `wphx dev` with blocks or
 editor entries.
 
@@ -4732,6 +4736,84 @@ What checks it:
   layout rules that WordPress writes for them; and the box's spacing stored
   in its comment and written as inline styles, against hand-written markup.
 
+### A block attribute with a fixed set of values
+
+An attribute can have the type that names the values of
+[a meta field](#a-meta-field-with-a-fixed-set-of-values), an enum abstract over
+`String`, in a static and in a dynamic block:
+
+```haxe
+enum abstract Shelf(String) {
+    final Fiction = "fiction";
+    @:label("Non-fiction") final NonFiction = "non-fiction";
+}
+
+@:structInit final class BookCard {
+    public final shelf = Shelf.Fiction;   // the default
+}
+```
+
+The edit view offers the constants in a list, and the views and the render
+function read constants:
+
+```haxe
+// editor/BookViews.hx
+<SelectControl {...EditAttributes.selectControl(props, attributes -> attributes.shelf)} label={tr("Shelf")} />
+
+// markup/BookCardView.hx
+final room = switch card.shelf {          // a constant left out is a compile error
+    case Fiction: "Main hall";
+    case NonFiction: "Reading room";
+};
+```
+
+Written by hand, the words are in `block.json`, again with their labels in the
+edit view, and in each comparison in the edit view and in PHP:
+
+```jsx
+<SelectControl __next40pxDefaultSize label={ __( 'Shelf', 'library' ) } value={ attributes.shelf }
+    options={ [ { label: __( 'Fiction', 'library' ), value: 'fiction' }, { label: __( 'Non-fiction', 'library' ), value: 'non-fiction' } ] }
+    onChange={ ( shelf ) => setAttributes( { shelf } ) } />
+```
+
+- `block.json` gets the words as the attribute's `enum`.
+- `EditAttributes.selectControl` gives a `SelectControl` its value, its options, in the
+  type's order with the labels of a meta panel's list, and the function that
+  writes the choice. `EditAttributes.set(props, {shelf: NonFiction})` writes a
+  constant from any other control.
+- A stored word that the set does not have, from another version of the plugin
+  or an edit by hand, is the attribute's default in the views and in the render
+  function. WordPress does the same when it parses or renders the block; the
+  plugin also does it where WordPress does not check: a word that a script
+  writes into the editor, an array of constants, and other PHP code that calls
+  the render callback.
+- **The editor loses such a word without a notice.** When somebody changes any
+  block of the post and saves, WordPress writes every block again, and the
+  default takes the place of the unknown word in all of them. A save that
+  changes no block, such as one of the title, keeps the post's text as it is.
+  So do not remove a constant while posts may hold its word.
+- One unknown item in an array of constants makes the whole array read as its
+  default. The stored array stays, also when the post is saved, until code sets
+  the attribute; what is set then replaces all of it.
+- A static block stores the HTML of its save view, so when you remove a
+  constant, a post that stores its word also holds HTML that the save view no
+  longer writes. WordPress then calls the block invalid, as after any change of
+  a save view: keep the old class and view as a
+  [deprecation](../gutenberg/README.md#when-a-deprecation-is-eligible).
+
+The compile errors are those of a meta field. A Haxe `enum` in a dynamic block
+is [`WPHX7056`](#wphx7056), which prints it as an enum abstract. A static
+block's attribute may also be an `Array` of constants, for which `block.json`
+has no `enum`.
+
+A function of the markup package cannot have a constant as a parameter or a
+local: give it the attributes, as in `room(card)`, and read `card.shelf` there.
+
+`scripts/scaffold/test-plugin-meta-panel.py` uses one set for a meta field, a
+static and a dynamic block in WordPress 7.0: it chooses a day in each block,
+saves, reloads and reads the public page, opens blocks with an unknown stored
+day, and saves their post without and with a change of a block.
+
 ### Block styles
 
 A block's `styles` are the alternatives an author picks in the editor's
@@ -4931,7 +5013,7 @@ blocks); `scope` is a list of `VariationScope` values (`Inserter`, `Block`,
 - in `attributes` and in the attributes of an `innerBlocks` entry: an
   attribute that the block does not have (an attribute that a support adds,
   such as `className`, gets its own message), one set twice, a value of
-  another type (an enum's fix names its constructors), `null`, a value that
+  another type (the fix names the constants of a closed set), `null`, a value that
   is not a literal or an inline constant (`block.json` holds it as written),
   a value with a type conversion or an untyped block anywhere in it, which
   would skip the type check, and a value that comes out in `block.json` as
@@ -4962,8 +5044,8 @@ blocks); `scope` is a list of `VariationScope` values (`Inserter`, `Block`,
 `block.json` gets the variations in the order written, with `isDefault`
 only on the default. An `innerBlocks` entry
 is WordPress's `[name]`, `[name, attributes]` or
-`[name, attributes, inner blocks]`. A value of an enum attribute is its
-`@:wpValue` string. WordPress registers the variations from `block.json`
+`[name, attributes, inner blocks]`. A value of an enum abstract is its word,
+and one of a Haxe `enum` its `@:wpValue` string. WordPress registers the variations from `block.json`
 and gives them to the editor; it translates `title` and `description` with
 the block's text domain (`block-i18n.json`), not checked in WordPress.
 
@@ -7206,8 +7288,11 @@ Which spelling goes where today:
 | --- | --- |
 | Post meta | an enum abstract over `String` |
 | A route's `query`, body and answer ([REST routes](#rest-routes)), and a loader's result | an enum abstract over `String` or `Int` |
-| An attribute of a static block | a Haxe `enum` with `@:wpValue("...")` on each constructor |
-| An attribute of a dynamic block, a field of a settings class | not possible yet: a `String` that your code checks |
+| [An attribute of a block](#a-block-attribute-with-a-fixed-set-of-values), static or dynamic | an enum abstract over `String` |
+| A field of a settings class, a value of a block's context | not possible yet: a `String` that your code checks |
+
+An attribute of a static block may also be a Haxe `enum` with
+`@:wpValue("...")` on each constructor, the only form before; it keeps working.
 
 A Haxe `enum` is not a meta type: its values are PHP objects, so each word
 would need a conversion. The compile error shows the same set as an enum
