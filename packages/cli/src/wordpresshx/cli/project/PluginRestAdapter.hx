@@ -464,8 +464,8 @@ class PluginRestAdapter {
 				new WordPressRestArgument(group, switch route.parameter(group).type {
 					case HookInt: RestInt32;
 					case HookString: RestString;
-					case HookBool | HookVoid | HookMarkup: throw new wordpresshx.cli.CliFailure("WPHX5200", "REST route parameters must be Int or String", 6,
-							"private-php-emission");
+					case HookBool | HookVoid | HookWpPost | HookMarkup: throw new wordpresshx.cli.CliFailure("WPHX5200",
+							"REST route parameters must be Int or String", 6, "private-php-emission");
 				})
 		];
 		final query = route.handler.query;
@@ -491,7 +491,7 @@ class PluginRestAdapter {
 			case ResponseValue(HookBool): RestBoolean;
 			case ResponseStringEnum(values): RestStringEnum(values);
 			case ResponseIntEnum(values): RestIntEnum(values);
-			case ResponseValue(HookVoid | HookMarkup) | ResponseRenderedContent | ResponseUrl | ResponseRecord(_) | ResponseList(_):
+			case ResponseValue(HookVoid | HookWpPost | HookMarkup) | ResponseRenderedContent | ResponseUrl | ResponseRecord(_) | ResponseList(_):
 				throw new wordpresshx.cli.CliFailure("WPHX5200", "a REST query value must be a String, Int, Bool or enum abstract value", 6,
 					"private-php-emission");
 		};

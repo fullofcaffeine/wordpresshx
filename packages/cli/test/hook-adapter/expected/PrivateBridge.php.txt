@@ -345,4 +345,54 @@ class PrivateBridge {
 		}
 		self::$reporting = false;
 	}
+
+	/**
+	 * Calls onStatus when the hook passes (string $newStatus, string $oldStatus, WP_Post $post); otherwise does nothing.
+	 *
+	 * @param mixed $newStatus Value passed by the hook caller.
+	 * @param mixed $oldStatus Value passed by the hook caller.
+	 * @param mixed $post Value passed by the hook caller.
+	 */
+	public static function onStatus($newStatus = null, $oldStatus = null, $post = null): void {
+		if ( \is_string( $newStatus ) && \is_string( $oldStatus ) && $post instanceof \WP_Post && (int) $post->ID >= 1 && (int) $post->ID <= 2147483647 ) {
+			\Acme\Probe\Runtime\Site::onStatus( $newStatus, $oldStatus, \Acme\Probe\Runtime\HookPosts::passed( $post ) );
+			return;
+		}
+		if ( self::$reporting ) {
+			return;
+		}
+		self::$reporting = true;
+		try {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::onStatus', 'Probe Plugin (probe-plugin): transition_post_status passed arguments that do not match (string $newStatus, string $oldStatus, WP_Post $post); onStatus was skipped.', '1.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
+		self::$reporting = false;
+	}
+
+	/**
+	 * Calls labelPost when the hook passes (string $label, WP_Post $post); otherwise returns the first argument unchanged.
+	 *
+	 * @param mixed $label Value passed by the hook caller.
+	 * @param mixed $post Value passed by the hook caller.
+	 * @return mixed The typed callback result, or the first argument unchanged.
+	 */
+	public static function labelPost($label = null, $post = null) {
+		if ( \is_string( $label ) && $post instanceof \WP_Post && (int) $post->ID >= 1 && (int) $post->ID <= 2147483647 ) {
+			return (string) \Acme\Probe\Runtime\Site::labelPost( $label, \Acme\Probe\Runtime\HookPosts::passed( $post ), new \Acme\Probe\Runtime\Settings() );
+		}
+		if ( self::$reporting ) {
+			return $label;
+		}
+		self::$reporting = true;
+		try {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::labelPost', 'Probe Plugin (probe-plugin): other-plugin/post.label passed arguments that do not match (string $label, WP_Post $post); labelPost was skipped and the first argument was returned unchanged.', '1.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
+		self::$reporting = false;
+		return $label;
+	}
 }

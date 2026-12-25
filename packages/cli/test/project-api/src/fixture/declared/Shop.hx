@@ -1,6 +1,7 @@
 package fixture.declared;
 
 import wordpresshx.WordPress;
+import wordpresshx.api.HookPost;
 
 /** Contracts for hooks that wordpresshx.WordPress.Hooks does not review, and callbacks for them. */
 final class Shop {
@@ -31,5 +32,15 @@ final class Shop {
 
 	public static function shortBadge(label:String):String {
 		return "[" + label + "]";
+	}
+
+	/** Advanced Custom Fields fires `do_action( 'acf/save_post', $post_id )`: a name with a `/`. */
+	public static final fieldsSaved:ActionHook<(postId:Int) -> Void> = Hook.declareAction("acf/save_post");
+
+	/** A filter of another plugin that passes a `WP_Post`, with every character that joins two parts of a name. */
+	public static final cardLabel:FilterHook<(label:String, post:HookPost) -> String> = Hook.declareFilter("other-plugin/card.label");
+
+	public static function labelCard(label:String, post:HookPost):String {
+		return label + " " + post.title;
 	}
 }

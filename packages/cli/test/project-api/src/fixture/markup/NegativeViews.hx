@@ -67,4 +67,13 @@ final class NegativeViews {
 	public static function contentAfterLoaded(card:Card, posts:Array<Post>, content:wordpress.hx.hxx.BlockContent):ServerMarkup {
 		return <section>{content}</section>;
 	}
+
+	/** For the hook negatives: a post that a hook passes stays outside the markup package. */
+	public static function excerpt(excerpt:String, post:wordpresshx.api.HookPost):ServerMarkup {
+		return <p>{post.title}</p>;
+	}
+
+	public static function excerptOfRecord(excerpt:String, post:wordpresshx.api.Post):ServerMarkup {
+		return <p>{post.title}</p>;
+	}
 }

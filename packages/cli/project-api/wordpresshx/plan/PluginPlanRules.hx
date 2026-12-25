@@ -30,7 +30,8 @@ final class PluginPlanRules {
 	static final SOURCE_PATH = ~/^[A-Za-z0-9._@+\/-]+$/;
 	static final HAXE_TYPE = ~/^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/;
 	static final HAXE_IDENTIFIER = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
-	static final HOOK_NAME = ~/^[a-z0-9_]+$/;
+	static final HOOK_NAME = ~/^[a-z0-9_]+(?:[\/.-][a-z0-9_]+)*$/;
+	static final HOOK_CHARACTER = ~/^[a-z0-9_\/.-]$/;
 	static final OPTION_NAME = ~/^[a-z][a-z0-9_]*$/;
 	static final SETTING_FIELD = ~/^[a-z]+(?:[A-Z][a-z]+)*[A-Z]?$/;
 	static final DISPLAY_TEXT = ~/^[A-Za-z0-9 .,:;!?()'_\/-]+$/;
@@ -118,9 +119,19 @@ final class PluginPlanRules {
 		return whole(HAXE_IDENTIFIER, value);
 	}
 
-	/** The hook name alphabet: lowercase letters, digits, and underscores, for reviewed and declared hooks alike. */
+	/**
+		The hook name alphabet, for reviewed and declared hooks alike: words of
+		lowercase letters, digits, and underscores, joined by a single `/`, `-`
+		or `.`, such as `acf/save_post`. So a name has no quote, backslash,
+		space or star, and cannot end a PHP string or comment.
+	**/
 	public static function validHookName(value:String):Bool {
 		return whole(HOOK_NAME, value);
+	}
+
+	/** Whether a character may stand in a hook name. */
+	public static function validHookCharacter(character:String):Bool {
+		return whole(HOOK_CHARACTER, character);
 	}
 
 	/**
@@ -217,16 +228,18 @@ final class PluginPlanRules {
 			case ContractString: HookString;
 			case ContractInt | ContractPostId: HookInt;
 			case ContractBool: HookBool;
+			case ContractPost: HookWpPost;
 			case ContractSkipped | ContractPostOfType: null;
 		};
 	}
 
-	/** The contract type of a callback's value type: String, Int and Bool are both; others are no hook argument. */
+	/** The contract type of a callback's value type: String, Int, Bool and WP_Post are both; others are no hook argument. */
 	public static function contractValue(type:PluginHookValue):Null<PluginContractValue> {
 		return switch type {
 			case HookString: ContractString;
 			case HookInt: ContractInt;
 			case HookBool: ContractBool;
+			case HookWpPost: ContractPost;
 			case HookVoid | HookMarkup: null;
 		};
 	}

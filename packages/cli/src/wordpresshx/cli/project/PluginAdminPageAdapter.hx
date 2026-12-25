@@ -319,7 +319,7 @@ class PluginAdminPageAdapter {
 				]);
 			case FormValue(HookInt) | FormPost(_): PluginHookAdapter.hookIntCheck(null, value);
 			case FormValue(HookBool): PhpParenthesized(PhpBinop("||", PhpBinop("===", PhpNull, value), PhpBinop("===", PhpString("1"), value)));
-			case FormValue(HookVoid | HookMarkup): throw unsupported(field);
+			case FormValue(HookVoid | HookWpPost | HookMarkup): throw unsupported(field);
 		};
 	}
 
@@ -331,7 +331,7 @@ class PluginAdminPageAdapter {
 			case FormValue(HookInt): PhpCastInt(value);
 			case FormValue(HookBool): PhpBinop("===", PhpString("1"), value);
 			case FormPost(_): PhpVar(POST_PREFIX + field.name);
-			case FormValue(HookVoid | HookMarkup): throw unsupported(field);
+			case FormValue(HookVoid | HookWpPost | HookMarkup): throw unsupported(field);
 		};
 	}
 
@@ -342,7 +342,7 @@ class PluginAdminPageAdapter {
 			case FormValue(HookInt): PhpIntType;
 			case FormValue(HookBool): PhpBoolType;
 			case FormPost(_): PhpObjectType;
-			case FormValue(HookVoid | HookMarkup): throw unsupported(field);
+			case FormValue(HookVoid | HookWpPost | HookMarkup): throw unsupported(field);
 		};
 	}
 

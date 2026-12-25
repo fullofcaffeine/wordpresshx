@@ -259,8 +259,8 @@ class PluginPlanReader {
 	/**
 		Recheck what `Hook.declareAction` and `Hook.declareFilter` checked: a
 		name in the hook name alphabet that may be declared and has no reviewed
-		contract, one contract per hook, uniquely named String, Int, or Bool
-		arguments, and a filtered value first. The macro records exactly the
+		contract, one contract per hook, uniquely named String, Int, Bool, or
+		WP_Post arguments, and a filtered value first, which is no post. The macro records exactly the
 		contracts of the registered hooks, in first-registration order, so the
 		list must be that. The registrations are checked against them next.
 	**/
@@ -292,6 +292,9 @@ class PluginPlanReader {
 			}
 			if (contract.kind == Filter && contract.parameters.length == 0) {
 				invalid("plugin hook contract " + contract.hookName + " is a filter without the filtered value");
+			}
+			if (contract.kind == Filter && contract.parameters[0].type == ContractPost) {
+				invalid("plugin hook contract " + contract.hookName + " filters a WP_Post, which no callback can return");
 			}
 		}
 		// A registration of PostTypes.afterSave has no contract here: its arguments are AFTER_SAVE_HOOK_ARGUMENTS.
@@ -702,7 +705,7 @@ class PluginPlanReader {
 				fieldNames.set(field.name, true);
 				switch field.type {
 					case HookString | HookInt | HookBool:
-					case HookVoid | HookMarkup:
+					case HookVoid | HookWpPost | HookMarkup:
 						invalid(label + " attribute field " + field.name + " is not String, Int, or Bool");
 				}
 			}
@@ -1599,6 +1602,12 @@ class PluginPlanReader {
 			if (parameter.type == HookVoid || parameter.type == HookMarkup) {
 				invalid("plugin hook callback parameter cannot be Void or ServerMarkup");
 			}
+			if (parameter.type == HookWpPost && callback.returnType == HookMarkup) {
+				invalid("plugin hook callback " + callback.identity() + " of the markup package cannot take a WP_Post");
+			}
+		}
+		if (callback.returnType == HookWpPost) {
+			invalid("plugin hook callback " + callback.identity() + " cannot return a WP_Post");
 		}
 		// The markup package is the only code reflaxe.php compiles with server HXX,
 		// so ServerMarkup comes from there and nothing else does.

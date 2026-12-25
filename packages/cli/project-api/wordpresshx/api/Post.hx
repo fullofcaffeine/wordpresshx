@@ -39,7 +39,8 @@ typedef Post = {
 		yet. A draft, a pending and a scheduled post give the plain `?p=12`
 		(`?page_id=12` for a page),
 		which opens only for a user who may read the post, and so does a
-		private post to anyone else.
+		private post to anyone else. In a callback that WordPress runs while
+		it makes this URL, such as one of `CoreHooks.postLink`, it is `""`.
 	**/
 	final link:String;
 

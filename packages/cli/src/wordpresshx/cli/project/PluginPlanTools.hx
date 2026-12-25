@@ -129,6 +129,11 @@ class PluginPlanTools {
 		return hook == null ? null : hook.postType;
 	}
 
+	/** Whether a hook callback takes a post, so that its adapter needs `PhpTargetRules.HOOK_POSTS_CLASS`. */
+	public static function takesPosts(plan:PluginPlan):Bool {
+		return Lambda.exists(plan.hooks, hook -> Lambda.exists(hook.callback.parameters, parameter -> parameter.type == HookWpPost));
+	}
+
 	/** Every setting of every settings page, in declaration order. */
 	public static function settings(plan:PluginPlan):Array<PluginSetting> {
 		return [for (page in plan.settingsPages) for (setting in page.settings) setting];

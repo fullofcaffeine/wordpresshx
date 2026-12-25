@@ -691,7 +691,7 @@ class PluginMarkupCompiler {
 			case HookString: "String";
 			case HookInt: "Int";
 			case HookBool: "Bool";
-			case HookVoid | HookMarkup: throw invalid("a markup callback parameter cannot be Void or ServerMarkup");
+			case HookVoid | HookWpPost | HookMarkup: throw invalid("a markup callback parameter cannot be Void, WP_Post or ServerMarkup");
 		};
 	}
 
