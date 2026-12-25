@@ -3804,6 +3804,27 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         'WPHX7960: `PostTypes.of` `hasArchive` is `"yes"`, not the literal `true` or `false`. Fix: Write `hasArchive: true` or '
         "`hasArchive: false`.",
     ),
+    "ContentHiddenArchive": (
+        9,
+        "true",
+        "WPHX7931: `PostTypes.of` sets `hasArchive` and `hiddenFromVisitors`, but an archive is a page that lists the posts to "
+        "visitors. Fix: Remove `hasArchive`. Only if every visitor may read these posts, remove "
+        "`hiddenFromVisitors` instead.",
+    ),
+    "ContentHiddenComments": (
+        9,
+        "Comments",
+        "WPHX7931: `PostTypes.of` `supports` lists `Comments`, but the post type is `hiddenFromVisitors`, and the site shows the "
+        "comments on any published post. Fix: Remove `Comments`. Only if every visitor may read these posts, remove "
+        "`hiddenFromVisitors` instead.",
+    ),
+    "ContentHiddenLink": (
+        16,
+        "task.link",
+        "WPHX7932: `link` is read from a post of `negative.content.Task`, which is `hiddenFromVisitors`, so the post has no page "
+        "and its URL opens nothing for a visitor. Fix: Remove `link`. Only if every visitor may read these posts, remove "
+        "`hiddenFromVisitors` instead.",
+    ),
     "ContentMenuIcon": (
         8,
         '"dashicons-list-view"',
@@ -4082,6 +4103,13 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "PostTypes.restSaved(Task)",
         "WPHX7101: `Hook.filter` registers `rest_after_insert_hook_tracer_task`, which is an action. Fix: Replace `Hook.filter` "
         "with `Hook.action`.",
+    ),
+    "RestSavedHidden": (
+        10,
+        "PostTypes.restSaved(Task)",
+        "WPHX7933: `PostTypes.restSaved` names the post type `hook_tracer_task`, which is `hiddenFromVisitors` and so not in the "
+        "REST API: no REST request saves its posts. Fix: Write `PostTypes.afterSave(Task)`, which runs after every save. "
+        "If the callback takes `creating`, rename it to `update` and reverse its test: `update` is false for a new post.",
     ),
     "RestSavedOutsideHook": (
         10,
@@ -4399,6 +4427,21 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "Job",
         "WPHX7612: `Editor.metaPanel` names the post type `hook_tracer_job`, whose class `Job` has no fields, so it has no "
         "meta to edit. Fix: Add a field to `Job`, or remove this `Editor.metaPanel` entry.",
+    ),
+    "MetaPanelHidden": (
+        10,
+        "Task",
+        "WPHX7623: `Editor.metaPanel` names the post type `hook_tracer_task`, which is `hiddenFromVisitors`, so WordPress opens its "
+        "posts in the classic editor, which shows no panels. Fix: Remove this `Editor.metaPanel` entry. Only if every visitor may read these posts, remove "
+        "`hiddenFromVisitors` instead.",
+    ),
+    "EditorSidebarHidden": (
+        11,
+        "Task",
+        "WPHX7623: `Editor.sidebar` names the post type `hook_tracer_task`, which is `hiddenFromVisitors`, so WordPress opens its "
+        "posts in the classic editor, which shows no sidebars. Fix: Remove `Task` from the `postTypes` of this "
+        "`Editor.sidebar`. Only if every visitor may read these posts, remove "
+        "`hiddenFromVisitors` instead.",
     ),
     "MetaPanelWithoutEditor": (
         10,

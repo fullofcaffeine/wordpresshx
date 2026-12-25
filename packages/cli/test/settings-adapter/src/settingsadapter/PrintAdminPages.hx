@@ -76,6 +76,7 @@ final class PrintAdminPages {
 					supports: [SupportsTitle],
 					hierarchical: false,
 					hasArchive: false,
+					hiddenFromVisitors: false,
 					menuIcon: "",
 					meta: [],
 					location: range("src/probe/Site.hx", 7, 14, 7, 32)

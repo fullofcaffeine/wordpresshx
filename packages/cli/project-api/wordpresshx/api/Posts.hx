@@ -15,7 +15,9 @@ import haxe.macro.Expr;
 	`storedContent` and `renderedContent` read the content of one post, which
 	no other read returns.
 
-	Only published posts reach every visitor. A post with another status is
+	Only published posts reach every visitor, and none of a post type with
+	`hiddenFromVisitors`: a published post of such a type is only for its
+	author and for who may edit it. A post with another status is
 	returned only when the current user may read it, by WordPress's
 	`read_post` capability check, as the core REST posts endpoint decides for
 	one post. So a public route cannot show a draft or a private post to a
@@ -57,8 +59,9 @@ final class Posts {
 		`WordPress.plugin` declares, or `Post` or `Page`, which give a `Post`.
 		It is null when there is no such post, when it has another post type,
 		when its status is not in `PostStatus`, when its status is not
-		`Publish` and the current user may not read it (`read_post`), or when
-		`id` is not positive.
+		`Publish` and the current user may not read it (`read_post`), when it
+		is a published post of a type with `hiddenFromVisitors` that the user
+		neither wrote nor may edit, or when `id` is not positive.
 
 		By `slug` or by one field of `meta`, it is the oldest such post that
 		the user may read, whatever its status, not only a published one.
@@ -370,15 +373,16 @@ final class Posts {
 	/**
 		`create` without asking whether the current user may, as
 		`updateWithoutPermissionCheck`: for an import in a cron job, or a post
-		that a visitor's message becomes. Without a user the post has no
-		author.
+		that a visitor's message becomes. Declare the type of such posts with
+		`hiddenFromVisitors: true`, so that no visitor can read them. Without
+		a user the post has no author.
 
 		**The text can come from a visitor, and nothing else.** WordPress
 		filters `title` and `content` for the current user, so a visitor
 		stores no script, and a meta field has its `sanitize` method, or is
 		text that must be escaped where it is printed. Shortcodes and blocks
-		stay in `content` and run when it is shown, so give a visitor's
-		content a status that waits for a reader, such as `Pending`. The
+		stay in `content` and run when it is shown, so let somebody read a
+		visitor's content before a page shows it. The
 		filter follows the user of the request: in an administrator's request
 		WordPress keeps the scripts of a visitor's text. A visitor must never
 		choose anything else, such as the status, the author, the date, the

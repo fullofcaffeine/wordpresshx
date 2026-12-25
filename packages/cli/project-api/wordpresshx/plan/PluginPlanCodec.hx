@@ -577,6 +577,7 @@ class PluginPlanCodec {
 	static final POST_TYPE:PlanRecord<PluginPostType> = PlanRecord.sorted("plugin post type", (r:PlanFields<PluginPostType>) -> {
 		className: r.field("className", PlanCodec.text, postType -> postType.className),
 		hasArchive: r.field("hasArchive", PlanCodec.boolean, postType -> postType.hasArchive),
+		hiddenFromVisitors: r.flag("hiddenFromVisitors", postType -> postType.hiddenFromVisitors),
 		hierarchical: r.field("hierarchical", PlanCodec.boolean, postType -> postType.hierarchical),
 		location: r.merged(RANGE, postType -> postType.location),
 		menuIcon: r.field("menuIcon", PlanCodec.text, postType -> postType.menuIcon),
@@ -1060,6 +1061,19 @@ final class PlanFields<T> {
 				result;
 			case Read:
 				Lambda.exists(fields, field -> field.name == name) ? codec.read(take(name), name) : null;
+		};
+	}
+
+	/** A `Bool` that is written only when it is true, so that a plan without it stays as it was. */
+	public function flag(name:String, get:T->Bool):Bool {
+		return switch mode {
+			case Write(value):
+				final result = get(value);
+				if (result) {
+					fields.push({name: name, value: PlanBool(true)});
+				}
+				result;
+			case Read: Lambda.exists(fields, field -> field.name == name) && PlanCodec.boolean.read(take(name), name);
 		};
 	}
 

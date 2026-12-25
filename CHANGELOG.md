@@ -54,6 +54,10 @@ All notable project changes will be recorded here once versioning policy is acce
   `Shop.badge.apply("New", count)`, typed by the declaration that callbacks are registered on. The generated
   PHP has ordinary `do_action` and `apply_filters` calls. A filter result of another type leaves the value and is
   reported through `_doing_it_wrong()`.
+- `PostTypes.of(Message, {hiddenFromVisitors: true})` declares a post type for what visitors send, such as messages and
+  bookings: no pages, and not in the site's search, feeds, sitemaps or REST API. Users with `edit_others_posts` manage the
+  posts in wp-admin. `Posts.find` and `Posts.list` give such a post, also a published one, only to its author and to who may
+  edit it. Options that contradict it are compile errors (`WPHX7931` to `WPHX7933`, `WPHX7623`).
 - `Posts.list` takes `author` and `parent`, and `orderBy: Modified`.
 - `Posts.list` takes `ids`, which gives these posts in this order, and `exclude`, which leaves posts out:
   `Posts.list(Recipe, {author: recipe.authorId, exclude: [recipe.id]})`. An empty list of `ids` gives no posts.

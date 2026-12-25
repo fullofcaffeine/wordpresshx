@@ -890,6 +890,10 @@ final class PluginErrors {
 		"An `@:jsRequire` names an npm package other than `react` or one of WordPress's own, `@wordpress/...`, or a webpack loader",
 		"Write the component in a `.tsx` file of the project, and name that file in `@:jsRequire` by its path from the project root");
 
+	public static final EditorOfHiddenPostType = entry1("WPHX7623",
+		"A sidebar or a meta panel names a post type with `hiddenFromVisitors`, whose posts WordPress opens in the classic editor, which shows neither",
+		"Remove {entry}. Only if every visitor may read these posts, remove `hiddenFromVisitors` instead");
+
 	// WPHX77nn: the markup package.
 	public static final MarkupUsedOutside = entry2("WPHX7701",
 		"Code outside the markup package uses a module of it, other than in a registration of `WordPress.plugin`",
@@ -1008,6 +1012,17 @@ final class PluginErrors {
 	public static final OrderOfIds = entry0("WPHX7930", "A list of `ids` sets `order` without `orderBy`, but such a list keeps the order of the IDs",
 		"Remove `order`, or add what to sort by, such as `orderBy: Title`");
 
+	public static final HiddenPostTypeShown = entry1("WPHX7931",
+		"A post type with `hiddenFromVisitors` sets an option that only a post type with pages has: `hasArchive`, or `Comments` or `Trackbacks` in `supports`",
+		"Remove `{option}`. Only if every visitor may read these posts, remove `hiddenFromVisitors` instead");
+
+	public static final HiddenPostLink = entry1("WPHX7932", "Code reads the `link` of a post whose type has `hiddenFromVisitors`, so that it has no page",
+		"Remove `{link}`. Only if every visitor may read these posts, remove `hiddenFromVisitors` instead");
+
+	public static final HiddenPostTypeRestSave = entry1("WPHX7933",
+		"`PostTypes.restSaved` names a post type with `hiddenFromVisitors`, which WordPress's REST API never saves",
+		"Write `PostTypes.afterSave({class})`, which runs after every save. If the callback takes `creating`, rename it to `update` and reverse its test: `update` is false for a new post");
+
 	public static final PostFieldNotWritten = entry1("WPHX7950",
 		"`Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its password",
 		"Remove `{field}`, or write it with a WordPress function that you declare as a Haxe extern");
@@ -1041,7 +1056,8 @@ final class PluginErrors {
 	public static final SupportTwice = entry1("WPHX7959", "A post type's `supports` lists a feature twice", "Remove the second `{feature}`");
 
 	public static final PostTypeFlagNotLiteral = entry1("WPHX7960",
-		"A post type's or taxonomy's `hierarchical` or `hasArchive` is not the literal `true` or `false`", "Write `{option}: true` or `{option}: false`");
+		"A post type's or taxonomy's `hierarchical`, `hasArchive` or `hiddenFromVisitors` is not the literal `true` or `false`",
+		"Write `{option}: true` or `{option}: false`");
 
 	public static final InvalidMenuIcon = entry1("WPHX7961",
 		"A post type's `menuIcon` is not the name of a Dashicons icon without `dashicons-`: lowercase words and digits joined by hyphens",

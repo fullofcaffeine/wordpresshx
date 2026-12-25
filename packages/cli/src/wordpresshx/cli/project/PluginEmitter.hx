@@ -273,6 +273,7 @@ class PluginEmitter {
 	}
 
 	static function postTypeValue(postType:PluginPostType):JsonValue {
+		final hidden = postType.hiddenFromVisitors ? [ScaffoldJson.field("hiddenFromVisitors", ScaffoldJson.boolean(true))] : [];
 		return ScaffoldJson.object([
 			ScaffoldJson.field("className", ScaffoldJson.text(postType.className)),
 			ScaffoldJson.field("name", ScaffoldJson.text(postType.name)),
@@ -314,7 +315,7 @@ class PluginEmitter {
 					])
 			])),
 			ScaffoldJson.field("source", sourceValue(postType.location))
-		]);
+		].concat(hidden));
 	}
 
 	static function sanitizeValue(callback:Null<PluginHookCallback>):JsonValue {

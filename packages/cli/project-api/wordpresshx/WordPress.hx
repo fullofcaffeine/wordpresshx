@@ -22,6 +22,7 @@ import wordpresshx._internal.NullCopies;
 import wordpresshx._internal.PluginError;
 import wordpresshx._internal.PluginErrors;
 import wordpresshx._internal.RestCallMacros;
+import wordpresshx._internal.TypedReadMacros;
 import wordpresshx.plan.PhpTargetRules;
 import wordpresshx.plan.PluginPlan;
 import wordpresshx.plan.PluginPlanCodec;
@@ -1659,7 +1660,8 @@ final class PostTypeRegistration {
 	The generated plugin registers each type with `register_post_type` on
 	`init`, public, in the REST API and the block editor, with the
 	capabilities of posts (`edit_post` and the others), and each of its post
-	meta with `register_post_meta` for that type. It flushes the rewrite
+	meta with `register_post_meta` for that type. With
+	`hiddenFromVisitors: true` the type has no pages instead. It flushes the rewrite
 	rules when the plugin is activated and deactivated, so the type's URLs
 	work at once.
 **/
@@ -1715,6 +1717,18 @@ final class PostTypes {
 		  `false` by default. The editor offers a parent with `PageAttributes`.
 		- `hasArchive`: whether the type has an archive page at its URL
 		  slug; `false` by default: without it, only single posts have URLs.
+		- `hiddenFromVisitors`: `true` for posts that are not for the
+		  site's visitors, such as the messages or bookings that they send:
+		  `PostTypes.of(Message, {hiddenFromVisitors: true})`. No post has a
+		  page, and WordPress leaves the type out of the site's search,
+		  feeds, sitemaps and REST API. In wp-admin only a user who may edit
+		  the posts of others (`edit_others_posts`), an editor or an
+		  administrator, sees and changes the posts, in the classic
+		  editor, since the block editor needs the REST API. Your own code reads
+		  them with `Posts`: `Posts.find` and `Posts.list` give a post of any
+		  status, also a `Publish`ed one, only to its author and to who may
+		  edit it. A visitor's request stores one with
+		  `Posts.createWithoutPermissionCheck`. The posts have no `link` (`WPHX7932`). `false` by default.
 		- `menuIcon`: a Dashicons icon of the admin menu entry without
 		  `dashicons-`, such as `"list-view"`.
 		- `sanitize`: an object that names, for some fields, the public static
@@ -1749,7 +1763,8 @@ final class PostTypes {
 		functions write without asking it, as in any WordPress plugin.
 
 		Every meta value is in the type's REST API with the schema of its
-		type, so anyone who may read a post may read its meta.
+		type, so anyone who may read a post may read its meta. That of a type
+		with `hiddenFromVisitors` is not.
 
 		The post type class is required: a call without it is the error
 		`WPHX7062`. It is optional in the signature only, so that an editor
@@ -1831,7 +1846,8 @@ final class PostTypes {
 		here is the error `WPHX7123`.
 
 		For code that should run after every save, also from PHP, use
-		`afterSave`.
+		`afterSave`. No REST request saves a post type with
+		`hiddenFromVisitors`, so naming one here is the error `WPHX7933`.
 
 		It names a hook only as the hook of `Hook.action`: anywhere else it is
 		the error `WPHX7025`.
@@ -1949,7 +1965,9 @@ final class TaxonomyRegistration {
 	`init`, before the post types: public, in the REST API (which the block
 	editor uses), with `show_admin_column`, and the capabilities of
 	categories: `manage_categories` to manage, edit and delete terms, and
-	`edit_posts` to assign them. It flushes the rewrite
+	`edit_posts` to assign them. A taxonomy whose post types all have
+	`hiddenFromVisitors` has no pages and is not in the REST API either; one
+	that is also on another post type shows the names of all its terms. It flushes the rewrite
 	rules when the plugin is activated and deactivated, with its post types.
 **/
 final class Taxonomies {
@@ -4746,6 +4764,7 @@ final class WordPress {
 				simpleName(example.className) + "`",
 				expression.pos);
 		}
+		refuseEditorOfHidden(name, label, "panels", "this `Editor.metaPanel` entry", expression.pos);
 		final className = simpleName(declared.className);
 		if (declared.meta.length == 0) {
 			PluginErrors.MetaPanelWithoutMeta.fail("`" + label + "` names the post type `" + name + "`, whose class `" + className
@@ -4761,6 +4780,20 @@ final class WordPress {
 				className, expression.pos);
 		}
 		return name;
+	}
+
+	/** Refuses a sidebar or a meta panel for a post type of the plugin whose posts open in the classic editor. The editor compile knows no declaration. */
+	static function refuseEditorOfHidden(name:String, label:String, missing:String, entry:String, position:Position):Void {
+		final declared = Lambda.find(declaredPostTypes, postType -> postType.name == name);
+		if (declared != null && declared.hiddenFromVisitors) {
+			PluginErrors.EditorOfHiddenPostType.fail("`"
+				+ label
+				+ "` names the post type `"
+				+ name
+				+ "`, which is `hiddenFromVisitors`, so WordPress opens its posts in the classic editor, which shows no "
+				+ missing,
+				entry, position);
+		}
 	}
 
 	/** The class that `expression` names, or null for any other expression, such as `Post`, which types only as a `CorePostType`. */
@@ -5276,6 +5309,8 @@ final class WordPress {
 						if (Lambda.exists(names, existing -> existing.name == postType)) {
 							PluginErrors.PostTypeTwice.fail("`" + label + "` `postTypes` lists `" + postType + "` twice", postType, value.pos);
 						}
+						refuseEditorOfHidden(postType, label, "sidebars", "`" + ExprTools.toString(value) + "` from the `postTypes` of this `Editor.sidebar`",
+							value.pos);
 						names.push({name: postType, position: value.pos});
 					}
 					postTypes = names;
@@ -5992,6 +6027,7 @@ final class WordPress {
 		"supports",
 		"hierarchical",
 		"hasArchive",
+		"hiddenFromVisitors",
 		"menuIcon",
 		"sanitize",
 		"auth"
@@ -6120,6 +6156,11 @@ final class WordPress {
 		}
 		final hierarchical = postTypeFlag(values.get("hierarchical"), "hierarchical");
 		final hasArchive = postTypeFlag(values.get("hasArchive"), "hasArchive");
+		final hiddenFromVisitors = postTypeFlag(values.get("hiddenFromVisitors"), "hiddenFromVisitors");
+		if (hiddenFromVisitors) {
+			refuseShownOptions(values);
+			TypedReadMacros.refuseLinks(className);
+		}
 		final menuIcon = postTypeIcon(values.get("menuIcon"));
 		final collected = postMetaFields(owner, className, pluginSlug);
 		final fieldNames = [for (meta in collected) meta.value.field];
@@ -6169,6 +6210,7 @@ final class WordPress {
 				supports: supports,
 				hierarchical: hierarchical,
 				hasArchive: hasArchive,
+				hiddenFromVisitors: hiddenFromVisitors,
 				menuIcon: menuIcon,
 				meta: meta,
 				location: sourceLocation(position)
@@ -6176,6 +6218,37 @@ final class WordPress {
 			position: typeExpr.pos
 		});
 		return macro wordpresshx.WordPress.PostTypeRegistration.collected;
+	}
+
+	/**
+		Refuses the options that show the posts of a type with
+		`hiddenFromVisitors`. A comment is one: WordPress's feed of comments
+		and its Latest Comments block show those on a post of any type.
+	**/
+	static function refuseShownOptions(values:Map<String, Expr>):Void {
+		final archive = values.get("hasArchive");
+		if (archive != null && postTypeFlag(archive, "hasArchive")) {
+			PluginErrors.HiddenPostTypeShown.fail("`PostTypes.of` sets `hasArchive` and `hiddenFromVisitors`, but an archive is a page that lists the posts to visitors",
+				"hasArchive",
+				archive.pos);
+		}
+		final supports = values.get("supports");
+		if (supports != null) {
+			final features = postTypeSupports(supports);
+			switch supports.expr {
+				case EArrayDecl(entries):
+					for (index => feature in features) {
+						if (feature == SupportsComments || feature == SupportsTrackbacks) {
+							final written = PluginError.quote(ExprTools.toString(entries[index]));
+							PluginErrors.HiddenPostTypeShown.fail("`PostTypes.of` `supports` lists `"
+								+ written
+								+ "`, but the post type is `hiddenFromVisitors`, and the site shows the comments on any published post",
+								written, entries[index].pos);
+						}
+					}
+				case _:
+			}
+		}
 	}
 
 	/**
@@ -6331,7 +6404,7 @@ final class WordPress {
 		return value;
 	}
 
-	/** A post type's `hierarchical` or `hasArchive`: the literal `true` or `false`; false when it is left out. */
+	/** A post type's `hierarchical`, `hasArchive` or `hiddenFromVisitors`: the literal `true` or `false`; false when it is left out. */
 	static function postTypeFlag(expression:Null<Expr>, option:String, call:String = "PostTypes.of"):Bool {
 		if (expression == null) {
 			return false;
@@ -7316,6 +7389,14 @@ final class WordPress {
 		final reference = declared == null ? upperFirst(name) : simpleName(declared.className);
 		final rest = call.field == "restSaved";
 		final after = call.field == "afterSave";
+		if (rest && declared != null && declared.hiddenFromVisitors) {
+			PluginErrors.HiddenPostTypeRestSave.fail("`"
+				+ label
+				+ "` names the post type `"
+				+ name
+				+ "`, which is `hiddenFromVisitors` and so not in the REST API: no REST request saves its posts",
+				reference, expression.pos);
+		}
 		return {name: after ? PluginPlanRules.AFTER_SAVE_HOOK : (rest ? PluginPlanRules.REST_SAVED_HOOK_PREFIX : PluginPlanRules.SAVED_HOOK_PREFIX) + name,
 			isFilter: false,
 			arguments: [
