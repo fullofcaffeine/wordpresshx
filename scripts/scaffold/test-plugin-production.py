@@ -1414,6 +1414,29 @@ def build_doc_comments(runtime: Runtime, parent: Path) -> None:
         assert "/**" not in (root / name).read_text().split("\nnamespace ")[1], f"{name} has a doc comment of a library"
 
 
+def build_large_plugin(runtime: Runtime, parent: Path) -> None:
+    """An author's plugin builds when its private PHP is larger than the 160 KiB that our own test plugins stay below."""
+    runtime.scaffold(["new", "plugin", "typed-large", "--project", str(parent)])
+    project = parent / "typed-large"
+    site = project / "src/typed/large/Site.hx"
+    source = site.read_text()
+    text = "0123456789abcdef" * 10_240
+    hooked = source.replace(
+        "WordPress.plugin();",
+        "WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, label)]});\n\n"
+        f'\tstatic final TEXT = "{text}";\n\n'
+        "\tpublic static function label(title:String):String {\n"
+        "\t\treturn title + TEXT.length;\n\t}",
+    )
+    assert hooked != source
+    site.write_text(hooked)
+    runtime.command(project, "build")
+    private = project / "build/wordpress/typed-large/private/wordpresshx"
+    (site_php,) = private.glob("runtime/wphx_internal/*/typed/large/Site.php")
+    assert text in site_php.read_text()
+    assert sum(path.stat().st_size for path in private.rglob("*.php")) > 163_840
+
+
 # A markup filter for the plugin echo-press, whose slug starts with a PHP keyword.
 RESERVED_SLUG_BADGE = """package echo.press.markup;
 
@@ -1549,6 +1572,7 @@ def exercise_private_runtime(
 ) -> dict[str, object]:
     build_init_only(runtime, third_parent)
     build_doc_comments(runtime, third_parent)
+    build_large_plugin(runtime, third_parent)
     # A plugin's markup package and a theme's templates compile with server HXX from the browser SDK.
     reserved_parent = third_parent / "reserved"
     reserved_parent.mkdir()

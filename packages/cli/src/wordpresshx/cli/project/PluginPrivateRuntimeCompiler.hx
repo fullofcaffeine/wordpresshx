@@ -69,7 +69,6 @@ class PluginPrivateRuntimeCompiler {
 	static inline final POSTS_PATH = "wordpresshx/privateentry/FormPosts.hx";
 	static inline final POLYFILL_SHA256 = "80f6c2172d93b501328e2c4fa131b81a186ff850e6a437e9068f9e842a6b3237";
 	static inline final POLYFILL_CONSTANT = "WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256";
-	static inline final PRIVATE_REVIEW_MAX_BYTES = 163840;
 
 	/** The line at the end of a stock class file that gives the class's name in Haxe, which can differ from the file's. */
 	static final HAXE_NAME = ~/^[A-Za-z0-9_]+::registerClass\([A-Za-z0-9_]+::class, '([^']+)'\);$/m;
@@ -486,9 +485,6 @@ class PluginPrivateRuntimeCompiler {
 			privatePhpBytes += file.bytes.length;
 		}
 		final privatePhpFileCount = runtimeFiles.length + 1;
-		if (privatePhpBytes > PRIVATE_REVIEW_MAX_BYTES) {
-			invalid("private PHP closure exceeds the ADR-018 160 KiB review threshold: " + privatePhpBytes + " bytes");
-		}
 		final manifestSource = manifest(plan, callbackFiles, identity, privateClasses, front.sha256, polyfillRelative, polyfillSha256, packaged, classmapFile,
 			classmap, privatePhpFileCount, privatePhpBytes);
 		final files = runtimeFiles.concat([
