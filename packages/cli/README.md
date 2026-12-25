@@ -2000,14 +2000,13 @@ own names; the error message fills it in.
 | <a id="wphx7241"></a>`WPHX7241` | `Capability.custom` names a role or a user level, not a capability. | Write `{capability}`. |
 | <a id="wphx7242"></a>`WPHX7242` | `Capability.custom` names a capability that is one letter or swap away from one of WordPress's own. | If you mean WordPress's, write `{capability}`; if it is a capability of your own, give it a more distinct name, such as `{example}`. |
 | <a id="wphx7243"></a>`WPHX7243` | Two routes with the same method differ only in the patterns of their path values, so the REST client would have one name for both. | Rename a value of `{path}` and its handler parameter in one of the two routes. |
-| <a id="wphx7260"></a>`WPHX7260` | The fourth argument of a route call is not `Ability` with an object literal. | Write the ability in the route call, such as `{example}`. |
-| <a id="wphx7261"></a>`WPHX7261` | A route's ability has no `label` or no `description`, by which people and agents choose it. | Add `{example}`. |
-| <a id="wphx7262"></a>`WPHX7262` | The `label` or `description` of a route's ability is empty, has a space at one end, a control character, or a `printf` placeholder such as `%s` or the `% d` of `100% done`. | Write `{option}` as one line of text, without a space at either end and without a `%` before a letter. |
-| <a id="wphx7263"></a>`WPHX7263` | The `name` of a route's ability is not lowercase words joined by hyphens. | Rename it to `{name}`, or remove `name`, which gives that name. |
+| <a id="wphx7261"></a>`WPHX7261` | A route's ability has no `name`, `label` or `description`, by which people and agents find and choose it. | Add `{option}`: {what}. |
+| <a id="wphx7262"></a>`WPHX7262` | The `label` or `description` of a route's ability is empty, has a space at one end, a control character, or a `printf` placeholder such as `%s` or the `% d` of `100% done`. | Write `{option}` as one line of text without a space at either end, and a percent sign as a word, such as `100 percent done`. |
+| <a id="wphx7263"></a>`WPHX7263` | The `name` of a route's ability is not lowercase words joined by hyphens. | Rename it to `{name}`; the plugin's slug is added in front. |
 | <a id="wphx7264"></a>`WPHX7264` | The abilities of two routes have one name, and WordPress registers only the first. | Give one of the two abilities another `name`. |
-| <a id="wphx7265"></a>`WPHX7265` | The ability of a `Public` route sets `showInRest` or `mcp`, which would let agents call it without a permission check. | Give the route a permission, such as `UserCan(Read)`, or remove `{option}`. |
+| <a id="wphx7265"></a>`WPHX7265` | The ability of a `Public` route sets `showInRest` or `showInMcp`, which would let agents call it without a permission check. | Remove `{option}`, or give the route a permission such as `UserCan(Read)`, which also closes the route to visitors. |
 | <a id="wphx7266"></a>`WPHX7266` | The ability of a `GET` route sets `destructive`, but WordPress treats it as one that only reads. | Remove `destructive`, or declare the route with a write call such as `Rest.delete`. |
-| <a id="wphx7267"></a>`WPHX7267` | `showInRest`, `mcp`, `destructive` or `idempotent` of a route's ability is not the literal `true` or `false`. | Write `{option}: true` or `{option}: false`. |
+| <a id="wphx7267"></a>`WPHX7267` | `showInRest`, `showInMcp`, `destructive` or `idempotent` of a route's ability is not the literal `true` or `false`. | Write `{option}: true` or `{option}: false`. |
 | <a id="wphx7301"></a>`WPHX7301` | A settings class is listed twice in `settings`. | Remove this `{entry}` entry. |
 | <a id="wphx7302"></a>`WPHX7302` | A settings class after the first is named only `Settings`, so its page slug adds nothing to the plugin slug. | Rename `{class}` after what its page holds, such as `AdvancedSettings` for the page slug `{slug}`. |
 | <a id="wphx7303"></a>`WPHX7303` | A settings class's name gives a page slug with a character other than a lowercase letter, a digit or a hyphen. | Rename `{class}` to `{name}`. |
@@ -2770,7 +2769,8 @@ Limits:
 A plugin lists its REST routes in `WordPress.plugin({routes: [...]})`. Each
 entry is one `Rest.get`, `Rest.post`, `Rest.put`, `Rest.patch` or
 `Rest.delete` call: the path, who may call the route, and a named public
-static method that serves it.
+static method that serves it. A route can also be an action that AI agents and other
+plugins find and call: see [abilities](#routes-that-agents-can-call-abilities).
 
 ```haxe
 WordPress.plugin({
@@ -3445,63 +3445,104 @@ it in WordPress 7.0, as a visitor and as a logged-in administrator.
 WordPress 6.9 and later keep a list of abilities: named actions with a
 description, an input and an output, which other plugins, tools and AI agents
 find and run ([Abilities API](https://developer.wordpress.org/apis/abilities-api/)).
-A route becomes one with a fourth argument:
+A route becomes one with an `ability` in its options, the last argument:
 
 ```haxe
-Rest.get("/recipes/{id}", UserCan(EditPosts), Recipes.find, Ability({
+Rest.get("/recipes/{id}", UserCan(EditPosts), Recipes.find, {ability: {
+    name: "find-recipe",
     label: "Find a recipe",
-    description: "Returns the title and the cooking time of one recipe.",
+    description: "Returns the title and the cooking time of the recipe with this id. The id is the number that the recipe list gives.",
     showInRest: true
-}))
+}})
 ```
 
-The generated plugin calls `wp_register_ability()` with what the route
-already says:
+The generated plugin calls `wp_register_ability()` with this and with what
+the route already says:
 
 | WordPress asks for | Comes from |
 | --- | --- |
-| name | the plugin's slug, and the route's method and path: `recipe-cards/get-recipes-id`. `name: "find-recipe"` replaces the part after `/` |
+| name | the plugin's slug, `/` and `name`: `recipe-cards/find-recipe`. Write a verb and a noun; callers depend on the name, so do not change it later |
 | input | one object with the path values, the query values and the body fields, with their types, defaults and fixed values |
 | output | the record or the list that the handler returns |
 | permission | the route's own check |
 | category | one for the plugin, with its name and description |
-| `readonly` | true for a `GET` route, and not set for a write |
+| `readonly` | true for a `GET` route, and not set for a write. It is your promise, made by choosing `Rest.get`: the compiler does not check what the handler does |
 
-A caller chooses by the label and the description, so write what the ability
-does and when to use it. Both are literals, and the plugin
-translates them, as it does a page title.
+A caller chooses by the label and the description. The input's schema has
+names and types but no explanations, so the description must also say what
+the inputs mean. Both texts are literals, and the plugin translates them, as
+it does a page title.
 
-**Who can call it.** Without `showInRest` and `mcp`, only PHP code on the
-site: `wp_get_ability( 'recipe-cards/get-recipes-id' )->execute( array( 'id' => 7 ) )`.
+**Who can call it.** Without `showInRest` and `showInMcp`, only PHP code on
+the site: `wp_get_ability( 'recipe-cards/find-recipe' )->execute( array( 'id' => 7 ) )`.
 
 - `showInRest: true` lists it at `/wp-json/wp-abilities/v1/abilities`, for
   any logged-in user to read, and runs it at `.../<name>/run`.
-- `mcp: true` marks it for the server of WordPress's MCP Adapter plugin, which
-  offers abilities to AI agents. Any logged-in user of that server can read
-  the ability's label and description. This was tried once by hand, with
-  version 0.7.4 of that plugin and a script as the client; no test repeats it,
-  and no real agent has been tried.
+- `showInMcp: true` marks it for the server of WordPress's
+  [MCP Adapter plugin](https://github.com/WordPress/mcp-adapter), which offers
+  abilities to AI agents; without that plugin on the site it does nothing. Any
+  logged-in user of that server can read the ability's label and description.
+  This was tried once by hand, with version 0.7.4 of that plugin and a script
+  as the client; no test repeats it, and no real agent has been tried.
 
 A `Public` route may be an ability, but neither option compiles on it
-([`WPHX7265`](#wphx7265)): give the route a permission, such as
-`UserCan(Read)`.
+([`WPHX7265`](#wphx7265)), so that agents cannot call it without a permission
+check. A permission such as `UserCan(Read)` allows the option, and also closes
+the route to visitors.
+
+**A call over REST** puts the input in `input`. In these examples, `curl` asks
+for the user's [application password](https://make.wordpress.org/core/2020/11/05/application-passwords-integration-guide/).
+An ability that reads takes `GET` and the query string:
+
+```bash
+curl -g --user editor \
+  "https://example.com/wp-json/wp-abilities/v1/abilities/recipe-cards/find-recipe/run?input[id]=7"
+```
+
+One that writes takes `POST` and a JSON body, here for a
+`Rest.patch("/recipes/{id}", ...)` with the name `change-recipe`. The path
+value and the body fields are in the same object:
+
+```bash
+curl --user editor -H "Content-Type: application/json" \
+  -d '{"input": {"id": 7, "vegetarian": true}}' \
+  "https://example.com/wp-json/wp-abilities/v1/abilities/recipe-cards/change-recipe/run"
+```
+
+Both answer with what the handler returns, as the route does.
 
 **A write** says nothing about its effect unless you do: `destructive: true`
 for one that changes or deletes what is there, `idempotent: true` for one
-that a second call with the same input does not change further. WordPress runs
-an ability over REST with `GET` when it only reads, with `DELETE` when it is
-both destructive and idempotent, and else with `POST`.
+that a second call with the same input does not change further. Without them,
+WordPress reports both as `null`, which means unknown. The MCP standard tells
+an agent to assume the worst then: that the call may destroy something, and
+that a second call may have another effect. An ability that is both
+destructive and idempotent takes `DELETE` over REST, with its input in the
+query string, and every other write takes `POST`.
 
 **What a call does.** WordPress checks the input against the schema, then the
 permission. Then the ability calls the route's own generated method, so the
 handler gets the same checked values, and an error keeps its code, such as
 `wordpresshx_not_found` for a null record. WordPress answers a wrong input
 with `ability_invalid_input`, and a user without the permission with
-`ability_invalid_permissions`. Two things differ from the route: an `Int` or a
-`Bool` of a body may be sent as text (`"5"`), since WordPress converts an
-ability's input as it converts a query string; and the schema does not hold a
-path value's pattern, so a value that the path would not match is refused
-only when the ability runs, with `rest_invalid_param`.
+`ability_invalid_permissions`. An ability differs from its route in these
+ways:
+
+- **Numbers and yes/no values of a body.** The route takes only the JSON type.
+  WordPress converts an ability's input as it converts a query string, so an
+  `Int` may also be `"5"`, `" 5"`, `"1e3"` or `5.0`, and a `Bool` may be `1` or
+  `"true"`. A list must be a list in both: text such as `"shop, food"` is
+  refused with `rest_invalid_param`.
+- **Unknown names.** The route ignores a query value that it does not
+  declare; the ability refuses it.
+- **Path values.** The schema does not hold a path value's pattern, so a value
+  that the path would not match is refused only when the ability runs, with
+  `rest_invalid_param`. The ability always calls its own route, also for a
+  value that an earlier route with a stricter pattern would have taken.
+- **A handler that throws.** WordPress catches the exception, writes nothing
+  to the log, and gives the exception's message to the caller, with the code
+  `ability_callback_exception`. For the route, the exception stays uncaught.
+  So do not put secrets in the message of an exception.
 
 WordPress before 6.9 has no abilities. It never fires the two actions on
 which the plugin registers them; a generated plugin asks for WordPress 7.0

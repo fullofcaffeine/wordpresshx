@@ -290,7 +290,7 @@ typedef PluginRoute = {
 	what the route does not say.
 **/
 typedef PluginAbility = {
-	/** The name after the plugin's slug and `/`: lowercase words joined by hyphens, such as `get-todos-id`. */
+	/** The name after the plugin's slug and `/`: lowercase words joined by hyphens, such as `find-todo`. */
 	final name:String;
 
 	/** The label and the description, by which a person or an agent chooses the ability; the generated plugin translates both. */
@@ -302,7 +302,7 @@ typedef PluginAbility = {
 	final showInRest:Bool;
 
 	/** Whether the MCP adapter's default server offers the ability to agents. */
-	final mcp:Bool;
+	final showInMcp:Bool;
 
 	/** What the author said about a write; null when the author said nothing. */
 	final destructive:Null<Bool>;

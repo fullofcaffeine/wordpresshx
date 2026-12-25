@@ -6,11 +6,13 @@ import wordpresshx.WordPress;
 final class AbilityNameInvalid {
 	public static final definition = WordPress.plugin({
 		routes: [
-			Rest.get("/todos/{id}", UserCan(Read), NegativeTodos.show, Ability({
-				label: "Find a todo",
-				description: "Returns one todo.",
-				name: "hook-tracer/find"
-			}))
+			Rest.get("/todos/{id}", UserCan(Read), NegativeTodos.show, {
+				ability: {
+					name: "hook-tracer/find",
+					label: "Find a todo",
+					description: "Returns the todo with this id."
+				}
+			})
 		]
 	});
 }

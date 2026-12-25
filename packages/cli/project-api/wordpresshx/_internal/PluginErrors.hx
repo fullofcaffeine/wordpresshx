@@ -514,33 +514,30 @@ final class PluginErrors {
 		"Two routes with the same method differ only in the patterns of their path values, so the REST client would have one name for both",
 		"Rename a value of `{path}` and its handler parameter in one of the two routes");
 
-	// WPHX7260-7269: the ability of a route.
-	public static final AbilityNotInPlace = entry1("WPHX7260", "The fourth argument of a route call is not `Ability` with an object literal",
-		"Write the ability in the route call, such as `{example}`");
-
-	public static final AbilityTextMissing = entry1("WPHX7261", "A route's ability has no `label` or no `description`, by which people and agents choose it",
-		"Add `{example}`");
+	// WPHX7261-7269: the ability of a route.
+	public static final AbilityTextMissing = entry2("WPHX7261",
+		"A route's ability has no `name`, `label` or `description`, by which people and agents find and choose it", "Add `{option}`: {what}");
 
 	public static final AbilityTextInvalid = entry1("WPHX7262",
 		"The `label` or `description` of a route's ability is empty, has a space at one end, a control character, or a `printf` placeholder such as `%s` or the `% d` of `100% done`",
-		"Write `{option}` as one line of text, without a space at either end and without a `%` before a letter");
+		"Write `{option}` as one line of text without a space at either end, and a percent sign as a word, such as `100 percent done`");
 
 	public static final AbilityNameInvalid = entry1("WPHX7263", "The `name` of a route's ability is not lowercase words joined by hyphens",
-		"Rename it to `{name}`, or remove `name`, which gives that name");
+		"Rename it to `{name}`; the plugin's slug is added in front");
 
 	public static final AbilityNameTwice = entry0("WPHX7264", "The abilities of two routes have one name, and WordPress registers only the first",
 		"Give one of the two abilities another `name`");
 
 	public static final PublicAbilityShown = entry1("WPHX7265",
-		"The ability of a `Public` route sets `showInRest` or `mcp`, which would let agents call it without a permission check",
-		"Give the route a permission, such as `UserCan(Read)`, or remove `{option}`");
+		"The ability of a `Public` route sets `showInRest` or `showInMcp`, which would let agents call it without a permission check",
+		"Remove `{option}`, or give the route a permission such as `UserCan(Read)`, which also closes the route to visitors");
 
 	public static final ReadAbilityDestructive = entry0("WPHX7266",
 		"The ability of a `GET` route sets `destructive`, but WordPress treats it as one that only reads",
 		"Remove `destructive`, or declare the route with a write call such as `Rest.delete`");
 
 	public static final AbilityFlagNotLiteral = entry1("WPHX7267",
-		"`showInRest`, `mcp`, `destructive` or `idempotent` of a route's ability is not the literal `true` or `false`",
+		"`showInRest`, `showInMcp`, `destructive` or `idempotent` of a route's ability is not the literal `true` or `false`",
 		"Write `{option}: true` or `{option}: false`");
 
 	// WPHX73nn: settings pages.

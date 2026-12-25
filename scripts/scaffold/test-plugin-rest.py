@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Prove a Haxe-only plugin's typed REST routes, declared hooks, and plugin ZIP in real WordPress 7.0.
 
-The test scaffolds a plugin project, declares ten GET routes and four write
+The test scaffolds a plugin project, declares eleven GET routes and five write
 routes (POST, PUT, PATCH, DELETE, whose handlers take typed JSON bodies) in
-Haxe, three of them with typed query values, and declares a custom filter and a custom action with
+Haxe, four of them with typed query values, and declares a custom filter and a custom action with
 Hook.declareFilter and Hook.declareAction, with one callback each. The callbacks fire four more
 hooks of the plugin with apply and fire. It builds the project with wphx
 and checks the generated registration and adapter PHP against hand-written
@@ -16,10 +16,10 @@ project macro and checks that wphx refuses each tampered route and hook
 contract, and a renamed callback parameter that only the private compile can
 catch.
 
-Seven routes are WordPress abilities too. Another plugin's PHP calls each one
+Nine routes are WordPress abilities too. Another plugin's PHP calls each one
 with wp_get_ability()->execute() as an administrator, an author, a subscriber
 and a visitor, and three of them run over /wp-abilities/v1, where the other
-four are not found.
+six are not found.
 
 Finally it installs the ZIP in the locked WordPress 7.0 image the way the
 Plugins > Add New Plugin > Upload screen does, once with PclZip and once with
@@ -99,9 +99,9 @@ SITE_SOURCE = """package typed.rest;
 import wordpresshx.WordPress;
 
 /**
-\tTen GET routes in the default REST namespace, typed-rest/v1; /todos/{id}
-\tand /items share one handler. Four write routes share their paths with GET
-\troutes. /search, PATCH and DELETE read typed query values. Seven routes are
+\tEleven GET routes in the default REST namespace, typed-rest/v1; /todos/{id}
+\tand /items share one handler. Four of the five write routes share their paths with
+\tGET routes. /search, /repeat, PATCH and DELETE read typed query values. Nine routes are
 \tabilities too, three of them for callers outside PHP. Two hooks the
 \tplugin declares for other code to fire.
 **/
@@ -112,48 +112,64 @@ final class Site {
 \t\t\tHook.action(Todos.todoSaved, Todos.countSave)
 \t\t],
 \t\troutes: [
-\t\t\tRest.get("/todos/{id}", UserCan(EditPosts), Todos.show, Ability({
+\t\t\tRest.get("/todos/{id}", UserCan(EditPosts), Todos.show, {ability: {
+\t\t\t\tname: "find-todo",
 \t\t\t\tlabel: "Find a todo",
 \t\t\t\tdescription: "Returns the title of one todo, and whether it is done.",
 \t\t\t\tshowInRest: true,
-\t\t\t\tmcp: true
-\t\t\t})),
+\t\t\t\tshowInMcp: true
+\t\t\t}}),
 \t\t\tRest.get("/items/{id:[^/]+}", Public, Todos.show),
-\t\t\tRest.get("/greetings/{name:[a-z-]+}", Public, Todos.greet, Ability({
+\t\t\tRest.get("/greetings/{name:[a-z-]+}", Public, Todos.greet, {ability: {
+\t\t\t\tname: "greet-person",
 \t\t\t\tlabel: "Greet a person",
 \t\t\t\tdescription: "Greets a person by name."
-\t\t\t})),
-\t\t\tRest.get("/lookup/{id}", Public, Todos.lookup, Ability({
+\t\t\t}}),
+\t\t\tRest.get("/lookup/{id}", Public, Todos.lookup, {ability: {
+\t\t\t\tname: "look-up-todo",
 \t\t\t\tlabel: "Look up a todo",
 \t\t\t\tdescription: "Returns one of the todos 1 to 10."
-\t\t\t})),
-\t\t\tRest.get("/todos", Public, Todos.all, Ability({
+\t\t\t}}),
+\t\t\tRest.get("/todos", Public, Todos.all, {ability: {
+\t\t\t\tname: "list-todos",
 \t\t\t\tlabel: "List the todos",
 \t\t\t\tdescription: "Returns every todo."
-\t\t\t})),
+\t\t\t}}),
 \t\t\tRest.get("/none", Public, Todos.none),
 \t\t\tRest.get("/scored", Public, Todos.scored),
 \t\t\tRest.get("/swatches", Public, Todos.swatches),
 \t\t\tRest.get("/faded", Public, Todos.faded),
-\t\t\tRest.post("/todos", UserCan(EditPosts), Todos.create, Ability({
+\t\t\tRest.post("/todos", UserCan(EditPosts), Todos.create, {ability: {
 \t\t\t\tname: "add-todo",
 \t\t\t\tlabel: "Add a todo",
 \t\t\t\tdescription: "Saves a new todo with its tags.",
 \t\t\t\tshowInRest: true
-\t\t\t})),
+\t\t\t}}),
 \t\t\tRest.put("/todos/{id}", UserCan(EditPosts), Todos.replace),
-\t\t\tRest.patch("/todos/{id}", UserCan(EditPosts), Todos.update, Ability({
+\t\t\tRest.patch("/todos/{id}", UserCan(EditPosts), Todos.update, {ability: {
+\t\t\t\tname: "change-todo",
 \t\t\t\tlabel: "Change a todo",
 \t\t\t\tdescription: "Changes the title of a todo, or whether it is done.",
 \t\t\t\tshowInRest: true,
 \t\t\t\tdestructive: true,
 \t\t\t\tidempotent: true
-\t\t\t})),
+\t\t\t}}),
 \t\t\tRest.delete("/todos/{id}", UserCan(EditPosts), Todos.remove),
-\t\t\tRest.get("/search", Public, Todos.search, Ability({
+\t\t\tRest.get("/search", Public, Todos.search, {ability: {
+\t\t\t\tname: "search-todos",
 \t\t\t\tlabel: "Search the todos",
 \t\t\t\tdescription: "Finds todos by their text."
-\t\t\t}))
+\t\t\t}}),
+\t\t\tRest.get("/repeat", Public, Todos.repeat, {ability: {
+\t\t\t\tname: "repeat-greeting",
+\t\t\t\tlabel: "Repeat a greeting",
+\t\t\t\tdescription: "Greets a person, or nobody, as many times as asked, and twice by default."
+\t\t\t}}),
+\t\t\tRest.post("/boards", UserCan(EditPosts), Todos.board, {ability: {
+\t\t\t\tname: "add-board",
+\t\t\t\tlabel: "Add a board",
+\t\t\t\tdescription: "Saves a board with its columns and the cards of each column."
+\t\t\t}})
 \t\t]
 \t});
 }
@@ -241,6 +257,24 @@ typedef Found = {
 \tfinal sort:String;
 }
 
+/** Query values that may all be left out. */
+typedef Repeat = {
+\t@:default(2) final times:Int;
+\tfinal ?name:String;
+}
+
+typedef Column = {
+\tfinal name:String;
+\tfinal cards:Array<String>;
+}
+
+/** A body with a list inside the records of a list, an optional list and an Int. */
+typedef NewBoard = {
+\tfinal columns:Array<Column>;
+\tfinal ?labels:Array<String>;
+\tfinal limit:Int;
+}
+
 /** What a write handler read from the body. */
 typedef Saved = {
 \tfinal id:Int;
@@ -288,8 +322,11 @@ final class Todos {
 \t\treturn {message: "Hello, " + name + "!", length: name.length};
 \t}
 
-\t/** Todos 1 to 10 exist; for any other id the route answers 404. */
+\t/** Todos 1 to 10 exist; for any other id the route answers 404, and 99 breaks the handler. */
 \tpublic static function lookup(id:Int):Null<Todo> {
+\t\tif (id == 99) {
+\t\t\tthrow "the storage of todos is broken";
+\t\t}
 \t\treturn id >= 1 && id <= 10 ? show(id) : null;
 \t}
 
@@ -346,6 +383,15 @@ final class Todos {
 
 \tpublic static function remove(id:Int, query:RemoveOptions):Todo {
 \t\treturn {id: id, title: (query.force ? "Deleted " : "Trashed ") + id, done: true};
+\t}
+
+\tpublic static function repeat(query:Repeat):Greeting {
+\t\treturn {message: query.name == null ? "Hello!" : "Hello, " + query.name + "!", length: query.times};
+\t}
+
+\tpublic static function board(body:NewBoard):Greeting {
+\t\tfinal columns = [for (column in body.columns) column.name + ": " + column.cards.join(" + ")].join("; ");
+\t\treturn {message: columns + (body.labels == null ? "" : " (" + body.labels.join(" + ") + ")"), length: body.limit};
 \t}
 
 \tpublic static function search(query:TodoSearch):Found {
@@ -580,6 +626,27 @@ EXPECTED_REGISTER_LINES = [
     "\t\t\t\t),",
     "\t\t\t),",
     "\t\t) );",
+    "\t\t\\register_rest_route( 'typed-rest/v1', '/repeat', array(",
+    "\t\t\t'methods'             => \\WP_REST_Server::READABLE,",
+    "\t\t\t'callback'            => array( self::class, 'repeat' ),",
+    "\t\t\t'permission_callback' => '__return_true',",
+    "\t\t\t'args'                => array(",
+    "\t\t\t\t'times' => array(",
+    "\t\t\t\t\t'type'    => 'integer',",
+    "\t\t\t\t\t'minimum' => -2147483648,",
+    "\t\t\t\t\t'maximum' => 2147483647,",
+    "\t\t\t\t\t'default' => 2,",
+    "\t\t\t\t),",
+    "\t\t\t\t'name'  => array(",
+    "\t\t\t\t\t'type' => 'string',",
+    "\t\t\t\t),",
+    "\t\t\t),",
+    "\t\t) );",
+    "\t\t\\register_rest_route( 'typed-rest/v1', '/boards', array(",
+    "\t\t\t'methods'             => \\WP_REST_Server::CREATABLE,",
+    "\t\t\t'callback'            => array( self::class, 'board' ),",
+    "\t\t\t'permission_callback' => array( self::class, 'can_edit_posts' ),",
+    "\t\t) );",
 ]
 
 # Hand-written adapter lines: a native WP_REST_Request parameter, an exact type
@@ -703,14 +770,14 @@ ROUTE_TAMPERING = (
         "plugin route handler query record has no fields",
     ),
     # An ability of a public route may not be shown, a name is unique and well formed, and a GET route only reads.
-    ('"mcp":false,"name":"get-lookup-id"', '"mcp":true,"name":"get-lookup-id"', "plugin route ability get-lookup-id of a public route is shown in REST or MCP"),
-    ('"name":"get-lookup-id"', '"name":"get-search"', "plugin route ability name get-search is used twice"),
-    ('"name":"get-lookup-id"', '"name":"Get/lookup"', "plugin route ability name is not lowercase words joined by hyphens"),
+    ('"name":"look-up-todo","showInMcp":false', '"name":"look-up-todo","showInMcp":true', "plugin route ability look-up-todo of a public route is shown in REST or MCP"),
+    ('"name":"look-up-todo"', '"name":"search-todos"', "plugin route ability name search-todos is used twice"),
+    ('"name":"look-up-todo"', '"name":"Get/lookup"', "plugin route ability name is not lowercase words joined by hyphens"),
     ('"label":"Look up a todo"', '"label":""', "plugin route ability label or description is empty"),
     (
         '"destructive":null,"idempotent":null,"label":"Look up a todo"',
         '"destructive":true,"idempotent":null,"label":"Look up a todo"',
-        "plugin route ability get-lookup-id of a GET route is destructive",
+        "plugin route ability look-up-todo of a GET route is destructive",
     ),
     (
         '"namespace":"typed-rest/v1"',
@@ -1062,6 +1129,12 @@ EXPECTED_ROUTES = {
         "/typed-rest/v1/swatches": route_entry("swatches", "__return_true", []),
         "/typed-rest/v1/faded": route_entry("faded", "__return_true", []),
         "/typed-rest/v1/search": route_entry("search", "__return_true", SEARCH_ARGUMENTS),
+        "/typed-rest/v1/repeat": route_entry(
+            "repeat",
+            "__return_true",
+            {"times": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647, "default": 2}, "name": {"type": "string"}},
+        ),
+        "/typed-rest/v1/boards": route_entry("board", [BRIDGE, "can_edit_posts"], [], "POST"),
     },
     "wordpressVersion": "7.0",
 }
@@ -1203,11 +1276,11 @@ EXPECTED_ABILITY_PHP = (
 			'label'       => \__( 'Typed Rest', 'typed-rest' ),
 """,
     r"""
-		\wp_register_ability( 'typed-rest/get-todos-id', array(
+		\wp_register_ability( 'typed-rest/find-todo', array(
 			'label'               => \__( 'Find a todo', 'typed-rest' ),
 			'description'         => \__( 'Returns the title of one todo, and whether it is done.', 'typed-rest' ),
 			'category'            => 'typed-rest',
-			'input_schema'        => self::ability_input_get_todos_id(),
+			'input_schema'        => self::ability_input_find_todo(),
 			'output_schema'       => array(
 				'type'                 => 'object',
 				'properties'           => array(
@@ -1230,7 +1303,7 @@ EXPECTED_ABILITY_PHP = (
 				),
 				'additionalProperties' => false,
 			),
-			'execute_callback'    => array( self::class, 'run_ability_get_todos_id' ),
+			'execute_callback'    => array( self::class, 'run_ability_find_todo' ),
 			'permission_callback' => array( self::class, 'ability_can_edit_posts' ),
 			'meta'                => array(
 				'show_in_rest' => true,
@@ -1268,7 +1341,7 @@ EXPECTED_ABILITY_PHP = (
 				),
 """,
     r"""
-	private static function ability_input_get_search(): array {
+	private static function ability_input_search_todos(): array {
 		return array(
 			'type'                 => 'object',
 			'properties'           => array(
@@ -1312,8 +1385,8 @@ EXPECTED_ABILITY_PHP = (
 	}
 """,
     r"""
-	public static function run_ability_patch_todos_id($input) {
-		$input = (array) \rest_sanitize_value_from_schema( $input, self::ability_input_patch_todos_id(), 'input' );
+	public static function run_ability_change_todo($input) {
+		$input = (array) \rest_sanitize_value_from_schema( $input, self::ability_input_change_todo(), 'input' );
 		if ( 1 !== \preg_match( '@^(?:\\d+)$@iD', (string) $input['id'] ) ) {
 			return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): id', array(
 				'status' => 400,
@@ -1335,9 +1408,46 @@ EXPECTED_ABILITY_PHP = (
 		return $answer instanceof \WP_Error ? $answer : $answer->get_data();
 	}
 """,
+    # Nothing is required, so a call without input gets an empty one.
+    r"""
+			'additionalProperties' => false,
+			'default'              => array(),
+		);
+	}
+""",
+    # A list is checked before WordPress converts the input, which would split text into items.
+    r"""
+	public static function run_ability_add_board($input) {
+		$sent = (array) $input;
+		$sent_1 = $sent['columns'] ?? null;
+		if ( ! \is_array( $sent_1 ) || \array_values( $sent_1 ) !== $sent_1 ) {
+			return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): columns', array(
+				'status' => 400,
+			) );
+		}
+		foreach ( $sent_1 as $item_1 ) {
+			$sent_2 = (array) $item_1;
+			$sent_3 = $sent_2['cards'] ?? null;
+			if ( ! \is_array( $sent_3 ) || \array_values( $sent_3 ) !== $sent_3 ) {
+				return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): columns', array(
+					'status' => 400,
+				) );
+			}
+		}
+		$given = $sent['labels'] ?? null;
+		if ( null !== $given ) {
+			$sent_1 = $given;
+			if ( ! \is_array( $sent_1 ) || \array_values( $sent_1 ) !== $sent_1 ) {
+				return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): labels', array(
+					'status' => 400,
+				) );
+			}
+		}
+		$input = (array) \rest_sanitize_value_from_schema( $input, self::ability_input_add_board(), 'input' );
+""",
     # A route that takes nothing: WordPress calls its ability without an argument.
     r"""
-	public static function run_ability_get_todos() {
+	public static function run_ability_list_todos() {
 		$request = new \WP_REST_Request( 'GET' );
 		$answer = self::all( $request );
 		return $answer instanceof \WP_Error ? $answer : $answer->get_data();
@@ -1381,16 +1491,20 @@ def check_generated(plugin: Path) -> None:
         "update(WP_REST_Request):WP_REST_Response|WP_Error",
         "remove(WP_REST_Request):WP_REST_Response|WP_Error",
         "search(WP_REST_Request):WP_REST_Response|WP_Error",
+        "repeat(WP_REST_Request):WP_REST_Response|WP_Error",
+        "board(WP_REST_Request):WP_REST_Response|WP_Error",
         "can_edit_posts(WP_REST_Request):bool",
         "register_ability_category():void",
         "register_abilities():void",
-        "run_ability_get_todos_id(mixed):mixed",
-        "run_ability_get_greetings_name(mixed):mixed",
-        "run_ability_get_lookup_id(mixed):mixed",
-        "run_ability_get_todos():mixed",
+        "run_ability_find_todo(mixed):mixed",
+        "run_ability_greet_person(mixed):mixed",
+        "run_ability_look_up_todo(mixed):mixed",
+        "run_ability_list_todos():mixed",
         "run_ability_add_todo(mixed):mixed",
-        "run_ability_patch_todos_id(mixed):mixed",
-        "run_ability_get_search(mixed):mixed",
+        "run_ability_change_todo(mixed):mixed",
+        "run_ability_search_todos(mixed):mixed",
+        "run_ability_repeat_greeting(mixed):mixed",
+        "run_ability_add_board(mixed):mixed",
         "ability_can_edit_posts():bool",
     ], manifest["publicBoundary"]
     # The body's records and arrays are built as the private runtime's own HxAnon and Array_hx.
@@ -2230,6 +2344,9 @@ TODO_SEVEN = {"id": 7, "title": "Todo 7", "done": False}
 SAVED_TODO = {"id": 100, "title": "Buy milk", "note": "(no note)", "tags": 1, "shade": "light"}
 NEW_TODO = {"title": "Buy milk", "tags": ["shop"], "shade": "light"}
 
+BOARD = {"columns": [{"name": "Now", "cards": ["a", "b"]}, {"name": "Later", "cards": []}], "limit": 5}
+SAVED_BOARD = {"message": "Now: a + b; Later: ", "length": 5}
+
 
 def refused(code: str, status: int | None = None) -> dict[str, object]:
     return {"error": code, "status": status}
@@ -2239,39 +2356,62 @@ def refused(code: str, status: int | None = None) -> dict[str, object]:
 # another plugin calls it. Hand-written from WP_Ability::execute: it checks the
 # input first, then the permission, then calls the ability.
 ABILITY_CASES = (
-    ("administrator", "get-todos-id", {"id": 7}, {"value": TODO_SEVEN}),
-    ("author", "get-todos-id", {"id": 7}, {"value": TODO_SEVEN}),
-    ("subscriber", "get-todos-id", {"id": 7}, refused("ability_invalid_permissions")),
-    (None, "get-todos-id", {"id": 7}, refused("ability_invalid_permissions")),
-    ("administrator", "get-todos-id", {"id": "seven"}, refused("ability_invalid_input")),
-    ("administrator", "get-todos-id", {"id": 2147483648}, refused("ability_invalid_input")),
-    ("administrator", "get-todos-id", {}, refused("ability_invalid_input")),
-    ("administrator", "get-todos-id", None, refused("ability_invalid_input")),
-    ("administrator", "get-todos-id", {"id": 7, "extra": 1}, refused("ability_invalid_input")),
+    ("administrator", "find-todo", {"id": 7}, {"value": TODO_SEVEN}),
+    ("author", "find-todo", {"id": 7}, {"value": TODO_SEVEN}),
+    ("subscriber", "find-todo", {"id": 7}, refused("ability_invalid_permissions")),
+    (None, "find-todo", {"id": 7}, refused("ability_invalid_permissions")),
+    ("administrator", "find-todo", {"id": "seven"}, refused("ability_invalid_input")),
+    ("administrator", "find-todo", {"id": 2147483648}, refused("ability_invalid_input")),
+    ("administrator", "find-todo", {}, refused("ability_invalid_input")),
+    ("administrator", "find-todo", None, refused("ability_invalid_input")),
+    ("administrator", "find-todo", {"id": 7, "extra": 1}, refused("ability_invalid_input")),
     # The path /todos/{id} takes digits only, so the route never gets -7.
-    ("administrator", "get-todos-id", {"id": -7}, refused("rest_invalid_param", 400)),
-    (None, "get-greetings-name", {"name": "ada-lovelace"}, {"value": {"message": "Hello, ada-lovelace!", "length": 12}}),
-    (None, "get-greetings-name", {"name": "ada/lovelace"}, refused("rest_invalid_param", 400)),
+    ("administrator", "find-todo", {"id": -7}, refused("rest_invalid_param", 400)),
+    (None, "greet-person", {"name": "ada-lovelace"}, {"value": {"message": "Hello, ada-lovelace!", "length": 12}}),
+    (None, "greet-person", {"name": "ada/lovelace"}, refused("rest_invalid_param", 400)),
     # The route's own 404 keeps its code.
-    (None, "get-lookup-id", {"id": 3}, {"value": {"id": 3, "title": "Todo 3", "done": False}}),
-    (None, "get-lookup-id", {"id": 11}, refused("wordpresshx_not_found", 404)),
-    (None, "get-todos", None, {"value": [{"id": 1, "title": "Todo 1", "done": False}, {"id": 2, "title": "Todo 2", "done": True}]}),
+    (None, "look-up-todo", {"id": 3}, {"value": {"id": 3, "title": "Todo 3", "done": False}}),
+    (None, "look-up-todo", {"id": 11}, refused("wordpresshx_not_found", 404)),
+    # WordPress catches what a handler throws.
+    (None, "look-up-todo", {"id": 99}, refused("ability_callback_exception")),
+    # Nothing is required: no input, an empty one, and part of it.
+    (None, "repeat-greeting", None, {"value": {"message": "Hello!", "length": 2}}),
+    (None, "repeat-greeting", {}, {"value": {"message": "Hello!", "length": 2}}),
+    (None, "repeat-greeting", {"name": "Ada"}, {"value": {"message": "Hello, Ada!", "length": 2}}),
+    (None, "list-todos", None, {"value": [{"id": 1, "title": "Todo 1", "done": False}, {"id": 2, "title": "Todo 2", "done": True}]}),
     # The route's defaults.
-    (None, "get-search", {"text": "milk"}, {"value": {"text": "milk", "page": 1, "done": "any", "shade": "light", "rank": 0, "sort": "title"}}),
+    (None, "search-todos", {"text": "milk"}, {"value": {"text": "milk", "page": 1, "done": "any", "shade": "light", "rank": 0, "sort": "title"}}),
     (
         None,
-        "get-search",
+        "search-todos",
         {"text": "milk", "page": 3, "done": False, "shade": "dusk; late", "rank": 2, "sort": "id"},
         {"value": {"text": "milk", "page": 3, "done": "no", "shade": "dusk; late", "rank": 2, "sort": "id"}},
     ),
-    (None, "get-search", {"text": "milk", "shade": "dark"}, refused("ability_invalid_input")),
+    (None, "search-todos", {"text": "milk", "shade": "dark"}, refused("ability_invalid_input")),
     ("author", "add-todo", NEW_TODO, {"value": SAVED_TODO}),
     ("author", "add-todo", {**NEW_TODO, "note": None}, {"value": SAVED_TODO}),
     ("author", "add-todo", {**NEW_TODO, "note": "Two litres", "tags": []}, {"value": {**SAVED_TODO, "note": "Two litres", "tags": 0}}),
     ("author", "add-todo", {**NEW_TODO, "tags": [7]}, refused("ability_invalid_input")),
     ("author", "add-todo", {"title": "Buy milk"}, refused("ability_invalid_input")),
+    # WordPress would split the text into two items, and drop the key of the object.
+    ("author", "add-todo", {**NEW_TODO, "tags": "shop, food"}, refused("rest_invalid_param", 400)),
+    ("author", "add-todo", {**NEW_TODO, "tags": {"5": "shop"}}, refused("rest_invalid_param", 400)),
+    ("author", "add-board", BOARD, {"value": SAVED_BOARD}),
+    ("author", "add-board", {**BOARD, "labels": None}, {"value": SAVED_BOARD}),
+    ("author", "add-board", {**BOARD, "labels": ["home", "work"]}, {"value": {**SAVED_BOARD, "message": SAVED_BOARD["message"] + " (home + work)"}}),
+    ("author", "add-board", {**BOARD, "labels": "home, work"}, refused("rest_invalid_param", 400)),
+    ("author", "add-board", {**BOARD, "columns": [{"name": "Now", "cards": "a, b"}]}, refused("rest_invalid_param", 400)),
+    # Unlike the route's body, WordPress takes these for the Int 1000, 5 and 5, and 1 and "true" for true.
+    ("author", "add-board", {**BOARD, "limit": "1e3"}, {"value": {**SAVED_BOARD, "length": 1000}}),
+    ("author", "add-board", {**BOARD, "limit": " 5"}, {"value": SAVED_BOARD}),
+    ("author", "add-board", {**BOARD, "limit": 5.0}, {"value": SAVED_BOARD}),
+    ("author", "add-board", {**BOARD, "limit": 5.5}, refused("ability_invalid_input")),
+    ("author", "change-todo", {"id": 7, "done": 1}, {"value": {**TODO_SEVEN, "done": True}}),
+    ("author", "change-todo", {"id": 7, "done": "true"}, {"value": {**TODO_SEVEN, "done": True}}),
+    # The route ignores a query value that it does not declare.
+    (None, "search-todos", {"text": "milk", "extra": "1"}, refused("ability_invalid_input")),
     ("subscriber", "add-todo", NEW_TODO, refused("ability_invalid_permissions")),
-    ("author", "patch-todos-id", {"id": 7}, {"value": TODO_SEVEN}),
+    ("author", "change-todo", {"id": 7}, {"value": TODO_SEVEN}),
 )
 
 # Hand-written: the plugin's category, and each ability with the meta that WordPress keeps.
@@ -2280,34 +2420,47 @@ READS = {**SAID_NOTHING, "readonly": True}
 EXPECTED_ABILITIES = {
     "category": {"label": "Typed Rest", "described": True},
     "abilities": {
-        "typed-rest/get-todos-id": {"category": "typed-rest", "showInRest": True, "annotations": READS, "mcp": {"public": True}},
-        "typed-rest/get-greetings-name": {"category": "typed-rest", "showInRest": False, "annotations": READS, "mcp": None},
-        "typed-rest/get-lookup-id": {"category": "typed-rest", "showInRest": False, "annotations": READS, "mcp": None},
-        "typed-rest/get-todos": {"category": "typed-rest", "showInRest": False, "annotations": READS, "mcp": None},
+        "typed-rest/find-todo": {"category": "typed-rest", "showInRest": True, "annotations": READS, "mcp": {"public": True}},
+        "typed-rest/greet-person": {"category": "typed-rest", "showInRest": False, "annotations": READS, "mcp": None},
+        "typed-rest/look-up-todo": {"category": "typed-rest", "showInRest": False, "annotations": READS, "mcp": None},
+        "typed-rest/list-todos": {"category": "typed-rest", "showInRest": False, "annotations": READS, "mcp": None},
         "typed-rest/add-todo": {"category": "typed-rest", "showInRest": True, "annotations": SAID_NOTHING, "mcp": None},
-        "typed-rest/patch-todos-id": {
+        "typed-rest/change-todo": {
             "category": "typed-rest",
             "showInRest": True,
             "annotations": {**SAID_NOTHING, "destructive": True, "idempotent": True},
             "mcp": None,
         },
-        "typed-rest/get-search": {"category": "typed-rest", "showInRest": False, "annotations": READS, "mcp": None},
+        "typed-rest/search-todos": {"category": "typed-rest", "showInRest": False, "annotations": READS, "mcp": None},
+        "typed-rest/repeat-greeting": {"category": "typed-rest", "showInRest": False, "annotations": READS, "mcp": None},
+        "typed-rest/add-board": {"category": "typed-rest", "showInRest": False, "annotations": SAID_NOTHING, "mcp": None},
     },
     "doingItWrong": [],
 }
 
 ABILITIES_PATH = "/wp-abilities/v1/abilities"
 
+# (method, route, query string, JSON body, status): what the route itself answers where its ability differs.
+ROUTE_TWINS = (
+    ("POST", "/boards", "", {**BOARD, "limit": "1e3"}, 400),
+    ("POST", "/boards", "", {**BOARD, "limit": " 5"}, 400),
+    ("POST", "/boards", "", {**BOARD, "limit": 5.0}, 400),
+    ("PATCH", "/todos/7", "", {"done": 1}, 400),
+    ("PATCH", "/todos/7", "", {"done": "true"}, 400),
+    ("POST", "/boards", "", {**BOARD, "labels": "home, work"}, 400),
+    ("GET", "/search", "text=milk&extra=1", None, 200),
+)
+
 # (user, method, ability, query string, JSON input, status, answer or error code):
 # hand-written from WP_REST_Abilities_V1_Run_Controller. A run that only reads is a
 # GET, a destructive idempotent one a DELETE, and both send their input as text in
 # the query string; any other run is a POST.
 ABILITY_RUNS = (
-    ("administrator", "GET", "get-todos-id", "input[id]=7", None, 200, TODO_SEVEN),
-    ("subscriber", "GET", "get-todos-id", "input[id]=7", None, 403, "rest_ability_cannot_execute"),
-    (None, "GET", "get-todos-id", "input[id]=7", None, 401, "rest_ability_cannot_execute"),
-    ("administrator", "GET", "get-todos-id", "input[id]=seven", None, 400, "ability_invalid_input"),
-    ("administrator", "GET", "get-search", "input[text]=milk", None, 404, "rest_ability_not_found"),
+    ("administrator", "GET", "find-todo", "input[id]=7", None, 200, TODO_SEVEN),
+    ("subscriber", "GET", "find-todo", "input[id]=7", None, 403, "rest_ability_cannot_execute"),
+    (None, "GET", "find-todo", "input[id]=7", None, 401, "rest_ability_cannot_execute"),
+    ("administrator", "GET", "find-todo", "input[id]=seven", None, 400, "ability_invalid_input"),
+    ("administrator", "GET", "search-todos", "input[text]=milk", None, 404, "rest_ability_not_found"),
     ("administrator", "POST", "add-todo", "", NEW_TODO, 200, SAVED_TODO),
     ("administrator", "POST", "add-todo", "", {"title": "Buy milk"}, 400, "ability_invalid_input"),
     ("subscriber", "POST", "add-todo", "", NEW_TODO, 403, "rest_ability_cannot_execute"),
@@ -2315,7 +2468,7 @@ ABILITY_RUNS = (
     (
         "administrator",
         "DELETE",
-        "patch-todos-id",
+        "change-todo",
         "input[id]=7&input[done]=true&input[notify]=1",
         None,
         200,
@@ -2335,7 +2488,7 @@ def exercise_abilities(lane: WordPressLane, base_url: str, users: dict[str, dict
     status, listed = send(base_url, "GET", ABILITIES_PATH, "per_page=100", credentials=users["subscriber"])
     assert status == 200, (status, listed)
     shown = [ability["name"] for ability in listed if ability["name"].startswith(f"{SLUG}/")]
-    assert sorted(shown) == [f"{SLUG}/add-todo", f"{SLUG}/get-todos-id", f"{SLUG}/patch-todos-id"], shown
+    assert sorted(shown) == [f"{SLUG}/add-todo", f"{SLUG}/change-todo", f"{SLUG}/find-todo"], shown
     for user, method, ability, query, value, expected_status, expected in ABILITY_RUNS:
         body, content_type = (None, None) if value is None else json_body({"input": value})
         status, answer = send(
@@ -2349,6 +2502,10 @@ def exercise_abilities(lane: WordPressLane, base_url: str, users: dict[str, dict
         )
         seen = answer["code"] if isinstance(expected, str) else answer
         assert (status, seen) == (expected_status, expected), (user, method, ability, query, value, status, answer)
+    for method, route, query, value, expected_status in ROUTE_TWINS:
+        body, content_type = (None, None) if value is None else json_body(value)
+        status, answer = send(base_url, method, f"/{SLUG}/v1{route}", query, body, content_type, users["author"])
+        assert status == expected_status, (method, route, value, status, answer)
     return {"calledFromPhp": len(ABILITY_CASES), "runsOverRest": len(ABILITY_RUNS)}
 
 

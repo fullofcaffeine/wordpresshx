@@ -1223,7 +1223,7 @@ class PluginPlanReader {
 				invalid("plugin route ability label or description " + problem);
 			}
 		}
-		if (route.permission.match(RoutePublic) && (ability.showInRest || ability.mcp)) {
+		if (route.permission.match(RoutePublic) && (ability.showInRest || ability.showInMcp)) {
 			invalid("plugin route ability " + ability.name + " of a public route is shown in REST or MCP");
 		}
 		if (route.method == RouteGet && ability.destructive == true) {

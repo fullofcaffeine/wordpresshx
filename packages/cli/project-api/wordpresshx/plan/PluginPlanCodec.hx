@@ -434,8 +434,8 @@ class PluginPlanCodec {
 		destructive: r.field("destructive", PlanCodec.nullable(PlanCodec.boolean), ability -> ability.destructive),
 		idempotent: r.field("idempotent", PlanCodec.nullable(PlanCodec.boolean), ability -> ability.idempotent),
 		label: r.field("label", PlanCodec.text, ability -> ability.label),
-		mcp: r.field("mcp", PlanCodec.boolean, ability -> ability.mcp),
 		name: r.field("name", PlanCodec.text, ability -> ability.name),
+		showInMcp: r.field("showInMcp", PlanCodec.boolean, ability -> ability.showInMcp),
 		showInRest: r.field("showInRest", PlanCodec.boolean, ability -> ability.showInRest)
 	});
 

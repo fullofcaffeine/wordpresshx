@@ -1863,28 +1863,6 @@ final class RestRules {
 	}
 
 	/**
-		The name of a route's ability when the author gives none: the method
-		and the words of the path, so `GET /todos/{id}` is `get-todos-id`. It
-		comes from the route and not from its handler, because the route is
-		what callers rely on.
-	**/
-	public static function abilityName(method:PluginRouteMethod, parts:Array<RestTemplatePart>):String {
-		final path = [
-			for (part in parts)
-				switch part {
-					case Literal(text):
-						text;
-					case Value(name, _):
-						name;
-				}
-		].join("-");
-		return [
-			for (word in ~/[^a-z0-9]+/g.split(((method : String) + "-" + path).toLowerCase()))
-				if (word.length > 0) word
-		].join("-");
-	}
-
-	/**
 		Which rule of an ability's label or description `value` breaks, or
 		null: WordPress takes any text that is not empty; a control character
 		or a space at either end is a mistake, and translation tools take

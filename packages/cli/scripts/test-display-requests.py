@@ -30,7 +30,7 @@ below:
   while the hook was a required argument);
 - completion after `Hook.`, after `Hooks.` in the hook of an entry whose
   callback follows, in an entry being typed that has no callback yet, and
-  of the option names of `WordPress.plugin`;
+  of the option names of `WordPress.plugin`, of a route and of its ability;
 - completion after `CoreHooks.`, its 1,494 core hook fields,
   within CORE_HOOKS_BOUND seconds: a few hand-picked fields, and none of the
   lists that the macro reads. While `CoreHooks` was a class, Haxe 4.3.7 put
@@ -851,14 +851,17 @@ def check_hooks(requests: Requests, probe: Compile, plan: Path, prefix: str = ""
         unset,
     )
 
-    ability = SOURCE.replace(ROUTE, ROUTE[:-1] + ', Ability({label: "Show", }))')
-    requests.completion(
-        probe,
-        prefix + "completion: the options that the ability of a route does not set yet",
-        ability.index('{label: "Show", ') + len('{label: "Show", '),
-        {"description", "name", "showInRest", "mcp", "destructive", "idempotent"},
-        ability,
-    )
+    for name, options, cursor, expected in (
+        ("the options of a route", "{}", 1, {"ability"}),
+        (
+            "the options that the ability of a route does not set yet",
+            '{ability: {label: "Show", }}',
+            len('{ability: {label: "Show", '),
+            {"name", "description", "showInRest", "showInMcp", "destructive", "idempotent"},
+        ),
+    ):
+        route = SOURCE.replace(ROUTE, ROUTE[:-1] + f", {options})")
+        requests.completion(probe, prefix + "completion: " + name, route.index(ROUTE[:-1]) + len(ROUTE[:-1]) + 2 + cursor, expected, route)
 
     requests.signature(probe, prefix + "signature help: at the callback of the 2nd entry", at(ENTRY_2, "filterTitle", 0), (FILTER_SIGNATURE, 1))
     opened = SOURCE.replace(ENTRY_3, "Hook.filter()")

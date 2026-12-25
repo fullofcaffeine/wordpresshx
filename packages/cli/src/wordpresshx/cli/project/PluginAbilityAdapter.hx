@@ -177,7 +177,7 @@ class PluginAbilityAdapter {
 		if (annotations.length > 0) {
 			meta.push(entry("annotations", PhpLongArray(annotations)));
 		}
-		if (ability.mcp) {
+		if (ability.showInMcp) {
 			meta.push(entry("mcp", PhpLongArray([entry("public", PhpBool(true))])));
 		}
 		fields.push(entry("meta", PhpLongArray(meta)));
@@ -212,7 +212,7 @@ class PluginAbilityAdapter {
 			}
 			properties.push(entry(field.name, PhpLongArray(value)));
 		}
-		for (field in handler.body ?? []) {
+		for (field in (handler.body ?? [])) {
 			properties.push(entry(field.name, PhpLongArray(schema(field.type, field.optional))));
 			if (!field.optional) {
 				required.push(field.name);
@@ -273,6 +273,48 @@ class PluginAbilityAdapter {
 		};
 	}
 
+	/**
+		Statements that refuse text or a keyed array where the route takes a
+		JSON list, before WordPress converts the input: it would split the
+		text `shop, food` into two items and drop the keys. `value` has
+		passed the schema, and `depth` numbers the variables of nested values.
+	**/
+	static function listChecks(type:PluginResponse, value:PhpExpr, refused:PhpStmt, depth:Int):Array<PhpStmt> {
+		if (!PluginRestAdapter.containsList(type)) {
+			return [];
+		}
+		final name = "sent_" + depth;
+		final sent = PhpVar(name);
+		return switch type {
+			case ResponseList(item):
+				final checks = [
+					PhpLocal(name, value),
+					PhpIf(PhpBinop("||", PhpNot(PhpFunctionCall("\\is_array", [sent])), PhpBinop("!==", PhpFunctionCall("\\array_values", [sent]), sent)),
+						[refused])
+				];
+				final element = "item_" + depth;
+				final nested = listChecks(item, PhpVar(element), refused, depth + 1);
+				nested.length == 0 ? checks : checks.concat([PhpForeach(sent, element, nested)]);
+			case ResponseRecord(fields):
+				final checks:Array<PhpStmt> = [PhpLocal(name, PhpCastArray(value))];
+				for (field in fields) {
+					for (statement in listChecks(field.type, PhpNullCoalesce(PhpArrayRead(sent, PhpString(field.name)), PhpNull), refused, depth + 1)) {
+						checks.push(statement);
+					}
+				}
+				checks;
+			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent | ResponseUrl: [];
+		};
+	}
+
+	static function refused(name:String):PhpStmt {
+		return PhpReturn(PhpNew("\\WP_Error", [
+			PhpString("rest_invalid_param"),
+			PhpString("Invalid parameter(s): " + name),
+			PhpLongArray([entry("status", PhpInt(400))])
+		]));
+	}
+
 	static function typeEntry(name:String, nullable:Bool):PhpArrayEntry {
 		return entry("type", nullable ? strings([name, "null"]) : PhpString(name));
 	}
@@ -288,6 +330,24 @@ class PluginAbilityAdapter {
 		final input = PhpVar(INPUT);
 		final request = PhpVar(REQUEST);
 		final body:Array<PhpStmt> = [];
+		final lists = [
+			for (field in (handler.body ?? []))
+				if (PluginRestAdapter.containsList(field.type)) field
+		];
+		if (lists.length > 0) {
+			body.push(PhpLocal("sent", PhpCastArray(input)));
+		}
+		for (field in lists) {
+			final value = PhpNullCoalesce(PhpArrayRead(PhpVar("sent"), PhpString(field.name)), PhpNull);
+			final given = PhpVar("given");
+			final checks = field.optional ? [
+				PhpLocal("given", value),
+				PhpIf(PhpBinop("!==", PhpNull, given), listChecks(field.type, given, refused(field.name), 1))
+			] : listChecks(field.type, value, refused(field.name), 1);
+			for (statement in checks) {
+				body.push(statement);
+			}
+		}
 		if (takesInput(handler)) {
 			body.push(PhpLocal(INPUT, PhpCastArray(PhpFunctionCall("\\rest_sanitize_value_from_schema", [
 				input,
@@ -299,13 +359,7 @@ class PluginAbilityAdapter {
 			// WordPress runs the route only for a path whose value matches, whatever the case of its letters.
 			final value = PhpArrayRead(input, PhpString(group.name));
 			body.push(PhpIf(PhpBinop("!==", PhpInt(1), PhpFunctionCall("\\preg_match", [PhpString("@^(?:" + group.pattern + ")$@iD"), PhpCastString(value)])),
-				[
-					PhpReturn(PhpNew("\\WP_Error", [
-						PhpString("rest_invalid_param"),
-						PhpString("Invalid parameter(s): " + group.name),
-						PhpLongArray([entry("status", PhpInt(400))])
-					]))
-				]));
+				[refused(group.name)]));
 		}
 		body.push(PhpLocal(REQUEST, PhpNew("\\WP_REST_Request", [PhpString((route.method : String))])));
 		if (handler.parameters.length > 0) {

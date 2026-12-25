@@ -6,11 +6,14 @@ import wordpresshx.WordPress;
 final class ReadAbilityDestructive {
 	public static final definition = WordPress.plugin({
 		routes: [
-			Rest.get("/todos/{id}", UserCan(Read), NegativeTodos.show, Ability({
-				label: "Find a todo",
-				description: "Returns one todo.",
-				destructive: true
-			}))
+			Rest.get("/todos/{id}", UserCan(Read), NegativeTodos.show, {
+				ability: {
+					name: "find-todo",
+					label: "Find a todo",
+					description: "Returns the todo with this id.",
+					destructive: true
+				}
+			})
 		]
 	});
 }

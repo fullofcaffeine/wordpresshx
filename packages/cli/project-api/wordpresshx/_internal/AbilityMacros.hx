@@ -10,45 +10,67 @@ import wordpresshx.plan.PluginPlan;
 import wordpresshx.plan.PluginPlanRules;
 
 /**
-	The compile-time half of `Ability({...})`, the fourth argument of a
-	`Rest` route call: it reads what the route itself does not say into the
-	plugin plan.
+	The compile-time half of a route's options record, whose one option is
+	`ability`: it reads what the route itself does not say into the plugin
+	plan.
 **/
 @:access(wordpresshx.WordPress)
 final class AbilityMacros {
-	static inline final EXAMPLE = "Ability({label: \"Find a todo\", description: \"Returns the title of one todo.\"})";
-	static final OPTIONS = ["label", "description", "name", "showInRest", "mcp", "destructive", "idempotent"];
+	/** An option with its value left to write; it shows a form, not a text to copy. */
+	static inline final EXAMPLE = "ability: {name: \"...\", label: \"...\", description: \"...\"}";
+
+	static final ROUTE_OPTIONS = ["ability"];
+	static final OPTIONS = [
+		"name",
+		"label",
+		"description",
+		"showInRest",
+		"showInMcp",
+		"destructive",
+		"idempotent"
+	];
 
 	/**
-		The route's ability, or null when the call has none. `route` names the
-		route in reports, and `taken` holds the route of each ability name
-		used so far.
+		The route's ability, or null when its options name none. `call` is the
+		route call, such as `Rest.get`, and `route` the route as reports name
+		it, such as `GET recipe-cards/v1/recipes/{id}`; `taken` holds the
+		route of each ability name used so far.
 	**/
-	public static function read(expression:Null<Expr>, route:String, method:PluginRouteMethod, parts:Array<RestTemplatePart>,
-			permission:PluginRoutePermission, taken:Map<String, String>):Null<PluginAbility> {
-		if (expression == null || WordPress.isNullLiteral(expression)) {
+	public static function read(options:Null<Expr>, call:String, method:PluginRouteMethod, route:String, permission:PluginRoutePermission,
+			taken:Map<String, String>):Null<PluginAbility> {
+		if (options == null || WordPress.isNullLiteral(options)) {
 			return null;
 		}
-		final values = AdminPageMacros.readFields(fields(expression, route), OPTIONS, "`Ability`", "Ability");
-		final label = text(values, "label", expression.pos);
-		final description = text(values, "description", expression.pos);
-		final name = name(values.get("name"), route, method, parts, taken, expression.pos);
+		final declared = AdminPageMacros.readFields(fields(options, "`" + call + "` options are", "{" + EXAMPLE + "}"), ROUTE_OPTIONS, "`" + call + "`", call);
+		final ability = declared.get("ability");
+		if (ability == null || WordPress.isNullLiteral(ability)) {
+			return null;
+		}
+		final values = AdminPageMacros.readFields(fields(ability, "`ability` is", EXAMPLE), OPTIONS, "`ability`", "ability");
+		final name = name(text(values, "name", "a verb and a noun for what `" + route + "` does, such as `find-recipe`; the plugin's slug is added in front",
+			ability.pos),
+			route, taken, values);
+		final label = displayText(values, "label", "a short name for people for what `" + route + "` does", ability.pos);
+		final description = displayText(values, "description",
+			"one sentence that says what `" + route + (method == RouteGet ? "` returns and when to call it" : "` changes, what it returns and when to call it"),
+			ability.pos);
 		final showInRest = flag(values, "showInRest");
-		final mcp = flag(values, "mcp");
+		final showInMcp = flag(values, "showInMcp");
 		if (permission.match(RoutePublic)) {
-			for (option in ["showInRest", "mcp"]) {
+			for (option in ["showInRest", "showInMcp"]) {
 				if (flag(values, option) == true) {
-					PluginErrors.PublicAbilityShown.fail(route
-						+ " is `Public`, and its ability sets `"
+					PluginErrors.PublicAbilityShown.fail("`"
+						+ route
+						+ "` is `Public`, and its ability sets `"
 						+ option
-						+ "`, which would let agents call it without a permission check", option,
-						values.get(option).pos);
+						+ "`, which would let agents call it without a permission check",
+						option, values.get(option).pos);
 				}
 			}
 		}
 		final destructive = flag(values, "destructive");
 		if (method == RouteGet && destructive == true) {
-			PluginErrors.ReadAbilityDestructive.fail(route + " is a `GET` route, so its ability only reads, but it sets `destructive`",
+			PluginErrors.ReadAbilityDestructive.fail("`" + route + "` is a `GET` route, so its ability only reads, but it sets `destructive`",
 				values.get("destructive").pos);
 		}
 		return {
@@ -56,61 +78,63 @@ final class AbilityMacros {
 			label: label,
 			description: description,
 			showInRest: showInRest == true,
-			mcp: mcp == true,
+			showInMcp: showInMcp == true,
 			destructive: destructive,
 			idempotent: flag(values, "idempotent")
 		};
 	}
 
-	static function fields(expression:Expr, route:String):Array<ObjectField> {
+	/** The fields of a record written in the call; `subject` starts the report on another value. */
+	static function fields(expression:Expr, subject:String, example:String):Array<ObjectField> {
 		return switch expression.expr {
-			case EParenthesis(inner):
-				fields(inner, route);
-			case ECall({expr: EConst(CIdent("Ability")) | EField(_, "Ability")}, [{expr: EObjectDecl(fields)}]):
-				fields;
-			case _:
-				PluginErrors.AbilityNotInPlace.fail("The fourth argument of " + route + " is `" + PluginError.quote(ExprTools.toString(expression))
-					+ "`, not `Ability` with an object literal",
-					EXAMPLE, expression.pos);
+			case EObjectDecl(fields): fields;
+			case _: PluginErrors.OptionsNotObject.fail(subject + " `" + PluginError.quote(ExprTools.toString(expression)) + "`, not an object literal",
+					example, expression.pos);
 		};
 	}
 
-	static function text(values:Map<String, Expr>, option:String, position:Position):String {
+	/** The string literal of an option that every ability has; `what` says what to write when it is missing. */
+	static function text(values:Map<String, Expr>, option:String, what:String, position:Position):String {
 		final expression = values.get(option);
-		final example = option == "label" ? "label: \"Find a todo\"" : "description: \"Returns the title of one todo.\"";
 		if (expression == null) {
-			PluginErrors.AbilityTextMissing.fail("`Ability` has no `" + option + "`, and an agent chooses an ability by its label and description", example,
-				position);
+			PluginErrors.AbilityTextMissing.fail("`ability` has no `" + option + "`", option, what, position);
 		}
-		final value = literal(expression, option, example);
+		return switch expression.expr {
+			case EConst(CString(value, kind)) if (kind != SingleQuotes || value.indexOf("$") < 0): value;
+			case _: PluginErrors.NotStringLiteral.fail("`ability` `" + option + "` is `" + PluginError.quote(ExprTools.toString(expression))
+					+ "`, not a string literal", option + ": \"...\"",
+					expression.pos);
+		};
+	}
+
+	static function displayText(values:Map<String, Expr>, option:String, what:String, position:Position):String {
+		final value = text(values, option, what, position);
 		final problem = RestRules.abilityTextProblem(value);
 		if (problem != null) {
-			PluginErrors.AbilityTextInvalid.fail("`Ability` `" + option + "` `" + PluginError.quote(value) + "` " + problem, option, expression.pos);
+			PluginErrors.AbilityTextInvalid.fail("`ability` `" + option + "` `" + PluginError.quote(value) + "` " + problem, option, values.get(option).pos);
 		}
 		return value;
 	}
 
-	static function literal(expression:Expr, option:String, example:String):String {
-		return switch expression.expr {
-			case EConst(CString(value, _)): value;
-			case _: PluginErrors.NotStringLiteral.fail("`Ability` `" + option + "` is `" + PluginError.quote(ExprTools.toString(expression))
-					+ "`, not a string literal", example, expression.pos);
-		};
+	static function name(value:String, route:String, taken:Map<String, String>, values:Map<String, Expr>):String {
+		final position = values.get("name").pos;
+		if (!RestRules.validAbilityName(value)) {
+			PluginErrors.AbilityNameInvalid.fail("`ability` `name` `" + PluginError.quote(value) + "` is not lowercase words joined by hyphens",
+				cleanName(value), position);
+		}
+		final other = taken.get(value);
+		if (other != null) {
+			PluginErrors.AbilityNameTwice.fail("The ability of `" + route + "` has the name `" + value + "`, as the ability of `" + other + "` above",
+				position);
+		}
+		return value;
 	}
 
-	static function name(expression:Null<Expr>, route:String, method:PluginRouteMethod, parts:Array<RestTemplatePart>, taken:Map<String, String>,
-			position:Position):String {
-		final derived = RestRules.abilityName(method, parts);
-		final name = expression == null ? derived : literal(expression, "name", "name: \"" + derived + "\"");
-		final at = expression == null ? position : expression.pos;
-		if (!RestRules.validAbilityName(name)) {
-			PluginErrors.AbilityNameInvalid.fail("`Ability` `name` `" + PluginError.quote(name) + "` is not lowercase words joined by hyphens", derived, at);
-		}
-		final other = taken.get(name);
-		if (other != null) {
-			PluginErrors.AbilityNameTwice.fail("The ability of " + route + " has the name `" + name + "`, as the ability of `" + other + "` above", at);
-		}
-		return name;
+	/** What the author wrote as a valid name: without a namespace in front, and with words split at capitals and other characters. */
+	static function cleanName(value:String):String {
+		final own = ~/([a-z0-9])([A-Z])/g.replace(value.substr(value.lastIndexOf("/") + 1), "$1-$2").toLowerCase();
+		final words = [for (word in ~/[^a-z0-9]+/g.split(own)) if (word.length > 0) word];
+		return words.length == 0 ? "find-recipe" : words.join("-");
 	}
 
 	/** The literal `true` or `false`, or null for an option that the author left out. */
@@ -123,7 +147,7 @@ final class AbilityMacros {
 				case EConst(CIdent("true")): true;
 				case EConst(CIdent("false")): false;
 				case _:
-					PluginErrors.AbilityFlagNotLiteral.fail("`Ability` `" + option + "` is `" + PluginError.quote(ExprTools.toString(expression))
+					PluginErrors.AbilityFlagNotLiteral.fail("`ability` `" + option + "` is `" + PluginError.quote(ExprTools.toString(expression))
 						+ "`, not the literal `true` or `false`",
 						option, expression.pos);
 			};
