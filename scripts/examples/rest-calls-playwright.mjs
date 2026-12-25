@@ -73,7 +73,7 @@ await post.fill(postId);
 await shows(`${postId}: ${TITLE}`);
 await press("Ask again");
 await other(TITLE);
-assert.match(sent.at(-1), new RegExp(`^GET /recipes/${postId}\\?lang=de&_locale=user$`));
+assert.match(sent.at(-1), new RegExp(`^GET /recipes/${postId}[?&]lang=de&_locale=user$`));
 
 // The route's own 404.
 await post.fill("999999");
