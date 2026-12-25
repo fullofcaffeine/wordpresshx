@@ -4,6 +4,7 @@ import haxe.DynamicAccess;
 import haxe.Exception;
 import js.lib.Error;
 import js.node.ChildProcess;
+import js.node.ChildProcess.ChildProcessSpawnSyncOptions;
 import js.node.ChildProcess.ChildProcessSpawnSyncResult;
 import js.node.Buffer;
 import js.node.Fs;
@@ -251,8 +252,8 @@ class PluginEditorBuild {
 		project-relative positions.
 
 		With a compile server session (`wphx dev`), each compile is a request
-		to that server, sent through the Lix shim with `--connect`: the shim
-		resolves `-lib` from the SDK's `haxe_libraries` exactly as a direct
+		to the session's server for that script (RequestServers), sent through
+		the Lix shim with `--connect`: the shim resolves `-lib` from the SDK's `haxe_libraries` exactly as a direct
 		compile does. Every path that a request names on the class path or in
 		a define comes from the session's `editor` directory, so the server
 		keeps its cache for these compiles between builds (Haxe keeps one cache
@@ -288,14 +289,12 @@ class PluginEditorBuild {
 				// Rewritten only when its bytes change, so the server keeps the typed API.
 				PluginMacroRuntime.syncEditorApi(apiRoot);
 			}
-			final connect = server == null ? [] : ["--connect", Std.string(server.port)];
 			var blocks:Array<PluginEditorBlock> = [];
 			if (plan.blocks.length > 0) {
-				final scriptRoot = newScriptRoot(root, BLOCK_SCRIPT);
+				final scriptRoot = Path.join(root, BLOCK_SCRIPT.directory);
 				final metadataRoot = Path.join(scriptRoot, "metadata");
 				final planPath = Path.join(scriptRoot, "static-block-plan.json");
-				Fs.mkdirSync(metadataRoot, 0x1c0);
-				compilePart(context, sdk, haxe, connect, root, apiRoot, BLOCK_SCRIPT, entry, [
+				compilePart(context, sdk, haxe, server, root, apiRoot, BLOCK_SCRIPT, entry, [
 					"-D",
 					"wordpress_hx_block_editor_script=" + EDITOR_SCRIPT,
 					"-D",
@@ -306,9 +305,9 @@ class PluginEditorBuild {
 				blocks = readBlocks(planPath, metadataRoot, plan, entry);
 			}
 			if (plan.editor.length > 0) {
-				final scriptRoot = newScriptRoot(root, EXTENSIONS);
+				final scriptRoot = Path.join(root, EXTENSIONS.directory);
 				final editorPlanPath = Path.join(scriptRoot, "editor-plan.txt");
-				compilePart(context, sdk, haxe, connect, root, apiRoot, EXTENSIONS, entry, [
+				compilePart(context, sdk, haxe, server, root, apiRoot, EXTENSIONS, entry, [
 					"-D",
 					"wordpress-hx-editor-extensions",
 					"-D",
@@ -318,9 +317,9 @@ class PluginEditorBuild {
 			}
 			final viewScript = Lambda.exists(plan.blocks, block -> block.viewScript != null);
 			if (viewScript) {
-				final scriptRoot = newScriptRoot(root, VIEW);
+				final scriptRoot = Path.join(root, VIEW.directory);
 				final viewPlanPath = Path.join(scriptRoot, "view-plan.txt");
-				compilePart(context, sdk, haxe, connect, root, apiRoot, VIEW, entry, [
+				compilePart(context, sdk, haxe, server, root, apiRoot, VIEW, entry, [
 					"-D",
 					"wordpress-hx-block-views",
 					"-D",
@@ -374,11 +373,12 @@ class PluginEditorBuild {
 		bundle, and the block builder refuses a plan or `block.json` that
 		already exists.
 	**/
-	static function newScriptRoot(root:String, part:PluginEditorScript):String {
+	static function newScriptRoot(root:String, part:PluginEditorScript):Void {
 		final scriptRoot = Path.join(root, part.directory);
 		CompileServerSession.removePath(scriptRoot);
 		Fs.mkdirSync(scriptRoot, 0x1c0);
-		return scriptRoot;
+		Fs.mkdirSync(Path.join(scriptRoot, "metadata"), 0x1c0);
+		Fs.mkdirSync(Path.join(scriptRoot, "tsx"), 0x1c0);
 	}
 
 	/**
@@ -456,25 +456,29 @@ class PluginEditorBuild {
 	}
 
 	/** One Genes compile of the editor entry for one script, with that script's defines. */
-	static function compilePart(context:ProjectContext, sdk:String, haxe:String, connect:Array<String>, root:String, apiRoot:String, part:PluginEditorScript,
-			entry:Null<String>, defines:Array<String>):Void {
+	static function compilePart(context:ProjectContext, sdk:String, haxe:String, session:Null<CompileServerSession>, root:String, apiRoot:String,
+			part:PluginEditorScript, entry:Null<String>, defines:Array<String>):Void {
 		final tsxRoot = Path.join(root, part.directory, "tsx");
-		Fs.mkdirSync(tsxRoot, 0x1c0);
 		final tsxEntry = Path.join(tsxRoot, part.entry + ".tsx");
 		final sourceRoots = [
 			for (root in context.bootstrap.sourceRoots)
 				Path.resolve(context.bootstrap.root, root)
 		];
-		final arguments = connect.concat(sdkArguments(sdk))
-			.concat(laneArguments(context, apiRoot, context.bootstrap.root, sourceRoots))
+		final arguments = sdkArguments(sdk).concat(laneArguments(context, apiRoot, context.bootstrap.root, sourceRoots))
 			.concat(defines)
 			.concat(["-js", tsxEntry]);
-		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(haxe, arguments, {
+		final options:ChildProcessSpawnSyncOptions = {
 			cwd: Path.join(sdk, "packages/gutenberg"),
 			encoding: "utf8",
 			timeout: 300000,
 			stdio: ["ignore", "pipe", "pipe"]
-		});
+		};
+		final clean = () -> newScriptRoot(root, part);
+		if (session == null) {
+			clean();
+		}
+		final result:ChildProcessSpawnSyncResult = session == null ? ChildProcess.spawnSync(haxe, arguments,
+			options) : session.requests.run(part.directory, haxe, haxe, arguments, options, tsxEntry, clean);
 		if (result.error != null) {
 			throw new CliFailure("WPHX2001", "could not start the Lix Haxe shim for the editor compile", 6, "haxe-typing-and-plan", entry, [
 				"Install the exact Lix package and run lix download in the browser SDK's packages/gutenberg directory."
@@ -494,14 +498,9 @@ class PluginEditorBuild {
 			throw new CliFailure("WPHX2002", transcript.length == 0 ? "editor compile typing failed" : hints.concat([transcript]).join("\n"), 6,
 				"haxe-typing-and-plan", entry, CompilerOutput.fixes(transcript), null, positioned, paths);
 		}
-		// A compile-server request can end with status 0 without compiling: the Lix shim prints some
-		// connection failures as text (CompilerRunner.serverVersion). This script's directory was emptied
-		// before the compile (newScriptRoot), so the entry exists only if this compile wrote it; without
-		// it, the build fails, and ManagedCompiler checks the server and compiles directly when it is gone.
+		// The script's directory was emptied before the compile, so the entry exists only if this compile wrote it.
 		if (!Fs.existsSync(tsxEntry)) {
-			throw new CliFailure("WPHX2002", "the editor compile wrote no " + part.entry + ".tsx", 6, "haxe-typing-and-plan", entry, [
-				"Rerun the command; wphx dev compiles directly when its compile server has stopped."
-			]);
+			throw new CliFailure("WPHX2002", "the editor compile wrote no " + part.entry + ".tsx", 6, "haxe-typing-and-plan", entry, ["Rerun the command."]);
 		}
 	}
 

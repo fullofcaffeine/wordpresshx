@@ -10,8 +10,10 @@ this script in the dev-warm lane of the haxe job and in the node-range job.
 `--self-test` checks only how case 5 writes its stale lease, against leases
 written by hand; scripts/check-repository.sh runs it.
 
-`wphx dev --services=none` starts one `haxe --wait` compile server for its
-builds. `haxe` on PATH is the Lix shim here, as after `npm install --global
+`wphx dev --services=none` starts `haxe --wait` compile servers for its
+builds: one for the typing compile, which the lease calls `serverPid`, and one
+for each other kind of compile (`requestServers`). What this text says of the
+server is checked for each of them. `haxe` on PATH is the Lix shim here, as after `npm install --global
 lix`: a Node program that listens on the port and starts the real Haxe server
 as its own child, on another port. Stopping only the shim can leave that
 child running. `wphx dev` also makes two private directories in the system
@@ -272,6 +274,14 @@ def server(project: Path) -> tuple[int, int]:
         time.sleep(0.2)
 
 
+def request_servers(project: Path) -> list[int]:
+    """The shims that the lease names under `requestServers`, and the real Haxe servers that they started."""
+    shims = [int(entry["serverPid"]) for entry in json.loads((project / LEASE).read_text(encoding="utf-8")).get("requestServers", [])]
+    if not shims:
+        raise SystemExit("the lease names no server beside the typing compile's: the test would not exercise them")
+    return shims + [pid for pid, (parent, _, line) in processes().items() if parent in shims and "--wait" in line.split()]
+
+
 def directories(temporary: Path) -> list[str]:
     """The temporary directories of wphx in `temporary`."""
     return sorted(path.name for path in temporary.iterdir() if path.name.startswith("wordpresshx-"))
@@ -378,10 +388,11 @@ def main() -> None:
         else:
             print(f"✓ {name}", flush=True)
 
-    def serving(project: Path) -> tuple[int, int]:
+    def serving(project: Path) -> tuple[int, int, list[int]]:
         shim, real = server(project)
-        seen.extend([shim, real])
-        return shim, real
+        others = request_servers(project)
+        seen.extend([shim, real, *others])
+        return shim, real, others
 
     with tempfile.TemporaryDirectory(prefix="wordpresshx-dev-shutdown-", dir=temporary_parent) as directory:
         scratch = Path(directory).resolve()
@@ -406,15 +417,15 @@ def main() -> None:
             first.wait_for(lambda value: value.get("event") == "watch-ready", 0, START_TIMEOUT_S)
             if not any(value.get("event") == "compiler-server-ready" for value in first.events):
                 raise SystemExit("the first session started no compile server: the test would not exercise it")
-            old_shim, old_real = serving(project)
+            old_shim, old_real, old_others = serving(project)
             old_lease = (project / LEASE).read_text(encoding="utf-8")
             os.kill(first.process.pid, signal.SIGKILL)
             first.process.wait()
             problems = []
-            if not (alive(old_shim) and alive(old_real)):
-                problems.append(f"after SIGKILL of wphx dev, expected its shim {old_shim} and real server {old_real} to run on")
+            if not all(alive(pid) for pid in (old_shim, old_real, *old_others)):
+                problems.append(f"after SIGKILL of wphx dev, expected its shim {old_shim}, real server {old_real} and {old_others} to run on")
             # Its other processes name the project or the temporary directory (the shim names the test's tools).
-            stop_processes_naming(scratch, {old_shim, old_real})
+            stop_processes_naming(scratch, {old_shim, old_real, *old_others})
             killed_directories = directories(session_temporary)
             if len([name for name in killed_directories if name.startswith(SERVER_PREFIX)]) != 1 or len(
                 [name for name in killed_directories if name.startswith(PROBE_PREFIX)]
@@ -466,9 +477,9 @@ def main() -> None:
             second = warm.Session(executable, project, environment)
             sessions.append(second.process)
             second.wait_for(lambda value: value.get("event") == "watch-ready", 0, START_TIMEOUT_S)
-            new_shim, new_real = serving(project)
+            new_shim, new_real, new_others = serving(project)
             problems = []
-            left = wait_gone([old_shim, old_real])
+            left = wait_gone([old_shim, old_real, *old_others])
             if left:
                 problems.append(f"the killed session's server still runs: {left} (shim {old_shim}, real server {old_real})")
             if new_shim == old_shim or not alive(new_shim):
@@ -524,7 +535,7 @@ def main() -> None:
                 for value in second.events
             ):
                 problems.append("no WPHX2105 diagnostic said that the typing compile was stopped")
-            left = wait_gone([new_shim, new_real])
+            left = wait_gone([new_shim, new_real, *new_others])
             if left:
                 problems.append(f"its server still runs: {left}")
             if (project / LEASE).exists():
@@ -555,11 +566,11 @@ def main() -> None:
             if b"WPHX2100" not in terminal.output or f"process group {decoy.pid}".encode() not in terminal.output:
                 problems.append(f"no WPHX2100 warning named process group {decoy.pid}")
             check("a stale lease naming another program's --wait process group leaves it running and warns", problems)
-            shim, real = serving(project)
+            shim, real, others = serving(project)
             session_directories = sorted(set(directories(session_temporary)) - before)
             status = terminal.hang_up()
             problems = [] if status == 129 else [f"wphx dev exited {status}, expected 129"]
-            left = wait_gone([shim, real])
+            left = wait_gone([shim, real, *others])
             if left:
                 problems.append(f"its server still runs: {left}")
             if (project / LEASE).exists():
@@ -576,7 +587,7 @@ def main() -> None:
             closing = warm.Session(executable, project, {**environment, "NODE_OPTIONS": "--import=" + slow_close.as_uri()})
             sessions.append(closing.process)
             closing.wait_for(lambda value: value.get("event") == "watch-ready", 0, START_TIMEOUT_S)
-            shim, real = serving(project)
+            shim, real, others = serving(project)
             session_directories = sorted(set(directories(session_temporary)) - before)
             started = time.monotonic()
             os.killpg(closing.process.pid, signal.SIGINT)
@@ -600,7 +611,7 @@ def main() -> None:
                         warm.CONTRACT.validate_cli_run(closing.events, warm.EVENT_VALIDATOR, exit_code=status, machine_roots=closing.roots)
                     except warm.CONTRACT.ContractError as error:
                         problems.append(str(error))
-            left = wait_gone([shim, real])
+            left = wait_gone([shim, real, *others])
             if left:
                 problems.append(f"its server still runs: {left}")
             if (project / LEASE).exists():
