@@ -25,7 +25,7 @@
 -resource project-api/wordpresshx/_internal/AdminUrl.hx@wordpresshx-project-api/wordpresshx/_internal/AdminUrl.hx
 -resource project-api/wordpresshx/_internal/AdminUrlMacros.hx@wordpresshx-project-api/wordpresshx/_internal/AdminUrlMacros.hx
 -resource project-api/wordpresshx/_internal/BlockWrapperRoot.hx@wordpresshx-project-api/wordpresshx/_internal/BlockWrapperRoot.hx
--resource project-api/wordpresshx/_internal/ClosedSet.hx@wordpresshx-project-api/wordpresshx/_internal/ClosedSet.hx
+-resource ../build/src/wordpress/hx/build/_internal/ClosedSet.hx@wordpresshx-project-api/wordpress/hx/build/_internal/ClosedSet.hx
 -resource project-api/wordpresshx/_internal/FireMacros.hx@wordpresshx-project-api/wordpresshx/_internal/FireMacros.hx
 -resource project-api/wordpresshx/_internal/PhpGettext.hx@wordpresshx-project-api/wordpresshx/_internal/PhpGettext.hx
 -resource project-api/wordpresshx/_internal/PluginError.hx@wordpresshx-project-api/wordpresshx/_internal/PluginError.hx
@@ -114,5 +114,7 @@
 -cp ../../compiler/wordpress/src
 # The run-time URL rule (wordpress.hx.output._internal.UrlRule), which a theme's template reader writes.
 -cp ../hxx/src
+# The reader of closed sets (ClosedSet), which the project API and the block package share.
+-cp ../build/src
 -D js-es=6
 -dce full

@@ -214,5 +214,84 @@
         "title": "A and B"
       }
     }
-  ]
+  ],
+  "closedSet": {
+    "note": "Written by hand from Shelf, Book and BookViews. A constant is stored as its word; Stories, Facts and Anything come from the views' switches.",
+    "attributes": {
+      "alsoOn": {
+        "type": "array",
+        "default": [
+          "fiction"
+        ]
+      },
+      "shelf": {
+        "type": "string",
+        "enum": [
+          "fiction",
+          "non-fiction",
+          ""
+        ],
+        "default": "non-fiction"
+      }
+    },
+    "views": [
+      {
+        "name": "defaults",
+        "attributes": {},
+        "text": "Facts and Stories"
+      },
+      {
+        "name": "stored words",
+        "attributes": {
+          "shelf": "",
+          "alsoOn": [
+            "non-fiction",
+            "fiction"
+          ]
+        },
+        "text": "Anything and Facts, Stories"
+      },
+      {
+        "name": "an unknown word, then the default",
+        "attributes": {
+          "shelf": "travel",
+          "alsoOn": [
+            "fiction",
+            "travel"
+          ]
+        },
+        "text": "Facts and Stories"
+      },
+      {
+        "name": "another type",
+        "attributes": {
+          "shelf": 3,
+          "alsoOn": "fiction"
+        },
+        "text": "Facts and Stories"
+      }
+    ],
+    "options": "fiction Fiction, non-fiction Non-fiction,  Unsorted",
+    "chosenFrom": {
+      "attributes": {
+        "shelf": "travel"
+      },
+      "value": "non-fiction"
+    },
+    "writes": [
+      {
+        "shelf": "fiction"
+      },
+      {
+        "shelf": "",
+        "alsoOn": [
+          "non-fiction",
+          "fiction"
+        ]
+      },
+      {
+        "shelf": "fiction"
+      }
+    ]
+  }
 }

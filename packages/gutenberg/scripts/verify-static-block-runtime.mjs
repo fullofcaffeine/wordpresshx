@@ -276,6 +276,29 @@ const enums = {
   }),
 };
 
+// A closed set (Shelf): the constants are the words that WordPress holds.
+const setCases = enumCases.closedSet;
+const book = getBlockType("wordpresshx/book");
+const setWrites = [];
+const editBook = (attributes) => book.edit({
+  name: "wordpresshx/book",
+  attributes,
+  clientId: "book",
+  isSelected: true,
+  setAttributes: (next) => setWrites.push(plain(next)),
+}).props.children;
+const [, options, ...bookButtons] = editBook(setCases.chosenFrom.attributes);
+for (const button of bookButtons) button.props.onClick();
+const closedSet = {
+  attributes: enumPlan.blocks.find((block) => block.name === "wordpresshx/book").attributes,
+  edited: setCases.views.map((entry) => editBook(entry.attributes)[0].props.children),
+  saved: setCases.views.map((entry) =>
+    getSaveContent("wordpresshx/book", createBlock("wordpresshx/book", entry.attributes).attributes)),
+  options: options.props.children,
+  value: bookButtons[0].props["aria-label"],
+  writes: setWrites,
+};
+
 process.stdout.write("\\nSDK061_RESULT=" + JSON.stringify({
   current: {
     attributes: parsedCurrent.attributes,
@@ -298,6 +321,7 @@ process.stdout.write("\\nSDK061_RESULT=" + JSON.stringify({
   notes,
   commentReads,
   enums,
+  closedSet,
 }, null, 2));
 `,
   "utf8",
@@ -484,6 +508,15 @@ for (const [index, entry] of enumCases.transforms.entries()) {
     `enum transform: ${entry.name}`,
   );
 }
+const setCases = enumCases.closedSet;
+assert.deepEqual(result.closedSet, {
+  attributes: setCases.attributes,
+  edited: setCases.views.map((entry) => entry.text),
+  saved: setCases.views.map((entry) => `<p class="wp-block-wordpresshx-book">${entry.text}</p>`),
+  options: setCases.options,
+  value: setCases.chosenFrom.value,
+  writes: setCases.writes,
+}, "closed set");
 
 fs.writeFileSync(
   outputPath,

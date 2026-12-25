@@ -1,4 +1,4 @@
-package wordpresshx._internal;
+package wordpress.hx.build._internal;
 
 #if macro
 import haxe.macro.Context;
@@ -24,7 +24,9 @@ typedef ClosedSetConstant = {
 	its word on every target, so JSON, markup and `switch` take it as it is.
 
 	It only reads. Each declaration that takes a closed set reports with its
-	own words what it cannot take (`WordPress.closedSet` for post meta).
+	own words what it cannot take (`WordPress.closedSet` for post meta and
+	block attributes, `WordPress.enumConstants` for routes and loaders, and
+	`BlockAttributeDeriver` for a block that no plugin declares).
 **/
 final class ClosedSet {
 	/** The enum abstract over `String` that `type` is, through typedefs; null for another type, also for `Null<T>`. */
@@ -50,17 +52,35 @@ final class ClosedSet {
 
 	/** The constants, in declaration order. */
 	public static function constants(set:Ref<AbstractType>):Array<ClosedSetConstant> {
-		final impl = set.get().impl;
-		final fields = impl == null ? [] : impl.get().statics.get();
 		return [
-			for (field in fields)
-				if (field.meta.has(":enum")) {
+			for (field in constantFields(set.get()))
+				{
 					name: field.name,
 					word: word(field.expr()),
 					unwritten: unwritten(field),
 					field: field
 				}
 		];
+	}
+
+	/** The declarations of the constants of an enum abstract over any type, in order. */
+	public static function constantFields(type:AbstractType):Array<ClassField> {
+		final impl = type.impl;
+		return impl == null ? [] : [for (field in impl.get().statics.get()) if (field.meta.has(":enum")) field];
+	}
+
+	/** The text that people read for a constant: its `@:label`, or `derivedLabel`. */
+	public static function label(constant:ClosedSetConstant):String {
+		return switch constant.field.meta.extract(":label") {
+			case [{params: [{expr: EConst(CString(text))}]}]: text;
+			case _: derivedLabel(constant.name);
+		};
+	}
+
+	/** A constant's name in words, such as "Non fiction" for `NonFiction`. */
+	public static function derivedLabel(name:String):String {
+		final spaced = ~/([a-z0-9])([A-Z])/g.map(name, words -> words.matched(1) + " " + words.matched(2).toLowerCase());
+		return StringTools.trim(StringTools.replace(spaced, "_", " "));
 	}
 
 	/** The type as Haxe code writes it: its path. */

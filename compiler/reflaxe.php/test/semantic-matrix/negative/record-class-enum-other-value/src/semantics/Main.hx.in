@@ -6,7 +6,7 @@ enum abstract Status(String) {
 
 @:structInit final class Card {
 	public final title:String = "";
-	public final status:Status = Draft;
+	public final status:Status = cast "gone";
 }
 
 class Main {

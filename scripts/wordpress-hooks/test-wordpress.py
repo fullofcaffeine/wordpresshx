@@ -248,7 +248,7 @@ def core_contracts() -> dict[str, dict[str, object]]:
     """Every CoreHooks contract, as PrintCoreContracts prints it after the registration checks."""
     fixtures = ROOT / "packages/cli/test/project-api"
     result = subprocess.run(
-        ["haxe", "-cp", str(ROOT / "packages/cli/project-api"), "-cp", "src", "-main", "contracts.PrintCoreContracts", "--interp"],
+        ["haxe", "-cp", str(ROOT / "packages/cli/project-api"), "-cp", str(ROOT / "packages/build/src"), "-cp", "src", "-main", "contracts.PrintCoreContracts", "--interp"],
         cwd=fixtures,
         text=True,
         capture_output=True,
