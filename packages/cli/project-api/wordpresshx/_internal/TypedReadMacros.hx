@@ -100,6 +100,9 @@ final class TypedReadMacros {
 	/** The plan's post types and taxonomies, read once per compile. */
 	static var plannedView:Null<ContentView> = null;
 
+	/** The names of the post types whose reader this compile has (`sharedReader`). */
+	static var sharedReaders:Array<String> = [];
+
 	/** The option that does what an argument of `WP_Query` or `get_posts` does. By its letters, `include` would be `exclude`. */
 	static final WP_QUERY_OPTIONS = [
 		"include" => "ids",
@@ -1068,7 +1071,12 @@ final class TypedReadMacros {
 		});
 	}
 
-	/** The function that builds a post's meta, an instance of the post type class, from the post id. */
+	/**
+		The function that builds a post's meta, an instance of the post type
+		class, from the post id. In the PHP of a plugin, every call shares one
+		function for each post type: written into each call, it made a call
+		longer with each field.
+	**/
 	static function metaReader(reference:Ref<ClassType>, meta:Null<Array<PluginPostMeta>>, position:Position):Expr {
 		final ownerType = Context.toComplexType(TInst(reference, []));
 		if (meta == null) {
@@ -1091,7 +1099,45 @@ final class TypedReadMacros {
 				}
 		];
 		final record = {expr: EObjectDecl(fields), pos: position};
-		return macro @:pos(position) (postId:Int) -> ($record : $ownerType);
+		final read = macro @:pos(position) @:privateAccess (postId:Int) -> ($record : $ownerType);
+		final known = view(position);
+		if (known == null || !known.planned) {
+			return read;
+		}
+		final owner = reference.get();
+		final className = owner.pack.concat([owner.name]).join(".");
+		return sharedReader(Lambda.find(known.postTypes, postType -> postType.className == className).name, read, position);
+	}
+
+	/**
+		The one place that holds `read` for a post type of the plan: a static
+		variable of a class that the first call of this compile adds. The post
+		type's name, which no other post type has, names the class. `read` is
+		typed here, in the module of the call, so its names mean the same in
+		the class. Haxe forgets `sharedReaders` after each compile, also in a
+		compile server, and types the project's modules again, so the class is
+		there once in each compile that has a call.
+	**/
+	static function sharedReader(postType:String, read:Expr, position:Position):Expr {
+		final name = "PostMeta_" + postType;
+		if (!sharedReaders.contains(postType)) {
+			Context.defineType({
+				pack: ["wordpresshx", "privateentry"],
+				name: name,
+				pos: position,
+				kind: TDClass(null, [], false, true),
+				fields: [
+					{
+						name: "read",
+						access: [APublic, AStatic, AFinal],
+						kind: FVar(null, Context.storeTypedExpr(Context.typeExpr(read))),
+						pos: position
+					}
+				]
+			});
+			sharedReaders.push(postType);
+		}
+		return macro @:pos(position) wordpresshx.privateentry.$name.read;
 	}
 
 	/** The options of a read in the order they are written, each once; none when they are left out. */

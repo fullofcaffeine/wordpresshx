@@ -1213,6 +1213,14 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "`GET hook-tracer/v1/todos/{id}` above, and WordPress calls only the first. Fix: Remove this route, or give it "
         "a method or a path that the route above does not match.",
     ),
+    # Two patterns that WordPress keeps apart, but one name in the REST client, which must not depend on the order.
+    "RouteNamedTwice": (
+        10,
+        'Rest.get("/todos/{id:[a-z-]+}", Public, bySlug)',
+        "WPHX7243: `Rest.get` route `GET hook-tracer/v1/todos/{id:[a-z-]+}` has the same method and value names as "
+        "`GET hook-tracer/v1/todos/{id:\\d+}` above, so the REST client would have one name, `GET /todos/{id}`, for both. "
+        "Fix: Rename a value of `/todos/{id}` and its handler parameter in one of the two routes.",
+    ),
     # WordPress calls the first route that matches: a later route that an
     # earlier template matches entirely never runs.
     # Write routes: a JSON body only in a parameter named body, after the path

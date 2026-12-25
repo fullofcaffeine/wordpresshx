@@ -67,7 +67,8 @@ final class ReturnSwitchMacros {
 		return changed ? fields : null;
 	}
 
-	static function inProject(file:String):Bool {
+	/** Whether `file` is in a source root of the project. */
+	public static function inProject(file:String):Bool {
 		final roots = Context.definedValue("wordpress-hx-source-roots");
 		final path = Path.normalize(file);
 		return Lambda.exists(roots == null || roots == "" ? [] : roots.split(","),

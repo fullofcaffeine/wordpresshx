@@ -1,0 +1,36 @@
+// Call a plugin's REST routes in the test site through the clients that `wphx build` wrote.
+// Usage: node first-vertical-client.mjs recipe-cards|workshop-desk <client folder> <REST root>
+// WORDPRESSHX_TEST_HEADERS holds the headers of a logged-in user as JSON. Every expected value is written by hand.
+import assert from "node:assert/strict";
+import { pathToFileURL } from "node:url";
+
+const [plugin, folder, url] = process.argv.slice(2);
+const { createClient } = await import(pathToFileURL(`${folder}/index.js`).href);
+const visitor = createClient({ url });
+const user = createClient({ url, headers: JSON.parse(process.env.WORDPRESSHX_TEST_HEADERS) });
+const refused = { name: "RestError", kind: "wordpress", status: 401, code: "rest_forbidden", message: "Sorry, you are not allowed to do that." };
+
+if (plugin === "recipe-cards") {
+  assert.deepEqual(await visitor.request("GET /convert/{grams}", { grams: 250 }), { grams: 250, ounces: 9 });
+  await assert.rejects(visitor.request("GET /kitchen"), refused);
+  assert.deepEqual(await user.request("GET /kitchen"), { open: true });
+  assert.equal(await visitor.request("GET /posts/{id}", { id: 99999999 }), null);
+  await assert.rejects(visitor.request("GET /convert/{grams}", { grams: 2147483648 }), { kind: "wordpress", status: 400, code: "rest_invalid_param" });
+  // One of the seeded titles: a text is as WordPress stores it.
+  const { posts } = await visitor.request("GET /latest");
+  assert.equal(posts.find((post) => post.title.includes("syrup"))?.title, 'Recipe: Lemon <em>pancakes</em> & "syrup"');
+  assert.ok(posts.every((post) => post.status === "publish"));
+} else {
+  const booking = { id: 7, name: "Zoë & Ada", places: 2 };
+  await assert.rejects(visitor.request("POST /workshops/{id}/bookings", booking), refused);
+  assert.deepEqual(await user.request("POST /workshops/{id}/bookings", booking), { workshop: 7, name: "Zoë & Ada", places: 2, note: "none" });
+  await assert.rejects(user.request("POST /workshops/{id}/bookings", { ...booking, places: "2" }), { kind: "wordpress", status: 400, code: "rest_invalid_param" });
+  const day = "50% + 1 & 2=3/é";
+  assert.deepEqual(await visitor.request("GET /workshops/{id}/sessions", { id: 7, from: day, level: "advanced" }), [
+    { day, free: 1, stars: 2, host: { name: "Ada" } },
+  ]);
+  assert.equal((await visitor.request("GET /workshops/{slug}", { slug: "fish-and-chips" }))?.id, 7);
+  assert.equal(await visitor.request("GET /workshops/{id}", { id: 8 }), null);
+  const file = await visitor.request("GET /v1.0/files/{path}", { path: "a b/50%/é+.txt" });
+  assert.deepEqual(file, JSON.parse('{"path":"a b/50%/é+.txt","__proto__":"plain"}'));
+}

@@ -1999,6 +1999,7 @@ own names; the error message fills it in.
 | <a id="wphx7240"></a>`WPHX7240` | A field of a route's `query` has `@default` metadata without the colon of `@:default`, which WordPressHx does not read, so the field stays required. | Write `{metadata}`. |
 | <a id="wphx7241"></a>`WPHX7241` | `Capability.custom` names a role or a user level, not a capability. | Write `{capability}`. |
 | <a id="wphx7242"></a>`WPHX7242` | `Capability.custom` names a capability that is one letter or swap away from one of WordPress's own. | If you mean WordPress's, write `{capability}`; if it is a capability of your own, give it a more distinct name, such as `{example}`. |
+| <a id="wphx7243"></a>`WPHX7243` | Two routes with the same method differ only in the patterns of their path values, so the REST client would have one name for both. | Rename a value of `{path}` and its handler parameter in one of the two routes. |
 | <a id="wphx7301"></a>`WPHX7301` | A settings class is listed twice in `settings`. | Remove this `{entry}` entry. |
 | <a id="wphx7302"></a>`WPHX7302` | A settings class after the first is named only `Settings`, so its page slug adds nothing to the plugin slug. | Rename `{class}` after what its page holds, such as `AdvancedSettings` for the page slug `{slug}`. |
 | <a id="wphx7303"></a>`WPHX7303` | A settings class's name gives a page slug with a character other than a lowercase letter, a digit or a hyphen. | Rename `{class}` to `{name}`. |
@@ -3076,8 +3077,9 @@ apiFetch({path: '/my-plugin/v1/todos', method: 'POST', data: {title: 'x', tags: 
 ```
 
 A script without `apiFetch` must send the nonce that
-`wp_create_nonce('wp_rest')` gives in the `X-WP-Nonce` header. A typed
-client for the routes is `wordpresshx-khj.2.1`.
+`wp_create_nonce('wp_rest')` gives in the `X-WP-Nonce` header. Code in
+TypeScript can use [the typed client](#calling-the-routes-from-typescript)
+instead.
 
 **Answer.** The handler returns a record or an `Array`, and WordPress sends
 it as a JSON object or array with status 200. Inside it, a value is a
@@ -3152,6 +3154,11 @@ Compile errors, each at the line that causes it, with its code:
   the names of their values (`/todos/{id}` and `/todos/{key}`); WordPress
   calls only the first. Two routes with one path and different methods are
   not duplicates;
+- two routes with the same method that differ only in the patterns of their
+  values, such as `/todos/{id:\d+}` and `/todos/{id:[a-z-]+}`
+  ([`WPHX7243`](#wphx7243)): [the typed client](#calling-the-routes-from-typescript)
+  names a route by its method, path and value names. Rename one value, such as
+  `/todos/{slug:[a-z-]+}`;
 - an unreachable route ([`WPHX7210`](#wphx7210)): one that an earlier route
   with the same method matches entirely, such as `/todos/latest` after
   `/todos/{name}`, or `/todos/7` after `/todos/{id}` with an `Int` id.
@@ -3303,7 +3310,127 @@ tree of records, is refused for now; a route answers 200 for success, never
 a field left out, so a `PATCH` cannot clear a value with `null`; a route
 whose handler takes `body` needs a JSON object in every request, at least
 `{}`, so `DELETE` options such as `force` belong in `query`; a JSON object with a key twice keeps the last value, as PHP's
-`json_decode` does; no typed browser client (`wordpresshx-khj.2.1`).
+`json_decode` does; Haxe editor code cannot use the typed client of the next
+section yet (`wordpresshx-khj.2.7`).
+
+### Calling the routes from TypeScript
+
+For a plugin with REST routes, `wphx build` and `wphx dev` also write a small
+npm package, `dist/<slug>-client/`: `index.js`, `index.d.ts` and
+`package.json`. Code outside the plugin calls the routes through it, with the
+types that the Haxe handlers have: a Next.js or React site, a Node script, or
+hand-written editor code. It is not part of the plugin's ZIP.
+
+```sh
+npm install ../recipe-cards/dist/recipe-cards-client
+```
+
+```ts
+import { createClient, RestError } from "recipe-cards-client";
+
+const cards = createClient({ url: "https://example.org/wp-json/" });
+
+const { ounces } = await cards.request("GET /convert/{grams}", { grams: 250 });
+const recipe = await cards.request("GET /recipes/{id}", { id: 7 }); // the record, or null for the route's 404
+await cards.request("POST /recipes", { title: "Soup", tags: [], course: "main" });
+```
+
+A route is named by its method and path, as in `Rest.get`. Path values, query
+values and body fields go into one object; the build already refuses a name
+that is in two of them. `tsc` reports a route that does not exist, a value of
+another type, a required value left out, and a field that the answer does not
+have. So when a handler's record changes, build the plugin again, and each
+caller that no longer fits stops compiling.
+
+A route's name holds the names of its values and not their patterns, so
+`Rest.get("/recipes/{slug:[a-z-]+}", ...)` is `"GET /recipes/{slug}"`. It
+depends on that one declaration, so a new route never renames another.
+
+**Options.** `createClient` takes:
+
+- `url`: the site's REST root, as `rest_url()` gives it:
+  `https://example.org/wp-json/`, or `https://example.org/?rest_route=/` on a
+  site with plain permalinks. It is the site's final address, not one that
+  redirects. `createClient` throws a `TypeError` for a relative address, for
+  one with a user name or password, and for one with another query or a
+  fragment;
+- `headers`: sent with every request;
+- `fetch`: a function to use in place of the global `fetch`.
+
+The third argument of `request` is that of `fetch`, without `method` and
+`body`: `signal`, `cache`, `headers`, or `next` in Next.js. TypeScript knows
+`next: { revalidate: 60 }` only in a Next.js project, whose types add it. The
+client decides about redirects itself.
+
+**Who is calling.** The client holds no secret and knows no login. In a page
+of wp-admin, the browser sends the user's cookies, and the script passes the
+nonce: `headers: { "X-WP-Nonce": nonce }`. Without it, WordPress treats the
+request as a visitor's. A server passes an application password as
+`headers: { Authorization: "Basic ..." }`. Keep that on the server: anyone can
+read what a browser gets. `index.d.ts` shows which capability a route needs.
+
+**Errors.** `request` returns the answer or throws a `RestError`:
+
+| `kind` | When | `status` and `code` |
+| --- | --- | --- |
+| `wordpress` | WordPress or the plugin refused the request; `message` and `data` are its own | such as 401 and `rest_forbidden` |
+| `answer` | something answered, but not with the route's type: an HTML page, a redirect, a missing field, a value outside a fixed set | the status, which a browser hides for a redirect; no code |
+| `network` | no whole answer came; a write may still have run | neither |
+
+The client checks every answer, because another plugin can change it on the
+site, and because a site may run another version of the plugin than the client
+was built from. The message names the first place that differs, such as
+`GET /latest: answer.posts[2].title is not a string`, and never the value.
+Fields that the route does not declare are left out. A request that the caller
+aborts throws the caller's own reason. A path value that is empty, `.` or
+`..`, or that holds a slash which the route's pattern cannot match, throws a
+`TypeError` before anything is sent, because it could reach another route. So
+does a value whose name the route does not have, in a read or a write, because
+an object from elsewhere may hold more than the site should get.
+
+Only a read without `headers` follows a redirect. `fetch` would carry a nonce
+to the address that the redirect names, even on another site, and repeat a
+`POST` as a `GET`.
+
+**Values.**
+
+| In Haxe | In TypeScript |
+| --- | --- |
+| `String`; a date is one too | `string`, as the route sends it |
+| `Int` | `number`. WordPress refuses a sent one beyond 32 bits; a returned one beyond 2^53 loses its last digits in JavaScript |
+| an enum abstract | its values, such as `"publish" \| "draft"` |
+| a record, an `Array` | an object type, `Array<...>` |
+| `Null<Record>` as the whole answer | `... \| null` |
+| an optional body field | `name?: ... \| null` |
+| an optional query value, or one with `@:default` | `name?: ...`, with the default in its comment |
+
+The client does not decode text. WordPress stores a title or a term name as
+HTML text, so `Fish &amp; Chips` arrives in that form when a route sends the
+stored title, and React would show `&amp;`. The build cannot tell such a field
+from plain text yet (`wordpresshx-khj.2.8`).
+
+**The package.** Its name is the plugin's slug and `-client`, its version is
+the plugin's, and two builds of the same source give the same bytes. It has no
+dependencies and needs `fetch`, so Node 18 or a current browser. It is an
+ES module only, so a CommonJS file loads it with `await import(...)`.
+`package.json` says `"private": true`, so that `npm publish` refuses it, and
+names the plugin's license (`wordpresshx-khj.2.9`).
+
+A fixed set is part of the contract: a client that is already deployed refuses
+an answer that holds a constant added later. Update the clients before the
+plugin sends the new value.
+
+Limits: the records of an answer have no names of their own; write
+`type Recipe = Answer<"GET /recipes/{id}">`. A route cannot send paging headers
+such as `X-WP-Total`, so return the total in the record. Core's own routes
+(`/wp/v2/...`) are not in the client.
+
+`scripts/examples/test-rest-client.py` compiles a hand-written consumer with
+`tsc --strict`, with a mistake of each kind that must not compile, renames an
+answer's field and requires the unchanged consumer to break, compares two
+builds, and runs the client against hand-written answers.
+`scripts/examples/test-first-vertical.py` calls the routes of two plugins with
+it in WordPress 7.0, as a visitor and as a logged-in administrator.
 
 ## Blocks and editor assets
 
@@ -8201,7 +8328,10 @@ refuses a plan whose meta fields, keys, types or defaults differ from the
 class's (`WPHX7005`). Each call expands to a private function of
 `wordpresshx.api._internal` with those names, which only the expansion
 reaches, so no call skips the checks; the PHP backend's functions are
-private to it as well. The PHP backend (`PhpTypedReads`)
+private to it as well. The reads and writes of one post type share one
+generated function that reads its post meta, so a further `Posts.find` adds
+about 150 bytes of PHP, and a new field costs its two or three lines once, not
+in each call. The PHP backend (`PhpTypedReads`)
 builds the array above and narrows every value WordPress returns, as
 `Posts` does; on other targets, and in the browser script's compile, a read
 throws, as the rest of the API does. The plan is not changed.
@@ -9057,7 +9187,7 @@ Limits: `NotAllowed` does not say which right is missing; no password, sticky po
 comment status, menu order or page template; no read of a post's excerpt, author,
 parent or featured image, nor of the trash, nor of when a post was last
 changed (`wordpresshx-gpzp`); `wphx build` stops a plugin whose
-compiled Haxe has more than 160 KiB, and one that writes every field uses 92% of it
+compiled Haxe has more than 160 KiB, and one that writes every field uses 69% of it
 (`wordpresshx-k64a`); no writing of terms themselves, so a tag
 that does not exist is refused and not created, of users or of
 options; `terms` only by slug; no write that puts a meta
@@ -10034,6 +10164,8 @@ Everything that the plugin does not need at run time stays out:
 - the build state in `build/wordpress/.wphx/` and `_GeneratedFiles.json`;
 - the reproducibility report, which stays beside the ZIP as
   `dist/wordpress-hx-build.json`;
+- the [typed client](#calling-the-routes-from-typescript) of the REST routes,
+  in `dist/<slug>-client/`;
 - Haxe source and tests;
 - source maps and the source index, which ADR-014 keeps in a separate debug
   companion (not built yet); and
@@ -10052,7 +10184,9 @@ that anyone can read:
 - strings in the Haxe code that the build keeps, on the server and in the
   editor, and a value that a macro of yours reads from the environment or from
   a file and puts in the code;
-- the doc comments (`/** */`) of server classes, their methods and fields. `//`
+- the doc comments (`/** */`) of server classes, their methods and fields: yours,
+  and those of any other library in your source roots, which can hold a licence
+  notice. Those of Haxe's own library and of `wordpresshx.api` stay out. `//`
   and `/* */` comments, and all comments in editor and markup classes, stay
   out, except the `translators:` comments of `tr` and `trn`;
 - the stylesheets that `style` and `stylesheet` name, and the templates that

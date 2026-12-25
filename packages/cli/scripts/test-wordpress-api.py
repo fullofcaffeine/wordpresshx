@@ -1411,6 +1411,74 @@ def check_return_switches(scratch: Path) -> None:
         require(result.returncode != 0 and error in result.stderr, f"an incomplete switch: expected {error!r}, got:\n{result.stderr}")
 
 
+# What one more `Posts.find` may add to the plugin's PHP, whatever the fields of the post type. By hand, for `Posts.find(Task, 7)`
+# in an array: a line for the ID (`$wphxReadId = 7;`) and a line for its variable, about 25 bytes each; the call with the names of
+# the function, the post type and its reader, about 90; and the array's line, about 10. With the four fields read in each call, as
+# before, it was 385.
+FIND_BYTES = 200
+READS_SITE = """package growth;
+
+final class Site {
+	static function main():Void {
+		trace(First.found());
+		trace(Second.found());
+	}
+}
+"""
+READS_FIRST = """package growth;
+
+import wordpresshx.api.Posts;
+
+final class First {
+	public static function found():Array<Null<wordpresshx.api.PostOf<apitest.Task>>> {
+		return [FINDS];
+	}
+}
+"""
+# Every other way a call takes the reader, in a second module.
+READS_SECOND = """package growth;
+
+import wordpresshx.api.Posts;
+
+final class Second {
+	public static function found():Array<Bool> {
+		final note = Posts.find(apitest.Note, 7);
+		return [
+			note == null,
+			Posts.find(apitest.Task, {slug: "a"}) == null,
+			Posts.list(apitest.Task).length == 0,
+			Posts.create(apitest.Task, {title: "a"}).match(Created(_)),
+			Posts.restoreWithoutPermissionCheck(apitest.Task, 7).match(Updated(_))
+		];
+	}
+}
+"""
+
+
+def check_read_growth(scratch: Path) -> None:
+    """The calls of a plugin share one reader for each post type, so a call costs the same for a type with many fields."""
+    sizes = []
+    for finds in (0, 1, 10):
+        root = scratch / f"growth-{finds}"
+        sources = root / "src/growth"
+        sources.mkdir(parents=True)
+        first = READS_FIRST.replace("FINDS", ", ".join(["Posts.find(apitest.Task, 7)"] * finds))
+        for name, source in (("Site", READS_SITE), ("First", first), ("Second", READS_SECOND)):
+            (sources / f"{name}.hx").write_text(source, encoding="utf-8")
+        result = haxe(
+            "-cp", str(API), "-cp", "src", "-cp", str(root / "src"), "-main", "growth.Site", "-php", str(root / "php"),
+            "-dce", "full", "-D", "real-position", *READ_DEFINES, *PLANNED_CONTENT,
+        )  # fmt: skip
+        require(result.returncode == 0, f"{finds} reads do not compile to PHP:\n{result.stderr}")
+        php = [path.read_text(encoding="utf-8") for path in (root / "php/lib").rglob("*.php")]
+        for key in ("_api_test_due", "_api_test_done", "_api_test_estimate", "api_pinned"):
+            count = sum(source.count(f'"{key}"') for source in php)
+            require(count == 1, f"the PHP of {finds} finds in one module and four reads and writes in another reads {key} in {count} places, not one")
+        sizes.append(sum(len(source.encode()) for source in php))
+    each = (sizes[2] - sizes[1]) / 9
+    require(each <= FIND_BYTES, f"each further Posts.find adds {each:.0f} bytes of PHP, more than {FIND_BYTES}: {sizes}")
+
+
 def check_private_case(scratch: Path, case: str, plan: str | None, line: int, token: str, message: str) -> None:
     planned = [] if plan is None else ["-D", f"wordpress-hx-planned-content={FIXTURES / 'planned' / plan}"]
     output = scratch / ("private-" + case.replace(" ", "-"))
@@ -1488,6 +1556,7 @@ def main() -> None:
         check_return_switches(scratch)
         for case, (plan, line, token, message) in PRIVATE_CASES.items():
             check_private_case(scratch, case, plan, line, token, message)
+        check_read_growth(scratch)
         php_runs = check_narrowing(scratch)
     print(
         f"wordpresshx.api passed: {public} public types equal in the target-less and PHP compiles and typed without PHP, "
