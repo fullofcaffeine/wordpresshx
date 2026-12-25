@@ -136,6 +136,7 @@ if selected_lane checks; then
 	"${package_root}/src/wordpresshx/cli/WphxMain.hx" \
 	"${package_root}/src/wordpresshx/cli/project/CompilerRunner.hx" \
 	"${package_root}/src/wordpresshx/cli/project/ProjectBuild.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginAbilityAdapter.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginAdminPageAdapter.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginArtifactPermissions.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginArtifactLane.hx" \

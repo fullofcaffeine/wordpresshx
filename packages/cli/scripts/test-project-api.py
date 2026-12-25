@@ -1219,6 +1219,63 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "`GET hook-tracer/v1/todos/{id:\\d+}` above, so the REST client would have one name, `GET /todos/{id}`, for both. "
         "Fix: Rename a value of `/todos/{id}` and its handler parameter in one of the two routes.",
     ),
+    # The ability of a route: written in place, with both texts, a name of its own, and never open to agents without a permission.
+    "AbilityNotInPlace": (
+        8,
+        "Ability(shared)",
+        "WPHX7260: The fourth argument of `Rest.get` route `GET hook-tracer/v1/todos/{id}` is `Ability(shared)`, not "
+        "`Ability` with an object literal. Fix: Write the ability in the route call, such as `Ability({label: \"Find "
+        "a todo\", description: \"Returns the title of one todo.\"})`.",
+    ),
+    "AbilityTextMissing": (
+        9,
+        'Ability({label: "Find a todo"})',
+        "WPHX7261: `Ability` has no `description`, and an agent chooses an ability by its label and description. "
+        "Fix: Add `description: \"Returns the title of one todo.\"`.",
+    ),
+    "AbilityTextInvalid": (
+        10,
+        '"100% done"',
+        "WPHX7262: `Ability` `label` `100% done` has `% d`, which translation tools read as a placeholder. Fix: "
+        "Write `label` as one line of text, without a space at either end and without a `%` before a letter.",
+    ),
+    "AbilityNameInvalid": (
+        12,
+        '"hook-tracer/find"',
+        "WPHX7263: `Ability` `name` `hook-tracer/find` is not lowercase words joined by hyphens. Fix: Rename it to "
+        "`get-todos-id`, or remove `name`, which gives that name.",
+    ),
+    "PublicAbilityShown": (
+        12,
+        "true",
+        "WPHX7265: `Rest.get` route `GET hook-tracer/v1/todos/{id}` is `Public`, and its ability sets `mcp`, which "
+        "would let agents call it without a permission check. Fix: Give the route a permission, such as "
+        "`UserCan(Read)`, or remove `mcp`.",
+    ),
+    "ReadAbilityDestructive": (
+        12,
+        "true",
+        "WPHX7266: `Rest.get` route `GET hook-tracer/v1/todos/{id}` is a `GET` route, so its ability only reads, but "
+        "it sets `destructive`. Fix: Remove `destructive`, or declare the route with a write call such as "
+        "`Rest.delete`.",
+    ),
+    "AbilityFlagNotLiteral": (
+        12,
+        "open",
+        "WPHX7267: `Ability` `showInRest` is `open`, not the literal `true` or `false`. Fix: Write `showInRest: "
+        "true` or `showInRest: false`.",
+    ),
+    "AbilityUnknownOption": (
+        12,
+        "true",
+        "WPHX7007: `Ability` has no option `showInrest`. Fix: Rename `showInrest` to `showInRest`, or remove it.",
+    ),
+    "AbilityNameTwice": (
+        10,
+        'Ability({label: "Find a todo", description: "Returns one todo."})',
+        "WPHX7264: The ability of `Rest.get` route `GET hook-tracer/v1/todos-{id}` has the name `get-todos-id`, as "
+        "the ability of `GET hook-tracer/v1/todos/{id}` above. Fix: Give one of the two abilities another `name`.",
+    ),
     # WordPress calls the first route that matches: a later route that an
     # earlier template matches entirely never runs.
     # Write routes: a JSON body only in a parameter named body, after the path

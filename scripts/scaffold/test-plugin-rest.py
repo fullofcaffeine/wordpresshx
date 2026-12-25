@@ -16,6 +16,11 @@ project macro and checks that wphx refuses each tampered route and hook
 contract, and a renamed callback parameter that only the private compile can
 catch.
 
+Seven routes are WordPress abilities too. Another plugin's PHP calls each one
+with wp_get_ability()->execute() as an administrator, an author, a subscriber
+and a visitor, and three of them run over /wp-abilities/v1, where the other
+four are not found.
+
 Finally it installs the ZIP in the locked WordPress 7.0 image the way the
 Plugins > Add New Plugin > Upload screen does, once with PclZip and once with
 ZipArchive, activates it, and calls the routes over HTTP from this process, a
@@ -96,7 +101,8 @@ import wordpresshx.WordPress;
 /**
 \tTen GET routes in the default REST namespace, typed-rest/v1; /todos/{id}
 \tand /items share one handler. Four write routes share their paths with GET
-\troutes. /search, PATCH and DELETE read typed query values. Two hooks the
+\troutes. /search, PATCH and DELETE read typed query values. Seven routes are
+\tabilities too, three of them for callers outside PHP. Two hooks the
 \tplugin declares for other code to fire.
 **/
 final class Site {
@@ -106,20 +112,48 @@ final class Site {
 \t\t\tHook.action(Todos.todoSaved, Todos.countSave)
 \t\t],
 \t\troutes: [
-\t\t\tRest.get("/todos/{id}", UserCan(EditPosts), Todos.show),
+\t\t\tRest.get("/todos/{id}", UserCan(EditPosts), Todos.show, Ability({
+\t\t\t\tlabel: "Find a todo",
+\t\t\t\tdescription: "Returns the title of one todo, and whether it is done.",
+\t\t\t\tshowInRest: true,
+\t\t\t\tmcp: true
+\t\t\t})),
 \t\t\tRest.get("/items/{id:[^/]+}", Public, Todos.show),
-\t\t\tRest.get("/greetings/{name:[a-z-]+}", Public, Todos.greet),
-\t\t\tRest.get("/lookup/{id}", Public, Todos.lookup),
-\t\t\tRest.get("/todos", Public, Todos.all),
+\t\t\tRest.get("/greetings/{name:[a-z-]+}", Public, Todos.greet, Ability({
+\t\t\t\tlabel: "Greet a person",
+\t\t\t\tdescription: "Greets a person by name."
+\t\t\t})),
+\t\t\tRest.get("/lookup/{id}", Public, Todos.lookup, Ability({
+\t\t\t\tlabel: "Look up a todo",
+\t\t\t\tdescription: "Returns one of the todos 1 to 10."
+\t\t\t})),
+\t\t\tRest.get("/todos", Public, Todos.all, Ability({
+\t\t\t\tlabel: "List the todos",
+\t\t\t\tdescription: "Returns every todo."
+\t\t\t})),
 \t\t\tRest.get("/none", Public, Todos.none),
 \t\t\tRest.get("/scored", Public, Todos.scored),
 \t\t\tRest.get("/swatches", Public, Todos.swatches),
 \t\t\tRest.get("/faded", Public, Todos.faded),
-\t\t\tRest.post("/todos", UserCan(EditPosts), Todos.create),
+\t\t\tRest.post("/todos", UserCan(EditPosts), Todos.create, Ability({
+\t\t\t\tname: "add-todo",
+\t\t\t\tlabel: "Add a todo",
+\t\t\t\tdescription: "Saves a new todo with its tags.",
+\t\t\t\tshowInRest: true
+\t\t\t})),
 \t\t\tRest.put("/todos/{id}", UserCan(EditPosts), Todos.replace),
-\t\t\tRest.patch("/todos/{id}", UserCan(EditPosts), Todos.update),
+\t\t\tRest.patch("/todos/{id}", UserCan(EditPosts), Todos.update, Ability({
+\t\t\t\tlabel: "Change a todo",
+\t\t\t\tdescription: "Changes the title of a todo, or whether it is done.",
+\t\t\t\tshowInRest: true,
+\t\t\t\tdestructive: true,
+\t\t\t\tidempotent: true
+\t\t\t})),
 \t\t\tRest.delete("/todos/{id}", UserCan(EditPosts), Todos.remove),
-\t\t\tRest.get("/search", Public, Todos.search)
+\t\t\tRest.get("/search", Public, Todos.search, Ability({
+\t\t\t\tlabel: "Search the todos",
+\t\t\t\tdescription: "Finds todos by their text."
+\t\t\t}))
 \t\t]
 \t});
 }
@@ -336,6 +370,8 @@ EXPECTED_REGISTRATIONS = (
     "if ( ! defined( 'ABSPATH' ) ) {\n\treturn;\n}\n"
     "\\add_filter( 'typed_rest_todo_title', array( \\Typed\\Rest\\PrivateBridge::class, 'titleWithSaves' ), 10, 2 );\n"
     "\\add_action( 'typed_rest_todo_saved', array( \\Typed\\Rest\\PrivateBridge::class, 'countSave' ), 10, 1 );\n"
+    "\\add_action( 'wp_abilities_api_categories_init', array( \\Typed\\Rest\\PrivateBridge::class, 'register_ability_category' ), 10, 0 );\n"
+    "\\add_action( 'wp_abilities_api_init', array( \\Typed\\Rest\\PrivateBridge::class, 'register_abilities' ), 10, 0 );\n"
     "\\add_action( 'rest_api_init', array( \\Typed\\Rest\\PrivateBridge::class, 'registerRestRoutes' ), 10, 0 );\n"
 )
 
@@ -665,6 +701,16 @@ ROUTE_TAMPERING = (
         '"query":[{"name":"force","presence":{"default":false},"type":"Bool"}]',
         '"query":[]',
         "plugin route handler query record has no fields",
+    ),
+    # An ability of a public route may not be shown, a name is unique and well formed, and a GET route only reads.
+    ('"mcp":false,"name":"get-lookup-id"', '"mcp":true,"name":"get-lookup-id"', "plugin route ability get-lookup-id of a public route is shown in REST or MCP"),
+    ('"name":"get-lookup-id"', '"name":"get-search"', "plugin route ability name get-search is used twice"),
+    ('"name":"get-lookup-id"', '"name":"Get/lookup"', "plugin route ability name is not lowercase words joined by hyphens"),
+    ('"label":"Look up a todo"', '"label":""', "plugin route ability label or description is empty"),
+    (
+        '"destructive":null,"idempotent":null,"label":"Look up a todo"',
+        '"destructive":true,"idempotent":null,"label":"Look up a todo"',
+        "plugin route ability get-lookup-id of a GET route is destructive",
     ),
     (
         '"namespace":"typed-rest/v1"',
@@ -1146,6 +1192,165 @@ add_filter( 'wp_is_application_passwords_available', '__return_true' );
 """
 
 
+# Hand-written from wp_register_ability_category, wp_register_ability and
+# WP_Ability::execute in WordPress 7.0: parts of the generated methods, each a
+# run of whole lines. An ability takes its route's path values, query values
+# and body as one object, and calls the route's own method and permission check.
+EXPECTED_ABILITY_PHP = (
+    r"""
+	public static function register_ability_category(): void {
+		\wp_register_ability_category( 'typed-rest', array(
+			'label'       => \__( 'Typed Rest', 'typed-rest' ),
+""",
+    r"""
+		\wp_register_ability( 'typed-rest/get-todos-id', array(
+			'label'               => \__( 'Find a todo', 'typed-rest' ),
+			'description'         => \__( 'Returns the title of one todo, and whether it is done.', 'typed-rest' ),
+			'category'            => 'typed-rest',
+			'input_schema'        => self::ability_input_get_todos_id(),
+			'output_schema'       => array(
+				'type'                 => 'object',
+				'properties'           => array(
+					'id'    => array(
+						'type'    => 'integer',
+						'minimum' => -2147483648,
+						'maximum' => 2147483647,
+					),
+					'title' => array(
+						'type' => 'string',
+					),
+					'done'  => array(
+						'type' => 'boolean',
+					),
+				),
+				'required'             => array(
+					'id',
+					'title',
+					'done',
+				),
+				'additionalProperties' => false,
+			),
+			'execute_callback'    => array( self::class, 'run_ability_get_todos_id' ),
+			'permission_callback' => array( self::class, 'ability_can_edit_posts' ),
+			'meta'                => array(
+				'show_in_rest' => true,
+				'annotations'  => array(
+					'readonly' => true,
+				),
+				'mcp'          => array(
+					'public' => true,
+				),
+			),
+		) );
+""",
+    # A public route: PHP code may call it, and nothing shows it to anyone else.
+    r"""
+			'permission_callback' => '__return_true',
+			'meta'                => array(
+				'show_in_rest' => false,
+				'annotations'  => array(
+					'readonly' => true,
+				),
+			),
+""",
+    # Nothing is said about a write that the author said nothing about.
+    r"""
+			'execute_callback'    => array( self::class, 'run_ability_add_todo' ),
+			'permission_callback' => array( self::class, 'ability_can_edit_posts' ),
+			'meta'                => array(
+				'show_in_rest' => true,
+			),
+""",
+    r"""
+				'annotations'  => array(
+					'destructive' => true,
+					'idempotent'  => true,
+				),
+""",
+    r"""
+	private static function ability_input_get_search(): array {
+		return array(
+			'type'                 => 'object',
+			'properties'           => array(
+				'text'  => array(
+					'type' => 'string',
+				),
+				'page'  => array(
+					'type'    => 'integer',
+					'minimum' => -2147483648,
+					'maximum' => 2147483647,
+					'default' => 1,
+				),
+				'done'  => array(
+					'type' => 'boolean',
+				),
+				'shade' => array(
+					'type'    => 'string',
+					'enum'    => array(
+						'light',
+						'dusk; late',
+					),
+					'default' => 'light',
+				),
+				'rank'  => array(
+					'type' => 'integer',
+					'enum' => array(
+						1,
+						2,
+					),
+				),
+				'sort'  => array(
+					'type'    => 'string',
+					'default' => 'title',
+				),
+			),
+			'required'             => array(
+				'text',
+			),
+			'additionalProperties' => false,
+		);
+	}
+""",
+    r"""
+	public static function run_ability_patch_todos_id($input) {
+		$input = (array) \rest_sanitize_value_from_schema( $input, self::ability_input_patch_todos_id(), 'input' );
+		if ( 1 !== \preg_match( '@^(?:\\d+)$@iD', (string) $input['id'] ) ) {
+			return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): id', array(
+				'status' => 400,
+			) );
+		}
+		$request = new \WP_REST_Request( 'PATCH' );
+		$request->set_url_params( \array_intersect_key( $input, array(
+			'id' => true,
+		) ) );
+		$request->set_query_params( \array_intersect_key( $input, array(
+			'notify' => true,
+		) ) );
+		$request->set_header( 'content-type', 'application/json' );
+		$request->set_body( (string) \wp_json_encode( array(
+			'title' => $input['title'] ?? null,
+			'done'  => $input['done'] ?? null,
+		) ) );
+		$answer = self::update( $request );
+		return $answer instanceof \WP_Error ? $answer : $answer->get_data();
+	}
+""",
+    # A route that takes nothing: WordPress calls its ability without an argument.
+    r"""
+	public static function run_ability_get_todos() {
+		$request = new \WP_REST_Request( 'GET' );
+		$answer = self::all( $request );
+		return $answer instanceof \WP_Error ? $answer : $answer->get_data();
+	}
+""",
+    r"""
+	public static function ability_can_edit_posts(): bool {
+		return self::can_edit_posts( new \WP_REST_Request() );
+	}
+""",
+)
+
+
 def check_generated(plugin: Path) -> None:
     assert (plugin / "includes/register-adapters.php").read_text() == EXPECTED_REGISTRATIONS
     bridge = (plugin / "includes/PrivateBridge.php").read_text()
@@ -1155,6 +1360,8 @@ def check_generated(plugin: Path) -> None:
     assert lines[start + 1 + len(EXPECTED_REGISTER_LINES)] == "\t}", bridge
     for line in EXPECTED_ADAPTER_LINES + EXPECTED_HOOK_ADAPTER_LINES:
         assert line in lines, line
+    for part in EXPECTED_ABILITY_PHP:
+        assert part in bridge, part + bridge
     plan = json.loads((plugin.parent / ".wphx/plugin-plan.json").read_text())
     assert plan["hookContracts"] == EXPECTED_HOOK_CONTRACTS, plan["hookContracts"]
     manifest = json.loads((plugin / "private/wordpresshx/runtime-manifest.v2.json").read_text())
@@ -1175,6 +1382,16 @@ def check_generated(plugin: Path) -> None:
         "remove(WP_REST_Request):WP_REST_Response|WP_Error",
         "search(WP_REST_Request):WP_REST_Response|WP_Error",
         "can_edit_posts(WP_REST_Request):bool",
+        "register_ability_category():void",
+        "register_abilities():void",
+        "run_ability_get_todos_id(mixed):mixed",
+        "run_ability_get_greetings_name(mixed):mixed",
+        "run_ability_get_lookup_id(mixed):mixed",
+        "run_ability_get_todos():mixed",
+        "run_ability_add_todo(mixed):mixed",
+        "run_ability_patch_todos_id(mixed):mixed",
+        "run_ability_get_search(mixed):mixed",
+        "ability_can_edit_posts():bool",
     ], manifest["publicBoundary"]
     # The body's records and arrays are built as the private runtime's own HxAnon and Array_hx.
     private_prefix = "\\" + load_production_helpers().expected_private_prefix(SLUG)[0].replace(".", "\\")
@@ -2009,6 +2226,132 @@ def exercise_writes(base_url: str, users: dict[str, dict[str, object]]) -> list[
     return observed
 
 
+TODO_SEVEN = {"id": 7, "title": "Todo 7", "done": False}
+SAVED_TODO = {"id": 100, "title": "Buy milk", "note": "(no note)", "tags": 1, "shade": "light"}
+NEW_TODO = {"title": "Buy milk", "tags": ["shop"], "shade": "light"}
+
+
+def refused(code: str, status: int | None = None) -> dict[str, object]:
+    return {"error": code, "status": status}
+
+
+# (user, ability, input, what WP_Ability::execute() returns), as PHP code of
+# another plugin calls it. Hand-written from WP_Ability::execute: it checks the
+# input first, then the permission, then calls the ability.
+ABILITY_CASES = (
+    ("administrator", "get-todos-id", {"id": 7}, {"value": TODO_SEVEN}),
+    ("author", "get-todos-id", {"id": 7}, {"value": TODO_SEVEN}),
+    ("subscriber", "get-todos-id", {"id": 7}, refused("ability_invalid_permissions")),
+    (None, "get-todos-id", {"id": 7}, refused("ability_invalid_permissions")),
+    ("administrator", "get-todos-id", {"id": "seven"}, refused("ability_invalid_input")),
+    ("administrator", "get-todos-id", {"id": 2147483648}, refused("ability_invalid_input")),
+    ("administrator", "get-todos-id", {}, refused("ability_invalid_input")),
+    ("administrator", "get-todos-id", None, refused("ability_invalid_input")),
+    ("administrator", "get-todos-id", {"id": 7, "extra": 1}, refused("ability_invalid_input")),
+    # The path /todos/{id} takes digits only, so the route never gets -7.
+    ("administrator", "get-todos-id", {"id": -7}, refused("rest_invalid_param", 400)),
+    (None, "get-greetings-name", {"name": "ada-lovelace"}, {"value": {"message": "Hello, ada-lovelace!", "length": 12}}),
+    (None, "get-greetings-name", {"name": "ada/lovelace"}, refused("rest_invalid_param", 400)),
+    # The route's own 404 keeps its code.
+    (None, "get-lookup-id", {"id": 3}, {"value": {"id": 3, "title": "Todo 3", "done": False}}),
+    (None, "get-lookup-id", {"id": 11}, refused("wordpresshx_not_found", 404)),
+    (None, "get-todos", None, {"value": [{"id": 1, "title": "Todo 1", "done": False}, {"id": 2, "title": "Todo 2", "done": True}]}),
+    # The route's defaults.
+    (None, "get-search", {"text": "milk"}, {"value": {"text": "milk", "page": 1, "done": "any", "shade": "light", "rank": 0, "sort": "title"}}),
+    (
+        None,
+        "get-search",
+        {"text": "milk", "page": 3, "done": False, "shade": "dusk; late", "rank": 2, "sort": "id"},
+        {"value": {"text": "milk", "page": 3, "done": "no", "shade": "dusk; late", "rank": 2, "sort": "id"}},
+    ),
+    (None, "get-search", {"text": "milk", "shade": "dark"}, refused("ability_invalid_input")),
+    ("author", "add-todo", NEW_TODO, {"value": SAVED_TODO}),
+    ("author", "add-todo", {**NEW_TODO, "note": None}, {"value": SAVED_TODO}),
+    ("author", "add-todo", {**NEW_TODO, "note": "Two litres", "tags": []}, {"value": {**SAVED_TODO, "note": "Two litres", "tags": 0}}),
+    ("author", "add-todo", {**NEW_TODO, "tags": [7]}, refused("ability_invalid_input")),
+    ("author", "add-todo", {"title": "Buy milk"}, refused("ability_invalid_input")),
+    ("subscriber", "add-todo", NEW_TODO, refused("ability_invalid_permissions")),
+    ("author", "patch-todos-id", {"id": 7}, {"value": TODO_SEVEN}),
+)
+
+# Hand-written: the plugin's category, and each ability with the meta that WordPress keeps.
+SAID_NOTHING = {"readonly": None, "destructive": None, "idempotent": None}
+READS = {**SAID_NOTHING, "readonly": True}
+EXPECTED_ABILITIES = {
+    "category": {"label": "Typed Rest", "described": True},
+    "abilities": {
+        "typed-rest/get-todos-id": {"category": "typed-rest", "showInRest": True, "annotations": READS, "mcp": {"public": True}},
+        "typed-rest/get-greetings-name": {"category": "typed-rest", "showInRest": False, "annotations": READS, "mcp": None},
+        "typed-rest/get-lookup-id": {"category": "typed-rest", "showInRest": False, "annotations": READS, "mcp": None},
+        "typed-rest/get-todos": {"category": "typed-rest", "showInRest": False, "annotations": READS, "mcp": None},
+        "typed-rest/add-todo": {"category": "typed-rest", "showInRest": True, "annotations": SAID_NOTHING, "mcp": None},
+        "typed-rest/patch-todos-id": {
+            "category": "typed-rest",
+            "showInRest": True,
+            "annotations": {**SAID_NOTHING, "destructive": True, "idempotent": True},
+            "mcp": None,
+        },
+        "typed-rest/get-search": {"category": "typed-rest", "showInRest": False, "annotations": READS, "mcp": None},
+    },
+    "doingItWrong": [],
+}
+
+ABILITIES_PATH = "/wp-abilities/v1/abilities"
+
+# (user, method, ability, query string, JSON input, status, answer or error code):
+# hand-written from WP_REST_Abilities_V1_Run_Controller. A run that only reads is a
+# GET, a destructive idempotent one a DELETE, and both send their input as text in
+# the query string; any other run is a POST.
+ABILITY_RUNS = (
+    ("administrator", "GET", "get-todos-id", "input[id]=7", None, 200, TODO_SEVEN),
+    ("subscriber", "GET", "get-todos-id", "input[id]=7", None, 403, "rest_ability_cannot_execute"),
+    (None, "GET", "get-todos-id", "input[id]=7", None, 401, "rest_ability_cannot_execute"),
+    ("administrator", "GET", "get-todos-id", "input[id]=seven", None, 400, "ability_invalid_input"),
+    ("administrator", "GET", "get-search", "input[text]=milk", None, 404, "rest_ability_not_found"),
+    ("administrator", "POST", "add-todo", "", NEW_TODO, 200, SAVED_TODO),
+    ("administrator", "POST", "add-todo", "", {"title": "Buy milk"}, 400, "ability_invalid_input"),
+    ("subscriber", "POST", "add-todo", "", NEW_TODO, 403, "rest_ability_cannot_execute"),
+    ("administrator", "GET", "add-todo", "", None, 405, "rest_ability_invalid_method"),
+    (
+        "administrator",
+        "DELETE",
+        "patch-todos-id",
+        "input[id]=7&input[done]=true&input[notify]=1",
+        None,
+        200,
+        {"id": 7, "title": "[notified] Todo 7", "done": True},
+    ),
+)
+
+
+def exercise_abilities(lane: WordPressLane, base_url: str, users: dict[str, dict[str, object]]) -> dict[str, int]:
+    cases = [{"user": user, "ability": f"{SLUG}/{ability}", "input": value} for user, ability, value, _ in ABILITY_CASES]
+    observed = lane.php("/opt/wordpresshx/plugin-rest-wordpress.php", "abilities", BRIDGE, json.dumps(cases))
+    results = observed.pop("results")
+    assert observed == EXPECTED_ABILITIES, json.dumps(observed, indent=2)
+    for (user, ability, value, expected), result in zip(ABILITY_CASES, results, strict=True):
+        assert result == expected, (user, ability, value, result)
+    # Any logged-in user sees the list; it holds only what the author shows.
+    status, listed = send(base_url, "GET", ABILITIES_PATH, "per_page=100", credentials=users["subscriber"])
+    assert status == 200, (status, listed)
+    shown = [ability["name"] for ability in listed if ability["name"].startswith(f"{SLUG}/")]
+    assert sorted(shown) == [f"{SLUG}/add-todo", f"{SLUG}/get-todos-id", f"{SLUG}/patch-todos-id"], shown
+    for user, method, ability, query, value, expected_status, expected in ABILITY_RUNS:
+        body, content_type = (None, None) if value is None else json_body({"input": value})
+        status, answer = send(
+            base_url,
+            method,
+            f"{ABILITIES_PATH}/{SLUG}/{ability}/run",
+            query.replace("[", "%5B").replace("]", "%5D"),
+            body,
+            content_type,
+            None if user is None else users[user],
+        )
+        seen = answer["code"] if isinstance(expected, str) else answer
+        assert (status, seen) == (expected_status, expected), (user, method, ability, query, value, status, answer)
+    return {"calledFromPhp": len(ABILITY_CASES), "runsOverRest": len(ABILITY_RUNS)}
+
+
 def exercise_wordpress(package: Path, files: dict[str, str], scratch: Path) -> dict[str, object]:
     lane = WordPressLane()
     try:
@@ -2039,6 +2382,7 @@ def exercise_wordpress(package: Path, files: dict[str, str], scratch: Path) -> d
             observed.append({"user": user or "anonymous", "path": path + ("?" + query if query else ""), "status": status})
         key_order = json_key_order(base_url, "/typed-rest/v1/scored")
         assert key_order == SCORED_KEY_ORDER, key_order
+        abilities = exercise_abilities(lane, base_url, users)
         writes = exercise_writes(base_url, users)
         queries = exercise_queries(base_url, users)
         # Deactivate and delete as the Plugins screen does; the routes go with the plugin.
@@ -2054,6 +2398,7 @@ def exercise_wordpress(package: Path, files: dict[str, str], scratch: Path) -> d
             "updateUri": update_uri,
             "declaredHooks": sorted(hooks["steps"]),
             "requests": observed,
+            "abilities": abilities,
             "writes": writes,
             "queries": queries,
             "removal": "deactivated-deleted-routes-gone",

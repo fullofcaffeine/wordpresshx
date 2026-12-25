@@ -94,6 +94,9 @@ class PluginPrivatePhpProfile {
 		for (capability in plan.capabilities()) {
 			methods.push(PluginRestAdapter.permissionMethod(capability, pluginSource(plan)));
 		}
+		for (method in PluginAbilityAdapter.methods(plan)) {
+			methods.push(method);
+		}
 		for (method in PluginEditorScriptAdapter.methods(plan, pluginSource(plan))) {
 			methods.push(method);
 		}
@@ -116,6 +119,7 @@ class PluginPrivatePhpProfile {
 		].concat(PluginSettingsAdapter.registrations(plan))
 			.concat(PluginContentAdapter.registrations(plan))
 			.concat(PluginNoticeAdapter.registrations(plan))
+			.concat(PluginAbilityAdapter.registrations(plan))
 			.concat(PluginAdminPageAdapter.registrations(plan))
 			.concat(PluginEditorScriptAdapter.registrations(plan));
 		final restRoutes:Array<WordPressRestRouteRegistration> = [for (route in plan.routes) PluginRestAdapter.registration(route)];

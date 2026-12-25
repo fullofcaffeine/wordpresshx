@@ -16,7 +16,7 @@ Each idea has one of three verdicts:
 | --- | --- | --- |
 | An agent repairs its own code from `wphx check --json` | Works | Each checked mistake has a code, a place and a fix (`packages/cli/scripts/test-diagnostic-positions.py`) |
 | New projects explain themselves to an agent | Works | `wphx new` writes an `AGENTS.md` with the commands, the API and the limits, and CI builds its examples (`packages/cli/scripts/test-agent-instructions.py`). In one trial, a fresh agent built a library plugin with only this file. It needed four repairs, and its tests passed at their first run |
-| Agents also **use** the plugin | Small step | A typed route already holds what WordPress's [Abilities API](https://developer.wordpress.org/news/2026/02/from-abilities-to-ai-agents-introducing-the-wordpress-mcp-adapter/) asks for: input, output and permission |
+| Agents also **use** the plugin | Small step | A typed route becomes an ability of WordPress's [Abilities API](https://developer.wordpress.org/news/2026/02/from-abilities-to-ai-agents-introducing-the-wordpress-mcp-adapter/) with one argument, and WordPress 7.0 runs it from PHP and over REST (`scripts/scaffold/test-plugin-rest.py`). Missing: a trial with a real agent, and a repeated test with the MCP Adapter plugin |
 | Review by contract, not by code | Small step | A diff of routes, permissions, hooks and options: "permission widened: GET /kitchen" (`wordpresshx-sdk-plan.8.6`) |
 | Several agents build one plugin | Small step | One agent owns the declaration in `Site.hx`; the others fill in handlers and views, and the compiler checks each against it. No run is recorded yet |
 | Agents build better plugins here than in plain PHP | Not known | No trial has compared the two. Current models forget few escapes in simple tasks, so the expected gain is in changes that touch PHP, JavaScript and `block.json` together (`wordpresshx-sdk-plan.8.7`) |
@@ -78,5 +78,5 @@ One small class of order rules became 2.5 KB of strict, typed PHP with `reflaxe.
 1. `AGENTS.md` in new projects (done), then the agent trial against plain PHP. It decides whether the main promise is true.
 2. Rules compared on PHP and JavaScript. Most of the ideas above rest on this. (Done: `wphx test --targets`.)
 3. The typed client for a plugin's routes, then the workshop demo with Next.js.
-4. Abilities from typed routes, and React components from npm.
+4. Abilities from typed routes (done, without an agent trial), and React components from npm.
 5. The Interactivity API.

@@ -13,6 +13,7 @@ import haxe.macro.TypedExprTools;
 import sys.FileSystem;
 import sys.io.File;
 import sys.io.Process;
+import wordpresshx._internal.AbilityMacros;
 import wordpresshx._internal.AdminPageMacros;
 import wordpresshx._internal.ClosedSet;
 import wordpresshx._internal.EditorNullErrors;
@@ -1047,6 +1048,54 @@ enum Permission {
 	UserCan(capability:Capability);
 }
 
+/**
+	Makes a REST route a WordPress ability too: a named action that other
+	plugins, tools and AI agents find and call through WordPress's Abilities
+	API. It is the last argument of a `Rest` route call.
+**/
+enum RouteAbility {
+	/**
+		```haxe
+		Rest.get("/todos/{id}", UserCan(EditPosts), Todos.show, Ability({
+			label: "Find a todo",
+			description: "Returns the title of one todo, and whether it is done."
+		}))
+		```
+
+		The generated plugin calls `wp_register_ability()` with the route's
+		own input, answer and permission. Nobody outside PHP can call the
+		ability until `showInRest` or `mcp` is true.
+	**/
+	Ability(options:AbilityOptions);
+}
+
+/** What `Ability` takes; the route gives the rest. */
+typedef AbilityOptions = {
+	/** A short name for people, such as `"Find a todo"`: a literal, which the plugin translates. */
+	final label:String;
+
+	/** What the ability does and when to use it, for the agent that chooses: a literal, which the plugin translates. */
+	final description:String;
+
+	/**
+		The name after the plugin's slug and `/`. Without it, the name is the
+		route's method and path, such as `todo-board/get-todos-id`.
+	**/
+	@:optional final name:String;
+
+	/** Whether WordPress lists and runs the ability at `/wp-json/wp-abilities/v1`; `false` by default. A `Public` route may not set it. */
+	@:optional final showInRest:Bool;
+
+	/** Whether the MCP Adapter plugin offers the ability to agents; `false` by default. A `Public` route may not set it. */
+	@:optional final mcp:Bool;
+
+	/** Whether a write may change or delete what is there. Without it, WordPress is told nothing. */
+	@:optional final destructive:Bool;
+
+	/** Whether a second call with the same input changes nothing more. Without it, WordPress is told nothing. */
+	@:optional final idempotent:Bool;
+}
+
 /** Compile-time marker for one collected REST route. */
 final class RestRoute {
 	/** The value every `Rest` route call expands to; never emitted. */
@@ -1116,8 +1165,9 @@ final class Rest {
 		in the signature only, so that an editor can complete a route that is
 		still being typed.
 	**/
-	public static macro function get(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>):ExprOf<RestRoute> {
-		return WordPress.collectRoute(RouteGet, path, permission, handler);
+	public static macro function get(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>,
+			?ability:ExprOf<RouteAbility>):ExprOf<RestRoute> {
+		return WordPress.collectRoute(RouteGet, path, permission, handler, ability);
 	}
 
 	/**
@@ -1160,8 +1210,9 @@ final class Rest {
 		as WordPress keeps them; two with one path and one method are a
 		compile error.
 	**/
-	public static macro function post(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>):ExprOf<RestRoute> {
-		return WordPress.collectRoute(RoutePost, path, permission, handler);
+	public static macro function post(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>,
+			?ability:ExprOf<RouteAbility>):ExprOf<RestRoute> {
+		return WordPress.collectRoute(RoutePost, path, permission, handler, ability);
 	}
 
 	/**
@@ -1173,8 +1224,9 @@ final class Rest {
 		Rest.put("/todos/{id}", UserCan(EditPosts), Todos.replace) // replace(id:Int, body:NewTodo):Todo
 		```
 	**/
-	public static macro function put(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>):ExprOf<RestRoute> {
-		return WordPress.collectRoute(RoutePut, path, permission, handler);
+	public static macro function put(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>,
+			?ability:ExprOf<RouteAbility>):ExprOf<RestRoute> {
+		return WordPress.collectRoute(RoutePut, path, permission, handler, ability);
 	}
 
 	/**
@@ -1187,8 +1239,9 @@ final class Rest {
 		Rest.patch("/todos/{id}", UserCan(EditPosts), Todos.update) // update(id:Int, body:TodoChanges):Todo
 		```
 	**/
-	public static macro function patch(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>):ExprOf<RestRoute> {
-		return WordPress.collectRoute(RoutePatch, path, permission, handler);
+	public static macro function patch(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>,
+			?ability:ExprOf<RouteAbility>):ExprOf<RestRoute> {
+		return WordPress.collectRoute(RoutePatch, path, permission, handler, ability);
 	}
 
 	/**
@@ -1204,8 +1257,9 @@ final class Rest {
 		Options of a `DELETE`, such as `force`, are query values: a `body`
 		would need a JSON object in every request.
 	**/
-	public static macro function delete(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>):ExprOf<RestRoute> {
-		return WordPress.collectRoute(RouteDelete, path, permission, handler);
+	public static macro function delete(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>,
+			?ability:ExprOf<RouteAbility>):ExprOf<RestRoute> {
+		return WordPress.collectRoute(RouteDelete, path, permission, handler, ability);
 	}
 }
 
@@ -2184,6 +2238,9 @@ final class WordPress {
 	/** The shapes of the routes collected so far, in registration order. */
 	static var routeShapes:Array<RouteShape> = [];
 
+	/** The route of each ability name, as messages show it. */
+	static var abilityRoutes:Map<String, String> = [];
+
 	/** Non-null only while `WordPress.plugin` types its `settings` entries; each position is the settings class reference. */
 	static var settingsPageCollection:Null<Array<Collected<PluginSettingsPage>>> = null;
 
@@ -2354,6 +2411,7 @@ final class WordPress {
 		adapterArgumentsSeen = [];
 		restNamespace = RestRules.defaultNamespace(slug);
 		routeShapes = [];
+		abilityRoutes = [];
 		final declared:CollectedOptions = options == null ? noOptions() : readOptions(options, values);
 		final planned = plannedSettings(position);
 		if (planned != null && planned.length > declared.settingsPages.length) {
@@ -5700,6 +5758,13 @@ final class WordPress {
 							route.position);
 					}
 					owners.set(method, method);
+			}
+		}
+		for (method in PhpTargetRules.abilityMethods([for (route in options.routes) route.value])) {
+			final owner = owners.get(method);
+			final position = positions.get(method);
+			if (owner != null && position != null) {
+				refuseGeneratedMethodName(owner, method, "a method that the generated PHP declares for the plugin's abilities", position);
 			}
 		}
 		if (options.settingsPages.length > 0) {
@@ -9195,11 +9260,14 @@ final class WordPress {
 		};
 	}
 
-	public static function collectRoute(method:PluginRouteMethod, pathExpr:Null<Expr>, permissionExpr:Null<Expr>, handlerExpr:Null<Expr>):Expr {
+	public static function collectRoute(method:PluginRouteMethod, pathExpr:Null<Expr>, permissionExpr:Null<Expr>, handlerExpr:Null<Expr>,
+			abilityExpr:Null<Expr>):Expr {
 		if (isDisplayRequest()) {
 			final permission = permissionExpr == null
 				|| isNullLiteral(permissionExpr) ? null : macro @:pos(permissionExpr.pos) ($permissionExpr : wordpresshx.WordPress.Permission);
-			return displayed([pathExpr, permission, handlerExpr], macro wordpresshx.WordPress.RestRoute.collected);
+			final ability = abilityExpr == null
+				|| isNullLiteral(abilityExpr) ? null : macro @:pos(abilityExpr.pos) ($abilityExpr : wordpresshx.WordPress.RouteAbility);
+			return displayed([pathExpr, permission, handlerExpr, ability], macro wordpresshx.WordPress.RestRoute.collected);
 		}
 		final label = "Rest." + (method : String).toLowerCase();
 		final position = Context.currentPos();
@@ -9295,13 +9363,18 @@ final class WordPress {
 				namedPath, position);
 		}
 		routeShapes.push(shape);
+		final ability = AbilityMacros.read(abilityExpr, route, method, parts, permission, abilityRoutes);
+		if (ability != null) {
+			abilityRoutes.set(ability.name, shape.display);
+		}
 		routes.push({
 			value: {
 				method: method,
 				namespace: restNamespace,
 				path: path,
 				permission: permission,
-				handler: handler
+				handler: handler,
+				ability: ability
 			},
 			position: handlerExpr.pos
 		});

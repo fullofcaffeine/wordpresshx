@@ -851,6 +851,15 @@ def check_hooks(requests: Requests, probe: Compile, plan: Path, prefix: str = ""
         unset,
     )
 
+    ability = SOURCE.replace(ROUTE, ROUTE[:-1] + ', Ability({label: "Show", }))')
+    requests.completion(
+        probe,
+        prefix + "completion: the options that the ability of a route does not set yet",
+        ability.index('{label: "Show", ') + len('{label: "Show", '),
+        {"description", "name", "showInRest", "mcp", "destructive", "idempotent"},
+        ability,
+    )
+
     requests.signature(probe, prefix + "signature help: at the callback of the 2nd entry", at(ENTRY_2, "filterTitle", 0), (FILTER_SIGNATURE, 1))
     opened = SOURCE.replace(ENTRY_3, "Hook.filter()")
     requests.signature(

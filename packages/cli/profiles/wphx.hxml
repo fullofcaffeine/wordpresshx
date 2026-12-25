@@ -21,6 +21,7 @@
 -resource project-api/wordpresshx/TemplateSlot.hx@wordpresshx-project-api/wordpresshx/TemplateSlot.hx
 -resource project-api/wordpresshx/ThemeSupport.hx@wordpresshx-project-api/wordpresshx/ThemeSupport.hx
 -resource project-api/wordpresshx/MenuFallback.hx@wordpresshx-project-api/wordpresshx/MenuFallback.hx
+-resource project-api/wordpresshx/_internal/AbilityMacros.hx@wordpresshx-project-api/wordpresshx/_internal/AbilityMacros.hx
 -resource project-api/wordpresshx/_internal/AdminPageMacros.hx@wordpresshx-project-api/wordpresshx/_internal/AdminPageMacros.hx
 -resource project-api/wordpresshx/_internal/AdminUrl.hx@wordpresshx-project-api/wordpresshx/_internal/AdminUrl.hx
 -resource project-api/wordpresshx/_internal/AdminUrlMacros.hx@wordpresshx-project-api/wordpresshx/_internal/AdminUrlMacros.hx

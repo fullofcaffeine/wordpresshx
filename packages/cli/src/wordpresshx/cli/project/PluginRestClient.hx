@@ -31,7 +31,7 @@ private typedef ClientRoute = {
 }
 
 /** A path value as the planned pattern writes it: its name, its pattern, and where its group starts and ends. */
-private typedef PathGroup = {
+typedef PathGroup = {
 	final name:String;
 	final pattern:String;
 	final start:Int;
@@ -117,7 +117,7 @@ class PluginRestClient {
 		the template: each is a named group outside any other. Escapes and
 		character classes are read as `RestRules.check` reads them.
 	**/
-	static function pathGroups(path:String):Array<PathGroup> {
+	public static function pathGroups(path:String):Array<PathGroup> {
 		final groups:Array<PathGroup> = [];
 		var depth = 0;
 		var start = 0;
