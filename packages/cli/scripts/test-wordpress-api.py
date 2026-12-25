@@ -1466,7 +1466,7 @@ def check_read_growth(scratch: Path) -> None:
         for name, source in (("Site", READS_SITE), ("First", first), ("Second", READS_SECOND)):
             (sources / f"{name}.hx").write_text(source, encoding="utf-8")
         result = haxe(
-            "-cp", str(API), "-cp", "src", "-cp", str(root / "src"), "-main", "growth.Site", "-php", str(root / "php"),
+            *API_PATHS, "-cp", "src", "-cp", str(root / "src"), "-main", "growth.Site", "-php", str(root / "php"),
             "-dce", "full", "-D", "real-position", *READ_DEFINES, *PLANNED_CONTENT,
         )  # fmt: skip
         require(result.returncode == 0, f"{finds} reads do not compile to PHP:\n{result.stderr}")
