@@ -3,7 +3,7 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "WordPressHx lock-derived build inputs",
-  "documentNamespace": "https://wordpress-hx.dev/spdx/build-inputs/62e5a2a46f71e9c7a1f2ed8d0a0fdad7bdce2086efd4a18250e8c2795164e29c",
+  "documentNamespace": "https://wordpress-hx.dev/spdx/build-inputs/4899396e4345620982103e9e3d270c90ab14cc9c72115a55ebb892572d0fb75a",
   "creationInfo": {
     "created": "1970-01-01T00:00:00Z",
     "creators": [
@@ -16251,6 +16251,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-Package-d7d42ea6df380799733a",
+      "name": "boolbase",
+      "versionInfo": "2.0.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: npm:boolbase@2.0.0#edcf36a4ce3a1fc4",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/boolbase@2.0.0?ecosystem=npm"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-Package-2298b90407d057175224",
       "name": "brace-expansion",
       "versionInfo": "1.1.22",
@@ -18033,6 +18051,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-Package-9f3fade29e4ca6cdb484",
+      "name": "css-select",
+      "versionInfo": "7.0.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: npm:css-select@7.0.0#5633ccd1403a5975",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/css-select@7.0.0?ecosystem=npm"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-Package-69f40edab0626b074ef9",
       "name": "css-tree",
       "versionInfo": "2.2.1",
@@ -18101,6 +18137,24 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:generic/css-what@6.2.2?ecosystem=npm"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Package-54339812a36c7a464307",
+      "name": "css-what",
+      "versionInfo": "8.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: npm:css-what@8.1.0#c3771ec3cc7e8ba1",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/css-what@8.1.0?ecosystem=npm"
         }
       ]
     },
@@ -19113,6 +19167,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-Package-c9061867a23f00bcbad3",
+      "name": "dom-serializer",
+      "versionInfo": "3.2.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: npm:dom-serializer@3.2.0#dccf6cdef77ec49e",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/dom-serializer@3.2.0?ecosystem=npm"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-Package-d00967b82634613bccf1",
       "name": "domelementtype",
       "versionInfo": "2.3.0",
@@ -19127,6 +19199,24 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:generic/domelementtype@2.3.0?ecosystem=npm"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Package-7cd14a8f35f6025f7c5a",
+      "name": "domelementtype",
+      "versionInfo": "3.0.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: npm:domelementtype@3.0.0#1dfb171c46fb55ed",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/domelementtype@3.0.0?ecosystem=npm"
         }
       ]
     },
@@ -19149,6 +19239,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-Package-fe0fae3cc4dedd2b96b8",
+      "name": "domhandler",
+      "versionInfo": "6.0.1",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: npm:domhandler@6.0.1#a53dcfb41547b0bf",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/domhandler@6.0.1?ecosystem=npm"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-Package-a05ea2857df3cdc3edfb",
       "name": "domutils",
       "versionInfo": "3.2.2",
@@ -19163,6 +19271,24 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:generic/domutils@3.2.2?ecosystem=npm"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Package-8c7e6fd63e4db5acd7f3",
+      "name": "domutils",
+      "versionInfo": "4.1.2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: npm:domutils@4.1.2#6c796df35895d030",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/domutils@4.1.2?ecosystem=npm"
         }
       ]
     },
@@ -19577,6 +19703,24 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:generic/entities@6.0.1?ecosystem=npm"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Package-612044f88a3ff215d721",
+      "name": "entities",
+      "versionInfo": "9.0.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: npm:entities@9.0.0#d6fff0239f8a8c92",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/entities@9.0.0?ecosystem=npm"
         }
       ]
     },
@@ -28023,6 +28167,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-Package-cfd280e9cd91596458a3",
+      "name": "nth-check",
+      "versionInfo": "3.0.1",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: npm:nth-check@3.0.1#166ab058714e8d96",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/nth-check@3.0.1?ecosystem=npm"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-Package-42bb66c8a41dc8baeafe",
       "name": "nwsapi",
       "versionInfo": "2.2.24",
@@ -32609,6 +32771,24 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:generic/serialize-javascript@6.0.2?ecosystem=npm"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Package-66e6849104d37e925b43",
+      "name": "serialize-javascript",
+      "versionInfo": "7.1.5",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: npm:serialize-javascript@7.1.5#437e639f0fe707c5",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/serialize-javascript@7.1.5?ecosystem=npm"
         }
       ]
     },
@@ -42059,6 +42239,11 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-d7d42ea6df380799733a"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
       "relatedSpdxElement": "SPDXRef-Package-2298b90407d057175224"
     },
     {
@@ -42554,6 +42739,11 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-9f3fade29e4ca6cdb484"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
       "relatedSpdxElement": "SPDXRef-Package-69f40edab0626b074ef9"
     },
     {
@@ -42570,6 +42760,11 @@
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
       "relatedSpdxElement": "SPDXRef-Package-0f288910736089b489c7"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-54339812a36c7a464307"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -42854,7 +43049,17 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-c9061867a23f00bcbad3"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
       "relatedSpdxElement": "SPDXRef-Package-d00967b82634613bccf1"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-7cd14a8f35f6025f7c5a"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -42864,7 +43069,17 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-fe0fae3cc4dedd2b96b8"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
       "relatedSpdxElement": "SPDXRef-Package-a05ea2857df3cdc3edfb"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-8c7e6fd63e4db5acd7f3"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -42980,6 +43195,11 @@
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
       "relatedSpdxElement": "SPDXRef-Package-590663199847ff755ad6"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-612044f88a3ff215d721"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -45329,6 +45549,11 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-cfd280e9cd91596458a3"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
       "relatedSpdxElement": "SPDXRef-Package-42bb66c8a41dc8baeafe"
     },
     {
@@ -46600,6 +46825,11 @@
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
       "relatedSpdxElement": "SPDXRef-Package-fcba5f3863e3511f91ea"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-66e6849104d37e925b43"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",

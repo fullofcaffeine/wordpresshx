@@ -275,6 +275,8 @@ All notable project changes will be recorded here once versioning policy is acce
 - `wphx dev` no longer fails with "WPX6111: duplicate block registration" from the second or third save on. Plugins
   with a block failed when an editor entry used the class of the block's views, for example. Each kind of compile of a
   build now has a compile server of its own, started when it is first needed.
+- The build tools of `wphx build` and `wphx dev` have serialize-javascript 7.1.5 and domutils 4.1.2, which fix three
+  known high advisories. The bundles they make did not change. The next `wphx` build installs them.
 
 ### Release status
 
