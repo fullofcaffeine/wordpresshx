@@ -96,13 +96,12 @@ Part 2 starts with the plugin as `wphx new plugin` and the test made it:
     wrong with its background direct compile, warn once (`WPHX2104`), drop
     the server and build again directly, publishing what a cold build
     publishes; 24. a space, on the new server that `wphx dev` must start;
-25. the server's working directory removed (the private PHP compile's
-    `work` folder, where the last request of each build leaves it), then a
+25. the working directory of the typing compile's server removed, then a
     space (unchanged). That server answers every request with status 0 and
     no output, so its typing request writes no plan; `wphx dev` must compile
     directly, warn once (`WPHX2104`) and publish what a cold build publishes,
     not a project without its plugin; 26. a space, on a new server;
-27. the server's working directory and `WordPress.plugin` removed in one
+27. that working directory and `WordPress.plugin` removed in one
     save: the direct compile also writes no plan, so `wphx dev` publishes the
     project without its plugin, as a cold build does, and still drops the
     server (`WPHX2100`), which never showed that it compiled; 28.
@@ -338,6 +337,18 @@ def group_alive(group: int) -> bool:
     except PermissionError:
         return True
     return True
+
+
+def remove_working_directory(port: int, scratch: Path, haxerc: Path) -> None:
+    """Leave the Haxe server on `port` in a working directory that no longer exists: a server works in the directory of its
+    last request. Haxe 4.3.7 then answers every request with status 0 and no output. The request comes from the Haxe binary
+    that the Lix shim runs, so that the tools below record no call."""
+    root = os.environ.get("HAXE_ROOT") or os.environ.get("HAXESHIM_ROOT") or str(Path.home() / "haxe")
+    binary = Path(root) / "versions" / json.loads(haxerc.read_text())["version"] / "haxe"
+    directory = scratch / "removed-working-directory"
+    directory.mkdir()
+    subprocess.run([str(binary), "--connect", str(port), "-version"], cwd=directory, check=True, capture_output=True, timeout=60)
+    directory.rmdir()
 
 
 def reap_compile_servers(groups: list[int], grace: float) -> list[int]:
@@ -852,11 +863,14 @@ class Checks:
         print(f"  {name}: {outcome.get('event')} after {seconds:.1f} s; server: {counts}", flush=True)
         self.check(f"{name}: warm wphx dev matches a cold wphx build", problems)
 
+    def typing_port(self) -> int:
+        """The port of the typing compile's server."""
+        return json.loads((self.dev / ".wphx/runtime/compiler-server.json").read_text())["port"]
+
     def stop_server(self) -> None:
         """Stop the compile server that wphx dev owns, as a crash would."""
-        lease = json.loads((self.dev / ".wphx/runtime/compiler-server.json").read_text())
         # "[-]-wait" matches "--wait" without being read as an option.
-        pattern = f"[-]-wait {lease['port']}"
+        pattern = f"[-]-wait {self.typing_port()}"
         subprocess.run(["pkill", "-f", pattern], check=False)
         deadline = time.monotonic() + 30
         while subprocess.run(["pgrep", "-f", pattern], capture_output=True, check=False).returncode == 0:
@@ -919,7 +933,8 @@ class Checks:
                     replace(source / "Kitchen.hx", OPEN_METHOD, "")
 
                 self.step(session, "a second hook", add_hook, fresh=("private PHP",))
-                self.step(session, "the second hook removed", remove_hook)
+                # The compile has its earlier defines again, so a new server takes over (RequestServers).
+                self.step(session, "the second hook removed", remove_hook, fresh=("private PHP",))
                 self.step(session, "a settings default", lambda: replace(source / "Shelf.hx", '= "Fresh";', '= "Ripe";'))
                 self.step(session, "a settings label", lambda: replace(source / "Shelf.hx", '@:label("Shelf label")', '@:label("Shelf name")'))
                 self.step(
@@ -1016,10 +1031,8 @@ class Checks:
                 self.step(session, "a space on a new compile server", lambda: replace(source / "Pantry.hx", "// note 1", " // note 2"), fresh=REQUEST_KINDS, new_server=True, unchanged=True)
 
                 def break_working_directory() -> None:
-                    # The private PHP compile, the last request of each build, leaves the server's working directory here.
-                    # Without it, Haxe 4.3.7 answers every request with status 0 and no output: the typing request then
-                    # writes no plan, as if the project had no plugin.
-                    shutil.rmtree(self.session_root() / "private/work")
+                    # The typing request then writes no plan, as if the project had no plugin.
+                    remove_working_directory(self.typing_port(), self.scratch, self.dev / ".haxerc")
                     replace(source / "Pantry.hx", "// note 2", " // note 3")
 
                 self.step(session, "the server's working directory removed, then a space", break_working_directory, dropped="WPHX2104", unchanged=True)
@@ -1030,7 +1043,7 @@ class Checks:
                 def break_and_remove_plugin() -> None:
                     # The direct compile agrees that there is no plugin, but the server never showed that it compiled: it
                     # must be dropped too, or a later type error would publish as a success.
-                    shutil.rmtree(self.session_root() / "private/work")
+                    remove_working_directory(self.typing_port(), self.scratch, self.dev / ".haxerc")
                     write(source / "Site.hx", NO_PLUGIN_SITE)
 
                 self.step(
