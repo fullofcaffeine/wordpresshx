@@ -159,7 +159,6 @@
     "downloadedByteVerificationRequired": true,
     "apiProfileClaimDiffRequired": true,
     "licenseSbomProvenanceRequired": true,
-    "unsafeInventoryRequired": true,
     "upgradeRollbackExerciseRequired": true,
     "localDirtyReleaseAllowed": false
   },

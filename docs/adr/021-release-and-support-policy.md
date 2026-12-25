@@ -7,7 +7,7 @@
 - Profiles/layers: SDK/CLI release train, exact profiles, compiler/toolchain pins, generated artifacts, security response, compatibility claims, and rollback
 - Supersedes: the provisional no-release wording in the bootstrap governance files
 - Superseded by: none
-- Amended by: owner decision 2026-12-01; the routine maintainer flow is one pull request per change, merged after CI passes, instead of direct pushes to `main` (AGENTS.md, "Pull-Request Delivery")
+- Amended by: owner decision 2026-12-01; the routine maintainer flow is one pull request per change, merged after CI passes, instead of direct pushes to `main` (AGENTS.md, "Pull-Request Delivery"); owner decision 2026-12-25: a release needs no unsafe inventory (ADR-019)
 
 ## Context
 
@@ -163,8 +163,7 @@ For a stable public contract:
 3. Removal normally occurs only in a major release and only after generated API,
    profile, ABI, serialization, and migration diffs have been reviewed.
 4. Experimental, private, and unsafe surfaces do not receive stable compatibility
-   promises, but their changes still appear in preview notes and unsafe
-   inventories.
+   promises, but their changes still appear in preview notes.
 5. A profile catalog correction is classified independently from upstream
    change. Correcting a public signature can be breaking even when upstream bytes
    did not change; the replacement links the prior digest and carries an explicit
@@ -234,7 +233,7 @@ ending the term.
 A canonical release follows PRD §24.4 and additionally produces one signed-off
 release manifest that binds source commit, package versions, profiles, matrices,
 claims, support term, owners, final hashes, SBOM/licenses/provenance, diffs,
-unsafe inventory, receipts, and rollback version. Publication occurs only from
+receipts, and rollback version. Publication occurs only from
 the tested CI workflow; a dirty maintainer checkout cannot create release bytes.
 
 Rollback never moves a tag or overwrites a registry/archive object:

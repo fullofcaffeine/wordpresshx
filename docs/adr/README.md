@@ -56,10 +56,10 @@ decision.
 - [ADR-016: Project and CLI configuration](016-project-and-cli-configuration.md)
 - [ADR-017: Generated output version-control policy](017-generated-output-version-control-policy.md)
 - [ADR-018: Runtime support packaging](018-runtime-support-packaging.md)
+- [ADR-019: Security and unsafe-boundary governance](019-security-and-unsafe-boundary-governance.md) — accepted; amended on 2026-12-25: no waiver inventory, and a rule for when a known advisory blocks a release.
 - [ADR-021: Release and support policy](021-release-and-support-policy.md)
 
 ## Proposed records
 
 - [ADR-015: Interop and adoption contract format](015-interop-and-adoption-contract-format.md) — proposed, frozen until M1; Oracle findings ADR015-F001–F010 are tracked by `wordpresshx-g6.1`.
-- [ADR-019: Security and unsafe-boundary governance](019-security-and-unsafe-boundary-governance.md) — policy recorded; no product code reads waivers yet, so no executable gate exists.
 - [ADR-020: Licensing and generated output](020-licensing-and-generated-output.md) — Oracle review returned changes required and publication remains blocked; ADR020-F001–F008 are tracked by `wordpresshx-sdk-plan.2`.
