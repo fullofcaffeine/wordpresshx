@@ -172,6 +172,7 @@ for path in (
     "packages/gutenberg/scripts/test-block-metadata.sh",
     "packages/gutenberg/scripts/test-static-block.sh",
     "packages/gutenberg/scripts/verify-static-block-runtime.mjs",
+    "packages/gutenberg/scripts/install-container-tooling.sh",
 ):
     expect(path, lanes(path), {"wordpress-runtime"})
 for path in ("packages/gutenberg/scripts/test-hxx.sh", "packages/gutenberg/scripts/test-differential.sh"):

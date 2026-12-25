@@ -188,7 +188,7 @@ jobs:
     needs: affected
     if: ${{ !contains(fromJSON(needs.affected.outputs.skip), 'wordpress-runtime') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 15
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -589,6 +589,14 @@ jobs:
       - name: Check that wphx dev builds a save made while its file watcher is not yet reporting events
         if: matrix.lane == 'dev-saves'
         run: python3 packages/cli/scripts/test-dev-watch-start.py "$PWD/packages/cli/build/wphx.js"
+      - name: Check that wphx dev publishes save after save in a plugin with a block and an editor entry
+        if: matrix.lane == 'dev-saves'
+        timeout-minutes: 5
+        run: python3 packages/cli/scripts/test-dev-block-saves.py "$PWD/packages/cli/build/wphx.js"
+      - name: Check what wphx dev publishes when one of its compile servers breaks or starts slowly
+        if: matrix.lane == 'dev-saves'
+        timeout-minutes: 8
+        run: python3 packages/cli/scripts/test-dev-request-servers.py "$PWD/packages/cli/build/wphx.js"
 
       # dev-bundle-1 and dev-bundle-2 lanes: one check in two parts of about
       # four minutes. The lane's name ends with the part that it runs. Two

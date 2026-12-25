@@ -337,7 +337,11 @@ class PluginPrivateRuntimeCompiler {
 		arguments.push("--macro");
 		arguments.push("wordpresshx._internal.LibraryClasses.write()");
 		final workingDirectory = emptyWorkingDirectory(context, root);
-		final result = CompilerRunner.compileHaxe(session, arguments, workingDirectory, 120000);
+		final result = CompilerRunner.compileHaxe(session, "private PHP", arguments, workingDirectory, 120000, Path.join(outputRoot, "stock-front.php"),
+			() -> {
+				// Haxe writes the front controller last.
+				CompileServerSession.removePath(outputRoot);
+			});
 		if (result.error != null) {
 			invalid("could not start the exact Haxe compiler for the private PHP closure");
 		}
@@ -965,7 +969,8 @@ class PluginPrivateRuntimeCompiler {
 			arguments.push(PluginMacroRuntime.entryPoint(context));
 			arguments.push("--no-output");
 			final workingDirectory = emptyWorkingDirectory(context, root);
-			final result = CompilerRunner.compileHaxe(session, arguments, workingDirectory, 120000);
+			final result = CompilerRunner.compileHaxe(session, "settings", arguments, workingDirectory, 120000, planOutput,
+				() -> CompileServerSession.removePath(planOutput));
 			if (result.error != null) {
 				invalid("could not start the exact Haxe compiler for the plugin plan check");
 			}

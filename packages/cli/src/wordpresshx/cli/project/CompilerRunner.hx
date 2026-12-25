@@ -1,6 +1,7 @@
 package wordpresshx.cli.project;
 
 import js.node.ChildProcess;
+import js.node.ChildProcess.ChildProcessSpawnSyncOptions;
 import js.node.ChildProcess.ChildProcessSpawnSyncResult;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.scaffold.ScaffoldProjection;
@@ -37,12 +38,21 @@ class CompilerRunner {
 		connect as plain text and still exits with status 0.
 	**/
 	public static function serverVersion(context:ProjectContext, haxe:String, port:Int, timeout:Int):Null<String> {
-		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(haxe, ["--connect", Std.string(port), "-version"], {
+		return versionOf(askVersion(context, haxe, port, timeout));
+	}
+
+	/** Ask the server on `port` for its version (`serverVersion`); the caller can see a signal that ended the question. */
+	public static function askVersion(context:ProjectContext, haxe:String, port:Int, timeout:Int):ChildProcessSpawnSyncResult {
+		return ChildProcess.spawnSync(haxe, ["--connect", Std.string(port), "-version"], {
 			cwd: context.bootstrap.root,
 			encoding: "utf8",
 			timeout: timeout,
 			stdio: ["ignore", "pipe", "pipe"]
 		});
+	}
+
+	/** The version in the answer to `askVersion`, or null. */
+	public static function versionOf(result:ChildProcessSpawnSyncResult):Null<String> {
 		if (result.error != null || result.status != 0) {
 			return null;
 		}
@@ -70,7 +80,7 @@ class CompilerRunner {
 	static function compile(context:ProjectContext, session:Null<CompileServerSession>):Void {
 		final hxmlPath = HXML_PATH;
 		PluginCompilationRegistry.clear(context.bootstrap.root);
-		final baseArguments = session == null ? [hxmlPath] : ["--connect", Std.string(session.port), hxmlPath];
+		final baseArguments = session == null ? [hxmlPath] : session.connect().concat([hxmlPath]);
 		if (session != null) {
 			PluginCompilationRegistry.putServer(context.bootstrap.root, session);
 		}
@@ -153,22 +163,22 @@ class CompilerRunner {
 	}
 
 	/**
-		One Haxe compile run in `cwd`: through the compile server when `session`
-		is given, else directly. There is no direct retry: the server may still
-		be writing this compile's files after the client gave up. A server that
-		stopped fails only this build; `ManagedCompiler` replaces a server that
-		exited, or compiles directly when the next typing request finds it
-		silent.
+		One Haxe compile run in `cwd`: through the session's compile server for
+		this `kind` of compile when `session` is given, else directly.
+		`output` is what a complete compile leaves, and `clean` removes what an
+		earlier or broken one left (`RequestServers.run`).
 	**/
-	public static function compileHaxe(session:Null<CompileServerSession>, arguments:Array<String>, cwd:String, timeout:Int):ChildProcessSpawnSyncResult {
-		final haxe = session == null ? "haxe" : session.haxe;
-		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(haxe,
-			session == null ? arguments : ["--connect", Std.string(session.port)].concat(arguments), {
-				cwd: cwd,
-				encoding: "utf8",
-				timeout: timeout,
-				stdio: ["ignore", "pipe", "pipe"]
-			});
+	public static function compileHaxe(session:Null<CompileServerSession>, kind:String, arguments:Array<String>, cwd:String, timeout:Int, output:String,
+			clean:Void->Void):ChildProcessSpawnSyncResult {
+		final options:ChildProcessSpawnSyncOptions = {
+			cwd: cwd,
+			encoding: "utf8",
+			timeout: timeout,
+			stdio: ["ignore", "pipe", "pipe"]
+		};
+		// A direct compile needs the environment that the Lix shim gives its binary, so it never runs `session.haxe`.
+		final result = session == null ? ChildProcess.spawnSync("haxe", arguments,
+			options) : session.requests.run(kind, session.haxe, "haxe", arguments, options, output, clean);
 		CompileInterrupted.check(result, "a Haxe compile of this build", "haxe-typing-and-plan");
 		return result;
 	}

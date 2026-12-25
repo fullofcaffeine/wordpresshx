@@ -128,20 +128,21 @@ cp -f "${package_root}/build-tooling/package-lock.json" "${tooling_root}/package
 cp -f "${package_root}/build-tooling/webpack.config.cjs" "${tooling_root}/webpack.config.cjs"
 cp -f "${package_root}/scripts/run-i18n-playwright.mjs" "${tooling_root}/run-i18n-playwright.mjs"
 
+# Docker needs the mount point, also where a container gets /tooling read-only.
+mkdir -p "${tooling_root}/node_modules"
+container_modules="$(bash "${package_root}/scripts/install-container-tooling.sh")"
 container_build_root="/repo/packages/gutenberg/.sdk055-tmp/$(basename "${build_root}")"
 container_replay_root="/repo/packages/gutenberg/.sdk055-tmp/$(basename "${replay_root}")"
 docker run --rm \
 	--user "$(id -u):$(id -g)" \
 	--tmpfs /tmp:rw,exec,nosuid,nodev \
-	-e npm_config_cache=/tmp/npm-cache \
 	-v "${repository_root}:/repo" \
 	-v "${tooling_root}:/tooling" \
+	-v "${container_modules}:/tooling/node_modules:ro" \
 	-w /tooling \
 	"${node_image}" \
 	sh -eu -c '
 		test "$(node --version)" = "v22.17.0"
-		test "$(npm --version)" = "10.9.2"
-		bash /repo/scripts/ci/fetch.sh npm ci --ignore-scripts --no-audit --no-fund
 		for root in "$1" "$2"; do
 			ln -s /tooling/node_modules "${root}/node_modules"
 			(
@@ -251,7 +252,8 @@ fi
 if [[ "${skip_wordpress}" != "true" ]]; then
 	bash "${package_root}/scripts/run-wordpress-i18n-lane.sh" \
 		"${build_root}/wordpress-plugin" \
-		"${tooling_root}"
+		"${tooling_root}" \
+		"${container_modules}"
 fi
 
 echo "SDK-055 typed internationalization gate passed"

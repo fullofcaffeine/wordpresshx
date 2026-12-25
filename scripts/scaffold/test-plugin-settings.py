@@ -1122,56 +1122,56 @@ def builds(calls: tuple[str, ...]) -> str:
     return "".join(f"@:build({call})\n" for call in calls)
 
 
+def build_tampered(cli: list[str], project: Path, site_source: str) -> subprocess.CompletedProcess[str]:
+    """Build the project with this Site.hx and the tamper macro that it may call."""
+    source_root = project / "src/greeting/settings"
+    (source_root / "Tamper.hx").write_text(TAMPER_MACRO, encoding="utf-8")
+    (source_root / "Site.hx").write_text(site_source, encoding="utf-8")
+    return subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
+
+
 def reject_tampered_plans(
     cli: list[str], project: Path, cases: tuple[tuple[tuple[str, ...], str], ...], site_source: str = SITE_SOURCE
 ) -> None:
-    source_path = project / "src/greeting/settings/Site.hx"
-    tamper_path = project / "src/greeting/settings/Tamper.hx"
     published = tree(project / "build")
-    tamper_path.write_text(TAMPER_MACRO, encoding="utf-8")
-    try:
-        for calls, message in cases:
-            source_path.write_text(site_source.replace("final class Site {", builds(calls) + "final class Site {"), encoding="utf-8")
-            result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
-            diagnostics = [
-                event["payload"]["diagnostic"]
-                for event in map(json.loads, result.stdout.splitlines())
-                if event.get("event") == "diagnostic"
-            ]
-            if result.returncode != 6 or [(item["code"], item["message"]) for item in diagnostics] != [("WPHX3301", message)]:
-                raise SystemExit(f"tampered plan {calls!r} was not refused as expected:\n{result.stdout}\n{result.stderr}")
-            if tree(project / "build") != published:
-                raise SystemExit(f"tampered plan {calls!r} changed the published plugin")
-    finally:
-        tamper_path.unlink()
-        source_path.write_text(SITE_SOURCE_WITH_BLOCK, encoding="utf-8")
+
+    def reject(copy: Path, case: tuple[tuple[str, ...], str]) -> None:
+        calls, message = case
+        result = build_tampered(cli, copy, site_source.replace("final class Site {", builds(calls) + "final class Site {"))
+        diagnostics = [
+            event["payload"]["diagnostic"]
+            for event in map(json.loads, result.stdout.splitlines())
+            if event.get("event") == "diagnostic"
+        ]
+        if result.returncode != 6 or [(item["code"], item["message"]) for item in diagnostics] != [("WPHX3301", message)]:
+            raise SystemExit(f"tampered plan {calls!r} was not refused as expected:\n{result.stdout}\n{result.stderr}")
+        if tree(copy / "build") != published:
+            raise SystemExit(f"tampered plan {calls!r} changed the published plugin")
+
+    plugin_blocks.plugin_production.on_project_copies(project, cases, reject)
 
 
 def reject_compile_drift(
     cli: list[str], project: Path, cases: tuple[tuple[str, str, str, str], ...], site_source: str = SITE_SOURCE
 ) -> None:
     """Each rewrite passes the plan reader and fails in a compile that sees the source, at the method or declaration."""
-    source_path = project / "src/greeting/settings/Site.hx"
-    tamper_path = project / "src/greeting/settings/Tamper.hx"
     published = tree(project / "build")
-    tamper_path.write_text(TAMPER_MACRO, encoding="utf-8")
-    try:
-        for rewrite, code, position, message in cases:
-            source_path.write_text(site_source.replace("final class Site {", f"@:build({rewrite})\nfinal class Site {{"), encoding="utf-8")
-            result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
-            diagnostics = [
-                event["payload"]["diagnostic"]
-                for event in map(json.loads, result.stdout.splitlines())
-                if event.get("event") == "diagnostic"
-            ]
-            text = str(diagnostics[0]["message"]) if diagnostics else ""
-            if result.returncode != 6 or [item["code"] for item in diagnostics] != [code] or position not in text or message not in text:
-                raise SystemExit(f"the rewrite {rewrite} was not refused at {position}:\n{result.stdout}\n{result.stderr}")
-            if tree(project / "build") != published:
-                raise SystemExit(f"the rewrite {rewrite} changed the published plugin")
-    finally:
-        tamper_path.unlink()
-        source_path.write_text(SITE_SOURCE_WITH_BLOCK, encoding="utf-8")
+
+    def reject(copy: Path, case: tuple[str, str, str, str]) -> None:
+        rewrite, code, position, message = case
+        result = build_tampered(cli, copy, site_source.replace("final class Site {", f"@:build({rewrite})\nfinal class Site {{"))
+        diagnostics = [
+            event["payload"]["diagnostic"]
+            for event in map(json.loads, result.stdout.splitlines())
+            if event.get("event") == "diagnostic"
+        ]
+        text = str(diagnostics[0]["message"]) if diagnostics else ""
+        if result.returncode != 6 or [item["code"] for item in diagnostics] != [code] or position not in text or message not in text:
+            raise SystemExit(f"the rewrite {rewrite} was not refused at {position}:\n{result.stdout}\n{result.stderr}")
+        if tree(copy / "build") != published:
+            raise SystemExit(f"the rewrite {rewrite} changed the published plugin")
+
+    plugin_blocks.plugin_production.on_project_copies(project, cases, reject)
 
 
 def reject_intro_drift(cli: list[str], project: Path) -> None:

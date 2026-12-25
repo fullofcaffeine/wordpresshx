@@ -328,20 +328,24 @@ PLAN_TAMPERING = (
 
 
 def reject_tampered_plans(cli: list[str], project: Path) -> None:
-    source_root = project / "src/task/board"
     published = settings.tree(project / "build")
-    (source_root / "Tamper.hx").write_text(settings.TAMPER_MACRO.replace("greeting.settings", SLUG.replace("-", ".")), encoding="utf-8")
-    for original, replacement, code, message in PLAN_TAMPERING:
+
+    def reject(copy: Path, case: tuple[str, str, str, str]) -> None:
+        original, replacement, code, message = case
+        source_root = copy / "src/task/board"
+        (source_root / "Tamper.hx").write_text(settings.TAMPER_MACRO.replace("greeting.settings", SLUG.replace("-", ".")), encoding="utf-8")
         rewrite = f"@:build(task.board.Tamper.install('{original}', '{replacement}'))\nfinal class Site {{"
         (source_root / "Site.hx").write_text(SOURCES["Site.hx"].replace("final class Site {", rewrite), encoding="utf-8")
-        built = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
+        built = subprocess.run([*cli, "build", "--project", str(copy), "--json"], text=True, capture_output=True, check=False)
         events = map(json.loads, built.stdout.splitlines())
         found = [event["payload"]["diagnostic"] for event in events if event.get("event") == "diagnostic"]
         require(
             built.returncode == 6 and [item["code"] for item in found] == [code] and message in found[0]["message"],
             f"the plan with {replacement} was not refused as expected:\n{built.stdout}\n{built.stderr}",
         )
-        require(settings.tree(project / "build") == published, f"the plan with {replacement} changed the published plugin")
+        require(settings.tree(copy / "build") == published, f"the plan with {replacement} changed the published plugin")
+
+    plugin_blocks.plugin_production.on_project_copies(project, PLAN_TAMPERING, reject)
 
 
 def row(task: int, title: str, due: str, notify: bool) -> str:
@@ -547,12 +551,13 @@ def check_attacks(lane: Lane) -> list[str]:
         weakened.write_text(generated.replace(check, weaker), encoding="utf-8")
         target = f"/var/www/html/wp-content/plugins/{SLUG}/{name}"
         lane.site.copy(weakened, target)
-        # Apache's OPcache looks at a file again after two seconds.
+        # Apache's OPcache looks at a file again after two seconds. The same
+        # wait covers the file that the attack before this one restored.
         time.sleep(3)
         lane.reset(lane.own)
         require(attack(lane), f"the attack {attack.__name__} still fails on the weakened copy, so the lane does not prove the check")
         lane.site.copy(lane.plugin / name, target)
-        time.sleep(3)
+    time.sleep(3)
     lane.reset(lane.own)
     return [attack.__name__ for attack, *_ in ATTACKS]
 
