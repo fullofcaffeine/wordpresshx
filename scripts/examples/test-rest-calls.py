@@ -6,8 +6,9 @@ renames it. `check` builds it once with `wphx build` and checks, with every
 expected value written by hand:
 
 - the script's dependencies, and that it holds none of the handlers' code;
-- that each mistake in the block's view is one positioned compile error;
-- what an editor completes in a call.
+- that each mistake in the block's view is a positioned compile error;
+- what an editor completes in a call;
+- that a call in the view script, which runs on the public pages, is refused.
 
 test-editor-examples.py calls it, and then uses the block in WordPress 7.0's
 editor (rest-calls-playwright.mjs). To run it alone, without WordPress:
@@ -45,14 +46,19 @@ recipe.desk.Recipes.newest\tGET /newest
 recipe.desk.Recipes.newest\tGET /latest
 """
 
+UNUSED = (
+    "WPHX7250: The answer of a `Rest.call` is not used here, so a failure would pass unseen. "
+    "Fix: Add `.then(answered, failed)`, with one function for the answer and one for the error."
+)
+
 # A mistake: the text of the view that it replaces, the text in its place, the text at which Haxe must report it, and the message.
 MISTAKES: dict[str, tuple[str, str, str, str]] = {
-    "a value of another type": ("find, {id: id}", 'find, {id: "7"}', '"7"', "String should be Int"),
-    "a missing value": ("find, {id: id}", "find, {}", "{}", "Object requires field id"),
-    "no values": ("find, {id: id}", "find", "Rest.use", "Object requires field id"),
+    "a value of another type": ("null : {id: id}", 'null : {id: "7"}', '"7"', "String should be Int"),
+    "a missing value": ("null : {id: id}", "null : {}", "{}", "Object requires field id"),
+    "no values": ("find, id == 0 ? null : {id: id}", "find", "Rest.use", "Object requires field id"),
     "an unknown value": (
-        "find, {id: id}",
-        "find, {id: id, lagn: 1}",
+        "null : {id: id}",
+        "null : {id: id, lagn: 1}",
         "1}",
         "WPHX7247: `Rest.use` handler `recipe.desk.Recipes.find` takes no `lagn`. Fix: Rename `lagn` to `lang`, or remove it.",
     ),
@@ -63,7 +69,7 @@ MISTAKES: dict[str, tuple[str, str, str, str]] = {
         "WPHX7248: `Rest.call` handler `recipe.desk.Recipes.secret` takes no `id`: its route takes no values. "
         "Fix: Remove `id`, or give the handler a parameter for it.",
     ),
-    "a text for an enum": ("find, {id: id}", 'find, {id: id, detail: "full"}', '"full"', "String should be Null<recipe.desk.Detail>"),
+    "a text for an enum": ("null : {id: id}", 'null : {id: id, detail: "full"}', '"full"', "String should be Null<recipe.desk.Detail>"),
     "a field that the answer does not have": ("${recipe.title}", "${recipe.name}", "name}", "Null<recipe.desk.Recipe> has no field name"),
     "the 404 left out": (
         """			case Loaded(null): <p className="recipe">No such recipe</p>;\n""",
@@ -75,14 +81,14 @@ MISTAKES: dict[str, tuple[str, str, str, str]] = {
     "the failure left out": (
         """			case Failed(error): <p className="recipe">{'Failed: ${error.message}'}</p>;\n""",
         "",
-        "Rest.use",
+        "Rest.use(Recipes.find, id",
         "Unmatched patterns: Failed",
     ),
     "`then` without the failure": (
-        """, error -> outcome.set('${error.kind}: ${error.message}')""",
+        """, error -> '${error.kind}: ${error.message}'""",
         "",
         "Rest.call(Recipes.note",
-        "Not enough arguments, expected failed:wordpress.hx.gutenberg.rest.RestError -> Void",
+        "Not enough arguments, expected failed:wordpress.hx.gutenberg.rest.RestError -> String",
     ),
     "a method that serves no route": (
         "Recipes.secret",
@@ -103,14 +109,63 @@ MISTAKES: dict[str, tuple[str, str, str, str]] = {
         "Recipes.secret",
         '"GET /secret"',
         '"GET /secret"',
-        """WPHX7026: `Rest.call` handler `"GET /secret"` is not the name of a static method. Fix: Declare the callback as a named """
-        "`public static function` and pass its name.",
+        """WPHX7251: `Rest.call` is given `"GET /secret"`, which is not the name of a route's handler. Fix: Pass the method that """
+        "the route names, such as `Recipes.find`, by its name.",
     ),
     "an empty call": (
         "Recipes.secret",
         "",
         "Rest.call()",
         "WPHX7062: `Rest.call` is called without arguments. Fix: Complete the call, such as `Rest.call(Recipes.find, {id: 7})`.",
+    ),
+    "a record of another type": ("{id:Int, lang:String}", "{id:String, lang:String}", "asked.value", "String should be Int"),
+    "a record with an unknown field": (
+        "{id:Int, lang:String}",
+        "{id:Int, lagn:String}",
+        "asked.value",
+        "WPHX7247: `Rest.use` handler `recipe.desk.Recipes.find` takes no `lagn`. Fix: Rename `lagn` to `lang`, or remove it.",
+    ),
+    "values that are no record": (
+        "find, asked.value",
+        "find, id",
+        "id)",
+        "WPHX7249: `Rest.use` handler `recipe.desk.Recipes.find` is given `id` for its values, which is not a record. "
+        "Fix: Write the values as a record, such as `{id: ..., detail: ..., lang: ...}`.",
+    ),
+    "null for the values of `Rest.call`": (
+        "note, {name: title.value}",
+        "note, null",
+        "null",
+        "WPHX7249: `Rest.call` handler `recipe.desk.Recipes.note` is given `null` for its values, which is not a record. "
+        "Fix: Write the values as a record, such as `{name: ...}`.",
+    ),
+    "`Rest.call` without `then`": (
+        'outcome.set("Saving");',
+        'Rest.call(Recipes.secret);\n\t\t\toutcome.set("Saving");',
+        "Rest.call(Recipes.secret)",
+        UNUSED,
+    ),
+    "`Rest.call` without `then` through a function": (
+        """final read = () -> {
+			Rest.call(Recipes.note, {name: title.value}).then(note -> note.text, error -> '${error.kind}: ${error.message}').then(text -> outcome.set(text));
+		};""",
+        "final read = () -> Rest.call(Recipes.note, {name: title.value});",
+        "read()",
+        UNUSED,
+    ),
+    "a variable that holds the handler": (
+        "final open = () -> {\n\t\t\tRest.call(Recipes.secret)",
+        "final secret = Recipes.secret;\n\t\tfinal open = () -> {\n\t\t\tRest.call(secret)",
+        "secret)",
+        "WPHX7251: `Rest.call` is given `secret`, which is not the name of a route's handler. Fix: Pass the method that the route names, "
+        "such as `Recipes.find`, by its name.",
+    ),
+    "a route declaration in a view": (
+        "Rest.call(Recipes.secret)",
+        'Rest.get("/secret", Public, Recipes.secret)',
+        "Rest.get",
+        "WPHX7252: `Rest.get` declares a route, but this code runs in the browser. Fix: Call a route by its handler: "
+        "`Rest.use(Recipes.find, {id: 7})` in a component to read, or `Rest.call` in an event handler.",
     ),
 }
 
@@ -134,6 +189,26 @@ def check_script(project: Path) -> None:
     # `server-only` is in the handlers' texts; the others are what their PHP calls.
     for text in ("server-only", "not renamed", "wp_update_post", "get_post"):
         assert text not in script, text
+
+
+def check_view_script(cli: Path, project: Path) -> None:
+    """A route call that the view script reaches stops the build; the calls of its class that only the editor reaches do not."""
+    assert "/recipe-desk/" not in (project / "build/wordpress" / SLUG / "view/view.js").read_text()
+    view = project / VIEW
+    source = view.read_text()
+    before = "start():Void {\n"
+    assert source.count(before) == 1
+    view.write_text(source.replace(before, before + "\t\tRest.call(Recipes.secret).then(_ -> {}, _ -> {});\n"))
+    line = source[: source.index(before)].count("\n") + 2
+    runtime = plugin_production.Runtime(cli.parent, plugin_production.exact_environment(), cli.name)
+    events = runtime.command(project, "build", expected=6)
+    view.write_text(source)
+    failure = next(event["payload"]["diagnostic"] for event in events if event.get("event") == "diagnostic")
+    assert failure["code"] == "WPHX3504", failure
+    assert failure["message"] == (
+        f"{VIEW}:{line}: characters 3-28 : this `Rest` call is in the view script, which runs on the public pages, "
+        "but `Rest.use` and `Rest.call` are for the editor"
+    ), failure
 
 
 def check_mistakes(project: Path, scratch: Path) -> None:
@@ -181,7 +256,7 @@ def check_completion(project: Path) -> None:
     editor = display_requests.Compile("haxe", lambda retype: [".wphx/runtime/ide/editor.hxml"], project, view)
     # The text of the view, and what stands in its place while the author writes; the cursor is at `|`.
     for name, before, after, expected in (
-        ("the values of Rest.use", "find, {id: id}", "find, {|}", {"id", "detail", "lang"}),
+        ("the values of Rest.use", "null : {id: id}", "null : {|}", {"id", "detail", "lang"}),
         ("the values of Rest.call that are not there yet", "{id: id, title: title.value}", "{id: id, |}", {"title", "note"}),
         ("a value in the call", "title: title.value}", "title: title.|value}", {"set", "update", "value"}),
         ("the answer of Rest.call", "Recipes.secret).then(note -> outcome.set(note.text)", "Recipes.secret).then(note -> outcome.set(note.|text)", {"text"}),
@@ -199,6 +274,7 @@ def check(cli: Path, scratch: Path) -> Path:
     check_script(project)
     check_mistakes(project, scratch)
     check_completion(project)
+    check_view_script(cli, project)
     return project / "dist" / f"{SLUG}.zip"
 
 

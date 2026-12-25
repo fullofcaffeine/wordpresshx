@@ -2005,6 +2005,10 @@ own names; the error message fills it in.
 | <a id="wphx7246"></a>`WPHX7246` | `Rest.use` or `Rest.call` names a handler that serves more than one route. | Give the route that this code calls a handler of its own, which may call `{handler}`. |
 | <a id="wphx7247"></a>`WPHX7247` | `Rest.use` or `Rest.call` gives a value that the route does not take. | Rename `{value}` to {choice}, or remove it. |
 | <a id="wphx7248"></a>`WPHX7248` | `Rest.use` or `Rest.call` gives a value to a route that takes none. | Remove `{value}`, or give the handler a parameter for it. |
+| <a id="wphx7249"></a>`WPHX7249` | `Rest.use` or `Rest.call` is given something else than a record for the route's values. | Write the values as a record, such as `{record}`. |
+| <a id="wphx7250"></a>`WPHX7250` | The answer of a `Rest.call` is not used, so a failure would pass unseen. | Add `.then(answered, failed)`, with one function for the answer and one for the error. |
+| <a id="wphx7251"></a>`WPHX7251` | `Rest.use` or `Rest.call` is given a variable or another expression in place of a route's handler. | Pass the method that the route names, such as `Recipes.find`, by its name. |
+| <a id="wphx7252"></a>`WPHX7252` | `Rest.get` or another route declaration is in browser code. | Call a route by its handler: `Rest.use(Recipes.find, {id: 7})` in a component to read, or `Rest.call` in an event handler. |
 | <a id="wphx7301"></a>`WPHX7301` | A settings class is listed twice in `settings`. | Remove this `{entry}` entry. |
 | <a id="wphx7302"></a>`WPHX7302` | A settings class after the first is named only `Settings`, so its page slug adds nothing to the plugin slug. | Rename `{class}` after what its page holds, such as `AdvancedSettings` for the page slug `{slug}`. |
 | <a id="wphx7303"></a>`WPHX7303` | A settings class's name gives a page slug with a character other than a lowercase letter, a digit or a hyphen. | Rename `{class}` to `{name}`. |
@@ -3472,19 +3476,33 @@ there, or has a `@:default`, may be left out. A value of another type, a
 missing or unknown one, a wrong use of the answer, a state that the `switch`
 leaves out, and a `then` without its second function are compile errors.
 
+The values may also come from a variable or a state that holds such a record,
+for example the filters of a list: `Rest.use(Recipes.list, filters.value)`.
+Its fields must have the names that the route takes.
+
 **`Rest.use` is a React hook.** Call it at the top of a component, not in a
 condition, a loop or a callback. It sends the request when the component first
 shows and again when a value changes, not at each render. The state is
 `Loading` until the answer for the present values comes: a late answer for
 earlier values, or for a component that is gone, is dropped. `Loaded(null)` is
-the route's own 404, which only a handler that returns `Null<Record>` has. The
-hook sends a request for every value, also for an `id` of 0 before the user
-has chosen one; the route then answers 404.
+the route's own 404, which only a handler that returns `Null<Record>` has.
+
+While there is no value to ask for, pass `null`:
+`Rest.use(Recipes.find, id == 0 ? null : {id: id})` sends nothing, and its state
+is `Loading`. To show another text then, test `id == 0` in the view.
 
 **`Rest.call` is for writes**, and for a read that an event starts. It drops
 nothing: after two quick clicks both answers arrive, so disable the button
 while a write runs. After a write, show the record that it answers;
-`Rest.use` does not ask again by itself.
+`Rest.use` does not ask again by itself. A call that stands alone, without
+`then`, is a compile error ([`WPHX7250`](#wphx7250)), because nobody would see its
+failure; one that you store in a variable or pass on is yours to use. `then`
+gives a promise of what your two functions return, so a second step can follow
+it with another `then`.
+
+**Only the editor calls routes this way.** A call in the code that a block's
+`viewScript` runs fails the build (`WPHX3504`): it would give every visitor the
+list of the plugin's routes, and a cached page can hold an old nonce.
 
 **Errors.** `error.message` is a text to show. `error.kind` is `WordPress` (with
 WordPress's `status` and `code`), `Answer` or `Network`, as in the table of the

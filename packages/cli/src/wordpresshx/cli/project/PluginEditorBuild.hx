@@ -510,7 +510,43 @@ class PluginEditorBuild {
 		}
 		final restModule = Path.join(tsxRoot, REST_MODULE);
 		if (Fs.existsSync(Path.dirname(restModule))) {
+			if (part == VIEW) {
+				refuseViewCalls(context, sdk, root, tsxRoot, entry);
+			}
 			Fs.writeFileSync(restModule, PluginRestClient.editorModule(plan));
+		}
+	}
+
+	/**
+		Fail at each `Rest.use` and `Rest.call` that the view script reaches.
+		In that compile RestCallMacros writes the call's place where the
+		route's name goes, and Haxe has removed the calls of code that only
+		the editor uses.
+	**/
+	static function refuseViewCalls(context:ProjectContext, sdk:String, root:String, tsxRoot:String, entry:Null<String>):Void {
+		final lines:Array<String> = [];
+		searchViewCalls(tsxRoot, lines);
+		final paths = editorPaths(context, sdk, root);
+		final text = lines.join("\n");
+		throw new CliFailure("WPHX3504", CompilerOutput.transcript(context, text), 6, "haxe-typing-and-plan", entry, [
+			"Call the plugin's routes from the editor's views only; give the front end its data in the block's render function."
+		], null,
+			CompilerOutput.errors(paths, text, Path.join(sdk, "packages/gutenberg")), paths);
+	}
+
+	static function searchViewCalls(directory:String, lines:Array<String>):Void {
+		final names = Fs.readdirSync(directory);
+		names.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);
+		for (name in names) {
+			final path = Path.join(directory, name);
+			if (Fs.lstatSync(path).isDirectory()) {
+				searchViewCalls(path, lines);
+				continue;
+			}
+			for (part in Fs.readFileSync(path, "utf8").split("\"wphx-view-call ").slice(1)) {
+				lines.push(part.substr(0, part.indexOf("\""))
+					+ " : this `Rest` call is in the view script, which runs on the public pages, but `Rest.use` and `Rest.call` are for the editor");
+			}
 		}
 	}
 

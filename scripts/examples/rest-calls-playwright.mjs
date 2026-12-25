@@ -61,6 +61,20 @@ await title.fill("");
 assert.equal(sent.length, 1, sent.join("\n"));
 assert.match(sent[0], new RegExp(`^GET /recipes/${postId}[?&]_locale=user$`));
 
+// No value yet: nothing is sent, also not by the reading whose values are null from the start.
+const other = (text) => canvas.locator("p.other").getByText(text, { exact: true }).waitFor();
+await other("loading");
+await post.fill("0");
+await shows("Loading");
+assert.equal(sent.length, 1, sent.join("\n"));
+
+// The values as a record in state.
+await post.fill(postId);
+await shows(`${postId}: ${TITLE}`);
+await press("Ask again");
+await other(TITLE);
+assert.match(sent.at(-1), new RegExp(`^GET /recipes/${postId}\\?lang=de&_locale=user$`));
+
 // The route's own 404.
 await post.fill("999999");
 await shows("No such recipe");
@@ -82,6 +96,23 @@ release();
 await late;
 await title.fill("Another render");
 assert.equal(await canvas.locator("p.recipe").textContent(), `${otherId}: ${OTHER_TITLE}`);
+
+// Back to the last value before the answer of the one between: its old answer does not show, because the site is asked again.
+const releases = [];
+answer = (route) => new Promise((resolve) => releases.push(resolve)).then(() => route.continue()).catch(() => {});
+const asked = async (id) => {
+  const request = page.waitForRequest((candidate) => decodeURIComponent(candidate.url()).includes(`/recipe-desk/v1/recipes/${id}`));
+  await post.fill(id);
+  await request;
+};
+await asked(postId);
+await asked(otherId);
+assert.equal(await canvas.locator("p.recipe").textContent(), "Loading");
+answer = (route) => route.continue();
+for (const resolve of releases) {
+  resolve();
+}
+await shows(`${otherId}: ${OTHER_TITLE}`);
 
 // Failures: an answer of another type, one that is no JSON, and none.
 for (const [replace, text] of [

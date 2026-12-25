@@ -45,6 +45,8 @@ final class TypeScriptFiles {
 					case TClassDecl(_.get() => owner):
 						final file = fromRoot(WordPress.portablePath(Context.getPosInfos(owner.pos).file), root);
 						if (PluginPlanRules.inSourceRoot(file, sourceRoots)) {
+							// The other check of the project's typed classes.
+							RestCallMacros.refuseUnused(owner);
 							for (meta in [owner.meta].concat([for (field in owner.statics.get()) field.meta])) {
 								for (entry in meta.extract(":jsRequire")) {
 									checkEntry(entry, file, root, sourceRoots);

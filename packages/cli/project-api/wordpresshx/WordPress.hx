@@ -1231,7 +1231,9 @@ final class Rest {
 
 		The request is sent again when a value changes, and only then. The
 		state is `Loading` until the answer for the new values comes: a late
-		answer for earlier ones, or for a view that is gone, is dropped.
+		answer for earlier ones, or for a view that is gone, is dropped. With
+		null in place of `params`, nothing is sent and the state stays
+		`Loading`: `Rest.use(Recipes.find, id == 0 ? null : {id: id})`.
 
 		Use it for reading. For a write, or anything that an event starts,
 		use `call`.
@@ -1247,6 +1249,9 @@ final class Rest {
 		```haxe
 		Rest.call(Recipes.rename, {id: 7, title: title}).then(recipe -> saved.set(recipe.title), error -> failed.set(error.message))
 		```
+
+		`then` gives a promise of what the function returned. A call whose
+		answer nobody takes does not compile.
 
 		It sends one request each time it runs, so do not call it while a
 		component renders. The request carries the logged-in user's nonce,
@@ -9253,6 +9258,9 @@ final class WordPress {
 		final position = Context.currentPos();
 		final routes = routeCollection;
 		if (routes == null) {
+			if (isEditorCompile()) {
+				PluginErrors.RouteInBrowserCode.fail("`" + label + "` declares a route, but this code runs in the browser", position);
+			}
 			PluginErrors.DeclarationOutsideList.fail("`" + label + "` is called outside the `routes` of `WordPress.plugin`, so it registers no route", label,
 				"routes", position);
 		}

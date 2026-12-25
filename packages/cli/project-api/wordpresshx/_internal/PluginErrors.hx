@@ -529,6 +529,19 @@ final class PluginErrors {
 	public static final RestCallNoValues = entry1("WPHX7248", "`Rest.use` or `Rest.call` gives a value to a route that takes none",
 		"Remove `{value}`, or give the handler a parameter for it");
 
+	public static final RestCallValuesNotRecord = entry1("WPHX7249", "`Rest.use` or `Rest.call` is given something else than a record for the route's values",
+		"Write the values as a record, such as `{record}`");
+
+	public static final RestCallUnused = entry0("WPHX7250", "The answer of a `Rest.call` is not used, so a failure would pass unseen",
+		"Add `.then(answered, failed)`, with one function for the answer and one for the error");
+
+	public static final RestCallNotHandler = entry0("WPHX7251",
+		"`Rest.use` or `Rest.call` is given a variable or another expression in place of a route's handler",
+		"Pass the method that the route names, such as `Recipes.find`, by its name");
+
+	public static final RouteInBrowserCode = entry0("WPHX7252", "`Rest.get` or another route declaration is in browser code",
+		"Call a route by its handler: `Rest.use(Recipes.find, {id: 7})` in a component to read, or `Rest.call` in an event handler");
+
 	// WPHX73nn: settings pages.
 	public static final SettingsClassListedTwice = entry1("WPHX7301", "A settings class is listed twice in `settings`", "Remove this `{entry}` entry");
 

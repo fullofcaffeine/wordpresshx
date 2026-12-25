@@ -20,7 +20,8 @@ final class Site {
 				title: "Recipe link",
 				category: Widgets,
 				edit: RecipeLinkViews.edit,
-				save: RecipeLinkViews.save
+				save: RecipeLinkViews.save,
+				viewScript: RecipeLinkViews.start
 			})
 		]
 	});

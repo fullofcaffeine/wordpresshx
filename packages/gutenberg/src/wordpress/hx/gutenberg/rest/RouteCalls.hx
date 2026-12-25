@@ -35,13 +35,21 @@ class RouteCalls {
 	/**
 		A React hook: request again only when a value changes. The state is
 		kept with its request, so an answer never shows for other values, not
-		even in the render between a change and its effect.
+		even in the render between a change and its effect. Null in place of
+		the values sends nothing.
 	**/
-	public static function use<Params, Answer>(route:String, params:Params):RestState<Answer> {
-		final key = route + Json.stringify(params);
+	public static function use<Params, Answer>(route:String, params:Null<Params>):RestState<Answer> {
+		final key = params == null ? "" : route + Json.stringify(params);
 		final none:Answered<Answer> = {request: "", state: Loading};
 		final last = useState(none);
 		useEffect(() -> {
+			if (last.value.request != "") {
+				// So that an old answer does not show when its values come back.
+				last.set(none);
+			}
+			if (params == null) {
+				return () -> {};
+			}
 			final controller = new AbortController();
 			final settle = (state:RestState<Answer>) -> {
 				// A request that was given up still settles.

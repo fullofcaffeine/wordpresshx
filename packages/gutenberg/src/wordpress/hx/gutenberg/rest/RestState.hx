@@ -17,7 +17,7 @@ package wordpress.hx.gutenberg.rest;
 	leaves a state out.
 **/
 enum RestState<Answer> {
-	/** No answer yet for the values that the view passes now. */
+	/** No answer yet for the values that the view passes now, or null in place of the values. */
 	Loading;
 
 	/** The site refused the request, gave no answer, or gave one of another type. */
