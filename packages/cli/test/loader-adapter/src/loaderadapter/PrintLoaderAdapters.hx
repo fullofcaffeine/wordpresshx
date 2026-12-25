@@ -16,15 +16,17 @@ import wordpresshx.cli.project.PluginRestAdapter;
 import wordpresshx.plan.PluginPlan;
 
 /**
-	Prints the render adapters and loader methods of five dynamic blocks:
+	Prints the render adapters and loader methods of six dynamic blocks:
 	`probe-plugin/shelf`, whose loader takes the attributes record and
 	returns a list of records with an enum abstract field;
 	`probe-plugin/note`, whose loader takes nothing and returns one
 	record; and `probe-plugin/framed-shelf`, the shelf's loader again,
 	whose render function also takes the block's context and inner
 	content before the loader's result; `probe-plugin/titles`, whose
-	loader returns an `Array<String>`; and `probe-plugin/links`, whose loader
-	returns a list of records with two links. The runner in test-project-api.py
+	loader returns an `Array<String>`; `probe-plugin/links`, whose loader
+	returns a list of records with two links; and
+	`probe-plugin/picked-shelf`, the shelf with a closed set as its
+	`label`. The runner in test-project-api.py
 	calls the first two with stand-ins for the private runtime and the
 	markup classes.
 **/
@@ -138,12 +140,27 @@ final class PrintLoaderAdapters {
 			settings: [],
 			loader: shelfLoader
 		};
+		final picked:PluginBlockRender = {
+			className: "probe.markup.ShelfView",
+			methodName: "render",
+			attributesName: "shelf",
+			attributesClass: "probe.Shelf",
+			parameters: [
+				{name: "size", value: BlockInt(3)},
+				{name: "label", value: BlockChoice("Top", ["Low", "Top"])}
+			],
+			context: null,
+			takesContent: false,
+			settings: [],
+			loader: shelfLoader
+		};
 		final blocks:Array<{name:String, render:PluginBlockRender}> = [
 			{name: "probe-plugin/shelf", render: shelf},
 			{name: "probe-plugin/note", render: note},
 			{name: "probe-plugin/framed-shelf", render: framed},
 			{name: "probe-plugin/titles", render: titles},
-			{name: "probe-plugin/links", render: links}
+			{name: "probe-plugin/links", render: links},
+			{name: "probe-plugin/picked-shelf", render: picked}
 		];
 		final plan:PluginPlan = {
 			slug: "probe-plugin",

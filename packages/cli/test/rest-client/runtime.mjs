@@ -214,6 +214,7 @@ test("WordPress errors: a refused visitor, and a 404 that is not the route's own
 
 test("something else than WordPress answered, or WordPress printed text before its JSON", async () => {
   for (const [status, body, message] of [
+    [200, "", "GET /workshops/{id}: the answer with status 200 is empty"],
     [502, "<html>Bad gateway</html>", "GET /workshops/{id}: the site answered with status 502 and no JSON"],
     [404, "<html>Not found</html>", "GET /workshops/{id}: the answer with status 404 is not JSON; is the client's url the site's REST root?"],
     [200, `Warning: x${JSON.stringify(WORKSHOP)}`, "GET /workshops/{id}: the answer with status 200 is not JSON; is the client's url the site's REST root?"],

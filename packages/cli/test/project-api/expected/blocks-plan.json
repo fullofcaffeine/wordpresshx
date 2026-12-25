@@ -138,6 +138,10 @@
         {
           "name": "size",
           "type": "Int"
+        },
+        {
+          "name": "genre",
+          "type": "String"
         }
       ],
       "name": "hook-tracer/shelf",
@@ -277,6 +281,10 @@
         {
           "name": "size",
           "type": "Int"
+        },
+        {
+          "name": "genre",
+          "type": "String"
         }
       ],
       "name": "hook-tracer/post-shelf",

@@ -125,75 +125,83 @@ const NO_SELECTION = "::selection { background: transparent !important; color: i
 // A color that differs by no more than this, of 255 steps of red, green or blue, is the same color: a person does not
 // see it as a ring, and the browser can smooth one round edge in two ways, up to 8 steps apart, for the same page.
 const SAME_COLOR = 16;
-// A round is this many pictures with the focus, and one fewer without it between them.
-const FOCUSED_PICTURES = 3;
-// The control has no visible focus after this many rounds in which nothing changed, with the focus or without.
-const SAME_ROUNDS = 3;
-// Beside something that goes on changing, a pixel must follow the focus through this many rounds. A digit that counts
-// follows it by chance through one round now and then.
-const FOLLOWING_ROUNDS = 5;
+// A round is this many pictures. The first has the focus; for each of the others a coin decides whether it has. So a
+// change that has nothing to do with the focus, at any speed and also in step with the pictures, looks like the focus
+// in a round only if 21 coins fall the way it changes: once in 2^21, or 2 million. No fixed order gives this for every
+// change. If anything else was seen to change, a pixel must follow the focus through two rounds, 42 coins. Even with a
+// different change in each of 30,000 pixels and 20 tries, that happens once in 7 million stops.
+const PICTURES = 22;
 // A page that goes on changing gets both: this many rounds, so that a slow machine takes enough pictures, and this many
 // milliseconds, so that a fast one waits for the end of a change.
-const CHANGING_ROUNDS = 10;
+const CHANGING_ROUNDS = 5;
 const CHANGING_TIME = 10_000;
 
+/** Which pictures of a round have the focus, by chance; at least one has not. */
+function drawOrder() {
+  const order = Array.from({ length: PICTURES }, (_, picture) => picture === 0 || Math.random() < 0.5);
+  return order.includes(false) ? order : drawOrder();
+}
+
 /**
- * Compares pictures of one size, pixel by pixel. `shown` says whether a pixel shows the focus: it has one color in all
+ * Compares pictures of one place, pixel by pixel. `shown` says whether a pixel shows the focus: it has one color in all
  * pictures with the focus and another one in all pictures without. `changing` is the box around the pixels that differ
  * among pictures of the same state, or null. They show no focus: something else changes them, such as a notice.
  */
-function comparePictures(focused, plain) {
-  const [withFocus, without] = [focused, plain].map((pictures) => pictures.map((picture) => playwrightBundle.PNG.sync.read(picture)));
-  const { width, height } = withFocus[0];
+function comparePictures(pictures) {
+  const states = [true, false].map((focused) => pictures.filter((picture) => picture.focused === focused).map((picture) => picture.image));
+  const [[withFocus], [without]] = states;
+  const { width, height } = withFocus;
   let shown = false;
   let [left, top, right, bottom] = [Infinity, Infinity, -1, -1];
   for (let pixel = 0; pixel < width * height; pixel += 1) {
     const differ = (one, other) => [0, 1, 2].some((color) => Math.abs(one.data[pixel * 4 + color] - other.data[pixel * 4 + color]) > SAME_COLOR);
-    if ([withFocus, without].some((pictures) => pictures.some((picture) => differ(pictures[0], picture)))) {
+    if (states.some((images) => images.some((image) => differ(images[0], image)))) {
       const [x, y] = [pixel % width, Math.floor(pixel / width)];
       [left, top, right, bottom] = [Math.min(left, x), Math.min(top, y), Math.max(right, x), Math.max(bottom, y)];
     } else {
-      shown ||= differ(withFocus[0], without[0]);
+      shown ||= differ(withFocus, without);
     }
   }
   return { shown, changing: right < 0 ? null : { left, top, width: right - left + 1, height: bottom - top + 1 } };
 }
 
 /**
- * Why a person cannot see that the element has the focus, or null. Pictures of its box and the MARGIN around it, taken
- * in turn with the focus and without, must differ in a pixel that nothing else changes. How the page draws the focus,
- * and on which element, does not matter. Playwright ends the CSS transitions and stops the animations for each picture.
- * The answer has the pictures, as data URLs, so that a log is enough to see what happened.
+ * Why a person cannot see that the element has the focus, or null. Pictures of its box and the MARGIN around it, some
+ * with the focus and some without, must differ in a pixel that nothing else changes. How the page draws the focus, and
+ * on which element, does not matter. Playwright ends the CSS transitions and stops the animations for each picture.
+ * The answer has pictures, as data URLs, so that a log is enough to see what happened.
  */
 async function hiddenFocus(page, element) {
   const end = Date.now() + CHANGING_TIME;
-  const urls = (pictures) => pictures.map((picture) => `data:image/png;base64,${picture.toString("base64")}`).join(" ");
-  let rounds = [];
-  for (let round = 1, same = 0; ; round += 1) {
+  const url = ({ png }) => `data:image/png;base64,${png.toString("base64")}`;
+  let before = null;
+  for (let round = 1; ; round += 1) {
     const box = await element.boundingBox();
     const clip = { x: box.x - MARGIN, y: box.y - MARGIN, width: box.width + 2 * MARGIN, height: box.height + 2 * MARGIN };
-    const picture = () => page.screenshot({ clip, animations: "disabled", caret: "hide", style: NO_SELECTION });
-    const focused = [await picture()];
-    const plain = [];
-    while (focused.length < FOCUSED_PICTURES) {
-      await element.evaluate((target) => target.blur());
-      plain.push(await picture());
-      await element.evaluate((target) => target.focus({ preventScroll: true }));
-      focused.push(await picture());
+    const pictures = [];
+    // Also when the state stays as it is, so that every picture takes the same steps.
+    const put = (focused) => element.evaluate((target, on) => (on ? target.focus({ preventScroll: true }) : target.blur()), focused);
+    for (const focused of drawOrder()) {
+      await put(focused);
+      const png = await page.screenshot({ clip, animations: "disabled", caret: "hide", style: NO_SELECTION });
+      pictures.push({ focused, png, image: playwrightBundle.PNG.sync.read(png) });
     }
-    const { shown, changing } = comparePictures(focused, plain);
-    // Only rounds of the same place can be compared with each other.
-    rounds = [...rounds.filter((other) => JSON.stringify(other.clip) === JSON.stringify(clip)), { clip, focused, plain }].slice(-FOLLOWING_ROUNDS);
-    if (changing === null) {
-      if (shown) return null;
-      same += 1;
-      if (same === SAME_ROUNDS) return `it looks the same as without the focus: ${urls([focused[0], plain[0]])}`;
-    } else if (shown && rounds.length === FOLLOWING_ROUNDS && comparePictures(rounds.flatMap((other) => other.focused), rounds.flatMap((other) => other.plain)).shown) {
-      return null;
-    } else if (round >= CHANGING_ROUNDS && Date.now() >= end) {
+    await put(true);
+    const { shown, changing } = comparePictures(pictures);
+    if (changing === null && !shown) {
+      return `it looks the same as without the focus: ${url(pictures[0])} ${url(pictures.find(({ focused }) => !focused))}`;
+    }
+    if (shown) {
+      if (changing === null && round === 1) return null;
+      // Only pictures of the same place can be compared with each other.
+      if (before !== null && JSON.stringify(before.clip) === JSON.stringify(clip) && comparePictures([...before.pictures, ...pictures]).shown) return null;
+    }
+    if (changing !== null && round >= CHANGING_ROUNDS && Date.now() >= end) {
       const region = `${changing.width} by ${changing.height} pixels at ${clip.x + changing.left}, ${clip.y + changing.top}`;
-      return `the page did not stop changing in ${round} rounds of pictures, last in the ${region}. With the focus: ${urls(focused)} Without: ${urls(plain)}`;
+      const last = pictures.slice(-5).map((picture) => `${picture.focused ? "with" : "without"} the focus ${url(picture)}`);
+      return `the page did not stop changing in ${round} rounds of ${PICTURES} pictures, last in the ${region}: ${last.join(", ")}`;
     }
+    before = { clip, pictures };
   }
 }
 

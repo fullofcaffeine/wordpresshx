@@ -83,15 +83,15 @@ class CommentAttributeReads {
 	/** The read of `attribute` from `comment`, with the attribute's default where the comment has no value of its type. */
 	public static function reader(comment:Expr, attribute:BlockAttribute, position:Position):Expr {
 		final name = macro @:pos(position) $v{attribute.name};
-		final reference = EnumAttributeValues.enumOf(attribute.fieldType);
-		if (reference != null) {
-			final sides = EnumAttributeValues.mapping(reference, attribute.enumNames, position);
+		final choice = EnumAttributeValues.choiceOf(attribute.fieldType);
+		if (choice != null) {
+			final sides = EnumAttributeValues.mapping(choice, attribute.enumNames, position);
 			return call(EnumAttributeValues.isArray(attribute.fieldType) ? "choices" : "choice", [
 				comment,
 				name,
 				sides.wires,
 				sides.constructors,
-				EnumAttributeValues.defaultValue(attribute, reference, position)
+				EnumAttributeValues.defaultValue(attribute, choice, position)
 			], position);
 		}
 		final fallback = attribute.defaultValue.value;

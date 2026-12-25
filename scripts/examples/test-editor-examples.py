@@ -43,6 +43,10 @@ entry given as the first argument (packages/cli/build/wphx.js), this script:
    language packs go);
 5. deactivates and deletes each plugin as the Plugins screen does.
 
+In the same site it then uses the block of packages/cli/test/rest-calls, which
+calls its own plugin's REST routes: test-rest-calls.py builds and checks it, and
+rest-calls-playwright.mjs lists the steps.
+
 Every expected value is written by hand from the examples' source and
 WordPress 7.0 behavior.
 """
@@ -72,6 +76,7 @@ plugin_production = import_module("test-plugin-production")
 plugin_blocks = import_module("test-plugin-blocks")
 wp_i18n = import_module("wp_i18n")
 display_requests = import_module("test-display-requests")
+rest_calls = import_module("test-rest-calls")
 
 COMPOSE_FILE = ROOT / "docker/wordpress/compose.yml"
 SERVICE = "wordpress-mysql"
@@ -122,6 +127,9 @@ EXAMPLES = (
         "playwright": "todo-data-store-lab-playwright.mjs",
     },
 )
+
+# The plugin of test-rest-calls.py, as `install` checks it: its name is the slug in words.
+REST_CALLS = {"slug": rest_calls.SLUG, "name": "Recipe Desk", "adapter": "Recipe\\Desk\\PrivateBridge"}
 
 # The sidebar example's title, and its German translation in the test's
 # language-pack file.
@@ -417,6 +425,8 @@ def run(cli: Path) -> dict[str, object]:
         scratch = Path(raw).resolve()
         built = build(cli, scratch)
         lap("build")
+        rest_calls_package = rest_calls.check(cli, scratch / "rest-calls")
+        lap("restCallsBuild")
         site = Site()
         try:
             site.start()
@@ -452,6 +462,10 @@ def run(cli: Path) -> dict[str, object]:
                     **({"messages": built[slug]["translation"]["messages"]} if "translation" in built[slug] else {}),
                 }
                 lap(slug)
+            install(site, REST_CALLS, rest_calls_package)
+            run_playwright(site, scratch, "rest-calls-playwright.mjs", [str(prepared["postId"]), str(prepared["translatorPostId"])])
+            remove(site, rest_calls.SLUG)
+            lap(rest_calls.SLUG)
         finally:
             site.down()
     return {

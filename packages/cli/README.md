@@ -1891,7 +1891,7 @@ own names; the error message fills it in.
 | <a id="wphx7025"></a>`WPHX7025` | A declaration call is outside the `WordPress.plugin` option that lists it. | Move this `{call}` call into the `{option}` array of `WordPress.plugin`. |
 | <a id="wphx7026"></a>`WPHX7026` | A callback is an anonymous function, a variable, a method of an `extern` class or another expression instead of a named static method. | Declare the callback as a named `public static function` and pass its name. |
 | <a id="wphx7027"></a>`WPHX7027` | A callback is not `public`. | Declare it as `public static function {name}`. |
-| <a id="wphx7028"></a>`WPHX7028` | A callback, its class, a settings class or an enum abstract in post meta has a modifier, such as `inline`, `private` or `@:native`, that keeps the generated code from using it by its name. | Remove `{modifier}` from the declaration of `{declaration}`. |
+| <a id="wphx7028"></a>`WPHX7028` | A callback, its class, a settings class or an enum abstract in post meta or a block attribute has a modifier, such as `inline`, `private` or `@:native`, that keeps the generated code from using it by its name. | Remove `{modifier}` from the declaration of `{declaration}`. |
 | <a id="wphx7029"></a>`WPHX7029` | The class of a callback, or a settings class, is not the main class of its module, the class named after its file. | Move the class `{class}` into its own file, `{file}`. |
 | <a id="wphx7030"></a>`WPHX7030` | A callback, or its class, has type parameters. | Remove the type parameters from `{declaration}`. |
 | <a id="wphx7031"></a>`WPHX7031` | A callback has the name of a method that the generated PHP declares itself, in any letter case, or a name that starts with `__`. | Rename `{method}`, such as to `{name}`. |
@@ -1906,9 +1906,9 @@ own names; the error message fills it in.
 | <a id="wphx7040"></a>`WPHX7040` | A callback's parameter or return type is not written, and Haxe has not inferred it yet. | Write the parameter types and the return type of `{callback}`. |
 | <a id="wphx7041"></a>`WPHX7041` | A value that WordPress passes to a callback, or takes back from it, has a type that the generated PHP cannot pass. | Change `{type}` to {choices}. |
 | <a id="wphx7042"></a>`WPHX7042` | An enum abstract in a route's answer or a loader's result is over another type than `String` or `Int`. | Change the underlying type of `{abstract}` to `String` or `Int`. |
-| <a id="wphx7043"></a>`WPHX7043` | An enum abstract in a route's answer, a loader's result or post meta converts `from` another type, so it can hold a value that is none of its constants. | Remove `from {type}` from `{abstract}`. |
-| <a id="wphx7044"></a>`WPHX7044` | An enum abstract in a route's answer, a loader's result or post meta has a constant whose value is not a literal, or one in post meta has a constant without a value. | Write the value of `{constant}` as a literal, such as `{example}`. |
-| <a id="wphx7045"></a>`WPHX7045` | An enum abstract in a route's answer, a loader's result or post meta has no constants. | Add a constant to `{abstract}`. |
+| <a id="wphx7043"></a>`WPHX7043` | An enum abstract in a route's answer, a loader's result, post meta or a block attribute converts `from` another type, so it can hold a value that is none of its constants. | Remove `from {type}` from `{abstract}`. |
+| <a id="wphx7044"></a>`WPHX7044` | An enum abstract in a route's answer, a loader's result, post meta or a block attribute has a constant whose value is not a literal, or one in post meta or a block attribute has a constant without a value. | Write the value of `{constant}` as a literal, such as `{example}`. |
+| <a id="wphx7045"></a>`WPHX7045` | An enum abstract in a route's answer, a loader's result, post meta or a block attribute has no constants. | Add a constant to `{abstract}`. |
 | <a id="wphx7046"></a>`WPHX7046` | A record in a route's answer or body, or in a loader's result, has no fields. | Add a field to the record. |
 | <a id="wphx7047"></a>`WPHX7047` | A record in a route's answer or a loader's result, or a record nested in a route's body, has an optional field. | Remove the `?` or `@:optional` of `{field}`. |
 | <a id="wphx7048"></a>`WPHX7048` | A record in a route's answer or a loader's result has a property or a method. | Declare `{field}` as a plain `var` or `final` field. |
@@ -1928,9 +1928,9 @@ own names; the error message fills it in.
 | <a id="wphx7062"></a>`WPHX7062` | A declaration, such as `Hook.filter` or `Blocks.dynamicBlock`, is called without arguments. | Complete the call, such as `{example}`. |
 | <a id="wphx7063"></a>`WPHX7063` | A declaration that takes options, such as a block or a sidebar, is called without them. | Pass the options as an object literal, such as `{example}`. |
 | <a id="wphx7064"></a>`WPHX7064` | A path from the project root names a file of the project with other letter case than the file's name on disk, which a build on Linux does not find. | Write `"{path}"`. |
-| <a id="wphx7065"></a>`WPHX7065` | Two constants of an enum abstract in post meta have one value, or values that differ only in letter case. | Give `{constant}` another word than `{other}`, or remove it. |
-| <a id="wphx7066"></a>`WPHX7066` | A constant of an enum abstract in post meta has a character outside printable ASCII in its value. | Replace `{character}` in the value of `{constant}` with printable ASCII; its `@:label` is ASCII too, and a translation of the label gives the text with `{character}`. |
-| <a id="wphx7067"></a>`WPHX7067` | A constant of an enum abstract in post meta has a value that starts or ends with a space. | Write the value of `{constant}` as `"{word}"`. |
+| <a id="wphx7065"></a>`WPHX7065` | Two constants of an enum abstract in post meta or a block attribute have one value, or values that differ only in letter case. | Give `{constant}` another word than `{other}`, or remove it. |
+| <a id="wphx7066"></a>`WPHX7066` | A constant of an enum abstract in post meta or a block attribute has a character outside printable ASCII in its value. | Replace `{character}` in the value of `{constant}` with printable ASCII; its `@:label` is ASCII too, and a translation of the label gives the text with `{character}`. |
+| <a id="wphx7067"></a>`WPHX7067` | A constant of an enum abstract in post meta or a block attribute has a value that starts or ends with a space. | Write the value of `{constant}` as `"{word}"`. |
 | <a id="wphx7101"></a>`WPHX7101` | A hook is registered or declared as an action when it is a filter, or as a filter when it is an action. | Replace `{used}` with `{other}`. |
 | <a id="wphx7102"></a>`WPHX7102` | One callback is registered twice on one hook at one priority. | Remove this registration of `{callback}`. |
 | <a id="wphx7103"></a>`WPHX7103` | A hook priority is not an `Int` literal or a `Priority` constant. | Replace `{priority}` with an `Int` literal or a `Priority` constant, such as `20` or `Priority.Late`. |
@@ -2000,6 +2000,15 @@ own names; the error message fills it in.
 | <a id="wphx7241"></a>`WPHX7241` | `Capability.custom` names a role or a user level, not a capability. | Write `{capability}`. |
 | <a id="wphx7242"></a>`WPHX7242` | `Capability.custom` names a capability that is one letter or swap away from one of WordPress's own. | If you mean WordPress's, write `{capability}`; if it is a capability of your own, give it a more distinct name, such as `{example}`. |
 | <a id="wphx7243"></a>`WPHX7243` | Two routes with the same method differ only in the patterns of their path values, so the REST client would have one name for both. | Rename a value of `{path}` and its handler parameter in one of the two routes. |
+| <a id="wphx7244"></a>`WPHX7244` | `Rest.use` or `Rest.call` is in server code, but only the editor package sends requests. | Call `{handler}` itself, or move this code into the editor package. |
+| <a id="wphx7245"></a>`WPHX7245` | `Rest.use` or `Rest.call` names a method that serves no route of the plugin. | Add a route for `{handler}` to `routes` of `WordPress.plugin`, or name the handler of a route. |
+| <a id="wphx7246"></a>`WPHX7246` | `Rest.use` or `Rest.call` names a handler that serves more than one route. | Give the route that this code calls a handler of its own, which may call `{handler}`. |
+| <a id="wphx7247"></a>`WPHX7247` | `Rest.use` or `Rest.call` gives a value that the route does not take. | Rename `{value}` to {choice}, or remove it. |
+| <a id="wphx7248"></a>`WPHX7248` | `Rest.use` or `Rest.call` gives a value to a route that takes none. | Remove `{value}`, or give the handler a parameter for it. |
+| <a id="wphx7249"></a>`WPHX7249` | `Rest.use` or `Rest.call` is given something else than a record for the route's values. | Write the values as a record, such as `{record}`. |
+| <a id="wphx7250"></a>`WPHX7250` | The answer of a `Rest.call` is not used, so a failure would pass unseen. | Add `.then(answered, failed)`, with one function for the answer and one for the error. |
+| <a id="wphx7251"></a>`WPHX7251` | `Rest.use` or `Rest.call` is given a variable or another expression in place of a route's handler. | Pass the method that the route names, such as `Recipes.find`, by its name. |
+| <a id="wphx7252"></a>`WPHX7252` | `Rest.get` or another route declaration is in browser code. | Call a route by its handler: `Rest.use(Recipes.find, {id: 7})` in a component to read, or `Rest.call` in an event handler. |
 | <a id="wphx7261"></a>`WPHX7261` | A route's ability has no `name`, `label` or `description`, by which people and agents find and choose it. | Add `{option}`: {what}. |
 | <a id="wphx7262"></a>`WPHX7262` | The `label` or `description` of a route's ability is empty, has a space at one end, a control character, or a `printf` placeholder such as `%s` or the `% d` of `100% done`. | Write `{option}` as one line of text without a space at either end, and a percent sign as a word, such as `100 percent done`. |
 | <a id="wphx7263"></a>`WPHX7263` | The `name` of a route's ability is not lowercase words joined by hyphens. | Rename it to `{name}`; the plugin's slug is added in front. |
@@ -3440,6 +3449,90 @@ builds, and runs the client against hand-written answers.
 `scripts/examples/test-first-vertical.py` calls the routes of two plugins with
 it in WordPress 7.0, as a visitor and as a logged-in administrator.
 
+### Calling the routes from the block editor
+
+Haxe code of the editor package calls a route by the method that serves it.
+`Rest.use` reads, in an edit view, a sidebar or another component:
+
+```haxe
+import wordpresshx.WordPress.Rest;
+
+public static function edit(props:EditProps<RecipeLink>):BrowserNode {
+	return <div {...BlockProps.edit({})}>
+		{switch Rest.use(Recipes.find, {id: props.attributes.id}) {
+			case Loading: <p>Loading</p>;
+			case Failed(error): <p>{error.message}</p>;
+			case Loaded(null): <p>There is no such recipe.</p>;
+			case Loaded(recipe): <p>{recipe.title}</p>;
+		}}
+	</div>;
+}
+```
+
+`Rest.call` sends one request, from an event handler:
+
+```haxe
+final rename = () -> Rest.call(Recipes.rename, {id: id, title: title.value})
+	.then(recipe -> notice.set('Saved ${recipe.title}'), error -> notice.set(error.message));
+```
+
+The path, the method, the values and the answer's type all come from the
+route's declaration and its handler, so there is nothing to keep in step. The
+second argument is one record of the path values and the fields of `query` and
+`body`; leave it out when the handler needs none. A field that is optional
+there, or has a `@:default`, may be left out. A value of another type, a
+missing or unknown one, a wrong use of the answer, a state that the `switch`
+leaves out, and a `then` without its second function are compile errors.
+
+The values may also come from a variable or a state that holds such a record,
+for example the filters of a list: `Rest.use(Recipes.list, filters.value)`.
+Its fields must have the names that the route takes.
+
+**`Rest.use` is a React hook.** Call it at the top of a component, not in a
+condition, a loop or a callback. It sends the request when the component first
+shows and again when a value changes, not at each render. The state is
+`Loading` until the answer for the present values comes: a late answer for
+earlier values, or for a component that is gone, is dropped. `Loaded(null)` is
+the route's own 404, which only a handler that returns `Null<Record>` has.
+
+While there is no value to ask for, pass `null`:
+`Rest.use(Recipes.find, id == 0 ? null : {id: id})` sends nothing, and its state
+is `Loading`. To show another text then, test `id == 0` in the view.
+
+**`Rest.call` is for writes**, and for a read that an event starts. It drops
+nothing: after two quick clicks both answers arrive, so disable the button
+while a write runs. After a write, show the record that it answers;
+`Rest.use` does not ask again by itself. A call that stands alone, without
+`then`, is a compile error ([`WPHX7250`](#wphx7250)), because nobody would see its
+failure; one that you store in a variable or pass on is yours to use. `then`
+gives a promise of what your two functions return, so a second step can follow
+it with another `then`.
+
+**Only the editor calls routes this way.** A call in the code that a block's
+`viewScript` runs fails the build (`WPHX3504`): it would give every visitor the
+list of the plugin's routes, and a cached page can hold an old nonce.
+
+**Errors.** `error.message` is a text to show. `error.kind` is `WordPress` (with
+WordPress's `status` and `code`), `Answer` or `Network`, as in the table of the
+TypeScript client, or `Value`: a path value is empty, `.` or `..`, or holds a
+slash that the route does not take, and nothing was sent.
+
+**What the script holds.** Naming the handler brings none of its code into the
+script, only the paths and types of the plugin's routes. The rules are those
+of the TypeScript client, by the same code (`assets/rest-client.js`), with
+WordPress's `apiFetch` to send: it knows the REST root, sends the user's nonce
+and renews an expired one. The script then also depends on `wp-api-fetch`. A
+plugin that uses neither function gets the same bytes as before.
+
+A handler of two routes cannot be named (`WPHX7246`), because the two may differ
+in their method and permission: give one route a method of its own that calls
+the other. Server code calls the handler itself (`WPHX7244`).
+
+`scripts/examples/test-rest-calls.py` compiles the block of
+`packages/cli/test/rest-calls`, and a mistake of each kind in it.
+`scripts/examples/test-editor-examples.py` uses the block in WordPress 7.0's
+editor.
+
 ### Routes that agents can call: abilities
 
 WordPress 6.9 and later keep a list of abilities: named actions with a
@@ -3592,7 +3685,8 @@ final class Site {
   to `blocks/<the name after the slash>/`. `wphx build` reports the names it
   registers in the `browser-emission` stage.
 - **The attributes class.** Each public field is one attribute, and its
-  initializer gives the type and the default. A static block's class may live
+  initializer gives the type and the default. A field may hold
+  [a fixed set of values](#a-block-attribute-with-a-fixed-set-of-values). A static block's class may live
   in the editor package, because only the editor compile reads its fields; a
   dynamic block's is read by the server too (see
   [Dynamic blocks](#dynamic-blocks)), so it lives outside the editor and markup
@@ -3701,7 +3795,8 @@ catalog admits, or a private one, fails as `WPX3207` at the tag.
 The bundle may depend only on the script handles these catalogs admit: the
 base catalog's packages and JSX runtime, React, and every handle a catalog
 maps a WordPress package to. For `wp70-release` these are `react`, `react-jsx-runtime`,
-`wp-block-editor`, `wp-blocks`, `wp-components`, `wp-data`, `wp-editor`,
+`wp-api-fetch` (for `Rest.use` and `Rest.call`), `wp-block-editor`,
+`wp-blocks`, `wp-components`, `wp-data`, `wp-editor`,
 `wp-element`, `wp-i18n`, `wp-plugins` and `wp-server-side-render` (for
 `ServerPreview`); any other fails as `WPHX3504`.
 
@@ -4178,11 +4273,13 @@ final class CardView {
 The attributes class of a dynamic block is a record, as a settings class is: a
 `@:structInit final class` that extends and implements nothing, with no type
 parameters and no static members, whose fields are each `public final`
-`String`, `Int`, or `Bool` with a constant initializer, its default. The editor
+`String`, `Int`, `Bool` or
+[an enum abstract over `String`](#a-block-attribute-with-a-fixed-set-of-values)
+with a constant initializer, its default. The editor
 writes only public fields to `block.json`, the adapter fills every field of the
 record, and in the editor `props.attributes` is a plain object, so a private
-field, a method, a field without a default, and a field of another type (an
-enum, an abstract over `String`, or `ServerMarkup`, also through a typedef) are
+field, a method, a field without a default, and a field of another type (a
+Haxe `enum`, another abstract over `String`, or `ServerMarkup`, also through a typedef) are
 compile errors at the field. Stored attributes can never fill a field of a
 brand type such as `ServerMarkup`. The render adapter keeps each attribute in a
 PHP variable of the attribute's name, so a field named like a PHP superglobal
@@ -4463,7 +4560,8 @@ public static function render(card:Card, context:CardContext, content:BlockConte
 A block without these options gets none of them: no `usesContext`, `style`
 or `viewScript` in its `block.json`, no file, and the one-parameter adapter.
 
-Limits: `String`, `Int`, and `Bool` attributes and context values only; the
+Limits: `String`, `Int`, `Bool` and enum abstract attributes, and `String`,
+`Int` and `Bool` context values only; the
 limits of each part above; and no test covers `wphx dev` with blocks or
 editor entries.
 
@@ -4844,6 +4942,84 @@ What checks it:
   layout rules that WordPress writes for them; and the box's spacing stored
   in its comment and written as inline styles, against hand-written markup.
 
+### A block attribute with a fixed set of values
+
+An attribute can have the type that names the values of
+[a meta field](#a-meta-field-with-a-fixed-set-of-values), an enum abstract over
+`String`, in a static and in a dynamic block:
+
+```haxe
+enum abstract Shelf(String) {
+    final Fiction = "fiction";
+    @:label("Non-fiction") final NonFiction = "non-fiction";
+}
+
+@:structInit final class BookCard {
+    public final shelf = Shelf.Fiction;   // the default
+}
+```
+
+The edit view offers the constants in a list, and the views and the render
+function read constants:
+
+```haxe
+// editor/BookViews.hx
+<SelectControl {...EditAttributes.selectControl(props, attributes -> attributes.shelf)} label={tr("Shelf")} />
+
+// markup/BookCardView.hx
+final room = switch card.shelf {          // a constant left out is a compile error
+    case Fiction: "Main hall";
+    case NonFiction: "Reading room";
+};
+```
+
+Written by hand, the words are in `block.json`, again with their labels in the
+edit view, and in each comparison in the edit view and in PHP:
+
+```jsx
+<SelectControl __next40pxDefaultSize label={ __( 'Shelf', 'library' ) } value={ attributes.shelf }
+    options={ [ { label: __( 'Fiction', 'library' ), value: 'fiction' }, { label: __( 'Non-fiction', 'library' ), value: 'non-fiction' } ] }
+    onChange={ ( shelf ) => setAttributes( { shelf } ) } />
+```
+
+- `block.json` gets the words as the attribute's `enum`.
+- `EditAttributes.selectControl` gives a `SelectControl` its value, its options, in the
+  type's order with the labels of a meta panel's list, and the function that
+  writes the choice. `EditAttributes.set(props, {shelf: NonFiction})` writes a
+  constant from any other control.
+- A stored word that the set does not have, from another version of the plugin
+  or an edit by hand, is the attribute's default in the views and in the render
+  function. WordPress does the same when it parses or renders the block; the
+  plugin also does it where WordPress does not check: a word that a script
+  writes into the editor, an array of constants, and other PHP code that calls
+  the render callback.
+- **The editor loses such a word without a notice.** When somebody changes any
+  block of the post and saves, WordPress writes every block again, and the
+  default takes the place of the unknown word in all of them. A save that
+  changes no block, such as one of the title, keeps the post's text as it is.
+  So do not remove a constant while posts may hold its word.
+- One unknown item in an array of constants makes the whole array read as its
+  default. The stored array stays, also when the post is saved, until code sets
+  the attribute; what is set then replaces all of it.
+- A static block stores the HTML of its save view, so when you remove a
+  constant, a post that stores its word also holds HTML that the save view no
+  longer writes. WordPress then calls the block invalid, as after any change of
+  a save view: keep the old class and view as a
+  [deprecation](../gutenberg/README.md#when-a-deprecation-is-eligible).
+
+The compile errors are those of a meta field. A Haxe `enum` in a dynamic block
+is [`WPHX7056`](#wphx7056), which prints it as an enum abstract. A static
+block's attribute may also be an `Array` of constants, for which `block.json`
+has no `enum`.
+
+A function of the markup package cannot have a constant as a parameter or a
+local: give it the attributes, as in `room(card)`, and read `card.shelf` there.
+
+`scripts/scaffold/test-plugin-meta-panel.py` uses one set for a meta field, a
+static and a dynamic block in WordPress 7.0: it chooses a day in each block,
+saves, reloads and reads the public page, opens blocks with an unknown stored
+day, and saves their post without and with a change of a block.
+
 ### Block styles
 
 A block's `styles` are the alternatives an author picks in the editor's
@@ -5043,7 +5219,7 @@ blocks); `scope` is a list of `VariationScope` values (`Inserter`, `Block`,
 - in `attributes` and in the attributes of an `innerBlocks` entry: an
   attribute that the block does not have (an attribute that a support adds,
   such as `className`, gets its own message), one set twice, a value of
-  another type (an enum's fix names its constructors), `null`, a value that
+  another type (the fix names the constants of a closed set), `null`, a value that
   is not a literal or an inline constant (`block.json` holds it as written),
   a value with a type conversion or an untyped block anywhere in it, which
   would skip the type check, and a value that comes out in `block.json` as
@@ -5074,8 +5250,8 @@ blocks); `scope` is a list of `VariationScope` values (`Inserter`, `Block`,
 `block.json` gets the variations in the order written, with `isDefault`
 only on the default. An `innerBlocks` entry
 is WordPress's `[name]`, `[name, attributes]` or
-`[name, attributes, inner blocks]`. A value of an enum attribute is its
-`@:wpValue` string. WordPress registers the variations from `block.json`
+`[name, attributes, inner blocks]`. A value of an enum abstract is its word,
+and one of a Haxe `enum` its `@:wpValue` string. WordPress registers the variations from `block.json`
 and gives them to the editor; it translates `title` and `description` with
 the block's text domain (`block-i18n.json`), not checked in WordPress.
 
@@ -7250,8 +7426,11 @@ Which spelling goes where today:
 | --- | --- |
 | Post meta | an enum abstract over `String` |
 | A route's `query`, body and answer ([REST routes](#rest-routes)), and a loader's result | an enum abstract over `String` or `Int` |
-| An attribute of a static block | a Haxe `enum` with `@:wpValue("...")` on each constructor |
-| An attribute of a dynamic block, a field of a settings class | not possible yet: a `String` that your code checks |
+| [An attribute of a block](#a-block-attribute-with-a-fixed-set-of-values), static or dynamic | an enum abstract over `String` |
+| A field of a settings class, a value of a block's context | not possible yet: a `String` that your code checks |
+
+An attribute of a static block may also be a Haxe `enum` with
+`@:wpValue("...")` on each constructor, the only form before; it keeps working.
 
 A Haxe `enum` is not a meta type: its values are PHP objects, so each word
 would need a conversion. The compile error shows the same set as an enum

@@ -135,7 +135,7 @@ final class PluginErrors {
 	public static final CallbackNotPublic = entry1("WPHX7027", "A callback is not `public`", "Declare it as `public static function {name}`");
 
 	public static final CallbackModifier = entry2("WPHX7028",
-		"A callback, its class, a settings class or an enum abstract in post meta has a modifier, such as `inline`, `private` or `@:native`, that keeps the generated code from using it by its name",
+		"A callback, its class, a settings class or an enum abstract in post meta or a block attribute has a modifier, such as `inline`, `private` or `@:native`, that keeps the generated code from using it by its name",
 		"Remove `{modifier}` from the declaration of `{declaration}`");
 
 	public static final CallbackClassNotMain = entry2("WPHX7029",
@@ -187,15 +187,15 @@ final class PluginErrors {
 		"Change the underlying type of `{abstract}` to `String` or `Int`");
 
 	public static final EnumAbstractFromUnderlying = entry2("WPHX7043",
-		"An enum abstract in a route's answer, a loader's result or post meta converts `from` another type, so it can hold a value that is none of its constants",
+		"An enum abstract in a route's answer, a loader's result, post meta or a block attribute converts `from` another type, so it can hold a value that is none of its constants",
 		"Remove `from {type}` from `{abstract}`");
 
 	public static final EnumConstantNotLiteral = entry2("WPHX7044",
-		"An enum abstract in a route's answer, a loader's result or post meta has a constant whose value is not a literal, or one in post meta has a constant without a value",
+		"An enum abstract in a route's answer, a loader's result, post meta or a block attribute has a constant whose value is not a literal, or one in post meta or a block attribute has a constant without a value",
 		"Write the value of `{constant}` as a literal, such as `{example}`");
 
 	public static final EnumAbstractWithoutConstants = entry1("WPHX7045",
-		"An enum abstract in a route's answer, a loader's result or post meta has no constants", "Add a constant to `{abstract}`");
+		"An enum abstract in a route's answer, a loader's result, post meta or a block attribute has no constants", "Add a constant to `{abstract}`");
 
 	public static final EmptyRecord = entry0("WPHX7046", "A record in a route's answer or body, or in a loader's result, has no fields",
 		"Add a field to the record");
@@ -269,14 +269,15 @@ final class PluginErrors {
 		"Write `\"{path}\"`");
 
 	public static final ClosedSetWordTwice = entry2("WPHX7065",
-		"Two constants of an enum abstract in post meta have one value, or values that differ only in letter case",
+		"Two constants of an enum abstract in post meta or a block attribute have one value, or values that differ only in letter case",
 		"Give `{constant}` another word than `{other}`, or remove it");
 
 	public static final ClosedSetWordNotAscii = entry2("WPHX7066",
-		"A constant of an enum abstract in post meta has a character outside printable ASCII in its value",
+		"A constant of an enum abstract in post meta or a block attribute has a character outside printable ASCII in its value",
 		"Replace `{character}` in the value of `{constant}` with printable ASCII; its `@:label` is ASCII too, and a translation of the label gives the text with `{character}`");
 
-	public static final ClosedSetWordSpace = entry2("WPHX7067", "A constant of an enum abstract in post meta has a value that starts or ends with a space",
+	public static final ClosedSetWordSpace = entry2("WPHX7067",
+		"A constant of an enum abstract in post meta or a block attribute has a value that starts or ends with a space",
 		"Write the value of `{constant}` as `\"{word}\"`");
 
 	// WPHX71nn: hooks.
@@ -513,6 +514,34 @@ final class PluginErrors {
 	public static final RouteNamedTwice = entry1("WPHX7243",
 		"Two routes with the same method differ only in the patterns of their path values, so the REST client would have one name for both",
 		"Rename a value of `{path}` and its handler parameter in one of the two routes");
+
+	public static final RestCallOnServer = entry1("WPHX7244", "`Rest.use` or `Rest.call` is in server code, but only the editor package sends requests",
+		"Call `{handler}` itself, or move this code into the editor package");
+
+	public static final RestCallNoRoute = entry1("WPHX7245", "`Rest.use` or `Rest.call` names a method that serves no route of the plugin",
+		"Add a route for `{handler}` to `routes` of `WordPress.plugin`, or name the handler of a route");
+
+	public static final RestCallManyRoutes = entry1("WPHX7246", "`Rest.use` or `Rest.call` names a handler that serves more than one route",
+		"Give the route that this code calls a handler of its own, which may call `{handler}`");
+
+	public static final RestCallUnknownValue = entry2("WPHX7247", "`Rest.use` or `Rest.call` gives a value that the route does not take",
+		"Rename `{value}` to {choice}, or remove it");
+
+	public static final RestCallNoValues = entry1("WPHX7248", "`Rest.use` or `Rest.call` gives a value to a route that takes none",
+		"Remove `{value}`, or give the handler a parameter for it");
+
+	public static final RestCallValuesNotRecord = entry1("WPHX7249", "`Rest.use` or `Rest.call` is given something else than a record for the route's values",
+		"Write the values as a record, such as `{record}`");
+
+	public static final RestCallUnused = entry0("WPHX7250", "The answer of a `Rest.call` is not used, so a failure would pass unseen",
+		"Add `.then(answered, failed)`, with one function for the answer and one for the error");
+
+	public static final RestCallNotHandler = entry0("WPHX7251",
+		"`Rest.use` or `Rest.call` is given a variable or another expression in place of a route's handler",
+		"Pass the method that the route names, such as `Recipes.find`, by its name");
+
+	public static final RouteInBrowserCode = entry0("WPHX7252", "`Rest.get` or another route declaration is in browser code",
+		"Call a route by its handler: `Rest.use(Recipes.find, {id: 7})` in a component to read, or `Rest.call` in an event handler");
 
 	// WPHX7261-7269: the ability of a route.
 	public static final AbilityTextMissing = entry2("WPHX7261",
