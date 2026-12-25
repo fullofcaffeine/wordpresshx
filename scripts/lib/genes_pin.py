@@ -32,7 +32,6 @@ import subprocess
 import sys
 import tempfile
 import urllib.error
-import urllib.request
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,6 +39,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/lib"))
 import fixture_git  # noqa: E402
+import upstream_download  # noqa: E402
 
 LOCK_PATH = ROOT / "packages/gutenberg/dependency-lock.json"
 UPSTREAM_LOCK_PATH = ROOT / "manifests/upstream.lock.json"
@@ -262,10 +262,8 @@ def baseline_commit() -> str:
 
 
 def download(url: str) -> bytes | None:
-    request = urllib.request.Request(url, headers={"User-Agent": "wordpresshx-genes-pin/1"})
     try:
-        with urllib.request.urlopen(request, timeout=120) as response:
-            return response.read()
+        return upstream_download.download(url, "wordpresshx-genes-pin/1", timeout=120)
     except urllib.error.HTTPError as error:
         if error.code == 404:
             return None

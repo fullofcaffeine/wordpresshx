@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Test scripts/lib/upstream_download.py against an HTTP server on 127.0.0.1; nothing here uses the network.
+
+The cases: 503 twice and then the bytes, always 503, 429, 404 (not tried
+again), an answer that stops before its last byte, an answer that does not
+come within the timeout, a refused connection, and a certificate that does
+not verify (not tried again). The server counts the requests.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import socket
+import ssl
+import sys
+import threading
+import urllib.error
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/lib"))
+
+import upstream_download  # noqa: E402
+
+BODY = b"pinned upstream bytes\n"
+AGENT = "wordpresshx-download-test/1"
+# The answers to the requests for one path, in order; the last one repeats.
+ANSWERS: dict[str, list[str]] = {
+    "/recovers": ["503", "503", "200"],
+    "/busy": ["503"],
+    "/limited": ["429", "200"],
+    "/missing": ["404"],
+    "/cut": ["cut", "200"],
+    "/slow": ["slow", "200"],
+}
+requests: list[tuple[str, str | None]] = []
+release_slow_answers = threading.Event()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
+        answers = ANSWERS[self.path]
+        answer = answers[min(count(self.path), len(answers) - 1)]
+        requests.append((self.path, self.headers["User-Agent"]))
+        if answer == "slow":
+            release_slow_answers.wait(30)
+            return
+        self.send_response(200 if answer == "cut" else int(answer))
+        self.send_header("Content-Length", str(len(BODY)))
+        self.end_headers()
+        self.wfile.write(BODY[:5] if answer == "cut" else BODY)
+
+    def log_message(self, format: str, *arguments: object) -> None:
+        pass
+
+
+def count(path: str) -> int:
+    return sum(1 for requested, _ in requests if requested == path)
+
+
+def attempt(url: str, timeout: float = 30) -> tuple[bytes | Exception, str]:
+    """The bytes or the error of one download without waits, and what it wrote to stderr."""
+    log = io.StringIO()
+    with contextlib.redirect_stderr(log):
+        try:
+            return upstream_download.download(url, AGENT, timeout=timeout, wait_seconds=0), log.getvalue()
+        except Exception as error:
+            return error, log.getvalue()
+
+
+def main() -> None:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}"
+
+    result, log = attempt(f"{base}/recovers")
+    assert result == BODY, result
+    assert count("/recovers") == 3, requests
+    assert log.splitlines() == [
+        f"download attempt {number} of 3 failed: {base}/recovers: HTTP Error 503: Service Unavailable" for number in (1, 2)
+    ], log
+
+    result, _ = attempt(f"{base}/busy")
+    assert isinstance(result, upstream_download.DownloadError), result
+    assert str(result) == f"download failed after 3 attempts: {base}/busy: HTTP Error 503: Service Unavailable", result
+    assert count("/busy") == 3, requests
+
+    result, _ = attempt(f"{base}/limited")
+    assert result == BODY and count("/limited") == 2, (result, requests)
+
+    # The caller gets the 404 itself: genes_pin.py reads it as "no such file".
+    result, log = attempt(f"{base}/missing")
+    assert isinstance(result, urllib.error.HTTPError) and result.code == 404, result
+    assert count("/missing") == 1 and log == "", (requests, log)
+
+    result, _ = attempt(f"{base}/cut")
+    assert result == BODY and count("/cut") == 2, (result, requests)
+
+    result, _ = attempt(f"{base}/slow", timeout=1)
+    release_slow_answers.set()
+    assert result == BODY and count("/slow") == 2, (result, requests)
+
+    assert {agent for _, agent in requests} == {AGENT}, requests
+    server.shutdown()
+    server.server_close()
+
+    # A bound socket that does not listen refuses connections and keeps its port from other programs.
+    with socket.socket() as closed:
+        closed.bind(("127.0.0.1", 0))
+        url = f"http://127.0.0.1:{closed.getsockname()[1]}/refused"
+        result, log = attempt(url)
+    assert isinstance(result, upstream_download.DownloadError), result
+    assert str(result).startswith(f"download failed after 3 attempts: {url}: ") and "refused" in str(result), result
+    assert len(log.splitlines()) == 3, log
+
+    refused_certificate = urllib.error.URLError(ssl.SSLCertVerificationError("certificate verify failed"))
+    assert not upstream_download.can_pass(refused_certificate)
+    assert upstream_download.can_pass(urllib.error.URLError(socket.gaierror("temporary failure in name resolution")))
+
+    print("upstream_download.py check passed: 503 then bytes, always 503, 429, 404, cut answer, timeout, refused connection, certificate")
+
+
+if __name__ == "__main__":
+    main()

@@ -20,7 +20,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-export WPHX_FETCH_ATTEMPT_SECONDS=1
+# Only the hanging fetches need a short limit: a busy computer can take more
+# than a second to start a fake command.
+export WPHX_FETCH_ATTEMPT_SECONDS=60
 export WPHX_FETCH_BACKOFF_SECONDS=0
 
 mkdir -p "${work}/bin" "${work}/no-timeout-bin"
@@ -79,6 +81,7 @@ run_fetch "always fails" 1 3 bash "${fetch}" flaky "${calls}" 99
   || fail "always fails: the last line does not name the fetch"
 
 # A limit that did not work would let each attempt run its full 60 s.
+export WPHX_FETCH_ATTEMPT_SECONDS=1
 started="${SECONDS}"
 run_fetch "hangs (timeout)" 124 3 bash "${fetch}" hang "${calls}"
 ((SECONDS - started < 20)) || fail "hangs (timeout): took $((SECONDS - started)) s, not about 3 s"
@@ -95,7 +98,44 @@ grep -Fqx "network fetch attempt 3 of 3 stalled and was stopped after 1 s: hang 
 [[ "$(last_line)" == "network fetch failed after 3 attempts: hang ${calls}" ]] \
   || fail "hangs (perl): the last line does not name the fetch"
 
+export WPHX_FETCH_ATTEMPT_SECONDS=60
 run_fetch "missing command" 127 0 bash "${fetch}" wordpresshx-no-such-command
 ! grep -Fq "network fetch" "${output}" || fail "missing command: was reported as a network fetch"
 
-echo "fetch.sh check passed: 5 cases (fails twice then succeeds, always fails, hangs with timeout, hangs with perl, missing command)"
+# scripts/security/run-gitleaks.sh fetches the Beads ref through fetch.sh. Only
+# that fetch is tried again: a fetch that keeps failing fails the check before
+# any scan, and a scan that finds something runs once. The fake git answers
+# every command but fetch; both fakes record their calls.
+mkdir -p "${work}/scan-bin"
+cat >"${work}/scan-bin/git" <<'FAKE'
+#!/usr/bin/env bash
+[[ "${1:-}" != "-C" ]] || shift 2
+case "$1" in
+  rev-parse) echo "${FAKE_ROOT}" ;;
+  fetch)
+    printf 'call\n' >>"${FAKE_CALLS}"
+    (($(wc -l <"${FAKE_CALLS}") > FAKE_FETCH_FAILURES)) || exit 128
+    ;;
+esac
+FAKE
+cat >"${work}/scan-bin/gitleaks" <<'FAKE'
+#!/usr/bin/env bash
+if [[ "$1" == version ]]; then echo 8.30.0; exit 0; fi
+printf 'call\n' >>"${FAKE_SCANS}"
+exit "${FAKE_SCAN_STATUS}"
+FAKE
+chmod +x "${work}/scan-bin/git" "${work}/scan-bin/gitleaks"
+scans="${work}/scans"
+# run_scan <name> <expected status> <expected fetches> <expected scans> <failing fetches> <scan status>
+run_scan() {
+  : >"${scans}"
+  run_fetch "$1" "$2" "$3" env PATH="${work}/scan-bin:${PATH}" \
+    FAKE_ROOT="${work}" FAKE_CALLS="${calls}" FAKE_SCANS="${scans}" FAKE_FETCH_FAILURES="$5" FAKE_SCAN_STATUS="$6" \
+    bash "${repository_root}/scripts/security/run-gitleaks.sh"
+  (($(wc -l <"${scans}") == $4)) || fail "$1: scanned $(wc -l <"${scans}" | tr -d ' ') times, expected $4"
+}
+run_scan "secret scan, the ref fetch fails twice" 0 3 1 2 0
+run_scan "secret scan, the ref fetch always fails" 128 3 0 99 0
+run_scan "secret scan, the scan finds a secret" 1 1 1 0 1
+
+echo "fetch.sh check passed: 5 cases (fails twice then succeeds, always fails, hangs with timeout, hangs with perl, missing command) and 3 of the secret scan's ref fetch"

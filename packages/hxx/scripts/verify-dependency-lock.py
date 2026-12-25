@@ -9,7 +9,6 @@ import json
 import subprocess
 import sys
 import tempfile
-import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -18,6 +17,7 @@ PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY_ROOT = PACKAGE_ROOT.parents[1]
 sys.path.insert(0, str(REPOSITORY_ROOT / "scripts/lib"))
 import fixture_git  # noqa: E402
+import upstream_download  # noqa: E402
 LOCK_PATH = PACKAGE_ROOT / "dependency-lock.json"
 
 
@@ -102,12 +102,9 @@ def verify_metadata(lock: dict) -> None:
 
 
 def download(url: str) -> bytes:
-    request = urllib.request.Request(
-        url,
-        headers={"User-Agent": "wordpresshx-sdk-080-evidence/1"},
+    return upstream_download.download(
+        url, "wordpresshx-sdk-080-evidence/1", timeout=60
     )
-    with urllib.request.urlopen(request, timeout=60) as response:
-        return response.read()
 
 
 def verify_artifact(name: str, artifact: dict) -> bytes:

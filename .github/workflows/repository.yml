@@ -71,7 +71,9 @@ jobs:
       - name: Validate bootstrap repository
         run: bash scripts/check-repository.sh
       - name: Test the bounded retry of network fetches
-        run: bash scripts/ci/test-fetch.sh
+        run: |
+          bash scripts/ci/test-fetch.sh
+          python3 scripts/ci/test-upstream-download.py
       - name: Test the choice of jobs and lanes for pull requests
         run: python3 scripts/ci/test-affected-lanes.py
 
