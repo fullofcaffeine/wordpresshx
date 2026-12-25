@@ -1745,7 +1745,7 @@ def exercise_private_runtime(
         ],
         check=True,
         text=True,
-        capture_output=True,
+        stdout=subprocess.PIPE,
     )
     wordpress_summary = json.loads(wordpress.stdout.splitlines()[-1])
     assert wordpress_summary["outcome"] == "passed"
@@ -3021,7 +3021,7 @@ def run(runtime_root: Path) -> dict[str, object]:
             ],
             check=True,
             text=True,
-            capture_output=True,
+            stdout=subprocess.PIPE,
         )
         wordpress_summary = json.loads(wordpress_result.stdout.splitlines()[-1])
         assert wordpress_summary["outcome"] == "passed"

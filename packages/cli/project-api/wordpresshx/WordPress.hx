@@ -14,12 +14,15 @@ import sys.FileSystem;
 import sys.io.File;
 import sys.io.Process;
 import wordpress.hx.build._internal.ClosedSet;
+import wordpresshx._internal.AbilityMacros;
 import wordpresshx._internal.AdminPageMacros;
 import wordpresshx._internal.EditorNullErrors;
 import wordpresshx._internal.FireMacros;
 import wordpresshx._internal.NullCopies;
 import wordpresshx._internal.PluginError;
 import wordpresshx._internal.PluginErrors;
+import wordpresshx._internal.RestCallMacros;
+import wordpresshx._internal.TypedReadMacros;
 import wordpresshx.plan.PhpTargetRules;
 import wordpresshx.plan.PluginPlan;
 import wordpresshx.plan.PluginPlanCodec;
@@ -1047,6 +1050,52 @@ enum Permission {
 	UserCan(capability:Capability);
 }
 
+/** What a `Rest` route call takes after the handler, such as `{ability: {...}}`. */
+typedef RouteOptions = {
+	/**
+		Makes the route a WordPress ability too: a named action that other
+		plugins, tools and AI agents find and call through WordPress's
+		Abilities API.
+
+		```haxe
+		Rest.get("/todos/{id}", UserCan(EditPosts), Todos.show, {ability: {
+			name: "find-todo",
+			label: "Find a todo",
+			description: "Returns the title of the todo with this id, and whether it is done."
+		}})
+		```
+
+		The generated plugin calls `wp_register_ability()` with the route's
+		own input, answer and permission. Nobody outside PHP can call the
+		ability until `showInRest` or `showInMcp` is true.
+	**/
+	@:optional final ability:AbilityOptions;
+}
+
+/** What the `ability` of a route holds; the route gives the rest. */
+typedef AbilityOptions = {
+	/** A verb and a noun, such as `"find-todo"`: lowercase words joined by hyphens. WordPress knows the ability as the plugin's slug, `/` and this name. */
+	final name:String;
+
+	/** A short name for people, such as `"Find a todo"`: a literal, which the plugin translates. */
+	final label:String;
+
+	/** What the ability does, what its inputs mean and when to call it, for the agent that chooses: a literal, which the plugin translates. */
+	final description:String;
+
+	/** Whether WordPress lists and runs the ability at `/wp-json/wp-abilities/v1`; `false` by default. A `Public` route may not set it. */
+	@:optional final showInRest:Bool;
+
+	/** Whether the MCP Adapter plugin offers the ability to agents; `false` by default. A `Public` route may not set it. */
+	@:optional final showInMcp:Bool;
+
+	/** Whether a write may change or delete what is there. Without it, WordPress is told nothing. */
+	@:optional final destructive:Bool;
+
+	/** Whether a second call with the same input changes nothing more. Without it, WordPress is told nothing. */
+	@:optional final idempotent:Bool;
+}
+
 /** Compile-time marker for one collected REST route. */
 final class RestRoute {
 	/** The value every `Rest` route call expands to; never emitted. */
@@ -1116,8 +1165,9 @@ final class Rest {
 		in the signature only, so that an editor can complete a route that is
 		still being typed.
 	**/
-	public static macro function get(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>):ExprOf<RestRoute> {
-		return WordPress.collectRoute(RouteGet, path, permission, handler);
+	public static macro function get(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>,
+			?options:ExprOf<RouteOptions>):ExprOf<RestRoute> {
+		return WordPress.collectRoute(RouteGet, path, permission, handler, options);
 	}
 
 	/**
@@ -1160,8 +1210,9 @@ final class Rest {
 		as WordPress keeps them; two with one path and one method are a
 		compile error.
 	**/
-	public static macro function post(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>):ExprOf<RestRoute> {
-		return WordPress.collectRoute(RoutePost, path, permission, handler);
+	public static macro function post(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>,
+			?options:ExprOf<RouteOptions>):ExprOf<RestRoute> {
+		return WordPress.collectRoute(RoutePost, path, permission, handler, options);
 	}
 
 	/**
@@ -1173,8 +1224,9 @@ final class Rest {
 		Rest.put("/todos/{id}", UserCan(EditPosts), Todos.replace) // replace(id:Int, body:NewTodo):Todo
 		```
 	**/
-	public static macro function put(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>):ExprOf<RestRoute> {
-		return WordPress.collectRoute(RoutePut, path, permission, handler);
+	public static macro function put(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>,
+			?options:ExprOf<RouteOptions>):ExprOf<RestRoute> {
+		return WordPress.collectRoute(RoutePut, path, permission, handler, options);
 	}
 
 	/**
@@ -1187,8 +1239,9 @@ final class Rest {
 		Rest.patch("/todos/{id}", UserCan(EditPosts), Todos.update) // update(id:Int, body:TodoChanges):Todo
 		```
 	**/
-	public static macro function patch(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>):ExprOf<RestRoute> {
-		return WordPress.collectRoute(RoutePatch, path, permission, handler);
+	public static macro function patch(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>,
+			?options:ExprOf<RouteOptions>):ExprOf<RestRoute> {
+		return WordPress.collectRoute(RoutePatch, path, permission, handler, options);
 	}
 
 	/**
@@ -1204,8 +1257,61 @@ final class Rest {
 		Options of a `DELETE`, such as `force`, are query values: a `body`
 		would need a JSON object in every request.
 	**/
-	public static macro function delete(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>):ExprOf<RestRoute> {
-		return WordPress.collectRoute(RouteDelete, path, permission, handler);
+	public static macro function delete(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>,
+			?options:ExprOf<RouteOptions>):ExprOf<RestRoute> {
+		return WordPress.collectRoute(RouteDelete, path, permission, handler, options);
+	}
+
+	/**
+		In an edit view, a sidebar or another component of the editor package:
+		the state of a request to the plugin's own route, named by the
+		handler that serves it. It is a React hook, so call it at the top of
+		the component, not in a condition, a loop or a callback.
+
+		```haxe
+		return switch Rest.use(Recipes.find, {id: attributes.id}) {
+			case Loading: <p>Loading</p>;
+			case Failed(error): <p>{error.message}</p>;
+			case Loaded(null): <p>There is no such recipe.</p>;
+			case Loaded(recipe): <p>{recipe.title}</p>;
+		}
+		```
+
+		`params` holds the path values and the fields of the handler's
+		`query` and `body` in one record. A field that is optional there, or
+		has a `@:default`, may be left out. The answer has the type that the
+		handler returns; null is the 404 of a handler that returns `Null`.
+
+		The request is sent again when a value changes, and only then. The
+		state is `Loading` until the answer for the new values comes: a late
+		answer for earlier ones, or for a view that is gone, is dropped. With
+		null in place of `params`, nothing is sent and the state stays
+		`Loading`: `Rest.use(Recipes.find, id == 0 ? null : {id: id})`.
+
+		Use it for reading. For a write, or anything that an event starts,
+		use `call`.
+	**/
+	public static macro function use(?handler:ExprOf<haxe.Constraints.Function>, ?params:Expr):Expr {
+		return RestCallMacros.request("use", handler, params);
+	}
+
+	/**
+		In an event handler of the editor package: one request to the
+		plugin's own route, such as a write, with the types of `use`.
+
+		```haxe
+		Rest.call(Recipes.rename, {id: 7, title: title}).then(recipe -> saved.set(recipe.title), error -> failed.set(error.message))
+		```
+
+		`then` gives a promise of what the function returned. A call whose
+		answer nobody takes does not compile.
+
+		It sends one request each time it runs, so do not call it while a
+		component renders. The request carries the logged-in user's nonce,
+		and the route's permission decides.
+	**/
+	public static macro function call(?handler:ExprOf<haxe.Constraints.Function>, ?params:Expr):Expr {
+		return RestCallMacros.request("call", handler, params);
 	}
 }
 
@@ -1554,7 +1660,8 @@ final class PostTypeRegistration {
 	The generated plugin registers each type with `register_post_type` on
 	`init`, public, in the REST API and the block editor, with the
 	capabilities of posts (`edit_post` and the others), and each of its post
-	meta with `register_post_meta` for that type. It flushes the rewrite
+	meta with `register_post_meta` for that type. With
+	`hiddenFromVisitors: true` the type has no pages instead. It flushes the rewrite
 	rules when the plugin is activated and deactivated, so the type's URLs
 	work at once.
 **/
@@ -1610,6 +1717,18 @@ final class PostTypes {
 		  `false` by default. The editor offers a parent with `PageAttributes`.
 		- `hasArchive`: whether the type has an archive page at its URL
 		  slug; `false` by default: without it, only single posts have URLs.
+		- `hiddenFromVisitors`: `true` for posts that are not for the
+		  site's visitors, such as the messages or bookings that they send:
+		  `PostTypes.of(Message, {hiddenFromVisitors: true})`. No post has a
+		  page, and WordPress leaves the type out of the site's search,
+		  feeds, sitemaps and REST API. In wp-admin only a user who may edit
+		  the posts of others (`edit_others_posts`), an editor or an
+		  administrator, sees and changes the posts, in the classic
+		  editor, since the block editor needs the REST API. Your own code reads
+		  them with `Posts`: `Posts.find` and `Posts.list` give a post of any
+		  status, also a `Publish`ed one, only to its author and to who may
+		  edit it. A visitor's request stores one with
+		  `Posts.createWithoutPermissionCheck`. The posts have no `link` (`WPHX7932`). `false` by default.
 		- `menuIcon`: a Dashicons icon of the admin menu entry without
 		  `dashicons-`, such as `"list-view"`.
 		- `sanitize`: an object that names, for some fields, the public static
@@ -1644,7 +1763,8 @@ final class PostTypes {
 		functions write without asking it, as in any WordPress plugin.
 
 		Every meta value is in the type's REST API with the schema of its
-		type, so anyone who may read a post may read its meta.
+		type, so anyone who may read a post may read its meta. That of a type
+		with `hiddenFromVisitors` is not.
 
 		The post type class is required: a call without it is the error
 		`WPHX7062`. It is optional in the signature only, so that an editor
@@ -1726,7 +1846,8 @@ final class PostTypes {
 		here is the error `WPHX7123`.
 
 		For code that should run after every save, also from PHP, use
-		`afterSave`.
+		`afterSave`. No REST request saves a post type with
+		`hiddenFromVisitors`, so naming one here is the error `WPHX7933`.
 
 		It names a hook only as the hook of `Hook.action`: anywhere else it is
 		the error `WPHX7025`.
@@ -1844,7 +1965,9 @@ final class TaxonomyRegistration {
 	`init`, before the post types: public, in the REST API (which the block
 	editor uses), with `show_admin_column`, and the capabilities of
 	categories: `manage_categories` to manage, edit and delete terms, and
-	`edit_posts` to assign them. It flushes the rewrite
+	`edit_posts` to assign them. A taxonomy whose post types all have
+	`hiddenFromVisitors` has no pages and is not in the REST API either; one
+	that is also on another post type shows the names of all its terms. It flushes the rewrite
 	rules when the plugin is activated and deactivated, with its post types.
 **/
 final class Taxonomies {
@@ -2184,6 +2307,9 @@ final class WordPress {
 	/** The shapes of the routes collected so far, in registration order. */
 	static var routeShapes:Array<RouteShape> = [];
 
+	/** The route of each ability name, as messages show it. */
+	static var abilityRoutes:Map<String, String> = [];
+
 	/** Non-null only while `WordPress.plugin` types its `settings` entries; each position is the settings class reference. */
 	static var settingsPageCollection:Null<Array<Collected<PluginSettingsPage>>> = null;
 
@@ -2354,6 +2480,7 @@ final class WordPress {
 		adapterArgumentsSeen = [];
 		restNamespace = RestRules.defaultNamespace(slug);
 		routeShapes = [];
+		abilityRoutes = [];
 		final declared:CollectedOptions = options == null ? noOptions() : readOptions(options, values);
 		final planned = plannedSettings(position);
 		if (planned != null && planned.length > declared.settingsPages.length) {
@@ -4637,6 +4764,7 @@ final class WordPress {
 				simpleName(example.className) + "`",
 				expression.pos);
 		}
+		refuseEditorOfHidden(name, label, "panels", "this `Editor.metaPanel` entry", expression.pos);
 		final className = simpleName(declared.className);
 		if (declared.meta.length == 0) {
 			PluginErrors.MetaPanelWithoutMeta.fail("`" + label + "` names the post type `" + name + "`, whose class `" + className
@@ -4652,6 +4780,20 @@ final class WordPress {
 				className, expression.pos);
 		}
 		return name;
+	}
+
+	/** Refuses a sidebar or a meta panel for a post type of the plugin whose posts open in the classic editor. The editor compile knows no declaration. */
+	static function refuseEditorOfHidden(name:String, label:String, missing:String, entry:String, position:Position):Void {
+		final declared = Lambda.find(declaredPostTypes, postType -> postType.name == name);
+		if (declared != null && declared.hiddenFromVisitors) {
+			PluginErrors.EditorOfHiddenPostType.fail("`"
+				+ label
+				+ "` names the post type `"
+				+ name
+				+ "`, which is `hiddenFromVisitors`, so WordPress opens its posts in the classic editor, which shows no "
+				+ missing,
+				entry, position);
+		}
 	}
 
 	/** The class that `expression` names, or null for any other expression, such as `Post`, which types only as a `CorePostType`. */
@@ -5167,6 +5309,8 @@ final class WordPress {
 						if (Lambda.exists(names, existing -> existing.name == postType)) {
 							PluginErrors.PostTypeTwice.fail("`" + label + "` `postTypes` lists `" + postType + "` twice", postType, value.pos);
 						}
+						refuseEditorOfHidden(postType, label, "sidebars", "`" + ExprTools.toString(value) + "` from the `postTypes` of this `Editor.sidebar`",
+							value.pos);
 						names.push({name: postType, position: value.pos});
 					}
 					postTypes = names;
@@ -5740,6 +5884,13 @@ final class WordPress {
 					owners.set(method, method);
 			}
 		}
+		for (method in PhpTargetRules.abilityMethods([for (route in options.routes) route.value])) {
+			final owner = owners.get(method);
+			final position = positions.get(method);
+			if (owner != null && position != null) {
+				refuseGeneratedMethodName(owner, method, "a method that the generated PHP declares for the plugin's abilities", position);
+			}
+		}
 		if (options.settingsPages.length > 0) {
 			var generated = PhpTargetRules.settingsRegistrationMethods();
 			for (page in options.settingsPages) {
@@ -5876,6 +6027,7 @@ final class WordPress {
 		"supports",
 		"hierarchical",
 		"hasArchive",
+		"hiddenFromVisitors",
 		"menuIcon",
 		"sanitize",
 		"auth"
@@ -6004,6 +6156,11 @@ final class WordPress {
 		}
 		final hierarchical = postTypeFlag(values.get("hierarchical"), "hierarchical");
 		final hasArchive = postTypeFlag(values.get("hasArchive"), "hasArchive");
+		final hiddenFromVisitors = postTypeFlag(values.get("hiddenFromVisitors"), "hiddenFromVisitors");
+		if (hiddenFromVisitors) {
+			refuseShownOptions(values);
+			TypedReadMacros.refuseLinks(className);
+		}
 		final menuIcon = postTypeIcon(values.get("menuIcon"));
 		final collected = postMetaFields(owner, className, pluginSlug);
 		final fieldNames = [for (meta in collected) meta.value.field];
@@ -6053,6 +6210,7 @@ final class WordPress {
 				supports: supports,
 				hierarchical: hierarchical,
 				hasArchive: hasArchive,
+				hiddenFromVisitors: hiddenFromVisitors,
 				menuIcon: menuIcon,
 				meta: meta,
 				location: sourceLocation(position)
@@ -6060,6 +6218,37 @@ final class WordPress {
 			position: typeExpr.pos
 		});
 		return macro wordpresshx.WordPress.PostTypeRegistration.collected;
+	}
+
+	/**
+		Refuses the options that show the posts of a type with
+		`hiddenFromVisitors`. A comment is one: WordPress's feed of comments
+		and its Latest Comments block show those on a post of any type.
+	**/
+	static function refuseShownOptions(values:Map<String, Expr>):Void {
+		final archive = values.get("hasArchive");
+		if (archive != null && postTypeFlag(archive, "hasArchive")) {
+			PluginErrors.HiddenPostTypeShown.fail("`PostTypes.of` sets `hasArchive` and `hiddenFromVisitors`, but an archive is a page that lists the posts to visitors",
+				"hasArchive",
+				archive.pos);
+		}
+		final supports = values.get("supports");
+		if (supports != null) {
+			final features = postTypeSupports(supports);
+			switch supports.expr {
+				case EArrayDecl(entries):
+					for (index => feature in features) {
+						if (feature == SupportsComments || feature == SupportsTrackbacks) {
+							final written = PluginError.quote(ExprTools.toString(entries[index]));
+							PluginErrors.HiddenPostTypeShown.fail("`PostTypes.of` `supports` lists `"
+								+ written
+								+ "`, but the post type is `hiddenFromVisitors`, and the site shows the comments on any published post",
+								written, entries[index].pos);
+						}
+					}
+				case _:
+			}
+		}
 	}
 
 	/**
@@ -6215,7 +6404,7 @@ final class WordPress {
 		return value;
 	}
 
-	/** A post type's `hierarchical` or `hasArchive`: the literal `true` or `false`; false when it is left out. */
+	/** A post type's `hierarchical`, `hasArchive` or `hiddenFromVisitors`: the literal `true` or `false`; false when it is left out. */
 	static function postTypeFlag(expression:Null<Expr>, option:String, call:String = "PostTypes.of"):Bool {
 		if (expression == null) {
 			return false;
@@ -7200,6 +7389,14 @@ final class WordPress {
 		final reference = declared == null ? upperFirst(name) : simpleName(declared.className);
 		final rest = call.field == "restSaved";
 		final after = call.field == "afterSave";
+		if (rest && declared != null && declared.hiddenFromVisitors) {
+			PluginErrors.HiddenPostTypeRestSave.fail("`"
+				+ label
+				+ "` names the post type `"
+				+ name
+				+ "`, which is `hiddenFromVisitors` and so not in the REST API: no REST request saves its posts",
+				reference, expression.pos);
+		}
 		return {name: after ? PluginPlanRules.AFTER_SAVE_HOOK : (rest ? PluginPlanRules.REST_SAVED_HOOK_PREFIX : PluginPlanRules.SAVED_HOOK_PREFIX) + name,
 			isFilter: false,
 			arguments: [
@@ -9236,16 +9433,22 @@ final class WordPress {
 		};
 	}
 
-	public static function collectRoute(method:PluginRouteMethod, pathExpr:Null<Expr>, permissionExpr:Null<Expr>, handlerExpr:Null<Expr>):Expr {
+	public static function collectRoute(method:PluginRouteMethod, pathExpr:Null<Expr>, permissionExpr:Null<Expr>, handlerExpr:Null<Expr>,
+			optionsExpr:Null<Expr>):Expr {
 		if (isDisplayRequest()) {
 			final permission = permissionExpr == null
 				|| isNullLiteral(permissionExpr) ? null : macro @:pos(permissionExpr.pos) ($permissionExpr : wordpresshx.WordPress.Permission);
-			return displayed([pathExpr, permission, handlerExpr], macro wordpresshx.WordPress.RestRoute.collected);
+			final options = optionsExpr == null
+				|| isNullLiteral(optionsExpr) ? null : macro @:pos(optionsExpr.pos) ($optionsExpr : wordpresshx.WordPress.RouteOptions);
+			return displayed([pathExpr, permission, handlerExpr, options], macro wordpresshx.WordPress.RestRoute.collected);
 		}
 		final label = "Rest." + (method : String).toLowerCase();
 		final position = Context.currentPos();
 		final routes = routeCollection;
 		if (routes == null) {
+			if (isEditorCompile()) {
+				PluginErrors.RouteInBrowserCode.fail("`" + label + "` declares a route, but this code runs in the browser", position);
+			}
 			PluginErrors.DeclarationOutsideList.fail("`" + label + "` is called outside the `routes` of `WordPress.plugin`, so it registers no route", label,
 				"routes", position);
 		}
@@ -9336,13 +9539,18 @@ final class WordPress {
 				namedPath, position);
 		}
 		routeShapes.push(shape);
+		final ability = AbilityMacros.read(optionsExpr, label, method, display, permission, abilityRoutes);
+		if (ability != null) {
+			abilityRoutes.set(ability.name, display);
+		}
 		routes.push({
 			value: {
 				method: method,
 				namespace: restNamespace,
 				path: path,
 				permission: permission,
-				handler: handler
+				handler: handler,
+				ability: ability
 			},
 			position: handlerExpr.pos
 		});

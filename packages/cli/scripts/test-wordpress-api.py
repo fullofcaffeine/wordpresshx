@@ -54,6 +54,9 @@ test/wordpress-api/:
    apitest.Fires fires the plugin's own hooks (wordpresshx.WordPress), whose
    filters answer with values of every type, and the PHP of four of its
    functions is written by hand below.
+   apitest.HiddenReads is a program of its own, compiled as a plugin whose
+   post type apitest.Task has `hiddenFromVisitors`: a published task is only
+   for its author and for who may edit it.
 6. Plans that differ from the source. apitest.PlannedRead is compiled for
    PHP with each plan of test/wordpress-api/planned, and with none; each
    fails at the read, by line, source text and message.
@@ -1112,6 +1115,100 @@ EXPECTED_LIST_CALLS = [
     ["get_permalink", [13]],
 ]
 
+HIDDEN_OUTPUT = [
+    "a visitor finds 303: null",
+    "a visitor, terms of 303: null",
+    "a visitor lists 0: ",
+    "a visitor lists two statuses: ",
+    "a visitor, without the check: 303",
+    "a visitor, one without the check: 303",
+    "another user finds 301: null",
+    "another user, terms of 301: null",
+    "another user finds 303: null",
+    "another user, terms of 303: null",
+    "its author finds 301: 301",
+    "its author, terms of 301: 0",
+    "its author finds 302: null",
+    "its author, terms of 302: null",
+    "its author lists 1: 301",
+    "its author lists two statuses: 301, 307",
+    "an editor finds 303: 303",
+    "an editor, terms of 303: 0",
+    "an editor lists 1: 301",
+    "an editor lists two statuses: 301, 307",
+]
+
+
+def edits(post_id: int) -> list[object]:
+    return ["current_user_can", ["edit_post", post_id]]
+
+
+def hidden_read(post_id: int, asked: list[list[object]], allowed: bool) -> list[list[object]]:
+    """The calls of Posts.find, and of Terms.forPost for the post found without the check: both ask `asked`."""
+    get = ["get_post", [post_id]]
+    reads = RECORD[post_id]
+    terms = [["get_the_terms", [post_id, "api_test_topic"]]] if allowed else []
+    return [TASK_TYPE, get, *asked, *(reads if allowed else []), TASK_TYPE, get, *reads, TOPIC_TAXONOMY, get, *asked, *terms]
+
+
+# The calls of apitest.HiddenReads. A list of published posts asks WP_Query for those that the user may edit, as a list of
+# drafts does, so the database counts no other one.
+HIDDEN_CALLS = [
+    # A visitor: no query, and no question about a capability.
+    *hidden_read(303, [USER], False),
+    TASK_TYPE,
+    USER,
+    TASK_TYPE,
+    USER,
+    USER,
+    TASK_TYPE,
+    unchecked(),
+    *RECORD[303],
+    TASK_TYPE,
+    ["get_post", [303]],
+    *RECORD[303],
+    *hidden_read(301, [USER, edits(301)], False),
+    *hidden_read(303, [USER, edits(303)], False),
+    *hidden_read(301, [USER], True),
+    *hidden_read(302, [USER, edits(302)], False),
+    TASK_TYPE,
+    USER,
+    task_query(perm="editable"),
+    USER,
+    *RECORD[301],
+    TASK_TYPE,
+    USER,
+    USER,
+    EDIT_OTHERS,
+    EDIT_OTHERS,
+    USER,
+    task_query(no_found_rows=True, post_status=["publish", "draft"]),
+    condition("(site_posts.post_author = 7 AND site_posts.post_status IN ('publish', 'draft'))"),
+    USER,
+    *RECORD[301],
+    ["current_user_can", ["read_post", 307]],
+    *RECORD[307],
+    *hidden_read(303, [USER, edits(303)], True),
+    TASK_TYPE,
+    USER,
+    task_query(perm="editable"),
+    USER,
+    edits(301),
+    *RECORD[301],
+    TASK_TYPE,
+    USER,
+    USER,
+    EDIT_OTHERS,
+    EDIT_OTHERS,
+    task_query(no_found_rows=True, post_status=["publish", "draft"]),
+    condition("site_posts.post_status IN ('publish', 'draft')"),
+    USER,
+    edits(301),
+    *RECORD[301],
+    ["current_user_can", ["read_post", 307]],
+    *RECORD[307],
+]
+
 LOAN_TYPE = ["post_type_exists", ["api_test_loan"]]
 
 
@@ -1359,6 +1456,27 @@ def check_markup_refusal(module: str, line: int, message: str) -> None:
     require(match["message"] == message, f"{module}: unexpected refusal:\n  actual:   {match['message']}\n  expected: {message}")
 
 
+def check_endings(scratch: Path, main: str, expected: str, open_ends: list[str], maybe_absent: set[str]) -> None:
+    """A program of `returns` prints `expected` on the interpreter and in PHP, and with ReturnSwitchMacros only `open_ends` have no last return."""
+    program = [*API_PATHS, "-cp", "returns", "-main", main, "-dce", "full", "-D", "wordpress-hx-source-roots=returns"]
+    result = haxe(*program, "--interp")
+    require(result.returncode == 0 and result.stdout == expected, f"{main} gives on the interpreter:\n{result.stdout}{result.stderr}")
+    returns = ["--macro", "wordpresshx._internal.ReturnSwitchMacros.nameResults()"]
+    # As WordPress.requireNullSafety turns the null safety of a project on.
+    safe = ["--macro", f'addGlobalMetadata("{main}", "@:nullSafety(Loose)")']
+    for name, macros in (("plain", []), ("closed", returns), ("safe", [*returns, *safe])):
+        output = scratch / f"{main}-{name}"
+        result = haxe(*program, "-php", str(output), *macros)
+        require(result.returncode == 0, f"{main} does not compile ({name}):\n{result.stderr}")
+        printed = subprocess.run(["php", str(output / "index.php")], text=True, capture_output=True, check=False)
+        require(printed.returncode == 0 and printed.stdout == expected, f"{main} gives in PHP ({name}):\n{printed.stdout}{printed.stderr}")
+    source = (scratch / f"{main}-closed/lib/{main}.php").read_text(encoding="utf-8")
+    names = re.findall(r"^\tpublic static function (\w+) .*?^\t}$", source, re.MULTILINE | re.DOTALL)
+    closed = re.findall(r"^\tpublic static function (\w+) (?:(?!^\t}$).)*^\t\treturn [^\n]*;\n\t}$", source, re.MULTILINE | re.DOTALL)
+    found = sorted(set(names) - set(closed) - maybe_absent)
+    require(found == open_ends, f"the functions of {main} that do not end in a return are {found!r}:\n{source}")
+
+
 def check_return_switches(scratch: Path) -> None:
     """The private PHP compile gives a complete `return switch` one return at the end, which PHPStan needs, with the same result."""
     output = scratch / "returns"
@@ -1375,37 +1493,24 @@ def check_return_switches(scratch: Path) -> None:
     require(len(ends) == 3, f"{len(ends)} functions end in a return, expected 3")
 
     # The other endings give the same with and without the added return, also null for a size outside the enum abstract.
-    prints = []
-    returns = ["--macro", "wordpresshx._internal.ReturnSwitchMacros.nameResults()"]
-    # As WordPress.requireNullSafety turns the null safety of a project on.
-    safe = ["--macro", 'addGlobalMetadata("Endings", "@:nullSafety(Loose)")']
-    for name, macros in (("plain", []), ("closed", returns), ("safe", [*returns, *safe])):
-        output = scratch / f"endings-{name}"
-        result = haxe(
-            *API_PATHS, "-cp", "returns", "-main", "Endings", "-php", str(output), "-dce", "full",
-            "-D", "wordpress-hx-source-roots=returns", *macros,
-        )  # fmt: skip
-        require(result.returncode == 0, f"the endings do not compile ({name}):\n{result.stderr}")
-        printed = subprocess.run(["php", str(output / "index.php")], text=True, capture_output=True, check=False)
-        require(printed.returncode == 0, f"the endings stop ({name}):\n{printed.stdout}{printed.stderr}")
-        prints.append(printed.stdout)
     expected = (
         "1 first small small small small\nown false3! null\nsmall small\nsmall large\nnull\n"
         "2 first large large! large large\nlarge null\nlarge small\ntoo large\ntoo large\n"
         "null first null null null null\nnull null\nnull\nnull\nnull\ndropped\n"
     )
-    require(prints == [expected] * 3, "the endings give, without and with the added return, and with null safety:\n" + "\n".join(prints))
-    source = (scratch / "endings-closed/lib/Endings.php").read_text(encoding="utf-8")
-    ends = re.findall(r"^\tpublic static function (\w+) .*?^\t}$", source, re.MULTILINE | re.DOTALL)
-    closed = re.findall(r"^\tpublic static function (\w+) (?:(?!^\t}$).)*^\t\treturn [^\n]*;\n\t}$", source, re.MULTILINE | re.DOTALL)
     # Haxe may leave undeclared out, because its only call is inline.
-    open_ends = sorted(set(ends) - set(closed) - {"undeclared"})
-    require(open_ends == ["handled", "main", "nothing", "shown"], f"the functions that do not end in a return are {open_ends!r}:\n{source}")
+    check_endings(scratch, "Endings", expected, ["handled", "main", "nothing", "shown"], {"undeclared"})
+    # A value that ends in a switch, such as `c ? "x" : switch ...`, with each part that runs, in order.
+    expected = (FIXTURES / "returns/values.expected.txt").read_text(encoding="utf-8")
+    # inlined has no PHP of its own when Haxe leaves it out.
+    check_endings(scratch, "Values", expected, ["emptyDefault", "line", "main"], {"inlined"})
 
-    # A switch that leaves a number out stays an error at the author's line.
+    # A switch that leaves a number out, and a way without a return, stay errors at the author's line.
     for defines, error in (
         (["-D", "written"], "Incomplete.hx:10: characters 10-16 : Unmatched patterns: _"),
-        ([], "Incomplete.hx:19: characters 10-16 : Unmatched patterns: _"),
+        ([], "Incomplete.hx:34: characters 10-16 : Unmatched patterns: _"),
+        (["-D", "value"], "Incomplete.hx:19: characters 43-49 : Unmatched patterns: _"),
+        (["-D", "missing"], "Incomplete.hx:25: lines 25-30 : Missing return: String"),
     ):
         result = haxe(
             *API_PATHS, "-cp", "returns-incomplete", "-main", "Incomplete", "-php", str(scratch / "incomplete"), *defines,
@@ -1542,6 +1647,24 @@ def check_narrowing(scratch: Path) -> int:
     return len(runs)
 
 
+def check_hidden_reads(scratch: Path) -> None:
+    """The reads of a plugin with a hidden post type, on the host's PHP: `check_narrowing` runs the same functions on the others."""
+    output = scratch / "hidden"
+    result = haxe(
+        *API_PATHS, "-cp", "hidden", "-cp", "src", "-main", "apitest.HiddenReads", "-php", str(output),
+        "-D", "php-prefix=wphx_internal.ptest", "-dce", "full", *READ_DEFINES, *PLANNED_CONTENT,
+        "-D", "wordpress-hx-hidden-post-types=api_test_loan,api_test_task",
+    )  # fmt: skip
+    require(result.returncode == 0, f"apitest.HiddenReads does not compile to PHP:\n{result.stderr}")
+    command = ["php", str(FIXTURES / "harness.php"), str(output / "index.php")]
+    executed = subprocess.run(command, text=True, capture_output=True, check=False)
+    require(executed.returncode == 0, f"the harness exited {executed.returncode}:\n{executed.stdout}\n{executed.stderr}")
+    lines = executed.stdout.rstrip("\n").split("\n")
+    require(lines[:-1] == HIDDEN_OUTPUT, "unexpected reads of a hidden post type:\n" + "\n".join(lines[:-1]))
+    calls = json.loads(lines[-1])
+    require(calls == HIDDEN_CALLS, f"unexpected WordPress calls for a hidden post type:\n{json.dumps(calls)}")
+
+
 def main() -> None:
     version = haxe("--version").stdout.strip()
     require(version == "4.3.7", f"the wordpresshx.api test requires Haxe 4.3.7, found {version}")
@@ -1560,6 +1683,7 @@ def main() -> None:
                 lambda: check_return_switches(scratch),
                 *(lambda case=case, expected=expected: check_private_case(scratch, case, *expected) for case, expected in PRIVATE_CASES.items()),
                 lambda: check_read_growth(scratch),
+                lambda: check_hidden_reads(scratch),
             ]
         )
     print(

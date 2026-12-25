@@ -642,6 +642,12 @@ even when it uses the network. In the workflows, each setup or install step
 also has its own `timeout-minutes`, well below the job's timeout, so a stalled
 action fails under its own step name.
 
+Every WordPress lane starts its containers through
+`scripts/wordpress/start-containers.py`. When they do not start, it prints the
+state, the last health checks and the log of each container that failed, before
+the lane removes them. It does not start them a second time.
+`scripts/wordpress/test-start-containers.sh` tests it without Docker.
+
 There are no strategy-recognized quarantines today. A future quarantine needs a
 stable test ID, owner, Bead, reason, first/last failure evidence, expiry,
 nonblocking execution lane, and nonpassing claim contribution. A quarantine is

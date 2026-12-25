@@ -87,7 +87,7 @@ python3 "${repository_root}/scripts/docker/check-image-lock.py"
 "${compose[@]}" down --volumes --remove-orphans
 bash "${repository_root}/scripts/ci/fetch.sh" "${compose[@]}" pull mysql "${wordpress_service}"
 python3 "${repository_root}/scripts/wordpress/verify-distribution.py"
-"${compose[@]}" up --detach --wait --wait-timeout 180 mysql "${wordpress_service}"
+python3 "${repository_root}/scripts/wordpress/start-containers.py" "${compose[@]}" up --detach --wait --wait-timeout 180 mysql "${wordpress_service}"
 
 # shellcheck source=scripts/wordpress/wait-for-wordpress.sh
 source "${repository_root}/scripts/wordpress/wait-for-wordpress.sh"

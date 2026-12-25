@@ -156,7 +156,7 @@ final class AdminPageMacros {
 	}
 
 	/** The fields of an object literal, each one of `allowed` and written once; `subject` names the literal, and `call` its declaration. */
-	static function readFields(fields:Array<ObjectField>, allowed:Array<String>, subject:String, call:String):Map<String, Expr> {
+	public static function readFields(fields:Array<ObjectField>, allowed:Array<String>, subject:String, call:String):Map<String, Expr> {
 		final values = new Map<String, Expr>();
 		for (field in fields) {
 			if (allowed.indexOf(field.field) < 0) {

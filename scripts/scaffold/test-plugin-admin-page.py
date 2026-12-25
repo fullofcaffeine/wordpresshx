@@ -184,10 +184,7 @@ final class Tasks {
 \t}
 
 \tpublic static function reschedule(form:Reschedule):ActionResult {
-\t\tif (form.due == "") {
-\t\t\treturn {type: Error, message: 'Give ${form.task.title} a due date.'};
-\t\t}
-\t\treturn switch Posts.update(form.task, {meta: {due: form.due, notify: form.notify}}) {
+\t\treturn form.due == "" ? {type: Error, message: 'Give ${form.task.title} a due date.'} : switch Posts.update(form.task, {meta: {due: form.due, notify: form.notify}}) {
 \t\t\tcase Updated(task): {type: Success, message: '${task.title} is due ${task.meta.due}.'};
 \t\t\tcase Refused(_): {type: Error, message: 'You may not change ${form.task.title}.'};
 \t\t\tcase Failed(_): {type: Error, message: '${form.task.title} could not be saved.'};
