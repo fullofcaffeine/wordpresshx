@@ -1,5 +1,8 @@
 package fixture.core;
 
+import wordpresshx.api.HookPost;
+import wordpresshx.api.Post;
+
 /** Callbacks for generated core hook contracts. */
 final class Pages {
 	static var lastSaved = 0;
@@ -28,5 +31,13 @@ final class Pages {
 
 	public static function markTitle(title:String, postId:Int):String {
 		return title + " #" + postId;
+	}
+
+	/** transition_post_status passes the WP_Post after the two statuses. */
+	public static function noteStatus(newStatus:String, oldStatus:String, post:HookPost):Void {
+		final page = post.as(Page);
+		if (page != null && newStatus != oldStatus) {
+			lastSaved = page.id;
+		}
 	}
 }

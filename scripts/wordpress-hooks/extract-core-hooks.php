@@ -19,13 +19,15 @@
  *
  * The contract of a hook is the longest prefix of its documented parameters
  * that every core caller passes and whose types are exactly string, int or
- * bool (or integer, boolean). It stops at the first other type, so a contract
+ * bool (or integer, boolean), or WP_Post, which a callback takes as a
+ * HookPost. It stops at the first other type, so a contract
  * never claims more than the docblock says. A filter whose first parameter
- * cannot be typed gets no contract. Nor does a hook with a dynamic name, a
+ * cannot be typed, or is a WP_Post, gets no contract. Nor does a hook with a dynamic name, a
  * name outside a-z, 0-9 and _, no docblock with @since, a docblock that says
  * @deprecated or @access private, a do_*_deprecated call, or calls only in a
  * deprecated.php file. The dynamic names are listed as patterns, with * for
- * each part that WordPress fills in. overrides.json lists the five hooks that Hooks reviews
+ * each part that WordPress fills in, and so are the names with a character
+ * outside a-z, 0-9 and _: a plugin cannot declare them. overrides.json lists the five hooks that Hooks reviews
  * by hand, which become aliases, and can only remove or shorten a contract,
  * each time with the evidence from the source; an entry that changes nothing
  * fails the run.
@@ -50,6 +52,9 @@ const SCALAR_TYPES = array(
 	'bool' => 'Bool',
 	'boolean' => 'Bool',
 );
+
+// The one class that a callback takes, where the docblock names exactly it; never as a filtered value, which a callback returns.
+const POST_TYPE = 'WP_Post';
 
 const HAXE_KEYWORDS = array(
 	'abstract', 'break', 'case', 'cast', 'catch', 'class', 'continue', 'default', 'do', 'dynamic', 'else', 'enum', 'extends',
@@ -410,7 +415,7 @@ function argument_name(string $variable): string
 	return in_array($name, HAXE_KEYWORDS, true) ? $name . 'Value' : $name;
 }
 
-/** A class or object type, which khj.1.31 (object arguments) covers. */
+/** A class or object type. */
 function is_object_type(string $type): bool
 {
 	return preg_match('/^\\\\?[A-Z][A-Za-z0-9_]*(?:\\\\[A-Za-z0-9_]+)*$/', $type) === 1 || $type === 'object';
@@ -486,7 +491,7 @@ foreach ($calls as $call) {
 	if ($call['name'] === null) {
 		$dynamic++;
 		// A name that starts with the filled part fits names of any plugin, and a hook reference takes only this alphabet.
-		if (preg_match('/^[a-z0-9_]+\*[a-z0-9_*]*$/', $call['pattern']) === 1) {
+		if (preg_match('/^[a-z0-9_\/.-]+\*[a-z0-9_\/.*-]*$/', $call['pattern']) === 1) {
 			$dynamicHooks[$call['pattern']] = true;
 		}
 	} else {
@@ -603,11 +608,11 @@ foreach ($byName as $name => $sites) {
 			break;
 		}
 		$haxe = $param['variadic'] ? null : (SCALAR_TYPES[$param['type']] ?? null);
+		if ($param['type'] === POST_TYPE && !$param['variadic'] && ($kind === 'action' || $position > 0)) {
+			$haxe = 'HookPost';
+		}
 		if ($haxe === null) {
-			$stop = "{$label} A callback takes only String, Int and Bool arguments in this profile.";
-			if (is_object_type($param['type'])) {
-				$stop .= ' This contract gains typed object arguments when they land (wordpresshx-khj.1.31).';
-			}
+			$stop = "{$label} A callback takes only String, Int, Bool and HookPost arguments in this profile.";
 			$filterReason = $param['variadic'] ? 'the filtered value is variadic' : 'the filtered value is documented as ' . type_group($param['type']);
 			if ($position === 0 && !$param['variadic'] && never_matches($param['type'])) {
 				$refusal = "WordPress 7.0 documents its filtered value as `{$param['type']}`, which is never a `String`, `Int` or `Bool`";
@@ -713,6 +718,7 @@ $out[] = '// still describes the fields once.';
 $out[] = 'package wordpresshx;';
 $out[] = '';
 $out[] = 'import wordpresshx.WordPress;';
+$out[] = 'import wordpresshx.api.HookPost;';
 $out[] = '';
 $out[] = '/**';
 $out[] = "\tTyped contracts for WordPress 7.0 core actions and filters. They come from";
@@ -723,8 +729,9 @@ $out[] = "\tshows core passing another type. Register a callback as on any hook:
 $out[] = "\t`Hook.filter(CoreHooks.theContent, Site.addFooter)`.";
 $out[] = '';
 $out[] = "\tA contract lists the documented arguments that every core caller passes,";
-$out[] = "\tup to the first one whose documented type is not exactly `string`, `int` or";
-$out[] = "\t`bool`. So a contract may stop early, and an action may take no argument.";
+$out[] = "\tup to the first one whose documented type is not exactly `string`, `int`,";
+$out[] = "\t`bool` or `WP_Post`, which a callback takes as a `HookPost`. So a contract";
+$out[] = "\tmay stop early, and an action may take no argument.";
 $out[] = "\tA filter whose filtered value has another type has no contract here; one";
 $out[] = "\twhose value is an array, an object or a callable cannot be declared";
 $out[] = "\teither. Each field's documentation names the call, its source line, and";
@@ -828,11 +835,16 @@ foreach (array_keys($dynamicHooks) as $pattern) {
 }
 $out[] = "\t];";
 $out[] = '';
-$out[] = "\t// WordPress 7.0 hooks whose names have characters outside a-z, 0-9 and _,";
-$out[] = "\t// which a hook reference cannot name yet (wordpresshx-khj.1.31):";
+$out[] = "\t/**";
+$out[] = "\t\tThe WordPress 7.0 hooks whose names have a character outside a-z, 0-9 and _.";
+$out[] = "\t\tThey have no contract here, and a plugin cannot declare them (`WPHX7108`,";
+$out[] = "\t\tor `WPHX7107` for a capital letter).";
+$out[] = "\t**/";
+$out[] = "\t@:noCompletion static final separatedHooks:Array<String> = [";
 foreach ($outsideAlphabet as $name) {
-	$out[] = "\t// - {$name}";
+	$out[] = "\t\t\"{$name}\",";
 }
+$out[] = "\t];";
 $out[] = '}';
 $source = implode("\n", $out) . "\n";
 

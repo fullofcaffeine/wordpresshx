@@ -126,8 +126,8 @@ enum abstract PluginHookKind(String) to String {
 /**
 	A hook contract that the project declared: the arguments that the code
 	firing the hook passes, as the declaration names and types them
-	(`HookString`, `HookInt`, or `HookBool`). A filter's first argument is the
-	filtered value, so its callbacks return that type; an action's callbacks
+	(`ContractString`, `ContractInt`, `ContractBool`, or `ContractPost`). A
+	filter's first argument is the filtered value, never a post, so its callbacks return that type; an action's callbacks
 	return `HookVoid`.
 
 	The contracts of `PostTypes.saved` and `PostTypes.restSaved` also hold
@@ -167,6 +167,13 @@ enum abstract PluginContractValue(String) to String {
 	final ContractBool = "Bool";
 
 	/**
+		A `WP_Post` that a callback takes as a `HookPost`: the adapter checks
+		that it is a `WP_Post` with an ID from 1 to 2147483647 and passes a
+		copy of its values.
+	**/
+	final ContractPost = "WP_Post";
+
+	/**
 		An argument that no callback takes, such as the `WP_Post` that
 		`save_post_<type>` passes between the post ID and the update flag:
 		the adapter receives it, so that it receives the arguments after it,
@@ -196,6 +203,7 @@ enum abstract PluginContractValue(String) to String {
 		ContractString,
 		ContractInt,
 		ContractBool,
+		ContractPost,
 		ContractSkipped,
 		ContractPostId,
 		ContractPostOfType
@@ -259,6 +267,9 @@ enum abstract PluginHookValue(String) to String {
 	final HookBool = "Bool";
 	final HookVoid = "Void";
 
+	/** A `HookPost`, made of the `WP_Post` that WordPress passes. Only a parameter of a hook callback outside the markup package. */
+	final HookWpPost = "WP_Post";
+
 	/**
 		`ServerMarkup` returned by a callback of the markup package, which
 		reflaxe.php compiled with server HXX. WordPress receives it as the
@@ -268,7 +279,7 @@ enum abstract PluginHookValue(String) to String {
 	final HookMarkup = "ServerMarkup";
 
 	/** Every value, in declaration order. */
-	public static final ALL:Array<PluginHookValue> = [HookString, HookInt, HookBool, HookVoid, HookMarkup];
+	public static final ALL:Array<PluginHookValue> = [HookString, HookInt, HookBool, HookVoid, HookWpPost, HookMarkup];
 }
 
 /** One REST route: the HTTP method it serves, its path, who may call it, and the method that serves it. */

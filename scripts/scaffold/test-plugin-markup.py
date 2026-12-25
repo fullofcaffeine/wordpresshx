@@ -264,6 +264,12 @@ MARKUP_PLAN_TAMPERING = (
         '"parameters":[{"name":"title","type":"ServerMarkup"},{"name":"postId","type":"Int"}]',
         "plugin hook callback parameter cannot be Void or ServerMarkup",
     ),
+    # The markup package gets plain values only: a HookPost can read WordPress.
+    (
+        '"methodName":"decorate","parameters":[{"name":"title","type":"String"},{"name":"postId","type":"Int"}]',
+        '"methodName":"decorate","parameters":[{"name":"title","type":"String"},{"name":"postId","type":"WP_Post"}]',
+        "plugin hook callback typed.news.markup.TitleBadge.decorate of the markup package cannot take a WP_Post",
+    ),
 )
 ABSOLUTE_PATH = re.compile(r"(?:^|[\s(\"'])/[A-Za-z0-9_.-]+/")
 

@@ -6,7 +6,8 @@ import wordpresshx.WordPress;
 /**
 	Positive tracer: callbacks on declared filters and actions, a callback
 	that takes a prefix of a declared contract, a markup-package callback on a
-	declared String filter, and one callback on a declared and a reviewed hook.
+	declared String filter, one callback on a declared and a reviewed hook,
+	and two hooks whose names have a `/`, a `-` or a `.`.
 **/
 final class Site {
 	public static final definition = WordPress.plugin({
@@ -16,7 +17,9 @@ final class Site {
 			Hook.filter(Shop.badge, Shop.fullBadge),
 			Hook.filter(Shop.badge, Shop.shortBadge, 5),
 			Hook.filter(Shop.badge, Badge.decorate, Priority.Late),
-			Hook.filter(Hooks.theTitle, Shop.shortBadge)
+			Hook.filter(Hooks.theTitle, Shop.shortBadge),
+			Hook.action(Shop.fieldsSaved, Shop.countPaid),
+			Hook.filter(Shop.cardLabel, Shop.labelCard)
 		]
 	});
 }

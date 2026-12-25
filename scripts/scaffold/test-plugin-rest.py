@@ -782,7 +782,9 @@ HOOK_TAMPERING = (
         "plugin hook contract the_title replaces the reviewed WordPress contract",
     ),
     # Every occurrence of the name changes, in the contract and the registration.
-    ("typed_rest_todo_saved", "typed-rest/todo-saved", "plugin hook contract name is outside the hook name alphabet"),
+    # A "/" separates two words, as in acf/save_post; two in a row separate nothing.
+    ("typed_rest_todo_saved", "typed-rest//todo-saved", "plugin hook contract name is outside the hook name alphabet"),
+    ("typed_rest_todo_saved", "typed-rest/todo'saved", "plugin hook contract name is outside the hook name alphabet"),
     (
         '"hookContracts":[',
         '"hookContracts":[{"hook":"typed_rest_todo_saved","kind":"action","parameters":[]},',
@@ -793,12 +795,29 @@ HOOK_TAMPERING = (
     (
         '"parameters":[{"name":"todoId","type":"Int"},{"name":"done","type":"Bool"}]',
         '"parameters":[{"name":"todoId","type":"Int"},{"name":"done","type":"ServerMarkup"}]',
-        "plugin hook contract parameter type must be String, Int, Bool, Skipped, PostId, or PostOfType",
+        "plugin hook contract parameter type must be String, Int, Bool, WP_Post, Skipped, PostId, or PostOfType",
     ),
     (
         '"kind":"filter","parameters":[{"name":"title","type":"String"},{"name":"todoId","type":"Int"}]',
         '"kind":"filter","parameters":[]',
         "plugin hook contract typed_rest_todo_title is a filter without the filtered value",
+    ),
+    # Only a hook passes a post: no filter's callback returns one, and no route takes one.
+    (
+        '"kind":"filter","parameters":[{"name":"title","type":"String"},{"name":"todoId","type":"Int"}]',
+        '"kind":"filter","parameters":[{"name":"title","type":"WP_Post"},{"name":"todoId","type":"Int"}]',
+        "plugin hook contract typed_rest_todo_title filters a WP_Post, which no callback can return",
+    ),
+    (
+        '"returnType":"String"',
+        '"returnType":"WP_Post"',
+        "plugin hook callback typed.rest.Todos.titleWithSaves cannot return a WP_Post",
+    ),
+    # The callback asks for a post where the contract passes an Int.
+    (
+        '"methodName":"titleWithSaves","parameters":[{"name":"title","type":"String"},{"name":"todoId","type":"Int"}]',
+        '"methodName":"titleWithSaves","parameters":[{"name":"title","type":"String"},{"name":"todoId","type":"WP_Post"}]',
+        "plugin hook callback typed.rest.Todos.titleWithSaves parameter todoId does not match typed_rest_todo_title",
     ),
     # The registration loses its contract.
     (
@@ -1429,6 +1448,21 @@ COMPILE_TAMPERING = (
         "WPHX7005",
         f"src/typed/rest/Todos.hx:{TITLE_LINE}:",
         "WPHX7005: The plugin plan calls `typed.rest.Todos.titleWithSaves(title:String, todo:Int)`, but the source declares "
+        "`typed.rest.Todos.titleWithSaves` as `(title:String, todoId:Int) -> String`. Fix: ",
+    ),
+    # The contract and the callback's planned parameter become a WP_Post
+    # together; the adapter would pass a HookPost where the method takes an Int.
+    (
+        [
+            ('{"name":"todoId","type":"Int"}]},{"hook"', '{"name":"todoId","type":"WP_Post"}]},{"hook"'),
+            (
+                '"methodName":"titleWithSaves","parameters":[{"name":"title","type":"String"},{"name":"todoId","type":"Int"}]',
+                '"methodName":"titleWithSaves","parameters":[{"name":"title","type":"String"},{"name":"todoId","type":"WP_Post"}]',
+            ),
+        ],
+        "WPHX7005",
+        f"src/typed/rest/Todos.hx:{TITLE_LINE}:",
+        "WPHX7005: The plugin plan calls `typed.rest.Todos.titleWithSaves(title:String, todoId:WP_Post)`, but the source declares "
         "`typed.rest.Todos.titleWithSaves` as `(title:String, todoId:Int) -> String`. Fix: ",
     ),
     # The declared filter becomes an action: the contract kind and the

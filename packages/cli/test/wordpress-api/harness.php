@@ -738,6 +738,40 @@ function wordpresshx_type(string $type): string
     return $type;
 }
 
+/** A post as a hook of WordPress passes it, for apitest.Passed. */
+function wordpresshx_passed(string $name): WP_Post
+{
+    $zeros = '0000-00-00 00:00:00';
+    switch ($name) {
+        case 'task':
+            $post = new WP_Post(420, 'api_test_task', 'publish', 'Fix <script>x</script> &amp; "go"', 'fix', '2026-12-01 08:00:00', '2026-12-01 02:00:00');
+            $post->post_content = '<!-- wp:html --><script>x</script><!-- /wp:html -->';
+            $post->post_excerpt = 'It\'s <b>short</b>';
+            $post->post_modified_gmt = '2026-12-02 08:00:00';
+            // A WP_Post holds the author as text.
+            $post->post_author = '8';
+            $post->post_parent = 419;
+            $post->menu_order = 3;
+            $GLOBALS['wordpresshx_meta']['420/_api_test_due'] = 'Friday';
+            return $post;
+        case 'draft':
+            return new WP_Post(421, 'api_test_task', 'draft', 'Mine', '', $zeros, '2026-12-01 02:00:00');
+        case 'trash':
+            return new WP_Post(422, 'api_test_task', 'trash', 'Gone', 'gone__trashed');
+        case 'new':
+            return new WP_Post(423, 'api_test_task', 'auto-draft', 'Auto Draft', '', $zeros, '2026-12-01 02:00:00');
+        case 'page':
+            return new WP_Post(424, 'page', 'private', 'About', 'about');
+        default:
+            // Columns that other code gave values of other types, or removed.
+            $post = new WP_Post('425', null, array('publish'), 42, 7);
+            $post->post_author = '2147483648';
+            $post->menu_order = 1.5;
+            unset($post->post_content);
+            return $post;
+    }
+}
+
 /** Who asks from here on in apitest.Lists: the user, 0 for a visitor, and what current_user_can allows. */
 function wordpresshx_as(int $user, string $allowed): void
 {

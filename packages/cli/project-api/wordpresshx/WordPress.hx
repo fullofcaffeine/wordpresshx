@@ -905,10 +905,13 @@ final class Hook {
 		So the generated adapter checks each argument's PHP type, as it does
 		for every hook, and skips the callback when one differs.
 
-		Each argument is a named `String`, `Int`, or `Bool`. A callback may take
+		Each argument is a named `String`, `Int`, `Bool`, or, for a `WP_Post`,
+		`HookPost`. A callback may take
 		fewer arguments than the hook passes, so a contract may stop before an
 		argument of another type. The name uses lowercase letters, digits, and
-		underscores. A hook that `Hooks` reviews cannot be declared, nor `all`,
+		underscores, in parts that a `/`, `-` or `.` may join, as in
+		`acf/save_post`; WordPress's own hooks with such a name, such as
+		`load-post.php`, cannot be declared. A hook that `Hooks` reviews cannot be declared, nor `all`,
 		`doing_it_wrong_run`, or `doing_it_wrong_trigger_error`, which the
 		adapter's own mismatch report fires. A WordPress 7.0 core hook is
 		declared as its own kind; declaring one that `CoreHooks` covers
@@ -928,7 +931,7 @@ final class Hook {
 		Declare the contract of a filter that `Hooks` does not review, as
 		`declareAction` does for an action. The first argument is the filtered
 		value, which every callback returns, so the contract returns the type of
-		its first argument. WooCommerce passes the price HTML and then the
+		its first argument, a `String`, an `Int` or a `Bool`. WooCommerce passes the price HTML and then the
 		product object, which a callback cannot take in this profile, so this
 		contract stops after the HTML:
 
@@ -1769,7 +1772,8 @@ final class PostTypes {
 		the post, as for `saved`; a flag named `creating` is the error
 		`WPHX7123`. A method on it cannot also be a lifecycle callback, or be
 		registered on another hook or post type (`WPHX7122`).
-		It cannot take the post before the save yet (`wordpresshx-khj.1.31`).
+		It does not take the post before the save, which WordPress passes as
+		null for a new post; `CoreHooks.postUpdated` passes both for an update.
 
 		It names a hook only as the hook of `Hook.action`: anywhere else it is
 		the error `WPHX7025`.
@@ -2008,6 +2012,9 @@ private typedef CoreHookIndex = {
 	final refused:Map<String, String>;
 	final overridden:Map<String, String>;
 	final dynamicHooks:Array<String>;
+
+	/** The names with a `/`, `-` or `.` that WordPress 7.0 fires as they are, without a contract. */
+	final separated:Map<String, Bool>;
 }
 
 private typedef DeclaredContract = {
@@ -11164,9 +11171,10 @@ final class WordPress {
 	/**
 		Check a contract that the project declares for a hook without a
 		reviewed contract. The name uses the hook name alphabet, is not one of
-		`PluginPlanRules.UNDECLARABLE_HOOKS`, and is not reviewed in `Hooks`;
-		each argument is a named, required String, Int, or Bool; a filter
-		passes its filtered value first and returns its type; an action returns
+		`PluginPlanRules.UNDECLARABLE_HOOKS`, is no WordPress hook with a `/`,
+		`-` or `.` in its name, and is not reviewed in `Hooks`; each argument
+		is a named, required String, Int, Bool, or HookPost; a filter
+		passes its filtered value first, which is no HookPost, and returns its type; an action returns
 		Void. `declaration` is the declaring field, when known. A broken rule
 		ends the compile (`Context.fatalError`): the unfinished field would
 		only add errors that point elsewhere.
@@ -11180,6 +11188,18 @@ final class WordPress {
 		if (PluginPlanRules.UNDECLARABLE_HOOKS.indexOf(name) >= 0) {
 			final reason = "with which the generated PHP reports a mismatched call, so a callback on it would run inside its own report without end";
 			PluginErrors.HookNotDeclarable.fatal("`" + name + "` fires inside `_doing_it_wrong()`, " + reason, name, namePosition);
+		}
+		if (~/[\/.-]/.match(name)) {
+			// CoreHooks has no contract for them, and WordPress decides what each one passes.
+			final pattern = builtByWordPress(name, PluginPlanRules.optionPrefix(Context.definedValue("wordpress-hx-project-id") ?? ""));
+			if (coreHookIndex().separated.exists(name) || pattern != null) {
+				PluginErrors.HookNotDeclarable.fatal("`"
+					+ name
+					+ "` cannot be declared: it is a hook of WordPress"
+					+ (pattern == null ? "" : ", which fires it as `" + pattern + "`")
+					+ ", and those with a `/`, `-` or `.` in the name have no contract",
+					name, namePosition);
+			}
 		}
 		final reviewed = reviewedField(name);
 		if (reviewed != null) {
@@ -11253,6 +11273,14 @@ final class WordPress {
 			final filtered = signature.arguments[0];
 			final filteredType = declaredValueType(filtered.t, type -> "Argument `" + filtered.name + "` of " + contract + " has type `" + type + "`",
 				position);
+			if (filteredType == HookWpPost) {
+				PluginErrors.UnsupportedValueType.fatal("The `"
+					+ name
+					+ "` contract filters `"
+					+ filtered.name
+					+ ":HookPost`, but a callback cannot give a post back to WordPress", "HookPost",
+					passedTypes(), position);
+			}
 			if (!exactly(signature.result, type -> markupParameterType(type) == filteredType)) {
 				PluginErrors.ContractResultType.fatal("The `" + name + "` contract returns `" + PluginError.typeText(signature.result)
 					+ "`, but a filter returns its first argument, `" + filtered.name + ":" + filteredType + "`",
@@ -11276,7 +11304,7 @@ final class WordPress {
 		`nativeType`, but ending the compile on a type it cannot pass.
 	**/
 	static function declaredValueType(type:Type, has:String->String, position:Position):PluginHookValue {
-		final value = exactly(type, candidate -> markupParameterType(candidate) != null) ? markupParameterType(type) : null;
+		final value = exactly(type, candidate -> hookValueType(candidate) != null) ? hookValueType(type) : null;
 		if (value != null) {
 			return value;
 		}
@@ -11284,30 +11312,39 @@ final class WordPress {
 			return PluginErrors.MarkupParameter.fatal(has("ServerMarkup") + ", but any plugin can pass any string to a hook", position);
 		}
 		return PluginErrors.UnsupportedValueType.fatal(has(PluginError.typeText(type)) + ", which the generated PHP cannot pass", PluginError.typeText(type),
-			passedTypes(), position);
+			passedTypes([HOOK_POST]), position);
 	}
 
 	/**
 		Which rule of `PluginPlanRules.validHookName` a hook name breaks: it
-		is empty, or it has a character that is not a lowercase letter, a
-		digit or `_`, of which the first is named.
+		is empty, it has a character outside the alphabet, of which the first
+		is named, or it has a `/`, `-` or `.` that joins no two parts.
 	**/
 	static function hookNameRule(name:String):String {
 		for (index in 0...name.length) {
-			if (!PluginPlanRules.validHookName(name.charAt(index))) {
-				return "has `" + PluginError.quote(name.charAt(index)) + "`, which is not a lowercase letter, a digit or `_`";
+			if (!PluginPlanRules.validHookCharacter(name.charAt(index))) {
+				return "has `" + PluginError.quote(name.charAt(index)) + "`, which is not a lowercase letter, a digit, `_`, `/`, `-` or `.`";
 			}
 		}
-		return "is empty";
+		return name.length == 0 ? "is empty" : "starts or ends with a `/`, `-` or `.`, or has two of them in a row";
 	}
 
-	/** A valid hook name close to `name`: lowercase, with `_` for each other character; the plugin's option prefix and `event` for an empty name. */
+	/**
+		A valid hook name close to `name`: lowercase, with `_` for each other
+		character and for a `/`, `-` or `.` that joins no two parts; the
+		plugin's option prefix and `event` for an empty name.
+	**/
 	static function suggestedHookName(name:String):String {
 		final lower = name.toLowerCase();
-		final suggested = [
-			for (index in 0...lower.length)
-				PluginPlanRules.validHookName(lower.charAt(index)) ? lower.charAt(index) : "_"
-		].join("");
+		var suggested = "";
+		for (index in 0...lower.length) {
+			final character = lower.charAt(index);
+			final word = PluginPlanRules.validHookName(character);
+			final joins = PluginPlanRules.validHookCharacter(character)
+				&& index < lower.length - 1
+				&& PluginPlanRules.validHookName(suggested);
+			suggested += word || joins ? character : "_";
+		}
 		return suggested.length > 0 ? suggested : PluginPlanRules.optionPrefix(Context.definedValue("wordpress-hx-project-id") ?? "plugin") + "event";
 	}
 
@@ -11332,6 +11369,29 @@ final class WordPress {
 		return coreHookIndex().dynamicHooks;
 	}
 
+	/**
+		The entry of `dynamicCoreHooks` that a hook name fits, or null. Of a
+		name that starts with `prefix`, the plugin's own, it counts only when
+		the entry has a fixed end, as `widget_*_instance`, or a fixed start that
+		covers the prefix: the hook `save_post_product` of the plugin
+		`save-post` is WordPress's `save_post_*`. A longer prefix, such as
+		`user_role_editor_`, stays free although `user_*` fits it, because
+		WordPress would need a user field that starts with the rest of the
+		plugin's own slug.
+	**/
+	static function builtByWordPress(name:String, prefix:String):Null<String> {
+		final own = StringTools.startsWith(name, prefix);
+		for (pattern in dynamicCoreHooks()) {
+			// The generator writes only the hook name alphabet and *, and never * first; of the alphabet only `.` has a meaning in an EReg.
+			final parts = pattern.split("*");
+			final specific = !own || parts[parts.length - 1] != "" || StringTools.startsWith(parts[0], prefix);
+			if (specific && new EReg("^" + StringTools.replace(parts.join("*"), ".", "\\.").split("*").join(".+") + "$", "").match(name)) {
+				return pattern;
+			}
+		}
+		return null;
+	}
+
 	/** The lists and fields of `CoreHooks`, read once. */
 	static function coreHookIndex():CoreHookIndex {
 		// An abstract, for editor completion (CoreHooks.hx says why): its static fields are its implementation class's.
@@ -11351,15 +11411,17 @@ final class WordPress {
 			final refused = new Map<String, String>();
 			final overridden = new Map<String, String>();
 			final dynamicHooks:Array<String> = [];
+			final separated = new Map<String, Bool>();
 			for (field in core.statics.get()) {
 				fields.set(field.name, field);
 				final reasons = field.name == "refusedFilters" ? refused : field.name == "overriddenFilters" ? overridden : null;
 				final kinds = field.name == "filtersWithoutContract" || field.name == "actionsWithoutContract";
 				final patterns = field.name == "dynamicHooks";
-				final initializer = reasons != null || kinds || patterns ? field.expr() : null;
+				final names = field.name == "separatedHooks";
+				final initializer = reasons != null || kinds || patterns || names ? field.expr() : null;
 				switch initializer == null ? null : initializer.expr {
-					case TArrayDecl(names):
-						for (listed in names) {
+					case TArrayDecl(entries):
+						for (listed in entries) {
 							switch listed.expr {
 								case TConst(TString(value)) if (reasons != null):
 									// "<hook>: <reason>"
@@ -11367,6 +11429,8 @@ final class WordPress {
 									reasons.set(value.substr(0, colon), value.substr(colon + 2));
 								case TConst(TString(value)) if (patterns):
 									dynamicHooks.push(value);
+								case TConst(TString(value)) if (names):
+									separated.set(value, true);
 								case TConst(TString(value)):
 									withoutContract.set(value, field.name == "filtersWithoutContract");
 								case _:
@@ -11381,7 +11445,8 @@ final class WordPress {
 				withoutContract: withoutContract,
 				refused: refused,
 				overridden: overridden,
-				dynamicHooks: dynamicHooks
+				dynamicHooks: dynamicHooks,
+				separated: separated
 			};
 		};
 	}
@@ -11582,12 +11647,23 @@ final class WordPress {
 		final role = "`" + label + "` callback";
 		final method = staticMethod(expression, role);
 		final checked = checkParameters(method.arguments, contract, role, method.display, expression.pos);
+		final returnType = checkResult(method.result, contract, role, method.display, expression.pos, inMarkupPackage(method.className));
+		final post = returnType == HookMarkup ? Lambda.find(checked.parameters, parameter -> parameter.type == HookWpPost) : null;
+		if (post != null) {
+			PluginErrors.HookPostInMarkup.fail(role
+				+ " `"
+				+ method.display
+				+ "` returns `ServerMarkup` and takes `"
+				+ post.name
+				+ ":HookPost`, which only server code outside the markup package can take",
+				post.name, method.display, expression.pos);
+		}
 		return {
 			className: method.className,
 			methodName: method.methodName,
 			parameters: checked.parameters,
 			settings: checked.settings,
-			returnType: checkResult(method.result, contract, role, method.display, expression.pos, inMarkupPackage(method.className)),
+			returnType: returnType,
 			location: method.location
 		};
 	}
@@ -12070,8 +12146,8 @@ final class WordPress {
 		The entries of one define; `key` accepts the `<key>=` prefix that the
 		define's entries need, or is null when they have none. An entry of
 		`wordpress-hx-private-callbacks` (`results`) may end with
-		`:<result type>`. A parameter typed `String`, `Int`, or `Bool` is a
-		WordPress value; one typed with a class path is a settings object,
+		`:<result type>`. A parameter typed `String`, `Int`, `Bool`, or
+		`WP_Post` is a WordPress value; one typed with a class path is a settings object,
 		and those come last.
 	**/
 	static function plannedMarkupFunctions(define:String, key:Null<String->Bool>, caller:String->MarkupCaller, results:Bool):Array<PlannedMarkupFunction> {
@@ -12097,7 +12173,7 @@ final class WordPress {
 					for (parameter in listed.split(",")) {
 						final parts = parameter.split(":");
 						switch parts[1] {
-							case "String" | "Int" | "Bool" if (settings.length > 0):
+							case "String" | "Int" | "Bool" | "WP_Post" if (settings.length > 0):
 								PluginErrors.WordPressHxDefect.fatal("wphx gave Haxe the callback entry `" + PluginError.quote(entry)
 									+ "`, which lists a WordPress value after a settings object",
 									Context.currentPos());
@@ -12107,6 +12183,8 @@ final class WordPress {
 								parameters.push({name: parts[0], type: HookInt});
 							case "Bool":
 								parameters.push({name: parts[0], type: HookBool});
+							case "WP_Post":
+								parameters.push({name: parts[0], type: HookWpPost});
 							case other if (PluginPlanRules.whole(typePath, other)):
 								settings.push({name: parts[0], className: other});
 							case other:
@@ -12595,10 +12673,15 @@ final class WordPress {
 	static function plannedValueType(type:Type, planned:PlannedMarkupFunction):Null<PluginHookValue> {
 		final set = planned.choice == null ? null : ClosedSet.of(type);
 		if (set == null) {
-			return planned.choice == null ? markupParameterType(type) : null;
+			return planned.choice == null ? hookValueType(type) : null;
 		}
 		final words = [for (constant in ClosedSet.constants(set)) constant.word ?? ""];
 		return RestRules.responseSignature(ResponseStringEnum(words), false) == planned.choice ? HookString : null;
+	}
+
+	/** The value type of a hook argument: those of `markupParameterType`, and `HookPost`. */
+	static function hookValueType(type:Type):Null<PluginHookValue> {
+		return abstractPath(type) == "wordpresshx.api.HookPost" ? HookWpPost : markupParameterType(type);
 	}
 
 	static function markupParameterType(type:Type):Null<PluginHookValue> {
@@ -12851,8 +12934,8 @@ final class WordPress {
 				// PostTypes.saved, PostTypes.restSaved and PostTypes.afterSave: WordPress passes an argument that no callback takes before the flag.
 				final layout = contract.layout;
 				final place = layout == null ? index + 1 : PluginPlanRules.takenArguments(layout, index + 1)[index] + 1;
-				PluginErrors.ParameterTypeDiffers.fail(parameter + " has type `" + type + "`, but `" + contract.name + "` passes `" + expected.name + ":"
-					+ PluginError.typeText(expected.t) + "` at position " + place,
+				PluginErrors.ParameterTypeDiffers.fail(parameter + " has type `" + PluginError.typeText(argument.t) + "`, but `" + contract.name
+					+ "` passes `" + expected.name + ":" + PluginError.typeText(expected.t) + "` at position " + place,
 					argument.name, PluginError.typeText(expected.t), position);
 			}
 			parameters.push({name: argument.name, type: type});
@@ -12976,7 +13059,7 @@ final class WordPress {
 		}
 		final type = nativeType(result, type -> subject + " returns `" + type + "`", display, position);
 		if (!Context.unify(result, contract.result)) {
-			PluginErrors.FilterResultType.fail(subject + " returns `" + type + "`, but " + filters, display, expected, position);
+			PluginErrors.FilterResultType.fail(subject + " returns `" + PluginError.typeText(result) + "`, but " + filters, display, expected, position);
 		}
 		return type;
 	}
@@ -13008,17 +13091,27 @@ final class WordPress {
 			case TLazy(resolve):
 				nativeType(resolve(), has, owner, position);
 			case TType(_, _):
-				nativeType(Context.follow(type, true), has, owner, position);
+				switch Context.follow(type) {
+					// A record is reported by its name, such as `Post`, not by its fields.
+					case TAnonymous(_): unsupportedType(type, has, position);
+					case _: nativeType(Context.follow(type, true), has, owner, position);
+				}
 			case TInst(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "String"):
 				HookString;
 			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Int"):
 				HookInt;
 			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Bool"):
 				HookBool;
+			case TAbstract(_, []) if (hookValueType(type) == HookWpPost):
+				HookWpPost;
 			case _:
-				PluginErrors.UnsupportedValueType.fail(has(PluginError.typeText(type)) + ", which the generated PHP cannot pass", PluginError.typeText(type),
-					passedTypes(), position);
+				unsupportedType(type, has, position);
 		};
+	}
+
+	static function unsupportedType<T>(type:Type, has:String->String, position:Position):T {
+		return PluginErrors.UnsupportedValueType.fail(has(PluginError.typeText(type)) + ", which the generated PHP cannot pass", PluginError.typeText(type),
+			passedTypes([HOOK_POST]), position);
 	}
 
 	/**
@@ -13034,6 +13127,9 @@ final class WordPress {
 		final returns = ~/ returns `[^`]*`$/;
 		return returns.match(described) ? returns.matchedLeft() + " has no written return type" : described;
 	}
+
+	/** `HookPost` as an error report names it, among the types of a hook's arguments. */
+	static inline final HOOK_POST = "`HookPost`";
 
 	/** The value types that nativeType admits, for a fix: "`String`, `Int` or `Bool`". */
 	static function passedTypes(?more:Array<String>):String {

@@ -549,8 +549,9 @@ Open parts. This acceptance does not claim them:
   code removes a callback by its generated name.
 - `wordpresshx-khj.1.30`: firing a plugin's own declared hooks from Haxe
   (`do_action`, `apply_filters`); decided by the amendment of 2026-12-23.
-- `wordpresshx-khj.1.31`: object arguments, such as a `WP_Post`, and dynamic
-  hook names (the typed pattern constructors of the decision above).
+- `wordpresshx-khj.1.31`: a `WP_Post` as an argument, decided by the amendment of
+  2026-12-24. Other objects, and dynamic hook names (the typed pattern
+  constructors of the decision above), stay open.
 - `wordpresshx-khj.1.50`: documented sentinel values, such as `string|false`
   and `int|null`.
 - `wordpresshx-sdk-050`: same-priority order. The decision above requires
@@ -748,13 +749,54 @@ Evidence: `packages/cli/scripts/test-project-api.py` (compile errors),
 type) and `scripts/scaffold/test-plugin-rest.py` (WordPress 7.0, with a listening
 plugin written in PHP).
 
+## Amendment 2026-12-24: posts as arguments, and names of other plugins
+
+`wordpresshx-khj.1.31`. A callback can take a `WP_Post`, and a declared hook
+can have a name such as `acf/save_post`.
+
+- **A copy, not the object.** The callback gets a `HookPost`, a Haxe record of
+  the values that WordPress passed. A `WP_Post` in Haxe would be a mutable
+  object of untyped columns, shared with every other callback. A fresh read by
+  ID would lose what the hook is for: `post_updated` passes the post before the
+  update, which the database no longer has.
+- **Meta by request.** `post.as(Task)` gives the `PostOf<Task>` that `Posts`
+  functions take, and reads the meta when it is called. During `save_post` and
+  `transition_post_status` that is often the old meta, so the documentation
+  points to `PostTypes.afterSave`.
+- **No permission decision.** The hook gave the plugin the post already. Who
+  may read a post stays with `Posts.find` and `Posts.list`.
+- **Texts are untrusted.** They are `String`, which markup escapes.
+- **Checked when it arrives.** The adapter passes on only an instance of
+  `WP_Post` with an ID from 1 to 2147483647, and reports anything else.
+- **Only as an argument that a hook passes.** A filter cannot return one, a
+  hook that the plugin fires cannot pass one, and the markup package cannot
+  take one, because it gets plain values only.
+- **Contracts grow at their end.** The generator maps a documented `WP_Post`,
+  and nothing wider such as `WP_Post|null`, so 75 contracts got a post and the
+  arguments after it. A callback takes a prefix of its contract, so existing
+  callbacks compile. The override list narrows four more hooks, whose posts
+  have the ID 0 or are missing.
+- **Names.** Words of lowercase letters, digits and `_`, joined by single `/`,
+  `-` or `.`. The alphabet has no quote and no backslash, so a name is safe in
+  a PHP string as it is. Names with one of the three signs that WordPress
+  fires itself, literally or by a pattern such as `load-*`, stay refused. The
+  generator writes that list from the source.
+
+Objects of other plugins are not decided. A `WC_Product` has getters in place
+of public values, and its class exists only where WooCommerce runs.
+
+Evidence: `packages/cli/scripts/test-project-api.py` (compile errors, plans and
+the adapter), `packages/cli/scripts/test-wordpress-api.py` (values, `as` and
+`hasType`), `scripts/scaffold/test-plugin-rest.py` (rewritten plans) and
+`scripts/wordpress-hooks/test-wordpress.py` (WordPress 7.0).
+
 ## Follow-up beads
 
 - `wordpresshx-sdk-050`: prove same-priority registration order in WordPress
   7.0. The typed public API, inferred `accepted_args`, signed priorities and
   stable callback identity shipped; see the 2026-12-17 amendment.
 - `wordpresshx-rv8`: typed removal and `PermanentListener`.
-- `wordpresshx-khj.1.31`: object arguments and dynamic hook names.
+- Object arguments other than a `WP_Post`, and dynamic hook names.
 - `wordpresshx-khj.1.50`: `string|false` and `int|null` sentinel values.
 - `wordpresshx-khj.1.138`: fire hooks whose names do not start with the slug.
 - `wordpresshx-sdk-013`: extend exact profile generation with typed hook

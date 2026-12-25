@@ -70,6 +70,12 @@ final class PhpTargetRules {
 	/** The function of `RENDERED_CLASS` that says whether WordPress rendered a text. */
 	public static inline final RENDERED_FUNCTION = "isOwnPage";
 
+	/** The class of the private runtime that copies the `WP_Post` that a hook passed into a `HookPost`. */
+	public static inline final HOOK_POSTS_CLASS = "wordpresshx.api._php.PhpHookPosts";
+
+	/** The function of `HOOK_POSTS_CLASS` that copies it. */
+	public static inline final HOOK_POSTS_FUNCTION = "passed";
+
 	/** The private adapter method that checks a URL before markup writes it as a link. */
 	public static inline final URL_METHOD = "checked_url";
 

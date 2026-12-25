@@ -301,11 +301,12 @@ final class PluginErrors {
 		"`Hook.declareAction` or `Hook.declareFilter` initializes a field whose type does not give the hook's contract",
 		"Give the field the hook's contract as its type, such as `{example}`");
 
-	public static final InvalidHookName = entry1("WPHX7107", "A declared hook name is empty or has a character other than a lowercase letter, a digit or `_`",
+	public static final InvalidHookName = entry1("WPHX7107",
+		"A declared hook name is empty, has a character other than a lowercase letter, a digit, `_`, `/`, `-` or `.`, or has a `/`, `-` or `.` that is not between two of the others",
 		"Rename the hook to `{name}`");
 
 	public static final HookNotDeclarable = entry1("WPHX7108",
-		"A declared hook is one that `_doing_it_wrong()` fires, or a WordPress filter whose value is never a `String`, `Int` or `Bool`",
+		"A declared hook is one that `_doing_it_wrong()` fires, a WordPress filter whose value is never a `String`, `Int` or `Bool`, or a WordPress hook with a `/`, `-` or `.` in its name",
 		"Remove this declaration of `{hook}`");
 
 	public static final ReviewedHookDeclared = entry1("WPHX7109", "A declared hook already has a contract in `Hooks`",
@@ -365,6 +366,12 @@ final class PluginErrors {
 
 	public static final HookFiredInEditor = entry0("WPHX7126", "Code in the editor package fires a hook, but that code runs in the browser",
 		"Fire the hook in server code, such as the handler of a route that the editor code calls");
+
+	public static final HookPostFired = entry2("WPHX7127", "The contract of a hook that the plugin fires has a `HookPost`, which only a callback receives",
+		"Change `{argument}` in the contract of `{hook}` to an `Int`, and pass the post's ID");
+
+	public static final HookPostInMarkup = entry2("WPHX7128", "A callback that returns `ServerMarkup` takes a `HookPost`",
+		"Remove the parameter `{parameter}` from `{callback}`");
 
 	// WPHX72nn: REST routes.
 	public static final RouteArgumentsObject = entry1("WPHX7201",

@@ -1937,8 +1937,8 @@ own names; the error message fills it in.
 | <a id="wphx7104"></a>`WPHX7104` | A hook is registered or fired by something other than a hook field, such as a string or a local variable. | Replace `{hook}` with {reference}. |
 | <a id="wphx7105"></a>`WPHX7105` | A hook field is not initialized with `Hook.declareAction` or `Hook.declareFilter` and a literal hook name. | Initialize `{field}` with a declaration that names the hook in quotes, such as `{example}`. |
 | <a id="wphx7106"></a>`WPHX7106` | `Hook.declareAction` or `Hook.declareFilter` initializes a field whose type does not give the hook's contract. | Give the field the hook's contract as its type, such as `{example}`. |
-| <a id="wphx7107"></a>`WPHX7107` | A declared hook name is empty or has a character other than a lowercase letter, a digit or `_`. | Rename the hook to `{name}`. |
-| <a id="wphx7108"></a>`WPHX7108` | A declared hook is one that `_doing_it_wrong()` fires, or a WordPress filter whose value is never a `String`, `Int` or `Bool`. | Remove this declaration of `{hook}`. |
+| <a id="wphx7107"></a>`WPHX7107` | A declared hook name is empty, has a character other than a lowercase letter, a digit, `_`, `/`, `-` or `.`, or has a `/`, `-` or `.` that is not between two of the others. | Rename the hook to `{name}`. |
+| <a id="wphx7108"></a>`WPHX7108` | A declared hook is one that `_doing_it_wrong()` fires, a WordPress filter whose value is never a `String`, `Int` or `Bool`, or a WordPress hook with a `/`, `-` or `.` in its name. | Remove this declaration of `{hook}`. |
 | <a id="wphx7109"></a>`WPHX7109` | A declared hook already has a contract in `Hooks`. | Use `{field}` in place of this declaration. |
 | <a id="wphx7110"></a>`WPHX7110` | Two fields declare one hook. | Use `{first}` instead of `{second}`. |
 | <a id="wphx7111"></a>`WPHX7111` | A hook contract is not a function type. | Write the contract as a function type, such as `{example}`. |
@@ -1957,6 +1957,8 @@ own names; the error message fills it in.
 | <a id="wphx7124"></a>`WPHX7124` | A hook is fired with fewer or more arguments than its contract lists. | Pass the arguments of the contract, `{arguments}`. |
 | <a id="wphx7125"></a>`WPHX7125` | The plugin fires a hook that is not its own: one of WordPress, or one whose name does not start with the plugin's slug. | Declare a hook of the plugin {way}. |
 | <a id="wphx7126"></a>`WPHX7126` | Code in the editor package fires a hook, but that code runs in the browser. | Fire the hook in server code, such as the handler of a route that the editor code calls. |
+| <a id="wphx7127"></a>`WPHX7127` | The contract of a hook that the plugin fires has a `HookPost`, which only a callback receives. | Change `{argument}` in the contract of `{hook}` to an `Int`, and pass the post's ID. |
+| <a id="wphx7128"></a>`WPHX7128` | A callback that returns `ServerMarkup` takes a `HookPost`. | Remove the parameter `{parameter}` from `{callback}`. |
 | <a id="wphx7201"></a>`WPHX7201` | A route call, such as `Rest.get`, is given one object in place of its path, permission and handler. | Pass the path, the permission and the handler as three arguments, such as `{example}`. |
 | <a id="wphx7202"></a>`WPHX7202` | A route declares no permission, which WordPress requires of every route. | Pass `Public` or `UserCan` as the second argument, such as `{example}`. |
 | <a id="wphx7203"></a>`WPHX7203` | A route declares no handler. | Pass the public static method that serves the route as the third argument, such as `{example}`. |
@@ -2304,6 +2306,72 @@ edge values, on the host's PHP and on PHP 7.4 and 8.4, and checks that the
 core hook type recorder's rule (`scripts/wordpress-hooks/type-matches.php`)
 accepts the same ones.
 
+### Posts that a hook passes: `HookPost`
+
+Many hooks pass a post, in PHP a `WP_Post`. A callback takes it as a
+`HookPost`:
+
+```haxe
+import wordpresshx.api.HookPost;
+
+// do_action( 'transition_post_status', $new_status, $old_status, $post )
+Hook.action(CoreHooks.transitionPostStatus, Mail.onStatus)
+
+public static function onStatus(newStatus:String, oldStatus:String, post:HookPost):Void {
+    final task = post.as(Task); // Null<PostOf<Task>>
+    if (task != null && newStatus == "publish" && oldStatus != "publish") {
+        Mail.tell('${task.title} is published.');
+    }
+}
+```
+
+| | |
+| --- | --- |
+| `id`, `title`, `slug`, `date`, `modified`, `authorId`, `parentId`, `menuOrder` | As in a post that `Posts.find` returns, with the same types. |
+| `content`, `excerpt` | The stored text, a `String`, as `Posts.storedContent` gives it. |
+| `typeName`, `statusName` | The names, also of another plugin's post type (`"product"`) and of a status such as `"trash"`. |
+| `status` | The status as a `PostStatus`; null for one that `PostStatus` does not have, such as the trash. |
+| `post.hasType(Task)` | Whether it is a post of this type: a class of `postTypes`, `Post` or `Page`. |
+| `post.as(Task)` | The post as a `PostOf<Task>`, with its `meta`, or as a `Post` for `Post` and `Page`. Null for a post of another type, or one whose `status` is null. |
+
+**The values are the ones that WordPress passed.** Nothing is read from the
+database again. So `CoreHooks.postUpdated`, whose contract is
+`(postId:Int, postAfter:HookPost, postBefore:HookPost)`, gives you the title
+before and after an update.
+
+**`as` reads the meta when you call it.** A `WP_Post` holds no meta. While
+`save_post` and `transition_post_status` run, WordPress has often not stored
+the new meta yet: in a save of the block editor it never has. You then get the
+old values. For code that needs the meta or the terms of a save, use
+[`PostTypes.afterSave(Task)`](#post-type-references-and-saved-posts).
+
+**Any post can come, from anybody.** `save_post` runs for the posts of every
+plugin, for drafts, revisions and the trash. The texts can be a contributor's
+that nobody has reviewed. They are ordinary `String` values, never HTML that
+markup prints as it is: markup escapes them, also those of `post.as(Task)`, and
+a `<script>` in a title arrives in the browser as text. A filter that returns a
+`String` is not markup, so escape what you add there, or return `ServerMarkup`.
+`HookPost` does not ask whether the current user may read the post. Before you
+show one to somebody, read it with `Posts.find(Task, post.id)`, which does.
+
+The generated adapter calls the callback only with a real `WP_Post` whose ID is
+from 1 to 2147483647. For anything else, such as another object, an ID in its
+place or null, it skips the callback and reports the call, as for an argument
+of another type.
+
+Limits: a `HookPost` is a copy, so a change to it does not reach WordPress. A
+filter cannot return one, and a hook that the plugin fires cannot pass one
+([`WPHX7127`](#wphx7127)): pass the ID. A callback in the markup package cannot
+take one ([`WPHX7128`](#wphx7128)). There is no type yet for users, terms,
+comments, or objects of other plugins such as `WC_Product`.
+
+`packages/cli/scripts/test-wordpress-api.py` checks the values, `as` and
+`hasType` against hand-made posts on PHP 7.4 and 8.4, and
+`scripts/wordpress-hooks/test-wordpress.py` checks in WordPress 7.0 a
+callback on `transition_post_status`, one on a hook of another plugin, an
+object that is no `WP_Post`, and that a `<script>` in a post's title and
+content reaches an admin page of the plugin only as escaped text.
+
 ### WordPress core hooks: `CoreHooks`
 
 `wordpresshx.CoreHooks` has a typed contract for 1,494 WordPress 7.0 core
@@ -2319,7 +2387,8 @@ WordPress.plugin({
     hooks: [
         // apply_filters( 'the_content', $content )
         Hook.filter(CoreHooks.theContent, Pages.addFooter),
-        // do_action( 'save_post', $post_id, $post, $update ): the contract is (postId:Int) -> Void
+        // do_action( 'save_post', $post_id, $post, $update ): (postId:Int, post:HookPost, update:Bool) -> Void,
+        // of which the callback takes the first ones that it needs
         Hook.action(CoreHooks.savePost, Pages.rememberSave),
         // apply_filters( 'excerpt_length', $number )
         Hook.filter(CoreHooks.excerptLength, Pages.shorterExcerpt),
@@ -2344,7 +2413,7 @@ the VS Code extension showed cost 1.9 MB.
 **What the contracts are worth.** Contracts are core's docblocks, narrowed
 where core was seen or read to pass another type. An `Int` argument also
 accepts the canonical decimal string of an int, as core passes database IDs
-(see [Hooks](#hooks)). A runtime recorder checked 635 of the 1,180 contracts
+(see [Hooks](#hooks)). A runtime recorder checked 635 of the 1,202 contracts
 that have typed arguments, on one single-site install; the rest are
 unverified. If core passes another type, your callback is skipped with a
 `_doing_it_wrong()` report; declare the hook yourself to replace the
@@ -2353,17 +2422,17 @@ contract.
 `scripts/wordpress-hooks/extract-core-hooks.php` makes the contracts:
 
 - A contract lists the documented arguments in order, up to the first one
-  whose documented type is not exactly `string`, `int` or `bool`. An object,
-  an array, a union such as `string|false`, or a nullable type stops it.
-  `save_post` documents `int $post_id, WP_Post $post, bool $update`, so its
-  contract is `(postId:Int) -> Void`.
+  whose documented type is not exactly `string`, `int`, `bool` or `WP_Post`.
+  Another object, an array, a union such as `string|false`, or a nullable type
+  such as `WP_Post|null` stops it. A `WP_Post` is a
+  [`HookPost`](#posts-that-a-hook-passes-hookpost): 75 contracts have one.
 - A contract lists only the arguments that every core caller passes:
   `edit_terms` documents three arguments, but one caller passes two.
 - An action whose first argument has no Haxe type gets a contract without
   arguments: `CoreHooks.preGetPosts` is `() -> Void`, because
-  `pre_get_posts` passes only the `WP_Query`. These `() -> Void` contracts
-  gain typed object arguments when object arguments land
-  (wordpresshx-khj.1.31), and that changes their callbacks.
+  `pre_get_posts` passes only the `WP_Query`. A later version can add
+  arguments at the end of a contract. A callback takes the first arguments of
+  its contract, so it still compiles then.
 - A filter whose filtered value cannot be typed has no contract, as
   `body_class` (`string[]`) and `upload_mimes` (`array`) have none.
 - Hooks with a dynamic name, such as `save_post_{$post->post_type}`, names
@@ -2373,6 +2442,8 @@ contract.
 - `scripts/wordpress-hooks/overrides.json` shortens or removes the contract
   of a hook whose docblock disagrees with what core passes, with the call
   site as evidence. It can only take arguments away, never change a type.
+  `default_title` documents a `WP_Post`, but the Quick Edit row passes one with
+  the ID 0, so `CoreHooks.defaultTitle` stops after the title.
   `notify_post_author` documents `bool`, but core passes
   `get_option( 'comments_notify' )`, the string `'1'`, so it has no
   contract; `month_link` documents `int $month`, but `redirect_canonical()`
@@ -2383,13 +2454,13 @@ contract.
   `_doing_it_wrong()` report to the debug log, nothing else. Database IDs that arrive as
   numeric strings need no entry, because an `Int` accepts them. Five
   multisite entries still leave out such a value, because the recorder does
-  not run multisite. The list has 28 entries.
+  not run multisite. The list has 32 entries.
 
 | WordPress 7.0 hooks with a literal name | Count |
 | --- | ---: |
-| Contract with every documented argument | 897 |
-| Contract that stops early, with at least one argument | 423 |
-| Action contract without arguments (the first argument has another type) | 169 |
+| Contract with every documented argument | 960 |
+| Contract that stops early, with at least one argument | 382 |
+| Action contract without arguments (the first argument has another type) | 147 |
 | Reviewed hook, through its alias of `Hooks` | 5 |
 | Filter without a contract: its value is an array, object or callable (cannot be declared) | 646 |
 | Filter without a contract: its value is a union, nullable, `mixed` or `float` | 158 |
@@ -2501,7 +2572,7 @@ lane with a six-minute limit, does three things:
   administrator logs in and opens 31 admin screens. The recorder accepts an
   argument as the adapter does, so a canonical decimal string is an `Int`.
   The check fails when a contract receives a missing argument or another
-  type, or when a hook it must see was never called: ten hand-picked ones,
+  type, or when a hook it must see was never called: eleven hand-picked ones,
   such as `save_post`, `wp_head` and `month_link`, and the 21 hooks whose
   override entries it made unnecessary. Multisite paths are not driven.
 - It installs a plugin on `theContent`, `savePost`, `excerptLength`,
@@ -2511,7 +2582,10 @@ lane with a six-minute limit, does three things:
   `the_content()`, `wp_trim_excerpt()`, `comments_open()` and
   `get_the_title()` call the Haxe callbacks with the documented types: both
   term hooks get the term taxonomy ID, which core passes as the string
-  `'1'`, as the `Int` 1. No `_doing_it_wrong()` report appears. With `WP_DEBUG` on, another
+  `'1'`, as the `Int` 1. Its callback on `transitionPostStatus` gets a task
+  as `wp_insert_post()`, `wp_publish_post()` and `wp_trash_post()` pass it, and
+  one on `form-plugin/entry.saved`, a hook of another plugin, a post. The only
+  `_doing_it_wrong()` report is for an object that is no `WP_Post`. With `WP_DEBUG` on, another
   plugin's `gettext` filter returns null and another plugin fires
   `wp_trigger_error_run` with a number; each mismatch is reported once, and
   the request ends.
@@ -2557,7 +2631,11 @@ of them, and a callback of the markup package may return `ServerMarkup` for a
 compile:
 
 - The hook name is a literal string of lowercase letters, digits and
-  underscores.
+  underscores. A single `/`, `-` or `.` may stand between two of them, as in
+  `acf/save_post` and `form-plugin/entry.saved`. Capital letters, `=` and
+  quotes are refused, and so are names that WordPress fires itself with one of
+  the three signs, such as `load-post.php` or `load-edit.php`
+  ([`WPHX7108`](#wphx7108)).
 - The hook has no reviewed contract. Declaring `the_title` fails and names
   `Hooks.theTitle`.
 - A WordPress 7.0 core hook is declared as its own kind, and never a filter
@@ -2569,12 +2647,13 @@ compile:
   `doing_it_wrong_trigger_error`. The adapter reports a mismatched call with
   `_doing_it_wrong()`, which fires those hooks, so a callback on one of them
   would report into itself until PHP runs out of memory.
-- Each argument has a name and is a required `String`, `Int` or `Bool`. Code
+- Each argument has a name and is a required `String`, `Int`, `Bool` or
+  [`HookPost`](#posts-that-a-hook-passes-hookpost). Code
   can pass more arguments than a contract lists, so a contract may stop
   before an argument of another type, as `priceHtml` stops before
   WooCommerce's product object.
-- A filter's first argument is the filtered value, and the filter returns its
-  type. An action returns `Void`.
+- A filter's first argument is the filtered value, a `String`, `Int` or
+  `Bool`, and the filter returns its type. An action returns `Void`.
 - One field declares each hook. A second field that declares the same hook
   name fails where it is registered or [fired](#firing-the-plugins-own-hooks).
   A declaration that the plugin does neither with is not checked against
@@ -2633,11 +2712,14 @@ Limits:
   arguments. The adapter receives and checks only those, and the reader
   compares only those with the callbacks. The arguments after them appear in
   `hookContracts` as declared, and a rewritten plan can change them unnoticed.
-- An argument cannot be an object, such as `WC_Product` or `WP_Post`; only
-  `PostTypes.restSaved` reads a `WP_Post`, and passes its callback the ID,
-  and `PostTypes.afterSave` reads one's type.
-- A hook name with `/`, `-` or `.`, such as `acf/save_post`, is outside the
-  alphabet. Write a dynamic hook name, such as `save_post_product`, in full.
+- The only object that an argument can be is a `WP_Post`. End the contract
+  before another one, such as a `WC_Product`.
+- Write a dynamic hook name, such as `save_post_product`, in full. For one
+  with `/`, `-` or `.`, WordPress's own name patterns are refused, and some
+  are wide: WordPress fires `load-*`, so another plugin's `load-reports.now`
+  cannot be declared.
+- A hook name with a `=`, such as `acf/load_value/name=price`, or a capital
+  letter cannot be declared.
 - A plugin fires only hooks whose names start with its slug (see
   [Firing the plugin's own hooks](#firing-the-plugins-own-hooks)).
 
@@ -7408,9 +7490,9 @@ at once: `afterSave` and `saved` run then with `update` false, and the
 editor's first save is an update (`update` true, `creating` false). So
 `update` does not tell a first publish from another save, and nor does the
 post's `status` after the save, which is the same for an update of a
-published post. Until the post before the save is typed
-(`wordpresshx-khj.1.31`), store a value of your own, such as a post meta
-field, when the callback first sees the post published.
+published post. `CoreHooks.transitionPostStatus` does: it passes the new and
+the old status and the post, before the save has written its meta (see
+[Posts that a hook passes](#posts-that-a-hook-passes-hookpost)).
 
 All three take the post ID as an `Int`, as `PostTypes.saved` always has, so
 a callback of any of them reads the post the same way, with
@@ -7425,8 +7507,9 @@ without the flag, 3 with it) and returns at once, without a report, for a
 post of another type, such as a core post, a revision (which WordPress saves
 on the same action during an update) or an autosave that is not the author's
 own unlocked draft, which is a revision too. The
-callback cannot take the post before the save yet: WordPress passes it as a
-`WP_Post`, and typed object arguments are `wordpresshx-khj.1.31`. To compare
+callback cannot take the post before the save, which WordPress passes as a
+`WP_Post` or null; `CoreHooks.postUpdated` passes an update's post before and
+after, as two `HookPost`s. To compare
 with the meta that a REST update replaces, read it in `saved`, which runs
 before the request writes it.
 

@@ -48,6 +48,7 @@ test/wordpress-api/:
    apitest.Writes writes meta with Posts.update: every check comes before the
    first write, the sanitize callback runs once for each value, and a value
    that WordPress did not store is told from one that was stored already.
+   apitest.Passed prints the posts that a hook passes and what `as` and `hasType` say of them.
    apitest.PostWrites creates, changes and removes posts, for a post type and
    a taxonomy that name their own capabilities; post-writes.expected.txt has
    each answer with the WordPress calls behind it.
@@ -433,6 +434,27 @@ EXPECTED_OUTPUT = [
     "the only kind: 409 Low Book",
     # - The default is no key, as for the other fields.
     "found by the default level: null",
+    # apitest.Passed: a post prints as id|type|status name|status|title|slug|content|excerpt|date|modified|author|parent|order, with
+    # the texts that the hook passed, tags and all. The author and the parent are 7 and 0 where harness.php sets none.
+    """passed task: 420|api_test_task|publish|publish|Fix <script>x</script> &amp; "go"|fix|<!-- wp:html --><script>x</script><!-- /wp:html -->|"""
+    "It's <b>short</b>|2026-12-01T08:00:00Z|2026-12-02T08:00:00Z|8|419|3",
+    """  a task: 420|publish|Fix <script>x</script> &amp; "go"|fix|https://example.test/?p=420|2026-12-01T08:00:00Z|Friday|false|1|true|8|419|3|2026-12-02T08:00:00Z""",
+    "  a blog post: false, types: true false false",
+    # A draft has no date, although its site date is the one of its last save.
+    "passed draft: 421|api_test_task|draft|draft|Mine||||||7|0|0",
+    "  a task: 421|draft|Mine||https://example.test/?p=421||soon|false|1|true|7|0|0|",
+    "  a blog post: false, types: true false false",
+    # Outside PostStatus: no PostOf, but the type is known.
+    "passed trash: 422|api_test_task|trash|null|Gone|gone__trashed|||||7|0|0",
+    "  a blog post: false, types: true false false",
+    "passed new: 423|api_test_task|auto-draft|null|Auto Draft||||||7|0|0",
+    "  a blog post: false, types: true false false",
+    "passed page: 424|page|private|private|About|about|||||7|0|0",
+    "  a page: 424|page|private|About|https://example.test/?p=424",
+    "  a blog post: false, types: false true false",
+    # Values of other types read as "" and 0, without a PHP warning.
+    "passed odd: 425|||null|||||||0|0|0",
+    "  a blog post: false, types: false false false",
 ]
 
 
@@ -1151,6 +1173,10 @@ EXPECTED_CHOICE_CALLS = [
     ["sanitize", ["_api_test_level", "low"]],
 ]
 
+# The calls of apitest.Passed: the post is not read again, only the link and the meta, and only for a post of the type asked for.
+# Nobody asks whether the user may read it, since the hook gave the post to the plugin.
+EXPECTED_PASSED_CALLS = [*record(420), *record(421), ["get_permalink", [424]]]
+
 # The WordPress calls, in order. current_user_can runs only for a post whose
 # type and status are allowed and whose status is not publish.
 EXPECTED_CALLS = [
@@ -1196,6 +1222,7 @@ EXPECTED_CALLS = [
     *EXPECTED_FIRE_CALLS,
     *EXPECTED_LIST_CALLS,
     *EXPECTED_CHOICE_CALLS,
+    *EXPECTED_PASSED_CALLS,
 ]
 
 

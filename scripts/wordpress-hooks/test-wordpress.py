@@ -24,12 +24,17 @@
    commentsOpen, theTitle (the reviewed alias), gettext, wpTriggerErrorRun
    and addedTermRelationship, and on the plugin's own contract for
    add_term_relationship. Core passes the term taxonomy ID of both term hooks
-   as a numeric string, which their Int argument accepts.
+   as a numeric string, which their Int argument accepts. A callback on
+   CoreHooks.transitionPostStatus takes the WP_Post as a HookPost, and one on
+   the action form-plugin/entry.saved of another plugin, whose name has a
+   slash, a dash and a dot, takes one too. The plugin's admin page shows the
+   title and content of the post, whose script must arrive as text.
    The published plugin must carry no CoreHooks class. It is installed with
    WordPress's upload installer and activated, and core-hooks-wordpress.php
    runs WordPress's own wp_insert_post(), the_content(), wp_trim_excerpt(),
-   comments_open() and get_the_title(); no _doing_it_wrong() report may
-   appear.
+   comments_open(), get_the_title(), wp_publish_post() and wp_trash_post().
+   The only _doing_it_wrong() report is the one for an object that is no
+   WP_Post.
 
 3. Report re-entrancy. With WP_DEBUG on, _doing_it_wrong() translates its
    message (gettext) and calls wp_trigger_error() (wp_trigger_error_run).
@@ -71,11 +76,14 @@ MU_PLUGIN = "/var/www/html/wp-content/mu-plugins/wordpresshx-type-recorder.php"
 
 SITE_SOURCE = """package typed.core;
 
+import typed.core.markup.LastPost;
 import wordpresshx.CoreHooks;
 import wordpresshx.WordPress;
 
 final class Site {
 \tpublic static final definition = WordPress.plugin({
+\t\tpostTypes: [PostTypes.of(Task)],
+\t\tadminPages: [AdminPage.of(LastPost.render, {title: "Last post", capability: ManageOptions, load: Posted.last})],
 \t\thooks: [
 \t\t\tHook.filter(CoreHooks.theContent, Pages.addFooter),
 \t\t\tHook.action(CoreHooks.savePost, Pages.rememberSave, Priority.Late),
@@ -85,7 +93,9 @@ final class Site {
 \t\t\tHook.filter(CoreHooks.gettext, Pages.keepTranslation),
 \t\t\tHook.action(CoreHooks.wpTriggerErrorRun, Pages.countError),
 \t\t\tHook.action(Pages.relationship, Pages.rememberTerm),
-\t\t\tHook.action(CoreHooks.addedTermRelationship, Pages.rememberAddedTerm)
+\t\t\tHook.action(CoreHooks.addedTermRelationship, Pages.rememberAddedTerm),
+\t\t\tHook.action(CoreHooks.transitionPostStatus, Posted.onStatus),
+\t\t\tHook.action(Posted.formSaved, Posted.onForm)
 \t\t]
 \t});
 }
@@ -142,6 +152,77 @@ final class Pages {
 }
 """
 
+TASK_SOURCE = """package typed.core;
+
+/** A task, with its post meta. */
+@:structInit final class Task {
+\tpublic final due = "someday";
+}
+"""
+
+# The texts of the post that a hook passed last, which the page shows.
+SEEN_SOURCE = """package typed.core;
+
+typedef Seen = {
+\tfinal title:String;
+\tfinal content:String;
+\tfinal taskTitle:String;
+}
+"""
+
+POSTED_SOURCE = """package typed.core;
+
+import wordpresshx.WordPress;
+import wordpresshx.api.HookPost;
+import wordpresshx.api.Posts;
+
+/** The posts that WordPress and another plugin pass. */
+final class Posted {
+\t/** The action of a form plugin, with a slash in its name. */
+\tpublic static final formSaved:ActionHook<(form:String, post:HookPost) -> Void> = Hook.declareAction("form-plugin/entry.saved");
+
+\t/** What this plugin says of each post, for the probe. */
+\tpublic static final changed:ActionHook<(line:String) -> Void> = Hook.declareAction("typed_core_changed");
+
+\tstatic var seen:Seen = {title: "", content: "", taskTitle: ""};
+
+\tpublic static function onStatus(newStatus:String, oldStatus:String, post:HookPost):Void {
+\t\tfinal task = post.as(Task);
+\t\tseen = {title: post.title, content: post.content, taskTitle: task == null ? "no task" : task.title};
+\t\tif (task != null) {
+\t\t\tfinal stored = Posts.findWithoutPermissionCheck(Task, post.id);
+\t\t\tchanged.fire(oldStatus + " to " + newStatus + ": " + task.title + ", due " + task.meta.due + ", stored "
+\t\t\t\t+ (stored == null ? "nothing" : stored.title));
+\t\t} else {
+\t\t\tchanged.fire(oldStatus + " to " + newStatus + ": " + post.typeName + " " + post.id + " is " + post.statusName);
+\t\t}
+\t}
+
+\tpublic static function onForm(form:String, post:HookPost):Void {
+\t\tchanged.fire(form + " for " + post.typeName + " " + post.id);
+\t}
+
+\tpublic static function last():Seen {
+\t\treturn seen;
+\t}
+}
+"""
+
+LAST_POST_SOURCE = """package typed.core.markup;
+
+import typed.core.Seen;
+import wordpress.hx.hxx.ServerMarkup;
+
+/** Tools > Last post. */
+final class LastPost {
+\tpublic static function render(seen:Seen):ServerMarkup {
+\t\treturn <p title={seen.title}>{seen.title}|{seen.content}|{seen.taskTitle}</p>;
+\t}
+}
+"""
+
+TASK_TITLE = 'Fix <script>alert(1)</script> & "go"'
+TASK_TITLE_HTML = "Fix &lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;go&quot;"
 WORDS = "One two three four five six seven eight nine ten eleven twelve"
 
 # Front-end requests of a visitor; {post}, {page} and {category} come from the driver.
@@ -211,6 +292,7 @@ REQUIRED_HOOKS = (
     "init",
     "admin_init",
     "month_link",
+    "transition_post_status",
 )
 
 # Hand-written: hooks whose override entries were removed because the
@@ -241,7 +323,7 @@ WIDENED_HOOKS = (
     "year_link",
 )
 
-SCALARS = ("String", "Int", "Bool")
+CHECKED_TYPES = ("String", "Int", "Bool", "HookPost")
 
 
 def core_contracts() -> dict[str, dict[str, object]]:
@@ -314,21 +396,21 @@ def record_types(site: object, contracts: dict[str, dict[str, object]], scratch:
         raise AssertionError("generated contracts received other types in WordPress 7.0:\n" + "\n".join(lines))
     missing = [hook for hook in REQUIRED_HOOKS + WIDENED_HOOKS if calls.get(hook, 0) == 0]
     assert not missing, f"the recorder saw no call of {missing}"
-    typed = [hook for hook, contract in contracts.items() if any(kind in SCALARS for kind in contract["types"])]
+    typed = [hook for hook, contract in contracts.items() if any(kind in CHECKED_TYPES for kind in contract["types"])]
     exercised = [hook for hook in typed if calls.get(hook, 0) > 0]
     return {
         "requests": requests,
         "contracts": len(contracts),
         "typedContracts": len(typed),
         "exercisedTypedContracts": len(exercised),
-        "checkedArguments": sum(len([kind for kind in contracts[hook]["types"] if kind in SCALARS]) for hook in exercised),
+        "checkedArguments": sum(len([kind for kind in contracts[hook]["types"] if kind in CHECKED_TYPES]) for hook in exercised),
         "hookCalls": sum(calls.values()),
         "mismatches": 0,
         "seconds": round(time.monotonic() - started),
     }
 
 
-def expected_probe(first: int, second: int) -> dict[str, object]:
+def expected_probe(first: int, second: int, task: int) -> dict[str, object]:
     return {
         # add_filter/add_action with accepted_args equal to the hook arguments
         # each callback takes; Priority.Late is 100.
@@ -342,9 +424,12 @@ def expected_probe(first: int, second: int) -> dict[str, object]:
             "wp_trigger_error_run": {"priority": 10, "acceptedArgs": 3},
             "add_term_relationship": {"priority": 10, "acceptedArgs": 2},
             "added_term_relationship": {"priority": 10, "acceptedArgs": 3},
+            "transition_post_status": {"priority": 10, "acceptedArgs": 3},
+            "form-plugin/entry.saved": {"priority": 10, "acceptedArgs": 2},
         },
         "first": first,
         "second": second,
+        "task": task,
         # the_content(): wpautop (priority 10, registered by core before the
         # plugin) wraps the text in <p>, then the callback appends the ID that
         # save_post last passed, the first post's, as wp_insert_post() fires it.
@@ -363,7 +448,23 @@ def expected_probe(first: int, second: int) -> dict[str, object]:
         # whose ID save_post passed last, the second.
         "firstOpen": True,
         "secondOpen": False,
-        "reports": [],
+        # Each status change, as wp_transition_post_status() passes it. The meta is what is stored when the callback asks for it:
+        # nothing at the first save, so the default. The texts are the ones passed, also when the stored post has others.
+        "changes": [
+            f"new to publish: post {first} is publish",
+            f"new to publish: post {second} is publish",
+            f"new to draft: {TASK_TITLE}, due someday, stored {TASK_TITLE}",
+            f"draft to publish: {TASK_TITLE}, due Friday, stored {TASK_TITLE}",
+            f"draft to publish: Only passed, due Friday, stored {TASK_TITLE}",
+            # The trash is outside PostStatus, so the post is no PostOf<Task>.
+            f"publish to trash: typed_core_task {task} is trash",
+            f"contact for post {first}",
+        ],
+        # The browser gets no <script>: every text of the post is escaped, also the title of the PostOf<Task>.
+        "page": '<div class="wrap"><h1>Last post</h1>'
+        f'<p title="{TASK_TITLE_HTML}">{TASK_TITLE_HTML}|&lt;script&gt;alert(2)&lt;/script&gt;|{TASK_TITLE_HTML}</p></div>',
+        # The object that is no WP_Post, once.
+        "reports": [f"{BRIDGE}::onForm"],
     }
 
 
@@ -390,6 +491,11 @@ def build(runtime: object, parent: Path) -> tuple[Path, dict[str, str]]:
     source = project / "src/typed/core"
     (source / "Site.hx").write_text(SITE_SOURCE)
     (source / "Pages.hx").write_text(PAGES_SOURCE)
+    (source / "Task.hx").write_text(TASK_SOURCE)
+    (source / "Seen.hx").write_text(SEEN_SOURCE)
+    (source / "Posted.hx").write_text(POSTED_SOURCE)
+    (source / "markup").mkdir(exist_ok=True)
+    (source / "markup/LastPost.hx").write_text(LAST_POST_SOURCE)
     documents = runtime.command(project, "build")
     assert any(value.get("event") == "build-published" for value in documents), documents
     package = project / "dist" / f"{SLUG}.zip"
@@ -422,14 +528,14 @@ def exercise_plugin(site: object, package: Path, files: dict[str, str]) -> dict[
     assert activation.get("active") is True and activation.get("booted") is True, activation
     assert activation.get("error") is None and activation.get("outputBytes") == 0, activation
     _, probe = site.php("/opt/wordpresshx/core-hooks-wordpress.php", BRIDGE)
-    first, second = probe.get("first"), probe.get("second")
-    assert isinstance(first, int) and isinstance(second, int) and first < second, probe
-    assert probe == expected_probe(first, second), json.dumps(probe, indent=2)
+    first, second, task = (probe.get(name) for name in ("first", "second", "task"))
+    assert isinstance(first, int) and isinstance(second, int) and isinstance(task, int) and first < second < task, probe
+    assert probe == expected_probe(first, second, task), json.dumps(probe, indent=2)
     _, debug = site.php("/opt/wordpresshx/core-hooks-wordpress.php", BRIDGE, "debug")
     assert debug == EXPECTED_DEBUG, json.dumps(debug, indent=2)
     _, removed = site.php("/opt/wordpresshx/plugin-zip-wordpress.php", "remove", PLUGIN, user="www-data")
     assert removed.get("deleted") is True and removed.get("error") is None, removed
-    return {"hooks": sorted(probe["registrations"]), "doingItWrong": 0, "debugReports": len(debug["reports"])}
+    return {"hooks": sorted(probe["registrations"]), "doingItWrong": len(probe["reports"]), "debugReports": len(debug["reports"])}
 
 
 def main() -> None:

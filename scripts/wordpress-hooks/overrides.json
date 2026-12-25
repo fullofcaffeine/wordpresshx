@@ -43,6 +43,21 @@
       "reason": "documented as int $month and $day, but redirect_canonical() passes substr() pieces of ?m=, such as '05', which is not the decimal form of an Int (wp-includes/canonical.php line 287). The year stays in the contract: only a crafted ?m= such as ?m=0999 passes a year with a leading zero, which skips the callback with a _doing_it_wrong() report (debug-log noise, no other effect)."
     },
     {
+      "hook": "default_content",
+      "keep": 1,
+      "reason": "documented as WP_Post $post, but the Posts and Pages lists build their Quick Edit row from get_default_post_to_edit() without saving a post, whose ID is 0 (wp-admin/includes/class-wp-posts-list-table.php line 1622), so the callback would be skipped on every view of a list."
+    },
+    {
+      "hook": "default_excerpt",
+      "keep": 1,
+      "reason": "documented as WP_Post $post, but the Posts and Pages lists build their Quick Edit row from get_default_post_to_edit() without saving a post, whose ID is 0 (wp-admin/includes/class-wp-posts-list-table.php line 1622), so the callback would be skipped on every view of a list."
+    },
+    {
+      "hook": "default_title",
+      "keep": 1,
+      "reason": "documented as WP_Post $post, but the Posts and Pages lists build their Quick Edit row from get_default_post_to_edit() without saving a post, whose ID is 0 (wp-admin/includes/class-wp-posts-list-table.php line 1622), so the callback would be skipped on every view of a list."
+    },
+    {
       "hook": "disable_captions",
       "keep": 0,
       "reason": "documented as bool $bool, but all eight callers pass the empty string '', such as wp-admin/includes/media.php line 216."
@@ -121,6 +136,11 @@
       "hook": "script_loader_src",
       "keep": 0,
       "reason": "documented as string $src, but WP_Scripts passes false for a script handle without a source (wp-includes/class-wp-scripts.php line 378; recorded by scripts/wordpress-hooks/type-recorder.php)."
+    },
+    {
+      "hook": "site_editor_no_javascript_message",
+      "keep": 1,
+      "reason": "documented as WP_Post $post, but wp-admin/site-editor.php line 333 passes a $post that it never sets."
     },
     {
       "hook": "submenu_file",

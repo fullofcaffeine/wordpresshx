@@ -12,7 +12,13 @@ declare(strict_types=1);
 //       registered a typed Haxe callback on each through CoreHooks. Every
 //       _doing_it_wrong() report is recorded: the generated adapter reports a
 //       call whose arguments do not have the contract's types, so an empty
-//       list means core passed what the contracts say.
+//       list means core passed what the contracts say. Then an administrator
+//       writes a post of the plugin's post type, whose title and content hold
+//       a script, publishes it and puts it in the trash. The plugin's callback
+//       takes the WP_Post of transition_post_status and says through its own
+//       action what it got, and its admin page shows the texts. Another plugin
+//       fires form-plugin/entry.saved with a WP_Post, and with an object that
+//       is none, which is the only report.
 //   core-hooks-wordpress.php <bridge-class> debug
 //       With WP_DEBUG on, _doing_it_wrong() translates its message (gettext)
 //       and calls wp_trigger_error() (wp_trigger_error_run), both hooks with
@@ -75,6 +81,11 @@ $registration_of = static function (string $hook, string $method) use ($bridge):
     );
 };
 
+$changes = array();
+add_action('typed_core_changed', static function (string $line) use (&$changes): void {
+    $changes[] = $line;
+}, 10, 1);
+
 $insert = static function (string $title): int {
     $id = wp_insert_post(
         array(
@@ -99,8 +110,38 @@ ob_start();
 the_content();
 $content = (string) ob_get_clean();
 $excerpt = wp_trim_excerpt('', $GLOBALS['post']);
-$title = get_the_title($first);
+$first_title = get_the_title($first);
 $second = $insert('Second post');
+$first_open = comments_open($first);
+$second_open = comments_open($second);
+
+// An administrator may write any HTML; for the visitor above, wp_insert_post() removes scripts.
+wp_set_current_user(1);
+$task = wp_insert_post(
+    wp_slash(
+        array(
+            'post_type' => 'typed_core_task',
+            'post_title' => 'Fix <script>alert(1)</script> & "go"',
+            'post_content' => '<script>alert(2)</script>',
+            'post_status' => 'draft',
+        )
+    )
+);
+update_post_meta($task, '_typed_core_due', 'Friday');
+wp_publish_post($task);
+// What WordPress calls for the admin page, whose title wp-admin/admin.php sets.
+require_once ABSPATH . 'wp-admin/includes/plugin.php';
+$GLOBALS['title'] = 'Last post';
+ob_start();
+call_user_func(array($bridge, 'admin_page_typed_core_last_post'));
+$page = (string) ob_get_clean();
+// A post that differs from the stored one, as code may pass before it saves it.
+$passed = clone get_post($task);
+$passed->post_title = 'Only passed';
+do_action('transition_post_status', 'publish', 'draft', $passed);
+wp_trash_post($task);
+do_action('form-plugin/entry.saved', 'contact', get_post($first));
+do_action('form-plugin/entry.saved', 'contact', (object) array('ID' => $first, 'post_type' => 'post'));
 
 echo wp_json_encode(
     array(
@@ -114,14 +155,19 @@ echo wp_json_encode(
             'wp_trigger_error_run' => $registration_of('wp_trigger_error_run', 'countError'),
             'add_term_relationship' => $registration_of('add_term_relationship', 'rememberTerm'),
             'added_term_relationship' => $registration_of('added_term_relationship', 'rememberAddedTerm'),
+            'transition_post_status' => $registration_of('transition_post_status', 'onStatus'),
+            'form-plugin/entry.saved' => $registration_of('form-plugin/entry.saved', 'onForm'),
         ),
         'first' => $first,
         'second' => $second,
+        'task' => $task,
         'content' => $content,
         'excerpt' => $excerpt,
-        'title' => $title,
-        'firstOpen' => comments_open($first),
-        'secondOpen' => comments_open($second),
+        'title' => $first_title,
+        'firstOpen' => $first_open,
+        'secondOpen' => $second_open,
+        'changes' => $changes,
+        'page' => $page,
         'reports' => $reports,
     ),
     JSON_UNESCAPED_SLASHES

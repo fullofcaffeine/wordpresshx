@@ -181,7 +181,7 @@ import wordpresshx.api.PostOf;
 
 A route is at `/wp-json/{{SLUG}}/v1/...`. Its handler takes the path values by name, then `query`, then `body`, then settings. WordPress and the generated PHP refuse a wrong type with 400 before your code runs. An answer is a record or an `Array`; a null record answers 404. For a list that can answer 404, return a nullable record that holds the list. A handler cannot choose another status.
 
-`Hooks` and `CoreHooks` hold the hooks of WordPress, in camel case: `save_post` is `CoreHooks.savePost`. A callback takes the first arguments that it needs. Declare any other hook, of your own or of another plugin, as a typed field. Your own names start with the slug, and only those can be fired: an action with `fire`, a filter with `apply`, such as `label.apply("New")`. Compare the types of another plugin's hook with its PHP.
+`Hooks` and `CoreHooks` hold WordPress's hooks in camel case: `save_post` is `CoreHooks.savePost`. A callback takes the first arguments that it needs. A post is a `wordpresshx.api.HookPost`: `post.as(Task)` may be null and, during a save, hold old meta, unlike `PostTypes.afterSave(Task)`. Declare any other hook as a typed field. Your own names start with the slug, and only those can be fired: an action with `fire`, a filter with `apply`. Compare the types of another plugin's hook with its PHP.
 
 ```haxe
 // src/{{PATH}}/BoardHooks.hx

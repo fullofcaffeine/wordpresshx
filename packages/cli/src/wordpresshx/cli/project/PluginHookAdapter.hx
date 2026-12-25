@@ -13,6 +13,7 @@ import reflaxe.php.ir.PhpStmt;
 import reflaxe.php.ir.PhpType;
 import reflaxe.php.ir.PhpVisibility;
 import wordpress.hx.compiler.php.profile.WordPressRestArgument;
+import wordpresshx.plan.PhpTargetRules;
 import wordpresshx.plan.PluginPlan;
 import wordpresshx.plan.PluginPlanRules;
 
@@ -109,6 +110,10 @@ class PluginHookAdapter {
 		gets `(int) $value`, so an `Int` filter's value that arrives as `'5'`
 		leaves the adapter as the int 5.
 
+		A `WP_Post` argument must be a `WP_Post` whose ID, as an int, is from 1
+		to 2147483647, as a saved post's is. The callback gets a `HookPost`, the
+		copy of its values that `hookPostClass` of the private runtime makes.
+
 		The callback's settings parameters, after the hook's arguments, are not
 		hook arguments: the adapter passes each one the settings object that
 		`settingsObject` builds from the stored settings, and WordPress passes
@@ -132,8 +137,8 @@ class PluginHookAdapter {
 		callback then runs and fails the same way, where a report of the
 		missing argument would hide the original error.
 	**/
-	public static function method(plan:PluginPlan, callback:PluginHookCallback, privateClass:String,
-			settingsObject:PluginSettingsParameter->PhpExpr):PhpMethod {
+	public static function method(plan:PluginPlan, callback:PluginHookCallback, privateClass:String, settingsObject:PluginSettingsParameter->PhpExpr,
+			?hookPostClass:String):PhpMethod {
 		final missingIsFalse = lifecycleOnly(plan, callback);
 		final source = PluginPhpTarget.source(callback.location);
 		// What WordPress passes, in order: the callback's parameters, and on the
@@ -146,10 +151,15 @@ class PluginHookAdapter {
 		// callArguments lists the hook arguments first, in the order of
 		// callback.parameters, then the settings objects. An Int hook argument
 		// is passed as `(int) $name`, because hookIntCheck also accepts its
-		// decimal string; a WP_Post's variable holds its ID by then (postIds).
+		// decimal string; a WP_Post is passed as a copy of its values, or its
+		// variable holds its ID by then (postIds).
 		final call = PhpStaticCall("\\" + privateClass, callback.methodName, [
 			for (index => argument in callArguments(callback.parameters, callback.settings, settingsObject))
-				index < taken.length && taken[index].type == ContractInt ? PhpCastInt(argument) : argument
+				index >= taken.length ? argument : switch taken[index].type {
+					case ContractInt: PhpCastInt(argument);
+					case ContractPost: hookPost(hookPostClass, argument);
+					case _: argument;
+				}
 		]);
 		final typedCall:PhpStmt = switch callback.returnType {
 			case HookVoid: PhpExprStmt(call);
@@ -158,6 +168,7 @@ class PluginHookAdapter {
 			case HookBool: PhpReturn(PhpCastBool(call));
 			// reflaxe.php declares the markup method's native `string` return.
 			case HookMarkup: PhpReturn(call);
+			case HookWpPost: throw new wordpresshx.cli.CliFailure("WPHX5200", "a hook callback cannot return a WP_Post", 6, "private-php-emission");
 		};
 		final isFilter = callback.returnType != HookVoid;
 		final saves = onSave(plan, callback);
@@ -190,6 +201,11 @@ class PluginHookAdapter {
 				case ContractInt: hookIntCheck(matches, PhpVar(parameter.name));
 				case ContractString: typeCheck(matches, HookString, PhpVar(parameter.name));
 				case ContractBool: typeCheck(matches, HookBool, PhpVar(parameter.name));
+				case ContractPost:
+					// Cast, as PhpHookPosts reads it: PHPStan takes the ID for an int, as WordPress documents it, and refuses is_int().
+					final id = PhpCastInt(PhpObjectProperty(PhpVar(parameter.name), "ID"));
+					final post = isPost(parameter.name);
+					idRange(matches == null ? post : PhpBinop("&&", matches, post), id);
 				case ContractPostId: postIdCheck(matches, PhpVar(parameter.name));
 				case ContractPostOfType: matches == null ? isPost(parameter.name) : PhpBinop("&&", matches, isPost(parameter.name));
 				// WordPress passes it so that it can pass the arguments after it; no callback reads it.
@@ -268,16 +284,22 @@ class PluginHookAdapter {
 		that is not saved (ID 0) and an ID beyond Haxe's `Int`.
 	**/
 	public static function postIdCheck(chain:Null<PhpExpr>, id:PhpExpr):PhpExpr {
-		final checks = [
-			PhpFunctionCall("\\is_int", [id]),
-			PhpBinop(">=", id, PhpInt(1)),
-			PhpBinop("<=", id, PhpInt(WordPressRestArgument.INT32_MAXIMUM))
-		];
-		var result = chain;
-		for (check in checks) {
-			result = result == null ? check : PhpBinop("&&", result, check);
+		final isInt = PhpFunctionCall("\\is_int", [id]);
+		return idRange(chain == null ? isInt : PhpBinop("&&", chain, isInt), id);
+	}
+
+	/** `chain`, and `id` from 1 to 2147483647. */
+	static function idRange(chain:PhpExpr, id:PhpExpr):PhpExpr {
+		final positive = PhpBinop("&&", chain, PhpBinop(">=", id, PhpInt(1)));
+		return PhpBinop("&&", positive, PhpBinop("<=", id, PhpInt(WordPressRestArgument.INT32_MAXIMUM)));
+	}
+
+	/** The `HookPost` of the `WP_Post` in `post`. */
+	static function hookPost(hookPostClass:Null<String>, post:PhpExpr):PhpExpr {
+		if (hookPostClass == null) {
+			throw new wordpresshx.cli.CliFailure("WPHX5200", "a hook callback takes a WP_Post without a private runtime", 6, "private-php-emission");
 		}
-		return result;
+		return PhpStaticCall("\\" + hookPostClass, PhpTargetRules.HOOK_POSTS_FUNCTION, [post]);
 	}
 
 	/** An argument's type as the adapter's report names it: `mixed` for one that no callback takes. */
@@ -286,7 +308,7 @@ class PluginHookAdapter {
 			case ContractString: "string";
 			case ContractInt: "int";
 			case ContractBool: "bool";
-			case ContractPostId | ContractPostOfType: "WP_Post";
+			case ContractPost | ContractPostId | ContractPostOfType: "WP_Post";
 			case ContractSkipped: "mixed";
 		};
 	}
@@ -352,6 +374,7 @@ class PluginHookAdapter {
 				];
 			case HookBool: [PhpFunctionCall("\\is_bool", [value])];
 			case HookVoid: throw new wordpresshx.cli.CliFailure("WPHX5200", "hook callback parameters cannot be Void", 6, "private-php-emission");
+			case HookWpPost: throw new wordpresshx.cli.CliFailure("WPHX5200", "only a hook passes a WP_Post", 6, "private-php-emission");
 			case HookMarkup: throw new wordpresshx.cli.CliFailure("WPHX5200", "hook callback parameters cannot be ServerMarkup", 6, "private-php-emission");
 		};
 		var result = chain;
@@ -406,6 +429,7 @@ class PluginHookAdapter {
 			case HookInt: PhpIntType;
 			case HookBool: PhpBoolType;
 			case HookVoid: PhpVoidType;
+			case HookWpPost: PhpNullableType(PhpObjectType);
 			case HookMarkup: PhpStringType;
 		};
 	}
