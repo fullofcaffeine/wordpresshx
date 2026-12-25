@@ -745,3 +745,195 @@ declare(strict_types=1);
 
 \add_action( 'init', array( \Acme\Probe\PrivateBridge::class, 'register_taxonomies' ), 10, 0 );
 // signatures: register_taxonomies():void, activate_post_types():void, deactivate_post_types():void
+
+// A plugin with a post type that is hidden from visitors
+
+<?php
+
+declare(strict_types=1);
+
+namespace Acme\Probe;
+
+class PrivateBridge {
+	private static bool $reporting = false;
+
+	public static function register_taxonomies(): void {
+		\register_taxonomy( 'probe_reason', array(
+			'probe_message',
+		), array(
+			'labels'            => array(
+				'name'                  => \__( 'Reasons', 'probe-plugin' ),
+				'singular_name'         => \__( 'Reason', 'probe-plugin' ),
+				'search_items'          => \__( 'Search Reasons', 'probe-plugin' ),
+				'all_items'             => \__( 'All Reasons', 'probe-plugin' ),
+				'parent_item'           => \__( 'Parent Reason', 'probe-plugin' ),
+				'parent_item_colon'     => \__( 'Parent Reason:', 'probe-plugin' ),
+				'edit_item'             => \__( 'Edit Reason', 'probe-plugin' ),
+				'view_item'             => \__( 'View Reason', 'probe-plugin' ),
+				'update_item'           => \__( 'Update Reason', 'probe-plugin' ),
+				'add_new_item'          => \__( 'Add Reason', 'probe-plugin' ),
+				'new_item_name'         => \__( 'New Reason Name', 'probe-plugin' ),
+				'not_found'             => \__( 'No reasons found.', 'probe-plugin' ),
+				'no_terms'              => \__( 'No reasons', 'probe-plugin' ),
+				'filter_by_item'        => \__( 'Filter by reason', 'probe-plugin' ),
+				'items_list_navigation' => \__( 'Reasons list navigation', 'probe-plugin' ),
+				'items_list'            => \__( 'Reasons list', 'probe-plugin' ),
+				'back_to_items'         => \__( '&larr; Go to Reasons', 'probe-plugin' ),
+				'item_link'             => \__( 'Reason Link', 'probe-plugin' ),
+			),
+			'public'            => false,
+			'hierarchical'      => true,
+			'show_ui'           => true,
+			'show_in_rest'      => false,
+			'show_admin_column' => true,
+			'rewrite'           => false,
+		) );
+		\register_taxonomy( 'probe_topic', array(
+			'probe_message',
+			'post',
+		), array(
+			'labels'            => array(
+				'name'                  => \__( 'Topics', 'probe-plugin' ),
+				'singular_name'         => \__( 'Topic', 'probe-plugin' ),
+				'search_items'          => \__( 'Search Topics', 'probe-plugin' ),
+				'all_items'             => \__( 'All Topics', 'probe-plugin' ),
+				'parent_item'           => \__( 'Parent Topic', 'probe-plugin' ),
+				'parent_item_colon'     => \__( 'Parent Topic:', 'probe-plugin' ),
+				'edit_item'             => \__( 'Edit Topic', 'probe-plugin' ),
+				'view_item'             => \__( 'View Topic', 'probe-plugin' ),
+				'update_item'           => \__( 'Update Topic', 'probe-plugin' ),
+				'add_new_item'          => \__( 'Add Topic', 'probe-plugin' ),
+				'new_item_name'         => \__( 'New Topic Name', 'probe-plugin' ),
+				'not_found'             => \__( 'No topics found.', 'probe-plugin' ),
+				'no_terms'              => \__( 'No topics', 'probe-plugin' ),
+				'filter_by_item'        => \__( 'Filter by topic', 'probe-plugin' ),
+				'items_list_navigation' => \__( 'Topics list navigation', 'probe-plugin' ),
+				'items_list'            => \__( 'Topics list', 'probe-plugin' ),
+				'back_to_items'         => \__( '&larr; Go to Topics', 'probe-plugin' ),
+				'item_link'             => \__( 'Topic Link', 'probe-plugin' ),
+			),
+			'public'            => true,
+			'hierarchical'      => true,
+			'show_in_rest'      => true,
+			'show_admin_column' => true,
+			'rewrite'           => array(
+				'slug' => 'topic',
+			),
+		) );
+	}
+
+	public static function register_post_types(): void {
+		\register_post_type( 'probe_message', array(
+			'labels'       => array(
+				'name'                     => \__( 'Messages', 'probe-plugin' ),
+				'singular_name'            => \__( 'Message', 'probe-plugin' ),
+				'add_new_item'             => \__( 'Add Message', 'probe-plugin' ),
+				'edit_item'                => \__( 'Edit Message', 'probe-plugin' ),
+				'new_item'                 => \__( 'New Message', 'probe-plugin' ),
+				'view_item'                => \__( 'View Message', 'probe-plugin' ),
+				'view_items'               => \__( 'View Messages', 'probe-plugin' ),
+				'search_items'             => \__( 'Search Messages', 'probe-plugin' ),
+				'not_found'                => \__( 'No messages found.', 'probe-plugin' ),
+				'not_found_in_trash'       => \__( 'No messages found in Trash.', 'probe-plugin' ),
+				'all_items'                => \__( 'All Messages', 'probe-plugin' ),
+				'archives'                 => \__( 'Message Archives', 'probe-plugin' ),
+				'attributes'               => \__( 'Message Attributes', 'probe-plugin' ),
+				'insert_into_item'         => \__( 'Insert into message', 'probe-plugin' ),
+				'uploaded_to_this_item'    => \__( 'Uploaded to this message', 'probe-plugin' ),
+				'filter_items_list'        => \__( 'Filter messages list', 'probe-plugin' ),
+				'items_list_navigation'    => \__( 'Messages list navigation', 'probe-plugin' ),
+				'items_list'               => \__( 'Messages list', 'probe-plugin' ),
+				'item_published'           => \__( 'Message published.', 'probe-plugin' ),
+				'item_published_privately' => \__( 'Message published privately.', 'probe-plugin' ),
+				'item_reverted_to_draft'   => \__( 'Message reverted to draft.', 'probe-plugin' ),
+				'item_trashed'             => \__( 'Message trashed.', 'probe-plugin' ),
+				'item_scheduled'           => \__( 'Message scheduled.', 'probe-plugin' ),
+				'item_updated'             => \__( 'Message updated.', 'probe-plugin' ),
+				'item_link'                => \__( 'Message Link', 'probe-plugin' ),
+			),
+			'public'       => false,
+			'hierarchical' => false,
+			'show_ui'      => true,
+			'show_in_rest' => false,
+			'menu_icon'    => 'dashicons-email',
+			'capabilities' => array(
+				'edit_posts'             => 'edit_others_posts',
+				'edit_published_posts'   => 'edit_others_posts',
+				'delete_posts'           => 'delete_others_posts',
+				'delete_published_posts' => 'delete_others_posts',
+			),
+			'map_meta_cap' => true,
+			'supports'     => array(
+				'title',
+				'editor',
+				'custom-fields',
+			),
+			'has_archive'  => false,
+			'rewrite'      => false,
+		) );
+		\register_post_meta( 'probe_message', '_probe_plugin_sender', array(
+			'type'              => 'string',
+			'label'             => \__( 'Sender', 'probe-plugin' ),
+			'single'            => true,
+			'default'           => '',
+			'show_in_rest'      => false,
+			'sanitize_callback' => array( self::class, 'meta_sanitize_probe_message_sender' ),
+			'auth_callback'     => array( self::class, 'meta_auth_probe_message_sender' ),
+		) );
+	}
+
+	public static function activate_post_types(): void {
+		self::register_taxonomies();
+		self::register_post_types();
+		\flush_rewrite_rules();
+	}
+
+	public static function deactivate_post_types(): void {
+		\unregister_post_type( 'probe_message' );
+		\unregister_taxonomy( 'probe_reason' );
+		\unregister_taxonomy( 'probe_topic' );
+		\flush_rewrite_rules();
+	}
+
+	/**
+	 * Stores text given to the post meta _probe_plugin_sender; otherwise stores its default.
+	 *
+	 * @param mixed $value Value to store for the post meta.
+	 */
+	public static function meta_sanitize_probe_message_sender($value = null): string {
+		if ( \is_string( $value ) ) {
+			return $value;
+		}
+		if ( self::$reporting ) {
+			return '';
+		}
+		self::$reporting = true;
+		try {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::meta_sanitize_probe_message_sender', 'Probe Plugin (probe-plugin): the post meta _probe_plugin_sender of the post type probe_message was given a value that is not text; its default was stored.', '1.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
+		self::$reporting = false;
+		return '';
+	}
+
+	/**
+	 * Allows a user to add, change or delete the post meta _probe_plugin_sender of a probe_message only when the user may edit the post and has the capability manage_options.
+	 *
+	 * @param mixed $allowed Whether WordPress allows it so far; not read.
+	 * @param mixed $meta_key The meta key; not read.
+	 * @param mixed $object_id The post ID.
+	 * @param mixed $user_id The user ID.
+	 */
+	public static function meta_auth_probe_message_sender($allowed = false, $meta_key = '', $object_id = 0, $user_id = 0): bool {
+		return ( ( \is_int( $user_id ) || ( \is_string( $user_id ) && (string) (int) $user_id === $user_id ) ) && (int) $user_id > 0 ) && ( ( \is_int( $object_id ) || ( \is_string( $object_id ) && (string) (int) $object_id === $object_id ) ) && (int) $object_id > 0 ) && \user_can( (int) $user_id, 'edit_post', (int) $object_id ) && \user_can( (int) $user_id, 'manage_options' );
+	}
+}
+<?php
+
+declare(strict_types=1);
+
+\add_action( 'init', array( \Acme\Probe\PrivateBridge::class, 'register_taxonomies' ), 10, 0 );
+\add_action( 'init', array( \Acme\Probe\PrivateBridge::class, 'register_post_types' ), 10, 0 );
+// signatures: register_taxonomies():void, register_post_types():void, activate_post_types():void, deactivate_post_types():void, meta_sanitize_probe_message_sender(string):string, meta_auth_probe_message_sender(bool,string,int,int):bool

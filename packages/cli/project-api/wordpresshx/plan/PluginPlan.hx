@@ -503,7 +503,7 @@ enum PluginSettingKind {
 /**
 	One custom post type, registered with `register_post_type` on `init`,
 	public and shown in the REST API and the block editor, with the
-	`post` capabilities. Its post meta are the fields of its post type
+	`post` capabilities, unless it is hidden from visitors. Its post meta are the fields of its post type
 	class, each registered with `register_post_meta` for this type only.
 **/
 typedef PluginPostType = {
@@ -542,6 +542,13 @@ typedef PluginPostType = {
 
 	/** Whether the type has an archive page at its slug. */
 	final hasArchive:Bool;
+
+	/**
+		Whether the type has no pages and is not in the REST API, and only
+		users who may edit the posts of others manage its posts. Such a type
+		has no archive, and supports no comments and no trackbacks.
+	**/
+	final hiddenFromVisitors:Bool;
 
 	/** The Dashicons icon of the admin menu entry without `dashicons-`, such as `list-view`; empty for WordPress's default icon. */
 	final menuIcon:String;

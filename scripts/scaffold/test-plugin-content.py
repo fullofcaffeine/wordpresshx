@@ -79,6 +79,9 @@ permalinks, activates it, and then:
 - on a third plugin (plugin-content-fields.py), writes the excerpt, author, date,
   parent, featured image, categories and tags of posts, and restores posts from
   the trash, with and without the right for each;
+- on a fourth plugin (plugin-content-hidden.py), asks for the posts of a type
+  that is hidden from visitors, on the site, through the REST API and in
+  wp-admin, as a visitor and as a user of each role;
 - deactivates the plugin and checks that the type, the taxonomies and their
   URLs are gone;
 - activates a copy of the plugin without its protections, on which every one
@@ -139,6 +142,7 @@ plugin_blocks = import_module("test-plugin-blocks")
 settings_lane = import_module("test-plugin-settings")
 content_reads = import_module("plugin-content-reads")
 content_fields = import_module("plugin-content-fields")
+content_hidden = import_module("plugin-content-hidden")
 
 ROOT = Path(__file__).resolve().parents[2]
 SLUG = "task-board"
@@ -886,6 +890,11 @@ EXPECTED_CAN = {
 # type is not the value's, and the values below. (text in the plan,
 # replacement, refusal)
 PLAN_TAMPERING = (
+    (
+        '"hasArchive":true',
+        '"hasArchive":true,"hiddenFromVisitors":true',
+        "plugin post type task.board.Task is hidden from visitors but has an archive, comments or trackbacks",
+    ),
     (
         '"custom-fields"',
         '"excerpt"',
@@ -1703,7 +1712,18 @@ def check_fields(site, users: dict[str, dict[str, object]], plugin: Path, scratc
     return content_fields.check(site, plugin, scratch, users, rest, lambda: site.php(PROBE, "content"), content_reads.without)
 
 
-def exercise(site, plugin: Path, reads_plugin: Path, fields_plugin: Path, scratch: Path) -> dict[str, object]:
+def check_hidden(site, users: dict[str, dict[str, object]], plugin: Path, scratch: Path) -> dict[str, object]:
+    """A post type that is hidden from visitors, on a fourth plugin (plugin-content-hidden.py)."""
+    site.copy(plugin, f"/var/www/html/wp-content/plugins/{content_hidden.SLUG}")
+    mu_plugin = scratch / "wordpresshx-content-hidden.php"
+    mu_plugin.write_text(content_hidden.MU_PLUGIN, encoding="utf-8")
+    site.copy(mu_plugin, "/var/www/html/wp-content/mu-plugins/wordpresshx-content-hidden.php")
+    activate(site, f"{content_hidden.SLUG}/{content_hidden.SLUG}.php", "Front\\Desk\\Bootstrap")
+    new_browser = lambda: settings_lane.Browser(site.port())  # noqa: E731
+    return content_hidden.check(site, plugin, scratch, users, rest, new_browser, settings_lane.ADMIN, content_reads.without)
+
+
+def exercise(site, plugin: Path, reads_plugin: Path, fields_plugin: Path, hidden_plugin: Path, scratch: Path) -> dict[str, object]:
     install = site.php("/opt/wordpresshx/install.php")
     require(install == {"freshInstall": True, "installed": True, "seed": "sdk-090"}, f"unexpected install: {install!r}")
     site.copy(plugin, f"/var/www/html/wp-content/plugins/{SLUG}")
@@ -2035,6 +2055,7 @@ def exercise(site, plugin: Path, reads_plugin: Path, fields_plugin: Path, scratc
     writes = check_writes(site, users, plugin, scratch)
     reads = check_reads(site, users, reads_plugin, scratch)
     fields = check_fields(site, users, fields_plugin, scratch)
+    hidden = check_hidden(site, users, hidden_plugin, scratch)
     failures = hostile_failures(site, users, scratch)
     require(failures == {}, "hostile post meta was not handled as expected:\n" + json.dumps(failures, indent=2))
 
@@ -2078,6 +2099,7 @@ def exercise(site, plugin: Path, reads_plugin: Path, fields_plugin: Path, scratc
         "writes": writes,
         "reads": reads,
         "fields": fields,
+        "hidden": hidden,
         "rejectedTamperedPlans": len(PLAN_TAMPERING),
         "deactivated": "types-taxonomies-and-urls-gone",
     }
@@ -2094,8 +2116,9 @@ def main() -> None:
         plugin = build_plugin(runtime_root, projects)
         reads_plugin = content_reads.build(runtime_root, projects)
         fields_plugin = content_reads.build(runtime_root, projects, content_fields.SLUG, content_fields.SOURCES)
+        hidden_plugin = content_reads.build(runtime_root, projects, content_hidden.SLUG, content_hidden.SOURCES)
         with settings_lane.WordPressSite(f"wordpresshx-content-{Path(raw).name[-8:].lower()}") as site:
-            result = exercise(site, plugin, reads_plugin, fields_plugin, Path(raw))
+            result = exercise(site, plugin, reads_plugin, fields_plugin, hidden_plugin, Path(raw))
     print(json.dumps(result, sort_keys=True))
 
 

@@ -2095,6 +2095,7 @@ own names; the error message fills it in.
 | <a id="wphx7620"></a>`WPHX7620` | A meta panel's `controls` is not an object literal that maps fields to `Hidden` or a control. | Write `controls` as an object literal, such as `{example}`. |
 | <a id="wphx7621"></a>`WPHX7621` | An `@:jsRequire` names a file by a relative path, or a file that is missing, is not TypeScript or is not in a source root. | Write the path of the `.ts` or `.tsx` file from the project root, such as `@:jsRequire("{path}", ...)`. |
 | <a id="wphx7622"></a>`WPHX7622` | An `@:jsRequire` names an npm package other than `react` or one of WordPress's own, `@wordpress/...`, or a webpack loader. | Write the component in a `.tsx` file of the project, and name that file in `@:jsRequire` by its path from the project root. |
+| <a id="wphx7623"></a>`WPHX7623` | A sidebar or a meta panel names a post type with `hiddenFromVisitors`, whose posts WordPress opens in the classic editor, which shows neither. | Remove this `{entry}` entry, or remove `hiddenFromVisitors` from the post type. |
 | <a id="wphx7701"></a>`WPHX7701` | Code outside the markup package uses a module of it, other than in a registration of `WordPress.plugin`. | Use `{module}` only in a `WordPress.plugin` registration, or move what this code needs out of `{markup}`. |
 | <a id="wphx7702"></a>`WPHX7702` | Code in the markup package uses `wordpresshx.api`, directly or through other project code, but markup only renders the values it is given. | Call `{api}` in a loader instead, and take what it returns as a parameter of the render function or intro. |
 | <a id="wphx7703"></a>`WPHX7703` | `SettingsPage.url`, `PostTypes.listUrl` or `PostTypes.newUrl` is called outside the markup package, the only code that writes the link it gives into HTML. | Move this `{call}` call into a function of `{markup}`. |
@@ -2132,6 +2133,9 @@ own names; the error message fills it in.
 | <a id="wphx7928"></a>`WPHX7928` | The `with` of a read lists a part twice. | Remove one `{part}`. |
 | <a id="wphx7929"></a>`WPHX7929` | `Posts.listAll` sets `perPage` or `page`, but it gives every post, not a page of them. | Remove `{option}`, or call `{list}` for one page. |
 | <a id="wphx7930"></a>`WPHX7930` | A list of `ids` sets `order` without `orderBy`, but such a list keeps the order of the IDs. | Remove `order`, or add what to sort by, such as `orderBy: Title`. |
+| <a id="wphx7931"></a>`WPHX7931` | A post type with `hiddenFromVisitors` sets an option that only a post type with pages has: `hasArchive`, or `Comments` or `Trackbacks` in `supports`. | Remove `{option}`, or remove `hiddenFromVisitors`. |
+| <a id="wphx7932"></a>`WPHX7932` | Code reads the `link` of a post whose type has `hiddenFromVisitors`, so that it has no page. | Remove `{link}`, or remove `hiddenFromVisitors` from the post type. |
+| <a id="wphx7933"></a>`WPHX7933` | `PostTypes.restSaved` names a post type with `hiddenFromVisitors`, which WordPress's REST API never saves. | Write `PostTypes.afterSave({class})`, which runs after every save. |
 | <a id="wphx7950"></a>`WPHX7950` | `Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its password. | Remove `{field}`, or write it with a WordPress function that you declare as a Haxe extern. |
 | <a id="wphx7951"></a>`WPHX7951` | A post type or taxonomy class's name has a character other than a letter, or two capitals in a row. | Rename `{class}`, such as to `{name}`. |
 | <a id="wphx7952"></a>`WPHX7952` | The post type name that a post type class gives has more than 20 characters, which WordPress refuses. | Add `name: "{name}"` to the post type, a name of at most 20 characters that starts with a prefix of your own. |
@@ -2142,7 +2146,7 @@ own names; the error message fills it in.
 | <a id="wphx7957"></a>`WPHX7957` | The URL slug of a post type or taxonomy, its class name in kebab case, is one that WordPress itself or another post type or taxonomy of the plugin uses. | Rename `{class}`, such as to `{name}`. |
 | <a id="wphx7958"></a>`WPHX7958` | A post type's `supports` is not an array literal of `PostTypeSupport` constants. | Write `supports` as an array literal, such as `{example}`. |
 | <a id="wphx7959"></a>`WPHX7959` | A post type's `supports` lists a feature twice. | Remove the second `{feature}`. |
-| <a id="wphx7960"></a>`WPHX7960` | A post type's or taxonomy's `hierarchical` or `hasArchive` is not the literal `true` or `false`. | Write `{option}: true` or `{option}: false`. |
+| <a id="wphx7960"></a>`WPHX7960` | A post type's or taxonomy's `hierarchical`, `hasArchive` or `hiddenFromVisitors` is not the literal `true` or `false`. | Write `{option}: true` or `{option}: false`. |
 | <a id="wphx7961"></a>`WPHX7961` | A post type's `menuIcon` is not the name of a Dashicons icon without `dashicons-`: lowercase words and digits joined by hyphens. | Set `menuIcon` to `"{icon}"`. |
 | <a id="wphx7962"></a>`WPHX7962` | A post meta field has metadata other than `@:label` and `@:key`. | Rename `{metadata}` to {choice}, or remove it. |
 | <a id="wphx7963"></a>`WPHX7963` | A post meta key is not an optional `_` and a lowercase letter followed by lowercase letters, digits and `_`, at most 255 characters in all. | Name the key of `{field}` with `@:key("{key}")`. |
@@ -6864,7 +6868,8 @@ API answers 500 to a reset of it with `null` until the value is written
 again.
 
 The options object is optional; its fields are `name`, `singular`,
-`plural`, `supports`, `hierarchical`, `hasArchive`, `menuIcon`, `sanitize`
+`plural`, `supports`, `hierarchical`, `hasArchive`, `hiddenFromVisitors`
+([below](#posts-that-visitors-cannot-see)), `menuIcon`, `sanitize`
 and `auth`. `supports` lists `PostTypeSupport` constants, which need no
 import there: `Title`, `Editor`, `Author`, `Thumbnail`, `Excerpt`,
 `Comments`, `Trackbacks`, `Revisions`, `PageAttributes`, `PostFormats` and
@@ -6992,7 +6997,8 @@ characters, not bytes. WordPress refuses invalid UTF-8 itself: a JSON request
 with it answers 400, and its database layer does not store it.
 
 **Reading.** Every meta value is in the type's REST API, so anyone who may
-read a post may read its meta: the meta of a published post is public.
+read a post may read its meta: the meta of a published post is public. That of a type
+with `hiddenFromVisitors` is not in the REST API.
 
 These are compile errors at the line that causes them: a post type class
 that is not a `@:structInit final class` with only `public final` fields, a
@@ -7005,8 +7011,8 @@ variables, the starts of its REST routes such as `media` for a name, and of
 its own URLs such as `page`, `feed` and `rss` for a URL slug), a class
 listed twice, two types with one name or one URL slug, a `supports` that is
 not an array of constants, names a feature that does not exist or lists one
-twice, a `hierarchical` or
-`hasArchive` that is not `true` or `false`, a `menuIcon` that is not
+twice, a `hierarchical`,
+`hasArchive` or `hiddenFromVisitors` that is not `true` or `false`, a `menuIcon` that is not
 lowercase words joined by hyphens or that starts with `dashicons-`, a meta
 key with other characters, one that WordPress uses itself (such as
 `_thumbnail_id` and `footnotes`), two fields with one key or with names that
@@ -7017,8 +7023,8 @@ a constant written in place, and a hook callback with the name of a generated
 method. The codes are `WPHX7951` to `WPHX7972` and the shared ones for
 classes, options and callbacks ([Codes](#codes-of-the-compile-time-checks)).
 
-Limits: one type per class, public and in the REST API, with the
-capabilities of posts; meta of the plugin's own types only (none on `post`
+Limits: one type per class, public, in the REST API and with the
+capabilities of posts, or [hidden from visitors](#posts-that-visitors-cannot-see); meta of the plugin's own types only (none on `post`
 or `page`), single values of `String`, `Int`, `Bool` or an enum abstract over
 `String` only, all in the REST API; no rewrite slug of your own;
 a meta panel in the block editor only, with one control per field, chosen by
@@ -7040,7 +7046,7 @@ checks a closed set in WordPress 7.0: core's REST API refuses an unknown word,
 the plugin's own code reads one that is left in the database as the default,
 lists it under the default and writes over it, and the panel shows the list.
 `scripts/scaffold/test-plugin-content.py` builds a plugin with `wphx build`,
-refuses thirteen rewritten plans about its post type, installs it in WordPress 7.0 with pretty
+refuses fourteen rewritten plans about its post type, installs it in WordPress 7.0 with pretty
 permalinks and checks over HTTP: the registered type and meta, the stored
 rewrite rules, the REST schema, a contributor creating a task with meta
 through the REST API (the Haxe method trims the date), refusals for a
@@ -7058,6 +7064,72 @@ characters, as a contributor through the REST API and with
 `update_post_meta`, and checks what is stored and what the settings page then
 shows an administrator; a copy of the plugin without its protections fails
 each of these checks.
+
+### Posts that visitors cannot see
+
+`PostTypes.of` gives every post a page. That is wrong for the messages, bookings or
+orders that visitors send. `hiddenFromVisitors: true` makes a type without pages:
+
+```haxe
+WordPress.plugin({
+    postTypes: [PostTypes.of(Message, {hiddenFromVisitors: true, menuIcon: "email"})]
+})
+```
+
+No post of the type has a page, and the type has no archive. WordPress leaves its posts out of the site's search,
+feeds, sitemaps and REST API. Editors and administrators still manage them in
+wp-admin, and your own code reads and writes them with `Posts`.
+
+| Who | In wp-admin | What `Posts.find` and `Posts.list` give |
+| --- | --- | --- |
+| visitor | nothing | published posts |
+| subscriber, contributor, author | nothing, also not a post that they are the author of | published posts, and their own of any status |
+| editor, administrator | the menu entry, the list, the edit screens | every post |
+
+**Store what a visitor sends as `Pending`, not as `Publish`.** The option hides the posts from
+WordPress's own pages, not from your code: a block, a route or a loader that lists published posts shows them
+to every visitor, as for any other type.
+
+```haxe
+Posts.createWithoutPermissionCheck(Message, {title: body.subject, content: body.text, status: Pending})
+```
+
+A visitor's request needs `createWithoutPermissionCheck`, because `Posts.create` asks for the
+right to edit the posts of others, as wp-admin does for this type.
+
+What the generated registration says, and why:
+
+- `'public' => false` and `'show_ui' => true`: no pages, but screens in wp-admin. The type is then not
+  viewable (`is_post_type_viewable`), so [`Posts.renderedContent`](#the-content-of-a-post-storedcontent-and-renderedcontent) takes a script
+  out of the content when it prints it, also one that an administrator's request stored.
+- `'rewrite' => false`: with a URL slug, WordPress would answer `/message/hello/` with the home page, not with 404.
+- `'show_in_rest' => false`: WordPress's REST API gives a published post to everybody, also one of a
+  type that is not public. The block editor needs that API, so WordPress opens these posts in
+  the classic editor. That editor shows no panel or sidebar of the plugin, so it has no typed control for a meta value:
+  show them on an [admin page](#admin-pages) of your own.
+- `'capabilities'`: opening the list or an entry, and writing or deleting one, needs `edit_others_posts` or `delete_others_posts`, which
+  editors and administrators have. With the capabilities of posts, every contributor could open the
+  list and read the titles of all messages.
+
+A taxonomy whose post types are all hidden is hidden too. One that is also on another
+post type stays public, and shows the names of all its terms and how many posts have each.
+
+These contradict the option, and are compile errors: `hasArchive: true`, and `Comments` or `Trackbacks`
+in `supports`, because WordPress's feed of comments and its Latest Comments block show
+comments on published posts of every type ([`WPHX7931`](#wphx7931)); reading the `link` of such a post
+([`WPHX7932`](#wphx7932)); `PostTypes.restSaved` ([`WPHX7933`](#wphx7933)); and
+`Editor.metaPanel` or a sidebar for the type ([`WPHX7623`](#wphx7623)). The check of `link` finds a post that
+your code holds as `PostOf<Message>`, not one that it copied to a record type of its own.
+
+Files in the media library are not hidden: an image that a visitor sent has a public URL. Another plugin can
+still show the posts or change the registration. After you add the option to
+an active plugin, deactivate and activate it, or save Settings > Permalinks, so that the old URLs go.
+
+`scripts/scaffold/plugin-content-hidden.py`, a part of `test-plugin-content.py`, asks WordPress 7.0 as a
+visitor, a subscriber, a contributor, an author, an editor and an administrator for 20 addresses of the site,
+the REST API, the plugin's own route and five screens of wp-admin. It also stores a `<script>` with an administrator's request
+and checks that a block does not print it. Copies of the plugin without `public`, `show_in_rest` or the
+capabilities fail these checks.
 
 ### A meta field with a fixed set of values
 
@@ -7213,6 +7285,9 @@ The generated plugin:
   again when it is deactivated, as for the post types. An update does not
   flush: after you add a taxonomy to an active plugin, deactivate and
   activate it, or save Settings > Permalinks.
+
+A taxonomy only of post types with `hiddenFromVisitors` is
+[hidden too](#posts-that-visitors-cannot-see).
 
 These are compile errors at the line that causes them: a taxonomy class that
 is not a `@:structInit final class`, one with fields (which would be term
@@ -8692,13 +8767,14 @@ public static function render(block:RecipesBlock, recipes:Array<Shown>):ServerMa
   | What | Why |
   | --- | --- |
   | a text that is not, byte for byte, what `Posts.renderedContent` gave in this request (in a PHP worker that keeps its state between requests: in this process): joined, cast, or taken from an option, a cache or another plugin | the type does not say where a text comes from, so the generated PHP checks it |
-  | the content of a post type without pages of its own (`is_post_type_viewable`), as another plugin can declare one | there is no page of the site that shows it already |
+  | the content of a post type without pages of its own (`is_post_type_viewable`): one with `hiddenFromVisitors`, or one that another plugin declares | there is no page of the site that shows it already |
   | content on an admin page, and in the answer to a request of the REST API, such as the editor's preview of a block, and `content.rendered` of a page that holds the block | a script there would run beside the tools of an administrator |
   | the answers of `admin-ajax.php` and `admin-post.php`, also to a visitor | WordPress calls them admin pages |
 
   So the editor shows a block without the video, and the page shows it with the video. So does
   a feed. To show the video in more places, print a link to the post (`post.link`). A post type that
-  you declare with `PostTypes.of` always has pages, so its content is not filtered here. There is no
+  you declare with `PostTypes.of` has pages, so its content is not filtered here, unless it has
+  [`hiddenFromVisitors`](#posts-that-visitors-cannot-see). There is no
   supported way to print HTML of your own without a check.
 - **Some of it can still differ from the post's own page**: a plugin that adds something only to the
   main post of a page, such as a list of related posts, adds nothing here. A block
@@ -9028,7 +9104,8 @@ choose the status, the author, the date, the terms, the slug, the parent, the fe
 post is changed, nor a meta field that your code trusts, such as `imported`:
 your code decides those. The filter follows the user of the request, not the author of the text: when an
 administrator's click stores a visitor's message, WordPress keeps its scripts, so store
-the message in the visitor's own request, and only change its status later.
+the message in the visitor's own request, and only change its status later. Declare the
+post type with [`hiddenFromVisitors`](#posts-that-visitors-cannot-see), so that no message has a page.
 
 `Posts.find` and `Posts.list` give code without a user only published posts. To find
 the drafts that an earlier run created, use

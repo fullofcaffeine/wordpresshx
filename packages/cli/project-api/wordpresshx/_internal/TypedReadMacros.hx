@@ -5,6 +5,7 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.ExprTools;
 import haxe.macro.Type;
+import haxe.macro.TypedExprTools;
 import sys.io.File;
 import wordpresshx.WordPress;
 import wordpresshx._internal.ClosedSet;
@@ -94,6 +95,9 @@ final class TypedReadMacros {
 
 	/** The checks of reads typed before `WordPress.plugin` in this compile, run after typing. */
 	static var deferred:Array<ContentView->Void> = [];
+
+	/** The post type classes with `hiddenFromVisitors`, whose posts have no `link` to read. */
+	static final hiddenPostTypes:Array<String> = [];
 
 	static var checksRegistered = false;
 
@@ -1069,6 +1073,58 @@ final class TypedReadMacros {
 				check(known);
 			}
 		});
+	}
+
+	/**
+		Refuse, after typing, each read of the `link` of a post of
+		`className`, a post type with `hiddenFromVisitors`: WordPress gives a
+		URL that opens no page. A post that code holds under another type,
+		such as a record with a `link` of its own, is not found.
+	**/
+	public static function refuseLinks(className:String):Void {
+		hiddenPostTypes.push(className);
+		if (hiddenPostTypes.length > 1) {
+			return;
+		}
+		Context.onAfterTyping(types -> {
+			for (type in types) {
+				switch type {
+					case TClassDecl(_.get() => owner) if (!owner.isExtern && owner.pack[0] != "wordpresshx"):
+						final fields = owner.fields.get().concat(owner.statics.get());
+						if (owner.constructor != null) {
+							fields.push(owner.constructor.get());
+						}
+						for (field in fields) {
+							final body = field.expr();
+							if (body != null) {
+								refuseLinksIn(body);
+							}
+						}
+					case _:
+				}
+			}
+		});
+	}
+
+	static function refuseLinksIn(expression:TypedExpr):Void {
+		switch expression.expr {
+			// `with` copies each field of the post that it read into a new record, under this name.
+			case TField({expr: TLocal({name: "wphxReadPost"})}, _):
+			case TField(post, FAnon(_.get() => {name: "link"})):
+				switch TypedWriteMacros.recordOf(post.t) {
+					case OwnPost(_.get() => owner):
+						final className = owner.pack.concat([owner.name]).join(".");
+						if (hiddenPostTypes.indexOf(className) >= 0) {
+							PluginErrors.HiddenPostLink.fail("`link` is read from a post of `"
+								+ className
+								+ "`, which is `hiddenFromVisitors`, so the post has no page and its URL opens nothing for a visitor",
+								"link", expression.pos);
+						}
+					case _:
+				}
+			case _:
+		}
+		TypedExprTools.iter(expression, refuseLinksIn);
 	}
 
 	/**

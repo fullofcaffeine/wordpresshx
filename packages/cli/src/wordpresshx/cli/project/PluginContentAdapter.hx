@@ -31,7 +31,12 @@ import wordpresshx.plan.PluginPlanRules;
 	type: public, in the REST API (so in the block editor), with the
 	type's labels, translated with the plugin's slug as the text domain as
 	core translates its own, its URL slug as the rewrite slug, and its
-	editor features. Then `register_post_meta` for each of its meta values:
+	editor features. A type that is hidden from visitors is not public: no
+	pages, no rewrite rules and not in the REST API, whose posts
+	controller would give a published post to everybody. WordPress shows
+	it in wp-admin only to a user who may edit the posts of others: with
+	the capabilities of posts, every contributor could read its list. A
+	taxonomy that only such types have is not public either. Then `register_post_meta` for each of its meta values:
 	single, with its type, label and default, in the type's REST API with
 	the schema of its type (an `Int` also with Haxe's range, a closed set
 	also with its words as the `enum`), and with a
@@ -114,9 +119,9 @@ class PluginContentAdapter {
 		return result;
 	}
 
-	/** The meta values of `postType` that need a capability besides `edit_post`. */
+	/** The meta values of `postType` that need a capability besides `edit_post` and that a REST request may send. */
 	static function gatedMeta(postType:PluginPostType):Array<PluginPostMeta> {
-		return [for (meta in postType.meta) if (meta.capability != null) meta];
+		return postType.hiddenFromVisitors ? [] : [for (meta in postType.meta) if (meta.capability != null) meta];
 	}
 
 	/** The generated methods' logical signatures, in declaration order, for the private runtime manifest. */
@@ -180,7 +185,7 @@ class PluginContentAdapter {
 						entry("label", translated(plan, meta.label)),
 						entry("single", PhpBool(true)),
 						entry("default", defaultValue(meta.kind)),
-						entry("show_in_rest", restExposure(meta.kind)),
+						entry("show_in_rest", postType.hiddenFromVisitors ? PhpBool(false) : restExposure(meta.kind)),
 						entry("sanitize_callback", selfCallable(sanitizeMethod)),
 						entry("auth_callback", selfCallable(authMethod))
 					])
@@ -216,33 +221,64 @@ class PluginContentAdapter {
 
 	/** The arguments of one `register_taxonomy`, in the order of its documentation. */
 	static function taxonomyArguments(plan:PluginPlan, taxonomy:PluginTaxonomy):PhpExpr {
+		final hidden = Lambda.foreach(taxonomy.postTypes, name -> Lambda.exists(plan.postTypes, type -> type.name == name && type.hiddenFromVisitors));
 		return PhpLongArray([
-			entry("labels",
-				PhpLongArray([
-					for (label in PluginPlanRules.taxonomyLabels(taxonomy.singular, taxonomy.plural, taxonomy.hierarchical))
-						entry(label.key, translated(plan, label.text))
-				])),
-			entry("public", PhpBool(true)),
-			entry("hierarchical", PhpBool(taxonomy.hierarchical)),
-			entry("show_in_rest", PhpBool(true)),
+			entry("labels", PhpLongArray([
+				for (label in PluginPlanRules.taxonomyLabels(taxonomy.singular, taxonomy.plural, taxonomy.hierarchical))
+					entry(label.key, translated(plan, label.text))
+			])),
+			entry("public", PhpBool(!hidden)),
+			entry("hierarchical", PhpBool(taxonomy.hierarchical))
+		].concat(hidden ? [entry("show_ui", PhpBool(true))] : []).concat([
+			entry("show_in_rest", PhpBool(!hidden)),
 			entry("show_admin_column", PhpBool(true)),
-			entry("rewrite", PhpLongArray([entry("slug", PhpString(taxonomy.slug))]))
-		]);
+			entry("rewrite", rewrite(hidden, taxonomy.slug))
+			]));
 	}
+
+	/** The URL slug, or false for a type without pages: its rules would answer such a URL with the home page. */
+	static function rewrite(hidden:Bool, slug:String):PhpExpr {
+		return hidden ? PhpBool(false) : PhpLongArray([entry("slug", PhpString(slug))]);
+	}
+
+	/**
+		The capabilities of a type that is hidden from visitors. WordPress
+		asks these of the author of a post, and the first also of a user who
+		opens the list or writes a new post; here each one is the capability
+		to edit or delete the posts of others.
+	**/
+	static final HIDDEN_CAPABILITIES = [
+		{own: "edit_posts", needed: "edit_others_posts"},
+		{own: "edit_published_posts", needed: "edit_others_posts"},
+		{own: "delete_posts", needed: "delete_others_posts"},
+		{own: "delete_published_posts", needed: "delete_others_posts"}
+	];
 
 	/** The arguments of one `register_post_type`, in the order of its documentation. */
 	static function postTypeArguments(plan:PluginPlan, postType:PluginPostType):PhpExpr {
+		final hidden = postType.hiddenFromVisitors;
 		final entries = [
 			entry("labels", PhpLongArray([
 				for (label in PluginPlanRules.postTypeLabels(postType.singular, postType.plural, postType.hierarchical))
 					entry(label.key, translated(plan, label.text))
 			])),
-			entry("public", PhpBool(true)),
-			entry("hierarchical", PhpBool(postType.hierarchical)),
-			entry("show_in_rest", PhpBool(true))
+			entry("public", PhpBool(!hidden)),
+			entry("hierarchical", PhpBool(postType.hierarchical))
 		];
+		if (hidden) {
+			entries.push(entry("show_ui", PhpBool(true)));
+		}
+		entries.push(entry("show_in_rest", PhpBool(!hidden)));
 		if (postType.menuIcon != "") {
 			entries.push(entry("menu_icon", PhpString("dashicons-" + postType.menuIcon)));
+		}
+		if (hidden) {
+			entries.push(entry("capabilities", PhpLongArray([
+				for (capability in HIDDEN_CAPABILITIES)
+					entry(capability.own, PhpString(capability.needed))
+			])));
+			// WordPress sets it itself only for a type without capabilities of its own.
+			entries.push(entry("map_meta_cap", PhpBool(true)));
 		}
 		// WordPress gives an empty array its default features, title and editor; false gives none.
 		entries.push(entry("supports", postType.supports.length == 0 ? PhpBool(false) : PhpLongArray([
@@ -250,7 +286,7 @@ class PluginContentAdapter {
 				{key: null, value: PhpString(support)}
 		])));
 		entries.push(entry("has_archive", PhpBool(postType.hasArchive)));
-		entries.push(entry("rewrite", PhpLongArray([entry("slug", PhpString(postType.slug))])));
+		entries.push(entry("rewrite", rewrite(hidden, postType.slug)));
 		return PhpLongArray(entries);
 	}
 

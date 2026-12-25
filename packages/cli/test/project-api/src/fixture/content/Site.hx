@@ -8,7 +8,7 @@ import wordpresshx.WordPress;
 	negative default, three typed sanitize methods and a capability that
 	writing one needs; its options name its plural, its editor features, its
 	menu icon and its archive. `Note` has no fields, a name of its own, a
-	singular name of its own and a hierarchy. Two taxonomies: `Topic`,
+	singular name of its own and a hierarchy. `Message` is hidden from visitors. Two taxonomies: `Topic`,
 	hierarchical, with its plural, on `Task` and core's posts, and `Label`,
 	flat, with a name of its own, on `Note`. Save callbacks: one after a task
 	and a page is saved, one with the update flag, one after a REST save, one after every save of a task, one that takes nothing after every save of a core post, and one for every post type on the same action; a meta panel for `Task` (two controls of its own, the priority hidden).
@@ -24,7 +24,8 @@ final class Site {
 				sanitize: {due: Tasks.cleanDue, estimate: Tasks.clampEstimate, state: Tasks.keepState},
 				auth: {estimate: ManageOptions}
 			}),
-			PostTypes.of(Note, {name: "ht_note", singular: "Field note", hierarchical: true})
+			PostTypes.of(Note, {name: "ht_note", singular: "Field note", hierarchical: true}),
+			PostTypes.of(Message, {hiddenFromVisitors: true})
 		],
 		taxonomies: [
 			Taxonomies.of(Topic, {plural: "Topics", postTypes: [Task, Post], hierarchical: true}),
