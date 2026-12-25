@@ -57,6 +57,13 @@ repository's pinned images and, in order:
    that the check fails on PHP 8 syntax, on a notice and on stray output. The
    editor (step 3) and the German translation are not repeated.
 
+For the wphx build, a Node script also calls the plugin's REST routes through
+the client package that the build wrote (first-vertical-client.mjs), as a
+visitor and with the administrator's cookies and REST nonce: after step 2 the
+routes of Recipe Cards, and after step 5 those of the plugin of
+test-rest-client.py, which takes a write, query values and a path with
+slashes.
+
 For the wphx build, step 2 also sends hostile requests, in both PHP versions:
 the URL of every PHP file of the plugin, hostile and mistyped block attributes
 to the block editor's preview route, and a changed settings form. Step 6 ends
@@ -103,6 +110,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/examples"))
 
 first_vertical_build = import_module("test-first-vertical-build")
+rest_client = import_module("test-rest-client")
 
 COMPOSE_FILE = ROOT / "docker/wordpress/compose.yml"
 PHP_FLOOR_COMPOSE_FILE = ROOT / "docker/wordpress/compose.php-floor.yml"
@@ -972,6 +980,30 @@ def check_namespace_variant(site: Site, scratch: Path, admin: Session, package: 
     return "acme-kitchen-recipe-edit-view-german"
 
 
+def call_client(site: Site, project: Path, slug: str, admin: Session) -> str:
+    """Call the routes of `slug` with the client package that wphx wrote into the project."""
+    headers = {"Cookie": "; ".join(f"{name}={value}" for name, value in admin.cookies.items()), "X-WP-Nonce": admin.rest_nonce}
+    result = subprocess.run(
+        ["node", str(ROOT / "scripts/examples/first-vertical-client.mjs"), slug, str(project / "dist" / f"{slug}-client"), f"http://127.0.0.1:{site.port()}/?rest_route=/"],
+        env={**os.environ, "WORDPRESSHX_TEST_HEADERS": json.dumps(headers)},
+        stderr=sys.stderr,
+        check=False,
+    )
+    require(result.returncode == 0, f"the REST client of {slug} failed in WordPress")
+    return "passed"
+
+
+def check_write_client(site: Site, project: Path, admin: Session) -> str:
+    """Install the plugin of test-rest-client.py and call its routes with its client."""
+    slug = rest_client.SLUG
+    site.copy(project / "dist" / f"{slug}.zip", f"/opt/wordpresshx/{slug}.zip")
+    _, installed = site.php("/opt/wordpresshx/plugin-zip-wordpress.php", "install", f"/opt/wordpresshx/{slug}.zip", "ziparchive", user="www-data", prints_html=True)
+    require(installed["result"] is True, f"{slug} did not install: {installed!r}")
+    _, activation = site.php("/opt/wordpresshx/activate-plugin.php", f"{slug}/{slug}.php", "Workshop\\Desk\\Bootstrap")
+    require(activation.get("active") is True and activation.get("error") is None, f"{slug} did not activate: {activation!r}")
+    return call_client(site, project, slug, admin)
+
+
 def run_playwright(site: Site, scratch: Path, script: str, name: str, arguments: list[str]) -> dict[str, object]:
     """Run one Playwright script of scripts/examples against the site; it writes its evidence as JSON."""
     tooling = scratch / name
@@ -1357,6 +1389,7 @@ def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -
             prepare_site(site)
             lap("wordpressStart")
             visitor, admin, used = use_over_http(site, built["package"], wordpresshx_runtime)
+            clients = {SLUG: call_client(site, built["project"], SLUG, admin)} if wordpresshx_runtime else {}
             lap("installAndHttp")
             editor = run_editor(site, scratch)
             run_playwright(site, scratch, "first-vertical-accessibility-playwright.mjs", "accessibility", ["haxe" if wordpresshx_runtime else "twin"])
@@ -1367,6 +1400,9 @@ def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -
             lap("removal")
             namespace = check_namespace_variant(site, scratch, admin, built["namespaceVariant"], mo) if "namespaceVariant" in built else None
             lap("namespace")
+            if wordpresshx_runtime:
+                clients[rest_client.SLUG] = check_write_client(site, built["clientProject"], admin)
+            lap("writeClient")
         finally:
             site.down()
         php_floor = check_php_floor(built["package"], scratch) if wordpresshx_runtime else None
@@ -1385,6 +1421,7 @@ def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -
         "german": german,
         "removal": removal,
         **({"namespaceVariant": namespace} if namespace else {}),
+        **({"restClients": clients} if clients else {}),
         **({"phpFloor": php_floor} if php_floor else {}),
         "seconds": {**seconds, "total": round(time.monotonic() - started)},
         "outcome": "passed",
@@ -1405,6 +1442,7 @@ def main() -> None:
             lambda scratch: {
                 **first_vertical_build.build(cli, scratch / "build"),
                 "namespaceVariant": first_vertical_build.build_namespace_variant(cli, scratch / "variant"),
+                "clientProject": rest_client.build(cli, scratch / "client"),
             },
             wordpresshx_runtime=True,
         )

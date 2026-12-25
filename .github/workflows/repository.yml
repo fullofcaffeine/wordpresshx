@@ -388,6 +388,12 @@ jobs:
       - name: Build the first-vertical example and check it in WordPress 7.0
         if: matrix.lane == 'examples'
         run: bash scripts/examples/test-first-vertical.sh
+      # The npm package that wphx writes for a plugin's REST routes, with tsc
+      # and hand-written answers. The step above calls the routes in WordPress.
+      - name: Check the typed client of a plugin's REST routes
+        if: matrix.lane == 'examples'
+        timeout-minutes: 4
+        run: python3 scripts/examples/test-rest-client.py "$PWD/packages/cli/build/wphx.js"
       # The step timeout names a hung WordPress or Docker call instead of
       # letting it run into the lane timeout.
       - name: Check generated WordPress 7.0 core hook contracts
