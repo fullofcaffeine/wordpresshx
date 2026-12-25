@@ -311,7 +311,7 @@ is an attribute, and its initializer gives the attribute's type and default:
 `public final count = 6;` is an `integer` attribute whose default is `6`. No
 constructor is needed, the fields stay read-only, and user code cannot
 construct the class. The initializer must be a literal or an inline constant: a
-string, finite number, `Bool`, enum constructor, or an array of these
+string, finite number, `Bool`, enum constructor or constant, or an array of these
 (`WPX6019`, reported at the initializer).
 Where Haxe allows no initializer, in an extern class or for a final field that a
 hand-written constructor sets, `@:wpDefault(...)` gives the default instead; a
@@ -337,7 +337,7 @@ final class CalloutAttributes {
 `CalloutTone` is a normal Haxe enum whose constructors have explicit
 `@:wpValue` strings. The compiler checks its default, derives the allowed JSON
 values, and gives edit and save code the same closed Haxe type
-([Enum attributes](#enum-attributes)). A block then
+([Enum attributes](#closed-sets-and-enum-attributes)). A block then
 declares user-facing metadata, stable supports, and logical asset IDs:
 
 ```haxe
@@ -392,7 +392,7 @@ field must be a public field of the attribute class (`WPX6102`), and each value
 must already have that field's type (`WPX6103`): `null`, a dynamically typed
 value such as the result of `haxe.Json.parse`, a value whose type is not
 known yet (`[][0]`), an array whose items may be null (`Array<Null<String>>`),
-a value of another abstract type (also an enum abstract over `String`, or one
+a value of another abstract type (also of another enum abstract, or one
 that converts through `@:to`), and a value with a type conversion (`cast`) or
 an untyped block in it are refused, because WordPress would store them as
 they are. A conversion takes whatever type the call expects, so without this
@@ -429,16 +429,37 @@ from one, takes the attribute's type, as the parameter does in
 `tone -> EditAttributes.set(props, {tone: tone})`. An `Int` is accepted for a
 `Float` attribute, also as an array item. An
 enum attribute takes a constructor of its enum
-([Enum attributes](#enum-attributes)). One call can set several
+([Enum attributes](#closed-sets-and-enum-attributes)). One call can set several
 fields. Each value is emitted with its field's type, and the literal becomes
 the native `props.setAttributes({message: next})` call Gutenberg expects; an
 update with an enum attribute makes that call in a small helper. The
 selector form, `EditAttributes.set(props, selected -> selected.message, next)`,
 sets one field with the same checks and emits the same call.
 
-### Enum attributes
+### Closed sets and enum attributes
 
-WordPress stores an enum attribute as its `@:wpValue` string, in the editor and
+An attribute that holds one of a few words is an enum abstract over `String`:
+
+```haxe
+enum abstract Shelf(String) {
+  final Fiction = "fiction";
+  @:label("Non-fiction") final NonFiction = "non-fiction";
+}
+
+public final shelf = Shelf.Fiction;
+```
+
+A constant is its word, so nothing is converted when it is written. Reads,
+defaults, `EditAttributes.set`, transforms, migrations and variations work as
+the rest of this section says for an enum, and an unknown word reads as the
+default. `EditAttributes.selectControl(props, attributes -> attributes.shelf)` gives
+the props of a `SelectControl` for it: the value, `onChange` and one option per
+constant, labelled with its `@:label` or its name in words, and translated in a
+plugin's build. An attribute of another type is `WPX6106`. The type must not
+convert `from` another type, and its words are literals, each once (`WPX6016`).
+Dynamic blocks take closed sets too, but no arrays of them.
+
+An attribute may also be a Haxe `enum`. WordPress stores an enum attribute as its `@:wpValue` string, in the editor and
 in the block comment. Haxe code never sees that string: it reads and writes
 constructors, with `==`, `!=`, `switch` and `match`, and the compiler converts
 between the two from the one mapping that the enum declares.
@@ -497,8 +518,8 @@ that WordPress did not make. In an edit view the copy, and each array in it, is
 the same object as long as WordPress's own is, so a hook that depends on it
 does not run again without a change.
 
-Limits: a dynamic block takes no enum attribute (`WPX6121`), and an enum
-abstract over `String` is not an attribute type (`WPX6015`). An enum attribute
+Limits: a dynamic block takes no Haxe `enum` (`WPX6121`), as the server gets the
+word. An enum attribute
 read from the HTML (`@:wpSource`) is converted when it is read, but the save
 view must write the `@:wpValue` string into the markup itself.
 
@@ -569,7 +590,8 @@ way, with no save view and no deprecations: it registers the `edit` view and,
 as `save`, WordPress's `InnerBlocks.Content`, so the editor stores the block
 as a comment with its attributes and its inner blocks (a self-closing comment
 when it has none), and a server function renders the front end. Every attribute must be a
-`String`, `Int`, or `Bool` with a default and no `@:wpSource` (`WPX6121`).
+`String`, `Int`, `Bool` or enum abstract over `String`, with a default and no
+`@:wpSource` (`WPX6121`).
 Static and dynamic blocks share one plan, which records each block's kind and
 attributes class in registration order, and one `block.json` emitter. In a
 WordPressHx plugin, `Blocks.dynamicBlock` in `WordPress.plugin` names and

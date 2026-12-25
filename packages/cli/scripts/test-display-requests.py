@@ -158,6 +158,8 @@ from typing import Callable
 PACKAGE = Path(__file__).resolve().parents[1]
 REPOSITORY = PACKAGE.parents[1]
 API = PACKAGE / "project-api"
+# The class paths of the compile-time API: its own modules, and the reader of closed sets, which wphx packages from packages/build.
+API_PATHS = ("-cp", str(API), "-cp", str(PACKAGE.parent / "build/src"))
 GUTENBERG = REPOSITORY / "packages/gutenberg"
 ROOT = PACKAGE / "test/display-requests"
 SITE_PATH = "src/display/probe/Site.hx"
@@ -389,8 +391,7 @@ def at(text: str, token: str, delta: int = 0, source: str = SOURCE) -> int:
 def typing_arguments(plan: Path, retype: bool = True) -> list[str]:
     """wphx's typing compile of the hooks plugin; without `retype`, the init macro that makes the macro interpreter load the API first."""
     return [
-        "-cp",
-        str(API),
+        *API_PATHS,
         "-D",
         "wordpress-hx-project-id=display-probe",
         "-D",
@@ -419,8 +420,7 @@ def typing_arguments(plan: Path, retype: bool = True) -> list[str]:
 def shop_server_arguments(plan: Path, entry_point: str = "shop.Site") -> list[str]:
     """wphx's typing compile of test/editor-entry, with the markup and editor packages as CompilerRunner.serverArguments gives them."""
     return [
-        "-cp",
-        str(API),
+        *API_PATHS,
         "-D",
         "wordpress-hx-project-id=shop",
         "-D",

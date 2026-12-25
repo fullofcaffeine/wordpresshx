@@ -114,6 +114,7 @@ for path in (
     "packages/gutenberg/src/wordpress/hx/gutenberg/block/Block.hx",
     ".github/workflows/repository.yml",
     "scripts/ci/fetch.sh",
+    "scripts/lib/upstream_download.py",
     "packages/cli/.haxerc",
     "packages/cli/haxe_libraries/genes-ts.hxml",
     "packages/gutenberg/dependency-lock.json",

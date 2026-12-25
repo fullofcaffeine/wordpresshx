@@ -54,7 +54,7 @@ typedef BlockAttribute = {
 	/** The field's Haxe type, against which a value written for the attribute is checked. */
 	final fieldType:Type;
 
-	/** For an enum attribute, or an array of enum values, the `@:wpValue` string of each constructor, by name. */
+	/** For an enum attribute, or an array of enum values, the stored word of each constructor or constant, by name. */
 	final enumNames:Map<String, String>;
 }
 

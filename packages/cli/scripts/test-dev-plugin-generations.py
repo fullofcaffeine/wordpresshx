@@ -197,7 +197,7 @@ def assert_complete(copy: Path, generation: int) -> None:
 def run(root: Path) -> dict[str, object]:
     program = root / "program/main.js"
     # PluginGenerations uses the compile server's session, which reaches most of wphx: the class paths of profiles/wphx.hxml.
-    sources = ["src", "project-api", "../../compiler/reflaxe.php/src", "../../compiler/wordpress/src", "../hxx/src", "test/plugin-generations/src"]
+    sources = ["src", "project-api", "../../compiler/reflaxe.php/src", "../../compiler/wordpress/src", "../hxx/src", "../build/src", "test/plugin-generations/src"]
     compiled = subprocess.run(
         [
             lix_haxe(), "-D", "no-deprecation-warnings", "-lib", "genes-ts", "-lib", "hxnodejs",

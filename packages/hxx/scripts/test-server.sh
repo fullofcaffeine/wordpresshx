@@ -179,7 +179,7 @@ expect_compile_failure template_tag_html_from_string "String should be wordpress
 expect_compile_failure template_tag_html_untyped "reflaxe.php cannot lower trust: Haxe marked it :has_untyped" "${server_hxx_enable[@]}"
 expect_compile_failure template_tag_html_extern_forge "reflaxe.php native global calls used as a value must be declared to return String or a typedef of String, not wordpress.hx.hxx.TemplateTagHtml" "${server_hxx_enable[@]}"
 # So is a post's content from a plugin's loader, which the generated adapter filters or proves before markup gets it.
-rendered_content=(-cp ../cli/project-api "${server_hxx_enable[@]}")
+rendered_content=(-cp ../cli/project-api -cp ../build/src "${server_hxx_enable[@]}")
 not_a_string="reflaxe.php supports only String literals, String locals, exact String concatenation, and source-owned static String calls without coercion"
 expect_compile_failure rendered_content_in_attribute "WPXHXX2030 attribute title accepts String or Int, found wordpresshx.api.RenderedContent" "${rendered_content[@]}"
 expect_compile_failure rendered_content_joined "String should be wordpresshx.api.RenderedContent" "${rendered_content[@]}"

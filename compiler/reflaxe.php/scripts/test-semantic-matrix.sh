@@ -375,7 +375,7 @@ assert_compile_negative "record-extended-mutable-field" "Main.hx:4: characters 2
 assert_compile_negative "record-wider-argument" "Main.hx:21: characters 23-27 : reflaxe.php passes a record only where a record with exactly the same fields is expected"
 assert_compile_negative "record-null-argument" "Main.hx:9: characters 27-31 : reflaxe.php supports only an object literal, a local, or a method's result as a record value, never null"
 # A record class (test/differential/record-classes) is a final @:structInit
-# class that holds only public final String, Int, and Bool fields, with
+# class that holds only public final String, Int, Bool, and closed enum abstract fields, with
 # constant initializers and the constructor @:structInit generates, whose body
 # only stores each parameter in its field. Another @:structInit class that a
 # method takes as a parameter is refused at the member at fault; one that no
@@ -395,6 +395,8 @@ assert_compile_negative "record-class-native-field" "Main.hx:4: characters 22-50
 assert_compile_negative "record-class-computed-initializer" "Main.hx:4: characters 23-39 : reflaxe.php cannot take card as a record parameter: field title is initialized with an expression that is not a constant of its type"
 # A record class is declared in the source root: a compilation server types a
 # library module once, so its constructor would read differently warm and cold.
+# A default of an enum abstract is one of its constants.
+assert_staged_compile_negative "record-class-enum-other-value" "Main.hx:9: characters 31-42 : reflaxe.php cannot take card as a record parameter: field status is initialized with an expression that is not a constant of its type"
 # It has no PHP class, so @:native would rename nothing.
 assert_compile_negative "record-class-outside-source-root" "LibCard.hx:4: lines 4-6 : reflaxe.php cannot take card as a record parameter: class LibCard is declared outside the source root"
 # A library abstract over String with one inline member is not a plain
@@ -429,7 +431,7 @@ assert_compile_negative "record-list-push" "Main.hx:15: characters 3-29 : reflax
 assert_compile_negative "record-list-push-value" "Main.hx:15: characters 21-47 : reflaxe.php cannot change cards here, because the list may have another name: Haxe would change it under both names, and PHP only under this one."
 assert_compile_negative "record-list-index-write" "Main.hx:15: characters 3-28 : reflaxe.php cannot change cards here, because the list may have another name: Haxe would change it under both names, and PHP only under this one."
 assert_compile_negative "record-list-null-argument" "Main.hx:9: characters 29-33 : reflaxe.php supports only a local, an array literal, a comprehension, a copy, or a method's result as a list, never null; for no elements, write []"
-# A structure's field may be a closed enum abstract: over String or Int
+# A record's field may be a closed enum abstract: over String or Int
 # themselves (not over an abstract, such as a brand type), converting from
 # nothing, with literal constants and only inline methods, none of them
 # untyped. Haxe inlines its constants as `cast "value"` and its inline
@@ -440,7 +442,6 @@ assert_compile_negative "record-list-null-argument" "Main.hx:9: characters 29-33
 # library's would be, is refused by the field rule.
 assert_compile_negative "enum-open-field" "Main.hx:5: characters 2-22 : reflaxe.php cannot take card as a record parameter: field status has type semantics.Status: enum abstract semantics.Status converts from String, so it can hold a value that is none of its constants"
 assert_compile_negative "enum-float-field" "Main.hx:5: characters 2-20 : reflaxe.php cannot take card as a record parameter: field ratio has type semantics.Ratio: enum abstract semantics.Ratio is over Float, and a record holds an enum abstract only over String or Int"
-assert_compile_negative "enum-record-class-field" "Main.hx:9: characters 2-37 : reflaxe.php cannot take card as a record parameter: field status has type semantics.Status, and a record field must be String, Int, or Bool"
 assert_compile_negative "enum-method-call" "Main.hx:3: lines 3-10 : reflaxe.php compiles an enum abstract only when it is closed (over String or Int, converting from nothing, with literal constants and inline methods): enum abstract semantics.Status has the member label, which is neither one of its constants nor an inline method"
 assert_compile_negative "enum-open-in-source-root" "Main.hx:3: lines 3-5 : reflaxe.php compiles an enum abstract only when it is closed (over String or Int, converting from nothing, with literal constants and inline methods): enum abstract semantics.Status converts from String"
 assert_compile_negative "enum-over-abstract" "Main.hx:7: lines 7-9 : reflaxe.php compiles an enum abstract only when it is closed (over String or Int, converting from nothing, with literal constants and inline methods): enum abstract semantics.Badge is over semantics.Markup"

@@ -10,7 +10,6 @@ import json
 import re
 import sys
 import tarfile
-import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -19,6 +18,7 @@ PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY_ROOT = PACKAGE_ROOT.parents[1]
 sys.path.insert(0, str(REPOSITORY_ROOT / "scripts/lib"))
 import genes_pin  # noqa: E402
+import upstream_download  # noqa: E402
 LOCK_PATH = PACKAGE_ROOT / "dependency-lock.json"
 ARCHITECTURE_PATH = REPOSITORY_ROOT / "manifests/browser-build-architecture.json"
 UPSTREAM_LOCK_PATH = REPOSITORY_ROOT / "manifests/upstream.lock.json"
@@ -196,12 +196,9 @@ def verify_metadata(lock: dict) -> None:
 
 
 def download(url: str) -> bytes:
-    request = urllib.request.Request(
-        url,
-        headers={"User-Agent": "wordpresshx-sdk-031-evidence/1"},
+    return upstream_download.download(
+        url, "wordpresshx-sdk-031-evidence/1", timeout=90
     )
-    with urllib.request.urlopen(request, timeout=90) as response:
-        return response.read()
 
 
 def verify_artifact(label: str, artifact: dict) -> bytes:

@@ -3,6 +3,10 @@ package wordpresshx.cli.project;
 /** The type of a dynamic block attribute, with the default its `block.json` declares. */
 enum PluginBlockValue {
 	BlockString(defaultValue:String);
+
+	/** A closed set: one of `words`, the attribute's `enum` in `block.json`. */
+	BlockChoice(defaultValue:String, words:Array<String>);
+
 	BlockInt(defaultValue:Int);
 	BlockBool(defaultValue:Bool);
 }
