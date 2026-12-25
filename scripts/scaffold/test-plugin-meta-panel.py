@@ -6,7 +6,8 @@ three post types: tasks, whose class has a due date (String), a done flag (Bool)
 and an estimate (Int) that needs manage_options; reviews, whose one field, a
 score (Int), needs it too; and chores, with a room (String), an effort (Int)
 that needs manage_options, an urgent flag and an archived flag (Bool), and a
-day and a backup day (the closed set Day); and an
+day and a backup day (the closed set Day); two blocks, one static and one
+dynamic, with an attribute of the same set; and an
 `Editor.metaPanel` for each. The chore panel has `controls`: the room, the
 effort and the backup day in the plugin's own components
 (editor/ChoreControls.hx), and `archived` hidden. One `wphx build` must compile them, and the test checks,
@@ -30,6 +31,9 @@ with expected values written by hand:
   not have, and that a word left in the database, also one in other letter case
   or with a space, reads as the default in the plugin's own code, is listed
   under the default, and is replaced by a write;
+- in the same site, that WordPress knows the set's words as the `enum` of the
+  blocks' attributes, and that a stored day that is none of them shows the
+  default, also when the render callback is called without WordPress's check;
 - in the editor, with SCRIPT_DEBUG on and no console error or warning,
   everything plugin-meta-panel-playwright.mjs describes: each user's panel
   starts closed (both users' preferences are removed first), each control
@@ -51,10 +55,13 @@ with expected values written by hand:
   and an editor sees no effort control; the panel's list offers the days with
   their labels, the plugin's own control reads and sets the backup day, and a
   chore whose day row holds an unknown word shows the default and keeps the
-  row through a save of another field; and axe finds no fault in
-  the panels, whose controls the Tab key reaches in order, each with a focus
-  that a person can see. accessibility-pages-playwright.mjs first tries that
-  check on pages written by hand, without WordPress;
+  row through a save of another field; both blocks' lists offer the same
+  days, a choice shows in the editor, after a reload and on the public page,
+  and stored blocks with an unknown day are valid and show the default; and
+  axe finds no fault in the panels, whose controls the Tab key reaches in
+  order, each with a focus that a person can see.
+  accessibility-pages-playwright.mjs first tries that check on pages written
+  by hand, without WordPress;
 - what WordPress stored after the editor run: through get_post_meta, the
   stored rows and the REST API; and that each save answered 200 and sent
   every meta value of the task that the REST API read;
@@ -98,10 +105,18 @@ ROOM, EFFORT, URGENT, ARCHIVED = "_task_panel_room", "_task_panel_effort", "_tas
 DAY, BACKUP = "_task_panel_day", "_task_panel_backup"
 TASK_KEYS = sorted([DUE, DONE, ESTIMATE])
 CHORE_KEYS = sorted([ROOM, EFFORT, URGENT, ARCHIVED, DAY, BACKUP])
-# The plugin's sources below src/task/panel: the entry point, the post type classes, and the chore panel's controls.
-SOURCES = ("Site.hx", "Task.hx", "Review.hx", "Chore.hx", "Chores.hx", "Day.hx", "editor/ChoreControls.hx")
+# The plugin's sources below src/task/panel: the entry point, the post type classes, the chore panel's controls, and the
+# two blocks with their views.
+SOURCES = ("Site.hx", "Task.hx", "Review.hx", "Chore.hx", "Chores.hx", "Day.hx", "DayNote.hx", "DayBadge.hx", "editor/ChoreControls.hx", "editor/DayViews.hx",
+           "markup/DayBadgeView.hx")  # fmt: skip
 # The dependency file that @wordpress/scripts writes for the extensions script, which WordPress reads to enqueue it.
 EXTENSIONS_ASSET = re.compile(r"<\?php return array\('dependencies' => array\((?P<deps>'[a-z0-9-]+'(?:, '[a-z0-9-]+')*)\), 'version' => '[0-9a-f]{20}'\);\n")
+
+
+def copy_sources(package: Path) -> None:
+    for name in SOURCES:
+        (package / name).parent.mkdir(exist_ok=True)
+        shutil.copyfile(FIXTURE / name, package / name)
 
 
 def build(runtime: Runtime, evidence: Path) -> Path:
@@ -110,14 +125,13 @@ def build(runtime: Runtime, evidence: Path) -> Path:
     runtime.scaffold(["new", "plugin", SLUG, "--project", str(parent)])
     project = parent / SLUG
     package = project / "src/task/panel"
-    for name in SOURCES:
-        shutil.copyfile(FIXTURE / name, package / name)
+    copy_sources(package)
     documents = runtime.command(project, "build")
     require(any(value.get("event") == "build-published" for value in documents), "the build published nothing")
     plugin = project / "build/wordpress" / SLUG
     files = {path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file()}
-    # The panels are editor entries: the extensions script, and no block script.
-    require({"editor/extensions.js", "editor/extensions.asset.php"} <= files and "editor/editor.js" not in files, f"unexpected editor files: {sorted(files)}")
+    # The panels are editor entries, in the extensions script; the blocks have a script of their own.
+    require({"editor/extensions.js", "editor/extensions.asset.php", "editor/editor.js"} <= files, f"unexpected editor files: {sorted(files)}")
     plugin_production.assert_public_plugin_permissions(plugin)
     expected_asset = json.loads((FIXTURE / "expected/extensions-asset.json").read_text())
     asset = (plugin / "editor/extensions.asset.php").read_text(encoding="utf-8")
@@ -130,7 +144,7 @@ def build(runtime: Runtime, evidence: Path) -> Path:
 
 def without_sdk(shared_runtime: Path, evidence: Path) -> dict[str, object]:
     """The shared runtime has no browser SDK. A plugin whose post types have no meta panel builds with it, as an
-    install without the SDK builds such a plugin; the panel plugin, whose editor entries are browser code, stops."""
+    install without the SDK builds such a plugin; with a meta panel, an editor entry in browser code, it stops."""
     require(not (shared_runtime / "browser-sdk").exists(), "the shared CLI runtime exposes the browser SDK")
     runtime = Runtime(shared_runtime, plugin_production.exact_environment())
     parent = evidence / "without-sdk"
@@ -142,13 +156,13 @@ def without_sdk(shared_runtime: Path, evidence: Path) -> dict[str, object]:
     documents = runtime.command(plain, "build")
     require(any(value.get("event") == "build-published" for value in documents), "the plugin without a panel did not build without the SDK")
     require(not (plain / "build/wordpress/task-plain/editor").exists(), "the plugin without a panel has an editor script")
-    runtime.scaffold(["new", "plugin", SLUG, "--project", str(parent)])
-    panel = parent / SLUG
-    for name in SOURCES:
-        shutil.copyfile(FIXTURE / name, panel / "src/task/panel" / name)
-    refused = runtime.command(panel, "build", expected=7)
+    # The same plugin with a panel, and no block: the server markup of a block would need the SDK before the panel does.
+    site = plain / "src/task/plain/Site.hx"
+    source = site.read_text(encoding="utf-8")
+    site.write_text(source.replace("\t\tpostTypes: [", '\t\teditor: [Editor.metaPanel(Task, {title: "Task details"})],\n\t\tpostTypes: ['), encoding="utf-8")
+    refused = runtime.command(plain, "build", expected=7)
     codes = [value["payload"]["diagnostic"]["code"] for value in refused if value.get("event") == "diagnostic"]
-    require(codes == ["WPHX3500"], f"the panel plugin without the SDK reported {codes}")
+    require(codes == ["WPHX3500"], f"the plugin with a panel reported {codes} without the SDK")
     return {"withoutPanel": "built", "withPanel": codes[0]}
 
 
@@ -173,10 +187,10 @@ def playwright(tooling: Path, script: Path, network: str, *arguments: str) -> No
     require(result.returncode == 0, f"{script.name} exited {result.returncode} (137 means the container was killed)")
 
 
-def run_editor(site: Site, scratch: Path, adopted: int, largest: int) -> dict[str, object]:
+def run_editor(site: Site, scratch: Path, adopted: int, largest: int, stored_days: int) -> dict[str, object]:
     tooling = scratch / "tooling"
     script = SCRIPT_DIRECTORY / "plugin-meta-panel-playwright.mjs"
-    playwright(tooling, script, f"{site.project}_default", f"http://{SERVICE}", "/work/tooling/evidence.json", str(adopted), str(largest))
+    playwright(tooling, script, f"{site.project}_default", f"http://{SERVICE}", "/work/tooling/evidence.json", str(adopted), str(largest), str(stored_days))
     evidence = json.loads((tooling / "evidence.json").read_text())
     require(evidence.get("outcome") == "passed", f"the editor check failed: {evidence!r}")
     return evidence
@@ -200,8 +214,7 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
         for mu_plugin in ("widgets-probe-mu-plugin.php", "no-block-directory-mu-plugin.php"):
             site.copy(SCRIPT_DIRECTORY / mu_plugin, f"/var/www/html/wp-content/mu-plugins/{mu_plugin}")
         site.copy(plugin, f"/var/www/html/wp-content/plugins/{SLUG}")
-        # The plugin has no block; the helper's block name is only checked for its form here.
-        activation = site.php("/opt/wordpresshx/plugin-blocks-wordpress.php", "activate", SLUG, f"{SLUG}/none")
+        activation = site.php("/opt/wordpresshx/plugin-blocks-wordpress.php", "activate", SLUG, f"{SLUG}/day-badge")
         require(activation == {"activationOutputBytes": 0, "pluginActive": True}, f"the plugin did not activate cleanly: {activation!r}")
         users = site.php(HELPER, "prepare")
         require(
@@ -238,6 +251,22 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
             },
             "unexpected days of chores:\n" + json.dumps(days, indent=2),
         )
+        # The same set as a block attribute. WordPress replaces a stored day that its `enum` does not have by the default
+        # (WP_Block_Type::prepare_attributes_for_render), and so does the plugin when its callback is called directly. The
+        # note's HTML is the post's own.
+        blocks = site.php(HELPER, "day-blocks")
+        attribute = {"type": "string", "enum": ["any", "workday", "weekend"]}
+        weekend, workday = "Open at the weekend", "Open on workdays"
+        require(
+            {key: found for key, found in blocks.items() if key != "post"}
+            == {
+                "note": attribute | {"default": "any"},
+                "badge": attribute | {"default": "workday"},
+                "shown": ["Whenever", weekend, workday, workday, workday],
+                "direct": [weekend, workday, workday, workday, workday],
+            },
+            "unexpected days of blocks:\n" + json.dumps(blocks, indent=2),
+        )
         registered = site.php(HELPER, "registered")
         require(
             registered
@@ -248,7 +277,7 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
         on = site.php("/opt/wordpresshx/plugin-inner-blocks-wordpress.php", "script-debug", "on")
         require(on == {"scriptDebug": True}, f"unexpected SCRIPT_DEBUG change: {on!r}")
         try:
-            editor = run_editor(site, scratch, adopted["post"], largest["post"])
+            editor = run_editor(site, scratch, adopted["post"], largest["post"], blocks["post"])
         finally:
             site.php("/opt/wordpresshx/plugin-inner-blocks-wordpress.php", "script-debug", "off")
         task, editor_task = editor["task"], editor["editorTask"]
@@ -381,7 +410,7 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
             edges == {"notArray": "settings", "notContext": {"kept": True}, "noContext": {"kept": True}},
             f"the settings filter changed arguments that WordPress does not pass: {edges!r}",
         )
-        doing_it_wrong = site.php("/opt/wordpresshx/plugin-blocks-wordpress.php", "doing-it-wrong", SLUG, f"{SLUG}/none")
+        doing_it_wrong = site.php("/opt/wordpresshx/plugin-blocks-wordpress.php", "doing-it-wrong", SLUG, f"{SLUG}/day-badge")
         require(doing_it_wrong == [], f"WordPress reported _doing_it_wrong() during the editor run: {doing_it_wrong!r}")
     finally:
         site.down()

@@ -18,6 +18,10 @@ declare(strict_types=1);
 //   days                     published chores whose day rows hold words that the
 //                            field does not have, and what the REST API and the
 //                            plugin's own reads and writes make of them
+//   day-blocks               a published post with blocks whose day is a word of
+//                            the set, no word of it, and left out: the HTML that
+//                            WordPress shows, and the plugin's render callback
+//                            called without WordPress's check of the attributes
 //   registered               the plugin's filters of the editor settings and of
 //                            its post types' REST updates
 //   settings <login> <post>  the plugin's key of the block editor settings that
@@ -29,8 +33,8 @@ declare(strict_types=1);
 //   edges                    what the generated settings filter returns when
 //                            WordPress's arguments are not what it passes
 
-if ($argc < 2 || !in_array($argv[1], array('prepare', 'adopt', 'chore', 'days', 'registered', 'settings', 'read', 'edges'), true)) {
-    fwrite(STDERR, "usage: plugin-meta-panel-wordpress.php prepare|adopt|chore|days|registered|settings <login> <post>|read <post>|edges\n");
+if ($argc < 2 || !in_array($argv[1], array('prepare', 'adopt', 'chore', 'days', 'day-blocks', 'registered', 'settings', 'read', 'edges'), true)) {
+    fwrite(STDERR, "usage: plugin-meta-panel-wordpress.php prepare|adopt|chore|days|day-blocks|registered|settings <login> <post>|read <post>|edges\n");
     exit(2);
 }
 
@@ -185,6 +189,45 @@ if ($mode === 'days') {
         wp_delete_post($postId, true);
     }
     echo wp_json_encode($result, JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+if ($mode === 'day-blocks') {
+    // The words are written as a post from another version of the plugin, or an import, may hold them.
+    $note = '<p class="wp-block-task-panel-day-note day-note">Whenever</p>';
+    $content = '<!-- wp:task-panel/day-note {"day":"sunday"} -->' . $note . '<!-- /wp:task-panel/day-note -->';
+    foreach (array(' {"day":"weekend"}', ' {"day":"sunday"}', ' {"day":["weekend"]}', '') as $attributes) {
+        $content .= "<!-- wp:task-panel/day-badge{$attributes} /-->";
+    }
+    $postId = wp_insert_post(
+        array(
+            'post_title' => 'Stored days',
+            'post_status' => 'publish',
+            'post_author' => get_user_by('login', 'wordpresshx_admin')->ID,
+            'post_content' => wp_slash($content),
+        ),
+        true
+    );
+    if (is_wp_error($postId)) {
+        fwrite(STDERR, $postId->get_error_message() . "\n");
+        exit(1);
+    }
+    $registry = WP_Block_Type_Registry::get_instance();
+    $callback = $registry->get_registered('task-panel/day-badge')->render_callback;
+    $texts = static function (string $html): array {
+        preg_match_all('~<p[^>]*>(.*?)</p>~s', $html, $matches);
+        return array_map('trim', $matches[1]);
+    };
+    echo wp_json_encode(
+        array(
+            'post' => $postId,
+            'note' => $registry->get_registered('task-panel/day-note')->attributes['day'],
+            'badge' => $registry->get_registered('task-panel/day-badge')->attributes['day'],
+            'shown' => $texts(do_blocks(get_post($postId)->post_content)),
+            'direct' => array_map(static fn($day) => $texts($callback(array('day' => $day)))[0], array('weekend', 'sunday', 'Weekend', 3, null)),
+        ),
+        JSON_UNESCAPED_SLASHES
+    ), "\n";
     exit(0);
 }
 
