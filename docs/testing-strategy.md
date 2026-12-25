@@ -545,8 +545,10 @@ page WordPress moves the notices into that part, so its own are inside.
 - **The keyboard**: the lane goes from WordPress's skip link through every
   control with Tab. A hand-written list says which role and name each stop has.
   At each stop the control must be in view, and a person must see that it has
-  the focus: pictures of the control and the 8 pixels around it, taken in turn
-  with and without the focus, must differ in a pixel that nothing else changes.
+  the focus: pictures of the control and the 8 pixels around it, with and
+  without the focus in an order drawn by chance, must differ in a pixel that
+  nothing else changes. With 22 pictures, a change that has nothing to do with
+  the focus passes for one less than once in a million stops.
   A color that differs by at most 16 of 255 steps counts as the same. The text
   cursor and the selected text do not count. For the pictures without the focus
   the check takes it away for a moment, so the page gets `blur` and `focus`

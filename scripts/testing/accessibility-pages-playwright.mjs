@@ -38,6 +38,11 @@ const COUNTER = `<output>0</output>${always('const output = document.querySelect
 const EDGE = `<hr style="border: 0; height: 2px; margin: 4px 0; width: 32px">${always(
   'document.querySelector("hr").style.background = Math.random() < 0.5 ? "rgb(174 186 246)" : "rgb(180 192 247)"'
 )}`;
+// Beside the control, a box that changes its color for every picture that the check takes, as a counter can that is as
+// fast as the check.
+const IN_STEP = `<hr style="border: 0; height: 12px; margin: 4px 0; width: 32px"><script>
+  window.beforePicture = (number) => { document.querySelector("hr").style.background = number % 2 === 0 ? "#2271b1" : "#fff" };
+</script>`;
 const RING = "#control:focus { box-shadow: 0 0 0 2px #2271b1 }";
 
 const SEEN = {
@@ -56,6 +61,7 @@ const SEEN = {
   "another background": styled("#control:focus { background: #dbe9f5 }", BUTTON),
   "a ring that a script draws": styled("", BUTTON.replace(">", ` onfocus="this.style.outline = '2px solid #2271b1'" onblur="this.style.outline = ''">`)),
   "a ring beside a neighbor that changes all the time": styled(RING, `${BUTTON}${COUNTER}`),
+  "a ring beside a neighbor that changes in step with the pictures": styled(RING, `${BUTTON}${IN_STEP}`),
   "a ring beside an edge that is drawn in two ways": styled(RING, `${BUTTON}${EDGE}`),
   "a ring on a control that moves for three seconds": styled(
     RING,
@@ -86,15 +92,27 @@ const HIDDEN = {
   "a SelectControl without its ring": select(""),
 };
 
-const CHANGING = { "a neighbor that changes all the time": styled("", `${BUTTON}${COUNTER}`) };
+const CHANGING = {
+  "a neighbor that changes all the time": styled("", `${BUTTON}${COUNTER}`),
+  "a neighbor that changes in step with the pictures": styled("", `${BUTTON}${IN_STEP}`),
+};
 
 const browser = await chromium.launch({ headless: true });
 const wrong = [];
 try {
   const page = await browser.newPage({ viewport: { width: 640, height: 320 } });
+  let pictures = 0;
+  const screenshot = page.screenshot.bind(page);
+  page.screenshot = async (options) => {
+    pictures += 1;
+    await page.evaluate((number) => window.beforePicture?.(number), pictures);
+    return screenshot(options);
+  };
   const role = (body) => (body.includes("<select") ? "combobox" : body.includes("<input") ? "textbox" : "button");
   const check = async (name, body, hidden) => {
     const stop = `${role(body)} "Control"`;
+    // setContent keeps the window, and so the script of the page before.
+    await page.evaluate(() => delete window.beforePicture);
     await page.setContent(`<!doctype html><div style="margin-bottom: 4px"><input type="checkbox" id="before"><label for="before">Before</label></div>${body}`);
     await tabThrough(page, ['checkbox "Before"']);
     const message = await tabThrough(page, [stop]).then(
