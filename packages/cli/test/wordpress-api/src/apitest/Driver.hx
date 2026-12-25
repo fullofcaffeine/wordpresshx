@@ -30,6 +30,9 @@ final class Driver {
 		Fires.run();
 		Lists.run();
 		Choices.run();
+		#if php
+		Passed.run();
+		#end
 		PostWrites.run();
 		PostFields.run();
 	}

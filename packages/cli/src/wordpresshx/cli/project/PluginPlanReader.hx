@@ -259,8 +259,8 @@ class PluginPlanReader {
 	/**
 		Recheck what `Hook.declareAction` and `Hook.declareFilter` checked: a
 		name in the hook name alphabet that may be declared and has no reviewed
-		contract, one contract per hook, uniquely named String, Int, or Bool
-		arguments, and a filtered value first. The macro records exactly the
+		contract, one contract per hook, uniquely named String, Int, Bool, or
+		WP_Post arguments, and a filtered value first, which is no post. The macro records exactly the
 		contracts of the registered hooks, in first-registration order, so the
 		list must be that. The registrations are checked against them next.
 	**/
@@ -292,6 +292,9 @@ class PluginPlanReader {
 			}
 			if (contract.kind == Filter && contract.parameters.length == 0) {
 				invalid("plugin hook contract " + contract.hookName + " is a filter without the filtered value");
+			}
+			if (contract.kind == Filter && contract.parameters[0].type == ContractPost) {
+				invalid("plugin hook contract " + contract.hookName + " filters a WP_Post, which no callback can return");
 			}
 		}
 		// A registration of PostTypes.afterSave has no contract here: its arguments are AFTER_SAVE_HOOK_ARGUMENTS.
@@ -702,7 +705,7 @@ class PluginPlanReader {
 				fieldNames.set(field.name, true);
 				switch field.type {
 					case HookString | HookInt | HookBool:
-					case HookVoid | HookMarkup:
+					case HookVoid | HookWpPost | HookMarkup:
 						invalid(label + " attribute field " + field.name + " is not String, Int, or Bool");
 				}
 			}
@@ -973,12 +976,7 @@ class PluginPlanReader {
 				invalid(label + " name " + postType.name + " is not the one its class gives");
 			}
 			names.set(postType.name, true);
-			if (postType.slug != PluginPlanRules.postTypeSlug(postType.className)
-				|| PluginPlanRules.reservedContentName(postType.slug, true) != null
-				|| slugs.exists(postType.slug)) {
-				invalid(label + " URL slug " + postType.slug + " is not the unique one its class gives");
-			}
-			slugs.set(postType.slug, true);
+			checkUrlSlug(label, postType.slug, postType.namedSlug, postType.className, postType.hiddenFromVisitors, slugs);
 			if (!PluginPlanRules.validDisplayText(postType.singular) || !PluginPlanRules.validDisplayText(postType.plural)) {
 				invalid(label + " singular or plural is outside the plain-text alphabet WordPress prints as HTML");
 			}
@@ -1051,9 +1049,30 @@ class PluginPlanReader {
 	}
 
 	/**
+		Recheck the URL slug of a post type or taxonomy: the one its class
+		gives, unless `urlSlug` gave one. Only one with pages may have the
+		option, and has an address that no other may have; `slugs` collects them.
+	**/
+	static function checkUrlSlug(label:String, slug:String, named:Bool, className:String, hidden:Bool, slugs:Map<String, Bool>):Void {
+		if (!named && slug != PluginPlanRules.postTypeSlug(className)) {
+			invalid(label + " URL slug " + slug + " is not the one its class gives");
+		}
+		if (hidden) {
+			if (named) {
+				invalid(label + " is hidden from visitors but has a URL slug of its own");
+			}
+			return;
+		}
+		if (!PluginPlanRules.validUrlSlug(slug) || PluginPlanRules.reservedContentName(slug, true) != null || slugs.exists(slug)) {
+			invalid(label + " URL slug " + slug + " is not a unique one that WordPress accepts and does not use itself");
+		}
+		slugs.set(slug, true);
+	}
+
+	/**
 		Recheck what `Taxonomies.of` derived: one taxonomy per class without
 		fields, outside the markup and editor packages, whose simple name gives
-		its URL slug, and its taxonomy name unless `name` named one; names
+		its URL slug and its taxonomy name unless an option gave one; names
 		that WordPress accepts and does not use itself, each once among the
 		taxonomies and post types; URL slugs once among both; display text
 		that WordPress prints as HTML; and at least one post type, each once,
@@ -1067,7 +1086,10 @@ class PluginPlanReader {
 		final postTypeNames = [for (postType in plan.postTypes) postType.name];
 		final classes = new Map<String, Bool>();
 		final names = [for (name in postTypeNames) name => true];
-		final slugs = [for (postType in plan.postTypes) postType.slug => true];
+		final slugs = [
+			for (postType in plan.postTypes)
+				if (!postType.hiddenFromVisitors) postType.slug => true
+		];
 		for (taxonomy in plan.taxonomies) {
 			final label = "plugin taxonomy " + taxonomy.className;
 			if (!PluginPlanRules.haxeTypePath(taxonomy.className) || classes.exists(taxonomy.className)) {
@@ -1089,12 +1111,8 @@ class PluginPlanReader {
 				invalid(label + " name " + taxonomy.name + " is not the one its class gives");
 			}
 			names.set(taxonomy.name, true);
-			if (taxonomy.slug != PluginPlanRules.postTypeSlug(taxonomy.className)
-				|| PluginPlanRules.reservedContentName(taxonomy.slug, true) != null
-				|| slugs.exists(taxonomy.slug)) {
-				invalid(label + " URL slug " + taxonomy.slug + " is not the unique one its class gives");
-			}
-			slugs.set(taxonomy.slug, true);
+			checkUrlSlug(label, taxonomy.slug, taxonomy.namedSlug, taxonomy.className, PluginPlanRules.hiddenTaxonomy(taxonomy.postTypes, plan.postTypes),
+				slugs);
 			if (!PluginPlanRules.validDisplayText(taxonomy.singular) || !PluginPlanRules.validDisplayText(taxonomy.plural)) {
 				invalid(label + " singular or plural is outside the plain-text alphabet WordPress prints as HTML");
 			}
@@ -1599,6 +1617,12 @@ class PluginPlanReader {
 			if (parameter.type == HookVoid || parameter.type == HookMarkup) {
 				invalid("plugin hook callback parameter cannot be Void or ServerMarkup");
 			}
+			if (parameter.type == HookWpPost && callback.returnType == HookMarkup) {
+				invalid("plugin hook callback " + callback.identity() + " of the markup package cannot take a WP_Post");
+			}
+		}
+		if (callback.returnType == HookWpPost) {
+			invalid("plugin hook callback " + callback.identity() + " cannot return a WP_Post");
 		}
 		// The markup package is the only code reflaxe.php compiles with server HXX,
 		// so ServerMarkup comes from there and nothing else does.

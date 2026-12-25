@@ -35,9 +35,16 @@ SAMPLE = "\n".join(
         "do_action( 'sample_saved', $id, $label );",
         "/** This action is documented in wp-includes/sample.php */",
         "do_action( 'sample_saved', $id );",
-        # An object stops the contract.
-        doc("Fires for a post.", "int     $post_id The post ID.", "WP_Post $post    The post."),
-        "do_action( 'sample_post', $post_id, $post );",
+        # A WP_Post is an argument like the others; every other object, and a WP_Post that may be null, stops the contract.
+        doc("Fires for a post.", "int     $post_id The post ID.", "WP_Post $post    The post.", "bool    $update  Whether it is an update.", "WP_User $user    The user.", "int     $count   A number."),
+        "do_action( 'sample_post', $post_id, $post, $update, $user, $count );",
+        doc("Fires for a post that may be new.", "int          $post_id The post ID.", "null|WP_Post $before  The post before."),
+        "do_action( 'sample_post_before', $post_id, $before );",
+        doc("Filters the text of a post.", "string  $text The text.", "WP_Post $post The post."),
+        "$text = apply_filters( 'sample_post_text', $text, $post );",
+        # A callback gives the filtered value back, so it is no post.
+        doc("Filters a post.", "WP_Post $post The post.", "int     $count A number."),
+        "$post = apply_filters( 'sample_post_filtered', $post, $count );",
         doc("Filters a value.", "string|false $value The value."),
         "$value = apply_filters( 'sample_union', $value );",
         doc("Filters the classes.", "string[] $classes The classes."),
@@ -58,6 +65,10 @@ SAMPLE = "\n".join(
         "do_action( $hook );",
         doc("Fires with a hyphen.", "string $name The name."),
         "do_action( 'sample-hyphen', $name );",
+        doc("Fires for a file."),
+        "do_action( 'sample-file.php' );",
+        doc("Fires for a file of a plugin."),
+        "do_action( 'sample_file_' . $plugin . '/main.php' );",
         doc("Filters the class name.", "string $class The class."),
         "$class = apply_filters( 'sample_class', $class );",
         doc("Fires early.", "int $level The level."),
@@ -108,7 +119,9 @@ EXPECTED_FIELDS = [
     '\tpublic static final sampleGreeting:FilterHook<(greeting:String, count:Int, loud:Bool) -> String> = new FilterHook("sample_greeting");',
     '\tpublic static final sampleNarrowed:ActionHook<(first:Int) -> Void> = new ActionHook("sample_narrowed");',
     '\tpublic static final sampleOuter:FilterHook<(outer:String) -> String> = new FilterHook("sample_outer");',
-    '\tpublic static final samplePost:ActionHook<(postId:Int) -> Void> = new ActionHook("sample_post");',
+    '\tpublic static final samplePost:ActionHook<(postId:Int, post:HookPost, update:Bool) -> Void> = new ActionHook("sample_post");',
+    '\tpublic static final samplePostBefore:ActionHook<(postId:Int) -> Void> = new ActionHook("sample_post_before");',
+    '\tpublic static final samplePostText:FilterHook<(text:String, post:HookPost) -> String> = new FilterHook("sample_post_text");',
     '\tpublic static final sampleRef:ActionHook<(count:Int) -> Void> = new ActionHook("sample_ref");',
     "\tpublic static final sampleReviewed = Hooks.sampleReviewed;",
     '\tpublic static final sampleSaved:ActionHook<(id:Int) -> Void> = new ActionHook("sample_saved");',
@@ -133,6 +146,7 @@ EXPECTED_FILTERS_WITHOUT_CONTRACT = [
 EXPECTED_REFUSED_FILTERS = [
     '"sample_classes: WordPress 7.0 documents its filtered value as `string[]`, which is never a `String`, `Int` or `Bool`",',
     '"sample_map: WordPress 7.0 documents its filtered value as `array<string, string|bool>|null`, which is never a `String`, `Int` or `Bool`",',
+    '"sample_post_filtered: WordPress 7.0 documents its filtered value as `WP_Post`, which is never a `String`, `Int` or `Bool`",',
 ]
 EXPECTED_OVERRIDDEN_FILTERS = [
     '"sample_filter_removed: a test removes the filtered value.",',
@@ -146,13 +160,16 @@ EXPECTED_ACTIONS_WITHOUT_CONTRACT = [
     '"sample_removed",',
 ]
 # Hand-written: the names that are built when they are fired, once each, with * for what fills them. A name that starts
-# with it, and one outside the alphabet, are left out.
-EXPECTED_DYNAMIC_HOOKS = ['"sample_*_saved",', '"sample_option_*",']
+# with it is left out.
+EXPECTED_DYNAMIC_HOOKS = ['"sample-*",', '"sample_*_saved",', '"sample_file_*/main.php",', '"sample_option_*",']
+# Hand-written: the names with another character than a-z, 0-9 and _.
+EXPECTED_SEPARATED_HOOKS = ['"sample-file.php",', '"sample-hyphen",']
 
 # Hand-written: the explanation each cut contract carries.
 EXPECTED_NOTES = [
     "Left out: `$label` (`string`). A WordPress 7.0 caller passes only 1 argument.",
-    "Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).",
+    "Left out: `$user` (`WP_User`) and the arguments after it. A callback takes only String, Int, Bool and HookPost arguments in this profile.",
+    "Left out: `$before` (`null|WP_Post`). A callback takes only String, Int, Bool and HookPost arguments in this profile.",
     "Left out: `$b` (`int`). Two docblocks of this hook document different arguments from there.",
     "Left out: `$second` (`string`). Narrowed by scripts/wordpress-hooks/overrides.json: a test keeps one argument.",
     "Left out: `$a` (`int`). A WordPress 7.0 caller passes the arguments as a spread or an array variable, so their number is not known.",
@@ -213,8 +230,9 @@ def check_positive(scratch: Path) -> None:
     for note in EXPECTED_NOTES:
         if note not in text:
             raise SystemExit(f"missing explanation: {note}")
-    if "\t// - sample-hyphen" not in lines:
-        raise SystemExit("the hyphenated hook is not listed as outside the alphabet")
+    separated = section(lines, "\t@:noCompletion static final separatedHooks:Array<String> = [")
+    if separated != EXPECTED_SEPARATED_HOOKS:
+        raise SystemExit("hook names outside a-z, 0-9 and _ differ:\n" + "\n".join(separated))
     for absent in ("sample_in_content", "sample_{", "{$type}"):
         if absent in result.stdout:
             raise SystemExit(f"{absent} must not appear: wp-content is not core, and a dynamic name has no field")

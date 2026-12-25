@@ -301,11 +301,12 @@ final class PluginErrors {
 		"`Hook.declareAction` or `Hook.declareFilter` initializes a field whose type does not give the hook's contract",
 		"Give the field the hook's contract as its type, such as `{example}`");
 
-	public static final InvalidHookName = entry1("WPHX7107", "A declared hook name is empty or has a character other than a lowercase letter, a digit or `_`",
+	public static final InvalidHookName = entry1("WPHX7107",
+		"The name of a hook of the plugin is empty, has a character other than a lowercase letter, a digit, `_`, `/`, `-` or `.`, or has a `/`, `-` or `.` that is not between two of the others",
 		"Rename the hook to `{name}`");
 
 	public static final HookNotDeclarable = entry1("WPHX7108",
-		"A declared hook is one that `_doing_it_wrong()` fires, or a WordPress filter whose value is never a `String`, `Int` or `Bool`",
+		"A declared hook is one that `_doing_it_wrong()` fires, a WordPress filter whose value is never a `String`, `Int` or `Bool`, or a WordPress hook with a `/`, `-` or `.` in its name",
 		"Remove this declaration of `{hook}`");
 
 	public static final ReviewedHookDeclared = entry1("WPHX7109", "A declared hook already has a contract in `Hooks`",
@@ -365,6 +366,16 @@ final class PluginErrors {
 
 	public static final HookFiredInEditor = entry0("WPHX7126", "Code in the editor package fires a hook, but that code runs in the browser",
 		"Fire the hook in server code, such as the handler of a route that the editor code calls");
+
+	public static final HookPostFired = entry2("WPHX7127", "The contract of a hook that the plugin fires has a `HookPost`, which only a callback receives",
+		"Change `{argument}` in the contract of `{hook}` to an `Int`, and pass the post's ID");
+
+	public static final HookPostInMarkup = entry2("WPHX7128", "A callback that returns `ServerMarkup` takes a `HookPost`",
+		"Remove the parameter `{parameter}` from `{callback}`");
+
+	public static final OtherHookName = entry1("WPHX7129",
+		"A declared hook of another plugin has a name with a character that a declaration cannot have yet, such as a capital letter or `=`",
+		"Remove this declaration of `{hook}`, because another name would never fire");
 
 	// WPHX72nn: REST routes.
 	public static final RouteArgumentsObject = entry1("WPHX7201",
@@ -1013,7 +1024,7 @@ final class PluginErrors {
 		"Remove `order`, or add what to sort by, such as `orderBy: Title`");
 
 	public static final HiddenPostTypeShown = entry1("WPHX7931",
-		"A post type with `hiddenFromVisitors` sets an option that only a post type with pages has: `hasArchive`, or `Comments` or `Trackbacks` in `supports`",
+		"A post type with `hiddenFromVisitors` sets an option that only a post type with pages has: `urlSlug`, `hasArchive`, or `Comments` or `Trackbacks` in `supports`; or a taxonomy only of such post types sets `urlSlug`",
 		"Remove `{option}`. Only if every visitor may read these posts, remove `hiddenFromVisitors` instead");
 
 	public static final HiddenPostLink = entry1("WPHX7932", "Code reads the `link` of a post whose type has `hiddenFromVisitors`, so that it has no page",
@@ -1022,6 +1033,10 @@ final class PluginErrors {
 	public static final HiddenPostTypeRestSave = entry1("WPHX7933",
 		"`PostTypes.restSaved` names a post type with `hiddenFromVisitors`, which WordPress's REST API never saves",
 		"Write `PostTypes.afterSave({class})`, which runs after every save. If the callback takes `creating`, rename it to `update` and reverse its test: `update` is false for a new post");
+
+	public static final InvalidUrlSlug = entry1("WPHX7934",
+		"The `urlSlug` of a post type or taxonomy is not lowercase words and digits joined by hyphens, with at least one letter",
+		"Set `urlSlug` to `\"{slug}\"`");
 
 	public static final PostFieldNotWritten = entry1("WPHX7950",
 		"`Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its password",
@@ -1047,8 +1062,8 @@ final class PluginErrors {
 	public static final PostTypeNameTwice = entry2("WPHX7956", "Two post types have one name", "Give `{class}` another name, such as `name: \"{name}\"`");
 
 	public static final PostTypeSlugTaken = entry2("WPHX7957",
-		"The URL slug of a post type or taxonomy, its class name in kebab case, is one that WordPress itself or another post type or taxonomy of the plugin uses",
-		"Rename `{class}`, such as to `{name}`");
+		"The URL slug of a post type or taxonomy, its `urlSlug` or else its class name in kebab case, is one that WordPress itself or another post type or taxonomy of the plugin uses",
+		"Give `{class}` another URL slug, such as `urlSlug: \"{slug}\"`");
 
 	public static final SupportsNotListed = entry1("WPHX7958", "A post type's `supports` is not an array literal of `PostTypeSupport` constants",
 		"Write `supports` as an array literal, such as `{example}`");

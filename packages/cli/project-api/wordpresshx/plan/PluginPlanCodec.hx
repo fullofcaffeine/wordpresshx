@@ -215,7 +215,7 @@ class PluginPlanCodec {
 		"plugin hook callback type is outside the native adapter types");
 
 	static final CONTRACT_VALUE:PlanCodec<PluginContractValue> = PlanCodec.closed(PluginContractValue.ALL, value -> value,
-		"plugin hook contract parameter type must be String, Int, Bool, Skipped, PostId, or PostOfType");
+		"plugin hook contract parameter type must be String, Int, Bool, WP_Post, Skipped, PostId, or PostOfType");
 
 	static final HOOK_KIND:PlanCodec<PluginHookKind> = PlanCodec.closed([Action, Filter], kind -> kind, "plugin hook kind must be action or filter");
 
@@ -583,6 +583,7 @@ class PluginPlanCodec {
 		menuIcon: r.field("menuIcon", PlanCodec.text, postType -> postType.menuIcon),
 		meta: r.field("meta", PlanCodec.list(META.codec), postType -> postType.meta),
 		name: r.field("name", PlanCodec.text, postType -> postType.name),
+		namedSlug: r.flag("namedSlug", postType -> postType.namedSlug),
 		namedType: r.field("namedType", PlanCodec.boolean, postType -> postType.namedType),
 		plural: r.field("plural", PlanCodec.text, postType -> postType.plural),
 		singular: r.field("singular", PlanCodec.text, postType -> postType.singular),
@@ -595,6 +596,7 @@ class PluginPlanCodec {
 		hierarchical: r.field("hierarchical", PlanCodec.boolean, taxonomy -> taxonomy.hierarchical),
 		location: r.merged(RANGE, taxonomy -> taxonomy.location),
 		name: r.field("name", PlanCodec.text, taxonomy -> taxonomy.name),
+		namedSlug: r.flag("namedSlug", taxonomy -> taxonomy.namedSlug),
 		namedTaxonomy: r.field("namedTaxonomy", PlanCodec.boolean, taxonomy -> taxonomy.namedTaxonomy),
 		plural: r.field("plural", PlanCodec.text, taxonomy -> taxonomy.plural),
 		postTypes: r.field("postTypes", PlanCodec.list(PlanCodec.text), taxonomy -> taxonomy.postTypes),

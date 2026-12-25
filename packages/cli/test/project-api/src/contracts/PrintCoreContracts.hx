@@ -49,7 +49,7 @@ final class PrintCoreContracts {
 			}
 			final arguments = [
 				for (argument in contract.arguments)
-					argument.name + ":" + TypeTools.toString(argument.t)
+					argument.name + ":" + StringTools.replace(TypeTools.toString(argument.t), "wordpresshx.api.", "")
 			];
 			rows.push(field.name + " " + contract.name + " " + (contract.isFilter ? "filter" : "action") + " (" + arguments.join(", ") + ") "
 				+ TypeTools.toString(contract.result) + (contract.declaration == null ? " reviewed" : ""));

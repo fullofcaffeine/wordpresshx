@@ -76,8 +76,12 @@ CI scans the full Git history for secrets, and the ZIPs of the three example plu
 - npm: `scripts/ci/check-advisories.py` runs `npm audit` on every committed `package-lock.json` and fails on a high or critical advisory that [the reviewed list](docs/security/wp70-build-tool-advisories.md) does not accept for that lock file and package. A pull request audits the lock files it changes, or all of them when it changes that list or the script; a run on `main` audits all of them. There is no scheduled run, so a new advisory goes unnoticed while `main` is quiet.
 - Composer: `scripts/php-quality/install.sh`, which CI runs on `main` and in every pull request that changes a lock file, runs `composer audit` on the one lock file, `tooling/php-quality/composer.lock`, and fails when it reports a vulnerable or abandoned package.
 
-Moderate and low npm advisories do not fail CI. CI does not scan container images or Haxe libraries for known vulnerabilities.
+Moderate and low npm advisories do not fail CI. CI does not scan Haxe libraries for known vulnerabilities.
 
-A change to one of these boundaries, to `compiler/`, to the private PHP runtime, or to a pinned dependency, action or image gets a security review separate from its implementation. [ADR-019](docs/adr/019-security-and-unsafe-boundary-governance.md) adds the triggers for code that leaves the typed Haxe surface.
+A high or critical advisory blocks a release when the affected code ships, or when `wphx build` or `wphx dev` loads it. Any other one may stay with a written reason and a review date. [Three accepted advisories block a release today](docs/security/wp70-build-tool-advisories.md#does-an-advisory-block-a-release).
+
+The container images (WordPress, PHP, Node, MariaDB, MySQL and Playwright) are pinned by digest and are not scanned for known vulnerabilities. They serve development and tests: CI uses them, and `wphx dev` runs WordPress and MariaDB from them on your machine. No package, plugin or theme contains one.
+
+A change to one of these boundaries, to `compiler/`, to the private PHP runtime, or to a pinned dependency, action or image gets a security review separate from its implementation. [ADR-019](docs/adr/019-security-and-unsafe-boundary-governance.md) says which code is blocked, what a release needs and what else triggers a review. There is no list of unsafe code with owners and expiry dates.
 
 Any reproducible overwrite/deletion of user-owned data, profile-boundary leak, authorization bypass, code execution, or unescaped user-controlled output is treated as release-blocking until triaged. Typed wrappers do not reduce the requirement to prove native WordPress/browser behavior.

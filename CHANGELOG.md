@@ -58,6 +58,10 @@ All notable project changes will be recorded here once versioning policy is acce
   bookings: no pages, and not in the site's search, feeds, sitemaps or REST API. Users with `edit_others_posts` manage the
   posts in wp-admin. `Posts.find` and `Posts.list` give such a post, also a published one, only to its author and to who may
   edit it. Options that contradict it are compile errors (`WPHX7931` to `WPHX7933`, `WPHX7623`).
+- `urlSlug` in `PostTypes.of` and `Taxonomies.of` chooses the public address:
+  `PostTypes.of(Notice, {urlSlug: "front-desk-notices"})`. Without it, the address is still the class name, such as
+  `/notice/`. All plugins of a site share these addresses, so two plugins with a class `Notice` need it. After an update that changes the
+  address, save Settings > Permalinks on each site.
 - `Posts.list` takes `author` and `parent`, and `orderBy: Modified`.
 - `Posts.list` takes `ids`, which gives these posts in this order, and `exclude`, which leaves posts out:
   `Posts.list(Recipe, {author: recipe.authorId, exclude: [recipe.id]})`. An empty list of `ids` gives no posts.
@@ -107,6 +111,13 @@ All notable project changes will be recorded here once versioning policy is acce
 - An attribute of a static or dynamic block can hold a closed set too, with the same type. `block.json` gets its
   `enum`, `EditAttributes.selectControl` gives a `SelectControl` its options, and a stored value that is none of them reads as
   the attribute's default.
+- A hook callback can take the post that WordPress passes, as a `HookPost`:
+  `onStatus(newStatus:String, oldStatus:String, post:HookPost)` on `CoreHooks.transitionPostStatus`. It has the values
+  that were passed, such as the title before an update in `CoreHooks.postUpdated`. `post.as(Task)` is the post as a
+  `PostOf<Task>`, with its meta, or null. 70 contracts in `CoreHooks` have one. An argument that is no `WP_Post` skips the
+  callback with a report.
+- `Hook.declareAction` and `Hook.declareFilter` take names of other plugins with a `/`, `-` or `.`, such as
+  `acf/save_post`.
 
 ### Changed
 
@@ -272,9 +283,18 @@ All notable project changes will be recorded here once versioning policy is acce
   such as in a text; passing it on needs nothing.
 - An optional prop of a component of your own takes a value that can be null
   (`<Panel.Note text={title}/>`), as it took a written `null`.
+- **Breaking:** contracts in `CoreHooks` have more arguments: `CoreHooks.savePost` is
+  `(postId:Int, post:HookPost, update:Bool) -> Void` and was `(postId:Int) -> Void`. A callback takes the first ones, so
+  registrations compile as before. Code that writes the type of such a field, as in
+  `final saved:ActionHook<(postId:Int) -> Void> = CoreHooks.savePost;`, does not: leave the type out.
+- `Posts.find` in a callback on a filter that WordPress runs while it makes the address of the same post, such as
+  `CoreHooks.postTypeLink`, no longer runs until PHP has no memory: the post's `link` is `""` there.
 - `wphx dev` no longer fails with "WPX6111: duplicate block registration" from the second or third save on. Plugins
   with a block failed when an editor entry used the class of the block's views, for example. Each kind of compile of a
   build now has a compile server of its own, started when it is first needed.
+- `wphx check`, `build` and `dev` no longer refuse a plugin because the PHP made from its own Haxe code and the
+  libraries it uses is larger than 160 KiB. The limit was meant for the first prototype, and an ordinary plugin
+  with some typed reads and writes reached it. The limit of 400 KiB for all PHP of a plugin did not change.
 
 ### Release status
 

@@ -15,6 +15,7 @@
 package wordpresshx;
 
 import wordpresshx.WordPress;
+import wordpresshx.api.HookPost;
 
 /**
 	Typed contracts for WordPress 7.0 core actions and filters. They come from
@@ -25,8 +26,9 @@ import wordpresshx.WordPress;
 	`Hook.filter(CoreHooks.theContent, Site.addFooter)`.
 
 	A contract lists the documented arguments that every core caller passes,
-	up to the first one whose documented type is not exactly `string`, `int` or
-	`bool`. So a contract may stop early, and an action may take no argument.
+	up to the first one whose documented type is not exactly `string`, `int`,
+	`bool` or `WP_Post`, which a callback takes as a `HookPost`. So a contract
+	may stop early, and an action may take no argument.
 	A filter whose filtered value has another type has no contract here; one
 	whose value is an array, an object or a callable cannot be declared
 	either. Each field's documentation names the call, its source line, and
@@ -149,11 +151,10 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'add_inline_data', WP_Post $post, WP_Post_Type $post_type_object )` in
 		`wp-admin/includes/template.php`, line 395.
-		Left out: `$post` (`WP_Post`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$post_type_object` (`WP_Post_Type`). A callback takes only String, Int, Bool and
+		HookPost arguments in this profile.
 	**/
-	public static final addInlineData:ActionHook<() -> Void> = new ActionHook("add_inline_data");
+	public static final addInlineData:ActionHook<(post:HookPost) -> Void> = new ActionHook("add_inline_data");
 
 	/**
 		Fires after a link was added to the database.
@@ -167,8 +168,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'add_meta_boxes', string $object_type, WP_Post|WP_Comment|object $object )` in
 		`wp-admin/includes/meta-boxes.php`, line 1692.
-		Left out: `$object` (`WP_Post|WP_Comment|object`). A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$object` (`WP_Post|WP_Comment|object`). A callback takes only String, Int, Bool and
+		HookPost arguments in this profile.
 	**/
 	public static final addMetaBoxes:ActionHook<(objectType:String) -> Void> = new ActionHook("add_meta_boxes");
 
@@ -177,8 +178,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'add_meta_boxes_comment', WP_Comment $comment )` in `wp-admin/edit-form-comment.php`,
 		line 266.
-		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final addMetaBoxesComment:ActionHook<() -> Void> = new ActionHook("add_meta_boxes_comment");
 
@@ -186,8 +187,8 @@ abstract CoreHooks(Void) {
 		Fires when link-specific meta boxes are added.
 
 		`do_action( 'add_meta_boxes_link', object $link )` in `wp-admin/edit-link-form.php`, line 46.
-		Left out: `$link` (`object`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$link` (`object`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final addMetaBoxesLink:ActionHook<() -> Void> = new ActionHook("add_meta_boxes_link");
 
@@ -195,8 +196,8 @@ abstract CoreHooks(Void) {
 		Fires before an option is added.
 
 		`do_action( 'add_option', string $option, mixed $value )` in `wp-includes/option.php`, line 1138.
-		Left out: `$value` (`mixed`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$value` (`mixed`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final addOption:ActionHook<(option:String) -> Void> = new ActionHook("add_option");
 
@@ -212,8 +213,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'add_site_option', string $option, mixed $value, int $network_id )` in
 		`wp-includes/option.php`, line 2257.
-		Left out: `$value` (`mixed`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$value` (`mixed`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final addSiteOption:ActionHook<(option:String) -> Void> = new ActionHook("add_site_option");
 
@@ -263,8 +264,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'added_existing_user', int $user_id, true|WP_Error $result )` in
 		`wp-includes/ms-functions.php`, line 2289.
-		Left out: `$result` (`true|WP_Error`). A callback takes only String, Int and Bool arguments in
-		this profile.
+		Left out: `$result` (`true|WP_Error`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final addedExistingUser:ActionHook<(userId:Int) -> Void> = new ActionHook("added_existing_user");
 
@@ -273,8 +274,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'added_option', string $option, mixed $value )` in `wp-includes/option.php`, line
 		1184.
-		Left out: `$value` (`mixed`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$value` (`mixed`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final addedOption:ActionHook<(option:String) -> Void> = new ActionHook("added_option");
 
@@ -291,8 +292,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'additional_capabilities_display', bool $enable, WP_User $profile_user )` in
 		`wp-admin/user-edit.php`, line 926.
-		Left out: `$profile_user` (`WP_User`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$profile_user` (`WP_User`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final additionalCapabilitiesDisplay:FilterHook<(enable:Bool) -> Bool> = new FilterHook("additional_capabilities_display");
 
@@ -308,8 +309,8 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'admin_bar_menu', WP_Admin_Bar $wp_admin_bar )` in
 		`wp-includes/admin-bar.php`, line 97.
-		Left out: `$wp_admin_bar` (`WP_Admin_Bar`). A callback takes only String, Int and Bool arguments
-		in this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$wp_admin_bar` (`WP_Admin_Bar`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final adminBarMenu:ActionHook<() -> Void> = new ActionHook("admin_bar_menu");
 
@@ -338,8 +339,8 @@ abstract CoreHooks(Void) {
 		Fires before the admin email confirm form.
 
 		`do_action( 'admin_email_confirm', WP_Error $errors )` in `wp-login.php`, line 672.
-		Left out: `$errors` (`WP_Error`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$errors` (`WP_Error`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final adminEmailConfirm:ActionHook<() -> Void> = new ActionHook("admin_email_confirm");
 
@@ -426,8 +427,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'admin_post_thumbnail_html', string $content, int $post_id, int|null $thumbnail_id
 		)` in `wp-admin/includes/post.php`, line 1703.
-		Left out: `$thumbnail_id` (`int|null`). A callback takes only String, Int and Bool arguments in
-		this profile.
+		Left out: `$thumbnail_id` (`int|null`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final adminPostThumbnailHtml:FilterHook<(content:String, postId:Int) -> String> = new FilterHook("admin_post_thumbnail_html");
 
@@ -473,8 +474,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'admin_url', string $url, string $path, int|null $blog_id, string|null $scheme )`
 		in `wp-includes/link-template.php`, line 3608.
-		Left out: `$blog_id` (`int|null`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$blog_id` (`int|null`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final adminUrl:FilterHook<(url:String, path:String) -> String> = new FilterHook("admin_url");
 
@@ -505,8 +506,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'after_core_auto_updates_settings', array $auto_update_settings )` in
 		`wp-admin/update-core.php`, line 454.
-		Left out: `$auto_update_settings` (`array`). A callback takes only String, Int and Bool arguments
-		in this profile.
+		Left out: `$auto_update_settings` (`array`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final afterCoreAutoUpdatesSettings:ActionHook<() -> Void> = new ActionHook("after_core_auto_updates_settings");
 
@@ -522,10 +523,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'after_delete_post', int $post_id, WP_Post $post )` in `wp-includes/post.php`, line
 		3957.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final afterDeletePost:ActionHook<(postId:Int) -> Void> = new ActionHook("after_delete_post");
+	public static final afterDeletePost:ActionHook<(postId:Int, post:HookPost) -> Void> = new ActionHook("after_delete_post");
 
 	/**
 		Fires after the menu locations table is displayed.
@@ -538,8 +537,8 @@ abstract CoreHooks(Void) {
 		Fires after the Multisite DB upgrade for each site is complete.
 
 		`do_action( 'after_mu_upgrade', array $response )` in `wp-admin/network/upgrade.php`, line 114.
-		Left out: `$response` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$response` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final afterMuUpgrade:ActionHook<() -> Void> = new ActionHook("after_mu_upgrade");
 
@@ -548,9 +547,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'after_password_reset', WP_User $user, string $new_pass )` in `wp-includes/user.php`,
 		line 3518.
-		Left out: `$user` (`WP_User`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$user` (`WP_User`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final afterPasswordReset:ActionHook<() -> Void> = new ActionHook("after_password_reset");
 
@@ -559,8 +557,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'after_plugin_row', string $plugin_file, array $plugin_data, string $status )` in
 		`wp-admin/includes/class-wp-plugins-list-table.php`, line 1508.
-		Left out: `$plugin_data` (`array`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$plugin_data` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final afterPluginRow:ActionHook<(pluginFile:String) -> Void> = new ActionHook("after_plugin_row");
 
@@ -569,8 +567,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'after_plugin_row_meta', string $plugin_file, array $plugin_data )` in
 		`wp-admin/includes/class-wp-plugins-list-table.php`, line 1298.
-		Left out: `$plugin_data` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$plugin_data` (`array`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final afterPluginRowMeta:ActionHook<(pluginFile:String) -> Void> = new ActionHook("after_plugin_row_meta");
 
@@ -602,7 +600,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'after_signup_site', string $domain, string $path, string $title, string $user, string
 		$user_email, string $key, array $meta )` in `wp-includes/ms-functions.php`, line 850.
-		Left out: `$meta` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$meta` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final afterSignupSite:ActionHook<(domain:String, path:String, title:String, user:String, userEmail:String,
 			key:String) -> Void> = new ActionHook("after_signup_site");
@@ -612,7 +611,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'after_signup_user', string $user, string $user_email, string $key, array $meta )` in
 		`wp-includes/ms-functions.php`, line 913.
-		Left out: `$meta` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$meta` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final afterSignupUser:ActionHook<(user:String, userEmail:String, key:String) -> Void> = new ActionHook("after_signup_user");
 
@@ -621,8 +621,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'after_switch_theme', string $old_name, WP_Theme $old_theme )` in
 		`wp-includes/theme.php`, line 3502.
-		Left out: `$old_theme` (`WP_Theme`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$old_theme` (`WP_Theme`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final afterSwitchTheme:ActionHook<(oldName:String) -> Void> = new ActionHook("after_switch_theme");
 
@@ -631,9 +631,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'after_theme_row', string $stylesheet, WP_Theme $theme, string $status )` in
 		`wp-admin/includes/class-wp-ms-themes-list-table.php`, line 1049.
-		Left out: `$theme` (`WP_Theme`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$theme` (`WP_Theme`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final afterThemeRow:ActionHook<(stylesheet:String) -> Void> = new ActionHook("after_theme_row");
 
@@ -651,8 +650,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'after_wp_tiny_mce', array $mce_settings )` in `wp-includes/class-wp-editor.php`, line
 		1745.
-		Left out: `$mce_settings` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$mce_settings` (`array`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final afterWpTinyMce:ActionHook<() -> Void> = new ActionHook("after_wp_tiny_mce");
 
@@ -668,8 +667,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'allow_empty_comment', bool $allow_empty_comment, array $commentdata )` in
 		`wp-includes/comment.php`, line 3799.
-		Left out: `$commentdata` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$commentdata` (`array`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final allowEmptyComment:FilterHook<(allowEmptyComment:Bool) -> Bool> = new FilterHook("allow_empty_comment");
 
@@ -718,9 +717,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'application_password_did_authenticate', WP_User $user, array $item )` in
 		`wp-includes/user.php`, line 497.
-		Left out: `$user` (`WP_User`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$user` (`WP_User`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final applicationPasswordDidAuthenticate:ActionHook<() -> Void> = new ActionHook("application_password_did_authenticate");
 
@@ -729,8 +727,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'application_password_failed_authentication', WP_Error $error )` in
 		`wp-includes/user.php`, line 444.
-		Left out: `$error` (`WP_Error`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$error` (`WP_Error`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final applicationPasswordFailedAuthentication:ActionHook<() -> Void> = new ActionHook("application_password_failed_authentication");
 
@@ -754,8 +752,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'async_update_translation', bool $update, object $language_update )` in
 		`wp-admin/includes/class-language-pack-upgrader.php`, line 81.
-		Left out: `$language_update` (`object`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$language_update` (`object`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final asyncUpdateTranslation:FilterHook<(update:Bool) -> Bool> = new FilterHook("async_update_translation");
 
@@ -814,21 +812,16 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'attachment_submitbox_misc_actions', WP_Post $post )` in
 		`wp-admin/includes/meta-boxes.php`, line 460.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final attachmentSubmitboxMiscActions:ActionHook<() -> Void> = new ActionHook("attachment_submitbox_misc_actions");
+	public static final attachmentSubmitboxMiscActions:ActionHook<(post:HookPost) -> Void> = new ActionHook("attachment_submitbox_misc_actions");
 
 	/**
 		Fires once an existing attachment has been updated.
 
 		`do_action( 'attachment_updated', int $post_id, WP_Post $post_after, WP_Post $post_before )` in
 		`wp-includes/post.php`, line 5106.
-		Left out: `$post_after` (`WP_Post`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
 	**/
-	public static final attachmentUpdated:ActionHook<(postId:Int) -> Void> = new ActionHook("attachment_updated");
+	public static final attachmentUpdated:ActionHook<(postId:Int, postAfter:HookPost, postBefore:HookPost) -> Void> = new ActionHook("attachment_updated");
 
 	/**
 		Filters a string cleaned and escaped for output in an HTML attribute.
@@ -855,8 +848,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'auth_cookie_bad_hash', string[] $cookie_elements )` in `wp-includes/pluggable.php`,
 		line 884.
-		Left out: `$cookie_elements` (`string[]`). A callback takes only String, Int and Bool arguments in
-		this profile.
+		Left out: `$cookie_elements` (`string[]`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final authCookieBadHash:ActionHook<() -> Void> = new ActionHook("auth_cookie_bad_hash");
 
@@ -865,8 +858,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'auth_cookie_bad_session_token', string[] $cookie_elements )` in
 		`wp-includes/pluggable.php`, line 906.
-		Left out: `$cookie_elements` (`string[]`). A callback takes only String, Int and Bool arguments in
-		this profile.
+		Left out: `$cookie_elements` (`string[]`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final authCookieBadSessionToken:ActionHook<() -> Void> = new ActionHook("auth_cookie_bad_session_token");
 
@@ -875,8 +868,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'auth_cookie_bad_username', string[] $cookie_elements )` in
 		`wp-includes/pluggable.php`, line 851.
-		Left out: `$cookie_elements` (`string[]`). A callback takes only String, Int and Bool arguments in
-		this profile.
+		Left out: `$cookie_elements` (`string[]`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final authCookieBadUsername:ActionHook<() -> Void> = new ActionHook("auth_cookie_bad_username");
 
@@ -893,8 +886,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'auth_cookie_expired', string[] $cookie_elements )` in `wp-includes/pluggable.php`,
 		line 829.
-		Left out: `$cookie_elements` (`string[]`). A callback takes only String, Int and Bool arguments in
-		this profile.
+		Left out: `$cookie_elements` (`string[]`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final authCookieExpired:ActionHook<() -> Void> = new ActionHook("auth_cookie_expired");
 
@@ -916,7 +909,7 @@ abstract CoreHooks(Void) {
 		`do_action( 'auth_cookie_valid', string[] $cookie_elements, WP_User $user )` in
 		`wp-includes/pluggable.php`, line 931.
 		Left out: `$cookie_elements` (`string[]`) and the arguments after it. A callback takes only
-		String, Int and Bool arguments in this profile.
+		String, Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final authCookieValid:ActionHook<() -> Void> = new ActionHook("auth_cookie_valid");
 
@@ -964,9 +957,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'auto_core_update_send_email', bool $send, string $type, object $core_update,
 		mixed $result )` in `wp-admin/includes/class-wp-automatic-updater.php`, line 935.
-		Left out: `$core_update` (`object`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$core_update` (`object`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final autoCoreUpdateSendEmail:FilterHook<(send:Bool, type:String) -> Bool> = new FilterHook("auto_core_update_send_email");
 
@@ -975,8 +967,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'auto_plugin_update_send_email', bool $enabled, array $update_results )` in
 		`wp-admin/includes/class-wp-automatic-updater.php`, line 1177.
-		Left out: `$update_results` (`array`). A callback takes only String, Int and Bool arguments in
-		this profile.
+		Left out: `$update_results` (`array`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final autoPluginUpdateSendEmail:FilterHook<(enabled:Bool) -> Bool> = new FilterHook("auto_plugin_update_send_email");
 
@@ -985,8 +977,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'auto_theme_update_send_email', bool $enabled, array $update_results )` in
 		`wp-admin/includes/class-wp-automatic-updater.php`, line 1200.
-		Left out: `$update_results` (`array`). A callback takes only String, Int and Bool arguments in
-		this profile.
+		Left out: `$update_results` (`array`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final autoThemeUpdateSendEmail:FilterHook<(enabled:Bool) -> Bool> = new FilterHook("auto_theme_update_send_email");
 
@@ -1011,8 +1003,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'automatic_updates_complete', array $update_results )` in
 		`wp-admin/includes/class-wp-automatic-updater.php`, line 783.
-		Left out: `$update_results` (`array`). A callback takes only String, Int and Bool arguments in
-		this profile.
+		Left out: `$update_results` (`array`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final automaticUpdatesComplete:ActionHook<() -> Void> = new ActionHook("automatic_updates_complete");
 
@@ -1038,10 +1030,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'before_delete_post', int $post_id, WP_Post $post )` in `wp-includes/post.php`, line
 		3825.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final beforeDeletePost:ActionHook<(postId:Int) -> Void> = new ActionHook("before_delete_post");
+	public static final beforeDeletePost:ActionHook<(postId:Int, post:HookPost) -> Void> = new ActionHook("before_delete_post");
 
 	/**
 		Fires before a network is populated.
@@ -1071,8 +1061,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'before_wp_tiny_mce', array $mce_settings )` in `wp-includes/class-wp-editor.php`,
 		line 1620.
-		Left out: `$mce_settings` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$mce_settings` (`array`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final beforeWpTinyMce:ActionHook<() -> Void> = new ActionHook("before_wp_tiny_mce");
 
@@ -1081,8 +1071,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'begin_fetch_post_thumbnail_html', int $post_id, int $post_thumbnail_id, string|int[]
 		$size )` in `wp-includes/post-thumbnail-template.php`, line 200.
-		Left out: `$size` (`string|int[]`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$size` (`string|int[]`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final beginFetchPostThumbnailHtml:ActionHook<(postId:Int, postThumbnailId:Int) -> Void> = new ActionHook("begin_fetch_post_thumbnail_html");
 
@@ -1091,8 +1081,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'big_image_size_threshold', int $threshold, array $imagesize, string $file, int
 		$attachment_id )` in `wp-admin/includes/image.php`, line 285.
-		Left out: `$imagesize` (`array`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$imagesize` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final bigImageSizeThreshold:FilterHook<(threshold:Int) -> Int> = new FilterHook("big_image_size_threshold");
 
@@ -1109,10 +1099,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'block_editor_meta_box_hidden_fields', WP_Post $post )` in
 		`wp-admin/includes/post.php`, line 2605.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final blockEditorMetaBoxHiddenFields:ActionHook<() -> Void> = new ActionHook("block_editor_meta_box_hidden_fields");
+	public static final blockEditorMetaBoxHiddenFields:ActionHook<(post:HookPost) -> Void> = new ActionHook("block_editor_meta_box_hidden_fields");
 
 	/**
 		Filters the message displayed in the block editor interface when JavaScript is not enabled in the
@@ -1120,11 +1108,9 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'block_editor_no_javascript_message', string $message, WP_Post $post, bool
 		$installed )` in `wp-admin/edit-form-blocks.php`, line 427.
-		Left out: `$post` (`WP_Post`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
 	**/
-	public static final blockEditorNoJavascriptMessage:FilterHook<(message:String) -> String> = new FilterHook("block_editor_no_javascript_message");
+	public static final blockEditorNoJavascriptMessage:FilterHook<(message:String, post:HookPost,
+			installed:Bool) -> String> = new FilterHook("block_editor_no_javascript_message");
 
 	/**
 		Filters whether to block local HTTP API requests.
@@ -1196,8 +1182,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'bulk_edit_posts', int[] $updated, array $shared_post_data )` in
 		`wp-admin/includes/post.php`, line 726.
-		Left out: `$updated` (`int[]`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$updated` (`int[]`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final bulkEditPosts:ActionHook<() -> Void> = new ActionHook("bulk_edit_posts");
 
@@ -1223,8 +1209,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'category_description', string $description, WP_Term $category )` in
 		`wp-includes/class-walker-category.php`, line 125.
-		Left out: `$category` (`WP_Term`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$category` (`WP_Term`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final categoryDescription:FilterHook<(description:String) -> String> = new FilterHook("category_description");
 
@@ -1257,8 +1243,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'check_admin_referer', string $action, false|int $result )` in
 		`wp-includes/pluggable.php`, line 1390.
-		Left out: `$result` (`false|int`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$result` (`false|int`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final checkAdminReferer:ActionHook<(action:String) -> Void> = new ActionHook("check_admin_referer");
 
@@ -1267,8 +1253,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'check_ajax_referer', string $action, false|int $result )` in
 		`wp-includes/pluggable.php`, line 1443.
-		Left out: `$result` (`false|int`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$result` (`false|int`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final checkAjaxReferer:ActionHook<(action:String) -> Void> = new ActionHook("check_ajax_referer");
 
@@ -1286,8 +1272,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'check_is_user_spammed', bool $spammed, WP_User $user )` in
 		`wp-includes/user.php`, line 565.
-		Left out: `$user` (`WP_User`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$user` (`WP_User`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final checkIsUserSpammed:FilterHook<(spammed:Bool) -> Bool> = new FilterHook("check_is_user_spammed");
 
@@ -1296,8 +1282,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'check_password', bool $check, string $password, string $hash, string|int $user_id
 		)` in `wp-includes/pluggable.php`, line 2882.
-		Left out: `$user_id` (`string|int`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$user_id` (`string|int`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final checkPassword:FilterHook<(check:Bool, password:String, hash:String) -> Bool> = new FilterHook("check_password");
 
@@ -1335,8 +1321,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'clean_object_term_cache', array $object_ids, string $object_type )` in
 		`wp-includes/taxonomy.php`, line 3658.
-		Left out: `$object_ids` (`array`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$object_ids` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final cleanObjectTermCache:ActionHook<() -> Void> = new ActionHook("clean_object_term_cache");
 
@@ -1352,19 +1338,16 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'clean_post_cache', int $post_id, WP_Post $post )` in `wp-includes/post.php`, line
 		7747.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final cleanPostCache:ActionHook<(postId:Int) -> Void> = new ActionHook("clean_post_cache");
+	public static final cleanPostCache:ActionHook<(postId:Int, post:HookPost) -> Void> = new ActionHook("clean_post_cache");
 
 	/**
 		Fires immediately after a site has been removed from the object cache.
 
 		`do_action( 'clean_site_cache', string $id, WP_Site $blog, string $domain_path_key )` in
 		`wp-includes/ms-site.php`, line 1007.
-		Left out: `$blog` (`WP_Site`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$blog` (`WP_Site`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final cleanSiteCache:ActionHook<(id:String) -> Void> = new ActionHook("clean_site_cache");
 
@@ -1380,8 +1363,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'clean_term_cache', array $ids, string $taxonomy, bool $clean_taxonomy )` in
 		`wp-includes/taxonomy.php`, line 3720.
-		Left out: `$ids` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$ids` (`array`) and the arguments after it. A callback takes only String, Int, Bool and
+		HookPost arguments in this profile.
 	**/
 	public static final cleanTermCache:ActionHook<() -> Void> = new ActionHook("clean_term_cache");
 
@@ -1398,8 +1381,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'clean_user_cache', int $user_id, WP_User $user )` in `wp-includes/user.php`, line
 		2047.
-		Left out: `$user` (`WP_User`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$user` (`WP_User`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final cleanUserCache:ActionHook<(userId:Int) -> Void> = new ActionHook("clean_user_cache");
 
@@ -1461,8 +1444,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'comment_duplicate_trigger', array $commentdata )` in `wp-includes/comment.php`, line
 		740.
-		Left out: `$commentdata` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$commentdata` (`array`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final commentDuplicateTrigger:ActionHook<() -> Void> = new ActionHook("comment_duplicate_trigger");
 
@@ -1487,8 +1470,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'comment_email', string $comment_author_email, WP_Comment $comment )` in
 		`wp-includes/comment-template.php`, line 203.
-		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final commentEmail:FilterHook<(commentAuthorEmail:String) -> String> = new FilterHook("comment_email");
 
@@ -1513,8 +1496,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'comment_feed_groupby', string $cgroupby, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 2851.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final commentFeedGroupby:FilterHook<(cgroupby:String) -> String> = new FilterHook("comment_feed_groupby");
 
@@ -1523,8 +1506,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'comment_feed_join', string $cjoin, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 2831.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final commentFeedJoin:FilterHook<(cjoin:String) -> String> = new FilterHook("comment_feed_join");
 
@@ -1533,8 +1516,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'comment_feed_limits', string $climits, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 2871.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final commentFeedLimits:FilterHook<(climits:String) -> String> = new FilterHook("comment_feed_limits");
 
@@ -1543,8 +1526,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'comment_feed_orderby', string $corderby, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 2861.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final commentFeedOrderby:FilterHook<(corderby:String) -> String> = new FilterHook("comment_feed_orderby");
 
@@ -1553,8 +1536,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'comment_feed_where', string $cwhere, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 2841.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final commentFeedWhere:FilterHook<(cwhere:String) -> String> = new FilterHook("comment_feed_where");
 
@@ -1637,8 +1620,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'comment_form_logged_in', string $args_logged_in, array $commenter, string
 		$user_identity )` in `wp-includes/comment-template.php`, line 2758.
-		Left out: `$commenter` (`array`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$commenter` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final commentFormLoggedIn:FilterHook<(argsLoggedIn:String) -> String> = new FilterHook("comment_form_logged_in");
 
@@ -1647,8 +1630,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'comment_form_logged_in_after', array $commenter, string $user_identity )` in
 		`wp-includes/comment-template.php`, line 2770.
-		Left out: `$commenter` (`array`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$commenter` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final commentFormLoggedInAfter:ActionHook<() -> Void> = new ActionHook("comment_form_logged_in_after");
 
@@ -1664,7 +1647,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'comment_form_submit_button', string $submit_button, array $args )` in
 		`wp-includes/comment-template.php`, line 2870.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final commentFormSubmitButton:FilterHook<(submitButton:String) -> String> = new FilterHook("comment_form_submit_button");
 
@@ -1673,7 +1657,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'comment_form_submit_field', string $submit_field, array $args )` in
 		`wp-includes/comment-template.php`, line 2889.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final commentFormSubmitField:FilterHook<(submitField:String) -> String> = new FilterHook("comment_form_submit_field");
 
@@ -1808,7 +1793,7 @@ abstract CoreHooks(Void) {
 		`do_action( 'comment_post', int $comment_id, int|string $comment_approved, array $commentdata )`
 		in `wp-includes/comment.php`, line 2433.
 		Left out: `$comment_approved` (`int|string`) and the arguments after it. A callback takes only
-		String, Int and Bool arguments in this profile.
+		String, Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final commentPost:ActionHook<(commentId:Int) -> Void> = new ActionHook("comment_post");
 
@@ -1817,8 +1802,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'comment_post_redirect', string $location, WP_Comment $comment )` in
 		`wp-comments-post.php`, line 78.
-		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final commentPostRedirect:FilterHook<(location:String) -> String> = new FilterHook("comment_post_redirect");
 
@@ -1827,8 +1812,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'comment_reply_link', string $comment_reply_link, array $args, WP_Comment
 		$comment, WP_Post $post )` in `wp-includes/comment-template.php`, line 1873.
-		Left out: `$args` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$args` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final commentReplyLink:FilterHook<(commentReplyLink:String) -> String> = new FilterHook("comment_reply_link");
 
@@ -1855,7 +1840,7 @@ abstract CoreHooks(Void) {
 		`apply_filters( 'comment_text', string $comment_text, WP_Comment|null $comment, array $args )` in
 		`wp-includes/comment-template.php`, line 1090.
 		Left out: `$comment` (`WP_Comment|null`) and the arguments after it. A callback takes only String,
-		Int and Bool arguments in this profile.
+		Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final commentText:FilterHook<(commentText:String) -> String> = new FilterHook("comment_text");
 
@@ -1972,7 +1957,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'create_term', int $term_id, int $tt_id, string $taxonomy, array $args )` in
 		`wp-includes/taxonomy.php`, line 2681.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final createTerm:ActionHook<(termId:Int, ttId:Int, taxonomy:String) -> Void> = new ActionHook("create_term");
 
@@ -1981,7 +1967,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'created_term', int $term_id, int $tt_id, string $taxonomy, array $args )` in
 		`wp-includes/taxonomy.php`, line 2731.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final createdTerm:ActionHook<(termId:Int, ttId:Int, taxonomy:String) -> Void> = new ActionHook("created_term");
 
@@ -1990,9 +1977,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'cron_reschedule_event_error', WP_Error $result, string $hook, array $v )` in
 		`wp-cron.php`, line 152.
-		Left out: `$result` (`WP_Error`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$result` (`WP_Error`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final cronRescheduleEventError:ActionHook<() -> Void> = new ActionHook("cron_reschedule_event_error");
 
@@ -2001,9 +1987,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'cron_unschedule_event_error', WP_Error $result, string $hook, array $v )` in
 		`wp-cron.php`, line 179.
-		Left out: `$result` (`WP_Error`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$result` (`WP_Error`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final cronUnscheduleEventError:ActionHook<() -> Void> = new ActionHook("cron_unschedule_event_error");
 
@@ -2012,8 +1997,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'current_screen', WP_Screen $current_screen )` in
 		`wp-admin/includes/class-wp-screen.php`, line 426.
-		Left out: `$current_screen` (`WP_Screen`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$current_screen` (`WP_Screen`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final currentScreen:ActionHook<() -> Void> = new ActionHook("current_screen");
 
@@ -2037,9 +2022,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'customize_changeset_branching', bool $allow_branching, WP_Customize_Manager
 		$wp_customize )` in `wp-includes/class-wp-customize-manager.php`, line 811.
-		Left out: `$wp_customize` (`WP_Customize_Manager`). A callback takes only String, Int and Bool
-		arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$wp_customize` (`WP_Customize_Manager`). A callback takes only String, Int, Bool and
+		HookPost arguments in this profile.
 	**/
 	public static final customizeChangesetBranching:FilterHook<(allowBranching:Bool) -> Bool> = new FilterHook("customize_changeset_branching");
 
@@ -2048,9 +2032,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'customize_control_active', bool $active, WP_Customize_Control $control )` in
 		`wp-includes/class-wp-customize-control.php`, line 275.
-		Left out: `$control` (`WP_Customize_Control`). A callback takes only String, Int and Bool
-		arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$control` (`WP_Customize_Control`). A callback takes only String, Int, Bool and
+		HookPost arguments in this profile.
 	**/
 	public static final customizeControlActive:FilterHook<(active:Bool) -> Bool> = new FilterHook("customize_control_active");
 
@@ -2102,8 +2085,8 @@ abstract CoreHooks(Void) {
 		`apply_filters( 'customize_dynamic_partial_class', string $partial_class, string $partial_id,
 		array $partial_args )` in `wp-includes/customize/class-wp-customize-selective-refresh.php`, line
 		251.
-		Left out: `$partial_args` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$partial_args` (`array`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final customizeDynamicPartialClass:FilterHook<(partialClass:String,
 			partialId:String) -> String> = new FilterHook("customize_dynamic_partial_class");
@@ -2113,8 +2096,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'customize_dynamic_setting_class', string $setting_class, string $setting_id,
 		array $setting_args )` in `wp-includes/class-wp-customize-manager.php`, line 3850.
-		Left out: `$setting_args` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$setting_args` (`array`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final customizeDynamicSettingClass:FilterHook<(settingClass:String,
 			settingId:String) -> String> = new FilterHook("customize_dynamic_setting_class");
@@ -2124,8 +2107,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'customize_panel_active', bool $active, WP_Customize_Panel $panel )` in
 		`wp-includes/class-wp-customize-panel.php`, line 200.
-		Left out: `$panel` (`WP_Customize_Panel`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$panel` (`WP_Customize_Panel`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final customizePanelActive:FilterHook<(active:Bool) -> Bool> = new FilterHook("customize_panel_active");
 
@@ -2134,8 +2117,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'customize_post_value_set', string $setting_id, mixed $value, WP_Customize_Manager
 		$manager )` in `wp-includes/class-wp-customize-manager.php`, line 1898.
-		Left out: `$value` (`mixed`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$value` (`mixed`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final customizePostValueSet:ActionHook<(settingId:String) -> Void> = new ActionHook("customize_post_value_set");
 
@@ -2144,9 +2127,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'customize_preview_init', WP_Customize_Manager $manager )` in
 		`wp-includes/class-wp-customize-manager.php`, line 1960.
-		Left out: `$manager` (`WP_Customize_Manager`). A callback takes only String, Int and Bool
-		arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$manager` (`WP_Customize_Manager`). A callback takes only String, Int, Bool and
+		HookPost arguments in this profile.
 	**/
 	public static final customizePreviewInit:ActionHook<() -> Void> = new ActionHook("customize_preview_init");
 
@@ -2155,9 +2137,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'customize_register', WP_Customize_Manager $manager )` in
 		`wp-includes/class-wp-customize-manager.php`, line 947.
-		Left out: `$manager` (`WP_Customize_Manager`). A callback takes only String, Int and Bool
-		arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$manager` (`WP_Customize_Manager`). A callback takes only String, Int, Bool and
+		HookPost arguments in this profile.
 	**/
 	public static final customizeRegister:ActionHook<() -> Void> = new ActionHook("customize_register");
 
@@ -2166,9 +2147,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'customize_render_control', WP_Customize_Control $control )` in
 		`wp-includes/class-wp-customize-control.php`, line 408.
-		Left out: `$control` (`WP_Customize_Control`). A callback takes only String, Int and Bool
-		arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$control` (`WP_Customize_Control`). A callback takes only String, Int, Bool and
+		HookPost arguments in this profile.
 	**/
 	public static final customizeRenderControl:ActionHook<() -> Void> = new ActionHook("customize_render_control");
 
@@ -2177,8 +2157,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'customize_render_panel', WP_Customize_Panel $panel )` in
 		`wp-includes/class-wp-customize-panel.php`, line 287.
-		Left out: `$panel` (`WP_Customize_Panel`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$panel` (`WP_Customize_Panel`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final customizeRenderPanel:ActionHook<() -> Void> = new ActionHook("customize_render_panel");
 
@@ -2188,8 +2168,7 @@ abstract CoreHooks(Void) {
 		`do_action( 'customize_render_partials_after', WP_Customize_Selective_Refresh $refresh, array
 		$partials )` in `wp-includes/customize/class-wp-customize-selective-refresh.php`, line 393.
 		Left out: `$refresh` (`WP_Customize_Selective_Refresh`) and the arguments after it. A callback
-		takes only String, Int and Bool arguments in this profile. This contract gains typed object
-		arguments when they land (wordpresshx-khj.1.31).
+		takes only String, Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final customizeRenderPartialsAfter:ActionHook<() -> Void> = new ActionHook("customize_render_partials_after");
 
@@ -2199,8 +2178,7 @@ abstract CoreHooks(Void) {
 		`do_action( 'customize_render_partials_before', WP_Customize_Selective_Refresh $refresh, array
 		$partials )` in `wp-includes/customize/class-wp-customize-selective-refresh.php`, line 344.
 		Left out: `$refresh` (`WP_Customize_Selective_Refresh`) and the arguments after it. A callback
-		takes only String, Int and Bool arguments in this profile. This contract gains typed object
-		arguments when they land (wordpresshx-khj.1.31).
+		takes only String, Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final customizeRenderPartialsBefore:ActionHook<() -> Void> = new ActionHook("customize_render_partials_before");
 
@@ -2209,9 +2187,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'customize_render_section', WP_Customize_Section $section )` in
 		`wp-includes/class-wp-customize-section.php`, line 304.
-		Left out: `$section` (`WP_Customize_Section`). A callback takes only String, Int and Bool
-		arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$section` (`WP_Customize_Section`). A callback takes only String, Int, Bool and
+		HookPost arguments in this profile.
 	**/
 	public static final customizeRenderSection:ActionHook<() -> Void> = new ActionHook("customize_render_section");
 
@@ -2220,9 +2197,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'customize_save', WP_Customize_Manager $manager )` in
 		`wp-includes/class-wp-customize-manager.php`, line 3552.
-		Left out: `$manager` (`WP_Customize_Manager`). A callback takes only String, Int and Bool
-		arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$manager` (`WP_Customize_Manager`). A callback takes only String, Int, Bool and
+		HookPost arguments in this profile.
 	**/
 	public static final customizeSave:ActionHook<() -> Void> = new ActionHook("customize_save");
 
@@ -2231,9 +2207,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'customize_save_after', WP_Customize_Manager $manager )` in
 		`wp-includes/class-wp-customize-manager.php`, line 3605.
-		Left out: `$manager` (`WP_Customize_Manager`). A callback takes only String, Int and Bool
-		arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$manager` (`WP_Customize_Manager`). A callback takes only String, Int, Bool and
+		HookPost arguments in this profile.
 	**/
 	public static final customizeSaveAfter:ActionHook<() -> Void> = new ActionHook("customize_save_after");
 
@@ -2242,9 +2217,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'customize_save_validation_before', WP_Customize_Manager $manager )` in
 		`wp-includes/class-wp-customize-manager.php`, line 2780.
-		Left out: `$manager` (`WP_Customize_Manager`). A callback takes only String, Int and Bool
-		arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$manager` (`WP_Customize_Manager`). A callback takes only String, Int, Bool and
+		HookPost arguments in this profile.
 	**/
 	public static final customizeSaveValidationBefore:ActionHook<() -> Void> = new ActionHook("customize_save_validation_before");
 
@@ -2253,9 +2227,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'customize_section_active', bool $active, WP_Customize_Section $section )` in
 		`wp-includes/class-wp-customize-section.php`, line 211.
-		Left out: `$section` (`WP_Customize_Section`). A callback takes only String, Int and Bool
-		arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$section` (`WP_Customize_Section`). A callback takes only String, Int, Bool and
+		HookPost arguments in this profile.
 	**/
 	public static final customizeSectionActive:FilterHook<(active:Bool) -> Bool> = new FilterHook("customize_section_active");
 
@@ -2333,10 +2306,8 @@ abstract CoreHooks(Void) {
 		Fires after all meta box sections have been output, before the closing #post-body div.
 
 		`do_action( 'dbx_post_sidebar', WP_Post $post )` in `wp-admin/edit-form-advanced.php`, line 756.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final dbxPostSidebar:ActionHook<() -> Void> = new ActionHook("dbx_post_sidebar");
+	public static final dbxPostSidebar:ActionHook<(post:HookPost) -> Void> = new ActionHook("dbx_post_sidebar");
 
 	/**
 		Fires before a network site is flagged for deletion.
@@ -2374,8 +2345,11 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'default_content', string $post_content, WP_Post $post )` in
 		`wp-admin/includes/post.php`, line 817.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$post` (`WP_Post`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as
+		WP_Post $post, but the Posts and Pages lists build their Quick Edit row from
+		get_default_post_to_edit() without saving a post, whose ID is 0
+		(wp-admin/includes/class-wp-posts-list-table.php line 1622), so the callback would be skipped on
+		every view of a list.
 	**/
 	public static final defaultContent:FilterHook<(postContent:String) -> String> = new FilterHook("default_content");
 
@@ -2384,8 +2358,11 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'default_excerpt', string $post_excerpt, WP_Post $post )` in
 		`wp-admin/includes/post.php`, line 837.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$post` (`WP_Post`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as
+		WP_Post $post, but the Posts and Pages lists build their Quick Edit row from
+		get_default_post_to_edit() without saving a post, whose ID is 0
+		(wp-admin/includes/class-wp-posts-list-table.php line 1622), so the callback would be skipped on
+		every view of a list.
 	**/
 	public static final defaultExcerpt:FilterHook<(postExcerpt:String) -> String> = new FilterHook("default_excerpt");
 
@@ -2409,8 +2386,11 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'default_title', string $post_title, WP_Post $post )` in
 		`wp-admin/includes/post.php`, line 827.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$post` (`WP_Post`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as
+		WP_Post $post, but the Posts and Pages lists build their Quick Edit row from
+		get_default_post_to_edit() without saving a post, whose ID is 0
+		(wp-admin/includes/class-wp-posts-list-table.php line 1622), so the callback would be skipped on
+		every view of a list.
 	**/
 	public static final defaultTitle:FilterHook<(postTitle:String) -> String> = new FilterHook("default_title");
 
@@ -2419,18 +2399,16 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'delete_attachment', int $post_id, WP_Post $post )` in `wp-includes/post.php`, line
 		6740.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final deleteAttachment:ActionHook<(postId:Int) -> Void> = new ActionHook("delete_attachment");
+	public static final deleteAttachment:ActionHook<(postId:Int, post:HookPost) -> Void> = new ActionHook("delete_attachment");
 
 	/**
 		Fires immediately before a comment is deleted from the database.
 
 		`do_action( 'delete_comment', string $comment_id, WP_Comment $comment )` in
 		`wp-includes/comment.php`, line 1529.
-		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final deleteComment:ActionHook<(commentId:String) -> Void> = new ActionHook("delete_comment");
 
@@ -2459,17 +2437,15 @@ abstract CoreHooks(Void) {
 		Fires immediately before a post is deleted from the database.
 
 		`do_action( 'delete_post', int $post_id, WP_Post $post )` in `wp-includes/post.php`, line 3905.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final deletePost:ActionHook<(postId:Int) -> Void> = new ActionHook("delete_post");
+	public static final deletePost:ActionHook<(postId:Int, post:HookPost) -> Void> = new ActionHook("delete_post");
 
 	/**
 		Fires immediately before deleting metadata for a post.
 
 		`do_action( 'delete_postmeta', string[] $meta_ids )` in `wp-includes/meta.php`, line 511.
-		Left out: `$meta_ids` (`string[]`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$meta_ids` (`string[]`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final deletePostmeta:ActionHook<() -> Void> = new ActionHook("delete_postmeta");
 
@@ -2496,8 +2472,7 @@ abstract CoreHooks(Void) {
 		`do_action( 'delete_term', int $term, int $tt_id, string $taxonomy, WP_Term $deleted_term, array
 		$object_ids )` in `wp-includes/taxonomy.php`, line 2216.
 		Left out: `$deleted_term` (`WP_Term`) and the arguments after it. A callback takes only String,
-		Int and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final deleteTerm:ActionHook<(term:Int, ttId:Int, taxonomy:String) -> Void> = new ActionHook("delete_term");
 
@@ -2506,8 +2481,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'delete_term_relationships', int $object_id, array $tt_ids, string $taxonomy )` in
 		`wp-includes/taxonomy.php`, line 3055.
-		Left out: `$tt_ids` (`array`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$tt_ids` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final deleteTermRelationships:ActionHook<(objectId:Int) -> Void> = new ActionHook("delete_term_relationships");
 
@@ -2530,8 +2505,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'delete_user', int $id, int|null $reassign, WP_User $user )` in
 		`wp-admin/includes/user.php`, line 380.
-		Left out: `$reassign` (`int|null`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$reassign` (`int|null`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final deleteUser:ActionHook<(id:Int) -> Void> = new ActionHook("delete_user");
 
@@ -2541,8 +2516,7 @@ abstract CoreHooks(Void) {
 		`do_action( 'delete_user_form', WP_User $current_user, int[] $user_ids )` in `wp-admin/users.php`,
 		line 448.
 		Left out: `$current_user` (`WP_User`) and the arguments after it. A callback takes only String,
-		Int and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final deleteUserForm:ActionHook<() -> Void> = new ActionHook("delete_user_form");
 
@@ -2559,8 +2533,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'deleted_comment', string $comment_id, WP_Comment $comment )` in
 		`wp-includes/comment.php`, line 1557.
-		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final deletedComment:ActionHook<(commentId:String) -> Void> = new ActionHook("deleted_comment");
 
@@ -2590,17 +2564,15 @@ abstract CoreHooks(Void) {
 		Fires immediately after a post is deleted from the database.
 
 		`do_action( 'deleted_post', int $post_id, WP_Post $post )` in `wp-includes/post.php`, line 3934.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final deletedPost:ActionHook<(postId:Int) -> Void> = new ActionHook("deleted_post");
+	public static final deletedPost:ActionHook<(postId:Int, post:HookPost) -> Void> = new ActionHook("deleted_post");
 
 	/**
 		Fires immediately after deleting metadata for a post.
 
 		`do_action( 'deleted_postmeta', string[] $meta_ids )` in `wp-includes/meta.php`, line 561.
-		Left out: `$meta_ids` (`string[]`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$meta_ids` (`string[]`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final deletedPostmeta:ActionHook<() -> Void> = new ActionHook("deleted_postmeta");
 
@@ -2616,8 +2588,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'deleted_term_relationships', int $object_id, array $tt_ids, string $taxonomy )` in
 		`wp-includes/taxonomy.php`, line 3072.
-		Left out: `$tt_ids` (`array`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$tt_ids` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final deletedTermRelationships:ActionHook<(objectId:Int) -> Void> = new ActionHook("deleted_term_relationships");
 
@@ -2648,8 +2620,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'deleted_user', int $id, int|null $reassign, WP_User $user )` in
 		`wp-admin/includes/user.php`, line 463.
-		Left out: `$reassign` (`int|null`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$reassign` (`int|null`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final deletedUser:ActionHook<(id:Int) -> Void> = new ActionHook("deleted_user");
 
@@ -2812,8 +2784,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'do_meta_boxes', string $object_type, string $context, WP_Post|object|string $object
 		)` in `wp-admin/includes/meta-boxes.php`, line 1728.
-		Left out: `$object` (`WP_Post|object|string`). A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$object` (`WP_Post|object|string`). A callback takes only String, Int, Bool and
+		HookPost arguments in this profile.
 	**/
 	public static final doMetaBoxes:ActionHook<(objectType:String, context:String) -> Void> = new ActionHook("do_meta_boxes");
 
@@ -2829,9 +2801,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'do_parse_request', bool $bool, WP $wp, array|string $extra_query_vars )` in
 		`wp-includes/class-wp.php`, line 148.
-		Left out: `$wp` (`WP`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$wp` (`WP`) and the arguments after it. A callback takes only String, Int, Bool and
+		HookPost arguments in this profile.
 	**/
 	public static final doParseRequest:FilterHook<(bool:Bool) -> Bool> = new FilterHook("do_parse_request");
 
@@ -2862,8 +2833,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'do_shortcode_tag', string $output, string $tag, array $attr, array $m )` in
 		`wp-includes/shortcodes.php`, line 447.
-		Left out: `$attr` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$attr` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final doShortcodeTag:FilterHook<(output:String, tag:String) -> String> = new FilterHook("do_shortcode_tag");
 
@@ -2895,8 +2866,8 @@ abstract CoreHooks(Void) {
 		Fires before a widget's display callback is called.
 
 		`do_action( 'dynamic_sidebar', array $widget )` in `wp-includes/widgets.php`, line 842.
-		Left out: `$widget` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$widget` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final dynamicSidebar:ActionHook<() -> Void> = new ActionHook("dynamic_sidebar");
 
@@ -2905,8 +2876,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'dynamic_sidebar_after', int|string $index, bool $has_widgets )` in
 		`wp-includes/widgets.php`, line 866.
-		Left out: `$index` (`int|string`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$index` (`int|string`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final dynamicSidebarAfter:ActionHook<() -> Void> = new ActionHook("dynamic_sidebar_after");
 
@@ -2915,8 +2886,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'dynamic_sidebar_before', int|string $index, bool $has_widgets )` in
 		`wp-includes/widgets.php`, line 738.
-		Left out: `$index` (`int|string`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$index` (`int|string`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final dynamicSidebarBefore:ActionHook<() -> Void> = new ActionHook("dynamic_sidebar_before");
 
@@ -2925,8 +2896,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'dynamic_sidebar_has_widgets', bool $did_one, int|string $index )` in
 		`wp-includes/widgets.php`, line 880.
-		Left out: `$index` (`int|string`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$index` (`int|string`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final dynamicSidebarHasWidgets:FilterHook<(didOne:Bool) -> Bool> = new FilterHook("dynamic_sidebar_has_widgets");
 
@@ -2958,7 +2929,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'edit_comment', int $comment_id, array $data )` in `wp-includes/comment.php`, line
 		2755.
-		Left out: `$data` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$data` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final editComment:ActionHook<(commentId:Int) -> Void> = new ActionHook("edit_comment");
 
@@ -2975,8 +2947,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'edit_comment_misc_actions', string $html, WP_Comment $comment )` in
 		`wp-admin/edit-form-comment.php`, line 233.
-		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final editCommentMiscActions:FilterHook<(html:String) -> String> = new FilterHook("edit_comment_misc_actions");
 
@@ -2984,49 +2956,39 @@ abstract CoreHooks(Void) {
 		Fires after 'normal' context meta boxes have been output for all post types other than 'page'.
 
 		`do_action( 'edit_form_advanced', WP_Post $post )` in `wp-admin/edit-form-advanced.php`, line 740.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final editFormAdvanced:ActionHook<() -> Void> = new ActionHook("edit_form_advanced");
+	public static final editFormAdvanced:ActionHook<(post:HookPost) -> Void> = new ActionHook("edit_form_advanced");
 
 	/**
 		Fires after the content editor.
 
 		`do_action( 'edit_form_after_editor', WP_Post $post )` in `wp-admin/edit-form-advanced.php`, line
 		682.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final editFormAfterEditor:ActionHook<() -> Void> = new ActionHook("edit_form_after_editor");
+	public static final editFormAfterEditor:ActionHook<(post:HookPost) -> Void> = new ActionHook("edit_form_after_editor");
 
 	/**
 		Fires after the title field.
 
 		`do_action( 'edit_form_after_title', WP_Post $post )` in `wp-admin/edit-form-advanced.php`, line
 		607.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final editFormAfterTitle:ActionHook<() -> Void> = new ActionHook("edit_form_after_title");
+	public static final editFormAfterTitle:ActionHook<(post:HookPost) -> Void> = new ActionHook("edit_form_after_title");
 
 	/**
 		Fires before the permalink field in the edit form.
 
 		`do_action( 'edit_form_before_permalink', WP_Post $post )` in `wp-admin/edit-form-advanced.php`,
 		line 558.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final editFormBeforePermalink:ActionHook<() -> Void> = new ActionHook("edit_form_before_permalink");
+	public static final editFormBeforePermalink:ActionHook<(post:HookPost) -> Void> = new ActionHook("edit_form_before_permalink");
 
 	/**
 		Fires at the beginning of the edit form.
 
 		`do_action( 'edit_form_top', WP_Post $post )` in `wp-admin/edit-form-advanced.php`, line 519.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final editFormTop:ActionHook<() -> Void> = new ActionHook("edit_form_top");
+	public static final editFormTop:ActionHook<(post:HookPost) -> Void> = new ActionHook("edit_form_top");
 
 	/**
 		Fires after a link was updated in the database.
@@ -3039,19 +3001,15 @@ abstract CoreHooks(Void) {
 		Fires after 'normal' context meta boxes have been output for the 'page' post type.
 
 		`do_action( 'edit_page_form', WP_Post $post )` in `wp-admin/edit-form-advanced.php`, line 731.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final editPageForm:ActionHook<() -> Void> = new ActionHook("edit_page_form");
+	public static final editPageForm:ActionHook<(post:HookPost) -> Void> = new ActionHook("edit_page_form");
 
 	/**
 		Fires once an existing post has been updated.
 
 		`do_action( 'edit_post', int $post_id, WP_Post $post )` in `wp-includes/post.php`, line 5149.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final editPost:ActionHook<(postId:Int) -> Void> = new ActionHook("edit_post");
+	public static final editPost:ActionHook<(postId:Int, post:HookPost) -> Void> = new ActionHook("edit_post");
 
 	/**
 		Filters the post edit link anchor tag.
@@ -3097,7 +3055,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'edit_term', int $term_id, int $tt_id, string $taxonomy, array $args )` in
 		`wp-includes/taxonomy.php`, line 3432.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final editTerm:ActionHook<(termId:Int, ttId:Int, taxonomy:String) -> Void> = new ActionHook("edit_term");
 
@@ -3114,8 +3073,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'edit_term_taxonomies', array $edit_tt_ids )` in `wp-includes/taxonomy.php`, line
 		2112.
-		Left out: `$edit_tt_ids` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$edit_tt_ids` (`array`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final editTermTaxonomies:ActionHook<() -> Void> = new ActionHook("edit_term_taxonomies");
 
@@ -3143,7 +3102,7 @@ abstract CoreHooks(Void) {
 		`do_action( 'edit_user_created_user', int|WP_Error $user_id, string $notify )` in
 		`wp-admin/includes/user.php`, line 247.
 		Left out: `$user_id` (`int|WP_Error`) and the arguments after it. A callback takes only String,
-		Int and Bool arguments in this profile.
+		Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final editUserCreatedUser:ActionHook<() -> Void> = new ActionHook("edit_user_created_user");
 
@@ -3151,8 +3110,8 @@ abstract CoreHooks(Void) {
 		Fires after the 'Application Passwords' section is loaded on 'Edit User' screen.
 
 		`do_action( 'edit_user_profile', WP_User $profile_user )` in `wp-admin/user-edit.php`, line 909.
-		Left out: `$profile_user` (`WP_User`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$profile_user` (`WP_User`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final editUserProfile:ActionHook<() -> Void> = new ActionHook("edit_user_profile");
 
@@ -3168,8 +3127,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'editable_slug', string $slug, WP_Term|WP_Post $tag )` in
 		`wp-admin/edit-tag-form.php`, line 170.
-		Left out: `$tag` (`WP_Term|WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$tag` (`WP_Term|WP_Post`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final editableSlug:FilterHook<(slug:String) -> String> = new FilterHook("editable_slug");
 
@@ -3178,7 +3137,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'edited_term', int $term_id, int $tt_id, string $taxonomy, array $args )` in
 		`wp-includes/taxonomy.php`, line 3473.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final editedTerm:ActionHook<(termId:Int, ttId:Int, taxonomy:String) -> Void> = new ActionHook("edited_term");
 
@@ -3187,8 +3147,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'edited_term_taxonomies', array $edit_tt_ids )` in `wp-includes/taxonomy.php`, line
 		2127.
-		Left out: `$edit_tt_ids` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$edit_tt_ids` (`array`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final editedTermTaxonomies:ActionHook<() -> Void> = new ActionHook("edited_term_taxonomies");
 
@@ -3237,7 +3197,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'embed_handler_html', string $return, string $url, array $attr )` in
 		`wp-includes/class-wp-embed.php`, line 170.
-		Left out: `$attr` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$attr` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final embedHandlerHtml:FilterHook<(returnValue:String, url:String) -> String> = new FilterHook("embed_handler_html");
 
@@ -3253,11 +3214,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'embed_html', string $output, WP_Post $post, int $width, int $height )` in
 		`wp-includes/embed.php`, line 547.
-		Left out: `$post` (`WP_Post`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
 	**/
-	public static final embedHtml:FilterHook<(output:String) -> String> = new FilterHook("embed_html");
+	public static final embedHtml:FilterHook<(output:String, post:HookPost, width:Int, height:Int) -> String> = new FilterHook("embed_html");
 
 	/**
 		Filters the returned, maybe-linked embed URL.
@@ -3280,8 +3238,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'embed_oembed_html', string $cache, string $url, array $attr, int $post_id )` in
 		`wp-includes/class-wp-embed.php`, line 291.
-		Left out: `$attr` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$attr` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final embedOembedHtml:FilterHook<(cache:String, url:String) -> String> = new FilterHook("embed_oembed_html");
 
@@ -3414,8 +3372,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'end_fetch_post_thumbnail_html', int $post_id, int $post_thumbnail_id, string|int[]
 		$size )` in `wp-includes/post-thumbnail-template.php`, line 218.
-		Left out: `$size` (`string|int[]`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$size` (`string|int[]`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final endFetchPostThumbnailHtml:ActionHook<(postId:Int, postThumbnailId:Int) -> Void> = new ActionHook("end_fetch_post_thumbnail_html");
 
@@ -3454,10 +3412,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'enter_title_here', string $text, WP_Post $post )` in
 		`wp-admin/edit-form-advanced.php`, line 538.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final enterTitleHere:FilterHook<(text:String) -> String> = new FilterHook("enter_title_here");
+	public static final enterTitleHere:FilterHook<(text:String, post:HookPost) -> String> = new FilterHook("enter_title_here");
 
 	/**
 		Filters a string cleaned and escaped for output in HTML.
@@ -3518,7 +3474,8 @@ abstract CoreHooks(Void) {
 		Fires at the beginning of an export, before any headers are sent.
 
 		`do_action( 'export_wp', array $args )` in `wp-admin/includes/export.php`, line 77.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final exportWp:ActionHook<() -> Void> = new ActionHook("export_wp");
 
@@ -3640,8 +3597,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'filesystem_method', string $method, array $args, string $context, bool
 		$allow_relaxed_file_ownership )` in `wp-admin/includes/file.php`, line 2331.
-		Left out: `$args` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$args` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final filesystemMethod:FilterHook<(method:String) -> String> = new FilterHook("filesystem_method");
 
@@ -3688,9 +3645,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'found_comments_query', string $found_comments_query, WP_Comment_Query
 		$comment_query )` in `wp-includes/class-wp-comment-query.php`, line 1021.
-		Left out: `$comment_query` (`WP_Comment_Query`). A callback takes only String, Int and Bool
-		arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$comment_query` (`WP_Comment_Query`). A callback takes only String, Int, Bool and
+		HookPost arguments in this profile.
 	**/
 	public static final foundCommentsQuery:FilterHook<(foundCommentsQuery:String) -> String> = new FilterHook("found_comments_query");
 
@@ -3699,9 +3655,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'found_networks_query', string $found_networks_query, WP_Network_Query
 		$network_query )` in `wp-includes/class-wp-network-query.php`, line 531.
-		Left out: `$network_query` (`WP_Network_Query`). A callback takes only String, Int and Bool
-		arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$network_query` (`WP_Network_Query`). A callback takes only String, Int, Bool and
+		HookPost arguments in this profile.
 	**/
 	public static final foundNetworksQuery:FilterHook<(foundNetworksQuery:String) -> String> = new FilterHook("found_networks_query");
 
@@ -3710,8 +3665,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'found_posts', int $found_posts, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 3719.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final foundPosts:FilterHook<(foundPosts:Int) -> Int> = new FilterHook("found_posts");
 
@@ -3720,8 +3675,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'found_posts_query', string $found_posts_query, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 3696.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final foundPostsQuery:FilterHook<(foundPostsQuery:String) -> String> = new FilterHook("found_posts_query");
 
@@ -3730,8 +3685,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'found_sites_query', string $found_sites_query, WP_Site_Query $site_query )` in
 		`wp-includes/class-wp-site-query.php`, line 745.
-		Left out: `$site_query` (`WP_Site_Query`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$site_query` (`WP_Site_Query`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final foundSitesQuery:FilterHook<(foundSitesQuery:String) -> String> = new FilterHook("found_sites_query");
 
@@ -3740,8 +3695,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'found_users_query', string $sql, WP_User_Query $query )` in
 		`wp-includes/class-wp-user-query.php`, line 861.
-		Left out: `$query` (`WP_User_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_User_Query`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final foundUsersQuery:FilterHook<(sql:String) -> String> = new FilterHook("found_users_query");
 
@@ -3765,8 +3720,8 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'generate_rewrite_rules', WP_Rewrite $wp_rewrite )` in
 		`wp-includes/class-wp-rewrite.php`, line 1467.
-		Left out: `$wp_rewrite` (`WP_Rewrite`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$wp_rewrite` (`WP_Rewrite`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final generateRewriteRules:ActionHook<() -> Void> = new ActionHook("generate_rewrite_rules");
 
@@ -3784,8 +3739,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'get_avatar', string $avatar, mixed $id_or_email, int $size, string
 		$default_value, string $alt, array $args )` in `wp-includes/pluggable.php`, line 3353.
-		Left out: `$id_or_email` (`mixed`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$id_or_email` (`mixed`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final getAvatar:FilterHook<(avatar:String) -> String> = new FilterHook("get_avatar");
 
@@ -3794,8 +3749,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'get_avatar_url', string $url, mixed $id_or_email, array $args )` in
 		`wp-includes/link-template.php`, line 4622.
-		Left out: `$id_or_email` (`mixed`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$id_or_email` (`mixed`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final getAvatarUrl:FilterHook<(url:String) -> String> = new FilterHook("get_avatar_url");
 
@@ -3812,7 +3767,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'get_calendar', string $calendar_output, array $args )` in
 		`wp-includes/general-template.php`, line 2604.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final getCalendar:FilterHook<(calendarOutput:String) -> String> = new FilterHook("get_calendar");
 
@@ -3821,17 +3777,16 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'get_canonical_url', string $canonical_url, WP_Post $post )` in
 		`wp-includes/link-template.php`, line 4106.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final getCanonicalUrl:FilterHook<(canonicalUrl:String) -> String> = new FilterHook("get_canonical_url");
+	public static final getCanonicalUrl:FilterHook<(canonicalUrl:String, post:HookPost) -> String> = new FilterHook("get_canonical_url");
 
 	/**
 		Filters the taxonomy used to retrieve terms when calling get_categories().
 
 		`apply_filters( 'get_categories_taxonomy', string $taxonomy, array $args )` in
 		`wp-includes/category.php`, line 38.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final getCategoriesTaxonomy:FilterHook<(taxonomy:String) -> String> = new FilterHook("get_categories_taxonomy");
 
@@ -3840,8 +3795,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'get_comment_author', string $comment_author, string $comment_id, WP_Comment
 		$comment )` in `wp-includes/comment-template.php`, line 56.
-		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final getCommentAuthor:FilterHook<(commentAuthor:String, commentId:String) -> String> = new FilterHook("get_comment_author");
 
@@ -3850,8 +3805,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'get_comment_author_email', string $comment_author_email, string $comment_id,
 		WP_Comment $comment )` in `wp-includes/comment-template.php`, line 108.
-		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final getCommentAuthorEmail:FilterHook<(commentAuthorEmail:String, commentId:String) -> String> = new FilterHook("get_comment_author_email");
 
@@ -3870,7 +3825,7 @@ abstract CoreHooks(Void) {
 		`apply_filters( 'get_comment_author_url', string $comment_author_url, string|int $comment_id,
 		WP_Comment|null $comment )` in `wp-includes/comment-template.php`, line 381.
 		Left out: `$comment_id` (`string|int`) and the arguments after it. A callback takes only String,
-		Int and Bool arguments in this profile.
+		Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final getCommentAuthorUrl:FilterHook<(commentAuthorUrl:String) -> String> = new FilterHook("get_comment_author_url");
 
@@ -3887,8 +3842,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'get_comment_excerpt', string $comment_excerpt, string $comment_id, WP_Comment
 		$comment )` in `wp-includes/comment-template.php`, line 691.
-		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final getCommentExcerpt:FilterHook<(commentExcerpt:String, commentId:String) -> String> = new FilterHook("get_comment_excerpt");
 
@@ -3897,9 +3852,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'get_comment_link', string $comment_link, WP_Comment $comment, array $args, int
 		$cpage )` in `wp-includes/comment-template.php`, line 862.
-		Left out: `$comment` (`WP_Comment`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final getCommentLink:FilterHook<(commentLink:String) -> String> = new FilterHook("get_comment_link");
 
@@ -3908,9 +3862,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'get_comment_text', string $comment_text, WP_Comment $comment, array $args )` in
 		`wp-includes/comment-template.php`, line 1059.
-		Left out: `$comment` (`WP_Comment`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final getCommentText:FilterHook<(commentText:String) -> String> = new FilterHook("get_comment_text");
 
@@ -3919,8 +3872,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'get_comment_type', string $comment_type, string $comment_id, WP_Comment $comment
 		)` in `wp-includes/comment-template.php`, line 1175.
-		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final getCommentType:FilterHook<(commentType:String, commentId:String) -> String> = new FilterHook("get_comment_type");
 
@@ -3929,8 +3882,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'get_comments_link', string $comments_link, int|WP_Post $post )` in
 		`wp-includes/comment-template.php`, line 885.
-		Left out: `$post` (`int|WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$post` (`int|WP_Post`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final getCommentsLink:FilterHook<(commentsLink:String) -> String> = new FilterHook("get_comments_link");
 
@@ -3955,8 +3908,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'get_date_sql', string $where, WP_Date_Query $query )` in
 		`wp-includes/class-wp-date-query.php`, line 573.
-		Left out: `$query` (`WP_Date_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Date_Query`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final getDateSql:FilterHook<(where:String) -> String> = new FilterHook("get_date_sql");
 
@@ -4031,8 +3984,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'get_footer', string|null $name, array $args )` in `wp-includes/general-template.php`,
 		line 82.
-		Left out: `$name` (`string|null`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$name` (`string|null`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final getFooter:ActionHook<() -> Void> = new ActionHook("get_footer");
 
@@ -4041,8 +3994,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'get_header', string|null $name, array $args )` in `wp-includes/general-template.php`,
 		line 38.
-		Left out: `$name` (`string|null`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$name` (`string|null`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final getHeader:ActionHook<() -> Void> = new ActionHook("get_header");
 
@@ -4051,9 +4004,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'get_header_image_tag', string $html, object $header, array $attr )` in
 		`wp-includes/theme.php`, line 1370.
-		Left out: `$header` (`object`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$header` (`object`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final getHeaderImageTag:FilterHook<(html:String) -> String> = new FilterHook("get_header_image_tag");
 
@@ -4069,8 +4021,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'get_image_tag', string $html, int $id, string $alt, string $title, string $align,
 		string|int[] $size )` in `wp-includes/media.php`, line 426.
-		Left out: `$size` (`string|int[]`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$size` (`string|int[]`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final getImageTag:FilterHook<(html:String, id:Int, alt:String, title:String, align:String) -> String> = new FilterHook("get_image_tag");
 
@@ -4079,8 +4031,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'get_image_tag_class', string $class, int $id, string $align, string|int[] $size
 		)` in `wp-includes/media.php`, line 409.
-		Left out: `$size` (`string|int[]`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$size` (`string|int[]`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final getImageTagClass:FilterHook<(classValue:String, id:Int, align:String) -> String> = new FilterHook("get_image_tag_class");
 
@@ -4097,8 +4049,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'get_page_of_comment', int $page, array $args, array $original_args, int
 		$comment_id )` in `wp-includes/comment.php`, line 1194.
-		Left out: `$args` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$args` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final getPageOfComment:FilterHook<(page:Int) -> Int> = new FilterHook("get_page_of_comment");
 
@@ -4107,10 +4059,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'get_page_uri', string $uri, WP_Post $page )` in `wp-includes/post.php`, line
 		6366.
-		Left out: `$page` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final getPageUri:FilterHook<(uri:String) -> String> = new FilterHook("get_page_uri");
+	public static final getPageUri:FilterHook<(uri:String, page:HookPost) -> String> = new FilterHook("get_page_uri");
 
 	/**
 		Filters the page number link for the current request.
@@ -4125,10 +4075,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'get_post_status', string $post_status, WP_Post $post )` in
 		`wp-includes/post.php`, line 1309.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final getPostStatus:FilterHook<(postStatus:String) -> String> = new FilterHook("get_post_status");
+	public static final getPostStatus:FilterHook<(postStatus:String, post:HookPost) -> String> = new FilterHook("get_post_status");
 
 	/**
 		Filters the sample permalink HTML markup.
@@ -4136,7 +4084,7 @@ abstract CoreHooks(Void) {
 		`apply_filters( 'get_sample_permalink_html', string $return, int $post_id, string|null $new_title,
 		string|null $new_slug, WP_Post $post )` in `wp-admin/includes/post.php`, line 1627.
 		Left out: `$new_title` (`string|null`) and the arguments after it. A callback takes only String,
-		Int and Bool arguments in this profile.
+		Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final getSamplePermalinkHtml:FilterHook<(returnValue:String, postId:Int) -> String> = new FilterHook("get_sample_permalink_html");
 
@@ -4145,7 +4093,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'get_search_form', string $form, array $args )` in
 		`wp-includes/general-template.php`, line 359.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final getSearchForm:FilterHook<(form:String) -> String> = new FilterHook("get_search_form");
 
@@ -4162,8 +4111,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'get_sidebar', string|null $name, array $args )` in
 		`wp-includes/general-template.php`, line 126.
-		Left out: `$name` (`string|null`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$name` (`string|null`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final getSidebar:ActionHook<() -> Void> = new ActionHook("get_sidebar");
 
@@ -4180,8 +4129,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'get_template_part', string $slug, string $name, string[] $templates, array $args )`
 		in `wp-includes/general-template.php`, line 204.
-		Left out: `$templates` (`string[]`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$templates` (`string[]`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final getTemplatePart:ActionHook<(slug:String, name:String) -> Void> = new ActionHook("get_template_part");
 
@@ -4190,8 +4139,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'get_terms_orderby', string $orderby, array $args, string[] $taxonomies )` in
 		`wp-includes/class-wp-term-query.php`, line 956.
-		Left out: `$args` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$args` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final getTermsOrderby:FilterHook<(orderby:String) -> String> = new FilterHook("get_terms_orderby");
 
@@ -4224,10 +4173,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'get_the_excerpt', string $post_excerpt, WP_Post $post )` in
 		`wp-includes/post-template.php`, line 436.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final getTheExcerpt:FilterHook<(postExcerpt:String) -> String> = new FilterHook("get_the_excerpt");
+	public static final getTheExcerpt:FilterHook<(postExcerpt:String, post:HookPost) -> String> = new FilterHook("get_the_excerpt");
 
 	/**
 		Filters the Global Unique Identifier (guid) of the post.
@@ -4242,8 +4189,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'get_the_post_type_description', string $description, WP_Post_Type $post_type_obj
 		)` in `wp-includes/general-template.php`, line 1890.
-		Left out: `$post_type_obj` (`WP_Post_Type`). A callback takes only String, Int and Bool arguments
-		in this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$post_type_obj` (`WP_Post_Type`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final getThePostTypeDescription:FilterHook<(description:String) -> String> = new FilterHook("get_the_post_type_description");
 
@@ -4253,7 +4200,7 @@ abstract CoreHooks(Void) {
 		`apply_filters( 'get_usernumposts', string $count, int $userid, string|array $post_type, bool
 		$public_only )` in `wp-includes/user.php`, line 645.
 		Left out: `$post_type` (`string|array`) and the arguments after it. A callback takes only String,
-		Int and Bool arguments in this profile.
+		Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final getUsernumposts:FilterHook<(count:String, userid:Int) -> String> = new FilterHook("get_usernumposts");
 
@@ -4277,8 +4224,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'getarchives_join', string $sql_join, array $parsed_args )` in
 		`wp-includes/general-template.php`, line 2078.
-		Left out: `$parsed_args` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$parsed_args` (`array`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final getarchivesJoin:FilterHook<(sqlJoin:String) -> String> = new FilterHook("getarchives_join");
 
@@ -4287,8 +4234,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'getarchives_where', string $sql_where, array $parsed_args )` in
 		`wp-includes/general-template.php`, line 2068.
-		Left out: `$parsed_args` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$parsed_args` (`array`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final getarchivesWhere:FilterHook<(sqlWhere:String) -> String> = new FilterHook("getarchives_where");
 
@@ -4352,7 +4299,7 @@ abstract CoreHooks(Void) {
 		`apply_filters( 'has_post_thumbnail', bool $has_thumbnail, int|WP_Post|null $post, int|false
 		$thumbnail_id )` in `wp-includes/post-thumbnail-template.php`, line 38.
 		Left out: `$post` (`int|WP_Post|null`) and the arguments after it. A callback takes only String,
-		Int and Bool arguments in this profile.
+		Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final hasPostThumbnail:FilterHook<(hasThumbnail:Bool) -> Bool> = new FilterHook("has_post_thumbnail");
 
@@ -4361,8 +4308,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'heartbeat_nopriv_tick', array $response, string $screen_id )` in
 		`wp-admin/includes/ajax-actions.php`, line 66.
-		Left out: `$response` (`array`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$response` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final heartbeatNoprivTick:ActionHook<() -> Void> = new ActionHook("heartbeat_nopriv_tick");
 
@@ -4371,8 +4318,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'heartbeat_tick', array $response, string $screen_id )` in
 		`wp-admin/includes/ajax-actions.php`, line 3536.
-		Left out: `$response` (`array`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$response` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final heartbeatTick:ActionHook<() -> Void> = new ActionHook("heartbeat_tick");
 
@@ -4382,7 +4329,7 @@ abstract CoreHooks(Void) {
 		`apply_filters( 'home_url', string $url, string $path, string|null $orig_scheme, int|null $blog_id
 		)` in `wp-includes/link-template.php`, line 3496.
 		Left out: `$orig_scheme` (`string|null`) and the arguments after it. A callback takes only String,
-		Int and Bool arguments in this profile.
+		Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final homeUrl:FilterHook<(url:String, path:String) -> String> = new FilterHook("home_url");
 
@@ -4391,8 +4338,8 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'http_api_curl', resource $handle, array $parsed_args, string $url )` in
 		`wp-includes/class-wp-http-curl.php`, line 236.
-		Left out: `$handle` (`resource`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$handle` (`resource`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final httpApiCurl:ActionHook<() -> Void> = new ActionHook("http_api_curl");
 
@@ -4402,7 +4349,7 @@ abstract CoreHooks(Void) {
 		`do_action( 'http_api_debug', array|WP_Error $response, string $context, string $class, array
 		$parsed_args, string $url )` in `wp-includes/class-wp-http.php`, line 441.
 		Left out: `$response` (`array|WP_Error`) and the arguments after it. A callback takes only String,
-		Int and Bool arguments in this profile.
+		Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final httpApiDebug:ActionHook<() -> Void> = new ActionHook("http_api_debug");
 
@@ -4555,8 +4502,8 @@ abstract CoreHooks(Void) {
 		`apply_filters( 'image_send_to_editor', string $html, int $id, string $caption, string $title,
 		string $align, string $url, string|int[] $size, string $alt, string $rel )` in
 		`wp-admin/includes/media.php`, line 168.
-		Left out: `$size` (`string|int[]`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$size` (`string|int[]`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final imageSendToEditor:FilterHook<(html:String, id:Int, caption:String, title:String, align:String,
 			url:String) -> String> = new FilterHook("image_send_to_editor");
@@ -4583,8 +4530,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'img_caption_shortcode', string $output, array $attr, string $content )` in
 		`wp-includes/media.php`, line 2552.
-		Left out: `$attr` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$attr` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final imgCaptionShortcode:FilterHook<(output:String) -> String> = new FilterHook("img_caption_shortcode");
 
@@ -4593,8 +4540,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'img_caption_shortcode_width', int $width, array $atts, string $content )` in
 		`wp-includes/media.php`, line 2618.
-		Left out: `$atts` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$atts` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final imgCaptionShortcodeWidth:FilterHook<(width:Int) -> Int> = new FilterHook("img_caption_shortcode_width");
 
@@ -4632,9 +4579,8 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'in_widget_form', WP_Widget $widget, null|string $return, array $instance )`
 		in `wp-includes/class-wp-widget.php`, line 553.
-		Left out: `$widget` (`WP_Widget`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$widget` (`WP_Widget`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final inWidgetForm:ActionHook<() -> Void> = new ActionHook("in_widget_form");
 
@@ -4643,8 +4589,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'includes_url', string $url, string $path, string|null $scheme )` in
 		`wp-includes/link-template.php`, line 3640.
-		Left out: `$scheme` (`string|null`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$scheme` (`string|null`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final includesUrl:FilterHook<(url:String, path:String) -> String> = new FilterHook("includes_url");
 
@@ -4657,7 +4603,7 @@ abstract CoreHooks(Void) {
 		`apply_filters( 'install_plugin_overwrite_comparison', string $table, array $current_plugin_data,
 		array $new_plugin_data )` in `wp-admin/includes/class-plugin-installer-skin.php`, line 260.
 		Left out: `$current_plugin_data` (`array`) and the arguments after it. A callback takes only
-		String, Int and Bool arguments in this profile.
+		String, Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final installPluginOverwriteComparison:FilterHook<(table:String) -> String> = new FilterHook("install_plugin_overwrite_comparison");
 
@@ -4675,8 +4621,7 @@ abstract CoreHooks(Void) {
 		`apply_filters( 'install_theme_overwrite_comparison', string $table, WP_Theme $current_theme_data,
 		array $new_theme_data )` in `wp-admin/includes/class-theme-installer-skin.php`, line 305.
 		Left out: `$current_theme_data` (`WP_Theme`) and the arguments after it. A callback takes only
-		String, Int and Bool arguments in this profile. This contract gains typed object arguments when
-		they land (wordpresshx-khj.1.31).
+		String, Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final installThemeOverwriteComparison:FilterHook<(table:String) -> String> = new FilterHook("install_theme_overwrite_comparison");
 
@@ -4702,8 +4647,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'invite_user', int $user_id, array $role, string $newuser_key )` in
 		`wp-admin/user-new.php`, line 116.
-		Left out: `$role` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$role` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final inviteUser:ActionHook<(userId:Int) -> Void> = new ActionHook("invite_user");
 
@@ -4712,8 +4657,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'is_active_sidebar', bool $is_active_sidebar, int|string $index )` in
 		`wp-includes/widgets.php`, line 997.
-		Left out: `$index` (`int|string`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$index` (`int|string`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final isActiveSidebar:FilterHook<(isActiveSidebar:Bool) -> Bool> = new FilterHook("is_active_sidebar");
 
@@ -4746,18 +4691,16 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'is_post_embeddable', bool $is_embeddable, WP_Post $post )` in
 		`wp-includes/post.php`, line 2547.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final isPostEmbeddable:FilterHook<(isEmbeddable:Bool) -> Bool> = new FilterHook("is_post_embeddable");
+	public static final isPostEmbeddable:FilterHook<(isEmbeddable:Bool, post:HookPost) -> Bool> = new FilterHook("is_post_embeddable");
 
 	/**
 		Filters whether a post status is considered "viewable".
 
 		`apply_filters( 'is_post_status_viewable', bool $is_viewable, stdClass $post_status )` in
 		`wp-includes/post.php`, line 2489.
-		Left out: `$post_status` (`stdClass`). A callback takes only String, Int and Bool arguments in
-		this profile.
+		Left out: `$post_status` (`stdClass`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final isPostStatusViewable:FilterHook<(isViewable:Bool) -> Bool> = new FilterHook("is_post_status_viewable");
 
@@ -4766,8 +4709,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'is_post_type_viewable', bool $is_viewable, WP_Post_Type $post_type )` in
 		`wp-includes/post.php`, line 2437.
-		Left out: `$post_type` (`WP_Post_Type`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$post_type` (`WP_Post_Type`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final isPostTypeViewable:FilterHook<(isViewable:Bool) -> Bool> = new FilterHook("is_post_type_viewable");
 
@@ -4807,8 +4750,8 @@ abstract CoreHooks(Void) {
 		Fires when `is_wp_error()` is called and its parameter is an instance of WP_Error.
 
 		`do_action( 'is_wp_error_instance', WP_Error $thing )` in `wp-includes/load.php`, line 1815.
-		Left out: `$thing` (`WP_Error`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$thing` (`WP_Error`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final isWpErrorInstance:ActionHook<() -> Void> = new ActionHook("is_wp_error_instance");
 
@@ -4856,8 +4799,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'list_cats', string $element, WP_Term|null $category )` in
 		`wp-includes/category-template.php`, line 437.
-		Left out: `$category` (`WP_Term|null`). A callback takes only String, Int and Bool arguments in
-		this profile.
+		Left out: `$category` (`WP_Term|null`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final listCats:FilterHook<(element:String) -> String> = new FilterHook("list_cats");
 
@@ -4866,10 +4809,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'list_pages', string $title, WP_Post $page )` in
 		`wp-includes/class-walker-page-dropdown.php`, line 92.
-		Left out: `$page` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final listPages:FilterHook<(title:String) -> String> = new FilterHook("list_pages");
+	public static final listPages:FilterHook<(title:String, page:HookPost) -> String> = new FilterHook("list_pages");
 
 	/**
 		Filters the name of the primary column for the current list table.
@@ -4884,8 +4825,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'list_terms_exclusions', string $exclusions, array $args, string[] $taxonomies )`
 		in `wp-includes/class-wp-term-query.php`, line 531.
-		Left out: `$args` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$args` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final listTermsExclusions:FilterHook<(exclusions:String) -> String> = new FilterHook("list_terms_exclusions");
 
@@ -4910,8 +4851,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'load_image_to_edit_filesystempath', string $path, int $attachment_id,
 		string|int[] $size )` in `wp-admin/includes/image.php`, line 1292.
-		Left out: `$size` (`string|int[]`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$size` (`string|int[]`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final loadImageToEditFilesystempath:FilterHook<(path:String,
 			attachmentId:Int) -> String> = new FilterHook("load_image_to_edit_filesystempath");
@@ -5004,7 +4945,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'login_form_bottom', string $content, array $args )` in
 		`wp-includes/general-template.php`, line 594.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final loginFormBottom:FilterHook<(content:String) -> String> = new FilterHook("login_form_bottom");
 
@@ -5013,7 +4955,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'login_form_middle', string $content, array $args )` in
 		`wp-includes/general-template.php`, line 582.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final loginFormMiddle:FilterHook<(content:String) -> String> = new FilterHook("login_form_middle");
 
@@ -5022,7 +4965,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'login_form_top', string $content, array $args )` in
 		`wp-includes/general-template.php`, line 569.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final loginFormTop:FilterHook<(content:String) -> String> = new FilterHook("login_form_top");
 
@@ -5088,8 +5032,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'login_redirect', string $redirect_to, string $requested_redirect_to,
 		WP_User|WP_Error $user )` in `wp-login.php`, line 1359.
-		Left out: `$user` (`WP_User|WP_Error`). A callback takes only String, Int and Bool arguments in
-		this profile.
+		Left out: `$user` (`WP_User|WP_Error`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final loginRedirect:FilterHook<(redirectTo:String, requestedRedirectTo:String) -> String> = new FilterHook("login_redirect");
 
@@ -5127,8 +5071,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'logout_redirect', string $redirect_to, string $requested_redirect_to, WP_User
 		$user )` in `wp-login.php`, line 831.
-		Left out: `$user` (`WP_User`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$user` (`WP_User`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final logoutRedirect:FilterHook<(redirectTo:String, requestedRedirectTo:String) -> String> = new FilterHook("logout_redirect");
 
@@ -5145,8 +5089,8 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'loop_end', WP_Query $query )` in `wp-includes/class-wp-query.php`, line
 		3839.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final loopEnd:ActionHook<() -> Void> = new ActionHook("loop_end");
 
@@ -5154,8 +5098,8 @@ abstract CoreHooks(Void) {
 		Fires if no results are found in a post query.
 
 		`do_action( 'loop_no_results', WP_Query $query )` in `wp-includes/class-wp-query.php`, line 3853.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final loopNoResults:ActionHook<() -> Void> = new ActionHook("loop_no_results");
 
@@ -5164,8 +5108,8 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'loop_start', WP_Query $query )` in `wp-includes/class-wp-query.php`, line
 		3794.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final loopStart:ActionHook<() -> Void> = new ActionHook("loop_start");
 
@@ -5173,8 +5117,8 @@ abstract CoreHooks(Void) {
 		Fires before the lost password form.
 
 		`do_action( 'lost_password', WP_Error $errors )` in `wp-login.php`, line 875.
-		Left out: `$errors` (`WP_Error`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$errors` (`WP_Error`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final lostPassword:ActionHook<() -> Void> = new ActionHook("lost_password");
 
@@ -5197,9 +5141,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'lostpassword_post', WP_Error $errors, WP_User|false $user_data )` in
 		`wp-includes/user.php`, line 3294.
-		Left out: `$errors` (`WP_Error`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$errors` (`WP_Error`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final lostpasswordPost:ActionHook<() -> Void> = new ActionHook("lostpassword_post");
 
@@ -5314,8 +5257,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'manage_plugins_custom_column', string $column_name, string $plugin_file, array
 		$plugin_data )` in `wp-admin/includes/class-wp-plugins-list-table.php`, line 1421.
-		Left out: `$plugin_data` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$plugin_data` (`array`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final managePluginsCustomColumn:ActionHook<(columnName:String, pluginFile:String) -> Void> = new ActionHook("manage_plugins_custom_column");
 
@@ -5361,8 +5304,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'manage_themes_custom_column', string $column_name, string $stylesheet, WP_Theme
 		$theme )` in `wp-admin/includes/class-wp-ms-themes-list-table.php`, line 922.
-		Left out: `$theme` (`WP_Theme`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$theme` (`WP_Theme`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final manageThemesCustomColumn:ActionHook<(columnName:String, stylesheet:String) -> Void> = new ActionHook("manage_themes_custom_column");
 
@@ -5395,8 +5338,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'max_srcset_image_width', int $max_width, int[] $size_array )` in
 		`wp-includes/media.php`, line 1444.
-		Left out: `$size_array` (`int[]`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$size_array` (`int[]`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final maxSrcsetImageWidth:FilterHook<(maxWidth:Int) -> Int> = new FilterHook("max_srcset_image_width");
 
@@ -5419,11 +5362,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'media_date_column_time', string $h_time, WP_Post $post, string $column_name )` in
 		`wp-admin/includes/class-wp-media-list-table.php`, line 598.
-		Left out: `$post` (`WP_Post`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
 	**/
-	public static final mediaDateColumnTime:FilterHook<(hTime:String) -> String> = new FilterHook("media_date_column_time");
+	public static final mediaDateColumnTime:FilterHook<(hTime:String, post:HookPost, columnName:String) -> String> = new FilterHook("media_date_column_time");
 
 	/**
 		Filters whether the Media Library grid has infinite scrolling. Default `false`.
@@ -5438,18 +5378,16 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'media_meta', string $media_dims, WP_Post $post )` in
 		`wp-admin/includes/media.php`, line 1696.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final mediaMeta:FilterHook<(mediaDims:String) -> String> = new FilterHook("media_meta");
+	public static final mediaMeta:FilterHook<(mediaDims:String, post:HookPost) -> String> = new FilterHook("media_meta");
 
 	/**
 		Filters the HTML markup for a media item sent to the editor.
 
 		`apply_filters( 'media_send_to_editor', string $html, int $send_id, array $attachment )` in
 		`wp-admin/includes/media.php`, line 875.
-		Left out: `$attachment` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$attachment` (`array`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final mediaSendToEditor:FilterHook<(html:String, sendId:Int) -> String> = new FilterHook("media_send_to_editor");
 
@@ -5482,8 +5420,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'metadata_lazyloader_queued_objects', array $object_ids, string $object_type,
 		WP_Metadata_Lazyloader $lazyloader )` in `wp-includes/class-wp-metadata-lazyloader.php`, line 109.
-		Left out: `$object_ids` (`array`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$object_ids` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final metadataLazyloaderQueuedObjects:ActionHook<() -> Void> = new ActionHook("metadata_lazyloader_queued_objects");
 
@@ -5538,8 +5476,7 @@ abstract CoreHooks(Void) {
 		`do_action( 'ms_site_not_found', WP_Network $current_site, string $domain, string $path )` in
 		`wp-includes/ms-load.php`, line 418.
 		Left out: `$current_site` (`WP_Network`) and the arguments after it. A callback takes only String,
-		Int and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final msSiteNotFound:ActionHook<() -> Void> = new ActionHook("ms_site_not_found");
 
@@ -5583,8 +5520,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'myblogs_blog_actions', string $actions, object $user_blog )` in
 		`wp-admin/my-sites.php`, line 153.
-		Left out: `$user_blog` (`object`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$user_blog` (`object`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final myblogsBlogActions:FilterHook<(actions:String) -> String> = new FilterHook("myblogs_blog_actions");
 
@@ -5617,9 +5554,11 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'nav_menu_item_id', string $menu_item_id, WP_Post $menu_item, stdClass $args, int
 		$depth )` in `wp-includes/class-walker-nav-menu.php`, line 207.
-		Left out: `$menu_item` (`WP_Post`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$menu_item` (`WP_Post`) and the arguments after it. Narrowed by
+		scripts/wordpress-hooks/overrides.json: documented as WP_Post $menu_item, but in the Customizer's
+		preview an unsaved menu item is a WP_Post with a negative ID
+		(wp-includes/customize/class-wp-customize-nav-menu-item-setting.php line 623), so the callback
+		would be skipped for each one.
 	**/
 	public static final navMenuItemId:FilterHook<(menuItemId:String) -> String> = new FilterHook("nav_menu_item_id");
 
@@ -5628,9 +5567,11 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'nav_menu_item_title', string $title, WP_Post $menu_item, stdClass $args, int
 		$depth )` in `wp-includes/class-walker-nav-menu.php`, line 249.
-		Left out: `$menu_item` (`WP_Post`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$menu_item` (`WP_Post`) and the arguments after it. Narrowed by
+		scripts/wordpress-hooks/overrides.json: documented as WP_Post $menu_item, but in the Customizer's
+		preview an unsaved menu item is a WP_Post with a negative ID
+		(wp-includes/customize/class-wp-customize-nav-menu-item-setting.php line 623), so the callback
+		would be skipped for each one.
 	**/
 	public static final navMenuItemTitle:FilterHook<(title:String) -> String> = new FilterHook("nav_menu_item_title");
 
@@ -5669,8 +5610,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'network_admin_url', string $url, string $path, string|null $scheme )` in
 		`wp-includes/link-template.php`, line 3853.
-		Left out: `$scheme` (`string|null`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$scheme` (`string|null`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final networkAdminUrl:FilterHook<(url:String, path:String) -> String> = new FilterHook("network_admin_url");
 
@@ -5679,8 +5620,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'network_home_url', string $url, string $path, string|null $orig_scheme )` in
 		`wp-includes/link-template.php`, line 3817.
-		Left out: `$orig_scheme` (`string|null`). A callback takes only String, Int and Bool arguments in
-		this profile.
+		Left out: `$orig_scheme` (`string|null`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final networkHomeUrl:FilterHook<(url:String, path:String) -> String> = new FilterHook("network_home_url");
 
@@ -5718,8 +5659,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'network_site_url', string $url, string $path, string|null $scheme )` in
 		`wp-includes/link-template.php`, line 3767.
-		Left out: `$scheme` (`string|null`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$scheme` (`string|null`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final networkSiteUrl:FilterHook<(url:String, path:String) -> String> = new FilterHook("network_site_url");
 
@@ -5759,8 +5700,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'new_admin_email_content', string $email_text, array $new_admin_email )` in
 		`wp-admin/includes/misc.php`, line 1507.
-		Left out: `$new_admin_email` (`array`). A callback takes only String, Int and Bool arguments in
-		this profile.
+		Left out: `$new_admin_email` (`array`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final newAdminEmailContent:FilterHook<(emailText:String) -> String> = new FilterHook("new_admin_email_content");
 
@@ -5777,8 +5718,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'new_network_admin_email_content', string $email_text, array $new_admin_email )`
 		in `wp-includes/ms-functions.php`, line 2836.
-		Left out: `$new_admin_email` (`array`). A callback takes only String, Int and Bool arguments in
-		this profile.
+		Left out: `$new_admin_email` (`array`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final newNetworkAdminEmailContent:FilterHook<(emailText:String) -> String> = new FilterHook("new_network_admin_email_content");
 
@@ -5787,8 +5728,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'new_user_email_content', string $email_text, array $new_user_email )` in
 		`wp-includes/user.php`, line 3933.
-		Left out: `$new_user_email` (`array`). A callback takes only String, Int and Bool arguments in
-		this profile.
+		Left out: `$new_user_email` (`array`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final newUserEmailContent:FilterHook<(emailText:String) -> String> = new FilterHook("new_user_email_content");
 
@@ -5797,8 +5738,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'newblog_notify_siteadmin', string $msg, int|string $blog_id )` in
 		`wp-includes/ms-functions.php`, line 1510.
-		Left out: `$blog_id` (`int|string`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$blog_id` (`int|string`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final newblogNotifySiteadmin:FilterHook<(msg:String) -> String> = new FilterHook("newblog_notify_siteadmin");
 
@@ -5814,8 +5755,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'newuser_notify_siteadmin', string $msg, WP_User $user )` in
 		`wp-includes/ms-functions.php`, line 1566.
-		Left out: `$user` (`WP_User`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$user` (`WP_User`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final newuserNotifySiteadmin:FilterHook<(msg:String) -> String> = new FilterHook("newuser_notify_siteadmin");
 
@@ -5861,8 +5802,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'nonce_life', int $lifespan, string|int $action )` in `wp-includes/pluggable.php`,
 		line 2450.
-		Left out: `$action` (`string|int`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$action` (`string|int`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final nonceLife:FilterHook<(lifespan:Int) -> Int> = new FilterHook("nonce_life");
 
@@ -5871,8 +5812,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'nonce_user_logged_out', int $uid, string|int $action )` in
 		`wp-includes/pluggable.php`, line 2483.
-		Left out: `$action` (`string|int`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$action` (`string|int`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final nonceUserLoggedOut:FilterHook<(uid:Int) -> Int> = new FilterHook("nonce_user_logged_out");
 
@@ -5881,8 +5822,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'number_format_i18n', string $formatted, float $number, int $decimals )` in
 		`wp-includes/functions.php`, line 443.
-		Left out: `$number` (`float`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$number` (`float`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final numberFormatI18n:FilterHook<(formatted:String) -> String> = new FilterHook("number_format_i18n");
 
@@ -5914,7 +5855,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'oembed_fetch_url', string $provider, string $url, array $args )` in
 		`wp-includes/class-wp-oembed.php`, line 547.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final oembedFetchUrl:FilterHook<(provider:String, url:String) -> String> = new FilterHook("oembed_fetch_url");
 
@@ -5923,9 +5865,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'oembed_iframe_title_attribute', string $title, string $result, object $data,
 		string $url )` in `wp-includes/embed.php`, line 900.
-		Left out: `$data` (`object`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$data` (`object`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final oembedIframeTitleAttribute:FilterHook<(title:String, result:String) -> String> = new FilterHook("oembed_iframe_title_attribute");
 
@@ -5942,8 +5883,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'oembed_ttl', int $time, string $url, array $attr, int $post_id )` in
 		`wp-includes/class-wp-embed.php`, line 249.
-		Left out: `$attr` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$attr` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final oembedTtl:FilterHook<(time:Int, url:String) -> Int> = new FilterHook("oembed_ttl");
 
@@ -5973,8 +5914,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'override_load_textdomain', bool $override, string $domain, string $mofile,
 		string|null $locale )` in `wp-includes/l10n.php`, line 769.
-		Left out: `$locale` (`string|null`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$locale` (`string|null`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final overrideLoadTextdomain:FilterHook<(overrideValue:Bool, domain:String,
 			mofile:String) -> Bool> = new FilterHook("override_load_textdomain");
@@ -5984,11 +5925,10 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'override_post_lock', bool $override, WP_Post $post, WP_User $user )` in
 		`wp-admin/includes/post.php`, line 1871.
-		Left out: `$post` (`WP_Post`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$user` (`WP_User`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
-	public static final overridePostLock:FilterHook<(overrideValue:Bool) -> Bool> = new FilterHook("override_post_lock");
+	public static final overridePostLock:FilterHook<(overrideValue:Bool, post:HookPost) -> Bool> = new FilterHook("override_post_lock");
 
 	/**
 		Filters whether to override the text domain unloading.
@@ -6005,7 +5945,7 @@ abstract CoreHooks(Void) {
 		`do_action( 'page_attributes_meta_box_template', string|false $template, WP_Post $post )` in
 		`wp-admin/includes/meta-boxes.php`, line 1049.
 		Left out: `$template` (`string|false`) and the arguments after it. A callback takes only String,
-		Int and Bool arguments in this profile.
+		Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final pageAttributesMetaBoxTemplate:ActionHook<() -> Void> = new ActionHook("page_attributes_meta_box_template");
 
@@ -6014,10 +5954,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'page_attributes_misc_attributes', WP_Post $post )` in
 		`wp-admin/includes/meta-boxes.php`, line 1080.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final pageAttributesMiscAttributes:ActionHook<() -> Void> = new ActionHook("page_attributes_misc_attributes");
+	public static final pageAttributesMiscAttributes:ActionHook<(post:HookPost) -> Void> = new ActionHook("page_attributes_misc_attributes");
 
 	/**
 		Filters the permalink for a page.
@@ -6040,7 +5978,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'paginate_links_output', string $r, array $args )` in
 		`wp-includes/general-template.php`, line 4856.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final paginateLinksOutput:FilterHook<(r:String) -> String> = new FilterHook("paginate_links_output");
 
@@ -6072,8 +6011,8 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'parse_comment_query', WP_Comment_Query $query )` in
 		`wp-includes/class-wp-comment-query.php`, line 348.
-		Left out: `$query` (`WP_Comment_Query`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Comment_Query`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final parseCommentQuery:ActionHook<() -> Void> = new ActionHook("parse_comment_query");
 
@@ -6082,8 +6021,8 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'parse_network_query', WP_Network_Query $query )` in
 		`wp-includes/class-wp-network-query.php`, line 164.
-		Left out: `$query` (`WP_Network_Query`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Network_Query`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final parseNetworkQuery:ActionHook<() -> Void> = new ActionHook("parse_network_query");
 
@@ -6092,8 +6031,8 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'parse_query', WP_Query $query )` in `wp-includes/class-wp-query.php`, line
 		1154.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final parseQuery:ActionHook<() -> Void> = new ActionHook("parse_query");
 
@@ -6101,8 +6040,8 @@ abstract CoreHooks(Void) {
 		Fires once all query variables for the current request have been parsed.
 
 		`do_action_ref_array( 'parse_request', WP $wp )` in `wp-includes/class-wp.php`, line 418.
-		Left out: `$wp` (`WP`). A callback takes only String, Int and Bool arguments in this profile. This
-		contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$wp` (`WP`). A callback takes only String, Int, Bool and HookPost arguments in this
+		profile.
 	**/
 	public static final parseRequest:ActionHook<() -> Void> = new ActionHook("parse_request");
 
@@ -6111,8 +6050,8 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'parse_site_query', WP_Site_Query $query )` in
 		`wp-includes/class-wp-site-query.php`, line 257.
-		Left out: `$query` (`WP_Site_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Site_Query`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final parseSiteQuery:ActionHook<() -> Void> = new ActionHook("parse_site_query");
 
@@ -6120,8 +6059,8 @@ abstract CoreHooks(Void) {
 		Fires after taxonomy-related query vars have been parsed.
 
 		`do_action( 'parse_tax_query', WP_Query $query )` in `wp-includes/class-wp-query.php`, line 1410.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final parseTaxQuery:ActionHook<() -> Void> = new ActionHook("parse_tax_query");
 
@@ -6130,8 +6069,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'parse_term_query', WP_Term_Query $query )` in `wp-includes/class-wp-term-query.php`,
 		line 291.
-		Left out: `$query` (`WP_Term_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Term_Query`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final parseTermQuery:ActionHook<() -> Void> = new ActionHook("parse_term_query");
 
@@ -6147,8 +6086,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'password_needs_rehash', bool $needs_rehash, string $hash, string|int $user_id )`
 		in `wp-includes/pluggable.php`, line 2940.
-		Left out: `$user_id` (`string|int`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$user_id` (`string|int`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final passwordNeedsRehash:FilterHook<(needsRehash:Bool, hash:String) -> Bool> = new FilterHook("password_needs_rehash");
 
@@ -6157,9 +6096,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'password_reset', WP_User $user, string $new_pass )` in `wp-includes/user.php`, line
 		3505.
-		Left out: `$user` (`WP_User`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$user` (`WP_User`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final passwordReset:ActionHook<() -> Void> = new ActionHook("password_reset");
 
@@ -6184,8 +6122,8 @@ abstract CoreHooks(Void) {
 		Fires at the end of the 'Personal Options' settings table on the user editing screen.
 
 		`do_action( 'personal_options', WP_User $profile_user )` in `wp-admin/user-edit.php`, line 422.
-		Left out: `$profile_user` (`WP_User`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$profile_user` (`WP_User`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final personalOptions:ActionHook<() -> Void> = new ActionHook("personal_options");
 
@@ -6208,8 +6146,8 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'phpmailer_init', PHPMailer $phpmailer )` in `wp-includes/pluggable.php`,
 		line 622.
-		Left out: `$phpmailer` (`PHPMailer`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$phpmailer` (`PHPMailer`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final phpmailerInit:ActionHook<() -> Void> = new ActionHook("phpmailer_init");
 
@@ -6253,8 +6191,8 @@ abstract CoreHooks(Void) {
 		`apply_filters( 'plugin_auto_update_debug_string', string $auto_updates_string, string
 		$plugin_path, array $plugin, bool $enabled )` in `wp-admin/includes/class-wp-debug-data.php`, line
 		1114.
-		Left out: `$plugin` (`array`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$plugin` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final pluginAutoUpdateDebugString:FilterHook<(autoUpdatesString:String,
 			pluginPath:String) -> String> = new FilterHook("plugin_auto_update_debug_string");
@@ -6264,8 +6202,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'plugin_auto_update_setting_html', string $html, string $plugin_file, array
 		$plugin_data )` in `wp-admin/includes/class-wp-plugins-list-table.php`, line 1392.
-		Left out: `$plugin_data` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$plugin_data` (`array`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final pluginAutoUpdateSettingHtml:FilterHook<(html:String, pluginFile:String) -> String> = new FilterHook("plugin_auto_update_setting_html");
 
@@ -6274,8 +6212,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'plugin_install_description', string $description, array $plugin )` in
 		`wp-admin/includes/class-wp-plugin-install-list-table.php`, line 541.
-		Left out: `$plugin` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$plugin` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final pluginInstallDescription:FilterHook<(description:String) -> String> = new FilterHook("plugin_install_description");
 
@@ -6345,8 +6283,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'post_comments_link', string $post_reply_link, int|WP_Post $post )` in
 		`wp-includes/comment-template.php`, line 1965.
-		Left out: `$post` (`int|WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$post` (`int|WP_Post`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final postCommentsLink:FilterHook<(postReplyLink:String) -> String> = new FilterHook("post_comments_link");
 
@@ -6355,41 +6293,33 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'post_date_column_status', string $status, WP_Post $post, string $column_name,
 		string $mode )` in `wp-admin/includes/class-wp-posts-list-table.php`, line 1232.
-		Left out: `$post` (`WP_Post`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
 	**/
-	public static final postDateColumnStatus:FilterHook<(status:String) -> String> = new FilterHook("post_date_column_status");
+	public static final postDateColumnStatus:FilterHook<(status:String, post:HookPost, columnName:String,
+			mode:String) -> String> = new FilterHook("post_date_column_status");
 
 	/**
 		Filters the published, scheduled, or unpublished time of the post.
 
 		`apply_filters( 'post_date_column_time', string $t_time, WP_Post $post, string $column_name,
 		string $mode )` in `wp-admin/includes/class-wp-posts-list-table.php`, line 1251.
-		Left out: `$post` (`WP_Post`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
 	**/
-	public static final postDateColumnTime:FilterHook<(tTime:String) -> String> = new FilterHook("post_date_column_time");
+	public static final postDateColumnTime:FilterHook<(tTime:String, post:HookPost, columnName:String,
+			mode:String) -> String> = new FilterHook("post_date_column_time");
 
 	/**
 		Fires inside the post editor form tag.
 
 		`do_action( 'post_edit_form_tag', WP_Post $post )` in `wp-admin/edit-form-advanced.php`, line 482.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final postEditFormTag:ActionHook<() -> Void> = new ActionHook("post_edit_form_tag");
+	public static final postEditFormTag:ActionHook<(post:HookPost) -> Void> = new ActionHook("post_edit_form_tag");
 
 	/**
 		Filters the URL to embed a specific post.
 
 		`apply_filters( 'post_embed_url', string $embed_url, WP_Post $post )` in `wp-includes/embed.php`,
 		line 441.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final postEmbedUrl:FilterHook<(embedUrl:String) -> String> = new FilterHook("post_embed_url");
+	public static final postEmbedUrl:FilterHook<(embedUrl:String, post:HookPost) -> String> = new FilterHook("post_embed_url");
 
 	/**
 		Filters the post formats rewrite base.
@@ -6404,8 +6334,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'post_gallery', string $output, array $attr, int $instance )` in
 		`wp-includes/media.php`, line 2740.
-		Left out: `$attr` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$attr` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final postGallery:FilterHook<(output:String) -> String> = new FilterHook("post_gallery");
 
@@ -6414,8 +6344,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'post_limits', string $limits, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 2983.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final postLimits:FilterHook<(limits:String) -> String> = new FilterHook("post_limits");
 
@@ -6424,8 +6354,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'post_limits_request', string $limits, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 3125.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final postLimitsRequest:FilterHook<(limits:String) -> String> = new FilterHook("post_limits_request");
 
@@ -6434,31 +6364,25 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'post_link', string $permalink, WP_Post $post, bool $leavename )` in
 		`wp-includes/link-template.php`, line 308.
-		Left out: `$post` (`WP_Post`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
 	**/
-	public static final postLink:FilterHook<(permalink:String) -> String> = new FilterHook("post_link");
+	public static final postLink:FilterHook<(permalink:String, post:HookPost, leavename:Bool) -> String> = new FilterHook("post_link");
 
 	/**
 		Fires inside the dialog displayed when a user has lost the post lock.
 
 		`do_action( 'post_lock_lost_dialog', WP_Post $post )` in `wp-admin/includes/post.php`, line 1935.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final postLockLostDialog:ActionHook<() -> Void> = new ActionHook("post_lock_lost_dialog");
+	public static final postLockLostDialog:ActionHook<(post:HookPost) -> Void> = new ActionHook("post_lock_lost_dialog");
 
 	/**
 		Fires inside the post locked dialog before the buttons are displayed.
 
 		`do_action( 'post_locked_dialog', WP_Post $post, WP_User $user )` in `wp-admin/includes/post.php`,
 		line 1898.
-		Left out: `$post` (`WP_Post`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$user` (`WP_User`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
-	public static final postLockedDialog:ActionHook<() -> Void> = new ActionHook("post_locked_dialog");
+	public static final postLockedDialog:ActionHook<(post:HookPost) -> Void> = new ActionHook("post_locked_dialog");
 
 	/**
 		Filters the life span of the post password cookie.
@@ -6472,8 +6396,9 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'post_password_required', bool $required, WP_Post $post )` in
 		`wp-includes/post-template.php`, line 914.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$post` (`WP_Post`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as
+		WP_Post $post, but post_password_required() passes null when there is no post
+		(wp-includes/post-template.php line 887).
 	**/
 	public static final postPasswordRequired:FilterHook<(required:Bool) -> Bool> = new FilterHook("post_password_required");
 
@@ -6482,8 +6407,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'post_playlist', string $output, array $attr, int $instance )` in
 		`wp-includes/media.php`, line 3095.
-		Left out: `$attr` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$attr` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final postPlaylist:FilterHook<(output:String) -> String> = new FilterHook("post_playlist");
 
@@ -6493,7 +6418,7 @@ abstract CoreHooks(Void) {
 		`apply_filters( 'post_states_html', string $post_states_html, array<string, string> $post_states,
 		WP_Post $post )` in `wp-admin/includes/template.php`, line 2286.
 		Left out: `$post_states` (`array<string, string>`) and the arguments after it. A callback takes
-		only String, Int and Bool arguments in this profile.
+		only String, Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final postStatesHtml:FilterHook<(postStatesHtml:String) -> String> = new FilterHook("post_states_html");
 
@@ -6510,28 +6435,24 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'post_submitbox_minor_actions', WP_Post $post )` in
 		`wp-admin/includes/meta-boxes.php`, line 97.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final postSubmitboxMinorActions:ActionHook<() -> Void> = new ActionHook("post_submitbox_minor_actions");
+	public static final postSubmitboxMinorActions:ActionHook<(post:HookPost) -> Void> = new ActionHook("post_submitbox_minor_actions");
 
 	/**
 		Fires after the post time/date setting in the Publish meta box.
 
 		`do_action( 'post_submitbox_misc_actions', WP_Post $post )` in `wp-admin/includes/meta-boxes.php`,
 		line 342.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final postSubmitboxMiscActions:ActionHook<() -> Void> = new ActionHook("post_submitbox_misc_actions");
+	public static final postSubmitboxMiscActions:ActionHook<(post:HookPost) -> Void> = new ActionHook("post_submitbox_misc_actions");
 
 	/**
 		Fires at the beginning of the publishing actions section of the Publish meta box.
 
 		`do_action( 'post_submitbox_start', WP_Post|null $post )` in `wp-admin/includes/meta-boxes.php`,
 		line 359.
-		Left out: `$post` (`WP_Post|null`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$post` (`WP_Post|null`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final postSubmitboxStart:ActionHook<() -> Void> = new ActionHook("post_submitbox_start");
 
@@ -6540,8 +6461,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'post_thumbnail_html', string $html, int $post_id, int $post_thumbnail_id,
 		string|int[] $size, string|array $attr )` in `wp-includes/post-thumbnail-template.php`, line 236.
-		Left out: `$size` (`string|int[]`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$size` (`string|int[]`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final postThumbnailHtml:FilterHook<(html:String, postId:Int, postThumbnailId:Int) -> String> = new FilterHook("post_thumbnail_html");
 
@@ -6574,11 +6495,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'post_type_link', string $post_link, WP_Post $post, bool $leavename, bool $sample
 		)` in `wp-includes/link-template.php`, line 375.
-		Left out: `$post` (`WP_Post`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
 	**/
-	public static final postTypeLink:FilterHook<(postLink:String) -> String> = new FilterHook("post_type_link");
+	public static final postTypeLink:FilterHook<(postLink:String, post:HookPost, leavename:Bool, sample:Bool) -> String> = new FilterHook("post_type_link");
 
 	/**
 		Fires once a post has been removed from the sticky list.
@@ -6592,11 +6510,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'post_updated', int $post_id, WP_Post $post_after, WP_Post $post_before )` in
 		`wp-includes/post.php`, line 5162.
-		Left out: `$post_after` (`WP_Post`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
 	**/
-	public static final postUpdated:ActionHook<(postId:Int) -> Void> = new ActionHook("post_updated");
+	public static final postUpdated:ActionHook<(postId:Int, postAfter:HookPost, postBefore:HookPost) -> Void> = new ActionHook("post_updated");
 
 	/**
 		Filters the number of custom fields to retrieve for the drop-down in the Custom Fields meta box.
@@ -6611,8 +6526,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'posts_distinct', string $distinct, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 2973.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final postsDistinct:FilterHook<(distinct:String) -> String> = new FilterHook("posts_distinct");
 
@@ -6621,8 +6536,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'posts_distinct_request', string $distinct, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 3101.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final postsDistinctRequest:FilterHook<(distinct:String) -> String> = new FilterHook("posts_distinct_request");
 
@@ -6631,8 +6546,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'posts_fields', string $fields, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 2993.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final postsFields:FilterHook<(fields:String) -> String> = new FilterHook("posts_fields");
 
@@ -6641,8 +6556,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'posts_fields_request', string $fields, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 3113.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final postsFieldsRequest:FilterHook<(fields:String) -> String> = new FilterHook("posts_fields_request");
 
@@ -6651,8 +6566,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'posts_groupby', string $groupby, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 2941.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final postsGroupby:FilterHook<(groupby:String) -> String> = new FilterHook("posts_groupby");
 
@@ -6661,8 +6576,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'posts_groupby_request', string $groupby, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 3065.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final postsGroupbyRequest:FilterHook<(groupby:String) -> String> = new FilterHook("posts_groupby_request");
 
@@ -6671,8 +6586,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'posts_join', string $join, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 2790.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final postsJoin:FilterHook<(join:String) -> String> = new FilterHook("posts_join");
 
@@ -6681,8 +6596,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'posts_join_paged', string $join, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 2953.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final postsJoinPaged:FilterHook<(join:String) -> String> = new FilterHook("posts_join_paged");
 
@@ -6691,8 +6606,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'posts_join_request', string $join, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 3077.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final postsJoinRequest:FilterHook<(join:String) -> String> = new FilterHook("posts_join_request");
 
@@ -6701,8 +6616,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'posts_orderby', string $orderby, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 2963.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final postsOrderby:FilterHook<(orderby:String) -> String> = new FilterHook("posts_orderby");
 
@@ -6711,8 +6626,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'posts_orderby_request', string $orderby, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 3089.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final postsOrderbyRequest:FilterHook<(orderby:String) -> String> = new FilterHook("posts_orderby_request");
 
@@ -6721,8 +6636,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'posts_request', string $request, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 3203.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final postsRequest:FilterHook<(request:String) -> String> = new FilterHook("posts_request");
 
@@ -6731,8 +6646,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'posts_request_ids', string $request, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 3422.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final postsRequestIds:FilterHook<(request:String) -> String> = new FilterHook("posts_request_ids");
 
@@ -6741,8 +6656,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'posts_search', string $search, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 2287.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final postsSearch:FilterHook<(search:String) -> String> = new FilterHook("posts_search");
 
@@ -6751,8 +6666,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'posts_search_orderby', string $search_orderby, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 2558.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final postsSearchOrderby:FilterHook<(searchOrderby:String) -> String> = new FilterHook("posts_search_orderby");
 
@@ -6769,8 +6684,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'posts_where', string $where, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 2780.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final postsWhere:FilterHook<(where:String) -> String> = new FilterHook("posts_where");
 
@@ -6779,8 +6694,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'posts_where_paged', string $where, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 2931.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final postsWherePaged:FilterHook<(where:String) -> String> = new FilterHook("posts_where_paged");
 
@@ -6789,8 +6704,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters_ref_array( 'posts_where_request', string $where, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 3053.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final postsWhereRequest:FilterHook<(where:String) -> String> = new FilterHook("posts_where_request");
 
@@ -6799,9 +6714,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'pre_auto_update', string $type, object $item, string $context )` in
 		`wp-admin/includes/class-wp-automatic-updater.php`, line 401.
-		Left out: `$item` (`object`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$item` (`object`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final preAutoUpdate:ActionHook<(type:String) -> Void> = new ActionHook("pre_auto_update");
 
@@ -6874,8 +6788,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'pre_current_active_plugins', array[] $plugins_all )` in `wp-admin/plugins.php`, line
 		800.
-		Left out: `$plugins_all` (`array[]`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$plugins_all` (`array[]`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final preCurrentActivePlugins:ActionHook<() -> Void> = new ActionHook("pre_current_active_plugins");
 
@@ -6892,8 +6806,8 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'pre_get_comments', WP_Comment_Query $query )` in
 		`wp-includes/class-wp-comment-query.php`, line 394.
-		Left out: `$query` (`WP_Comment_Query`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Comment_Query`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final preGetComments:ActionHook<() -> Void> = new ActionHook("pre_get_comments");
 
@@ -6910,8 +6824,8 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'pre_get_networks', WP_Network_Query $query )` in
 		`wp-includes/class-wp-network-query.php`, line 199.
-		Left out: `$query` (`WP_Network_Query`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Network_Query`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final preGetNetworks:ActionHook<() -> Void> = new ActionHook("pre_get_networks");
 
@@ -6920,8 +6834,8 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'pre_get_posts', WP_Query $query )` in `wp-includes/class-wp-query.php`,
 		line 1906.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final preGetPosts:ActionHook<() -> Void> = new ActionHook("pre_get_posts");
 
@@ -6929,7 +6843,8 @@ abstract CoreHooks(Void) {
 		Fires before the search form is retrieved, at the start of get_search_form().
 
 		`do_action( 'pre_get_search_form', array $args )` in `wp-includes/general-template.php`, line 254.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final preGetSearchForm:ActionHook<() -> Void> = new ActionHook("pre_get_search_form");
 
@@ -6938,8 +6853,8 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'pre_get_sites', WP_Site_Query $query )` in
 		`wp-includes/class-wp-site-query.php`, line 301.
-		Left out: `$query` (`WP_Site_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Site_Query`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final preGetSites:ActionHook<() -> Void> = new ActionHook("pre_get_sites");
 
@@ -6948,8 +6863,8 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'pre_get_terms', WP_Term_Query $query )` in
 		`wp-includes/class-wp-term-query.php`, line 365.
-		Left out: `$query` (`WP_Term_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Term_Query`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final preGetTerms:ActionHook<() -> Void> = new ActionHook("pre_get_terms");
 
@@ -6958,8 +6873,8 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'pre_get_users', WP_User_Query $query )` in
 		`wp-includes/class-wp-user-query.php`, line 283.
-		Left out: `$query` (`WP_User_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_User_Query`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final preGetUsers:ActionHook<() -> Void> = new ActionHook("pre_get_users");
 
@@ -6968,8 +6883,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'pre_handle_404', bool $preempt, WP_Query $wp_query )` in
 		`wp-includes/class-wp.php`, line 738.
-		Left out: `$wp_query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$wp_query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final preHandle404:FilterHook<(preempt:Bool) -> Bool> = new FilterHook("pre_handle_404");
 
@@ -6979,7 +6894,7 @@ abstract CoreHooks(Void) {
 		`apply_filters( 'pre_kses', string $content, array[]|string $allowed_html, string[]
 		$allowed_protocols )` in `wp-includes/kses.php`, line 1159.
 		Left out: `$allowed_html` (`array[]|string`) and the arguments after it. A callback takes only
-		String, Int and Bool arguments in this profile.
+		String, Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final preKses:FilterHook<(content:String) -> String> = new FilterHook("pre_kses");
 
@@ -6996,8 +6911,8 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'pre_ping', string[] $post_links, string[] $pung, int $post_id )` in
 		`wp-includes/comment.php`, line 3240.
-		Left out: `$post_links` (`string[]`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$post_links` (`string[]`) and the arguments after it. A callback takes only String,
+		Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final prePing:ActionHook<() -> Void> = new ActionHook("pre_ping");
 
@@ -7005,7 +6920,8 @@ abstract CoreHooks(Void) {
 		Fires immediately before a new post is inserted in the database.
 
 		`do_action( 'pre_post_insert', array $data )` in `wp-includes/post.php`, line 4932.
-		Left out: `$data` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$data` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final prePostInsert:ActionHook<() -> Void> = new ActionHook("pre_post_insert");
 
@@ -7014,17 +6930,15 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'pre_post_link', string $permalink, WP_Post $post, bool $leavename )` in
 		`wp-includes/link-template.php`, line 217.
-		Left out: `$post` (`WP_Post`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
 	**/
-	public static final prePostLink:FilterHook<(permalink:String) -> String> = new FilterHook("pre_post_link");
+	public static final prePostLink:FilterHook<(permalink:String, post:HookPost, leavename:Bool) -> String> = new FilterHook("pre_post_link");
 
 	/**
 		Fires immediately before an existing post is updated in the database.
 
 		`do_action( 'pre_post_update', int $post_id, array $data )` in `wp-includes/post.php`, line 4900.
-		Left out: `$data` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$data` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final prePostUpdate:ActionHook<(postId:Int) -> Void> = new ActionHook("pre_post_update");
 
@@ -7050,8 +6964,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'pre_uninstall_plugin', string $plugin, array $uninstallable_plugins )` in
 		`wp-admin/includes/plugin.php`, line 1315.
-		Left out: `$uninstallable_plugins` (`array`). A callback takes only String, Int and Bool arguments
-		in this profile.
+		Left out: `$uninstallable_plugins` (`array`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final preUninstallPlugin:ActionHook<(plugin:String) -> Void> = new ActionHook("pre_uninstall_plugin");
 
@@ -7135,8 +7049,8 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'pre_user_query', WP_User_Query $query )` in
 		`wp-includes/class-wp-user-query.php`, line 772.
-		Left out: `$query` (`WP_User_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_User_Query`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final preUserQuery:ActionHook<() -> Void> = new ActionHook("pre_user_query");
 
@@ -7166,10 +7080,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'preview_post_link', string $preview_link, WP_Post $post )` in
 		`wp-includes/link-template.php`, line 1434.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final previewPostLink:FilterHook<(previewLink:String) -> String> = new FilterHook("preview_post_link");
+	public static final previewPostLink:FilterHook<(previewLink:String, post:HookPost) -> String> = new FilterHook("preview_post_link");
 
 	/**
 		Filters the anchor tag attributes for the previous comments page link.
@@ -7264,10 +7176,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'private_title_format', string $prepend, WP_Post $post )` in
 		`wp-includes/post-template.php`, line 160.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final privateTitleFormat:FilterHook<(prepend:String) -> String> = new FilterHook("private_title_format");
+	public static final privateTitleFormat:FilterHook<(prepend:String, post:HookPost) -> String> = new FilterHook("private_title_format");
 
 	/**
 		Contextually filters a diffed line.
@@ -7283,8 +7193,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'profile_personal_options', WP_User $profile_user )` in `wp-admin/user-edit.php`, line
 		437.
-		Left out: `$profile_user` (`WP_User`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$profile_user` (`WP_User`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final profilePersonalOptions:ActionHook<() -> Void> = new ActionHook("profile_personal_options");
 
@@ -7294,8 +7204,7 @@ abstract CoreHooks(Void) {
 		`do_action( 'profile_update', int $user_id, WP_User $old_user_data, array $userdata )` in
 		`wp-includes/user.php`, line 2659.
 		Left out: `$old_user_data` (`WP_User`) and the arguments after it. A callback takes only String,
-		Int and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final profileUpdate:ActionHook<(userId:Int) -> Void> = new ActionHook("profile_update");
 
@@ -7317,10 +7226,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'protected_title_format', string $prepend, WP_Post $post )` in
 		`wp-includes/post-template.php`, line 141.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final protectedTitleFormat:FilterHook<(prepend:String) -> String> = new FilterHook("protected_title_format");
+	public static final protectedTitleFormat:FilterHook<(prepend:String, post:HookPost) -> String> = new FilterHook("protected_title_format");
 
 	/**
 		Fires after a post submitted by email is published.
@@ -7460,8 +7367,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'redirect_term_location', string $location, WP_Taxonomy $tax )` in
 		`wp-admin/edit-tags.php`, line 231.
-		Left out: `$tax` (`WP_Taxonomy`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$tax` (`WP_Taxonomy`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final redirectTermLocation:FilterHook<(location:String) -> String> = new FilterHook("redirect_term_location");
 
@@ -7499,8 +7406,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'register_post', string $sanitized_user_login, string $user_email, WP_Error $errors )`
 		in `wp-includes/user.php`, line 3587.
-		Left out: `$errors` (`WP_Error`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$errors` (`WP_Error`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final registerPost:ActionHook<(sanitizedUserLogin:String, userEmail:String) -> Void> = new ActionHook("register_post");
 
@@ -7509,7 +7416,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'register_setting', string $option_group, string $option_name, array $args )` in
 		`wp-includes/option.php`, line 3086.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final registerSetting:ActionHook<(optionGroup:String, optionName:String) -> Void> = new ActionHook("register_setting");
 
@@ -7517,8 +7425,8 @@ abstract CoreHooks(Void) {
 		Fires once a sidebar has been registered.
 
 		`do_action( 'register_sidebar', array $sidebar )` in `wp-includes/widgets.php`, line 327.
-		Left out: `$sidebar` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$sidebar` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final registerSidebar:ActionHook<() -> Void> = new ActionHook("register_sidebar");
 
@@ -7535,9 +7443,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'registered_post_type', string $post_type, WP_Post_Type $post_type_object )` in
 		`wp-includes/post.php`, line 1852.
-		Left out: `$post_type_object` (`WP_Post_Type`). A callback takes only String, Int and Bool
-		arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$post_type_object` (`WP_Post_Type`). A callback takes only String, Int, Bool and
+		HookPost arguments in this profile.
 	**/
 	public static final registeredPostType:ActionHook<(postType:String) -> Void> = new ActionHook("registered_post_type");
 
@@ -7547,7 +7454,7 @@ abstract CoreHooks(Void) {
 		`do_action( 'registered_taxonomy', string $taxonomy, array|string $object_type, array $args )` in
 		`wp-includes/taxonomy.php`, line 570.
 		Left out: `$object_type` (`array|string`) and the arguments after it. A callback takes only
-		String, Int and Bool arguments in this profile.
+		String, Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final registeredTaxonomy:ActionHook<(taxonomy:String) -> Void> = new ActionHook("registered_taxonomy");
 
@@ -7565,8 +7472,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'registration_redirect', string $registration_redirect, int|WP_Error $errors )` in
 		`wp-login.php`, line 1152.
-		Left out: `$errors` (`int|WP_Error`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$errors` (`int|WP_Error`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final registrationRedirect:FilterHook<(registrationRedirect:String) -> String> = new FilterHook("registration_redirect");
 
@@ -7591,8 +7498,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'render_block', string $block_content, array $block, WP_Block $instance )` in
 		`wp-includes/class-wp-block.php`, line 648.
-		Left out: `$block` (`array`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$block` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final renderBlock:FilterHook<(blockContent:String) -> String> = new FilterHook("render_block");
 
@@ -7602,8 +7509,8 @@ abstract CoreHooks(Void) {
 		`do_action( 'render_block_core_template_part_file', string $template_part_id, array $attributes,
 		string $template_part_file_path, string $content )` in `wp-includes/blocks/template-part.php`,
 		line 98.
-		Left out: `$attributes` (`array`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$attributes` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final renderBlockCoreTemplatePartFile:ActionHook<(templatePartId:String) -> Void> = new ActionHook("render_block_core_template_part_file");
 
@@ -7612,8 +7519,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'render_block_core_template_part_none', string $template_part_id, array $attributes,
 		string $template_part_file_path )` in `wp-includes/blocks/template-part.php`, line 109.
-		Left out: `$attributes` (`array`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$attributes` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final renderBlockCoreTemplatePartNone:ActionHook<(templatePartId:String) -> Void> = new ActionHook("render_block_core_template_part_none");
 
@@ -7623,8 +7530,8 @@ abstract CoreHooks(Void) {
 		`do_action( 'render_block_core_template_part_post', string $template_part_id, array $attributes,
 		WP_Post $template_part_post, string $content )` in `wp-includes/blocks/template-part.php`, line
 		65.
-		Left out: `$attributes` (`array`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$attributes` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final renderBlockCoreTemplatePartPost:ActionHook<(templatePartId:String) -> Void> = new ActionHook("render_block_core_template_part_post");
 
@@ -7633,17 +7540,15 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'replace_editor', bool $replace, WP_Post $post )` in `wp-admin/post.php`, line
 		182.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final replaceEditor:FilterHook<(replace:Bool) -> Bool> = new FilterHook("replace_editor");
+	public static final replaceEditor:FilterHook<(replace:Bool, post:HookPost) -> Bool> = new FilterHook("replace_editor");
 
 	/**
 		Fires following the 'Strength indicator' meter in the user password reset form.
 
 		`do_action( 'resetpass_form', WP_User $user )` in `wp-login.php`, line 1071.
-		Left out: `$user` (`WP_User`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$user` (`WP_User`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final resetpassForm:ActionHook<() -> Void> = new ActionHook("resetpass_form");
 
@@ -7661,8 +7566,8 @@ abstract CoreHooks(Void) {
 		`do_action( 'rest_after_insert_application_password', array $item, WP_REST_Request $request, bool
 		$creating )` in
 		`wp-includes/rest-api/endpoints/class-wp-rest-application-passwords-controller.php`, line 273.
-		Left out: `$item` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$item` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final restAfterInsertApplicationPassword:ActionHook<() -> Void> = new ActionHook("rest_after_insert_application_password");
 
@@ -7672,20 +7577,18 @@ abstract CoreHooks(Void) {
 		`do_action( 'rest_after_insert_attachment', WP_Post $attachment, WP_REST_Request $request, bool
 		$creating )` in `wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php`, line
 		264.
-		Left out: `$attachment` (`WP_Post`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$request` (`WP_REST_Request`) and the arguments after it. A callback takes only String,
+		Int, Bool and HookPost arguments in this profile.
 	**/
-	public static final restAfterInsertAttachment:ActionHook<() -> Void> = new ActionHook("rest_after_insert_attachment");
+	public static final restAfterInsertAttachment:ActionHook<(attachment:HookPost) -> Void> = new ActionHook("rest_after_insert_attachment");
 
 	/**
 		Fires completely after a comment is created or updated via the REST API.
 
 		`do_action( 'rest_after_insert_comment', WP_Comment $comment, WP_REST_Request $request, bool
 		$creating )` in `wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php`, line 850.
-		Left out: `$comment` (`WP_Comment`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final restAfterInsertComment:ActionHook<() -> Void> = new ActionHook("rest_after_insert_comment");
 
@@ -7696,8 +7599,7 @@ abstract CoreHooks(Void) {
 		bool $creating )` in `wp-includes/rest-api/endpoints/class-wp-rest-menu-items-controller.php`,
 		line 196.
 		Left out: `$nav_menu_item` (`object`) and the arguments after it. A callback takes only String,
-		Int and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final restAfterInsertNavMenuItem:ActionHook<() -> Void> = new ActionHook("rest_after_insert_nav_menu_item");
 
@@ -7706,9 +7608,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'rest_after_insert_user', WP_User $user, WP_REST_Request $request, bool $creating )`
 		in `wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php`, line 700.
-		Left out: `$user` (`WP_User`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$user` (`WP_User`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final restAfterInsertUser:ActionHook<() -> Void> = new ActionHook("rest_after_insert_user");
 
@@ -7719,8 +7620,7 @@ abstract CoreHooks(Void) {
 		bool $creating )` in `wp-includes/rest-api/endpoints/class-wp-rest-widgets-controller.php`, line
 		654.
 		Left out: `$request` (`WP_REST_Request`) and the arguments after it. A callback takes only String,
-		Int and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final restAfterSaveWidget:ActionHook<(id:String, sidebarId:String) -> Void> = new ActionHook("rest_after_save_widget");
 
@@ -7729,8 +7629,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'rest_allow_anonymous_comments', bool $allow_anonymous, WP_REST_Request $request
 		)` in `wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php`, line 531.
-		Left out: `$request` (`WP_REST_Request`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$request` (`WP_REST_Request`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final restAllowAnonymousComments:FilterHook<(allowAnonymous:Bool) -> Bool> = new FilterHook("rest_allow_anonymous_comments");
 
@@ -7742,8 +7642,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'rest_comment_trashable', bool $supports_trash, WP_Comment $comment )` in
 		`wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php`, line 1060.
-		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final restCommentTrashable:FilterHook<(supportsTrash:Bool) -> Bool> = new FilterHook("rest_comment_trashable");
 
@@ -7753,9 +7653,8 @@ abstract CoreHooks(Void) {
 		`do_action( 'rest_delete_comment', WP_Comment $comment, WP_REST_Response $response,
 		WP_REST_Request $request )` in
 		`wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php`, line 1115.
-		Left out: `$comment` (`WP_Comment`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final restDeleteComment:ActionHook<() -> Void> = new ActionHook("rest_delete_comment");
 
@@ -7766,8 +7665,7 @@ abstract CoreHooks(Void) {
 		WP_REST_Request $request )` in
 		`wp-includes/rest-api/endpoints/class-wp-rest-menu-items-controller.php`, line 329.
 		Left out: `$nav_menu_item` (`object`) and the arguments after it. A callback takes only String,
-		Int and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final restDeleteNavMenuItem:ActionHook<() -> Void> = new ActionHook("rest_delete_nav_menu_item");
 
@@ -7777,7 +7675,7 @@ abstract CoreHooks(Void) {
 		`do_action( 'rest_delete_revision', WP_Post|false|null $result, WP_REST_Request $request )` in
 		`wp-includes/rest-api/endpoints/class-wp-rest-revisions-controller.php`, line 535.
 		Left out: `$result` (`WP_Post|false|null`) and the arguments after it. A callback takes only
-		String, Int and Bool arguments in this profile.
+		String, Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final restDeleteRevision:ActionHook<() -> Void> = new ActionHook("rest_delete_revision");
 
@@ -7786,9 +7684,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'rest_delete_user', WP_User $user, WP_REST_Response $response, WP_REST_Request
 		$request )` in `wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php`, line 992.
-		Left out: `$user` (`WP_User`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$user` (`WP_User`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final restDeleteUser:ActionHook<() -> Void> = new ActionHook("rest_delete_user");
 
@@ -7799,7 +7696,7 @@ abstract CoreHooks(Void) {
 		$response, WP_REST_Request $request )` in
 		`wp-includes/rest-api/endpoints/class-wp-rest-widgets-controller.php`, line 473.
 		Left out: `$response` (`WP_REST_Response|WP_Error`) and the arguments after it. A callback takes
-		only String, Int and Bool arguments in this profile.
+		only String, Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final restDeleteWidget:ActionHook<(widgetId:String, sidebarId:String) -> Void> = new ActionHook("rest_delete_widget");
 
@@ -7817,20 +7714,18 @@ abstract CoreHooks(Void) {
 		`do_action( 'rest_insert_attachment', WP_Post $attachment, WP_REST_Request $request, bool
 		$creating )` in `wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php`, line
 		405.
-		Left out: `$attachment` (`WP_Post`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$request` (`WP_REST_Request`) and the arguments after it. A callback takes only String,
+		Int, Bool and HookPost arguments in this profile.
 	**/
-	public static final restInsertAttachment:ActionHook<() -> Void> = new ActionHook("rest_insert_attachment");
+	public static final restInsertAttachment:ActionHook<(attachment:HookPost) -> Void> = new ActionHook("rest_insert_attachment");
 
 	/**
 		Fires after a comment is created or updated via the REST API.
 
 		`do_action( 'rest_insert_comment', WP_Comment $comment, WP_REST_Request $request, bool $creating
 		)` in `wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php`, line 819.
-		Left out: `$comment` (`WP_Comment`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final restInsertComment:ActionHook<() -> Void> = new ActionHook("rest_insert_comment");
 
@@ -7841,8 +7736,7 @@ abstract CoreHooks(Void) {
 		$creating )` in `wp-includes/rest-api/endpoints/class-wp-rest-menu-items-controller.php`, line
 		166.
 		Left out: `$nav_menu_item` (`object`) and the arguments after it. A callback takes only String,
-		Int and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final restInsertNavMenuItem:ActionHook<() -> Void> = new ActionHook("rest_insert_nav_menu_item");
 
@@ -7851,9 +7745,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'rest_insert_user', WP_User $user, WP_REST_Request $request, bool $creating )` in
 		`wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php`, line 668.
-		Left out: `$user` (`WP_User`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$user` (`WP_User`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final restInsertUser:ActionHook<() -> Void> = new ActionHook("rest_insert_user");
 
@@ -7862,8 +7755,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'rest_json_encode_options', int $options, WP_REST_Request $request )` in
 		`wp-includes/rest-api/class-wp-rest-server.php`, line 266.
-		Left out: `$request` (`WP_REST_Request`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$request` (`WP_REST_Request`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final restJsonEncodeOptions:FilterHook<(options:Int) -> Int> = new FilterHook("rest_json_encode_options");
 
@@ -7882,8 +7775,7 @@ abstract CoreHooks(Void) {
 		WP_REST_Controller $controller )` in
 		`wp-includes/rest-api/endpoints/class-wp-rest-menu-items-controller.php`, line 93.
 		Left out: `$request` (`WP_REST_Request`) and the arguments after it. A callback takes only String,
-		Int and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final restMenuReadAccess:FilterHook<(readOnlyAccess:Bool) -> Bool> = new FilterHook("rest_menu_read_access");
 
@@ -7892,7 +7784,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'rest_oembed_ttl', int $time, string $url, array $args )` in
 		`wp-includes/class-wp-oembed-controller.php`, line 240.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final restOembedTtl:FilterHook<(time:Int, url:String) -> Int> = new FilterHook("rest_oembed_ttl");
 
@@ -7902,8 +7795,7 @@ abstract CoreHooks(Void) {
 		`apply_filters( 'rest_pre_serve_request', bool $served, WP_HTTP_Response $result, WP_REST_Request
 		$request, WP_REST_Server $server )` in `wp-includes/rest-api/class-wp-rest-server.php`, line 510.
 		Left out: `$result` (`WP_HTTP_Response`) and the arguments after it. A callback takes only String,
-		Int and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final restPreServeRequest:FilterHook<(served:Bool) -> Bool> = new FilterHook("rest_pre_serve_request");
 
@@ -7912,8 +7804,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'rest_pre_update_setting', bool $result, string $name, mixed $value, array $args
 		)` in `wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php`, line 169.
-		Left out: `$value` (`mixed`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$value` (`mixed`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final restPreUpdateSetting:FilterHook<(result:Bool, name:String) -> Bool> = new FilterHook("rest_pre_update_setting");
 
@@ -7930,18 +7822,16 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'rest_route_for_post', string $route, WP_Post $post )` in
 		`wp-includes/rest-api.php`, line 3209.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final restRouteForPost:FilterHook<(route:String) -> String> = new FilterHook("rest_route_for_post");
+	public static final restRouteForPost:FilterHook<(route:String, post:HookPost) -> String> = new FilterHook("rest_route_for_post");
 
 	/**
 		Filters the REST API route for a post type.
 
 		`apply_filters( 'rest_route_for_post_type_items', string $route, WP_Post_Type $post_type )` in
 		`wp-includes/rest-api.php`, line 3243.
-		Left out: `$post_type` (`WP_Post_Type`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$post_type` (`WP_Post_Type`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final restRouteForPostTypeItems:FilterHook<(route:String) -> String> = new FilterHook("rest_route_for_post_type_items");
 
@@ -7950,8 +7840,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'rest_route_for_taxonomy_items', string $route, WP_Taxonomy $taxonomy )` in
 		`wp-includes/rest-api.php`, line 3310.
-		Left out: `$taxonomy` (`WP_Taxonomy`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$taxonomy` (`WP_Taxonomy`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final restRouteForTaxonomyItems:FilterHook<(route:String) -> String> = new FilterHook("rest_route_for_taxonomy_items");
 
@@ -7960,8 +7850,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'rest_route_for_term', string $route, WP_Term $term )` in
 		`wp-includes/rest-api.php`, line 3277.
-		Left out: `$term` (`WP_Term`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$term` (`WP_Term`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final restRouteForTerm:FilterHook<(route:String) -> String> = new FilterHook("rest_route_for_term");
 
@@ -7970,8 +7860,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'rest_save_sidebar', array $sidebar, WP_REST_Request $request )` in
 		`wp-includes/rest-api/endpoints/class-wp-rest-sidebars-controller.php`, line 256.
-		Left out: `$sidebar` (`array`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$sidebar` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final restSaveSidebar:ActionHook<() -> Void> = new ActionHook("rest_save_sidebar");
 
@@ -7988,8 +7878,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'rest_url', string $url, string $path, int|null $blog_id, string $scheme )` in
 		`wp-includes/rest-api.php`, line 568.
-		Left out: `$blog_id` (`int|null`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$blog_id` (`int|null`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final restUrl:FilterHook<(url:String, path:String) -> String> = new FilterHook("rest_url");
 
@@ -8069,8 +7959,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'retrieve_password_message', string $message, string $key, string $user_login,
 		WP_User $user_data )` in `wp-includes/user.php`, line 3417.
-		Left out: `$user_data` (`WP_User`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$user_data` (`WP_User`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final retrievePasswordMessage:FilterHook<(message:String, key:String,
 			userLogin:String) -> String> = new FilterHook("retrieve_password_message");
@@ -8080,8 +7970,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'retrieve_password_title', string $title, string $user_login, WP_User $user_data
 		)` in `wp-includes/user.php`, line 3402.
-		Left out: `$user_data` (`WP_User`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$user_data` (`WP_User`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final retrievePasswordTitle:FilterHook<(title:String, userLogin:String) -> String> = new FilterHook("retrieve_password_title");
 
@@ -8221,8 +8111,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'sanitize_email', string $sanitized_email, string $email, string|null $message )`
 		in `wp-includes/formatting.php`, line 3776.
-		Left out: `$message` (`string|null`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$message` (`string|null`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final sanitizeEmail:FilterHook<(sanitizedEmail:String, email:String) -> String> = new FilterHook("sanitize_email");
 
@@ -8317,18 +8207,16 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'save_post', int $post_id, WP_Post $post, bool $update )` in `wp-includes/post.php`,
 		line 5193.
-		Left out: `$post` (`WP_Post`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
 	**/
-	public static final savePost:ActionHook<(postId:Int) -> Void> = new ActionHook("save_post");
+	public static final savePost:ActionHook<(postId:Int, post:HookPost, update:Bool) -> Void> = new ActionHook("save_post");
 
 	/**
 		Fires after a term has been saved, and the term cache has been cleared.
 
 		`do_action( 'saved_term', int $term_id, int $tt_id, string $taxonomy, bool $update, array $args )`
 		in `wp-includes/taxonomy.php`, line 2768.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final savedTerm:ActionHook<(termId:Int, ttId:Int, taxonomy:String, update:Bool) -> Void> = new ActionHook("saved_term");
 
@@ -8337,8 +8225,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'screen_options_show_screen', bool $show_screen, WP_Screen $screen )` in
 		`wp-admin/includes/class-wp-screen.php`, line 1036.
-		Left out: `$screen` (`WP_Screen`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$screen` (`WP_Screen`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final screenOptionsShowScreen:FilterHook<(showScreen:Bool) -> Bool> = new FilterHook("screen_options_show_screen");
 
@@ -8347,8 +8235,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'screen_options_show_submit', bool $show_button, WP_Screen $screen )` in
 		`wp-admin/includes/class-wp-screen.php`, line 1094.
-		Left out: `$screen` (`WP_Screen`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$screen` (`WP_Screen`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final screenOptionsShowSubmit:FilterHook<(showButton:Bool) -> Bool> = new FilterHook("screen_options_show_submit");
 
@@ -8357,8 +8245,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'screen_settings', string $screen_settings, WP_Screen $screen )` in
 		`wp-admin/includes/class-wp-screen.php`, line 1021.
-		Left out: `$screen` (`WP_Screen`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$screen` (`WP_Screen`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final screenSettings:FilterHook<(screenSettings:String) -> String> = new FilterHook("screen_settings");
 
@@ -8391,7 +8279,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'search_form_format', string $format, array $args )` in
 		`wp-includes/general-template.php`, line 304.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final searchFormFormat:FilterHook<(format:String) -> String> = new FilterHook("search_form_format");
 
@@ -8432,8 +8321,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'secure_signon_cookie', bool $secure_cookie, array $credentials )` in
 		`wp-includes/user.php`, line 102.
-		Left out: `$credentials` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$credentials` (`array`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final secureSignonCookie:FilterHook<(secureCookie:Bool) -> Bool> = new FilterHook("secure_signon_cookie");
 
@@ -8466,8 +8355,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'send_core_update_notification_email', bool $notify, object $item )` in
 		`wp-admin/includes/class-wp-automatic-updater.php`, line 345.
-		Left out: `$item` (`object`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$item` (`object`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final sendCoreUpdateNotificationEmail:FilterHook<(notify:Bool) -> Bool> = new FilterHook("send_core_update_notification_email");
 
@@ -8476,8 +8365,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'send_email_change_email', bool $send, array $user, array $userdata )` in
 		`wp-includes/user.php`, line 2778.
-		Left out: `$user` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$user` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final sendEmailChangeEmail:FilterHook<(send:Bool) -> Bool> = new FilterHook("send_email_change_email");
 
@@ -8485,8 +8374,8 @@ abstract CoreHooks(Void) {
 		Fires once the requested HTTP headers for caching, content type, etc. have been sent.
 
 		`do_action_ref_array( 'send_headers', WP $wp )` in `wp-includes/class-wp.php`, line 598.
-		Left out: `$wp` (`WP`). A callback takes only String, Int and Bool arguments in this profile. This
-		contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$wp` (`WP`). A callback takes only String, Int, Bool and HookPost arguments in this
+		profile.
 	**/
 	public static final sendHeaders:ActionHook<() -> Void> = new ActionHook("send_headers");
 
@@ -8505,9 +8394,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'send_new_site_email', bool $send, WP_Site $site, WP_User $user )` in
 		`wp-includes/ms-functions.php`, line 1782.
-		Left out: `$site` (`WP_Site`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$site` (`WP_Site`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final sendNewSiteEmail:FilterHook<(send:Bool) -> Bool> = new FilterHook("send_new_site_email");
 
@@ -8516,8 +8404,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'send_password_change_email', bool $send, array $user, array $userdata )` in
 		`wp-includes/user.php`, line 2763.
-		Left out: `$user` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$user` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final sendPasswordChangeEmail:FilterHook<(send:Bool) -> Bool> = new FilterHook("send_password_change_email");
 
@@ -8526,8 +8414,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'send_retrieve_password_email', bool $send, string $user_login, WP_User $user_data
 		)` in `wp-includes/user.php`, line 3333.
-		Left out: `$user_data` (`WP_User`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$user_data` (`WP_User`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final sendRetrievePasswordEmail:FilterHook<(send:Bool, userLogin:String) -> Bool> = new FilterHook("send_retrieve_password_email");
 
@@ -8553,8 +8441,8 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'set_404', WP_Query $query )` in `wp-includes/class-wp-query.php`, line
 		1848.
-		Left out: `$query` (`WP_Query`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final set404:ActionHook<() -> Void> = new ActionHook("set_404");
 
@@ -8572,9 +8460,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'set_comment_cookies', WP_Comment $comment, WP_User $user, bool $cookies_consent )` in
 		`wp-comments-post.php`, line 55.
-		Left out: `$comment` (`WP_Comment`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final setCommentCookies:ActionHook<() -> Void> = new ActionHook("set_comment_cookies");
 
@@ -8599,8 +8486,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'set_object_terms', int $object_id, array $terms, array $tt_ids, string $taxonomy,
 		bool $append, array $old_tt_ids )` in `wp-includes/taxonomy.php`, line 2976.
-		Left out: `$terms` (`array`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$terms` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final setObjectTerms:ActionHook<(objectId:Int) -> Void> = new ActionHook("set_object_terms");
 
@@ -8609,8 +8496,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'set_site_transient', string $transient, mixed $value, int $expiration )` in
 		`wp-includes/option.php`, line 2714.
-		Left out: `$value` (`mixed`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$value` (`mixed`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final setSiteTransient:ActionHook<(transient:String) -> Void> = new ActionHook("set_site_transient");
 
@@ -8619,8 +8506,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'set_transient', string $transient, mixed $value, int $expiration )` in
 		`wp-includes/option.php`, line 1603.
-		Left out: `$value` (`mixed`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$value` (`mixed`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final setTransient:ActionHook<(transient:String) -> Void> = new ActionHook("set_transient");
 
@@ -8629,8 +8516,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'set_url_scheme', string $url, string $scheme, string|null $orig_scheme )` in
 		`wp-includes/link-template.php`, line 3965.
-		Left out: `$orig_scheme` (`string|null`). A callback takes only String, Int and Bool arguments in
-		this profile.
+		Left out: `$orig_scheme` (`string|null`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final setUrlScheme:FilterHook<(url:String, scheme:String) -> String> = new FilterHook("set_url_scheme");
 
@@ -8639,8 +8526,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'set_user_role', int $user_id, string $role, string[] $old_roles )` in
 		`wp-includes/class-wp-user.php`, line 663.
-		Left out: `$old_roles` (`string[]`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$old_roles` (`string[]`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final setUserRole:ActionHook<(userId:Int, role:String) -> Void> = new ActionHook("set_user_role");
 
@@ -8731,8 +8618,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'show_password_fields', bool $show, WP_User $profile_user )` in
 		`wp-admin/user-edit.php`, line 680.
-		Left out: `$profile_user` (`WP_User`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$profile_user` (`WP_User`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final showPasswordFields:FilterHook<(show:Bool) -> Bool> = new FilterHook("show_password_fields");
 
@@ -8741,11 +8628,10 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'show_post_locked_dialog', bool $display, WP_Post $post, WP_User $user )` in
 		`wp-admin/includes/post.php`, line 1812.
-		Left out: `$post` (`WP_Post`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$user` (`WP_User`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
-	public static final showPostLockedDialog:FilterHook<(display:Bool) -> Bool> = new FilterHook("show_post_locked_dialog");
+	public static final showPostLockedDialog:FilterHook<(display:Bool, post:HookPost) -> Bool> = new FilterHook("show_post_locked_dialog");
 
 	/**
 		Filters the Recent Comments default widget styles.
@@ -8759,8 +8645,8 @@ abstract CoreHooks(Void) {
 		Fires after the 'Application Passwords' section is loaded on the 'Profile' editing screen.
 
 		`do_action( 'show_user_profile', WP_User $profile_user )` in `wp-admin/user-edit.php`, line 898.
-		Left out: `$profile_user` (`WP_User`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$profile_user` (`WP_User`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final showUserProfile:ActionHook<() -> Void> = new ActionHook("show_user_profile");
 
@@ -8789,8 +8675,8 @@ abstract CoreHooks(Void) {
 		Fires after the site sign-up form.
 
 		`do_action( 'signup_blogform', WP_Error $errors )` in `wp-signup.php`, line 246.
-		Left out: `$errors` (`WP_Error`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$errors` (`WP_Error`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final signupBlogform:ActionHook<() -> Void> = new ActionHook("signup_blogform");
 
@@ -8798,8 +8684,8 @@ abstract CoreHooks(Void) {
 		Fires at the end of the new user account registration form.
 
 		`do_action( 'signup_extra_fields', WP_Error $errors )` in `wp-signup.php`, line 318.
-		Left out: `$errors` (`WP_Error`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$errors` (`WP_Error`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final signupExtraFields:ActionHook<() -> Void> = new ActionHook("signup_extra_fields");
 
@@ -8837,10 +8723,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'single_post_title', string $_post_title, WP_Post $_post )` in
 		`wp-includes/general-template.php`, line 1509.
-		Left out: `$_post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final singlePostTitle:FilterHook<(_postTitle:String) -> String> = new FilterHook("single_post_title");
+	public static final singlePostTitle:FilterHook<(_postTitle:String, _post:HookPost) -> String> = new FilterHook("single_post_title");
 
 	/**
 		Filters the tag archive page title.
@@ -8864,8 +8748,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'site_editor_no_javascript_message', string $message, WP_Post $post )` in
 		`wp-admin/site-editor.php`, line 333.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$post` (`WP_Post`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as
+		WP_Post $post, but wp-admin/site-editor.php line 333 passes a $post that it never sets.
 	**/
 	public static final siteEditorNoJavascriptMessage:FilterHook<(message:String) -> String> = new FilterHook("site_editor_no_javascript_message");
 
@@ -8916,8 +8800,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'site_status_persistent_object_cache_notes', string $notes, string[]
 		$available_services )` in `wp-admin/includes/class-wp-site-health.php`, line 2630.
-		Left out: `$available_services` (`string[]`). A callback takes only String, Int and Bool arguments
-		in this profile.
+		Left out: `$available_services` (`string[]`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final siteStatusPersistentObjectCacheNotes:FilterHook<(notes:String) -> String> = new FilterHook("site_status_persistent_object_cache_notes");
 
@@ -8934,8 +8818,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'site_url', string $url, string $path, string|null $scheme, int|null $blog_id )`
 		in `wp-includes/link-template.php`, line 3560.
-		Left out: `$scheme` (`string|null`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$scheme` (`string|null`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final siteUrl:FilterHook<(url:String, path:String) -> String> = new FilterHook("site_url");
 
@@ -8952,8 +8836,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'spam_comment', int $comment_id, WP_Comment $comment )` in `wp-includes/comment.php`,
 		line 1746.
-		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final spamComment:ActionHook<(commentId:Int) -> Void> = new ActionHook("spam_comment");
 
@@ -8962,8 +8846,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'spammed_comment', int $comment_id, WP_Comment $comment )` in
 		`wp-includes/comment.php`, line 1763.
-		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final spammedComment:ActionHook<(commentId:Int) -> Void> = new ActionHook("spammed_comment");
 
@@ -8981,9 +8865,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'split_the_query', bool $split_the_query, WP_Query $query, string $old_request,
 		string[] $clauses )` in `wp-includes/class-wp-query.php`, line 3400.
-		Left out: `$query` (`WP_Query`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final splitTheQuery:FilterHook<(splitTheQuery:Bool) -> Bool> = new FilterHook("split_the_query");
 
@@ -8992,9 +8875,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'start_previewing_theme', WP_Customize_Manager $manager )` in
 		`wp-includes/class-wp-customize-manager.php`, line 708.
-		Left out: `$manager` (`WP_Customize_Manager`). A callback takes only String, Int and Bool
-		arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$manager` (`WP_Customize_Manager`). A callback takes only String, Int, Bool and
+		HookPost arguments in this profile.
 	**/
 	public static final startPreviewingTheme:ActionHook<() -> Void> = new ActionHook("start_previewing_theme");
 
@@ -9012,9 +8894,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'stop_previewing_theme', WP_Customize_Manager $manager )` in
 		`wp-includes/class-wp-customize-manager.php`, line 746.
-		Left out: `$manager` (`WP_Customize_Manager`). A callback takes only String, Int and Bool
-		arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$manager` (`WP_Customize_Manager`). A callback takes only String, Int, Bool and
+		HookPost arguments in this profile.
 	**/
 	public static final stopPreviewingTheme:ActionHook<() -> Void> = new ActionHook("stop_previewing_theme");
 
@@ -9094,19 +8975,15 @@ abstract CoreHooks(Void) {
 		Fires before meta boxes with 'side' context are output for the 'page' post type.
 
 		`do_action( 'submitpage_box', WP_Post $post )` in `wp-admin/edit-form-advanced.php`, line 699.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final submitpageBox:ActionHook<() -> Void> = new ActionHook("submitpage_box");
+	public static final submitpageBox:ActionHook<(post:HookPost) -> Void> = new ActionHook("submitpage_box");
 
 	/**
 		Fires before meta boxes with 'side' context are output for all post types other than 'page'.
 
 		`do_action( 'submitpost_box', WP_Post $post )` in `wp-admin/edit-form-advanced.php`, line 710.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final submitpostBox:ActionHook<() -> Void> = new ActionHook("submitpost_box");
+	public static final submitpostBox:ActionHook<(post:HookPost) -> Void> = new ActionHook("submitpost_box");
 
 	/**
 		Fires when the blog is switched.
@@ -9127,8 +9004,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'switch_locale', string $locale, false|int $user_id )` in
 		`wp-includes/class-wp-locale-switcher.php`, line 98.
-		Left out: `$user_id` (`false|int`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$user_id` (`false|int`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final switchLocale:ActionHook<(locale:String) -> Void> = new ActionHook("switch_locale");
 
@@ -9137,9 +9014,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'switch_theme', string $new_name, WP_Theme $new_theme, WP_Theme $old_theme )` in
 		`wp-includes/theme.php`, line 875.
-		Left out: `$new_theme` (`WP_Theme`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$new_theme` (`WP_Theme`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final switchTheme:ActionHook<(newName:String) -> Void> = new ActionHook("switch_theme");
 
@@ -9228,9 +9104,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'term_link', string $termlink, WP_Term $term, string $taxonomy )` in
 		`wp-includes/taxonomy.php`, line 4770.
-		Left out: `$term` (`WP_Term`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$term` (`WP_Term`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final termLink:FilterHook<(termlink:String) -> String> = new FilterHook("term_link");
 
@@ -9239,8 +9114,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'term_name', string $pad_tag_name, WP_Term $tag )` in
 		`wp-admin/includes/class-wp-terms-list-table.php`, line 401.
-		Left out: `$tag` (`WP_Term`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$tag` (`WP_Term`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final termName:FilterHook<(padTagName:String) -> String> = new FilterHook("term_name");
 
@@ -9250,8 +9125,7 @@ abstract CoreHooks(Void) {
 		`apply_filters( 'term_search_min_chars', int $characters, WP_Taxonomy $taxonomy_object, string
 		$search )` in `wp-admin/includes/ajax-actions.php`, line 145.
 		Left out: `$taxonomy_object` (`WP_Taxonomy`) and the arguments after it. A callback takes only
-		String, Int and Bool arguments in this profile. This contract gains typed object arguments when
-		they land (wordpresshx-khj.1.31).
+		String, Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final termSearchMinChars:FilterHook<(characters:Int) -> Int> = new FilterHook("term_search_min_chars");
 
@@ -9276,8 +9150,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'the_author_link', string $link, string $author_url, WP_User $authordata )` in
 		`wp-includes/author-template.php`, line 267.
-		Left out: `$authordata` (`WP_User`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$authordata` (`WP_User`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final theAuthorLink:FilterHook<(link:String, authorUrl:String) -> String> = new FilterHook("the_author_link");
 
@@ -9443,9 +9317,9 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'the_password_form', string $output, WP_Post $post, string $invalid_password )` in
 		`wp-includes/post-template.php`, line 1833.
-		Left out: `$post` (`WP_Post`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$post` (`WP_Post`) and the arguments after it. Narrowed by
+		scripts/wordpress-hooks/overrides.json: documented as WP_Post $post, but get_the_password_form()
+		passes null when there is no post (wp-includes/post-template.php line 1833).
 	**/
 	public static final thePasswordForm:FilterHook<(output:String) -> String> = new FilterHook("the_password_form");
 
@@ -9455,18 +9329,17 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'the_password_form_incorrect_password', string $text, WP_Post $post )` in
 		`wp-includes/post-template.php`, line 1799.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final thePasswordFormIncorrectPassword:FilterHook<(text:String) -> String> = new FilterHook("the_password_form_incorrect_password");
+	public static final thePasswordFormIncorrectPassword:FilterHook<(text:String,
+			post:HookPost) -> String> = new FilterHook("the_password_form_incorrect_password");
 
 	/**
 		Filters the display of the permalink for the current post.
 
 		`apply_filters( 'the_permalink', string $permalink, int|WP_Post $post )` in
 		`wp-includes/link-template.php`, line 27.
-		Left out: `$post` (`int|WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$post` (`int|WP_Post`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final thePermalink:FilterHook<(permalink:String) -> String> = new FilterHook("the_permalink");
 
@@ -9483,11 +9356,10 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'the_post', WP_Post $post, WP_Query $query )` in
 		`wp-includes/class-wp-query.php`, line 4856.
-		Left out: `$post` (`WP_Post`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$query` (`WP_Query`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
-	public static final thePost:ActionHook<() -> Void> = new ActionHook("the_post");
+	public static final thePost:ActionHook<(post:HookPost) -> Void> = new ActionHook("the_post");
 
 	/**
 		Filters the displayed post thumbnail caption.
@@ -9577,8 +9449,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'the_widget', string $widget, array $instance, array $args )` in
 		`wp-includes/widgets.php`, line 1266.
-		Left out: `$instance` (`array`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$instance` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final theWidget:ActionHook<(widget:String) -> Void> = new ActionHook("the_widget");
 
@@ -9587,9 +9459,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'theme_auto_update_debug_string', string $auto_updates_string, WP_Theme $theme,
 		bool $enabled )` in `wp-admin/includes/class-wp-debug-data.php`, line 1494.
-		Left out: `$theme` (`WP_Theme`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$theme` (`WP_Theme`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final themeAutoUpdateDebugString:FilterHook<(autoUpdatesString:String) -> String> = new FilterHook("theme_auto_update_debug_string");
 
@@ -9598,8 +9469,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'theme_auto_update_setting_html', string $html, string $stylesheet, WP_Theme
 		$theme )` in `wp-admin/includes/class-wp-ms-themes-list-table.php`, line 887.
-		Left out: `$theme` (`WP_Theme`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$theme` (`WP_Theme`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final themeAutoUpdateSettingHtml:FilterHook<(html:String, stylesheet:String) -> String> = new FilterHook("theme_auto_update_setting_html");
 
@@ -9687,8 +9558,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'transition_comment_status', string $new_status, string $old_status, WP_Comment
 		$comment )` in `wp-includes/comment.php`, line 1901.
-		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final transitionCommentStatus:ActionHook<(newStatus:String, oldStatus:String) -> Void> = new ActionHook("transition_comment_status");
 
@@ -9697,10 +9568,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'transition_post_status', string $new_status, string $old_status, WP_Post $post )` in
 		`wp-includes/post.php`, line 5825.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final transitionPostStatus:ActionHook<(newStatus:String, oldStatus:String) -> Void> = new ActionHook("transition_post_status");
+	public static final transitionPostStatus:ActionHook<(newStatus:String, oldStatus:String, post:HookPost) -> Void> = new ActionHook("transition_post_status");
 
 	/**
 		Filters the preferred file format for translation files.
@@ -9715,8 +9584,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'trash_comment', string $comment_id, WP_Comment $comment )` in
 		`wp-includes/comment.php`, line 1628.
-		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final trashComment:ActionHook<(commentId:String) -> Void> = new ActionHook("trash_comment");
 
@@ -9732,8 +9601,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'trashed_comment', string $comment_id, WP_Comment $comment )` in
 		`wp-includes/comment.php`, line 1645.
-		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final trashedComment:ActionHook<(commentId:String) -> Void> = new ActionHook("trashed_comment");
 
@@ -9750,8 +9619,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'trashed_post_comments', int $post_id, array $statuses )` in `wp-includes/post.php`,
 		line 4236.
-		Left out: `$statuses` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$statuses` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final trashedPostComments:ActionHook<(postId:Int) -> Void> = new ActionHook("trashed_post_comments");
 
@@ -9821,8 +9690,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'unspam_comment', string $comment_id, WP_Comment $comment )` in
 		`wp-includes/comment.php`, line 1794.
-		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final unspamComment:ActionHook<(commentId:String) -> Void> = new ActionHook("unspam_comment");
 
@@ -9831,8 +9700,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'unspammed_comment', string $comment_id, WP_Comment $comment )` in
 		`wp-includes/comment.php`, line 1814.
-		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final unspammedComment:ActionHook<(commentId:String) -> Void> = new ActionHook("unspammed_comment");
 
@@ -9841,8 +9710,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'untrash_comment', string $comment_id, WP_Comment $comment )` in
 		`wp-includes/comment.php`, line 1695.
-		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final untrashComment:ActionHook<(commentId:String) -> Void> = new ActionHook("untrash_comment");
 
@@ -9866,8 +9735,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'untrashed_comment', string $comment_id, WP_Comment $comment )` in
 		`wp-includes/comment.php`, line 1715.
-		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final untrashedComment:ActionHook<(commentId:String) -> Void> = new ActionHook("untrashed_comment");
 
@@ -9930,8 +9799,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'update_option', string $option, mixed $old_value, mixed $value )` in
 		`wp-includes/option.php`, line 941.
-		Left out: `$old_value` (`mixed`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$old_value` (`mixed`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final updateOption:ActionHook<(option:String) -> Void> = new ActionHook("update_option");
 
@@ -9940,8 +9809,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'update_postmeta', int $meta_id, int $object_id, string $meta_key, mixed $meta_value
 		)` in `wp-includes/meta.php`, line 320.
-		Left out: `$meta_value` (`mixed`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$meta_value` (`mixed`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final updatePostmeta:ActionHook<(metaId:Int, objectId:Int, metaKey:String) -> Void> = new ActionHook("update_postmeta");
 
@@ -9958,8 +9827,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'update_site_option', string $option, mixed $value, mixed $old_value, int $network_id
 		)` in `wp-includes/option.php`, line 2493.
-		Left out: `$value` (`mixed`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$value` (`mixed`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final updateSiteOption:ActionHook<(option:String) -> Void> = new ActionHook("update_site_option");
 
@@ -9976,7 +9845,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'update_welcome_email', string $welcome_email, int $blog_id, int $user_id, string
 		$password, string $title, array $meta )` in `wp-includes/ms-functions.php`, line 1712.
-		Left out: `$meta` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$meta` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final updateWelcomeEmail:FilterHook<(welcomeEmail:String, blogId:Int, userId:Int, password:String,
 			title:String) -> String> = new FilterHook("update_welcome_email");
@@ -9994,7 +9864,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'update_welcome_user_email', string $welcome_email, int $user_id, string
 		$password, array $meta )` in `wp-includes/ms-functions.php`, line 1919.
-		Left out: `$meta` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$meta` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final updateWelcomeUserEmail:FilterHook<(welcomeEmail:String, userId:Int,
 			password:String) -> String> = new FilterHook("update_welcome_user_email");
@@ -10019,8 +9890,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'updated_option', string $option, mixed $old_value, mixed $value )` in
 		`wp-includes/option.php`, line 1028.
-		Left out: `$old_value` (`mixed`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$old_value` (`mixed`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final updatedOption:ActionHook<(option:String) -> Void> = new ActionHook("updated_option");
 
@@ -10029,8 +9900,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'updated_postmeta', int $meta_id, int $object_id, string $meta_key, mixed $meta_value
 		)` in `wp-includes/meta.php`, line 367.
-		Left out: `$meta_value` (`mixed`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$meta_value` (`mixed`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final updatedPostmeta:ActionHook<(metaId:Int, objectId:Int, metaKey:String) -> Void> = new ActionHook("updated_postmeta");
 
@@ -10040,8 +9911,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'upgrader_overwrote_package', string $package, array $data, string $package_type )` in
 		`wp-admin/includes/class-plugin-upgrader.php`, line 169.
-		Left out: `$data` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$data` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final upgraderOverwrotePackage:ActionHook<(packageValue:String) -> Void> = new ActionHook("upgrader_overwrote_package");
 
@@ -10050,8 +9921,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'upgrader_post_install', bool $response, array $hook_extra, array $result )` in
 		`wp-admin/includes/class-wp-upgrader.php`, line 730.
-		Left out: `$hook_extra` (`array`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$hook_extra` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final upgraderPostInstall:FilterHook<(response:Bool) -> Bool> = new FilterHook("upgrader_post_install");
 
@@ -10061,8 +9932,7 @@ abstract CoreHooks(Void) {
 		`do_action( 'upgrader_process_complete', WP_Upgrader $upgrader, array $hook_extra )` in
 		`wp-admin/includes/class-wp-upgrader.php`, line 988.
 		Left out: `$upgrader` (`WP_Upgrader`) and the arguments after it. A callback takes only String,
-		Int and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final upgraderProcessComplete:ActionHook<() -> Void> = new ActionHook("upgrader_process_complete");
 
@@ -10101,10 +9971,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'use_block_editor_for_post', bool $use_block_editor, WP_Post $post )` in
 		`wp-includes/post.php`, line 8575.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final useBlockEditorForPost:FilterHook<(useBlockEditor:Bool) -> Bool> = new FilterHook("use_block_editor_for_post");
+	public static final useBlockEditorForPost:FilterHook<(useBlockEditor:Bool, post:HookPost) -> Bool> = new FilterHook("use_block_editor_for_post");
 
 	/**
 		Filters whether a post is able to be edited in the block editor.
@@ -10119,7 +9987,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'use_curl_transport', bool $use_class, array $args )` in
 		`wp-includes/class-wp-http-curl.php`, line 443.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final useCurlTransport:FilterHook<(useClass:Bool) -> Bool> = new FilterHook("use_curl_transport");
 
@@ -10142,7 +10011,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'use_streams_transport', bool $use_class, array $args )` in
 		`wp-includes/class-wp-http-streams.php`, line 515.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final useStreamsTransport:FilterHook<(useClass:Bool) -> Bool> = new FilterHook("use_streams_transport");
 
@@ -10173,8 +10043,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'user_admin_url', string $url, string $path, string|null $scheme )` in
 		`wp-includes/link-template.php`, line 3885.
-		Left out: `$scheme` (`string|null`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$scheme` (`string|null`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final userAdminUrl:FilterHook<(url:String, path:String) -> String> = new FilterHook("user_admin_url");
 
@@ -10206,8 +10076,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'user_erasure_fulfillment_email_content', string $content, array $email_data )` in
 		`wp-includes/user.php`, line 4649.
-		Left out: `$email_data` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$email_data` (`array`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final userErasureFulfillmentEmailContent:FilterHook<(content:String) -> String> = new FilterHook("user_erasure_fulfillment_email_content");
 
@@ -10216,8 +10086,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'user_erasure_fulfillment_email_subject', string $subject, string $sitename, array
 		$email_data )` in `wp-includes/user.php`, line 4548.
-		Left out: `$email_data` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$email_data` (`array`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final userErasureFulfillmentEmailSubject:FilterHook<(subject:String,
 			sitename:String) -> String> = new FilterHook("user_erasure_fulfillment_email_subject");
@@ -10227,8 +10097,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'user_erasure_fulfillment_email_to', string $user_email, WP_User_Request $request
 		)` in `wp-includes/user.php`, line 4486.
-		Left out: `$request` (`WP_User_Request`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$request` (`WP_User_Request`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final userErasureFulfillmentEmailTo:FilterHook<(userEmail:String) -> String> = new FilterHook("user_erasure_fulfillment_email_to");
 
@@ -10251,8 +10121,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'user_profile_picture_description', string $description, WP_User $profile_user )`
 		in `wp-admin/user-edit.php`, line 663.
-		Left out: `$profile_user` (`WP_User`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$profile_user` (`WP_User`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final userProfilePictureDescription:FilterHook<(description:String) -> String> = new FilterHook("user_profile_picture_description");
 
@@ -10261,9 +10131,8 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'user_profile_update_errors', WP_Error $errors, bool $update, stdClass $user
 		)` in `wp-admin/includes/user.php`, line 226.
-		Left out: `$errors` (`WP_Error`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$errors` (`WP_Error`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final userProfileUpdateErrors:ActionHook<() -> Void> = new ActionHook("user_profile_update_errors");
 
@@ -10272,8 +10141,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'user_register', int $user_id, array $userdata )` in `wp-includes/user.php`, line
 		2692.
-		Left out: `$userdata` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$userdata` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final userRegister:ActionHook<(userId:Int) -> Void> = new ActionHook("user_register");
 
@@ -10315,8 +10184,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'user_request_action_email_content', string $content, array $email_data )` in
 		`wp-includes/user.php`, line 4976.
-		Left out: `$email_data` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$email_data` (`array`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final userRequestActionEmailContent:FilterHook<(content:String) -> String> = new FilterHook("user_request_action_email_content");
 
@@ -10325,8 +10194,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'user_request_action_email_subject', string $subject, string $sitename, array
 		$email_data )` in `wp-includes/user.php`, line 4931.
-		Left out: `$email_data` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$email_data` (`array`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final userRequestActionEmailSubject:FilterHook<(subject:String,
 			sitename:String) -> String> = new FilterHook("user_request_action_email_subject");
@@ -10336,8 +10205,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'user_request_confirmed_email_content', string $content, array $email_data )` in
 		`wp-includes/user.php`, line 4409.
-		Left out: `$email_data` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$email_data` (`array`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final userRequestConfirmedEmailContent:FilterHook<(content:String) -> String> = new FilterHook("user_request_confirmed_email_content");
 
@@ -10346,8 +10215,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'user_request_confirmed_email_subject', string $subject, string $sitename, array
 		$email_data )` in `wp-includes/user.php`, line 4318.
-		Left out: `$email_data` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$email_data` (`array`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final userRequestConfirmedEmailSubject:FilterHook<(subject:String,
 			sitename:String) -> String> = new FilterHook("user_request_confirmed_email_subject");
@@ -10357,8 +10226,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'user_request_confirmed_email_to', string $admin_email, WP_User_Request $request
 		)` in `wp-includes/user.php`, line 4280.
-		Left out: `$request` (`WP_User_Request`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$request` (`WP_User_Request`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final userRequestConfirmedEmailTo:FilterHook<(adminEmail:String) -> String> = new FilterHook("user_request_confirmed_email_to");
 
@@ -10384,8 +10253,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'users_have_additional_content', bool $users_have_additional_content, int[]
 		$user_ids )` in `wp-admin/users.php`, line 318.
-		Left out: `$user_ids` (`int[]`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$user_ids` (`int[]`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final usersHaveAdditionalContent:FilterHook<(usersHaveAdditionalContent:Bool) -> Bool> = new FilterHook("users_have_additional_content");
 
@@ -10401,9 +10270,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'validate_password_reset', WP_Error $errors, WP_User|WP_Error $user )` in
 		`wp-login.php`, line 999.
-		Left out: `$errors` (`WP_Error`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$errors` (`WP_Error`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final validatePasswordReset:ActionHook<() -> Void> = new ActionHook("validate_password_reset");
 
@@ -10420,9 +10288,11 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'walker_nav_menu_start_el', string $item_output, WP_Post $menu_item, int $depth,
 		stdClass $args )` in `wp-includes/class-walker-nav-menu.php`, line 320.
-		Left out: `$menu_item` (`WP_Post`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$menu_item` (`WP_Post`) and the arguments after it. Narrowed by
+		scripts/wordpress-hooks/overrides.json: documented as WP_Post $menu_item, but in the Customizer's
+		preview an unsaved menu item is a WP_Post with a negative ID
+		(wp-includes/customize/class-wp-customize-nav-menu-item-setting.php line 623), so the callback
+		would be skipped for each one.
 	**/
 	public static final walkerNavMenuStartEl:FilterHook<(itemOutput:String) -> String> = new FilterHook("walker_nav_menu_start_el");
 
@@ -10438,8 +10308,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'widget_block_content', string $content, array $instance, WP_Widget_Block $widget
 		)` in `wp-includes/widgets/class-wp-widget-block.php`, line 77.
-		Left out: `$instance` (`array`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$instance` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final widgetBlockContent:FilterHook<(content:String) -> String> = new FilterHook("widget_block_content");
 
@@ -10458,8 +10328,8 @@ abstract CoreHooks(Void) {
 		`apply_filters( 'widget_custom_html_content', string $content, array $instance,
 		WP_Widget_Custom_HTML $widget )` in `wp-includes/widgets/class-wp-widget-custom-html.php`, line
 		161.
-		Left out: `$instance` (`array`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$instance` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final widgetCustomHtmlContent:FilterHook<(content:String) -> String> = new FilterHook("widget_custom_html_content");
 
@@ -10468,8 +10338,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'widget_meta_poweredby', string $html, array $instance )` in
 		`wp-includes/widgets/class-wp-widget-meta.php`, line 87.
-		Left out: `$instance` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$instance` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final widgetMetaPoweredby:FilterHook<(html:String) -> String> = new FilterHook("widget_meta_poweredby");
 
@@ -10478,8 +10348,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'widget_text', string $text, array $instance, WP_Widget_Text|WP_Widget_Custom_HTML
 		$widget )` in `wp-includes/widgets/class-wp-widget-text.php`, line 283.
-		Left out: `$instance` (`array`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$instance` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final widgetText:FilterHook<(text:String) -> String> = new FilterHook("widget_text");
 
@@ -10488,8 +10358,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'widget_text_content', string $text, array $instance, WP_Widget_Text $widget )` in
 		`wp-includes/widgets/class-wp-widget-text.php`, line 298.
-		Left out: `$instance` (`array`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$instance` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final widgetTextContent:FilterHook<(text:String) -> String> = new FilterHook("widget_text_content");
 
@@ -10498,8 +10368,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'widget_title', string $title, array $instance, mixed $id_base )` in
 		`wp-includes/widgets/class-wp-widget-pages.php`, line 56.
-		Left out: `$instance` (`array`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$instance` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final widgetTitle:FilterHook<(title:String) -> String> = new FilterHook("widget_title");
 
@@ -10521,8 +10391,8 @@ abstract CoreHooks(Void) {
 		Fires once the WordPress environment has been set up.
 
 		`do_action_ref_array( 'wp', WP $wp )` in `wp-includes/class-wp.php`, line 838.
-		Left out: `$wp` (`WP`). A callback takes only String, Int and Bool arguments in this profile. This
-		contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$wp` (`WP`). A callback takes only String, Int, Bool and HookPost arguments in this
+		profile.
 	**/
 	public static final wp:ActionHook<() -> Void> = new ActionHook("wp");
 
@@ -10531,9 +10401,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_abilities_api_categories_init', WP_Ability_Categories_Registry $instance )` in
 		`wp-includes/abilities-api/class-wp-ability-categories-registry.php`, line 229.
-		Left out: `$instance` (`WP_Ability_Categories_Registry`). A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$instance` (`WP_Ability_Categories_Registry`). A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final wpAbilitiesApiCategoriesInit:ActionHook<() -> Void> = new ActionHook("wp_abilities_api_categories_init");
 
@@ -10542,9 +10411,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_abilities_api_init', WP_Abilities_Registry $instance )` in
 		`wp-includes/abilities-api/class-wp-abilities-registry.php`, line 303.
-		Left out: `$instance` (`WP_Abilities_Registry`). A callback takes only String, Int and Bool
-		arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$instance` (`WP_Abilities_Registry`). A callback takes only String, Int, Bool and
+		HookPost arguments in this profile.
 	**/
 	public static final wpAbilitiesApiInit:ActionHook<() -> Void> = new ActionHook("wp_abilities_api_init");
 
@@ -10553,7 +10421,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_add_nav_menu_item', int $menu_id, int $menu_item_db_id, array $args )` in
 		`wp-includes/nav-menu.php`, line 562.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpAddNavMenuItem:ActionHook<(menuId:Int, menuItemDbId:Int) -> Void> = new ActionHook("wp_add_nav_menu_item");
 
@@ -10602,7 +10471,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_admin_notice', string $message, array $args )` in `wp-includes/functions.php`,
 		line 9198.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpAdminNotice:ActionHook<(message:String) -> Void> = new ActionHook("wp_admin_notice");
 
@@ -10611,7 +10481,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_admin_notice_markup', string $markup, string $message, array $args )` in
 		`wp-includes/functions.php`, line 9167.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpAdminNoticeMarkup:FilterHook<(markup:String, message:String) -> String> = new FilterHook("wp_admin_notice_markup");
 
@@ -10627,8 +10498,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_after_execute_ability', string $ability_name, mixed $input, mixed $result )` in
 		`wp-includes/abilities-api/class-wp-ability.php`, line 666.
-		Left out: `$input` (`mixed`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$input` (`mixed`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final wpAfterExecuteAbility:ActionHook<(abilityName:String) -> Void> = new ActionHook("wp_after_execute_ability");
 
@@ -10637,18 +10508,18 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_after_insert_post', int $post_id, WP_Post $post, bool $update, null|WP_Post
 		$post_before )` in `wp-includes/post.php`, line 5916.
-		Left out: `$post` (`WP_Post`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$post_before` (`null|WP_Post`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
-	public static final wpAfterInsertPost:ActionHook<(postId:Int) -> Void> = new ActionHook("wp_after_insert_post");
+	public static final wpAfterInsertPost:ActionHook<(postId:Int, post:HookPost, update:Bool) -> Void> = new ActionHook("wp_after_insert_post");
 
 	/**
 		Fires after a template file is loaded.
 
 		`do_action( 'wp_after_load_template', string $_template_file, bool $load_once, array $args )` in
 		`wp-includes/template.php`, line 828.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpAfterLoadTemplate:ActionHook<(_templateFile:String, loadOnce:Bool) -> Void> = new ActionHook("wp_after_load_template");
 
@@ -10657,9 +10528,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_ai_client_prevent_prompt', bool $prevent, WP_AI_Client_Prompt_Builder $builder
 		)` in `wp-includes/ai-client/class-wp-ai-client-prompt-builder.php`, line 322.
-		Left out: `$builder` (`WP_AI_Client_Prompt_Builder`). A callback takes only String, Int and Bool
-		arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$builder` (`WP_AI_Client_Prompt_Builder`). A callback takes only String, Int, Bool and
+		HookPost arguments in this profile.
 	**/
 	public static final wpAiClientPreventPrompt:FilterHook<(prevent:Bool) -> Bool> = new FilterHook("wp_ai_client_prevent_prompt");
 
@@ -10694,8 +10564,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_audio_shortcode', string $html, array $atts, string $audio, int $post_id,
 		string $library )` in `wp-includes/media.php`, line 3568.
-		Left out: `$atts` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$atts` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final wpAudioShortcode:FilterHook<(html:String) -> String> = new FilterHook("wp_audio_shortcode");
 
@@ -10704,7 +10574,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_audio_shortcode_class', string $class, array $atts )` in
 		`wp-includes/media.php`, line 3498.
-		Left out: `$atts` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$atts` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpAudioShortcodeClass:FilterHook<(classValue:String) -> String> = new FilterHook("wp_audio_shortcode_class");
 
@@ -10721,8 +10592,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_audio_shortcode_override', string $html, array $attr, string $content, int
 		$instance )` in `wp-includes/media.php`, line 3412.
-		Left out: `$attr` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$attr` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final wpAudioShortcodeOverride:FilterHook<(html:String) -> String> = new FilterHook("wp_audio_shortcode_override");
 
@@ -10731,8 +10602,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_auth_check_load', bool $show, WP_Screen $screen )` in
 		`wp-includes/functions.php`, line 7489.
-		Left out: `$screen` (`WP_Screen`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$screen` (`WP_Screen`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final wpAuthCheckLoad:FilterHook<(show:Bool) -> Bool> = new FilterHook("wp_auth_check_load");
 
@@ -10757,9 +10628,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_authenticate_application_password_errors', WP_Error $error, WP_User $user, array
 		$item, string $password )` in `wp-includes/user.php`, line 478.
-		Left out: `$error` (`WP_Error`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$error` (`WP_Error`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final wpAuthenticateApplicationPasswordErrors:ActionHook<() -> Void> = new ActionHook("wp_authenticate_application_password_errors");
 
@@ -10768,8 +10638,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_authorize_application_password_form', array $request, WP_User $user )` in
 		`wp-admin/authorize-application.php`, line 266.
-		Left out: `$request` (`array`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$request` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final wpAuthorizeApplicationPasswordForm:ActionHook<() -> Void> = new ActionHook("wp_authorize_application_password_form");
 
@@ -10778,8 +10648,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_authorize_application_password_form_approved_no_js', string $new_password, array
 		$request, WP_User $user )` in `wp-admin/authorize-application.php`, line 236.
-		Left out: `$request` (`array`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$request` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final wpAuthorizeApplicationPasswordFormApprovedNoJs:ActionHook<(newPassword:String) ->
 		Void> = new ActionHook("wp_authorize_application_password_form_approved_no_js");
@@ -10789,9 +10659,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_authorize_application_password_request_errors', WP_Error $error, array $request,
 		WP_User $user )` in `wp-admin/includes/user.php`, line 693.
-		Left out: `$error` (`WP_Error`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$error` (`WP_Error`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final wpAuthorizeApplicationPasswordRequestErrors:ActionHook<() -> Void> = new ActionHook("wp_authorize_application_password_request_errors");
 
@@ -10807,8 +10676,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_before_execute_ability', string $ability_name, mixed $input )` in
 		`wp-includes/abilities-api/class-wp-ability.php`, line 645.
-		Left out: `$input` (`mixed`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$input` (`mixed`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpBeforeExecuteAbility:ActionHook<(abilityName:String) -> Void> = new ActionHook("wp_before_execute_ability");
 
@@ -10825,7 +10694,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_before_load_template', string $_template_file, bool $load_once, array $args )` in
 		`wp-includes/template.php`, line 811.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpBeforeLoadTemplate:ActionHook<(_templateFile:String, loadOnce:Bool) -> Void> = new ActionHook("wp_before_load_template");
 
@@ -10842,8 +10712,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_cache_set_last_changed', string $group, string $time, string|false $previous_time
 		)` in `wp-includes/functions.php`, line 8181.
-		Left out: `$previous_time` (`string|false`). A callback takes only String, Int and Bool arguments
-		in this profile.
+		Left out: `$previous_time` (`string|false`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final wpCacheSetLastChanged:ActionHook<(group:String, time:String) -> Void> = new ActionHook("wp_cache_set_last_changed");
 
@@ -10860,8 +10730,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_calculate_image_sizes', string $sizes, string|int[] $size, string|null
 		$image_src, array|null $image_meta, int $attachment_id )` in `wp-includes/media.php`, line 1632.
-		Left out: `$size` (`string|int[]`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$size` (`string|int[]`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final wpCalculateImageSizes:FilterHook<(sizes:String) -> String> = new FilterHook("wp_calculate_image_sizes");
 
@@ -10895,7 +10765,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_comment_reply', string $content, array $args )` in
 		`wp-admin/includes/template.php`, line 430.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpCommentReply:FilterHook<(content:String) -> String> = new FilterHook("wp_comment_reply");
 
@@ -10904,9 +10775,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_connectors_init', WP_Connector_Registry $registry )` in
 		`wp-includes/connectors.php`, line 272.
-		Left out: `$registry` (`WP_Connector_Registry`). A callback takes only String, Int and Bool
-		arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$registry` (`WP_Connector_Registry`). A callback takes only String, Int, Bool and
+		HookPost arguments in this profile.
 	**/
 	public static final wpConnectorsInit:ActionHook<() -> Void> = new ActionHook("wp_connectors_init");
 
@@ -10923,8 +10793,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_create_application_password', int $user_id, array $new_item, string $new_password,
 		array $args )` in `wp-includes/class-wp-application-passwords.php`, line 150.
-		Left out: `$new_item` (`array`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$new_item` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final wpCreateApplicationPassword:ActionHook<(userId:Int) -> Void> = new ActionHook("wp_create_application_password");
 
@@ -10933,8 +10803,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_create_application_password_form', WP_User $profile_user )` in
 		`wp-admin/user-edit.php`, line 848.
-		Left out: `$profile_user` (`WP_User`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$profile_user` (`WP_User`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final wpCreateApplicationPasswordForm:ActionHook<() -> Void> = new ActionHook("wp_create_application_password_form");
 
@@ -10951,8 +10821,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_create_nav_menu', int $term_id, array $menu_data )` in `wp-includes/nav-menu.php`,
 		line 372.
-		Left out: `$menu_data` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$menu_data` (`array`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final wpCreateNavMenu:ActionHook<(termId:Int) -> Void> = new ActionHook("wp_create_nav_menu");
 
@@ -10961,8 +10831,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_creating_autosave', array $new_autosave, bool $is_update )` in
 		`wp-admin/includes/post.php`, line 2005.
-		Left out: `$new_autosave` (`array`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$new_autosave` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final wpCreatingAutosave:ActionHook<() -> Void> = new ActionHook("wp_creating_autosave");
 
@@ -10978,8 +10848,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_date', string $date, string $format, int $timestamp, DateTimeZone $timezone )`
 		in `wp-includes/functions.php`, line 318.
-		Left out: `$timezone` (`DateTimeZone`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$timezone` (`DateTimeZone`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final wpDate:FilterHook<(date:String, format:String, timestamp:Int) -> String> = new FilterHook("wp_date");
 
@@ -10996,8 +10866,8 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'wp_default_scripts', WP_Scripts $wp_scripts )` in
 		`wp-includes/class-wp-scripts.php`, line 170.
-		Left out: `$wp_scripts` (`WP_Scripts`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$wp_scripts` (`WP_Scripts`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final wpDefaultScripts:ActionHook<() -> Void> = new ActionHook("wp_default_scripts");
 
@@ -11006,8 +10876,8 @@ abstract CoreHooks(Void) {
 
 		`do_action_ref_array( 'wp_default_styles', WP_Styles $wp_styles )` in
 		`wp-includes/class-wp-styles.php`, line 121.
-		Left out: `$wp_styles` (`WP_Styles`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$wp_styles` (`WP_Styles`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final wpDefaultStyles:ActionHook<() -> Void> = new ActionHook("wp_default_styles");
 
@@ -11016,7 +10886,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_delete_application_password', int $user_id, array $item )` in
 		`wp-includes/class-wp-application-passwords.php`, line 394.
-		Left out: `$item` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$item` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpDeleteApplicationPassword:ActionHook<(userId:Int) -> Void> = new ActionHook("wp_delete_application_password");
 
@@ -11039,17 +10910,15 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_delete_post_revision', int $revision_id, WP_Post $revision )` in
 		`wp-includes/revision.php`, line 635.
-		Left out: `$revision` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final wpDeletePostRevision:ActionHook<(revisionId:Int) -> Void> = new ActionHook("wp_delete_post_revision");
+	public static final wpDeletePostRevision:ActionHook<(revisionId:Int, revision:HookPost) -> Void> = new ActionHook("wp_delete_post_revision");
 
 	/**
 		Fires once a site has been deleted from the database.
 
 		`do_action( 'wp_delete_site', WP_Site $old_site )` in `wp-includes/ms-site.php`, line 283.
-		Left out: `$old_site` (`WP_Site`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$old_site` (`WP_Site`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final wpDeleteSite:ActionHook<() -> Void> = new ActionHook("wp_delete_site");
 
@@ -11088,8 +10957,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_dropdown_cats', string $output, array $parsed_args )` in
 		`wp-includes/category-template.php`, line 479.
-		Left out: `$parsed_args` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$parsed_args` (`array`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final wpDropdownCats:FilterHook<(output:String) -> String> = new FilterHook("wp_dropdown_cats");
 
@@ -11098,8 +10967,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_dropdown_pages', string $output, array $parsed_args, WP_Post[] $pages )` in
 		`wp-includes/post-template.php`, line 1253.
-		Left out: `$parsed_args` (`array`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$parsed_args` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final wpDropdownPages:FilterHook<(output:String) -> String> = new FilterHook("wp_dropdown_pages");
 
@@ -11115,10 +10984,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_edit_form_attachment_display', WP_Post $post )` in `wp-admin/includes/media.php`,
 		line 3243.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final wpEditFormAttachmentDisplay:ActionHook<() -> Void> = new ActionHook("wp_edit_form_attachment_display");
+	public static final wpEditFormAttachmentDisplay:ActionHook<(post:HookPost) -> Void> = new ActionHook("wp_edit_form_attachment_display");
 
 	/**
 		Filters the Walker class used when adding nav menu items.
@@ -11141,7 +11008,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_editor_set_quality', int $quality, string $mime_type, array $size )` in
 		`wp-includes/class-wp-image-editor.php`, line 269.
-		Left out: `$size` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$size` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpEditorSetQuality:FilterHook<(quality:Int, mimeType:String) -> Int> = new FilterHook("wp_editor_set_quality");
 
@@ -11150,8 +11018,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_embed_handler_audio', string $audio, array $attr, string $url, array $rawattr
 		)` in `wp-includes/embed.php`, line 285.
-		Left out: `$attr` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$attr` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final wpEmbedHandlerAudio:FilterHook<(audio:String) -> String> = new FilterHook("wp_embed_handler_audio");
 
@@ -11160,8 +11028,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_embed_handler_video', string $video, array $attr, string $url, array $rawattr
 		)` in `wp-includes/embed.php`, line 317.
-		Left out: `$attr` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$attr` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final wpEmbedHandlerVideo:FilterHook<(video:String) -> String> = new FilterHook("wp_embed_handler_video");
 
@@ -11170,8 +11038,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_embed_handler_youtube', string $embed, array $attr, string $url, array
 		$rawattr )` in `wp-includes/embed.php`, line 258.
-		Left out: `$attr` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$attr` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final wpEmbedHandlerYoutube:FilterHook<(embed:String) -> String> = new FilterHook("wp_embed_handler_youtube");
 
@@ -11180,8 +11048,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_enqueue_code_editor', array $settings )` in `wp-includes/general-template.php`,
 		line 4102.
-		Left out: `$settings` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$settings` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpEnqueueCodeEditor:ActionHook<() -> Void> = new ActionHook("wp_enqueue_code_editor");
 
@@ -11189,8 +11057,8 @@ abstract CoreHooks(Void) {
 		Fires when scripts and styles are enqueued for the editor.
 
 		`do_action( 'wp_enqueue_editor', array $to_load )` in `wp-includes/class-wp-editor.php`, line 893.
-		Left out: `$to_load` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$to_load` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpEnqueueEditor:ActionHook<() -> Void> = new ActionHook("wp_enqueue_editor");
 
@@ -11213,8 +11081,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_error_added', string|int $code, string $message, mixed $data, WP_Error $wp_error
 		)` in `wp-includes/class-wp-error.php`, line 209.
-		Left out: `$code` (`string|int`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$code` (`string|int`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final wpErrorAdded:ActionHook<() -> Void> = new ActionHook("wp_error_added");
 
@@ -11240,8 +11108,7 @@ abstract CoreHooks(Void) {
 		`do_action_ref_array( 'wp_feed_options', SimplePie\SimplePie $feed, string|string[] $url )` in
 		`wp-includes/feed.php`, line 846.
 		Left out: `$feed` (`SimplePie\SimplePie`) and the arguments after it. A callback takes only
-		String, Int and Bool arguments in this profile. This contract gains typed object arguments when
-		they land (wordpresshx-khj.1.31).
+		String, Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final wpFeedOptions:ActionHook<() -> Void> = new ActionHook("wp_feed_options");
 
@@ -11290,8 +11157,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_get_attachment_image', string $html, int $attachment_id, string|int[] $size,
 		bool $icon, string[] $attr )` in `wp-includes/media.php`, line 1215.
-		Left out: `$size` (`string|int[]`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$size` (`string|int[]`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final wpGetAttachmentImage:FilterHook<(html:String, attachmentId:Int) -> String> = new FilterHook("wp_get_attachment_image");
 
@@ -11309,8 +11176,8 @@ abstract CoreHooks(Void) {
 		`apply_filters( 'wp_get_attachment_link', string $link_html, int|WP_Post $post, string|int[]
 		$size, bool $permalink, bool $icon, string|false $text, array|string $attr )` in
 		`wp-includes/post-template.php`, line 1715.
-		Left out: `$post` (`int|WP_Post`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$post` (`int|WP_Post`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final wpGetAttachmentLink:FilterHook<(linkHtml:String) -> String> = new FilterHook("wp_get_attachment_link");
 
@@ -11390,8 +11257,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_image_file_matches_image_meta', bool $match, string $image_location, array
 		$image_meta, int $attachment_id )` in `wp-includes/media.php`, line 1701.
-		Left out: `$image_meta` (`array`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$image_meta` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final wpImageFileMatchesImageMeta:FilterHook<(match:Bool, imageLocation:String) -> Bool> = new FilterHook("wp_image_file_matches_image_meta");
 
@@ -11437,9 +11304,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_initialize_site', WP_Site $new_site, array $args )` in `wp-includes/ms-site.php`,
 		line 105.
-		Left out: `$new_site` (`WP_Site`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$new_site` (`WP_Site`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final wpInitializeSite:ActionHook<() -> Void> = new ActionHook("wp_initialize_site");
 
@@ -11448,8 +11314,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_insert_comment', int $id, WP_Comment $comment )` in `wp-includes/comment.php`,
 		line 2176.
-		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final wpInsertComment:ActionHook<(id:Int) -> Void> = new ActionHook("wp_insert_comment");
 
@@ -11458,19 +11324,16 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_insert_post', int $post_id, WP_Post $post, bool $update )` in
 		`wp-includes/post.php`, line 5204.
-		Left out: `$post` (`WP_Post`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
 	**/
-	public static final wpInsertPost:ActionHook<(postId:Int) -> Void> = new ActionHook("wp_insert_post");
+	public static final wpInsertPost:ActionHook<(postId:Int, post:HookPost, update:Bool) -> Void> = new ActionHook("wp_insert_post");
 
 	/**
 		Filters whether the post should be considered "empty".
 
 		`apply_filters( 'wp_insert_post_empty_content', bool $maybe_empty, array $postarr )` in
 		`wp-includes/post.php`, line 4602.
-		Left out: `$postarr` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$postarr` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpInsertPostEmptyContent:FilterHook<(maybeEmpty:Bool) -> Bool> = new FilterHook("wp_insert_post_empty_content");
 
@@ -11479,8 +11342,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_insert_post_parent', int $post_parent, int $post_id, array $new_postarr, array
 		$postarr )` in `wp-includes/post.php`, line 4775.
-		Left out: `$new_postarr` (`array`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$new_postarr` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final wpInsertPostParent:FilterHook<(postParent:Int, postId:Int) -> Int> = new FilterHook("wp_insert_post_parent");
 
@@ -11488,8 +11351,8 @@ abstract CoreHooks(Void) {
 		Fires once a site has been inserted into the database.
 
 		`do_action( 'wp_insert_site', WP_Site $new_site )` in `wp-includes/ms-site.php`, line 89.
-		Left out: `$new_site` (`WP_Site`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$new_site` (`WP_Site`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final wpInsertSite:ActionHook<() -> Void> = new ActionHook("wp_insert_site");
 
@@ -11497,8 +11360,8 @@ abstract CoreHooks(Void) {
 		Fires after a site is fully installed.
 
 		`do_action( 'wp_install', WP_User $user )` in `wp-admin/includes/upgrade.php`, line 152.
-		Left out: `$user` (`WP_User`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$user` (`WP_User`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpInstall:ActionHook<() -> Void> = new ActionHook("wp_install");
 
@@ -11515,8 +11378,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_is_application_passwords_available_for_user', bool $available, WP_User $user
 		)` in `wp-includes/user.php`, line 5183.
-		Left out: `$user` (`WP_User`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$user` (`WP_User`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpIsApplicationPasswordsAvailableForUser:FilterHook<(available:Bool) ->
 		Bool> = new FilterHook("wp_is_application_passwords_available_for_user");
@@ -11545,8 +11408,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_is_large_user_count', bool $is_large_user_count, int $count, int|null
 		$network_id )` in `wp-includes/user.php`, line 1590.
-		Left out: `$network_id` (`int|null`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$network_id` (`int|null`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final wpIsLargeUserCount:FilterHook<(isLargeUserCount:Bool, count:Int) -> Bool> = new FilterHook("wp_is_large_user_count");
 
@@ -11596,8 +11459,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_link_pages', string $output, array|string $args )` in
 		`wp-includes/post-template.php`, line 1047.
-		Left out: `$args` (`array|string`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$args` (`array|string`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final wpLinkPages:FilterHook<(output:String) -> String> = new FilterHook("wp_link_pages");
 
@@ -11622,8 +11485,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_list_categories', string $output, array|string $args )` in
 		`wp-includes/category-template.php`, line 681.
-		Left out: `$args` (`array|string`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$args` (`array|string`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final wpListCategories:FilterHook<(output:String) -> String> = new FilterHook("wp_list_categories");
 
@@ -11632,8 +11495,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_list_pages', string $output, array $parsed_args, WP_Post[] $pages )` in
 		`wp-includes/post-template.php`, line 1384.
-		Left out: `$parsed_args` (`array`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$parsed_args` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final wpListPages:FilterHook<(output:String) -> String> = new FilterHook("wp_list_pages");
 
@@ -11642,7 +11505,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_list_table_class_name', string $class_name, array $args )` in
 		`wp-admin/includes/list-table.php`, line 68.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpListTableClassName:FilterHook<(className:String) -> String> = new FilterHook("wp_list_table_class_name");
 
@@ -11651,19 +11515,16 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_list_table_show_post_checkbox', bool $show, WP_Post $post )` in
 		`wp-admin/includes/class-wp-posts-list-table.php`, line 1039.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final wpListTableShowPostCheckbox:FilterHook<(show:Bool) -> Bool> = new FilterHook("wp_list_table_show_post_checkbox");
+	public static final wpListTableShowPostCheckbox:FilterHook<(show:Bool, post:HookPost) -> Bool> = new FilterHook("wp_list_table_show_post_checkbox");
 
 	/**
 		Fires when speculation rules data is loaded, allowing to amend the rules.
 
 		`do_action( 'wp_load_speculation_rules', WP_Speculation_Rules $speculation_rules )` in
 		`wp-includes/speculative-loading.php`, line 229.
-		Left out: `$speculation_rules` (`WP_Speculation_Rules`). A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$speculation_rules` (`WP_Speculation_Rules`). A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final wpLoadSpeculationRules:ActionHook<() -> Void> = new ActionHook("wp_load_speculation_rules");
 
@@ -11678,8 +11539,8 @@ abstract CoreHooks(Void) {
 		Fires after the user has successfully logged in.
 
 		`do_action( 'wp_login', string $user_login, WP_User $user )` in `wp-includes/user.php`, line 138.
-		Left out: `$user` (`WP_User`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$user` (`WP_User`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpLogin:ActionHook<(userLogin:String) -> Void> = new ActionHook("wp_login");
 
@@ -11688,8 +11549,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_login_failed', string $username, WP_Error $error )` in
 		`wp-includes/pluggable.php`, line 731.
-		Left out: `$error` (`WP_Error`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$error` (`WP_Error`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpLoginFailed:ActionHook<(username:String) -> Void> = new ActionHook("wp_login_failed");
 
@@ -11719,8 +11580,8 @@ abstract CoreHooks(Void) {
 		Fires after a PHPMailer exception is caught.
 
 		`do_action( 'wp_mail_failed', WP_Error $error )` in `wp-includes/pluggable.php`, line 665.
-		Left out: `$error` (`WP_Error`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$error` (`WP_Error`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpMailFailed:ActionHook<() -> Void> = new ActionHook("wp_mail_failed");
 
@@ -11750,8 +11611,8 @@ abstract CoreHooks(Void) {
 		Fires after PHPMailer has successfully sent an email.
 
 		`do_action( 'wp_mail_succeeded', array $mail_data )` in `wp-includes/pluggable.php`, line 651.
-		Left out: `$mail_data` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$mail_data` (`array`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final wpMailSucceeded:ActionHook<() -> Void> = new ActionHook("wp_mail_succeeded");
 
@@ -11823,8 +11684,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_nav_menu', string $nav_menu, stdClass $args )` in
 		`wp-includes/nav-menu-template.php`, line 307.
-		Left out: `$args` (`stdClass`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$args` (`stdClass`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpNavMenu:FilterHook<(navMenu:String) -> String> = new FilterHook("wp_nav_menu");
 
@@ -11834,11 +11695,11 @@ abstract CoreHooks(Void) {
 		`do_action( 'wp_nav_menu_item_custom_fields', string $item_id, WP_Post $menu_item, int $depth,
 		stdClass|null $args, int $current_object_id )` in
 		`wp-admin/includes/class-walker-nav-menu-edit.php`, line 280.
-		Left out: `$menu_item` (`WP_Post`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$args` (`stdClass|null`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
-	public static final wpNavMenuItemCustomFields:ActionHook<(itemId:String) -> Void> = new ActionHook("wp_nav_menu_item_custom_fields");
+	public static final wpNavMenuItemCustomFields:ActionHook<(itemId:String, menuItem:HookPost,
+			depth:Int) -> Void> = new ActionHook("wp_nav_menu_item_custom_fields");
 
 	/**
 		Fires at the end of the form field template for nav menu items in the customizer.
@@ -11853,8 +11714,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_nav_menu_items', string $items, stdClass $args )` in
 		`wp-includes/nav-menu-template.php`, line 272.
-		Left out: `$args` (`stdClass`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$args` (`stdClass`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpNavMenuItems:FilterHook<(items:String) -> String> = new FilterHook("wp_nav_menu_items");
 
@@ -11878,9 +11739,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_next_scheduled', int $timestamp, object $next_event, string $hook, array $args
 		)` in `wp-includes/cron.php`, line 887.
-		Left out: `$next_event` (`object`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$next_event` (`object`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final wpNextScheduled:FilterHook<(timestamp:Int) -> Int> = new FilterHook("wp_next_scheduled");
 
@@ -11905,7 +11765,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_page_menu', string $menu, array $args )` in `wp-includes/post-template.php`,
 		line 1540.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpPageMenu:FilterHook<(menu:String) -> String> = new FilterHook("wp_page_menu");
 
@@ -11914,8 +11775,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_php_error_message', string $message, array $error )` in
 		`wp-includes/class-wp-fatal-error-handler.php`, line 224.
-		Left out: `$error` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$error` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpPhpErrorMessage:FilterHook<(message:String) -> String> = new FilterHook("wp_php_error_message");
 
@@ -11940,11 +11801,9 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_post_revision_title_expanded', string $revision_date_author, WP_Post
 		$revision, bool $link )` in `wp-includes/post-template.php`, line 2010.
-		Left out: `$revision` (`WP_Post`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
 	**/
-	public static final wpPostRevisionTitleExpanded:FilterHook<(revisionDateAuthor:String) -> String> = new FilterHook("wp_post_revision_title_expanded");
+	public static final wpPostRevisionTitleExpanded:FilterHook<(revisionDateAuthor:String, revision:HookPost,
+			link:Bool) -> String> = new FilterHook("wp_post_revision_title_expanded");
 
 	/**
 		Filter whether the server should prevent uploads for image types it doesn't support. Default true.
@@ -11952,8 +11811,8 @@ abstract CoreHooks(Void) {
 		`apply_filters( 'wp_prevent_unsupported_mime_type_uploads', bool $check_mime, string|null
 		$mime_type )` in `wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php`, line
 		162.
-		Left out: `$mime_type` (`string|null`). A callback takes only String, Int and Bool arguments in
-		this profile.
+		Left out: `$mime_type` (`string|null`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final wpPreventUnsupportedMimeTypeUploads:FilterHook<(checkMime:Bool) -> Bool> = new FilterHook("wp_prevent_unsupported_mime_type_uploads");
 
@@ -12015,8 +11874,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_privacy_personal_data_email_content', string $email_text, int $request_id,
 		array $email_data )` in `wp-admin/includes/privacy-tools.php`, line 705.
-		Left out: `$email_data` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$email_data` (`array`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final wpPrivacyPersonalDataEmailContent:FilterHook<(emailText:String,
 			requestId:Int) -> String> = new FilterHook("wp_privacy_personal_data_email_content");
@@ -12026,8 +11885,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_privacy_personal_data_email_subject', string $subject, string $sitename, array
 		$email_data )` in `wp-admin/includes/privacy-tools.php`, line 659.
-		Left out: `$email_data` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$email_data` (`array`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final wpPrivacyPersonalDataEmailSubject:FilterHook<(subject:String,
 			sitename:String) -> String> = new FilterHook("wp_privacy_personal_data_email_subject");
@@ -12038,8 +11897,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_privacy_personal_data_email_to', string $request_email, WP_User_Request
 		$request )` in `wp-admin/includes/privacy-tools.php`, line 623.
-		Left out: `$request` (`WP_User_Request`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$request` (`WP_User_Request`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final wpPrivacyPersonalDataEmailTo:FilterHook<(requestEmail:String) -> String> = new FilterHook("wp_privacy_personal_data_email_to");
 
@@ -12097,8 +11956,8 @@ abstract CoreHooks(Void) {
 		Fires once for each registered widget.
 
 		`do_action( 'wp_register_sidebar_widget', array $widget )` in `wp-includes/widgets.php`, line 432.
-		Left out: `$widget` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$widget` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpRegisterSidebarWidget:ActionHook<() -> Void> = new ActionHook("wp_register_sidebar_widget");
 
@@ -12139,17 +11998,15 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_revisions_to_keep', int $num, WP_Post $post )` in `wp-includes/revision.php`,
 		line 821.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final wpRevisionsToKeep:FilterHook<(num:Int) -> Int> = new FilterHook("wp_revisions_to_keep");
+	public static final wpRevisionsToKeep:FilterHook<(num:Int, post:HookPost) -> Int> = new FilterHook("wp_revisions_to_keep");
 
 	/**
 		Fires after the roles have been initialized, allowing plugins to add their own roles.
 
 		`do_action( 'wp_roles_init', WP_Roles $wp_roles )` in `wp-includes/class-wp-roles.php`, line 321.
-		Left out: `$wp_roles` (`WP_Roles`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$wp_roles` (`WP_Roles`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final wpRolesInit:ActionHook<() -> Void> = new ActionHook("wp_roles_init");
 
@@ -12166,31 +12023,26 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_save_post_revision_check_for_changes', bool $check_for_changes, WP_Post
 		$latest_revision, WP_Post $post )` in `wp-includes/revision.php`, line 186.
-		Left out: `$latest_revision` (`WP_Post`) and the arguments after it. A callback takes only String,
-		Int and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
 	**/
-	public static final wpSavePostRevisionCheckForChanges:FilterHook<(checkForChanges:Bool) ->
-		Bool> = new FilterHook("wp_save_post_revision_check_for_changes");
+	public static final wpSavePostRevisionCheckForChanges:FilterHook<(checkForChanges:Bool, latestRevision:HookPost,
+			post:HookPost) -> Bool> = new FilterHook("wp_save_post_revision_check_for_changes");
 
 	/**
 		Filters whether a post has changed.
 
 		`apply_filters( 'wp_save_post_revision_post_has_changed', bool $post_has_changed, WP_Post
 		$latest_revision, WP_Post $post )` in `wp-includes/revision.php`, line 208.
-		Left out: `$latest_revision` (`WP_Post`) and the arguments after it. A callback takes only String,
-		Int and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
 	**/
-	public static final wpSavePostRevisionPostHasChanged:FilterHook<(postHasChanged:Bool) -> Bool> = new FilterHook("wp_save_post_revision_post_has_changed");
+	public static final wpSavePostRevisionPostHasChanged:FilterHook<(postHasChanged:Bool, latestRevision:HookPost,
+			post:HookPost) -> Bool> = new FilterHook("wp_save_post_revision_post_has_changed");
 
 	/**
 		Filters whether the admin is notified of a new user registration.
 
 		`apply_filters( 'wp_send_new_user_notification_to_admin', bool $send, WP_User $user )` in
 		`wp-includes/pluggable.php`, line 2296.
-		Left out: `$user` (`WP_User`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$user` (`WP_User`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpSendNewUserNotificationToAdmin:FilterHook<(send:Bool) -> Bool> = new FilterHook("wp_send_new_user_notification_to_admin");
 
@@ -12199,8 +12051,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_send_new_user_notification_to_user', bool $send, WP_User $user )` in
 		`wp-includes/pluggable.php`, line 2361.
-		Left out: `$user` (`WP_User`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$user` (`WP_User`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpSendNewUserNotificationToUser:FilterHook<(send:Bool) -> Bool> = new FilterHook("wp_send_new_user_notification_to_user");
 
@@ -12218,8 +12070,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_set_password', string $password, int $user_id, WP_User $old_user_data )` in
 		`wp-includes/pluggable.php`, line 3130.
-		Left out: `$old_user_data` (`WP_User`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$old_user_data` (`WP_User`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final wpSetPassword:ActionHook<(password:String, userId:Int) -> Void> = new ActionHook("wp_set_password");
 
@@ -12228,8 +12080,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_should_handle_php_error', bool $should_handle_error, array $error )` in
 		`wp-includes/class-wp-fatal-error-handler.php`, line 125.
-		Left out: `$error` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$error` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpShouldHandlePhpError:FilterHook<(shouldHandleError:Bool) -> Bool> = new FilterHook("wp_should_handle_php_error");
 
@@ -12287,8 +12139,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_sitemaps_init', WP_Sitemaps $wp_sitemaps )` in `wp-includes/sitemaps.php`, line
 		39.
-		Left out: `$wp_sitemaps` (`WP_Sitemaps`). A callback takes only String, Int and Bool arguments in
-		this profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$wp_sitemaps` (`WP_Sitemaps`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final wpSitemapsInit:ActionHook<() -> Void> = new ActionHook("wp_sitemaps_init");
 
@@ -12403,8 +12255,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_tiny_mce_init', array $mce_settings )` in `wp-includes/class-wp-editor.php`, line
 		1659.
-		Left out: `$mce_settings` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$mce_settings` (`array`). A callback takes only String, Int, Bool and HookPost
+		arguments in this profile.
 	**/
 	public static final wpTinyMceInit:ActionHook<() -> Void> = new ActionHook("wp_tiny_mce_init");
 
@@ -12479,8 +12331,8 @@ abstract CoreHooks(Void) {
 		Fires when a site's uninitialization routine should be executed.
 
 		`do_action( 'wp_uninitialize_site', WP_Site $old_site )` in `wp-includes/ms-site.php`, line 261.
-		Left out: `$old_site` (`WP_Site`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$old_site` (`WP_Site`). A callback takes only String, Int, Bool and HookPost arguments
+		in this profile.
 	**/
 	public static final wpUninitializeSite:ActionHook<() -> Void> = new ActionHook("wp_uninitialize_site");
 
@@ -12491,7 +12343,7 @@ abstract CoreHooks(Void) {
 		$unique_filename_callback, string[] $alt_filenames, int|string $number )` in
 		`wp-includes/functions.php`, line 2809.
 		Left out: `$unique_filename_callback` (`callable|null`) and the arguments after it. A callback
-		takes only String, Int and Bool arguments in this profile.
+		takes only String, Int, Bool and HookPost arguments in this profile.
 	**/
 	public static final wpUniqueFilename:FilterHook<(filename:String, ext:String, dir:String) -> String> = new FilterHook("wp_unique_filename");
 
@@ -12531,9 +12383,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_unique_term_slug', string $slug, object $term, string $original_slug )` in
 		`wp-includes/taxonomy.php`, line 3182.
-		Left out: `$term` (`object`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$term` (`object`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final wpUniqueTermSlug:FilterHook<(slug:String) -> String> = new FilterHook("wp_unique_term_slug");
 
@@ -12542,8 +12393,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_unique_term_slug_is_bad_slug', bool $needs_suffix, string $slug, object $term
 		)` in `wp-includes/taxonomy.php`, line 3151.
-		Left out: `$term` (`object`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$term` (`object`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpUniqueTermSlugIsBadSlug:FilterHook<(needsSuffix:Bool, slug:String) -> Bool> = new FilterHook("wp_unique_term_slug_is_bad_slug");
 
@@ -12552,8 +12403,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_unregister_sidebar_widget', int|string $id )` in `wp-includes/widgets.php`, line
 		504.
-		Left out: `$id` (`int|string`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$id` (`int|string`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpUnregisterSidebarWidget:ActionHook<() -> Void> = new ActionHook("wp_unregister_sidebar_widget");
 
@@ -12571,8 +12422,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_update_application_password', int $user_id, array $item, array $update )` in
 		`wp-includes/class-wp-application-passwords.php`, line 319.
-		Left out: `$item` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$item` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final wpUpdateApplicationPassword:ActionHook<(userId:Int) -> Void> = new ActionHook("wp_update_application_password");
 
@@ -12614,7 +12465,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_update_nav_menu_item', int $menu_id, int $menu_item_db_id, array $args )` in
 		`wp-includes/nav-menu.php`, line 628.
-		Left out: `$args` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$args` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpUpdateNavMenuItem:ActionHook<(menuId:Int, menuItemDbId:Int) -> Void> = new ActionHook("wp_update_nav_menu_item");
 
@@ -12631,9 +12483,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_update_site', WP_Site $new_site, WP_Site $old_site )` in
 		`wp-includes/ms-site.php`, line 197.
-		Left out: `$new_site` (`WP_Site`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$new_site` (`WP_Site`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final wpUpdateSite:ActionHook<() -> Void> = new ActionHook("wp_update_site");
 
@@ -12642,8 +12493,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_update_term_parent', int $parent_term, int $term_id, string $taxonomy, array
 		$parsed_args, array $args )` in `wp-includes/taxonomy.php`, line 3321.
-		Left out: `$parsed_args` (`array`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$parsed_args` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final wpUpdateTermParent:FilterHook<(parentTerm:Int, termId:Int, taxonomy:String) -> Int> = new FilterHook("wp_update_term_parent");
 
@@ -12652,8 +12503,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_update_user', int $user_id, array $userdata, array $userdata_raw )` in
 		`wp-includes/user.php`, line 2958.
-		Left out: `$userdata` (`array`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile.
+		Left out: `$userdata` (`array`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final wpUpdateUser:ActionHook<(userId:Int) -> Void> = new ActionHook("wp_update_user");
 
@@ -12684,9 +12535,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_validate_site_data', WP_Error $errors, array $data, WP_Site|null $old_site )` in
 		`wp-includes/ms-site.php`, line 502.
-		Left out: `$errors` (`WP_Error`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$errors` (`WP_Error`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final wpValidateSiteData:ActionHook<() -> Void> = new ActionHook("wp_validate_site_data");
 
@@ -12695,9 +12545,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_validate_site_deletion', WP_Error $errors, WP_Site $old_site )` in
 		`wp-includes/ms-site.php`, line 237.
-		Left out: `$errors` (`WP_Error`) and the arguments after it. A callback takes only String, Int and
-		Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$errors` (`WP_Error`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final wpValidateSiteDeletion:ActionHook<() -> Void> = new ActionHook("wp_validate_site_deletion");
 
@@ -12706,8 +12555,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wp_verify_nonce_failed', string $nonce, string|int $action, WP_User $user, string
 		$token )` in `wp-includes/pluggable.php`, line 2515.
-		Left out: `$action` (`string|int`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$action` (`string|int`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final wpVerifyNonceFailed:ActionHook<(nonce:String) -> Void> = new ActionHook("wp_verify_nonce_failed");
 
@@ -12716,8 +12565,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_video_shortcode', string $output, array $atts, string $video, int $post_id,
 		string $library )` in `wp-includes/media.php`, line 3863.
-		Left out: `$atts` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$atts` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final wpVideoShortcode:FilterHook<(output:String) -> String> = new FilterHook("wp_video_shortcode");
 
@@ -12726,7 +12575,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_video_shortcode_class', string $class, array $atts )` in
 		`wp-includes/media.php`, line 3775.
-		Left out: `$atts` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$atts` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpVideoShortcodeClass:FilterHook<(classValue:String) -> String> = new FilterHook("wp_video_shortcode_class");
 
@@ -12743,8 +12593,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wp_video_shortcode_override', string $html, array $attr, string $content, int
 		$instance )` in `wp-includes/media.php`, line 3641.
-		Left out: `$attr` (`array`) and the arguments after it. A callback takes only String, Int and Bool
-		arguments in this profile.
+		Left out: `$attr` (`array`) and the arguments after it. A callback takes only String, Int, Bool
+		and HookPost arguments in this profile.
 	**/
 	public static final wpVideoShortcodeOverride:FilterHook<(html:String) -> String> = new FilterHook("wp_video_shortcode_override");
 
@@ -12760,7 +12610,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wpmu_activate_blog', int $blog_id, int $user_id, string $password, string
 		$signup_title, array $meta )` in `wp-includes/ms-functions.php`, line 1305.
-		Left out: `$meta` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$meta` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpmuActivateBlog:ActionHook<(blogId:Int, userId:Int, password:String,
 			signupTitle:String) -> Void> = new ActionHook("wpmu_activate_blog");
@@ -12770,7 +12621,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'wpmu_activate_user', int $user_id, string $password, array $meta )` in
 		`wp-includes/ms-functions.php`, line 1253.
-		Left out: `$meta` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$meta` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpmuActivateUser:ActionHook<(userId:Int, password:String) -> Void> = new ActionHook("wpmu_activate_user");
 
@@ -12800,8 +12652,8 @@ abstract CoreHooks(Void) {
 		Fires before a user is deleted from the network.
 
 		`do_action( 'wpmu_delete_user', int $id, WP_User $user )` in `wp-admin/includes/ms.php`, line 174.
-		Left out: `$user` (`WP_User`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$user` (`WP_User`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpmuDeleteUser:ActionHook<(id:Int) -> Void> = new ActionHook("wpmu_delete_user");
 
@@ -12825,7 +12677,8 @@ abstract CoreHooks(Void) {
 		`apply_filters( 'wpmu_signup_blog_notification_email', string $content, string $domain, string
 		$path, string $title, string $user_login, string $user_email, string $key, array $meta )` in
 		`wp-includes/ms-functions.php`, line 1006.
-		Left out: `$meta` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$meta` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpmuSignupBlogNotificationEmail:FilterHook<(content:String, domain:String, path:String, title:String, userLogin:String,
 			userEmail:String, key:String) -> String> = new FilterHook("wpmu_signup_blog_notification_email");
@@ -12836,7 +12689,8 @@ abstract CoreHooks(Void) {
 		`apply_filters( 'wpmu_signup_blog_notification_subject', string $subject, string $domain, string
 		$path, string $title, string $user_login, string $user_email, string $key, array $meta )` in
 		`wp-includes/ms-functions.php`, line 1038.
-		Left out: `$meta` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$meta` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpmuSignupBlogNotificationSubject:FilterHook<(subject:String, domain:String, path:String, title:String, userLogin:String,
 			userEmail:String, key:String) -> String> = new FilterHook("wpmu_signup_blog_notification_subject");
@@ -12846,7 +12700,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wpmu_signup_user_notification', string $user_login, string $user_email, string
 		$key, array $meta )` in `wp-includes/ms-functions.php`, line 1102.
-		Left out: `$meta` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$meta` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpmuSignupUserNotification:FilterHook<(userLogin:String, userEmail:String,
 			key:String) -> String> = new FilterHook("wpmu_signup_user_notification");
@@ -12856,7 +12711,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wpmu_signup_user_notification_email', string $content, string $user_login, string
 		$user_email, string $key, array $meta )` in `wp-includes/ms-functions.php`, line 1132.
-		Left out: `$meta` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$meta` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpmuSignupUserNotificationEmail:FilterHook<(content:String, userLogin:String, userEmail:String,
 			key:String) -> String> = new FilterHook("wpmu_signup_user_notification_email");
@@ -12866,7 +12722,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wpmu_signup_user_notification_subject', string $subject, string $user_login,
 		string $user_email, string $key, array $meta )` in `wp-includes/ms-functions.php`, line 1156.
-		Left out: `$meta` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$meta` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpmuSignupUserNotificationSubject:FilterHook<(subject:String, userLogin:String, userEmail:String,
 			key:String) -> String> = new FilterHook("wpmu_signup_user_notification_subject");
@@ -12898,7 +12755,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wpmu_welcome_user_notification', int $user_id, string $password, array $meta )`
 		in `wp-includes/ms-functions.php`, line 1897.
-		Left out: `$meta` (`array`). A callback takes only String, Int and Bool arguments in this profile.
+		Left out: `$meta` (`array`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wpmuWelcomeUserNotification:FilterHook<(userId:Int, password:String) -> Int> = new FilterHook("wpmu_welcome_user_notification");
 
@@ -12942,18 +12800,16 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'write_your_story', string $text, WP_Post $post )` in
 		`wp-admin/edit-form-blocks.php`, line 263.
-		Left out: `$post` (`WP_Post`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final writeYourStory:FilterHook<(text:String) -> String> = new FilterHook("write_your_story");
+	public static final writeYourStory:FilterHook<(text:String, post:HookPost) -> String> = new FilterHook("write_your_story");
 
 	/**
 		Filters whether to selectively skip comment meta used for WXR exports.
 
 		`apply_filters( 'wxr_export_skip_commentmeta', bool $skip, string $meta_key, object $meta )` in
 		`wp-admin/includes/export.php`, line 726.
-		Left out: `$meta` (`object`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$meta` (`object`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wxrExportSkipCommentmeta:FilterHook<(skip:Bool, metaKey:String) -> Bool> = new FilterHook("wxr_export_skip_commentmeta");
 
@@ -12962,8 +12818,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wxr_export_skip_postmeta', bool $skip, string $meta_key, object $meta )` in
 		`wp-admin/includes/export.php`, line 678.
-		Left out: `$meta` (`object`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$meta` (`object`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wxrExportSkipPostmeta:FilterHook<(skip:Bool, metaKey:String) -> Bool> = new FilterHook("wxr_export_skip_postmeta");
 
@@ -12972,8 +12828,8 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'wxr_export_skip_termmeta', bool $skip, string $meta_key, object $meta )` in
 		`wp-admin/includes/export.php`, line 391.
-		Left out: `$meta` (`object`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
+		Left out: `$meta` (`object`). A callback takes only String, Int, Bool and HookPost arguments in
+		this profile.
 	**/
 	public static final wxrExportSkipTermmeta:FilterHook<(skip:Bool, metaKey:String) -> Bool> = new FilterHook("wxr_export_skip_termmeta");
 
@@ -12991,8 +12847,8 @@ abstract CoreHooks(Void) {
 
 		`do_action( 'xmlrpc_call', string $name, array|string $args, wp_xmlrpc_server $server )` in
 		`wp-includes/class-wp-xmlrpc-server.php`, line 749.
-		Left out: `$args` (`array|string`) and the arguments after it. A callback takes only String, Int
-		and Bool arguments in this profile.
+		Left out: `$args` (`array|string`) and the arguments after it. A callback takes only String, Int,
+		Bool and HookPost arguments in this profile.
 	**/
 	public static final xmlrpcCall:ActionHook<(name:String) -> Void> = new ActionHook("xmlrpc_call");
 
@@ -14006,9 +13862,15 @@ abstract CoreHooks(Void) {
 		"add_site_option_*",
 		"added_*_meta",
 		"admin_action_*",
+		"admin_footer-*",
+		"admin_head-*",
 		"admin_head_*",
 		"admin_post_*",
 		"admin_post_nopriv_*",
+		"admin_print_footer_scripts-*",
+		"admin_print_scripts-*",
+		"admin_print_styles-*",
+		"after-*-table",
 		"after_plugin_row_*",
 		"after_theme_row_*",
 		"async_upload_*",
@@ -14018,11 +13880,13 @@ abstract CoreHooks(Void) {
 		"auto_update_*",
 		"block_bindings_supported_attributes_*",
 		"blog_option_*",
+		"bulk_actions-*",
 		"comment_*_*",
 		"comment_*_to_*",
 		"comment_form_field_*",
 		"create_*",
 		"created_*",
+		"current_theme_supports-*",
 		"customize_partial_render_*",
 		"customize_post_value_set_*",
 		"customize_preview_*",
@@ -14077,13 +13941,19 @@ abstract CoreHooks(Void) {
 		"get_user_option_*",
 		"gettext_*",
 		"gettext_with_context_*",
+		"handle_bulk_actions-*",
+		"handle_network_bulk_actions-*",
 		"hooked_block_*",
+		"in_plugin_update_message-*",
+		"in_theme_update_message-*",
 		"install_plugins_*",
 		"install_plugins_pre_*",
 		"install_plugins_table_api_args_*",
 		"install_themes_*",
 		"install_themes_pre_*",
 		"install_themes_table_api_args_*",
+		"load-*",
+		"load-importer-*",
 		"login_form_*",
 		"manage_*_columns",
 		"manage_*_custom_column",
@@ -14128,6 +13998,7 @@ abstract CoreHooks(Void) {
 		"registered_post_type_*",
 		"registered_taxonomy_*",
 		"render_block_*",
+		"requests-*",
 		"rest_*_collection_params",
 		"rest_*_item_schema",
 		"rest_*_query",
@@ -14137,6 +14008,7 @@ abstract CoreHooks(Void) {
 		"rest_insert_*",
 		"rest_pre_insert_*",
 		"rest_prepare_*",
+		"rest_query_var-*",
 		"sanitize_*_meta_*",
 		"sanitize_*_meta_*_for_*",
 		"sanitize_option_*",
@@ -14153,12 +14025,15 @@ abstract CoreHooks(Void) {
 		"taxonomy_labels_*",
 		"term_*",
 		"term_*_rss",
+		"term_links-*",
 		"the_author_*",
 		"theme_*_templates",
 		"theme_action_links_*",
 		"theme_mod_*",
 		"transient_*",
 		"uninstall_*",
+		"update-core-custom_*",
+		"update-custom_*",
 		"update_*_meta",
 		"update_*_metadata",
 		"update_*_metadata_by_mid",
@@ -14180,50 +14055,55 @@ abstract CoreHooks(Void) {
 		"wp_nav_menu_*_items",
 	];
 
-	// WordPress 7.0 hooks whose names have characters outside a-z, 0-9 and _,
-	// which a hook reference cannot name yet (wordpresshx-khj.1.31):
-	// - admin_footer-widgets.php
-	// - admin_head-media-upload-popup
-	// - admin_print_footer_scripts-widgets.php
-	// - admin_print_scripts-media-upload-popup
-	// - admin_print_scripts-widgets.php
-	// - admin_print_styles-media-upload-popup
-	// - admin_print_styles-widgets.php
-	// - attachment_innerHTML
-	// - browse-happy-notice
-	// - font-library-wp-admin_init
-	// - font-library_init
-	// - get_comment_ID
-	// - get_comment_author_IP
-	// - load-categories.php
-	// - load-edit-link-categories.php
-	// - load-edit-tags.php
-	// - load-page-new.php
-	// - load-page.php
-	// - load-widgets.php
-	// - manage_users-network_custom_column
-	// - options-connectors-wp-admin_init
-	// - options-connectors_init
-	// - post-html-upload-ui
-	// - post-plupload-upload-ui
-	// - post-upload-ui
-	// - post_comment_status_meta_box-options
-	// - pre-html-upload-ui
-	// - pre-plupload-upload-ui
-	// - pre-upload-ui
-	// - set-screen-option
-	// - widgets.php
-	// - wp-mail.php
-	// - xmlrpc_call_success_blogger_deletePost
-	// - xmlrpc_call_success_blogger_editPost
-	// - xmlrpc_call_success_blogger_newPost
-	// - xmlrpc_call_success_mw_editPost
-	// - xmlrpc_call_success_mw_newMediaObject
-	// - xmlrpc_call_success_mw_newPost
-	// - xmlrpc_call_success_wp_deleteCategory
-	// - xmlrpc_call_success_wp_deleteComment
-	// - xmlrpc_call_success_wp_deletePage
-	// - xmlrpc_call_success_wp_editComment
-	// - xmlrpc_call_success_wp_newCategory
-	// - xmlrpc_call_success_wp_newComment
+	/**
+		The WordPress 7.0 hooks whose names have a character outside a-z, 0-9 and _.
+		They have no contract here, and a plugin cannot declare them (`WPHX7108`,
+		or `WPHX7129` for a capital letter).
+	**/
+	@:noCompletion static final separatedHooks:Array<String> = [
+		"admin_footer-widgets.php",
+		"admin_head-media-upload-popup",
+		"admin_print_footer_scripts-widgets.php",
+		"admin_print_scripts-media-upload-popup",
+		"admin_print_scripts-widgets.php",
+		"admin_print_styles-media-upload-popup",
+		"admin_print_styles-widgets.php",
+		"attachment_innerHTML",
+		"browse-happy-notice",
+		"font-library-wp-admin_init",
+		"font-library_init",
+		"get_comment_ID",
+		"get_comment_author_IP",
+		"load-categories.php",
+		"load-edit-link-categories.php",
+		"load-edit-tags.php",
+		"load-page-new.php",
+		"load-page.php",
+		"load-widgets.php",
+		"manage_users-network_custom_column",
+		"options-connectors-wp-admin_init",
+		"options-connectors_init",
+		"post-html-upload-ui",
+		"post-plupload-upload-ui",
+		"post-upload-ui",
+		"post_comment_status_meta_box-options",
+		"pre-html-upload-ui",
+		"pre-plupload-upload-ui",
+		"pre-upload-ui",
+		"set-screen-option",
+		"widgets.php",
+		"wp-mail.php",
+		"xmlrpc_call_success_blogger_deletePost",
+		"xmlrpc_call_success_blogger_editPost",
+		"xmlrpc_call_success_blogger_newPost",
+		"xmlrpc_call_success_mw_editPost",
+		"xmlrpc_call_success_mw_newMediaObject",
+		"xmlrpc_call_success_mw_newPost",
+		"xmlrpc_call_success_wp_deleteCategory",
+		"xmlrpc_call_success_wp_deleteComment",
+		"xmlrpc_call_success_wp_deletePage",
+		"xmlrpc_call_success_wp_editComment",
+		"xmlrpc_call_success_wp_newCategory",
+		"xmlrpc_call_success_wp_newComment",
+	];
 }

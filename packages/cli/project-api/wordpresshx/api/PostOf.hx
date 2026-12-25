@@ -33,7 +33,9 @@ typedef PostOf<T> = {
 		filter included); `""` when WordPress gives none. A draft, a pending
 		and a scheduled post give the plain `?post_type=task_board_task&p=12`,
 		which opens only for a user who may read the post, and so does a
-		private post to anyone else. A post type with `hiddenFromVisitors`
+		private post to anyone else. In a callback that WordPress runs while
+		it makes this URL, such as one of `CoreHooks.postTypeLink`, it is `""`.
+		A post type with `hiddenFromVisitors`
 		has no pages, and reading the `link` of its posts is the error
 		`WPHX7932`.
 	**/

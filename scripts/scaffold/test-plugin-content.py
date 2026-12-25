@@ -81,7 +81,9 @@ permalinks, activates it, and then:
   the trash, with and without the right for each;
 - on a fourth plugin (plugin-content-hidden.py), asks for the posts of a type
   that is hidden from visitors, on the site, through the REST API and in
-  wp-admin, as a visitor and as a user of each role;
+  wp-admin, as a visitor and as a user of each role; and shows the pages of a
+  post type whose class has the name of the third plugin's, at the address
+  that `urlSlug` gives;
 - deactivates the plugin and checks that the type, the taxonomies and their
   URLs are gone;
 - activates a copy of the plugin without its protections, on which every one
@@ -924,7 +926,7 @@ PLAN_TAMPERING = (
     # Values that the generated PHP prints as they are: the URL slug, the
     # menu icon, the names and labels, the derived name and key, and the
     # editor features.
-    ('"slug":"task"', '"slug":"tasks"', "plugin post type task.board.Task URL slug tasks is not the unique one its class gives"),
+    ('"slug":"task"', '"slug":"tasks"', "plugin post type task.board.Task URL slug tasks is not the one its class gives"),
     ('"menuIcon":"list-view"', '"menuIcon":"dashicons-list-view"', "plugin post type task.board.Task menu icon is not a Dashicons name"),
     (
         '"plural":"Tasks"',
@@ -962,7 +964,11 @@ PLAN_TAMPERING = (
         "plugin taxonomy task.board.Topic post type attachment is not a post type of the plugin, post or page, named once",
     ),
     ('"postTypes":["task_board_task"]', '"postTypes":[]', "plugin taxonomy task.board.Label is attached to no post type"),
-    ('"slug":"topic"', '"slug":"task"', "plugin taxonomy task.board.Topic URL slug task is not the unique one its class gives"),
+    (
+        '"namedTaxonomy":false,"plural":"Topics","postTypes":["task_board_task","post"],"singular":"Topic","slug":"topic"',
+        '"namedSlug":true,"namedTaxonomy":false,"plural":"Topics","postTypes":["task_board_task","post"],"singular":"Topic","slug":"task"',
+        "plugin taxonomy task.board.Topic URL slug task is not a unique one that WordPress accepts and does not use itself",
+    ),
     (
         '"plural":"Topics"',
         '"plural":"<b>Topics</b>"',
@@ -1022,12 +1028,12 @@ PLAN_TAMPERING = (
         '"hook":"save_post_post","kind":"action","postType":"post"',
         "plugin hook save_post_post names a post type, which only a registration of PostTypes.afterSave on wp_after_insert_post does",
     ),
-    # Without its post type, the callback is checked against CoreHooks.wpAfterInsertPost's contract, which passes the
-    # post ID alone.
+    # Without its post type, the callback is checked against CoreHooks.wpAfterInsertPost's contract, whose second
+    # argument is the post.
     (
         '"postType":"post"',
         '"postType":null',
-        "plugin hook callback task.board.Tasks.notePostSave does not accept a valid argument prefix of wp_after_insert_post",
+        "plugin hook callback task.board.Tasks.notePostSave parameter update does not match wp_after_insert_post",
     ),
     # A registration of a post type is an action; its callback runs for one post type only, and is no lifecycle
     # callback, whose adapter would wait for the post that activation does not pass; and no contract may hold the
@@ -1086,6 +1092,10 @@ HIDDEN_TAMPERING = (
             "plugin post type task.board.Task is hidden from visitors but has an archive, comments or trackbacks",
         )
         for feature in ("comments", "trackbacks")
+    ),
+    (
+        (HIDDEN, ('"namedType":false', '"namedSlug":true,"namedType":false')),
+        "plugin post type task.board.Task is hidden from visitors but has a URL slug of its own",
     ),
     ((HIDDEN,), "plugin hook contract rest_after_insert_task_board_task is for a REST save of a post type that is not in the REST API"),
     (

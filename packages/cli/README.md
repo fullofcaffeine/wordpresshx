@@ -1945,8 +1945,8 @@ own names; the error message fills it in.
 | <a id="wphx7104"></a>`WPHX7104` | A hook is registered or fired by something other than a hook field, such as a string or a local variable. | Replace `{hook}` with {reference}. |
 | <a id="wphx7105"></a>`WPHX7105` | A hook field is not initialized with `Hook.declareAction` or `Hook.declareFilter` and a literal hook name. | Initialize `{field}` with a declaration that names the hook in quotes, such as `{example}`. |
 | <a id="wphx7106"></a>`WPHX7106` | `Hook.declareAction` or `Hook.declareFilter` initializes a field whose type does not give the hook's contract. | Give the field the hook's contract as its type, such as `{example}`. |
-| <a id="wphx7107"></a>`WPHX7107` | A declared hook name is empty or has a character other than a lowercase letter, a digit or `_`. | Rename the hook to `{name}`. |
-| <a id="wphx7108"></a>`WPHX7108` | A declared hook is one that `_doing_it_wrong()` fires, or a WordPress filter whose value is never a `String`, `Int` or `Bool`. | Remove this declaration of `{hook}`. |
+| <a id="wphx7107"></a>`WPHX7107` | The name of a hook of the plugin is empty, has a character other than a lowercase letter, a digit, `_`, `/`, `-` or `.`, or has a `/`, `-` or `.` that is not between two of the others. | Rename the hook to `{name}`. |
+| <a id="wphx7108"></a>`WPHX7108` | A declared hook is one that `_doing_it_wrong()` fires, a WordPress filter whose value is never a `String`, `Int` or `Bool`, or a WordPress hook with a `/`, `-` or `.` in its name. | Remove this declaration of `{hook}`. |
 | <a id="wphx7109"></a>`WPHX7109` | A declared hook already has a contract in `Hooks`. | Use `{field}` in place of this declaration. |
 | <a id="wphx7110"></a>`WPHX7110` | Two fields declare one hook. | Use `{first}` instead of `{second}`. |
 | <a id="wphx7111"></a>`WPHX7111` | A hook contract is not a function type. | Write the contract as a function type, such as `{example}`. |
@@ -1965,6 +1965,9 @@ own names; the error message fills it in.
 | <a id="wphx7124"></a>`WPHX7124` | A hook is fired with fewer or more arguments than its contract lists. | Pass the arguments of the contract, `{arguments}`. |
 | <a id="wphx7125"></a>`WPHX7125` | The plugin fires a hook that is not its own: one of WordPress, or one whose name does not start with the plugin's slug. | Declare a hook of the plugin {way}. |
 | <a id="wphx7126"></a>`WPHX7126` | Code in the editor package fires a hook, but that code runs in the browser. | Fire the hook in server code, such as the handler of a route that the editor code calls. |
+| <a id="wphx7127"></a>`WPHX7127` | The contract of a hook that the plugin fires has a `HookPost`, which only a callback receives. | Change `{argument}` in the contract of `{hook}` to an `Int`, and pass the post's ID. |
+| <a id="wphx7128"></a>`WPHX7128` | A callback that returns `ServerMarkup` takes a `HookPost`. | Remove the parameter `{parameter}` from `{callback}`. |
+| <a id="wphx7129"></a>`WPHX7129` | A declared hook of another plugin has a name with a character that a declaration cannot have yet, such as a capital letter or `=`. | Remove this declaration of `{hook}`, because another name would never fire. |
 | <a id="wphx7201"></a>`WPHX7201` | A route call, such as `Rest.get`, is given one object in place of its path, permission and handler. | Pass the path, the permission and the handler as three arguments, such as `{example}`. |
 | <a id="wphx7202"></a>`WPHX7202` | A route declares no permission, which WordPress requires of every route. | Pass `Public` or `UserCan` as the second argument, such as `{example}`. |
 | <a id="wphx7203"></a>`WPHX7203` | A route declares no handler. | Pass the public static method that serves the route as the third argument, such as `{example}`. |
@@ -2157,9 +2160,10 @@ own names; the error message fills it in.
 | <a id="wphx7928"></a>`WPHX7928` | The `with` of a read lists a part twice. | Remove one `{part}`. |
 | <a id="wphx7929"></a>`WPHX7929` | `Posts.listAll` sets `perPage` or `page`, but it gives every post, not a page of them. | Remove `{option}`, or call `{list}` for one page. |
 | <a id="wphx7930"></a>`WPHX7930` | A list of `ids` sets `order` without `orderBy`, but such a list keeps the order of the IDs. | Remove `order`, or add what to sort by, such as `orderBy: Title`. |
-| <a id="wphx7931"></a>`WPHX7931` | A post type with `hiddenFromVisitors` sets an option that only a post type with pages has: `hasArchive`, or `Comments` or `Trackbacks` in `supports`. | Remove `{option}`. Only if every visitor may read these posts, remove `hiddenFromVisitors` instead. |
+| <a id="wphx7931"></a>`WPHX7931` | A post type with `hiddenFromVisitors` sets an option that only a post type with pages has: `urlSlug`, `hasArchive`, or `Comments` or `Trackbacks` in `supports`; or a taxonomy only of such post types sets `urlSlug`. | Remove `{option}`. Only if every visitor may read these posts, remove `hiddenFromVisitors` instead. |
 | <a id="wphx7932"></a>`WPHX7932` | Code reads the `link` of a post whose type has `hiddenFromVisitors`, so that it has no page. | Remove `{link}`. Only if every visitor may read these posts, remove `hiddenFromVisitors` instead. |
 | <a id="wphx7933"></a>`WPHX7933` | `PostTypes.restSaved` names a post type with `hiddenFromVisitors`, which WordPress's REST API never saves. | Write `PostTypes.afterSave({class})`, which runs after every save. If the callback takes `creating`, rename it to `update` and reverse its test: `update` is false for a new post. |
+| <a id="wphx7934"></a>`WPHX7934` | The `urlSlug` of a post type or taxonomy is not lowercase words and digits joined by hyphens, with at least one letter. | Set `urlSlug` to `"{slug}"`. |
 | <a id="wphx7950"></a>`WPHX7950` | `Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its password. | Remove `{field}`, or write it with a WordPress function that you declare as a Haxe extern. |
 | <a id="wphx7951"></a>`WPHX7951` | A post type or taxonomy class's name has a character other than a letter, or two capitals in a row. | Rename `{class}`, such as to `{name}`. |
 | <a id="wphx7952"></a>`WPHX7952` | The post type name that a post type class gives has more than 20 characters, which WordPress refuses. | Add `name: "{name}"` to the post type, a name of at most 20 characters that starts with a prefix of your own. |
@@ -2167,7 +2171,7 @@ own names; the error message fills it in.
 | <a id="wphx7954"></a>`WPHX7954` | A post type's or taxonomy's name is a post type, a taxonomy, a query variable or the start of a REST route of WordPress itself. | Set `name` to `"{name}"`. |
 | <a id="wphx7955"></a>`WPHX7955` | A post type class is listed twice in `postTypes`. | Remove the second `PostTypes.of({class})`. |
 | <a id="wphx7956"></a>`WPHX7956` | Two post types have one name. | Give `{class}` another name, such as `name: "{name}"`. |
-| <a id="wphx7957"></a>`WPHX7957` | The URL slug of a post type or taxonomy, its class name in kebab case, is one that WordPress itself or another post type or taxonomy of the plugin uses. | Rename `{class}`, such as to `{name}`. |
+| <a id="wphx7957"></a>`WPHX7957` | The URL slug of a post type or taxonomy, its `urlSlug` or else its class name in kebab case, is one that WordPress itself or another post type or taxonomy of the plugin uses. | Give `{class}` another URL slug, such as `urlSlug: "{slug}"`. |
 | <a id="wphx7958"></a>`WPHX7958` | A post type's `supports` is not an array literal of `PostTypeSupport` constants. | Write `supports` as an array literal, such as `{example}`. |
 | <a id="wphx7959"></a>`WPHX7959` | A post type's `supports` lists a feature twice. | Remove the second `{feature}`. |
 | <a id="wphx7960"></a>`WPHX7960` | A post type's or taxonomy's `hierarchical`, `hasArchive` or `hiddenFromVisitors` is not the literal `true` or `false`. | Write `{option}: true` or `{option}: false`. |
@@ -2332,6 +2336,96 @@ edge values, on the host's PHP and on PHP 7.4 and 8.4, and checks that the
 core hook type recorder's rule (`scripts/wordpress-hooks/type-matches.php`)
 accepts the same ones.
 
+### Posts that a hook passes: `HookPost`
+
+Many hooks pass a post, in PHP a `WP_Post`. A callback takes it as a
+`HookPost`:
+
+```haxe
+import wordpresshx.api.HookPost;
+
+// do_action( 'transition_post_status', $new_status, $old_status, $post )
+Hook.action(CoreHooks.transitionPostStatus, Mail.onStatus)
+
+public static function onStatus(newStatus:String, oldStatus:String, post:HookPost):Void {
+    final task = post.as(Task); // Null<PostOf<Task>>
+    if (task != null && newStatus == "publish" && oldStatus != "publish") {
+        Mail.tell('${task.title} is published.');
+    }
+}
+```
+
+| | |
+| --- | --- |
+| `id`, `title`, `slug`, `date`, `modified`, `authorId`, `parentId`, `menuOrder` | As in a post that `Posts.find` returns, with the same types. |
+| `content`, `excerpt` | The stored text, a `String`, as `Posts.storedContent` gives it. |
+| `typeName`, `statusName` | The names, also of another plugin's post type (`"product"`) and of a status such as `"trash"`. |
+| `status` | The status as a `PostStatus`; null for one that `PostStatus` does not have, such as the trash. |
+| `post.hasType(Task)` | Whether it is a post of this type: a class of `postTypes`, `Post` or `Page`. |
+| `post.as(Task)` | The post as a `PostOf<Task>`, with its `meta`, or as a `Post` for `Post` and `Page`. Null for a post of another type, or one whose `status` is null. |
+
+**The values are the ones that WordPress passed.** Nothing is read from the
+database again. So `CoreHooks.postUpdated`, whose contract is
+`(postId:Int, postAfter:HookPost, postBefore:HookPost)`, gives you the title
+before and after an update.
+
+On the classic edit screen, WordPress passes a post whose texts it has escaped
+for the form: `AT&T` is `AT&amp;T` there. That happens in `edit_form_top`,
+`submitpost_box`, `enter_title_here` and other hooks of that screen. The
+title, slug, content and excerpt of the `HookPost` are then read from the
+stored post, so they are raw as everywhere else.
+
+**`as` reads the meta when you call it.** A `WP_Post` holds no meta. While
+`save_post` and `transition_post_status` run, WordPress has often not stored
+the new meta yet: in a save of the block editor it never has. You then get the
+old values. For code that needs the meta or the terms of a save, use
+[`PostTypes.afterSave(Task)`](#post-type-references-and-saved-posts).
+
+**A filter of an address can use `as`.** It reads the post's `link` too, and
+WordPress runs filters such as `post_type_link` and `get_post_status` to make
+that address. For the post whose address is being made, `link` is then `""` in
+the callback, with `as` and with `Posts.find`. The filter's first argument has
+the address so far. In a callback on `get_post_status`, use only `as`: for an
+unpublished post, `Posts.find` asks whether the user may read it, WordPress
+asks for the status to answer, and that has no end.
+
+```haxe
+Hook.filter(CoreHooks.postTypeLink, Tasks.address)
+
+public static function address(url:String, post:HookPost):String {
+    final task = post.as(Task);
+    return task == null || task.meta.done ? url : url + "#open";
+}
+```
+
+**Any post can come, from anybody.** `save_post` runs for the posts of every
+plugin, for drafts, revisions and the trash. The texts can be a contributor's
+that nobody has reviewed. They are ordinary `String` values, never HTML that
+markup prints as it is: markup escapes them, also those of `post.as(Task)`, and
+a `<script>` in a title arrives in the browser as text. A filter that returns a
+`String` is not markup, so escape what you add there, or return `ServerMarkup`.
+`HookPost` does not ask whether the current user may read the post. Before you
+show one to somebody, read it with `Posts.find(Task, post.id)`, which does.
+
+The generated adapter calls the callback only with a real `WP_Post` whose ID is
+from 1 to 2147483647. For anything else, such as another object, an ID in its
+place or null, it skips the callback and reports the call, as for an argument
+of another type.
+
+Limits: a `HookPost` is a copy, so a change to it does not reach WordPress. A
+filter cannot return one, and a hook that the plugin fires cannot pass one
+([`WPHX7127`](#wphx7127)): pass the ID. A callback in the markup package cannot
+take one ([`WPHX7128`](#wphx7128)). There is no type yet for users, terms,
+comments, or objects of other plugins such as `WC_Product`.
+
+`packages/cli/scripts/test-wordpress-api.py` checks the values, `as` and
+`hasType` against hand-made posts on PHP 7.4 and 8.4, and
+`scripts/wordpress-hooks/test-wordpress.py` checks in WordPress 7.0 a
+callback on `transition_post_status`, one on a hook of another plugin, an
+object that is no `WP_Post`, a post with escaped texts, a filter of
+`post_type_link` that reads its own post, and that a `<script>` in a post's title and
+content reaches an admin page of the plugin only as escaped text.
+
 ### WordPress core hooks: `CoreHooks`
 
 `wordpresshx.CoreHooks` has a typed contract for 1,494 WordPress 7.0 core
@@ -2347,7 +2441,8 @@ WordPress.plugin({
     hooks: [
         // apply_filters( 'the_content', $content )
         Hook.filter(CoreHooks.theContent, Pages.addFooter),
-        // do_action( 'save_post', $post_id, $post, $update ): the contract is (postId:Int) -> Void
+        // do_action( 'save_post', $post_id, $post, $update ): (postId:Int, post:HookPost, update:Bool) -> Void,
+        // of which the callback takes the first ones that it needs
         Hook.action(CoreHooks.savePost, Pages.rememberSave),
         // apply_filters( 'excerpt_length', $number )
         Hook.filter(CoreHooks.excerptLength, Pages.shorterExcerpt),
@@ -2372,7 +2467,7 @@ the VS Code extension showed cost 1.9 MB.
 **What the contracts are worth.** Contracts are core's docblocks, narrowed
 where core was seen or read to pass another type. An `Int` argument also
 accepts the canonical decimal string of an int, as core passes database IDs
-(see [Hooks](#hooks)). A runtime recorder checked 635 of the 1,180 contracts
+(see [Hooks](#hooks)). A runtime recorder checked part of the 1,202 contracts
 that have typed arguments, on one single-site install; the rest are
 unverified. If core passes another type, your callback is skipped with a
 `_doing_it_wrong()` report; declare the hook yourself to replace the
@@ -2381,17 +2476,17 @@ contract.
 `scripts/wordpress-hooks/extract-core-hooks.php` makes the contracts:
 
 - A contract lists the documented arguments in order, up to the first one
-  whose documented type is not exactly `string`, `int` or `bool`. An object,
-  an array, a union such as `string|false`, or a nullable type stops it.
-  `save_post` documents `int $post_id, WP_Post $post, bool $update`, so its
-  contract is `(postId:Int) -> Void`.
+  whose documented type is not exactly `string`, `int`, `bool` or `WP_Post`.
+  Another object, an array, a union such as `string|false`, or a nullable type
+  such as `WP_Post|null` stops it. A `WP_Post` is a
+  [`HookPost`](#posts-that-a-hook-passes-hookpost): 70 contracts have one.
 - A contract lists only the arguments that every core caller passes:
   `edit_terms` documents three arguments, but one caller passes two.
 - An action whose first argument has no Haxe type gets a contract without
   arguments: `CoreHooks.preGetPosts` is `() -> Void`, because
-  `pre_get_posts` passes only the `WP_Query`. These `() -> Void` contracts
-  gain typed object arguments when object arguments land
-  (wordpresshx-khj.1.31), and that changes their callbacks.
+  `pre_get_posts` passes only the `WP_Query`. A later version can add
+  arguments at the end of a contract. A callback takes the first arguments of
+  its contract, so it still compiles then.
 - A filter whose filtered value cannot be typed has no contract, as
   `body_class` (`string[]`) and `upload_mimes` (`array`) have none.
 - Hooks with a dynamic name, such as `save_post_{$post->post_type}`, names
@@ -2401,6 +2496,8 @@ contract.
 - `scripts/wordpress-hooks/overrides.json` shortens or removes the contract
   of a hook whose docblock disagrees with what core passes, with the call
   site as evidence. It can only take arguments away, never change a type.
+  `default_title` documents a `WP_Post`, but the Quick Edit row passes one with
+  the ID 0, so `CoreHooks.defaultTitle` stops after the title.
   `notify_post_author` documents `bool`, but core passes
   `get_option( 'comments_notify' )`, the string `'1'`, so it has no
   contract; `month_link` documents `int $month`, but `redirect_canonical()`
@@ -2411,13 +2508,13 @@ contract.
   `_doing_it_wrong()` report to the debug log, nothing else. Database IDs that arrive as
   numeric strings need no entry, because an `Int` accepts them. Five
   multisite entries still leave out such a value, because the recorder does
-  not run multisite. The list has 28 entries.
+  not run multisite. The list has 37 entries.
 
 | WordPress 7.0 hooks with a literal name | Count |
 | --- | ---: |
-| Contract with every documented argument | 897 |
-| Contract that stops early, with at least one argument | 423 |
-| Action contract without arguments (the first argument has another type) | 169 |
+| Contract with every documented argument | 958 |
+| Contract that stops early, with at least one argument | 384 |
+| Action contract without arguments (the first argument has another type) | 147 |
 | Reviewed hook, through its alias of `Hooks` | 5 |
 | Filter without a contract: its value is an array, object or callable (cannot be declared) | 646 |
 | Filter without a contract: its value is a union, nullable, `mixed` or `float` | 158 |
@@ -2529,7 +2626,7 @@ lane with a six-minute limit, does three things:
   administrator logs in and opens 31 admin screens. The recorder accepts an
   argument as the adapter does, so a canonical decimal string is an `Int`.
   The check fails when a contract receives a missing argument or another
-  type, or when a hook it must see was never called: ten hand-picked ones,
+  type, or when a hook it must see was never called: eleven hand-picked ones,
   such as `save_post`, `wp_head` and `month_link`, and the 21 hooks whose
   override entries it made unnecessary. Multisite paths are not driven.
 - It installs a plugin on `theContent`, `savePost`, `excerptLength`,
@@ -2539,7 +2636,10 @@ lane with a six-minute limit, does three things:
   `the_content()`, `wp_trim_excerpt()`, `comments_open()` and
   `get_the_title()` call the Haxe callbacks with the documented types: both
   term hooks get the term taxonomy ID, which core passes as the string
-  `'1'`, as the `Int` 1. No `_doing_it_wrong()` report appears. With `WP_DEBUG` on, another
+  `'1'`, as the `Int` 1. Its callback on `transitionPostStatus` gets a task
+  as `wp_insert_post()`, `wp_publish_post()` and `wp_trash_post()` pass it, and
+  one on `form-plugin/entry.saved`, a hook of another plugin, a post. The only
+  `_doing_it_wrong()` report is for an object that is no `WP_Post`. With `WP_DEBUG` on, another
   plugin's `gettext` filter returns null and another plugin fires
   `wp_trigger_error_run` with a number; each mismatch is reported once, and
   the request ends.
@@ -2585,7 +2685,11 @@ of them, and a callback of the markup package may return `ServerMarkup` for a
 compile:
 
 - The hook name is a literal string of lowercase letters, digits and
-  underscores.
+  underscores. A single `/`, `-` or `.` may stand between two of them, as in
+  `acf/save_post` and `form-plugin/entry.saved`. Capital letters, `=` and
+  quotes are refused, and so are names that WordPress fires itself with one of
+  the three signs, such as `load-post.php` or `load-edit.php`
+  ([`WPHX7108`](#wphx7108)).
 - The hook has no reviewed contract. Declaring `the_title` fails and names
   `Hooks.theTitle`.
 - A WordPress 7.0 core hook is declared as its own kind, and never a filter
@@ -2597,12 +2701,13 @@ compile:
   `doing_it_wrong_trigger_error`. The adapter reports a mismatched call with
   `_doing_it_wrong()`, which fires those hooks, so a callback on one of them
   would report into itself until PHP runs out of memory.
-- Each argument has a name and is a required `String`, `Int` or `Bool`. Code
+- Each argument has a name and is a required `String`, `Int`, `Bool` or
+  [`HookPost`](#posts-that-a-hook-passes-hookpost). Code
   can pass more arguments than a contract lists, so a contract may stop
   before an argument of another type, as `priceHtml` stops before
   WooCommerce's product object.
-- A filter's first argument is the filtered value, and the filter returns its
-  type. An action returns `Void`.
+- A filter's first argument is the filtered value, a `String`, `Int` or
+  `Bool`, and the filter returns its type. An action returns `Void`.
 - One field declares each hook. A second field that declares the same hook
   name fails where it is registered or [fired](#firing-the-plugins-own-hooks).
   A declaration that the plugin does neither with is not checked against
@@ -2661,11 +2766,14 @@ Limits:
   arguments. The adapter receives and checks only those, and the reader
   compares only those with the callbacks. The arguments after them appear in
   `hookContracts` as declared, and a rewritten plan can change them unnoticed.
-- An argument cannot be an object, such as `WC_Product` or `WP_Post`; only
-  `PostTypes.restSaved` reads a `WP_Post`, and passes its callback the ID,
-  and `PostTypes.afterSave` reads one's type.
-- A hook name with `/`, `-` or `.`, such as `acf/save_post`, is outside the
-  alphabet. Write a dynamic hook name, such as `save_post_product`, in full.
+- The only object that an argument can be is a `WP_Post`. End the contract
+  before another one, such as a `WC_Product`.
+- Write a dynamic hook name, such as `save_post_product`, in full. For one
+  with `/`, `-` or `.`, WordPress's own name patterns are refused, and some
+  are wide: WordPress fires `load-*`, so another plugin's `load-reports.now`
+  cannot be declared.
+- A hook name with a `=`, such as `acf/load_value/name=price`, or a capital
+  letter cannot be declared yet ([`WPHX7129`](#wphx7129)).
 - A plugin fires only hooks whose names start with its slug (see
   [Firing the plugin's own hooks](#firing-the-plugins-own-hooks)).
 
@@ -7146,7 +7254,7 @@ What wphx derives:
 | Value | Rule | For `Task` in `task-board` |
 | --- | --- | --- |
 | Post type name | The option prefix (the plugin slug with underscores, then `_`), then the class name in snake case; `name` names another one | `task_board_task` |
-| URL slug | The class name in kebab case, for the posts and the archive | `/task/` |
+| [URL slug](#the-address-of-a-post-type-or-taxonomy) | The class name in kebab case, for the posts and the archive; `urlSlug` gives another one | `/task/` |
 | Labels | Made from `singular` (the class name in words) and `plural` (`singular` and `s`), as WordPress makes its own from "Post" and "Posts" | "Tasks", "Add Task", "No tasks found.", and 22 more |
 | Editor features | `supports`, or `[Title, Editor]`; `custom-fields` is added when the type has meta | `title`, `editor`, `custom-fields` |
 | Meta key | `_`, the option prefix, then the field in snake case; `@:key("...")` names another one | `_task_board_due`, `_task_board_done`, `_task_board_estimate` |
@@ -7170,7 +7278,7 @@ are: a `Bool` row that other code stored as `''` reads as false, but the REST
 API answers 500 to a reset of it with `null` until the value is written
 again.
 
-The options object is optional; its fields are `name`, `singular`,
+The options object is optional; its fields are `name`, `urlSlug`, `singular`,
 `plural`, `supports`, `hierarchical`, `hasArchive`, `hiddenFromVisitors`
 ([below](#posts-that-visitors-cannot-see)), `menuIcon`, `sanitize`
 and `auth`. `supports` lists `PostTypeSupport` constants, which need no
@@ -7202,9 +7310,9 @@ The generated plugin:
 An update to an active plugin does not flush: WordPress deactivates and
 reactivates it without calling these methods (`Plugin_Upgrader` and
 `update.php` pass `silent`). After you add a type, rename its class or change
-`hasArchive`, deactivate and activate the plugin, or save Settings >
-Permalinks. Renaming the class changes the URL slug even when `name` keeps
-the type name.
+`urlSlug` or `hasArchive`, deactivate and activate the plugin, or save Settings >
+Permalinks ([what happens until then](#the-address-of-a-post-type-or-taxonomy)). Renaming the class changes the URL slug even when `name` keeps
+the type name, unless `urlSlug` gives it.
 
 **Who may write a meta value.** Every meta value has a generated
 `auth_callback`. It allows a user to add, change or delete the value only
@@ -7312,7 +7420,8 @@ not a lowercase letter followed by lowercase letters, digits and `_`, a name
 or URL slug that WordPress uses itself (its post types, taxonomies and query
 variables, the starts of its REST routes such as `media` for a name, and of
 its own URLs such as `page`, `feed` and `rss` for a URL slug), a class
-listed twice, two types with one name or one URL slug, a `supports` that is
+listed twice, two types with one name or one URL slug, a `urlSlug` that is not a string literal of
+lowercase words and digits joined by hyphens, a `supports` that is
 not an array of constants, names a feature that does not exist or lists one
 twice, a `hierarchical`,
 `hasArchive` or `hiddenFromVisitors` that is not `true` or `false`, a `menuIcon` that is not
@@ -7323,13 +7432,13 @@ differ only in letter case, a
 `sanitize` method of another type, `sanitize` or `auth` for a field the class
 does not have or for a class without fields, an `auth` capability that is not
 a constant written in place, and a hook callback with the name of a generated
-method. The codes are `WPHX7951` to `WPHX7972` and the shared ones for
+method. The codes are `WPHX7934`, `WPHX7951` to `WPHX7972` and the shared ones for
 classes, options and callbacks ([Codes](#codes-of-the-compile-time-checks)).
 
 Limits: one type per class, public, in the REST API and with the
 capabilities of posts, or [hidden from visitors](#posts-that-visitors-cannot-see); meta of the plugin's own types only (none on `post`
 or `page`), single values of `String`, `Int`, `Bool` or an enum abstract over
-`String` only, all in the REST API; no rewrite slug of your own;
+`String` only, all in the REST API;
 a meta panel in the block editor only, with one control per field, chosen by
 its type or given in `controls`; plugin code reads the posts and their meta with
 `Posts.find` and `Posts.list` ([The plugin's post types](#the-plugins-post-types-postsfind-postslist-and-termsforpost))
@@ -7367,6 +7476,47 @@ characters, as a contributor through the REST API and with
 `update_post_meta`, and checks what is stored and what the settings page then
 shows an administrator; a copy of the plugin without its protections fails
 each of these checks.
+
+### The address of a post type or taxonomy
+
+The posts of a type are at `/<URL slug>/<post>/`, its archive at `/<URL slug>/`, and the
+terms of a taxonomy at `/<URL slug>/<term>/`. The URL slug is the class name in kebab case,
+so `Notice` gives `/notice/`.
+
+**All plugins of a site share these addresses.** The name that WordPress stores starts with the
+plugin's slug (`front_desk_notice`), but the URL slug does not. When two active plugins have a post type class
+`Notice`, WordPress shows the posts of only one of them at `/notice/`. The pages of the other
+answer 404, without a message. The build of a plugin cannot see the other plugins of a site. `urlSlug` gives
+an address of your own:
+
+```haxe
+postTypes: [PostTypes.of(Notice, {urlSlug: "front-desk-notices", hasArchive: true})],
+taxonomies: [Taxonomies.of(Subject, {urlSlug: "front-desk-subjects", postTypes: [Notice]})]
+```
+
+The posts are then at `/front-desk-notices/<post>/`, and `link` of a post gives that URL. The option changes the
+address only: the name of the type, the REST API's `/wp/v2/front_desk_notice` and the stored posts stay
+the same. Choose the URL slug before the first release, because links to the old address can break.
+
+`urlSlug` is a string literal of lowercase words and digits joined by hyphens, with at least one letter
+([`WPHX7934`](#wphx7934)). One that WordPress or another post type or taxonomy of the plugin uses is a compile error
+([`WPHX7957`](#wphx7957)), and so is the option on a type with `hiddenFromVisitors`, which has no pages
+([`WPHX7931`](#wphx7931)). It has no `/`, so an address of two parts, such as `/docs/notices/`, is not possible.
+
+**After an update that changes the address, someone must flush the rewrite rules of each site.** WordPress keeps
+these rules in the option `rewrite_rules`, and makes them again only when something asks for it. Activation of
+the plugin does, but an update does not run it. Until then, with pretty permalinks:
+
+- the plugin's links already have the new address, and it answers 404;
+- the old address still answers.
+
+To flush the rules, save Settings > Permalinks, run `wp rewrite flush`, or deactivate and activate the plugin. Say so in the
+notes of the release. After that, the old address is gone. WordPress keeps no redirect from it; it may send a visitor
+of an old link to a post with the same name, but it only guesses. The same is true when you rename the class of a type without
+`urlSlug`: to keep the address, set `urlSlug` to the old one.
+
+`scripts/scaffold/plugin-content-hidden.py` checks in WordPress 7.0 that two plugins with a class `Notice` both show their
+pages, and what the new and the old address answer after such an update.
 
 ### Posts that visitors cannot see
 
@@ -7469,7 +7619,7 @@ terms (`assign_terms`) or look them up in wp-admin. WordPress's Categories, Tag 
 can still print the terms of a taxonomy that is not public, when somebody who writes posts names it. A taxonomy that is also on
 another post type stays public, and shows the names of all its terms and how many posts have each.
 
-These contradict the option, and are compile errors: `hasArchive: true`, and `Comments` or `Trackbacks`
+These contradict the option, and are compile errors: `urlSlug` and `hasArchive: true`, and `Comments` or `Trackbacks`
 in `supports`, because WordPress's feed of comments and its Latest Comments block show
 comments on published posts of every type ([`WPHX7931`](#wphx7931)); reading the `link` of such a post
 ([`WPHX7932`](#wphx7932)); `PostTypes.restSaved` ([`WPHX7933`](#wphx7933)); and
@@ -7617,13 +7767,13 @@ WordPress.plugin({
 (`CorePostType`, which needs no import there), never as a string, so a
 renamed or removed post type class is a compile error here too. A
 hierarchical taxonomy has parent terms, as categories do; a flat one, the
-default, is like tags. The other options are `name`, `singular` and
+default, is like tags. The other options are `name`, `urlSlug`, `singular` and
 `plural`. What wphx derives:
 
 | Value | Rule | For `Topic` in `task-board` |
 | --- | --- | --- |
 | Taxonomy name | As for a post type: the option prefix, then the class name in snake case, at most 32 characters; `name` names another one | `task_board_topic` |
-| URL slug | The class name in kebab case, for each term's archive | `/topic/<term>/` |
+| [URL slug](#the-address-of-a-post-type-or-taxonomy) | The class name in kebab case, for each term's archive; `urlSlug` gives another one | `/topic/<term>/` |
 | Labels | Made from `singular` and `plural` as WordPress makes its own from "Category" and "Categories" for a hierarchical taxonomy, and from "Tag" and "Tags" for a flat one | "Topics", "Parent Topic", "Add Topic", and 15 more |
 
 WordPress stores the name with every term, so renaming the class, or the
@@ -7646,8 +7796,8 @@ The generated plugin:
 - registers the taxonomies with the post types and flushes the rewrite
   rules when the plugin is activated, and unregisters both and flushes
   again when it is deactivated, as for the post types. An update does not
-  flush: after you add a taxonomy to an active plugin, deactivate and
-  activate it, or save Settings > Permalinks.
+  flush: after you add a taxonomy to an active plugin or change its `urlSlug`,
+  deactivate and activate the plugin, or save Settings > Permalinks.
 
 A taxonomy only of post types with `hiddenFromVisitors` is
 [hidden too](#posts-that-visitors-cannot-see).
@@ -7659,17 +7809,18 @@ longer than 32 characters, a `name` that is not a lowercase letter followed
 by lowercase letters, digits and `_`, a name that WordPress uses itself or
 that another taxonomy or a post type of the plugin has (WordPress gives each
 the query variable of its name), a URL slug that WordPress or another post
-type or taxonomy of the plugin uses, a class listed twice, no `postTypes`, a
+type or taxonomy of the plugin uses, a `urlSlug` that is not a string literal of lowercase words and
+digits joined by hyphens, a class listed twice, no `postTypes`, a
 `postTypes` that is not an array literal, a post type that is not declared,
 a reference written as a string or another expression, and one post type
-named twice. The codes are `WPHX7973` to `WPHX7983`, `WPHX7951`, `WPHX7954`,
+named twice. The codes are `WPHX7973` to `WPHX7983`, `WPHX7931`, `WPHX7934`, `WPHX7951`, `WPHX7954`,
 `WPHX7957` and the shared ones for classes and options
 ([Codes](#codes-of-the-compile-time-checks)).
 
 Limits: a taxonomy attaches only to the plugin's post types, `Post` and
 `Page`, so not to another plugin's type or to `attachment`; no term meta; no
-default term; the default capabilities only; no rewrite slug of your
-own, and a child term's URL does not include its parent; every taxonomy is
+default term; the default capabilities only; a child term's URL does not
+include its parent; every taxonomy is
 public and in the REST API; plugin code reads a post's terms with
 `Terms.forPost` and filters a list by one term; the block
 editor's term panels, the post list's column and the wp-admin term screens
@@ -7761,9 +7912,9 @@ at once: `afterSave` and `saved` run then with `update` false, and the
 editor's first save is an update (`update` true, `creating` false). So
 `update` does not tell a first publish from another save, and nor does the
 post's `status` after the save, which is the same for an update of a
-published post. Until the post before the save is typed
-(`wordpresshx-khj.1.31`), store a value of your own, such as a post meta
-field, when the callback first sees the post published.
+published post. `CoreHooks.transitionPostStatus` does: it passes the new and
+the old status and the post, before the save has written its meta (see
+[Posts that a hook passes](#posts-that-a-hook-passes-hookpost)).
 
 All three take the post ID as an `Int`, as `PostTypes.saved` always has, so
 a callback of any of them reads the post the same way, with
@@ -7778,8 +7929,9 @@ without the flag, 3 with it) and returns at once, without a report, for a
 post of another type, such as a core post, a revision (which WordPress saves
 on the same action during an update) or an autosave that is not the author's
 own unlocked draft, which is a revision too. The
-callback cannot take the post before the save yet: WordPress passes it as a
-`WP_Post`, and typed object arguments are `wordpresshx-khj.1.31`. To compare
+callback cannot take the post before the save, which WordPress passes as a
+`WP_Post` or null; `CoreHooks.postUpdated` passes an update's post before and
+after, as two `HookPost`s. To compare
 with the meta that a REST update replaces, read it in `saved`, which runs
 before the request writes it.
 
@@ -9543,9 +9695,7 @@ in the same way, on a copy without its check.
 Limits: `NotAllowed` does not say which right is missing; no password, sticky post,
 comment status, menu order or page template; no read of a post's excerpt, author,
 parent or featured image, nor of the trash, nor of when a post was last
-changed (`wordpresshx-gpzp`); `wphx build` stops a plugin whose
-compiled Haxe has more than 160 KiB, and one that writes every field uses 69% of it
-(`wordpresshx-k64a`); no writing of terms themselves, so a tag
+changed (`wordpresshx-gpzp`); no writing of terms themselves, so a tag
 that does not exist is refused and not created, of users or of
 options; `terms` only by slug; no write that puts a meta
 field back to having no stored value; the last write wins when two requests
@@ -10518,6 +10668,9 @@ folder name. It holds exactly the files of the published plugin folder:
 - `blocks/<name>/block.json` for each block, and `editor/editor.js` with
   `editor/editor.asset.php`, the one editor script of all the plugin's blocks,
   when the plugin declares blocks.
+
+All PHP files of a plugin together can have at most 400 KiB; `wphx check` and
+`wphx build` refuse a larger plugin. There is no limit for the private runtime alone.
 
 Everything that the plugin does not need at run time stays out:
 

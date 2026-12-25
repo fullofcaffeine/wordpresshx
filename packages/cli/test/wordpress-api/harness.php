@@ -34,6 +34,7 @@ final class WP_Post
     public $post_modified;
     public $post_modified_gmt;
     public $menu_order;
+    public $filter = 'raw';
 
     public function __construct($id, $type, $status, $title, $name, $date_gmt = null, $date = null)
     {
@@ -525,6 +526,19 @@ function wp_cache_delete($key, $group = '')
 function get_permalink($post = 0)
 {
     wordpresshx_record('get_permalink', array($post));
+    if (429 < $post && 434 > $post) {
+        // The post_type_link filter of a plugin, which apitest.Passed holds; it stops the run that never ends.
+        static $depth = 0;
+        if (4 < ++$depth) {
+            fwrite(STDERR, "get_permalink runs inside itself without end\n");
+            exit(3);
+        }
+        try {
+            return \wphx_internal\ptest\apitest\Passed::address('https://example.test/?p=' . $post, wordpresshx_post($post));
+        } finally {
+            --$depth;
+        }
+    }
     switch ($post) {
         case 54:
             return false;
@@ -656,6 +670,15 @@ function wordpresshx_post($id)
         case 81:
         case 82:
             return new WP_Post($id, 'attachment', 'inherit', 'Image ' . $id, 'image-' . $id);
+        case 430:
+        case 431:
+        case 432:
+        case 433:
+            return new WP_Post($id, 'api_test_task', 'publish', 'Linked ' . $id, 'linked');
+        case 426:
+            $post = new WP_Post(426, 'api_test_task', 'publish', 'AT&T <b>', 'at-t');
+            $post->post_excerpt = 'A & T';
+            return $post;
         case 57:
             return new WP_Post(57, 'api_test_task', 'publish', 'Fifty-seven', 'fifty-seven');
         case 58:
@@ -736,6 +759,49 @@ function wordpresshx_status(string $status): string
 function wordpresshx_type(string $type): string
 {
     return $type;
+}
+
+/** A post as a hook of WordPress passes it, for apitest.Passed. */
+function wordpresshx_passed(string $name): WP_Post
+{
+    $zeros = '0000-00-00 00:00:00';
+    switch ($name) {
+        case 'task':
+            $post = new WP_Post(420, 'api_test_task', 'publish', 'Fix <script>x</script> &amp; "go"', 'fix', '2026-12-01 08:00:00', '2026-12-01 02:00:00');
+            $post->post_content = '<!-- wp:html --><script>x</script><!-- /wp:html -->';
+            $post->post_excerpt = 'It\'s <b>short</b>';
+            $post->post_modified_gmt = '2026-12-02 08:00:00';
+            // A WP_Post holds the author as text.
+            $post->post_author = '8';
+            $post->post_parent = 419;
+            $post->menu_order = 3;
+            $GLOBALS['wordpresshx_meta']['420/_api_test_due'] = 'Friday';
+            return $post;
+        case 'draft':
+            return new WP_Post(421, 'api_test_task', 'draft', 'Mine', '', $zeros, '2026-12-01 02:00:00');
+        case 'trash':
+            return new WP_Post(422, 'api_test_task', 'trash', 'Gone', 'gone__trashed');
+        case 'new':
+            return new WP_Post(423, 'api_test_task', 'auto-draft', 'Auto Draft', '', $zeros, '2026-12-01 02:00:00');
+        case 'edited':
+        case 'sample':
+        case 'removed':
+            // As get_post() with the filter 'edit' for the classic edit screen; 'sample' marks a post whose slug is a proposal.
+            $post = new WP_Post('removed' === $name ? 427 : 426, 'api_test_task', 'publish', 'AT&amp;T &lt;b&gt;', 'proposal');
+            $post->post_content = '&lt;p&gt;AT&amp;T&lt;/p&gt;';
+            $post->post_excerpt = 'A &amp; T';
+            $post->filter = 'sample' === $name ? 'sample' : 'edit';
+            return $post;
+        case 'page':
+            return new WP_Post(424, 'page', 'private', 'About', 'about');
+        default:
+            // Columns that other code gave values of other types, or removed.
+            $post = new WP_Post('425', null, array('publish'), 42, 7);
+            $post->post_author = '2147483648';
+            $post->menu_order = 1.5;
+            unset($post->post_content);
+            return $post;
+    }
 }
 
 /** What the next query of apitest.HiddenReads finds: tasks of wordpresshx_part. */

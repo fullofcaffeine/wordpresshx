@@ -48,6 +48,7 @@ test/wordpress-api/:
    apitest.Writes writes meta with Posts.update: every check comes before the
    first write, the sanitize callback runs once for each value, and a value
    that WordPress did not store is told from one that was stored already.
+   apitest.Passed prints the posts that a hook passes and what `as` and `hasType` say of them.
    apitest.PostWrites creates, changes and removes posts, for a post type and
    a taxonomy that name their own capabilities; post-writes.expected.txt has
    each answer with the WordPress calls behind it.
@@ -436,6 +437,43 @@ EXPECTED_OUTPUT = [
     "the only kind: 409 Low Book",
     # - The default is no key, as for the other fields.
     "found by the default level: null",
+    # apitest.Passed: a post prints as id|type|status name|status|title|slug|content|excerpt|date|modified|author|parent|order, with
+    # the texts that the hook passed, tags and all. The author and the parent are 7 and 0 where harness.php sets none.
+    """passed task: 420|api_test_task|publish|publish|Fix <script>x</script> &amp; "go"|fix|<!-- wp:html --><script>x</script><!-- /wp:html -->|"""
+    "It's <b>short</b>|2026-12-01T08:00:00Z|2026-12-02T08:00:00Z|8|419|3",
+    """  a task: 420|publish|Fix <script>x</script> &amp; "go"|fix|https://example.test/?p=420|2026-12-01T08:00:00Z|Friday|false|1|true|8|419|3|2026-12-02T08:00:00Z""",
+    "  a blog post: false, types: true false false",
+    # A draft has no date, although its site date is the one of its last save.
+    "passed draft: 421|api_test_task|draft|draft|Mine||||||7|0|0",
+    "  a task: 421|draft|Mine||https://example.test/?p=421||soon|false|1|true|7|0|0|",
+    "  a blog post: false, types: true false false",
+    # Outside PostStatus: no PostOf, but the type is known.
+    "passed trash: 422|api_test_task|trash|null|Gone|gone__trashed|||||7|0|0",
+    "  a blog post: false, types: true false false",
+    "passed new: 423|api_test_task|auto-draft|null|Auto Draft||||||7|0|0",
+    "  a blog post: false, types: true false false",
+    "passed page: 424|page|private|private|About|about|||||7|0|0",
+    "  a page: 424|page|private|About|https://example.test/?p=424",
+    "  a blog post: false, types: false true false",
+    # Values of other types read as "" and 0, without a PHP warning.
+    "passed odd: 425|||null|||||||0|0|0",
+    "  a blog post: false, types: false false false",
+    # A post whose texts WordPress escaped for a form has the stored ones; a proposed slug is the one that the hook passed.
+    "passed edited: 426|api_test_task|publish|publish|AT&T <b>|at-t|text \\ of \"426\"|A & T|||7|0|0",
+    "  a task: 426|publish|AT&T <b>|at-t|https://example.test/?p=426||soon|false|1|true|7|0|0|",
+    "  a blog post: false, types: true false false",
+    "passed sample: 426|api_test_task|publish|publish|AT&amp;T &lt;b&gt;|proposal|&lt;p&gt;AT&amp;T&lt;/p&gt;|A &amp; T|||7|0|0",
+    "  a task: 426|publish|AT&amp;T &lt;b&gt;|proposal|https://example.test/?p=426||soon|false|1|true|7|0|0|",
+    "  a blog post: false, types: true false false",
+    # Nobody stores this one any more.
+    "passed removed: 427|api_test_task|publish|publish|AT&amp;T &lt;b&gt;|proposal|&lt;p&gt;AT&amp;T&lt;/p&gt;|A &amp; T|||7|0|0",
+    "  a task: 427|publish|AT&amp;T &lt;b&gt;|proposal|https://example.test/?p=427||soon|false|1|true|7|0|0|",
+    "  a blog post: false, types: true false false",
+    # A link filter that reads its own post finds no link there, and the read outside gets the whole link. 433 is another post.
+    "link of 430: https://example.test/?p=430[linked ]",
+    "link of 431: https://example.test/?p=431[linked ]{https://example.test/?p=433[linked ]}",
+    "link of 432 threw: no address",
+    "link of 432: https://example.test/?p=432[linked ]",
 ]
 
 
@@ -1248,6 +1286,50 @@ EXPECTED_CHOICE_CALLS = [
     ["sanitize", ["_api_test_level", "low"]],
 ]
 
+# The calls of apitest.Passed: the post is not read again, only the link and the meta, and only for a post of the type asked for.
+# Nobody asks whether the user may read it, since the hook gave the post to the plugin.
+EXPECTED_PASSED_CALLS = [
+    *record(420),
+    *record(421),
+    ["get_permalink", [424]],
+    # The texts were escaped, so the stored post is read.
+    ["get_post", [426]],
+    *record(426),
+    *record(426),
+    ["get_post", [427]],
+    *record(427),
+    # The filter reads the post once more, with its meta but without its link.
+    TASK_TYPE,
+    ["get_post", [430]],
+    ["get_permalink", [430]],
+    *meta_reads(430),
+    *meta_reads(430),
+    TASK_TYPE,
+    ["get_post", [431]],
+    ["get_permalink", [431]],
+    TASK_TYPE,
+    ["get_post", [431]],
+    *meta_reads(431),
+    TASK_TYPE,
+    ["get_post", [433]],
+    ["get_permalink", [433]],
+    TASK_TYPE,
+    ["get_post", [433]],
+    *meta_reads(433),
+    *meta_reads(433),
+    *meta_reads(431),
+    TASK_TYPE,
+    ["get_post", [432]],
+    ["get_permalink", [432]],
+    TASK_TYPE,
+    ["get_post", [432]],
+    ["get_permalink", [432]],
+    TASK_TYPE,
+    ["get_post", [432]],
+    *meta_reads(432),
+    *meta_reads(432),
+]
+
 # The WordPress calls, in order. current_user_can runs only for a post whose
 # type and status are allowed and whose status is not publish.
 EXPECTED_CALLS = [
@@ -1293,6 +1375,7 @@ EXPECTED_CALLS = [
     *EXPECTED_FIRE_CALLS,
     *EXPECTED_LIST_CALLS,
     *EXPECTED_CHOICE_CALLS,
+    *EXPECTED_PASSED_CALLS,
 ]
 
 

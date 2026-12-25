@@ -1,6 +1,6 @@
 # ADR-018: Runtime support packaging
 
-- Status: accepted
+- Status: accepted (amended 2026-12-25: the 160 KiB threshold no longer stops an author's plugin)
 - Date: 2026-07-18
 - Owners/reviewers: Marcelo Serpa (product owner and Haxe-first direction), Codex (PHP packaging architecture and executable prototype review)
 - Bead: `wordpresshx-adr-018`
@@ -529,3 +529,22 @@ support is mandatory and must not require application-source changes.
   it is not implicit in SDK-024.
 - `wordpresshx-g8`: decide retain, migration-only, or removal before API freeze
   and approve durable warm-request/package budgets.
+
+## Amendment 2026-12-25: no private size stop for an author's plugin
+
+Bead `wordpresshx-k64a`, owner decision. `wphx build` used the 160 KiB review
+threshold of the prototype as a limit for every plugin. An ordinary plugin
+reached it: one post type, two routes and typed writes needed 151,501 bytes, and
+one more list stopped the build. Its author could do nothing about the message.
+
+Decision: the size of a plugin's private PHP is its author's choice, so `wphx`
+no longer refuses it. "Crossing a threshold blocks the private lane" holds for
+the size only in our own tests: the prototype fixtures and the `typed-news` test
+plugin stay below 160 KiB, and `benchmarks/measure-costs.py` limits Recipe Cards.
+To raise the stop was rejected, because a larger plugin would reach it again. A
+warning was rejected, because it asks the author for nothing in particular.
+
+The check ran after the private compile, on finished files, so it did not stop a
+compile that runs away. The ceiling of 400 KiB for all generated PHP of a plugin
+is unchanged and `wphx` still enforces it. The byte count stays in the
+inventory (`privatePhpBytes`).
