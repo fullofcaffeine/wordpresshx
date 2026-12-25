@@ -115,6 +115,7 @@ for path in (
     ".github/workflows/repository.yml",
     "scripts/ci/fetch.sh",
     "scripts/lib/upstream_download.py",
+    "scripts/lib/parallel_checks.py",
     "packages/cli/.haxerc",
     "packages/cli/haxe_libraries/genes-ts.hxml",
     "packages/gutenberg/dependency-lock.json",

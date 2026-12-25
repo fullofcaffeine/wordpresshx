@@ -75,6 +75,9 @@ from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parents[1]
 REPOSITORY = PACKAGE.parents[1]
+sys.path.insert(0, str(REPOSITORY / "scripts/lib"))
+from parallel_checks import run_checks  # noqa: E402
+
 API = PACKAGE / "project-api"
 # The class paths of the compile-time API: its own modules, and the reader of closed sets, which wphx packages from packages/build.
 API_PATHS = ("-cp", str(API), "-cp", str(PACKAGE.parent / "build/src"))
@@ -1546,18 +1549,19 @@ def main() -> None:
     require(fixtures == sorted(NEGATIVE_CASES), f"negative fixture files and expectations differ: {fixtures} vs {sorted(NEGATIVE_CASES)}")
     with tempfile.TemporaryDirectory(prefix="wordpresshx-wordpress-api-") as raw:
         scratch = Path(raw)
-        public = check_neutrality(scratch)
-        check_target_less_typing()
-        check_unheard()
-        for case, (line, token, message) in NEGATIVE_CASES.items():
-            check_negative(case, line, token, message)
-        for module, (line, message) in MARKUP_CASES.items():
-            check_markup_refusal(module, line, message)
-        check_return_switches(scratch)
-        for case, (plan, line, token, message) in PRIVATE_CASES.items():
-            check_private_case(scratch, case, plan, line, token, message)
-        check_read_growth(scratch)
-        php_runs = check_narrowing(scratch)
+        public, php_runs, *_ = run_checks(
+            [
+                lambda: check_neutrality(scratch),
+                lambda: check_narrowing(scratch),
+                check_target_less_typing,
+                check_unheard,
+                *(lambda case=case, expected=expected: check_negative(case, *expected) for case, expected in NEGATIVE_CASES.items()),
+                *(lambda module=module, expected=expected: check_markup_refusal(module, *expected) for module, expected in MARKUP_CASES.items()),
+                lambda: check_return_switches(scratch),
+                *(lambda case=case, expected=expected: check_private_case(scratch, case, *expected) for case, expected in PRIVATE_CASES.items()),
+                lambda: check_read_growth(scratch),
+            ]
+        )
     print(
         f"wordpresshx.api passed: {public} public types equal in the target-less and PHP compiles and typed without PHP, "
         f"{len(NEGATIVE_CASES)} positioned compile errors, {len(MARKUP_CASES)} markup refusals, "

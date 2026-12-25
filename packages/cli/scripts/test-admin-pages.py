@@ -26,6 +26,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 api = import_module("test-project-api")
+sys.path.insert(0, str(api.REPOSITORY / "scripts/lib"))
+from parallel_checks import run_checks  # noqa: E402
 
 SITE = "src/fixture/admin/Site.hx"
 TASKS = "src/fixture/admin/Tasks.hx"
@@ -361,32 +363,32 @@ def edited(root: Path, edit: Edit) -> None:
     (root / path).write_text(source.replace(old, new), encoding="utf-8")
 
 
-def check_mistakes(scratch: Path) -> int:
-    for number, (case, (mistake, path, line, token, message, fix)) in enumerate(MISTAKES.items()):
-        root = scratch / f"mistake-{number}"
-        for directory in ("fixture/admin", "fixture/markup"):
-            shutil.copytree(api.FIXTURES / "src" / directory, root / "src" / directory)
-        for other, source in OTHER_SOURCES.items():
-            (root / other).parent.mkdir(exist_ok=True)
-            (root / other).write_text(source, encoding="utf-8")
-        edited(root, mistake)
-        result = api.compile_fixture("fixture.admin.Site", root / "plan.json", root=root)
-        first = api.first_error(result)
-        if result.returncode == 0 or first is None:
-            raise SystemExit(f"{case}: a positioned error was expected:\n{result.stderr}")
-        if first["first"] is not None:
-            covered = f"lines {first['first']}-{first['last']}"
-        else:
-            covered = (root / first["path"]).read_text(encoding="utf-8").splitlines()[int(first["line"]) - 1]
-            covered = covered[int(first["start"]) - 1 : int(first["end"]) - 1]
-        actual = (first["path"], int(first["line"]), covered, first["message"])
-        if actual != (path, line, token, message):
-            raise SystemExit(f"{case}: unexpected error:\n  actual:   {actual}\n  expected: {(path, line, token, message)}")
-        edited(root, fix)
-        result = api.compile_fixture("fixture.admin.Site", root / "plan.json", root=root)
-        if result.returncode != 0:
-            raise SystemExit(f"{case}: the fix does not compile:\n{result.stderr}")
-    return len(MISTAKES)
+def check_mistake(scratch: Path, number: int, case: str) -> None:
+    """The change of one case fails as written, in a folder of its own, and its fix compiles."""
+    mistake, path, line, token, message, fix = MISTAKES[case]
+    root = scratch / f"mistake-{number}"
+    for directory in ("fixture/admin", "fixture/markup"):
+        shutil.copytree(api.FIXTURES / "src" / directory, root / "src" / directory)
+    for other, source in OTHER_SOURCES.items():
+        (root / other).parent.mkdir(exist_ok=True)
+        (root / other).write_text(source, encoding="utf-8")
+    edited(root, mistake)
+    result = api.compile_fixture("fixture.admin.Site", root / "plan.json", root=root)
+    first = api.first_error(result)
+    if result.returncode == 0 or first is None:
+        raise SystemExit(f"{case}: a positioned error was expected:\n{result.stderr}")
+    if first["first"] is not None:
+        covered = f"lines {first['first']}-{first['last']}"
+    else:
+        covered = (root / first["path"]).read_text(encoding="utf-8").splitlines()[int(first["line"]) - 1]
+        covered = covered[int(first["start"]) - 1 : int(first["end"]) - 1]
+    actual = (first["path"], int(first["line"]), covered, first["message"])
+    if actual != (path, line, token, message):
+        raise SystemExit(f"{case}: unexpected error:\n  actual:   {actual}\n  expected: {(path, line, token, message)}")
+    edited(root, fix)
+    result = api.compile_fixture("fixture.admin.Site", root / "plan.json", root=root)
+    if result.returncode != 0:
+        raise SystemExit(f"{case}: the fix does not compile:\n{result.stderr}")
 
 
 # A form of a class that no action takes, as the compile of the markup package types it.
@@ -776,10 +778,9 @@ def check_adapter(scratch: Path) -> None:
 def main() -> None:
     with tempfile.TemporaryDirectory(prefix="wordpresshx-admin-pages-") as raw:
         scratch = Path(raw)
-        mistakes = check_mistakes(scratch)
-        check_form_action(scratch)
-        check_adapter(scratch)
-    print(f"admin pages passed: {mistakes} compile errors whose fix compiles, 2 refused form actions, the generated methods run")
+        mistakes = [lambda number=number, case=case: check_mistake(scratch, number, case) for number, case in enumerate(MISTAKES)]
+        run_checks([*mistakes, lambda: check_form_action(scratch), lambda: check_adapter(scratch)])
+    print(f"admin pages passed: {len(mistakes)} compile errors whose fix compiles, 2 refused form actions, the generated methods run")
 
 
 if __name__ == "__main__":
