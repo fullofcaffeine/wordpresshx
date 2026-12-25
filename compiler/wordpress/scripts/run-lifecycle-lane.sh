@@ -102,7 +102,7 @@ cleanup
 
 if [[ "${floor_lane}" == "true" ]]; then
   bash "${repository_root}/scripts/ci/fetch.sh" "${compose[@]}" pull "${database_service}" >&2
-  "${compose[@]}" up --detach --wait --wait-timeout 180 "${database_service}" >&2
+  python3 "${repository_root}/scripts/wordpress/start-containers.py" "${compose[@]}" up --detach --wait --wait-timeout 180 "${database_service}" >&2
   floor_image="$(jq -er '.image.reference' "${floor_lock}")"
   bash "${repository_root}/scripts/ci/fetch.sh" docker pull "${floor_image}" >&2
   docker volume create "${floor_volume}" >/dev/null
@@ -133,7 +133,7 @@ if [[ "${floor_lane}" == "true" ]]; then
 else
   bash "${repository_root}/scripts/ci/fetch.sh" "${compose[@]}" pull "${database_service}" "${wordpress_service}" >&2
   python3 "${repository_root}/scripts/wordpress/verify-distribution.py" >&2
-  "${compose[@]}" up --detach --wait --wait-timeout 180 \
+  python3 "${repository_root}/scripts/wordpress/start-containers.py" "${compose[@]}" up --detach --wait --wait-timeout 180 \
     "${database_service}" "${wordpress_service}" >&2
   wait_for_wordpress 120 runtime_exec
   wordpress_image="$(jq -er '.images.wordpress70Php84.reference' "${repository_root}/docker/images.lock.json")"

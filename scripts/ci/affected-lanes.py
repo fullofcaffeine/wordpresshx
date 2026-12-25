@@ -353,7 +353,11 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
         ("compiler", "wordpress-runtime"),
     ),
     (
-        ("scripts/runtime-support/test-wordpress.sh", "scripts/wordpress/test-wait-for-wordpress.sh"),
+        (
+            "scripts/runtime-support/test-wordpress.sh",
+            "scripts/wordpress/test-wait-for-wordpress.sh",
+            "scripts/wordpress/test-start-containers.sh",
+        ),
         ("wordpress-runtime",),
     ),
     (

@@ -125,6 +125,13 @@ All notable project changes will be recorded here once versioning policy is acce
   complete `switch` whose cases all return, also inside the last `if` or `try`.
   Before, it stopped with `WPHX3400` and named generated PHP. The CLI's README
   names the forms that are still refused.
+- `wphx build` also accepts a last `return` whose value ends in such a `switch`,
+  as in `return due == null ? "none" : switch state { ... }`: in a branch of
+  `? :` or `if`, in `try` or `catch`, in a case or the `default` of another
+  `switch`, and after `??`, `&&` or `||`.
+- `wphx build` no longer stops with `Uncaught exception Null Access` at a
+  function with a declared result type that ends in a `switch` with an empty
+  `default:`.
 - After a save that leaves a plugin's editor script as it was, such as a change
   of server code, `wphx dev` uses the last editor bundle again instead of
   running webpack.

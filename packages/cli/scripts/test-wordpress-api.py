@@ -1453,6 +1453,27 @@ def check_markup_refusal(module: str, line: int, message: str) -> None:
     require(match["message"] == message, f"{module}: unexpected refusal:\n  actual:   {match['message']}\n  expected: {message}")
 
 
+def check_endings(scratch: Path, main: str, expected: str, open_ends: list[str], maybe_absent: set[str]) -> None:
+    """A program of `returns` prints `expected` on the interpreter and in PHP, and with ReturnSwitchMacros only `open_ends` have no last return."""
+    program = [*API_PATHS, "-cp", "returns", "-main", main, "-dce", "full", "-D", "wordpress-hx-source-roots=returns"]
+    result = haxe(*program, "--interp")
+    require(result.returncode == 0 and result.stdout == expected, f"{main} gives on the interpreter:\n{result.stdout}{result.stderr}")
+    returns = ["--macro", "wordpresshx._internal.ReturnSwitchMacros.nameResults()"]
+    # As WordPress.requireNullSafety turns the null safety of a project on.
+    safe = ["--macro", f'addGlobalMetadata("{main}", "@:nullSafety(Loose)")']
+    for name, macros in (("plain", []), ("closed", returns), ("safe", [*returns, *safe])):
+        output = scratch / f"{main}-{name}"
+        result = haxe(*program, "-php", str(output), *macros)
+        require(result.returncode == 0, f"{main} does not compile ({name}):\n{result.stderr}")
+        printed = subprocess.run(["php", str(output / "index.php")], text=True, capture_output=True, check=False)
+        require(printed.returncode == 0 and printed.stdout == expected, f"{main} gives in PHP ({name}):\n{printed.stdout}{printed.stderr}")
+    source = (scratch / f"{main}-closed/lib/{main}.php").read_text(encoding="utf-8")
+    names = re.findall(r"^\tpublic static function (\w+) .*?^\t}$", source, re.MULTILINE | re.DOTALL)
+    closed = re.findall(r"^\tpublic static function (\w+) (?:(?!^\t}$).)*^\t\treturn [^\n]*;\n\t}$", source, re.MULTILINE | re.DOTALL)
+    found = sorted(set(names) - set(closed) - maybe_absent)
+    require(found == open_ends, f"the functions of {main} that do not end in a return are {found!r}:\n{source}")
+
+
 def check_return_switches(scratch: Path) -> None:
     """The private PHP compile gives a complete `return switch` one return at the end, which PHPStan needs, with the same result."""
     output = scratch / "returns"
@@ -1469,37 +1490,24 @@ def check_return_switches(scratch: Path) -> None:
     require(len(ends) == 3, f"{len(ends)} functions end in a return, expected 3")
 
     # The other endings give the same with and without the added return, also null for a size outside the enum abstract.
-    prints = []
-    returns = ["--macro", "wordpresshx._internal.ReturnSwitchMacros.nameResults()"]
-    # As WordPress.requireNullSafety turns the null safety of a project on.
-    safe = ["--macro", 'addGlobalMetadata("Endings", "@:nullSafety(Loose)")']
-    for name, macros in (("plain", []), ("closed", returns), ("safe", [*returns, *safe])):
-        output = scratch / f"endings-{name}"
-        result = haxe(
-            *API_PATHS, "-cp", "returns", "-main", "Endings", "-php", str(output), "-dce", "full",
-            "-D", "wordpress-hx-source-roots=returns", *macros,
-        )  # fmt: skip
-        require(result.returncode == 0, f"the endings do not compile ({name}):\n{result.stderr}")
-        printed = subprocess.run(["php", str(output / "index.php")], text=True, capture_output=True, check=False)
-        require(printed.returncode == 0, f"the endings stop ({name}):\n{printed.stdout}{printed.stderr}")
-        prints.append(printed.stdout)
     expected = (
         "1 first small small small small\nown false3! null\nsmall small\nsmall large\nnull\n"
         "2 first large large! large large\nlarge null\nlarge small\ntoo large\ntoo large\n"
         "null first null null null null\nnull null\nnull\nnull\nnull\ndropped\n"
     )
-    require(prints == [expected] * 3, "the endings give, without and with the added return, and with null safety:\n" + "\n".join(prints))
-    source = (scratch / "endings-closed/lib/Endings.php").read_text(encoding="utf-8")
-    ends = re.findall(r"^\tpublic static function (\w+) .*?^\t}$", source, re.MULTILINE | re.DOTALL)
-    closed = re.findall(r"^\tpublic static function (\w+) (?:(?!^\t}$).)*^\t\treturn [^\n]*;\n\t}$", source, re.MULTILINE | re.DOTALL)
     # Haxe may leave undeclared out, because its only call is inline.
-    open_ends = sorted(set(ends) - set(closed) - {"undeclared"})
-    require(open_ends == ["handled", "main", "nothing", "shown"], f"the functions that do not end in a return are {open_ends!r}:\n{source}")
+    check_endings(scratch, "Endings", expected, ["handled", "main", "nothing", "shown"], {"undeclared"})
+    # A value that ends in a switch, such as `c ? "x" : switch ...`, with each part that runs, in order.
+    expected = (FIXTURES / "returns/values.expected.txt").read_text(encoding="utf-8")
+    # inlined has no PHP of its own when Haxe leaves it out.
+    check_endings(scratch, "Values", expected, ["emptyDefault", "line", "main"], {"inlined"})
 
-    # A switch that leaves a number out stays an error at the author's line.
+    # A switch that leaves a number out, and a way without a return, stay errors at the author's line.
     for defines, error in (
         (["-D", "written"], "Incomplete.hx:10: characters 10-16 : Unmatched patterns: _"),
-        ([], "Incomplete.hx:19: characters 10-16 : Unmatched patterns: _"),
+        ([], "Incomplete.hx:34: characters 10-16 : Unmatched patterns: _"),
+        (["-D", "value"], "Incomplete.hx:19: characters 43-49 : Unmatched patterns: _"),
+        (["-D", "missing"], "Incomplete.hx:25: lines 25-30 : Missing return: String"),
     ):
         result = haxe(
             *API_PATHS, "-cp", "returns-incomplete", "-main", "Incomplete", "-php", str(scratch / "incomplete"), *defines,

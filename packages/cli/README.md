@@ -9598,14 +9598,17 @@ them, as with `update_post_meta`; and an `Int` that arithmetic took outside 32
 bits is stored as the field's default, which `_doing_it_wrong()` reports.
 
 A function with a declared result type may end in a `switch` that covers every
-case and returns from each, also inside its last `if` or `try`. Without a
+case and returns from each, also inside its last `if` or `try`. The value of
+its last `return` may end in such a `switch` too, as in
+`return due == null ? "none" : switch state { ... }`: inside `if`, `? :`, `try`,
+a block, a case of another `switch`, or after `??`, `&&` or `||`. Without a
 declared result type, `wphx build` refuses that ending with `WPHX3400`, because
 the PHP that Haxe writes has no `return` at the end: declare the result type.
 Known endings that it refuses also with a declared type:
 
-- a `return` whose `switch` is inside `c ? "x" : switch ...`, a `try`
-  expression, a `cast` or `untyped`: give the value to a `final` variable with a
-  type, and return that;
+- a `return` whose `switch` is not written in it, but comes from a macro or from
+  an `inline` function without a declared result type: give the value to a
+  `final` variable with a type, and return that;
 - a case that returns only from a `while (true)`: leave the loop with `break`,
   and return after the `switch`;
 - an enum abstract matched by its raw values, `case 1:`: name its constants.
