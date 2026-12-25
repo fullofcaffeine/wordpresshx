@@ -72,4 +72,8 @@ final class NegativeViews {
 	public static function excerpt(excerpt:String, post:wordpresshx.api.HookPost):ServerMarkup {
 		return <p>{post.title}</p>;
 	}
+
+	public static function excerptOfRecord(excerpt:String, post:wordpresshx.api.Post):ServerMarkup {
+		return <p>{post.title}</p>;
+	}
 }

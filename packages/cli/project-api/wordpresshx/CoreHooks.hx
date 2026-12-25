@@ -5551,20 +5551,26 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'nav_menu_item_id', string $menu_item_id, WP_Post $menu_item, stdClass $args, int
 		$depth )` in `wp-includes/class-walker-nav-menu.php`, line 207.
-		Left out: `$args` (`stdClass`) and the arguments after it. A callback takes only String, Int, Bool
-		and HookPost arguments in this profile.
+		Left out: `$menu_item` (`WP_Post`) and the arguments after it. Narrowed by
+		scripts/wordpress-hooks/overrides.json: documented as WP_Post $menu_item, but in the Customizer's
+		preview an unsaved menu item is a WP_Post with a negative ID
+		(wp-includes/customize/class-wp-customize-nav-menu-item-setting.php line 623), so the callback
+		would be skipped for each one.
 	**/
-	public static final navMenuItemId:FilterHook<(menuItemId:String, menuItem:HookPost) -> String> = new FilterHook("nav_menu_item_id");
+	public static final navMenuItemId:FilterHook<(menuItemId:String) -> String> = new FilterHook("nav_menu_item_id");
 
 	/**
 		Filters a menu item's title.
 
 		`apply_filters( 'nav_menu_item_title', string $title, WP_Post $menu_item, stdClass $args, int
 		$depth )` in `wp-includes/class-walker-nav-menu.php`, line 249.
-		Left out: `$args` (`stdClass`) and the arguments after it. A callback takes only String, Int, Bool
-		and HookPost arguments in this profile.
+		Left out: `$menu_item` (`WP_Post`) and the arguments after it. Narrowed by
+		scripts/wordpress-hooks/overrides.json: documented as WP_Post $menu_item, but in the Customizer's
+		preview an unsaved menu item is a WP_Post with a negative ID
+		(wp-includes/customize/class-wp-customize-nav-menu-item-setting.php line 623), so the callback
+		would be skipped for each one.
 	**/
-	public static final navMenuItemTitle:FilterHook<(title:String, menuItem:HookPost) -> String> = new FilterHook("nav_menu_item_title");
+	public static final navMenuItemTitle:FilterHook<(title:String) -> String> = new FilterHook("nav_menu_item_title");
 
 	/**
 		Filters the navigation markup template.
@@ -6387,8 +6393,11 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'post_password_required', bool $required, WP_Post $post )` in
 		`wp-includes/post-template.php`, line 914.
+		Left out: `$post` (`WP_Post`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as
+		WP_Post $post, but post_password_required() passes null when there is no post
+		(wp-includes/post-template.php line 887).
 	**/
-	public static final postPasswordRequired:FilterHook<(required:Bool, post:HookPost) -> Bool> = new FilterHook("post_password_required");
+	public static final postPasswordRequired:FilterHook<(required:Bool) -> Bool> = new FilterHook("post_password_required");
 
 	/**
 		Filters the playlist output.
@@ -9305,8 +9314,11 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'the_password_form', string $output, WP_Post $post, string $invalid_password )` in
 		`wp-includes/post-template.php`, line 1833.
+		Left out: `$post` (`WP_Post`) and the arguments after it. Narrowed by
+		scripts/wordpress-hooks/overrides.json: documented as WP_Post $post, but get_the_password_form()
+		passes null when there is no post (wp-includes/post-template.php line 1833).
 	**/
-	public static final thePasswordForm:FilterHook<(output:String, post:HookPost, invalidPassword:String) -> String> = new FilterHook("the_password_form");
+	public static final thePasswordForm:FilterHook<(output:String) -> String> = new FilterHook("the_password_form");
 
 	/**
 		Filters the invalid password message shown on password-protected posts. The filter is only applied
@@ -10273,11 +10285,13 @@ abstract CoreHooks(Void) {
 
 		`apply_filters( 'walker_nav_menu_start_el', string $item_output, WP_Post $menu_item, int $depth,
 		stdClass $args )` in `wp-includes/class-walker-nav-menu.php`, line 320.
-		Left out: `$args` (`stdClass`). A callback takes only String, Int, Bool and HookPost arguments in
-		this profile.
+		Left out: `$menu_item` (`WP_Post`) and the arguments after it. Narrowed by
+		scripts/wordpress-hooks/overrides.json: documented as WP_Post $menu_item, but in the Customizer's
+		preview an unsaved menu item is a WP_Post with a negative ID
+		(wp-includes/customize/class-wp-customize-nav-menu-item-setting.php line 623), so the callback
+		would be skipped for each one.
 	**/
-	public static final walkerNavMenuStartEl:FilterHook<(itemOutput:String, menuItem:HookPost,
-			depth:Int) -> String> = new FilterHook("walker_nav_menu_start_el");
+	public static final walkerNavMenuStartEl:FilterHook<(itemOutput:String) -> String> = new FilterHook("walker_nav_menu_start_el");
 
 	/**
 		Fires when adding content to the welcome panel on the admin dashboard.
@@ -14041,7 +14055,7 @@ abstract CoreHooks(Void) {
 	/**
 		The WordPress 7.0 hooks whose names have a character outside a-z, 0-9 and _.
 		They have no contract here, and a plugin cannot declare them (`WPHX7108`,
-		or `WPHX7107` for a capital letter).
+		or `WPHX7129` for a capital letter).
 	**/
 	@:noCompletion static final separatedHooks:Array<String> = [
 		"admin_footer-widgets.php",

@@ -99,7 +99,7 @@ All notable project changes will be recorded here once versioning policy is acce
 - A hook callback can take the post that WordPress passes, as a `HookPost`:
   `onStatus(newStatus:String, oldStatus:String, post:HookPost)` on `CoreHooks.transitionPostStatus`. It has the values
   that were passed, such as the title before an update in `CoreHooks.postUpdated`. `post.as(Task)` is the post as a
-  `PostOf<Task>`, with its meta, or null. 75 contracts in `CoreHooks` have one. An argument that is no `WP_Post` skips the
+  `PostOf<Task>`, with its meta, or null. 70 contracts in `CoreHooks` have one. An argument that is no `WP_Post` skips the
   callback with a report.
 - `Hook.declareAction` and `Hook.declareFilter` take names of other plugins with a `/`, `-` or `.`, such as
   `acf/save_post`.
@@ -265,6 +265,8 @@ All notable project changes will be recorded here once versioning policy is acce
   `(postId:Int, post:HookPost, update:Bool) -> Void` and was `(postId:Int) -> Void`. A callback takes the first ones, so
   registrations compile as before. Code that writes the type of such a field, as in
   `final saved:ActionHook<(postId:Int) -> Void> = CoreHooks.savePost;`, does not: leave the type out.
+- `Posts.find` in a callback on a filter that WordPress runs while it makes the address of the same post, such as
+  `CoreHooks.postTypeLink`, no longer runs until PHP has no memory: the post's `link` is `""` there.
 
 ### Release status
 

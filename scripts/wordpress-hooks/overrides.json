@@ -93,6 +93,16 @@
       "reason": "documented as int $month, but redirect_canonical() and the Breadcrumbs block pass substr() pieces of ?m=, such as '05' for May, which is not the decimal form of an Int (wp-includes/canonical.php line 284, wp-includes/blocks/breadcrumbs.php line 395). The year stays in the contract: only a crafted ?m= such as ?m=0999 passes a year with a leading zero, which skips the callback with a _doing_it_wrong() report (debug-log noise, no other effect)."
     },
     {
+      "hook": "nav_menu_item_id",
+      "keep": 1,
+      "reason": "documented as WP_Post $menu_item, but in the Customizer's preview an unsaved menu item is a WP_Post with a negative ID (wp-includes/customize/class-wp-customize-nav-menu-item-setting.php line 623), so the callback would be skipped for each one."
+    },
+    {
+      "hook": "nav_menu_item_title",
+      "keep": 1,
+      "reason": "documented as WP_Post $menu_item, but in the Customizer's preview an unsaved menu item is a WP_Post with a negative ID (wp-includes/customize/class-wp-customize-nav-menu-item-setting.php line 623), so the callback would be skipped for each one."
+    },
+    {
       "hook": "ngettext",
       "keep": 3,
       "reason": "documented as int $number, but _n() passes the count it was given, such as a float (wp-includes/l10n.php line 498; recorded by scripts/wordpress-hooks/type-recorder.php)."
@@ -106,6 +116,11 @@
       "hook": "notify_post_author",
       "keep": 0,
       "reason": "documented as bool $maybe_notify, but wp_new_comment_notify_postauthor() passes get_option( 'comments_notify' ), the string '1' (wp-includes/comment.php line 2488; recorded by scripts/wordpress-hooks/type-recorder.php)."
+    },
+    {
+      "hook": "post_password_required",
+      "keep": 1,
+      "reason": "documented as WP_Post $post, but post_password_required() passes null when there is no post (wp-includes/post-template.php line 887)."
     },
     {
       "hook": "pre_term_link",
@@ -151,6 +166,16 @@
       "hook": "switch_blog",
       "keep": 0,
       "reason": "documented as int $new_blog_id, but WP_Site::get_details() calls switch_to_blog( $this->blog_id ) with a numeric string (wp-includes/class-wp-site.php line 324), and wp-includes/ms-blogs.php line 541 passes it on. The adapter accepts the canonical decimal string of an Int, but scripts/wordpress-hooks/type-recorder.php does not drive multisite, so the argument stays out until a recording shows what core passes."
+    },
+    {
+      "hook": "the_password_form",
+      "keep": 1,
+      "reason": "documented as WP_Post $post, but get_the_password_form() passes null when there is no post (wp-includes/post-template.php line 1833)."
+    },
+    {
+      "hook": "walker_nav_menu_start_el",
+      "keep": 1,
+      "reason": "documented as WP_Post $menu_item, but in the Customizer's preview an unsaved menu item is a WP_Post with a negative ID (wp-includes/customize/class-wp-customize-nav-menu-item-setting.php line 623), so the callback would be skipped for each one."
     },
     {
       "hook": "wp_image_maybe_exif_rotate",

@@ -1937,7 +1937,7 @@ own names; the error message fills it in.
 | <a id="wphx7104"></a>`WPHX7104` | A hook is registered or fired by something other than a hook field, such as a string or a local variable. | Replace `{hook}` with {reference}. |
 | <a id="wphx7105"></a>`WPHX7105` | A hook field is not initialized with `Hook.declareAction` or `Hook.declareFilter` and a literal hook name. | Initialize `{field}` with a declaration that names the hook in quotes, such as `{example}`. |
 | <a id="wphx7106"></a>`WPHX7106` | `Hook.declareAction` or `Hook.declareFilter` initializes a field whose type does not give the hook's contract. | Give the field the hook's contract as its type, such as `{example}`. |
-| <a id="wphx7107"></a>`WPHX7107` | A declared hook name is empty, has a character other than a lowercase letter, a digit, `_`, `/`, `-` or `.`, or has a `/`, `-` or `.` that is not between two of the others. | Rename the hook to `{name}`. |
+| <a id="wphx7107"></a>`WPHX7107` | The name of a hook of the plugin is empty, has a character other than a lowercase letter, a digit, `_`, `/`, `-` or `.`, or has a `/`, `-` or `.` that is not between two of the others. | Rename the hook to `{name}`. |
 | <a id="wphx7108"></a>`WPHX7108` | A declared hook is one that `_doing_it_wrong()` fires, a WordPress filter whose value is never a `String`, `Int` or `Bool`, or a WordPress hook with a `/`, `-` or `.` in its name. | Remove this declaration of `{hook}`. |
 | <a id="wphx7109"></a>`WPHX7109` | A declared hook already has a contract in `Hooks`. | Use `{field}` in place of this declaration. |
 | <a id="wphx7110"></a>`WPHX7110` | Two fields declare one hook. | Use `{first}` instead of `{second}`. |
@@ -1959,6 +1959,7 @@ own names; the error message fills it in.
 | <a id="wphx7126"></a>`WPHX7126` | Code in the editor package fires a hook, but that code runs in the browser. | Fire the hook in server code, such as the handler of a route that the editor code calls. |
 | <a id="wphx7127"></a>`WPHX7127` | The contract of a hook that the plugin fires has a `HookPost`, which only a callback receives. | Change `{argument}` in the contract of `{hook}` to an `Int`, and pass the post's ID. |
 | <a id="wphx7128"></a>`WPHX7128` | A callback that returns `ServerMarkup` takes a `HookPost`. | Remove the parameter `{parameter}` from `{callback}`. |
+| <a id="wphx7129"></a>`WPHX7129` | A declared hook of another plugin has a name with a character that a declaration cannot have yet, such as a capital letter or `=`. | Remove this declaration of `{hook}`, because another name would never fire. |
 | <a id="wphx7201"></a>`WPHX7201` | A route call, such as `Rest.get`, is given one object in place of its path, permission and handler. | Pass the path, the permission and the handler as three arguments, such as `{example}`. |
 | <a id="wphx7202"></a>`WPHX7202` | A route declares no permission, which WordPress requires of every route. | Pass `Public` or `UserCan` as the second argument, such as `{example}`. |
 | <a id="wphx7203"></a>`WPHX7203` | A route declares no handler. | Pass the public static method that serves the route as the third argument, such as `{example}`. |
@@ -2339,11 +2340,34 @@ database again. So `CoreHooks.postUpdated`, whose contract is
 `(postId:Int, postAfter:HookPost, postBefore:HookPost)`, gives you the title
 before and after an update.
 
+On the classic edit screen, WordPress passes a post whose texts it has escaped
+for the form: `AT&T` is `AT&amp;T` there. That happens in `edit_form_top`,
+`submitpost_box`, `enter_title_here` and other hooks of that screen. The
+title, slug, content and excerpt of the `HookPost` are then read from the
+stored post, so they are raw as everywhere else.
+
 **`as` reads the meta when you call it.** A `WP_Post` holds no meta. While
 `save_post` and `transition_post_status` run, WordPress has often not stored
 the new meta yet: in a save of the block editor it never has. You then get the
 old values. For code that needs the meta or the terms of a save, use
 [`PostTypes.afterSave(Task)`](#post-type-references-and-saved-posts).
+
+**A filter of an address can use `as`.** It reads the post's `link` too, and
+WordPress runs filters such as `post_type_link` and `get_post_status` to make
+that address. For the post whose address is being made, `link` is then `""` in
+the callback, with `as` and with `Posts.find`. The filter's first argument has
+the address so far. In a callback on `get_post_status`, use only `as`: for an
+unpublished post, `Posts.find` asks whether the user may read it, WordPress
+asks for the status to answer, and that has no end.
+
+```haxe
+Hook.filter(CoreHooks.postTypeLink, Tasks.address)
+
+public static function address(url:String, post:HookPost):String {
+    final task = post.as(Task);
+    return task == null || task.meta.done ? url : url + "#open";
+}
+```
 
 **Any post can come, from anybody.** `save_post` runs for the posts of every
 plugin, for drafts, revisions and the trash. The texts can be a contributor's
@@ -2369,7 +2393,8 @@ comments, or objects of other plugins such as `WC_Product`.
 `hasType` against hand-made posts on PHP 7.4 and 8.4, and
 `scripts/wordpress-hooks/test-wordpress.py` checks in WordPress 7.0 a
 callback on `transition_post_status`, one on a hook of another plugin, an
-object that is no `WP_Post`, and that a `<script>` in a post's title and
+object that is no `WP_Post`, a post with escaped texts, a filter of
+`post_type_link` that reads its own post, and that a `<script>` in a post's title and
 content reaches an admin page of the plugin only as escaped text.
 
 ### WordPress core hooks: `CoreHooks`
@@ -2413,7 +2438,7 @@ the VS Code extension showed cost 1.9 MB.
 **What the contracts are worth.** Contracts are core's docblocks, narrowed
 where core was seen or read to pass another type. An `Int` argument also
 accepts the canonical decimal string of an int, as core passes database IDs
-(see [Hooks](#hooks)). A runtime recorder checked 635 of the 1,202 contracts
+(see [Hooks](#hooks)). A runtime recorder checked part of the 1,202 contracts
 that have typed arguments, on one single-site install; the rest are
 unverified. If core passes another type, your callback is skipped with a
 `_doing_it_wrong()` report; declare the hook yourself to replace the
@@ -2425,7 +2450,7 @@ contract.
   whose documented type is not exactly `string`, `int`, `bool` or `WP_Post`.
   Another object, an array, a union such as `string|false`, or a nullable type
   such as `WP_Post|null` stops it. A `WP_Post` is a
-  [`HookPost`](#posts-that-a-hook-passes-hookpost): 75 contracts have one.
+  [`HookPost`](#posts-that-a-hook-passes-hookpost): 70 contracts have one.
 - A contract lists only the arguments that every core caller passes:
   `edit_terms` documents three arguments, but one caller passes two.
 - An action whose first argument has no Haxe type gets a contract without
@@ -2454,12 +2479,12 @@ contract.
   `_doing_it_wrong()` report to the debug log, nothing else. Database IDs that arrive as
   numeric strings need no entry, because an `Int` accepts them. Five
   multisite entries still leave out such a value, because the recorder does
-  not run multisite. The list has 32 entries.
+  not run multisite. The list has 37 entries.
 
 | WordPress 7.0 hooks with a literal name | Count |
 | --- | ---: |
-| Contract with every documented argument | 960 |
-| Contract that stops early, with at least one argument | 382 |
+| Contract with every documented argument | 958 |
+| Contract that stops early, with at least one argument | 384 |
 | Action contract without arguments (the first argument has another type) | 147 |
 | Reviewed hook, through its alias of `Hooks` | 5 |
 | Filter without a contract: its value is an array, object or callable (cannot be declared) | 646 |
@@ -2719,7 +2744,7 @@ Limits:
   are wide: WordPress fires `load-*`, so another plugin's `load-reports.now`
   cannot be declared.
 - A hook name with a `=`, such as `acf/load_value/name=price`, or a capital
-  letter cannot be declared.
+  letter cannot be declared yet ([`WPHX7129`](#wphx7129)).
 - A plugin fires only hooks whose names start with its slug (see
   [Firing the plugin's own hooks](#firing-the-plugins-own-hooks)).
 

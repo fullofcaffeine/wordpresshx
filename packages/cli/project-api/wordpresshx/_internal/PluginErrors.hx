@@ -302,7 +302,7 @@ final class PluginErrors {
 		"Give the field the hook's contract as its type, such as `{example}`");
 
 	public static final InvalidHookName = entry1("WPHX7107",
-		"A declared hook name is empty, has a character other than a lowercase letter, a digit, `_`, `/`, `-` or `.`, or has a `/`, `-` or `.` that is not between two of the others",
+		"The name of a hook of the plugin is empty, has a character other than a lowercase letter, a digit, `_`, `/`, `-` or `.`, or has a `/`, `-` or `.` that is not between two of the others",
 		"Rename the hook to `{name}`");
 
 	public static final HookNotDeclarable = entry1("WPHX7108",
@@ -372,6 +372,10 @@ final class PluginErrors {
 
 	public static final HookPostInMarkup = entry2("WPHX7128", "A callback that returns `ServerMarkup` takes a `HookPost`",
 		"Remove the parameter `{parameter}` from `{callback}`");
+
+	public static final OtherHookName = entry1("WPHX7129",
+		"A declared hook of another plugin has a name with a character that a declaration cannot have yet, such as a capital letter or `=`",
+		"Remove this declaration of `{hook}`, because another name would never fire");
 
 	// WPHX72nn: REST routes.
 	public static final RouteArgumentsObject = entry1("WPHX7201",

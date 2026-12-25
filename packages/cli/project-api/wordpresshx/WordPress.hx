@@ -11183,7 +11183,15 @@ final class WordPress {
 			namePosition:Position):HookContract {
 		final label = isFilter ? "Hook.declareFilter" : "Hook.declareAction";
 		if (!PluginPlanRules.validHookName(name)) {
-			PluginErrors.InvalidHookName.fatal("Hook name `" + PluginError.quote(name) + "` " + hookNameRule(name), suggestedHookName(name), namePosition);
+			final problem = "Hook name `" + PluginError.quote(name) + "` " + hookNameRule(name);
+			final suggested = suggestedHookName(name);
+			// Only the plugin that fires a hook can rename it.
+			if (name.length > 0
+				&& !StringTools.startsWith(suggested, PluginPlanRules.optionPrefix(Context.definedValue("wordpress-hx-project-id") ?? ""))) {
+				PluginErrors.OtherHookName.fatal(problem + ", so a hook of another plugin with this name cannot be declared yet", PluginError.quote(name),
+					namePosition);
+			}
+			PluginErrors.InvalidHookName.fatal(problem, suggested, namePosition);
 		}
 		if (PluginPlanRules.UNDECLARABLE_HOOKS.indexOf(name) >= 0) {
 			final reason = "with which the generated PHP reports a mismatched call, so a callback on it would run inside its own report without end";
@@ -11261,7 +11269,8 @@ final class WordPress {
 					+ " is optional, but a contract lists only the arguments that every call passes";
 				PluginErrors.ContractArgumentOptional.fatal(problem, argument.name, position);
 			}
-			declaredValueType(argument.t, type -> "Argument `" + argument.name + "` of " + contract + " has type `" + type + "`", position);
+			declaredValueType(argument.t, type -> "Argument `" + argument.name + "` of " + contract + " has type `" + type + "`",
+				position, !isFilter || index > 0);
 		}
 		if (isFilter) {
 			if (signature.arguments.length == 0) {
@@ -11302,8 +11311,9 @@ final class WordPress {
 	/**
 		The adapter value type of a declared contract's argument or result:
 		`nativeType`, but ending the compile on a type it cannot pass.
+		`mayBePost` is whether the report offers a `HookPost` in its place.
 	**/
-	static function declaredValueType(type:Type, has:String->String, position:Position):PluginHookValue {
+	static function declaredValueType(type:Type, has:String->String, position:Position, mayBePost:Bool = false):PluginHookValue {
 		final value = exactly(type, candidate -> hookValueType(candidate) != null) ? hookValueType(type) : null;
 		if (value != null) {
 			return value;
@@ -11312,7 +11322,7 @@ final class WordPress {
 			return PluginErrors.MarkupParameter.fatal(has("ServerMarkup") + ", but any plugin can pass any string to a hook", position);
 		}
 		return PluginErrors.UnsupportedValueType.fatal(has(PluginError.typeText(type)) + ", which the generated PHP cannot pass", PluginError.typeText(type),
-			passedTypes([HOOK_POST]), position);
+			passedTypes(mayBePost ? ["`HookPost`"] : null), position);
 	}
 
 	/**
@@ -11646,7 +11656,7 @@ final class WordPress {
 	static function staticCallback(expression:Expr, contract:HookContract, label:String):PluginHookCallback {
 		final role = "`" + label + "` callback";
 		final method = staticMethod(expression, role);
-		final checked = checkParameters(method.arguments, contract, role, method.display, expression.pos);
+		final checked = checkParameters(method.arguments, contract, role, method.display, expression.pos, !isServerMarkup(method.result));
 		final returnType = checkResult(method.result, contract, role, method.display, expression.pos, inMarkupPackage(method.className));
 		final post = returnType == HookMarkup ? Lambda.find(checked.parameters, parameter -> parameter.type == HookWpPost) : null;
 		if (post != null) {
@@ -12849,8 +12859,8 @@ final class WordPress {
 		settings classes it reads (settingsParameters). `role` names the
 		callback in a report, such as "`Hook.filter` callback".
 	**/
-	static function checkParameters(arguments:Array<{name:String, opt:Bool, t:Type}>, contract:HookContract, role:String, display:String,
-			position:Position):{parameters:Array<PluginHookParameter>, settings:Array<PluginSettingsParameter>} {
+	static function checkParameters(arguments:Array<{name:String, opt:Bool, t:Type}>, contract:HookContract, role:String, display:String, position:Position,
+			mayBePost:Bool = false):{parameters:Array<PluginHookParameter>, settings:Array<PluginSettingsParameter>} {
 		final subject = role + " `" + display + "`";
 		final hookArguments = settingsSplit(arguments);
 		if (hookArguments > contract.arguments.length) {
@@ -12906,7 +12916,8 @@ final class WordPress {
 					+ "`, which PHP does not allow as a parameter name", argument.name,
 					StringTools.replace(argument.name, "_", "").toLowerCase(), position);
 			}
-			final type = nativeType(argument.t, type -> parameter + " has type `" + type + "`", display, position);
+			final type = nativeType(argument.t, type -> parameter + " has type `" + type + "`", display,
+				position, mayBePost && hookValueType(expected.t) == HookWpPost);
 			// PostTypes.saved and PostTypes.afterSave pass `update`, true for an update, and PostTypes.restSaved `creating`, true for a create.
 			final opposite = expected.name == "update" ? "creating" : expected.name == "creating" ? "update" : null;
 			final declaration = contract.declaration;
@@ -13074,9 +13085,11 @@ final class WordPress {
 		The closed Haxe value types the generated public PHP adapter can
 		declare natively. `has` gives the report its subject and the type it
 		found, such as "`Hook.filter` callback `Site.title` returns `Float`";
-		`owner` is the method or declaration whose types to write.
+		`owner` is the method or declaration whose types to write; `mayBePost`
+		is whether the report offers a `HookPost`, which only some arguments
+		of a hook can be.
 	**/
-	static function nativeType(type:Type, has:String->String, owner:String, position:Position):PluginHookValue {
+	static function nativeType(type:Type, has:String->String, owner:String, position:Position, mayBePost:Bool = false):PluginHookValue {
 		if (isServerMarkup(type)) {
 			PluginErrors.MarkupParameter.fail(has("ServerMarkup") + ", but any plugin can pass any string to a hook", position);
 		}
@@ -13087,14 +13100,14 @@ final class WordPress {
 			case TMono(reference):
 				final bound = reference.get();
 				bound == null ? PluginErrors.TypeNotKnown.fail(noWrittenType(has(PluginError.typeText(type))), owner,
-					position) : nativeType(bound, has, owner, position);
+					position) : nativeType(bound, has, owner, position, mayBePost);
 			case TLazy(resolve):
-				nativeType(resolve(), has, owner, position);
+				nativeType(resolve(), has, owner, position, mayBePost);
 			case TType(_, _):
 				switch Context.follow(type) {
 					// A record is reported by its name, such as `Post`, not by its fields.
-					case TAnonymous(_): unsupportedType(type, has, position);
-					case _: nativeType(Context.follow(type, true), has, owner, position);
+					case TAnonymous(_): unsupportedType(type, has, position, mayBePost);
+					case _: nativeType(Context.follow(type, true), has, owner, position, mayBePost);
 				}
 			case TInst(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "String"):
 				HookString;
@@ -13105,13 +13118,13 @@ final class WordPress {
 			case TAbstract(_, []) if (hookValueType(type) == HookWpPost):
 				HookWpPost;
 			case _:
-				unsupportedType(type, has, position);
+				unsupportedType(type, has, position, mayBePost);
 		};
 	}
 
-	static function unsupportedType<T>(type:Type, has:String->String, position:Position):T {
+	static function unsupportedType<T>(type:Type, has:String->String, position:Position, mayBePost:Bool):T {
 		return PluginErrors.UnsupportedValueType.fail(has(PluginError.typeText(type)) + ", which the generated PHP cannot pass", PluginError.typeText(type),
-			passedTypes([HOOK_POST]), position);
+			passedTypes(mayBePost ? ["`HookPost`"] : null), position);
 	}
 
 	/**
@@ -13127,9 +13140,6 @@ final class WordPress {
 		final returns = ~/ returns `[^`]*`$/;
 		return returns.match(described) ? returns.matchedLeft() + " has no written return type" : described;
 	}
-
-	/** `HookPost` as an error report names it, among the types of a hook's arguments. */
-	static inline final HOOK_POST = "`HookPost`";
 
 	/** The value types that nativeType admits, for a fix: "`String`, `Int` or `Bool`". */
 	static function passedTypes(?more:Array<String>):String {

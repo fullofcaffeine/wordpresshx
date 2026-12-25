@@ -763,6 +763,13 @@ can have a name such as `acf/save_post`.
   functions take, and reads the meta when it is called. During `save_post` and
   `transition_post_status` that is often the old meta, so the documentation
   points to `PostTypes.afterSave`.
+- **Raw texts.** WordPress marks a post whose texts it escaped for a form in
+  the post's `filter`. The texts are then read from the stored post.
+- **An address inside itself.** `as` and `Posts.find` read the post's address,
+  and WordPress runs filters to make it. While a post's address is being read,
+  a nested read of the same one gives `""`, as for a post without an address.
+  Null or an error would make every reader of `link` handle a case that only
+  such a filter meets.
 - **No permission decision.** The hook gave the plugin the post already. Who
   may read a post stays with `Posts.find` and `Posts.list`.
 - **Texts are untrusted.** They are `String`, which markup escapes.
@@ -772,10 +779,10 @@ can have a name such as `acf/save_post`.
   hook that the plugin fires cannot pass one, and the markup package cannot
   take one, because it gets plain values only.
 - **Contracts grow at their end.** The generator maps a documented `WP_Post`,
-  and nothing wider such as `WP_Post|null`, so 75 contracts got a post and the
+  and nothing wider such as `WP_Post|null`, so 70 contracts got a post and the
   arguments after it. A callback takes a prefix of its contract, so existing
-  callbacks compile. The override list narrows four more hooks, whose posts
-  have the ID 0 or are missing.
+  callbacks compile. The override list narrows nine more hooks, whose posts
+  have the ID 0, a negative one, or are missing.
 - **Names.** Words of lowercase letters, digits and `_`, joined by single `/`,
   `-` or `.`. The alphabet has no quote and no backslash, so a name is safe in
   a PHP string as it is. Names with one of the three signs that WordPress

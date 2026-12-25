@@ -73,6 +73,10 @@ typedef HookPostValues = {
 	they are the old ones. A column that holds something other than text is
 	`""`.
 
+	On the classic edit screen, in hooks such as `edit_form_top`, WordPress
+	passes a post whose texts it has escaped for the form. The title, slug,
+	content and excerpt are then the stored ones, so they are raw here too.
+
 	**It can be every kind of post.** A hook such as `save_post` passes the posts of
 	every plugin, and drafts, revisions and posts in the trash, whoever the
 	current user is. The texts may be a contributor's that nobody has
@@ -114,6 +118,10 @@ abstract HookPost(HookPostValues) from HookPostValues {
 		meta yet, for example in every save of the block editor, and `meta`
 		holds the old values. Code that needs the meta of a save belongs on
 		`PostTypes.afterSave(Task)`.
+
+		In a filter that WordPress runs while it makes the address of this
+		post, such as `CoreHooks.postTypeLink`, `link` can be `""`: the
+		address is not known yet. The filter's first argument has it.
 
 		It does not ask whether the current user may read the post: the hook
 		gave it to the plugin already.

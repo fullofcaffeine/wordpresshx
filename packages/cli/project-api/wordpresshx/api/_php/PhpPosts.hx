@@ -72,9 +72,30 @@ final class PhpPosts {
 		};
 	}
 
-	/* The post's URL, or `""` when WordPress gives none. */
+	/* The posts whose URL is being read, the innermost last. */
+	static final linking:Array<Int> = [];
+
+	/*
+		The post's URL, or `""` when WordPress gives none.
+
+		WordPress runs filters while it makes the URL, such as
+		`post_type_link` and `get_post_status`. A callback of one that reads
+		the same post would ask for the URL again, without end, so that read
+		gets `""`: the URL is not known yet. The read outside gets all of it.
+	 */
 	public static function link(id:Int):String {
-		return text(Native.get_permalink(id));
+		if (linking.contains(id)) {
+			return "";
+		}
+		linking.push(id);
+		try {
+			final url = text(Native.get_permalink(id));
+			linking.pop();
+			return url;
+		} catch (error:php.Throwable) {
+			linking.pop();
+			throw error;
+		}
 	}
 
 	/*

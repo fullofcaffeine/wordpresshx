@@ -28,7 +28,10 @@
    CoreHooks.transitionPostStatus takes the WP_Post as a HookPost, and one on
    the action form-plugin/entry.saved of another plugin, whose name has a
    slash, a dash and a dot, takes one too. The plugin's admin page shows the
-   title and content of the post, whose script must arrive as text.
+   title and content of the post, whose script must arrive as text. A callback on
+   CoreHooks.postTypeLink changes the public address of a task and reads that
+   task while WordPress makes the address, and a post whose texts WordPress
+   escaped for a form arrives with the stored title.
    The published plugin must carry no CoreHooks class. It is installed with
    WordPress's upload installer and activated, and core-hooks-wordpress.php
    runs WordPress's own wp_insert_post(), the_content(), wp_trim_excerpt(),
@@ -95,6 +98,7 @@ final class Site {
 \t\t\tHook.action(Pages.relationship, Pages.rememberTerm),
 \t\t\tHook.action(CoreHooks.addedTermRelationship, Pages.rememberAddedTerm),
 \t\t\tHook.action(CoreHooks.transitionPostStatus, Posted.onStatus),
+\t\t\tHook.filter(CoreHooks.postTypeLink, Posted.address),
 \t\t\tHook.action(Posted.formSaved, Posted.onForm)
 \t\t]
 \t});
@@ -199,7 +203,15 @@ final class Posted {
 \t}
 
 \tpublic static function onForm(form:String, post:HookPost):Void {
-\t\tchanged.fire(form + " for " + post.typeName + " " + post.id);
+\t\tfinal task = post.as(Task);
+\t\tchanged.fire(form + " for " + post.typeName + " " + post.id + ", " + post.title + (task == null ? "" : ", at " + task.link));
+\t}
+
+\t/** Reads the post whose address WordPress is making, in both ways, each of which asks for its address. */
+\tpublic static function address(url:String, post:HookPost):String {
+\t\tfinal task = post.as(Task);
+\t\tfinal stored = task == null ? null : Posts.findWithoutPermissionCheck(Task, task.id);
+\t\treturn stored == null ? url : url + "#" + stored.meta.due;
 \t}
 
 \tpublic static function last():Seen {
@@ -410,7 +422,7 @@ def record_types(site: object, contracts: dict[str, dict[str, object]], scratch:
     }
 
 
-def expected_probe(first: int, second: int, task: int) -> dict[str, object]:
+def expected_probe(first: int, second: int, task: int, escaped: int, plain: str) -> dict[str, object]:
     return {
         # add_filter/add_action with accepted_args equal to the hook arguments
         # each callback takes; Priority.Late is 100.
@@ -425,11 +437,18 @@ def expected_probe(first: int, second: int, task: int) -> dict[str, object]:
             "add_term_relationship": {"priority": 10, "acceptedArgs": 2},
             "added_term_relationship": {"priority": 10, "acceptedArgs": 3},
             "transition_post_status": {"priority": 10, "acceptedArgs": 3},
+            "post_type_link": {"priority": 10, "acceptedArgs": 2},
             "form-plugin/entry.saved": {"priority": 10, "acceptedArgs": 2},
         },
         "first": first,
         "second": second,
         "task": task,
+        "escaped": escaped,
+        # get_post( $id, OBJECT, 'edit' ) escapes the title for a form; the callback gets the stored one, in "changes".
+        "editTitle": "AT&amp;T &lt;b&gt;",
+        # The filter of the plugin adds the due date once, and the plain address is the one without the filter.
+        "plain": plain,
+        "address": f"{plain}#Friday",
         # the_content(): wpautop (priority 10, registered by core before the
         # plugin) wraps the text in <p>, then the callback appends the ID that
         # save_post last passed, the first post's, as wp_insert_post() fires it.
@@ -456,9 +475,12 @@ def expected_probe(first: int, second: int, task: int) -> dict[str, object]:
             f"new to draft: {TASK_TITLE}, due someday, stored {TASK_TITLE}",
             f"draft to publish: {TASK_TITLE}, due Friday, stored {TASK_TITLE}",
             f"draft to publish: Only passed, due Friday, stored {TASK_TITLE}",
+            f"new to publish: post {escaped} is publish",
+            f"edit for post {escaped}, AT&T <b>",
+            f"link for typed_core_task {task}, {TASK_TITLE}, at {plain}#Friday",
             # The trash is outside PostStatus, so the post is no PostOf<Task>.
             f"publish to trash: typed_core_task {task} is trash",
-            f"contact for post {first}",
+            f"contact for post {first}, Core hooks",
         ],
         # The browser gets no <script>: every text of the post is escaped, also the title of the PostOf<Task>.
         "page": '<div class="wrap"><h1>Last post</h1>'
@@ -529,8 +551,10 @@ def exercise_plugin(site: object, package: Path, files: dict[str, str]) -> dict[
     assert activation.get("error") is None and activation.get("outputBytes") == 0, activation
     _, probe = site.php("/opt/wordpresshx/core-hooks-wordpress.php", BRIDGE)
     first, second, task = (probe.get(name) for name in ("first", "second", "task"))
+    escaped, plain = probe.get("escaped"), probe.get("plain")
+    assert isinstance(escaped, int) and isinstance(plain, str) and plain.startswith("http") and "#" not in plain, probe
     assert isinstance(first, int) and isinstance(second, int) and isinstance(task, int) and first < second < task, probe
-    assert probe == expected_probe(first, second, task), json.dumps(probe, indent=2)
+    assert probe == expected_probe(first, second, task, escaped, plain), json.dumps(probe, indent=2)
     _, debug = site.php("/opt/wordpresshx/core-hooks-wordpress.php", BRIDGE, "debug")
     assert debug == EXPECTED_DEBUG, json.dumps(debug, indent=2)
     _, removed = site.php("/opt/wordpresshx/plugin-zip-wordpress.php", "remove", PLUGIN, user="www-data")

@@ -838,7 +838,7 @@ $out[] = '';
 $out[] = "\t/**";
 $out[] = "\t\tThe WordPress 7.0 hooks whose names have a character outside a-z, 0-9 and _.";
 $out[] = "\t\tThey have no contract here, and a plugin cannot declare them (`WPHX7108`,";
-$out[] = "\t\tor `WPHX7107` for a capital letter).";
+$out[] = "\t\tor `WPHX7129` for a capital letter).";
 $out[] = "\t**/";
 $out[] = "\t@:noCompletion static final separatedHooks:Array<String> = [";
 foreach ($outsideAlphabet as $name) {

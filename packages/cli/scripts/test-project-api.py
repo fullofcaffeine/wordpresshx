@@ -821,15 +821,32 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "DeclaredBadName": (
         6,
         '"Woo-Payment"',
-        "WPHX7107: Hook name `Woo-Payment` has `W`, which is not a lowercase letter, a digit, `_`, `/`, `-` or `.`. "
-        "Fix: Rename the hook to `woo-payment`.",
+        "WPHX7129: Hook name `Woo-Payment` has `W`, which is not a lowercase letter, a digit, `_`, `/`, `-` or `.`, so a hook of "
+        "another plugin with this name cannot be declared yet. Fix: Remove this declaration of `Woo-Payment`, because another "
+        "name would never fire.",
+    ),
+    # The filter of one field in Advanced Custom Fields.
+    "DeclaredFieldName": (
+        6,
+        '"acf/load_value/name=price"',
+        "WPHX7129: Hook name `acf/load_value/name=price` has `=`, which is not a lowercase letter, a digit, `_`, `/`, `-` or `.`, "
+        "so a hook of another plugin with this name cannot be declared yet. Fix: Remove this declaration of "
+        "`acf/load_value/name=price`, because another name would never fire.",
+    ),
+    # The plugin can rename its own hook.
+    "DeclaredOwnBadName": (
+        6,
+        '"Hook_Tracer_Shipped=now"',
+        "WPHX7107: Hook name `Hook_Tracer_Shipped=now` has `H`, which is not a lowercase letter, a digit, `_`, `/`, `-` or `.`. "
+        "Fix: Rename the hook to `hook_tracer_shipped_now`.",
     ),
     # A / joins two parts of a name: here nothing comes after it.
     "DeclaredOpenName": (
         6,
         '"acf/"',
-        "WPHX7107: Hook name `acf/` starts or ends with a `/`, `-` or `.`, or has two of them in a row. Fix: Rename the hook to "
-        "`acf_`.",
+        "WPHX7129: Hook name `acf/` starts or ends with a `/`, `-` or `.`, or has two of them in a row, so a hook of another "
+        "plugin with this name cannot be declared yet. Fix: Remove this declaration of `acf/`, because another name would never "
+        "fire.",
     ),
     # wp-admin/admin.php fires "load-{$pagenow}", and wp-includes/media-template.php 'pre-upload-ui' as it is.
     "DeclaredWordPressPattern": (
@@ -862,6 +879,25 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "sent",
         "WPHX7041: `Hook.action` callback `negative.HookPostAsRecord.sent` parameter `post` has type `Post`, which the generated "
         "PHP cannot pass. Fix: Change `Post` to `String`, `Int`, `Bool` or `HookPost`.",
+    ),
+    # HookPost is offered only where one can be: not in the markup package, for a filter's value or as a result.
+    "HookPostRecordInMarkup": (
+        8,
+        "NegativeViews.excerptOfRecord",
+        "WPHX7041: `Hook.filter` callback `fixture.markup.NegativeViews.excerptOfRecord` parameter `post` has type `Post`, which "
+        "the generated PHP cannot pass. Fix: Change `Post` to `String`, `Int` or `Bool`.",
+    ),
+    "DeclaredFilteredType": (
+        6,
+        'Hook.declareFilter("hook_tracer_price")',
+        "WPHX7041: Argument `amount` of the `hook_tracer_price` contract has type `Float`, which the generated PHP cannot pass. "
+        "Fix: Change `Float` to `String`, `Int` or `Bool`.",
+    ),
+    "CallbackResultType": (
+        8,
+        "longer",
+        "WPHX7041: `Hook.filter` callback `negative.CallbackResultType.longer` returns `Float`, which the generated PHP cannot "
+        "pass. Fix: Change `Float` to `String`, `Int` or `Bool`.",
     ),
     "HookPostForInt": (
         8,

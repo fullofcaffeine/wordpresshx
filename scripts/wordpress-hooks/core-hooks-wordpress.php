@@ -17,8 +17,9 @@ declare(strict_types=1);
 //       a script, publishes it and puts it in the trash. The plugin's callback
 //       takes the WP_Post of transition_post_status and says through its own
 //       action what it got, and its admin page shows the texts. Another plugin
-//       fires form-plugin/entry.saved with a WP_Post, and with an object that
-//       is none, which is the only report.
+//       fires form-plugin/entry.saved with a WP_Post, with one whose texts are
+//       escaped for a form, and with an object that is none, which is the
+//       only report. The plugin's filter changes the address of its post.
 //   core-hooks-wordpress.php <bridge-class> debug
 //       With WP_DEBUG on, _doing_it_wrong() translates its message (gettext)
 //       and calls wp_trigger_error() (wp_trigger_error_run), both hooks with
@@ -139,6 +140,15 @@ $page = (string) ob_get_clean();
 $passed = clone get_post($task);
 $passed->post_title = 'Only passed';
 do_action('transition_post_status', 'publish', 'draft', $passed);
+$escaped = wp_insert_post(wp_slash(array('post_title' => 'AT&T <b>', 'post_content' => 'Text', 'post_status' => 'publish')));
+// The form of post.php, wp-admin/post.php line 199.
+$edit = get_post($escaped, OBJECT, 'edit');
+do_action('form-plugin/entry.saved', 'edit', $edit);
+do_action('form-plugin/entry.saved', 'link', get_post($task));
+$address = get_permalink($task);
+$link_registration = $registration_of('post_type_link', 'address');
+remove_filter('post_type_link', array($bridge, 'address'));
+$plain = get_permalink($task);
 wp_trash_post($task);
 do_action('form-plugin/entry.saved', 'contact', get_post($first));
 do_action('form-plugin/entry.saved', 'contact', (object) array('ID' => $first, 'post_type' => 'post'));
@@ -156,11 +166,16 @@ echo wp_json_encode(
             'add_term_relationship' => $registration_of('add_term_relationship', 'rememberTerm'),
             'added_term_relationship' => $registration_of('added_term_relationship', 'rememberAddedTerm'),
             'transition_post_status' => $registration_of('transition_post_status', 'onStatus'),
+            'post_type_link' => $link_registration,
             'form-plugin/entry.saved' => $registration_of('form-plugin/entry.saved', 'onForm'),
         ),
         'first' => $first,
         'second' => $second,
         'task' => $task,
+        'escaped' => $escaped,
+        'editTitle' => $edit->post_title,
+        'address' => $address,
+        'plain' => $plain,
         'content' => $content,
         'excerpt' => $excerpt,
         'title' => $first_title,
