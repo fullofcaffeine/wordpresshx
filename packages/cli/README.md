@@ -100,14 +100,27 @@ checkout, so a later build needs no new link. Build before you link: npm skips
 a bin whose file does not exist yet. Without a writable global npm directory,
 run `node <checkout>/packages/cli/build/wphx.js` in place of `wphx`.
 
-How a project finds the CLI: `wphx new plugin <name>` writes a `package.json`
-that names `@wordpress-hx/cli` `0.0.0` as a dev dependency, and the project
-lock pins that file and `package-lock.json` by SHA-256. That version is not on
-any registry, so do not run `npm install` in a project yet; it fails, and it
-could fetch someone else's package if the name were ever registered by
-another owner. Run the linked `wphx` directly instead. A `file:` dependency is
-not an option: the project contract requires an exact version (`WPHX1013`), and
-editing `package.json` would break the project lock.
+A project uses the linked `wphx` on your `PATH`. The `package.json` that
+`wphx new` writes does not name `@wordpress-hx/cli`, because that package is
+not on any registry yet. If you name it yourself, give an exact version, not a
+range or a `file:` path (`WPHX1013`).
+
+### npm packages in a project
+
+`npm install` works in a project, for example for a linter. npm and you may
+change `package.json` and `package-lock.json`, but wphx requires
+`"packageManager": "npm@10.9.2"`, `"lockfileVersion": 3`, and in `scripts` the
+four entries that `wphx new` writes and no others. Both files are inputs of the
+build. The packages do not go into the plugin, and a block cannot use one yet
+(`WPHX7622`).
+
+A project that `wphx new` or `wphx init` wrote before 2026-12-25 names
+`@wordpress-hx/cli` `0.0.0` as a dev dependency. wphx still builds it, but
+`npm install` fails there with `E404`, and would fetch someone else's package
+if another owner ever registered the name. Delete that line from
+`package.json`; the next `npm install` also removes it from
+`package-lock.json`. Leave `.wphx/project.lock.json` as it is: wphx no longer
+compares the SHA-256 of the two files that such a lock holds.
 
 `scripts/examples/test-first-vertical.sh` builds the CLI with this command
 before it builds and checks Recipe Cards, in the `haxe (examples)` CI job, and
@@ -444,6 +457,11 @@ git add .gitignore .wphx/generated-output-vcs.json \
 git commit -m "Review generated deployment output"
 ./node_modules/.bin/wphx generated-output check --json
 ```
+
+The last command, and the workflow that `enable` writes, run the `wphx` in the
+project's `node_modules`. They need `@wordpress-hx/cli` as a dev dependency, so
+they work only after that package is published; until then, run
+`wphx generated-output check --json` with the linked `wphx`.
 
 `enable` requires a clean commit containing the Haxe source, bootstrap, assets,
 and exact locks. It performs one ordinary build, writes a self-digested static

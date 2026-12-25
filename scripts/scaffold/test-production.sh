@@ -13,7 +13,8 @@ set -euo pipefail
 #   agents    the AGENTS.md of a new plugin and a new theme: its code examples
 #             built as projects, its commands, its word limit
 #   editor    the editor entry test, the editor half of WordPress.plugin
-#   core      site and plugin production checks, generated-output integration
+#   core      site and plugin production checks, npm packages in a project,
+#             generated-output integration
 #   rest, blocks, nested, supports, panel, settings, admin, markup, content,
 #   queries
 #             the plugin WordPress lanes ("plugins" names all ten); nested
@@ -268,6 +269,8 @@ fi
 if selected_lane core; then
   start_lane core
   python3 "${repository_root}/scripts/scaffold/test-production.py" "${test_root}/runtime-a"
+  # npm install in a new project and in one from before wordpresshx-khj.1.193.
+  python3 "${repository_root}/scripts/scaffold/test-npm-install.py" "${test_root}/runtime-a"
   python3 "${repository_root}/scripts/scaffold/test-plugin-production.py" "${test_root}/runtime-a"
   python3 "${repository_root}/scripts/generated-output-vcs/test-production-integration.py" "${test_root}/runtime-a"
   finish_lane

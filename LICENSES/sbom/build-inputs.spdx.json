@@ -3,7 +3,7 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "WordPressHx lock-derived build inputs",
-  "documentNamespace": "https://wordpress-hx.dev/spdx/build-inputs/4899396e4345620982103e9e3d270c90ab14cc9c72115a55ebb892572d0fb75a",
+  "documentNamespace": "https://wordpress-hx.dev/spdx/build-inputs/c8d6acf84535a0ace6712f4c7d9c8e3a234d07c1318abfd405e073c895be7f99",
   "creationInfo": {
     "created": "1970-01-01T00:00:00Z",
     "creators": [
@@ -12377,78 +12377,6 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:generic/@webpack-cli%2Fserve@2.0.5?ecosystem=npm"
-        }
-      ]
-    },
-    {
-      "SPDXID": "SPDXRef-Package-d730fbdb6f6465a6bcc2",
-      "name": "@wordpress-hx/cli",
-      "versionInfo": "0.0.0",
-      "downloadLocation": "NOASSERTION",
-      "filesAnalyzed": false,
-      "licenseConcluded": "NOASSERTION",
-      "licenseDeclared": "NOASSERTION",
-      "copyrightText": "NOASSERTION",
-      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: npm:@wordpress-hx/cli@0.0.0#1919fef3d63f8309",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:generic/@wordpress-hx%2Fcli@0.0.0?ecosystem=npm"
-        }
-      ]
-    },
-    {
-      "SPDXID": "SPDXRef-Package-276b4badf09138934860",
-      "name": "@wordpress-hx/cli",
-      "versionInfo": "0.0.0",
-      "downloadLocation": "NOASSERTION",
-      "filesAnalyzed": false,
-      "licenseConcluded": "NOASSERTION",
-      "licenseDeclared": "NOASSERTION",
-      "copyrightText": "NOASSERTION",
-      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: npm:@wordpress-hx/cli@0.0.0#f87dd0a72c96a3b1",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:generic/@wordpress-hx%2Fcli@0.0.0?ecosystem=npm"
-        }
-      ]
-    },
-    {
-      "SPDXID": "SPDXRef-Package-68ebc5338b2241279376",
-      "name": "@wordpress-hx/cli",
-      "versionInfo": "0.0.0",
-      "downloadLocation": "NOASSERTION",
-      "filesAnalyzed": false,
-      "licenseConcluded": "NOASSERTION",
-      "licenseDeclared": "NOASSERTION",
-      "copyrightText": "NOASSERTION",
-      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: npm:@wordpress-hx/cli@0.0.0#c205d3efbf31b5ff",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:generic/@wordpress-hx%2Fcli@0.0.0?ecosystem=npm"
-        }
-      ]
-    },
-    {
-      "SPDXID": "SPDXRef-Package-f1666cd5e1a4e1988d97",
-      "name": "@wordpress-hx/cli",
-      "versionInfo": "0.0.0",
-      "downloadLocation": "NOASSERTION",
-      "filesAnalyzed": false,
-      "licenseConcluded": "NOASSERTION",
-      "licenseDeclared": "NOASSERTION",
-      "copyrightText": "NOASSERTION",
-      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: npm:@wordpress-hx/cli@0.0.0#dfded0a51feb4713",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:generic/@wordpress-hx%2Fcli@0.0.0?ecosystem=npm"
         }
       ]
     },
@@ -41160,26 +41088,6 @@
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
       "relatedSpdxElement": "SPDXRef-Package-c0d3088ab05951d6c9ed"
-    },
-    {
-      "spdxElementId": "SPDXRef-DOCUMENT",
-      "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-d730fbdb6f6465a6bcc2"
-    },
-    {
-      "spdxElementId": "SPDXRef-DOCUMENT",
-      "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-276b4badf09138934860"
-    },
-    {
-      "spdxElementId": "SPDXRef-DOCUMENT",
-      "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-68ebc5338b2241279376"
-    },
-    {
-      "spdxElementId": "SPDXRef-DOCUMENT",
-      "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-f1666cd5e1a4e1988d97"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",

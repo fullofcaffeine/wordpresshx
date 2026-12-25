@@ -36,7 +36,7 @@
     {
       "path": "examples/editor-sidebar/package-lock.json",
       "parser": "npm-package-lock",
-      "componentObservationCount": 1
+      "componentObservationCount": 0
     },
     {
       "path": "examples/first-vertical/.wphx/project.lock.json",
@@ -46,7 +46,7 @@
     {
       "path": "examples/first-vertical/package-lock.json",
       "parser": "npm-package-lock",
-      "componentObservationCount": 1
+      "componentObservationCount": 0
     },
     {
       "path": "examples/todo-data-store-lab/.wphx/project.lock.json",
@@ -56,7 +56,7 @@
     {
       "path": "examples/todo-data-store-lab/package-lock.json",
       "parser": "npm-package-lock",
-      "componentObservationCount": 1
+      "componentObservationCount": 0
     },
     {
       "path": "fixtures/project-cli/project/.wphx/project.lock.json",
@@ -66,7 +66,7 @@
     {
       "path": "fixtures/project-cli/project/npm-lock.json",
       "parser": "npm-package-lock",
-      "componentObservationCount": 1
+      "componentObservationCount": 0
     },
     {
       "path": "manifests/toolchain.lock.json",
@@ -20237,98 +20237,6 @@
           "declaredLicenses": [
             "MIT"
           ]
-        }
-      ]
-    },
-    {
-      "id": "npm:@wordpress-hx/cli@0.0.0#1919fef3d63f8309",
-      "ecosystem": "npm",
-      "name": "@wordpress-hx/cli",
-      "version": "0.0.0",
-      "resolution": "lock-local:examples/editor-sidebar/package-lock.json#node_modules/@wordpress-hx/cli",
-      "declaredLicenses": [
-        "NOASSERTION"
-      ],
-      "licenseEvidenceStatus": "fixture-only-no-publication-conclusion",
-      "distributionClass": "fixture-build-input",
-      "publicationDecision": "not-a-final-artifact-conclusion",
-      "reviewBindings": [],
-      "exactLicenseEvidenceIds": [],
-      "observedIn": [
-        {
-          "source": "examples/editor-sidebar/package-lock.json",
-          "locator": "/packages/node_modules/@wordpress-hx/cli",
-          "scope": "development",
-          "declaredLicenses": []
-        }
-      ]
-    },
-    {
-      "id": "npm:@wordpress-hx/cli@0.0.0#f87dd0a72c96a3b1",
-      "ecosystem": "npm",
-      "name": "@wordpress-hx/cli",
-      "version": "0.0.0",
-      "resolution": "lock-local:examples/first-vertical/package-lock.json#node_modules/@wordpress-hx/cli",
-      "declaredLicenses": [
-        "NOASSERTION"
-      ],
-      "licenseEvidenceStatus": "fixture-only-no-publication-conclusion",
-      "distributionClass": "fixture-build-input",
-      "publicationDecision": "not-a-final-artifact-conclusion",
-      "reviewBindings": [],
-      "exactLicenseEvidenceIds": [],
-      "observedIn": [
-        {
-          "source": "examples/first-vertical/package-lock.json",
-          "locator": "/packages/node_modules/@wordpress-hx/cli",
-          "scope": "development",
-          "declaredLicenses": []
-        }
-      ]
-    },
-    {
-      "id": "npm:@wordpress-hx/cli@0.0.0#c205d3efbf31b5ff",
-      "ecosystem": "npm",
-      "name": "@wordpress-hx/cli",
-      "version": "0.0.0",
-      "resolution": "lock-local:examples/todo-data-store-lab/package-lock.json#node_modules/@wordpress-hx/cli",
-      "declaredLicenses": [
-        "NOASSERTION"
-      ],
-      "licenseEvidenceStatus": "fixture-only-no-publication-conclusion",
-      "distributionClass": "fixture-build-input",
-      "publicationDecision": "not-a-final-artifact-conclusion",
-      "reviewBindings": [],
-      "exactLicenseEvidenceIds": [],
-      "observedIn": [
-        {
-          "source": "examples/todo-data-store-lab/package-lock.json",
-          "locator": "/packages/node_modules/@wordpress-hx/cli",
-          "scope": "development",
-          "declaredLicenses": []
-        }
-      ]
-    },
-    {
-      "id": "npm:@wordpress-hx/cli@0.0.0#dfded0a51feb4713",
-      "ecosystem": "npm",
-      "name": "@wordpress-hx/cli",
-      "version": "0.0.0",
-      "resolution": "lock-local:fixtures/project-cli/project/npm-lock.json#node_modules/@wordpress-hx/cli",
-      "declaredLicenses": [
-        "NOASSERTION"
-      ],
-      "licenseEvidenceStatus": "fixture-only-no-publication-conclusion",
-      "distributionClass": "fixture-build-input",
-      "publicationDecision": "not-a-final-artifact-conclusion",
-      "reviewBindings": [],
-      "exactLicenseEvidenceIds": [],
-      "observedIn": [
-        {
-          "source": "fixtures/project-cli/project/npm-lock.json",
-          "locator": "/packages/node_modules/@wordpress-hx/cli",
-          "scope": "development",
-          "declaredLicenses": []
         }
       ]
     },
@@ -65799,8 +65707,8 @@
   "unresolvedLicenseEvidence": [],
   "summary": {
     "sourceCount": 27,
-    "componentObservationCount": 3758,
-    "uniqueComponentCount": 2095,
+    "componentObservationCount": 3754,
+    "uniqueComponentCount": 2091,
     "unresolvedLicenseEvidenceCount": 0
   }
 }

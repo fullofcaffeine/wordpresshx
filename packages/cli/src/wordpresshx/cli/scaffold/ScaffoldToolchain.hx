@@ -3,7 +3,6 @@ package wordpresshx.cli.scaffold;
 import haxe.Exception;
 import haxe.Resource;
 import wordpresshx.cli.CliFailure;
-import wordpresshx.cli.Content;
 import wordpresshx.cli.closedjson.CanonicalJson;
 import wordpresshx.cli.closedjson.JsonParser;
 import wordpresshx.cli.closedjson.JsonReader;
@@ -21,17 +20,16 @@ private typedef ScaffoldComponentDefinition = {
 class ScaffoldToolchain {
 	static inline final GENES_LOCK_RESOURCE = "wordpresshx-genes-lock";
 
-	public static function lock(projectId:String, profile:String, config:JsonValue, manifestPath:String, manifestContent:String, lockfilePath:String,
-			lockfileContent:String):String {
-		final fields = lockFields(projectId, profile, config, manifestPath, manifestContent, lockfilePath, lockfileContent);
+	public static function lock(projectId:String, profile:String, config:JsonValue, manifestPath:String, lockfilePath:String):String {
+		final fields = lockFields(projectId, profile, config, manifestPath, lockfilePath);
 		final material = ScaffoldJson.object(fields);
 		final digest = CanonicalJson.digest(material);
 		fields.insert(3, ScaffoldJson.field("lockDigest", ScaffoldJson.text(digest)));
 		return ScaffoldJson.document(ScaffoldJson.object(fields), false);
 	}
 
-	static function lockFields(projectId:String, profile:String, config:JsonValue, manifestPath:String, manifestContent:String, lockfilePath:String,
-			lockfileContent:String):Array<wordpresshx.cli.closedjson.JsonValue.JsonField> {
+	static function lockFields(projectId:String, profile:String, config:JsonValue, manifestPath:String,
+			lockfilePath:String):Array<wordpresshx.cli.closedjson.JsonValue.JsonField> {
 		return [
 			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.project-lock.v1")),
 			ScaffoldJson.field("canonicalization", ScaffoldJson.text("wordpress-hx.canonical-json.v1")),
@@ -55,18 +53,15 @@ class ScaffoldToolchain {
 			ScaffoldJson.field("packageGraph", ScaffoldJson.object([
 				ScaffoldJson.field("manager", ScaffoldJson.text("npm")),
 				ScaffoldJson.field("version", ScaffoldJson.text("10.9.2")),
-				ScaffoldJson.field("manifest", packageFile(manifestPath, manifestContent)),
-				ScaffoldJson.field("lockfile", packageFile(lockfilePath, lockfileContent)),
+				ScaffoldJson.field("manifest", packageFile(manifestPath)),
+				ScaffoldJson.field("lockfile", packageFile(lockfilePath)),
 				ScaffoldJson.field("lifecycleScriptsAllowed", ScaffoldJson.boolean(false))
 			]))
 		];
 	}
 
-	static function packageFile(path:String, content:String):JsonValue {
-		return ScaffoldJson.object([
-			ScaffoldJson.field("path", ScaffoldJson.text(path)),
-			ScaffoldJson.field("sha256", ScaffoldJson.text(Content.digest(content)))
-		]);
+	static function packageFile(path:String):JsonValue {
+		return ScaffoldJson.object([ScaffoldJson.field("path", ScaffoldJson.text(path))]);
 	}
 
 	static function component(definition:ScaffoldComponentDefinition):JsonValue {

@@ -134,7 +134,7 @@ canonical, self-digested generated data and binds:
   and admitted browser build tools;
 - provider-specific immutable identities and a digest of every component lock
   entry; and
-- exact `package.json` and `package-lock.json` bytes plus lifecycle-script
+- the paths of `package.json` and `package-lock.json` plus lifecycle-script
   policy.
 
 A release project uses public package or source identities. The checked fixture
@@ -158,6 +158,18 @@ Amended 2026-12-09 (`wordpresshx-sdk-plan.6.2`): the adapter runs with npm
 records 10.9.2, the version that writes the lockfile, and the consumer
 `packageManager` stays `npm@10.9.2`. `doctor` reports a Node or npm outside the
 supported range as a warning, not a failure.
+
+Amended 2026-12-25 (`wordpresshx-khj.1.193`): the lock no longer binds the
+bytes of `package.json` and `package-lock.json`. With their SHA-256 in the
+lock, every `npm install` made wphx refuse the project, and no command could
+write a new lock. npm's own lock holds the integrity of each package, version
+control shows the edits, and both files stay effective inputs, so a change to
+them still changes the build fingerprint. A lock that holds the two digests
+still loads, and they are not compared. A generated `package.json` does not
+name `@wordpress-hx/cli` until that package is published; a project that names
+it must use an exact version. `wphx lock`, `wphx upgrade` and
+`wphx profile use`, which this ADR describes, do not exist yet, so the errors
+about a damaged lock say to restore it from version control.
 
 `build`, `check`, and `dev` consume an already installed exact graph and perform
 no implicit network resolution. Networked resolution belongs to explicit
