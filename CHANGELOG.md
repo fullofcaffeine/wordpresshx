@@ -294,6 +294,9 @@ All notable project changes will be recorded here once versioning policy is acce
   `@wordpress-hx/cli` line from its `package.json`. A block cannot use an npm package yet.
 - The errors about a damaged project lock, a missing project file and `--profile` no longer name a lock command
   that wphx does not have.
+- `wphx check`, `build` and `dev` no longer refuse a plugin because the PHP made from its own Haxe code and the
+  libraries it uses is larger than 160 KiB. The limit was meant for the first prototype, and an ordinary plugin
+  with some typed reads and writes reached it. The limit of 400 KiB for all PHP of a plugin did not change.
 
 ### Release status
 

@@ -9669,9 +9669,7 @@ in the same way, on a copy without its check.
 Limits: `NotAllowed` does not say which right is missing; no password, sticky post,
 comment status, menu order or page template; no read of a post's excerpt, author,
 parent or featured image, nor of the trash, nor of when a post was last
-changed (`wordpresshx-gpzp`); `wphx build` stops a plugin whose
-compiled Haxe has more than 160 KiB, and one that writes every field uses 69% of it
-(`wordpresshx-k64a`); no writing of terms themselves, so a tag
+changed (`wordpresshx-gpzp`); no writing of terms themselves, so a tag
 that does not exist is refused and not created, of users or of
 options; `terms` only by slug; no write that puts a meta
 field back to having no stored value; the last write wins when two requests
@@ -10644,6 +10642,9 @@ folder name. It holds exactly the files of the published plugin folder:
 - `blocks/<name>/block.json` for each block, and `editor/editor.js` with
   `editor/editor.asset.php`, the one editor script of all the plugin's blocks,
   when the plugin declares blocks.
+
+All PHP files of a plugin together can have at most 400 KiB; `wphx check` and
+`wphx build` refuse a larger plugin. There is no limit for the private runtime alone.
 
 Everything that the plugin does not need at run time stays out:
 
