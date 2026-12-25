@@ -221,7 +221,7 @@ class PluginContentAdapter {
 
 	/** The arguments of one `register_taxonomy`, in the order of its documentation. */
 	static function taxonomyArguments(plan:PluginPlan, taxonomy:PluginTaxonomy):PhpExpr {
-		final hidden = Lambda.foreach(taxonomy.postTypes, name -> Lambda.exists(plan.postTypes, type -> type.name == name && type.hiddenFromVisitors));
+		final hidden = PluginPlanRules.hiddenTaxonomy(taxonomy.postTypes, plan.postTypes);
 		final entries = [
 			entry("labels", PhpLongArray([
 				for (label in PluginPlanRules.taxonomyLabels(taxonomy.singular, taxonomy.plural, taxonomy.hierarchical))

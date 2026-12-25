@@ -108,8 +108,7 @@
     "privateProjectionIds": "sha256-derived-from-owned-relative-path",
     "completeStageValidationBeforeLiveWrite": true,
     "sameIdentityReplay": "byte-identical-no-op",
-    "differentPluginPrefixes": "distinct",
-    "packageTotalPhpCeilingBytes": 409600
+    "differentPluginPrefixes": "distinct"
   },
   "verification": {
     "command": "bash scripts/scaffold/test-production.sh",

@@ -44,6 +44,7 @@ bash packages/gutenberg/scripts/test-install-build-tooling.sh
 # library files of packages/cli and packages/gutenberg are generated from that
 # entry; this fails when one of them was not regenerated.
 python3 scripts/lib/genes_pin.py self-test
+python3 scripts/lib/parallel_checks.py --self-test
 python3 scripts/lib/genes_pin.py check
 
 # The density benchmark (benchmarks/README.md): the tokenizer rules, and a

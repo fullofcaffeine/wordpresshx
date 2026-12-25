@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import concurrent.futures
 import contextlib
 import hashlib
 import http.cookiejar
@@ -30,6 +29,9 @@ from typing import Callable, NamedTuple, Sequence, TypeVar
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/lib"))
+from parallel_checks import run_checks  # noqa: E402
+
 PHP_IMAGES = (
     "docker.io/library/php@sha256:620a6b9f4d4feef2210026172570465e9d0c1de79766418d3affd09190a7fda5",
     "docker.io/library/php@sha256:6d4c0213d8e0ef5bfdbd1fb355ae33a36c203b0ea91c9996c15db11def0f1367",
@@ -135,8 +137,7 @@ def on_project_copies(project: Path, cases: Sequence[Case], check: Callable[[Pat
     A check that edits the sources and builds needs a project of its own, so
     each processor gets a copy of the built project and takes the next case
     when it is done with one. `check` must write every file that the case
-    before it may have changed. The first failed check, in the order of the
-    cases, is raised.
+    before it may have changed. Every failed check is reported.
     """
     workers = min(len(cases), os.cpu_count() or 1)
     copies: queue.SimpleQueue[Path] = queue.SimpleQueue()
@@ -151,8 +152,7 @@ def on_project_copies(project: Path, cases: Sequence[Case], check: Callable[[Pat
     with tempfile.TemporaryDirectory(prefix="wordpresshx-project-copies-") as raw:
         for number in range(workers):
             copies.put(Path(shutil.copytree(project, Path(raw) / str(number) / project.name, symlinks=True)))
-        with concurrent.futures.ThreadPoolExecutor(workers) as pool:
-            return list(pool.map(run, cases))
+        return run_checks([lambda case=case: run(case) for case in cases])
 
 
 def assert_public_plugin_permissions(plugin: Path) -> None:
@@ -1415,12 +1415,12 @@ def build_doc_comments(runtime: Runtime, parent: Path) -> None:
 
 
 def build_large_plugin(runtime: Runtime, parent: Path) -> None:
-    """An author's plugin builds when its private PHP is larger than the 160 KiB that our own test plugins stay below."""
+    """An author's plugin builds when its PHP is larger than the 160 KiB (private) and 400 KiB (all files) that our own test plugins stay below."""
     runtime.scaffold(["new", "plugin", "typed-large", "--project", str(parent)])
     project = parent / "typed-large"
     site = project / "src/typed/large/Site.hx"
     source = site.read_text()
-    text = "0123456789abcdef" * 10_240
+    text = "0123456789abcdef" * 25_600
     hooked = source.replace(
         "WordPress.plugin();",
         "WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, label)]});\n\n"
@@ -1434,7 +1434,7 @@ def build_large_plugin(runtime: Runtime, parent: Path) -> None:
     private = project / "build/wordpress/typed-large/private/wordpresshx"
     (site_php,) = private.glob("runtime/wphx_internal/*/typed/large/Site.php")
     assert text in site_php.read_text()
-    assert sum(path.stat().st_size for path in private.rglob("*.php")) > 163_840
+    assert sum(path.stat().st_size for path in private.rglob("*.php")) > 409_600
 
 
 # A markup filter for the plugin echo-press, whose slug starts with a PHP keyword.

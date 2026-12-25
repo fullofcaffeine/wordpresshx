@@ -468,22 +468,20 @@ class PluginEmitter {
 			invalid("block asset file inventory differs from the editor's blocks");
 		}
 		final paths = new Map<String, Bool>();
-		var packagePhpBytes = 0;
 		for (file in files) {
 			if (paths.exists(file.relativePath)) {
 				invalid("generated plugin file path is duplicated: " + file.relativePath);
 			}
 			paths.set(file.relativePath, true);
-			if (file.lane == BlockAsset) {
-				// The editor build validated the official bundle and asset file; only their paths are checked here.
-				packagePhpBytes += StringTools.endsWith(file.relativePath, ".php") ? file.bytes.length : 0;
-			} else if (StringTools.endsWith(file.relativePath, ".php")) {
-				packagePhpBytes += file.bytes.length;
-				if (!StringTools.startsWith(file.bytes.toString("utf8"), "<?php\n")) {
-					invalid("generated plugin file is not ordinary PHP: " + file.relativePath);
+			// The editor build validated the official bundle and asset file; only their paths are checked here.
+			if (file.lane != BlockAsset) {
+				if (StringTools.endsWith(file.relativePath, ".php")) {
+					if (!StringTools.startsWith(file.bytes.toString("utf8"), "<?php\n")) {
+						invalid("generated plugin file is not ordinary PHP: " + file.relativePath);
+					}
+				} else if (file.lane != PrivateManifest || !StringTools.startsWith(file.bytes.toString("utf8"), "{")) {
+					invalid("generated plugin non-PHP file is outside the private manifest contract: " + file.relativePath);
 				}
-			} else if (file.lane != PrivateManifest || !StringTools.startsWith(file.bytes.toString("utf8"), "{")) {
-				invalid("generated plugin non-PHP file is outside the private manifest contract: " + file.relativePath);
 			}
 			if (file.lane == PublicNative) {
 				for (marker in FORBIDDEN_OUTPUT) {
@@ -498,9 +496,6 @@ class PluginEmitter {
 					invalid("generated plugin retained a forbidden private package path: " + forbidden);
 				}
 			}
-		}
-		if (packagePhpBytes > 409600) {
-			invalid("generated server-only plugin exceeds the 400 KiB PHP/runtime ceiling");
 		}
 		if (runtime == null && files.length != expected.length + actualBlockFiles.length + actualMarkupFiles.length) {
 			invalid("plugin without private behavior must contain only its public PHP and block files");

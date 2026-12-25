@@ -176,6 +176,9 @@ from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parents[1]
 REPOSITORY = PACKAGE.parents[1]
+sys.path.insert(0, str(REPOSITORY / "scripts/lib"))
+from parallel_checks import run_checks  # noqa: E402
+
 API = PACKAGE / "project-api"
 # The class paths of the compile-time API: its own modules, and the reader of closed sets, which wphx packages from packages/build.
 API_PATHS = ("-cp", str(API), "-cp", str(PACKAGE.parent / "build/src"))
@@ -3834,7 +3837,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     # post meta. The post type name is the option prefix and the class name in snake case
     # unless `name` gives one; WordPress refuses names over 20 characters (register_post_type)
     # and uses its own post types, taxonomies and query variables (class-wp.php). The URL
-    # slug is the class name in kebab case. Errors in a class are reported in its file.
+    # slug is the class name in kebab case unless `urlSlug` gives one; a type hidden from visitors
+    # has none. Errors in a class are reported in its file.
     "ContentClassName": (
         4,
         "class FAQItem {}",
@@ -3874,13 +3878,49 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         8,
         "Embed",
         "WPHX7957: Post type class `negative.content.Embed` gives the URL slug `embed`, a query variable of WordPress itself. Fix: "
-        "Rename `negative.content.Embed`, such as to `EmbedItem`.",
+        'Give `negative.content.Embed` another URL slug, such as `urlSlug: "hook-tracer-embed"`.',
     ),
     "ContentSlugTwice": (
         10,
         "negative.content.other.Task",
-        "WPHX7957: Post type classes `negative.content.Task` and `negative.content.other.Task` both give the URL slug `task`, and "
-        "WordPress serves one post type at a URL. Fix: Rename `negative.content.other.Task`, such as to `OtherTask`.",
+        "WPHX7957: `negative.content.Task` and `negative.content.other.Task` both have the URL slug `task`, and WordPress serves one "
+        'of them at a URL. Fix: Give `negative.content.other.Task` another URL slug, such as `urlSlug: "hook-tracer-task"`.',
+    ),
+    "ContentUrlSlugNotLiteral": (
+        9,
+        '"front-" + "desk"',
+        'WPHX7008: `PostTypes.of` `urlSlug` is `"front-" + "desk"`, not a string literal. Fix: Write it as a string literal in '
+        'quotes, such as `urlSlug: "hook-tracer-task"`.',
+    ),
+    "ContentUrlSlugInvalid": (
+        9,
+        '"Front Desk"',
+        "WPHX7934: `PostTypes.of` `urlSlug` is `Front Desk`, which has `F`, and a URL slug has lowercase letters, digits and `-` only. "
+        'Fix: Set `urlSlug` to `"front-desk"`.',
+    ),
+    "ContentUrlSlugNumber": (
+        9,
+        '"2026"',
+        "WPHX7934: `PostTypes.of` `urlSlug` is `2026`, which has no letter, and WordPress uses numbers in URLs for dates and pages. "
+        'Fix: Set `urlSlug` to `"hook-tracer-task"`.',
+    ),
+    "ContentUrlSlugReserved": (
+        9,
+        '"feed"',
+        "WPHX7957: `PostTypes.of` `urlSlug` is `feed`, a query variable of WordPress itself. Fix: Give `negative.content.Task` another "
+        'URL slug, such as `urlSlug: "hook-tracer-task"`.',
+    ),
+    "ContentUrlSlugTwice": (
+        9,
+        '"task"',
+        "WPHX7957: `negative.content.Task` and `negative.content.Job` both have the URL slug `task`, and WordPress serves one of them "
+        'at a URL. Fix: Give `negative.content.Job` another URL slug, such as `urlSlug: "hook-tracer-job"`.',
+    ),
+    "ContentUrlSlugHidden": (
+        9,
+        '"front-desk-tasks"',
+        "WPHX7931: `PostTypes.of` sets `urlSlug` and `hiddenFromVisitors`, but a hidden post type has no pages, so it has no URL. Fix: "
+        "Remove `urlSlug`. Only if every visitor may read these posts, remove `hiddenFromVisitors` instead.",
     ),
     "ContentSupportsNotList": (
         8,
@@ -4131,8 +4171,26 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "TaxonomySlugTaken": (
         11,
         "negative.content.other.Task",
-        "WPHX7957: `negative.content.Task` and the taxonomy class `negative.content.other.Task` both give the URL slug `task`, and "
-        "WordPress serves one of them at a URL. Fix: Rename `negative.content.other.Task`, such as to `OtherTask`.",
+        "WPHX7957: `negative.content.Task` and `negative.content.other.Task` both have the URL slug `task`, and WordPress serves one "
+        'of them at a URL. Fix: Give `negative.content.other.Task` another URL slug, such as `urlSlug: "hook-tracer-task"`.',
+    ),
+    "TaxonomyUrlSlugInvalid": (
+        10,
+        '"topics-"',
+        "WPHX7934: `Taxonomies.of` `urlSlug` is `topics-`, which has a `-` that does not join two words. Fix: Set `urlSlug` to "
+        '`"topics"`.',
+    ),
+    "TaxonomyUrlSlugTaken": (
+        10,
+        '"team-work"',
+        "WPHX7957: `negative.content.Task` and `negative.content.Topic` both have the URL slug `team-work`, and WordPress serves one of "
+        'them at a URL. Fix: Give `negative.content.Topic` another URL slug, such as `urlSlug: "hook-tracer-topic"`.',
+    ),
+    "TaxonomyUrlSlugHidden": (
+        10,
+        '"front-desk-topics"',
+        "WPHX7931: `Taxonomies.of` sets `urlSlug`, but every post type of the taxonomy is `hiddenFromVisitors`, so its terms have no "
+        "pages. Fix: Remove `urlSlug`. Only if every visitor may read these posts, remove `hiddenFromVisitors` instead.",
     ),
     # The rules of a post type class apply: its URL slug (`author`, which WordPress reads as a query
     # variable), its class name, and its display text.
@@ -4140,7 +4198,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         9,
         "Author",
         "WPHX7957: Taxonomy class `negative.content.Author` gives the URL slug `author`, a query variable of WordPress itself. Fix: "
-        "Rename `negative.content.Author`, such as to `AuthorItem`.",
+        'Give `negative.content.Author` another URL slug, such as `urlSlug: "hook-tracer-author"`.',
     ),
     "TaxonomyNameOfAnother": (
         11,
@@ -4151,8 +4209,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "TaxonomySlugOfAnother": (
         11,
         "negative.content.other.Topic",
-        "WPHX7957: `negative.content.Topic` and the taxonomy class `negative.content.other.Topic` both give the URL slug `topic`, and "
-        "WordPress serves one of them at a URL. Fix: Rename `negative.content.other.Topic`, such as to `OtherTopic`.",
+        "WPHX7957: `negative.content.Topic` and `negative.content.other.Topic` both have the URL slug `topic`, and WordPress serves one "
+        'of them at a URL. Fix: Give `negative.content.other.Topic` another URL slug, such as `urlSlug: "hook-tracer-topic"`.',
     ),
     "TaxonomyClassName": (
         4,
@@ -4750,7 +4808,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         8,
         "Rss",
         "WPHX7957: Post type class `negative.content.Rss` gives the URL slug `rss`, the start of URLs that WordPress itself "
-        "serves. Fix: Rename `negative.content.Rss`, such as to `RssItem`.",
+        'serves. Fix: Give `negative.content.Rss` another URL slug, such as `urlSlug: "hook-tracer-rss"`.',
     ),
     # Admin notices (AdminNotice.of): a message function that returns text outside the markup package
     # and ServerMarkup in it, written as a function; the options type, dismissible, capability and screens.
@@ -11084,31 +11142,38 @@ def part_of(case: str) -> str:
 
 def check_hooks(scratch: Path) -> str:
     """The hooks part: hooks, REST routes, settings, notices, lifecycle, admin URLs and the plugin plans."""
-    check_error_codes()
-    check_contract_table()
-    check_core_contracts()
-    check_adapter_shapes(scratch)
-    check_rest_adapter_shapes(scratch)
-    check_settings_adapter(scratch)
-    check_notice_adapter(scratch)
-    admin_url_errors = check_admin_urls(scratch)
-    check_uninstall_adapter(scratch)
-    check_positive(scratch, "fixture.hooks.Site", "hooks-plan.json")
-    check_positive(scratch, "fixture.rest.Site", "rest-plan.json")
-    check_positive(scratch, "fixture.settings.Site", "settings-plan.json")
-    check_positive(scratch, "fixture.lanes.Site", "markup-plan.json")
-    check_positive(scratch, "fixture.declared.Site", "declared-plan.json")
-    check_positive(scratch, "fixture.wpslug.Site", "wpslug-plan.json", "wp-probe")
-    check_positive(scratch, "fixture.core.Site", "core-plan.json")
-    check_positive(scratch, "fixture.lifecycle.Site", "lifecycle-plan.json")
-    check_positive(scratch, "fixture.blocks.Site", "blocks-plan.json")
-    check_positive(scratch, "fixture.extensions.Site", "extensions-plan.json")
-    check_positive(scratch, "fixture.content.Site", "content-plan.json")
-    check_positive(scratch, "fixture.notices.Site", "notices-plan.json")
-    check_positive(scratch, "fixture.admin.Site", "admin-plan.json")
+    positives = [
+        ("fixture.hooks.Site", "hooks-plan.json"),
+        ("fixture.rest.Site", "rest-plan.json"),
+        ("fixture.settings.Site", "settings-plan.json"),
+        ("fixture.lanes.Site", "markup-plan.json"),
+        ("fixture.declared.Site", "declared-plan.json"),
+        ("fixture.wpslug.Site", "wpslug-plan.json", "wp-probe"),
+        ("fixture.core.Site", "core-plan.json"),
+        ("fixture.lifecycle.Site", "lifecycle-plan.json"),
+        ("fixture.blocks.Site", "blocks-plan.json"),
+        ("fixture.extensions.Site", "extensions-plan.json"),
+        ("fixture.content.Site", "content-plan.json"),
+        ("fixture.notices.Site", "notices-plan.json"),
+        ("fixture.admin.Site", "admin-plan.json"),
+    ]
+    admin_url_errors, *_ = run_checks(
+        [
+            lambda: check_admin_urls(scratch),
+            check_error_codes,
+            check_contract_table,
+            check_core_contracts,
+            lambda: check_adapter_shapes(scratch),
+            lambda: check_rest_adapter_shapes(scratch),
+            lambda: check_settings_adapter(scratch),
+            lambda: check_notice_adapter(scratch),
+            lambda: check_uninstall_adapter(scratch),
+            *(lambda positive=positive: check_positive(scratch, *positive) for positive in positives),
+            lambda: check_redeclared(scratch),
+        ]
+    )
     # It reads the thirteen plans that check_positive wrote.
     check_codec_round_trip(scratch)
-    check_redeclared(scratch)
     return (
         "contract table, hook, REST, settings, notice and uninstall adapter shapes, "
         f"{len(POSITIVE_PLANS)} positive plans read and written alike on Node and the Haxe interpreter, "
@@ -11161,20 +11226,16 @@ def main() -> None:
         scratch = Path(raw)
         for part in parts:
             checked = check_hooks(scratch) if part == "hooks" else check_content(scratch)
-            negatives = 0
-            for case, (line, token, message) in NEGATIVE_CASES.items():
-                if part_of(case) == part:
-                    check_negative(scratch, case, line, token, message)
-                    negatives += 1
+            negatives = [(case, *expected, FIXTURES) for case, expected in NEGATIVE_CASES.items() if part_of(case) == part]
             # The generated fixtures' root holds them and a copy of the API's source root layout.
             generated = scratch / part / "generated"
             (generated / "src/negative").mkdir(parents=True)
             for case, (line, token, message, source) in GENERATED_NEGATIVES.items():
                 if part_of(case) == part:
                     (generated / "src/negative" / f"{case}.hx").write_text(source, encoding="utf-8")
-                    check_negative(scratch, case, line, token, message, generated)
-                    negatives += 1
-            print(f"WordPressHx project API, {part} part, passed: {checked}, {negatives} positioned compile errors")
+                    negatives.append((case, line, token, message, generated))
+            run_checks([lambda negative=negative: check_negative(scratch, *negative) for negative in negatives])
+            print(f"WordPressHx project API, {part} part, passed: {checked}, {len(negatives)} positioned compile errors")
 
 
 if __name__ == "__main__":
