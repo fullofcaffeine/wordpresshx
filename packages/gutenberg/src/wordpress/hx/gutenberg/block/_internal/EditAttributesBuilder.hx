@@ -7,6 +7,7 @@ import haxe.macro.ExprTools;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
+import wordpress.hx.build._internal.ClosedSet;
 
 /**
 	Checks an attribute update, an object literal or a field selector with a
@@ -65,10 +66,39 @@ class EditAttributesBuilder {
 		return apply(props, attributesType, [{field: selected.name, expr: checkValue(attributesType, field, values[0])}], selector.pos);
 	}
 
+	/** `EditAttributes.selectControl`: the props of a `SelectControl` for the attribute, of an enum abstract over `String`, that `selector` names. */
+	public static function selectControl(props:Expr, selector:Expr):Expr {
+		final attributesType = editAttributesType(Context.follow(Context.typeof(props)), props.pos);
+		final selected = selectedField(selector);
+		final field = classField(attributesType, selected.name, selected.position);
+		// An attribute type that no block takes is the first thing to fix.
+		final words = BlockAttributeDeriver.enumNames(field);
+		final set = ClosedSet.of(field.type);
+		if (set == null) {
+			final type = TypeTools.toString(field.type);
+			final fix = EnumAttributeValues.isArray(field.type) ? 'Write the control yourself, such as one ToggleControl for each value, and set the whole array with `EditAttributes.set(props, {${field.name}: next})`.' : 'Give ${field.name} a type such as `enum abstract ${field.name.charAt(0).toUpperCase() + field.name.substr(1)}(String) {final First = "first";}`, or write the options of the SelectControl.';
+			Context.error('WPX6106: EditAttributes.selectControl edits one value of an enum abstract over String, and attribute ${field.name} is ${article(type)} ${type}. Fix: ${fix}',
+				selected.position);
+		}
+		// A plugin's text domain is its slug, as in block.json (BlockOptions).
+		final textDomain = Context.definedValue("wordpress-hx-project-id");
+		final items:Array<Expr> = [
+			for (constant in ClosedSet.constants(set)) {
+				final word = words.get(constant.name);
+				final label = ClosedSet.label(constant);
+				final shown = textDomain == null ? macro $v{label} : macro wordpress.hx.gutenberg.i18n.I18n.__($v{label}, $v{textDomain});
+				macro {label: $shown, word: $v{word}, constant: ${ClosedSet.constant(set, word, selector.pos)}};
+			}
+		];
+		final update:Expr = {expr: EObjectDecl([{field: field.name, expr: macro value}]), pos: selector.pos};
+		return macro @:pos(selector.pos) wordpress.hx.gutenberg.block._internal.AttributeChoice.props($props, [$a{items}], $selector,
+			(props, value) -> wordpress.hx.gutenberg.block._internal.EditAttributesRuntime.apply(props, $update));
+	}
+
 	/** The native call with the checked `fields`. */
 	static function apply(props:Expr, attributesType:ClassType, fields:Array<ObjectField>, position:Position):Expr {
 		final update:Expr = {expr: EObjectDecl(fields), pos: position};
-		final stored = Lambda.exists(fields, entry -> containsEnum(classField(attributesType, entry.field, position).type));
+		final stored = Lambda.exists(fields, entry -> EnumAttributeValues.isConverted(classField(attributesType, entry.field, position).type));
 		return stored ? macro @:pos(position) wordpress.hx.gutenberg.block._internal.EditAttributesRuntime.applyStored($props,
 			$update) : macro @:pos(position) wordpress.hx.gutenberg.block._internal.EditAttributesRuntime.apply($props, $update);
 	}
@@ -102,7 +132,7 @@ class EditAttributesBuilder {
 
 	/**
 		`value` typed for the enum attribute `field`. Haxe finds a constructor
-		by its name alone, such as `Warning`, where the enum is expected, so a
+		or a constant by its name alone, such as `Warning`, where the enum is expected, so a
 		value that does not type alone, or types as something else, is typed
 		again as the argument that the emitted code passes. That keeps the
 		value's own type for `checkStored`. A value of unknown type stays as
@@ -127,7 +157,7 @@ class EditAttributesBuilder {
 			Context.error(error.message.split("\n")[0], error.pos);
 		};
 		return switch expected.expr {
-			case TCall(_, [_, _, argument]): argument;
+			case TCall(_, [_, _, argument]) if (EnumAttributeValues.isConverted(field.type)): argument;
 			case _: expected;
 		};
 	}
@@ -261,16 +291,8 @@ class EditAttributesBuilder {
 		};
 		if (found != null) {
 			final subject = item ? 'an item of attribute ${field.name}' : 'attribute ${field.name}';
-			final reference = EnumAttributeValues.enumOf(expected);
-			final constructors = reference == null ? null : BlockVariations.listed(reference.get().names);
-			final fix = if (constructors == null) {
-				"";
-			} else if (EnumAttributeValues.isArray(expected)) {
-				' Fix: Write an array of its constructors, ${constructors}.';
-			} else {
-				' Fix: Write one of its constructors, ${constructors}.';
-			};
-			Context.error('WPX6103: ${subject} expects ${TypeTools.toString(expected)}, found ${found}.${fix}', position);
+			final fix = EnumAttributeValues.choiceFix(expected);
+			Context.error('WPX6103: ${subject} expects ${TypeTools.toString(expected)}, found ${found}.${fix == null ? "" : ' Fix: Write ${fix}.'}', position);
 		}
 	}
 
@@ -451,9 +473,9 @@ class EditAttributesBuilder {
 		return ~/^[AEIOUaeiou]/.match(typeName) ? "an" : "a";
 	}
 
-	/** Whether the attribute holds an enum value or an array of them, which WordPress stores as `@:wpValue` strings. */
+	/** Whether the attribute holds a value of an enum or an enum abstract, or an array of them. */
 	static function containsEnum(type:Type):Bool {
-		return EnumAttributeValues.enumOf(type) != null;
+		return EnumAttributeValues.choiceOf(type) != null;
 	}
 
 	static function editAttributesType(type:Type, position:Position):ClassType {

@@ -3950,6 +3950,9 @@ class PhpTypedAstLowerer {
 			case TField(receiver, FAnon(fieldRef)):
 				PhpSemanticCapabilities.requireAdmitted(ClosedEnumRecordField);
 				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, type);
+			case TField(receiver, FInstance(classRef, _, fieldRef)) if (PhpHaxeTypes.isRecordClass(classRef.get())):
+				PhpSemanticCapabilities.requireAdmitted(ClosedEnumRecordField);
+				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, type);
 			case TCast(_, null):
 				final text = PhpHaxeTypes.enumStringConstant(expression);
 				final number = PhpHaxeTypes.enumIntConstant(expression);

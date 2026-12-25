@@ -407,11 +407,11 @@ class BlockVariations {
 		}
 		final complexType = TypeTools.toComplexType(attribute.fieldType);
 		final typed = if (EditAttributesBuilder.containsEnum(attribute.fieldType)) {
-			// An enum constructor resolves against the attribute's type, so the value is typed with it.
+			// An enum constructor or a constant resolves against the attribute's type, so the value is typed with it.
 			try {
 				Context.typeExpr({expr: ECheckType(value, complexType), pos: value.pos});
 			} catch (_:Error) {
-				wrongType(subject, field, blockName, expected, null, constructorsFix(attribute));
+				wrongType(subject, field, blockName, expected, null, EnumAttributeValues.choiceFix(attribute.fieldType));
 			}
 		} else {
 			final valueType = try {
@@ -454,7 +454,7 @@ class BlockVariations {
 				+ " `"
 				+ expected
 				+ "`: something in it skipped the type check. Fix: Write "
-				+ (constructorsFix(attribute) ?? article(expected) + " `" + expected + "` literal")
+				+ (EnumAttributeValues.choiceFix(attribute.fieldType) ?? article(expected) + " `" + expected + "` literal")
 				+ ".",
 				value.pos);
 		}
@@ -472,17 +472,9 @@ class BlockVariations {
 			case [TAbstract(_.get().name => "Float", _), NumberValue(_)]: true;
 			case [TAbstract(_.get().name => "Bool", _), BoolValue(_)]: true;
 			case [TInst(_.get().name => "String", _), StringValue(_)]: true;
-			case [TEnum(_, _), StringValue(value)]: enumValues.contains(value);
+			case [TEnum(_, _) | TAbstract(_, _), StringValue(value)]: enumValues.contains(value);
 			case [TInst(_.get().name => "Array", [item]), ArrayValue(items)]: Lambda.foreach(items, value -> fitsType(value, item, enumValues));
 			case _: false;
-		};
-	}
-
-	/** For an enum attribute, a fix that names its constructors; null for another attribute. */
-	static function constructorsFix(attribute:BlockAttribute):Null<String> {
-		return switch Context.follow(attribute.fieldType) {
-			case TEnum(reference, _): "one of its constructors, " + listed(reference.get().names);
-			case _: null;
 		};
 	}
 

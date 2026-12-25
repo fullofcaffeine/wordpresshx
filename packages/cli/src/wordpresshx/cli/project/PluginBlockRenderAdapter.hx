@@ -60,7 +60,7 @@ class PluginBlockRenderAdapter {
 					{
 						name: parameter.name,
 						type: switch parameter.value {
-							case BlockString(_): PhpStringType;
+							case BlockString(_) | BlockChoice(_, _): PhpStringType;
 							case BlockInt(_): PhpIntType;
 							case BlockBool(_): PhpBoolType;
 						}
@@ -86,6 +86,12 @@ class PluginBlockRenderAdapter {
 		markup. When one does not, it renders nothing, never a raw attribute
 		value, and reports the call through `_doing_it_wrong()` (shown when
 		WP_DEBUG is on).
+
+		An attribute of a closed set is read as post meta is: a value that is
+		none of the set's words is the default. WordPress itself replaces such
+		a value by the default before it calls the method (the attribute's
+		`enum`, `WP_Block_Type::prepare_attributes_for_render`), so the check
+		is for other callers.
 
 		The markup goes through `wrapperMethod`, which gives its root element
 		core's block wrapper attributes, as a render.php gives its wrapper
@@ -130,13 +136,21 @@ class PluginBlockRenderAdapter {
 			privateClass:Null<String->String>):PhpMethod {
 		final source = PluginPhpTarget.source(plan.location);
 		final name = methodName(blockName);
-		final locals:Array<PhpStmt> = [
-			for (parameter in render.parameters)
-				PhpLocal(parameter.name, PhpNullCoalesce(PhpArrayRead(PhpVar(ATTRIBUTES), PhpString(parameter.name)), defaultValue(parameter)))
-		];
+		final locals:Array<PhpStmt> = [];
+		for (parameter in render.parameters) {
+			final variable = PhpVar(parameter.name);
+			locals.push(PhpLocal(parameter.name, PhpNullCoalesce(PhpArrayRead(PhpVar(ATTRIBUTES), PhpString(parameter.name)), defaultValue(parameter))));
+			switch parameter.value {
+				case BlockChoice(word, words):
+					locals.push(PhpAssign(variable, PhpTernary(PluginContentAdapter.isWord(variable, words), variable, PhpString(word))));
+				case BlockString(_) | BlockInt(_) | BlockBool(_):
+			}
+		}
 		var matches:Null<PhpExpr> = null;
 		for (parameter in render.parameters) {
-			matches = PluginHookAdapter.typeCheck(matches, hookValue(parameter), PhpVar(parameter.name));
+			if (!parameter.value.match(BlockChoice(_, _))) {
+				matches = PluginHookAdapter.typeCheck(matches, hookValue(parameter), PhpVar(parameter.name));
+			}
 		}
 		final record = PhpLongArray([
 			for (parameter in render.parameters)
@@ -359,7 +373,7 @@ class PluginBlockRenderAdapter {
 
 	static function defaultValue(attribute:PluginBlockAttribute):PhpExpr {
 		return switch attribute.value {
-			case BlockString(value): PhpString(value);
+			case BlockString(value) | BlockChoice(value, _): PhpString(value);
 			case BlockInt(value): PhpInt(value);
 			case BlockBool(value): PhpBool(value);
 		};
@@ -368,7 +382,7 @@ class PluginBlockRenderAdapter {
 	/** The attribute's type, which the hook adapter's checks share. */
 	static function hookValue(attribute:PluginBlockAttribute):PluginHookValue {
 		return switch attribute.value {
-			case BlockString(_): HookString;
+			case BlockString(_) | BlockChoice(_, _): HookString;
 			case BlockInt(_): HookInt;
 			case BlockBool(_): HookBool;
 		};
@@ -376,7 +390,7 @@ class PluginBlockRenderAdapter {
 
 	static function phpTypeName(attribute:PluginBlockAttribute):String {
 		return switch attribute.value {
-			case BlockString(_): "string";
+			case BlockString(_) | BlockChoice(_, _): "string";
 			case BlockInt(_): "int";
 			case BlockBool(_): "bool";
 		};

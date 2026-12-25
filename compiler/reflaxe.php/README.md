@@ -428,8 +428,8 @@ The current admitted surface is deliberately bounded:
   $entries)`, whose text reads the record's fields, and `entries.length`
   lowers to `count($entries)`. A method does not change a list it takes, and
   reads an element only in a loop (`record-list-*` negatives);
-- closed enum abstracts as fields of a record structure (not of a record
-  class): an enum abstract over `String` or `Int` themselves (through
+- closed enum abstracts as fields of a record structure or a record class,
+  whose initializer is then one of the constants: an enum abstract over `String` or `Int` themselves (through
   typedefs, never through another abstract such as a brand type), without
   type parameters, that converts from nothing, whose constants are
   literals, and whose other members are `inline` methods, none of them
@@ -448,6 +448,7 @@ The current admitted surface is deliberately bounded:
   library is refused where a record field has it. An enum parameter or
   local, concatenating an enum value to a String, and a conversion of any
   other value stay rejected (`enum-*` negatives). The differential fixture
+  `test/differential/record-class-enums` has them in record classes, and
   `test/differential/record-lists` runs both slices on the Haxe
   interpreter and on PHP, also on PHP 7.4.33 and 8.4.7 in
   `scripts/test-php-matrix.sh`, with a golden of the generated PHP reviewed

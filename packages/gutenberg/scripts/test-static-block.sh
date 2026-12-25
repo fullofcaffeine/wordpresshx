@@ -552,14 +552,26 @@ fi
 # (scripts/scaffold/test-plugin-dynamic-block.py).
 dynamic_arguments=(-cp test/dynamic-block-fixture/src)
 expect_compile_failure dynamic_source_attribute "WPX6121: dynamic block attribute title cannot use @:wpSource" "${dynamic_arguments[@]}"
-expect_compile_failure dynamic_float_attribute "WPX6121: dynamic block attribute ratio must be String, Int, or Bool" "${dynamic_arguments[@]}"
+expect_compile_failure dynamic_float_attribute "WPX6121: dynamic block attribute ratio must be String, Int, Bool, or an enum abstract over String" "${dynamic_arguments[@]}"
+expect_compile_failure dynamic_enum_attribute 'test-negative-static-block/dynamic_enum_attribute/Main.hx:13: characters 2-32 : WPX6121: dynamic block attribute tone has the Haxe enum Tone, whose values the server render function cannot take. Fix: Declare `enum abstract Tone(String) {final Info = "info"; final Warning = "warning";}`.' "${dynamic_arguments[@]}"
+
+# An enum abstract over String as an attribute.
+expect_compile_failure update_set_string 'WPX6103: attribute tone expects Tone, found String. Fix: Write one of its constants, `Info` or `Warning`.'
+expect_compile_failure set_from_string "WPX6016: block attribute enum abstract Tone converts from another type, so it can hold a value that is none of its constants"
+expect_compile_failure set_duplicate_word "WPX6016: duplicate block attribute enum wire value info"
+expect_compile_failure set_over_int 'test-negative-static-block/set_over_int/Main.hx:16: characters 2-32 : WPX6015: block attribute tone has type `Tone`, which a block cannot store. Fix: Declare `enum abstract Tone(String) {final Info = "info"; final Warning = "warning";}`.'
+expect_compile_failure set_nullable 'test-negative-static-block/set_nullable/Main.hx:16: characters 2-38 : WPX6015: block attribute tone has type `Null<Tone>`, which a block cannot store. Fix: Remove `Null`, as in `Tone`: an attribute that a post does not store has its default.'
+expect_compile_failure set_nullable_items 'WPX6015: block attribute tones has type `Array<Null<Tone>>`, which a block cannot store. Fix: Remove `Null`, as in `Array<Tone>`'
+expect_compile_failure set_default_not_constant 'test-negative-static-block/set_default_not_constant/Main.hx:20: characters 27-38 : WPX6019: the initializer of block attribute tone must be one of its constants, `Info` or `Warning`'
+expect_compile_failure select_control_string 'WPX6106: EditAttributes.selectControl edits one value of an enum abstract over String, and attribute title is a String. Fix: Give title a type such as `enum abstract Title(String) {final First = "first";}`'
+expect_compile_failure select_control_array 'WPX6106: EditAttributes.selectControl edits one value of an enum abstract over String, and attribute tones is an Array<Tone>. Fix: Write the control yourself, such as one ToggleControl for each value, and set the whole array with `EditAttributes.set(props, {tones: next})`.'
 expect_compile_failure dynamic_with_save "WPX6120: unknown field save." "${dynamic_arguments[@]}"
 
 # A field initializer gives an attribute's type and default; it must be a
 # literal of a supported type, and @:wpDefault on the same field is an error.
 expect_compile_failure initializer_not_literal "test-negative-static-block/initializer_not_literal/Main.hx:8: characters 25-31 : WPX6019: the initializer of block attribute minutes must be a literal or an inline constant: a string, number, Bool, enum constructor, or an array of these" "${dynamic_arguments[@]}"
 expect_compile_failure initializer_infinite "test-negative-static-block/initializer_infinite/Main.hx:8: characters 24-29 : WPX6019: the initializer of block attribute factor is 1e309, which is not a finite number" "${dynamic_arguments[@]}"
-expect_compile_failure initializer_unsupported_type "test-negative-static-block/initializer_unsupported_type/Main.hx:8: characters 2-37 : WPX6015: unsupported class block attribute type EReg" "${dynamic_arguments[@]}"
+expect_compile_failure initializer_unsupported_type "test-negative-static-block/initializer_unsupported_type/Main.hx:8: characters 2-37 : WPX6015: block attribute pattern has type \`EReg\`, which a block cannot store. Fix: Use \`String\`, \`Int\`, \`Float\`, \`Bool\`, an enum abstract over \`String\`, or an \`Array\` of one of them." "${dynamic_arguments[@]}"
 expect_compile_failure initializer_and_default "test-negative-static-block/initializer_and_default/Main.hx:8: characters 2-13 : WPX6017: attribute title has an initializer and @:wpDefault; remove @:wpDefault, the initializer is the default" "${dynamic_arguments[@]}"
 
 # Every kind of attribute an initializer can declare, and a two-field

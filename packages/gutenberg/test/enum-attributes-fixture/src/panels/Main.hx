@@ -5,7 +5,7 @@ import wordpress.hx.gutenberg.block.StaticBlock;
 import wordpress.hx.gutenberg.block._internal.BlockReferences;
 
 /**
-	Blocks with enum attributes, registered as a plugin's are:
+	Blocks with enum attributes and one with a closed set, registered as a plugin's are:
 	every function that WordPress calls with their attributes, and every
 	place where they are written.
 **/
@@ -15,7 +15,8 @@ final class Main {
 		BlockReferences.declare([
 			["panels.Panel", "wordpresshx/panel"],
 			["panels.Badge", "wordpresshx/badge"],
-			["panels.Tray", "wordpresshx/tray"]
+			["panels.Tray", "wordpresshx/tray"],
+			["panels.Book", "wordpresshx/book"]
 		]);
 		StaticBlock.register(Panel, {
 			name: "wordpresshx/panel",
@@ -56,6 +57,21 @@ final class Main {
 			category: BlockCategory.Text,
 			edit: TrayViews.edit,
 			save: TrayViews.save
+		});
+		StaticBlock.register(Book, {
+			name: "wordpresshx/book",
+			title: "Book",
+			category: BlockCategory.Text,
+			variations: [
+				{
+					name: "story",
+					title: "Story",
+					attributes: {shelf: Fiction, alsoOn: []},
+					isActive: ["shelf"]
+				}
+			],
+			edit: BookViews.edit,
+			save: BookViews.save
 		});
 	}
 }
