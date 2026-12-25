@@ -648,7 +648,8 @@ class PluginPrivateRuntimeCompiler {
 		for (capability in plan.capabilities()) {
 			signatures.push(PluginRestAdapter.permissionSignature(capability));
 		}
-		return signatures.concat(PluginSettingsAdapter.signatures(plan))
+		return signatures.concat(PluginAbilityAdapter.signatures(plan))
+			.concat(PluginSettingsAdapter.signatures(plan))
 			.concat(PluginContentAdapter.signatures(plan))
 			.concat(PluginNoticeAdapter.signatures(plan))
 			.concat(PluginAdminPageAdapter.signatures(plan));

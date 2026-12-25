@@ -14,12 +14,14 @@ import sys.FileSystem;
 import sys.io.File;
 import sys.io.Process;
 import wordpress.hx.build._internal.ClosedSet;
+import wordpresshx._internal.AbilityMacros;
 import wordpresshx._internal.AdminPageMacros;
 import wordpresshx._internal.EditorNullErrors;
 import wordpresshx._internal.FireMacros;
 import wordpresshx._internal.NullCopies;
 import wordpresshx._internal.PluginError;
 import wordpresshx._internal.PluginErrors;
+import wordpresshx._internal.RestCallMacros;
 import wordpresshx._internal.TypedReadMacros;
 import wordpresshx.plan.PhpTargetRules;
 import wordpresshx.plan.PluginPlan;
@@ -1051,6 +1053,52 @@ enum Permission {
 	UserCan(capability:Capability);
 }
 
+/** What a `Rest` route call takes after the handler, such as `{ability: {...}}`. */
+typedef RouteOptions = {
+	/**
+		Makes the route a WordPress ability too: a named action that other
+		plugins, tools and AI agents find and call through WordPress's
+		Abilities API.
+
+		```haxe
+		Rest.get("/todos/{id}", UserCan(EditPosts), Todos.show, {ability: {
+			name: "find-todo",
+			label: "Find a todo",
+			description: "Returns the title of the todo with this id, and whether it is done."
+		}})
+		```
+
+		The generated plugin calls `wp_register_ability()` with the route's
+		own input, answer and permission. Nobody outside PHP can call the
+		ability until `showInRest` or `showInMcp` is true.
+	**/
+	@:optional final ability:AbilityOptions;
+}
+
+/** What the `ability` of a route holds; the route gives the rest. */
+typedef AbilityOptions = {
+	/** A verb and a noun, such as `"find-todo"`: lowercase words joined by hyphens. WordPress knows the ability as the plugin's slug, `/` and this name. */
+	final name:String;
+
+	/** A short name for people, such as `"Find a todo"`: a literal, which the plugin translates. */
+	final label:String;
+
+	/** What the ability does, what its inputs mean and when to call it, for the agent that chooses: a literal, which the plugin translates. */
+	final description:String;
+
+	/** Whether WordPress lists and runs the ability at `/wp-json/wp-abilities/v1`; `false` by default. A `Public` route may not set it. */
+	@:optional final showInRest:Bool;
+
+	/** Whether the MCP Adapter plugin offers the ability to agents; `false` by default. A `Public` route may not set it. */
+	@:optional final showInMcp:Bool;
+
+	/** Whether a write may change or delete what is there. Without it, WordPress is told nothing. */
+	@:optional final destructive:Bool;
+
+	/** Whether a second call with the same input changes nothing more. Without it, WordPress is told nothing. */
+	@:optional final idempotent:Bool;
+}
+
 /** Compile-time marker for one collected REST route. */
 final class RestRoute {
 	/** The value every `Rest` route call expands to; never emitted. */
@@ -1120,8 +1168,9 @@ final class Rest {
 		in the signature only, so that an editor can complete a route that is
 		still being typed.
 	**/
-	public static macro function get(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>):ExprOf<RestRoute> {
-		return WordPress.collectRoute(RouteGet, path, permission, handler);
+	public static macro function get(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>,
+			?options:ExprOf<RouteOptions>):ExprOf<RestRoute> {
+		return WordPress.collectRoute(RouteGet, path, permission, handler, options);
 	}
 
 	/**
@@ -1164,8 +1213,9 @@ final class Rest {
 		as WordPress keeps them; two with one path and one method are a
 		compile error.
 	**/
-	public static macro function post(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>):ExprOf<RestRoute> {
-		return WordPress.collectRoute(RoutePost, path, permission, handler);
+	public static macro function post(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>,
+			?options:ExprOf<RouteOptions>):ExprOf<RestRoute> {
+		return WordPress.collectRoute(RoutePost, path, permission, handler, options);
 	}
 
 	/**
@@ -1177,8 +1227,9 @@ final class Rest {
 		Rest.put("/todos/{id}", UserCan(EditPosts), Todos.replace) // replace(id:Int, body:NewTodo):Todo
 		```
 	**/
-	public static macro function put(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>):ExprOf<RestRoute> {
-		return WordPress.collectRoute(RoutePut, path, permission, handler);
+	public static macro function put(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>,
+			?options:ExprOf<RouteOptions>):ExprOf<RestRoute> {
+		return WordPress.collectRoute(RoutePut, path, permission, handler, options);
 	}
 
 	/**
@@ -1191,8 +1242,9 @@ final class Rest {
 		Rest.patch("/todos/{id}", UserCan(EditPosts), Todos.update) // update(id:Int, body:TodoChanges):Todo
 		```
 	**/
-	public static macro function patch(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>):ExprOf<RestRoute> {
-		return WordPress.collectRoute(RoutePatch, path, permission, handler);
+	public static macro function patch(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>,
+			?options:ExprOf<RouteOptions>):ExprOf<RestRoute> {
+		return WordPress.collectRoute(RoutePatch, path, permission, handler, options);
 	}
 
 	/**
@@ -1208,8 +1260,61 @@ final class Rest {
 		Options of a `DELETE`, such as `force`, are query values: a `body`
 		would need a JSON object in every request.
 	**/
-	public static macro function delete(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>):ExprOf<RestRoute> {
-		return WordPress.collectRoute(RouteDelete, path, permission, handler);
+	public static macro function delete(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>,
+			?options:ExprOf<RouteOptions>):ExprOf<RestRoute> {
+		return WordPress.collectRoute(RouteDelete, path, permission, handler, options);
+	}
+
+	/**
+		In an edit view, a sidebar or another component of the editor package:
+		the state of a request to the plugin's own route, named by the
+		handler that serves it. It is a React hook, so call it at the top of
+		the component, not in a condition, a loop or a callback.
+
+		```haxe
+		return switch Rest.use(Recipes.find, {id: attributes.id}) {
+			case Loading: <p>Loading</p>;
+			case Failed(error): <p>{error.message}</p>;
+			case Loaded(null): <p>There is no such recipe.</p>;
+			case Loaded(recipe): <p>{recipe.title}</p>;
+		}
+		```
+
+		`params` holds the path values and the fields of the handler's
+		`query` and `body` in one record. A field that is optional there, or
+		has a `@:default`, may be left out. The answer has the type that the
+		handler returns; null is the 404 of a handler that returns `Null`.
+
+		The request is sent again when a value changes, and only then. The
+		state is `Loading` until the answer for the new values comes: a late
+		answer for earlier ones, or for a view that is gone, is dropped. With
+		null in place of `params`, nothing is sent and the state stays
+		`Loading`: `Rest.use(Recipes.find, id == 0 ? null : {id: id})`.
+
+		Use it for reading. For a write, or anything that an event starts,
+		use `call`.
+	**/
+	public static macro function use(?handler:ExprOf<haxe.Constraints.Function>, ?params:Expr):Expr {
+		return RestCallMacros.request("use", handler, params);
+	}
+
+	/**
+		In an event handler of the editor package: one request to the
+		plugin's own route, such as a write, with the types of `use`.
+
+		```haxe
+		Rest.call(Recipes.rename, {id: 7, title: title}).then(recipe -> saved.set(recipe.title), error -> failed.set(error.message))
+		```
+
+		`then` gives a promise of what the function returned. A call whose
+		answer nobody takes does not compile.
+
+		It sends one request each time it runs, so do not call it while a
+		component renders. The request carries the logged-in user's nonce,
+		and the route's permission decides.
+	**/
+	public static macro function call(?handler:ExprOf<haxe.Constraints.Function>, ?params:Expr):Expr {
+		return RestCallMacros.request("call", handler, params);
 	}
 }
 
@@ -2209,6 +2314,9 @@ final class WordPress {
 	/** The shapes of the routes collected so far, in registration order. */
 	static var routeShapes:Array<RouteShape> = [];
 
+	/** The route of each ability name, as messages show it. */
+	static var abilityRoutes:Map<String, String> = [];
+
 	/** Non-null only while `WordPress.plugin` types its `settings` entries; each position is the settings class reference. */
 	static var settingsPageCollection:Null<Array<Collected<PluginSettingsPage>>> = null;
 
@@ -2379,6 +2487,7 @@ final class WordPress {
 		adapterArgumentsSeen = [];
 		restNamespace = RestRules.defaultNamespace(slug);
 		routeShapes = [];
+		abilityRoutes = [];
 		final declared:CollectedOptions = options == null ? noOptions() : readOptions(options, values);
 		final planned = plannedSettings(position);
 		if (planned != null && planned.length > declared.settingsPages.length) {
@@ -5780,6 +5889,13 @@ final class WordPress {
 							route.position);
 					}
 					owners.set(method, method);
+			}
+		}
+		for (method in PhpTargetRules.abilityMethods([for (route in options.routes) route.value])) {
+			final owner = owners.get(method);
+			final position = positions.get(method);
+			if (owner != null && position != null) {
+				refuseGeneratedMethodName(owner, method, "a method that the generated PHP declares for the plugin's abilities", position);
 			}
 		}
 		if (options.settingsPages.length > 0) {
@@ -9324,16 +9440,22 @@ final class WordPress {
 		};
 	}
 
-	public static function collectRoute(method:PluginRouteMethod, pathExpr:Null<Expr>, permissionExpr:Null<Expr>, handlerExpr:Null<Expr>):Expr {
+	public static function collectRoute(method:PluginRouteMethod, pathExpr:Null<Expr>, permissionExpr:Null<Expr>, handlerExpr:Null<Expr>,
+			optionsExpr:Null<Expr>):Expr {
 		if (isDisplayRequest()) {
 			final permission = permissionExpr == null
 				|| isNullLiteral(permissionExpr) ? null : macro @:pos(permissionExpr.pos) ($permissionExpr : wordpresshx.WordPress.Permission);
-			return displayed([pathExpr, permission, handlerExpr], macro wordpresshx.WordPress.RestRoute.collected);
+			final options = optionsExpr == null
+				|| isNullLiteral(optionsExpr) ? null : macro @:pos(optionsExpr.pos) ($optionsExpr : wordpresshx.WordPress.RouteOptions);
+			return displayed([pathExpr, permission, handlerExpr, options], macro wordpresshx.WordPress.RestRoute.collected);
 		}
 		final label = "Rest." + (method : String).toLowerCase();
 		final position = Context.currentPos();
 		final routes = routeCollection;
 		if (routes == null) {
+			if (isEditorCompile()) {
+				PluginErrors.RouteInBrowserCode.fail("`" + label + "` declares a route, but this code runs in the browser", position);
+			}
 			PluginErrors.DeclarationOutsideList.fail("`" + label + "` is called outside the `routes` of `WordPress.plugin`, so it registers no route", label,
 				"routes", position);
 		}
@@ -9424,13 +9546,18 @@ final class WordPress {
 				namedPath, position);
 		}
 		routeShapes.push(shape);
+		final ability = AbilityMacros.read(optionsExpr, label, method, display, permission, abilityRoutes);
+		if (ability != null) {
+			abilityRoutes.set(ability.name, display);
+		}
 		routes.push({
 			value: {
 				method: method,
 				namespace: restNamespace,
 				path: path,
 				permission: permission,
-				handler: handler
+				handler: handler,
+				ability: ability
 			},
 			position: handlerExpr.pos
 		});

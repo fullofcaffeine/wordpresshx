@@ -146,6 +146,9 @@ class PluginEditorBuild {
 
 	public static inline final VIEW_ASSET = "view/view.asset.php";
 
+	/** The routes' client, which `wordpress.hx.gutenberg.rest.RouteCalls` imports; Genes writes that folder only for a script that calls a route. */
+	static inline final REST_MODULE = "wordpress/hx/gutenberg/rest/rest-client.js";
+
 	/** A block's stylesheet, beside its `block.json`, which names it as `file:./style.css`. */
 	public static inline final BLOCK_STYLE = "style.css";
 
@@ -294,7 +297,7 @@ class PluginEditorBuild {
 				final scriptRoot = Path.join(root, BLOCK_SCRIPT.directory);
 				final metadataRoot = Path.join(scriptRoot, "metadata");
 				final planPath = Path.join(scriptRoot, "static-block-plan.json");
-				compilePart(context, sdk, haxe, server, root, apiRoot, BLOCK_SCRIPT, entry, [
+				compilePart(context, plan, sdk, haxe, server, root, apiRoot, BLOCK_SCRIPT, entry, [
 					"-D",
 					"wordpress_hx_block_editor_script=" + EDITOR_SCRIPT,
 					"-D",
@@ -307,7 +310,7 @@ class PluginEditorBuild {
 			if (plan.editor.length > 0) {
 				final scriptRoot = Path.join(root, EXTENSIONS.directory);
 				final editorPlanPath = Path.join(scriptRoot, "editor-plan.txt");
-				compilePart(context, sdk, haxe, server, root, apiRoot, EXTENSIONS, entry, [
+				compilePart(context, plan, sdk, haxe, server, root, apiRoot, EXTENSIONS, entry, [
 					"-D",
 					"wordpress-hx-editor-extensions",
 					"-D",
@@ -319,7 +322,7 @@ class PluginEditorBuild {
 			if (viewScript) {
 				final scriptRoot = Path.join(root, VIEW.directory);
 				final viewPlanPath = Path.join(scriptRoot, "view-plan.txt");
-				compilePart(context, sdk, haxe, server, root, apiRoot, VIEW, entry, [
+				compilePart(context, plan, sdk, haxe, server, root, apiRoot, VIEW, entry, [
 					"-D",
 					"wordpress-hx-block-views",
 					"-D",
@@ -456,17 +459,19 @@ class PluginEditorBuild {
 	}
 
 	/** One Genes compile of the editor entry for one script, with that script's defines. */
-	static function compilePart(context:ProjectContext, sdk:String, haxe:String, session:Null<CompileServerSession>, root:String, apiRoot:String,
-			part:PluginEditorScript, entry:Null<String>, defines:Array<String>):Void {
+	static function compilePart(context:ProjectContext, plan:PluginPlan, sdk:String, haxe:String, session:Null<CompileServerSession>, root:String,
+			apiRoot:String, part:PluginEditorScript, entry:Null<String>, defines:Array<String>):Void {
 		final tsxRoot = Path.join(root, part.directory, "tsx");
 		final tsxEntry = Path.join(tsxRoot, part.entry + ".tsx");
+		final routes = Path.join(root, "editor-routes.txt");
+		CompileServerSession.writeIfChanged(routes, Buffer.from(PluginRestClient.handlers(plan), "utf8"));
 		final sourceRoots = [
 			for (root in context.bootstrap.sourceRoots)
 				Path.resolve(context.bootstrap.root, root)
 		];
 		final arguments = sdkArguments(sdk).concat(laneArguments(context, apiRoot, context.bootstrap.root, sourceRoots))
 			.concat(defines)
-			.concat(["-js", tsxEntry]);
+			.concat(["-D", "wordpress-hx-editor-routes=" + routes, "-js", tsxEntry]);
 		final options:ChildProcessSpawnSyncOptions = {
 			cwd: Path.join(sdk, "packages/gutenberg"),
 			encoding: "utf8",
@@ -501,6 +506,50 @@ class PluginEditorBuild {
 		// The script's directory was emptied before the compile, so the entry exists only if this compile wrote it.
 		if (!Fs.existsSync(tsxEntry)) {
 			throw new CliFailure("WPHX2002", "the editor compile wrote no " + part.entry + ".tsx", 6, "haxe-typing-and-plan", entry, ["Rerun the command."]);
+		}
+		final restModule = Path.join(tsxRoot, REST_MODULE);
+		if (Fs.existsSync(Path.dirname(restModule))) {
+			if (part == VIEW) {
+				refuseViewCalls(context, sdk, root, tsxRoot, entry);
+			}
+			Fs.writeFileSync(restModule, PluginRestClient.editorModule(plan));
+		}
+	}
+
+	/**
+		Fail at each `Rest.use` and `Rest.call` that the view script reaches.
+		In that compile RestCallMacros writes the call's place where the
+		route's name goes, and Haxe has removed the calls of code that only
+		the editor uses.
+	**/
+	static function refuseViewCalls(context:ProjectContext, sdk:String, root:String, tsxRoot:String, entry:Null<String>):Void {
+		final lines:Array<String> = [];
+		searchViewCalls(tsxRoot, lines);
+		if (lines.length == 0) {
+			// The view script only names a type of the package, such as `RestError`.
+			return;
+		}
+		final paths = editorPaths(context, sdk, root);
+		final text = lines.join("\n");
+		throw new CliFailure("WPHX3504", CompilerOutput.transcript(context, text), 6, "haxe-typing-and-plan", entry, [
+			"Call the plugin's routes from the editor's views only; give the front end its data in the block's render function."
+		], null,
+			CompilerOutput.errors(paths, text, Path.join(sdk, "packages/gutenberg")), paths);
+	}
+
+	static function searchViewCalls(directory:String, lines:Array<String>):Void {
+		final names = Fs.readdirSync(directory);
+		names.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);
+		for (name in names) {
+			final path = Path.join(directory, name);
+			if (Fs.lstatSync(path).isDirectory()) {
+				searchViewCalls(path, lines);
+				continue;
+			}
+			for (part in Fs.readFileSync(path, "utf8").split("\"wphx-view-call ").slice(1)) {
+				lines.push(part.substr(0, part.indexOf("\""))
+					+ " : this `Rest` call is in the view script, which runs on the public pages, but `Rest.use` and `Rest.call` are for the editor");
+			}
 		}
 	}
 
@@ -1111,7 +1160,7 @@ class PluginEditorBuild {
 		WordPress package request to (its `mappings`). The mappings are
 		written by hand; the profile checks only that each handle exists in
 		WordPress 7.0. For wp70-release these are react, react-jsx-runtime,
-		wp-block-editor, wp-blocks, wp-components, wp-data, wp-editor,
+		wp-api-fetch, wp-block-editor, wp-blocks, wp-components, wp-data, wp-editor,
 		wp-element, wp-i18n, wp-plugins and wp-server-side-render, all
 		registered by WordPress 7.0.
 	**/
@@ -1130,6 +1179,8 @@ class PluginEditorBuild {
 					admit(document.object("react", "WPHX3500").string("wordpressHandle", "WPHX3500"));
 					// WordPress's one copy of React, which wp-element uses too: a component in a .tsx file imports it by this name.
 					admit("react");
+					// The transport of Rest.use and Rest.call (assets/rest-editor.js).
+					admit("wp-api-fetch");
 				} else {
 					for (entry in document.array("mappings", "WPHX3500")) {
 						admit(JsonReader.from(entry, catalog + " mapping", "WPHX3500").string("handle", "WPHX3500"));

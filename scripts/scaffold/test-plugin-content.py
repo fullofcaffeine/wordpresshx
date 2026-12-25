@@ -1022,12 +1022,12 @@ PLAN_TAMPERING = (
         '"hook":"save_post_post","kind":"action","postType":"post"',
         "plugin hook save_post_post names a post type, which only a registration of PostTypes.afterSave on wp_after_insert_post does",
     ),
-    # Without its post type, the callback is checked against CoreHooks.wpAfterInsertPost's contract, which passes the
-    # post ID alone.
+    # Without its post type, the callback is checked against CoreHooks.wpAfterInsertPost's contract, whose second
+    # argument is the post.
     (
         '"postType":"post"',
         '"postType":null',
-        "plugin hook callback task.board.Tasks.notePostSave does not accept a valid argument prefix of wp_after_insert_post",
+        "plugin hook callback task.board.Tasks.notePostSave parameter update does not match wp_after_insert_post",
     ),
     # A registration of a post type is an action; its callback runs for one post type only, and is no lifecycle
     # callback, whose adapter would wait for the post that activation does not pass; and no contract may hold the

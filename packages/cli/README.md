@@ -2011,6 +2011,22 @@ own names; the error message fills it in.
 | <a id="wphx7241"></a>`WPHX7241` | `Capability.custom` names a role or a user level, not a capability. | Write `{capability}`. |
 | <a id="wphx7242"></a>`WPHX7242` | `Capability.custom` names a capability that is one letter or swap away from one of WordPress's own. | If you mean WordPress's, write `{capability}`; if it is a capability of your own, give it a more distinct name, such as `{example}`. |
 | <a id="wphx7243"></a>`WPHX7243` | Two routes with the same method differ only in the patterns of their path values, so the REST client would have one name for both. | Rename a value of `{path}` and its handler parameter in one of the two routes. |
+| <a id="wphx7244"></a>`WPHX7244` | `Rest.use` or `Rest.call` is in server code, but only the editor package sends requests. | Call `{handler}` itself, or move this code into the editor package. |
+| <a id="wphx7245"></a>`WPHX7245` | `Rest.use` or `Rest.call` names a method that serves no route of the plugin. | Add a route for `{handler}` to `routes` of `WordPress.plugin`, or name the handler of a route. |
+| <a id="wphx7246"></a>`WPHX7246` | `Rest.use` or `Rest.call` names a handler that serves more than one route. | Give the route that this code calls a handler of its own, which may call `{handler}`. |
+| <a id="wphx7247"></a>`WPHX7247` | `Rest.use` or `Rest.call` gives a value that the route does not take. | Rename `{value}` to {choice}, or remove it. |
+| <a id="wphx7248"></a>`WPHX7248` | `Rest.use` or `Rest.call` gives a value to a route that takes none. | Remove `{value}`, or give the handler a parameter for it. |
+| <a id="wphx7249"></a>`WPHX7249` | `Rest.use` or `Rest.call` is given something else than a record for the route's values. | Write the values as a record, such as `{record}`. |
+| <a id="wphx7250"></a>`WPHX7250` | The answer of a `Rest.call` is not used, so a failure would pass unseen. | Add `.then(answered, failed)`, with one function for the answer and one for the error. |
+| <a id="wphx7251"></a>`WPHX7251` | `Rest.use` or `Rest.call` is given a variable or another expression in place of a route's handler. | Pass the method that the route names, such as `Recipes.find`, by its name. |
+| <a id="wphx7252"></a>`WPHX7252` | `Rest.get` or another route declaration is in browser code. | Call a route by its handler: `Rest.use(Recipes.find, {id: 7})` in a component to read, or `Rest.call` in an event handler. |
+| <a id="wphx7261"></a>`WPHX7261` | A route's ability has no `name`, `label` or `description`, by which people and agents find and choose it. | Add `{option}`: {what}. |
+| <a id="wphx7262"></a>`WPHX7262` | The `label` or `description` of a route's ability is empty, has a space at one end, a control character, or a `printf` placeholder such as `%s` or the `% d` of `100% done`. | Write `{option}` as one line of text without a space at either end, and a percent sign as a word, such as `100 percent done`. |
+| <a id="wphx7263"></a>`WPHX7263` | The `name` of a route's ability is not lowercase words joined by hyphens. | Rename it to `{name}`; the plugin's slug is added in front. |
+| <a id="wphx7264"></a>`WPHX7264` | The abilities of two routes have one name, and WordPress registers only the first. | Give one of the two abilities another `name`. |
+| <a id="wphx7265"></a>`WPHX7265` | The ability of a `Public` route sets `showInRest` or `showInMcp`, which would let agents call it without a permission check. | Remove `{option}`, or give the route a permission such as `UserCan(Read)`, which also closes the route to visitors. |
+| <a id="wphx7266"></a>`WPHX7266` | The ability of a `GET` route sets `destructive`, but WordPress treats it as one that only reads. | Remove `destructive`, or declare the route with a write call such as `Rest.delete`. |
+| <a id="wphx7267"></a>`WPHX7267` | `showInRest`, `showInMcp`, `destructive` or `idempotent` of a route's ability is not the literal `true` or `false`. | Write `{option}: true` or `{option}: false`. |
 | <a id="wphx7301"></a>`WPHX7301` | A settings class is listed twice in `settings`. | Remove this `{entry}` entry. |
 | <a id="wphx7302"></a>`WPHX7302` | A settings class after the first is named only `Settings`, so its page slug adds nothing to the plugin slug. | Rename `{class}` after what its page holds, such as `AdvancedSettings` for the page slug `{slug}`. |
 | <a id="wphx7303"></a>`WPHX7303` | A settings class's name gives a page slug with a character other than a lowercase letter, a digit or a hyphen. | Rename `{class}` to `{name}`. |
@@ -2881,7 +2897,8 @@ Limits:
 A plugin lists its REST routes in `WordPress.plugin({routes: [...]})`. Each
 entry is one `Rest.get`, `Rest.post`, `Rest.put`, `Rest.patch` or
 `Rest.delete` call: the path, who may call the route, and a named public
-static method that serves it.
+static method that serves it. A route can also be an action that AI agents and other
+plugins find and call: see [abilities](#routes-that-agents-can-call-abilities).
 
 ```haxe
 WordPress.plugin({
@@ -3551,6 +3568,198 @@ builds, and runs the client against hand-written answers.
 `scripts/examples/test-first-vertical.py` calls the routes of two plugins with
 it in WordPress 7.0, as a visitor and as a logged-in administrator.
 
+### Calling the routes from the block editor
+
+Haxe code of the editor package calls a route by the method that serves it.
+`Rest.use` reads, in an edit view, a sidebar or another component:
+
+```haxe
+import wordpresshx.WordPress.Rest;
+
+public static function edit(props:EditProps<RecipeLink>):BrowserNode {
+	return <div {...BlockProps.edit({})}>
+		{switch Rest.use(Recipes.find, {id: props.attributes.id}) {
+			case Loading: <p>Loading</p>;
+			case Failed(error): <p>{error.message}</p>;
+			case Loaded(null): <p>There is no such recipe.</p>;
+			case Loaded(recipe): <p>{recipe.title}</p>;
+		}}
+	</div>;
+}
+```
+
+`Rest.call` sends one request, from an event handler:
+
+```haxe
+final rename = () -> Rest.call(Recipes.rename, {id: id, title: title.value})
+	.then(recipe -> notice.set('Saved ${recipe.title}'), error -> notice.set(error.message));
+```
+
+The path, the method, the values and the answer's type all come from the
+route's declaration and its handler, so there is nothing to keep in step. The
+second argument is one record of the path values and the fields of `query` and
+`body`; leave it out when the handler needs none. A field that is optional
+there, or has a `@:default`, may be left out. A value of another type, a
+missing or unknown one, a wrong use of the answer, a state that the `switch`
+leaves out, and a `then` without its second function are compile errors.
+
+The values may also come from a variable or a state that holds such a record,
+for example the filters of a list: `Rest.use(Recipes.list, filters.value)`.
+Its fields must have the names that the route takes.
+
+**`Rest.use` is a React hook.** Call it at the top of a component, not in a
+condition, a loop or a callback. It sends the request when the component first
+shows and again when a value changes, not at each render. The state is
+`Loading` until the answer for the present values comes: a late answer for
+earlier values, or for a component that is gone, is dropped. `Loaded(null)` is
+the route's own 404, which only a handler that returns `Null<Record>` has.
+
+While there is no value to ask for, pass `null`:
+`Rest.use(Recipes.find, id == 0 ? null : {id: id})` sends nothing, and its state
+is `Loading`. To show another text then, test `id == 0` in the view.
+
+**`Rest.call` is for writes**, and for a read that an event starts. It drops
+nothing: after two quick clicks both answers arrive, so disable the button
+while a write runs. After a write, show the record that it answers;
+`Rest.use` does not ask again by itself. A call that stands alone, without
+`then`, is a compile error ([`WPHX7250`](#wphx7250)), because nobody would see its
+failure; one that you store in a variable or pass on is yours to use. `then`
+gives a promise of what your two functions return, so a second step can follow
+it with another `then`.
+
+**Only the editor calls routes this way.** A call in the code that a block's
+`viewScript` runs fails the build (`WPHX3504`): it would give every visitor the
+list of the plugin's routes, and a cached page can hold an old nonce.
+
+**Errors.** `error.message` is a text to show. `error.kind` is `WordPress` (with
+WordPress's `status` and `code`), `Answer` or `Network`, as in the table of the
+TypeScript client, or `Value`: a path value is empty, `.` or `..`, or holds a
+slash that the route does not take, and nothing was sent.
+
+**What the script holds.** Naming the handler brings none of its code into the
+script, only the paths and types of the plugin's routes. The rules are those
+of the TypeScript client, by the same code (`assets/rest-client.js`), with
+WordPress's `apiFetch` to send: it knows the REST root, sends the user's nonce
+and renews an expired one. The script then also depends on `wp-api-fetch`. A
+plugin that uses neither function gets the same bytes as before.
+
+A handler of two routes cannot be named (`WPHX7246`), because the two may differ
+in their method and permission: give one route a method of its own that calls
+the other. Server code calls the handler itself (`WPHX7244`).
+
+`scripts/examples/test-rest-calls.py` compiles the block of
+`packages/cli/test/rest-calls`, and a mistake of each kind in it.
+`scripts/examples/test-editor-examples.py` uses the block in WordPress 7.0's
+editor.
+
+### Routes that agents can call: abilities
+
+WordPress 6.9 and later keep a list of abilities: named actions with a
+description, an input and an output, which other plugins, tools and AI agents
+find and run ([Abilities API](https://developer.wordpress.org/apis/abilities-api/)).
+A route becomes one with an `ability` in its options, the last argument:
+
+```haxe
+Rest.get("/recipes/{id}", UserCan(EditPosts), Recipes.find, {ability: {
+    name: "find-recipe",
+    label: "Find a recipe",
+    description: "Returns the title and the cooking time of the recipe with this id. The id is the number that the recipe list gives.",
+    showInRest: true
+}})
+```
+
+The generated plugin calls `wp_register_ability()` with this and with what
+the route already says:
+
+| WordPress asks for | Comes from |
+| --- | --- |
+| name | the plugin's slug, `/` and `name`: `recipe-cards/find-recipe`. Write a verb and a noun; callers depend on the name, so do not change it later |
+| input | one object with the path values, the query values and the body fields, with their types, defaults and fixed values |
+| output | the record or the list that the handler returns |
+| permission | the route's own check |
+| category | one for the plugin, with its name and description |
+| `readonly` | true for a `GET` route, and not set for a write. It is your promise, made by choosing `Rest.get`: the compiler does not check what the handler does |
+
+A caller chooses by the label and the description. The input's schema has
+names and types but no explanations, so the description must also say what
+the inputs mean. Both texts are literals, and the plugin translates them, as
+it does a page title.
+
+**Who can call it.** Without `showInRest` and `showInMcp`, only PHP code on
+the site: `wp_get_ability( 'recipe-cards/find-recipe' )->execute( array( 'id' => 7 ) )`.
+
+- `showInRest: true` lists it at `/wp-json/wp-abilities/v1/abilities`, for
+  any logged-in user to read, and runs it at `.../<name>/run`.
+- `showInMcp: true` marks it for the server of WordPress's
+  [MCP Adapter plugin](https://github.com/WordPress/mcp-adapter), which offers
+  abilities to AI agents; without that plugin on the site it does nothing. Any
+  logged-in user of that server can read the ability's label and description.
+  This was tried once by hand, with version 0.7.4 of that plugin and a script
+  as the client; no test repeats it, and no real agent has been tried.
+
+A `Public` route may be an ability, but neither option compiles on it
+([`WPHX7265`](#wphx7265)), so that agents cannot call it without a permission
+check. A permission such as `UserCan(Read)` allows the option, and also closes
+the route to visitors.
+
+**A call over REST** puts the input in `input`. In these examples, `curl` asks
+for the user's [application password](https://make.wordpress.org/core/2020/11/05/application-passwords-integration-guide/).
+An ability that reads takes `GET` and the query string:
+
+```bash
+curl -g --user editor \
+  "https://example.com/wp-json/wp-abilities/v1/abilities/recipe-cards/find-recipe/run?input[id]=7"
+```
+
+One that writes takes `POST` and a JSON body, here for a
+`Rest.patch("/recipes/{id}", ...)` with the name `change-recipe`. The path
+value and the body fields are in the same object:
+
+```bash
+curl --user editor -H "Content-Type: application/json" \
+  -d '{"input": {"id": 7, "vegetarian": true}}' \
+  "https://example.com/wp-json/wp-abilities/v1/abilities/recipe-cards/change-recipe/run"
+```
+
+Both answer with what the handler returns, as the route does.
+
+**A write** says nothing about its effect unless you do: `destructive: true`
+for one that changes or deletes what is there, `idempotent: true` for one
+that a second call with the same input does not change further. Without them,
+WordPress reports both as `null`, which means unknown. The MCP standard tells
+an agent to assume the worst then: that the call may destroy something, and
+that a second call may have another effect. An ability that is both
+destructive and idempotent takes `DELETE` over REST, with its input in the
+query string, and every other write takes `POST`.
+
+**What a call does.** WordPress checks the input against the schema, then the
+permission. Then the ability calls the route's own generated method, so the
+handler gets the same checked values, and an error keeps its code, such as
+`wordpresshx_not_found` for a null record. WordPress answers a wrong input
+with `ability_invalid_input`, and a user without the permission with
+`ability_invalid_permissions`. An ability differs from its route in these
+ways:
+
+- **Numbers and yes/no values of a body.** The route takes only the JSON type.
+  WordPress converts an ability's input as it converts a query string, so an
+  `Int` may also be `"5"`, `" 5"`, `"1e3"` or `5.0`, and a `Bool` may be `1` or
+  `"true"`. A list must be a list in both: text such as `"shop, food"` is
+  refused with `rest_invalid_param`.
+- **Unknown names.** The route ignores a query value that it does not
+  declare; the ability refuses it.
+- **Path values.** The schema does not hold a path value's pattern, so a value
+  that the path would not match is refused only when the ability runs, with
+  `rest_invalid_param`. The ability always calls its own route, also for a
+  value that an earlier route with a stricter pattern would have taken.
+- **A handler that throws.** WordPress catches the exception, writes nothing
+  to the log, and gives the exception's message to the caller, with the code
+  `ability_callback_exception`. For the route, the exception stays uncaught.
+  So do not put secrets in the message of an exception.
+
+WordPress before 6.9 has no abilities. It never fires the two actions on
+which the plugin registers them; a generated plugin asks for WordPress 7.0
+anyway.
+
 ## Blocks and editor assets
 
 A plugin declares its Gutenberg blocks in `WordPress.plugin`, beside its
@@ -3705,7 +3914,8 @@ catalog admits, or a private one, fails as `WPX3207` at the tag.
 The bundle may depend only on the script handles these catalogs admit: the
 base catalog's packages and JSX runtime, React, and every handle a catalog
 maps a WordPress package to. For `wp70-release` these are `react`, `react-jsx-runtime`,
-`wp-block-editor`, `wp-blocks`, `wp-components`, `wp-data`, `wp-editor`,
+`wp-api-fetch` (for `Rest.use` and `Rest.call`), `wp-block-editor`,
+`wp-blocks`, `wp-components`, `wp-data`, `wp-editor`,
 `wp-element`, `wp-i18n`, `wp-plugins` and `wp-server-side-render` (for
 `ServerPreview`); any other fails as `WPHX3504`.
 
@@ -9452,14 +9662,17 @@ them, as with `update_post_meta`; and an `Int` that arithmetic took outside 32
 bits is stored as the field's default, which `_doing_it_wrong()` reports.
 
 A function with a declared result type may end in a `switch` that covers every
-case and returns from each, also inside its last `if` or `try`. Without a
+case and returns from each, also inside its last `if` or `try`. The value of
+its last `return` may end in such a `switch` too, as in
+`return due == null ? "none" : switch state { ... }`: inside `if`, `? :`, `try`,
+a block, a case of another `switch`, or after `??`, `&&` or `||`. Without a
 declared result type, `wphx build` refuses that ending with `WPHX3400`, because
 the PHP that Haxe writes has no `return` at the end: declare the result type.
 Known endings that it refuses also with a declared type:
 
-- a `return` whose `switch` is inside `c ? "x" : switch ...`, a `try`
-  expression, a `cast` or `untyped`: give the value to a `final` variable with a
-  type, and return that;
+- a `return` whose `switch` is not written in it, but comes from a macro or from
+  an `inline` function without a declared result type: give the value to a
+  `final` variable with a type, and return that;
 - a case that returns only from a `while (true)`: leave the loop with `break`,
   and return after the `switch`;
 - an enum abstract matched by its raw values, `case 1:`: name its constants.

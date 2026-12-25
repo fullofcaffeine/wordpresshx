@@ -1863,6 +1863,40 @@ final class RestRules {
 		return ValidTemplate(parts);
 	}
 
+	/** What `wp i18n make-pot` and the WordPress coding standard read as a placeholder of `sprintf`. */
+	static final CONVERSION = ~/%(?:[0-9]+\$)?[+-]?(?:[ 0]|'.)?-?[0-9]*(?:\.[0-9]+)?[bcdeEufFgGosxX]/;
+
+	/**
+		The name of an ability after the plugin's slug and `/`: lowercase
+		words joined by hyphens. WordPress 7.0 takes any `[a-z0-9-]+`
+		(`WP_Abilities_Registry::register`).
+	**/
+	public static function validAbilityName(name:String):Bool {
+		return PluginPlanRules.validSlug(name);
+	}
+
+	/**
+		Which rule of an ability's label or description `value` breaks, or
+		null: WordPress takes any text that is not empty; a control character
+		or a space at either end is a mistake, and translation tools take
+		`% d` in `100% done` for a placeholder.
+	**/
+	public static function abilityTextProblem(value:String):Null<String> {
+		if (value.length == 0) {
+			return "is empty";
+		}
+		for (index in 0...value.length) {
+			final code = StringTools.fastCodeAt(value, index);
+			if (code < 0x20 || code == 0x7f) {
+				return "has a line break or another control character";
+			}
+		}
+		if (StringTools.trim(value) != value) {
+			return "has a space at one end";
+		}
+		return CONVERSION.match(value) ? "has `" + CONVERSION.matched(0) + "`, which translation tools read as a placeholder" : null;
+	}
+
 	/**
 		The route pattern WordPress receives for a template: literal text with
 		`.` escaped, and each value as a named group with its own pattern or

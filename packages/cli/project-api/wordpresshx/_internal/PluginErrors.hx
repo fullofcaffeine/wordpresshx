@@ -526,6 +526,60 @@ final class PluginErrors {
 		"Two routes with the same method differ only in the patterns of their path values, so the REST client would have one name for both",
 		"Rename a value of `{path}` and its handler parameter in one of the two routes");
 
+	public static final RestCallOnServer = entry1("WPHX7244", "`Rest.use` or `Rest.call` is in server code, but only the editor package sends requests",
+		"Call `{handler}` itself, or move this code into the editor package");
+
+	public static final RestCallNoRoute = entry1("WPHX7245", "`Rest.use` or `Rest.call` names a method that serves no route of the plugin",
+		"Add a route for `{handler}` to `routes` of `WordPress.plugin`, or name the handler of a route");
+
+	public static final RestCallManyRoutes = entry1("WPHX7246", "`Rest.use` or `Rest.call` names a handler that serves more than one route",
+		"Give the route that this code calls a handler of its own, which may call `{handler}`");
+
+	public static final RestCallUnknownValue = entry2("WPHX7247", "`Rest.use` or `Rest.call` gives a value that the route does not take",
+		"Rename `{value}` to {choice}, or remove it");
+
+	public static final RestCallNoValues = entry1("WPHX7248", "`Rest.use` or `Rest.call` gives a value to a route that takes none",
+		"Remove `{value}`, or give the handler a parameter for it");
+
+	public static final RestCallValuesNotRecord = entry1("WPHX7249", "`Rest.use` or `Rest.call` is given something else than a record for the route's values",
+		"Write the values as a record, such as `{record}`");
+
+	public static final RestCallUnused = entry0("WPHX7250", "The answer of a `Rest.call` is not used, so a failure would pass unseen",
+		"Add `.then(answered, failed)`, with one function for the answer and one for the error");
+
+	public static final RestCallNotHandler = entry0("WPHX7251",
+		"`Rest.use` or `Rest.call` is given a variable or another expression in place of a route's handler",
+		"Pass the method that the route names, such as `Recipes.find`, by its name");
+
+	public static final RouteInBrowserCode = entry0("WPHX7252", "`Rest.get` or another route declaration is in browser code",
+		"Call a route by its handler: `Rest.use(Recipes.find, {id: 7})` in a component to read, or `Rest.call` in an event handler");
+
+	// WPHX7261-7269: the ability of a route.
+	public static final AbilityTextMissing = entry2("WPHX7261",
+		"A route's ability has no `name`, `label` or `description`, by which people and agents find and choose it", "Add `{option}`: {what}");
+
+	public static final AbilityTextInvalid = entry1("WPHX7262",
+		"The `label` or `description` of a route's ability is empty, has a space at one end, a control character, or a `printf` placeholder such as `%s` or the `% d` of `100% done`",
+		"Write `{option}` as one line of text without a space at either end, and a percent sign as a word, such as `100 percent done`");
+
+	public static final AbilityNameInvalid = entry1("WPHX7263", "The `name` of a route's ability is not lowercase words joined by hyphens",
+		"Rename it to `{name}`; the plugin's slug is added in front");
+
+	public static final AbilityNameTwice = entry0("WPHX7264", "The abilities of two routes have one name, and WordPress registers only the first",
+		"Give one of the two abilities another `name`");
+
+	public static final PublicAbilityShown = entry1("WPHX7265",
+		"The ability of a `Public` route sets `showInRest` or `showInMcp`, which would let agents call it without a permission check",
+		"Remove `{option}`, or give the route a permission such as `UserCan(Read)`, which also closes the route to visitors");
+
+	public static final ReadAbilityDestructive = entry0("WPHX7266",
+		"The ability of a `GET` route sets `destructive`, but WordPress treats it as one that only reads",
+		"Remove `destructive`, or declare the route with a write call such as `Rest.delete`");
+
+	public static final AbilityFlagNotLiteral = entry1("WPHX7267",
+		"`showInRest`, `showInMcp`, `destructive` or `idempotent` of a route's ability is not the literal `true` or `false`",
+		"Write `{option}: true` or `{option}: false`");
+
 	// WPHX73nn: settings pages.
 	public static final SettingsClassListedTwice = entry1("WPHX7301", "A settings class is listed twice in `settings`", "Remove this `{entry}` entry");
 

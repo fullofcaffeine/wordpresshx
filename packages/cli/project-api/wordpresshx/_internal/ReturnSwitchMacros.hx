@@ -24,9 +24,10 @@ import haxe.macro.Type;
 	matches no case. PHP then gives null from the end of the function, and so
 	does the `return` added here.
 
-	`return switch ...` as the last statement gets a local variable instead,
-	which an `inline` function may have: Haxe inlines no function that returns
-	before its end.
+	A last `return` whose value ends in such a `switch`, as in `return switch ...`
+	and `return c ? "x" : switch ...`, gets a local variable instead, which an
+	`inline` function may have: Haxe inlines no function that returns before its
+	end.
 
 	A function without a declared result type stays as it is. Its result can
 	be `Void`, where Haxe accepts a `switch` that leaves a value out, and
@@ -75,13 +76,13 @@ final class ReturnSwitchMacros {
 			root -> StringTools.startsWith(path, Path.addTrailingSlash(Path.normalize(root))));
 	}
 
-	/** `body` with its last `return` of a `switch` without a default through a local variable, or null when it has none. */
+	/** `body` with its last `return` through a local variable, or null when the value does not end in a `switch` without a default. */
 	static function returnLocal(body:Expr, type:ComplexType):Null<Expr> {
 		return switch body.expr {
 			case EBlock(statements) if (statements.length > 0):
 				final last = returnLocal(statements[statements.length - 1], type);
 				last == null ? null : {expr: EBlock(statements.slice(0, statements.length - 1).concat([last])), pos: body.pos};
-			case EReturn(value) if (value != null && openSwitch(value)):
+			case EReturn(value) if (value != null && endsInOpenSwitch(value)):
 				macro @:pos(body.pos) {
 					final wphxReturned:$type = $value;
 					return wphxReturned;
@@ -101,7 +102,7 @@ final class ReturnSwitchMacros {
 		value out, at the author's line.
 	**/
 	static function returnAfter(body:Expr):Null<Expr> {
-		if (!returnsFromOpenSwitch(body) || !returns(body)) {
+		if (!endsInOpenSwitch(body) || !returns(body)) {
 			return null;
 		}
 		return switch body.expr {
@@ -130,35 +131,35 @@ final class ReturnSwitchMacros {
 		return statement != null && switch statement.expr {
 			case EReturn(value): value != null;
 			case EThrow(_): true;
-			case EBlock(statements): statements.length > 0 && returns(statements[statements.length - 1]);
-			case EIf(_, then, otherwise): returns(then) && returns(otherwise);
-			case ESwitch(_, cases, fallback): (fallback == null || returns(fallback)) && !Lambda.exists(cases, item -> !returns(item.expr));
-			case ETry(body, catches): returns(body) && !Lambda.exists(catches, item -> !returns(item.expr));
-			case EParenthesis(inner) | EMeta(_, inner): returns(inner);
-			case _: false;
+			case _: final last = ends(statement); last.length > 0 && !Lambda.exists(last, end -> !returns(end));
 		}}
 
-	/** Whether one of the ways through a statement ends in a `switch` without a default. */
-	static function returnsFromOpenSwitch(statement:Null<Expr>):Bool {
-		return statement != null && switch statement.expr {
-			case EReturn(value): value != null && openSwitch(value);
-			case EBlock(statements): statements.length > 0 && returnsFromOpenSwitch(statements[statements.length - 1]);
-			case EIf(_, then, otherwise): returnsFromOpenSwitch(then) || returnsFromOpenSwitch(otherwise);
-			case ESwitch(_, cases, fallback): (fallback == null && !Lambda.exists(cases,
-					isDefault)) || returnsFromOpenSwitch(fallback) || Lambda.exists(cases, item -> returnsFromOpenSwitch(item.expr));
-			case ETry(body, catches): returnsFromOpenSwitch(body) || Lambda.exists(catches, item -> returnsFromOpenSwitch(item.expr));
-			case EParenthesis(inner) | EMeta(_, inner): returnsFromOpenSwitch(inner);
-			case _: false;
+	/**
+		Whether one of the ways through a statement or a value ends in a `switch` without a default.
+		Haxe's PHP puts the `return` of a value into each of its ends, and writes `a ?? b`, `a && b`
+		and `a || b` as an `if` when `b` has a `switch`. A `switch` anywhere else, such as in an
+		argument, already gets a variable of Haxe, with the `return` after it.
+	**/
+	static function endsInOpenSwitch(expression:Null<Expr>):Bool {
+		return expression != null && switch expression.expr {
+			case ESwitch(_, cases, null) if (!Lambda.exists(cases, isDefault)): true;
+			case EReturn(value): endsInOpenSwitch(value);
+			// Not in `ends`: a `return` in the right side does not always run.
+			case EBinop(OpNullCoal | OpBoolAnd | OpBoolOr, _, right): endsInOpenSwitch(right);
+			case _: Lambda.exists(ends(expression), endsInOpenSwitch);
 		}}
 
-	static function openSwitch(value:Expr):Bool {
-		return switch value.expr {
-			case ESwitch(_, cases, fallback): (fallback == null && !Lambda.exists(cases,
-					isDefault)) || Lambda.exists(cases, item -> item.expr != null && openSwitch(item.expr));
-			case EBlock(statements) if (statements.length > 0): openSwitch(statements[statements.length - 1]);
-			case EIf(_, then, otherwise): openSwitch(then) || (otherwise != null && openSwitch(otherwise));
-			case EParenthesis(inner) | EMeta(_, inner) | ECheckType(inner, _): openSwitch(inner);
-			case _: false;
+	/** The parts of an expression of which one is the last to run and gives its value; null for a way that has none. */
+	static function ends(expression:Expr):Array<Null<Expr>> {
+		return switch expression.expr {
+			case EBlock(statements) if (statements.length > 0): [statements[statements.length - 1]];
+			case EIf(_, then, otherwise) | ETernary(_, then, otherwise): [then, otherwise];
+			// Haxe gives an empty `default:` as an expression without an `expr`.
+			case ESwitch(_, cases, fallback):
+				[for (item in cases) item.expr].concat(fallback == null ? [] : [fallback.expr == null ? null : fallback]);
+			case ETry(body, catches): [body].concat([for (item in catches) item.expr]);
+			case EParenthesis(inner) | EMeta(_, inner) | ECheckType(inner, _) | ECast(inner, null) | EUntyped(inner): [inner];
+			case _: [];
 		}
 	}
 

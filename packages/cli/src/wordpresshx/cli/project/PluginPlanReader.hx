@@ -829,6 +829,12 @@ class PluginPlanReader {
 				invalid(owner + " has the name of a generated settings page adapter method");
 			}
 		}
+		for (method in PhpTargetRules.abilityMethods(plan.routes)) {
+			final owner = taken.get(method);
+			if (owner != null) {
+				invalid(owner + " has the name of a generated ability adapter method");
+			}
+		}
 		var postTypeMethods = PhpTargetRules.contentRegistrationMethods(plan.postTypes.length > 0, plan.taxonomies.length > 0);
 		for (postType in plan.postTypes) {
 			postTypeMethods = postTypeMethods.concat(PhpTargetRules.postMetaMethods(postType.name, [for (meta in postType.meta) meta.field],
@@ -1140,6 +1146,7 @@ class PluginPlanReader {
 		}
 		final handlers = new Map<String, PluginRouteHandler>();
 		final registrations = new Map<String, Bool>();
+		final abilities = new Map<String, Bool>();
 		for (route in plan.routes) {
 			if (!RestRules.validNamespace(route.namespace)) {
 				invalid("plugin route namespace is not a lowercase plugin/version prefix");
@@ -1200,12 +1207,39 @@ class PluginPlanReader {
 					adapterMethods.set(method, method);
 				case RoutePublic:
 			}
+			final ability = route.ability;
+			if (ability != null) {
+				checkAbility(route, ability);
+				if (abilities.exists(ability.name)) {
+					invalid("plugin route ability name " + ability.name + " is used twice");
+				}
+				abilities.set(ability.name, true);
+			}
 			// WordPress calls the first of two routes that match the same requests with the same method.
 			final registration = route.method + " " + RestRules.routeKey(route.namespace, route.path);
 			if (registrations.exists(registration)) {
 				invalid("plugin REST route is duplicated");
 			}
 			registrations.set(registration, true);
+		}
+	}
+
+	/** Recheck the rules that `AbilityMacros` checks where an ability is written. */
+	static function checkAbility(route:PluginRoute, ability:PluginAbility):Void {
+		if (!RestRules.validAbilityName(ability.name)) {
+			invalid("plugin route ability name is not lowercase words joined by hyphens");
+		}
+		for (text in [ability.label, ability.description]) {
+			final problem = RestRules.abilityTextProblem(text);
+			if (problem != null) {
+				invalid("plugin route ability label or description " + problem);
+			}
+		}
+		if (route.permission.match(RoutePublic) && (ability.showInRest || ability.showInMcp)) {
+			invalid("plugin route ability " + ability.name + " of a public route is shown in REST or MCP");
+		}
+		if (route.method == RouteGet && ability.destructive == true) {
+			invalid("plugin route ability " + ability.name + " of a GET route is destructive");
 		}
 	}
 

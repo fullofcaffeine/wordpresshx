@@ -94,6 +94,13 @@ All notable project changes will be recorded here once versioning policy is acce
   `client.request("GET /recipes/{id}", {id: 7})`; TypeScript checks what it sends and reads, and the
   client checks each answer. Two routes with one method that differ only in the patterns of their values now
   stop the build (`WPHX7243`): the client would have one name for both, so rename a value.
+- Haxe editor code calls the plugin's own REST routes by their handlers: `Rest.use(Recipes.find, {id: id})` in a
+  view, with the states loading, failed and loaded, and `Rest.call` for a write. The values and the answer have
+  the handler's types.
+- A typed route can also be a WordPress ability, which other plugins and AI agents find and call:
+  `Rest.get("/recipes/{id}", UserCan(EditPosts), Recipes.find, {ability: {name: "find-recipe", label: "...", description: "..."}})`.
+  The plugin registers it with the route's own input, output and permission. Only PHP code can call it
+  until `showInRest` or `showInMcp` is true, and neither compiles on a `Public` route.
 - A post meta field can hold a closed set, an `enum abstract` over `String`: its constants are the REST schema's `enum`,
   the only values that the plugin stores, reads and filters by, and a list to choose from in `Editor.metaPanel`. A stored
   value that is none of them reads as the field's default.
@@ -121,6 +128,13 @@ All notable project changes will be recorded here once versioning policy is acce
   complete `switch` whose cases all return, also inside the last `if` or `try`.
   Before, it stopped with `WPHX3400` and named generated PHP. The CLI's README
   names the forms that are still refused.
+- `wphx build` also accepts a last `return` whose value ends in such a `switch`,
+  as in `return due == null ? "none" : switch state { ... }`: in a branch of
+  `? :` or `if`, in `try` or `catch`, in a case or the `default` of another
+  `switch`, and after `??`, `&&` or `||`.
+- `wphx build` no longer stops with `Uncaught exception Null Access` at a
+  function with a declared result type that ends in a `switch` with an empty
+  `default:`.
 - After a save that leaves a plugin's editor script as it was, such as a change
   of server code, `wphx dev` uses the last editor bundle again instead of
   running webpack.

@@ -1280,6 +1280,13 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         'the path, the permission and the handler as three arguments, such as `Rest.get("/todos/{id}", Public, '
         'NegativeTodos.show)`.',
     ),
+    # Only the editor package sends requests to the plugin's own routes.
+    "RestCallInServerCode": (
+        11,
+        "Rest.call(NegativeTodos.show, {id: 1})",
+        "WPHX7244: `Rest.call` is in code that runs on the server, where `negative.NegativeTodos.show` can be called "
+        "without a request. Fix: Call `negative.NegativeTodos.show` itself, or move this code into the editor package.",
+    ),
     "RouteParameterType": (
         7,
         "show",
@@ -1323,6 +1330,136 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7243: `Rest.get` route `GET hook-tracer/v1/todos/{id:[a-z-]+}` has the same method and value names as "
         "`GET hook-tracer/v1/todos/{id:\\d+}` above, so the REST client would have one name, `GET /todos/{id}`, for both. "
         "Fix: Rename a value of `/todos/{id}` and its handler parameter in one of the two routes.",
+    ),
+    # The options of a route: its ability is written in place, with a name and two texts, and never open to agents without a permission.
+    "AbilityOptionsNotObject": (
+        8,
+        "shared",
+        "WPHX7012: `Rest.get` options are `shared`, not an object literal. Fix: Write the options as an object "
+        'literal in the call, such as `{ability: {name: "...", label: "...", description: "..."}}`.',
+    ),
+    "AbilityNotObject": (
+        8,
+        "shared",
+        "WPHX7012: `ability` is `shared`, not an object literal. Fix: Write the options as an object literal in "
+        'the call, such as `ability: {name: "...", label: "...", description: "..."}`.',
+    ),
+    "AbilityRouteOption": (
+        9,
+        '{name: "find-todo"}',
+        "WPHX7007: `Rest.get` has no option `abilty`. Fix: Rename `abilty` to `ability`, or remove it.",
+    ),
+    "AbilityUnknownOption": (
+        14,
+        "true",
+        "WPHX7007: `ability` has no option `showInrest`. Fix: Rename `showInrest` to `showInRest`, or remove it.",
+    ),
+    "AbilityWithoutName": (
+        9,
+        '{label: "Find a todo", description: "Returns the todo with this id."}',
+        "WPHX7261: `ability` has no `name`. Fix: Add `name`: a verb and a noun for what `GET "
+        "hook-tracer/v1/todos/{id}` does, such as `find-recipe`; the plugin's slug is added in front.",
+    ),
+    "AbilityWithoutLabel": (
+        9,
+        '{name: "find-todo", description: "Returns the todo with this id."}',
+        "WPHX7261: `ability` has no `label`. Fix: Add `label`: a short name for people for what `GET "
+        "hook-tracer/v1/todos/{id}` does.",
+    ),
+    "AbilityWithoutDescription": (
+        9,
+        '{name: "find-todo", label: "Find a todo"}',
+        "WPHX7261: `ability` has no `description`. Fix: Add `description`: one sentence that says what `GET "
+        "hook-tracer/v1/todos/{id}` returns and when to call it.",
+    ),
+    "AbilityNameNotLiteral": (
+        11,
+        "written",
+        "WPHX7008: `ability` `name` is `written`, not a string literal. Fix: Write it as a string literal in "
+        'quotes, such as `name: "..."`.',
+    ),
+    "AbilityLabelInterpolated": (
+        12,
+        "'Find a ${kind}'",
+        "WPHX7008: `ability` `label` is `'Find a ${kind}'`, not a string literal. Fix: Write it as a string "
+        'literal in quotes, such as `label: "..."`.',
+    ),
+    "AbilityDescriptionNotLiteral": (
+        13,
+        '"Returns " + written',
+        'WPHX7008: `ability` `description` is `"Returns " + written`, not a string literal. Fix: Write it as a '
+        'string literal in quotes, such as `description: "..."`.',
+    ),
+    "AbilityTextInvalid": (
+        12,
+        '"100% done"',
+        "WPHX7262: `ability` `label` `100% done` has `% d`, which translation tools read as a placeholder. Fix: "
+        "Write `label` as one line of text without a space at either end, and a percent sign as a word, such as "
+        "`100 percent done`.",
+    ),
+    "AbilityTextEmpty": (
+        13,
+        '""',
+        "WPHX7262: `ability` `description` `` is empty. Fix: Write `description` as one line of text without a "
+        "space at either end, and a percent sign as a word, such as `100 percent done`.",
+    ),
+    "AbilityNameInvalid": (
+        11,
+        '"hook-tracer/find"',
+        "WPHX7263: `ability` `name` `hook-tracer/find` is not lowercase words joined by hyphens. Fix: Rename it "
+        "to `find`; the plugin's slug is added in front.",
+    ),
+    "AbilityNameCapitals": (
+        11,
+        '"findTodo_byId"',
+        "WPHX7263: `ability` `name` `findTodo_byId` is not lowercase words joined by hyphens. Fix: Rename it to "
+        "`find-todo-by-id`; the plugin's slug is added in front.",
+    ),
+    "AbilityNameTwice": (
+        18,
+        '"find-todo"',
+        "WPHX7264: The ability of `GET hook-tracer/v1/jobs/{id}` has the name `find-todo`, as the ability of "
+        "`GET hook-tracer/v1/todos/{id}` above. Fix: Give one of the two abilities another `name`.",
+    ),
+    "PublicAbilityInRest": (
+        14,
+        "true",
+        "WPHX7265: `GET hook-tracer/v1/todos/{id}` is `Public`, and its ability sets `showInRest`, which would "
+        "let agents call it without a permission check. Fix: Remove `showInRest`, or give the route a permission "
+        "such as `UserCan(Read)`, which also closes the route to visitors.",
+    ),
+    "PublicAbilityInMcp": (
+        14,
+        "true",
+        "WPHX7265: `GET hook-tracer/v1/todos/{id}` is `Public`, and its ability sets `showInMcp`, which would "
+        "let agents call it without a permission check. Fix: Remove `showInMcp`, or give the route a permission "
+        "such as `UserCan(Read)`, which also closes the route to visitors.",
+    ),
+    "ReadAbilityDestructive": (
+        14,
+        "true",
+        "WPHX7266: `GET hook-tracer/v1/todos/{id}` is a `GET` route, so its ability only reads, but it sets "
+        "`destructive`. Fix: Remove `destructive`, or declare the route with a write call such as `Rest.delete`.",
+    ),
+    "AbilityFlagNotLiteral": (
+        14,
+        "open",
+        "WPHX7267: `ability` `showInRest` is `open`, not the literal `true` or `false`. Fix: Write `showInRest: "
+        "true` or `showInRest: false`.",
+    ),
+    "AbilityRegisterCollision": (
+        9,
+        "Register_Abilities",
+        "WPHX7031: `negative.AbilityRegisterCollision.Register_Abilities` has the name of `register_abilities`, "
+        "a method that the generated PHP declares for the plugin's abilities, and PHP method names ignore case. "
+        "Fix: Rename `negative.AbilityRegisterCollision.Register_Abilities`, such as to `registerAbilities`.",
+    ),
+    "AbilityRunCollision": (
+        9,
+        "run_ability_find_todo",
+        "WPHX7031: `negative.AbilityRunCollision.run_ability_find_todo` has the name of `run_ability_find_todo`, "
+        "a method that the generated PHP declares for the plugin's abilities. Fix: Rename "
+        "`negative.AbilityRunCollision.run_ability_find_todo`, such as to `runAbilityFindTodo`.",
     ),
     # WordPress calls the first route that matches: a later route that an
     # earlier template matches entirely never runs.

@@ -1,5 +1,7 @@
 package wordpresshx.plan;
 
+import wordpresshx.plan.PluginPlan;
+
 /**
 	The PHP emitter's rules for the values of a plugin plan, shared by the
 	`WordPress.plugin` macro and the wphx plan reader.
@@ -315,6 +317,45 @@ final class PhpTargetRules {
 	/** The adapter method that checks one route capability; capabilities are lowercase, so distinct ones never collide. */
 	public static function permissionMethod(capability:String):String {
 		return "can_" + capability;
+	}
+
+	/** The adapter methods that register the plugin's ability category and its abilities, each on WordPress's own action for it. */
+	public static inline final ABILITY_CATEGORY_METHOD = "register_ability_category";
+
+	public static inline final ABILITIES_METHOD = "register_abilities";
+
+	/** The adapter method that runs an ability through its route's adapter method. */
+	public static function abilityMethod(name:String):String {
+		return "run_ability_" + name.split("-").join("_");
+	}
+
+	/** The private adapter method that returns an ability's input schema. */
+	public static function abilityInputMethod(name:String):String {
+		return "ability_input_" + name.split("-").join("_");
+	}
+
+	/** The adapter method that asks a route's permission check for its abilities. */
+	public static function abilityPermissionMethod(capability:String):String {
+		return "ability_" + permissionMethod(capability);
+	}
+
+	/** Every adapter method generated for the abilities of `routes`. */
+	public static function abilityMethods(routes:Array<PluginRoute>):Array<String> {
+		final names = [];
+		for (route in routes) {
+			final ability = route.ability;
+			if (ability == null) {
+				continue;
+			}
+			names.push(abilityMethod(ability.name));
+			names.push(abilityInputMethod(ability.name));
+			switch route.permission {
+				case RouteCapability(capability):
+					names.push(abilityPermissionMethod(capability));
+				case RoutePublic:
+			}
+		}
+		return names.length == 0 ? names : [ABILITY_CATEGORY_METHOD, ABILITIES_METHOD].concat(names);
 	}
 
 	/** The adapter method that returns an option's stored value as its field shows it; every generated reader of the option calls it. */

@@ -211,6 +211,8 @@ jobs:
         run: python3 scripts/docker/check-image-lock.py
       - name: Test the shared wait for a ready WordPress container
         run: bash scripts/wordpress/test-wait-for-wordpress.sh
+      - name: Test that a lane shows the log of a container that did not start
+        run: bash scripts/wordpress/test-start-containers.sh
       - name: Generate the native public PHP plugin fixture
         run: bash compiler/wordpress/scripts/test.sh
       - name: Prove standard-plugin and mu-plugin lifecycle on WordPress 7.0

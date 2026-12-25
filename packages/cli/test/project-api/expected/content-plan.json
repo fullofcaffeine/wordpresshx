@@ -78,6 +78,14 @@
         {
           "name": "postId",
           "type": "Int"
+        },
+        {
+          "name": "post",
+          "type": "WP_Post"
+        },
+        {
+          "name": "update",
+          "type": "Bool"
         }
       ]
     }

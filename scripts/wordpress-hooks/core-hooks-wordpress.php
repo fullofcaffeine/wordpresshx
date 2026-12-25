@@ -151,7 +151,10 @@ remove_filter('post_type_link', array($bridge, 'address'));
 $plain = get_permalink($task);
 wp_trash_post($task);
 do_action('form-plugin/entry.saved', 'contact', get_post($first));
+// The site has WP_DEBUG on. This report is expected, so it is recorded above and not printed as a notice.
+add_filter('doing_it_wrong_trigger_error', '__return_false');
 do_action('form-plugin/entry.saved', 'contact', (object) array('ID' => $first, 'post_type' => 'post'));
+remove_filter('doing_it_wrong_trigger_error', '__return_false');
 
 echo wp_json_encode(
     array(
