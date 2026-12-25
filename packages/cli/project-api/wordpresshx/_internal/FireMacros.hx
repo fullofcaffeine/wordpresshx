@@ -51,6 +51,18 @@ final class FireMacros {
 		final declaration = source.owner.pack.concat([source.owner.name, source.field.name]).join(".");
 		final contract = WordPress.declaredContract(isFilter, reference.name, reference.callbackType, declaration, position, position);
 		WordPress.requireOneDeclaration(reference.name, declaration, self.pos);
+		final types = [
+			for (argument in contract.arguments)
+				WordPress.declaredValueType(argument.t, type -> "Argument `" + argument.name + "` has type `" + type + "`", position)
+		];
+		if (types.contains(HookWpPost)) {
+			PluginErrors.HookPostFired.fail("`"
+				+ shown
+				+ "."
+				+ act
+				+ "` passes a `HookPost`, which is a copy of a post's values and no `WP_Post` that other code can take",
+				contract.arguments[types.indexOf(HookWpPost)].name, reference.name, position);
+		}
 		if (arguments.length != contract.arguments.length) {
 			PluginErrors.FiredArguments.fail("`" + shown + "." + act + "` is given " + WordPress.count(arguments.length, "argument")
 				+ ", but the contract of `" + reference.name + "` has " + contract.arguments.length,
@@ -61,10 +73,6 @@ final class FireMacros {
 			final unavailable = macro(throw new haxe.exceptions.NotImplementedException("a plugin's own hooks have only a PHP backend"):$result);
 			return {expr: EBlock(arguments.concat([unavailable])), pos: position};
 		}
-		final types = [
-			for (argument in contract.arguments)
-				WordPress.declaredValueType(argument.t, type -> "Argument `" + argument.name + "` has type `" + type + "`", position)
-		];
 		return Context.defined("php") ? phpCall(reference.name, arguments, types, isFilter, position) : unheardCall(arguments, types, isFilter, position);
 	}
 
@@ -172,13 +180,8 @@ final class FireMacros {
 
 	/**
 		Why the plugin may not fire this name, or null. A name that WordPress
-		builds when it fires it (`WordPress.dynamicCoreHooks`) counts when it
-		has a fixed end, as `widget_*_instance`, or a fixed start that covers
-		the plugin's prefix: the plugin `save-post` may not fire
-		`save_post_product`, which is WordPress's `save_post_*`. A longer
-		prefix, such as `user_role_editor_`, stays free although `user_*` fits
-		it, because WordPress would need a user field that starts with the
-		rest of the plugin's own slug.
+		builds when it fires it counts by the rule of
+		`WordPress.builtByWordPress`.
 	**/
 	static function notOwn(name:String, prefix:String):Null<String> {
 		if (WordPress.reviewedField(name) != null || WordPress.coreHook(name) != null) {
@@ -190,15 +193,8 @@ final class FireMacros {
 		if (name == prefix) {
 			return "which is only the prefix of this plugin's hooks, without a name after it";
 		}
-		for (pattern in WordPress.dynamicCoreHooks()) {
-			// The generator writes only a-z, 0-9, _ and *, and never * first.
-			final parts = pattern.split("*");
-			final specific = parts[parts.length - 1] != "" || StringTools.startsWith(parts[0], prefix);
-			if (specific && new EReg("^" + parts.join(".+") + "$", "").match(name)) {
-				return "a hook that WordPress fires as `" + pattern + "`, with its own values for `*`";
-			}
-		}
-		return null;
+		final pattern = WordPress.builtByWordPress(name, prefix);
+		return pattern == null ? null : "a hook that WordPress fires as `" + pattern + "`, with its own values for `*`";
 	}
 
 	static function notAField<T>(written:TypedExpr, act:String, isFilter:Bool, position:Position):T {

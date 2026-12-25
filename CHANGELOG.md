@@ -107,6 +107,13 @@ All notable project changes will be recorded here once versioning policy is acce
 - An attribute of a static or dynamic block can hold a closed set too, with the same type. `block.json` gets its
   `enum`, `EditAttributes.selectControl` gives a `SelectControl` its options, and a stored value that is none of them reads as
   the attribute's default.
+- A hook callback can take the post that WordPress passes, as a `HookPost`:
+  `onStatus(newStatus:String, oldStatus:String, post:HookPost)` on `CoreHooks.transitionPostStatus`. It has the values
+  that were passed, such as the title before an update in `CoreHooks.postUpdated`. `post.as(Task)` is the post as a
+  `PostOf<Task>`, with its meta, or null. 70 contracts in `CoreHooks` have one. An argument that is no `WP_Post` skips the
+  callback with a report.
+- `Hook.declareAction` and `Hook.declareFilter` take names of other plugins with a `/`, `-` or `.`, such as
+  `acf/save_post`.
 
 ### Changed
 
@@ -272,6 +279,12 @@ All notable project changes will be recorded here once versioning policy is acce
   such as in a text; passing it on needs nothing.
 - An optional prop of a component of your own takes a value that can be null
   (`<Panel.Note text={title}/>`), as it took a written `null`.
+- **Breaking:** contracts in `CoreHooks` have more arguments: `CoreHooks.savePost` is
+  `(postId:Int, post:HookPost, update:Bool) -> Void` and was `(postId:Int) -> Void`. A callback takes the first ones, so
+  registrations compile as before. Code that writes the type of such a field, as in
+  `final saved:ActionHook<(postId:Int) -> Void> = CoreHooks.savePost;`, does not: leave the type out.
+- `Posts.find` in a callback on a filter that WordPress runs while it makes the address of the same post, such as
+  `CoreHooks.postTypeLink`, no longer runs until PHP has no memory: the post's `link` is `""` there.
 - `wphx dev` no longer fails with "WPX6111: duplicate block registration" from the second or third save on. Plugins
   with a block failed when an editor entry used the class of the block's views, for example. Each kind of compile of a
   build now has a compile server of its own, started when it is first needed.

@@ -249,7 +249,7 @@ class PluginAbilityAdapter {
 				];
 			case ResponseValue(HookBool):
 				[typeEntry("boolean", nullable)];
-			case ResponseValue(HookVoid | HookMarkup):
+			case ResponseValue(HookVoid | HookWpPost | HookMarkup):
 				throw new wordpresshx.cli.CliFailure("WPHX5200", "a value of an ability must be a String, an Int or a Bool", 6, "private-php-emission");
 			case ResponseStringEnum(values):
 				[

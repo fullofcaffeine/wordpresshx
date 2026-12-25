@@ -62,7 +62,8 @@ class PluginPrivatePhpProfile {
 			};
 			final settingsObject = callback.returnType == HookMarkup ? PluginSettingsAdapter.record.bind(plan) : (parameter ->
 				PluginSettingsAdapter.instance(plan, parameter, privateClass(runtime)));
-			methods.push(PluginHookAdapter.method(plan, callback, target, settingsObject));
+			methods.push(PluginHookAdapter.method(plan, callback, target, settingsObject,
+				runtime == null ? null : runtime.identity.phpClass(PhpTargetRules.HOOK_POSTS_CLASS)));
 		}
 		if (runtime != null) {
 			for (handler in plan.routeHandlers()) {

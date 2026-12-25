@@ -24,7 +24,8 @@ using wordpresshx.cli.project.PluginPlanTools;
 	contracts place an argument that no callback takes, and of
 	`PostTypes.afterSave` with the update flag, with nothing (on core's
 	posts), and with a parameter named as the adapter's `WP_Post` would be,
-	whose adapters skip a post of another type. `test_save` and `test_count` are not reviewed contracts; the generator does not read contracts, so the public
+	whose adapters skip a post of another type, and an action and a filter
+	of another plugin that pass a `WP_Post`, which their callbacks take. `test_save` and `test_count` are not reviewed contracts; the generator does not read contracts, so the public
 	`Hooks` list stays unchanged. The typed methods are in
 	`Acme\Probe\Runtime`: PHP 7.4, on which the adapters also run, reads
 	`Private` in a namespace name as the keyword.
@@ -126,6 +127,27 @@ final class PrintAdapters {
 			returnType: HookVoid,
 			location: range(43, 2, 45, 3)
 		};
+		// A WP_Post that a callback takes: transition_post_status, and a filter of another plugin with a / in its name.
+		final onStatus:PluginHookCallback = {
+			className: "probe.Site",
+			methodName: "onStatus",
+			parameters: [
+				{name: "newStatus", type: HookString},
+				{name: "oldStatus", type: HookString},
+				{name: "post", type: HookWpPost}
+			],
+			settings: [],
+			returnType: HookVoid,
+			location: range(47, 2, 49, 3)
+		};
+		final labelPost:PluginHookCallback = {
+			className: "probe.Site",
+			methodName: "labelPost",
+			parameters: [{name: "label", type: HookString}, {name: "post", type: HookWpPost}],
+			settings: [{name: "settings", className: "probe.Settings"}],
+			returnType: HookString,
+			location: range(51, 2, 53, 3)
+		};
 		final plan:PluginPlan = {
 			slug: "probe-plugin",
 			profile: "wp70-release",
@@ -220,6 +242,20 @@ final class PrintAdapters {
 					priority: 10,
 					callback: keepPost,
 					postType: "probe_task"
+				},
+				{
+					kind: Action,
+					hookName: "transition_post_status",
+					priority: 10,
+					callback: onStatus,
+					postType: null
+				},
+				{
+					kind: Filter,
+					hookName: "other-plugin/post.label",
+					priority: 10,
+					callback: labelPost,
+					postType: null
 				}
 			],
 			routes: [],
@@ -241,7 +277,7 @@ final class PrintAdapters {
 		final settingsObject = (settings:PluginSettingsParameter) -> PhpNew("\\Acme\\Probe\\Runtime\\" + settings.className.split(".").pop(), []);
 		final methods = [
 			for (callback in plan.callbacks())
-				PluginHookAdapter.method(plan, callback, "Acme\\Probe\\Runtime\\Site", settingsObject)
+				PluginHookAdapter.method(plan, callback, "Acme\\Probe\\Runtime\\Site", settingsObject, "Acme\\Probe\\Runtime\\HookPosts")
 		];
 		final bridge = new PhpClass(PhpClassKindClass, PhpIdentifier.named("PrivateBridge"), PhpSourceRange.at("src/probe/Site.hx", 1, 1, 1, 2), null, [],
 			PluginHookAdapter.properties(plan), methods);

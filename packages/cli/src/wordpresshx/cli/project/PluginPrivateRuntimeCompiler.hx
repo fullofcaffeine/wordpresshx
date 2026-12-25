@@ -125,6 +125,17 @@ class PluginPrivateRuntimeCompiler {
 				result: HookBool
 			});
 		}
+		if (plan.takesPosts()) {
+			callbacks.push({
+				className: PhpTargetRules.HOOK_POSTS_CLASS,
+				methodName: PhpTargetRules.HOOK_POSTS_FUNCTION,
+				parameters: [{name: "post", type: HookWpPost}],
+				query: false,
+				body: false,
+				settings: [],
+				result: null
+			});
+		}
 		for (postType in plan.formPostTypes()) {
 			callbacks.push({
 				className: PhpTargetRules.FORM_POSTS_CLASS,
@@ -244,9 +255,14 @@ class PluginPrivateRuntimeCompiler {
 			arguments.push(argument);
 		}
 		// The adapters pass the planned WordPress values and then a settings object for each
-		// planned settings class, so the real methods must take exactly those parameters.
+		// planned settings class, so the real methods must take exactly those parameters. A post
+		// is planned as the `HookPost` that a callback takes; the API's own function that makes it
+		// takes the `WP_Post` itself.
 		arguments.push("-D");
-		arguments.push("wordpress-hx-private-callbacks=" + [for (callback in callbacks) plannedEntry(callback)].join(";"));
+		arguments.push("wordpress-hx-private-callbacks=" + [
+			for (callback in callbacks)
+				if (callback.className != PhpTargetRules.HOOK_POSTS_CLASS) plannedEntry(callback)
+		].join(";"));
 		// PHP passes the sanitize callback of a closed set one of its planned words, so the real
 		// method must take a set of exactly those.
 		final choices = [
@@ -652,6 +668,7 @@ class PluginPrivateRuntimeCompiler {
 			case HookInt: "int";
 			case HookBool: "bool";
 			case HookVoid: "void";
+			case HookWpPost: "WP_Post";
 			case HookMarkup: "string";
 		};
 	}
@@ -1043,6 +1060,7 @@ class PluginPrivateRuntimeCompiler {
 					case HookString: "String";
 					case HookInt: "Int";
 					case HookBool: "Bool";
+					case HookWpPost: "WP_Post";
 					case HookVoid | HookMarkup: invalid("a private callback parameter cannot be Void or ServerMarkup");
 				}
 		].concat([for (setting in callback.settings) setting.name + ":" + setting.className]).join(",") + ")" + (result == null ? "" : ":" + switch result {
@@ -1050,6 +1068,7 @@ class PluginPrivateRuntimeCompiler {
 			case HookInt: "Int";
 			case HookBool: "Bool";
 			case HookVoid: "Void";
+			case HookWpPost: invalid("a private callback cannot return a WP_Post");
 			case HookMarkup: invalid("a private callback cannot return ServerMarkup; only the markup package does");
 		});
 	}
@@ -1060,6 +1079,7 @@ class PluginPrivateRuntimeCompiler {
 			case HookString: '""';
 			case HookInt: "0";
 			case HookBool: "false";
+			case HookWpPost: "null";
 			case HookVoid: invalid("hook callback parameters cannot be Void");
 			case HookMarkup: invalid("hook callback parameters cannot be ServerMarkup");
 		};

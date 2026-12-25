@@ -70,7 +70,7 @@ final class Reads {
 		terms("terms post 7", Terms.forPost(Topic, post));
 	}
 
-	static function describe(task:PostOf<Task>):String {
+	public static function describe(task:PostOf<Task>):String {
 		final meta = task.meta;
 		return [
 			Std.string(task.id),
