@@ -10625,8 +10625,7 @@ folder name. It holds exactly the files of the published plugin folder:
   `editor/editor.asset.php`, the one editor script of all the plugin's blocks,
   when the plugin declares blocks.
 
-All PHP files of a plugin together can have at most 400 KiB; `wphx check` and
-`wphx build` refuse a larger plugin. There is no limit for the private runtime alone.
+`wphx` sets no limit on the size of a plugin's PHP.
 
 Everything that the plugin does not need at run time stays out:
 

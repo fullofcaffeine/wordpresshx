@@ -1415,12 +1415,12 @@ def build_doc_comments(runtime: Runtime, parent: Path) -> None:
 
 
 def build_large_plugin(runtime: Runtime, parent: Path) -> None:
-    """An author's plugin builds when its private PHP is larger than the 160 KiB that our own test plugins stay below."""
+    """An author's plugin builds when its PHP is larger than the 160 KiB (private) and 400 KiB (all files) that our own test plugins stay below."""
     runtime.scaffold(["new", "plugin", "typed-large", "--project", str(parent)])
     project = parent / "typed-large"
     site = project / "src/typed/large/Site.hx"
     source = site.read_text()
-    text = "0123456789abcdef" * 10_240
+    text = "0123456789abcdef" * 25_600
     hooked = source.replace(
         "WordPress.plugin();",
         "WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, label)]});\n\n"
@@ -1434,7 +1434,7 @@ def build_large_plugin(runtime: Runtime, parent: Path) -> None:
     private = project / "build/wordpress/typed-large/private/wordpresshx"
     (site_php,) = private.glob("runtime/wphx_internal/*/typed/large/Site.php")
     assert text in site_php.read_text()
-    assert sum(path.stat().st_size for path in private.rglob("*.php")) > 163_840
+    assert sum(path.stat().st_size for path in private.rglob("*.php")) > 409_600
 
 
 # A markup filter for the plugin echo-press, whose slug starts with a PHP keyword.
