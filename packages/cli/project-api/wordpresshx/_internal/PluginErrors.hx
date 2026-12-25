@@ -898,8 +898,8 @@ final class PluginErrors {
 		"Write the path of the `.ts` or `.tsx` file from the project root, such as `@:jsRequire(\"{path}\", ...)`");
 
 	public static final NpmPackage = entry0("WPHX7622",
-		"An `@:jsRequire` names an npm package other than `react` or one of WordPress's own, `@wordpress/...`, or a webpack loader",
-		"Write the component in a `.tsx` file of the project, and name that file in `@:jsRequire` by its path from the project root");
+		"An `@:jsRequire` names a webpack loader, a web address or other text that is neither a file of the project nor an npm package",
+		"Name a `.ts` or `.tsx` file of the project by its path from the project root, or an npm package by its name");
 
 	public static final EditorOfHiddenPostType = entry1("WPHX7623",
 		"A sidebar or a meta panel names a post type with `hiddenFromVisitors`, whose posts WordPress opens in the classic editor, which shows neither",

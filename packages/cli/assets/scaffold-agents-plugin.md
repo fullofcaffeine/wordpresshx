@@ -1,8 +1,8 @@
 # Working on {{NAME}}
 
-`wphx new plugin {{SLUG}}` wrote these instructions for coding agents, for `wphx` {{VERSION}} and the WordPress profile `{{PROFILE}}`. The file is yours: no command changes it.
+`wphx new plugin {{SLUG}}` wrote these instructions for coding agents, for `wphx` {{VERSION}} and WordPress profile `{{PROFILE}}`. The file is yours: no command changes it.
 
-This is a WordPress plugin written in Haxe with WordPressHx. `wphx` checks the Haxe and generates PHP, JavaScript, `block.json` and a plugin ZIP. Edit only the Haxe: a build replaces everything in `build/` and `dist/`.
+This WordPress plugin is written in Haxe with WordPressHx. `wphx` checks the Haxe and generates PHP, JavaScript, `block.json` and a plugin ZIP. Edit only the Haxe: a build replaces everything in `build/` and `dist/`.
 
 ## The loop
 
@@ -12,7 +12,7 @@ This is a WordPress plugin written in Haxe with WordPressHx. `wphx` checks the H
 4. Run `wphx build` when the task is done. It writes `build/wordpress/{{SLUG}}/` and `dist/{{SLUG}}.zip`.
 5. Run `wphx dev` to try the plugin in a local WordPress. It needs Docker, prints the address and the admin password, and rebuilds on each save until you stop it, so start it in the background. `wphx dev --services=none` only rebuilds.
 
-`wphx check --json` prints one JSON object per line. An error has `"event": "diagnostic"`; its `payload.diagnostic` looks like this:
+`wphx check --json` prints one JSON object per line. An error has `"event": "diagnostic"` and this `payload.diagnostic`:
 
 ```json
 {
@@ -25,12 +25,14 @@ This is a WordPress plugin written in Haxe with WordPressHx. `wphx` checks the H
 ```
 
 - `source` is where to edit. `WPHX3400` has none: the generated PHP failed a check. Undo your last change, write it differently, and report a defect of WordPressHx.
-- `remediations` holds the fix. Try it before an idea of your own.
+- `remediations` holds the fix. Try it before your own ideas.
 - `errors` lists every error, each with its own `source` and `fix`.
-- `reference` is a command, or a section of a long README. Open only that section.
+- `reference` is a command, or a section of a long README: open only that.
 - `WPHX2002` is the Haxe compiler's own message: a type error, a wrong name or a null.
 
-Do not edit `wordpress-hx.json`, `.wphx/` or the `scripts` of `package.json`; `wphx` owns them. Blocks cannot use npm packages yet.
+Do not edit `wordpress-hx.json`, `.wphx/` or the `scripts` of `package.json`; `wphx` owns them.
+
+Editor code can use an npm package: run `npm install chart-kit`, and declare in `editor/ChartKit.hx` `@:jsRequire("chart-kit", "Sparkline") extern function Sparkline(props:{values:Array<Float>}):BrowserNode;`. If `WPHX3511` refuses its license, ask before you add an exception.
 
 ## Where things go
 
@@ -51,7 +53,7 @@ The compiler refuses a mix:
 
 ## API card
 
-The examples are one plugin, a task board. The tests of `wphx` compile them, so copy their shape. For a name that is not on this card, search `.wphx/runtime/ide/api/wordpresshx/`: it is the source of the API, with a comment on each name. Do not guess.
+The examples are one plugin, a task board, and they compile: copy their shape. For any other name, search `.wphx/runtime/ide/api/wordpresshx/`, the commented source of the API. Do not guess.
 
 ### The declaration
 
@@ -517,5 +519,5 @@ If a task needs one of these, stop and say so. Do not invent an API or write PHP
 - A REST answer with a status of your choice, a `Float`, or a null field.
 - Settings other than a text or a checkbox. `<select>` and `<textarea>` in an admin form. Admin pages outside Tools.
 - Meta on WordPress's own posts and pages. Lists sorted or compared by meta, except equality of one field.
-- Rich text, media and select controls in the editor, and npm packages in it.
+- Rich text, media and select controls in the editor. npm packages with CSS, images or `import()`.
 - The Interactivity API, block themes, `theme.json`, and a typed browser client for your routes.

@@ -11,8 +11,6 @@ import wordpresshx.cli.MachinePaths;
 import wordpresshx.cli.NodeGlobals;
 import wordpresshx.cli.SourcePosition;
 import wordpresshx.cli.SourcePosition.SourceOrigin;
-import wordpresshx.cli.closedjson.JsonParser;
-import wordpresshx.cli.closedjson.JsonValue;
 
 /**
 	The TypeScript files in a project's source roots, such as a React
@@ -47,26 +45,25 @@ class ProjectTypeScript {
 	static final IMPORTED = ~/^import .* from "([^"]+)"/;
 
 	/** TypeScript's errors for an import that leads to no file. */
-	static final NOT_FOUND = ~/^TS(?:2307|2882|7016): /;
+	static final NOT_FOUND = ~/^TS(?:2307|2882): /;
+
+	/** TypeScript's error for a package that is only JavaScript, which Haxe code uses with the type of its extern alone. */
+	static final UNTYPED = ~/^TS7016: .* module '([^']+)'/;
 
 	/** TypeScript's errors for the name of a type that is not declared, which Genes writes only for a type of a package. */
 	static final UNDECLARED = ~/^TS(?:2304|2694): /;
 
-	/** An import that the bundler refused: `["<file from the project root>","<request>"]`. */
-	static final REFUSED = ~/wphx-project-import (\["(?:[^"\\]|\\.)*","(?:[^"\\]|\\.)*"\])/;
+	/** The module that such an error names, when it is no relative path. */
+	static final MODULE = ~/module '([^.'\/][^']*)'/;
 
-	static inline final IMPORT_FIX = "Import only `react`, the `@wordpress/...` packages that WordPress loads as scripts, and the project's own `.ts` and `.tsx` files: wphx bundles no other npm package yet. "
+	public static inline final IMPORT_FIX = "Import `react`, a `@wordpress/...` package that WordPress loads as a script, an npm package that `package.json` names under `dependencies`, or one of the project's own `.ts` and `.tsx` files. "
 		+ "Put CSS in the stylesheet that the block's `style` names.";
 	static inline final COMPONENT_FIX = "Make the two agree: correct the Haxe type beside the `@:jsRequire`, the code that uses it, or the TypeScript file.";
 	static inline final FILE_FIX = "Correct the TypeScript file; wphx checks it with TypeScript's `strict` rules.";
 
 	/** Copy the project's TypeScript files into the folder that is bundled; whether there are any. */
 	public static function copy(context:ProjectContext, tsxRoot:String):Bool {
-		final files = [
-			for (file in ProjectContract.array(context.effectiveInputs, "files", "effective inputs"))
-				if (ProjectContract.string(file, "role",
-					"effective input") == EffectiveInputs.TYPESCRIPT_ROLE) ProjectContract.string(file, "path", "effective input")
-		];
+		final files = files(context);
 		for (file in files) {
 			final target = Path.join(tsxRoot, DIRECTORY, file);
 			ensureDirectory(Path.dirname(target));
@@ -75,18 +72,30 @@ class ProjectTypeScript {
 		return files.length > 0;
 	}
 
+	static function files(context:ProjectContext):Array<String> {
+		return [
+			for (file in ProjectContract.array(context.effectiveInputs, "files", "effective inputs"))
+				if (ProjectContract.string(file, "role",
+					"effective input") == EffectiveInputs.TYPESCRIPT_ROLE) ProjectContract.string(file, "path", "effective input")
+		];
+	}
+
 	/**
-		Check `entry`, a script's generated TSX, and every file that it
-		imports. Call it before the folder has its link to the bundler's
-		packages: TypeScript then finds React and `@wordpress/element`, whose
-		types every install of the bundler has, and no package that is there
-		only because the bundler or the repository's own checks use it.
+		Check `entry`, a script's generated TSX, every file that it imports,
+		and the project's `.d.ts` files. TypeScript finds the types of the
+		project's npm packages (`ProjectPackages.link`), and for React those of
+		WordPress's version, also where a package names them; it finds no
+		package that is there only because the bundler uses it.
 		WordPress's other packages have no types here, as those are not
 		in every install, and so TypeScript can miss a type of theirs that
 		the generated code names (`concerns`).
 	**/
-	public static function check(context:ProjectContext, tooling:String, tsxRoot:String, entry:String, entryPath:Null<String>, paths:MachinePaths):Void {
+	public static function check(context:ProjectContext, npm:ProjectPackages, tooling:String, tsxRoot:String, entry:String, entryPath:Null<String>,
+			paths:MachinePaths):Void {
 		final packages = Path.join(tooling, "node_modules");
+		// TypeScript looks for packages in a folder of this name; the bundler's own takes its place afterwards.
+		final linked = Path.join(tsxRoot, "node_modules");
+		Fs.symlinkSync(ProjectPackages.DIRECTORY, linked, "dir");
 		Fs.writeFileSync(Path.join(tsxRoot, MODULES), "declare module \"@wordpress/*\";\n");
 		Fs.writeFileSync(Path.join(tsxRoot, CONFIGURATION), ProjectJson.encode(ProjectJson.object([
 			"compilerOptions" => ProjectJson.object([
@@ -102,14 +111,18 @@ class ProjectTypeScript {
 				"noUncheckedSideEffectImports" => true,
 				"skipLibCheck" => true,
 				"types" => ([] : Array<String>),
+				"typeRoots" => ["./" + ProjectPackages.DIRECTORY + "/@types"],
 				"paths" => ProjectJson.object([
 					"react" => [Path.join(packages, "@types/react")],
 					"react/*" => [Path.join(packages, "@types/react/*")],
+					"react-dom" => [Path.join(packages, "@types/react-dom")],
 					"@wordpress/element" => [Path.join(packages, "@wordpress/element")],
 					"*" => ["./" + DIRECTORY + "/*"]
 				])
 			]),
-			"files" => [entry, MODULES]
+			"files" => [entry, MODULES].concat([
+				for (file in files(context)) if (StringTools.endsWith(file, ".d.ts")) DIRECTORY + "/" + file
+			])
 		])));
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(NodeGlobals.process().execPath, [
 			Path.join(packages, "typescript/bin/tsc"),
@@ -123,6 +136,7 @@ class ProjectTypeScript {
 			timeout: 300000,
 			stdio: ["ignore", "pipe", "pipe"]
 		});
+		Fs.unlinkSync(linked);
 		CompileInterrupted.check(result, "the TypeScript check", "asset-build");
 		final errors:Array<HaxeError> = [];
 		final fixes:Array<String> = [];
@@ -137,13 +151,26 @@ class ProjectTypeScript {
 				final lineNumber = number(ERROR.matched(2));
 				final column = number(ERROR.matched(3));
 				final own = StringTools.startsWith(file, DIRECTORY + "/");
-				concerned = own || concerns(context, tsxRoot, file, message);
+				concerned = own || concerns(context, npm, tsxRoot, file, message);
 				if (!concerned) {
 					continue;
 				}
+				final missing = NOT_FOUND.match(message) && MODULE.match(message) ? npm.importProblem("", MODULE.matched(1)) : null;
 				errors.push(new HaxeError(own ? position(file.substr(DIRECTORY.length + 1), lineNumber,
-					column) : haxePosition(context, tsxRoot, file, lineNumber, column), message));
-				final fix = NOT_FOUND.match(message) ? IMPORT_FIX : own ? FILE_FIX : COMPONENT_FIX;
+					column) : haxePosition(context, tsxRoot, file, lineNumber, column),
+					UNTYPED.match(message) ? "TS7016: the npm package `"
+						+ UNTYPED.matched(1)
+						+ "` has no types" : missing == null ? message : message
+						+ " "
+						+ missing.message
+						+ "."));
+				final fix = if (UNTYPED.match(message)) {
+					untypedFix(UNTYPED.matched(1));
+				} else if (missing != null) {
+					missing.fix;
+				} else {
+					NOT_FOUND.match(message) ? IMPORT_FIX : own ? FILE_FIX : COMPONENT_FIX;
+				};
 				if (fixes.indexOf(fix) < 0) {
 					fixes.push(fix);
 				}
@@ -161,18 +188,30 @@ class ProjectTypeScript {
 					"Install the bundler again: bash packages/gutenberg/scripts/install-build-tooling.sh in the WordPressHx checkout."
 				], null, null, paths);
 		}
-		throw failure("the project's TypeScript and its Haxe code do not agree:", errors, fixes, entryPath, paths);
+		throw failure("WPHX3509", "the project's TypeScript and its Haxe code do not agree:", errors, fixes, entryPath, paths);
+	}
+
+	static function untypedFix(name:String):String {
+		final types = "@types/" + StringTools.replace(StringTools.startsWith(name, "@") ? name.substr(1) : name, "/", "__");
+		return "If npm has types for it, run `npm install --save-dev "
+			+ types
+			+ "`. If not, write a `.d.ts` file in a source root with `declare module \""
+			+ name
+			+ "\";` or, better, with the types that you use.";
 	}
 
 	/**
 		Whether an error in the TSX that Genes wrote is about the project's
-		TypeScript: the module imports such a file, and the error is not that
-		a type has no declaration here, as those of WordPress's packages.
+		TypeScript or an npm package: the module imports one, and the error is
+		not that a type has no declaration here, as those of WordPress's packages.
 	**/
-	static function concerns(context:ProjectContext, tsxRoot:String, file:String, message:String):Bool {
+	static function concerns(context:ProjectContext, npm:ProjectPackages, tsxRoot:String, file:String, message:String):Bool {
 		final generated = Fs.readFileSync(Path.join(tsxRoot, file)).toString("utf8");
 		return !UNDECLARED.match(message)
-			&& Lambda.exists(context.bootstrap.sourceRoots, root -> generated.indexOf(" from \"" + root + "/") >= 0);
+			&& !UNTYPED.match(message)
+			&& (NOT_FOUND.match(message)
+				|| npm.usedBy(generated)
+				|| Lambda.exists(context.bootstrap.sourceRoots, root -> generated.indexOf(" from \"" + root + "/") >= 0));
 	}
 
 	/**
@@ -260,41 +299,31 @@ class ProjectTypeScript {
 	}
 
 	/**
-		The imports that the bundler refused in the project's TypeScript files
-		(ProjectImportReport in webpack.config.cjs), from its output: those that
-		TypeScript did not check, such as one after `@ts-ignore`, and a
-		WordPress package that WordPress has no script for. Null when there are none.
+		The place of an import of `request` in the project's own code: `file`
+		is one that `copy` put in the folder that is bundled, or the TSX that
+		Genes wrote for a Haxe module, whose import comes from a `@:jsRequire`.
 	**/
-	public static function refusedImports(context:ProjectContext, output:String, entryPath:Null<String>, paths:MachinePaths):Null<CliFailure> {
-		final errors:Array<HaxeError> = [];
-		final seen:Array<String> = [];
-		for (line in output.split("\n")) {
-			if (!REFUSED.match(line) || seen.indexOf(REFUSED.matched(1)) >= 0) {
-				continue;
-			}
-			seen.push(REFUSED.matched(1));
-			switch JsonParser.parse(REFUSED.matched(1)) {
-				case ArrayValue([StringValue(file), StringValue(request)]):
-					// The request as written, in quotes, stands once in most files; else the file alone.
-					final parts = ~/["'`]/g.split(read(context, file));
-					final at = [for (index in 1...parts.length) if (parts[index] == request) index];
-					final line = at.length == 1 ? parts.slice(0, at[0]).join("").split("\n").length : null;
-					errors.push(new HaxeError(position(file, line),
-						"`" + request + "` is not a script that WordPress loads or a TypeScript file of the project, and wphx does not bundle it"));
-				case _:
-			}
+	public static function importPosition(context:ProjectContext, file:String, request:String):Null<SourcePosition> {
+		if (!StringTools.startsWith(file, DIRECTORY + "/")) {
+			return externPosition(context, request, "");
 		}
-		return errors.length == 0 ? null : failure("the project's TypeScript imports code that wphx does not bundle:", errors, [IMPORT_FIX], entryPath, paths);
+		final path = file.substr(DIRECTORY.length + 1);
+		// The request as written, in quotes, stands once in most files; else the file alone.
+		final parts = ~/["'`]/g.split(read(context, path));
+		final at = [for (index in 1...parts.length) if (parts[index] == request) index];
+		return position(path, at.length == 1 ? parts.slice(0, at[0]).join("").split("\n").length : null);
 	}
 
-	static function failure(title:String, errors:Array<HaxeError>, fixes:Array<String>, entryPath:Null<String>, paths:MachinePaths):CliFailure {
+	/** A failure with each error at its place. */
+	public static function failure(code:String, title:String, errors:Array<HaxeError>, fixes:Array<String>, entryPath:Null<String>,
+			paths:MachinePaths):CliFailure {
 		final lines = [
 			for (error in errors) {
 				final place = error.position;
 				[place == null ? error.message : place.label() + ": " + error.message].concat([for (note in error.notes) "  " + note.message]).join("\n");
 			}
 		];
-		return new CliFailure("WPHX3509", title + "\n" + lines.join("\n"), 6, "asset-build", entryPath, fixes, null, errors, paths);
+		return new CliFailure(code, title + "\n" + lines.join("\n"), 6, "asset-build", entryPath, fixes, null, errors, paths);
 	}
 
 	static function position(path:String, ?line:Int, ?column:Int):SourcePosition {
@@ -309,7 +338,7 @@ class ProjectTypeScript {
 		return Std.parseInt(text) ?? 0;
 	}
 
-	static function ensureDirectory(path:String):Void {
+	public static function ensureDirectory(path:String):Void {
 		if (!Fs.existsSync(path)) {
 			ensureDirectory(Path.dirname(path));
 			Fs.mkdirSync(path, 0x1c0);

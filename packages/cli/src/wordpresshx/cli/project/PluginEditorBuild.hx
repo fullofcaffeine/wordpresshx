@@ -20,6 +20,7 @@ import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.project.LastEditorBundles.EditorBundle;
 import wordpresshx.cli.project.PluginBlockRender.PluginBlockAttribute;
 import wordpresshx.cli.project.PluginBlockRender.PluginBlockValue;
+import wordpresshx.cli.project.ProjectPackages.PackageEntry;
 import wordpresshx.plan.PluginPlan;
 import wordpresshx.cli.SourcePosition.SourceOrigin;
 
@@ -198,6 +199,11 @@ class PluginEditorBuild {
 
 	/** Where the bundler writes the list of the files it read and loaded, for LastEditorBundles; unset, it writes none. */
 	static inline final INPUT_LIST_VARIABLE = "WPHX_BUNDLE_INPUTS";
+
+	/** The project whose npm packages the bundler may use, and where it writes its report on them, for ProjectPackages. */
+	static inline final PROJECT_VARIABLE = "WPHX_PROJECT_ROOT";
+
+	static inline final PACKAGE_REPORT_VARIABLE = "WPHX_PACKAGE_REPORT";
 
 	static final INTEGER = ~/^(?:0|-?[1-9][0-9]*)$/;
 	static final ERROR_LINE = ~/^([^:\s][^:]*\.hx):[0-9]+: (?:characters|lines) [0-9]+-[0-9]+ : /;
@@ -642,14 +648,24 @@ class PluginEditorBuild {
 		final admitted = admittedHandles(sdk);
 		final reused:Array<String> = [];
 		final files:Array<PluginEmittedFile> = [];
+		final npm = new ProjectPackages(context);
+		final packages:Array<PackageEntry> = [];
+		final bundleScript = (part:PluginEditorScript) -> {
+			final built = bundlePart(context, compilation, npm, sdk, part, reused);
+			validateAsset(built.asset, admitted, built.packages);
+			for (entry in built.packages) {
+				packages.push(entry);
+			}
+			return built;
+		};
 		if (compilation.blockScript) {
-			final built = bundlePart(context, compilation, sdk, BLOCK_SCRIPT, reused);
-			validateAsset(built.asset, admitted);
+			final built = bundleScript(BLOCK_SCRIPT);
 			for (handle in assetHandles(built.asset)) {
 				if (WIDGETS_EDITOR_REFUSED.indexOf(handle) >= 0) {
 					throw new CliFailure("WPHX3504",
 						"the block editor script depends on script handle "
 						+ handle
+						+ ProjectPackages.importersOf(built.packages, handle)
 						+ ", but block editor scripts also load in the widgets editor, where "
 						+ handle
 						+ " is not allowed; move this to an editor entry",
@@ -671,19 +687,19 @@ class PluginEditorBuild {
 			files.push(new PluginEmittedFile(BlockAsset, "block-editor-asset", EDITOR_ASSET, published));
 		}
 		if (compilation.extensionsScript) {
-			final built = bundlePart(context, compilation, sdk, EXTENSIONS, reused);
-			validateAsset(built.asset, admitted);
+			final built = bundleScript(EXTENSIONS);
 			files.push(new PluginEmittedFile(BlockAsset, "editor-extensions-script", EXTENSIONS_SCRIPT, built.script));
 			files.push(new PluginEmittedFile(BlockAsset, "editor-extensions-asset", EXTENSIONS_ASSET, built.asset));
 		}
 		if (compilation.viewScript) {
-			final built = bundlePart(context, compilation, sdk, VIEW, reused);
-			validateAsset(built.asset, admitted);
+			final built = bundleScript(VIEW);
 			for (handle in assetHandles(built.asset)) {
 				if (VIEW_REFUSED.indexOf(handle) >= 0) {
 					throw new CliFailure("WPHX3504",
-						"the view script depends on script handle " + handle +
-						", which is part of the block editor, but the view script runs on the public pages",
+						"the view script depends on script handle "
+						+ handle
+						+ ProjectPackages.importersOf(built.packages, handle)
+						+ ", which is part of the block editor, but the view script runs on the public pages",
 						6, "asset-build", compilation.entryPath, [
 							"Use only the browser's DOM and the packages the front end needs in a viewScript function and the code it calls; keep block editor components and APIs in the edit and save views."
 						]);
@@ -693,6 +709,10 @@ class PluginEditorBuild {
 			validatePublishedAsset(published, admitted, viewHandle(context));
 			files.push(new PluginEmittedFile(BlockAsset, "block-view-script", VIEW_SCRIPT, built.script));
 			files.push(new PluginEmittedFile(BlockAsset, "block-view-asset", VIEW_ASSET, published));
+		}
+		final notices = npm.notices(packages);
+		if (notices != null) {
+			files.push(new PluginEmittedFile(BlockAsset, "third-party-licenses", ProjectPackages.LICENSES, notices));
 		}
 		return {files: files, reused: reused};
 	}
@@ -727,7 +747,7 @@ class PluginEditorBuild {
 		was made of is as it was (LastEditorBundles); its script is then added
 		to `reused`.
 	**/
-	static function bundlePart(context:ProjectContext, compilation:PluginEditorCompilation, sdk:String, part:PluginEditorScript,
+	static function bundlePart(context:ProjectContext, compilation:PluginEditorCompilation, npm:ProjectPackages, sdk:String, part:PluginEditorScript,
 			reused:Array<String>):EditorBundle {
 		final tooling = Path.join(sdk, "packages/gutenberg/build-tooling");
 		final wpScripts = Path.join(tooling, "node_modules/@wordpress/scripts/bin/wp-scripts.js");
@@ -738,7 +758,12 @@ class PluginEditorBuild {
 		final bundleRoot = Path.join(compilation.root, part.directory, "bundle");
 		Fs.writeFileSync(Path.join(tsxRoot, "package.json"), Fs.readFileSync(Path.join(tooling, "package.json")));
 		final typeScript = ProjectTypeScript.copy(context, tsxRoot);
+		final linked = npm.link(tooling, tsxRoot);
+		final paths = editorPaths(context, sdk, compilation.root);
+		final packageReport = Path.join(compilation.root, part.directory, "npm-packages.json");
 		final environment = bundlerEnvironment(Path.join(compilation.root, part.directory), tsxRoot);
+		environment.set(PROJECT_VARIABLE, context.bootstrap.root);
+		environment.set(PACKAGE_REPORT_VARIABLE, packageReport);
 		final session = compilation.session;
 		final inputList = Path.join(compilation.root, part.directory, "bundle-inputs.json");
 		var key:Null<String> = null;
@@ -746,14 +771,14 @@ class PluginEditorBuild {
 			key = LastEditorBundles.key(tsxRoot, tooling);
 			final last = session.bundles.find(part.directory, key);
 			if (last != null) {
+				npm.check(last.packages, compilation.entryPath, paths);
 				reused.push(part.script);
 				return last;
 			}
 			environment.set(INPUT_LIST_VARIABLE, inputList);
 		}
-		final paths = editorPaths(context, sdk, compilation.root);
-		if (typeScript) {
-			ProjectTypeScript.check(context, tooling, tsxRoot, part.entry + ".tsx", compilation.entryPath, paths);
+		if (typeScript || linked) {
+			ProjectTypeScript.check(context, npm, tooling, tsxRoot, part.entry + ".tsx", compilation.entryPath, paths);
 		}
 		Fs.symlinkSync(Path.join(tooling, "node_modules"), Path.join(tsxRoot, "node_modules"), "dir");
 		final startedAt = Date.now().getTime();
@@ -772,12 +797,10 @@ class PluginEditorBuild {
 			timeout: 600000,
 			stdio: ["ignore", "pipe", "pipe"]
 		});
+		final packages = ProjectPackages.read(packageReport);
+		npm.check(packages, compilation.entryPath, paths);
 		if (result.error != null || result.status != 0) {
 			final output = StringTools.trim(Std.string(result.stdout) + "\n" + Std.string(result.stderr));
-			final refused = typeScript ? ProjectTypeScript.refusedImports(context, output, compilation.entryPath, paths) : null;
-			if (refused != null) {
-				throw refused;
-			}
 			final transcript = CompilerOutput.transcript(context, output);
 			throw new CliFailure("WPHX3503", "the official WordPress editor bundle failed: " + transcript, 6, "asset-build", compilation.entryPath,
 				["Rerun wphx build; report the transcript if the generated TSX does not bundle."], null, null, paths);
@@ -785,7 +808,8 @@ class PluginEditorBuild {
 		validateBundleInventory(bundleRoot, part.entry, compilation.entryPath);
 		final bundle:EditorBundle = {
 			script: readText(Path.join(bundleRoot, part.entry + ".js"), part.entry + " bundle", "asset-build"),
-			asset: readText(Path.join(bundleRoot, part.entry + ".asset.php"), part.entry + " asset file", "asset-build")
+			asset: readText(Path.join(bundleRoot, part.entry + ".asset.php"), part.entry + " asset file", "asset-build"),
+			packages: packages
 		};
 		if (session != null) {
 			session.bundles.keep(part.directory, key, bundle, inputList, startedAt);
@@ -817,7 +841,7 @@ class PluginEditorBuild {
 			+ "), 'version' => '"
 			+ PUBLISHED_ASSET.matched(2)
 			+ "');\n",
-			admitted);
+			admitted, []);
 	}
 
 	/**
@@ -1126,12 +1150,15 @@ class PluginEditorBuild {
 	}
 
 	/** Accept only the exact file `@wordpress/scripts` writes, with handles the exact profile admits. */
-	static function validateAsset(source:String, admitted:Array<String>):Void {
+	static function validateAsset(source:String, admitted:Array<String>, packages:Array<PackageEntry>):Void {
 		for (handle in assetHandles(source)) {
 			if (admitted.indexOf(handle) < 0) {
 				throw new CliFailure("WPHX3504",
-					"the editor bundle depends on script handle " + handle + ", which the wp70-release browser catalogs do not admit", 6, "asset-build", null,
-					["Import only the WordPress packages the exact browser profile admits."]);
+					"the editor bundle depends on script handle "
+					+ handle
+					+ ProjectPackages.importersOf(packages, handle)
+					+ ", which the wp70-release browser catalogs do not admit",
+					6, "asset-build", null, ["Import only the WordPress packages the exact browser profile admits."]);
 			}
 		}
 	}
@@ -1159,7 +1186,7 @@ class PluginEditorBuild {
 		packages and its JSX runtime, React itself, and every handle that a catalog maps a
 		WordPress package request to (its `mappings`). The mappings are
 		written by hand; the profile checks only that each handle exists in
-		WordPress 7.0. For wp70-release these are react, react-jsx-runtime,
+		WordPress 7.0. For wp70-release these are react, react-dom, react-jsx-runtime,
 		wp-api-fetch, wp-block-editor, wp-blocks, wp-components, wp-data, wp-editor,
 		wp-element, wp-i18n, wp-plugins and wp-server-side-render, all
 		registered by WordPress 7.0.
@@ -1179,6 +1206,8 @@ class PluginEditorBuild {
 					admit(document.object("react", "WPHX3500").string("wordpressHandle", "WPHX3500"));
 					// WordPress's one copy of React, which wp-element uses too: a component in a .tsx file imports it by this name.
 					admit("react");
+					// The profile's block metadata and script handle catalogs name it: a component of an npm package may use createPortal.
+					admit("react-dom");
 					// The transport of Rest.use and Rest.call (assets/rest-editor.js).
 					admit("wp-api-fetch");
 				} else {

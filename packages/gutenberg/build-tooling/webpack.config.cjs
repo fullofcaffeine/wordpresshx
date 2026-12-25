@@ -61,57 +61,173 @@ function missingPackageAdvice(name) {
   );
 }
 
-// The project's own TypeScript files, which wphx copies below this folder of
-// the bundled one by their paths from the project root (ProjectTypeScript.hx).
-// An import such as "src/typed/news/editor/StarRating.tsx" is looked up there.
+// A build by wphx names the project that it bundles and the file for the report
+// below. The bundled folder then holds, beside the TSX that Genes wrote:
+//
+// - project-sources: the project's own TypeScript files, by their paths from
+//   the project root (ProjectTypeScript.hx);
+// - project-packages: links to the npm packages that the project's
+//   package.json names under "dependencies", and to the @babel/runtime of the
+//   bundler, which Babel's output imports (ProjectPackages.hx).
+//
+// The bundled code finds an import that is no relative path only in these two,
+// and a package of the project finds one in the project's node_modules. So no
+// package that is installed for the bundler can end up in a plugin.
 const projectSources = path.join(process.cwd(), "project-sources");
+const projectPackages = path.join(process.cwd(), "project-packages");
+const project = process.env.WPHX_PROJECT_ROOT && {
+  report: process.env.WPHX_PACKAGE_REPORT,
+  modules: path.join(
+    require("node:fs").realpathSync(process.env.WPHX_PROJECT_ROOT),
+    "node_modules"
+  ),
+};
 
-function inProjectSources(file) {
-  return typeof file === "string" && `${file}${path.sep}`.startsWith(projectSources + path.sep);
+function isBelow(folder, file) {
+  return typeof file === "string" && `${file}${path.sep}`.startsWith(folder + path.sep);
 }
 
-// A project's TypeScript file may load only the project's own files and what
-// WordPress loads (webpack's externals). Any other request would bundle a
-// package that is installed for the bundler, so it is an error, however the
-// file asks: an import, a dynamic import, require, require.context or a
-// loader. TypeScript refuses most of them earlier, but not one after
-// `@ts-ignore` or with a declared `require`. wphx reads these errors
-// (ProjectTypeScript.refusedImports). Babel adds the @babel/runtime imports.
-class ProjectImportReport {
+// The file or folder that a module stands for; a context module (require.context,
+// import(`./${name}`)) stands for a folder, and a script of WordPress for none.
+function fileOf(module) {
+  const resource = [].concat(module?.resource ?? module?.options?.resource ?? [])[0];
+  return typeof resource === "string" ? resource.replace(/[?#].*$/, "") : undefined;
+}
+
+// Writes what wphx must know about the npm packages in a bundle, as a JSON
+// list, also when the build fails. ProjectPackages.hx judges it. An entry has:
+//
+// - kind: "bundled" (a package that is in the bundle), "script" (a package
+//   imports a script of WordPress), or a problem: "missing" (the import leads
+//   to no file), "refused" (to a file that is not of the project or its
+//   packages, or through a loader), "unreadable" (a file of a package is not
+//   JavaScript or JSON), "asset" (a file that would be published beside the
+//   script) or "chunk" (code that would be loaded later);
+// - importer: the folder of the package that has the import, from the project
+//   root, or "" for the project's own code; request: what it imports;
+// - target: the folder of the package that the entry is about, or "";
+// - detail: the file or the error;
+// - from, entry: the file of the bundled folder, and its import, through which
+//   the project's own code came to the package.
+class ProjectPackageReport {
   apply(compiler) {
-    const name = "WordPressHxProjectImports";
+    const name = "WordPressHxProjectPackages";
+    const entries = new Map();
+    const inPackage = (module) => isBelow(project.modules, fileOf(module));
+    const folderOf = (module) => {
+      if (!inPackage(module)) {
+        return "";
+      }
+      const parts = path.relative(path.dirname(project.modules), fileOf(module)).split(path.sep);
+      const at = parts.lastIndexOf("node_modules") + 1;
+      return parts.slice(0, at + (parts[at].startsWith("@") ? 2 : 1)).join("/");
+    };
     compiler.hooks.thisCompilation.tap(name, (compilation) => {
-      const refuse = (file, request) => {
-        const from = path.relative(projectSources, file).split(path.sep).join("/");
-        compilation.errors.push(
-          new compiler.webpack.WebpackError(`wphx-project-import ${JSON.stringify([from, request])}`)
-        );
+      const { moduleGraph } = compilation;
+      const imports = new Map();
+      const later = new Map();
+      const requestOf = (importer, module) =>
+        [...moduleGraph.getIncomingConnections(module)].find(
+          ({ originModule, dependency }) => originModule === importer && dependency?.request
+        )?.dependency.request ?? "";
+      // The import in the project's own code that first led to `module`, or to what imports it.
+      const origin = (module, request) => {
+        let importer = module;
+        while (inPackage(importer) && moduleGraph.getIssuer(importer)) {
+          request = requestOf(moduleGraph.getIssuer(importer), importer);
+          importer = moduleGraph.getIssuer(importer);
+        }
+        return { from: path.relative(process.cwd(), fileOf(importer) ?? "").split(path.sep).join("/"), entry: request };
       };
+      const add = (kind, importer, request, target, detail) => {
+        const entry = {
+          kind, importer: folderOf(importer), request, target: folderOf(target), detail, ...origin(importer, request),
+        };
+        entries.set(JSON.stringify(entry), entry);
+      };
+      const detailOf = (module) => path.relative(project.modules, fileOf(module)).split(path.sep).join("/");
+
+      // Before webpack drops unused modules and joins the others.
       compilation.hooks.finishModules.tap(name, (modules) => {
         for (const module of modules) {
-          // A context module (require.context, import(`./${name}`)) stands for a folder.
-          const target = module.resource ?? module.options?.resource;
-          if (target === undefined) {
-            continue;
+          const file = fileOf(module);
+          for (const { originModule: importer, dependency } of moduleGraph.getIncomingConnections(module)) {
+            const request = String(dependency?.request ?? file);
+            if (inPackage(importer) && module.externalType !== undefined) {
+              add("script", importer, request, undefined, "");
+            } else if (file !== undefined && importer !== module && (inPackage(importer) || isBelow(projectSources, fileOf(importer)))) {
+              const allowed =
+                inPackage(module) ||
+                (!inPackage(importer) && (isBelow(projectSources, file) || request.startsWith("@babel/runtime/")));
+              if (!allowed || request.includes("!")) {
+                add("refused", importer, request, undefined, "");
+              }
+            }
           }
-          for (const { originModule, dependency } of compilation.moduleGraph.getIncomingConnections(module)) {
-            const request = String(dependency?.request ?? target);
-            if (
-              inProjectSources(originModule?.resource) &&
-              !request.startsWith("@babel/runtime/") &&
-              (request.includes("!") || ![].concat(target).every(inProjectSources))
-            ) {
-              refuse(originModule.resource, request);
+          for (const block of module.blocks) {
+            later.set(block, module);
+          }
+          const importer = moduleGraph.getIssuer(module);
+          if (inPackage(module) && importer) {
+            imports.set(module, [importer, requestOf(importer, module)]);
+            for (const error of module.getErrors() ?? []) {
+              add("unreadable", module, "", module, `${detailOf(module)}: ${String(error.message).split("\n")[0]}`);
             }
           }
         }
-        for (const error of [...compilation.errors]) {
-          const match = /Can't resolve '([^']+)'/.exec(String(error.message));
-          if (error.name === "ModuleNotFoundError" && match && inProjectSources(error.module?.resource)) {
-            refuse(error.module.resource, match[1]);
+        for (const error of compilation.errors) {
+          const missing = /Can't resolve '([^']+)'/.exec(String(error.message));
+          if (error.name === "ModuleNotFoundError" && missing) {
+            add("missing", error.module, missing[1], undefined, "");
           }
         }
       });
+
+      // webpack makes a module's id from its path from the bundled folder, which
+      // is a temporary one, so each build would give a package other ids.
+      compilation.hooks.beforeModuleIds.tap(name, (modules) => {
+        const { chunkGraph } = compilation;
+        const used = new Set();
+        for (const module of modules) {
+          const file = module.rootModule ?? module;
+          if (inPackage(file) && chunkGraph.getModuleId(module) === null && chunkGraph.getNumberOfModuleChunks(module) > 0) {
+            let id = detailOf(file);
+            while (used.has(id)) {
+              id += "'";
+            }
+            used.add(id);
+            chunkGraph.setModuleId(module, id);
+          }
+        }
+      });
+
+      compilation.hooks.afterSeal.tap(name, () => {
+        for (const chunk of compilation.chunks) {
+          for (const part of compilation.chunkGraph.getChunkModulesIterable(chunk)) {
+            // A module that webpack made of several has them in `modules`.
+            for (const module of part.modules ?? [part]) {
+              if (!imports.has(module)) {
+                continue;
+              }
+              const [importer, request] = imports.get(module);
+              if (folderOf(importer) !== folderOf(module)) {
+                add("bundled", importer, request, module, "");
+              }
+              if (!/^(?:javascript|json)/.test(module.type)) {
+                add("asset", importer, request, module, detailOf(module));
+              }
+            }
+          }
+        }
+        for (const group of compilation.chunkGroups) {
+          for (const block of group.isInitial() ? [] : group.blocksIterable) {
+            add("chunk", later.get(block), String(block.dependencies[0]?.request ?? ""), undefined, "");
+          }
+        }
+      });
+    });
+    compiler.hooks.done.tap(name, () => {
+      require("node:fs").writeFileSync(project.report, JSON.stringify([...entries.values()]));
     });
   }
 }
@@ -279,6 +395,25 @@ function adaptRule(rule, state) {
   };
 }
 
+// Where the bundled code and the project's packages find what they import. A
+// package's files go through no loader: it ships JavaScript, and a loader such
+// as PostCSS would run the package's own configuration.
+function adaptProjectRules(rules) {
+  if (!project) {
+    return rules;
+  }
+  const packages = project.modules + path.sep;
+  return [
+    ...rules.map((rule) => ({ ...rule, exclude: [].concat(rule.exclude ?? [], packages) })),
+    {
+      include: process.cwd() + path.sep,
+      exclude: path.join(process.cwd(), "node_modules") + path.sep,
+      resolve: { modules: [projectSources, projectPackages] },
+    },
+    { include: packages, resolve: { modules: ["node_modules"] } },
+  ];
+}
+
 function normalizeEntryNames(entry) {
   if (typeof entry === "function") {
     return async (...arguments_) =>
@@ -314,13 +449,10 @@ function enableExternalizedReport(configuration, inputList) {
     ...configuration,
     devtool: "hidden-source-map",
     entry: normalizeEntryNames(configuration.entry),
-    ...(require("node:fs").existsSync(projectSources)
-      ? { resolve: { ...configuration.resolve, modules: [projectSources, "node_modules"] } }
-      : {}),
     module: {
       ...configuration.module,
-      rules: (configuration.module?.rules || []).map((rule) =>
-        adaptRule(rule, state)
+      rules: adaptProjectRules(
+        (configuration.module?.rules || []).map((rule) => adaptRule(rule, state))
       ),
     },
     plugins: [
@@ -329,8 +461,7 @@ function enableExternalizedReport(configuration, inputList) {
           ? new DependencyExtractionWebpackPlugin({ externalizedReport: true })
           : plugin
       ),
-      new MissingBuildPackageReport(),
-      new ProjectImportReport(),
+      project ? new ProjectPackageReport() : new MissingBuildPackageReport(),
       ...(inputList ? [new WordPressHxBundleInputs(inputList)] : []),
     ],
   };

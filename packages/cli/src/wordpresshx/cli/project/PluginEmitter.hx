@@ -461,6 +461,11 @@ class PluginEmitter {
 			.concat(blocks.length == 0 ? [] : [PluginEditorBuild.EDITOR_ASSET, PluginEditorBuild.EDITOR_SCRIPT])
 			.concat(plan.editor.length == 0 ? [] : [PluginEditorBuild.EXTENSIONS_ASSET, PluginEditorBuild.EXTENSIONS_SCRIPT])
 			.concat(Lambda.exists(plan.blocks, block -> block.viewScript != null) ? [PluginEditorBuild.VIEW_ASSET, PluginEditorBuild.VIEW_SCRIPT] : []) : [];
+		// Beside the scripts that contain npm packages, their licenses.
+		final licenses = withBlockFiles && Lambda.exists(files, file -> file.relativePath == ProjectPackages.LICENSES);
+		if (licenses) {
+			expectedBlockFiles.push(ProjectPackages.LICENSES);
+		}
 		final actualBlockFiles = [for (file in files) if (file.lane == BlockAsset) file.relativePath];
 		actualBlockFiles.sort(compareText);
 		expectedBlockFiles.sort(compareText);
