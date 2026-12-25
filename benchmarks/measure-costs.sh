@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Build Recipe Cards with wphx and its hand-written twin with wp-scripts, and
+# Build the benchmark's Recipe Cards (benchmarks/recipe-cards-haxe) with wphx
+# and its hand-written twin with wp-scripts, and
 # measure what each costs: sizes, the work of a WordPress 7.0 request, and
 # request times (benchmarks/measure-costs.py), then with --builds the build
 # times (benchmarks/measure-build-times.py). It fails when the two plugins do
@@ -22,15 +23,12 @@ fi
 
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/wordpresshx-measure-costs-XXXXXX")"
 trap 'rm -rf "${scratch}"' EXIT
-haxe="${scratch}/first-vertical"
+haxe="${scratch}/recipe-cards-haxe"
 twin="${scratch}/recipe-cards-php"
 
 {
   npm --prefix "${repository_root}/packages/cli" run build
-  mkdir "${haxe}"
-  git -C "${repository_root}/examples/first-vertical" ls-files -z --cached --others --exclude-standard |
-    (cd "${repository_root}/examples/first-vertical" && xargs -0 tar -cf -) |
-    tar -xf - -C "${haxe}"
+  bash "${repository_root}/benchmarks/copy-haxe-project.sh" "${haxe}"
   (cd "${haxe}" && node "${repository_root}/packages/cli/build/wphx.js" build)
   bash "${repository_root}/benchmarks/build-twin.sh" "${twin}"
 } >&2

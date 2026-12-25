@@ -8362,10 +8362,7 @@ whether `WP_DEBUG` is on or not, and the check first sees it record a
 too-early load it causes on purpose. In Playwright it then opens a card in
 the block editor: the edit view reads "Fertig in 1 Minute", "Vegetarisch:
 ja" and "Gericht", and its "Add 5 minutes" button shows the translation's
-`<b>5</b> Minuten & mehr` as text. The hand-written PHP twin in
-`benchmarks/recipe-cards-php` passes the same checks, without the two
-settings error texts and the edit view's placeholder, which it does not
-have. `scripts/examples/test-editor-examples.sh` does the same for the
+`<b>5</b> Minuten & mehr` as text. `scripts/examples/test-editor-examples.sh` does the same for the
 editor-sidebar example's script, `editor/extensions.js`: `make-pot` finds
 the sidebar's title and `Runway`'s texts, and a German administrator sees
 the sidebar's panel in German, with `<b>` and `&` shown as text.

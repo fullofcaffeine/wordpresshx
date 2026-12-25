@@ -3,8 +3,17 @@
 WordPressHx says that Haxe is a better way to write WordPress plugins than
 hand-written PHP and JavaScript. One part of "better" would be less code to
 write and read. This benchmark measures that part. It compares the Haxe source
-of the example plugin [Recipe Cards](../examples/first-vertical/README.md)
-with a twin of the same plugin, written by hand in PHP and JavaScript.
+of a small plugin, Recipe Cards, with a twin of the same plugin, written by
+hand in PHP and JavaScript.
+
+**The plugin that is measured stays as it is.**
+[`recipe-cards-haxe/`](recipe-cards-haxe) is the source of the example plugin
+[Recipe Cards](../examples/first-vertical/README.md) as it was on 2026-12-25.
+The example may grow; this copy and its twin do not grow with it, so the
+numbers here and in [costs.md](costs.md) always compare the same behavior.
+"Recipe Cards" on this page means this copy. Its project files
+(`wordpress-hx.json`, `package.json` and the locks) are the example's own:
+[`copy-haxe-project.sh`](copy-haxe-project.sh) puts the two together.
 
 We measure before we claim. NextJsHx, a sibling project, did the same against
 a TypeScript twin of its app and found that its Haxe needed 1.72 times the
@@ -174,8 +183,9 @@ its author worked from a description of the behavior:
   and the test helpers that they run in WordPress;
 - WordPress's own documentation and conventions.
 
-The author did not open `examples/first-vertical/src/`, the example's
-configuration files, or any build output until the twin was committed. The
+The author did not open the Haxe source, then in
+`examples/first-vertical/src/`, the example's configuration files, or any
+build output until the twin was committed. The
 counting script was written after that, in a later commit, and the twin was
 not changed after the Haxe source was read. The one-file layout came later,
 from the review. The order is in the Git history of this directory.
@@ -267,21 +277,27 @@ PHP developer might have written something a little different:
   `wordpresshx.api.Post`: `id`, `type`, `status`, `title`, `slug`, `link` and `date`. A PHP
   developer might pick other fields, or return core's own REST shape.
 
-### What the check does not compare
+### How we know that both do the same
 
-`test-first-vertical.py --twin` runs every WordPress assertion of the Haxe
-check on the twin's ZIP. It differs in three ways:
+On each pull request that can change a number, the `plugin-costs` job builds
+both plugins, installs them in one WordPress 7.0 site and requires the same
+answer from both, byte for byte:
 
-- It skips the build check of `test-first-vertical-build.py`. That check
-  tests wphx output: the exact file list, file permissions, the ZIP equal to
-  the built folder, `block.json` against the Haxe declaration, and the editor
-  script's dependencies.
-- It expects activation to boot no generated `Bootstrap` class, because the
-  twin has no WordPressHx runtime.
-- It expects the twin's `posts/<id>` 404 to carry the error code and message
-  of the core REST posts endpoint (`rest_post_invalid_id`, "Invalid post
-  ID."), and the Haxe build's to carry the generated adapter's
-  (`wordpresshx_not_found`, "Not found.").
+- the public page with both blocks, the settings page, and a page without the
+  plugin's blocks;
+- each route: `latest`, `convert` with a good and two bad values, `card`,
+  `posts/<id>`, and `kitchen` and `drafts` for a visitor and an
+  administrator. One answer differs on purpose and is not compared: for a post
+  that `posts/<id>` does not show, the twin gives the error code of the core
+  REST posts endpoint (`rest_post_invalid_id`, "Invalid post ID."), and the
+  Haxe build the generated adapter's (`wordpresshx_not_found`, "Not found.").
+
+Until 2026-12-25 the example's own WordPress check could also run on the
+twin, by hand: saving the settings, forged and missing permissions, the
+blocks in the editor, the German translation, and removal. Both layouts
+passed it on that day, in WordPress 7.0 with SQLite in place of MariaDB, and
+their source has not changed since. The example's
+check now follows the example, so it cannot run on the twin any more.
 
 ## Code that one side writes and the other does not
 
@@ -339,39 +355,8 @@ needed three single-use answer records (`LatestPosts`, `DraftSummary` and
 
 ## Run it
 
-The twin's WordPress check needs Docker with Compose v2, Node 22.17.0 with
-npm 10.9.2, Python 3 and Git:
-
-```sh
-bash benchmarks/test-recipe-cards-php.sh            # the twin as written
-bash benchmarks/test-recipe-cards-php.sh --single   # the one-file layout
-```
-
-It builds the twin in a temporary directory with `build-twin.sh` (with
-`--single`, from the one file in place of `recipe-cards.php` and `includes/`):
-`npm ci`, `wp-scripts build` and `wp-scripts plugin-zip`. Then it runs
-`scripts/examples/test-first-vertical.py --twin` on the ZIP. These are the
-WordPress assertions that `scripts/examples/test-first-vertical.sh` runs on
-the wphx build:
-
-- install through `Plugin_Upgrader`, and activation without output;
-- the routes for a visitor, a subscriber and an administrator;
-- the three routes that read posts, against stored published, draft, private
-  and trashed posts, a page, an attachment, a revision and a custom-type post,
-  also for an author and for the administrator's cookies without a REST
-  nonce;
-- the title filter in REST and on the public page;
-- the settings page: defaults, a valid save, a forged nonce and a subscriber;
-- the block on a public page and the `card` route, with the default settings,
-  after a save with the cooking time unticked, and after ticking it again;
-- the latest recipes block on three public pages, for every user, with a
-  hostile title;
-- both blocks in the editor with Playwright;
-- removal.
-
-Expect the last line `Recipe Cards twin WordPress check passed (files
-layout)` or `(single layout)`. Each took 2 to 5 minutes locally, most of it
-`npm ci`. CI does not run it (see [Not covered](#not-covered)).
+[costs.md](costs.md#repeat-it) has the command that builds both plugins,
+requires the same answers from them and measures what each costs.
 
 The count needs only Python 3 and Git:
 
@@ -424,14 +409,13 @@ In short:
   not use. The result at the top of this page and
   [Measured numbers](#measured-numbers) give the blocks with an even share
   of them too.
-- Not counted: lock files, `.wphx/` (wphx writes it), the example's unit test
-  (the twin has none), documentation, ignore files and build output. The
-  script lists each exclusion with its reason.
+- Not counted: lock files, `.wphx/` (wphx writes it), ignore files and build
+  output. The script lists each exclusion in this directory with its reason.
 
 ## Measured numbers
 
-Measured on 2026-12-23 with the sources in this directory and in
-`examples/first-vertical`, after REST answers could hold lists and records
+Measured on 2026-12-23 with the sources in this directory (the Haxe source was
+then in `examples/first-vertical`), after REST answers could hold lists and records
 (`wordpresshx-khj.1.23`), settings became a class whose fields are the
 options, Recipe Cards started to read them (`wordpresshx-khj.1.6`), the
 twin gained the `uninstall.php` that matches the generated one
@@ -602,15 +586,9 @@ of token count.
   and no separate review has read the routes that read posts. Their current
   answers were written by the author of the Haxe change, not independently
   (see [How the twin was kept independent](#how-the-twin-was-kept-independent)).
-- **CI does not run the twin's WordPress check.** The `haxe (compiler)` lane
-  took 679 s of its 900 s budget on a recent `main` run. The other lanes take
-  265 to 420 s, and this check adds an `npm ci` of about 1,500 packages, a
-  WordPress site and a Playwright run. Both layouts, with the answers of
-  `wordpresshx-khj.1.23` and the settings that the block and the `card`
-  route read, were checked locally on 2026-12-04 and passed (exit code 0). CI
-  runs the count, and the `plugin-costs` job builds the twin and requires four
-  of its answers to equal the Haxe build's ([costs.md](costs.md)). The files
-  layout passed the whole check again, by hand, on 2026-12-22.
+- **The twin's editor, German text and removal are not checked any more**
+  ([How we know that both do the same](#how-we-know-that-both-do-the-same)).
+  CI does not build the one-file layout; it only counts it.
 - **Only authored code is counted**, not reading time, compile time, or how
   often a change breaks something. [costs.md](costs.md) has the size of the
   generated plugin.

@@ -199,7 +199,7 @@ These packages run only in the repository's HXX and differential checks.
 ### `benchmarks/recipe-cards-php/package-lock.json`
 
 The hand-written twin of Recipe Cards, a plain `wp-scripts` project that
-nobody installs from here. `benchmarks/test-recipe-cards-php.sh` runs
+nobody installs from here. `benchmarks/build-twin.sh` runs
 `wp-scripts build` and `wp-scripts plugin-zip` on its committed files; its
 `start` script runs `wp-scripts start` without `--hot`. On 2026-12-22 it took
 the three `overrides` above, which removed its one critical advisory

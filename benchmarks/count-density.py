@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Count the authored code of Recipe Cards in Haxe and in its PHP+JS twin.
 
-The Haxe side is examples/first-vertical. The twin is
+The Haxe side is benchmarks/recipe-cards-haxe, the example plugin as it was on
+2026-12-25, with the project files of examples/first-vertical. The twin is
 benchmarks/recipe-cards-php, written by hand from the example's README and
-its WordPress checks. benchmarks/recipe-cards-php-single/recipe-cards.php is
+its WordPress checks of that time. benchmarks/recipe-cards-php-single/recipe-cards.php is
 the same PHP in one file, so the twin is counted in two layouts.
 benchmarks/README.md says how the twin was written and what the numbers mean.
 
@@ -151,7 +152,7 @@ TWIN_BLOCK = {
 SIDES = {
     "haxe": {
         "title": "Haxe",
-        "root": "examples/first-vertical",
+        "root": "benchmarks/recipe-cards-haxe",
         "main": None,
         "files": {
             "src/recipe/cards/Site.hx": "plugin",
@@ -168,9 +169,10 @@ SIDES = {
             # serve several capabilities, so they count as shared code, as "plugin".
             "src/recipe/cards/markup/import.hx": "plugin",
             "src/recipe/cards/editor/import.hx": "plugin",
-            "wordpress-hx.json": "config",
-            "package.json": "config",
-            ".haxerc": "config",
+            # The project files that copy-haxe-project.sh adds.
+            "../../examples/first-vertical/wordpress-hx.json": "config",
+            "../../examples/first-vertical/package.json": "config",
+            "../../examples/first-vertical/.haxerc": "config",
         },
     },
     "twin": {
@@ -253,17 +255,7 @@ PARTS = {
 
 # Tracked files under a side's root that do not count, with the reason.
 EXCLUDED = {
-    "haxe": {
-        "README.md": "documentation",
-        ".gitignore": "ignore list, not code",
-        "assets/.gitkeep": "empty placeholder",
-        "package-lock.json": "lock file",
-        ".wphx/project.lock.json": "lock file that wphx writes",
-        ".wphx/bootstrap/project.hxml": "compiler arguments that wphx writes and keeps",
-        ".vscode/settings.json": "editor settings that wphx new writes; the twin has none",
-        "test/recipe/cards/SiteTest.hx": "unit test from wphx new; the twin has no unit tests",
-        "test/recipe/cards/KitchenTest.hx": "unit tests that wphx test runs; the twin has no unit tests",
-    },
+    "haxe": {},
     "twin": {
         ".gitignore": "ignore list, not code",
         "package-lock.json": "lock file",

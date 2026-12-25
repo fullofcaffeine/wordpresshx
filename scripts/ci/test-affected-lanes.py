@@ -202,15 +202,27 @@ expect(
 )
 expect("dev check", lanes("packages/cli/scripts/test-dev-watch-start.py"), {"dev-saves", "node-range"})
 expect("editor bundle check", lanes("packages/cli/scripts/test-dev-bundle-reuse.py"), {"dev-bundle-1", "dev-bundle-2"})
-expect("editor project helper", lanes("packages/cli/scripts/test-warm-editor.py"), {"editor-dev", "dev-bundle-1", "dev-bundle-2", "plugin-costs"})
+expect("editor project helper", lanes("packages/cli/scripts/test-warm-editor.py"), {"editor-dev", "dev-bundle-1", "dev-bundle-2"})
 expect(
     "Recipe Cards",
     lanes("examples/first-vertical/src/recipe/cards/Site.hx"),
+    {"examples", "cli", "editor-dev", "dev-bundle-1", "dev-bundle-2", "node-range", "cross-platform"},
+)
+# The benchmark has its own copy of the source, and builds it with the example's project files.
+expect(
+    "Recipe Cards' project file",
+    lanes("examples/first-vertical/wordpress-hx.json"),
     {"examples", "cli", "editor-dev", "dev-bundle-1", "dev-bundle-2", "node-range", "cross-platform", "plugin-costs"},
 )
 # The plugin-costs job builds the twin and starts the site of test-first-vertical.py; the density count and the page
 # about it need no job of their own.
-for path in ("benchmarks/measure-costs.py", "benchmarks/measure-costs-probe.php", "benchmarks/recipe-cards-php/includes/block.php"):
+for path in (
+    "benchmarks/measure-costs.py",
+    "benchmarks/measure-costs-probe.php",
+    "benchmarks/copy-haxe-project.sh",
+    "benchmarks/recipe-cards-haxe/src/recipe/cards/Site.hx",
+    "benchmarks/recipe-cards-php/includes/block.php",
+):
     expect(path, lanes(path), {"plugin-costs"})
 expect("first-vertical check", lanes("scripts/examples/test-first-vertical.py"), {"examples", "plugin-costs"})
 expect("make-pot helper", lanes("scripts/examples/wp_i18n.py"), {"examples", "scaffold-theme", "plugin-costs"})
