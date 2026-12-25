@@ -115,6 +115,7 @@ for path in (
     ".github/workflows/repository.yml",
     "scripts/ci/fetch.sh",
     "scripts/lib/upstream_download.py",
+    "scripts/wordpress/start-containers.py",
     "packages/cli/.haxerc",
     "packages/cli/haxe_libraries/genes-ts.hxml",
     "packages/gutenberg/dependency-lock.json",
@@ -173,6 +174,7 @@ for path in (
     "packages/gutenberg/scripts/test-static-block.sh",
     "packages/gutenberg/scripts/verify-static-block-runtime.mjs",
     "packages/gutenberg/scripts/install-container-tooling.sh",
+    "scripts/wordpress/test-start-containers.sh",
 ):
     expect(path, lanes(path), {"wordpress-runtime"})
 for path in ("packages/gutenberg/scripts/test-hxx.sh", "packages/gutenberg/scripts/test-differential.sh"):
