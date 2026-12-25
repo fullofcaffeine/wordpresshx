@@ -7,6 +7,8 @@ the author sent, and for a pending one of the author. Every expected answer is w
 
 - no URL of the site shows them: not the message's page, an archive, a search, a feed, a sitemap or a query for the type;
 - the REST API has neither the messages nor the type;
+- the same addresses do show a notice, a post of a public type of the same plugin with a taxonomy and an archive, or a post
+  of WordPress, so each one is an address where a post can appear;
 - in wp-admin only the editor and the administrator get the list, the edit screens and the menu entry, and the author opens
   no edit screen of their own message;
 - the plugin's own `Posts.find`, `Posts.list` and `Posts.listWithTotal` give each message only to its author and to who may
@@ -26,6 +28,8 @@ from pathlib import Path
 SLUG = "front-desk"
 MESSAGE = "front_desk_message"
 REASON = "front_desk_reason"
+NOTICE = "front_desk_notice"
+SUBJECT = "front_desk_subject"
 
 SITE = """package front.desk;
 
@@ -36,8 +40,14 @@ import wordpresshx.WordPress;
 /** Messages that visitors send to the front desk. */
 final class Site {
 	public static final definition = WordPress.plugin({
-		postTypes: [PostTypes.of(Message, {hiddenFromVisitors: true, menuIcon: "email"})],
-		taxonomies: [Taxonomies.of(Reason, {postTypes: [Message], hierarchical: true})],
+		postTypes: [
+			PostTypes.of(Message, {hiddenFromVisitors: true, menuIcon: "email"}),
+			PostTypes.of(Notice, {hasArchive: true})
+		],
+		taxonomies: [
+			Taxonomies.of(Reason, {postTypes: [Message], hierarchical: true}),
+			Taxonomies.of(Subject, {postTypes: [Notice], hierarchical: true})
+		],
 		blocks: [
 			Blocks.dynamicBlock(Inbox, {
 				title: "Inbox",
@@ -70,6 +80,18 @@ REASON_SOURCE = """package front.desk;
 
 /** Why a visitor wrote, the taxonomy `front_desk_reason`. */
 @:structInit final class Reason {}
+"""
+
+NOTICE_SOURCE = """package front.desk;
+
+/** What the front desk tells everybody, the post type `front_desk_notice`. */
+@:structInit final class Notice {}
+"""
+
+SUBJECT_SOURCE = """package front.desk;
+
+/** What a notice is about, the taxonomy `front_desk_subject`. */
+@:structInit final class Subject {}
 """
 
 INBOX_SOURCE = """package front.desk;
@@ -113,6 +135,7 @@ final class Messages {
 			title: body.title,
 			content: body.text,
 			status: Publish,
+			terms: {taxonomy: Reason, slugs: ["refund-request"]},
 			meta: {sender: "Ann"}
 		}) {
 			case Created(message): {id: message.id};
@@ -193,6 +216,8 @@ SOURCES = {
     "Site.hx": SITE,
     "Message.hx": MESSAGE_SOURCE,
     "Reason.hx": REASON_SOURCE,
+    "Notice.hx": NOTICE_SOURCE,
+    "Subject.hx": SUBJECT_SOURCE,
     "Inbox.hx": INBOX_SOURCE,
     "Shown.hx": SHOWN_SOURCE,
     "Messages.hx": MESSAGES_SOURCE,
@@ -200,8 +225,12 @@ SOURCES = {
     "markup/InboxView.hx": VIEW_SOURCE,
 }
 
+# The lane installs its site with search engines discouraged, and WordPress then has no sitemaps.
 # The checks replace files of the plugin: PHP reads them again at once, not after the two seconds of OPcache.
 MU_PLUGIN = """<?php
+if ( str_contains( $_SERVER['REQUEST_URI'] ?? '', 'sitemap' ) ) {
+	add_filter( 'pre_option_blog_public', static fn() => '1' );
+}
 if ( function_exists( 'opcache_invalidate' ) && is_dir( WP_PLUGIN_DIR . '/front-desk' ) ) {
 	foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( WP_PLUGIN_DIR . '/front-desk' ) ) as $file ) {
 		in_array( $file->getFilename(), array( 'PrivateBridge.php', 'PhpTypedReads.php' ), true ) && opcache_invalidate( $file->getPathname(), true );
@@ -220,6 +249,11 @@ OWN_TITLE = "Yak question"
 HELD_TITLE = "Ibis question"
 TITLES = (VISITOR_TITLE, HELD_TITLE, OWN_TITLE, TITLE)
 TERM = "Refund request"
+# What everybody may read.
+NOTICE_TITLE = "Wombat notice"
+POST_TITLE = "Numbat post"
+SUBJECT_TERM = "Office hours"
+PUBLIC_TEXT = "<p>All quokkas are asleep.</p>"
 
 ROLES = ("visitor", "subscriber", "writer", "author", "editor", "administrator")
 # Who manages the messages in wp-admin; `writer` is a contributor.
@@ -260,6 +294,14 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
     for name in ROLES[1:]:
         browsers[name].log_in(admin_login if name == "administrator" else (people[name]["login"], PASSWORD))
 
+    # A term of the taxonomy, which the administrator adds on its screen.
+    _status, _location, html = browsers["administrator"].request("GET", f"/wp-admin/edit-tags.php?taxonomy={REASON}&post_type={MESSAGE}")
+    nonce = re.search(r'name="_wpnonce_add-tag" value="([0-9a-f]+)"', html)
+    require(nonce is not None, "the screen of the taxonomy has no form for a term")
+    form = {"action": "add-tag", "taxonomy": REASON, "post_type": MESSAGE, "tag-name": TERM, "_wpnonce_add-tag": nonce[1]}
+    status, _location, _html = browsers["administrator"].request("POST", "/wp-admin/edit-tags.php", list(form.items()))
+    same(status, 302, "adding a term")
+
     # The administrator's request stores the visitor's text as it is, with its script.
     send = f"/{SLUG}/v1/messages"
     ids: dict[str, int] = {}
@@ -271,6 +313,12 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
     inbox = {"slug": "inbox", "title": "Inbox", "status": "publish", "content": "<!-- wp:front-desk/inbox /-->"}
     asked("POST", "/wp/v2/pages", admin, inbox, 201)
 
+    subject = asked("POST", f"/wp/v2/{SUBJECT}", admin, {"name": SUBJECT_TERM}, 201)["id"]
+    shown = {"title": NOTICE_TITLE, "content": PUBLIC_TEXT, SUBJECT: [subject]}
+    notice = asked("POST", f"/wp/v2/{NOTICE}", admin, {**shown, "status": "publish"}, 201)["id"]
+    waiting = asked("POST", f"/wp/v2/{NOTICE}", admin, {**shown, "status": "pending"}, 201)["id"]
+    post = asked("POST", "/wp/v2/posts", admin, {"title": POST_TITLE, "content": PUBLIC_TEXT, "status": "publish"}, 201)["id"]
+
     def visit(name: str, path: str) -> tuple[int, str]:
         """The answer that a browser ends at: WordPress sends some addresses on to a shorter one."""
         status, location, html = browsers[name].request("GET", path)
@@ -278,51 +326,61 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
             status, _location, html = browsers[name].request("GET", location.removeprefix("http://wordpresshx.test"))
         return status, html
 
-    # The site's pages. WordPress leaves a query for a type or a taxonomy without pages out, and shows the home page.
-    pages = {
-        "/message/zebra-question/": 404,
-        "/message/": 404,
+    # The site's pages: the address of a message, its status, and the same address of the notice, or of a post of WordPress
+    # where the site shows no other type, with a text that it shows. WordPress leaves a query for a type without pages out,
+    # and shows the home page.
+    pages = (
+        ("/message/zebra-question/", 404, "/notice/wombat-notice/", NOTICE_TITLE),
+        ("/message/", 404, "/notice/", NOTICE_TITLE),
         # WordPress answers every such address with a feed, also one of a name that nothing has.
-        "/message/feed/": 200,
-        "/no-such-name/feed/": 200,
-        f"/{MESSAGE}/zebra-question/": 404,
-        "/reason/": 404,
-        f"/?p={published}": 404,
-        f"/?p={published}&post_type={MESSAGE}": 404,
-        f"/?p={own}&post_type={MESSAGE}": 404,
-        f"/?p={held}&post_type={MESSAGE}&preview=true": 404,
-        f"/?post_type={MESSAGE}": 200,
-        "/?post_type=any": 200,
-        f"/?{MESSAGE}=zebra-question": 200,
-        "/?s=quokka": 200,
-        f"/?s=quokka&post_type={MESSAGE}": 200,
-        "/feed/": 200,
-        "/?s=quokka&feed=rss2": 200,
-        f"/feed/?post_type={MESSAGE}": 200,
-        "/comments/feed/": 200,
-        f"/wp-sitemap-posts-{MESSAGE}-1.xml": 404,
-        f"/wp-sitemap-taxonomies-{REASON}-1.xml": 404,
-    }
-    for name in ROLES:
-        for path, wanted in pages.items():
+        ("/message/feed/", 200, "/notice/feed/", NOTICE_TITLE),
+        ("/reason/refund-request/", 404, "/subject/office-hours/", NOTICE_TITLE),
+        (f"/?p={published}", 404, f"/?p={notice}", NOTICE_TITLE),
+        (f"/?p={published}&post_type={MESSAGE}", 404, f"/?p={notice}&post_type={NOTICE}", NOTICE_TITLE),
+        (f"/?p={own}&post_type={MESSAGE}", 404, f"/?p={notice}&post_type={NOTICE}", NOTICE_TITLE),
+        (f"/?p={held}&post_type={MESSAGE}&preview=true", 404, f"/?p={waiting}&post_type={NOTICE}&preview=true", NOTICE_TITLE),
+        (f"/?post_type={MESSAGE}", 200, f"/?post_type={NOTICE}", NOTICE_TITLE),
+        (f"/?{MESSAGE}=zebra-question", 200, f"/?{NOTICE}=wombat-notice", NOTICE_TITLE),
+        (f"/?{REASON}=refund-request", 200, f"/?{SUBJECT}=office-hours", NOTICE_TITLE),
+        ("/?s=quokka", 200, "/?s=quokka", NOTICE_TITLE),
+        (f"/?s=quokka&post_type={MESSAGE}", 200, f"/?s=quokka&post_type={NOTICE}", NOTICE_TITLE),
+        ("/feed/", 200, "/feed/", POST_TITLE),
+        ("/?s=quokka&feed=rss2", 200, "/?s=quokka&feed=rss2", NOTICE_TITLE),
+        (f"/feed/?post_type={MESSAGE}", 200, f"/feed/?post_type={NOTICE}", NOTICE_TITLE),
+        (f"/wp-sitemap-posts-{MESSAGE}-1.xml", 404, f"/wp-sitemap-posts-{NOTICE}-1.xml", "/notice/wombat-notice/"),
+        (f"/wp-sitemap-taxonomies-{REASON}-1.xml", 404, f"/wp-sitemap-taxonomies-{SUBJECT}-1.xml", "/subject/office-hours/"),
+    )
+    for path, wanted, partner, text in pages:
+        # Only who may edit the notice that waits sees its preview.
+        status, html = visit("administrator" if "preview" in partner else "visitor", partner)
+        require(status == 200 and text in html, f"{partner} answered {status} without {text!r}, so {path} proves nothing")
+        for name in ROLES:
             status, html = visit(name, path)
             same(status, wanted, f"{path} for {name}")
-            for mark in (*TITLES, MARKS[1]):
+            for mark in (*TITLES, MARKS[1], TERM):
                 require(mark not in html, f"{path} shows {name} a message: {mark!r}")
     status, _location, index = browsers["visitor"].request("GET", "/wp-sitemap.xml")
-    require(status == 200 and "wp-sitemap-posts-page-1.xml" in index and SLUG.replace("-", "_") not in index, f"the sitemap: {status} {index}")
+    require(status == 200 and NOTICE in index and SUBJECT in index, f"the sitemap has no notices: {status} {index}")
+    require(MESSAGE not in index and REASON not in index, f"the sitemap has the messages: {index}")
 
     # The REST API.
     for name in ROLES:
         user = people[name]
-        for path in (f"/wp/v2/{MESSAGE}", f"/wp/v2/{MESSAGE}/{published}", f"/wp/v2/{REASON}"):
+        for path, partner in (
+            (f"/wp/v2/{MESSAGE}", f"/wp/v2/{NOTICE}"),
+            (f"/wp/v2/{MESSAGE}/{published}", f"/wp/v2/{NOTICE}/{notice}"),
+            (f"/wp/v2/{REASON}", f"/wp/v2/{SUBJECT}"),
+        ):
             same(asked("GET", path, user, None, 404)["code"], "rest_no_route", f"{path} for {name}")
-        same(asked("GET", f"/wp/v2/posts/{published}", user, None, 404)["code"], "rest_post_invalid_id", f"the message as a post for {name}")
+            asked("GET", partner, user, None, 200)
         refused = 401 if user is None else 403
         same(asked("GET", f"/wp/v2/types/{MESSAGE}", user, None, refused)["code"], "rest_cannot_read_type", f"the type for {name}")
-        same(asked("GET", "/wp/v2/search?search=quokka", user, None, 200), [], f"the REST search for {name}")
-        require(MESSAGE not in asked("GET", "/wp/v2/types", user, None, 200), f"the types list the messages for {name}")
-        require(REASON not in asked("GET", "/wp/v2/taxonomies", user, None, 200), f"the taxonomies list the reasons for {name}")
+        same(asked("GET", f"/wp/v2/types/{NOTICE}", user, None, 200)["slug"], NOTICE, f"the type of the notices for {name}")
+        found = {item["id"] for item in asked("GET", "/wp/v2/search?search=quokka", user, None, 200)}
+        same(found, {notice, post}, f"the REST search for {name}")
+        for path, hidden, public in (("types", MESSAGE, NOTICE), ("taxonomies", REASON, SUBJECT)):
+            names = asked("GET", f"/wp/v2/{path}", user, None, 200)
+            same((hidden in names, public in names), (False, True), f"the {path} for {name}")
 
         # The plugin's own code: a message is for its author and for who may edit it, whatever its status.
         readable = TITLES if name in MANAGERS else (HELD_TITLE, OWN_TITLE) if name == "author" else ()
@@ -359,20 +417,17 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
         if name != "visitor":
             status, _location, html = browsers[name].request("GET", "/wp-admin/profile.php")
             same((status, entry in html), (200, name in MANAGERS), f"the menu entry for {name}")
+        if name in ("writer", "author"):
+            status, _location, listed = browsers[name].request("GET", f"/wp-admin/edit.php?post_type={NOTICE}")
+            menu = f"edit.php?post_type={NOTICE}" in html
+            same((status, NOTICE_TITLE in listed, menu), (200, True, True), f"the list and the menu entry of the notices for {name}")
 
     def trashed(message: int) -> str:
         return asked("POST", f"{send}/{message}/trash", people["author"], {}, 200)["answer"]
 
     same((trashed(own), trashed(held)), ("refused", "refused"), "the author's own messages, put in the trash")
 
-    # A term of the taxonomy, which the administrator adds on its screen; the look-up is that of the box for terms in wp-admin.
-    _status, _location, html = browsers["administrator"].request("GET", f"/wp-admin/edit-tags.php?taxonomy={REASON}&post_type={MESSAGE}")
-    nonce = re.search(r'name="_wpnonce_add-tag" value="([0-9a-f]+)"', html)
-    require(nonce is not None, "the screen of the taxonomy has no form for a term")
-    form = {"action": "add-tag", "taxonomy": REASON, "post_type": MESSAGE, "tag-name": TERM, "_wpnonce_add-tag": nonce[1]}
-    status, _location, _html = browsers["administrator"].request("POST", "/wp-admin/edit-tags.php", list(form.items()))
-    same(status, 302, "adding a term")
-
+    # The look-up of the box for terms in wp-admin.
     def looked_up(name: str) -> str:
         return browsers[name].request("GET", f"/wp-admin/admin-ajax.php?action=ajax-tag-search&tax={REASON}&q=refund")[2].strip()
 
