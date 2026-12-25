@@ -548,14 +548,15 @@ page WordPress moves the notices into that part, so its own are inside.
   the focus: pictures of the control and the 8 pixels around it, with and
   without the focus in an order drawn by chance, must differ in a pixel that
   nothing else changes. With 22 pictures, a change that has nothing to do with
-  the focus passes for one less than once in a million stops.
-  A color that differs by at most 16 of 255 steps counts as the same. The text
-  cursor and the selected text do not count. For the pictures without the focus
-  the check takes it away for a moment, so the page gets `blur` and `focus`
-  events. A failure says whether the control looks the same or the page did not
-  stop changing, and has the pictures as data URLs. Above those 16 steps, the
-  check does not measure how clear the difference is. `scripts/testing/accessibility-pages-playwright.mjs`, in
-  the `plugins-supports` lane, tries the check on small pages written by hand.
+  the focus passes for one less than once in a million stops. A color that
+  differs by at most 16 of 255 steps counts as the same. The text cursor and
+  the selected text do not count. For the pictures without the focus the check
+  takes it away for a moment, so the page gets `blur` and `focus` events. A
+  failure says whether the control looks the same or the page did not stop
+  changing, and has pictures as data URLs. Above those 16 steps, the check does
+  not measure how clear the difference is.
+  `scripts/testing/accessibility-pages-playwright.mjs`, in the
+  `plugins-supports` lane, tries the check on small pages written by hand.
 - **Messages**: the notice after a form has the role `status` or `alert`. This
   does not show that a screen reader says it.
 

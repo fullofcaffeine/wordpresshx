@@ -92,8 +92,12 @@ const HIDDEN = {
   "a SelectControl without its ring": select(""),
 };
 
+const SAME = "it looks the same as without the focus";
+const CHANGES = "the page did not stop changing";
+// A busy browser can leave the digit standing in all pictures of a round. Then the check saw no change, and says so
+// rightly. It must not see a focus.
+const COUNTING = { "a neighbor that changes all the time": styled("", `${BUTTON}${COUNTER}`) };
 const CHANGING = {
-  "a neighbor that changes all the time": styled("", `${BUTTON}${COUNTER}`),
   "a neighbor that changes in step with the pictures": styled("", `${BUTTON}${IN_STEP}`),
 };
 
@@ -109,7 +113,8 @@ try {
     return screenshot(options);
   };
   const role = (body) => (body.includes("<select") ? "combobox" : body.includes("<input") ? "textbox" : "button");
-  const check = async (name, body, hidden) => {
+  // `reasons`: what the check may say when it finds no visible focus; none if it must find one.
+  const check = async (name, body, reasons) => {
     const stop = `${role(body)} "Control"`;
     // setContent keeps the window, and so the script of the page before.
     await page.evaluate(() => delete window.beforePicture);
@@ -119,7 +124,7 @@ try {
       () => null,
       (error) => error.message
     );
-    const right = hidden === null ? message === null : message?.startsWith(`nobody can see that ${stop} has the focus: ${hidden}`);
+    const right = reasons.length === 0 ? message === null : reasons.some((reason) => message?.startsWith(`nobody can see that ${stop} has the focus: ${reason}`));
     if (!right) wrong.push(`${name}: ${message?.slice(0, 200) ?? "the check saw a focus"}`);
     // The check takes the focus away for a moment. It must come back, with the text that Tab selected.
     const [active, selected] = await page.evaluate(() => {
@@ -128,12 +133,13 @@ try {
     });
     if (!active || (selected !== null && selected !== "Some text".length)) wrong.push(`${name}: the check did not put the focus back`);
   };
-  for (const [name, body] of Object.entries(SEEN)) await check(name, body, null);
-  for (const [name, body] of Object.entries(HIDDEN)) await check(name, body, "it looks the same as without the focus");
-  for (const [name, body] of Object.entries(CHANGING)) await check(name, body, "the page did not stop changing");
+  for (const [name, body] of Object.entries(SEEN)) await check(name, body, []);
+  for (const [name, body] of Object.entries(HIDDEN)) await check(name, body, [SAME]);
+  for (const [name, body] of Object.entries(COUNTING)) await check(name, body, [SAME, CHANGES]);
+  for (const [name, body] of Object.entries(CHANGING)) await check(name, body, [CHANGES]);
 } finally {
   await browser.close();
 }
 assert.deepEqual(wrong, []);
-const [seen, unseen] = [SEEN, { ...HIDDEN, ...CHANGING }].map((pages) => Object.keys(pages).length);
+const [seen, unseen] = [SEEN, { ...HIDDEN, ...COUNTING, ...CHANGING }].map((pages) => Object.keys(pages).length);
 console.log(`the focus check is right about ${seen} pages with a visible focus and ${unseen} without`);
