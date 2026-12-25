@@ -52,6 +52,7 @@ plugin_production = import_module("test-plugin-production")
 plugin_blocks = import_module("test-plugin-blocks")
 Runtime = plugin_production.Runtime
 exact_environment = plugin_production.exact_environment
+run_checks = plugin_production.run_checks
 output_snapshot = plugin_production.output_snapshot
 assert_public_plugin_permissions = plugin_production.assert_public_plugin_permissions
 
@@ -301,30 +302,35 @@ def diagnostic(documents: list[dict[str, object]]) -> dict[str, object]:
 
 
 def expect_typing_failure(
-    runtime: Runtime, project: Path, path: Path, source: str, located: str, contains: str, code: str = "WPHX2002", fix: str = ""
+    runtime: Runtime, project: Path, relative: str, source: str, located: str, contains: str, code: str = "WPHX2002", fix: str = ""
 ) -> str:
     """A failure at the authored position (in the message, or as the diagnostic path), with no output change."""
+    path = project / relative
     original = path.read_text() if path.exists() else None
+    folders = [folder for folder in path.parents if not folder.exists()]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(source)
-    before = output_snapshot(project)
-    failure = diagnostic(runtime.command(project, "build", expected=6))
-    assert failure["code"] == code, failure
-    # A Haxe error, with or without a check's own WPHX7nnn code, names its position in the message.
-    if code != "WPHX2002" and not code.startswith("WPHX7"):
-        assert failure["source"]["path"] == located, failure
-        located = ""
-    message = str(failure["message"])
-    assert located in message and contains in message, message
-    assert fix in json.dumps(failure), failure
-    assert str(project) not in message and ABSOLUTE_PATH.search(message) is None, message
-    assert output_snapshot(project) == before, f"a failed build changed the output: {located}"
-    runtime.no_write += 1
-    if original is None:
-        path.unlink()
-    else:
-        path.write_text(original)
-    return message
+    try:
+        before = output_snapshot(project)
+        failure = diagnostic(runtime.command(project, "build", expected=6))
+        assert failure["code"] == code, failure
+        # A Haxe error, with or without a check's own WPHX7nnn code, names its position in the message.
+        if code != "WPHX2002" and not code.startswith("WPHX7"):
+            assert failure["source"]["path"] == located, failure
+            located = ""
+        message = str(failure["message"])
+        assert located in message and contains in message, message
+        assert fix in json.dumps(failure), failure
+        assert str(project) not in message and ABSOLUTE_PATH.search(message) is None, message
+        assert output_snapshot(project) == before, f"a failed build changed the output: {located}"
+        return message
+    finally:
+        if original is None:
+            path.unlink()
+        else:
+            path.write_text(original)
+        for folder in folders:
+            folder.rmdir()
 
 
 def check_prelude(runtime: Runtime, evidence: Path, expected: Path) -> None:
@@ -356,6 +362,14 @@ def check_prelude(runtime: Runtime, evidence: Path, expected: Path) -> None:
     assert plugin_production.snapshot(project / plugin) == plugin_production.snapshot(expected / plugin), "the plugin differs with the prelude"
     archive = "dist/typed-news.zip"
     assert (project / archive).read_bytes() == (expected / archive).read_bytes(), "the plugin ZIP differs with the prelude"
+
+
+def build_shop(runtime: Runtime, evidence: Path) -> Path:
+    """A second plugin, with a helper that needs the mbstring extension."""
+    shop = scaffold(runtime, evidence, "shop", "typed-shop", "typed.shop")
+    (shop / "src/typed/shop/markup/Loud.hx").write_text(LOUD_SOURCE)
+    runtime.command(shop, "build")
+    return shop
 
 
 def check_goldens(plugin: Path) -> None:
@@ -504,26 +518,23 @@ def check_mixed(runtime: Runtime, project: Path) -> list[str]:
 
 def reject_tampered_plans(runtime: Runtime, project: Path) -> None:
     """The CLI refuses a rewritten plan before it emits any PHP."""
-    site = project / "src/typed/news/Site.hx"
-    tamper = project / "src/typed/news/Tamper.hx"
-    good = site.read_text()
+    good = (project / "src/typed/news/Site.hx").read_text()
     before = output_snapshot(project)
-    tamper.write_text(plugin_production.TAMPER_MACRO)
-    try:
-        for original, replacement, message in MARKUP_PLAN_TAMPERING:
-            tampered = good.replace(
-                "final class Site {",
-                f"@:build(typed.news.Tamper.install('{original}', '{replacement}'))\nfinal class Site {{",
-            )
-            assert tampered != good
-            site.write_text(tampered)
-            failure = diagnostic(runtime.command(project, "build", expected=6))
-            assert failure["code"] == "WPHX3301" and failure["message"] == message, failure
-            assert output_snapshot(project) == before
-            runtime.no_write += 1
-    finally:
-        tamper.unlink()
-        site.write_text(good)
+
+    def reject(copy: Path, case: tuple[str, str, str]) -> None:
+        original, replacement, message = case
+        tampered = good.replace(
+            "final class Site {",
+            f"@:build(typed.news.Tamper.install('{original}', '{replacement}'))\nfinal class Site {{",
+        )
+        assert tampered != good
+        (copy / "src/typed/news/Tamper.hx").write_text(plugin_production.TAMPER_MACRO)
+        (copy / "src/typed/news/Site.hx").write_text(tampered)
+        failure = diagnostic(runtime.command(copy, "build", expected=6))
+        assert failure["code"] == "WPHX3301" and failure["message"] == message, failure
+        assert output_snapshot(copy) == before
+
+    runtime.no_write += len(plugin_production.on_project_copies(project, MARKUP_PLAN_TAMPERING, reject))
 
 
 def reject_rewired_callback(runtime: Runtime, project: Path) -> None:
@@ -560,11 +571,10 @@ def run(shared_runtime: Path) -> dict[str, object]:
         runtime = Runtime(runtime_root, exact_environment())
         first = scaffold(runtime, evidence, "first", "typed-news", "typed.news")
         second = scaffold(runtime, evidence, "second", "typed-news", "typed.news")
-        for project in (first, second):
-            documents = runtime.command(project, "build")
+        for documents in run_checks([lambda project=project: runtime.command(project, "build") for project in (first, second)]):
             assert any(value.get("event") == "build-published" for value in documents)
         assert output_snapshot(first) == output_snapshot(second), "two fresh builds differ"
-        check_prelude(runtime, evidence, first)
+        shop, _ = run_checks([lambda: build_shop(runtime, evidence), lambda: check_prelude(runtime, evidence, first)])
 
         plugin = first / "build/wordpress/typed-news"
         plugin_files = [
@@ -607,83 +617,74 @@ def run(shared_runtime: Path) -> dict[str, object]:
         assert ownership["payload"]["reason"] == "no-op"
         assert output_snapshot(first) == before_replay
 
-        unsupported = expect_typing_failure(
-            runtime,
+        badge_source = (first / "src/typed/news/markup/TitleBadge.hx").read_text()
+        # Each on a copy of the built project; check_mixed below refuses a plan in the project itself, then builds it.
+        refused = plugin_production.on_project_copies(
             first,
-            first / "src/typed/news/markup/Shout.hx",
-            UNSUPPORTED_SOURCE,
-            f"src/typed/news/markup/Shout.hx:{UNSUPPORTED_LINE}:",
-            "reflaxe.php",
+            [
+                (
+                    "src/typed/news/markup/Shout.hx",
+                    UNSUPPORTED_SOURCE,
+                    f"src/typed/news/markup/Shout.hx:{UNSUPPORTED_LINE}:",
+                    "reflaxe.php",
+                ),
+                (
+                    "src/typed/news/markup/Latest.hx",
+                    API_USE_SOURCE,
+                    f"src/typed/news/markup/Latest.hx:{API_USE_LINE}:",
+                    "WPHX7702: `typed.news.markup.Latest` uses `wordpresshx.api.Posts`, which reads WordPress, but code in the markup "
+                    "package only renders the values it is given",
+                    "WPHX7702",
+                ),
+                (
+                    "src/typed/news/markup/Day.hx",
+                    DATE_USE_SOURCE,
+                    f"src/typed/news/markup/Day.hx:{DATE_USE_LINE}:",
+                    "wordpresshx.api.PostDate has no field formatDate",
+                    "WPHX2002",
+                    "a field `day: post.date.formatDate()` in the record that it returns",
+                ),
+                (
+                    "src/typed/news/Site.hx",
+                    CROSS_LANE_SITE_SOURCE,
+                    f"src/typed/news/Site.hx:{CROSS_LANE_LINE}:",
+                    "WPHX7701: `typed.news.Site` uses `typed.news.markup.TitleBadge` of the markup package `typed.news.markup`, which "
+                    "the plugin's other code cannot use",
+                    "WPHX7701",
+                ),
+                (
+                    "src/typed/news/markup/TitleBadge.hx",
+                    badge_source.replace(IFDEF_FROM, IFDEF_TO),
+                    f"src/typed/news/markup/TitleBadge.hx:{IFDEF_LINE}:",
+                    SIGNATURE_MISMATCH.format(method="decorate"),
+                    "WPHX7005",
+                ),
+                (
+                    SHADOW_PATH,
+                    SHADOW_SOURCE,
+                    SHADOW_PATH,
+                    "project module wordpress.hx.hxx._internal.ServerHxxLowerer is in a package or has a name that the WordPressHx SDK",
+                    "WPHX3602",
+                ),
+                # Haxe prefers a project class path to the standard library, which the lowering macros use.
+                (
+                    "src/StringTools.hx",
+                    "class StringTools {}\n",
+                    "src/StringTools.hx",
+                    "project module StringTools is in a package or has a name that the WordPressHx SDK",
+                    "WPHX3602",
+                ),
+            ],
+            lambda copy, case: expect_typing_failure(runtime, copy, *case),
         )
-        api_use = expect_typing_failure(
-            runtime,
-            first,
-            first / "src/typed/news/markup/Latest.hx",
-            API_USE_SOURCE,
-            f"src/typed/news/markup/Latest.hx:{API_USE_LINE}:",
-            "WPHX7702: `typed.news.markup.Latest` uses `wordpresshx.api.Posts`, which reads WordPress, but code in the markup "
-            "package only renders the values it is given",
-            code="WPHX7702",
-        )
+        runtime.no_write += len(refused)
+        unsupported, api_use, _, cross_lane, drift, shadow, _ = refused
         # The refusal is the first error, and reflaxe.php reports nothing after it.
         assert api_use.splitlines()[0].startswith(f"src/typed/news/markup/Latest.hx:{API_USE_LINE}: characters 16-40 : "), api_use
         assert "reflaxe.php supports only" not in api_use, api_use
-        expect_typing_failure(
-            runtime,
-            first,
-            first / "src/typed/news/markup/Day.hx",
-            DATE_USE_SOURCE,
-            f"src/typed/news/markup/Day.hx:{DATE_USE_LINE}:",
-            "wordpresshx.api.PostDate has no field formatDate",
-            fix="a field `day: post.date.formatDate()` in the record that it returns",
-        )
-        cross_lane = expect_typing_failure(
-            runtime,
-            first,
-            first / "src/typed/news/Site.hx",
-            CROSS_LANE_SITE_SOURCE,
-            f"src/typed/news/Site.hx:{CROSS_LANE_LINE}:",
-            "WPHX7701: `typed.news.Site` uses `typed.news.markup.TitleBadge` of the markup package `typed.news.markup`, which "
-            "the plugin's other code cannot use",
-            code="WPHX7701",
-        )
-        badge_path = first / "src/typed/news/markup/TitleBadge.hx"
-        drift = expect_typing_failure(
-            runtime,
-            first,
-            badge_path,
-            badge_path.read_text().replace(IFDEF_FROM, IFDEF_TO),
-            f"src/typed/news/markup/TitleBadge.hx:{IFDEF_LINE}:",
-            SIGNATURE_MISMATCH.format(method="decorate"),
-            code="WPHX7005",
-        )
-        shadow = expect_typing_failure(
-            runtime,
-            first,
-            first / SHADOW_PATH,
-            SHADOW_SOURCE,
-            SHADOW_PATH,
-            "project module wordpress.hx.hxx._internal.ServerHxxLowerer is in a package or has a name that the WordPressHx SDK",
-            code="WPHX3602",
-        )
-        for directory in ("src/wordpress/hx/hxx/_internal", "src/wordpress/hx/hxx", "src/wordpress/hx", "src/wordpress"):
-            (first / directory).rmdir()
-        # Haxe prefers a project class path to the standard library, which the lowering macros use.
-        expect_typing_failure(
-            runtime,
-            first,
-            first / "src/StringTools.hx",
-            "class StringTools {}\n",
-            "src/StringTools.hx",
-            "project module StringTools is in a package or has a name that the WordPressHx SDK",
-            code="WPHX3602",
-        )
         private_classes = check_mixed(runtime, first)
         assert output_snapshot(first) == before_replay, "restoring the markup-only plugin changed its output"
 
-        shop = scaffold(runtime, evidence, "shop", "typed-shop", "typed.shop")
-        (shop / "src/typed/shop/markup/Loud.hx").write_text(LOUD_SOURCE)
-        runtime.command(shop, "build")
         shop_plugin = shop / "build/wordpress/typed-shop"
         shop_badge = (shop_plugin / BADGE_PATH.replace("4_news", "4_shop")).read_text()
         assert shop_badge.startswith("<?php\n\ndeclare(strict_types=1);\n\nnamespace Typed\\Shop\\Markup;\n\n"), shop_badge

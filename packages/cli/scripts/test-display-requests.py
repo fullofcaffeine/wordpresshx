@@ -157,6 +157,9 @@ from typing import Callable
 
 PACKAGE = Path(__file__).resolve().parents[1]
 REPOSITORY = PACKAGE.parents[1]
+sys.path.insert(0, str(REPOSITORY / "scripts/lib"))
+from parallel_checks import run_checks  # noqa: E402
+
 API = PACKAGE / "project-api"
 # The class paths of the compile-time API: its own modules, and the reader of closed sets, which wphx packages from packages/build.
 API_PATHS = ("-cp", str(API), "-cp", str(PACKAGE.parent / "build/src"))
@@ -549,12 +552,13 @@ class Requests:
     def expect(self, name: str, actual: object, expected: object, output: str) -> None:
         if output:
             self.failures.append(f"{name}: the request failed:\n  {output[:600]}")
-            print(f"✗ {name}")
+            print(f"✗ {name}\n", end="")
         elif actual != expected:
             self.failures.append(f"{name}:\n  actual:   {actual!r}\n  expected: {expected!r}")
-            print(f"✗ {name}")
+            print(f"✗ {name}\n", end="")
         else:
-            print(f"✓ {name}")
+            # One write for each line, because groups of requests run at the same time.
+            print(f"✓ {name}\n", end="")
 
     def hover(self, compile: Compile, name: str, offset: int, expected: tuple[str, str], contents: str | None = None) -> None:
         """A hover on a field or a local variable: its name and type."""
@@ -765,17 +769,31 @@ def main() -> None:
         # Genes refuses an output path below a symbolic link, such as macOS's /var/folders.
         scratch = Path(raw).resolve()
         plan = scratch / "plugin-plan.json"
-        check_hooks(requests, Compile("haxe", lambda retype: typing_arguments(plan, retype), ROOT, SITE), plan)
-        check_nulls(requests, scratch)
-        check_blocks(requests, scratch)
-        check_meta_panel_controls(requests, scratch)
-        if wphx is not None:
-            project = generated_project(wphx, scratch / "generated")
-            check_generated(requests, project)
+        probe = Compile("haxe", lambda retype: typing_arguments(plan, retype), ROOT, SITE)
+        # The requests with a time limit run alone; the others run after them, in groups that share no file.
+        check_core_hooks(requests, probe)
+        groups = [
+            lambda: check_hooks(requests, probe, plan),
+            lambda: check_nulls(requests, scratch),
+            lambda: check_view_nulls(requests, scratch),
+            lambda: check_blocks(requests, scratch),
+            lambda: check_meta_panel_controls(requests, scratch),
+        ]
+        project = None if wphx is None else generated_project(wphx, scratch / "generated")
+        if project is not None:
+            check_core_hooks(requests, generated_compile(project), GENERATED)
+            groups.append(lambda: check_generated(requests, project))
+        run_checks(groups)
+        if project is not None:
             check_compile_server(requests, project)
     if requests.failures:
         raise SystemExit("display requests failed:\n" + "\n".join(requests.failures))
     print("WordPress.plugin display requests passed: hover, completion, signature help, definitions, usages and diagnostics")
+
+
+def check_core_hooks(requests: Requests, probe: Compile, prefix: str = "") -> None:
+    """The hooks plugin's request that has a time limit, so it must not run beside others."""
+    requests.core_completion(probe, prefix + "completion: after `CoreHooks.` in the 4th entry", at(ENTRY_4, "theContent", 0))
 
 
 def check_hooks(requests: Requests, probe: Compile, plan: Path, prefix: str = "") -> None:
@@ -841,7 +859,6 @@ def check_hooks(requests: Requests, probe: Compile, plan: Path, prefix: str = ""
         HOOKS_MEMBERS,
         typing,
     )
-    requests.core_completion(probe, prefix + "completion: after `CoreHooks.` in the 4th entry", at(ENTRY_4, "theContent", 0))
     unset = SOURCE.replace("\t\tonActivate: Titles.activate\n", "\t\tonActivate: Titles.activate,\n\t\t\n")
     requests.completion(
         probe,
@@ -894,16 +911,16 @@ def check_hooks(requests: Requests, probe: Compile, plan: Path, prefix: str = ""
 
 
 def check_nulls(requests: Requests, scratch: Path) -> None:
-    """
-    Values that can be null, in the typing compile of the hooks plugin and in the block script's compile of
-    test/editor-entry, each as the editor configuration gives it (`-D wordpress-hx-ide`), in copies of their sources.
-    """
+    """Values that can be null, in the typing compile of a copy of the hooks plugin, as the editor configuration gives it (`-D wordpress-hx-ide`)."""
     project = scratch / "nulls"
     shutil.copytree(ROOT, project)
-    LOCATIONS[:0] = [(project, "")]
+    LOCATIONS.append((project, ""))
     ide = ["-D", "wordpress-hx-ide", "--macro", "wordpresshx.WordPress.requireNullSafety()"]
     requests.nulls(Compile("haxe", lambda retype: [*ide, *typing_arguments(scratch / "nulls-plan.json", retype)], project, project / NOTES_PATH))
 
+
+def check_view_nulls(requests: Requests, scratch: Path) -> None:
+    """The same in the block script's compile of a copy of test/editor-entry."""
     editor_entry = load_editor_entry_test()
     editor_entry.SOURCE = scratch / "nulls-shop"
     shutil.copytree(SHOP / "src", editor_entry.SOURCE)
@@ -1152,16 +1169,23 @@ def generated_project(wphx: Path, scratch: Path) -> Path:
     return project
 
 
+GENERATED = "generated configuration: "
+
+
+def generated_compile(project: Path) -> Compile:
+    return Compile("haxe", lambda retype: [SERVER_HXML], project, project / SITE_PATH)
+
+
 def check_generated(requests: Requests, project: Path) -> None:
     """The hooks plugin's requests through only the configuration that wphx wrote for the new project."""
-    prefix = "generated configuration: "
+    prefix = GENERATED
     settings = json.loads((project / ".vscode/settings.json").read_text(encoding="utf-8"))
     requests.expect(prefix + ".vscode/settings.json", settings, GENERATED_SETTINGS, "")
     for lane in ("editor", "markup"):
         # The new plugin's package of that compile has no Haxe module yet, so its configuration is the server's.
         last = (project / f".wphx/runtime/ide/{lane}.hxml").read_text(encoding="utf-8").splitlines()[-1]
         requests.expect(prefix + f"{lane}.hxml includes server.hxml while its package has no module", last, SERVER_HXML, "")
-    check_hooks(requests, Compile("haxe", lambda retype: [SERVER_HXML], project, project / SITE_PATH), project / ".wphx/runtime/ide/plugin-plan.json", prefix)
+    check_hooks(requests, generated_compile(project), project / ".wphx/runtime/ide/plugin-plan.json", prefix)
     requests.nulls(Compile("haxe", lambda retype: [SERVER_HXML], project, project / NOTES_PATH), prefix)
 
 

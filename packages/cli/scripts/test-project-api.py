@@ -176,6 +176,9 @@ from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parents[1]
 REPOSITORY = PACKAGE.parents[1]
+sys.path.insert(0, str(REPOSITORY / "scripts/lib"))
+from parallel_checks import run_checks  # noqa: E402
+
 API = PACKAGE / "project-api"
 # The class paths of the compile-time API: its own modules, and the reader of closed sets, which wphx packages from packages/build.
 API_PATHS = ("-cp", str(API), "-cp", str(PACKAGE.parent / "build/src"))
@@ -11139,31 +11142,38 @@ def part_of(case: str) -> str:
 
 def check_hooks(scratch: Path) -> str:
     """The hooks part: hooks, REST routes, settings, notices, lifecycle, admin URLs and the plugin plans."""
-    check_error_codes()
-    check_contract_table()
-    check_core_contracts()
-    check_adapter_shapes(scratch)
-    check_rest_adapter_shapes(scratch)
-    check_settings_adapter(scratch)
-    check_notice_adapter(scratch)
-    admin_url_errors = check_admin_urls(scratch)
-    check_uninstall_adapter(scratch)
-    check_positive(scratch, "fixture.hooks.Site", "hooks-plan.json")
-    check_positive(scratch, "fixture.rest.Site", "rest-plan.json")
-    check_positive(scratch, "fixture.settings.Site", "settings-plan.json")
-    check_positive(scratch, "fixture.lanes.Site", "markup-plan.json")
-    check_positive(scratch, "fixture.declared.Site", "declared-plan.json")
-    check_positive(scratch, "fixture.wpslug.Site", "wpslug-plan.json", "wp-probe")
-    check_positive(scratch, "fixture.core.Site", "core-plan.json")
-    check_positive(scratch, "fixture.lifecycle.Site", "lifecycle-plan.json")
-    check_positive(scratch, "fixture.blocks.Site", "blocks-plan.json")
-    check_positive(scratch, "fixture.extensions.Site", "extensions-plan.json")
-    check_positive(scratch, "fixture.content.Site", "content-plan.json")
-    check_positive(scratch, "fixture.notices.Site", "notices-plan.json")
-    check_positive(scratch, "fixture.admin.Site", "admin-plan.json")
+    positives = [
+        ("fixture.hooks.Site", "hooks-plan.json"),
+        ("fixture.rest.Site", "rest-plan.json"),
+        ("fixture.settings.Site", "settings-plan.json"),
+        ("fixture.lanes.Site", "markup-plan.json"),
+        ("fixture.declared.Site", "declared-plan.json"),
+        ("fixture.wpslug.Site", "wpslug-plan.json", "wp-probe"),
+        ("fixture.core.Site", "core-plan.json"),
+        ("fixture.lifecycle.Site", "lifecycle-plan.json"),
+        ("fixture.blocks.Site", "blocks-plan.json"),
+        ("fixture.extensions.Site", "extensions-plan.json"),
+        ("fixture.content.Site", "content-plan.json"),
+        ("fixture.notices.Site", "notices-plan.json"),
+        ("fixture.admin.Site", "admin-plan.json"),
+    ]
+    admin_url_errors, *_ = run_checks(
+        [
+            lambda: check_admin_urls(scratch),
+            check_error_codes,
+            check_contract_table,
+            check_core_contracts,
+            lambda: check_adapter_shapes(scratch),
+            lambda: check_rest_adapter_shapes(scratch),
+            lambda: check_settings_adapter(scratch),
+            lambda: check_notice_adapter(scratch),
+            lambda: check_uninstall_adapter(scratch),
+            *(lambda positive=positive: check_positive(scratch, *positive) for positive in positives),
+            lambda: check_redeclared(scratch),
+        ]
+    )
     # It reads the thirteen plans that check_positive wrote.
     check_codec_round_trip(scratch)
-    check_redeclared(scratch)
     return (
         "contract table, hook, REST, settings, notice and uninstall adapter shapes, "
         f"{len(POSITIVE_PLANS)} positive plans read and written alike on Node and the Haxe interpreter, "
@@ -11216,20 +11226,16 @@ def main() -> None:
         scratch = Path(raw)
         for part in parts:
             checked = check_hooks(scratch) if part == "hooks" else check_content(scratch)
-            negatives = 0
-            for case, (line, token, message) in NEGATIVE_CASES.items():
-                if part_of(case) == part:
-                    check_negative(scratch, case, line, token, message)
-                    negatives += 1
+            negatives = [(case, *expected, FIXTURES) for case, expected in NEGATIVE_CASES.items() if part_of(case) == part]
             # The generated fixtures' root holds them and a copy of the API's source root layout.
             generated = scratch / part / "generated"
             (generated / "src/negative").mkdir(parents=True)
             for case, (line, token, message, source) in GENERATED_NEGATIVES.items():
                 if part_of(case) == part:
                     (generated / "src/negative" / f"{case}.hx").write_text(source, encoding="utf-8")
-                    check_negative(scratch, case, line, token, message, generated)
-                    negatives += 1
-            print(f"WordPressHx project API, {part} part, passed: {checked}, {negatives} positioned compile errors")
+                    negatives.append((case, line, token, message, generated))
+            run_checks([lambda negative=negative: check_negative(scratch, *negative) for negative in negatives])
+            print(f"WordPressHx project API, {part} part, passed: {checked}, {len(negatives)} positioned compile errors")
 
 
 if __name__ == "__main__":
