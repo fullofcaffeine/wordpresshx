@@ -3,7 +3,8 @@ package wordpresshx.api;
 /**
 	A core WordPress post status.
 
-	Only `Publish` is public. `Posts` returns a post with another status
+	Only `Publish` is public, and not for a post type with
+	`hiddenFromVisitors`. `Posts` returns a post with another status
 	only to a user who may read it, by WordPress's `read_post` check.
 **/
 enum abstract PostStatus(String) {

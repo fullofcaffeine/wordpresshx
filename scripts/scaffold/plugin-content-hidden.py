@@ -1,21 +1,26 @@
 """A post type that is hidden from visitors, in WordPress 7.0; a part of test-plugin-content.py.
 
 A fourth Haxe-only plugin, on the same site, keeps the messages that visitors send in a post type with
-`hiddenFromVisitors: true`, with a taxonomy of its own, and has a block that shows them. A visitor, a subscriber, a
-contributor, an author, an editor and an administrator each ask for a published message and for a pending one that the author
-sent. Every expected answer is written by hand:
+`hiddenFromVisitors: true`, with a taxonomy of its own, and has a block that shows one. A visitor, a subscriber, a
+contributor, an author, an editor and an administrator each ask for published messages, two of a visitor's text and one that
+the author sent, and for a pending one of the author. Every expected answer is written by hand:
 
 - no URL of the site shows them: not the message's page, an archive, a search, a feed, a sitemap or a query for the type;
 - the REST API has neither the messages nor the type;
-- in wp-admin only the editor and the administrator get the list, the edit screens and the menu entry;
-- the plugin's own `Posts.find` gives the published one to everybody, and the pending one to who sent it and who may edit it;
+- in wp-admin only the editor and the administrator get the list, the edit screens and the menu entry, and the author opens
+  no edit screen of their own message;
+- the plugin's own `Posts.find`, `Posts.list` and `Posts.listWithTotal` give each message only to its author and to who may
+  edit it, with a total and a page of those alone, and `Posts.trash` refuses an author their own message;
+- only the editor and the administrator look up a term of the taxonomy;
 - a `<script>` that a visitor's message brought in, stored by a request of an administrator, does not reach the block's page.
 
-Copies of the plugin without `public`, `show_in_rest` or the capabilities show that each of these checks can fail.
+Copies of the plugin without `public`, without `show_in_rest`, without one of the capabilities, and with the rule of
+`Posts.find` for other post types, show that each of these checks can fail.
 """
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 SLUG = "front-desk"
@@ -44,7 +49,10 @@ final class Site {
 		],
 		routes: [
 			Rest.post("/messages", Public, Messages.send),
-			Rest.get("/messages/{id}", Public, Messages.read)
+			Rest.get("/messages", Public, Messages.all),
+			Rest.get("/messages/{id}", Public, Messages.read),
+			Rest.post("/messages/{id}/hold", UserCan(ManageOptions), Messages.hold),
+			Rest.post("/messages/{id}/trash", Public, Messages.trash)
 		]
 	});
 }
@@ -66,7 +74,7 @@ REASON_SOURCE = """package front.desk;
 
 INBOX_SOURCE = """package front.desk;
 
-/** A block that shows the latest published message. */
+/** A block that shows the last published message by title, of those that the user may read. */
 @:structInit final class Inbox {
 	public final heading = "";
 }
@@ -85,23 +93,26 @@ typedef Shown = {
 
 MESSAGES_SOURCE = """package front.desk;
 
-import wordpresshx.api.PostStatus;
 import wordpresshx.api.Posts;
 
 typedef Sent = {
 	final title:String;
 	final text:String;
-	final published:Bool;
+}
+
+typedef Listed = {
+	final first:Array<String>;
+	final total:Int;
+	final withHeld:Array<String>;
 }
 
 final class Messages {
 	/** Any visitor may send a message, so nobody is asked for a right. */
 	public static function send(body:Sent):{final id:Int;} {
-		final status:PostStatus = body.published ? Publish : Pending;
 		return switch Posts.createWithoutPermissionCheck(Message, {
 			title: body.title,
 			content: body.text,
-			status: status,
+			status: Publish,
 			meta: {sender: "Ann"}
 		}) {
 			case Created(message): {id: message.id};
@@ -114,8 +125,40 @@ final class Messages {
 		return message == null ? {title: "none", sender: ""} : {title: message.title, sender: message.meta.sender};
 	}
 
+	/** A page of one published message with the total of all, and the messages of two statuses. */
+	public static function all():Listed {
+		final page = Posts.listWithTotal(Message, {orderBy: Title, order: Asc, perPage: 1});
+		final withHeld = Posts.list(Message, {orderBy: Title, order: Asc, status: [Publish, Pending]});
+		return {first: [for (message in page.posts) message.title], total: page.total, withHeld: [for (message in withHeld) message.title]};
+	}
+
+	/** An administrator puts a message aside. */
+	public static function hold(id:Int):{final answer:String;} {
+		final message = Posts.find(Message, id);
+		if (message == null) {
+			return {answer: "none"};
+		}
+		return switch Posts.update(message, {status: Pending}) {
+			case Updated(_): {answer: "held"};
+			case Refused(_): {answer: "refused"};
+			case Failed(_): {answer: "failed"};
+		};
+	}
+
+	public static function trash(id:Int):{final answer:String;} {
+		final message = Posts.find(Message, id);
+		if (message == null) {
+			return {answer: "none"};
+		}
+		return switch Posts.trash(message) {
+			case Removed: {answer: "removed"};
+			case Refused(_): {answer: "refused"};
+			case Failed: {answer: "failed"};
+		};
+	}
+
 	public static function latest(block:Inbox):Shown {
-		final messages = Posts.list(Message, {perPage: 1});
+		final messages = Posts.list(Message, {perPage: 1, orderBy: Title});
 		return messages.length == 0 ? {title: block.heading, content: Posts.noContent()} : {
 			title: messages[0].title,
 			content: Posts.renderedContent(messages[0]) ?? Posts.noContent()
@@ -157,9 +200,13 @@ SOURCES = {
     "markup/InboxView.hx": VIEW_SOURCE,
 }
 
-# The checks replace PrivateBridge.php: PHP reads it again at once, not after the two seconds of OPcache.
+# The checks replace files of the plugin: PHP reads them again at once, not after the two seconds of OPcache.
 MU_PLUGIN = """<?php
-function_exists( 'opcache_invalidate' ) && opcache_invalidate( WP_PLUGIN_DIR . '/front-desk/includes/PrivateBridge.php', true );
+if ( function_exists( 'opcache_invalidate' ) && is_dir( WP_PLUGIN_DIR . '/front-desk' ) ) {
+	foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( WP_PLUGIN_DIR . '/front-desk' ) ) as $file ) {
+		in_array( $file->getFilename(), array( 'PrivateBridge.php', 'PhpTypedReads.php' ), true ) && opcache_invalidate( $file->getPathname(), true );
+	}
+}
 """
 
 TITLE = "Zebra question"
@@ -167,7 +214,12 @@ SCRIPT = '<script>alert("visitor")</script>'
 TEXT = "<p>May I bring quokkas?</p>" + SCRIPT
 # The search for `quokka` prints that word itself.
 MARKS = (TITLE, "bring quokkas")
+# A visitor's, and two of the author: a published one and one that an administrator put aside.
+VISITOR_TITLE = "Emu question"
 OWN_TITLE = "Yak question"
+HELD_TITLE = "Ibis question"
+TITLES = (VISITOR_TITLE, HELD_TITLE, OWN_TITLE, TITLE)
+TERM = "Refund request"
 
 ROLES = ("visitor", "subscriber", "writer", "author", "editor", "administrator")
 # Who manages the messages in wp-admin; `writer` is a contributor.
@@ -210,9 +262,12 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
 
     # The administrator's request stores the visitor's text as it is, with its script.
     send = f"/{SLUG}/v1/messages"
-    published = asked("POST", send, admin, {"title": TITLE, "text": TEXT, "published": True}, 200)["id"]
-    pending = asked("POST", send, people["author"], {"title": OWN_TITLE, "text": "", "published": False}, 200)["id"]
-    require(published > 0 and pending > 0, f"the messages were not stored: {published}, {pending}")
+    ids: dict[str, int] = {}
+    for title, sender, text in ((TITLE, "administrator", TEXT), (VISITOR_TITLE, "visitor", ""), (OWN_TITLE, "author", ""), (HELD_TITLE, "author", "")):
+        ids[title] = asked("POST", send, people[sender], {"title": title, "text": text}, 200)["id"]
+        require(ids[title] > 0, f"the message {title} was not stored")
+    published, own, held = ids[TITLE], ids[OWN_TITLE], ids[HELD_TITLE]
+    same(asked("POST", f"{send}/{held}/hold", admin, {}, 200), {"answer": "held"}, "putting a message aside")
     inbox = {"slug": "inbox", "title": "Inbox", "status": "publish", "content": "<!-- wp:front-desk/inbox /-->"}
     asked("POST", "/wp/v2/pages", admin, inbox, 201)
 
@@ -234,7 +289,8 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
         "/reason/": 404,
         f"/?p={published}": 404,
         f"/?p={published}&post_type={MESSAGE}": 404,
-        f"/?p={pending}&post_type={MESSAGE}&preview=true": 404,
+        f"/?p={own}&post_type={MESSAGE}": 404,
+        f"/?p={held}&post_type={MESSAGE}&preview=true": 404,
         f"/?post_type={MESSAGE}": 200,
         "/?post_type=any": 200,
         f"/?{MESSAGE}=zebra-question": 200,
@@ -251,7 +307,7 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
         for path, wanted in pages.items():
             status, html = visit(name, path)
             same(status, wanted, f"{path} for {name}")
-            for mark in (*MARKS, OWN_TITLE):
+            for mark in (*TITLES, MARKS[1]):
                 require(mark not in html, f"{path} shows {name} a message: {mark!r}")
     status, _location, index = browsers["visitor"].request("GET", "/wp-sitemap.xml")
     require(status == 200 and "wp-sitemap-posts-page-1.xml" in index and SLUG.replace("-", "_") not in index, f"the sitemap: {status} {index}")
@@ -268,13 +324,17 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
         require(MESSAGE not in asked("GET", "/wp/v2/types", user, None, 200), f"the types list the messages for {name}")
         require(REASON not in asked("GET", "/wp/v2/taxonomies", user, None, 200), f"the taxonomies list the reasons for {name}")
 
-        # The plugin's own code: the rules of Posts.find, as for every type.
-        same(asked("GET", f"{send}/{published}", user, None, 200), {"title": TITLE, "sender": "Ann"}, f"the published message for {name}")
-        reads = name in ("author", *MANAGERS)
-        shown = {"title": OWN_TITLE, "sender": "Ann"} if reads else {"title": "none", "sender": ""}
-        same(asked("GET", f"{send}/{pending}", user, None, 200), shown, f"the author's pending message for {name}")
+        # The plugin's own code: a message is for its author and for who may edit it, whatever its status.
+        readable = TITLES if name in MANAGERS else (HELD_TITLE, OWN_TITLE) if name == "author" else ()
+        for title, message in ids.items():
+            wanted = {"title": title, "sender": "Ann"} if title in readable else {"title": "none", "sender": ""}
+            same(asked("GET", f"{send}/{message}", user, None, 200), wanted, f"the message {title} for {name}")
+        # The first page has one message of those that the user may read, and the total counts no other one.
+        public = [title for title in readable if title != HELD_TITLE]
+        listed = {"first": public[:1], "total": len(public), "withHeld": list(readable)}
+        same(asked("GET", send, user, None, 200), listed, f"the lists of messages for {name}")
 
-    # wp-admin. The author does not get the message that they sent either.
+    # wp-admin. The author does not get the messages that they sent either.
     entry = f"edit.php?post_type={MESSAGE}"
 
     def screens(name: str) -> dict[str, tuple[int, bool]]:
@@ -283,7 +343,8 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
             entry: TITLE,
             f"post-new.php?post_type={MESSAGE}": 'name="post_title"',
             f"post.php?post={published}&action=edit": f'value="{TITLE}"',
-            f"post.php?post={pending}&action=edit": f'value="{OWN_TITLE}"',
+            f"post.php?post={own}&action=edit": f'value="{OWN_TITLE}"',
+            f"post.php?post={held}&action=edit": f'value="{HELD_TITLE}"',
             f"edit-tags.php?taxonomy={REASON}&post_type={MESSAGE}": 'name="tag-name"',
         }
         answers = {path: browsers[name].request("GET", "/wp-admin/" + path) for path in wanted}
@@ -299,12 +360,32 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
             status, _location, html = browsers[name].request("GET", "/wp-admin/profile.php")
             same((status, entry in html), (200, name in MANAGERS), f"the menu entry for {name}")
 
-    # The block shows the message without its script.
-    def inbox_page() -> tuple[int, bool, bool]:
-        status, _location, html = browsers["visitor"].request("GET", "/inbox/")
+    def trashed(message: int) -> str:
+        return asked("POST", f"{send}/{message}/trash", people["author"], {}, 200)["answer"]
+
+    same((trashed(own), trashed(held)), ("refused", "refused"), "the author's own messages, put in the trash")
+
+    # A term of the taxonomy, which the administrator adds on its screen; the look-up is that of the box for terms in wp-admin.
+    _status, _location, html = browsers["administrator"].request("GET", f"/wp-admin/edit-tags.php?taxonomy={REASON}&post_type={MESSAGE}")
+    nonce = re.search(r'name="_wpnonce_add-tag" value="([0-9a-f]+)"', html)
+    require(nonce is not None, "the screen of the taxonomy has no form for a term")
+    form = {"action": "add-tag", "taxonomy": REASON, "post_type": MESSAGE, "tag-name": TERM, "_wpnonce_add-tag": nonce[1]}
+    status, _location, _html = browsers["administrator"].request("POST", "/wp-admin/edit-tags.php", list(form.items()))
+    same(status, 302, "adding a term")
+
+    def looked_up(name: str) -> str:
+        return browsers[name].request("GET", f"/wp-admin/admin-ajax.php?action=ajax-tag-search&tax={REASON}&q=refund")[2].strip()
+
+    for name in ROLES[1:]:
+        same(looked_up(name), TERM if name in MANAGERS else "-1", f"looking up a term as {name}")
+
+    # The block shows the message without its script, and only to who may read it.
+    def inbox_page(name: str) -> tuple[int, bool, bool]:
+        status, _location, html = browsers[name].request("GET", "/inbox/")
         return status, MARKS[1] in html, SCRIPT in html
 
-    same(inbox_page(), (200, True, False), "the block's page: its status, the text and the script")
+    same(inbox_page("editor"), (200, True, False), "the block's page for an editor: its status, the text and the script")
+    same(inbox_page("visitor"), (200, False, False), "the block's page for a visitor")
 
     # Each check can fail. A post type that is public shows its page, and the block prints the script of the stored text.
     def bridge(pattern: str, weaker: str, times: int, use):
@@ -315,12 +396,27 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
         return status, MARKS[1] in html
 
     # The type and its taxonomy.
-    shown = bridge(r"'public'\s+=> false", "'public' => true", 2, lambda: (query_page(), inbox_page()))
+    shown = bridge(r"'public'\s+=> false", "'public' => true", 2, lambda: (query_page(), inbox_page("editor")))
     same(shown, ((200, True), (200, True, True)), "the message's page and the block's page of a public type")
     # The taxonomy, the type and its meta value.
     path = f"/wp/v2/{MESSAGE}/{published}"
     status, answer = bridge(r"'show_in_rest'\s+=> false", "'show_in_rest' => true", 3, lambda: rest(base_url, "GET", path, None))
     same((status, answer.get("title")), (200, {"rendered": TITLE}), "the message for a visitor, of a type in the REST API")
-    listed = bridge(r"'edit_posts'\s+=> 'edit_others_posts'", "'edit_posts' => 'edit_posts'", 1, lambda: screens("writer")[entry])
-    same(listed, (200, True), "the list for a contributor, of a type with the capabilities of posts")
-    return {"roles": list(ROLES), "pages": len(pages), "managers": list(MANAGERS), "without": ["public", "show_in_rest", "capabilities"]}
+    def capability(name: str, use):
+        """What `use` gives with the capability `name` of posts in place of that to edit or delete the posts of others."""
+        return bridge(rf"'{name}'\s+=> '(?:edit|delete)_others_posts'", f"'{name}' => '{name}'", 1, use)
+
+    same(capability("edit_posts", lambda: screens("writer")[entry]), (200, True), "the list for a contributor, of a type without `edit_posts`")
+    opened = capability("edit_published_posts", lambda: screens("author")[f"post.php?post={own}&action=edit"])
+    same(opened, (200, True), "the author's own message, of a type without `edit_published_posts`")
+    same(capability("delete_published_posts", lambda: trashed(own)), "removed", "the author's published message, without `delete_published_posts`")
+    same(capability("delete_posts", lambda: trashed(held)), "removed", "the author's pending message, without `delete_posts`")
+    terms = bridge(r"'assign_terms'\s+=> 'edit_others_posts'", "'assign_terms' => 'edit_posts'", 1, lambda: looked_up("writer"))
+    same(terms, TERM, "looking up a term as a contributor, of a taxonomy with the capability of posts")
+    # Posts.find with the rule for other post types: every published post is for everybody.
+    shown = without(
+        site, plugin, scratch, "PhpTypedReads.php", MESSAGE, "front_desk_other", 4,
+        lambda: asked("GET", f"{send}/{published}", None, None, 200)["title"],
+    )  # fmt: skip
+    same(shown, TITLE, "the message for a visitor, of a plugin that reads it as any other post")
+    return {"roles": list(ROLES), "pages": len(pages), "managers": list(MANAGERS), "without": ["public", "show_in_rest", "capabilities", "assign_terms", "reads"]}

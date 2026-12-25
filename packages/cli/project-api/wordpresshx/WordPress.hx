@@ -1620,9 +1620,10 @@ final class PostTypes {
 		  the posts of others (`edit_others_posts`), an editor or an
 		  administrator, sees and changes the posts, in the classic
 		  editor, since the block editor needs the REST API. Your own code reads
-		  them with `Posts`, and `Posts.find` and `Posts.list` give a
-		  `Publish`ed one to every visitor: store what a visitor sends
-		  as `Pending`. The posts have no `link` (`WPHX7932`). `false` by default.
+		  them with `Posts`: `Posts.find` and `Posts.list` give a post of any
+		  status, also a `Publish`ed one, only to its author and to who may
+		  edit it. A visitor's request stores one with
+		  `Posts.createWithoutPermissionCheck`. The posts have no `link` (`WPHX7932`). `false` by default.
 		- `menuIcon`: a Dashicons icon of the admin menu entry without
 		  `dashicons-`, such as `"list-view"`.
 		- `sanitize`: an object that names, for some fields, the public static
@@ -4654,7 +4655,7 @@ final class WordPress {
 				simpleName(example.className) + "`",
 				expression.pos);
 		}
-		refuseEditorOfHidden(name, label, "Editor.metaPanel", expression.pos);
+		refuseEditorOfHidden(name, label, "panels", "this `Editor.metaPanel` entry", expression.pos);
 		final className = simpleName(declared.className);
 		if (declared.meta.length == 0) {
 			PluginErrors.MetaPanelWithoutMeta.fail("`" + label + "` names the post type `" + name + "`, whose class `" + className
@@ -4673,7 +4674,7 @@ final class WordPress {
 	}
 
 	/** Refuses a sidebar or a meta panel for a post type of the plugin whose posts open in the classic editor. The editor compile knows no declaration. */
-	static function refuseEditorOfHidden(name:String, label:String, entry:String, position:Position):Void {
+	static function refuseEditorOfHidden(name:String, label:String, missing:String, entry:String, position:Position):Void {
 		final declared = Lambda.find(declaredPostTypes, postType -> postType.name == name);
 		if (declared != null && declared.hiddenFromVisitors) {
 			PluginErrors.EditorOfHiddenPostType.fail("`"
@@ -4681,7 +4682,7 @@ final class WordPress {
 				+ "` names the post type `"
 				+ name
 				+ "`, which is `hiddenFromVisitors`, so WordPress opens its posts in the classic editor, which shows no "
-				+ (entry == label ? "panels" : "sidebars"),
+				+ missing,
 				entry, position);
 		}
 	}
@@ -5199,7 +5200,8 @@ final class WordPress {
 						if (Lambda.exists(names, existing -> existing.name == postType)) {
 							PluginErrors.PostTypeTwice.fail("`" + label + "` `postTypes` lists `" + postType + "` twice", postType, value.pos);
 						}
-						refuseEditorOfHidden(postType, label, "postTypes", value.pos);
+						refuseEditorOfHidden(postType, label, "sidebars", "`" + ExprTools.toString(value) + "` from the `postTypes` of this `Editor.sidebar`",
+							value.pos);
 						names.push({name: postType, position: value.pos});
 					}
 					postTypes = names;

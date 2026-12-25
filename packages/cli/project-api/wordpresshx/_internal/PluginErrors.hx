@@ -838,7 +838,7 @@ final class PluginErrors {
 
 	public static final EditorOfHiddenPostType = entry1("WPHX7623",
 		"A sidebar or a meta panel names a post type with `hiddenFromVisitors`, whose posts WordPress opens in the classic editor, which shows neither",
-		"Remove this `{entry}` entry, or remove `hiddenFromVisitors` from the post type");
+		"Remove {entry}. Only if every visitor may read these posts, remove `hiddenFromVisitors` instead");
 
 	// WPHX77nn: the markup package.
 	public static final MarkupUsedOutside = entry2("WPHX7701",
@@ -960,14 +960,14 @@ final class PluginErrors {
 
 	public static final HiddenPostTypeShown = entry1("WPHX7931",
 		"A post type with `hiddenFromVisitors` sets an option that only a post type with pages has: `hasArchive`, or `Comments` or `Trackbacks` in `supports`",
-		"Remove `{option}`, or remove `hiddenFromVisitors`");
+		"Remove `{option}`. Only if every visitor may read these posts, remove `hiddenFromVisitors` instead");
 
 	public static final HiddenPostLink = entry1("WPHX7932", "Code reads the `link` of a post whose type has `hiddenFromVisitors`, so that it has no page",
-		"Remove `{link}`, or remove `hiddenFromVisitors` from the post type");
+		"Remove `{link}`. Only if every visitor may read these posts, remove `hiddenFromVisitors` instead");
 
 	public static final HiddenPostTypeRestSave = entry1("WPHX7933",
 		"`PostTypes.restSaved` names a post type with `hiddenFromVisitors`, which WordPress's REST API never saves",
-		"Write `PostTypes.afterSave({class})`, which runs after every save");
+		"Write `PostTypes.afterSave({class})`, which runs after every save. If the callback takes `creating`, rename it to `update` and reverse its test: `update` is false for a new post");
 
 	public static final PostFieldNotWritten = entry1("WPHX7950",
 		"`Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its password",

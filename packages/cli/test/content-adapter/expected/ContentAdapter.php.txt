@@ -786,6 +786,9 @@ class PrivateBridge {
 			'show_ui'           => true,
 			'show_in_rest'      => false,
 			'show_admin_column' => true,
+			'capabilities'      => array(
+				'assign_terms' => 'edit_others_posts',
+			),
 			'rewrite'           => false,
 		) );
 		\register_taxonomy( 'probe_topic', array(

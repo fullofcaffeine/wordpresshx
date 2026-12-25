@@ -222,18 +222,25 @@ class PluginContentAdapter {
 	/** The arguments of one `register_taxonomy`, in the order of its documentation. */
 	static function taxonomyArguments(plan:PluginPlan, taxonomy:PluginTaxonomy):PhpExpr {
 		final hidden = Lambda.foreach(taxonomy.postTypes, name -> Lambda.exists(plan.postTypes, type -> type.name == name && type.hiddenFromVisitors));
-		return PhpLongArray([
+		final entries = [
 			entry("labels", PhpLongArray([
 				for (label in PluginPlanRules.taxonomyLabels(taxonomy.singular, taxonomy.plural, taxonomy.hierarchical))
 					entry(label.key, translated(plan, label.text))
 			])),
 			entry("public", PhpBool(!hidden)),
 			entry("hierarchical", PhpBool(taxonomy.hierarchical))
-		].concat(hidden ? [entry("show_ui", PhpBool(true))] : []).concat([
-			entry("show_in_rest", PhpBool(!hidden)),
-			entry("show_admin_column", PhpBool(true)),
-			entry("rewrite", rewrite(hidden, taxonomy.slug))
-			]));
+		];
+		if (hidden) {
+			entries.push(entry("show_ui", PhpBool(true)));
+		}
+		entries.push(entry("show_in_rest", PhpBool(!hidden)));
+		entries.push(entry("show_admin_column", PhpBool(true)));
+		if (hidden) {
+			// WordPress gives the terms to who may assign them, by default every user who may write posts.
+			entries.push(entry("capabilities", PhpLongArray([entry("assign_terms", PhpString("edit_others_posts"))])));
+		}
+		entries.push(entry("rewrite", rewrite(hidden, taxonomy.slug)));
+		return PhpLongArray(entries);
 	}
 
 	/** The URL slug, or false for a type without pages: its rules would answer such a URL with the home page. */

@@ -1075,6 +1075,34 @@ PLAN_TAMPERING = (
 )
 
 
+# What else contradicts a post type that is hidden from visitors. The type has an archive and a contract of
+# PostTypes.restSaved, so each plan changes in more than one place, and is wrong only in the one that the message names.
+HIDDEN = ('"hasArchive":true', '"hasArchive":false,"hiddenFromVisitors":true')
+SUPPORTS = '"supports":["title","editor","custom-fields"]'
+HIDDEN_TAMPERING = (
+    *(
+        (
+            (HIDDEN, (SUPPORTS, f'"supports":["title","{feature}","custom-fields"]')),
+            "plugin post type task.board.Task is hidden from visitors but has an archive, comments or trackbacks",
+        )
+        for feature in ("comments", "trackbacks")
+    ),
+    ((HIDDEN,), "plugin hook contract rest_after_insert_task_board_task is for a REST save of a post type that is not in the REST API"),
+    (
+        (
+            HIDDEN,
+            ("rest_after_insert_task_board_task", "rest_after_insert_post"),
+            (
+                '"editor":[]',
+                '"editor":[{"endColumn":2,"endLine":39,"kind":"metaPanel","name":"task_board_task","sourcePath":"src/task/board/Site.hx",'
+                '"startColumn":1,"startLine":9}]',
+            ),
+        ),
+        "plugin editor entry metaPanel task_board_task is invalid or listed twice",
+    ),
+)
+
+
 def reject_tampered_plans(cli: list[str], project: Path) -> int:
     """Build once per rewrite; each build must stop with its refusal and leave the published plugin as it was."""
     source_path = project / "src/task/board/Site.hx"
@@ -1082,8 +1110,8 @@ def reject_tampered_plans(cli: list[str], project: Path) -> int:
     published = settings_lane.tree(project / "build")
     tamper_path.write_text(settings_lane.TAMPER_MACRO.replace("package greeting.settings;", "package task.board;"), encoding="utf-8")
     try:
-        for original, replacement, message in PLAN_TAMPERING:
-            build = f"@:build(task.board.Tamper.install('{original}', '{replacement}'))\n"
+        for changes, message in (*((((original, replacement),), message) for original, replacement, message in PLAN_TAMPERING), *HIDDEN_TAMPERING):
+            build = "".join(f"@:build(task.board.Tamper.install('{original}', '{replacement}'))\n" for original, replacement in changes)
             source_path.write_text(SITE_SOURCE.replace("final class Site {", build + "final class Site {"), encoding="utf-8")
             result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
             diagnostics = [
@@ -1091,13 +1119,13 @@ def reject_tampered_plans(cli: list[str], project: Path) -> int:
             ]
             require(
                 result.returncode == 6 and [(item["code"], item["message"]) for item in diagnostics] == [("WPHX3301", message)],
-                f"the rewritten plan {original} -> {replacement} was not refused as expected:\n{result.stdout}\n{result.stderr}",
+                f"the plan with {changes} was not refused as expected:\n{result.stdout}\n{result.stderr}",
             )
-            require(settings_lane.tree(project / "build") == published, f"the rewritten plan {original} -> {replacement} changed the plugin")
+            require(settings_lane.tree(project / "build") == published, f"the plan with {changes} changed the plugin")
     finally:
         tamper_path.unlink()
         source_path.write_text(SITE_SOURCE, encoding="utf-8")
-    return len(PLAN_TAMPERING)
+    return len(PLAN_TAMPERING) + len(HIDDEN_TAMPERING)
 
 
 def answers(due: bool, done: bool, estimate: bool) -> dict[str, dict[str, bool]]:
@@ -2100,7 +2128,7 @@ def exercise(site, plugin: Path, reads_plugin: Path, fields_plugin: Path, hidden
         "reads": reads,
         "fields": fields,
         "hidden": hidden,
-        "rejectedTamperedPlans": len(PLAN_TAMPERING),
+        "rejectedTamperedPlans": len(PLAN_TAMPERING) + len(HIDDEN_TAMPERING),
         "deactivated": "types-taxonomies-and-urls-gone",
     }
 
