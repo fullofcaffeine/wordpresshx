@@ -516,7 +516,20 @@ final class PluginPlanRules {
 		return settingOptionName(pluginSlug, lowerFirst(simpleClassName(className)));
 	}
 
-	/** The URL slug of a post type's posts and archive: its class's simple name in kebab case, so `RecipeCard` gives `recipe-card`. */
+	/**
+		A URL slug that the `urlSlug` option may give: a slug with a letter,
+		because WordPress uses numbers in URLs for dates (`/2026/`) and pages.
+	**/
+	public static function validUrlSlug(value:String):Bool {
+		return validSlug(value) && ~/[a-z]/.match(value);
+	}
+
+	/** Whether a taxonomy of these post types has no pages: each one is a type of the plugin that is hidden from visitors. */
+	public static function hiddenTaxonomy(postTypes:Array<String>, declared:Array<PluginPostType>):Bool {
+		return Lambda.foreach(postTypes, name -> Lambda.exists(declared, type -> type.name == name && type.hiddenFromVisitors));
+	}
+
+	/** The URL slug that a post type or taxonomy class gives when `urlSlug` gives none: its class's simple name in kebab case, so `RecipeCard` gives `recipe-card`. */
 	public static function postTypeSlug(className:String):String {
 		final name = simpleClassName(className);
 		final kebab = new StringBuf();

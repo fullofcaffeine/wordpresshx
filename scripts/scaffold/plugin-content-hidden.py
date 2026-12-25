@@ -16,6 +16,10 @@ the author sent, and for a pending one of the author. Every expected answer is w
 - only the editor and the administrator look up a term of the taxonomy;
 - a `<script>` that a visitor's message brought in, stored by a request of an administrator, does not reach the block's page.
 
+The plugin also has a post type class `Notice`, as the plugin of plugin-content-fields.py on the same site does, whose posts
+are at `/notice/`. This one chooses `/front-desk-notices/` with `urlSlug`, and both plugins show their notices. A copy of the
+plugin with another slug shows what an update that changes it does before the rewrite rules are flushed.
+
 Copies of the plugin without `public`, without `show_in_rest`, without one of the capabilities, and with the rule of
 `Posts.find` for other post types, show that each of these checks can fail.
 """
@@ -30,6 +34,9 @@ MESSAGE = "front_desk_message"
 REASON = "front_desk_reason"
 BULLETIN = "front_desk_bulletin"
 SUBJECT = "front_desk_subject"
+NOTICE = "front_desk_notice"
+# The type of the class `Notice` in plugin-content-fields.py.
+OTHER_NOTICE = "notice_board_notice"
 
 SITE = """package front.desk;
 
@@ -42,11 +49,12 @@ final class Site {
 	public static final definition = WordPress.plugin({
 		postTypes: [
 			PostTypes.of(Message, {hiddenFromVisitors: true, menuIcon: "email"}),
-			PostTypes.of(Bulletin, {hasArchive: true})
+			PostTypes.of(Bulletin, {hasArchive: true}),
+			PostTypes.of(Notice, {urlSlug: "front-desk-notices", hasArchive: true})
 		],
 		taxonomies: [
 			Taxonomies.of(Reason, {postTypes: [Message], hierarchical: true}),
-			Taxonomies.of(Subject, {postTypes: [Bulletin], hierarchical: true})
+			Taxonomies.of(Subject, {urlSlug: "front-desk-subjects", postTypes: [Bulletin], hierarchical: true})
 		],
 		blocks: [
 			Blocks.dynamicBlock(Inbox, {
@@ -86,6 +94,12 @@ BULLETIN_SOURCE = """package front.desk;
 
 /** What the front desk tells everybody, the post type `front_desk_bulletin`. */
 @:structInit final class Bulletin {}
+"""
+
+NOTICE_SOURCE = """package front.desk;
+
+/** A notice, the post type `front_desk_notice`; another plugin of the site has a class of this name too. */
+@:structInit final class Notice {}
 """
 
 SUBJECT_SOURCE = """package front.desk;
@@ -217,6 +231,7 @@ SOURCES = {
     "Message.hx": MESSAGE_SOURCE,
     "Reason.hx": REASON_SOURCE,
     "Bulletin.hx": BULLETIN_SOURCE,
+    "Notice.hx": NOTICE_SOURCE,
     "Subject.hx": SUBJECT_SOURCE,
     "Inbox.hx": INBOX_SOURCE,
     "Shown.hx": SHOWN_SOURCE,
@@ -334,7 +349,7 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
         ("/message/", 404, "/bulletin/", BULLETIN_TITLE),
         # WordPress answers every such address with a feed, also one of a name that nothing has.
         ("/message/feed/", 200, "/bulletin/feed/", BULLETIN_TITLE),
-        ("/reason/refund-request/", 404, "/subject/office-hours/", BULLETIN_TITLE),
+        ("/reason/refund-request/", 404, "/front-desk-subjects/office-hours/", BULLETIN_TITLE),
         (f"/?p={published}", 404, f"/?p={bulletin}", BULLETIN_TITLE),
         (f"/?p={published}&post_type={MESSAGE}", 404, f"/?p={bulletin}&post_type={BULLETIN}", BULLETIN_TITLE),
         (f"/?p={own}&post_type={MESSAGE}", 404, f"/?p={bulletin}&post_type={BULLETIN}", BULLETIN_TITLE),
@@ -348,7 +363,7 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
         ("/?s=quokka&feed=rss2", 200, "/?s=quokka&feed=rss2", BULLETIN_TITLE),
         (f"/feed/?post_type={MESSAGE}", 200, f"/feed/?post_type={BULLETIN}", BULLETIN_TITLE),
         (f"/wp-sitemap-posts-{MESSAGE}-1.xml", 404, f"/wp-sitemap-posts-{BULLETIN}-1.xml", "/bulletin/wombat-bulletin/"),
-        (f"/wp-sitemap-taxonomies-{REASON}-1.xml", 404, f"/wp-sitemap-taxonomies-{SUBJECT}-1.xml", "/subject/office-hours/"),
+        (f"/wp-sitemap-taxonomies-{REASON}-1.xml", 404, f"/wp-sitemap-taxonomies-{SUBJECT}-1.xml", "/front-desk-subjects/office-hours/"),
     )
     for path, wanted, partner, text in pages:
         # Only who may edit the bulletin that waits sees its preview.
@@ -362,6 +377,15 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
     status, _location, index = browsers["visitor"].request("GET", "/wp-sitemap.xml")
     require(status == 200 and BULLETIN in index and SUBJECT in index, f"the sitemap has no bulletins: {status} {index}")
     require(MESSAGE not in index and REASON not in index, f"the sitemap has the messages: {index}")
+
+    # Two plugins with a post type class `Notice`, each with a notice at its own address.
+    for post_type, address, title in ((OTHER_NOTICE, "/notice/", "Board koala"), (NOTICE, "/front-desk-notices/", "Desk koala")):
+        link = asked("POST", f"/wp/v2/{post_type}", admin, {"title": title, "slug": "koala", "status": "publish"}, 201)["link"]
+        same(link, f"http://wordpresshx.test{address}koala/", f"the link of {title}")
+        status, html = visit("visitor", f"{address}koala/")
+        require(status == 200 and title in html, f"{address}koala/ answered {status} without {title!r}")
+    status, html = visit("visitor", "/front-desk-notices/")
+    require(status == 200 and "Desk koala" in html, f"the archive of the front desk's notices answered {status} without its notice")
 
     # The REST API.
     for name in ROLES:
@@ -468,6 +492,12 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
     same(capability("delete_posts", lambda: trashed(held)), "removed", "the author's pending message, without `delete_posts`")
     terms = bridge(r"'assign_terms'\s+=> 'edit_others_posts'", "'assign_terms' => 'edit_posts'", 1, lambda: looked_up("writer"))
     same(terms, TERM, "looking up a term as a contributor, of a taxonomy with the capability of posts")
+    # An update that changes the address, before anybody flushes the rewrite rules: the new address is not in them yet, and
+    # the old one still is.
+    moved = bridge("'front-desk-notices'", "'front-desk-news'", 1, lambda: [
+        visit("visitor", f"/{slug}/koala/")[0] for slug in ("front-desk-news", "front-desk-notices")
+    ])  # fmt: skip
+    same(moved, [404, 200], "the new and the old address after an update without a flush")
     # Posts.find with the rule for other post types: every published post is for everybody.
     shown = without(
         site, plugin, scratch, "PhpTypedReads.php", MESSAGE, "front_desk_other", 4,

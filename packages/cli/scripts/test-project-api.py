@@ -3731,7 +3731,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     # post meta. The post type name is the option prefix and the class name in snake case
     # unless `name` gives one; WordPress refuses names over 20 characters (register_post_type)
     # and uses its own post types, taxonomies and query variables (class-wp.php). The URL
-    # slug is the class name in kebab case. Errors in a class are reported in its file.
+    # slug is the class name in kebab case unless `urlSlug` gives one; a type hidden from visitors
+    # has none. Errors in a class are reported in its file.
     "ContentClassName": (
         4,
         "class FAQItem {}",
@@ -3771,13 +3772,49 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         8,
         "Embed",
         "WPHX7957: Post type class `negative.content.Embed` gives the URL slug `embed`, a query variable of WordPress itself. Fix: "
-        "Rename `negative.content.Embed`, such as to `EmbedItem`.",
+        'Give `negative.content.Embed` another URL slug, such as `urlSlug: "hook-tracer-embed"`.',
     ),
     "ContentSlugTwice": (
         10,
         "negative.content.other.Task",
-        "WPHX7957: Post type classes `negative.content.Task` and `negative.content.other.Task` both give the URL slug `task`, and "
-        "WordPress serves one post type at a URL. Fix: Rename `negative.content.other.Task`, such as to `OtherTask`.",
+        "WPHX7957: `negative.content.Task` and `negative.content.other.Task` both have the URL slug `task`, and WordPress serves one "
+        'of them at a URL. Fix: Give `negative.content.other.Task` another URL slug, such as `urlSlug: "hook-tracer-task"`.',
+    ),
+    "ContentUrlSlugNotLiteral": (
+        9,
+        '"front-" + "desk"',
+        'WPHX7008: `PostTypes.of` `urlSlug` is `"front-" + "desk"`, not a string literal. Fix: Write it as a string literal in '
+        'quotes, such as `urlSlug: "hook-tracer-task"`.',
+    ),
+    "ContentUrlSlugInvalid": (
+        9,
+        '"Front Desk"',
+        "WPHX7934: `PostTypes.of` `urlSlug` is `Front Desk`, which has `F`, and a URL slug has lowercase letters, digits and `-` only. "
+        'Fix: Set `urlSlug` to `"front-desk"`.',
+    ),
+    "ContentUrlSlugNumber": (
+        9,
+        '"2026"',
+        "WPHX7934: `PostTypes.of` `urlSlug` is `2026`, which has no letter, and WordPress uses numbers in URLs for dates and pages. "
+        'Fix: Set `urlSlug` to `"hook-tracer-task"`.',
+    ),
+    "ContentUrlSlugReserved": (
+        9,
+        '"feed"',
+        "WPHX7957: `PostTypes.of` `urlSlug` is `feed`, a query variable of WordPress itself. Fix: Give `negative.content.Task` another "
+        'URL slug, such as `urlSlug: "hook-tracer-task"`.',
+    ),
+    "ContentUrlSlugTwice": (
+        9,
+        '"task"',
+        "WPHX7957: `negative.content.Task` and `negative.content.Job` both have the URL slug `task`, and WordPress serves one of them "
+        'at a URL. Fix: Give `negative.content.Job` another URL slug, such as `urlSlug: "hook-tracer-job"`.',
+    ),
+    "ContentUrlSlugHidden": (
+        9,
+        '"front-desk-tasks"',
+        "WPHX7931: `PostTypes.of` sets `urlSlug` and `hiddenFromVisitors`, but a hidden post type has no pages, so it has no URL. Fix: "
+        "Remove `urlSlug`. Only if every visitor may read these posts, remove `hiddenFromVisitors` instead.",
     ),
     "ContentSupportsNotList": (
         8,
@@ -4028,8 +4065,26 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "TaxonomySlugTaken": (
         11,
         "negative.content.other.Task",
-        "WPHX7957: `negative.content.Task` and the taxonomy class `negative.content.other.Task` both give the URL slug `task`, and "
-        "WordPress serves one of them at a URL. Fix: Rename `negative.content.other.Task`, such as to `OtherTask`.",
+        "WPHX7957: `negative.content.Task` and `negative.content.other.Task` both have the URL slug `task`, and WordPress serves one "
+        'of them at a URL. Fix: Give `negative.content.other.Task` another URL slug, such as `urlSlug: "hook-tracer-task"`.',
+    ),
+    "TaxonomyUrlSlugInvalid": (
+        10,
+        '"topics-"',
+        "WPHX7934: `Taxonomies.of` `urlSlug` is `topics-`, which has a `-` that does not join two words. Fix: Set `urlSlug` to "
+        '`"topics"`.',
+    ),
+    "TaxonomyUrlSlugTaken": (
+        10,
+        '"team-work"',
+        "WPHX7957: `negative.content.Task` and `negative.content.Topic` both have the URL slug `team-work`, and WordPress serves one of "
+        'them at a URL. Fix: Give `negative.content.Topic` another URL slug, such as `urlSlug: "hook-tracer-topic"`.',
+    ),
+    "TaxonomyUrlSlugHidden": (
+        10,
+        '"front-desk-topics"',
+        "WPHX7931: `Taxonomies.of` sets `urlSlug`, but every post type of the taxonomy is `hiddenFromVisitors`, so its terms have no "
+        "pages. Fix: Remove `urlSlug`. Only if every visitor may read these posts, remove `hiddenFromVisitors` instead.",
     ),
     # The rules of a post type class apply: its URL slug (`author`, which WordPress reads as a query
     # variable), its class name, and its display text.
@@ -4037,7 +4092,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         9,
         "Author",
         "WPHX7957: Taxonomy class `negative.content.Author` gives the URL slug `author`, a query variable of WordPress itself. Fix: "
-        "Rename `negative.content.Author`, such as to `AuthorItem`.",
+        'Give `negative.content.Author` another URL slug, such as `urlSlug: "hook-tracer-author"`.',
     ),
     "TaxonomyNameOfAnother": (
         11,
@@ -4048,8 +4103,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "TaxonomySlugOfAnother": (
         11,
         "negative.content.other.Topic",
-        "WPHX7957: `negative.content.Topic` and the taxonomy class `negative.content.other.Topic` both give the URL slug `topic`, and "
-        "WordPress serves one of them at a URL. Fix: Rename `negative.content.other.Topic`, such as to `OtherTopic`.",
+        "WPHX7957: `negative.content.Topic` and `negative.content.other.Topic` both have the URL slug `topic`, and WordPress serves one "
+        'of them at a URL. Fix: Give `negative.content.other.Topic` another URL slug, such as `urlSlug: "hook-tracer-topic"`.',
     ),
     "TaxonomyClassName": (
         4,
@@ -4647,7 +4702,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         8,
         "Rss",
         "WPHX7957: Post type class `negative.content.Rss` gives the URL slug `rss`, the start of URLs that WordPress itself "
-        "serves. Fix: Rename `negative.content.Rss`, such as to `RssItem`.",
+        'serves. Fix: Give `negative.content.Rss` another URL slug, such as `urlSlug: "hook-tracer-rss"`.',
     ),
     # Admin notices (AdminNotice.of): a message function that returns text outside the markup package
     # and ServerMarkup in it, written as a function; the options type, dismissible, capability and screens.

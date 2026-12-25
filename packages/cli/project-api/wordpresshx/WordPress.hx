@@ -1695,7 +1695,10 @@ final class PostTypes {
 		  the class, or the plugin slug, hides the existing posts; set `name`
 		  to keep the old one.
 		- The URL slug of its posts and archive is the class name in kebab
-		  case: `/task/` for `Task`, `/recipe-card/` for `RecipeCard`.
+		  case: `/task/` for `Task`, `/recipe-card/` for `RecipeCard`. All
+		  plugins of a site share these URLs: when two have a type `Notice`,
+		  WordPress shows the posts of one of them only. `urlSlug` gives
+		  another one.
 		- The meta key of a field is `_`, the option prefix and the field in
 		  snake case: `_task_board_due`. The `_` makes it a protected key,
 		  which the Custom Fields box does not show: that box stores any
@@ -1707,6 +1710,11 @@ final class PostTypes {
 		The options object is optional:
 
 		- `name`: the post type name, such as `"rcp_ingredient"`.
+		- `urlSlug`: the start of the URLs of its posts and archive, in place
+		  of the class name: `/front-desk-notices/` for
+		  `PostTypes.of(Notice, {urlSlug: "front-desk-notices"})`. Lowercase
+		  words and digits joined by hyphens. An update that changes it, or
+		  the class name, needs Settings > Permalinks to be saved on each site.
 		- `singular` and `plural`: the names of one post and of several,
 		  from which every label of the type is made ("Add Task", "No tasks
 		  found."); the class name in words, and that with `s`, by default.
@@ -1984,7 +1992,8 @@ final class Taxonomies {
 		(a field would be term meta, which is not supported yet), with the
 		rules of a post type class. Its name gives the taxonomy's name and
 		URL slug: the plugin's option prefix and the class name in snake case
-		(`task_board_topic`), and the class name in kebab case (`/topic/`).
+		(`task_board_topic`), and the class name in kebab case (`/topic/`),
+		which all plugins of a site share; `urlSlug` gives another URL slug.
 		WordPress allows 32 characters; `name` names another one. WordPress
 		stores the name with every term, so renaming the class, or the plugin
 		slug, hides the existing terms; set `name` to keep the old one.
@@ -1995,6 +2004,8 @@ final class Taxonomies {
 		  type class that `postTypes` of `WordPress.plugin` declares, or
 		  `Post` or `Page`.
 		- `name`: the taxonomy name, such as `"rcp_cuisine"`.
+		- `urlSlug`: the start of the URLs of its terms, in place of the class
+		  name, such as `"recipe-topics"`, as for `PostTypes.of`.
 		- `singular` and `plural`: the names of one term and of several, from
 		  which every label is made; the class name in words, and that with
 		  `s`, by default.
@@ -6022,6 +6033,7 @@ final class WordPress {
 	/** The options of `PostTypes.of`. */
 	static final POST_TYPE_OPTIONS = [
 		"name",
+		"urlSlug",
 		"singular",
 		"plural",
 		"supports",
@@ -6125,26 +6137,10 @@ final class WordPress {
 					nameExpr == null ? typeExpr.pos : nameExpr.pos);
 			}
 		}
-		final slug = PluginPlanRules.postTypeSlug(className);
-		final reservedSlug = PluginPlanRules.reservedContentName(slug, true);
-		if (reservedSlug != null) {
-			PluginErrors.PostTypeSlugTaken.fail(subject
-				+ " gives the URL slug `"
-				+ slug
-				+ "`, "
-				+ reservedSlug, className,
-				owner.name
-				+ (owner.name == "Item" ? "Entry" : "Item"), typeExpr.pos);
-		}
-		for (existing in types) {
-			if (existing.value.slug == slug) {
-				final renamed = (owner.pack.length == 0 ? "Other" : upperFirst(owner.pack[owner.pack.length - 1])) + owner.name;
-				final problem = "Post type classes `" + existing.value.className + "` and `" + className + "` both give the URL slug `" + slug
-					+ "`, and WordPress serves one post type at a URL";
-				PluginErrors.PostTypeSlugTaken.fail(problem, className, PluginPlanRules.validPostTypeClass(renamed) ? renamed : owner.name + "Item",
-					typeExpr.pos);
-			}
-		}
+		final hiddenFromVisitors = postTypeFlag(values.get("hiddenFromVisitors"), "hiddenFromVisitors");
+		// A hidden type has no address: `refuseShownOptions` refuses the option, and nothing can have the same one.
+		final slug = hiddenFromVisitors ? PluginPlanRules.postTypeSlug(className) : contentUrlSlug(values.get("urlSlug"), "PostTypes.of", subject, className,
+			pluginSlug, typeExpr.pos, urlSlugs([for (other in types) other.value], []));
 		final singularExpr = values.get("singular");
 		final singular = singularExpr == null ? PluginPlanRules.postTypeSingular(className) : postTypeText(singularExpr, "singular",
 			PluginPlanRules.postTypeSingular(className));
@@ -6156,7 +6152,6 @@ final class WordPress {
 		}
 		final hierarchical = postTypeFlag(values.get("hierarchical"), "hierarchical");
 		final hasArchive = postTypeFlag(values.get("hasArchive"), "hasArchive");
-		final hiddenFromVisitors = postTypeFlag(values.get("hiddenFromVisitors"), "hiddenFromVisitors");
 		if (hiddenFromVisitors) {
 			refuseShownOptions(values);
 			TypedReadMacros.refuseLinks(className);
@@ -6205,6 +6200,7 @@ final class WordPress {
 				name: name,
 				namedType: values.exists("name"),
 				slug: slug,
+				namedSlug: values.exists("urlSlug"),
 				singular: singular,
 				plural: plural,
 				supports: supports,
@@ -6231,6 +6227,11 @@ final class WordPress {
 			PluginErrors.HiddenPostTypeShown.fail("`PostTypes.of` sets `hasArchive` and `hiddenFromVisitors`, but an archive is a page that lists the posts to visitors",
 				"hasArchive",
 				archive.pos);
+		}
+		final urlSlug = values.get("urlSlug");
+		if (urlSlug != null) {
+			PluginErrors.HiddenPostTypeShown.fail("`PostTypes.of` sets `urlSlug` and `hiddenFromVisitors`, but a hidden post type has no pages, so it has no URL",
+				"urlSlug", urlSlug.pos);
 		}
 		final supports = values.get("supports");
 		if (supports != null) {
@@ -6341,6 +6342,74 @@ final class WordPress {
 			PluginErrors.ReservedPostTypeName.fail("`PostTypes.of` `name` is `" + name + "`, " + reserved, suggestion, nameExpr.pos);
 		}
 		return name;
+	}
+
+	/** The URL slugs of the plugin's post types and taxonomies that have pages, with the class of each. */
+	static function urlSlugs(postTypes:Array<PluginPostType>, taxonomies:Array<PluginTaxonomy>):Array<{className:String, slug:String}> {
+		return [
+			for (postType in postTypes)
+				if (!postType.hiddenFromVisitors) {className: postType.className, slug: postType.slug}
+		].concat([
+			for (taxonomy in taxonomies)
+				if (!PluginPlanRules.hiddenTaxonomy(taxonomy.postTypes, postTypes)) {className: taxonomy.className, slug: taxonomy.slug}
+		]);
+	}
+
+	/**
+		The URL slug of a post type or taxonomy with pages: the `urlSlug`
+		option of `call`, a string literal, or the one that the class gives.
+		Neither WordPress nor another type of the plugin (`used`) may have it.
+	**/
+	static function contentUrlSlug(slugExpr:Null<Expr>, call:String, subject:String, className:String, pluginSlug:String, position:Position,
+			used:Array<{className:String, slug:String}>):String {
+		final free = (slug:String) -> PluginPlanRules.reservedContentName(slug, true) == null
+			&& !Lambda.exists(used, other -> other.slug == slug);
+		final prefixed = pluginSlug + "-" + PluginPlanRules.postTypeSlug(className);
+		var suggestion = prefixed;
+		var number = 2;
+		while (!free(suggestion)) {
+			suggestion = prefixed + "-" + number++;
+		}
+		final slug = slugExpr == null ? PluginPlanRules.postTypeSlug(className) : switch slugExpr.expr {
+			case EConst(CString(value, _)): value;
+			case _:
+				final problem = "`" + call + "` `urlSlug` is `" + PluginError.quote(ExprTools.toString(slugExpr)) + "`, not a string literal";
+				PluginErrors.NotStringLiteral.fail(problem, "urlSlug: \"" + suggestion + "\"", slugExpr.pos);
+		};
+		final at = slugExpr == null ? position : slugExpr.pos;
+		final source = slugExpr == null ? subject + " gives the URL slug `" : "`" + call + "` `urlSlug` is `";
+		if (!PluginPlanRules.validUrlSlug(slug)) {
+			final words = [
+				for (word in ~/[^a-z0-9]+/g.split(slug.toLowerCase()))
+					if (word.length > 0) word
+			].join("-");
+			PluginErrors.InvalidUrlSlug.fail(source + PluginError.quote(slug) + "`, which " +
+				urlSlugRule(slug), PluginPlanRules.validUrlSlug(words) && free(words) ? words : suggestion, at);
+		}
+		final reserved = PluginPlanRules.reservedContentName(slug, true);
+		if (reserved != null) {
+			PluginErrors.PostTypeSlugTaken.fail(source + slug + "`, " + reserved, className, suggestion, at);
+		}
+		for (other in used) {
+			if (other.slug == slug) {
+				PluginErrors.PostTypeSlugTaken.fail("`" + other.className + "` and `" + className + "` both have the URL slug `" + slug
+					+ "`, and WordPress serves one of them at a URL",
+					className, suggestion, at);
+			}
+		}
+		return slug;
+	}
+
+	/** Which rule of a URL slug `value` breaks (PluginPlanRules.validUrlSlug). */
+	static function urlSlugRule(value:String):String {
+		if (value.length == 0) {
+			return "is empty";
+		}
+		final other = ~/[^a-z0-9-]/;
+		if (other.match(value)) {
+			return "has `" + PluginError.quote(other.matched(0)) + "`, and a URL slug has lowercase letters, digits and `-` only";
+		}
+		return ~/[a-z]/.match(value) ? "has a `-` that does not join two words" : "has no letter, and WordPress uses numbers in URLs for dates and pages";
 	}
 
 	/** Which rule of a post type name `value` breaks (PluginPlanRules.validPostType). */
@@ -6935,7 +7004,7 @@ final class WordPress {
 	static inline final TAXONOMY_EXAMPLE = "Taxonomies.of(Topic, {postTypes: [Post]})";
 
 	/** The options of `Taxonomies.of`. */
-	static final TAXONOMY_OPTIONS = ["name", "singular", "plural", "postTypes", "hierarchical"];
+	static final TAXONOMY_OPTIONS = ["name", "urlSlug", "singular", "plural", "postTypes", "hierarchical"];
 
 	/** How the class checks of `recordClass` name a taxonomy class. */
 	static final TAXONOMY_CLASS:RecordClassRole = {
@@ -7057,33 +7126,6 @@ final class WordPress {
 					className, freeTaxonomyName(pluginSlug, className, taken), namePosition);
 			}
 		}
-		final slug = PluginPlanRules.postTypeSlug(className);
-		final reservedSlug = PluginPlanRules.reservedContentName(slug, true);
-		if (reservedSlug != null) {
-			PluginErrors.PostTypeSlugTaken.fail(subject
-				+ " gives the URL slug `"
-				+ slug
-				+ "`, "
-				+ reservedSlug, className,
-				owner.name
-				+ (owner.name == "Item" ? "Entry" : "Item"), taxonomyExpr.pos);
-		}
-		final usedSlugs = [
-			for (postType in declaredPostTypes)
-				{slug: postType.slug, className: postType.className}
-		].concat([
-			for (other in taxonomies)
-				{slug: other.value.slug, className: other.value.className}
-		]);
-		for (used in usedSlugs) {
-			if (used.slug == slug) {
-				final renamed = (owner.pack.length == 0 ? "Other" : upperFirst(owner.pack[owner.pack.length - 1])) + owner.name;
-				final problem = "`" + used.className + "` and the taxonomy class `" + className + "` both give the URL slug `" + slug
-					+ "`, and WordPress serves one of them at a URL";
-				PluginErrors.PostTypeSlugTaken.fail(problem, className, PluginPlanRules.validPostTypeClass(renamed) ? renamed : owner.name + "Item",
-					taxonomyExpr.pos);
-			}
-		}
 		final singularExpr = values.get("singular");
 		final defaultSingular = PluginPlanRules.postTypeSingular(className);
 		final singular = singularExpr == null ? defaultSingular : postTypeText(singularExpr, "singular", defaultSingular, "Taxonomies.of");
@@ -7119,12 +7161,22 @@ final class WordPress {
 			}
 			postTypes.push(postType);
 		}
+		final urlSlugExpr = values.get("urlSlug");
+		final hidden = PluginPlanRules.hiddenTaxonomy(postTypes, declaredPostTypes);
+		if (hidden && urlSlugExpr != null) {
+			PluginErrors.HiddenPostTypeShown.fail("`Taxonomies.of` sets `urlSlug`, but every post type of the taxonomy is `hiddenFromVisitors`, so its terms have no pages",
+				"urlSlug",
+				urlSlugExpr.pos);
+		}
+		final slug = hidden ? PluginPlanRules.postTypeSlug(className) : contentUrlSlug(urlSlugExpr, "Taxonomies.of", subject, className, pluginSlug,
+			taxonomyExpr.pos, urlSlugs(declaredPostTypes, [for (other in taxonomies) other.value]));
 		taxonomies.push({
 			value: {
 				className: className,
 				name: name,
 				namedTaxonomy: values.exists("name"),
 				slug: slug,
+				namedSlug: values.exists("urlSlug"),
 				singular: singular,
 				plural: plural,
 				postTypes: postTypes,

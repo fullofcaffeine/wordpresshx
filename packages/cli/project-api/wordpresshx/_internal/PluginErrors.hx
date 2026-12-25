@@ -1013,7 +1013,7 @@ final class PluginErrors {
 		"Remove `order`, or add what to sort by, such as `orderBy: Title`");
 
 	public static final HiddenPostTypeShown = entry1("WPHX7931",
-		"A post type with `hiddenFromVisitors` sets an option that only a post type with pages has: `hasArchive`, or `Comments` or `Trackbacks` in `supports`",
+		"A post type with `hiddenFromVisitors` sets an option that only a post type with pages has: `urlSlug`, `hasArchive`, or `Comments` or `Trackbacks` in `supports`; or a taxonomy only of such post types sets `urlSlug`",
 		"Remove `{option}`. Only if every visitor may read these posts, remove `hiddenFromVisitors` instead");
 
 	public static final HiddenPostLink = entry1("WPHX7932", "Code reads the `link` of a post whose type has `hiddenFromVisitors`, so that it has no page",
@@ -1022,6 +1022,10 @@ final class PluginErrors {
 	public static final HiddenPostTypeRestSave = entry1("WPHX7933",
 		"`PostTypes.restSaved` names a post type with `hiddenFromVisitors`, which WordPress's REST API never saves",
 		"Write `PostTypes.afterSave({class})`, which runs after every save. If the callback takes `creating`, rename it to `update` and reverse its test: `update` is false for a new post");
+
+	public static final InvalidUrlSlug = entry1("WPHX7934",
+		"The `urlSlug` of a post type or taxonomy is not lowercase words and digits joined by hyphens, with at least one letter",
+		"Set `urlSlug` to `\"{slug}\"`");
 
 	public static final PostFieldNotWritten = entry1("WPHX7950",
 		"`Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its password",
@@ -1047,8 +1051,8 @@ final class PluginErrors {
 	public static final PostTypeNameTwice = entry2("WPHX7956", "Two post types have one name", "Give `{class}` another name, such as `name: \"{name}\"`");
 
 	public static final PostTypeSlugTaken = entry2("WPHX7957",
-		"The URL slug of a post type or taxonomy, its class name in kebab case, is one that WordPress itself or another post type or taxonomy of the plugin uses",
-		"Rename `{class}`, such as to `{name}`");
+		"The URL slug of a post type or taxonomy, its `urlSlug` or else its class name in kebab case, is one that WordPress itself or another post type or taxonomy of the plugin uses",
+		"Give `{class}` another URL slug, such as `urlSlug: \"{slug}\"`");
 
 	public static final SupportsNotListed = entry1("WPHX7958", "A post type's `supports` is not an array literal of `PostTypeSupport` constants",
 		"Write `supports` as an array literal, such as `{example}`");

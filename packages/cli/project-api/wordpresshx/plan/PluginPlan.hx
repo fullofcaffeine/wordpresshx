@@ -550,8 +550,11 @@ typedef PluginPostType = {
 	/** True when the `name` option gives `name`. */
 	final namedType:Bool;
 
-	/** The URL slug of the type's posts and archive: the class name in kebab case, such as `task` or `recipe-card`. */
+	/** The URL slug of the type's posts and archive: the class name in kebab case, such as `recipe-card`, or what the `urlSlug` option gives. */
 	final slug:String;
+
+	/** True when the `urlSlug` option gives `slug`. */
+	final namedSlug:Bool;
 
 	/** The name of one post of the type, such as `Task`, from which every label but `plural`'s is made. */
 	final singular:String;
@@ -680,8 +683,11 @@ typedef PluginTaxonomy = {
 	/** True when the `name` option gives `name`. */
 	final namedTaxonomy:Bool;
 
-	/** The URL slug of its term archives: the class name in kebab case, such as `topic`. */
+	/** The URL slug of its term archives: the class name in kebab case, such as `topic`, or what the `urlSlug` option gives. */
 	final slug:String;
+
+	/** True when the `urlSlug` option gives `slug`. */
+	final namedSlug:Bool;
 
 	/** The name of one term, such as `Topic`, from which every label but `plural`'s is made. */
 	final singular:String;
