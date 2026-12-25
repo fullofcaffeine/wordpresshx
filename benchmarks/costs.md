@@ -29,6 +29,10 @@ and the PHP opcode cache on. The Haxe side is built with Haxe 4.3.7 and the
 Node 22.17.0. The first two tables do not depend on the
 machine, except that peak memory can differ by about 1 KiB.
 
+Since then `wphx` leaves the doc comments of Haxe's library and of
+`wordpresshx.api` out of the plugin. The sizes on the Haxe side are not
+measured again yet, so they are now too high.
+
 | Size, bytes | Haxe | Twin |
 | --- | ---: | ---: |
 | ZIP that a site owner uploads | 49,652 | 9,768 |

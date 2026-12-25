@@ -2,6 +2,7 @@
 set -euo pipefail
 
 repository_root="$(git rev-parse --show-toplevel)"
+script_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 mode="full"
 readonly expected_version="8.30.0"
 readonly dolt_remote_ref="refs/dolt/data"
@@ -41,7 +42,8 @@ if git -C "${repository_root}" remote get-url origin >/dev/null 2>&1; then
   case "${dolt_lookup_status}" in
     0)
       echo "[gitleaks] Fetching the remote Beads Dolt ref for audit"
-      GIT_TERMINAL_PROMPT=0 git -C "${repository_root}" fetch \
+      # Only this fetch is tried again. When it keeps failing, the check fails here.
+      GIT_TERMINAL_PROMPT=0 bash "${script_directory}/../ci/fetch.sh" git -C "${repository_root}" fetch \
         --no-tags --force origin "${dolt_remote_ref}:${dolt_local_ref}"
       ;;
     2)

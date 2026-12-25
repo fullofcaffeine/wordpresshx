@@ -33,7 +33,7 @@ try {
   await page.goto(new URL("/wp-login.php", pageUrl).href, { waitUntil: "domcontentloaded" });
   await page.locator("#user_login").fill("wordpresshx_admin");
   await page.locator("#user_pass").fill("wordpresshx-test-only");
-  await Promise.all([page.waitForURL(/\/wp-admin\//, { timeout: 60_000 }), page.locator("#wp-submit").click()]);
+  await Promise.all([page.waitForURL(/\/wp-admin\//, { waitUntil: "commit", timeout: 60_000 }), page.locator("#wp-submit").click()]);
   const text = page.locator("#greeting_settings_text");
   const shout = page.locator("#greeting_settings_shout");
 

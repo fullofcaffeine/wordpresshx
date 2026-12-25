@@ -545,11 +545,14 @@ page WordPress moves the notices into that part, so its own are inside.
 - **The keyboard**: the lane goes from WordPress's skip link through every
   control with Tab. A hand-written list says which role and name each stop has.
   At each stop the control must be in view, and a person must see that it has
-  the focus: two pictures of the control and the 8 pixels around it, with and
-  without the focus, must differ. The text cursor and the selected text do not
-  count. For the second picture the check takes the focus away for a moment, so
-  the page gets a `blur` and a `focus` event. This does not measure how clear
-  the difference is. `scripts/testing/accessibility-pages-playwright.mjs`, in
+  the focus: pictures of the control and the 8 pixels around it, taken in turn
+  with and without the focus, must differ in a pixel that nothing else changes.
+  A color that differs by at most 16 of 255 steps counts as the same. The text
+  cursor and the selected text do not count. For the pictures without the focus
+  the check takes it away for a moment, so the page gets `blur` and `focus`
+  events. A failure says whether the control looks the same or the page did not
+  stop changing, and has the pictures as data URLs. Above those 16 steps, the
+  check does not measure how clear the difference is. `scripts/testing/accessibility-pages-playwright.mjs`, in
   the `plugins-supports` lane, tries the check on small pages written by hand.
 - **Messages**: the notice after a form has the role `status` or `alert`. This
   does not show that a screen reader says it.
@@ -614,7 +617,11 @@ pull, a Composer or WordPress download) runs through `scripts/ci/fetch.sh`. Each
 attempt has a time limit (120 s by default), and the helper makes at most three
 attempts, 10 s apart. When all three fail, its last line is
 `network fetch failed after 3 attempts: <command>`. `scripts/ci/test-fetch.sh`
-tests the helper. A command that checks behavior never goes through the helper,
+tests the helper. A Python check that downloads pinned upstream files calls
+`scripts/lib/upstream_download.py`, which also makes three attempts, 10 s apart,
+but only after an error that can pass (HTTP 429 or 5xx, a timeout, a connection
+or DNS error); the check then compares the bytes with its pin once.
+`scripts/ci/test-upstream-download.py` tests it. A command that checks behavior never goes through the helper,
 even when it uses the network. In the workflows, each setup or install step
 also has its own `timeout-minutes`, well below the job's timeout, so a stalled
 action fails under its own step name.

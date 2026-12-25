@@ -7,12 +7,14 @@ import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import shutil
+import sys
 import tempfile
-import urllib.request
 import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts/lib"))
+import upstream_download  # noqa: E402
 SOURCE_LOCK = ROOT / "profiles" / "wp70-release" / "source.lock.json"
 BUILD = ROOT / "compiler" / "wordpress" / "build" / "lifecycle"
 CACHE = BUILD / "cache"
@@ -36,8 +38,7 @@ def main() -> None:
         temporary = CACHE / (artifact["name"] + ".partial")
         if temporary.exists():
             temporary.unlink()
-        with urllib.request.urlopen(artifact["url"], timeout=120) as response, temporary.open("wb") as output:
-            shutil.copyfileobj(response, output)
+        temporary.write_bytes(upstream_download.download(artifact["url"], timeout=120))
         if temporary.stat().st_size != artifact["sizeBytes"] or digest(temporary) != artifact["sha256"]:
             temporary.unlink(missing_ok=True)
             raise SystemExit("downloaded WordPress 7.0 ZIP differs from the source lock")

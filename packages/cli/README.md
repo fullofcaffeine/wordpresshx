@@ -8319,7 +8319,10 @@ refuses a plan whose meta fields, keys, types or defaults differ from the
 class's (`WPHX7005`). Each call expands to a private function of
 `wordpresshx.api._internal` with those names, which only the expansion
 reaches, so no call skips the checks; the PHP backend's functions are
-private to it as well. The PHP backend (`PhpTypedReads`)
+private to it as well. The reads and writes of one post type share one
+generated function that reads its post meta, so a further `Posts.find` adds
+about 150 bytes of PHP, and a new field costs its two or three lines once, not
+in each call. The PHP backend (`PhpTypedReads`)
 builds the array above and narrows every value WordPress returns, as
 `Posts` does; on other targets, and in the browser script's compile, a read
 throws, as the rest of the API does. The plan is not changed.
@@ -9175,7 +9178,7 @@ Limits: `NotAllowed` does not say which right is missing; no password, sticky po
 comment status, menu order or page template; no read of a post's excerpt, author,
 parent or featured image, nor of the trash, nor of when a post was last
 changed (`wordpresshx-gpzp`); `wphx build` stops a plugin whose
-compiled Haxe has more than 160 KiB, and one that writes every field uses 92% of it
+compiled Haxe has more than 160 KiB, and one that writes every field uses 69% of it
 (`wordpresshx-k64a`); no writing of terms themselves, so a tag
 that does not exist is refused and not created, of users or of
 options; `terms` only by slug; no write that puts a meta
@@ -10172,7 +10175,9 @@ that anyone can read:
 - strings in the Haxe code that the build keeps, on the server and in the
   editor, and a value that a macro of yours reads from the environment or from
   a file and puts in the code;
-- the doc comments (`/** */`) of server classes, their methods and fields. `//`
+- the doc comments (`/** */`) of server classes, their methods and fields: yours,
+  and those of any other library in your source roots, which can hold a licence
+  notice. Those of Haxe's own library and of `wordpresshx.api` stay out. `//`
   and `/* */` comments, and all comments in editor and markup classes, stay
   out, except the `translators:` comments of `tr` and `trn`;
 - the stylesheets that `style` and `stylesheet` name, and the templates that
