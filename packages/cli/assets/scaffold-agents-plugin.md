@@ -30,7 +30,7 @@ This is a WordPress plugin written in Haxe with WordPressHx. `wphx` checks the H
 - `reference` is a command, or a section of a long README. Open only that section.
 - `WPHX2002` is the Haxe compiler's own message: a type error, a wrong name or a null.
 
-Do not run `npm install`: the `wphx` package is not published yet. Do not edit `wordpress-hx.json`, `package.json` or `.wphx/`; `wphx` owns them.
+Do not edit `wordpress-hx.json`, `.wphx/` or the `scripts` of `package.json`; `wphx` owns them. Blocks cannot use npm packages yet.
 
 ## Where things go
 
