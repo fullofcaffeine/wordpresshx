@@ -21,7 +21,7 @@ import wordpresshx.cli.project.development.WordPressReloadAdapter;
 
 	Build it from packages/cli:
 
-		haxe -lib hxnodejs -cp src -cp test/plugin-generations/src -main plugingenerations.Main -js <file>
+		haxe -lib genes-ts -lib hxnodejs -cp src -cp project-api -cp ../../compiler/reflaxe.php/src -cp ../../compiler/wordpress/src -cp ../hxx/src -cp test/plugin-generations/src -main plugingenerations.Main -js <file>
 **/
 class Main {
 	static function main():Void {
