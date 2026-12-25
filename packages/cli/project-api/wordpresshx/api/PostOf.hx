@@ -35,6 +35,9 @@ typedef PostOf<T> = {
 		which opens only for a user who may read the post, and so does a
 		private post to anyone else. In a callback that WordPress runs while
 		it makes this URL, such as one of `CoreHooks.postTypeLink`, it is `""`.
+		A post type with `hiddenFromVisitors`
+		has no pages, and reading the `link` of its posts is the error
+		`WPHX7932`.
 	**/
 	final link:String;
 

@@ -804,6 +804,13 @@ function wordpresshx_passed(string $name): WP_Post
     }
 }
 
+/** What the next query of apitest.HiddenReads finds: tasks of wordpresshx_part. */
+function wordpresshx_found(string $ids): void
+{
+    $posts = array_map(static fn ($id) => wordpresshx_part((int) $id), explode(' ', $ids));
+    $GLOBALS['wordpresshx_queries'] = array(array($posts, count($posts)));
+}
+
 /** Who asks from here on in apitest.Lists: the user, 0 for a visitor, and what current_user_can allows. */
 function wordpresshx_as(int $user, string $allowed): void
 {

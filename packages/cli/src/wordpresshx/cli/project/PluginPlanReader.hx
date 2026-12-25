@@ -340,6 +340,10 @@ class PluginPlanReader {
 			invalid("plugin hook contract " + contract.hookName + " is the contract of a saved post of " + postType
 				+ ", which is not a post type of the plugin, post or page");
 		}
+		if (shape.prefix == PluginPlanRules.REST_SAVED_HOOK_PREFIX
+			&& Lambda.exists(plan.postTypes, declared -> declared.name == postType && declared.hiddenFromVisitors)) {
+			invalid("plugin hook contract " + contract.hookName + " is for a REST save of a post type that is not in the REST API");
+		}
 	}
 
 	static function reviewedContract(hookName:String):Null<wordpresshx.WordPress.HookContractRow> {
@@ -755,7 +759,7 @@ class PluginPlanReader {
 		valid name that no other sidebar has; a store or an onLoad entry names
 		a static member of the editor package, once; a meta panel names a post
 		type of the plugin that has meta and uses the block editor (`editor`
-		support), once, and no sidebar has its editor plugin name.
+		support, and not hidden from visitors), once, and no sidebar has its editor plugin name.
 	**/
 	static function checkEditor(plan:PluginPlan, context:ProjectContext):Void {
 		final editor = PluginEditorBuild.editorPackage(context);
@@ -768,7 +772,8 @@ class PluginPlanReader {
 				case MetaPanel: Lambda.exists(plan.postTypes,
 						postType -> postType.name == entry.name
 							&& postType.meta.length > 0
-							&& postType.supports.indexOf(SupportsEditor) >= 0);
+							&& postType.supports.indexOf(SupportsEditor) >= 0
+							&& !postType.hiddenFromVisitors);
 			};
 			if (!valid || seen.exists(entry.kind + " " + entry.name)) {
 				invalid(label + " is invalid or listed twice");
@@ -983,6 +988,10 @@ class PluginPlanReader {
 			}
 			if (postType.meta.length > 0 && !supports.exists(SupportsCustomFields)) {
 				invalid(label + " has post meta but does not support custom-fields, without which WordPress leaves the meta out of its REST API");
+			}
+			if (postType.hiddenFromVisitors
+				&& (postType.hasArchive || supports.exists(SupportsComments) || supports.exists(SupportsTrackbacks))) {
+				invalid(label + " is hidden from visitors but has an archive, comments or trackbacks");
 			}
 			if (postType.menuIcon != "" && !PluginPlanRules.validMenuIcon(postType.menuIcon)) {
 				invalid(label + " menu icon is not a Dashicons name");

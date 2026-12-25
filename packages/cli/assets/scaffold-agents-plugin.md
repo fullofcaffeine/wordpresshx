@@ -24,10 +24,10 @@ This is a WordPress plugin written in Haxe with WordPressHx. `wphx` checks the H
 }
 ```
 
-- `source` is where to edit. `WPHX3400` has none: the generated PHP failed a check. Undo your last change, write it in another way, and report a defect of WordPressHx.
+- `source` is where to edit. `WPHX3400` has none: the generated PHP failed a check. Undo your last change, write it differently, and report a defect of WordPressHx.
 - `remediations` holds the fix. Try it before an idea of your own.
 - `errors` lists every error, each with its own `source` and `fix`.
-- `reference` is a command, or a section of a very long README. Open only that section.
+- `reference` is a command, or a section of a long README. Open only that section.
 - `WPHX2002` is the Haxe compiler's own message: a type error, a wrong name or a null.
 
 Do not run `npm install`: the `wphx` package is not published yet. Do not edit `wordpress-hx.json`, `package.json` or `.wphx/`; `wphx` owns them.
@@ -299,7 +299,7 @@ final class Tasks {
 }
 ```
 
-- Reads run as the current user: a visitor gets published posts only. Use the variants that end in `WithoutPermissionCheck` only in code without a user, such as an import.
+- Reads run as the current user: a visitor gets published posts only. Use the `WithoutPermissionCheck` variants only in code without a user, such as an import, or to store what a visitor sends, in a post type with `hiddenFromVisitors: true`.
 - `Posts.create`, `update`, `trash`, `restore` and `deletePermanently` check the user's rights and return an answer that you must use. An update keeps a field that is left out or null.
 - Other options of a list: `status` (one, or several: `[Draft, Pending]`; default `Publish`), `orderBy` (`Date`, `Modified`, `Title`, `MenuOrder`; default `Date`), `order` (default `Desc`), `ids` (keeps their order), `exclude`, `author`, `parent`, `search`. `perPage` is at most 100, default 10.
 - `post.title` is the stored title, before the filters of `the_title`. So such a filter may read posts, and your routes and loaders add their own decoration.

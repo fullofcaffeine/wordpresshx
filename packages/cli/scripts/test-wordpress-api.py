@@ -55,6 +55,9 @@ test/wordpress-api/:
    apitest.Fires fires the plugin's own hooks (wordpresshx.WordPress), whose
    filters answer with values of every type, and the PHP of four of its
    functions is written by hand below.
+   apitest.HiddenReads is a program of its own, compiled as a plugin whose
+   post type apitest.Task has `hiddenFromVisitors`: a published task is only
+   for its author and for who may edit it.
 6. Plans that differ from the source. apitest.PlannedRead is compiled for
    PHP with each plan of test/wordpress-api/planned, and with none; each
    fails at the read, by line, source text and message.
@@ -1147,6 +1150,100 @@ EXPECTED_LIST_CALLS = [
     ["get_permalink", [13]],
 ]
 
+HIDDEN_OUTPUT = [
+    "a visitor finds 303: null",
+    "a visitor, terms of 303: null",
+    "a visitor lists 0: ",
+    "a visitor lists two statuses: ",
+    "a visitor, without the check: 303",
+    "a visitor, one without the check: 303",
+    "another user finds 301: null",
+    "another user, terms of 301: null",
+    "another user finds 303: null",
+    "another user, terms of 303: null",
+    "its author finds 301: 301",
+    "its author, terms of 301: 0",
+    "its author finds 302: null",
+    "its author, terms of 302: null",
+    "its author lists 1: 301",
+    "its author lists two statuses: 301, 307",
+    "an editor finds 303: 303",
+    "an editor, terms of 303: 0",
+    "an editor lists 1: 301",
+    "an editor lists two statuses: 301, 307",
+]
+
+
+def edits(post_id: int) -> list[object]:
+    return ["current_user_can", ["edit_post", post_id]]
+
+
+def hidden_read(post_id: int, asked: list[list[object]], allowed: bool) -> list[list[object]]:
+    """The calls of Posts.find, and of Terms.forPost for the post found without the check: both ask `asked`."""
+    get = ["get_post", [post_id]]
+    reads = RECORD[post_id]
+    terms = [["get_the_terms", [post_id, "api_test_topic"]]] if allowed else []
+    return [TASK_TYPE, get, *asked, *(reads if allowed else []), TASK_TYPE, get, *reads, TOPIC_TAXONOMY, get, *asked, *terms]
+
+
+# The calls of apitest.HiddenReads. A list of published posts asks WP_Query for those that the user may edit, as a list of
+# drafts does, so the database counts no other one.
+HIDDEN_CALLS = [
+    # A visitor: no query, and no question about a capability.
+    *hidden_read(303, [USER], False),
+    TASK_TYPE,
+    USER,
+    TASK_TYPE,
+    USER,
+    USER,
+    TASK_TYPE,
+    unchecked(),
+    *RECORD[303],
+    TASK_TYPE,
+    ["get_post", [303]],
+    *RECORD[303],
+    *hidden_read(301, [USER, edits(301)], False),
+    *hidden_read(303, [USER, edits(303)], False),
+    *hidden_read(301, [USER], True),
+    *hidden_read(302, [USER, edits(302)], False),
+    TASK_TYPE,
+    USER,
+    task_query(perm="editable"),
+    USER,
+    *RECORD[301],
+    TASK_TYPE,
+    USER,
+    USER,
+    EDIT_OTHERS,
+    EDIT_OTHERS,
+    USER,
+    task_query(no_found_rows=True, post_status=["publish", "draft"]),
+    condition("(site_posts.post_author = 7 AND site_posts.post_status IN ('publish', 'draft'))"),
+    USER,
+    *RECORD[301],
+    ["current_user_can", ["read_post", 307]],
+    *RECORD[307],
+    *hidden_read(303, [USER, edits(303)], True),
+    TASK_TYPE,
+    USER,
+    task_query(perm="editable"),
+    USER,
+    edits(301),
+    *RECORD[301],
+    TASK_TYPE,
+    USER,
+    USER,
+    EDIT_OTHERS,
+    EDIT_OTHERS,
+    task_query(no_found_rows=True, post_status=["publish", "draft"]),
+    condition("site_posts.post_status IN ('publish', 'draft')"),
+    USER,
+    edits(301),
+    *RECORD[301],
+    ["current_user_can", ["read_post", 307]],
+    *RECORD[307],
+]
+
 LOAN_TYPE = ["post_type_exists", ["api_test_loan"]]
 
 
@@ -1622,6 +1719,24 @@ def check_narrowing(scratch: Path) -> int:
     return len(runs)
 
 
+def check_hidden_reads(scratch: Path) -> None:
+    """The reads of a plugin with a hidden post type, on the host's PHP: `check_narrowing` runs the same functions on the others."""
+    output = scratch / "hidden"
+    result = haxe(
+        *API_PATHS, "-cp", "hidden", "-cp", "src", "-main", "apitest.HiddenReads", "-php", str(output),
+        "-D", "php-prefix=wphx_internal.ptest", "-dce", "full", *READ_DEFINES, *PLANNED_CONTENT,
+        "-D", "wordpress-hx-hidden-post-types=api_test_loan,api_test_task",
+    )  # fmt: skip
+    require(result.returncode == 0, f"apitest.HiddenReads does not compile to PHP:\n{result.stderr}")
+    command = ["php", str(FIXTURES / "harness.php"), str(output / "index.php")]
+    executed = subprocess.run(command, text=True, capture_output=True, check=False)
+    require(executed.returncode == 0, f"the harness exited {executed.returncode}:\n{executed.stdout}\n{executed.stderr}")
+    lines = executed.stdout.rstrip("\n").split("\n")
+    require(lines[:-1] == HIDDEN_OUTPUT, "unexpected reads of a hidden post type:\n" + "\n".join(lines[:-1]))
+    calls = json.loads(lines[-1])
+    require(calls == HIDDEN_CALLS, f"unexpected WordPress calls for a hidden post type:\n{json.dumps(calls)}")
+
+
 def main() -> None:
     version = haxe("--version").stdout.strip()
     require(version == "4.3.7", f"the wordpresshx.api test requires Haxe 4.3.7, found {version}")
@@ -1641,6 +1756,7 @@ def main() -> None:
             check_private_case(scratch, case, plan, line, token, message)
         check_read_growth(scratch)
         php_runs = check_narrowing(scratch)
+        check_hidden_reads(scratch)
     print(
         f"wordpresshx.api passed: {public} public types equal in the target-less and PHP compiles and typed without PHP, "
         f"{len(NEGATIVE_CASES)} positioned compile errors, {len(MARKUP_CASES)} markup refusals, "

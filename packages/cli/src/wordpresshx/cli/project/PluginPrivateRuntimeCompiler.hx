@@ -343,6 +343,12 @@ class PluginPrivateRuntimeCompiler {
 		CompileServerSession.writeIfChanged(plannedContent, Buffer.from(PluginPlanCodec.contentText(plan.postTypes, plan.taxonomies), "utf8"));
 		arguments.push("-D");
 		arguments.push("wordpress-hx-planned-content=" + plannedContent);
+		// The published posts of these are not for everybody (PhpTypedReads.hidden).
+		final hidden = [for (postType in plan.postTypes) if (postType.hiddenFromVisitors) postType.name];
+		if (hidden.length > 0) {
+			arguments.push("-D");
+			arguments.push("wordpress-hx-hidden-post-types=" + hidden.join(","));
+		}
 		arguments.push("--macro");
 		arguments.push("wordpresshx.WordPress.checkPrivateCallbacks()");
 		// PHPStan checks the PHP of the plugin's own functions, and stock Haxe leaves the end of a complete `return switch` open.
