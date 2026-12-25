@@ -3,6 +3,9 @@
 // scripts/wordpress-hooks/overrides.json. Do not edit: change the override
 // list or the generator and run generate.sh again.
 //
+// The descriptions of the hooks below come from WordPress: Copyright 2011-2026
+// by the contributors, GPL-2.0-or-later (LICENSES/THIRD_PARTY_NOTICES.md).
+//
 // CoreHooks is an abstract with static fields only, not a class: Haxe 4.3.7
 // puts the whole class that owns a field, with every field and its
 // documentation, into each completion item that it details. For the fields

@@ -9,7 +9,7 @@
 
 The language is [Haxe](https://haxe.org): it reads much like TypeScript, has HTML-like markup built in, and compiles to PHP and JavaScript. `wphx build` gives you an ordinary plugin ZIP: plain PHP, JavaScript and `block.json` that installs like any other. The server needs no Haxe and no Node. WordPress itself is not forked, patched or replaced.
 
-> **Pre-release, to evaluate only.** Checked end to end in WordPress 7.0, the only version tested. No package is published, and the repository has [no licence grant yet](LICENSES/README.md), so do not ship with it.
+> **Pre-release, to evaluate only.** Checked end to end in WordPress 7.0, the only version tested. No package is published, so do not ship with it.
 
 <p align="center">
   <img src="docs/assets/recipe-card-demo.gif" width="800" alt="In the WordPress block editor, somebody types /recipe, inserts the Recipe card block, names the dish Lemon ricotta pancakes, adds five minutes and switches on Vegetarian. The card changes at each step.">
@@ -158,3 +158,7 @@ These are directions, not features. We checked each one against the code in [Wha
 - [Recipe Cards](examples/first-vertical/README.md), a [data store](examples/todo-data-store-lab/README.md) and an [editor sidebar](examples/editor-sidebar): complete examples
 - [Direction and architecture](docs/architecture/overview.md) · [All documentation](docs/README.md) · [Release status](docs/release/README.md)
 - [Contributing](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Security](SECURITY.md) · [Support](SUPPORT.md)
+
+## Licence
+
+WordPressHx is free software under the [GNU General Public License](LICENSE), version 2 or any later version (GPL-2.0-or-later). [Licensing](LICENSES/README.md) names the work of others in it and what is open before a first package. For what you build with it, see [the licence of what `wphx` generates](LICENSES/GENERATED_OUTPUT.md).

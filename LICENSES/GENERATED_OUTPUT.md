@@ -1,89 +1,48 @@
-# Provisional generated-output guidance
+# The licence of what `wphx` generates
 
-This document explains the proposed ADR-020 model. It is not legal advice, a
-license grant, or permission to publish an artifact.
+WordPressHx is under GPL-2.0-or-later. That does not by itself put your plugin
+or theme under it, and WordPressHx does not claim your code. This page says
+where the parts of a built plugin or theme come from
+([ADR-020](../docs/adr/020-licensing-and-generated-output.md)). It is not legal
+advice.
 
-## The practical rule
+## Who names the licence
 
-Generated output is classified by where its bytes and expressive content came
-from, not merely by the executable that wrote the file. WordPressHx therefore
-must not stamp one inferred license onto every generated PHP, TS, JS, CSS, JSON,
-or markup file.
+You do, with `license` in `WordPress.plugin` or `WordPress.theme`. Without it,
+the header says `License: GPL-2.0-or-later`, WordPress's own licence. `wphx`
+writes the value into the plugin or theme header and into the `package.json` of
+the REST client. It does not check that the licence fits what the plugin
+contains. The WordPress.org directory takes only code, data and images whose
+licence is compatible with the GPL.
 
-For each final artifact, the build manifest must separate at least:
+## What a built plugin or theme contains
 
-1. **User-authored or user-configured content.** Haxe declarations, inline HXX,
-   text, assets, raw escape-hatch code, and configuration supplied by the
-   project. WordPressHx does not claim ownership of this input.
-2. **Compiler-emitted original boilerplate.** Small structural output created by
-   the WordPressHx emitter. Its final treatment is part of the pending
-   repository license decision.
-3. **Toolchain runtime or standard-library portions.** Any substantial Haxe,
-   Genes, PHP-target, HXX, or other helper implementation copied into output.
-   Each portion must retain its origin, exact version, content hash, license, and
-   required notice.
-4. **Third-party or upstream-derived portions.** WordPress/Gutenberg contracts,
-   external templates, vendored libraries, copied examples, and other material
-   not authored solely by the project owner.
+1. **Your work:** Haxe code, HXX, texts, stylesheets, images and settings. It
+   stays yours.
+2. **Text that WordPressHx adds:** adapters, helper classes and other generated
+   structure, and the code of the REST client (`packages/cli/assets/`). It is
+   part of WordPressHx, under GPL-2.0-or-later.
+3. **Parts of Haxe's standard library**, which Haxe compiles into
+   `private/wordpresshx/runtime/`, with its `_polyfills.php`. They are under the
+   MIT licence
+   ([text](evidence/licenses/haxe-4.3.7-LICENSE.txt)).
+4. **Work of others that you add.** It keeps its own licence and notices.
 
-Combining those categories into a plugin, theme, or site can create additional
-compatibility and distribution obligations. The package owner must confirm the
-rights and final terms for the complete artifact.
+HXX is syntax that the compiler removes. No HXX parser is in the built files.
 
-## HXX and `return <markup>`
+A compiler's licence does not reach its output only because the compiler wrote
+it, but text that the compiler copies into the output can bring its licence
+along. So the second group matters if you want a licence that is not compatible
+with the GPL, or want the REST client in a program that is not free software.
+WordPressHx gives no exception for that group today.
 
-Inline HXX is an authoring syntax. A normal typed component or template should
-eventually be able to write `return <main>...</main>`; the compiler lowers that
-markup at compile time into native PHP/HTML for server output or Genes TSX/JS for
-browser output. No HXX parser, component registry, VDOM, or template runtime is
-intended to ship merely because HXX was used.
+## What is missing
 
-That ergonomic lowering does not erase origin. Literal text and expressions
-remain attributable to project input; generated structure is emitter output;
-any copied escaping helper, runtime support, standard-library implementation, or
-template remains separately attributable. Escape hatches must be classified the
-same way and cannot silently override license metadata.
+- A plugin ZIP (`dist/<slug>.zip`) has no licence text and no notice for the
+  third group (`wordpresshx-sdk-101`).
+- `private/wordpresshx/runtime-manifest.v2.json` lists the files of the private
+  runtime with their licences. Nothing lists the other generated files by
+  origin.
 
-## Required artifact manifest
-
-Before publication, each packed Haxelib/npm/source/WordPress artifact must bind:
-
-- the exact source commit and deterministic artifact digest;
-- every included file and its origin category;
-- content hashes for copied boilerplate, runtime, standard-library, template,
-  scaffold, and third-party portions;
-- exact component/version/source identifiers and SPDX expression or unresolved
-  status;
-- applicable copyright notices and full license texts;
-- generated-versus-copied boundaries, including code eliminated at compile time;
-- an SBOM and provenance receipt tied to the final bytes;
-- product-owner and qualified-review approval for that exact notice set.
-
-If a generator cannot classify a portion, it must emit an unresolved origin and
-the publication gate must fail. A project-level raw override may not convert
-unknown evidence into an accepted license conclusion.
-
-## Current boundaries
-
-Current compiler/HXX fixtures are evidence-only. They do not establish the
-contents or licensing of a future public generated artifact. In particular:
-
-- `reflaxe.php` is internal version `0.0.0` and has imported GPL-2.0-or-later
-  provenance from `wordpresshx-port`;
-- Genes is an exact build input, not yet a shipped WordPressHx dependency;
-- the HXX parser closure is compile-time-only and prohibited from generated
-  runtime output by ADR-011;
-- Haxe standard-library/runtime copying has not yet been inventoried per target;
-- `wphx build` now writes an installable plugin ZIP (`dist/<slug>.zip`). Its
-  bytes have not been audited. They include the PHP that stock Haxe generates
-  into `private/wordpresshx/runtime/` from the project and the Haxe standard
-  library, including Haxe's `_polyfills.php`. The ZIP has no license texts,
-  copyright notices, or third-party notices (`wordpresshx-sdk-101`); its only
-  license statement is the plugin header's `License` field, which is
-  `GPL-2.0-or-later` unless the plugin declaration sets another value. No theme
-  or site ZIP or public package exists.
-
-The official Haxe Foundation statement distinguishes its compiler and standard
-library licenses, and the GNU GPL FAQ explains why compiler output generally
-depends on input while copied program text can matter. Qualified review must
-apply those principles to actual generated bytes rather than this abstraction.
+WordPressHx may publish a package only when each file in it has a known origin
+and the package carries the licence texts and notices that apply.

@@ -605,7 +605,7 @@ class PluginPrivateRuntimeCompiler {
 						ScaffoldJson.array([
 							component("haxe-4.3.7-stdlib", "MIT", "pending-qualified-review"),
 							component("project-private-haxe", plan.license, "project-declared"),
-							component("repository-original-work", "LicenseRef-No-License-Grant", "pending-qualified-review")
+							component("repository-original-work", "GPL-2.0-or-later", "owner-decision")
 						])),
 					ScaffoldJson.field("publicationBlocked", ScaffoldJson.boolean(true)),
 					ScaffoldJson.field("status", ScaffoldJson.text("artifact-inventoried-qualified-review-required"))

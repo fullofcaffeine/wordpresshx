@@ -769,7 +769,7 @@ one-way consumers in `compiler/wordpress` and `packages/cli`.
 
 ## Origin and release status
 
-[`provenance.json`](provenance.json) records the exact `wordpresshx-port` source commit, tree, blobs, hashes, transformations, and exclusions. The imported source is GPL-2.0-or-later. Final SDK/compiler/generated-output licensing remains blocked on ADR-020; this package is version `0.0.0` and must not be published yet. Its Haxelib `url` identifies the canonical SDK monorepo established by SDK-004; that repository URL does not authorize package publication, and the source provenance URLs remain exact and independent of the destination.
+[`provenance.json`](provenance.json) records the exact `wordpresshx-port` source commit, tree, blobs, hashes, transformations, and exclusions. The compiler is GPL-2.0-or-later, as its imported source is ([notice](LICENSE.md)). This package is version `0.0.0` and must not be published yet (SDK-002). Its Haxelib `url` identifies the canonical SDK monorepo established by SDK-004; that repository URL does not authorize package publication, and the source provenance URLs remain exact and independent of the destination.
 
 Package ownership and extraction triggers are defined by [ADR-004](../../docs/adr/004-generic-php-compiler-home.md).
 The package-owned [extraction procedure](EXTRACTION.md) defines defect routing,

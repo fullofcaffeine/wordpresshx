@@ -43,8 +43,8 @@ The package-owned readiness gate must continue to prove:
    other floating filesystem dependency; and
 6. downstream WordPress compiler fixtures remain green on the same commit.
 
-The package stays at `0.0.0` and publication remains forbidden until ADR-020
-and SDK-002 authorize licensing and release policy.
+The package stays at `0.0.0` and publication remains forbidden until SDK-002
+authorizes it.
 
 ## Extraction trigger
 

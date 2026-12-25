@@ -1,106 +1,65 @@
-# Licensing review status
+# Licensing
 
-WordPressHx currently has **no repository-wide license grant**. This directory is
-a review packet, not permission to use, copy, publish, or redistribute the
-repository. Public Haxelib/npm packages, source releases, promoted downloads,
-and WordPress plugin/theme/site ZIPs remain blocked by ADR-020 and SDK-002.
+WordPressHx is free software under the GNU General Public License, version 2
+or any later version (`GPL-2.0-or-later`). The full text of version 2 is in
+[`LICENSE`](../LICENSE). The owner decided this on 2026-12-25;
+[ADR-020](../docs/adr/020-licensing-and-generated-output.md) gives the reasons.
 
-The provisional recommendation is GPL-2.0-or-later for repository-original SDK,
-CLI, compiler, documentation, examples, scaffolds, templates, and default
-WordPress packages. That recommendation has not been accepted. It requires
-contributor-rights confirmation, a content-addressed Oracle licensing-risk
-review, product-owner approval, resolution of the recorded upstream discrepancies, final
-license texts/notices, and evidence from the exact packed artifacts.
+The licence covers the work made in this repository: the SDK, the `wphx` CLI,
+the PHP compiler, the documentation, the examples, the templates, and the
+catalogs made from WordPress and Gutenberg. Text and code that come from others
+keep their own notices, in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
-## Review artifacts
+WordPressHx does not choose the licence of a plugin or theme that you build.
+[`GENERATED_OUTPUT.md`](GENERATED_OUTPUT.md) says which parts of the built files
+come from you and which from others.
 
-- `policy.json` is the closed, machine-readable provisional policy and
-  publication state.
-- `components.json` is the curated ledger for repository origins, copied source,
-  known conflicts, and material review boundaries.
-- `inventory/build-inputs.json` is generated from every recognized tracked
-  dependency, source, toolchain, OCI, and fixture lock. It preserves every lock
-  observation and maps missing evidence to an explicit blocking disposition.
-- `sbom/build-inputs.spdx.json` is the deterministic SPDX 2.3 view of those
-  normalized build/test/source components. It is not an SBOM for a release
-  artifact.
-- `evidence/component-license-evidence.json` binds exact source/package
-  artifacts to the preserved license-text snapshots under `evidence/licenses/`.
-  Metadata/text conflicts remain conflicts; the evidence file does not choose
-  whichever declaration is more convenient.
-- `evidence/licenses/haxe-4.3.7-LICENSE.txt` is byte-identical to
-  `extra/LICENSE.txt` at the exact Haxe toolchain commit; the policy gate binds
-  its commit, tree, blob, and SHA-256 to both compiler and standard-library
-  records.
-- `evidence/licenses/wordpress-7.0-license.txt` and
-  `evidence/licenses/gutenberg-23.4.0-LICENSE.md` preserve the complete exact
-  profile-source license/notice texts. `generated/*/catalog-v1/field-origins.json`
-  binds them to a complete field-level origin classification and exact upstream
-  identifier spans without asserting a distribution conclusion.
-- `GENERATED_OUTPUT.md` explains the proposed origin-sensitive output model.
-- `THIRD_PARTY_NOTICES.md` is the review ledger. It is not yet a final
-  notice bundle.
-- `QUALIFIED_REVIEW.md` defines the independent Oracle review and owner-acceptance record that is
-  still missing.
-- `docs/adr/020-licensing-and-generated-output.md` records the proposed decision
-  and alternatives. Its status must remain `proposed` while review is pending.
+## What still stands before a first public package
 
-Run the audit locally with:
+No package, release archive or WordPress.org submission is published, and the
+licence does not change that. Publishing is a separate decision of the owner.
+Open today:
+
+- **Contributor rights.** Only the owner can confirm that nobody else holds
+  rights in the work, such as an employer.
+- **Notices in the packages.** No packed artifact has been checked for its
+  licence texts and notices. The npm package of the CLI would hold no `LICENSE`
+  file, and a plugin ZIP holds no licence text and no notice for the parts of
+  Haxe's library in it (`wordpresshx-sdk-101`).
+- **Generated files.** The parts of the SDK and of Haxe that reach a built
+  plugin, theme or REST client package are not all listed with their licences,
+  and there is no exception for the SDK's parts
+  ([`GENERATED_OUTPUT.md`](GENERATED_OUTPUT.md)).
+- **Differences upstream.** `tink_hxx`, `tink_anon` and Lix name one licence in
+  their metadata and have the text of another; `tink_parse`, `tink_core`,
+  `html-entities` and `helder.set` come without a licence text. The build uses
+  them, and this repository does not contain them. Settle this before a package
+  contains one of them.
+- **Review.** The last independent review (2026-07-27) left contributor rights,
+  generated files, the upstream differences and the treatment of the catalogs
+  open. It was a technical review by an AI model, not legal advice. No lawyer
+  has reviewed the licensing.
+
+`wordpresshx-sdk-002` tracks this work.
+
+## Files here
+
+- `components.json`: the main tools and sources, where each one's licence was
+  read, and the open findings.
+- `inventory/build-inputs.json` and `sbom/build-inputs.spdx.json`: every
+  component that the lock files name, generated. They describe what the build
+  uses, not what a package contains.
+- `evidence/`: exact copies of licence texts, and
+  `component-license-evidence.json` for components whose lock entry names no
+  licence.
+
+After a change of a lock file or a dependency:
 
 ```bash
+python3 scripts/licenses/generate-build-input-inventory.py --write
 python3 scripts/licenses/test-license-policy.py
 ```
 
-The focused inventory command is:
-
-```bash
-python3 scripts/licenses/generate-build-input-inventory.py
-```
-
-In a Git checkout it discovers tracked locks with `git ls-files`, so adding a
-lock without regenerating the inventory fails. In a portable source snapshot it
-replays the committed source list and exact source hashes; the review packet
-must separately prove that the snapshot contains the complete Git tree.
-
-The audit checks that the inventories match the lock files. A zero exit does
-**not** mean publication is allowed; `policy.json` and ADR-020 record that
-publication stays blocked until the qualified review is complete.
-
-## Scope distinctions
-
-The review distinguishes:
-
-- repository-original Haxe, shell, Python, Node/build, documentation, and data;
-- generic PHP compiler source adapted from `wordpresshx-port`;
-- external compile-time/build tools such as Haxe, Genes, HXX dependencies, Lix,
-  Formatter, Gitleaks, GitHub Actions, and Beads;
-- profiles and catalogs derived from exact WordPress/Gutenberg sources;
-- user-authored input and generated PHP/TS/JS/CSS/JSON/markup;
-- emitter boilerplate, templates, runtime or standard-library portions copied
-  into generated output;
-- final Haxelib/npm/source/plugin/theme/site artifacts, SBOMs, provenance, and
-  applicable license texts/notices.
-
-Tool license, source license, and output license are separate questions. A
-compiler's license does not by itself classify every emitted byte, while copied
-runtime, standard-library, scaffold, or template bytes can retain obligations
-from their source. The final artifact manifest must make those origins visible.
-The build-input SBOM therefore proves dependency coverage only. It cannot be
-used as the notice list for a packed plugin, theme, site, compiler, or SDK.
-
-## Authoritative background
-
-The packet uses the official [WordPress licensing statement](https://wordpress.org/about/license/),
-[WordPress plugin-directory guidelines](https://developer.wordpress.org/plugins/wordpress-org/detailed-plugin-guidelines/),
-[WordPress license inclusion guidance](https://developer.wordpress.org/plugins/plugin-basics/including-a-software-license/),
-[Haxe Foundation licensing statement](https://haxe.org/foundation/open-source.html),
-and [GNU GPL compiler-output guidance](https://www.gnu.org/licenses/gpl-faq.en.html)
-as review inputs. Links are evidence, not a substitute for qualified advice
-applied to the exact WordPressHx artifacts.
-
-## Change rule
-
-Every new dependency, copied source file, generated runtime/helper, scaffold, or
-public manifest requires an inventory update. Missing evidence, metadata/text
-conflicts, an unclassified copied byte range, or an absent approval must fail
-publication. Never replace an unresolved finding with a guessed SPDX result.
+CI runs the second command on every pull request. It fails when the inventory
+or `components.json` does not match the lock files. A pass does not mean that a
+package may be published.
