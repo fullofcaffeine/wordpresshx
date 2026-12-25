@@ -292,6 +292,12 @@ All notable project changes will be recorded here once versioning policy is acce
 - `wphx dev` no longer fails with "WPX6111: duplicate block registration" from the second or third save on. Plugins
   with a block failed when an editor entry used the class of the block's views, for example. Each kind of compile of a
   build now has a compile server of its own, started when it is first needed.
+- `npm install <package>` works in a project, and an edit of `package.json` or `package-lock.json` no longer makes
+  wphx refuse it. New projects do not name `@wordpress-hx/cli`, which is not published, and the project lock no
+  longer holds the SHA-256 of the two files. An existing project still builds: to use npm in it, delete the
+  `@wordpress-hx/cli` line from its `package.json`. A block cannot use an npm package yet.
+- The errors about a damaged project lock, a missing project file and `--profile` no longer name a lock command
+  that wphx does not have.
 - `wphx check`, `build` and `dev` no longer refuse a plugin because the PHP made from its own Haxe code and the
   libraries it uses is larger than 160 KiB. The limit was meant for the first prototype, and an ordinary plugin
   with some typed reads and writes reached it. The limit of 400 KiB for all PHP of a plugin is gone too.

@@ -176,14 +176,14 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "path",
-        "sha256"
+        "path"
       ],
       "properties": {
         "path": {
           "$ref": "#/$defs/relativePath"
         },
         "sha256": {
+          "description": "Only in locks written before 2026-12-25. wphx does not compare it with the file.",
           "$ref": "#/$defs/sha256"
         }
       }

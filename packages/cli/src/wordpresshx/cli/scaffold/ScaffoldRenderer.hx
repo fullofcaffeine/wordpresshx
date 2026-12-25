@@ -65,15 +65,15 @@ class ScaffoldRenderer {
 		final config = projectConfig(projectId, entryPoint, request.profile);
 		final manifest = packageManifest(projectId);
 		final packageLock = packageLock(projectId);
-		final projectLock = ScaffoldToolchain.lock(projectId, request.profile, config, "package.json", manifest, "package-lock.json", packageLock);
+		final projectLock = ScaffoldToolchain.lock(projectId, request.profile, config, "package.json", "package-lock.json");
 		final files:Array<ScaffoldFile> = [
 			gitignore(request.mode, targetRoot),
 			new ScaffoldFile(".haxerc", ScaffoldProjection.haxerc(), CliOwned, Create),
 			new ScaffoldFile(".wphx/bootstrap/project.hxml", ScaffoldProjection.hxml(entryPoint, ["src"], ["test"]), CliOwned, Create),
 			new ScaffoldFile(".wphx/project.lock.json", projectLock, CliOwned, Create),
 			new ScaffoldFile("README.md", readme(request.kind, projectId, request.profile), Authored, Create),
-			new ScaffoldFile("package.json", manifest, CliOwned, Create),
-			new ScaffoldFile("package-lock.json", packageLock, CliOwned, Create),
+			new ScaffoldFile("package.json", manifest, Authored, Create),
+			new ScaffoldFile("package-lock.json", packageLock, Authored, Create),
 			new ScaffoldFile("src/" + entryPoint.split(".").join("/") + ".hx", siteSource(request.kind, packageName, projectId, request.profile), Authored,
 				Create),
 			new ScaffoldFile("test/" + packageName.split(".").join("/") + "/SiteTest.hx", siteTestSource(request.kind, packageName), Authored, Create),
@@ -217,14 +217,12 @@ class ScaffoldRenderer {
 			ScaffoldJson.field("name", ScaffoldJson.text(projectId)),
 			ScaffoldJson.field("version", ScaffoldJson.text("0.0.0")),
 			ScaffoldJson.field("private", ScaffoldJson.boolean(true)),
-			ScaffoldJson.field("scripts",
-				ScaffoldJson.object([
-					ScaffoldJson.field("build", ScaffoldJson.text("wphx build")),
-					ScaffoldJson.field("check", ScaffoldJson.text("wphx check")),
-					ScaffoldJson.field("dev", ScaffoldJson.text("wphx dev")),
-					ScaffoldJson.field("test", ScaffoldJson.text("wphx test"))
-				])),
-			ScaffoldJson.field("devDependencies", ScaffoldJson.object([ScaffoldJson.field("@wordpress-hx/cli", ScaffoldJson.text("0.0.0"))])),
+			ScaffoldJson.field("scripts", ScaffoldJson.object([
+				ScaffoldJson.field("build", ScaffoldJson.text("wphx build")),
+				ScaffoldJson.field("check", ScaffoldJson.text("wphx check")),
+				ScaffoldJson.field("dev", ScaffoldJson.text("wphx dev")),
+				ScaffoldJson.field("test", ScaffoldJson.text("wphx test"))
+			])),
 			ScaffoldJson.field("engines", ScaffoldJson.object([
 				ScaffoldJson.field("node", ScaffoldJson.text(SupportedToolchain.range(SupportedToolchain.NODE)))
 			])),
@@ -242,15 +240,6 @@ class ScaffoldRenderer {
 				ScaffoldJson.field("", ScaffoldJson.object([
 					ScaffoldJson.field("name", ScaffoldJson.text(projectId)),
 					ScaffoldJson.field("version", ScaffoldJson.text("0.0.0")),
-					ScaffoldJson.field("devDependencies", ScaffoldJson.object([ScaffoldJson.field("@wordpress-hx/cli", ScaffoldJson.text("0.0.0"))])),
-					ScaffoldJson.field("engines", ScaffoldJson.object([
-						ScaffoldJson.field("node", ScaffoldJson.text(SupportedToolchain.range(SupportedToolchain.NODE)))
-					]))
-				])),
-				ScaffoldJson.field("node_modules/@wordpress-hx/cli", ScaffoldJson.object([
-					ScaffoldJson.field("version", ScaffoldJson.text("0.0.0")),
-					ScaffoldJson.field("dev", ScaffoldJson.boolean(true)),
-					ScaffoldJson.field("bin", ScaffoldJson.object([ScaffoldJson.field("wphx", ScaffoldJson.text("build/index.js"))])),
 					ScaffoldJson.field("engines", ScaffoldJson.object([
 						ScaffoldJson.field("node", ScaffoldJson.text(SupportedToolchain.range(SupportedToolchain.NODE)))
 					]))
@@ -421,7 +410,7 @@ class ScaffoldRenderer {
 			+ editorSetup(kind, ScaffoldIdentity.packageName(projectId))
 			+ "Exact profile: `"
 			+ profile
-			+ "`. Bootstrap JSON, HXML, npm metadata, and the project lock are CLI-owned projections; edit `Site.hx` for normal work.\n\n"
+			+ "`. wphx owns `wordpress-hx.json`, `.wphx/` and the `scripts` of `package.json`; edit `Site.hx` for normal work.\n\n"
 			+ finalParagraph;
 	}
 }

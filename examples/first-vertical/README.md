@@ -134,9 +134,7 @@ npm --prefix packages/cli run build
 The first command installs the pinned libraries and tools and writes
 `packages/cli/build/wphx.js`; the second puts `wphx` on your `PATH`.
 [`packages/cli/README.md`](../../packages/cli/README.md#build-wphx-from-this-checkout)
-says what each step does. Do not run `npm install` in this directory: the
-`@wordpress-hx/cli` dependency in `package.json` is not published, and the
-linked `wphx` stands in for it.
+says what each step does.
 
 Then build the plugin:
 

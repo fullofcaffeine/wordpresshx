@@ -30,7 +30,7 @@ This is a classic WordPress theme written in Haxe with WordPressHx. The `wphx` c
 - `reference` is a command, or one section of a very long README. Open only that section.
 - An error with the code `WPHX2002` is a compiler's own message: a type error, a wrong name, or HTML that markup does not accept.
 
-Do not run `npm install`: the `wphx` package is not published yet. Do not edit `wordpress-hx.json`, `package.json` or `.wphx/`; `wphx` owns them.
+Do not edit `wordpress-hx.json`, `.wphx/` or the `scripts` of `package.json`; `wphx` owns them. A theme cannot use npm packages yet.
 
 ## Where things go
 

@@ -113,7 +113,7 @@
     "projectDiscovery": "ancestor-search-to-filesystem-root-or-explicit-project",
     "json": "strict-utf8-duplicate-key-free-nfc-integer-only-closed-shape",
     "paths": "portable-project-relative-regular-files-no-symlinks-or-special-files",
-    "lock": "canonical-self-digested-exact-components-and-package-hashes",
+    "lock": "canonical-self-digested-exact-components-and-package-file-paths",
     "componentIdentity": "immutable-release-git-tree-oci-or-content-digest-only",
     "sourceDiscovery": "recursive-sorted-haxe-files-under-declared-roots",
     "environment": "public-build-values-hashed-runtime-and-secret-values-excluded",
