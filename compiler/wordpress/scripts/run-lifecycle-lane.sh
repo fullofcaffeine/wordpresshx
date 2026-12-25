@@ -5,7 +5,6 @@ package_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 repository_root="$(cd "${package_root}/../.." && pwd)"
 compose_file="${repository_root}/docker/wordpress/compose.yml"
 packages="${package_root}/build/lifecycle/packages"
-runtime_root="${package_root}/build/lifecycle/runtime"
 floor_lock="${package_root}/lifecycle-runtime.lock.json"
 lane="${1:-}"
 project_name="${WORDPRESSHX_COMPOSE_PROJECT_NAME:-wordpresshx-sdk051}"
@@ -50,6 +49,8 @@ fi
 docker info >/dev/null
 docker compose version >/dev/null
 
+# A folder for each lane, because test-lifecycle-wordpress.sh runs them at the same time.
+runtime_root="${package_root}/build/lifecycle/runtime/${lane}"
 rm -rf -- "${runtime_root}"
 mkdir -p "${runtime_root}/v1" "${runtime_root}/v3" "${runtime_root}/mu-v3"
 python3 -m zipfile -e "${packages}/acme-lifecycle-v1.zip" "${runtime_root}/v1"

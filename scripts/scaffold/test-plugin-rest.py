@@ -1286,34 +1286,31 @@ def haxe_single_quoted(text: str) -> str:
     return text.replace("\\", "\\\\").replace("'", "\\'").replace("$", "$$")
 
 
+def write_tamper(helpers, project: Path, rewrites: list[tuple[str, str]]) -> None:
+    """Write the site with a project macro that applies each (text in the plan, replacement) in order."""
+    source_root = project / "src/typed/rest"
+    (source_root / "Tamper.hx").write_text(helpers.TAMPER_MACRO.replace("package typed.news;", "package typed.rest;"))
+    builds = "".join(
+        "@:build(typed.rest.Tamper.install('" + haxe_single_quoted(original) + "', '" + haxe_single_quoted(replacement) + "'))\n"
+        for original, replacement in rewrites
+    )
+    (source_root / "Site.hx").write_text(SITE_SOURCE.replace("final class Site {", builds + "final class Site {"))
+
+
 def reject_tampered_routes(helpers, runtime, project: Path) -> int:
     """A project macro can rewrite the plan; wphx must refuse to emit PHP from a tampered route."""
-    source_path = project / "src/typed/rest/Site.hx"
-    tamper_path = project / "src/typed/rest/Tamper.hx"
     good_outputs = helpers.output_snapshot(project)
-    tamper_path.write_text(helpers.TAMPER_MACRO.replace("package typed.news;", "package typed.rest;"))
-    rejected = 0
-    try:
-        for original, replacement, message in ROUTE_TAMPERING + HOOK_TAMPERING:
-            tampered = SITE_SOURCE.replace(
-                "final class Site {",
-                "@:build(typed.rest.Tamper.install('"
-                + haxe_single_quoted(original)
-                + "', '"
-                + haxe_single_quoted(replacement)
-                + "'))\nfinal class Site {",
-            )
-            source_path.write_text(tampered)
-            documents = runtime.command(project, "build", expected=6)
-            diagnostic = next(value for value in documents if value.get("event") == "diagnostic")
-            assert diagnostic["payload"]["diagnostic"]["code"] == "WPHX3301", diagnostic
-            assert diagnostic["payload"]["diagnostic"]["message"] == message, diagnostic
-            assert helpers.output_snapshot(project) == good_outputs
-            rejected += 1
-    finally:
-        tamper_path.unlink()
-        source_path.write_text(SITE_SOURCE)
-    return rejected
+
+    def reject(copy: Path, case: tuple[str, str, str]) -> None:
+        original, replacement, message = case
+        write_tamper(helpers, copy, [(original, replacement)])
+        documents = runtime.command(copy, "build", expected=6)
+        diagnostic = next(value for value in documents if value.get("event") == "diagnostic")
+        assert diagnostic["payload"]["diagnostic"]["code"] == "WPHX3301", diagnostic
+        assert diagnostic["payload"]["diagnostic"]["message"] == message, diagnostic
+        assert helpers.output_snapshot(copy) == good_outputs
+
+    return len(helpers.on_project_copies(project, ROUTE_TAMPERING + HOOK_TAMPERING, reject))
 
 
 def source_line(source: str, text: str) -> int:
@@ -1450,28 +1447,19 @@ COMPILE_TAMPERING = (
 
 def reject_compile_drift(helpers, runtime, project: Path) -> list[str]:
     """Each rewrite passes the plan reader and fails in the private compile, at the method, and publishes nothing."""
-    source_path = project / "src/typed/rest/Site.hx"
-    tamper_path = project / "src/typed/rest/Tamper.hx"
     good_outputs = helpers.output_snapshot(project)
-    tamper_path.write_text(helpers.TAMPER_MACRO.replace("package typed.news;", "package typed.rest;"))
-    codes = []
-    try:
-        for rewrites, code, position, message in COMPILE_TAMPERING:
-            builds = "".join(
-                "@:build(typed.rest.Tamper.install('" + haxe_single_quoted(original) + "', '" + haxe_single_quoted(replacement) + "'))\n"
-                for original, replacement in rewrites
-            )
-            source_path.write_text(SITE_SOURCE.replace("final class Site {", builds + "final class Site {"))
-            documents = runtime.command(project, "build", expected=6)
-            diagnostics = [value["payload"]["diagnostic"] for value in documents if value.get("event") == "diagnostic"]
-            assert [diagnostic["code"] for diagnostic in diagnostics] == [code], diagnostics
-            assert position in diagnostics[0]["message"] and message in diagnostics[0]["message"], diagnostics
-            assert helpers.output_snapshot(project) == good_outputs
-            codes.append(code)
-    finally:
-        tamper_path.unlink()
-        source_path.write_text(SITE_SOURCE)
-    return codes
+
+    def reject(copy: Path, case: tuple[list[tuple[str, str]], str, str, str]) -> str:
+        rewrites, code, position, message = case
+        write_tamper(helpers, copy, rewrites)
+        documents = runtime.command(copy, "build", expected=6)
+        diagnostics = [value["payload"]["diagnostic"] for value in documents if value.get("event") == "diagnostic"]
+        assert [diagnostic["code"] for diagnostic in diagnostics] == [code], diagnostics
+        assert position in diagnostics[0]["message"] and message in diagnostics[0]["message"], diagnostics
+        assert helpers.output_snapshot(copy) == good_outputs
+        return code
+
+    return helpers.on_project_copies(project, COMPILE_TAMPERING, reject)
 
 
 # Rewrites that the plan reader accepts and that change how many values a
@@ -1499,23 +1487,23 @@ ARITY_TAMPERING = (
 
 
 def reject_arity_drift(helpers, runtime, project: Path) -> int:
-    """Each rewrite passes the plan reader, fails the private compile, and publishes nothing."""
-    source_path = project / "src/typed/rest/Site.hx"
-    tamper_path = project / "src/typed/rest/Tamper.hx"
+    """Each rewrite passes the plan reader, fails the private compile, and publishes nothing.
+
+    These run in the project itself, so that the build after them shows that
+    refused builds leave nothing behind that changes the next package.
+    """
     good_outputs = helpers.output_snapshot(project)
-    tamper_path.write_text(helpers.TAMPER_MACRO.replace("package typed.news;", "package typed.rest;"))
     refused = 0
     try:
-        for original, replacement in ARITY_TAMPERING:
-            build = "@:build(typed.rest.Tamper.install('" + haxe_single_quoted(original) + "', '" + haxe_single_quoted(replacement) + "'))\n"
-            source_path.write_text(SITE_SOURCE.replace("final class Site {", build + "final class Site {"))
+        for rewrite in ARITY_TAMPERING:
+            write_tamper(helpers, project, [rewrite])
             documents = runtime.command(project, "build", expected=6)
             assert any(value.get("event") == "diagnostic" for value in documents), documents
             assert helpers.output_snapshot(project) == good_outputs
             refused += 1
     finally:
-        tamper_path.unlink()
-        source_path.write_text(SITE_SOURCE)
+        (project / "src/typed/rest/Tamper.hx").unlink()
+        (project / "src/typed/rest/Site.hx").write_text(SITE_SOURCE)
     return refused
 
 

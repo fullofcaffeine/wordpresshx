@@ -142,6 +142,7 @@ evidence_root="$(mktemp -d "${temporary_parent}/wordpresshx-sdk061-evidence.XXXX
 negative_root="$(mktemp -d "${temporary_parent}/wordpresshx-sdk061-negative.XXXXXX")"
 
 cleanup() {
+  wait
   for temporary_root in "${negative_root}" "${evidence_root}" "${tooling_root}" "${replay_root}" "${build_root}"; do
     case "${temporary_root}" in
       "${temporary_parent}"/wordpresshx-sdk061-*) rm -rf -- "${temporary_root}" || true ;;
@@ -151,6 +152,34 @@ cleanup() {
   rmdir "${temporary_parent}" 2>/dev/null || true
 }
 trap cleanup EXIT
+
+# Runs a check in the background, one for each processor at a time. Every check
+# writes only files of its own, so their order does not matter.
+job_limit="$(getconf _NPROCESSORS_ONLN)"
+background_jobs=()
+next_job=0
+failed_jobs=0
+wait_for_next_job() {
+  wait "${background_jobs[next_job]}" || failed_jobs=$((failed_jobs + 1))
+  next_job=$((next_job + 1))
+}
+in_background() {
+  if (( ${#background_jobs[@]} - next_job >= job_limit )); then
+    wait_for_next_job
+  fi
+  "$@" &
+  background_jobs+=("$!")
+}
+# Each failed check has already said why.
+wait_for_checks() {
+  while (( next_job < ${#background_jobs[@]} )); do
+    wait_for_next_job
+  done
+  if (( failed_jobs > 0 )); then
+    echo "${failed_jobs} static block checks failed" >&2
+    exit 1
+  fi
+}
 
 generate_browser() {
   local output_root="$1"
@@ -210,12 +239,18 @@ generate_browser() {
   )
 }
 
-generate_browser "${build_root}"
-generate_browser "${replay_root}"
+in_background generate_browser "${build_root}"
+in_background generate_browser "${replay_root}"
 
 # usage: expect_compile_failure <fixture> <diagnostic> [extra Haxe arguments...]
 # The error must name a file of the fixture: Main.hx, or the helper it calls.
+# The compiles run in the background; wait_for_checks reports the failed ones.
+refused_fixtures=0
 expect_compile_failure() {
+  refused_fixtures=$((refused_fixtures + 1))
+  in_background check_compile_failure "$@"
+}
+check_compile_failure() {
   local fixture="$1"
   local diagnostic="$2"
   shift 2
@@ -232,7 +267,7 @@ expect_compile_failure() {
       -main Main \
       -D "wordpress_hx_static_block_plan=${plan}" \
       "$@" \
-      -js "${negative_root}/${fixture}.tsx"
+      -js "${negative_root}/${fixture}/editor.tsx"
   ) >"${output}" 2>&1; then
     echo "negative static block fixture unexpectedly compiled: ${fixture}" >&2
     exit 1
@@ -418,6 +453,7 @@ expect_compile_failure update_enum_item_null "test-negative-static-block/update_
 # Haxe's own errors, without its line that names a parameter of the emitted call.
 expect_compile_failure update_enum_item_other "test-negative-static-block/update_enum_item_other/Main.hx:27: characters 91-100 : Mood should be Tone"
 expect_compile_failure update_enum_misspelt "test-negative-static-block/update_enum_misspelt/Main.hx:23: characters 83-89 : Identifier 'Warnin' is not part of Tone (Suggestion: Warning)"
+wait_for_checks
 if grep -F -- "For function argument" "${negative_root}"/update_enum_*.txt; then
   echo "an enum attribute error names a parameter of the emitted call" >&2
   exit 1
@@ -611,27 +647,30 @@ expect_compile_failure toggle_wrong_checked "test-negative-static-block/toggle_w
 expect_compile_failure toggle_null_checked "test-negative-static-block/toggle_null_checked/Main.hx:13: characters 28-32 : WPX3230: prop checked on <ToggleControl> takes Bool, not null; leave the prop out instead." "${toggle_arguments[@]}"
 expect_compile_failure toggle_wrong_on_change "test-negative-static-block/toggle_wrong_on_change/Main.hx:12: characters 86-105 : error: Bool should be String" "${toggle_arguments[@]}"
 expect_compile_failure toggle_unknown_prop "test-negative-static-block/toggle_unknown_prop/Main.hx:13: characters 19-28 : WPX3226: unknown prop isChecked on <ToggleControl>." "${toggle_arguments[@]}"
+wait_for_checks
+echo "SDK-061 ${refused_fixtures} refused fixtures passed"
 
 cp -f "${package_root}/build-tooling/package.json" "${tooling_root}/package.json"
 cp -f "${package_root}/build-tooling/package-lock.json" "${tooling_root}/package-lock.json"
 cp -f "${package_root}/scripts/run-static-block-playwright.mjs" "${tooling_root}/run-static-block-playwright.mjs"
 
 if [[ "${docker_ready}" == "true" ]]; then
+  # Docker needs the mount point: the browser container gets /tooling read-only.
+  mkdir -p "${tooling_root}/node_modules"
+  container_modules="$(bash "${package_root}/scripts/install-container-tooling.sh")"
   docker run --rm \
     --user "$(id -u):$(id -g)" \
     --tmpfs /tmp:rw,exec,nosuid,nodev \
-    -e npm_config_cache=/tmp/npm-cache \
     -v "${repository_root}:/repo:ro" \
     -v "${build_root}:/work" \
     -v "${replay_root}:/replay" \
     -v "${tooling_root}:/tooling" \
+    -v "${container_modules}:/tooling/node_modules:ro" \
     -e "SKIP_WORDPRESS=${skip_wordpress}" \
     -w /tooling \
     "${node_image}" \
     sh -eu -c '
       test "$(node --version)" = "v22.17.0"
-      test "$(npm --version)" = "10.9.2"
-      bash /repo/scripts/ci/fetch.sh npm ci --ignore-scripts --no-audit --no-fund
       for root in /work /replay; do
         ln -s /tooling/node_modules "${root}/node_modules"
         (
@@ -708,11 +747,14 @@ if [[ "${docker_ready}" == "true" ]]; then
     -v "${build_root}:/work" \
     -v "${replay_root}:/replay" \
     -v "${tooling_root}:/tooling" \
+    -v "${container_modules}:/tooling/node_modules:ro" \
     -v "${evidence_root}:/evidence" \
     -w /tooling \
     "${node_image}" \
     sh -eu -c '
       test "$(node --version)" = "v22.17.0"
+      # Both at the same time: each writes only below its own root.
+      checks=""
       for root in /work /replay; do
         node /repo/packages/gutenberg/scripts/verify-static-block-runtime.mjs \
           "${root}" \
@@ -721,7 +763,11 @@ if [[ "${docker_ready}" == "true" ]]; then
           "${root}/serialization-evidence.json" \
           /repo/packages/gutenberg/test/expected/save-effects.json \
           /repo/packages/gutenberg/test/expected/comment-attributes.json \
-          /repo/packages/gutenberg/test/expected/enum-attributes.json
+          /repo/packages/gutenberg/test/expected/enum-attributes.json &
+        checks="${checks} $!"
+      done
+      for check in ${checks}; do
+        wait "${check}"
       done
       node /repo/packages/gutenberg/scripts/verify-static-block.mjs \
         /repo/packages/gutenberg \
@@ -757,7 +803,8 @@ if [[ "${skip_wordpress}" != "true" ]]; then
   "${package_root}/scripts/run-wordpress-static-block-lane.sh" \
     "${build_root}/wordpress-plugin" \
     "${tooling_root}" \
-    "${evidence_root}"
+    "${evidence_root}" \
+    "${container_modules}"
 fi
 
 if [[ -n "${SDK061_EVIDENCE_OUTPUT:-}" ]]; then

@@ -3,14 +3,26 @@ set -euo pipefail
 
 package_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-mysql_result="$(WORDPRESSHX_COMPOSE_PROJECT_NAME="wordpresshx-sdk051-mysql" \
-  bash "${package_root}/scripts/run-lifecycle-lane.sh" mysql)"
-mariadb_result="$(WORDPRESSHX_COMPOSE_PROJECT_NAME="wordpresshx-sdk051-mariadb" \
-  bash "${package_root}/scripts/run-lifecycle-lane.sh" mariadb)"
-floor_result="$(WORDPRESSHX_COMPOSE_PROJECT_NAME="wordpresshx-sdk051-floor" \
-  bash "${package_root}/scripts/run-lifecycle-lane.sh" mysql-php74)"
+# The lanes run at the same time, each in its own Compose project. All of them
+# end, and remove their containers, before a failed one fails this script.
+results="$(mktemp -d "${TMPDIR:-/tmp}/wordpresshx-sdk051.XXXXXX")"
+trap 'wait; rm -rf -- "${results}"' EXIT
+lanes=()
+for lane in mysql mariadb mysql-php74; do
+  WORDPRESSHX_COMPOSE_PROJECT_NAME="wordpresshx-sdk051-${lane}" \
+    bash "${package_root}/scripts/run-lifecycle-lane.sh" "${lane}" >"${results}/${lane}" &
+  lanes+=("$!")
+done
+failed=0
+for lane in "${lanes[@]}"; do
+  wait "${lane}" || failed=1
+done
+if (( failed )); then
+  echo "a WordPress lifecycle lane failed" >&2
+  exit 1
+fi
 
-python3 - "${mysql_result}" "${mariadb_result}" "${floor_result}" <<'PY'
+python3 - "$(<"${results}/mysql")" "$(<"${results}/mariadb")" "$(<"${results}/mysql-php74")" <<'PY'
 import json
 import sys
 
