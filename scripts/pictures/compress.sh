@@ -17,7 +17,7 @@ done
 
 if [[ -f "${raw}/frames/timeline.json" ]]; then
   scaled="$(mktemp -d)"
-  ffmpeg -loglevel error -i "${raw}/frames/%04d.png" -vf scale=1280:-2:flags=lanczos "${scaled}/%04d.png"
+  ffmpeg -loglevel error -i "${raw}/frames/%04d.png" -vf scale=1600:-2:flags=lanczos "${scaled}/%04d.png"
   python3 - "${raw}/frames/timeline.json" "${scaled}" "${final}" <<'PY'
 import json, subprocess, sys
 from pathlib import Path
@@ -35,7 +35,7 @@ listing = scaled / "frames.txt"
 listing.write_text("".join(f"file '{path}'\nduration {ms / 1000}\n" for path, ms in frames) + f"file '{frames[-1][0]}'\n")
 subprocess.run(
     ["ffmpeg", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(listing), "-fps_mode", "vfr", "-vf",
-     "scale=1000:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle",
+     "scale=1200:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle",
      "-loop", "0", str(final / "animation.gif")],
     check=True,
 )

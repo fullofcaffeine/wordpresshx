@@ -19,7 +19,6 @@ async function open(width, height) {
     viewport: { width, height },
     deviceScaleFactor: 2,
     colorScheme: "light",
-    reducedMotion: "reduce",
     locale: "en-US",
   });
   return context.newPage();
@@ -33,7 +32,7 @@ async function login(page, path) {
 }
 
 const settle = (page, ms = 700) => page.waitForTimeout(ms);
-const shot = (page, name, options = {}) => page.screenshot({ path: `${out}/${name}.png`, animations: "disabled", ...options });
+const shot = (page, name, options = {}) => page.screenshot({ path: `${out}/${name}.png`, ...options });
 
 async function editor(page, id) {
   await login(page, `/wp-admin/post.php?post=${id}&action=edit`);
@@ -42,10 +41,13 @@ async function editor(page, id) {
   await canvas.getByRole("textbox", { name: "Add title" }).waitFor({ state: "visible", timeout: 60_000 });
   await page.evaluate(() => {
     window.wp.data.dispatch("core/preferences").set("core/edit-post", "welcomeGuide", false);
+    // The user's "Top toolbar" option: the block toolbar covers no text.
+    window.wp.data.dispatch("core/preferences").set("core", "fixedToolbar", true);
     // No autosave in the middle of a picture.
     window.wp.data.dispatch("core/editor").updateEditorSettings({ autosaveInterval: 3600 });
   });
   await settle(page, 2500);
+  console.log("back button", await page.locator(".editor-header__back-button").innerHTML().catch(() => "none"));
   return canvas;
 }
 
@@ -59,7 +61,7 @@ const sidebar = (page, name) =>
 const stages = {
   async settings() {
     const path = "/wp-admin/options-general.php?page=recipe-cards";
-    const page = await open(1100, 560);
+    const page = await open(980, 408);
     await login(page, path);
     await page.getByLabel("Card footer").fill("From the Lemon Table kitchen");
     await page.getByLabel("Show cooking time").check();
@@ -70,9 +72,14 @@ const stages = {
   },
 
   async card(layout) {
-    const page = await open(1120, 760);
-    const canvas = await editor(page, postId);
-    await canvas.getByText(/^Ready in/).click();
+    const page = await open(1040, 700);
+    await editor(page, postId);
+    const valid = await page.evaluate(() => {
+      const { getBlocks, getBlocksByName } = window.wp.data.select("core/block-editor");
+      window.wp.data.dispatch("core/block-editor").selectBlock(getBlocksByName("recipe-cards/recipe")[0]);
+      return getBlocks().map((block) => block.isValid);
+    });
+    console.log("blocks valid", JSON.stringify(valid));
     await sidebar(page, "edit-post/block");
     await page.mouse.move(2, 400);
     await settle(page);
@@ -82,11 +89,13 @@ const stages = {
     await visitor.goto(`${site}/?p=${postId}`, { waitUntil: "load" });
     await settle(visitor);
     await shot(visitor, `public-${layout}-full`, { fullPage: true });
-    console.log(layout, JSON.stringify(await visitor.locator("article.recipe-card").boundingBox()));
+    // To just above the next heading.
+    const next = await visitor.getByRole("heading", { name: "Ingredients" }).boundingBox();
+    await shot(visitor, `public-${layout}`, { clip: { x: 0, y: 0, width: 960, height: Math.floor(next.y) - 2 } });
   },
 
   async sidebarExample(menuItem, testId, name, act) {
-    const page = await open(1120, 860);
+    const page = await open(1040, 1010);
     await editor(page, postId);
     await page.getByRole("button", { name: "Options", exact: true }).first().click();
     await page.getByRole("menuitemcheckbox", { name: menuItem }).click();
@@ -94,8 +103,12 @@ const stages = {
     await panel.waitFor({ state: "visible" });
     await act(panel);
     await page.mouse.move(2, 400);
+    await page.evaluate(() => document.activeElement.blur());
     await settle(page, 1200);
-    await shot(page, name);
+    const size = await panel.boundingBox();
+    await shot(page, name, { clip: { x: 0, y: 0, width: 1040, height: Math.min(1010, Math.ceil(size.y + size.height)) } });
+    // The sidebar alone, with its title bar.
+    await shot(page, `${name}-panel`, { clip: { x: size.x, y: 64, width: size.width, height: Math.min(1010, Math.ceil(size.y + size.height)) - 64 } });
   },
 
   async theme() {
@@ -128,10 +141,10 @@ const stages = {
     async function frame(ms, wait = 0) {
       if (wait) await page.waitForTimeout(wait);
       const file = `${String(timeline.length).padStart(4, "0")}.png`;
-      await page.screenshot({ path: `${out}/frames/${file}`, animations: "disabled" });
+      await page.screenshot({ path: `${out}/frames/${file}` });
       timeline.push({ file, ms });
     }
-    const at = { x: 700, y: 520 };
+    const at = { x: 880, y: 250 };
     async function place(pressed = false) {
       await page.mouse.move(at.x, at.y);
       await page.evaluate(
@@ -173,7 +186,7 @@ const stages = {
     await empty.waitFor({ state: "visible" });
     await place();
     await settle(page);
-    await frame(1000);
+    await frame(900);
     await moveTo(empty, 0.2, 560);
     await click();
     await frame(240, 500);
@@ -195,10 +208,12 @@ const stages = {
     await moveTo(longer, 0.5, 440);
     await click();
     await canvas.getByText("Ready in 35 minutes").waitFor({ state: "visible" });
-    await frame(800, 300);
+    await frame(640, 300);
     await moveTo(canvas.locator(".recipe-card-editor__vegetarian .components-form-toggle"), 0.5, 440);
     await click();
-    await frame(2000, 600);
+    await frame(240, 600);
+    await moveTo(canvas.getByText("Ready in 35 minutes"), 0.75, 400);
+    await frame(1700, 300);
     fs.writeFileSync(`${out}/frames/timeline.json`, JSON.stringify(timeline));
     console.log("animation", timeline.length, "frames,", timeline.reduce((sum, item) => sum + item.ms, 0), "ms");
   },

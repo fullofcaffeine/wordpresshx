@@ -7,7 +7,7 @@ declare(strict_types=1);
 //   content               serve the site as http://localhost, set its title and
 //                         its writer's name, and write its posts and pages
 //   layout plain|group    the published post, with its recipe card alone or
-//                         inside WordPress's own Group block
+//                         inside WordPress's own Group block with a border
 //   menu                  give the active classic theme a menu
 
 $_SERVER['HTTP_HOST'] = 'localhost';
@@ -48,7 +48,7 @@ function picture_list(string $title, array $items, bool $ordered = false): strin
 
 function picture_post(string $middle): string
 {
-    return picture_paragraph('Ricotta keeps these pancakes soft in the middle, and lemon zest keeps them bright. Fold in the egg whites last, and nobody will have to wait long for breakfast.')
+    return picture_paragraph('Ricotta keeps these pancakes soft, and lemon zest keeps them bright. The batter can wait in the fridge while the coffee brews.')
         . $middle
         . picture_list('Ingredients', array('250 g ricotta', '3 eggs, separated', '120 ml milk', '100 g flour', '1 teaspoon baking powder', 'The zest and juice of one lemon'))
         . picture_list('Method', array('Mix the ricotta, egg yolks, milk, zest and juice.', 'Stir in the flour and the baking powder.', 'Whip the egg whites and fold them in.', 'Fry on a medium heat, two minutes on each side.'), true);
@@ -75,7 +75,7 @@ add_filter('should_load_remote_block_patterns', '__return_false');
 PHP
     );
     wp_update_user(array('ID' => 1, 'display_name' => 'Maya', 'nickname' => 'Maya', 'first_name' => 'Maya'));
-    update_user_meta(1, $GLOBALS['wpdb']->get_blog_prefix() . 'persisted_preferences', array('core/edit-post' => array('welcomeGuide' => false), 'core' => array('enableChoosePatternModal' => false), '_modified' => gmdate('c')));
+    update_user_meta(1, $GLOBALS['wpdb']->get_blog_prefix() . 'persisted_preferences', array('core/edit-post' => array('welcomeGuide' => false), 'core' => array('enableChoosePatternModal' => false, 'fixedToolbar' => true), '_modified' => gmdate('c')));
     foreach (get_posts(array('post_type' => array('post', 'page'), 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids')) as $old) {
         wp_delete_post($old, true);
     }
@@ -98,8 +98,8 @@ PHP
 }
 
 if ('layout' === $mode) {
-    $group = '<!-- wp:group {"style":{"spacing":{"padding":{"top":"var:preset|spacing|40","right":"var:preset|spacing|40","bottom":"var:preset|spacing|40","left":"var:preset|spacing|40"}}},"backgroundColor":"accent-5","layout":{"type":"constrained"}} -->' . "\n"
-        . '<div class="wp-block-group has-accent-5-background-color has-background" style="padding-top:var(--wp--preset--spacing--40);padding-right:var(--wp--preset--spacing--40);padding-bottom:var(--wp--preset--spacing--40);padding-left:var(--wp--preset--spacing--40)">'
+    $group = '<!-- wp:group {"style":{"spacing":{"padding":{"top":"var:preset|spacing|40","right":"var:preset|spacing|40","bottom":"var:preset|spacing|40","left":"var:preset|spacing|40"}},"border":{"width":"1px","radius":"8px"}},"borderColor":"accent-6","layout":{"type":"constrained"}} -->' . "\n"
+        . '<div class="wp-block-group has-border-color has-accent-6-border-color" style="border-width:1px;border-radius:8px;padding-top:var(--wp--preset--spacing--40);padding-right:var(--wp--preset--spacing--40);padding-bottom:var(--wp--preset--spacing--40);padding-left:var(--wp--preset--spacing--40)">'
         . trim(PICTURE_CARD) . "</div>\n<!-- /wp:group -->\n\n";
     $posts = get_posts(array('title' => PICTURE_TITLE, 'post_status' => 'publish'));
     $id = wp_update_post(wp_slash(array('ID' => $posts[0]->ID, 'post_content' => picture_post('group' === $argv[2] ? $group : PICTURE_CARD))));

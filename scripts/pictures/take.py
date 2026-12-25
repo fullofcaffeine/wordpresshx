@@ -53,6 +53,9 @@ def error_message(cli: Path, scratch: Path, out: Path) -> None:
         env={**os.environ, "TERM": "xterm-256color", "COLORTERM": "truecolor"},
         check=False,
     )
+    # Without script(1)'s own first and last line, and with plain line ends: exactly what wphx printed.
+    printed = transcript.read_bytes().split(b"\n", 1)[1].rsplit(b"\nScript done on", 1)[0]
+    transcript.write_bytes(printed.replace(b"\r\n", b"\n"))
     (out / "wphx-check-error.exit-status.txt").write_text(f"{result.returncode}\n", encoding="utf-8")
 
 
