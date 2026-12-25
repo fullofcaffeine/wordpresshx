@@ -933,7 +933,8 @@ class Checks:
                     replace(source / "Kitchen.hx", OPEN_METHOD, "")
 
                 self.step(session, "a second hook", add_hook, fresh=("private PHP",))
-                self.step(session, "the second hook removed", remove_hook)
+                # The compile has its earlier defines again, so a new server takes over (RequestServers).
+                self.step(session, "the second hook removed", remove_hook, fresh=("private PHP",))
                 self.step(session, "a settings default", lambda: replace(source / "Shelf.hx", '= "Fresh";', '= "Ripe";'))
                 self.step(session, "a settings label", lambda: replace(source / "Shelf.hx", '@:label("Shelf label")', '@:label("Shelf name")'))
                 self.step(
