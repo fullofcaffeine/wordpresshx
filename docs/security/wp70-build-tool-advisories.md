@@ -15,6 +15,63 @@ build` (in `wphx build` and the repository checks) and `wp-scripts start
 --no-watch` (a one-shot development bundle in the repository checks, without
 the development server).
 
+## Does an advisory block a release?
+
+A high or critical advisory blocks a release when the affected code ships, or
+when `wphx build` or `wphx dev` loads it. Any other one may stay with a written
+reason and a review date (owner decision of 2026-12-25,
+[ADR-019](../adr/019-security-and-unsafe-boundary-governance.md)).
+
+**Three of the 17 accepted advisories block a release today**, one in
+serialize-javascript and two in domutils. `wphx` loads both packages in every
+build of an editor or block script, but never calls the affected functions.
+
+| Package | Advisory | Ships | Loaded by `wphx build` or `wphx dev` | Blocks a release |
+| --- | --- | --- | --- | --- |
+| serialize-javascript 6.0.2 | GHSA-5c6j-r48x-rmvq | no | **yes**, not called | **yes** |
+| domutils 3.2.2 | GHSA-42h4-gpjh-8xhf | no | **yes**, not called | **yes** |
+| domutils 3.2.2 | GHSA-67qx-9g9r-35qr | no | **yes**, not called | **yes** |
+| webpack-dev-middleware 5.3.4 | GHSA-g84c-rxfj-3j2c | no | no | no |
+| adm-zip 0.5.18 | GHSA-7q85-xj36-vmfc | no | no | no |
+| adm-zip 0.5.18 | GHSA-rcw4-f5rp-g42v | no | no | no |
+| adm-zip 0.5.18 | GHSA-j5f4-cc29-5x44 | no | no | no |
+| adm-zip 0.5.18 | GHSA-8238-w5pm-2374 | no | no | no |
+| adm-zip 0.5.18 | GHSA-xcpc-8h2w-3j85 | no | no | no |
+| markdown-it 12.3.2 | GHSA-r7fv-28h4-cvq7 | no | no | no |
+| linkify-it 3.0.3 | GHSA-22p9-wv53-3rq4 | no | no | no |
+| linkify-it 3.0.3 | GHSA-v245-v573-v5vm | no | no | no |
+| zod 3.23.8, 3.25.76 | GHSA-mrhx-c7xc-m3w5 | no | no | no |
+| basic-ftp 5.3.1 | GHSA-c475-qrg2-pj4r | no | no | no |
+| extract-zip 2.0.1 | GHSA-jmr9-qjv8-65gv | no | no | no |
+| extract-zip 2.0.1 | GHSA-7pqw-9j4j-h8q3 | no | no | no |
+| parse5 7.3.0 | GHSA-wp8c-jm64-5g84 | no | no | no |
+
+**Review date:** 2027-01-24, and before each release.
+
+"Ships" means that the code is in a plugin, a theme, or the package of `wphx`.
+That package has no npm dependencies today, and no package is published. The
+build tools are installed on the machine of each person who builds `wphx` from
+a clone. When a package of `wphx` brings them along, check this column again.
+
+"Loaded" comes from the lock files, the code and a trace. `wphx build` and
+`wphx dev` start the same two programs from these packages: `wp-scripts build`
+for each script, and TypeScript for a project with `.ts` or `.tsx` files. The
+trace of 2026-12-25 (Node 22.22.0) logged every module that `wp-scripts build`
+loaded for a small editor script with the configuration of `wphx`.
+`@wordpress/scripts` requires copy-webpack-plugin, which requires
+serialize-javascript. It also requires cssnano, which requires svgo, css-select
+and then domutils, also when there is no CSS. The trace counted no call of
+`serialize()`, `removeSubsets()` or `getFeed()`.
+
+To remove the block, either take fixed versions or let the owner change the
+rule. serialize-javascript is fixed in 7.0.3 and domutils in 4.1.0. Both are
+outside the ranges that copy-webpack-plugin (`^6.0.0`) and css-select
+(`^3.0.1`) declare, so each needs an override and a test that the bundles stay
+the same. domutils 4 is an ES module only. Nobody has tried either yet.
+
+The other two lock files below are not part of `wphx`, so their advisories do
+not block a release.
+
 ## One lock, two install sets
 
 `packages/gutenberg/build-tooling` holds the one npm graph for the WordPress
@@ -100,8 +157,8 @@ reports it.
 The build commands were traced on 2026-12-22 (Node 22.22.0) by logging every
 module that `wp-scripts build` and `wp-scripts plugin-zip` load. Of the
 packages then in the tables, `build` loads only serialize-javascript, and
-`plugin-zip` loads only adm-zip. domutils was added later that day; a build
-that processes CSS loads it too.
+`plugin-zip` loads only adm-zip. domutils was added later that day; `build`
+loads it too (trace of 2026-12-25, above).
 
 ### `packages/gutenberg/build-tooling/package-lock.json`
 
@@ -120,7 +177,7 @@ build`.
 | zod 3.23.8, 3.25.76 | `@wordpress/scripts > puppeteer-core > chromium-bidi`, and through `@wordpress/e2e-test-utils-playwright > lighthouse` | GHSA-mrhx-c7xc-m3w5 | Puppeteer and Lighthouse run only for `wp-scripts test-e2e` and Lighthouse checks; the repository drives browsers with Playwright directly. |
 | basic-ftp 5.3.1 | `… > lighthouse > puppeteer-core > @puppeteer/browsers > proxy-agent > … > get-uri` | GHSA-c475-qrg2-pj4r | Same Puppeteer browser download path. |
 | extract-zip 2.0.1 | `… > puppeteer-core > @puppeteer/browsers` | GHSA-jmr9-qjv8-65gv, GHSA-7pqw-9j4j-h8q3 | Same; no fixed release exists. |
-| domutils 3.2.2 | `@wordpress/scripts > cssnano > … > svgo > css-select`, and through `@svgr/webpack` | GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr | The second flaw is in `getFeed()`, which reads RSS and Atom feeds: css-select, the only package here that needs domutils, never calls it. The first is slow `removeSubsets()` on many nodes. Processing CSS loads domutils, but svgo gives css-select its own adapter with its own `removeSubsets`, so the one in domutils is never called: a counter on it stayed at 0 while svgo and cssnano minified SVG with selectors, and counted a direct css-select call. The CSS is the project's own. No fixed 3.x release exists, and css-select 5 needs domutils 3. |
+| domutils 3.2.2 | `@wordpress/scripts > cssnano > … > svgo > css-select`, and through `@svgr/webpack` | GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr | The second flaw is in `getFeed()`, which reads RSS and Atom feeds: css-select, the only package here that needs domutils, never calls it. The first is slow `removeSubsets()` on many nodes. Every `wp-scripts build` loads domutils, but svgo gives css-select its own adapter with its own `removeSubsets`, so the one in domutils is never called: a counter on it stayed at 0 while svgo and cssnano minified SVG with selectors, and counted a direct css-select call. The CSS is the project's own. No fixed 3.x release exists, and css-select 5 needs domutils 3. |
 | parse5 7.3.0 | `@wordpress/scripts > jest-environment-jsdom > jsdom` | GHSA-wp8c-jm64-5g84 | The flaw is an uncaught exception on HTML with two low surrogates in a row. `wphx` never loads parse5: jsdom belongs to `wp-scripts test-unit-js`. In this repository, `verify-static-block-runtime.mjs` loads jsdom to parse a fixed empty page and the blocks that its own fixtures serialize; bad input there could only fail that test. |
 
 The other high entries that `npm audit` counts are parents flagged through
@@ -177,7 +234,9 @@ python3 scripts/ci/check-advisories.py
 
 For an advisory that is not accepted, upgrade the package if the fix is small
 and safe. Otherwise trace how the code is really used and add a row with that
-reason.
+reason, and a row in the table of [the release
+rule](#does-an-advisory-block-a-release). The check does not know that rule: it
+passes with an accepted advisory that blocks a release.
 
 Do not run `npm audit fix`: it also moves packages that shape the bundles,
 such as terser, and with `--force` it proposes `@wordpress/scripts` 35.0.0,
